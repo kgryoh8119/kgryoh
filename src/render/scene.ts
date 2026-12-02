@@ -1,7 +1,7 @@
 // 3D 表示。GameState を読むだけで、書き換えない。経営の更新（月次）と描画の更新（毎フレーム）は別。
 import * as THREE from 'three';
 import { Geo, type V3 } from './geo';
-import { People, makeLook, pickType, strideOf, seeded, calMonth, RAIN_EVENTS, ACC, type Look, type PType , PEOPLE_TIME } from './people';
+import { People, makeLook, pickType, strideOf, seeded, calMonth, RAIN_EVENTS, ACC, farCol, type Look, type PType , PEOPLE_TIME } from './people';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
@@ -111,6 +111,9 @@ import { stationGrade, facilityGrade } from './grades'; // v104b
 import { roadKitMat, roadTile, face, RK } from './roadkit';
 import { roadBase, crosswalkArms, walkW, sigPlan, kerbPlan, kerbArm } from './roadbase';
 import { frontagePlan, frontDoor, frontW, sideBit, FRONT_U, surfaceAt } from './frontage'; // v104a
+import { dayWeather, wxHash, rainTaxi, type DayWeather } from '../sim/weather'; // v106a
+import { alightRoutes, routeAt, type AlightRoute } from './alight'; // v106a
+import { seasonOf } from './season'; // v106a
 import { crowdPlan, occupancyPhase, occDay, occupancyOf } from './occupancy';
 import { drawPowerLines, drawUtilities, kyodokoTiles, infraKey, pipeReach, pipeOverlay } from './infra'; // v87
 import { makeTrains, TRAIN_PART as TK_PART, FAMS, CAR_DIM, famColor, type TrainFam } from './trainkit'; // v88
@@ -139,7 +142,7 @@ import { BusQueues, stopGeo, type StopGeo } from './busstops'; // v105b
 import { DayFx } from './dayfx'; // v106b：毎日の小さな出来事
 import { busWaiting } from '../sim/people';
 import { LowSet, FarFlow, lowPersonGeo, lowCarGeo, tripTile, type FarEnv } from './lodcrowd'; // v102
-import { roadGeom, lanePos, walkPos, walkMid, type PathEnv } from './farpath'; // v103
+import { roadGeom, lanePos, walkPos, walkMid, type PathEnv, type PathOut } from './farpath'; // v103
 import { veilQuads } from './veil'; // v103
 import { incInterval, hourRate, pickInc, incSeverity, incUnits, incText, incFollowText, IncidentFeed, FATAL_P, POLICE_BASE, KOBAN, FIRE_BASE, FUNERAL, type IncidentEvent, type IncKind, type IncSub, type Unit } from './incidents';
 import { emPlan, roadRoute, roadNear, emSite, nearestBase, jamLook, stationLook, isRightTurn, EM_VM, EM_BASE, HOSPITALS, type EmKind } from './traffic';
@@ -193,7 +196,7 @@ function oldLevel(s: GameState, b: Building): number {
   return y > 60 ? 2 : y > 40 ? 1 : 0;
 }
 /** 季節と天気：桜・紅葉・冬枯れ・積雪・ぬれた地面（建物・地面・道路の色にシェーダーで反映） */
-export const SEASON_U = { uSakura: { value: 0 }, uAutumn: { value: 0 }, uWinter: { value: 0 }, uSnow: { value: 0 }, uWet: { value: 0 }, uWind: { value: 1 }, uTime: { value: 0 }, uLandSz: { value: new THREE.Vector2(1, 1) } };
+export const SEASON_U = { uSakura: { value: 0 }, uAutumn: { value: 0 }, uWinter: { value: 0 }, uSnow: { value: 0 }, uWet: { value: 0 }, uGrassAut: { value: 0 }, uCherry: { value: new THREE.Vector4(1, 0, 0, 0) }, uMaple: { value: new THREE.Vector4(0, 0, 1, 0) }, uWind: { value: 1 }, uTime: { value: 0 }, uLandSz: { value: new THREE.Vector2(1, 1) } };
 /** 素材の細かなむら：ワールド座標の値ノイズで色を少しずつ変える（近くで見るほど効き、遠くでは消える）。壁・屋根・地面がのっぺりしないように */
 /** 建物の外壁・屋上・瓦屋根の模様（面の種類 surf と、区画の建物の種類で描き分ける）。細かい凹凸は法線を少し曲げて出す */
 const BODY_GLSL = `#include <normal_fragment_maps>
@@ -255,7 +258,7 @@ function addDetail(mat: THREE.MeshStandardMaterial, k = 1, road = false, body = 
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>${road ? '' : '\nuniform sampler2D uGrassTex;'}
 varying vec3 vWPos;
 varying vec3 vWNor;
-uniform float uSakura; uniform float uAutumn; uniform float uWinter; uniform float uSnow; uniform float uWet; uniform float uTime; uniform vec2 uLandSz;
+uniform float uSakura; uniform float uAutumn; uniform float uWinter; uniform float uSnow; uniform float uWet; uniform float uTime; uniform vec2 uLandSz; uniform float uGrassAut; uniform vec4 uCherry; uniform vec4 uMaple;
 float dh3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 float dvn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(dh3(i), dh3(i + vec3(1,0,0)), f.x), mix(dh3(i + vec3(0,1,0)), dh3(i + vec3(1,1,0)), f.x), f.y),
@@ -294,11 +297,19 @@ float dvn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f)
   cc = mix(cc, aut * lk, uAutumn * leaf * step(0.22, hv));
   cc = mix(cc, vec3(0.13, 0.085, 0.05) * lk, uWinter * leaf * step(0.55, hv));
   cc = mix(cc, vec3(lum * 1.15, lum * 0.98, lum * 0.62), uWinter * grass * 0.6);
-  { // v78：芝・草地の色を自然に。一面の明るい黄緑をやめ、落ち着いた緑を基調に、広い範囲で濃い所・黄ばんだ所・土の見える所をつくる
+${body ? `  if (vSurf < -2.5 && vSurf > -4.5) { // v106a：桜（-3）・もみじ（-4）の葉：木ごとの乱数で、花・緑の葉・紅葉・枯れ枝（重みは render/season.ts の seasonOf）
+    bool mp = vSurf < -3.5; vec4 wv = mp ? uMaple : uCherry; float tr = dh3(vec3(floor(vWPos.xz / 7.0), mp ? 5.0 : 3.0)), shf = clamp(lum / (mp ? 0.19 : 0.57), 0.35, 1.6);
+    vec3 grn = (mp && wv.y > 0.0 && uCherry.y < 0.5 ? vec3(0.16, 0.32, 0.05) : vec3(0.075, 0.2, 0.045)) * shf;                 // 春の若葉は明るい黄緑
+    vec3 red = (dh3(vec3(floor(vWPos.xz / 2.3), 4.0)) < (mp ? 0.75 : 0.4) ? vec3(0.66, 0.06, 0.02) : vec3(0.8, 0.3, 0.035)) * shf; // 紅葉：もみじは赤、桜は赤と橙
+    vec3 bare = mix(vec3(0.1, 0.075, 0.06), vec3(0.24, 0.2, 0.19), dvn(vWPos * 2.7)) * shf;                                      // 枯れ枝：茶色と灰色のまだら
+    cc = tr < wv.x ? cc : tr < wv.x + wv.y ? grn : tr < wv.x + wv.y + wv.z ? red : bare;
+  }
+` : ''}  { // v78：芝・草地の色を自然に。一面の明るい黄緑をやめ、落ち着いた緑を基調に、広い範囲で濃い所・黄ばんだ所・土の見える所をつくる
     float upN = smoothstep(0.8, 0.95, wn.y) * (ln > 0.1 ? 1.0 : 0.0), big = dvn(vec3(vWPos.xz * 0.011, 2.0)) * 0.6 + dvn(vec3(vWPos.xz * 0.043, 5.0)) * 0.4, far2 = dvn(vec3(vWPos.xz * 0.0031, 9.0));
     vec3 natG = mix(mix(vec3(0.085, 0.150, 0.048), vec3(0.120, 0.185, 0.062), smoothstep(0.25, 0.6, big)), vec3(0.185, 0.195, 0.080), smoothstep(0.62, 0.9, big)); // 濃い緑 → ふつうの緑 → 黄ばんだ所
     natG = mix(natG, vec3(0.20, 0.165, 0.105), smoothstep(0.80, 0.92, dvn(vec3(vWPos.xz * 0.09, 7.0)) * 0.55 + big * 0.45) * 0.5);                                              // 土の見える所
     natG *= (0.62 + 1.25 * lum) * (0.85 + 0.3 * far2);                                                                                                                         // もとの明るさ（稲・芝・畑の差）を残す
+    natG = mix(natG, vec3(0.2, 0.18, 0.085) * (0.62 + 1.25 * lum), uGrassAut * 0.4);                                                                                          // v106a：秋は少し黄ばむ
     natG = mix(natG, vec3(0.215, 0.185, 0.105) * (0.62 + 1.25 * lum), uWinter * 0.65);                                                                                         // 冬は枯れ色
     cc = mix(cc, natG, 0.88 * grass * upN * (1.0 - uSnow)); }
 ${road ? '' : `${body ? '' : `  { // v78：地図の外は、田畑・草地・林のつぎはぎ（一面の緑の平面に見えないように）。遠くは平均の色へなじませる
@@ -680,9 +691,8 @@ export class View {
     const key = `${s.bVersion}:${s.roadVersion}:${this.map.seed}`;
     this.paddyWait -= dt;
     if (key !== this.paddyKey && this.paddyWait <= 0) { this.paddyKey = key; this.paddyWait = 1.5; this.buildPaddy(s); }
-    const cm = calMonth(s.month), C: Record<number, [number, number]> = { 3: [0x8e8a6c, 0.5], 4: [0x7c8a62, 0.55], 5: [0x79b04c, 0.85], 6: [0x6aa83f, 0.85], 7: [0x78a83a, 0.85], 8: [0xc9a944, 0.9], 9: [0xd6b04a, 0.9] };
-    const [col, rough] = C[cm] ?? [0x9c8a62, 0.95]; // 冬は刈り跡の土色。v94：3・4 月の水を張った田は、水色（上空から湖や浸水に見えた）をやめ、空を少し映した泥色〜くすんだ緑に
-    this.matPaddy.color.setHex(col); this.matPaddy.roughness = rough;
+    const [col, rough] = seasonOf(calMonth(s.month)).paddy; // v106a：render/season.ts（9 月は黄金色、10 月は刈り跡、冬は土色）。v94：3・4 月の水を張った田は、水色をやめ、空を少し映した泥色〜くすんだ緑に
+    this.matPaddy.color.setHex(col).lerp(this.tmpC.setHex(0xdde3ea), SEASON_U.uSnow.value * 0.85); this.matPaddy.roughness = rough; // 雪が積もると白く
   }
   private buildPaddy(s: GameState): void {
     for (const o of [this.paddy, this.paddyAze]) if (o) { this.scene.remove(o); o.geometry.dispose(); }
@@ -995,88 +1005,93 @@ export class View {
 
   // ------------------------------------------------------------ 季節と天気
   private buildPrecip(): void {
-    const NR = 3000, NS = 4000; this.pOff = new Float32Array((NR + NS) * 3);
-    for (let i = 0; i < this.pOff.length; i++) this.pOff[i] = hash(i, 7, 91) * 2 - 1;
-    const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(NR * 6), 3));
-    this.rainLines = new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: 0xc9d4de, transparent: true, opacity: 0, depthWrite: false }));
+    // v106a：雨と雪の粒は、カメラのまわりの箱の中で落とす位置を GPU で計算する（前は毎コマ 1.4 万の頂点を JS で書き換えていた）。降る量は描く数で変える
+    const NR = 3000, NS = 4000, o = new Float32Array((NR + NS) * 3);
+    for (let i = 0; i < o.length; i++) o[i] = hash(i, 7, 91) * 2 - 1;
+    const U = this.pU, hook = (m: THREE.Material, rain: boolean) => { m.onBeforeCompile = sh => { Object.assign(sh.uniforms, U);
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aK; uniform vec3 uC; uniform float uR; uniform float uT; uniform float uL;')
+        .replace('#include <begin_vertex>', rain ? 'float py = position.y - uT * 1.4; py = py - floor((py + 1.0) / 2.0) * 2.0; vec3 transformed = vec3(uC.x + position.x * uR + aK * uL * 0.15, uC.y + py * uR * 0.7 + aK * uL, uC.z + position.z * uR);'
+          : 'float py = position.y - uT * 0.12; py = py - floor((py + 1.0) / 2.0) * 2.0; float ph = uT * 0.8 + aK; vec3 transformed = vec3(uC.x + position.x * uR + sin(ph) * uR * 0.01, uC.y + py * uR * 0.7, uC.z + position.z * uR + cos(ph * 0.7) * uR * 0.01);'); }; };
+    const rp = new Float32Array(NR * 6), rk = new Float32Array(NR * 2);
+    for (let i = 0; i < NR; i++) for (const e of [0, 1]) { rp.set(o.subarray(i * 3, i * 3 + 3), (i * 2 + e) * 3); rk[i * 2 + e] = e; }
+    const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.BufferAttribute(rp, 3)); rg.setAttribute('aK', new THREE.BufferAttribute(rk, 1)); rg.setDrawRange(0, 0);
+    const rm = new THREE.LineBasicMaterial({ color: 0xc9d4de, transparent: true, opacity: 0, depthWrite: false }); hook(rm, true);
+    this.rainLines = new THREE.LineSegments(rg, rm);
     this.rainLines.frustumCulled = false; this.rainLines.visible = false; this.scene.add(this.rainLines);
-    const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(NS * 3), 3));
-    this.snowPts = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 0.35, map: glowTex(), alphaTest: 0.02, transparent: true, opacity: 0, depthWrite: false }));
+    const sk = new Float32Array(NS); for (let i = 0; i < NS; i++) sk[i] = i;
+    const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(o.slice(NR * 3), 3)); sg.setAttribute('aK', new THREE.BufferAttribute(sk, 1)); sg.setDrawRange(0, 0);
+    const sm = new THREE.PointsMaterial({ color: 0xffffff, size: 0.35, map: glowTex(), alphaTest: 0.02, transparent: true, opacity: 0, depthWrite: false }); hook(sm, false);
+    this.snowPts = new THREE.Points(sg, sm);
     this.snowPts.frustumCulled = false; this.snowPts.visible = false; this.scene.add(this.snowPts);
   }
+  /** v106a：雨と雪の粒の uniform（カメラのまわりの箱の中心・大きさ・時刻・雨の筋の長さ） */
+  private pU = { uC: { value: new THREE.Vector3() }, uR: { value: 100 }, uT: { value: 0 }, uL: { value: 3 } };
+  /** v106a：その日の天気（src/sim/weather.ts の dayWeather。種・月・その月の何日目かで決まる）。wDay：月が変わってからの日数（描画の 1 日ごとに 1 つ進む） */
+  wDay = 0; private wMonth = -1; wxToday: DayWeather | null = null;
   /** 季節（暦の月）と、日ごとに変わる天気。大雨・台風のできごとの間は雨、大雪のときは雪 */
   private updateWeather(s: GameState, dt: number): void {
-    if (this.hour < this.prevHour - 12) this.dayNo++;
+    if (this.hour < this.prevHour - 12) { this.dayNo++; this.wDay++; }
     this.prevHour = this.hour;
-    const cm = calMonth(s.month), act = s.events.active.map(e => e.id);
+    if (s.month !== this.wMonth) { if (this.wMonth >= 0) this.wDay = 0; this.wMonth = s.month; }
+    const cm = calMonth(s.month);
     this.calM = cm;
-    const key = `${this.dayNo}:${s.month}:${act.join(',')}:${this.weatherForce}`;
+    const key = `${this.wDay}:${s.month}:${s.seed}:${s.climate?.ratio ?? 1}:${s.events.active.map(e => e.id).join(',')}:${this.weatherForce}`;
     let jump = false;
     if (key !== this.wKey) {
       jump = this.wKey === '' || !!this.weatherForce; this.wKey = key;
-      const r = (() => { const v = Math.sin(this.dayNo * 12.9898 + s.month * 78.233 + 0.5) * 43758.5453; return v - Math.floor(v); })();
-      const cr = s.climate?.ratio ?? 1; // その月の雨の多さ（シミュレーションの天気）に合わせる
-      const rainP = Math.min(0.85, [0.12, 0.14, 0.2, 0.22, 0.24, 0.62, 0.3, 0.25, 0.35, 0.24, 0.16, 0.12][cm] * Math.max(0.15, Math.min(2.2, cr))), snowP = Math.min(0.7, [0.35, 0.3, 0.06, 0, 0, 0, 0, 0, 0, 0, 0.02, 0.15][cm] * (s.climate?.snow ? 2 : cr < 0.8 ? 0.5 : 1));
-      let k: 'clear' | 'cloudy' | 'rain' | 'snow' = r < snowP ? 'snow' : r < snowP + rainP ? 'rain' : r < snowP + rainP + 0.22 ? 'cloudy' : 'clear';
-      if (act.some(id => RAIN_EVENTS.has(id))) k = 'rain';
-      if (act.includes('snow')) k = 'snow';
-      const r2 = (() => { const v = Math.sin(this.dayNo * 4.1414 + s.month * 19.19 + 2.5) * 43758.5453; return v - Math.floor(v); })();
-      this.fogDay = (cm >= 9 || cm <= 2) && k !== 'rain' && r2 < 0.22; this.storm = cm >= 6 && cm <= 8 && k === 'rain' && r2 < 0.45;
-      if (this.weatherForce === 'fog') { this.fogDay = true; this.storm = false; k = 'cloudy'; } else if (this.weatherForce === 'storm') { this.storm = true; this.fogDay = false; k = 'rain'; } else if (this.weatherForce) { k = this.weatherForce; this.fogDay = false; this.storm = false; }
+      const dw = dayWeather(s, this.wDay); this.wxToday = dw;
+      let k: 'clear' | 'cloudy' | 'rain' | 'snow' = dw.sky;
+      this.fogDay = dw.fog; this.storm = dw.storm; let name = dw.name;
+      if (this.weatherForce === 'fog') { this.fogDay = true; this.storm = false; k = 'cloudy'; name = '霧'; } else if (this.weatherForce === 'storm') { this.storm = true; this.fogDay = false; k = 'rain'; name = cm >= 7 && cm <= 9 ? '台風' : '雷雨'; } else if (this.weatherForce) { k = this.weatherForce; this.fogDay = false; this.storm = false; name = { clear: '晴れ', cloudy: 'くもり', rain: '雨', snow: '雪' }[k]; }
       if (this.wasRain && k === 'clear' && this.hour > 7 && this.hour < 17) this.rainbowT = 80; this.wasRain = k === 'rain';
       // レアな景色（4% ほどの日）：流星群・スーパームーン・オーロラ（夜）、飛行船・熱気球・遠くの富士山・二重の虹（昼）
-      { const r3 = (() => { const v = Math.sin(this.dayNo * 7.77 + s.month * 3.31 + 9.1) * 43758.5453; return v - Math.floor(v); })(), r4 = (r3 * 97.3) % 1; this.rare = '';
+      { const r3 = wxHash(s.seed, s.month, this.wDay, 9), r4 = (r3 * 97.3) % 1; this.rare = '';
         if (r3 < 0.045 || this.rareForce) { const pool = k === 'clear' ? ['meteor', 'supermoon', 'blimp', 'balloon', ...(cm === 11 || cm <= 2 ? ['fuji', 'fuji'] : []), 'aurora'] : k === 'cloudy' ? ['blimp', 'aurora'] : []; this.rare = this.rareForce || (pool.length ? pool[Math.floor(r4 * pool.length)] : ''); if (this.rare === 'double') this.rainbowT = 80; } }
-      this.weather.kind = this.fogDay ? '霧' : this.storm ? '雷雨' : this.weather.kind;
-      this.weather.kind = { clear: '晴れ', cloudy: 'くもり', rain: '雨', snow: '雪' }[k];
+      this.weather.kind = name;
       this.wT = { rain: k === 'rain' ? 1 : 0, snow: k === 'snow' ? 1 : 0, cloud: k === 'clear' ? 0.12 : k === 'cloudy' ? 0.7 : 1 };
     }
     const w = this.weather, a = jump ? 1 : Math.min(1, dt * 0.35);
     w.rain += (this.wT.rain - w.rain) * a; w.snow += (this.wT.snow - w.snow) * a; w.cloud += (this.wT.cloud - w.cloud) * a;
-    // 季節の色：4 月は桜、10〜11 月は紅葉、12〜2 月は冬枯れ
-    const U = SEASON_U;
-    U.uSakura.value = cm === 3 ? 1 : cm === 2 ? 0.35 : 0;
-    U.uAutumn.value = cm === 10 ? 1 : cm === 9 ? 0.55 : cm === 11 ? 0.4 : 0;
-    U.uWinter.value = cm === 11 || cm <= 1 ? 1 : cm === 2 ? 0.45 : 0;
+    // 季節の色（render/season.ts）：ふつうの木の葉は秋に紅葉・冬に一部が葉を落とす。桜・もみじの木は木ごとに花・緑・紅葉・枯れ枝
+    const U = SEASON_U, se = seasonOf(cm);
+    U.uSakura.value = se.sakura; U.uAutumn.value = se.autumn; U.uWinter.value = se.winter; U.uGrassAut.value = se.grassAutumn;
+    U.uCherry.value.set(...se.cherry); U.uMaple.value.set(...se.maple);
     // 雪は降るほど積もり、冬はゆっくり、春はすぐ解ける。雨が降ると地面がぬれ、やむと乾く
     const winter = cm === 11 || cm <= 1;
     U.uSnow.value = jump && this.weatherForce ? (this.weatherForce === 'snow' ? 0.85 : 0) : Math.max(0, Math.min(1, U.uSnow.value + (w.snow > 0.5 ? dt * 0.04 : -dt * (winter ? 0.003 : 0.05))));
-    U.uWet.value = jump && this.weatherForce ? (this.weatherForce === 'rain' ? 1 : 0) : Math.max(0, Math.min(1, U.uWet.value + (w.rain > 0.5 ? dt * 0.3 : -dt * 0.02)));
+    U.uWet.value = jump && this.weatherForce ? (this.weatherForce === 'rain' || this.weatherForce === 'storm' ? 1 : 0) : Math.max(0, Math.min(1, U.uWet.value + (w.rain > 0.5 ? dt * 0.3 : -dt * 0.02)));
     this.matRoad.envMapIntensity = 0.05 + 0.7 * U.uWet.value; // 乾いた道はほとんど映らず、雨の道は空と明かりを映す
-    // 雨と雪の粒（カメラのまわりの箱の中をくり返し落ちる）
+    // 雨・雪の日は車がゆっくり走る（見た目だけ。sim の交通の計算は変えない）
+    this.wxSlow = 1 - 0.3 * w.snow - 0.08 * w.rain;
+    // 雨と雪の粒（カメラのまわりの箱の中をくり返し落ちる。位置は GPU で）
     this.pT += dt;
     const R = this.mode === 'ground' ? 60 : Math.min(500, Math.max(110, this.dist * 0.55));
-    const c = this.mode === 'ground' ? this.camera.position : this.target, NR = 3000, NS = 4000, o = this.pOff;
+    const c = this.mode === 'ground' ? this.camera.position : this.target, NR = 3000, NS = 4000, P = this.pU;
+    P.uC.value.copy(c); P.uR.value = R; P.uT.value = this.pT; P.uL.value = R * 0.035;
     this.rainLines.visible = w.rain > 0.03; this.snowPts.visible = w.snow > 0.03;
-    if (this.rainLines.visible) {
-      const pa = this.rainLines.geometry.attributes.position as THREE.BufferAttribute, L = R * 0.035, n = Math.round(NR * Math.min(1, w.rain));
-      for (let i = 0; i < NR; i++) {
-        if (i >= n) { pa.setXYZ(i * 2, 0, -1e4, 0); pa.setXYZ(i * 2 + 1, 0, -1e4, 0); continue; }
-        let y = o[i * 3 + 1] - this.pT * 1.4; y = y - Math.floor((y + 1) / 2) * 2;
-        const x = c.x + o[i * 3] * R, z = c.z + o[i * 3 + 2] * R, yy = c.y + y * R * 0.7;
-        pa.setXYZ(i * 2, x, yy, z); pa.setXYZ(i * 2 + 1, x + L * 0.15, yy + L, z);
-      }
-      pa.needsUpdate = true; (this.rainLines.material as THREE.LineBasicMaterial).opacity = (this.mode === "ground" ? 0.6 : 0.42) * w.rain * (1 - this.night * 0.5);
-    }
-    if (this.snowPts.visible) {
-      const pa = this.snowPts.geometry.attributes.position as THREE.BufferAttribute, n = Math.round(NS * Math.min(1, w.snow)), b = NR * 3;
-      for (let i = 0; i < NS; i++) {
-        if (i >= n) { pa.setXYZ(i, 0, -1e4, 0); continue; }
-        let y = o[b + i * 3 + 1] - this.pT * 0.12; y = y - Math.floor((y + 1) / 2) * 2;
-        const ph = this.pT * 0.8 + i;
-        pa.setXYZ(i, c.x + o[b + i * 3] * R + Math.sin(ph) * R * 0.01, c.y + y * R * 0.7, c.z + o[b + i * 3 + 2] * R + Math.cos(ph * 0.7) * R * 0.01);
-      }
-      pa.needsUpdate = true; const m = this.snowPts.material as THREE.PointsMaterial; m.opacity = 0.9 * w.snow; m.size = R * 0.009;
-    }
+    if (this.rainLines.visible) { this.rainLines.geometry.setDrawRange(0, Math.round(NR * Math.min(1, w.rain)) * 2); (this.rainLines.material as THREE.LineBasicMaterial).opacity = (this.mode === 'ground' ? 0.6 : 0.42) * w.rain * (1 - this.night * 0.5) * (this.storm ? 1.25 : 1); }
+    if (this.snowPts.visible) { this.snowPts.geometry.setDrawRange(0, Math.round(NS * Math.min(1, w.snow))); const m = this.snowPts.material as THREE.PointsMaterial; m.opacity = 0.9 * w.snow; m.size = R * 0.009; }
+    // 傘：雨が降りだした・やんだら、歩く人の傘を開く・たたむ（住民の見た目の作り直しのときに反映）
+    const rn = this.rainNow(s); if (rn !== this.umbOn) { this.umbOn = rn; this.umbrellas(rn); }
+  }
+  /** v106a：雨・雪の日の車の速さの倍率（見た目だけ） */
+  private wxSlow = 1; private umbOn = false;
+  /** v106a：歩く人の傘を開く（雨）・たたむ。服はそのまま、傘の印と色だけ変える */
+  private umbrellas(on: boolean): void {
+    const UMB = [0x2a2c33, 0x2c3e8c, 0xe8e2d0, 0xb5372c, 0x3f6a4a, 0xf2f2f2];
+    for (const a of this.peds) { const L = a.L; if (!L) continue; const r = hash((a as any).rt?.person ?? (a.cur * 7 + 3), 41, 7);
+      if (on && L.t !== 'jogger' && !(L.bits & ACC.stroller) && r < 0.85) { if (!(L.bits & ACC.umbrella)) { L.bits |= ACC.umbrella; L.acc = UMB[Math.floor(r / 0.85 * 6)]; (a as any).relook = 1; } }
+      else if (!on && L.bits & ACC.umbrella) { L.bits &= ~ACC.umbrella; (a as any).relook = 1; } }
+    this.crowdKey = ''; // 駅の人だかり（屋根の下は傘なし）も見た目を作り直す
   }
 
   // ------------------------------------------------------------ 時刻と光
   private sunDir = new THREE.Vector3();
   applyTime(): void {
     // 日の出・日の入りは季節で変わる（夏至のころは 4:40〜18:50、冬至のころは 6:50〜16:40）
-    const ph = Math.cos((this.calM + 0.5 - 6) / 12 * Math.PI * 2), half = 6 + 1.1 * ph, rise = 11.8 - half;
+    const se = seasonOf(this.calM), half = se.halfDay, rise = 11.8 - half;
     const a = ((this.hour - rise) / (2 * half)) * Math.PI, e = Math.sin(a);
-    this.sunDir.set(Math.cos(a), Math.max(e, -0.25) * 0.85, 0.6).normalize();
+    this.sunDir.set(Math.cos(a), Math.max(e, -0.25) * 0.85 * (e > 0 ? se.sunK : 1), 0.6).normalize(); // v106a：昼の太陽は夏に高く、冬に低い（冬は影が長い）
     const day = smooth(-0.08, 0.3, e), up = smooth(-0.25, 0.02, e), high = smooth(0.02, 0.4, e);
     const night = 1 - smooth(-0.06, 0.14, e);
     this.night = night;
@@ -1096,7 +1111,7 @@ export class View {
     this.renderer.toneMappingExposure = lerp(0.92, 1.0, day);
     this.matWinA.emissiveIntensity = night * 1.9; this.matStWin.emissiveIntensity = night * 0.75 * (this.hour >= 1 && this.hour < 4.5 ? 0.25 : 1); // 駅は終電（1 時ごろ）から始発まで暗め NIGHT_U.value = night; NIGHT_UNI.uHour.value = this.hour; NIGHT_UNI.uT.value = performance.now() / 1000; SEASON_U.uTime.value = NIGHT_UNI.uT.value; SEASON_U.uWind.value = 0.7 + 1.6 * this.weather.rain + (this.storm ? 1.5 : 0);
     { const h = this.hour; WIN_LIT.value = h >= 16 && h < 19 ? 0.45 + 0.4 * ((h - 16) / 3) : h >= 19 && h < 22.5 ? 0.85 : h >= 22.5 ? 0.85 - 0.4 * ((h - 22.5) / 1.5) : h < 1.5 ? 0.45 - 0.2 * (h / 1.5) : h < 4.5 ? 0.22 : h < 7 ? 0.22 + 0.35 * ((h - 4.5) / 2.5) : 0.6; } this.matSign.emissiveIntensity = night * 0.75;
-    this.matLamp.opacity = night * 0.95; this.matVend.opacity = night * 0.85; this.matPool.opacity = night * 0.5; if (this.pools) this.pools.visible = night > 0.02; this.matHead.opacity = night; this.matTail.opacity = Math.min(1, 0.5 + night); this.matTail.size = 2.6 * Math.max(1, Math.min(3.5, this.dist / 320)); /* v87：昼もブレーキランプの列が見え、遠くからでも詰まった道が分かる */ this.matStars.opacity = night * (1 - up) * 0.9 * (1 - oc);
+    this.matLamp.opacity = night * 0.95; this.matVend.opacity = night * 0.85; this.matPool.opacity = night * 0.5; if (this.pools) this.pools.visible = night > 0.02; this.matHead.opacity = Math.max(night, 0.85 * this.weather.rain, 0.6 * this.weather.snow, this.fogDay ? 0.6 : 0); /* v106a：雨・雪・霧の日は昼もライトをつける */ this.matTail.opacity = Math.min(1, 0.5 + night); this.matTail.size = 2.6 * Math.max(1, Math.min(3.5, this.dist / 320)); /* v87：昼もブレーキランプの列が見え、遠くからでも詰まった道が分かる */ this.matStars.opacity = night * (1 - up) * 0.9 * (1 - oc);
     this.matCloud.color.copy(C(0x2a3350).lerp(C(0xffc9a8), up).lerp(C(0xffffff), high).lerp(C(0x6b7178).multiplyScalar(0.35 + 0.65 * day), Math.min(1, oc * 0.9)));
     if (this.clouds) this.clouds.scale.set(1, 1 + oc * 0.6, 1);
     this.renderer.toneMappingExposure *= 1 - 0.06 * wet;
@@ -2242,7 +2257,7 @@ export class View {
         }
         let vt = vmax;
         if (!Number.isNaN(tr.stopAt)) { const rem = (tr.stopAt - tr.d) * tr.dir; vt = Math.min(vmax, Math.sqrt(2 * DEC * Math.max(0, rem)) + 0.4);
-          if (rem <= 0.3) { const st = tr.stopSt; tr.stopAt = NaN; tr.v = 0; vt = 0; if (st >= 0 && st < stations.length) { tr.stopped = st; tr.wait = 8; tr.door = 1; if (live(k)) { this.stFill.set(stations[st].id, this.stLeft.get(stations[st].id) ?? 0.15); this.stArr.set(stations[st].id, this.lifeT); const [hx0, , hz0] = railAt(P, tr.d); this.sfx('trainStop', hx0, 0, hz0); } } } } // 乗客が乗る
+          if (rem <= 0.3) { const st = tr.stopSt; tr.stopAt = NaN; tr.v = 0; vt = 0; if (st >= 0 && st < stations.length) { tr.stopped = st; tr.wait = 8; tr.door = 1; if (live(k)) { this.stFill.set(stations[st].id, this.stLeft.get(stations[st].id) ?? 0.15); this.stArr.set(stations[st].id, this.lifeT); { const l = this.stArrs.get(stations[st].id) ?? []; l.push(this.lifeT); if (l.length > 3) l.shift(); this.stArrs.set(stations[st].id, l); } const [hx0, , hz0] = railAt(P, tr.d); this.sfx('trainStop', hx0, 0, hz0); } } } } // 乗客が乗る
         tr.v = tr.v < vt ? Math.min(vt, tr.v + ACC * dt) : vt;
         tr.d += dt * tr.v * tr.dir;
         if (tr.d < 0 || tr.d > P.len) {
@@ -2324,10 +2339,10 @@ export class View {
     const cap = Math.round(CROWD_N * (this.quality === 'low' || this.lite ? 0.4 : this.quality === 'mid' ? 0.7 : 1)), rk = night ? 0.08 : 0.3 + 0.7 * r;
     let n = 0, nt = 0; const capT = 4000, cp = this.camera.position, lod2 = this.pLod() ** 2; void cap;
     // v102：駅の人は実数どおり（住民の乗車から）。近くの人は品質の上限まで精細な人で、遠くの人・上限を超えた分は簡略な人で
-    const put = (x: number, y: number, z: number, yaw: number, ph: number, amp: number) => {
-      nt++; if (n >= cap || (x - cp.x) ** 2 + (z - cp.z) ** 2 + (y - cp.y) ** 2 > lod2) { const L = this.crowdLooks[nt % CROWD_N]; this.frusS.center.set(x, y, z); if (this.frus.intersectsSphere(this.frusS)) this.lowPed.put(x, y + 0.05, z, yaw, L.scale * L.width, L.scale, L.scale, L.shirt); return; }
+    const umb = this.rainNow(s), put = (x: number, y: number, z: number, yaw: number, ph: number, amp: number, out = true) => {
+      nt++; if (n >= cap || (x - cp.x) ** 2 + (z - cp.z) ** 2 + (y - cp.y) ** 2 > lod2) { const L = this.crowdLooks[nt % CROWD_N]; this.frusS.center.set(x, y, z); if (this.frus.intersectsSphere(this.frusS)) this.lowPed.put(x, y + 0.05, z, yaw, L.scale * L.width, L.scale, L.scale, farCol(L)); return; }
       const L = this.crowdLooks[n]; this.tmpQ.setFromAxisAngle(up, yaw); this.tmpV.set(x, y, z); this.tmpS.set(L.scale * L.width, L.scale, L.scale); this.tmpM.compose(this.tmpV, this.tmpQ, this.tmpS); this.tmpS.set(1, 1, 1);
-      this.crowdP.mesh.setMatrixAt(n, this.tmpM); this.crowdP.setPose(n, ph, amp * L.amp); n++; };
+      this.crowdP.mesh.setMatrixAt(n, this.tmpM); this.crowdP.setPose(n, ph, amp * L.amp); this.crowdP.setBits(n, umb && out && L.t !== 'jogger' && (n % 7) ? L.bits | ACC.umbrella : L.bits); n++; }; // v106a：雨の日は屋根の外（広場・歩道・バス停）の人が傘をさす
     for (const sp of this.stSpots) {
       const b = byId.get(sp.id); if (!b || b.status !== 'operating' || !sp.pts.length) continue;
       // v87：駅の混雑率（sim の stationStats）で、ホームの人数・乗り残し・駅前にあふれる人が変わる
@@ -2343,17 +2358,32 @@ export class View {
       if (Rh >= 0) { const plat = Rh * 10 / 60 * f, gate = Rh * 2 / 60, walk = Rh * 4 / 60, npz = pz.length / 4, nqq = P.q.length / 4, nst = Math.min(P.st.length / 4, 320);
         W0[0] = Math.min(np, plat); W0[1] = Math.min(np * 2, plat - W0[0]); W0[2] = Math.min(npz, gate); W0[3] = lk.queue > 0 ? Math.min(nqq, gate - W0[2]) : 0; W0[4] = Math.min(nst, Math.max(0, gate - W0[2] - W0[3])); void walk; } // v105b：駅へ歩く人は住民の歩く人（駅までの区間）がそのまま歩道を流れるので、歩道に立たせる 4 分ぶんはやめた（改札前にあふれた分だけ歩道に並ぶ）
       const [want, dup, spill, nq, ns] = W0.map(v => Math.round(Math.max(0, v)));
-      for (let k = 0; k < want && nt < capT; k++) put(sp.pts[k * 3], sp.pts[k * 3 + 1], sp.pts[k * 3 + 2], (k * 2.39) % (Math.PI * 2), 0, 0);
-      for (let k = 0; k < dup && nt < capT; k++) { const q = (k * 7) % Math.max(1, want), a = k * 2.39 + 0.7, d = 0.55 + (k % 3) * 0.12; put(sp.pts[q * 3] + Math.cos(a) * d, sp.pts[q * 3 + 1], sp.pts[q * 3 + 2] + Math.sin(a) * d, a, 0, 0); }
+      for (let k = 0; k < want && nt < capT; k++) put(sp.pts[k * 3], sp.pts[k * 3 + 1], sp.pts[k * 3 + 2], (k * 2.39) % (Math.PI * 2), 0, 0, false);
+      for (let k = 0; k < dup && nt < capT; k++) { const q = (k * 7) % Math.max(1, want), a = k * 2.39 + 0.7, d = 0.55 + (k % 3) * 0.12; put(sp.pts[q * 3] + Math.cos(a) * d, sp.pts[q * 3 + 1], sp.pts[q * 3 + 2] + Math.sin(a) * d, a, 0, 0, false); }
       if (!pz.length) continue;
-      // 列車が着いた直後：降りた人がホームから改札・駅前へ歩いていく（混むほど多い）
-      const ta = this.lifeT - (this.stArr.get(sp.id) ?? -99);
-      if (ta < 10 && !night && np) { const m = Math.round(Math.min(90, 6 + lk.load * 18) * (0.4 + 0.6 * rk));
-        for (let k = 0; k < m && nt < capT; k++) { const u = ta / 10 * 1.7 - (k % 20) * 0.035; if (u <= 0 || u >= 1) continue; const a0 = ((k * 7) % np) * 3, g = (k % 12) * 4;
-          const x0 = sp.pts[a0], y0 = sp.pts[a0 + 1], z0 = sp.pts[a0 + 2], x1 = pz[g], y1 = pz[g + 1], z1 = pz[g + 2];
-          put(x0 + (x1 - x0) * u, y0 + (y1 - y0) * u, z0 + (z1 - z0) * u, Math.atan2(x1 - x0, z1 - z0), this.lifeT * 6 + k, 1); } }
+      // 列車が着いた後：降りた人がホームから改札へ、そこから駅の入口の通路を通って歩道へ出て、まわりの道（バス停）へ散っていく（混むほど多い）。
+      // v106a：前は改札に近い広場の 12 か所へまっすぐ歩いて消えていたので、広場の真ん中に人のかたまりができていた。最近 3 本の列車の分を描く
+      const pe = this.pathEnv(s), o = this.aO, npz = pz.length / 4, bus = P.rt.filter(r => r.bus), walk = P.rt.filter(r => !r.bus);
+      if (!night && np) for (const t0 of this.stArrs.get(sp.id) ?? []) { const ta = this.lifeT - t0; if (ta > 75) continue; const m = Math.round(Math.min(90, 6 + lk.load * 18) * (0.4 + 0.6 * rk));
+        for (let k = 0; k < m && nt < capT; k++) { const tk = ta - (k % 24) * 0.6 - Math.floor(k / 24) * 0.25; if (tk <= 0) continue; // 降りた順に少しずつ
+          const a0 = ((k * 7) % np) * 3, g = (k % 12) * 4, x0 = sp.pts[a0], y0 = sp.pts[a0 + 1], z0 = sp.pts[a0 + 2], gx = pz[g], gy = pz[g + 1], gz = pz[g + 2], V = 1.5 + (k % 5) * 0.08;
+          let d = tk * V; const L1 = Math.hypot(gx - x0, gz - z0);
+          if (d < L1) { const f = d / Math.max(0.01, L1); put(x0 + (gx - x0) * f, y0 + (gy - y0) * f, z0 + (gz - z0) * f, Math.atan2(gx - x0, gz - z0), this.lifeT * 6 + k, 1, false); continue; }
+          d -= L1; const hk = hash(k * 13 + Math.floor(t0 * 7), 3, 77), rt = bus.length && hk < 0.25 ? bus[(k * 5) % bus.length] : walk.length ? walk[(k * 7 + Math.floor(t0 * 3)) % walk.length] : bus[0];
+          if (!rt) { // 入口の通路の無い駅：広場の外側の立ち位置へ散らばって消える
+            const f0 = (npz > 60 ? 30 + ((k * 37) % (npz - 30)) : (k * 7) % Math.max(1, npz)) * 4, fx = pz[f0], fz = pz[f0 + 2], L2 = Math.hypot(fx - gx, fz - gz); if (d >= L2) continue;
+            const f = d / Math.max(0.01, L2); put(gx + (fx - gx) * f, gy + (pz[f0 + 1] - gy) * f, gz + (fz - gz) * f, Math.atan2(fx - gx, fz - gz), this.lifeT * 6 + k, 1); continue; }
+          const L2 = Math.hypot(rt.ex - gx, rt.ez - gz);
+          if (d < L2) { const f = d / Math.max(0.01, L2), x = gx + (rt.ex - gx) * f, z = gz + (rt.ez - gz) * f; put(x, this.surfY(x, z) + 0.15, z, Math.atan2(rt.ex - gx, rt.ez - gz), this.lifeT * 6 + k, 1); continue; }
+          if (!routeAt(o, pe, rt, d - L2)) continue;
+          put(o.x, this.surfY(o.x, o.z) + 0.15, o.z, Math.atan2(o.dx, o.dz), this.lifeT * 6 + k, 1); } }
       // 改札前の人だかりと駅前広場：混雑率 0.85 から改札の前に固まり、1.5 で広場いっぱいに広がる（改札に近い順）
-      for (let k = 0; k < spill && nt < capT; k++) put(pz[k * 4], pz[k * 4 + 1], pz[k * 4 + 2], pz[k * 4 + 3], 0, 0);
+      // v106a：住民の乗車から出した人数で、入場規制のない（混みすぎていない）駅は、立ち止まらずに歩道から入口の通路・広場を通って改札へ歩いて入る
+      if (Rh >= 0 && lk.queue <= 0 && walk.length) for (let k = 0; k < spill && nt < capT; k++) { const rt = walk[(k * 3) % walk.length], g = (k % 12) * 4, gx = pz[g], gz = pz[g + 2], L2 = Math.hypot(rt.ex - gx, rt.ez - gz), Lr = 40 + L2;
+        const d = Lr * (1 - (((k * 0.618) + this.lifeT / (Lr / 1.4)) % 1)); // 歩道（入口から 40m）→ 入口の通路 → 広場 → 改札（d：改札までの残り）
+        if (d < L2) { const f = d / Math.max(0.01, L2), x = gx + (rt.ex - gx) * f, z = gz + (rt.ez - gz) * f; put(x, this.surfY(x, z) + 0.15, z, Math.atan2(gx - rt.ex, gz - rt.ez), this.lifeT * 6 + k, 1); continue; }
+        if (!routeAt(o, pe, rt, d - L2)) continue; put(o.x, this.surfY(o.x, o.z) + 0.15, o.z, Math.atan2(-o.dx, -o.dz), this.lifeT * 6 + k, 1); }
+      else for (let k = 0; k < spill && nt < capT; k++) put(pz[k * 4], pz[k * 4 + 1], pz[k * 4 + 2], pz[k * 4 + 3], 0, 0);
       // 入場規制：広場の外側に、折り返しの列（混雑率 1.2 から。列の先頭から順に詰まる）
       for (let k = 0; k < nq && nt < capT; k++) put(P.q[k * 4], P.q[k * 4 + 1], P.q[k * 4 + 2], P.q[k * 4 + 3], (k % 9) * 0.3, 0.15);
       // まわりの歩道：駅へ向かう人で埋まる（混雑率 1.1 から。駅に近い歩道から）
@@ -2411,11 +2441,13 @@ export class View {
     const k = `${s.month}:${s.bVersion}`; if (this.stSK !== k) { this.stSK = k; try { this.stSC = stationStats({ ...s, pol: {} } as GameState); } catch { this.stSC = []; } } return this.stSC; }
   private stSK = ''; private stSC: { b: Building; crowd: number; riders: number }[] = [];
   /** v87：駅前広場の立ち位置（x, y, z, 向き）。改札（駅舎の正面）に近い順で、線路と直角の向きに伸びる行列から広場いっぱいへ */
-  private plaza = new Map<number, { pz: number[]; q: number[]; st: number[] }>(); private stLeft = new Map<number, number>(); private stArr = new Map<number, number>();
+  private plaza = new Map<number, { pz: number[]; q: number[]; st: number[]; rt: AlightRoute[] }>(); private stLeft = new Map<number, number>(); private stArr = new Map<number, number>();
+  /** v106a：駅ごとの、最近 3 本の列車が着いた時刻（降りた人が散っていくのを、列車ごとに描く） */
+  private stArrs = new Map<number, number[]>(); private aO: PathOut = { x: 0, z: 0, dx: 0, dz: 1 };
   /** 駅前の立ち位置（それぞれ x, y, z, 向き の並び）。pz：改札（駅舎の正面）に近い順の広場（v88 で 1.6 倍の広さ）、q：入場規制の折り返しの列、st：駅のまわりの歩道 */
-  private plazaPts(s: GameState, sp: StationSpot, b: Building): { pz: number[]; q: number[]; st: number[] } {
+  private plazaPts(s: GameState, sp: StationSpot, b: Building): { pz: number[]; q: number[]; st: number[]; rt: AlightRoute[] } {
     const c = this.plaza.get(sp.id); if (c) return c;
-    const P = this.railPaths[sp.path], out = { pz: [] as number[], q: [] as number[], st: [] as number[] }; if (!P) { this.plaza.set(sp.id, out); return out; }
+    const P = this.railPaths[sp.path], out = { pz: [] as number[], q: [] as number[], st: [] as number[], rt: [] as AlightRoute[] }; if (!P) { this.plaza.set(sp.id, out); return out; }
     const [tx0, , tz0, yaw] = railAt(P, sp.d), tx = Math.sin(yaw), tz = Math.cos(yaw), nx = -tz, nz = tx, lx = (b.x + b.w / 2) * TILE, lz = (b.y + b.h / 2) * TILE;
     const dot = (lx - tx0) * nx + (lz - tz0) * nz, side = dot >= 0 ? 1 : -1, along = Math.max(-30, Math.min(30, (lx - tx0) * tx + (lz - tz0) * tz)), across = Math.max(14, Math.min(35, dot * side));
     const sx = tx0 + tx * along + nx * side * across, sz = tz0 + tz * along + nz * side * across, rr = seeded(sp.id * 31 + 7), pts: [number, number, number][] = [];
@@ -2441,6 +2473,8 @@ export class View {
         if (ns && (aV || Math.abs(k) < hE) && !(ew && Math.abs(k) < hE + walkW(hE))) sw.push([cx + sg * (walkMid(hN) + j1 * walkW(hN)), cz + k, dd + Math.abs(k) * 0.2, cz > lz ? Math.PI : 0]); } }
     sw.sort((p, q) => p[2] - q[2]);
     for (const [x, z, , yw] of sw.slice(0, 700)) out.st.push(x, this.surfY(x, z) + 0.15, z, yw + (rr() - 0.5) * 0.6);
+    // v106a：降りた人・駅へ入る人の道筋（駅前広場の側の、駅の入口の通路から歩道へ。render/alight.ts）
+    if (!REAL) { const gx = out.pz[0] ?? sx, gz = out.pz[2] ?? sz; out.rt = alightRoutes(pe, s.road, H, b, fr, s.busStops ?? []).filter(r => Math.hypot(r.ex - gx, r.ez - gz) < 70); }
     this.plaza.set(sp.id, out); return out;
   }
   // ------------------------------------------------------------ 交通の流れ（混雑レイヤーで、道路の上を流れる矢印。混むほど遅く赤く）
@@ -2670,7 +2704,7 @@ export class View {
     if (t) { q.hurt = '🚑 けが人｜' + profileOf(s, t, tl => this.incPlace(tl)); q.hurtShort = shortWho(s, t.person, tl => this.incPlace(tl)); }
   }
   /** 検査用：施設の混み具合（v98：住民から） */
-  occOf(id: number): unknown { const s = this.getState(), b = s.buildings.find(o => o.id === id); if (!b) return null; occDay.holiday = this.isHol(); occDay.day = this.dayNo; return occupancyOf(s, b, this.hour); }
+  occOf(id: number): unknown { const s = this.getState(), b = s.buildings.find(o => o.id === id); if (!b) return null; occDay.holiday = this.isHol(); occDay.day = this.dayNo; occDay.rain = this.rainNow(s); return occupancyOf(s, b, this.hour); }
   /** 検査用：いまのできごとのけが人の紹介 */
   incHurt(): string[] { return this.incs.map(q => q.hurt ?? ''); }
   /** できごとを 1 つ起こす（見ている所の近く）。起こせたら true。want で種類を決められる（検査用） */
@@ -2822,7 +2856,7 @@ export class View {
       const pp = this.patrolP; if (r < pp) { vm = 10; vc = 0x1c1e22; } else if (r < pp + 0.004) { vm = 11; vc = 0xf6f6f2; } else if (r < pp + 0.006) { vm = 12; vc = 0xc0261c; }
       else if (r < 0.05) { vm = 15; vc = pk([0x2a2c33, 0x3a5a8a, 0xc0392b, 0x6a8a4a, 0xd9a03a, 0xf2f2f2, 0x7a5a8a]); a.speed = 6 + R() * 3; }
       else if (r < 0.1) { vm = 16; vc = pk([0x2a2c33, 0x3a5a8a, 0xc0392b, 0x6a8a4a, 0xd9a03a, 0xf2f2f2, 0x7a5a8a, 0x8a6a4a]); a.speed = 5.5 + R() * 1.5; }
-      else if (r < 0.14) { vm = 9; vc = pk([0x24262a, 0x24262a, 0xf4f4f2, 0xe8c840, 0x2f8a5a]); }
+      else if (r < 0.14 + 0.06 * this.weather.rain) { vm = 9; vc = pk([0x24262a, 0x24262a, 0xf4f4f2, 0xe8c840, 0x2f8a5a]); } // v106a：雨の日はタクシーが多い（そのぶんバイク・自転車が減る）
       else if (r < 0.2) { const u = (r - 0.14) / 0.06, T: [number, number, number[], number][] = [[0.24, WV('moto'), [0x24262a, 0xc0392b, 0x2a5fb0, 0xd8d8d8], 1.0], [0.4, WV('roadbike'), [0xd8382c, 0x24262a, 0xf2f2f2, 0x2a8ac8], 0.75], [0.58, WV('mamachari'), [0xf2f2f2, 0x6a8a4a, 0x8a6a4a, 0x2a2c33], 0.45], [0.68, WV('kick'), [0x2aa060, 0x24262a, 0xe8c030], 0.55], [0.76, WV('postbike'), [0xc8261c], 0.6], [0.8, WV('kitchen'), [0xe8c030, 0x6ab0d8, 0xf2c8d4], 1], [0.88, WV('welfare'), [0xf4f4f2, 0xc4c8cc], 1], [0.95, WV('kyoshu'), [0xf4f4f2], 0.75], [1, WV('whitebike'), [0xf6f6f2], 1.1]];
         const e = T.find(x => u < x[0]) ?? T[0]; vm = e[1]; vc = pk(e[2]); a.speed *= e[3]; }
       else if (r < 0.2 + this.deliP()) { const b = R() < 0.55; vm = WV(b ? 'delibike' : 'delimoto'); vc = pk([0x1c1e22, 0x2a8a4a, 0xc8302a, 0x58b8d8, 0xe8a020]); a.speed *= b ? 0.65 : 0.95; } // v89：フードデリバリー（保温バッグの色）
@@ -2899,7 +2933,7 @@ export class View {
         mesh.castShadow = true; mesh.frustumCulled = false; this.scene.add(mesh); this.festObjs.push(mesh);
       }
     }
-    const occG = new Geo(), occSpots: typeof this.life = [];
+    const occG = new Geo(), occSpots: typeof this.life = [], peO = this.pathEnv(s), frO = this.frontOf(s), pavedO = REAL ? null : (x: number, z: number) => { const k = surfaceAt(peO, s.road, H, x, z, frO); return k === 2 || k === 3; }; // v106a：施設の列は歩道・入口の通路の上に
     occSpots.push(...this.dayFx.build({ s, cm, rain, place: b => this.place(s, b), surfY: (x, z) => this.surfY(x, z), tx, tz, festAt: this.festAt })); // v106b：出来事の人だかり（近い人は精細に、遠い人は簡略に）
     { const cl = this.dayFx.closed; if (cl.size) for (const a of this.cars) if (!(a as any).em && (cl.has(a.cur) || cl.has(a.next))) (a as any).dead = 1; } // 通行止めの道にいる車は、ほかの道へ（消す）
     for (const b of s.buildings) {
@@ -2908,7 +2942,7 @@ export class View {
       if (Math.abs(cx - tx) > R || Math.abs(cz - tz) > R) continue;
       // v95：施設の利用者の人だかり（混み具合と時間帯で。render/occupancy.ts）。扱わない施設は従来の数
       // v102：人数は実数どおり（1 人を 1 人で）。注視点に近い人から品質の上限までを精細な人で、残りを簡略な人（lodcrowd.ts）で描く
-      const plan = crowdPlan(s, b, hr, this.place(s, b), 1);
+      const plan = crowdPlan(s, b, hr, this.place(s, b), 1, pavedO);
       if (plan) { plan.spots.forEach((sp, k) => { const L = makeLook(sp.t, seeded(b.id * 977 + k), cm, rain); if (sp.kid) L.scale *= 0.7;
         occSpots.push({ x: sp.x, z: sp.z, y: heightAt(m, sp.x, sp.z) + 0.2, r: sp.r, ph: hash(k * 7 + b.id) * 6.28, sp: sp.sp, L, wp: hash(k * 11 + b.id) * 6.28 }); }); if (plan.props) plan.props(occG, (x, z) => heightAt(m, x, z)); }
       const n = plan ? 0 : Math.round(this.lifeCount(s, b) * (fest && (fam(b.kind) === 'park' || fam(b.kind) === 'shop' || b.kind === 'station') ? 2 : 1)), hw = b.w * TILE * 0.36, hd = b.h * TILE * 0.36;
@@ -2950,7 +2984,7 @@ export class View {
     if (!this.lifeP) return;
     this.lifeT += dt;
     if (this.celebT > 0) this.celebT -= dt;
-    const key = `${this.festOn(s) ? 'F' : ''}${s.bVersion}:${Math.round(this.target.x / 200)}:${Math.round(this.target.z / 200)}:${Math.floor(this.hour)}:${(s.teams ?? []).length}:${s.month}:${this.rainNow(s)}:${occupancyPhase(this.hour)}`+ `:${this.isHol() ? 'H' : ''}${this.dayNo}`; occDay.holiday = this.isHol(); occDay.day = this.dayNo; // v98：施設の人だかりは住民の居場所から（休日・日で変わる）
+    const key = `${this.festOn(s) ? 'F' : ''}${s.bVersion}:${Math.round(this.target.x / 200)}:${Math.round(this.target.z / 200)}:${Math.floor(this.hour)}:${(s.teams ?? []).length}:${s.month}:${this.rainNow(s)}:${occupancyPhase(this.hour)}`+ `:${this.isHol() ? 'H' : ''}${this.dayNo}`; occDay.holiday = this.isHol(); occDay.day = this.dayNo; occDay.rain = this.rainNow(s); // v98：施設の人だかりは住民の居場所から（休日・日で変わる）
     this.dayKey = this.dayFx.update(s, this.hour); // v106b
     if (key + this.dayKey !== this.lifeKey) { this.lifeKey = key + this.dayKey; this.rebuildLife(s); }
     this.dayFx.tick(dt, (x, z) => this.surfY(x, z));
@@ -2960,7 +2994,7 @@ export class View {
     this.life.forEach(p => {
       const a = t * p.sp + p.ph, x = p.x + Math.cos(a) * p.r, z = p.z + Math.sin(a * 0.7) * p.r;
       // v102：遠くの人・画面の外の人は簡略な人で（画面の外は描かない）
-      if ((x - cp.x) ** 2 + (z - cp.z) ** 2 + (p.y - cp.y) ** 2 > lod2) { this.frusS.center.set(x, p.y, z); if (this.frus.intersectsSphere(this.frusS)) this.lowPed.put(x, p.y, z, a, p.L.scale * p.L.width, p.L.scale, p.L.scale, p.L.shirt); return; }
+      if ((x - cp.x) ** 2 + (z - cp.z) ** 2 + (p.y - cp.y) ** 2 > lod2) { this.frusS.center.set(x, p.y, z); if (this.frus.intersectsSphere(this.frusS)) this.lowPed.put(x, p.y, z, a, p.L.scale * p.L.width, p.L.scale, p.L.scale, farCol(p.L)); return; }
       const i = ln++; if (this.lifeSlotL[i] !== p.L) { this.lifeSlotL[i] = p.L; this.lifeP.setLook(i, p.L); lDirty = true; }
       // 進む向きと速さ（円を描く道のりの微分）から、向きと歩きの位相を決める
       const vx = -Math.sin(a) * p.r * p.sp, vz = Math.cos(a * 0.7) * 0.7 * p.r * p.sp, v = Math.hypot(vx, vz), L = p.L;
@@ -2972,7 +3006,7 @@ export class View {
     this.lifeP.mesh.count = ln; if (lDirty) this.lifeP.commitLooks(); if (ln) this.lifeP.commitPose();
     // v102：簡略な人（施設の人だかりの残り）。見えている物だけ
     for (const p of this.lifeFar) { const a = t * p.sp + p.ph, x = p.x + Math.cos(a) * p.r, z = p.z + Math.sin(a * 0.7) * p.r; this.frusS.center.set(x, p.y, z); if (!this.frus.intersectsSphere(this.frusS)) continue;
-      this.lowPed.put(x, p.y, z, a, p.L.scale, p.L.scale, p.L.scale, p.L.shirt); }
+      this.lowPed.put(x, p.y, z, a, p.L.scale, p.L.scale, p.L.scale, farCol(p.L)); }
     // 煙：上りながら広がって消える
     let n = 0;
     for (const src of this.smokeSrc) for (let k = 0; k < 10 && n < 160; k++, n++) {
@@ -3158,7 +3192,7 @@ export class View {
       if (ped && a.lead !== undefined) { const ld = this.rPeds[a.lead]; a.p = ld.p; a.d = ld.d; a.dir = ld.dir; a.lane = ld.lane; a.speed = ld.speed; a.d -= a.dir * a.speed * dt * (ped ? 1 : 0); }
       if (ped) a.d += a.dir * a.speed * dt;
       else {
-        const dEnd = a.dir > 0 ? P.len - a.d : a.d, me = VT_HL[a.vm ?? 0]; let vt = a.speed * (P.cls >= 3 ? 1.3 : 0.85) * Math.min(1, 0.25 + dEnd / 14);
+        const dEnd = a.dir > 0 ? P.len - a.d : a.d, me = VT_HL[a.vm ?? 0]; let vt = a.speed * this.wxSlow * (P.cls >= 3 ? 1.3 : 0.85) * Math.min(1, 0.25 + dEnd / 14);
         for (const o of by.get(a.p) ?? []) if (o !== a && o.dir === a.dir) { const g = (o.d - a.d) * a.dir - me - VT_HL[o.vm ?? 0] - 2; if (g > -3 && g < 60) vt = Math.min(vt, Math.sqrt(8 * Math.max(0, g))); }
         a.v ??= vt; a.v += Math.max(-7 * dt, Math.min(2.2 * dt, vt - a.v)); a.d += a.dir * a.v * dt;
       }
@@ -3191,7 +3225,8 @@ export class View {
     head.needsUpdate = true; this.headPts.geometry.setDrawRange(0, this.rCars.length);
   }
   /** 雨の日（6 月の梅雨と、大雨・台風・洪水のとき）は傘をさす */
-  private rainNow(s: GameState): boolean { return calMonth(s.month) === 5 || s.events.active.some(e => RAIN_EVENTS.has(e.id)); }
+  /** v106a：いま雨か雪が降っているか（その日の天気。傘・公園の人数に使う）。前は 6 月はずっと雨・大雨のできごとの間だけ、で画面の天気と合っていなかった */
+  private rainNow(s: GameState): boolean { void s; return this.wT.rain > 0.5 || this.wT.snow > 0.5; }
   /** 歩く人の見た目を決め、ときどき 2〜3 人づれにする（連れは先頭の人の横を同じ速さで歩く） */
   private dressPeds<T extends Walk & { speed: number }>(list: T[], max: number): T[] {
     const s = this.getState(), cm = calMonth(s.month), rain = this.rainNow(s), out: T[] = [];
@@ -3225,7 +3260,7 @@ export class View {
     const y = py + (1 - Math.abs(Math.sin(a.ph))) * 0.035 * L.amp * L.scale * a.mv;
     // v102：遠くの人は簡略な人で（1 人 約 1,300 三角形 → 22 三角形）。近くの人は詰めた番号に書く（描かない人の分の頂点の計算を省く）
     const cp = this.camera.position; void i;
-    if ((px - cp.x) ** 2 + (pz - cp.z) ** 2 + (py - cp.y) ** 2 > this.pLod() ** 2 || this.pedN >= 420) { this.lowPed.put(px, y, pz, yaw, L.scale * L.width, L.scale, L.scale, L.shirt); return; }
+    if ((px - cp.x) ** 2 + (pz - cp.z) ** 2 + (py - cp.y) ** 2 > this.pLod() ** 2 || this.pedN >= 420) { this.lowPed.put(px, y, pz, yaw, L.scale * L.width, L.scale, L.scale, farCol(L)); return; }
     const n = this.pedN++; if (this.pedSlotL[n] !== L) { this.pedSlotL[n] = L; this.pedP.setLook(n, L); this.pedLookDirty = true; }
     this.tmpQ.setFromAxisAngle(this.upV, yaw); this.tmpV.set(px, y, pz); this.tmpS.set(L.scale * L.width, L.scale, L.scale);
     this.tmpM.compose(this.tmpV, this.tmpQ, this.tmpS); this.tmpS.set(1, 1, 1);
@@ -3327,7 +3362,7 @@ export class View {
     const jam = this.flow().jam, ty = this.target.y;
     const pe = this.pathEnv(s);
     return { ...pe, road: s.road, H, surfY: (x, z) => this.surfY(x, z),
-      slow: i => { const v = (s.vc[i] || 0) * jam; return v < 0.8 ? 1 : 1 / (1 + (v - 0.8) * 4); },
+      slow: i => { const v = (s.vc[i] || 0) * jam; return (v < 0.8 ? 1 : 1 / (1 + (v - 0.8) * 4)) * this.wxSlow; },
       seen: (x, z) => { this.frusS.center.set(x, ty, z); return this.frus.intersectsSphere(this.frusS); } };
   }
   /** v102：遠くの簡略な形で描く住民を合わせる。手段ごとに「見えている住民の数 − 精細に描いた数」まで（近い順の一覧の、遠い方を切る） */
@@ -3344,6 +3379,7 @@ export class View {
   private qk(): number { return (this.quality === 'high' ? 1 : this.quality === 'mid' ? 0.65 : 0.35) * (this.lite ? 0.55 : 1); }
   private resPlanNow(s: GameState): Plan {
     const p = residentPlan(s, this.hour, this.isHol(), this.target.x / TILE, this.target.z / TILE, 24, 3600, this.dayNo); // v102：見えている住民を全部（上限を超えた分は遠くの簡略な形で描く）
+    if (this.rainNow(s)) for (const t of p.trips) if (t.mode === RM_WALK && !t.nw && rainTaxi(s.seed, t.person, t.role, this.dayNo)) { t.mode = RM_CAR; (t as any).taxi = 1; p.visible[RM_WALK]--; p.visible[RM_CAR]++; } // v106a：雨の日は歩く人の一部がタクシーに（見た目だけ）
     this.resPlan = p; this.resT = 0; this.resInfo.visible = p.visible.map(v => v); this.resInfo.total = p.total; this.resInfo.holiday = p.holiday; return p;
   }
   /** 描く数：見えている住民の数どおり（上限を超えるときは上限で切る）。バスは乗客 25 人で 1 台 */
@@ -3401,6 +3437,7 @@ export class View {
     const t = (a as any).rt as RTrip | undefined, R = Math.random;
     if (!t || (a as any).work || a.kind === 1) { this.dressVeh(a); if ((a as any).work && a.vm !== undefined && a.vm < 10 && a.kind !== 1) { a.vm = 9; a.vc = [0x24262a, 0xf4f4f2, 0xe8c840, 0x2f8a5a][(R() * 4) | 0]; } return; }
     if (t.mode === RM_BIKE) { const road = t.role === 3 && R() < 0.3; a.vm = WV(road ? 'roadbike' : 'mamachari'); a.vc = road ? [0xd8382c, 0x24262a, 0xf2f2f2, 0x2a8ac8][(R() * 4) | 0] : [0xf2f2f2, 0x6a8a4a, 0x8a6a4a, 0x2a2c33][(R() * 4) | 0]; a.speed *= road ? 0.75 : 0.45; a.v = undefined; return; }
+    if ((t as any).taxi) { a.vm = 9; a.vc = [0x24262a, 0xf4f4f2, 0xe8c840, 0x2f8a5a][(R() * 4) | 0]; a.v = undefined; return; } // v106a：雨の日のタクシー
     const kd = carKindOf(R()); a.vm = VEH_MODELS.indexOf(kd); a.vc = carColor(R(), kd === 'kei' || kd === 'keitruck'); a.v = undefined;
   }
   /** 住民の見た目：役割と用事から（小学生・中学生・働く人・買い物の人・高齢者。休日は普段着） */
@@ -3570,7 +3607,7 @@ export class View {
     if (this.dbgVeh) this.dbgVeh.push(-1e9, 0, 0, 0, -1); // 検査用：コマの区切り
     this.vehBegin();
     this.camera.updateMatrixWorld(); this.frusM.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse); this.frus.setFromProjectionMatrix(this.frusM);
-    this.far.step(dt, this.farEnv(s), this.target.x, this.target.z, 0, 1100); // v102：遠くを動く住民
+    this.far.rain = this.rainNow(s); this.far.step(dt, this.farEnv(s), this.target.x, this.target.z, 0, 1100); // v102：遠くを動く住民
     const HL = (a: { vm?: number }) => VT_HL[a.vm ?? 0], segs = new Map<number, { t: number; hl: number; id: number; lane: number }[]>(), keyOf = (c: number, n: number) => c * 100000 + n;
     const put = (c: number, n: number, t: number, hl: number, id: number, lane: number) => { const k = keyOf(c, n), l = segs.get(k); if (l) l.push({ t, hl, id, lane }); else segs.set(k, [{ t, hl, id, lane }]); };
     const pkSeg = new Map<number, number>(); // v95：路上に止めた車（駐車違反）は列に入れず、後ろの車は右へよけて抜ける
@@ -3675,7 +3712,7 @@ export class View {
       const VA = a as any; if (VA.vr) { const r = VA.vr as number[]; a.cur = r[VA.vi]; a.next = r[Math.min(r.length - 1, VA.vi + 1)]; a.nn = r[Math.min(r.length - 1, VA.vi + 2)]; } // v95：違反の車は決めた道筋を走り、終わりで止められる
       else if (em) this.emRoute(a, em); else if (a.nn === undefined || !s.road[a.nn] || a.nn === a.next) a.nn = a.cur === a.next ? a.next : VA.goal >= 0 ? this.resNext(s, a.next, a.cur, VA.goal, false) : this.nextTile(s, a.next, a.cur, false);
       // v86：目標の速さ（道・渋滞・曲がり角で変わる）まで加減速する。前の車・赤信号・踏切の手前では、止まれる速さまで落とす（前は一定の速さで、止まるときは瞬間に止まっていた）
-      const vc = (s.vc[a.cur] || 0) * jam; let vt = a.speed * (s.road[a.cur] >= 2 ? 1.25 : 0.8) / (1 + 1.6 * vc * vc * vc);
+      const vc = (s.vc[a.cur] || 0) * jam; let vt = a.speed * this.wxSlow * (s.road[a.cur] >= 2 ? 1.25 : 0.8) / (1 + 1.6 * vc * vc * vc);
       if (em?.lit) vt = 13 / (1 + 0.5 * vc * vc); // 緊急走行（渋滞がひどいと、それでも遅れる）
       else { const cr = jamLook(vc).crawl; if (cr > 0) vt *= Math.max(0, 1 - cr * (0.55 + 0.6 * Math.sin(this.lifeT * 0.9 - (a.cur % W + ((a.cur / W) | 0) + a.t) * 0.8))); // v87：のろのろ（止まっては少し進む波が後ろへ伝わる）
         if ((a as any).yl && !VA.vr) vt = 0; if (VA.vr) vt *= VA.po ? 1 : 1.7; } // 緊急車両が近い：左に寄って止まる。v95：違反の車は速く走る

@@ -3,16 +3,16 @@
 // node scripts/v102-perf.mjs（先に npx vite build）。OUT=docs/v102-perf-after.json  QS=low,mid,high  N=6（測るコマ数）
 import { open } from './shot.mjs';
 import fs from 'fs';
-const OUT = process.env.OUT ?? 'docs/v102-perf.json', QS = (process.env.QS ?? 'low,mid,high').split(','), N = Number(process.env.N ?? 6), WARM = Number(process.env.WARM ?? 4), SC = process.env.SC ? process.env.SC.split(',') : null; // v105a：WARM（測る前に回すコマ数）・SC（場面を絞る）
+const OUT = process.env.OUT ?? 'docs/v102-perf.json', QS = (process.env.QS ?? 'low,mid,high').split(','), N = Number(process.env.N ?? 6), WARM = Number(process.env.WARM ?? 4), SC = process.env.SC ? process.env.SC.split(',') : null, WEATHER = process.env.WEATHER ?? 'clear'; // v105a：WARM（測る前に回すコマ数）・SC（場面を絞る）。v106a：WEATHER（clear・rain・snow）
 const { browser, page, errors } = await open(1280, 800, process.env.MAPID ?? 'sumino');
 page.setDefaultTimeout(900000); await page.waitForTimeout(1500);
-await page.evaluate(() => { const S = window.__sumu, g = S.game, s = g.state; s.tutorial.done = true; s.goalPick = false; g.speed = 0; S.fixedQuality = true;
+await page.evaluate(W => { const S = window.__sumu, g = S.game, s = g.state; s.tutorial.done = true; s.goalPick = false; g.speed = 0; S.fixedQuality = true;
   s.notes = []; S.ui.refresh(); const md = document.getElementById('modal'); if (md) md.style.display = 'none';
-  document.getElementById('app').classList.add('photo'); const v = S.view; v.clockRun = false; v.weatherForce = 'clear'; v.__frame = v.frame; v.frame = () => {};
+  document.getElementById('app').classList.add('photo'); const v = S.view; v.clockRun = false; v.weatherForce = W; v.__frame = v.frame; v.frame = () => {};
   // 区間ごとの時間を測るため、主な処理を包む
   const T = v.__t = {}; const wrap = (o, k, name) => { const f = o[k]; if (typeof f !== 'function') return; o[k] = function (...a) { const t = performance.now(); try { return f.apply(this, a); } finally { T[name] = (T[name] ?? 0) + performance.now() - t; } }; };
-  for (const k of ['moveAgents', 'rebuildTown', 'rebuildRoads', 'rebuildSites', 'decorate', 'rebuildOverlay', 'updateLod', 'moveBuses', 'dramatize', 'updatePaddy', 'spawnAgents']) wrap(v, k, k);
-});
+  for (const k of ['moveAgents', 'rebuildTown', 'rebuildRoads', 'rebuildSites', 'decorate', 'rebuildOverlay', 'updateLod', 'moveBuses', 'dramatize', 'updatePaddy', 'spawnAgents', 'updateWeather']) wrap(v, k, k);
+}, WEATHER);
 const info = await page.evaluate(() => { const S = window.__sumu, s = S.game.state, W = S.W; let x = 0, y = 0, n = 0, best = null, bv = -1e9;
   for (const b of s.buildings) if (b.hh) { const h = b.hh.reduce((a, c) => a + c, 0); x += b.x * h; y += b.y * h; n += h; }
   const cx = Math.round(x / n), cy = Math.round(y / n);
@@ -39,7 +39,7 @@ for (const q of QS) {
       const ri = v.resInfo ?? {};
       return { q, scene: mode === 'ground' ? '地上' : null, tris: all.tris, calls: all.calls, shadowTris: all.tris - ns.tris, shadowCalls: all.calls - ns.calls,
         jsMs: +(js / N).toFixed(1), totalMs: +(tot / N).toFixed(1), per, cars: v.cars.length, peds: v.peds.length, visible: ri.visible, drawn: ri.drawn, far: ri.far };  }, [q, info[at], d, pitch, mode, N, WARM]);
-    r.scene = name; res.push(r); console.log(JSON.stringify(r));
+    r.scene = name; r.weather = WEATHER; res.push(r); console.log(JSON.stringify(r));
   }
 }
 fs.writeFileSync(OUT, JSON.stringify(res, null, 1));

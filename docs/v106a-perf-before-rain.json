@@ -1,0 +1,44 @@
+[
+ {
+  "q": "mid",
+  "scene": "全景",
+  "tris": 4613790,
+  "calls": 310,
+  "shadowTris": 1310554,
+  "shadowCalls": 111,
+  "jsMs": 56.5,
+  "totalMs": 6687.5,
+  "per": {
+   "updateWeather": 9.8,
+   "moveBuses": 0,
+   "updateLod": 21.2,
+   "dramatize": 0,
+   "updatePaddy": 0,
+   "moveAgents": 2.8
+  },
+  "cars": 91,
+  "peds": 155,
+  "weather": "rain"
+ },
+ {
+  "q": "mid",
+  "scene": "駅前",
+  "tris": 8503681,
+  "calls": 190,
+  "shadowTris": 3463174,
+  "shadowCalls": 82,
+  "jsMs": 12.4,
+  "totalMs": 13336.2,
+  "per": {
+   "updateWeather": 0.3,
+   "moveBuses": 0,
+   "updateLod": 0.1,
+   "dramatize": 0,
+   "updatePaddy": 0.1,
+   "moveAgents": 8.5
+  },
+  "cars": 83,
+  "peds": 141,
+  "weather": "rain"
+ }
+]

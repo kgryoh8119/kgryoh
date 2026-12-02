@@ -82,8 +82,12 @@ export function tripTile(t: FarTrip, W: number): number {
   const x = Math.round(t.from % W + (t.to % W - t.from % W) * t.prog), y = Math.round(((t.from / W) | 0) + (((t.to / W) | 0) - ((t.from / W) | 0)) * t.prog);
   return y * W + x;
 }
+/** v106a：傘の色（people.ts の makeLook と同じ並び） */
+const UMB_COL = [0x2a2c33, 0x2c3e8c, 0xe8e2d0, 0xb5372c, 0x3f6a4a, 0xf2f2f2];
 export class FarFlow {
   movers: FarMover[] = [];
+  /** v106a：雨・雪の日。遠くの人は形を変えず、傘の色にする（8.5 割の人） */
+  rain = false;
   constructor(public cars: LowSet, public peds: LowSet) {}
   /** 遠くに描く住民の一覧を合わせる（同じ人は位置を保つ。いなくなった人は消し、新しい人を足す） */
   sync(list: FarTrip[], env: FarEnv): void {
@@ -151,7 +155,7 @@ export class FarFlow {
       const x = o.x, z = o.z;
       const d2 = (x - camX) ** 2 + (z - camZ) ** 2; if (d2 < n2 || d2 > f2 || !env.seen(x, z)) continue;
       const y = m.y0 + (m.y1 - m.y0) * m.u, yaw = Math.atan2(o.dx, o.dz);
-      if (ped) { this.peds.put(x, y + 0.1, z, yaw, 1, 1, 1, m.col);
+      if (ped) { const ur = this.rain ? h1(m.person * 13 + 5) : 1; this.peds.put(x, y + 0.1, z, yaw, 1, 1, 1, ur < 0.85 ? UMB_COL[Math.floor(ur / 0.85 * 6)] : m.col);
         // v105b：いっしょに歩く人。送り迎えの子は親の横、集団登校の班は班長の後ろに 2 列で
         for (let j = 1; j <= m.k; j++) { const grp = m.kid > 0.7, back = grp ? Math.ceil(j / 2) * 0.95 : 0.1 + (j - 1) * 0.5, lat = grp ? (j % 2 ? 0.32 : -0.32) : -0.5 * m.side;
           this.peds.put(x - o.dx * back + o.dz * lat, y + 0.1, z - o.dz * back - o.dx * lat, yaw, m.kid, m.kid, m.kid, PED_COL[grp ? 1 : 0][j % 4]); } }
