@@ -4,6 +4,7 @@
 // 「淡々とした表示（従来）」に戻す設定は localStorage（端末ごとの好み。街の計算には使わない）。
 import type { GameState, Issue } from '../sim/index';
 import { gapsOf, type Decision, type AnnualReport } from '../sim/report';
+import { upcoming, dateText, type DayEv } from '../sim/dayevents';
 
 const esc = (t: string) => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 const num = (v: number, d = 0) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString('ja-JP', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -139,3 +140,52 @@ export function reportTalk(rep: AnnualReport): string {
   if (worst) { const D = STAFF[worst.d.issue ? deptOf(worst.d.issue) : 'plan']; out.push(say(D.head, `「${worst.d.label}」は、実行前より悪くなった指標があります。原因を調べて、次の手を考えます。`)); }
   return `<section class="st-brief st-report">${out.join('')}</section>`;
 }
+
+// ---------------------------------------------------------------- v106b：毎日の小さな出来事（暦の行事）の知らせ
+const pctOf = (v: number) => `${Math.round((v - 1) * 100)}%`;
+/** 効果のひとこと（sim の効果そのままの数字） */
+function effText(e: DayEv): string {
+  if (e.sponsored) return '市が協賛する行事として開きます（効果は行事の設定のとおり）。';
+  const p: string[] = [];
+  if (e.mul.visitors) p.push(`来訪者が ${pctOf(e.mul.visitors)}`);
+  if (e.mul.shopRev) p.push(`お店の売上が ${pctOf(e.mul.shopRev)}`);
+  const sat = (e.add['sat:all'] ?? 0) + Math.max(e.add['sat:2'] ?? 0, e.add['sat:3'] ?? 0);
+  if (sat) p.push(`${e.add['sat:all'] ? '暮らしの満足' : '子育て世帯の満足'}が少し`);
+  return p.length ? `今月は${p.join('、')}上がる見込みです。` : '市の数字への影響はありません。';
+}
+const PRE: Record<string, (e: DayEv) => string> = {
+  hatsumode: e => `来月の${dateText(e)}は元日です。神社やお寺に初詣の人が集まり、参道に屋台も出ます。`,
+  sotsugyo: e => `来月の${dateText(e)}は小学校の卒業式です。朝の校門のまわりに、スーツの保護者が集まります。`,
+  nyugaku: e => `来月の${dateText(e)}は小学校の入学式です。新しい 1 年生が、保護者と校門をくぐります。`,
+  hanabi: e => `来月の${dateText(e)}は花火大会です。夜 7 時から、会場のまわりに見物の人と屋台が並びます。`,
+  natsu: e => `来月の${dateText(e)}は夏祭り・盆踊りです。やぐらを組んで、夕方から踊りの輪ができます。`,
+  aki: e => `来月の${dateText(e)}は秋祭りです。神輿が町をまわり、境内に屋台が出ます。`,
+  undokai: e => `来月の${dateText(e)}は小学校の運動会です。校庭に保護者のテントが並びます。`,
+  marathon: e => `来月の${dateText(e)}は市民マラソンです。朝 8 時半から昼まで、コースの道路を通行止めにします。`,
+  delay: () => '',
+  typhoon: e => `${dateText(e)}ごろ、台風が近づく見込みです。進路はそれそうですが、情報を見ておきます。`,
+};
+const DAY: Record<string, (e: DayEv) => string> = {
+  hatsumode: () => 'あけましておめでとうございます。三が日は、神社やお寺が初詣の人でにぎわっています。',
+  sotsugyo: () => '今日は小学校の卒業式です。校門の前で、記念写真を撮る親子が並んでいます。',
+  nyugaku: () => '今日は小学校の入学式です。桜の下で、新しい 1 年生と保護者が写真を撮っています。',
+  hanabi: () => '今夜は花火大会です。日が暮れたら、会場の上に花火が上がります。屋台も並んでいます。',
+  natsu: () => '今日は夏祭り・盆踊りです。夕方から、やぐらのまわりに踊りの輪ができます。',
+  aki: () => '今日は秋祭りです。神輿が町をまわっています。境内には屋台が出ています。',
+  undokai: () => '今日は小学校の運動会です。朝から校庭で、紅白に分かれてリレーや玉入れをしています。',
+  marathon: () => '今日は市民マラソンです。コースの道路は昼まで通行止めで、沿道に応援の人が並んでいます。',
+  delay: () => '朝の電車が、車両点検で 10 分ほど遅れています。駅のホームが混んでいますが、9 時半ごろには元に戻ります。',
+  typhoon: () => '台風が近づいています。大きな被害は出ない見込みですが、危機管理室で情報を見ています。念のため、早めの帰宅を呼びかけます。',
+};
+/** 今月の出来事（当日）と来月の出来事（前もって）を、担当の部長・係長が知らせる。replay は「見に行く」ボタンを出すか */
+export function eventTalk(s: GameState, replay = true): string {
+  if (staffPlain()) return '';
+  const l = upcoming(s, 2), now = l.filter(x => x.month === s.month), next = l.filter(x => x.month === s.month + 1 && x.ev.id !== 'delay');
+  if (!now.length && !next.length) return '';
+  const out: string[] = [];
+  for (const { ev } of now) out.push(say(STAFF[ev.dept].head, `${ev.icon} ${dateText(ev)}。${DAY[ev.id](ev)}${effText(ev)}`, replay && ev.look !== 'warn' ? [{ label: '見に行く', act: 'dayev', arg: ev.id, primary: true }] : [], ev.good ? '' : 'st-warn'));
+  for (const { ev } of next) out.push(say(STAFF[ev.dept].staff, `${ev.icon} ${PRE[ev.id](ev)}`, [], 'st-small'));
+  return `<section class="st-brief st-dayev" aria-label="今月と来月の出来事"><h2>街の出来事 <small>暦の行事・催し（毎年だいたい同じころ）</small></h2>${out.join('')}</section>`;
+}
+/** 当日の短い知らせ（ニュースの帯） */
+export function eventNews(e: DayEv): string { return `${e.good ? '🎆' : e.id === 'delay' ? '🚃' : '🌀'} ${dateText(e)}　${DAY[e.id](e)}`; }

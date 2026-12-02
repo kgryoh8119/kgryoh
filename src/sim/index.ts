@@ -43,3 +43,4 @@ export type { LoopId, IndicatorId, IndicatorDef as LoopIndicatorDef, LoopOption,
 export { renewCostOf, DEFER_PREMIUM, BIG_STORES } from './loopHooks';
 
 import './wire'; // v90：ゲームループの指標と対策を、記録・試算・年次報告につなぐ
+export * from './dayevents';

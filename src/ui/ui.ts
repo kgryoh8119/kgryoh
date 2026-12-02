@@ -33,7 +33,10 @@ import { loadCareer, canRun, startRun } from '../career';
 import { familiesOf, featured, famTitle, famWhere, moodIcon, driverOf, type Family } from './people';
 import { issueSteps, pastResults, reportHtml, policyCard, buildFacts, voiceDetail, voiceDistrict, districtCenter, type IssueFlow, type PolicyTrial } from './flow';
 import { trialOptions, compareTrial, annualReport, type AnnualReport } from '../sim/report';
-import { staffBrief, staffPlain, setStaffPlain, staffLater, tabTalk } from './staff';
+import { staffBrief, staffPlain, setStaffPlain, staffLater, tabTalk, eventTalk, eventNews } from './staff';
+import { FollowUI } from './follow'; // v106b：住民を追いかける
+import { dayEvents } from '../sim/dayevents';
+import { venueView } from '../render/dayfx';
 
 type Tool = { t: 'select' } | { t: 'road'; road: 1 | 2 } | { t: 'tunnel'; road: 1 | 2 } | { t: 'bridge'; road: 1 | 2 } | { t: 'overpass' } | { t: 'footbridge' } | { t: 'canal' } | { t: 'busStop'; on: boolean } | { t: 'railKind'; kind: 0 | 1 | 2 } | { t: 'street'; style: StreetKey | 'none' } | { t: 'levee' } | { t: 'area'; v: 0 | 1 | 2 } | { t: 'terra'; op: TerraOp } | { t: 'widen'; on: boolean } | { t: 'flyover' } | { t: 'unroad' } | { t: 'rail'; level: 1 | 2 | 3; grade: 0 | 1 | 2 | 3 } | { t: 'railgrade'; grade: 0 | 1 | 2 | 3 } | { t: 'unrail' } | { t: 'repair' } | { t: 'zone'; zone: Zone } | { t: 'devarea'; zone: 1 | 2 | 3 } | { t: 'build'; kind: Kind; move?: number } | { t: 'sandbox'; kind: Kind };
 type Tab = 'home' | 'term' | 'voice' | 'money' | 'policy' | 'fc' | 'fac' | 'mayor' | 'city';
@@ -123,6 +126,8 @@ const bname = (b: Building) => (b.name ? b.name.replace(/^横浜市立/, '').rep
 
 export class UI {
   game: Game; view: View;
+  /** v106b：住民を追いかけるカード */
+  fw!: FollowUI;
   tool: Tool = { t: 'select' };
   group: string | null = null;
   tab: Tab = 'home';
@@ -148,6 +153,8 @@ export class UI {
 
   constructor(game: Game, view: View) {
     this.game = game; this.view = view;
+    this.fw = new FollowUI(view, () => this.game.view, m => this.toast(m));
+    game.onMonth.push(() => { if (this.game.auto && this.game.speed >= 3) return; for (const e of dayEvents(this.game.state)) this.newsShow(eventNews(e)); }); // v106b：今日の出来事をニュースの帯で
     game.onMonth.push(() => { const rd = this.game.reportDue; if (rd && !this.game.auto) { this.game.reportDue = null; const rep = annualReport(this.game.state, rd.from, rd.to, rd.title); if (rep.rows.length) { this.reportOpen = rep; this.renderModal(); } } if (this.ix?.trial) { this.ix.trial = null; this.ix.confirm = false; } this.refreshIxOpts(); if (this.ix?.open === 'result') this.ix.open = null; this.ptrial = null; });
     game.onMonth.push(() => { if (this.game.auto) { const last = this.game.autoLog.filter(n => n.month === this.game.state.month); if (last.length) this.toast(`オート：${last[last.length - 1].text}${last.length > 1 ? `（ほか ${last.length - 1} 件）` : ''}`); } });
     game.onSave.push(() => { const f = this.game.saveFail; this.renderSaveMark(); if (f && f.where === '自動保存') this.toast('自動保存に失敗しました。上の「未保存」からファイルに保存できます', true); if (this.menu) this.renderModal(); });
@@ -175,12 +182,13 @@ export class UI {
 
   /** 短い知らせ。いつも 1 つだけ出す。長い文は最初の文だけにし、（）の補足は省く（全文はベルの「お知らせ」に残る） */
   /** v98：画面の人・車を押したときの住民の紹介（押した所の近くに小さく。押すか 8 秒で消える） */
-  personCard(text: string, x: number, y: number): void {
+  personCard(text: string, x: number, y: number, pid = -1): void {
     document.getElementById('personcard')?.remove();
     const d = document.createElement('div'); d.id = 'personcard';
     d.style.cssText = `position:fixed;z-index:60;left:${Math.max(8, Math.min(window.innerWidth - 290, x + 14))}px;top:${Math.max(8, Math.min(window.innerHeight - 150, y - 20))}px;width:270px;padding:8px 10px;border-radius:8px;background:rgba(255,255,255,.96);color:#223;font-size:12px;line-height:1.55;box-shadow:0 2px 10px rgba(0,0,0,.25);cursor:pointer`;
     text.split('｜').forEach((s, i) => { const l = document.createElement('div'); l.textContent = s; if (i === 0) l.style.fontWeight = 'bold'; d.appendChild(l); });
-    d.onclick = () => d.remove(); document.body.appendChild(d); setTimeout(() => d.remove(), 8000);
+    if (pid >= 0) { const b = document.createElement('button'); b.className = 'btn small primary'; b.textContent = '👣 この人を追いかける'; b.style.marginTop = '6px'; b.onclick = e => { e.stopPropagation(); d.remove(); this.fw.start(pid); }; d.appendChild(b); } // v106b
+    d.onclick = () => d.remove(); document.body.appendChild(d); setTimeout(() => d.remove(), pid >= 0 ? 12000 : 8000);
   }
   toast(msg: string, err = false): void {
     let t = msg.replace(/\u0001.*$/, '');
@@ -270,7 +278,7 @@ export class UI {
       const tile = this.view.pick(e.clientX, e.clientY);
       if (d.mode === 'tool' || d.mode === 'tap') this.commit(d.start, tile, e.pointerType !== 'mouse');
       else if (this.tool.t !== 'select' && e.pointerType === 'mouse') this.preview(tile);
-      else if (d.btn === 0 && !d.moved && this.view.mode === 'orbit' && !this.photo) { const who = this.tool.t === 'select' ? this.view.pickPerson(e.clientX, e.clientY) : null; if (who) this.personCard(who, e.clientX, e.clientY); else this.select(tile); } // v98：人・車を押すと、その住民の紹介
+      else if (d.btn === 0 && !d.moved && this.view.mode === 'orbit' && !this.photo) { const who = this.tool.t === 'select' ? this.view.pickPerson(e.clientX, e.clientY) : null; if (who) this.personCard(who, e.clientX, e.clientY, this.view.lastPick); else this.select(tile); } // v98：人・車を押すと、その住民の紹介
     };
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
     cv.addEventListener('pointerleave', () => { if (!this.drag) this.clearPreview(); });
@@ -279,7 +287,7 @@ export class UI {
       const tg = e.target as HTMLElement; if (tg && (tg.tagName === 'TEXTAREA' || tg.tagName === 'INPUT' || tg.tagName === 'SELECT')) return;
       const k = e.key.toLowerCase();
       if (k === ' ') { e.preventDefault(); this.setSpeed(this.game.speed ? 0 : (this.lastSpeed || 1)); return; }
-      if (k === 'escape') { this.view.followCar = -1; this.escape(); return; }
+      if (k === 'escape') { this.view.followCar = -1; if (this.fw.on) { this.fw.stop(); return; } this.escape(); return; } // v106b：住民を追いかけるのをやめる
       if (k === 'z' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); this.doUndo(); return; }
       if (['1', '2', '3'].includes(k) && !e.ctrlKey && !e.metaKey) { this.setSpeed(Number(k)); return; }
       this.view.keys.add(k);
@@ -650,6 +658,12 @@ export class UI {
       case 'card': { this.renderModal(); this.makeCard().then(u => { this.menu = false; this.shot = u; albumAdd(u, `${this.s.cityName}の記念カード`); this.renderModal(); }); break; }
       case 'album': this.albumOpen = !this.albumOpen; this.renderModal(); break;
       case 'albumdel': albumDel(Number(arg)); this.renderModal(); break;
+      case 'followwho': this.fw.pick(); break; // v106b
+      case 'dayev': { // v106b：出来事を見に行く（会場へカメラを動かし、時計をその時刻にする）
+        const ev = this.view.dayFx.replay(arg) ?? dayEvents(s).find(e => e.id === arg); if (!ev) break;
+        const vv = venueView(s, ev, this.view.target.x, this.view.target.z); if (!vv) { this.toast('会場が見つかりません'); break; }
+        this.fw.stop(''); this.view.hour = Math.min(ev.h1 - 0.1, ev.h0 + (ev.look === 'fire' ? 0.5 : ev.look === 'bon' ? 2.2 : 0.6)); this.view.clockRun = true; this.view.focus(vv.tile, vv.dist); this.view.want.pitch = vv.pitch;
+        this.toast(`${ev.name}を見に行きます`); this.renderViewbar(); break; }
       case 'follow': { const on = this.view.follow(this.view.followCar < 0); this.toast(on ? `${driverOf(this.s, this.view.followCar)}の車を追いかけます。地図を動かすか、もう一度押すとやめます` : '追いかけるのをやめました'); this.renderViewbar(); break; }
       case 'challenge': if (!this.s.challenge) { this.gc = this.gc === arg ? null : arg; this.renderModal(); } break; // 任期を始めるときに挑戦も始める（それまでは選び直せる）
       case 'chseen': if (g.state.challenge) g.state.challenge.seen = true; this.renderModal(); break;
@@ -1090,7 +1104,7 @@ export class UI {
       (v.layer !== 'none' ? `<div class="vrow leg"><div class="legendbar">${leg[v.layer].map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join('')}</div></div>` : '') +
       `<div class="vrow"><span>地図</span>${L.map(([id, n]) => `<button class="seg" data-act="layer" data-arg="${id}" aria-pressed="${v.layer === id}">${n}</button>`).join('')}</div>` +
       `<div class="vrow"><span>暮らし</span>${L2.map(([id, n]) => `<button class="seg" data-act="layer" data-arg="${id}" aria-pressed="${v.layer === id}">${n}</button>`).join('')}</div>` +
-      `<div class="vrow opt2"><span>カメラ</span><button class="seg" data-act="follow" aria-pressed="${v.followCar >= 0}">🚗 住民を追う</button><button class="seg" data-act="tour">🚁 街めぐり</button><button class="seg" data-act="ride" data-arg="train" aria-pressed="${this.view.ride === 'train'}">🚃 電車に乗る</button><button class="seg" data-act="ride" data-arg="bus" aria-pressed="${this.view.ride === 'bus'}">🚌 バスに乗る</button><button class="seg" data-act="camrot" data-arg="-1" aria-label="左に回す">⟲ 回す</button><button class="seg" data-act="camrot" data-arg="1" aria-label="右に回す">回す ⟳</button><button class="seg" data-act="camzoom" data-arg="1" aria-label="近づく">＋ 近づく</button><button class="seg" data-act="camzoom" data-arg="-1" aria-label="離れる">− 離れる</button></div><div class="vrow opt2"><span>視点</span><button class="seg" data-act="cam" data-arg="orbit" aria-pressed="${v.mode === 'orbit'}">俯瞰</button><button class="seg" data-act="cam" data-arg="ground" aria-pressed="${v.mode === 'ground'}">地上</button><button class="seg" data-act="cam" data-arg="photo">フォト</button>` +
+      `<div class="vrow opt2"><span>カメラ</span><button class="seg" data-act="followwho" aria-pressed="${this.fw.on}">👣 今日のだれか</button><button class="seg" data-act="follow" aria-pressed="${v.followCar >= 0}">🚗 住民を追う</button><button class="seg" data-act="tour">🚁 街めぐり</button><button class="seg" data-act="ride" data-arg="train" aria-pressed="${this.view.ride === 'train'}">🚃 電車に乗る</button><button class="seg" data-act="ride" data-arg="bus" aria-pressed="${this.view.ride === 'bus'}">🚌 バスに乗る</button><button class="seg" data-act="camrot" data-arg="-1" aria-label="左に回す">⟲ 回す</button><button class="seg" data-act="camrot" data-arg="1" aria-label="右に回す">回す ⟳</button><button class="seg" data-act="camzoom" data-arg="1" aria-label="近づく">＋ 近づく</button><button class="seg" data-act="camzoom" data-arg="-1" aria-label="離れる">− 離れる</button></div><div class="vrow opt2"><span>視点</span><button class="seg" data-act="cam" data-arg="orbit" aria-pressed="${v.mode === 'orbit'}">俯瞰</button><button class="seg" data-act="cam" data-arg="ground" aria-pressed="${v.mode === 'ground'}">地上</button><button class="seg" data-act="cam" data-arg="photo">フォト</button>` +
       `<span style="margin-left:8px">時刻</span><input id="hour" type="range" min="0" max="23.9" step="0.1" value="${v.hour.toFixed(1)}" aria-label="見た目の時刻"><b class="num" id="hourtxt">${hh}:${String(mm).padStart(2, '0')}</b><small id="wxtxt" style="margin:0 6px;white-space:nowrap">${wxText(v, this.s)}</small><button class="seg" data-act="clock" aria-pressed="${v.clockRun}" title="見た目の昼夜を自動で進める（経営の月とは独立）">自動</button></div>` +
       (v.mode === 'ground' ? `<div class="vrow gmode"><span>地上視点</span>W A S D で歩く・Q E で向き・ドラッグで見回す・Shift で走る・Esc で戻る</div>` : '');
   }
@@ -1328,7 +1342,7 @@ export class UI {
     <section><h2>満足度 <small>地区別</small></h2>
       ${DISTRICTS.map((n, d) => (st.popDistrict[d] > 1 ? this.meter(`${n} <small class="num">${n0(st.popDistrict[d])}人</small>`, st.satDistrict[d]) : `<div class="meter"><span>${n}</span><span class="note">まだ住民がいません</span><b></b></div>`)).join('')}
       ${hist.length > 2 ? `<div class="chartbox"><h4>満足度の推移 <small>%</small></h4>${sp(hist.map(h => h.sat * 100), 'hsat', v => v.toFixed(0))}</div>` : ''}</section>`;
-    return this.pEngage() + this.pMissions() + `    ${this.pIssues()}${(() => { const list = this.needs(), bad = list.filter(n => n.r < 0.97); return bad.length ? this.fold('needs-more', `<section><h2>施設・サービスの過不足 <small>${bad.length} 件（足りない順）</small></h2><div class="needs">${bad.map(n => `<div class="nrow"><span class="nn">${n.name}</span><div class="nb"><i style="width:${Math.round(n.r * 100)}%;background:var(--${n.r >= 0.97 ? 'good' : n.r >= 0.85 ? 'warn' : 'bad'})"></i></div><small>${n.text}</small>${n.btn && n.r < 0.97 ? `<button class="btn small" data-act="${n.btn[0]}" data-arg="${n.btn[1]}">${n.btn[2]}</button>` : ''}</div>`).join('')}</div></section>`, 'sub') : ''; })()}` + quick + this.foldAll(body, ['都市計画', '街の発展', '公約と再選', '人口と世帯', '天気と暮らし', '人の一生', '経済・財政', '施設の過不足', '暮らしの観点', '交通', '満足度']);
+    return (!staffPlain() && !this.game.draft ? eventTalk(this.s) : '') /* v106b：今月と来月の出来事（担当者が知らせる） */ + this.pEngage() + this.pMissions() + `    ${this.pIssues()}${(() => { const list = this.needs(), bad = list.filter(n => n.r < 0.97); return bad.length ? this.fold('needs-more', `<section><h2>施設・サービスの過不足 <small>${bad.length} 件（足りない順）</small></h2><div class="needs">${bad.map(n => `<div class="nrow"><span class="nn">${n.name}</span><div class="nb"><i style="width:${Math.round(n.r * 100)}%;background:var(--${n.r >= 0.97 ? 'good' : n.r >= 0.85 ? 'warn' : 'bad'})"></i></div><small>${n.text}</small>${n.btn && n.r < 0.97 ? `<button class="btn small" data-act="${n.btn[0]}" data-arg="${n.btn[1]}">${n.btn[2]}</button>` : ''}</div>`).join('')}</div></section>`, 'sub') : ''; })()}` + quick + this.foldAll(body, ['都市計画', '街の発展', '公約と再選', '人口と世帯', '天気と暮らし', '人の一生', '経済・財政', '施設の過不足', '暮らしの観点', '交通', '満足度']);
   }
   /** 任期：公約・ビジョン・支持率・再選の見込み・市長の取り組み・隣の市町 */
   /** 施設の成長：レベル（増築・増設の補助）・改修オプション・外観・移設 */

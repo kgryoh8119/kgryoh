@@ -136,6 +136,7 @@ const extLook = (m: MapDef, x: number, y: number): number => (!REAL && m.deco &&
 import { DISTRICTS } from '../sim/types';
 import { residentPlan, profileOf, shortWho, stationFlow, isHoliday, companionTrips, lookOf, RM_WALK, RM_BIKE, RM_BUS, RM_CAR, type Plan, type RTrip } from './residents'; // v98
 import { BusQueues, stopGeo, type StopGeo } from './busstops'; // v105b
+import { DayFx } from './dayfx'; // v106b：毎日の小さな出来事
 import { busWaiting } from '../sim/people';
 import { LowSet, FarFlow, lowPersonGeo, lowCarGeo, tripTile, type FarEnv } from './lodcrowd'; // v102
 import { roadGeom, lanePos, walkPos, walkMid, type PathEnv } from './farpath'; // v103
@@ -2368,13 +2369,13 @@ export class View {
   /** v98：駅ごとの、いまの混雑率を住民の乗車から出す（1 時間あたりの乗車 ÷ 輸送力。輸送力は sim の stationStats の混雑率と 1 日の乗降から逆算した、
    *  増発・複線・車両基地を込みの値。朝のピーク 1 時間に 1 日の乗車の 3 割として、1 日 9000 人 = 100% の sim の目安に合わせる）。住民がいなければ null（今までの値） */
   private stCrowdRes(s: GameState): Map<number, number> | null {
-    const key = `${s.month}:${s.bVersion}:${Math.floor(this.hour * 4)}:${this.isHol() ? 1 : 0}`;
+    const key = `${s.month}:${s.bVersion}:${Math.floor(this.hour * 4)}:${this.isHol() ? 1 : 0}:${this.dayFx?.delayK ?? 1}`;
     if (this.stRK === key) return this.stRC;
     this.stRK = key; this.stRC = null;
     const ss = this.stStats(s); if (!ss.length || !(s.stats.pop > 0)) return null;
     try {
       const f = stationFlow(s, this.hour, this.isHol()), out = new Map<number, number>(); let any = false;
-      for (const x of ss) { const capK = x.crowd > 41 && x.crowd < 339 ? x.riders / (9000 * (x.crowd - 40) / 100) : 1, v = f.now.get(x.b.id) ?? 0; if (f.am.get(x.b.id)) any = true;
+      for (const x of ss) { const capK = x.crowd > 41 && x.crowd < 339 ? x.riders / (9000 * (x.crowd - 40) / 100) : 1, v = (f.now.get(x.b.id) ?? 0) * (this.dayFx?.delayK ?? 1); // v106b：電車の遅れの朝はホームに人がたまる if (f.am.get(x.b.id)) any = true;
         out.set(x.b.id, Math.round(40 + 100 * v / (9000 * 0.5 * 0.3 * Math.max(0.3, capK)))); }
       this.stRC = any ? out : null; this.stRAm = f.am; this.stRNow = f.now;
     } catch { this.stRC = null; }
@@ -2621,6 +2622,9 @@ export class View {
   private incFeed: IncidentFeed | null = null;
   private incCone: THREE.InstancedMesh | null = null; private incBox: THREE.InstancedMesh | null = null;
   private incAgents(): Agent[] { const o: Agent[] = []; for (const q of this.incs) o.push(...q.cars); return o; }
+  /** v106b：描画の日・休日か（住民を追いかけるカードの予定に使う）と、区画の地区の名前 */
+  dayInfo(): { day: number; holiday: boolean } { return { day: this.dayNo, holiday: this.isHol() }; }
+  placeName(t: number): string { return this.incPlace(t); }
   private incPlace(t: number): string { const d = (this.map as any).district?.[t]; return DISTRICTS[d] ?? '市内'; }
   private incEmit(q: Inc, fatal = false): void {
     const s = this.getState(); try { this.onIncident?.({ kind: q.kind, tile: q.tile, month: s.month, severity: q.sev, sub: q.sub, ...(fatal ? { fatal: true } : {}) }); } catch { /* 外の失敗で描画を止めない */ }
@@ -2896,6 +2900,8 @@ export class View {
       }
     }
     const occG = new Geo(), occSpots: typeof this.life = [];
+    occSpots.push(...this.dayFx.build({ s, cm, rain, place: b => this.place(s, b), surfY: (x, z) => this.surfY(x, z), tx, tz, festAt: this.festAt })); // v106b：出来事の人だかり（近い人は精細に、遠い人は簡略に）
+    { const cl = this.dayFx.closed; if (cl.size) for (const a of this.cars) if (!(a as any).em && (cl.has(a.cur) || cl.has(a.next))) (a as any).dead = 1; } // 通行止めの道にいる車は、ほかの道へ（消す）
     for (const b of s.buildings) {
       if (b.status !== 'operating') continue;
       const cx = (b.x + b.w / 2) * TILE, cz = (b.y + b.h / 2) * TILE;
@@ -2938,12 +2944,16 @@ export class View {
   }
   private festOn(s: GameState): boolean { return this.celebT > 0 || this.fwNight > 0 || (!!s.celeb && s.month === s.celeb.month); }
   private matFest: THREE.MeshStandardMaterial | null = null;
+  /** v106b：毎日の小さな出来事（暦の行事の人だかり・屋台・ランナー・花火・ホームの混雑） */
+  dayFx!: DayFx; private dayKey = '';
   private moveLife(s: GameState, dt: number): void {
     if (!this.lifeP) return;
     this.lifeT += dt;
     if (this.celebT > 0) this.celebT -= dt;
     const key = `${this.festOn(s) ? 'F' : ''}${s.bVersion}:${Math.round(this.target.x / 200)}:${Math.round(this.target.z / 200)}:${Math.floor(this.hour)}:${(s.teams ?? []).length}:${s.month}:${this.rainNow(s)}:${occupancyPhase(this.hour)}`+ `:${this.isHol() ? 'H' : ''}${this.dayNo}`; occDay.holiday = this.isHol(); occDay.day = this.dayNo; // v98：施設の人だかりは住民の居場所から（休日・日で変わる）
-    if (key !== this.lifeKey) { this.lifeKey = key; this.rebuildLife(s); }
+    this.dayKey = this.dayFx.update(s, this.hour); // v106b
+    if (key + this.dayKey !== this.lifeKey) { this.lifeKey = key + this.dayKey; this.rebuildLife(s); }
+    this.dayFx.tick(dt, (x, z) => this.surfY(x, z));
     const up = new THREE.Vector3(0, 1, 0), t = this.lifeT;
     // 施設の人：その場で少しずつ歩き回る
     const cp = this.camera.position, lod2 = this.pLod() ** 2; let ln = 0, lDirty = false;
@@ -2973,10 +2983,9 @@ export class View {
     this.tmpS.set(1, 1, 1);
     this.smoke.count = n; if (n) this.smoke.instanceMatrix.needsUpdate = true;
     // 花火：会場の上で、色とりどりの玉が開いて落ちる（夜はよく見える。お祝いの間だけ）
-    { let n = 0; const fa = this.festAt;
-      const night = this.hour >= 18 || this.hour < 4.5;
+    { let n = 0; const night = this.hour >= 18 || this.hour < 4.5, evFw = !!this.dayFx.fwAt && night && this.fwNight !== 2, fa = evFw ? this.dayFx.fwAt : this.festAt; // v106b：花火大会の夜も
       if (this.fwNight === 1 && night) this.fwNight = 2; else if (this.fwNight === 2 && !night) this.fwNight = 0; // 最初の夜が明けたら終わり
-      if (fa && this.fwNight === 2) { // 花火は日が暮れてから、その夜だけ
+      if (fa && (this.fwNight === 2 || evFw)) { // 花火は日が暮れてから、その夜だけ
         const col = new THREE.Color(), PAL = [0xff4f6a, 0xffd23a, 0x5ad0ff, 0x9aff6a, 0xff8a2a, 0xd08aff];
         for (let bst = 0; bst < 6; bst++) {
           const per = 3.2 + bst * 0.37, ph = ((t + bst * 1.1) % per) / per; if (ph > 0.85) continue;
@@ -3045,6 +3054,7 @@ export class View {
       this.flowArrows = new THREE.InstancedMesh(ag, new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, depthTest: false, transparent: true, opacity: 0.95 }), 3600); this.flowArrows.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.flowArrows.frustumCulled = false; this.flowArrows.renderOrder = 9; this.flowArrows.count = 0; this.scene.add(this.flowArrows); }
     // 施設に集まる人・煙・飛行機
     this.lifeP = new People(900, this.scene);
+    this.dayFx = new DayFx(this.scene); // v106b
     { const sg = new THREE.IcosahedronGeometry(1, 0); this.smoke = mk(sg, 160, new THREE.MeshStandardMaterial({ color: 0xd9dcde, roughness: 1, transparent: true, opacity: 0.42, depthWrite: false })); this.smoke.castShadow = false; this.smoke.count = 0; }
     { const pg = new Geo(); pg.box(0, 0, 0, 3.6, 3.4, 30, 0xf4f4f2); pg.box(0, 1.0, -2, 30, 0.5, 5.5, 0xf4f4f2); pg.box(0, 1.6, -13, 9, 0.4, 2.6, 0xf4f4f2); pg.box(0, 1.6, -13.5, 0.4, 5.5, 2.6, 0x2f6fb5); for (const x of [-7, 7]) pg.box(x, 0.2, -1, 1.4, 1.4, 3.6, 0x9aa0a6);
       this.plane = new THREE.Group(); const pm = new THREE.Mesh(pg.build(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.2 })); pm.castShadow = true; this.plane.add(pm); this.plane.visible = false; this.scene.add(this.plane); }
@@ -3116,6 +3126,7 @@ export class View {
       const nx = x + dx, ny = y + dy; if (!inMap(nx, ny)) continue;
       const j = idx(nx, ny); if (!s.road[j] || j === prev) continue;
       if (ped && s.road[j] === 3 && s.road[cur] !== 3) continue;
+      if (!ped && this.dayFx?.closed.has(j) && !this.dayFx.closed.has(cur)) continue; // v106b：市民マラソンの通行止め
       opts.push(j);
       if (!ped && s.road[j] >= 2) opts.push(j); // 車は幹線を選びやすい
       if (!ped && prev >= 0 && j - cur === cur - prev) opts.push(j, j); // 直進しやすい
@@ -3359,6 +3370,7 @@ export class View {
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const nx = x + dx, ny = y + dy; if (!inMap(nx, ny)) continue; const j = idx(nx, ny);
       if (!s.road[j] || (ped && s.road[j] === 3 && s.road[at] !== 3)) continue;
+      if (!ped && this.dayFx?.closed.has(j) && !this.dayFx.closed.has(at)) continue; // v106b：市民マラソンの通行止め
       let v = f ? (f[j] < 0 ? 1e5 : f[j] * 10) : (Math.abs(nx - gx) + Math.abs(ny - gy)) * 10;
       if (j === prev) v += f ? 0.5 : 25; if (prev >= 0 && j - at === at - prev) v -= 0.3; v += Math.random() * 0.2;
       if (v < bv) { bv = v; best = j; }
@@ -3377,6 +3389,7 @@ export class View {
     const fromNear = Math.abs(t.from % W - cx) < 22 && Math.abs(((t.from / W) | 0) - cz) < 22;
     let cur = atStart && fromNear ? t.from : this.resPos(s, t, ped);
     if (!s.road[cur] || (ped && s.road[cur] === 3)) cur = t.from; if (!s.road[cur]) return null;
+    if (!ped && this.dayFx?.closed.has(cur)) return null; // v106b：通行止めの道には車を出さない
     const next = this.resNext(s, cur, -1, t.to, ped);
     const a: Agent = { cur, next, prev: -1, t: atStart ? 0.2 : Math.random(), speed: ped ? 1.2 : 7 + Math.random() * 4, lane: Math.random() < 0.5 ? 0 : 1, yaw: 0, bob: Math.random() * 6, kind: t.mode === RM_BUS ? 1 : 0 };
     (a as any).rt = t; (a as any).goal = t.to;
@@ -3439,6 +3452,7 @@ export class View {
         for (const a of mine.slice(0, mine.length - want)) { if (ped) { (a as any).ret = 1; if (a.enter === undefined && a.exit === undefined) a.enter = 0; } else (a as any).dead = 1; }
       }
     }
+    if (this.followPerson >= 0 && !on.has(this.followPerson)) { const k = this.resPool.findIndex(t => t.person === this.followPerson); if (k >= 0) { const t = this.resPool.splice(k, 1)[0], a = this.resAgent(s, t, false); if (a) { if (t.mode === RM_WALK) { this.peds.push(...this.dressRes(this.withKids(s, [a]))); pedCh = true; } else { this.dressCar(a); this.cars.push(a); } } } } // v106b：追いかけている人は必ず精細に描く
     this.resSweep(pedCh);
     this.farSync(s, this.resPool); this.resCount(); // v102：画面に出していない住民は遠くの簡略な形で
     this.resInfo.tickMs = +(performance.now() - t0).toFixed(1);
@@ -3458,12 +3472,15 @@ export class View {
   }
   /** 画面の人・車を押したときの紹介（住民なら名前・住まい・世帯・行き先・手段）。何もなければ null */
   pickPerson(clientX: number, clientY: number): string | null {
-    const r = this.renderer.domElement.getBoundingClientRect(), mx = clientX - r.left, my = clientY - r.top; let best: Agent | null = null, bd = 16 * 16, isPed = false;
+    const r = this.renderer.domElement.getBoundingClientRect(), mx = clientX - r.left, my = clientY - r.top; let best: Agent | null = null, bd = 16 * 16, isPed = false; this.lastPick = -1;
     const test = (a: Agent, ped: boolean) => { const A = a as any; if (A.px === undefined) return; const p = this.project(A.px, (A.py ?? this.surfY(A.px, A.pz)) + (ped ? 0.9 : 0.8), A.pz); if (!p.visible) return; const d = (p.x - mx) ** 2 + (p.y - my) ** 2; if (d < bd) { bd = d; best = a; isPed = ped; } };
     for (const a of this.peds) test(a, true); for (const a of this.cars) test(a, false);
     for (const q of this.incs) if (q.victim && q.hurt) { const p = this.project(q.victim[0], this.surfY(q.victim[0], q.victim[1]) + 0.3, q.victim[1]); if (p.visible && (p.x - mx) ** 2 + (p.y - my) ** 2 < bd) return q.hurt; }
+    this.lastPick = best ? ((best as any).rt as RTrip | undefined)?.person ?? -1 : -1; // v106b：押した人の住民の番号（追いかける）
     if (!best) return null; return this.whoIs(best, isPed);
   }
+  /** v106b：最後に押した人の住民の番号（住民でなければ -1） */
+  lastPick = -1;
   /** 人・車の紹介の文（事故の知らせにも使う） */
   whoIs(a: Agent, ped: boolean): string {
     const A = a as any, s = this.getState(), t = A.rt as RTrip | undefined, place = (tile: number) => this.incPlace(tile);
@@ -3809,7 +3826,23 @@ export class View {
     this.followCar = Math.floor(Math.random() * this.cars.length); this.followPos.set(this.want.x, 0, this.want.z); this.want.dist = Math.min(this.want.dist, 170); this.want.pitch = Math.min(this.want.pitch, 0.6);
     return true;
   }
+  /** v106b：住民を追いかける（住民の番号。-1 で追わない）。画面にその人がいないとき（建物の中・遠く）は followAt（follow.ts のいまの様子の区画）を映す */
+  followPerson = -1; followAt = new THREE.Vector3(); followSeen = false; /** カードの「いま」が移動中か（建物の中・電車の中なら、画面の人がまだ歩いていても建物を映す） */ followMoving = true; private followPause = 0; private followMark: THREE.Mesh | null = null;
+  private followTick(dt: number): void {
+    const i = this.followPerson;
+    if (!this.followMark) { const g = new THREE.ConeGeometry(1.1, 2.4, 10); g.rotateX(Math.PI); this.followMark = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffd23a, toneMapped: false, depthTest: false, transparent: true, opacity: 0.92 })); this.followMark.renderOrder = 9; this.scene.add(this.followMark); }
+    if (i < 0) { this.followMark.visible = false; return; }
+    let a: Agent | null = null;
+    if (this.followMoving) for (const l of [this.peds, this.cars]) { for (const q of l) { const t = (q as any).rt as RTrip | undefined; if (!t || (q as any).dead || (q as any).px === undefined) continue; if (t.person === i || t.with?.includes(i)) { a = q; break; } } if (a) break; }
+    this.followSeen = !!a;
+    const gx = a ? (a as any).px : this.followAt.x, gz = a ? (a as any).pz : this.followAt.z, gy = a ? ((a as any).py ?? this.surfY(gx, gz)) + 2.6 : this.surfY(gx, gz) + 9;
+    this.followMark.visible = true; this.followMark.position.set(gx, gy + Math.sin(performance.now() / 300) * 0.3, gz); const sc = Math.max(1, this.dist / 120); this.followMark.scale.setScalar(sc);
+    if (this.followPause > 0) { this.followPause -= dt; return; }
+    if (this.mode !== 'orbit') return;
+    const w = this.want, f = Math.min(1, dt * 2.5); w.x += (gx - w.x) * f; w.z += (gz - w.z) * f;
+  }
   private updateCamera(dt: number): void {
+    this.followTick(dt);
     if (this.followCar >= 0) { if (this.followCar >= this.cars.length || this.mode !== 'orbit') this.followCar = -1; else { const w = this.want, f = Math.min(1, dt * 3); w.x += (this.followPos.x - w.x) * f; w.z += (this.followPos.z - w.z) * f; } }
     const k = this.keys, m = this.map;
     const f = (a: string, b: string) => (k.has(a) || k.has(b) ? 1 : 0);
@@ -3852,7 +3885,7 @@ export class View {
     else { this.ground.yaw -= dx * 0.004; this.ground.pitch -= dy * 0.003; }
   }
   panBy(dx: number, dy: number): void {
-    this.followCar = -1;
+    this.followCar = -1; if (this.followPerson >= 0) this.followPause = 2.5; // v106b：動かしたら少しのあいだ追うのを休む
     if (this.mode !== 'orbit') { this.orbitBy(dx, dy); return; }
     const w = this.want, k = w.dist * 0.0016;
     w.x += (-Math.cos(w.yaw) * dx - Math.sin(w.yaw) * dy / Math.max(0.35, Math.sin(w.pitch))) * k;
