@@ -359,7 +359,7 @@ function cornerNormals(m: { V: number[][]; F: number[][] }, P: [number, number, 
 function treeMesh(c: Ctx, m: TreeMesh, x: number, z: number, s: number, leaf: number, rot: number): void {
   const g = c.g, ca = Math.cos(rot) * s, sa = Math.sin(rot) * s, P = m.V.map(([bx, by, bz]) => [x + bx * ca - by * sa, bz * s, z - (bx * sa + by * ca)] as [number, number, number]);
   const N = cornerNormals(m, P, -0.2); // 葉のかたまりは丸く（裏返るほど向きが違う面どうしは混ぜない）
-  m.F.forEach(([a, b, d, t, sh], i) => { if (t) g.triN(P[a], P[b], P[d], N[i][0], N[i][1], N[i][2], leaf, sh); else g.tri(P[a], P[b], P[d], TRUNK, sh); });
+  m.F.forEach(([a, b, d, t, sh], i) => { if (t) g.triN(P[a], P[b], P[d], N[i][0], N[i][1], N[i][2], leaf, sh); else { const sv = g.surfv; if (sv <= -3) g.surfv = 0; g.tri(P[a], P[b], P[d], TRUNK, sh); g.surfv = sv; } }); // v106a：桜・もみじの幹は季節の色にしない
 }
 export function tree(c: Ctx, x: number, z: number, s = 1, kind = -1): void {
   const k = kind >= 0 ? kind : (c.rnd() < 0.72 ? 0 : c.rnd() < 0.6 ? 1 : 2);
@@ -369,7 +369,8 @@ export function tree(c: Ctx, x: number, z: number, s = 1, kind = -1): void {
     if (k === 1) { const sv = g.surfv; g.surfv = -2; treeMesh(c, q < 0.22 ? TM.pine : TM.conifer, x, z, s, 0x316540, rot); g.surfv = sv; return; } // 常緑樹は春の桜色・秋の紅葉にしない
     const col = k === 2 ? 0xf0b9c8 : k === 3 ? 0xc8553a : pick(c, GREENS); c.rnd();
     const m = k === 2 ? TM.sakura : q < 0.45 ? TM.round : q < 0.75 ? TM.vase : TM.oval;
-    treeMesh(c, m, x, z, s, col, rot); return;
+    const sv = g.surfv; if (k === 2 || k === 3) g.surfv = k === 2 ? -3 : -4; // v106a：桜（-3）・もみじ（-4）は季節で花・緑・紅葉・枯れ枝（scene.ts のシェーダー。葉の面だけ。幹は TRUNK の色のまま）
+    treeMesh(c, m, x, z, s, col, rot); g.surfv = sv; return;
   }
   if (k === 1) { // 針葉樹
     g.cyl(x, 0, z, 0.22 * s, 1.6 * s, 0x5b4632, 5);
@@ -378,8 +379,10 @@ export function tree(c: Ctx, x: number, z: number, s = 1, kind = -1): void {
   } else {
     const col = k === 2 ? 0xf0b9c8 : k === 3 ? 0xc8553a : pick(c, GREENS);
     g.cyl(x, 0, z, 0.25 * s, 2.4 * s, 0x5b4632, 5);
+    const sv = g.surfv; if (k === 2 || k === 3) g.surfv = k === 2 ? -3 : -4; // v106a：季節の色（細かい表示と同じ）
     g.blob(x, 4.2 * s, z, 2.3 * s, 2.2 * s, 2.3 * s, col);
     if (c.rnd() < 0.5) g.blob(x + 0.9 * s, 3.5 * s, z + 0.5 * s, 1.5 * s, 1.4 * s, 1.5 * s, col);
+    g.surfv = sv;
   }
 }
 function bush(c: Ctx, x: number, z: number, s = 1, col?: number): void { c.g.blob(x, 0.5 * s, z, 0.8 * s, 0.6 * s, 0.8 * s, col ?? pick(c, GREENS), 5); }

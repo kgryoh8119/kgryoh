@@ -31,7 +31,7 @@ export function gateNow(s: GameState, b: Building, hour: number): [number, numbe
   return out;
 }
 /** v98：描画の日（休日か・何日目か）。scene が人だかりを置き直す前に渡す */
-export const occDay = { holiday: false, day: 0 };
+export const occDay = { holiday: false, day: 0, rain: false }; // v106a：rain（雨・雪の日は外の公園・行楽地の人が減る。見た目だけ）
 
 /** 施設の混み具合。present：いまその場にいる人の数（実人数の目安）、ratio：利用÷定員（1 を超えると定員超過）、wait：入れずに待つ人（待機児童・外来の待ち） */
 export interface Occ { group: OccGroup; present: number; ratio: number; wait: number }
@@ -89,12 +89,34 @@ export function occupancyOf(s: GameState, b: Building, hour: number): Occ {
 /** 人だかりの時間の区切り（scene はこれが変わると置き直す） */
 export function occupancyPhase(h: number): string { return h < 7.4 ? 'n' : h < 8.5 ? 'a' : h < 10.25 ? 'c' : h < 10.6 ? 'b' : h < 12.7 ? 'c2' : h < 13.4 ? 'b2' : h < 15 ? 'c3' : h < 16.5 ? 'l' : h < 19 ? 'e' : 'n2'; }
 
+/** v106a：待機児童の親子の列の立ち位置（敷地の座標。+z が道路の側、hz は敷地の手前の縁）。n は親の人数（子は親 2 人に 1 人）。
+ *  paved(lx, lz)：歩道・路側帯・入口の通路か（scene が frontage.ts の surfaceAt で答える）。
+ *  v95 からは門の外の 2.4m（道路の区画の歩道の外＝草地）に並んでいた。いまは門の前の入口の通路を道路へ向かって並び、歩道に出たら歩道に沿って並ぶ。
+ *  通路が無い（交差点の区画など）ときは、まっすぐ前の歩道に沿って並ぶ。舗装が見つからないとき・並びきれない分は、敷地の中の門の内側に並ぶ */
+export function waitQueue(n: number, hz: number, paved: ((lx: number, lz: number) => boolean) | null): { lx: number; lz: number; kid: boolean }[] {
+  const out: { lx: number; lz: number; kid: boolean }[] = [], pairs: [number, number, number, number][] = []; // 親の位置・子の位置
+  if (paved && n > 0) {
+    const walkRow = (lz: number) => paved(2.6, lz) && paved(-2.6, lz);
+    let lz = hz + 0.6;
+    for (; lz < hz + 15 && pairs.length < n; lz += 0.9) { if (walkRow(lz) || !(paved(-0.45, lz) && paved(0.45, lz))) break; pairs.push([-0.45, lz, 0.45, lz]); } // 入口の通路を道路へ向かって
+    if (!pairs.length) { lz = hz + 0.3; while (lz < hz + 15 && !walkRow(lz)) lz += 0.3; } else while (lz < hz + 15 && !walkRow(lz) && paved(0, lz)) lz += 0.3;
+    if (lz < hz + 15 && walkRow(lz)) { // 歩道の帯（lz から外へ続く所）の中ほどに、2 列（親は敷地の側、子は道路の側）
+      let l2 = lz; while (l2 + 0.2 < hz + 16 && paved(2.6, l2 + 0.2)) l2 += 0.2; const mid = (lz + l2) / 2, hw = Math.min(0.35, (l2 - lz) * 0.3), zp = mid - hw, zk = mid + hw;
+      for (const sg of [1, -1]) { for (let x = 1.4; pairs.length < n && x < 45; x += 0.9) { if (!(paved(sg * x, zp) && paved(sg * x, zk))) break; pairs.push([sg * x, zp, sg * x, zk]); } if (pairs.length >= n) break; }
+    }
+  }
+  for (let k = 0; k < n; k++) { const q = pairs[k];
+    if (q) { out.push({ lx: q[0], lz: q[1], kid: false }); if (k % 2 === 0) out.push({ lx: q[2], lz: q[3], kid: true }); }
+    else { const j = k - pairs.length; out.push({ lx: 8.5 - j * 0.9, lz: hz - 1.2, kid: false }); if (k % 2 === 0) out.push({ lx: 8.5 - j * 0.9 + 0.3, lz: hz - 1.8, kid: true }); } } // 敷地の中、門の内側
+  return out;
+}
+
 /** 置く人。x, z は世界座標、r はその場で動く半径、sp は動く速さ（0 は立ち止まる）、kid は子ども（小さく） */
 export interface CrowdSpot { x: number; z: number; r: number; sp: number; t: PType; kid?: boolean }
 export interface CrowdPlan { spots: CrowdSpot[]; props: ((g: Geo, hA: (x: number, z: number) => number) => void) | null; occ: Occ }
 /** 施設の人だかり：混み具合と時刻から、人の位置と小物（仮設教室・人影・救急車・ごみ収集車の列）を決める。扱わない施設は null。
  *  P は scene.place の答え（敷地の中心と向き。模型の手前 +z が道路の側）。qk：品質の倍率（low 0.35・mid 0.7・high 1） */
-export function crowdPlan(s: GameState, b: Building, hour: number, P: { x: number; y: number; z: number; rot: number }, qk: number): CrowdPlan | null {
+export function crowdPlan(s: GameState, b: Building, hour: number, P: { x: number; y: number; z: number; rot: number }, qk: number, paved: ((x: number, z: number) => boolean) | null = null): CrowdPlan | null {
   const occ = occupancyOf(s, b, hour); if (occ.group === 'none') return null;
   const c = Math.cos(P.rot), sn = Math.sin(P.rot), W2 = (lx: number, lz: number): [number, number] => [P.x + lx * c + lz * sn, P.z - lx * sn + lz * c];
   const hx = b.w * 15, hz = b.h * 15, spots: CrowdSpot[] = [], ph = occupancyPhase(hour);
@@ -152,7 +174,7 @@ export function crowdPlan(s: GameState, b: Building, hour: number, P: { x: numbe
     if (!occDay.holiday) for (const [, ks] of gateNow(s, b, hour)) { const gx = 6 + rnd() * 6, gz = 10 + rnd() * 5, baby = ks.some(k => nameOf(s, k).age < 3);
       put(gx, gz, baby ? 'parent' : rnd() < 0.5 ? 'shopper' : 'worker', 0.5, 0.2); ks.forEach((k, j) => { if (nameOf(s, k).age >= 3) put(gx + 0.5 + j * 0.4, gz + 0.2, 'student', 0.3, 0.2, true); }); }
     // 待機児童：門の前に親子の列
-    const wl = N(Math.min(40, occ.wait / 2)); for (let k = 0; k < wl; k++) { put(8.5 - k * 0.9, hz + 2.4, 'parent', 0.05, 0.04); if (k % 2 === 0) put(8.5 - k * 0.9 + 0.3, hz + 2.9, 'student', 0.05, 0.04, true); }
+    const wl = N(Math.min(40, occ.wait / 2)); if (wl > 0) for (const q of waitQueue(wl, hz, paved ? (lx, lz) => { const [x, z] = W2(lx, lz); return paved(x, z); } : null)) put(q.lx, q.lz, q.kid ? 'student' : 'parent', 0.05, 0.04, q.kid); // v106a：歩道・入口の通路の上に
   } else if (occ.group === 'health') {
     // 病院・診療所：入口のまわりと待合の窓。超過なら入口の外に列、病院は救急車が並ぶ
     const n = N(Math.min(300, occ.present * 0.3)); scatter(n, -hx * 0.3, hx * 0.3, hz - 6, hz - 2, () => (rnd() < 0.5 ? 'elderly' : rnd() < 0.5 ? 'parent' : 'worker'), 0.4, 0.12);
@@ -160,12 +182,12 @@ export function crowdPlan(s: GameState, b: Building, hour: number, P: { x: numbe
     const hosp = b.w >= 2 || b.kind === 'hospital'; if (hosp) vehicles(Math.min(4, 1 + Math.floor(Math.max(0, occ.ratio - 0.9) * 6)), 'amb', hx - 6);
   } else if (occ.group === 'park') {
     // v105b：公園にいる住民の外出（sim の outings）の種類どおりの姿で：朝は散歩・体操の高齢者（犬の散歩も）、昼前は親子、放課後は小学生、夜はジョギング、休日は家族
-    const who = parkPeople(s, b, hour);
+    const who0 = parkPeople(s, b, hour), who = occDay.rain ? who0.filter((_, k) => k % 5 === 0) : who0; // v106a：雨の日は 5 人に 1 人（傘をさして散歩する人だけ）
     if (who.length) { const n = Math.min(2000, who.length), step = who.length / Math.max(1, N(n)); for (let k = 0; k < who.length; k += step) { const w = who[Math.floor(k)], x = -hx * 0.8 + hx * 1.6 * rnd(), z = -hz * 0.8 + hz * 1.6 * rnd();
       put(x, z, w.t, w.t === 'jogger' ? 6 : 2.5, w.t === 'jogger' ? 0.25 : 0.35, w.kid); for (const kk of w.kids) put(x + 0.6, z + 0.3, 'student', 2.5, 0.35, kk); } }
-    else scatter(N(Math.min(2000, occ.present)), -hx * 0.8, hx * 0.8, -hz * 0.8, hz * 0.8, () => { const r = rnd(); return r < 0.25 ? 'parent' : r < 0.45 ? 'elderly' : r < 0.6 ? 'dog' : r < 0.75 ? 'jogger' : r < 0.9 ? 'student' : 'teen'; }, 2.5, 0.35);
+    else scatter(N(Math.min(2000, occ.present) * (occDay.rain ? 0.2 : 1)), -hx * 0.8, hx * 0.8, -hz * 0.8, hz * 0.8, () => { const r = rnd(); return r < 0.25 ? 'parent' : r < 0.45 ? 'elderly' : r < 0.6 ? 'dog' : r < 0.75 ? 'jogger' : r < 0.9 ? 'student' : 'teen'; }, 2.5, 0.35);
   } else if (occ.group === 'shop' || occ.group === 'leisure') {
-    const n = N(occ.group === 'leisure' ? Math.min(1500, occ.present * 0.7) : Math.min(300, occ.present * 0.3)); // v102：外に見える人（行楽地は 7 割、店は 3 割）
+    const n = N((occ.group === 'leisure' ? Math.min(1500, occ.present * 0.7) : Math.min(300, occ.present * 0.3)) * (occDay.rain ? 0.5 : 1)); // v102：外に見える人（行楽地は 7 割、店は 3 割）。v106a：雨の日は半分（中に入る）
     scatter(Math.round(n * 0.6), -hx * 0.7, hx * 0.7, hz - 8, hz - 1, () => (occ.group === 'leisure' ? (rnd() < 0.4 ? 'tourist' : rnd() < 0.5 ? 'parent' : 'teen') : rnd() < 0.6 ? 'shopper' : 'elderly'), 1.2, 0.3);
     scatter(n - Math.round(n * 0.6), -hx * 0.9, hx * 0.9, hz + 1.5, hz + 3.5, () => (occ.group === 'leisure' ? 'tourist' : 'shopper'), 1.5, 0.35); // 前の歩道
     if (occ.group === 'leisure' && occ.present > 60 && (occDay.holiday || holidayK(s) >= 0.6)) queue(N(Math.min(30, occ.present / 8)), -hx * 0.3, () => (rnd() < 0.5 ? 'tourist' : 'parent'), 0.8); // 休日の入場待ち

@@ -249,6 +249,8 @@ export class People {
     this.pose.setW(i, L.bits); this.pose.setZ(i, L.stoop);
   }
   setPose(i: number, phase: number, amp: number): void { this.pose.setX(i, phase); this.pose.setY(i, amp); }
+  /** v106a：持ち物の印だけを替える（駅の人が屋根の外で傘をさす。commitPose で送られる） */
+  setBits(i: number, bits: number): void { this.pose.setW(i, bits); }
   commitLooks(): void { for (const a of this.cols) a.needsUpdate = true; this.pose.needsUpdate = true; }
   commitPose(): void { this.pose.needsUpdate = true; this.mesh.instanceMatrix.needsUpdate = true; }
 }
@@ -296,6 +298,8 @@ export function makeLook(t: PType, r: () => number, month: number, rain: boolean
   if (rain && t !== 'jogger' && !(L.bits & ACC.stroller) && r() < 0.85) { L.bits |= ACC.umbrella; L.acc = pk(r, [0x2a2c33, 0x2c3e8c, 0xe8e2d0, 0xb5372c, 0x3f6a4a, 0xf2f2f2]); }
   return L;
 }
+/** v106a：遠くの簡略な人の色。傘をさしている人は傘の色（遠くからは傘しか見えない） */
+export const farCol = (L: Look) => (L.bits & ACC.umbrella ? L.acc : L.shirt);
 /** 歩幅（1 周期＝左右 2 歩で進む距離。背丈に比例） */
 export const strideOf = (L: Look) => 1.45 * L.scale * (L.amp > 1.2 ? 1.6 : 1);
 /** 決まった並びの乱数（同じ番号なら同じ見た目） */
