@@ -1,5 +1,6 @@
 // 再計算：状態から導ける値（接続、実効容量、サービス水準、売上、混雑、満足度、声、集計）を作り直す。
 // 金銭・人口・乱数は変えない。操作の直後と月次処理の最後に呼ぶ。
+import { dayEvAdd, dayEvMul } from './dayevents';
 import { grade } from './grade';
 import { lvK, reachOf, NIMBY, W, H, P, DEFS, POLICIES, AIR_ROUTES, VISION_PERKS, SAT_W, SCALE, isRes, isShop, isCity, isBiz, fam, LV_CAP, lvOf, hasOp, countOp, SPORTS } from './config';
 import type { Fam, VisionPerk } from './config';
@@ -214,7 +215,7 @@ function visionPerk(s: GameState): { p: VisionPerk; kind: boolean } | null {
   const on = hasOp(s, p.kind); perkOn.set(s, { k: key, on }); return { p, kind: on };
 }
 export function modMul(s: GameState, key: string): number {
-  let v = streetMul(s, key) * mayorMul(s, key) * optMul(s, key) * intlMul(s, key) * execMul(s, key);
+  let v = streetMul(s, key) * mayorMul(s, key) * optMul(s, key) * intlMul(s, key) * execMul(s, key) * dayEvMul(s, key); // v106b：毎日の小さな出来事（その月だけの小さな効果）
   { const vp = visionPerk(s); if (vp) { v *= vp.p.mul[key] ?? 1; if (vp.kind) v *= vp.p.kindMul[key] ?? 1; } }
   for (const m of s.modifiers) if (m.key === key && m.op === 'mul') v *= m.v;
   for (const p of POLICIES) {
@@ -246,7 +247,7 @@ export function accessOf(s: GameState, pop: number, foreignTotal: number, aging:
   return { access: r2(access), lang: r2(lang), reach: r2(reach), retain: r2(retain), hard: r2(hard) };
 }
 export function modAdd(s: GameState, key: string): number {
-  let v = streetAdd(s, key) + mayorAdd(s, key) + optAdd(s, key) + intlAdd(s, key) + execAdd(s, key) + routeAdd(s, key);
+  let v = streetAdd(s, key) + mayorAdd(s, key) + optAdd(s, key) + intlAdd(s, key) + execAdd(s, key) + routeAdd(s, key) + dayEvAdd(s, key);
   { const vp = visionPerk(s); if (vp) { v += vp.p.add[key] ?? 0; if (vp.kind) v += vp.p.kindAdd[key] ?? 0; } }
   for (const m of s.modifiers) if (m.key === key && m.op === 'add') v += m.v;
   for (const p of POLICIES) {

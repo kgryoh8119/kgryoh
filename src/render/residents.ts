@@ -7,7 +7,7 @@ import type { GameState, Building } from '../sim/index';
 import { W, H, DEFS, fam } from '../sim/index';
 import { HH_NAMES } from '../sim/types';
 import { hourRate } from './incidents';
-import { people, peopleStats, sampleTrips, incidentRate, weekdayLegs, ROLE_NAMES, MODE_NAMES, ESC_NAMES } from '../sim/people';
+import { people, peopleStats, sampleTrips, incidentRate, weekdayLegs, ROLE_NAMES, MODE_NAMES, ESC_NAMES, personHash, householdOf, householdKey } from '../sim/people';
 import { outings, parkPresent, OUT_NAMES } from '../sim/leisure';
 import type { PType } from './people';
 
@@ -67,9 +67,9 @@ export const isHoliday = (dayNo: number) => ((dayNo % 7) + 7) % 7 >= 5;
 /** v105b：描画の日と休日の別から曜日（0〜4 月〜金、5 土、6 日）。休日を固定したとき（view.holiday）も土日・平日の中に収める */
 export function dowOf(holiday: boolean, day: number): number { const d = ((Math.floor(day) % 7) + 7) % 7; return holiday ? (d >= 5 ? d : 5 + (d % 2)) : d < 5 ? d : d - 5; }
 /** v105b：未就学児がベビーカーに乗っているか（3 歳未満）。歩くのは 3 歳から */
-export function inStroller(s: GameState, i: number): boolean { return people(s).role[i] === 0 && h32(i, s.seed, 4) * 6 < 3; } // nameOf の年齢（0〜5 歳）と同じ決まり
+export function inStroller(s: GameState, i: number): boolean { return people(s).role[i] === 0 && nameOf(s, i).age < 3; } // nameOf の年齢（0〜5 歳）と同じ決まり
 /** v105b：いっしょに歩いて見える人の数（ベビーカーの子・自転車や車に乗せた子は数えない） */
-function walkWith(p: { role: Uint8Array }, s: GameState, m: number, w: number[] | undefined): number { if (m !== RM_WALK || !w || !w.length) return 0; let n = 0; for (const k of w) if (!(p.role[k] === 0 && h32(k, s.seed, 4) * 6 < 3)) n++; return n; }
+function walkWith(p: { role: Uint8Array }, s: GameState, m: number, w: number[] | undefined): number { if (m !== RM_WALK || !w || !w.length) return 0; let n = 0; for (const k of w) if (!inStroller(s, k)) n++; return n; }
 
 /**
  * 時刻 hour に移動中の住民のうち、注視点（区画 cx, cy）から半径 R 区画に見える人を集める。
@@ -146,6 +146,31 @@ export function residentPlan(s: GameState, hour: number, holiday: boolean, cx: n
   }
   return out;
 }
+/**
+ * v106b：住民 i のその日の昼の用事（平日：家の大人・高齢者の買い物・通院）と休日の外出（行楽地・買い物・通院）。
+ * residentPlan・presentAt と同じ式（住民ごとのハッシュ）。公園への外出は sim の outings。住民を追いかけるときの予定に使う
+ */
+export function errandOf(s: GameState, i: number, holiday: boolean, day: number): { t0: number; tt: number; stay: number; from: number; to: number; destId: number; mode: number; via: number; why: string } | null {
+  const p = people(s), F = facs(s), byId = F.byId; if (i < 0 || i >= p.n) return null;
+  const hb = byId.get(p.home[i]); if (!hb || hb.acc < 0) return null; const [hx, hy] = ctr(hb);
+  if (!holiday) {
+    if (p.mode[i] !== 255 || (p.role[i] !== 4 && p.role[i] !== 5)) return null;
+    const u = h32(i, day, 11), cl = p.clinic[i] && h32(i, day, 12) < 0.25; if (!cl && u >= 0.3) return null;
+    const destB = cl ? nearest(F.health, hx, hy) : p.hol[i] === 1 && p.holDest[i] >= 0 ? byId.get(p.holDest[i]) : nearest(F.shops, hx, hy); if (!destB || destB.acc < 0) return null;
+    const mm = p.holMode[i] === 255 ? RM_WALK : p.holMode[i], d = Math.max(0.2, (Math.abs(ctr(destB)[0] - hx) + Math.abs(ctr(destB)[1] - hy)) * KM), tt = Math.max(0.1, d / SPD[mm]);
+    return { t0: (cl ? 9 : 9.5) + h32(i, day, 13) * (cl ? 2.5 : 5), tt, stay: cl ? 1.2 : 0.8, from: hb.acc, to: destB.acc, destId: destB.id, mode: mm === RM_RAIL ? RM_WALK : mm, via: mm, why: cl ? '通院' : '買い物' };
+  }
+  const hol = p.hol[i], dId = p.holDest[i]; if (hol === 0 || hol === 3 || dId < 0) return null;
+  const destB = byId.get(dId); if (!destB || destB.acc < 0) return null;
+  const mm = p.holMode[i] === 255 ? RM_WALK : p.holMode[i], d = Math.max(0.2, (Math.abs(ctr(destB)[0] - hx) + Math.abs(ctr(destB)[1] - hy)) * KM), tt = Math.max(0.1, d / SPD[mm]);
+  return { t0: (hol === 2 ? 8.5 : 9.5) + h32(i, day, 21) * (hol === 2 ? 3 : 6), tt, stay: hol === 2 ? 3 + h32(i, day, 22) * 4 : 1, from: hb.acc, to: destB.acc, destId: dId, mode: mm === RM_RAIL ? RM_WALK : mm, via: mm, why: ['', '買い物', '行楽地', '公園', '通院'][hol] };
+}
+/** v106b：休日も職場（店・行楽地・病院）で働く人か（presentAt と同じ決まり） */
+export function holidayShift(s: GameState, i: number, day: number): boolean {
+  const p = people(s), d = p.dest[i]; if (p.role[i] !== 3 || p.mode[i] === 255 || d < 0) return false;
+  const b = facs(s).byId.get(d); if (!b) return false; const f = fam(b.kind);
+  return (f === 'shop' || f === 'leisure' || f === 'health' || b.kind === 'hospital') && h32(i, day, 41) < 0.6;
+}
 /** v105b：いっしょに歩く住民（送り迎えの子・集団登校の班の子）の移動。先を歩く人の移動 t から作る（画面では先の人について歩く）。ベビーカーの子は入れない */
 export function companionTrips(s: GameState, t: RTrip): RTrip[] {
   if (t.mode !== RM_WALK || !t.with || !t.with.length) return [];
@@ -170,12 +195,28 @@ const SEI = ['佐藤', '鈴木', '高橋', '田中', '伊藤', '渡辺', '山本
 const MEI_M = ['健一', '大輔', '翔太', '拓也', '直樹', '誠', '浩二', '和也', '亮', '悠斗', '蓮', '湊', '陽翔', '颯太', '樹', '隆', '博', '勇', '大翔', '悠真'];
 const MEI_F = ['美咲', '陽子', '恵', '由美', '彩', '真由美', '久美子', '愛', '結衣', '陽菜', '凛', '葵', '芽依', '紬', 'さくら', '和子', '幸子', '洋子', '結菜', '莉子'];
 const AGE = [[0, 6], [6, 6], [12, 3], [22, 43], [30, 35], [65, 25]]; // v105b：未就学児は 0〜5 歳（前は 3〜5 歳）
-/** 住民 i の名前と年齢（同じ世帯の建物の人は同じ名字になりやすい。住民ごとのハッシュで決まる） */
+/** 働く人・家の大人の年齢の幅（世帯の類型ごと）：単身 22〜64・夫婦 25〜64・未就学の子育て 26〜43・就学の子育て 32〜53 */
+const AGE_ADULT = [[22, 43], [25, 40], [26, 18], [32, 22], [30, 35]];
+const nameMemo = new WeakMap<object, Map<number, { name: string; age: number; female: boolean }>>();
+/**
+ * 住民 i の名前と年齢。v106b：同じ世帯は同じ名字。名前・年齢・性別は住民の呼び名（住まい・役割・建物の中の番号）から決めるので、
+ * 月が変わって住民の番号 i が付け直されても、同じ人は同じ名前（前は番号 i から決めていて、月ごとに名前が変わることがあった）。夫婦の世帯は男女 1 人ずつ
+ */
 export function nameOf(s: GameState, i: number): { name: string; age: number; female: boolean } {
-  const p = people(s), u = h32(i, s.seed, 1), female = u < 0.5, r = p.role[i] ?? 3, hb = p.home[i] ?? 0;
-  const sei = SEI[Math.floor(h32(hb, Math.floor(i / 3), 2) * SEI.length) % SEI.length], mei = (female ? MEI_F : MEI_M)[Math.floor(h32(i, s.seed, 3) * 20) % 20];
-  const [a0, da] = AGE[r] ?? [30, 30];
-  return { name: `${sei} ${mei}`, age: Math.floor(a0 + h32(i, s.seed, 4) * da), female };
+  const p = people(s); if (i < 0 || i >= p.n) return { name: '—', age: 0, female: false };
+  let memo = nameMemo.get(p); if (!memo) { memo = new Map(); nameMemo.set(p, memo); }
+  const c = memo.get(i); if (c) return c;
+  const r = p.role[i] ?? 3, t = p.hhType[i] ?? 0, hk = householdKey(s, i);
+  const sei = SEI[Math.floor(h32(hk, s.seed, 2) * SEI.length) % SEI.length];
+  let female = personHash(s, i, 1) < 0.5;
+  if ((r === 3 || r === 4 || r === 5) && t !== 0) { // 夫婦：世帯の大人（高齢の世帯は高齢者）の 1 人目と 2 人目で男女を分ける
+    const adults = householdOf(s, i).filter(q => r === 5 ? p.role[q] === 5 : p.role[q] === 3 || p.role[q] === 4), k = adults.indexOf(i);
+    if (k >= 0 && k < 2) female = (h32(hk, s.seed, 5) < 0.5) !== (k === 1);
+  }
+  const mei = (female ? MEI_F : MEI_M)[Math.floor(personHash(s, i, 3) * 20) % 20];
+  const [a0, da] = r === 3 || r === 4 ? AGE_ADULT[t] ?? AGE[r] : AGE[r] ?? [30, 30];
+  const out = { name: `${sei} ${mei}`, age: Math.floor(a0 + personHash(s, i, 4) * da), female };
+  memo.set(i, out); return out;
 }
 /** 住民の簡単な紹介（住まい・世帯の種類・行き先・手段）。place は区画から地区の名前 */
 export function profileOf(s: GameState, t: Pick<RTrip, 'person' | 'mode' | 'via' | 'dest' | 'why'>, place: (tile: number) => string): string {

@@ -55,6 +55,7 @@ export function tsunamiDepth(s: GameState, wave: number): Float32Array {
     for (const [dx, dy] of NEIGH) {
       const xx = x + dx, yy = y + dy; if (!inMap(xx, yy)) continue; const j = idx(xx, yy); if (h.sea[j]) continue;
       let w = hw - 0.22; if (levee.has(j)) w -= SEAWALL_H;
+      w = Math.fround(w); // v106b：best は Float32。丸めた値で比べないと、同じ高さで何度も積み直して列が際限なく伸びた（配列の長さの上限で止まる）
       if (w <= h.alt[j] || w <= best[j]) continue;
       best[j] = w; q.push(j);
     }

@@ -78,6 +78,8 @@ export interface People {
   stop: Int32Array; stop2: Int32Array;
   /** v105b：電車で通う人の、家から駅までの距離（km） */
   accKm: Float32Array;
+  /** v106b：同じ建物・同じ役割の中の番号（0, 1, 2…）。建物の番号・役割と合わせて、月をまたいでも同じ人を指す（住民の番号 i は月ごとに変わりうる） */
+  kth: Int32Array;
 }
 /** v105b：未就学児の送り迎えをする人の種類 */
 export const ESC_NAMES = ['', '家の大人', '働く親', '同居の祖父母', '園バス'] as const;
@@ -181,10 +183,10 @@ function build(s: GameState): { p: People; st: PeopleStats } {
     key, n, home: new Int32Array(n), hhType: new Uint8Array(n), role: new Uint8Array(n), dest: new Int32Array(n).fill(-1), mode: new Uint8Array(n).fill(M_NONE),
     station: new Int32Array(n).fill(-1), access: new Uint8Array(n).fill(M_NONE), depart: new Float32Array(n), back: new Float32Array(n), dist: new Float32Array(n),
     regular: new Uint8Array(n), income: new Float32Array(n), hol: new Uint8Array(n), holDest: new Int32Array(n).fill(-1), holMode: new Uint8Array(n).fill(M_NONE), clinic: new Uint8Array(n),
-    escAm: new Int32Array(n).fill(-1), escPm: new Int32Array(n).fill(-1), escKAm: new Uint8Array(n), escKPm: new Uint8Array(n), stop: new Int32Array(n).fill(-1), stop2: new Int32Array(n).fill(-1), accKm: new Float32Array(n),
+    escAm: new Int32Array(n).fill(-1), escPm: new Int32Array(n).fill(-1), escKAm: new Uint8Array(n), escKPm: new Uint8Array(n), stop: new Int32Array(n).fill(-1), stop2: new Int32Array(n).fill(-1), accKm: new Float32Array(n), kth: new Int32Array(n),
   };
   // 個人の番号：建物ごと・役割ごとに 0, 1, 2…（建物の番号と合わせて乱数の種にする＝人数が変わらなければ同じ人は同じ選択）
-  const kth = new Int32Array(n);
+  const kth = p.kth;
   { let i = 0; const seenK = new Map<string, number>(); for (let q = 0; q < cells.length; q += 4) { const b = res[cells[q]], t = cells[q + 1], r = cells[q + 2], m = cells[q + 3]; const sk = b.id + ':' + r; let k0 = seenK.get(sk) ?? 0; for (let j = 0; j < m; j++, i++) { p.home[i] = b.id; p.hhType[i] = t; p.role[i] = r; kth[i] = k0++; } seenK.set(sk, k0); } }
   const u = (i: number, salt: number) => h32(s.seed, p.home[i] * 8 + p.role[i], kth[i], salt);
   const homeB: Building[] = new Array(n); for (let i = 0; i < n; i++) homeB[i] = byId.get(p.home[i])!;
@@ -853,3 +855,47 @@ export function compareWithAggregate(s: GameState): { label: string; people: num
     { label: '住民税（万円/月。歳入は職場ごとの人数で数えた積み上げ。景気の係数の前）', people: Math.round(st.taxResident), agg: Math.round(taxBase(s).tax * (s.tax?.res ?? 1)) },
   ];
 }
+
+// ---------------------------------------------------------------- v106b：一人ひとりを見分ける（住民を追いかける）
+/** 住民 i の、月をまたいでも変わらない呼び名（住まいの建物・役割・建物の中の番号）。住民の番号 i は月ごとに付け直される */
+export interface PersonKey { home: number; role: number; k: number }
+export function personKey(s: GameState, i: number): PersonKey | null { const p = people(s); return i >= 0 && i < p.n ? { home: p.home[i], role: p.role[i], k: p.kth[i] } : null; }
+/** 呼び名から、いまの月の住民の番号（引っ越した・人数が減ったときは -1） */
+export function findPerson(s: GameState, key: PersonKey): number {
+  const p = people(s);
+  for (let i = 0; i < p.n; i++) if (p.home[i] === key.home && p.role[i] === key.role && p.kth[i] === key.k) return i;
+  return -1;
+}
+/** 住民ごとの決まった乱数（0〜1）。呼び名から作るので、月が変わっても同じ人は同じ値。名前・年齢・性別に使う */
+export function personHash(s: GameState, i: number, salt: number): number { const p = people(s); return h32(s.seed, p.home[i] * 8 + p.role[i], p.kth[i], 1000 + salt); }
+/** 片道の時間（時）。build の出発・帰りの時刻と同じ式（距離 ÷ 手段の速さ ＋ 乗り換え・待ち） */
+export function travelHours(s: GameState, i: number): number { const p = people(s), m = p.mode[i]; return m === M_NONE ? 0 : p.dist[i] / SPD5[m] + (m === M_BUS ? 0.15 : m === M_RAIL ? 0.25 : 0.05); }
+/** 未就学児が保育を使いたい家の子か（build の「保育の利用は約 6 割」と同じ乱数）。使いたいのに行き先がない子は、保育所の空き待ち */
+export function wantsCare(s: GameState, i: number): boolean { const p = people(s); return p.role[i] === R_PRE && h32(s.seed, p.home[i] * 8 + R_PRE, p.kth[i], 1) <= 0.6; }
+export function careWaiting(s: GameState, i: number): boolean { const p = people(s); return wantsCare(s, i) && p.dest[i] === -1; }
+
+const hhCache = new WeakMap<People, { of: Int32Array; key: Float64Array; members: number[][] }>();
+/**
+ * 世帯：同じ建物・同じ世帯の類型の住民を、世帯の数で順に分けたもの（送り迎えの escorts と同じ分け方を、全部の役割に広げた）。
+ * 戻り値は住民 i と同じ世帯の住民の番号（本人を含む。役割の順）
+ */
+export function householdOf(s: GameState, i: number): number[] {
+  const p = people(s); if (i < 0 || i >= p.n) return [];
+  let c = hhCache.get(p);
+  if (!c) {
+    const of = new Int32Array(p.n).fill(-1), key = new Float64Array(p.n), members: number[][] = [], byId = new Map(s.buildings.map(b => [b.id, b] as [number, Building]));
+    const grp = new Map<number, number[][]>();
+    for (let q = 0; q < p.n; q++) { const k = p.home[q] * 8 + p.hhType[q]; let g = grp.get(k); if (!g) { g = [[], [], [], [], [], []]; grp.set(k, g); } g[p.role[q]].push(q); }
+    for (const [k, g] of grp) {
+      const b = byId.get(Math.floor(k / 8)), t = k % 8, nh = Math.max(1, Math.round(b?.hh?.[t] ?? 1)), base = members.length;
+      for (let h = 0; h < nh; h++) members.push([]);
+      for (const l of g) l.forEach((q, j) => { const h = Math.min(nh - 1, Math.floor(j * nh / Math.max(1, l.length))); of[q] = base + h; key[q] = k * 64 + Math.min(63, h); members[base + h].push(q); });
+    }
+    c = { of, key, members }; hhCache.set(p, c);
+  }
+  const m = c.members[c.of[i]] ?? [i];
+  const rank = [4, 3, 2, 0, 0, 1]; // 大人・高齢者・中学生・小学生・未就学児の順
+  return m.slice().sort((a, b) => rank[p.role[a]] - rank[p.role[b]] || a - b);
+}
+/** 世帯の呼び名（建物・類型・世帯の中の番号。月をまたいでも変わりにくい）。名字をそろえる・夫婦の性別を分けるのに使う */
+export function householdKey(s: GameState, i: number): number { householdOf(s, i); const c = hhCache.get(people(s)); return c && i >= 0 && i < c.key.length ? c.key[i] : -1; }
