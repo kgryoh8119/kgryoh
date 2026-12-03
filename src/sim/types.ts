@@ -414,6 +414,8 @@ export interface GameState {
   loopLog?: { closed: number[]; levy: number; levyM: number; inHH: number };
   /** v95：住民一人ひとりの移動から出した月ごとの事故・火事・犯罪の件数（最大 24 か月。古いセーブにはない） */
   incid?: import('./people').IncidentMonth[];
+  /** v107a：市民マラソンのコースの設定（プレーヤーが変えたときだけ。無ければ自動のコース）。marathon.ts の MaraCfg */
+  marathon?: import('./marathon').MaraCfg;
 }
 
 export interface Goal { id: string; base: number; target: number; diff: number }

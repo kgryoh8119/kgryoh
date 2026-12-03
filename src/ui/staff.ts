@@ -161,7 +161,7 @@ const PRE: Record<string, (e: DayEv) => string> = {
   natsu: e => `来月の${dateText(e)}は夏祭り・盆踊りです。やぐらを組んで、夕方から踊りの輪ができます。`,
   aki: e => `来月の${dateText(e)}は秋祭りです。神輿が町をまわり、境内に屋台が出ます。`,
   undokai: e => `来月の${dateText(e)}は小学校の運動会です。校庭に保護者のテントが並びます。`,
-  marathon: e => `来月の${dateText(e)}は市民マラソンです。朝 8 時半から昼まで、コースの道路を通行止めにします。`,
+  marathon: e => e.good ? `来月の${dateText(e)}は${e.name}です。朝 8 時半から、コースの道路を順に通行止めにします。${e.note ?? ''}` : `来月の市民マラソンは見送りです。コースが取れない：${e.note ?? ''}`,
   delay: () => '',
   typhoon: e => `${dateText(e)}ごろ、台風が近づく見込みです。進路はそれそうですが、情報を見ておきます。`,
 };
@@ -173,7 +173,7 @@ const DAY: Record<string, (e: DayEv) => string> = {
   natsu: () => '今日は夏祭り・盆踊りです。夕方から、やぐらのまわりに踊りの輪ができます。',
   aki: () => '今日は秋祭りです。神輿が町をまわっています。境内には屋台が出ています。',
   undokai: () => '今日は小学校の運動会です。朝から校庭で、紅白に分かれてリレーや玉入れをしています。',
-  marathon: () => '今日は市民マラソンです。コースの道路は昼まで通行止めで、沿道に応援の人が並んでいます。',
+  marathon: e => e.good ? `今日は${e.name}です。${e.note ?? ''}コースの道路は、最後のランナーと収容車が通ったところから順に通行止めを解きます。` : `今年の市民マラソンは見送りました。コースが取れない：${e.note ?? ''}道路をつなぐか、コースを変えてください。`,
   delay: () => '朝の電車が、車両点検で 10 分ほど遅れています。駅のホームが混んでいますが、9 時半ごろには元に戻ります。',
   typhoon: () => '台風が近づいています。大きな被害は出ない見込みですが、危機管理室で情報を見ています。念のため、早めの帰宅を呼びかけます。',
 };
@@ -183,8 +183,8 @@ export function eventTalk(s: GameState, replay = true): string {
   const l = upcoming(s, 2), now = l.filter(x => x.month === s.month), next = l.filter(x => x.month === s.month + 1 && x.ev.id !== 'delay');
   if (!now.length && !next.length) return '';
   const out: string[] = [];
-  for (const { ev } of now) out.push(say(STAFF[ev.dept].head, `${ev.icon} ${dateText(ev)}。${DAY[ev.id](ev)}${effText(ev)}`, replay && ev.look !== 'warn' ? [{ label: '見に行く', act: 'dayev', arg: ev.id, primary: true }] : [], ev.good ? '' : 'st-warn'));
-  for (const { ev } of next) out.push(say(STAFF[ev.dept].staff, `${ev.icon} ${PRE[ev.id](ev)}`, [], 'st-small'));
+  for (const { ev } of now) out.push(say(STAFF[ev.dept].head, `${ev.icon} ${dateText(ev)}。${DAY[ev.id](ev)}${effText(ev)}`, [...(replay && ev.look !== 'warn' ? [{ label: '見に行く', act: 'dayev', arg: ev.id, primary: true }] : []), ...(ev.id === 'marathon' ? [{ label: 'コースを見る', act: 'maracourse', arg: '' }] : [])], ev.good ? '' : 'st-warn'));
+  for (const { ev } of next) out.push(say(STAFF[ev.dept].staff, `${ev.icon} ${PRE[ev.id](ev)}`, ev.id === 'marathon' ? [{ label: 'コースを見る', act: 'maracourse', arg: '' }] : [], 'st-small'));
   return `<section class="st-brief st-dayev" aria-label="今月と来月の出来事"><h2>街の出来事 <small>暦の行事・催し（毎年だいたい同じころ）</small></h2>${out.join('')}</section>`;
 }
 /** 当日の短い知らせ（ニュースの帯） */

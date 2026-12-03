@@ -11,6 +11,7 @@ import { newGame, initFictionRail } from './scenario';
 import { EVENTS } from './events';
 import { MAP_ID } from './real';
 import { mapEntry } from '../maps/registry';
+import { sanitizeMarathon } from './marathon';
 
 export const SAVE_FORMAT = 'sumucity-save';
 /** 保存形式の版。v87 で 2（住野市の地図が 128×112 に）、v92 で 3（192×168 に）。1・2 の保存データも読み、住野市なら広げる */
@@ -86,6 +87,7 @@ export function deserialize(text: string): LoadResult {
   if (s && !REAL && Array.isArray(s.road) && s.road.length === W * H && s.rail === undefined) initFictionRail(s);
   // v90：「隣町との合併」は広域連合に作り替えた。実行済みの街は効果をそのまま引き継ぎ、表示名だけ読み替える
   if (s && Array.isArray((s as any).modifiers)) for (const m of (s as any).modifiers) if (m && m.src === MERGE_OLD_SRC) m.src = MERGE_NEW_SRC;
+  if (s && typeof s === 'object') sanitizeMarathon(s); // v107a：マラソンのコースの設定（おかしな値は捨てる）
   if (s && Array.isArray((s as any).buildings)) { try { repairState(s); } catch { /* 形が違えば下の検査で弾く */ } }
   const bad = validateState(s);
   if (bad) return { ok: false, error: bad };
@@ -132,6 +134,7 @@ export function widenFiction(s: GameState, ow = FIC_OLD, oh = FIC_OLD): void {
   // 区画の番号の一覧
   for (const k of ['tunnel', 'bridge', 'overpass', 'footbridge', 'canal', 'busStops', 'levee', 'wide', 'flyover', 'railCity']) if (Array.isArray(S[k])) S[k] = list(S[k]);
   if (S.streets) for (const k of Object.keys(S.streets)) S.streets[k] = list(S.streets[k]);
+  if (S.marathon) { if (Array.isArray(S.marathon.wps)) S.marathon.wps = list(S.marathon.wps); if (Number.isInteger(S.marathon.turn)) S.marathon.turn = map(S.marathon.turn); } // v107a
   for (const r of S.pol?.routes ?? []) { r.a = map(r.a); r.b = map(r.b); r.path = list(r.path); r.stops = list(r.stops); }
   // 旧市街の中を通る新しい道（v9：丘陵台から南原へ）は、空いている区画だけ
   if (ow === FIC_OLD) for (let i = 0; i < N; i++) { const x = i % W, y = (i / W) | 0; if (inOld(x, y) && fresh.road[i] && !s.road[i] && !s.occ[i]) { s.road[i] = fresh.road[i]; s.roadAge[i] = fresh.roadAge[i]; s.zone[i] = 0; } }

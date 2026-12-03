@@ -2979,7 +2979,7 @@ export class View {
   private festOn(s: GameState): boolean { return this.celebT > 0 || this.fwNight > 0 || (!!s.celeb && s.month === s.celeb.month); }
   private matFest: THREE.MeshStandardMaterial | null = null;
   /** v106b：毎日の小さな出来事（暦の行事の人だかり・屋台・ランナー・花火・ホームの混雑） */
-  dayFx!: DayFx; private dayKey = '';
+  dayFx!: DayFx; private dayKey = ''; private raceClVer = -1;
   private moveLife(s: GameState, dt: number): void {
     if (!this.lifeP) return;
     this.lifeT += dt;
@@ -2988,6 +2988,8 @@ export class View {
     this.dayKey = this.dayFx.update(s, this.hour); // v106b
     if (key + this.dayKey !== this.lifeKey) { this.lifeKey = key + this.dayKey; this.rebuildLife(s); }
     this.dayFx.tick(dt, (x, z) => this.surfY(x, z));
+    this.dayFx.raceTick(this.hour, this.camera.position, this.target.x, this.target.z, calMonth(s.month), performance.now() / 1000); // v107a：市民マラソンのランナー全員と通行止め
+    if (this.dayFx.closedVer !== this.raceClVer) { this.raceClVer = this.dayFx.closedVer; const cl = this.dayFx.closed; if (cl.size) for (const a of this.cars) if (!(a as any).em && (cl.has(a.cur) || cl.has(a.next))) (a as any).dead = 1; } // 新しく閉めた道にいる車は、ほかの道へ
     const up = new THREE.Vector3(0, 1, 0), t = this.lifeT;
     // 施設の人：その場で少しずつ歩き回る
     const cp = this.camera.position, lod2 = this.pLod() ** 2; let ln = 0, lDirty = false;
@@ -3871,8 +3873,9 @@ export class View {
     if (i < 0) { this.followMark.visible = false; return; }
     let a: Agent | null = null;
     if (this.followMoving) for (const l of [this.peds, this.cars]) { for (const q of l) { const t = (q as any).rt as RTrip | undefined; if (!t || (q as any).dead || (q as any).px === undefined) continue; if (t.person === i || t.with?.includes(i)) { a = q; break; } } if (a) break; }
-    this.followSeen = !!a;
-    const gx = a ? (a as any).px : this.followAt.x, gz = a ? (a as any).pz : this.followAt.z, gy = a ? ((a as any).py ?? this.surfY(gx, gz)) + 2.6 : this.surfY(gx, gz) + 9;
+    const rp = !a ? this.dayFx?.race.runnerPos(i) : null; // v107a：市民マラソンを走っている住民
+    this.followSeen = !!a || !!rp;
+    const gx = a ? (a as any).px : rp ? rp[0] : this.followAt.x, gz = a ? (a as any).pz : rp ? rp[2] : this.followAt.z, gy = a ? ((a as any).py ?? this.surfY(gx, gz)) + 2.6 : rp ? rp[1] + 2.6 : this.surfY(gx, gz) + 9;
     this.followMark.visible = true; this.followMark.position.set(gx, gy + Math.sin(performance.now() / 300) * 0.3, gz); const sc = Math.max(1, this.dist / 120); this.followMark.scale.setScalar(sc);
     if (this.followPause > 0) { this.followPause -= dt; return; }
     if (this.mode !== 'orbit') return;
@@ -4226,7 +4229,7 @@ export class View {
   get canvas(): HTMLCanvasElement { return this.renderer.domElement; }
   frame(dt: number): void {
     const s = this.override ?? this.getState();
-    if (this.clockRun) { this.hour = (this.hour + (dt * 24) / this.dayLength) % 24; }
+    if (this.clockRun) { this.hour = (this.hour + (dt * 24) / this.dayLength * (this.dayFx?.race.on ? 0.25 : 1)) % 24; } // v107a：市民マラソンの間は時計を 4 分の 1 の速さに（走る人の動きを追えるように）
     this.updateWeather(s, dt);
     this.applyTime();
     const id = sid(s);

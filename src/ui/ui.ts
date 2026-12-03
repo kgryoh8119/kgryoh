@@ -37,6 +37,7 @@ import { staffBrief, staffPlain, setStaffPlain, staffLater, tabTalk, eventTalk, 
 import { FollowUI } from './follow'; // v106b：住民を追いかける
 import { dayEvents } from '../sim/dayevents';
 import { venueView } from '../render/dayfx';
+import { MaraEditor } from './marathon'; // v107a
 
 type Tool = { t: 'select' } | { t: 'road'; road: 1 | 2 } | { t: 'tunnel'; road: 1 | 2 } | { t: 'bridge'; road: 1 | 2 } | { t: 'overpass' } | { t: 'footbridge' } | { t: 'canal' } | { t: 'busStop'; on: boolean } | { t: 'railKind'; kind: 0 | 1 | 2 } | { t: 'street'; style: StreetKey | 'none' } | { t: 'levee' } | { t: 'area'; v: 0 | 1 | 2 } | { t: 'terra'; op: TerraOp } | { t: 'widen'; on: boolean } | { t: 'flyover' } | { t: 'unroad' } | { t: 'rail'; level: 1 | 2 | 3; grade: 0 | 1 | 2 | 3 } | { t: 'railgrade'; grade: 0 | 1 | 2 | 3 } | { t: 'unrail' } | { t: 'repair' } | { t: 'zone'; zone: Zone } | { t: 'devarea'; zone: 1 | 2 | 3 } | { t: 'build'; kind: Kind; move?: number } | { t: 'sandbox'; kind: Kind };
 type Tab = 'home' | 'term' | 'voice' | 'money' | 'policy' | 'fc' | 'fac' | 'mayor' | 'city';
@@ -127,7 +128,7 @@ const bname = (b: Building) => (b.name ? b.name.replace(/^横浜市立/, '').rep
 export class UI {
   game: Game; view: View;
   /** v106b：住民を追いかけるカード */
-  fw!: FollowUI;
+  fw!: FollowUI; mara!: MaraEditor;
   tool: Tool = { t: 'select' };
   group: string | null = null;
   tab: Tab = 'home';
@@ -153,7 +154,7 @@ export class UI {
 
   constructor(game: Game, view: View) {
     this.game = game; this.view = view;
-    this.fw = new FollowUI(view, () => this.game.view, m => this.toast(m));
+    this.fw = new FollowUI(view, () => this.game.view, m => this.toast(m)); this.mara = new MaraEditor(view, () => this.game.state, m => this.toast(m)); // v107a
     game.onMonth.push(() => { if (this.game.auto && this.game.speed >= 3) return; for (const e of dayEvents(this.game.state)) this.newsShow(eventNews(e)); }); // v106b：今日の出来事をニュースの帯で
     game.onMonth.push(() => { const rd = this.game.reportDue; if (rd && !this.game.auto) { this.game.reportDue = null; const rep = annualReport(this.game.state, rd.from, rd.to, rd.title); if (rep.rows.length) { this.reportOpen = rep; this.renderModal(); } } if (this.ix?.trial) { this.ix.trial = null; this.ix.confirm = false; } this.refreshIxOpts(); if (this.ix?.open === 'result') this.ix.open = null; this.ptrial = null; });
     game.onMonth.push(() => { if (this.game.auto) { const last = this.game.autoLog.filter(n => n.month === this.game.state.month); if (last.length) this.toast(`オート：${last[last.length - 1].text}${last.length > 1 ? `（ほか ${last.length - 1} 件）` : ''}`); } });
@@ -659,10 +660,11 @@ export class UI {
       case 'album': this.albumOpen = !this.albumOpen; this.renderModal(); break;
       case 'albumdel': albumDel(Number(arg)); this.renderModal(); break;
       case 'followwho': this.fw.pick(); break; // v106b
+      case 'maracourse': this.mara.show(); break; // v107a：マラソンのコースを見る・変える
       case 'dayev': { // v106b：出来事を見に行く（会場へカメラを動かし、時計をその時刻にする）
         const ev = this.view.dayFx.replay(arg) ?? dayEvents(s).find(e => e.id === arg); if (!ev) break;
         const vv = venueView(s, ev, this.view.target.x, this.view.target.z); if (!vv) { this.toast('会場が見つかりません'); break; }
-        this.fw.stop(''); this.view.hour = Math.min(ev.h1 - 0.1, ev.h0 + (ev.look === 'fire' ? 0.5 : ev.look === 'bon' ? 2.2 : 0.6)); this.view.clockRun = true; this.view.focus(vv.tile, vv.dist); this.view.want.pitch = vv.pitch;
+        this.fw.stop(''); this.view.hour = Math.min(ev.h1 - 0.1, ev.h0 + (ev.look === 'fire' ? 0.5 : ev.look === 'bon' ? 2.2 : ev.look === 'run' ? 0.42 : 0.6)); this.view.clockRun = true; this.view.focus(vv.tile, vv.dist); this.view.want.pitch = vv.pitch;
         this.toast(`${ev.name}を見に行きます`); this.renderViewbar(); break; }
       case 'follow': { const on = this.view.follow(this.view.followCar < 0); this.toast(on ? `${driverOf(this.s, this.view.followCar)}の車を追いかけます。地図を動かすか、もう一度押すとやめます` : '追いかけるのをやめました'); this.renderViewbar(); break; }
       case 'challenge': if (!this.s.challenge) { this.gc = this.gc === arg ? null : arg; this.renderModal(); } break; // 任期を始めるときに挑戦も始める（それまでは選び直せる）
