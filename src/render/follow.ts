@@ -10,6 +10,9 @@ import { people, weekdayLegs, householdOf, travelHours, careWaiting, wantsCare, 
 import { outings, OUT_NAMES } from '../sim/leisure';
 import { dayEvents, type DayEv } from '../sim/dayevents';
 import { nameOf, errandOf, holidayShift, dowOf } from './residents';
+import { popAtStart } from '../sim/dayevents';
+import { courseOf, raceField, runnerAt, CATS, CAT_NAME, CAT_DIST } from '../sim/marathon';
+import { RACE_VIEW } from './marathonfx';
 
 export interface FollowStep { t0: number; t1: number; kind: 'move' | 'stay' | 'wait' | 'ride'; text: string; mode: number; from: number; to: number; at: number; why: string }
 export interface Voice { text: string; src: string; good: boolean }
@@ -172,10 +175,24 @@ export function followCard(s: GameState, i: number, hour: number, holiday: boole
     : role === 1 || role === 2 ? (p.dest[i] === -2 ? '市外の学校に通う' : db ? `${dn}に通う` : '学校に通う')
     : role === 0 ? (db ? `${dn}に通う` : careWaiting(s, i) ? '家で過ごす（保育所の空き待ち）' : '家で過ごす')
     : role === 4 ? '家のこと・子育て' : '年金で暮らす';
-  const steps = scheduleOf(s, i, holiday, day), now = nowOf(s, steps, hour, i);
-  return { i, key, name: n.name, age: n.age, female: n.female, role, roleName: ROLE_NAMES[role], hh: HH_NAMES[p.hhType[i]] ?? '', family, job, steps, now, voices: voicesOf(s, i, holiday, day), holiday };
+  const steps = scheduleOf(s, i, holiday, day); let now = nowOf(s, steps, hour, i);
+  const voices = voicesOf(s, i, holiday, day);
+  { const r = raceOf(s, i, hour); if (r) { now = r.now; voices.unshift({ text: r.voice, src: 'marathon', good: true }); if (voices.length > 2) voices.length = 2; } } // v107a：市民マラソンを走っている
+  return { i, key, name: n.name, age: n.age, female: n.female, role, roleName: ROLE_NAMES[role], hh: HH_NAMES[p.hhType[i]] ?? '', family, job, steps, now, voices, holiday };
 }
 
+/** v107a：市民マラソンを見せている間、住民 i がランナーなら、そのいまの様子（ゼッケン・距離・見込みの時間） */
+export function raceOf(s: GameState, i: number, hour: number): { now: FollowCard['now']; voice: string; k: number } | null {
+  if (!RACE_VIEW.on || RACE_VIEW.s !== s) return null;
+  const c = courseOf(s); if (!c.ok) return null; const { f } = raceField(s, c, popAtStart(s));
+  let k = -1; for (let q = 0; q < f.n; q++) if (f.person[q] === i) { k = q; break; } if (k < 0) return null;
+  const r = runnerAt(f, k, hour), cat = CATS[f.cat[k]], nm = CAT_NAME[cat], bib = f.bib[k], dur = (sec: number) => `${Math.floor(sec / 3600)}:${String(Math.floor(sec / 60) % 60).padStart(2, '0')}:${String(Math.floor(sec) % 60).padStart(2, '0')}`;
+  const text = r.st === 0 ? `市民マラソン ${nm}のスタートを待っている（第 ${f.wave[k] + 1} ウェーブ・ゼッケン ${bib}・号砲 ${hm(f.gun[f.cat[k]])}）`
+    : r.st === 1 ? `市民マラソン ${nm}を走っている（${(r.d / 1000).toFixed(1)}km 地点／${(CAT_DIST[cat] / 1000).toFixed(cat === 'half' ? 4 : cat === 'full' ? 3 : 0)}km・ゼッケン ${bib}・ゴールの見込み ${hm(f.start[k] + f.T[k] / 3600)}）`
+    : r.st === 2 ? `市民マラソン ${nm}を完走した（記録 ${dur(f.T[k])}・ゼッケン ${bib}）` : `市民マラソン ${nm}は関門で収容された（${(r.d / 1000).toFixed(1)}km・ゼッケン ${bib}）`;
+  const voice = r.st === 0 ? 'いよいよスタート。完走めざしてがんばります！' : r.st === 1 ? (r.d / CAT_DIST[cat] > 0.7 ? 'あと少し…沿道の応援が力になります。' : '沿道の応援がうれしい！') : r.st === 2 ? '完走できました！また来年も走りたいです。' : '来年こそは完走したいです。';
+  return { now: { text, moving: r.st <= 1, mode: 0, from: c.hub, to: c.hub, prog: r.st === 1 ? r.d / CAT_DIST[cat] : 0, at: r.st >= 2 ? -1 : -3, tile: c.hub }, voice, k };
+}
 /** 予定の 1 行（時刻つき） */
 export const stepLine = (x: FollowStep) => `${hm(x.t0)} ${x.text}`;
 export { hm };
@@ -192,6 +209,7 @@ export function pickToday(s: GameState, day: number): { label: string; i: number
     ['お年寄り', i => p.role[i] === 5],
     ['中学生', i => p.role[i] === 2 && p.dest[i] >= 0],
   ];
+  if (RACE_VIEW.on && RACE_VIEW.s === s) { const c = courseOf(s); if (c.ok) { const { f } = raceField(s, c, popAtStart(s)); let best = -1; for (let k = 0; k < f.n; k++) { if (f.person[k] < 0) continue; const st = runnerAt(f, k, RACE_VIEW.hour).st; if (st === 1 && (best < 0 || f.cat[k] < f.cat[best])) best = k; else if (best < 0 && st === 0) best = k; } if (best >= 0) out.push({ label: `マラソンを走る人（${CAT_NAME[CATS[f.cat[best]]]}）`, i: f.person[best] }); } } // v107a
   const h = (k: number) => { let x = Math.imul((s.seed ^ (day * 2654435761)) >>> 0, 2246822519) ^ k * 3266489917; x ^= x >>> 15; return (x >>> 0) % p.n; };
   kinds.forEach(([label, ok], k) => { const st = h(k + 1); for (let q = 0; q < p.n; q++) { const i = (st + q) % p.n; if (ok(i)) { out.push({ label, i }); break; } } });
   return out;

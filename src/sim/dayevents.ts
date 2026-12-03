@@ -4,6 +4,7 @@
 // 開催の条件は「月の初めの人口（s.history の最後）」と建物（学校・神社）で見るので、月の途中で保存して読み直しても同じ答えになる。
 import type { GameState } from './types';
 import { DEFS, fam } from './config';
+import { courseOf, entrants, MARA_POP, FULL_POP, CAT_NAME } from './marathon';
 
 export type DayEvId = 'hatsumode' | 'sotsugyo' | 'nyugaku' | 'hanabi' | 'natsu' | 'aki' | 'undokai' | 'marathon' | 'delay' | 'typhoon';
 /** 画面での見せ方：crowd 人だかり、fire 花火、yatai 屋台の列、bon 盆踊りの輪、run ランナー、school 学校の式、field 運動会、platform ホームの混雑、warn 知らせだけ */
@@ -23,8 +24,12 @@ export interface DayEv {
   sponsored?: boolean;
   /** 会場の候補（建物の種類）。無ければ画面の側で公園・市役所・駅前 */
   venue?: string;
-  /** 良いこと（true）か、困りごと（false。遅れ・台風） */
+  /** 良いこと（true）か、困りごと（false。遅れ・台風・見送り） */
   good: boolean;
+  /** v107a：市民マラソンの種目・参加者のひとこと、または見送りの理由（コースが取れない） */
+  note?: string;
+  /** v107a：市民マラソンでフルマラソンを開くか */
+  full?: boolean;
 }
 /** テスト・比べる用：true にすると暦の効果を止める（画面の暦は出る） */
 export const DAYEV = { off: false };
@@ -73,7 +78,7 @@ function delayMonths(seed: number, y: number): number[] {
  * - 8 月 夏祭り・盆踊り（お盆のころの土曜）
  * - 9 月か 10 月 秋祭り（seed で決まる）
  * - 9 月末か 10 月 運動会（小学校があれば。土曜）
- * - 11 月か 2 月 市民マラソン（日曜。人口 5,000 人から）
+ * - 11 月か 2 月 市民マラソン（日曜。人口 5,000 人からハーフ・10km・ファミリー、8,000 人からフルも。v107a：コースは marathon.ts）
  * - 年に 2 回 電車の遅れ（駅があれば。平日の朝）・8〜9 月 台風の接近（年に約 6 割。知らせだけ）
  */
 export function dayEventsOf(s: GameState, month: number): DayEv[] {
@@ -91,18 +96,24 @@ export function dayEventsOf(s: GameState, month: number): DayEv[] {
   const undoSep = h(seed, fy, 10) < 0.35;
   if (((cal === 9 && undoSep) || (cal === 10 && !undoSep)) && hasSchool(s)) ev({ id: 'undokai', name: '運動会', icon: '🏃', d: cal === 9 ? nth(y, 9, 6, -1) : nth(y, 10, 6, 2), h0: 8.5, h1: 15, look: 'field', dept: 'kids', add: { 'sat:3': 0.002 }, mul: {} });
   const maraCal = h(seed, fy, 11) < 0.6 ? 11 : 2;
-  if (cal === maraCal && pop >= 5000) ev({ id: 'marathon', name: '市民マラソン', icon: '🏃', d: nth(y, cal, 0, maraCal === 11 ? 3 : 2), h0: 8.5, h1: 13, look: 'run', dept: 'econ', add: {}, mul: { visitors: 1.02, shopRev: 1.01 } });
+  if (cal === maraCal && pop >= MARA_POP) { // v107a：街の道路にコースを取る。取れなければ見送り（担当者が理由を話す）
+    const c = courseOf(s), d = nth(y, cal, 0, maraCal === 11 ? 3 : 2);
+    if (!c.ok) ev({ id: 'marathon', name: '市民マラソン（見送り）', icon: '🏃', d, h0: 8, h1: 13, look: 'warn', dept: 'econ', add: {}, mul: {}, good: false, note: c.reason });
+    else { const full = pop >= FULL_POP && c.fullOk, e = entrants(s, c, pop, full);
+      const note = `${e.cats.map(x => `${CAT_NAME[x.cat]} ${x.total.toLocaleString()} 人`).join('・')}（市内 ${e.local.toLocaleString()} 人・市外 ${e.outside.toLocaleString()} 人）。${full ? '' : pop < FULL_POP ? `フルマラソンは人口 ${FULL_POP.toLocaleString()} 人から。` : `フルマラソンは見送り（${c.fullReason}）。`}`;
+      ev({ id: 'marathon', name: full ? '市民マラソン' : '市民ロードレース', icon: '🏃', d, h0: 8, h1: full ? 17 : 13.5, look: 'run', dept: 'econ', add: {}, mul: full ? { visitors: 1.03, shopRev: 1.015 } : { visitors: 1.02, shopRev: 1.01 }, note, full }); }
+  }
   if (hasStation(s) && delayMonths(seed, fy).includes(cal)) ev({ id: 'delay', name: '電車の遅れ', icon: '🚃', d: weekday(y, cal, 3 + Math.floor(h(seed, month, 12) * 22)), h0: 7, h1: 9.5, look: 'platform', dept: 'urban', add: {}, mul: {}, good: false });
   if ((cal === 9 || cal === 8) && h(seed, fy, 13) < 0.6 && (h(seed, fy, 14) < 0.7 ? 9 : 8) === cal) ev({ id: 'typhoon', name: '台風の接近', icon: '🌀', d: 5 + Math.floor(h(seed, fy, 15) * 20), h0: 0, h1: 24, look: 'warn', dept: 'crisis', add: {}, mul: {}, good: false });
   return out.sort((a, b) => a.d - b.d);
 }
 
 /** いまの月の出来事（作り置き。月・建物・人口・協賛の行事が変わったら作り直す） */
-const cache = new WeakMap<GameState, { m: number; bv: number; pop: number; fk: number; seed: number; v: DayEv[] }>();
+const cache = new WeakMap<GameState, { m: number; bv: number; pop: number; fk: number; seed: number; rk: string; v: DayEv[] }>();
 export function dayEvents(s: GameState): DayEv[] {
-  const fs = fests(s), fk = (fs.includes('hanabi') ? 1 : 0) + (fs.includes('natsu') ? 2 : 0), pop = popAtStart(s), c = cache.get(s);
-  if (c && c.m === s.month && c.bv === s.bVersion && c.pop === pop && c.fk === fk && c.seed === s.seed) return c.v;
-  const v = dayEventsOf(s, s.month); cache.set(s, { m: s.month, bv: s.bVersion, pop, fk, seed: s.seed, v }); return v;
+  const fs = fests(s), fk = (fs.includes('hanabi') ? 1 : 0) + (fs.includes('natsu') ? 2 : 0), pop = popAtStart(s), c = cache.get(s), rk = `${s.roadVersion}:${JSON.stringify(s.marathon ?? 0)}`; // v107a：道路・マラソンのコースの設定でも作り直す
+  if (c && c.m === s.month && c.bv === s.bVersion && c.pop === pop && c.fk === fk && c.seed === s.seed && c.rk === rk) return c.v;
+  const v = dayEventsOf(s, s.month); cache.set(s, { m: s.month, bv: s.bVersion, pop, fk, seed: s.seed, rk, v }); return v;
 }
 /** これから n か月の出来事（今月を含む）。知らせの「来月は…」に使う */
 export function upcoming(s: GameState, n = 2): { month: number; ev: DayEv }[] {

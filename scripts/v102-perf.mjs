@@ -18,14 +18,18 @@ const info = await page.evaluate(() => { const S = window.__sumu, s = S.game.sta
   const cx = Math.round(x / n), cy = Math.round(y / n);
   for (const b of s.buildings) if (b.kind === 'station') { const d = -Math.abs(b.x - cx) - Math.abs(b.y - cy); if (d > bv) { bv = d; best = b; } }
   return { pop: Math.round(s.stats.pop), c: cy * W + cx, st: best ? best.y * W + best.x : cy * W + cx }; });
-console.log(JSON.stringify(info));
+// v107a：RACE=1 で、市民マラソンの日（月初の人口を RACE_POP として数える）の 10 時半、会場のまわりで測る
+const RACE = !!process.env.RACE, RACE_H = Number(process.env.RACE_H ?? 10.5);
+if (RACE) { const r = await page.evaluate(pop => { const S = window.__sumu, s = S.game.state, v = S.view; for (let m = s.month + 1; m < s.month + 30; m++) { const cal = ((m % 12) + 3) % 12 + 1; if (cal !== 11 && cal !== 2) continue; s.month = m; s.history.push({ ...s.history[s.history.length - 1], month: m, pop }); v.dayFx.update(s, 9); if (v.dayFx.pending().some(e => e.id === 'marathon')) break; s.history.pop(); }
+    S.ui.onAct('dayev', 'marathon', document.body); v.clockRun = false; return v.dayFx.race.course ? v.dayFx.race.course.hub : (v.dayFx.update(s, 9), -1); }, Number(process.env.RACE_POP ?? 60000)); info.c = r; info.st = r; console.log('race hub', r); }
 const SCENES = [['全景', 'c', 2600, 0.95, 'orbit'], ['近景', 'c', 420, 0.62, 'orbit'], ['駅前', 'st', 150, 0.6, 'orbit'], ['地上', 'st', 150, 0.6, 'ground']];
 const res = [];
+if (RACE) await page.evaluate(h => { window.__race = h; }, RACE_H);
 for (const q of QS) {
   await page.evaluate(q => window.__sumu.view.setQuality(q), q);
   for (const [name, at, d, pitch, mode] of SCENES) {
     if (SC && !SC.includes(name)) continue;
-    const r = await page.evaluate(([q, t, d, pitch, mode, N, WARM]) => { const v = window.__sumu.view; v.setMode('orbit'); v.hour = 8; v.holiday = false; v.applyTime?.(); v.focus(t, d); v.pitch = pitch; v.yaw = 0.7;
+    const r = await page.evaluate(([q, t, d, pitch, mode, N, WARM]) => { const v = window.__sumu.view; v.setMode('orbit'); v.hour = window.__race ?? 8; v.holiday = window.__race !== undefined; v.applyTime?.(); v.focus(t, d); v.pitch = pitch; v.yaw = 0.7;
       v.target.x = v.want.x; v.target.z = v.want.z; v.dist = v.want.dist; if (mode === 'ground') v.setMode('ground');
       v.agentSpawnAt && (v.agentSpawnAt.x = -1e9); v.spawnAgents();
       for (let k = 0; k < WARM; k++) v.__frame.call(v, 0.1); // 作り直し・LOD を済ませる

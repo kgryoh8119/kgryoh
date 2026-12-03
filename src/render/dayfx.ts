@@ -10,6 +10,8 @@ import { People, makeLook, seeded, strideOf, type Look, type PType } from './peo
 import type { GameState, Building } from '../sim/index';
 import { W, H, TILE, DEFS, fam } from '../sim/index';
 import { dayEvents, venueOf, type DayEv } from '../sim/dayevents';
+import { courseOf } from '../sim/marathon';
+import { RaceFx } from './marathonfx';
 
 export interface FxSpot { x: number; z: number; y: number; r: number; ph: number; sp: number; L: Look; wp: number }
 export interface FxCtx {
@@ -39,8 +41,10 @@ export class DayFx {
   fwAt: { x: number; y: number; z: number } | null = null; delayK = 1;
   /** 撮影・検査用：会場の区画と人だかりの数 */
   info: { id: string; venue: number; spots: number; movers: number; closed: number }[] = [];
+  /** v107a：市民マラソン（コース・ランナー全員・通行止め。marathonfx.ts） */
+  race: RaceFx;
   constructor(private scene: THREE.Scene) {
-    this.movers = new People(MAXM, scene);
+    this.movers = new People(MAXM, scene); this.race = new RaceFx(scene);
     const g = new Geo(); g.box(0, 1.1, 0, 1.6, 0.9, 1.6, 0x2a1a10); g.pyramid(0, 2.0, 0, 1.9, 1.9, 0.9, 0x1a1208); g.box(0, 2.9, 0, 0.3, 0.5, 0.3, 0xd8b040); g.box(-1.4, 0.95, -0.25, 2.8, 0.18, 0.18, 0x8a6a3a); g.box(-1.4, 0.95, 0.25, 2.8, 0.18, 0.18, 0x8a6a3a); // 神輿：屋根・鳳凰・担ぎ棒
     this.mikoshi = new THREE.Mesh(g.build(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.3 })); this.mikoshi.visible = false; this.mikoshi.castShadow = true; scene.add(this.mikoshi);
   }
@@ -68,6 +72,7 @@ export class DayFx {
   build(c: FxCtx): FxSpot[] {
     if (this.mesh) { this.scene.remove(this.mesh); this.mesh.geometry.dispose(); this.mesh = null; }
     this.mv = []; this.closed = new Set(); this.fwAt = null; this.info = []; this.mikoshiPath = null; this.mikoshi.visible = false;
+    if (!this.active.some(e => e.look === 'run')) this.race.clear();
     if (!this.active.length) { this.movers.mesh.count = 0; return []; }
     const s = c.s, g = new Geo(), spots: FxSpot[] = [];
     const look = (t: PType, k: number) => makeLook(t, seeded(k * 7919 + 13), c.cm, c.rain);
@@ -139,23 +144,8 @@ export class DayFx {
             for (let k = 0; k < 16; k++) { const t = k / 15, px = cx - R + t * 2 * R, pz = cz - R * 0.9; g.at(px, y + 5.5 - Math.sin(t * Math.PI) * 1.2, pz); g.box(0, 0, 0, 0.9, 0.7, 0.05, [0xd02a2a, 0x2b5ea8, 0xf2c230, 0x2e7d32][k % 4]); } g.at(0, 0, 0); // 万国旗
           }
         }
-      } else if (ev.look === 'run') { // 市民マラソン：市役所・駅の前から、まっすぐ長い道路を通行止めにして走る
-        const route = marathonRoute(s); venue = route[0] ?? -1;
-        if (route.length > 4) {
-          for (const t of route) this.closed.add(t);
-          const pts: number[] = []; for (const t of route) pts.push((t % W + 0.5) * TILE, (Math.floor(t / W) + 0.5) * TILE);
-          const P = new Float32Array(pts); let len = 0; for (let q = 2; q < P.length; q += 2) len += Math.hypot(P[q] - P[q - 2], P[q + 1] - P[q - 1]);
-          for (let k = 0; k < 150; k++) { const L = look('jogger', k + 77); L.speed = 2.6 + hsh(k, 7) * 1.4; this.mv.push({ k: 'p', P, len, u: hsh(k, 8) * len, off: (hsh(k, 9) - 0.5) * 7, loop: false, L, y: 0, wp: k, sp: L.speed }); }
-          route.forEach((t, q) => { const x = (t % W + 0.5) * TILE, z = (Math.floor(t / W) + 0.5) * TILE, nx = route[Math.min(route.length - 1, q + 1)], ddx = (nx % W) - (t % W), ddz = Math.floor(nx / W) - Math.floor(t / W), L0 = Math.hypot(ddx, ddz) || 1;
-            for (const side of [-1, 1]) for (let j = 0; j < 3; j++) { const o = TILE * 0.47 + j * 0.9, along = (j - 1) * 3.5; spot(x - ddz / L0 * side * o + ddx / L0 * along, z + ddx / L0 * side * o + ddz / L0 * along, look(crowdT[(q * 6 + j) % crowdT.length], q * 13 + j + (side > 0 ? 5 : 0)), 0.3, 0.05); }
-            // 交わる道の入口にコーンと柵
-            for (const [ox, oz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const j = t + ox + oz * W, jx = t % W + ox; if (jx < 0 || jx >= W || j < 0 || j >= W * H || !s.road[j] || this.closed.has(j) || route.includes(j)) continue;
-              const bx = x + ox * TILE * 0.55, bz = z + oz * TILE * 0.55, yy = c.surfY(bx, bz); g.at(bx, yy, bz, Math.atan2(ox, oz));
-              g.box(0, 0.5, 0, TILE * 0.7, 0.25, 0.12, 0xf2c230); g.box(0, 0.2, 0, TILE * 0.7, 0.15, 0.12, 0x2a2a2a); for (const sx of [-TILE * 0.3, 0, TILE * 0.3]) { g.box(sx, 0, 0.6, 0.3, 0.75, 0.3, 0xff6a1a); g.box(sx, 0.35, 0.6, 0.32, 0.12, 0.32, 0xf8f8f8); } }
-          });
-          for (const t of [route[0], route[route.length - 1]]) { const x = (t % W + 0.5) * TILE, z = (Math.floor(t / W) + 0.5) * TILE, nx = route[t === route[0] ? 1 : route.length - 2], a = Math.atan2(nx % W - t % W, Math.floor(nx / W) - Math.floor(t / W)); g.at(x, c.surfY(x, z), z, a + Math.PI / 2);
-            g.box(-TILE * 0.45, 0, 0, 0.6, 5.5, 0.6, 0xf8f8f8); g.box(TILE * 0.45, 0, 0, 0.6, 5.5, 0.6, 0xf8f8f8); g.box(0, 5.5, 0, TILE * 0.95, 1.4, 0.6, t === route[0] ? 0x2b5ea8 : 0xd02a2a); } g.at(0, 0, 0); // スタート・ゴールのアーチ
-        }
+      } else if (ev.look === 'run') { // v107a：市民マラソン。コース・ランナー・応援・通行止めは marathonfx.ts
+        spots.push(...this.race.setup({ s, cm: c.cm, surfY: c.surfY, tx: c.tx, tz: c.tz }, g)); venue = this.race.on ? this.race.course!.hub : -1; this.closed = this.race.closed;
       }
       this.info.push({ id: ev.id, venue, spots: spots.length - n0, movers: this.mv.length - m0, closed: this.closed.size });
     }
@@ -164,6 +154,10 @@ export class DayFx {
     this.mv.forEach((m, i) => this.movers.setLook(i, m.L)); this.movers.commitLooks();
     return spots;
   }
+  /** v107a：毎コマ、市民マラソンのランナーを時刻どおりに置き、通行止めを進める（scene の moveLife から） */
+  raceTick(hour: number, cam: THREE.Vector3, tx: number, tz: number, cm: number, real: number): void { this.race.tick(hour, cam, tx, tz, cm, real); if (this.race.on) this.closed = this.race.closed; }
+  /** 通行止めが変わった回数（scene が、閉まった道にいる車を外す） */
+  get closedVer(): number { return this.race.closedVer; }
   private q = new THREE.Quaternion(); private v = new THREE.Vector3(); private sc = new THREE.Vector3(); private m4 = new THREE.Matrix4(); private up = new THREE.Vector3(0, 1, 0);
   /** 毎コマ：動く人と神輿を進める */
   tick(dt: number, surfY: (x: number, z: number) => number): void {
@@ -188,28 +182,14 @@ function along(P: Float32Array, u: number): [number, number, number, number] {
   for (let q = 2; q < P.length; q += 2) { const dx = P[q] - P[q - 2], dz = P[q + 1] - P[q - 1], L = Math.hypot(dx, dz); if (u <= L || q === P.length - 2) { const t = L > 0 ? Math.min(1, u / L) : 0; return [P[q - 2] + dx * t, P[q - 1] + dz * t, L > 0 ? dx / L : 1, L > 0 ? dz / L : 0]; } u -= L; }
   return [P[0], P[1], 1, 0];
 }
-/** 市民マラソンの道：市役所・駅（なければ人口の中心に近い道路）から、道路をまっすぐ進める向きのうち長いほうを、曲がり角で折れながら 60 区画まで */
-export function marathonRoute(s: GameState): number[] {
-  const pick = ['cityHall', 'station', 'branchOffice'].map(k => s.buildings.find(b => b.kind === k && b.status === 'operating' && b.acc >= 0)).find(Boolean);
-  let start = pick ? pick.acc : -1;
-  if (start < 0) { for (let t = 0; t < W * H; t++) if (s.road[t] >= 2) { start = t; break; } }
-  if (start < 0 || !s.road[start]) return [];
-  const run = (t: number, dx: number, dy: number) => { let n = 0, x = t % W, y = Math.floor(t / W); while (true) { x += dx; y += dy; if (x < 0 || y < 0 || x >= W || y >= H || !s.road[y * W + x] || s.road[y * W + x] === 3) break; n++; } return n; };
-  const out = [start], seen = new Set(out); let cur = start, dir: [number, number] | null = null;
-  while (out.length < 60) {
-    const opts = ([[1, 0], [-1, 0], [0, 1], [0, -1]] as [number, number][]).filter(d => !dir || !(d[0] === -dir[0] && d[1] === -dir[1])).map(d => ({ d, n: run(cur, d[0], d[1]) })).filter(o => o.n > 0);
-    if (!opts.length) break;
-    const d0 = dir, keep: { d: [number, number]; n: number } | undefined = d0 ? opts.find(q => q.d[0] === d0[0] && q.d[1] === d0[1]) : undefined, o: { d: [number, number]; n: number } = keep ?? opts.sort((a, b) => b.n - a.n)[0]; // 進めるならまっすぐ、突き当たりは長いほうへ曲がる
-    const nx = cur + o.d[0] + o.d[1] * W; if (seen.has(nx)) break; out.push(nx); seen.add(nx); cur = nx; dir = o.d;
-  }
-  return out;
-}
+/** 市民マラソンのコースが通る道路の区画（重なりなし、通る順）。v107a：sim の marathon.ts のコース */
+export function marathonRoute(s: GameState): number[] { return courseOf(s).tiles; }
 /** 「見に行く」のカメラの行き先（区画）と距離・見上げる角度。学校は注視点に近い小学校、マラソンはスタートの近く、遅れは駅 */
 export function venueView(s: GameState, ev: DayEv, tx: number, tz: number): { tile: number; dist: number; pitch: number } | null {
   const ctr = (b: Building) => (b.y + Math.floor(DEFS[b.kind].h / 2)) * W + b.x + Math.floor(DEFS[b.kind].w / 2);
   const nearest = (l: Building[]) => { let best: Building | null = null, bd = 1e18; for (const b of l) { const d = ((b.x + 0.5) * TILE - tx) ** 2 + ((b.y + 0.5) * TILE - tz) ** 2; if (d < bd) { bd = d; best = b; } } return best; };
   if (ev.look === 'school' || ev.look === 'field') { const b = nearest(s.buildings.filter(o => o.status === 'operating' && fam(o.kind) === 'school')); return b ? { tile: ctr(b), dist: ev.look === 'field' ? 150 : 95, pitch: 0.6 } : null; }
-  if (ev.look === 'run') { const r = marathonRoute(s); return r.length ? { tile: r[Math.min(r.length - 1, 6)], dist: 170, pitch: 0.55 } : null; }
+  if (ev.look === 'run') { const c = courseOf(s); return c.ok ? { tile: c.hub, dist: 150, pitch: 0.5 } : null; }
   if (ev.look === 'platform') { const b = nearest(s.buildings.filter(o => o.status === 'operating' && o.kind === 'station')); return b ? { tile: ctr(b), dist: 130, pitch: 0.6 } : null; }
   const v = venueOf(s, ev); if (!v) return null;
   return { tile: (v.y + Math.floor(v.h / 2)) * W + v.x + Math.floor(v.w / 2), dist: ev.look === 'fire' ? 520 : ev.look === 'bon' ? 120 : 150, pitch: ev.look === 'fire' ? 0.2 : 0.6 };
