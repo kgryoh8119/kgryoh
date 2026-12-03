@@ -105,7 +105,7 @@ const ATMO_SHADER = {
       gl_FragColor = c; }`,
 };
 import { FX, glowTex } from './fx';
-import { buildRailPaths, drawRailPaths, railAt, SHIN_LINES, shinDeckY, RAIL_LM, type RailPath, type Gate, type StationSpot } from './rails';
+import { buildRailPaths, drawRailPaths, railAt, railCant, railCurveV, SHIN_LINES, shinDeckY, RAIL_LM, type RailPath, type Gate, type StationSpot } from './rails';
 import { Landmarks, type LmItem } from './landmarks';
 import { stationGrade, facilityGrade } from './grades'; // v104b
 import { roadKitMat, roadTile, face, RK } from './roadkit';
@@ -464,7 +464,7 @@ export class View {
   private agentSpawnAt = { x: -1e9, z: -1e9, h: -1 };
   private roadTiles: number[] = []; private roadW: number[] = []; private pedTiles: number[] = [];
   private ray = new THREE.Raycaster();
-  private tmpM = new THREE.Matrix4(); private tmpQ = new THREE.Quaternion(); private tmpV = new THREE.Vector3(); private tmpS = new THREE.Vector3(1, 1, 1);
+  private tmpM = new THREE.Matrix4(); private tmpQ = new THREE.Quaternion(); private tmpV = new THREE.Vector3(); private tmpS = new THREE.Vector3(1, 1, 1); private tmpQ2 = new THREE.Quaternion(); private tmpV2 = new THREE.Vector3();
   private night = 0;
   /** Blender で作った名所の glb（render/landmarks.ts） */
   landmarks: Landmarks | null = null;
@@ -2258,6 +2258,7 @@ export class View {
         let vt = vmax;
         if (!Number.isNaN(tr.stopAt)) { const rem = (tr.stopAt - tr.d) * tr.dir; vt = Math.min(vmax, Math.sqrt(2 * DEC * Math.max(0, rem)) + 0.4);
           if (rem <= 0.3) { const st = tr.stopSt; tr.stopAt = NaN; tr.v = 0; vt = 0; if (st >= 0 && st < stations.length) { tr.stopped = st; tr.wait = 8; tr.door = 1; if (live(k)) { this.stFill.set(stations[st].id, this.stLeft.get(stations[st].id) ?? 0.15); this.stArr.set(stations[st].id, this.lifeT); { const l = this.stArrs.get(stations[st].id) ?? []; l.push(this.lifeT); if (l.length > 3) l.shift(); this.stArrs.set(stations[st].id, l); } const [hx0, , hz0] = railAt(P, tr.d); this.sfx('trainStop', hx0, 0, hz0); } } } } // 乗客が乗る
+        if (!kd) vt = Math.min(vt, Math.max(4, railCurveV(P, tr.d, tr.d + tr.dir * (tr.v * tr.v / (2 * DEC) + 20)))); // v107c：曲線の制限速度（急な曲線の手前で減速）
         tr.v = tr.v < vt ? Math.min(vt, tr.v + ACC * dt) : vt;
         tr.d += dt * tr.v * tr.dir;
         if (tr.d < 0 || tr.d > P.len) {
@@ -2280,11 +2281,18 @@ export class View {
       let headX = 0, headY = 0, headZ = 0, headYaw = 0, tailX = 0, tailY = 0, tailZ = 0, tailYaw = 0, hd = CAR_DIM[F.dim[0]], td = CAR_DIM[F.dim[nC - 1]], acc0 = 0;
       for (let c = 0; c < nC; c++) {
         const D = CAR_DIM[F.dim[c]], cl = 2 * D.HL;
-        let want = acc0 + cl / 2 - 0.75, j = tl.length - 3, acc = 0, qx = px, qy = py, qz = pz, yaw = 0; acc0 += cl + GAP;
-        while (j >= 3) { const dx = tl[j] - tl[j - 3], dz = tl[j + 2] - tl[j - 1], L = Math.hypot(dx, dz); if (acc + L >= want) { const t = (want - acc) / (L || 1); qx = tl[j] - dx * t; qy = tl[j + 1] - (tl[j + 1] - tl[j - 2]) * t; qz = tl[j + 2] - dz * t; yaw = Math.atan2(dx, dz); break; } acc += L; j -= 3; }
-        if (j < 3) { const dd = tr.d - tr.dir * want, [bx, by, bz, yw] = railAt(P, dd), l2 = lane(dd); qx = bx - Math.cos(yw) * l2; qy = by + 0.4; qz = bz + Math.sin(yw) * l2; yaw = yw + (tr.dir === 1 ? 0 : Math.PI); }
-        qy += kd === 1 ? -1.3 : kd === 2 ? -0.1 : 0;
+        const want = acc0 + cl / 2 - 0.75; acc0 += cl + GAP;
+        // 跡（先頭からの距離 w）の位置
+        const trailAt = (w: number): [number, number, number, number] => { let j = tl.length - 3, acc = 0;
+          while (j >= 3) { const dx = tl[j] - tl[j - 3], dz = tl[j + 2] - tl[j - 1], L = Math.hypot(dx, dz); if (acc + L >= w) { const t = (w - acc) / (L || 1); return [tl[j] - dx * t, tl[j + 1] - (tl[j + 1] - tl[j - 2]) * t, tl[j + 2] - dz * t, Math.atan2(dx, dz)]; } acc += L; j -= 3; }
+          const dd = tr.d - tr.dir * w, [bx, by, bz, yw] = railAt(P, dd), l2 = lane(dd); return [bx - Math.cos(yw) * l2, by + 0.4, bz + Math.sin(yw) * l2, yw + (tr.dir === 1 ? 0 : Math.PI)]; };
+        // v107c：車体は前後の台車（車端から 2.5m 内側）を結ぶ線の上（曲線では車体の中ほどが線路の内側へ寄る）。カントの分だけ内側へ傾く
+        const bo = Math.max(1, D.HL - 2.5), fr = trailAt(want - bo), rr = trailAt(want + bo);
+        const qx = (fr[0] + rr[0]) / 2, qz = (fr[2] + rr[2]) / 2; let qy = (fr[1] + rr[1]) / 2; const yaw = Math.hypot(fr[0] - rr[0], fr[2] - rr[2]) > 1 ? Math.atan2(fr[0] - rr[0], fr[2] - rr[2]) : trailAt(want)[3];
+        const ca = kd ? 0 : railCant(P, tr.d - tr.dir * want);
+        qy += kd === 1 ? -1.3 : kd === 2 ? -0.1 : Math.abs(ca) * 0.535;
         this.tmpQ.setFromAxisAngle(up, yaw + (F.flip[c] ? Math.PI : 0)); this.tmpV.set(qx, qy, qz);
+        if (ca) { this.tmpV2.set(Math.sin(yaw), 0, Math.cos(yaw)); this.tmpQ2.setFromAxisAngle(this.tmpV2, -tr.dir * Math.atan(ca)); this.tmpQ.premultiply(this.tmpQ2); this.tmpV.set(qx, qy, qz); }
         if (sl && c === 0) this.tmpS.set(1.0, 1.12, 0.62); // Blender の蒸気機関車は長さを詰める
         this.tmpM.compose(this.tmpV, this.tmpQ, sl && c === 0 ? this.tmpS : this.tmpS1); this.tmpS.set(1, 1, 1);
         put(F.cars[c], this.tmpM, famColor(fam, k, c));

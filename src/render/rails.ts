@@ -5,7 +5,7 @@ import { Geo } from './geo';
 import { RK, decal, face } from './roadkit';
 import { walkW } from './roadbase';
 import { W, H, TILE, heightAt, idx, hash } from '../sim/index';
-import { railChains } from '../sim/railnet';
+import { railGeometry, geoSrc } from '../sim/railgeo';
 import { grade } from '../sim/grade';
 import type { GameState, MapDef, Building } from '../sim/index';
 import { stationGrade, platformSpan, stationHeritage } from './grades';
@@ -25,54 +25,28 @@ export interface RailPath {
   len: number;
   /** 線の種類（0 鉄道・1 モノレール・2 新交通） */
   kind?: number;
+  /** v107c：点ごとのカント（法線 (−tz, tx) の向きへ 1m 行くと上がる高さ。曲線の外側が上がる）・曲率（1/m、左が正）・最小の曲線半径（m） */
+  cant?: Float32Array; kap?: Float32Array; minR?: number;
 }
 
 const ELEV = 8.5, DEEP = -11, CUT = -6.5;
-const onEdge = (i: number) => { const x = i % W, y = (i / W) | 0; return x === 0 || y === 0 || x === W - 1 || y === H - 1; };
 
 /** 線路の区画から、曲線の線（高さつき）を作る */
 export function buildRailPaths(s: GameState, m: MapDef): RailPath[] {
   const R = s.rail!, G = s.railGrade ?? [], KD = s.railKind;
   const out: RailPath[] = [];
   // 線の種類（鉄道・モノレール・新交通）ごとに、別の線として組み立てる（種類の境目で線を分ける）
-  for (const K of KD ? [0, 1, 2] : [0]) {
-  const has = (i: number) => R[i] > 0 && (KD?.[i] ?? 0) === K;
-  const tiles: number[] = []; for (let i = 0; i < R.length; i++) if (has(i)) tiles.push(i);
-  for (const ch of railChains(has, tiles)) {
-    if (ch.length < 2) continue;
-    let pts = ch.map(i => [(i % W + 0.5) * TILE, (((i / W) | 0) + 0.5) * TILE]);
-    // 地図の端の区画で終わる線は、地図の外まで延ばす（市外へ続く）
-    const ext = (end: number, nb: number): [number, number] | null => {
-      if (!onEdge(ch[end])) return null;
-      const [x, z] = pts[end], [px, pz] = pts[nb]; let dx = x - px, dz = z - pz; const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
-      const xx = ch[end] % W, yy = (ch[end] / W) | 0;
-      // 端の外側へ向かっていないときは、外向きに曲げる
-      const ox = xx === 0 ? -1 : xx === W - 1 ? 1 : 0, oz = yy === 0 ? -1 : yy === H - 1 ? 1 : 0;
-      if (dx * ox + dz * oz < 0.3) { dx = ox || dx * 0.3; dz = oz || dz * 0.3; const l2 = Math.hypot(dx, dz) || 1; dx /= l2; dz /= l2; }
-      return [x + dx * TILE * 0.9, z + dz * TILE * 0.9];
-    };
-    const ea = ext(0, 1), eb = ext(ch.length - 1, ch.length - 2);
-    if (ea) pts.unshift(ea);
-    if (eb) pts.push(eb);
-    // なめらかに：階段状の並びをならし（端は動かさない）、角を丸める
-    for (let it = 0; it < 6; it++) { const q = pts.map(p => p.slice()); for (let k = 1; k < pts.length - 1; k++) { q[k][0] = pts[k - 1][0] * 0.25 + pts[k][0] * 0.5 + pts[k + 1][0] * 0.25; q[k][1] = pts[k - 1][1] * 0.25 + pts[k][1] * 0.5 + pts[k + 1][1] * 0.25; } pts = q; }
-    for (let it = 0; it < 3; it++) {
-      const q: number[][] = [pts[0]];
-      for (let k = 0; k < pts.length - 1; k++) { const [ax, az] = pts[k], [bx, bz] = pts[k + 1]; q.push([ax * 0.75 + bx * 0.25, az * 0.75 + bz * 0.25], [ax * 0.25 + bx * 0.75, az * 0.25 + bz * 0.75]); }
-      q.push(pts[pts.length - 1]); pts = q;
-    }
-    // 約 3m おきに並べ直す
-    const cum = [0]; for (let k = 1; k < pts.length; k++) cum.push(cum[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]));
-    const len = cum[cum.length - 1], n = Math.max(2, Math.ceil(len / 3) + 1);
-    const P = new Float32Array(n * 3), D = new Float32Array(n), T = new Int32Array(n), O = new Float32Array(n), LV = new Uint8Array(n), CU = new Uint8Array(n);
-    let k = 0;
+  // v107c：中心線の平面の形は sim/railgeo.ts（用地の中で半径をいちばん大きく。緩和曲線つき）。ここでは高さを付ける
+  for (const geo of railGeometry(geoSrc(s), R.length)) {
+    const ch = geo.tiles, K = geo.kind, ea = geo.extA, eb = geo.extB, n = geo.n, len = geo.len;
+    const P = new Float32Array(n * 3), D = new Float32Array(n), T = new Int32Array(n), O = new Float32Array(n), LV = new Uint8Array(n), CU = new Uint8Array(n), CA = new Float32Array(n);
+    // カント（v107c）：C = 8.4·V²/R（mm。V は 100km/h）を 105mm で打ち切り、軌間 1,067mm で割った横の傾き。曲がる向きの外側が上がる。
+    // 曲率は 3 点の円（±12m）なので、緩和曲線の所でカントも少しずつ増える（実物と同じく、緩和曲線の長さでカントをすりつける）
+    for (let j = 0; j < n; j++) { const kk = geo.kap[j], C = Math.min(0.105, 8.4 * 100 * 100 * Math.abs(kk) / 1000); CA[j] = Math.abs(kk) < 1 / 4000 || K ? 0 : -Math.sign(kk) * C / 1.067; }
     const base = new Float32Array(n), top = new Float32Array(n), water = new Uint8Array(n);
     for (let j = 0; j < n; j++) {
-      const d = len * j / (n - 1); while (k < cum.length - 2 && cum[k + 1] < d) k++;
-      const t = (d - cum[k]) / ((cum[k + 1] - cum[k]) || 1), x = pts[k][0] + (pts[k + 1][0] - pts[k][0]) * t, z = pts[k][1] + (pts[k + 1][1] - pts[k][1]) * t;
-      P[j * 3] = x; P[j * 3 + 2] = z; D[j] = d;
-      // いちばん近い線路の区画（この線の区画から）
-      let bt = ch[0], bd = 1e18; for (const i of ch) { const dx = (i % W + 0.5) * TILE - x, dz = (((i / W) | 0) + 0.5) * TILE - z, dd = dx * dx + dz * dz; if (dd < bd) { bd = dd; bt = i; } }
+      const x = geo.p[j * 2], z = geo.p[j * 2 + 1], bt = geo.tile[j];
+      P[j * 3] = x; P[j * 3 + 2] = z; D[j] = j ? D[j - 1] + Math.hypot(x - geo.p[j * 2 - 2], z - geo.p[j * 2 - 1]) : 0;
       T[j] = bt; LV[j] = R[bt]; O[j] = G[bt] === 1 ? ELEV : G[bt] === 2 ? DEEP : G[bt] === 3 ? CUT : 0; CU[j] = G[bt] === 3 ? 1 : 0;
       const tx = Math.floor(x / TILE), tz = Math.floor(z / TILE), inside = tx >= 0 && tz >= 0 && tx < W && tz < H;
       water[j] = inside && m.water[idx(tx, tz)] ? 1 : 0;
@@ -108,8 +82,7 @@ export function buildRailPaths(s: GameState, m: MapDef): RailPath[] {
       for (let q = Math.max(0, j - 4); q <= Math.min(n - 1, j + 4); q++) { const w = q === j ? 1 : 1 - Math.abs(q - j) / 5, y = base[q] + O[q]; P[q * 3 + 1] = P[q * 3 + 1] * (1 - w) + y * w; }
       P[j * 3 + 1] = base[j];
     }
-    out.push({ p: P, d: D, tile: T, off: O, lv: LV, cut: CU, a: ch[0], b: ch[ch.length - 1], extA: !!ea, extB: !!eb, len, kind: K });
-  }
+    out.push({ p: P, d: D, tile: T, off: O, lv: LV, cut: CU, a: ch[0], b: ch[ch.length - 1], extA: !!ea, extB: !!eb, len, kind: K, cant: CA, kap: Float32Array.from(geo.kap), minR: geo.minR });
   }
   // 分岐・合流の高さをそろえる（v76）：線は分岐ごとに別々にならすので、同じ区画で出会う線の端の高さがずれて、桁に段差ができていた。
   // 出会う端のうち、いちばん高い端に合わせ、端から約 45m かけてなじませる（桁・橋脚・列車は同じ点列を使うので、すべてつながる）
@@ -276,9 +249,11 @@ export function drawRailPaths(g: Geo, s: GameState, m: MapDef, paths: RailPath[]
       const lv = P.lv[j], dbl = lv >= 2, quad4 = lv === 3, cut = P.cut[j] === 1, cr = !cut && (crossing(P.tile[j]) || crossing(P.tile[j + 1]));
       const g0 = ground(x0, z0), lift = y0 - g0, struct = lift > 2.2;
       // 曲線の帯（中心から o だけ横にずらした幅 w の帯）
-      const band = (o: number, w: number, dy: number, col: number, sh = 1) => {
-        const n0x = -az, n0z = ax, n1x = -bz, n1z = bx;
-        up([x0 + n0x * (o - w / 2), y0 + dy, z0 + n0z * (o - w / 2)], [x1 + n1x * (o - w / 2), y1 + dy, z1 + n1z * (o - w / 2)], [x1 + n1x * (o + w / 2), y1 + dy, z1 + n1z * (o + w / 2)], [x0 + n0x * (o + w / 2), y0 + dy, z0 + n0z * (o + w / 2)], col, sh);
+      // v107c：カント。tr を渡すと、その線路（中心 tr）ごとに傾ける（内側のレールはそのまま、外側のレールが C だけ上がる）
+      const c0 = P.cant?.[j] ?? 0, c1 = P.cant?.[j + 1] ?? 0, cy = (c: number, lat: number, tr?: number) => tr === undefined ? 0 : c * (lat - tr) + Math.abs(c) * 0.535;
+      const band = (o: number, w: number, dy: number, col: number, sh = 1, tr?: number) => {
+        const n0x = -az, n0z = ax, n1x = -bz, n1z = bx, oa = o - w / 2, ob = o + w / 2;
+        up([x0 + n0x * oa, y0 + dy + cy(c0, oa, tr), z0 + n0z * oa], [x1 + n1x * oa, y1 + dy + cy(c1, oa, tr), z1 + n1z * oa], [x1 + n1x * ob, y1 + dy + cy(c1, ob, tr), z1 + n1z * ob], [x0 + n0x * ob, y0 + dy + cy(c0, ob, tr), z0 + n0z * ob], col, sh);
       };
       const side = (o: number, lo: number, hi: number, col: number) => {
         const n0x = -az, n0z = ax, n1x = -bz, n1z = bx;
@@ -360,14 +335,16 @@ export function drawRailPaths(g: Geo, s: GameState, m: MapDef, paths: RailPath[]
       // レールと枕木。踏切の中は道路の舗装の上に、レールの間を板（ゴムの踏板）で埋める
       for (const o of offs) {
         if (cr) band(o, 3.6, 0.28, 0x6a6862);
-        for (const r of [-0.535, 0.535]) { /* v87：軌間 1,067mm（在来線の狭軌。前は 1.44m で標準軌の幅だった） */ band(o + r, 0.18, 0.45, cr ? 0x3c3a37 : 0x5b4c40); if (detail >= 1) band(o + r, 0.065, 0.457, 0xc2c6c9);
-          if (detail >= 2 && !cr) { side(o + r + Math.sign(r) * 0.09, 0.34, 0.45, 0x4e4238); band(o + r, 0.3, 0.348, 0x3e3833); } // v88：レールの腹（外側）と底（締結装置の列を兼ねる暗い帯）
-          if (detail >= 1 && !cr && ((struct && wood) || curv > 1 / 260)) band(o + r - Math.sign(r) * 0.24, 0.08, 0.43, 0x6a5a4c); } // v88：脱線防止ガード（鋼の橋・急曲線のレールの内側）
+        const tr = cr ? undefined : o; // 踏切の中は道路と同じ高さ（カントなし）
+        for (const r of [-0.535, 0.535]) { /* v87：軌間 1,067mm（在来線の狭軌。前は 1.44m で標準軌の幅だった） */ band(o + r, 0.18, 0.45, cr ? 0x3c3a37 : 0x5b4c40, 1, tr); if (detail >= 1) band(o + r, 0.065, 0.457, 0xc2c6c9, 1, tr);
+          if (detail >= 2 && !cr) { const ry = cy(c0, o + r, tr); side(o + r + Math.sign(r) * 0.09, 0.34 + ry, 0.45 + ry, 0x4e4238); band(o + r, 0.3, 0.348, 0x3e3833, 1, tr); } // v88：レールの腹（外側）と底（締結装置の列を兼ねる暗い帯）
+          if (detail >= 1 && !cr && ((struct && wood) || curv > 1 / 260)) band(o + r - Math.sign(r) * 0.24, 0.08, 0.43, 0x6a5a4c, 1, tr); } // v88：脱線防止ガード（鋼の橋・急曲線のレールの内側）
         // レールの側面は錆色、頭は車輪で磨かれて光る
         if (!cr) { const ns = detail >= 2 ? 4 : 2, hwS = detail >= 2 ? 0.11 : 0.2;
           for (let q = 0; q < ns; q++) { const t = (q + 0.5) / ns;
             const sx = x0 + (x1 - x0) * t, sz = z0 + (z1 - z0) * t, sy = y0 + (y1 - y0) * t, nx = -(az + bz) / 2, nz = (ax + bx) / 2, tx2 = (ax + bx) / 2 * hwS, tz2 = (az + bz) / 2 * hwS, sc = 0.9 + hash(j * 4 + q, P.b, 7) * 0.16;
-            up([sx + nx * (o - 1.25) - tx2, sy + 0.34, sz + nz * (o - 1.25) - tz2], [sx + nx * (o - 1.25) + tx2, sy + 0.34, sz + nz * (o - 1.25) + tz2], [sx + nx * (o + 1.25) + tx2, sy + 0.34, sz + nz * (o + 1.25) + tz2], [sx + nx * (o + 1.25) - tx2, sy + 0.34, sz + nz * (o + 1.25) - tz2], wood ? 0x47392c : pcS ? 0xa29f98 : 0x5e4b3b, sc);
+            const sc2 = c0 + (c1 - c0) * t, ya = sy + 0.34 + cy(sc2, o - 1.25, o), yb = sy + 0.34 + cy(sc2, o + 1.25, o);
+            up([sx + nx * (o - 1.25) - tx2, ya, sz + nz * (o - 1.25) - tz2], [sx + nx * (o - 1.25) + tx2, ya, sz + nz * (o - 1.25) + tz2], [sx + nx * (o + 1.25) + tx2, yb, sz + nz * (o + 1.25) + tz2], [sx + nx * (o + 1.25) - tx2, yb, sz + nz * (o + 1.25) - tz2], wood ? 0x47392c : pcS ? 0xa29f98 : 0x5e4b3b, sc);
           } }
       }
       // 架線（v76）：線路ごとに、トロリ線（下）と、ちょう架線（上、柱の間でたるむ）。駅のホームの中にも通す
@@ -591,4 +568,18 @@ export function railAt(P: RailPath, d: number): [number, number, number, number]
   const t = (d - P.d[lo]) / ((P.d[hi] - P.d[lo]) || 1), p = P.p;
   const x = p[lo * 3] + (p[hi * 3] - p[lo * 3]) * t, y = p[lo * 3 + 1] + (p[hi * 3 + 1] - p[lo * 3 + 1]) * t, z = p[lo * 3 + 2] + (p[hi * 3 + 2] - p[lo * 3 + 2]) * t;
   return [x, y, z, Math.atan2(p[hi * 3] - p[lo * 3], p[hi * 3 + 2] - p[lo * 3 + 2])];
+}
+/** v107c：その位置のカント（法線 (−tz, tx) の向きへ 1m 行くと上がる高さ）。線の外は 0 */
+export function railCant(P: RailPath, d: number): number {
+  if (!P.cant || d < 0 || d > P.len) return 0;
+  const n = P.d.length; let lo = 0, hi = n - 1; while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (P.d[mid] <= d) lo = mid; else hi = mid; }
+  const t = (d - P.d[lo]) / ((P.d[hi] - P.d[lo]) || 1); return P.cant[lo] + (P.cant[hi] - P.cant[lo]) * t;
+}
+/** v107c：d0 から d1 までの曲線で出してよい速さ（m/s）。本則の式 V = √(R·(C + Cd) / 8.4)（C 105mm・不足カント Cd 60mm）。直線は Infinity */
+export function railCurveV(P: RailPath, d0: number, d1: number): number {
+  if (!P.kap) return Infinity;
+  const n = P.d.length, a = Math.max(0, Math.min(d0, d1)), b = Math.min(P.len, Math.max(d0, d1)); let k = 0;
+  let lo = 0, hi = n - 1; while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (P.d[mid] <= a) lo = mid; else hi = mid; }
+  for (let j = lo; j < n && P.d[j] <= b + 3; j++) k = Math.max(k, Math.abs(P.kap[j]));
+  return k < 1 / 4000 ? Infinity : Math.sqrt(165 / 8.4 / k) / 3.6;
 }

@@ -4,6 +4,7 @@
 import { W, H, DEFS, isRes, isShop } from './config';
 import { getMap, idx, inMap } from './map';
 import { railNbrs, sharpAt } from './railnet';
+import { planCurveError } from './railgeo';
 import { addBuilding } from './events';
 import { DISTRICTS, type GameState } from './types';
 
@@ -73,8 +74,8 @@ export function planLine(s: GameState, salt = 0): { tiles: number[]; grade: numb
     }
   }
   starts.sort((a, b) => a.d - b.d);
-  for (const st of starts.slice(0, 6)) {
-    const p = route(s, st.seq[st.seq.length - 1], st.v, site, new Set(st.seq)); if (!p) continue;
+  for (const st of starts.slice(0, 6)) for (const [ls, lo] of [[5, 7], [6, 9]]) {
+    const p = route(s, st.seq[st.seq.length - 1], st.v, site, new Set(st.seq), undefined, ls, lo); if (!p) continue;
     const tiles = [...st.seq, ...p.slice(1)], grade = tiles.map(i => tileGrade(s, i));
     // 短い地上の区間は前後に合わせる（地下と地上を細かく行き来しない）
     for (let k = 0; k < grade.length; k++) if (grade[k] !== 2) { let e = k; while (e < grade.length && grade[e] !== 2) e++; if (e - k < 4 && k > 0 && e < grade.length) for (let q = k; q < e; q++) grade[q] = m.water[tiles[q]] ? 1 : 2; k = e; }
@@ -82,7 +83,8 @@ export function planLine(s: GameState, salt = 0): { tiles: number[]; grade: numb
     const set = new Set(tiles), h2 = (i: number) => has(i) || set.has(i);
     if (tiles.some(i => sharpAt(h2, i))) continue;
     const stations: [number, number][] = [site];
-    if (tiles.length > 26) { const mid = tiles[tiles.length >> 1], ms = findSite(s, mid % W, (mid / W) | 0, 2, set); if (ms && Math.hypot(ms[0] - site[0], ms[1] - site[1]) > 10) stations.unshift(ms); }
+    if (tiles.length > 26) { const mid = tiles[tiles.length >> 1], ms = findSite(s, mid % W, (mid / W) | 0, 2, set); if (ms && Math.hypot(ms[0] - site[0], ms[1] - site[1]) > 10 && !planCurveError(s, tiles, grade, [site, ms])) stations.unshift(ms); }
+    if (planCurveError(s, tiles, grade, [site])) continue; // v107c：曲線の半径・ホームの直線
     return { tiles, grade, stations };
   }
   return null;
@@ -111,29 +113,47 @@ export function findSite(s: GameState, cx: number, cy: number, r: number, avoid?
   }
   return best;
 }
-/** 線路の道筋（向きつきの A*）：1 歩で 45 度までしか曲がらない。駅の敷地の真下の行（駅の長辺に沿う）に着く */
-export function route(s: GameState, start: number, v: [number, number], site: [number, number], own: Set<number>, costOf?: (i: number) => number): number[] | null { // v97：costOf は区画の重み（オートの延伸が使う。省けば鉄道会社の新線と同じ）
+/** 線路の道筋（向きつきの A*）。v107c：曲線の半径を在来線の基準（160m 以上）に収めるため、曲がるときは 45 度ずつ曲がって、
+ *  そのあと ls 区画（同じ向きへ続けて曲がるとき）・lo 区画（逆向きへ曲がるとき＝S 字）まっすぐ進む（これで 90 度は斜め 5 区画、約 210m の曲線になる）。
+ *  駅から出るときは 2 区画まっすぐ、駅に着くときは駅の長辺に沿ってまっすぐ入り、ホームの横（3 区画）を通す（ホームは直線）。
+ *  形は呼ぶ側が sim/railgeo.ts で確かめ、だめなら ls・lo を長くして引き直す */
+export function route(s: GameState, start: number, v: [number, number], site: [number, number], own: Set<number>, costOf?: (i: number) => number, ls = 5, lo = 7): number[] | null { // v97：costOf は区画の重み（オートの延伸が使う。省けば鉄道会社の新線と同じ）
   const rail = s.rail!;
   const goal = new Set<number>(); for (let dx = 0; dx < 3; dx++) for (const dy of [-1, 1]) if (inMap(site[0] + dx, site[1] + dy)) goal.add(idx(site[0] + dx, site[1] + dy));
   const blocked = (i: number) => { const x = i % W, y = (i / W) | 0; if (y === site[1] && x >= site[0] && x < site[0] + 3) return true; return false; };
   const nearRail = (x: number, y: number) => { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, yy = y + dy; if (inMap(xx, yy) && rail[idx(xx, yy)]) return true; } return false; };
   const cost = costOf ?? ((i: number) => { const g = tileGrade(s, i); return g === 2 ? 2.2 : g === 1 ? 2.0 : s.road[i] ? 1.3 : 1; });
-  const N = W * H * 16, gS = new Float32Array(N).fill(1e9), from = new Int32Array(N).fill(-1), open: [number, number][] = [];
+  const mine = new Set(own), free = (x: number, y: number) => inMap(x, y) && x >= 1 && y >= 1 && x < W - 1 && y < H - 1 && !rail[idx(x, y)] && !mine.has(idx(x, y)) && !blocked(idx(x, y)) && !nearRail(x, y);
+  // 駅から 2 区画まっすぐ
+  const lead: number[] = [start]; { let x = start % W, y = (start / W) | 0; for (let q = 0; q < 2; q++) { x += v[0]; y += v[1]; if (!free(x, y)) return null; lead.push(idx(x, y)); } }
+  for (const t of lead.slice(0, -1)) mine.add(t);
+  const st0 = lead[lead.length - 1];
+  // 状態：区画 × 向き（8）× 前に曲がった向き（0 まだ・1 左回り・2 右回り）
+  const SN = 32, N = W * H * SN, gS = new Float32Array(N).fill(1e9), from = new Int32Array(N).fill(-1), open: [number, number][] = [];
   const hz = (i: number) => { const x = i % W, y = (i / W) | 0; return Math.hypot(x - site[0] - 1, y - site[1]); };
   const push = (k: number, f: number) => { open.push([f, k]); let c = open.length - 1; while (c > 0) { const p = (c - 1) >> 1; if (open[p][0] <= open[c][0]) break; [open[p], open[c]] = [open[c], open[p]]; c = p; } };
   const pop = () => { const top = open[0], last = open.pop()!; if (open.length) { open[0] = last; let c = 0; for (;;) { const l = c * 2 + 1, r = l + 1; let mm = c; if (l < open.length && open[l][0] < open[mm][0]) mm = l; if (r < open.length && open[r][0] < open[mm][0]) mm = r; if (mm === c) break; [open[mm], open[c]] = [open[c], open[mm]]; c = mm; } } return top; };
-  // 駅に沿った向きのまま出る
-  { const d = D8.findIndex(([dx, dy]) => dx === v[0] && dy === v[1]), k = start * 16 + d * 2; gS[k] = 0; push(k, hz(start)); }
+  { const d = D8.findIndex(([dx, dy]) => dx === v[0] && dy === v[1]), k = st0 * SN + d * 4; gS[k] = 0; push(k, hz(st0)); }
   let n = 0;
-  while (open.length && n++ < 120000) {
-    const [, k] = pop(), i = (k / 16) | 0, d = (k >> 1) & 7, tn = k & 1, g = gS[k];
-    if (goal.has(i) && i !== start) { const out: number[] = []; let q = k; while (q >= 0) { out.push((q / 16) | 0); q = from[q]; } out.reverse(); return out.filter((t, j) => j === 0 || t !== out[j - 1]); }
-    for (const dd of tn ? [d] : [d, (d + 1) % 8, (d + 7) % 8]) { // 曲がった次の 1 歩はまっすぐ（ゆるやかなカーブ）
-      const [dx, dy] = D8[dd], x = i % W + dx, y = ((i / W) | 0) + dy; if (!inMap(x, y) || x < 1 || y < 1 || x >= W - 1 || y >= H - 1) continue;
-      const j = idx(x, y); if (rail[j] || own.has(j) || blocked(j) || nearRail(x, y)) continue;
-      const step = (dx && dy ? 1.414 : 1) * cost(j) + (dd !== d ? 0.5 : 0), kk = j * 16 + dd * 2 + (dd !== d ? 1 : 0), ng = g + step;
-      if (ng < gS[kk]) { gS[kk] = ng; from[kk] = k; push(kk, ng + hz(j)); }
+  while (open.length && n++ < 160000) {
+    const [, k] = pop(), i = (k / SN) | 0, d = ((k % SN) >> 2), sg = k & 3, g = gS[k];
+    if (goal.has(i) && (d === 0 || d === 4)) {
+      // 道筋を戻る（曲がる手は、間のまっすぐな区画を埋める）
+      const out: number[] = []; let q = k;
+      while (q >= 0) { const t = (q / SN) | 0, p = from[q]; out.push(t); if (p >= 0) { const pt = (p / SN) | 0, [dx, dy] = D8[(q % SN) >> 2]; let x = t % W, y = (t / W) | 0; for (;;) { x -= dx; y -= dy; const u = idx(x, y); if (u === pt || Math.max(Math.abs(x - pt % W), Math.abs(y - ((pt / W) | 0))) <= 1) { if (u !== pt) out.push(u); break; } out.push(u); } } q = p; }
+      out.reverse();
+      // ホームの横を最後まで通す
+      const [dx] = D8[d]; let x = i % W + dx; const y = (i / W) | 0; while (goal.has(idx(x, y))) { out.push(idx(x, y)); x += dx; }
+      return [...lead.slice(0, -1), ...out].filter((t, j, a) => j === 0 || t !== a[j - 1]);
     }
+    const step = (dd: number, K: number, nsg: number, pen: number) => {
+      const [dx, dy] = D8[dd]; let x = i % W, y = (i / W) | 0, c = pen;
+      for (let q = 0; q < K; q++) { x += dx; y += dy; if (!free(x, y)) return; c += (dx && dy ? 1.414 : 1) * cost(idx(x, y)); }
+      const j = idx(x, y), kk = j * SN + dd * 4 + nsg, ng = g + c;
+      if (ng < gS[kk]) { gS[kk] = ng; from[kk] = k; push(kk, ng + hz(j)); }
+    };
+    step(d, 1, sg, 0);
+    for (const t of [1, -1]) { const nsg = t > 0 ? 1 : 2; step((d + t + 8) % 8, sg === 0 || sg === nsg ? ls : lo, nsg, 0.5); }
   }
   return null;
 }

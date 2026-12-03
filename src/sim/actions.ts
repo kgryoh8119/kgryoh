@@ -11,7 +11,8 @@ import { STREET_KEYS, STREET_SAFETY } from './types';
 import type { StreetKey } from './types';
 import { sumHH } from './core';
 import { REAL } from './real';
-import { railNbrs, sharpAt } from './railnet';
+import { railNbrs, sharpAt, railLand } from './railnet';
+import { railGeometryNear, geoSrc, curveError, stationCurveR, R_PF } from './railgeo';
 import { rngNext } from './rng';
 import { rateAdd } from './macro';
 import { CH, startChallenge } from './challenge';
@@ -106,6 +107,8 @@ export function checkPlace(s: GameState, kind: Kind, x: number, y: number, free 
   if (level !== 'error') {
     if (cost > s.cash) { reasons.unshift(`資金が足りません（${acq.length ? '建設費と用地費' : '建設費'} ${man(cost)}）`); level = 'error'; }
     if (kind === 'station' && s.rail && stationRailLevel(s, x, y, d.w, d.h) === 0) { reasons.push('線路に面していません。線路の横に置くか、先に線路を敷いてください'); if (level === 'ok') level = 'warn'; }
+    // v107c：ホームは直線か、半径の大きい曲線に（実務の目安 600m 以上）
+    else if (kind === 'station' && s.rail && !free && !REAL) { const r = stationCurveR(s, x, y, d.w, d.h); if (r < R_PF) { reasons.push(`ホームが曲線にかかります（半径 約 ${Math.round(r)}m。駅は直線か半径 ${R_PF}m 以上の所に置いてください）`); level = 'error'; } }
     if (isBiz(kind) && !free) { const bs = bizScore(s, kind, x, y); reasons.push(`来てもらえる見込み ${Math.round(bs.score * 100)}%${bs.why.length ? `（${bs.why.join('、')}）` : ''}`); if (level === 'ok' && bs.score < 0.5) level = 'warn'; }
     const acc = siteAccess(s, kind, x, y, d.w, d.h, free ? undefined : 1); // v94：新しく建てる所は、敷地に面した道路だけを見る（実在都市版の「近くの道路でつながる」は既存の建物だけ）
     // v94：道路に面していない所には建てない（田畑・ため池・メガソーラーなど ROADLESS の種類と、サンドボックスの自由配置は除く）
@@ -314,8 +317,13 @@ export function planZone(s: GameState, tiles: number[], zone: number): TilePlan 
 }
 export function roadCost(s: GameState, tiles: number[], road: 1 | 2): number { return planRoad(s, tiles, road).cost; }
 
-/** 区画 i に地上・高架の線路があって、建物や用途を置けないか（地下の線路の上は使える） */
-export function railBlocks(s: GameState, i: number): boolean { return !!s.rail?.[i] && (s.railGrade?.[i] ?? 0) !== 2; }
+/** 区画 i に地上・高架の線路があって、建物や用途を置けないか（地下の線路の上は使える）。v107c：斜めにつながる線路の角の区画（線路の用地）も */
+export function railBlocks(s: GameState, i: number): boolean { return railLand(s, i); }
+/** v107c：区画 tiles のまわりの、斜めにつながる線路の角の区画（線路の用地）から用途を外す（建物はそのまま。古い保存データの建物も残す） */
+export function clearRailCorners(s: GameState, tiles: number[]): void {
+  if (!s.rail) return;
+  for (const i of tiles) { const x = i % W, y = (i / W) | 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { if (!inMap(x + dx, y + dy)) continue; const j = idx(x + dx, y + dy); if (!s.occ[j] && s.zone[j] && railLand(s, j)) s.zone[j] = 0; } }
+}
 /** 駅の敷地に面した（地下の駅なら敷地の下を通る）線路の最大の水準（0 なし・1 単線・2 複線） */
 export function stationRailLevel(s: GameState, x: number, y: number, w: number, h: number): number {
   if (!s.rail) return 2;
@@ -359,6 +367,9 @@ export function planRail(s: GameState, tiles: number[], level: 1 | 2 | 3, grade:
   }
   if (fresh.length) { const e = railShapeError(s, fresh); if (e) return { ok: [], bad: uniq(tiles).map(i => [i, e]), cost: 0 }; }
   { const e = levelRunError(s, fresh.filter(i => s.road[i] && grade === 0)); if (e) return { ok: [], bad: uniq(tiles).map(i => [i, e]), cost: 0 }; }
+  // v107c：曲線の半径（在来線の本線は 160m 以上、駅のホームは 600m 以上）。敷いた後の線の形（sim/railgeo.ts）で確かめる。
+  // まちづくり版（実在の街）は実在の線の道筋なので確かめない（実物にも急な曲線がある）
+  if (fresh.length && !REAL) { const add = new Set(fresh), e = curveError(railGeometryNear(geoSrc(s, { tiles: add, level, grade }), W * H, add), W, add); if (e) return { ok: [], bad: uniq(tiles).map(i => [i, e]), cost: 0 }; }
   return { ok, bad, cost: Math.round(cost) };
 }
 /** 線路の高さを変える（高架化・地下化・地上へ戻す）。区画ごとの可否と費用 */
@@ -552,6 +563,7 @@ function apply(s: GameState, a: Action): Result {
         if (!s.rail![i]) { s.railGrade![i] = g; if (g !== 2) s.zone[i] = 0; }
         s.rail![i] = a.level; if (!s.railCity!.includes(i)) s.railCity!.push(i);
       }
+      clearRailCorners(s, pl.ok); // v107c：斜めにつながる所の角の区画は線路の用地（用途を外す）
       s.roadVersion++;
       return { ok: true, msg: `${a.level >= 2 ? LEVEL_NAME[a.level] : `${GRADE_NAME[g]}の単線`}の線路を ${pl.ok.length} 区間${a.level >= 2 ? 'にしました' : '敷きました'}（${man(pl.cost)}）` + (pl.bad.length ? `。${pl.bad.length} 区画は対象外（${pl.bad[0][1]}）` : ''), cost: pl.cost };
     }
@@ -571,6 +583,7 @@ function apply(s: GameState, a: Action): Result {
       if (!pl.ok.length) return { ok: false, msg: pl.bad[0]?.[1] ?? '場所を選んでください' };
       const e = spend(s, pl.cost, a.grade === 1 ? '線路の高架化' : a.grade === 2 ? '線路の地下化' : a.grade === 3 ? '線路の掘割化' : '線路を地上へ'); if (e) return e;
       for (const i of pl.ok) { s.railGrade![i] = a.grade; if (a.grade !== 2) s.zone[i] = 0; if (!s.railCity!.includes(i)) s.railCity!.push(i); }
+      clearRailCorners(s, pl.ok);
       s.roadVersion++;
       return { ok: true, msg: `線路 ${pl.ok.length} 区間を${GRADE_NAME[a.grade]}にしました（${man(pl.cost)}）` + (pl.bad.length ? `。${pl.bad.length} 区画は対象外（${pl.bad[0][1]}）` : ''), cost: pl.cost };
     }
