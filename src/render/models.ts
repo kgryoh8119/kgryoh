@@ -2607,7 +2607,20 @@ export function modelDam(c: Ctx): void {
   for (let i = 0; i < 10; i++) tree(c, -55 + i * 12, 40, 1.1, 1);
 }
 
+// v107b：目標の達成の記念碑と小さな広場（石畳・3 段の台座・石碑・銅板・花壇・ベンチ・木）
+export function modelKinenhi(c: Ctx): void {
+  const g = c.g; pad(c, 28.4, 28.4, 0xd6d0c4);
+  g.box(0, 0.06, 0, 14, 0.1, 14, 0xc4bcae); // 石畳の円形広場の代わりの四角い敷石
+  g.box(0, 0.16, 0, 5.4, 0.5, 5.4, 0x8d8a84); g.box(0, 0.66, 0, 4.2, 0.5, 4.2, 0x9a978f); g.box(0, 1.16, 0, 3.0, 0.6, 3.0, 0xa8a59d); // 3 段の台座
+  g.cyl(0, 1.76, 0, 0.95, 7.2, 0xbdb8ae, 4, undefined, 0.55); // 石碑（先が細い四角い柱）
+  g.cyl(0, 8.96, 0, 0.55, 0.9, 0xc9c4ba, 4, undefined, 0.02);
+  g.box(0, 2.6, 0.76, 1.1, 1.4, 0.06, 0xb07a3a); // 銅板
+  for (const [x, z] of [[-5.2, -5.2], [5.2, -5.2], [-5.2, 5.2], [5.2, 5.2]] as [number, number][]) { g.box(x, 0.16, z, 2.6, 0.5, 2.6, 0x9a8f80); g.blob(x, 0.75, z, 1.1, 0.35, 1.1, [0xe0506a, 0xf2c23a, 0xe86a9a, 0xf6f2ea][(x > 0 ? 1 : 0) + (z > 0 ? 2 : 0)], 6); }
+  for (const z of [-7.6, 7.6]) { g.box(0, 0.45, z, 3.2, 0.12, 0.7, 0x8a6a42); g.box(-1.3, 0.06, z, 0.2, 0.4, 0.6, 0x5a6168); g.box(1.3, 0.06, z, 0.2, 0.4, 0.6, 0x5a6168); }
+  tree(c, -10.5, -10.5, 1, 0); tree(c, 10.5, 10.5, 1, 0); tree(c, 10.5, -10.5, 0.8, 0);
+}
 export const MODEL: Record<Kind, (c: Ctx) => void> = {
+  kinenhi: modelKinenhi, // v107b
   megaFloat: modelMegaFloat, undergroundCity: modelUndergroundCity, skyGarden: modelSkyGarden, verticalFarm: modelVerticalFarm, orbitalHotel: modelOrbitalHotel, moonBase: modelMoonBase, aiDataCity: modelAiDataCity, robotDistrict: modelRobotDistrict, metaverseHall: modelMetaverseHall,
   jizodo: modelJizodo, hokora: modelHokora, mosque: modelMosque, synagogue: modelSynagogue, hinduTemple: modelHinduTemple, monastery: modelMonastery, shinshukyo: modelShinshukyo, chonaikaikan: modelChonaikaikan, shobodan: modelShobodan, koshuToilet: modelKoshuToilet, bosaiMusen: modelBosaiMusen,
   observatoryDeck: modelObservatoryDeck, suspensionBridge: modelSuspensionBridge, waterfallTrail: modelWaterfallTrail, cave: modelCave, zipline: modelZipline, athletic: modelAthletic, glamping: modelGlamping, autoCamp: modelAutoCamp, circuit: modelCircuit, kart: modelKart, horseClub: modelHorseClub, skateRink: modelSkateRink, skiJump: modelSkiJump, rowing: modelRowing, budokan: modelBudokan, sumoBeya: modelSumoBeya, nohgaku: modelNohgaku, kabukiza: modelKabukiza, yose: modelYose, smallTheater: modelSmallTheater, jazzClub: modelJazzClub, artIsland: modelArtIsland, railMuseum: modelRailMuseum, mangaMuseum: modelMangaMuseum, hauntedHouse: modelHauntedHouse, maze: modelMaze, yagura: modelYagura, mikoshiGura: modelMikoshiGura, dashiKaikan: modelDashiKaikan, monzenmachi: modelMonzenmachi, shukubamachi: modelShukubamachi, onsenGai: modelOnsenGai, ashiyu: modelAshiyu, kofun: modelKofun, bukeYashiki: modelBukeYashiki, sando: modelSando,
@@ -2654,6 +2667,7 @@ for (const [k, mat] of [['nursery', 8], ['nurseryS', 8], ['nurseryL', 8], ['kind
   const f = MODEL[k]; if (f) MODEL[k] = (c) => { const s = c.g.wallMat; c.g.wallMat = mat; try { f(c); } finally { c.g.wallMat = s; } };
 }
 export const MODEL_H: Record<Kind, number> = {
+  kinenhi: 10, // v107b
   megaFloat: 42, undergroundCity: 6, skyGarden: 112, verticalFarm: 48, orbitalHotel: 49, moonBase: 8, aiDataCity: 22, robotDistrict: 18, metaverseHall: 14,
   jizodo: 5, hokora: 4, mosque: 28, synagogue: 11, hinduTemple: 18, monastery: 18, shinshukyo: 28, chonaikaikan: 7, shobodan: 17, koshuToilet: 4, bosaiMusen: 14,
   observatoryDeck: 26, suspensionBridge: 8, waterfallTrail: 26, cave: 14, zipline: 18, athletic: 6, glamping: 7, autoCamp: 4, circuit: 10, kart: 3, horseClub: 5, skateRink: 16, skiJump: 44, rowing: 6, budokan: 17, sumoBeya: 7, nohgaku: 14, kabukiza: 22, yose: 9, smallTheater: 11, jazzClub: 7, artIsland: 14, railMuseum: 14, mangaMuseum: 19, hauntedHouse: 11, maze: 5, yagura: 8, mikoshiGura: 8, dashiKaikan: 12, monzenmachi: 7, shukubamachi: 8, onsenGai: 9, ashiyu: 4, kofun: 10, bukeYashiki: 7, sando: 8,

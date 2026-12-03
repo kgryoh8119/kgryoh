@@ -35,6 +35,8 @@ import { issueSteps, pastResults, reportHtml, policyCard, buildFacts, voiceDetai
 import { trialOptions, compareTrial, annualReport, type AnnualReport } from '../sim/report';
 import { staffBrief, staffPlain, setStaffPlain, staffLater, tabTalk, eventTalk, eventNews } from './staff';
 import { FollowUI } from './follow'; // v106b：住民を追いかける
+import { goalsHtml, chronicleHtml, yearCardHtml, recToastHtml } from './chronicle'; // v107b：目標と街の記録
+import { aimsOf } from '../sim/aims';
 import { dayEvents } from '../sim/dayevents';
 import { venueView } from '../render/dayfx';
 
@@ -673,6 +675,11 @@ export class UI {
       case 'cloudload': cloudLoad().then(t => { if (!t) { this.toast('クラウドに保存した街がありません（または読み込めません）', true); return; } if (!this.backupFirst()) return; this.loadText(t); }); break;
       case 'slotload': { const r = g.loadSlot(arg === 'auto' || arg === 'prev' ? arg : Number(arg)); this.afterLoad(r.ok, r.msg); if (r.ok) this.refresh(); break; }
       case 'stats': this.statsOpen = !this.statsOpen; this.renderModal(); break;
+      // v107b：目標（受ける・見送る・ほかを聞く・取り下げる）、街の記録、今年の街、記念碑を置く
+      case 'aim': { const [op, id] = arg.split('|'); if (g.draft) break; this.act({ type: 'aim', op: op as 'accept' | 'skip' | 'next' | 'drop', id }); this.renderSide(); break; }
+      case 'chron': this.chronOpen = !this.chronOpen; this.renderModal(); break;
+      case 'yearcard': { const [y, then] = arg.split(':'); this.yearCard = 0; g.act({ type: 'aimCard', y: Number(y) }); if (then === 'chron') this.chronOpen = true; this.renderModal(); break; }
+      case 'aimmon': { this.chronOpen = false; this.renderModal(); this.setTool({ t: 'build', kind: 'kinenhi' }); this.toast('記念碑を置く場所を選んでください（道路に面した空き地）'); break; }
       case 'statsrange': this.statsRange = Number(arg); this.renderModal(); break;
       case 'newsgo': { this.newsOpen = false; this.renderModal(); const t = Number(arg); this.view.focus(t, 260); this.select(t); break; }
       case 'movestart': { const b = this.s.buildings.find(o => o.id === Number(arg)); if (b) { this.setTool({ t: 'build', kind: b.kind, move: b.id }); this.toast(`${DEFS[b.kind].name}の移設先を地図で選んでください（建設費の 3 割・工期は短め）`); } break; }
@@ -858,6 +865,9 @@ export class UI {
   }
   /** 今日の課題・主人公・街の称号（概要のいちばん上） */
   private pEngage(): string {
+    return goalsHtml(this.s, !!this.game.draft) + this.pEngage0(); // v107b：市役所との目標（今日の課題の上）
+  }
+  private pEngage0(): string {
     const s = this.s; if (REAL && !s.pol) return '';
     const d = dailyOf(s), tt = REAL ? [] : cityTitles(s);
     const body = `<div class="daily">${d.ids.map(id => { const x = DAILY.find(o => o.id === id)!, v = dailyProgress(s, d, id), ok = d.done.includes(id); return `<div class="dq ${ok ? 'ok' : ''}"><b>${ok ? '✅' : '⬜'} ${x.name}</b><div class="bar"><i style="width:${Math.round((v / x.need) * 100)}%"></i></div></div>`; }).join('')}</div>`;
@@ -872,6 +882,7 @@ export class UI {
     for (const n of dn) { this.toast(`🎯 今日の課題「${n}」達成！ 市長ポイント +${DAILY_PTS}`); sound.onView('firstStep', 0, 0, 0, this.view.audioInfo()); }
     if (!REAL) for (const f of FIRSTS) { const k = 'first:' + f.id; if (s.acts[k] !== undefined || !f.test(s)) continue; s.acts[k] = s.month; this.toast(`🎉 ${f.name}！`); sound.onView('firstStep', 0, 0, 0, this.view.audioInfo()); }
     { const r = this.view.rareNow; if (r && r !== this.rareSeen) { this.toast(`✨ レアな景色：${r}が見えています！ 写真モードで撮ると、アルバムに残ります`); sound.onView('firstStep', 0, 0, 0, this.view.audioInfo()); } this.rareSeen = r || this.rareSeen; if (!r) this.rareSeen = ''; }
+    this.aimTick(s);
     const h = heroOf(s); if (h && h.log.length) { const l = h.log.at(-1)!, key = `${h.id}:${l.m}:${l.t}`; if (this.heroSeen && key !== this.heroSeen && /結婚|生まれ|定年|市外|亡くな/.test(l.t) && performance.now() - this.heroLast > 90000) { this.heroLast = performance.now(); this.heroCard(h, l.t); } this.heroSeen = key; }
     if (!REAL) { const pl = document.querySelector('#top .plate span'); const t = cityTitles(s)[0]; if (pl && t && pl.textContent !== t) pl.textContent = t; }
   }
@@ -881,6 +892,23 @@ export class UI {
     el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); clearTimeout(this.heroTimer); this.heroTimer = window.setTimeout(() => el!.classList.remove('on'), 6500);
   }
   private heroTimer = 0;
+  // v107b：街の記録が増えたら画面の上に知らせる。年度が替わったら「今年の街」のカード（オートのときは出さない）
+  chronOpen = false; yearCard = 0; private recSeen = -1; private recState: GameState | null = null; private recQ: import('../sim/aims').AimRec[] = []; private recT = 0;
+  private aimTick(s: GameState): void {
+    const A = aimsOf(s);
+    if (this.recState !== s) { this.recState = s; this.recSeen = A.rec.length; }
+    if (A.rec.length > this.recSeen) { for (const r of A.rec.slice(this.recSeen)) if (!r.old && r.id !== 'start') this.recQ.push(r); this.recSeen = A.rec.length; if (this.recQ.length > 4) this.recQ.splice(0, this.recQ.length - 4); if (this.recQ.length && !this.recT) this.recShow(); }
+    const y = s.month / 12;
+    if (Number.isInteger(y) && y >= 1 && A.card < y && !this.game.auto && !this.game.draft && !this.yearCard && !this.reportOpen && document.getElementById('modal')?.hidden !== false) { this.yearCard = y; this.renderModal(); }
+  }
+  private recShow(): void {
+    const r = this.recQ.shift(); let el = document.getElementById('rectoast');
+    if (!r) { el?.classList.remove('on'); this.recT = 0; return; }
+    if (!el) { el = document.createElement('div'); el.id = 'rectoast'; el.setAttribute('role', 'status'); $('app').appendChild(el); }
+    el.innerHTML = recToastHtml(r); el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+    sound.onView('firstStep', 0, 0, 0, this.view.audioInfo());
+    this.recT = window.setTimeout(() => { el!.classList.remove('on'); this.recT = window.setTimeout(() => { this.recT = 0; if (this.recQ.length) this.recShow(); }, 500); }, 6000);
+  }
   pMissions(): string {
     const s = this.s, done = new Set(s.missions ?? []), b = s.missionBase;
     const next = missionsFor(s).filter(m => !done.has(m.id)).slice(0, 3);
@@ -1939,6 +1967,8 @@ export class UI {
     if (this.peopleOpen) { el.hidden = false; el.innerHTML = this.peopleHtml(); return; }
     if (this.albumOpen) { el.hidden = false; el.innerHTML = this.albumHtml(); return; }
     if (this.statsOpen) { el.hidden = false; el.innerHTML = this.statsHtml(); return; }
+    if (this.chronOpen) { el.hidden = false; el.innerHTML = chronicleHtml(s); return; } // v107b
+    if (this.yearCard) { const h = yearCardHtml(s, this.yearCard); if (h) { el.hidden = false; el.innerHTML = h; return; } this.yearCard = 0; }
     if (this.shot) {
       el.hidden = false;
       el.innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-label="撮影した写真"><header><small>フォトモード</small><h2>撮影しました</h2></header><div class="body"><img src="${this.shot}" alt="撮影した街の写真" style="width:100%;border-radius:6px"><p class="note">保存が始まらないときは、画像を右クリック（スマートフォンは長押し）して保存してください。</p><div class="btnrow"><button class="btn primary" data-act="shotclose">閉じる</button></div></div></div>`;

@@ -81,7 +81,8 @@ export type Kind =
   | 'kodomoMirai' | 'ecoCenter' | 'kankoDmo' | 'incubator' | 'bosaiCenter' | 'dxCenter'
   | 'musicArena' | 'brewery' | 'steelMill' | 'partsPlant' | 'defensePlant' | 'kindergarten' | 'salon' | 'maternity' | 'perinatal' | 'clubhouse' | 'postOffice' | 'paddy' | 'field' | 'heliport' | 'multicultural'
   | 'ugParking' | 'fbo' | 'kanbetsu' | 'hogoKansatsu' | 'solarSlope' | 'solarFloat'
-  | 'pier' | 'well' | 'rainTank' | 'miniWater' | 'dieselGen' | 'solarKit' | 'kaitaku' | 'musenTower' | 'miniIncin' | 'kaitakuFarm' | 'fishRaft'; // v88：無人島
+  | 'pier' | 'well' | 'rainTank' | 'miniWater' | 'dieselGen' | 'solarKit' | 'kaitaku' | 'musenTower' | 'miniIncin' | 'kaitakuFarm' | 'fishRaft' // v88：無人島
+  | 'kinenhi'; // v107b：目標の達成の記念碑
 
 export type Status = 'construction' | 'operating' | 'suspended' | 'renewing';
 
@@ -414,6 +415,8 @@ export interface GameState {
   loopLog?: { closed: number[]; levy: number; levyM: number; inHH: number };
   /** v95：住民一人ひとりの移動から出した月ごとの事故・火事・犯罪の件数（最大 24 か月。古いセーブにはない） */
   incid?: import('./people').IncidentMonth[];
+  /** v107b：目標と街の記録（aims.ts）。古いセーブにはない（読むときは aimsOf で空の値） */
+  aims?: import('./aims').Aims;
 }
 
 export interface Goal { id: string; base: number; target: number; diff: number }
@@ -473,6 +476,7 @@ export type Action =
   | { type: 'move'; id: number; x: number; y: number }
   | { type: 'challenge'; id: string }
   | { type: 'sister'; id: string; act: 'join' | 'student' | 'trade' | 'culture' | 'end' }
+  | import('./aims').AimOp
   | import('./politics').PolAct;
 
 export interface Result { ok: boolean; msg: string; cost?: number }

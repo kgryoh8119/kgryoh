@@ -17,6 +17,7 @@ import { rateAdd } from './macro';
 import { CH, startChallenge } from './challenge';
 import { SIS, EXCHANGES, MAX_SISTERS } from './intl';
 import { polAct } from './politics';
+import { aimAct, monumentsLeft } from './aims'; // v107b
 import { OPT, optionsFor, optSlots, optCost, STYLES, STYLE_COST, sponsorOf } from './options';
 import { isLocked, LOCK_MSG, annexable, blockName, mayorDiff, levelOf } from './mayor';
 import { gradeLayout, grade as gradeNow, rampSideError, isJunction } from './grade';
@@ -79,6 +80,7 @@ export function checkPlace(s: GameState, kind: Kind, x: number, y: number, free 
     if (kind === 'fuzokuDistrict' && !s.buildings.some(b => b.kind === 'nightDistrict')) { reasons.push('繁華街（ネオン街）が先に要ります'); level = 'error'; }
     if (kind === 'fbo' && !s.buildings.some(b => b.kind === 'airport')) { reasons.push('市内に空港が要ります（空港の一角に置く施設です）'); level = 'error'; } // v87
     if (kind === 'ryokan' && !s.buildings.some(b => b.kind === 'hotSpring' || b.kind === 'onsen')) { reasons.push('温泉の源泉か温浴施設が市内に要ります'); level = 'error'; }
+    if (kind === 'kinenhi' && monumentsLeft(s) <= 0) { reasons.push('記念碑は、目標を 1 つ達成するごとに 1 基置けます（街の記録の画面）'); level = 'error'; } // v107b
     if (kind === 'consulate' && !(s.sisters?.length)) { reasons.push('姉妹都市が 1 つ以上要ります'); level = 'error'; }
     if (kind === 'expoSite' && !['won', 'held'].includes((s.pol as any)?.bids?.expo?.stage ?? '')) { reasons.push('万博の誘致に勝った街だけが建てられます（市政の画面の「国際大会・万博の誘致」）'); level = 'error'; }
     if ((kind === 'railDepot' || kind === 'slDepot') && !(s.rail?.some(v => v > 0) || s.buildings.some(b => b.kind === 'station'))) { reasons.push('線路と駅が要ります'); level = 'error'; }
@@ -1021,6 +1023,7 @@ function apply(s: GameState, a: Action): Result {
       if (s.mayor && s.unlocked && s.month === 0 && !(s.mayor.annexed ?? 0)) s.mayor.annex = mayorDiff(s).start; // 始める前なら、はじめの編入の回数も合わせる
       return { ok: true, msg: `難易度を「${DIFFS[a.v].name}」にしました。${DIFFS[a.v].desc}` };
     }
+    case 'aim': case 'aimCard': return aimAct(s, a); // v107b：目標を受ける・見送る・ほかを聞く・取り下げる、「今年の街」を見た
     case 'civic': {
       const c = CIVIC.find(o => o.id === a.id);
       if (!c) return { ok: false, msg: 'その取り組みはありません' };

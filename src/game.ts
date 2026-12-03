@@ -2,7 +2,7 @@
 import { newGame, stepMonth, dispatch, serialize, deserialize, forecast, MAP_ID } from './sim/index';
 import { eventDef, initLocks, syncTerrain, recompute, ACTION_NAMES, seedForTerrain, terrainOf, upkeepOf } from './sim/index';
 /** 取り消せる操作（つくる・変える操作。選挙やできごとの選択は取り消せない） */
-const UNDOABLE = new Set(['road', 'unroad', 'tunnel', 'bridge', 'overpass', 'footbridge', 'canal', 'area', 'busStop', 'levee', 'terra', 'widen', 'flyover', 'rail', 'railgrade', 'unrail', 'repair', 'zone', 'build', 'demolish', 'renew', 'staff', 'suspend', 'policy', 'upgrade', 'buyout', 'tax', 'option', 'style', 'expand', 'move', 'annex', 'sandboxPlace']);
+const UNDOABLE = new Set(['road', 'unroad', 'tunnel', 'bridge', 'overpass', 'footbridge', 'canal', 'area', 'busStop', 'levee', 'terra', 'widen', 'flyover', 'rail', 'railgrade', 'unrail', 'repair', 'zone', 'build', 'demolish', 'renew', 'staff', 'suspend', 'policy', 'upgrade', 'buyout', 'tax', 'option', 'style', 'expand', 'move', 'annex', 'sandboxPlace', 'aim']); // v107b：目標を受ける・見送るも取り消せる（「今年の街」を閉じた印 aimCard は取り消さない）
 import type { GameState, Action, Result, ForecastSet } from './sim/index';
 import { RECORD_KIND, recordDecision, fillForecast, updateDecisions, indicatorValues, actionLabel, type Decision, type DecisionResult } from './sim/report';
 import { autoResolve, autoEvent, autoTurn, type AutoNote } from './autoplay';
