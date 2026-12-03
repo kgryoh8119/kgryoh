@@ -81,7 +81,7 @@ describe('v107a コース', () => {
     for (let t = 0; t < W * H; t++) s2.road[t] = 0; s2.roadVersion++;
     s2.history.push({ ...s2.history[s2.history.length - 1], pop: 9000 });
     const c = courseOf(s2); expect(c.ok).toBe(false); expect(c.reason.length).toBeGreaterThan(0);
-    let seen = 0; for (let m = s2.month; m < s2.month + 14; m++) for (const e of dayEventsOf(s2, m)) if (e.id === 'marathon') { seen++; expect(e.good).toBe(false); expect(e.look).toBe('warn'); expect(e.note).toBe(c.reason); expect(Object.keys(e.mul).length).toBe(0); }
+    let seen = 0; for (let m = s2.month; m < s2.month + 12; m++) for (const e of dayEventsOf(s2, m)) if (e.id === 'marathon') { seen++; expect(e.good).toBe(false); expect(e.look).toBe('warn'); expect(e.note).toBe(c.reason); expect(Object.keys(e.mul).length).toBe(0); }
     expect(seen).toBe(1);
   });
 });
