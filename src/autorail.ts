@@ -8,6 +8,7 @@ import { W, H, P, DEFS, idx, getMap, isRes, checkPlace, planRail, sumHH } from '
 import { isLocked } from './sim/mayor';
 import { route, findSite } from './sim/raildev';
 import { sharpAt } from './sim/railnet';
+import { planCurveError } from './sim/railgeo';
 import type { GameState } from './sim/index';
 
 /** 駅勢圏（区画）：800m ≒ 27 区画。その外（1km ≒ 33 区画まで含めて 30 区画より遠い所）を「駅から遠い」とする */
@@ -92,17 +93,19 @@ function planTo(s: GameState, c: { x: number; y: number; units: number }): Branc
   starts.sort((a, b) => a.d - b.d);
   const w = weight(s);
   let best: BranchPlan | null = null;
-  for (const st of starts.slice(0, 4)) {
-    const p = route(s, st.seq[st.seq.length - 1], st.v, site, new Set(st.seq), w); if (!p) continue;
+  for (const st of starts.slice(0, 4)) for (const [ls, lo] of [[5, 7], [6, 9]]) {
+    const p = route(s, st.seq[st.seq.length - 1], st.v, site, new Set(st.seq), w, ls, lo); if (!p) continue;
     const tiles = [...st.seq, ...p.slice(1)];
     if (tiles.some(i => isLocked(s, i))) continue;
     const set = new Set(tiles), h2 = (i: number) => has(i) || set.has(i);
     if (tiles.some(i => sharpAt(h2, i))) continue;
     const grade = pickGrade(s, tiles);
+    if (planCurveError(s, tiles, grade, [site])) continue; // v107c：曲線の半径（160m 以上）とホームの直線を、できあがる線の形で確かめる
     const chk = checkRuns(s, tiles, grade); if (!chk) continue;
     const upkeep = tiles.reduce((a, _i, k) => a + (P.railUpkeep[1] ?? 0) * [1, 1.5, 2, 1.3][grade[k]], 0);
     const plan: BranchPlan = { tiles, grade, site, cost: chk + DEFS.station.cost, railCost: chk, upkeep, units: c.units, from: st.from, cross: tiles.filter((i, k) => s.road[i] && !grade[k]).length, high: grade.filter(g => g === 1).length, under: grade.filter(g => g === 2).length };
     if (!best || plan.cost < best.cost) best = plan; // 最短（いちばん安い）起点から延ばす
+    break;
   }
   return best;
 }
@@ -124,13 +127,18 @@ export function replanRest(s: GameState, tiles: number[], laid: number, site: [n
   // 敷き終えた区画は、道筋を探す間だけ線路がないものとして扱う（route はほかの線路の隣を通らないため）
   const done = tiles.slice(0, laid), keep = done.map(i => s.rail![i]);
   let p: number[] | null = null;
-  try { for (const i of done) s.rail![i] = 0; p = route(s, b, v, site, new Set(done.slice(0, -1)), weight(s)); } finally { done.forEach((i, k) => { s.rail![i] = keep[k]; }); }
-  if (!p) return null;
-  const nt = p.slice(1); if (!nt.length || nt.some(i => isLocked(s, i))) return null;
-  const set = new Set(nt), h2 = (i: number) => s.rail![i] > 0 || set.has(i);
-  if ([b, ...nt].some(i => sharpAt(h2, i))) return null;
-  const g = pickGrade(s, nt), c = checkRuns(s, nt, g); if (!c) return null;
-  return { tiles: [...done, ...nt], grade: g, cost: c };
+  for (const [ls, lo] of [[5, 7], [6, 9]]) {
+    try { for (const i of done) s.rail![i] = 0; p = route(s, b, v, site, new Set(done.slice(0, -1)), weight(s), ls, lo); } finally { done.forEach((i, k) => { s.rail![i] = keep[k]; }); }
+    if (!p) continue;
+    const nt = p.slice(1); if (!nt.length || nt.some(i => isLocked(s, i))) continue;
+    const set = new Set(nt), h2 = (i: number) => s.rail![i] > 0 || set.has(i);
+    if ([b, ...nt].some(i => sharpAt(h2, i))) continue;
+    const g = pickGrade(s, nt);
+    if (planCurveError(s, nt, g, [site])) continue;
+    const c = checkRuns(s, nt, g); if (!c) continue;
+    return { tiles: [...done, ...nt], grade: g, cost: c };
+  }
+  return null;
 }
 
 /** 高さを決める：川・国道は高架、建物・林・公園の下は地下、ほかは地上。短い地上の区間は前後に合わせ、隣り合う踏切は高架に */

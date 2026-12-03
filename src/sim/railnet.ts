@@ -8,6 +8,8 @@ let OW = 0, OH = 0;
 export function railDims(w: number, h: number): void { OW = w; OH = h; }
 let W = CW, H = CH;
 const dims = () => { W = OW || CW; H = OH || CH; };
+/** いまの地図の大きさ（作る途中の地図なら、その大きさ） */
+export function railWH(): [number, number] { dims(); return [W, H]; }
 
 const D8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]] as const;
 
@@ -55,6 +57,33 @@ export function sharpAt(has: (i: number) => boolean, i: number): string {
   if (onEdge(i)) return '';
   if (cos(vec(a2, i), vec(i, b2)) < 0.49) return '急なカーブになります（線路はゆるやかに曲げてください）';
   return '';
+}
+
+/**
+ * v107c：区画 i が、斜めにつながる線路の角の区画か（線路用地）。斜めの 2 区画 a・b の間を通る線路は、2 区画が接する角を通るので、
+ * 角をはさむ残りの 2 区画（i と向かいの区画）にも線路の路盤がかかる。そこは線路の用地として、建物を置かない。
+ * vis：その斜めの区間が地上か高架か（地下なら用地にしない）
+ */
+export function railCorner(has: (i: number) => boolean, i: number, vis?: (a: number, b: number) => boolean): boolean {
+  dims();
+  if (has(i)) return false;
+  const x = i % W, y = (i / W) | 0;
+  const at = (xx: number, yy: number) => xx >= 0 && yy >= 0 && xx < W && yy < H && has(yy * W + xx);
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+    if (!at(x + sx, y) || !at(x, y + sy) || at(x + sx, y + sy)) continue;
+    if (!vis || vis(y * W + x + sx, (y + sy) * W + x)) return true;
+  }
+  return false;
+}
+
+/** v107c：区画 i が地上・高架・掘割の線路の用地か（線路の区画、または斜めにつながる線路の角の区画）。建物・用途を置けない。地下の線路の上は使える */
+export function railLand(s: { rail?: number[]; railGrade?: number[] }, i: number): boolean {
+  const R = s.rail; if (!R) return false;
+  if (R[i]) return (s.railGrade?.[i] ?? 0) !== 2;
+  dims(); const x = i % W; // 速さのため：左右と上下の両方に線路がなければ角の区画ではない
+  if (!((x > 0 && R[i - 1]) || (x < W - 1 && R[i + 1])) || !(R[i - W] || R[i + W])) return false;
+  const G = s.railGrade;
+  return railCorner(j => !!R[j], i, (a, b) => (G?.[a] ?? 0) !== 2 && (G?.[b] ?? 0) !== 2);
 }
 
 /** 区画 a から b まで、斜めも使ったまっすぐな線（区画の並び） */

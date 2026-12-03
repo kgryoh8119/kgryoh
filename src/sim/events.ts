@@ -5,6 +5,7 @@ import { DEFS, P, isShop, isRes, isCity, fam, W, H, SCALE, diffOf, hasOp, SPORTS
 import { DISTRICTS } from './types';
 import { REAL, onMapChange } from './real';
 import { getMap, idx, buildable, isCastaway } from './map';
+import { railLand } from './railnet';
 import { foodSelf } from './isle';
 import { addTeam } from './step';
 import { modAdd, modMul, staffReq, accessTile, recompute, floodRisk, sumHH, designCap } from './core';
@@ -1097,7 +1098,7 @@ export function findStoreSite(s: GameState): number {
 /** 空いている w×h の土地（左上タイル）。minRoad 以上の道路に面していること */
 export function findSite(s: GameState, w: number, h: number, minRoad = 1): number {
   const m = getMap(s.seed);
-  const free = (x: number, y: number) => { for (let dy = 0; dy < h; dy++) for (let dx = 0; dx < w; dx++) { if (x + dx >= W || y + dy >= H) return false; const i = idx(x + dx, y + dy); if (s.occ[i] || s.road[i] || !buildable(m, i) || (s.rail?.[i] && s.railGrade?.[i] !== 2) || s.zone[i]) return false; } return true; };
+  const free = (x: number, y: number) => { for (let dy = 0; dy < h; dy++) for (let dx = 0; dx < w; dx++) { if (x + dx >= W || y + dy >= H) return false; const i = idx(x + dx, y + dy); if (s.occ[i] || s.road[i] || !buildable(m, i) || railLand(s, i) || s.zone[i]) return false; } return true; };
   // 決まった順に探す（同じ状態なら同じ場所）。端から少し内側を優先
   for (let y = 1; y < H - h; y++) for (let x = 1; x < W - w; x++) if (free(x, y) && accessTile(s, x, y, w, h, minRoad, 1) >= 0) return idx(x, y); // v94：道路に面した所だけ
   return -1;
@@ -1251,7 +1252,7 @@ export function applyEffect(s: GameState, e: Effect, target: number, src: string
     case 'openStore': {
       const x = target % W, y = (target / W) | 0, d = DEFS[e.kind];
       let ok = target >= 0;
-      for (let dy = 0; dy < d.h && ok; dy++) for (let dx = 0; dx < d.w; dx++) { const i = idx(x + dx, y + dy); if (s.occ[i] || s.road[i] || (s.levee ?? []).includes(i) || (s.canal ?? []).includes(i) || (s.rail?.[i] && (s.railGrade?.[i] ?? 0) !== 2)) { ok = false; break; } }
+      for (let dy = 0; dy < d.h && ok; dy++) for (let dx = 0; dx < d.w; dx++) { const i = idx(x + dx, y + dy); if (s.occ[i] || s.road[i] || (s.levee ?? []).includes(i) || (s.canal ?? []).includes(i) || railLand(s, i)) { ok = false; break; } }
       if (ok) { for (let dy = 0; dy < d.h; dy++) for (let dx = 0; dx < d.w; dx++) s.zone[idx(x + dx, y + dy)] = 4; addBuilding(s, e.kind, x, y, 'construction', d.months); }
       break;
     }
@@ -1277,7 +1278,7 @@ export function applyEffect(s: GameState, e: Effect, target: number, src: string
       const d = DEFS[e.kind]; if (target < 0) break;
       const x = target % W, y = (target / W) | 0;
       let ok = x + d.w <= W && y + d.h <= H;
-      for (let dy = 0; dy < d.h && ok; dy++) for (let dx = 0; dx < d.w; dx++) { const i = idx(x + dx, y + dy); if (s.occ[i] || s.road[i] || (s.levee ?? []).includes(i) || (s.canal ?? []).includes(i) || (s.rail?.[i] && (s.railGrade?.[i] ?? 0) !== 2)) { ok = false; break; } }
+      for (let dy = 0; dy < d.h && ok; dy++) for (let dx = 0; dx < d.w; dx++) { const i = idx(x + dx, y + dy); if (s.occ[i] || s.road[i] || (s.levee ?? []).includes(i) || (s.canal ?? []).includes(i) || railLand(s, i)) { ok = false; break; } }
       if (ok) { const b = addBuilding(s, e.kind, x, y, 'construction', d.months); b.tries = 2; } // 打診からの進出は、まとまりやすい（交渉の失敗は 1 回まで）
       break;
     }
