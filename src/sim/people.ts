@@ -645,7 +645,7 @@ export function incidentLayer(s: GameState): Float32Array {
 }
 
 // ---------------------------------------------------------------- 月ごとの事故の統計
-export interface IncidentMonth { m: number; car: number; ped: number; bike: number; rail: number; crossing: number; fire: number; crime: number; killed: number; hurt: number; seen: number; top: number }
+export interface IncidentMonth { m: number; car: number; ped: number; bike: number; rail: number; crossing: number; fire: number; crime: number; killed: number; hurt: number; seen: number; top: number; /** v107b：そのうち交通事故（車・歩行者・自転車・踏切）で亡くなった人。古い月には無い */ tk?: number }
 const KINDS: IncidentKind[] = ['car', 'ped', 'bike', 'rail', 'crossing', 'fire', 'crime'];
 function poisson(lam: number, u: (k: number) => number): number {
   if (lam <= 0) return 0;
@@ -681,9 +681,9 @@ export function monthlyIncidents(s: GameState): IncidentMonth {
     const u = (j: number) => h32(s.seed, s.month, ki * 7919 + 13, j);
     const n = poisson(st.expected[k] * popK, u); e[k] = n;
     const fp = FATAL[k] * (k === 'car' || k === 'ped' || k === 'bike' ? roadFatal * ageK : k === 'fire' ? ageK : 1);
-    for (let j = 0; j < n; j++) { if (h32(s.seed, s.month, ki * 104729 + j, 99) < fp) e.killed++; e.hurt += Math.floor(HURT[k] + h32(s.seed, s.month, ki * 15485863 + j, 77)); }
+    for (let j = 0; j < n; j++) { if (h32(s.seed, s.month, ki * 104729 + j, 99) < fp) { e.killed++; if (k === 'car' || k === 'ped' || k === 'bike' || k === 'crossing') e.tk = (e.tk ?? 0) + 1; } e.hurt += Math.floor(HURT[k] + h32(s.seed, s.month, ki * 15485863 + j, 77)); }
   });
-  e.top = top;
+  e.top = top; e.tk = e.tk ?? 0;
   return e;
 }
 

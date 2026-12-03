@@ -12,6 +12,7 @@ import { EVENTS } from './events';
 import { MAP_ID } from './real';
 import { mapEntry } from '../maps/registry';
 import { sanitizeMarathon } from './marathon';
+import { normAims } from './aims';
 
 export const SAVE_FORMAT = 'sumucity-save';
 /** 保存形式の版。v87 で 2（住野市の地図が 128×112 に）、v92 で 3（192×168 に）。1・2 の保存データも読み、住野市なら広げる */
@@ -88,6 +89,8 @@ export function deserialize(text: string): LoadResult {
   // v90：「隣町との合併」は広域連合に作り替えた。実行済みの街は効果をそのまま引き継ぎ、表示名だけ読み替える
   if (s && Array.isArray((s as any).modifiers)) for (const m of (s as any).modifiers) if (m && m.src === MERGE_OLD_SRC) m.src = MERGE_NEW_SRC;
   if (s && typeof s === 'object') sanitizeMarathon(s); // v107a：マラソンのコースの設定（おかしな値は捨てる）
+  // v107b：目標と街の記録。ある保存データは、足りない項目を初期値で補う（版 3 のまま。無い古いデータは、次の月の終わりに作る）
+  if (s && (s as any).aims !== undefined && (s as any).aims !== null && typeof (s as any).aims === 'object' && !Array.isArray((s as any).aims)) (s as any).aims = normAims((s as any).aims);
   if (s && Array.isArray((s as any).buildings)) { try { repairState(s); } catch { /* 形が違えば下の検査で弾く */ } }
   const bad = validateState(s);
   if (bad) return { ok: false, error: bad };

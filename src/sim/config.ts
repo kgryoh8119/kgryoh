@@ -948,6 +948,8 @@ export const DEFS: Record<Kind, Def> = {
   miniIncin: { ...city('waste', 'infra'), name: '小型焼却炉', note: '【無人島】島のごみを島で燃やす小さな炉（400 世帯分）。灰は埋め立てます。煙が出るので、住宅から少し離して。', lvMax: 0, w: 1, h: 1, cost: 2500, months: 4, upkeep: 45, staffReq: 1, staffKind: '技術職員', wage: 40, hire: 1, capacity: 400, capUnit: '世帯', ageRate: 0.25, renewCost: 1000, renewMonths: 2, renewFactor: 0.5, pollution: 0.6, isle: true },
   kaitakuFarm: { ...city('agri', 'agri'), name: '開拓の畑', note: '【無人島】森を切り開いた畑。いも・野菜で 40 世帯分の食べ物をまかないます。島で採れない分は船で運ぶので、その運賃が毎月かかります。', lvMax: 0, w: 2, h: 2, cost: 400, months: 4, upkeep: 4, capacity: 40, capUnit: '世帯分（食料）', jobs: 6, ageRate: 0.1, renewCost: 150, renewMonths: 1, renewFactor: 0.5, green: 0.3, isle: true },
   fishRaft: { ...city('agri', 'agri'), name: '漁船だまりと養殖いかだ', note: '【無人島】小さな漁船の船だまりと、魚・貝を育てるいかだ。120 世帯分の食べ物と、漁の仕事。水辺から 90m 以内。', lvMax: 0, w: 2, h: 1, cost: 1800, months: 6, upkeep: 12, capacity: 120, capUnit: '世帯分（食料）', jobs: 15, ageRate: 0.15, renewCost: 700, renewMonths: 2, renewFactor: 0.5, req: 'water', isle: true },
+  // v107b：目標の達成の記念碑（見た目だけ。街の数字は変えない。達成した目標の数だけ置ける：actions.ts の checkPlace）
+  kinenhi: { ...req('leisure', 'history', '市（記念事業）'), name: '記念碑と小さな広場', note: '目標を達成した記念の石碑と、ベンチ・花壇のある小さな広場。目標を 1 つ達成するごとに 1 基置けます。街の数字は変わりません（見た目だけ）。', w: 1, h: 1, cost: 0, months: 1 },
 };
 
 export const RES_KINDS: Kind[] = ['house', 'apartment', 'mansion', 'towerMansion'];
@@ -985,7 +987,7 @@ export const lvOf = (b: { lv?: number }) => Math.max(1, Math.min(5, b.lv ?? 1));
 export const lvK = (b: { lv?: number }) => 1 + 0.2 * (lvOf(b) - 1);
 /** 増築・格上げできる最高レベル（駅・空港は専用の拡張。住宅と店は民間） */
 export function maxLv(k: Kind): number {
-  const d = DEFS[k]; if (!d || isRes(k) || isShop(k) || k === 'station' || k === 'airport' || d.build === 'none') return 0;
+  const d = DEFS[k]; if (!d || isRes(k) || isShop(k) || k === 'station' || k === 'airport' || k === 'kinenhi' || d.build === 'none') return 0;
   return d.build === 'invite' ? 3 : 5;
 }
 /** レベルごとの呼び名（[1] がレベル 2） */

@@ -6,6 +6,8 @@ import { W, H, P, DEFS, POLICIES, policyCost, AIR_ROUTES, GOALS, VISIONS, isRes,
 import { getMap, idx, buildable, syncTerrain, terrainOf, isCastaway } from './map';
 import { isleCost, ISLE_STEPS, isleK, isleGrant } from './isle';
 import { mayorMonthly } from './mayor';
+import { aimsMonthly } from './aims'; // v107b
+import { dayEvents } from './dayevents';
 import { challengeMonthly } from './challenge';
 import { intlMonthly } from './intl';
 import { execCost, routeDeficit, landK, execOf } from './admin';
@@ -419,6 +421,7 @@ export function stepMonth(s: GameState, opts: { forecast?: boolean } = {}): void
 
   // v95：住民一人ひとりの移動から、今月の事故・火事・犯罪の件数（統計だけ。街の乱数・お金・満足は変えない）
   if (!opts.forecast) monthlyIncidents(s);
+  const dayIds = opts.forecast ? [] : dayEvents(s).map(e => e.id); // v107b：終わる月の暦の出来事（街の記録に使う。読むだけ）
   // 11. 月を進めて再計算
   s.month++;
   recompute(s, !!opts.forecast);
@@ -427,7 +430,7 @@ export function stepMonth(s: GameState, opts: { forecast?: boolean } = {}): void
   if (s.notes.length > 60) s.notes.splice(0, s.notes.length - 60); // 画面に出す前の知らせがたまりすぎると、保存データの検査（100 件まで）で操作がすべて止まるため
   if (s.peakPop === undefined && s.history.length) { const h = s.history.reduce((a, x) => (x.pop > a.pop ? x : a), s.history[0]); s.peakPop = h.pop; s.peakMonth = h.month; } // 古い保存データ：記録から
   if (s.stats.pop > (s.peakPop ?? 0)) { s.peakPop = Math.round(s.stats.pop); s.peakMonth = s.month; }
-  if (!opts.forecast) { monthlyMissions(s); mayorMonthly(s); challengeMonthly(s); intlMonthly(s, () => rngNext(s)); politicsMonthly(s); trackVoices(s); }
+  if (!opts.forecast) { monthlyMissions(s); mayorMonthly(s); challengeMonthly(s); intlMonthly(s, () => rngNext(s)); politicsMonthly(s); trackVoices(s); aimsMonthly(s, dayIds); }
   // 街の終わり：一度は人が住んだ街から、人がいなくなった
   if (!opts.forecast && !s.over && s.month > 24 && s.stats.pop < 1 && ((s.peakPop ?? 0) >= 500 || s.buildings.filter(b => isRes(b.kind)).length > 30)) s.over = { month: s.month, reason: '街から人がいなくなりました' };
 

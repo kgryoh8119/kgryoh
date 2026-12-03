@@ -6,6 +6,7 @@ import { OPT } from './options';
 import { getMap, buildable, syncTerrain, isCastaway, setTerrainVer } from './map';
 import { EVENTS } from './events';
 import { validPol, POL_OPS } from './politics';
+import { badAims } from './aims';
 import type { GameState, Action, Effect, Kind } from './types';
 import { STREET_KEYS } from './types';
 
@@ -24,6 +25,7 @@ export const ACTION_NAMES: Record<string, string> = {
   road: '道路の建設', unroad: '道路の撤去', rail: '線路の敷設', unrail: '線路の撤去', railgrade: '線路の高架化・地下化', repair: '道路の補修', zone: '用途の指定', build: '施設の建設', demolish: '撤去・工事の中止',
   renew: '施設の更新', staff: '職員の目標', suspend: '休止・再開', policy: '政策の切り替え', borrow: '市債の発行', tunnel: 'トンネル', area: '線引き・立地適正化', terra: '地形の造作', widen: '6 車線化', flyover: '立体交差', railKind: '線の種類', street: '道路の種類', busStop: 'バス停', levee: '堤防', airportUp: '空港の拡張', airRoute: '航空路線', bridge: '橋', overpass: '陸橋', footbridge: '歩道橋', canal: '水路', repayTemp: '一時借入の返済', stationUp: '駅の拡張', event: 'イベントへの対応', sandboxPlace: '直接配置',
   upgrade: '施設の増築', buyout: '住宅の用地買収', tax: '税率の変更', goals: '公約とビジョン', civic: '市長の取り組み', difficulty: '難易度の変更', annex: '区域の編入', option: '施設の改修', expand: '増設の補助', move: '施設の移設', challenge: '挑戦モード', sister: '国際交流', pol: '市政', style: '外観の変更', rerun: '立候補', team: 'プロスポーツチーム',
+  aim: '目標', aimCard: '今年の街', // v107b
 };
 
 /** タイル一覧：配列・整数・地図内であることを確かめ、重複を除いて返す。不正なら理由の文字列 */
@@ -85,6 +87,8 @@ export function validateAction(s: GameState, a: unknown): string | null {
       if (a.key === 'stay') return a.v === 0 || a.v === 1 ? null : '宿泊税は 0 か 1 で指定してください';
       return finIn(a.v, 0.85, 1.15) ? null : '税率は標準の 85%〜115% の範囲で指定してください';
     }
+    case 'aim': return ['accept', 'skip', 'next', 'drop'].includes(a.op) && typeof a.id === 'string' && a.id.length <= 40 ? null : '目標の指定が不正です'; // v107b
+    case 'aimCard': return Number.isInteger(a.y) && a.y >= 0 && a.y <= 1000 ? null : '年度が不正です';
     case 'goals': {
       if (!Array.isArray(a.ids) || a.ids.length !== 3 || new Set(a.ids).size !== 3 || !a.ids.every((id: unknown) => GOALS.some(g => g.id === id))) return '公約は候補から 3 つ選んでください';
       if (a.vision !== undefined && !VISIONS.some(v => v.id === a.vision)) return 'ビジョンの指定が不正です';
@@ -200,6 +204,7 @@ export function validateState(s: unknown): string | null {
   if (s.voiceSeen !== undefined && (!isObj(s.voiceSeen) || Object.keys(s.voiceSeen).length > 200 || !Object.values(s.voiceSeen).every((v: any) => isObj(v) && intIn(v.since, 0, 1e6) && isStr(v.who, 40) && isStr(v.text, 200)))) return '住民の声の記録が不正です';
   if (s.thanks !== undefined && (!Array.isArray(s.thanks) || s.thanks.length > 20 || !s.thanks.every((t: any) => isObj(t) && isStr(t.key, 40) && intIn(t.month, 0, 1e6) && isStr(t.who, 40) && isStr(t.text, 200) && isStr(t.was, 200) && intIn(t.months, 0, 1e6)))) return '住民の声の記録が不正です';
   if (s.incid !== undefined && (!Array.isArray(s.incid) || s.incid.length > 24 || !s.incid.every((x: any) => isObj(x) && intIn(x.m, 0, 1e6) && ['car', 'ped', 'bike', 'rail', 'crossing', 'fire', 'crime', 'killed', 'hurt', 'seen'].every(k => intIn(x[k], 0, 1e6)) && intIn(x.top, -1, N - 1)))) return '事故の統計のデータが不正です'; // v95
+  { const ab = badAims(s.aims); if (ab) return ab; } // v107b
   if (s.area !== undefined && (!Array.isArray(s.area) || s.area.length !== N || !s.area.every((v: unknown) => intIn(v, 0, 2)))) return '線引きのデータが不正です';
   if (s.airRoutes !== undefined && (!Array.isArray(s.airRoutes) || s.airRoutes.length > 20 || !s.airRoutes.every((r: any) => isObj(r) && isStr(r.id, 20) && intIn(r.since, 0, 1e6)))) return '航空路線のデータが不正です';
   if (s.econ !== undefined && (!isObj(s.econ) || !finIn(s.econ.cycle, -2, 2) || !finIn(s.econ.fx, 50, 300) || !intIn(s.econ.shock, 0, 1000))) return '景気のデータが不正です';
