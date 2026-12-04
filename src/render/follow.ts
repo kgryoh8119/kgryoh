@@ -11,7 +11,7 @@ import { outings, OUT_NAMES } from '../sim/leisure';
 import { dayEvents, type DayEv } from '../sim/dayevents';
 import { nameOf, errandOf, holidayShift, dowOf } from './residents';
 import { popAtStart } from '../sim/dayevents';
-import { courseOf, raceField, runnerAt, CATS, CAT_NAME, CAT_DIST } from '../sim/marathon';
+import { courseOf, raceField, runnerAt, CATS, CAT_NAME, CAT_DIST, CAT_TIME } from '../sim/marathon';
 import { RACE_VIEW } from './marathonfx';
 
 export interface FollowStep { t0: number; t1: number; kind: 'move' | 'stay' | 'wait' | 'ride'; text: string; mode: number; from: number; to: number; at: number; why: string }
@@ -175,9 +175,9 @@ export function followCard(s: GameState, i: number, hour: number, holiday: boole
     : role === 1 || role === 2 ? (p.dest[i] === -2 ? '市外の学校に通う' : db ? `${dn}に通う` : '学校に通う')
     : role === 0 ? (db ? `${dn}に通う` : careWaiting(s, i) ? '家で過ごす（保育所の空き待ち）' : '家で過ごす')
     : role === 4 ? '家のこと・子育て' : '年金で暮らす';
-  const steps = scheduleOf(s, i, holiday, day); let now = nowOf(s, steps, hour, i);
+  let steps = scheduleOf(s, i, holiday, day); let now = nowOf(s, steps, hour, i);
   const voices = voicesOf(s, i, holiday, day);
-  { const r = raceOf(s, i, hour); if (r) { now = r.now; voices.unshift({ text: r.voice, src: 'marathon', good: true }); if (voices.length > 2) voices.length = 2; } } // v107a：市民マラソンを走っている
+  { const r = raceOf(s, i, hour); if (r) { now = r.now; steps = raceSchedule(s, i, r.k); voices.unshift({ text: r.voice, src: 'marathon', good: true }); if (voices.length > 2) voices.length = 2; } } // v107a：市民マラソンを走っている（v108：今日の予定もマラソンの日の予定に）
   return { i, key, name: n.name, age: n.age, female: n.female, role, roleName: ROLE_NAMES[role], hh: HH_NAMES[p.hhType[i]] ?? '', family, job, steps, now, voices, holiday };
 }
 
@@ -192,6 +192,25 @@ export function raceOf(s: GameState, i: number, hour: number): { now: FollowCard
     : r.st === 2 ? `市民マラソン ${nm}を完走した（記録 ${dur(f.T[k])}・ゼッケン ${bib}）` : `市民マラソン ${nm}は関門で収容された（${(r.d / 1000).toFixed(1)}km・ゼッケン ${bib}）`;
   const voice = r.st === 0 ? 'いよいよスタート。完走めざしてがんばります！' : r.st === 1 ? (r.d / CAT_DIST[cat] > 0.7 ? 'あと少し…沿道の応援が力になります。' : '沿道の応援がうれしい！') : r.st === 2 ? '完走できました！また来年も走りたいです。' : '来年こそは完走したいです。';
   return { now: { text, moving: r.st <= 1, mode: 0, from: c.hub, to: c.hub, prog: r.st === 1 ? r.d / CAT_DIST[cat] : 0, at: r.st >= 2 ? -1 : -3, tile: c.hub }, voice, k };
+}
+/** v108：マラソンを走る住民の今日の予定：家を出る → 会場でスタートを待つ（ウェーブ・号砲） → 走る（スタートの線を越える時刻・ゴールの見込み） → 会場で休む → 帰宅。
+ *  会場までは 1.5km より近ければ徒歩、遠ければ自転車（コースの道は車が通れない）。会場にはウェーブの号砲の 45 分前に着く */
+export function raceSchedule(s: GameState, i: number, k: number): FollowStep[] {
+  const c = courseOf(s), { f } = raceField(s, c, popAtStart(s)), p = people(s), byId = new Map(s.buildings.map(b => [b.id, b] as [number, Building]));
+  const home = byId.get(p.home[i])?.acc ?? c.hub, ci = f.cat[k], cat = CATS[ci], nm = CAT_NAME[cat], ct = CAT_TIME[cat];
+  const km = tKm(home, c.hub), mode = km < 1.5 ? 0 : 1, tt = Math.max(0.08, km / (mode === 0 ? 4.5 : 12));
+  const waveGun = f.gun[ci] + f.wave[k] / 6, arrive = waveGun - 0.75, dep = arrive - tt, st = f.start[k], swept = f.T[k] > ct.cut;
+  const fin = swept ? st + ct.cut / 3600 : st + f.T[k] / 3600, rest = fin + (swept ? 0.25 : 0.5), back = rest + tt, venue = `会場（${c.hubName}）`;
+  const S = (t0: number, t1: number, kind: FollowStep['kind'], text: string, why: string, from: number, to: number, at: number, md = 255): FollowStep => ({ t0, t1, kind, text, mode: md, from, to, at, why });
+  return [
+    S(0, dep, 'stay', '家にいる（今日は市民マラソン）', '', home, home, -1),
+    S(dep, arrive, 'move', `市民マラソン：${MODE_NAMES[mode]}で${venue}へ`, 'マラソンの会場へ', home, c.hub, c.hubB, mode),
+    S(arrive, st, 'stay', `${venue}でスタートを待つ（${nm}・第 ${f.wave[k] + 1} ウェーブ・号砲 ${hm(waveGun)}・ゼッケン ${f.bib[k]}）`, 'スタートを待つ', c.hub, c.hub, c.hubB),
+    S(st, fin, 'move', `${nm}を走る（スタートの線 ${hm(st)}・${swept ? `制限時間 ${hm(fin)} まで` : `ゴールの見込み ${hm(fin)}`}）`, 'マラソン', c.hub, c.hub, c.hubB, 0),
+    S(fin, rest, 'stay', swept ? '収容バスで会場へ戻る' : `${venue}で休む（完走メダル・記録証を受け取る）`, '', c.hub, c.hub, c.hubB),
+    S(rest, back, 'move', `帰宅：${MODE_NAMES[mode]}で家へ`, '帰宅', c.hub, home, -1, mode),
+    S(back, 24, 'stay', '家にいる', '', home, home, -1),
+  ];
 }
 /** 予定の 1 行（時刻つき） */
 export const stepLine = (x: FollowStep) => `${hm(x.t0)} ${x.text}`;
