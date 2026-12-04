@@ -1,4 +1,4 @@
-// 静止した街：陸・海と川・道路・線路・建物・松林・遠くの富士山。
+// 静止した街：地形（標高）・海と川・道路と橋・線路・建物（切妻屋根の家・窓のある集合住宅やビル）・松林・江の島シーキャンドル・富士山。
 import * as THREE from 'three';
 
 export interface MapData {
@@ -8,116 +8,363 @@ export interface MapData {
   buildings: [number[], number][]; roads: [number[], number, number][]; rails: number[][];
   water: number[][][]; trees: number[]; bp: string; coast: number[][];
   labels: [string, number, number, number][];
+  dem: { x0: number; y0: number; step: number; nx: number; ny: number; h: string };
+  bridges: [number[], number][];
 }
 
 const U = 0.5;
 function pts(f: number[]): THREE.Vector2[] { const o: THREE.Vector2[] = []; for (let i = 0; i < f.length; i += 2) o.push(new THREE.Vector2(f[i] * U, f[i + 1] * U)); return o; }
 
-/** 線を幅 w の帯にした三角形（高さ y）。positions に足す */
-function ribbon(p: THREE.Vector2[], w: number, y: number, pos: number[], col: number[], c: THREE.Color) {
+// ---- 地面の高さ ----------------------------------------------------------------
+/** 標高（国土地理院 5m・10m メッシュを 25m 格子に）と、橋の上の高さ */
+export class Ground {
+  private h: Float32Array; private nx: number; private ny: number; private x0: number; private y0: number; private st: number;
+  private deck = new Map<number, number>(); // 橋の上：8m 格子 → 高さ
+  constructor(map: MapData) {
+    const d = map.dem;
+    const bin = atob(d.h); const n = d.nx * d.ny;
+    const view = new DataView(new ArrayBuffer(n * 2));
+    for (let i = 0; i < n * 2; i++) view.setUint8(i, bin.charCodeAt(i));
+    this.h = new Float32Array(n);
+    for (let i = 0; i < n; i++) this.h[i] = view.getInt16(i * 2, true) / 10;
+    // 5m メッシュの細かい凹凸（植え込み・段差）をならす：陸だけ 3×3 の平均を 2 回
+    for (let pass = 0; pass < 2; pass++) {
+      const src = this.h.slice();
+      for (let j = 1; j < d.ny - 1; j++) for (let i = 1; i < d.nx - 1; i++) {
+        const k = j * d.nx + i; if (src[k] < 0) continue;
+        let sum = 0, cnt = 0;
+        for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const v = src[k + dj * d.nx + di]; if (v >= 0) { sum += v; cnt++; } }
+        this.h[k] = sum / cnt;
+      }
+    }
+    this.nx = d.nx; this.ny = d.ny; this.x0 = d.x0; this.y0 = d.y0; this.st = d.step;
+    // 橋：両端の地面の高さをつないだ橋桁（＋1m）
+    for (const [f, w] of map.bridges) {
+      const p = pts(f);
+      let tot = 0; const cum = [0]; for (let i = 1; i < p.length; i++) cum.push(tot += p[i].distanceTo(p[i - 1]));
+      const ha = Math.max(1.5, this.terrain(p[0].x, p[0].y)), hb = Math.max(1.5, this.terrain(p[p.length - 1].x, p[p.length - 1].y));
+      for (let i = 0; i < p.length - 1; i++) {
+        const seg = p[i + 1].distanceTo(p[i]);
+        for (let s = 0; s <= seg; s += 3) {
+          const u = (cum[i] + s) / (tot || 1);
+          const x = p[i].x + (p[i + 1].x - p[i].x) * s / (seg || 1), y = p[i].y + (p[i + 1].y - p[i].y) * s / (seg || 1);
+          const hh = ha + (hb - ha) * u + 1.0 + Math.sin(u * Math.PI) * Math.min(3, tot / 120);
+          for (let ox = -w / 2 - 2; ox <= w / 2 + 2; ox += 4) for (let oy = -w / 2 - 2; oy <= w / 2 + 2; oy += 4) {
+            const k = this.key(x + ox, y + oy); const old = this.deck.get(k);
+            if (old === undefined || hh > old) this.deck.set(k, hh);
+          }
+        }
+      }
+    }
+  }
+  private key(x: number, y: number) { return Math.floor(x / 8) * 100000 + Math.floor(y / 8); }
+  /** 地形だけの高さ（海は −3m） */
+  terrain(x: number, y: number): number {
+    const fx = (x - this.x0) / this.st, fy = (y - this.y0) / this.st;
+    if (fx < 0 || fy < 0 || fx >= this.nx - 1 || fy >= this.ny - 1) return -3;
+    const i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j;
+    const a = this.h[j * this.nx + i], b = this.h[j * this.nx + i + 1], c = this.h[(j + 1) * this.nx + i], d = this.h[(j + 1) * this.nx + i + 1];
+    return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
+  }
+  /** 道路・人が立つ高さ（橋の上は橋桁） */
+  at(x: number, y: number): number {
+    const dk = this.deck.get(this.key(x, y));
+    const t = this.terrain(x, y);
+    return dk !== undefined ? Math.max(dk, t) : Math.max(0.3, t);
+  }
+  /** 地形のメッシュ */
+  mesh(): THREE.Mesh {
+    const { nx, ny, x0, y0, st } = this;
+    const pos = new Float32Array(nx * ny * 3), col = new Float32Array(nx * ny * 3);
+    const cLow = new THREE.Color(0xc3c9a4), cHigh = new THREE.Color(0x6f8a55), cSand = new THREE.Color(0xd9cfa8), cSea = new THREE.Color(0x8a8a70), c = new THREE.Color();
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const k = j * nx + i, h = this.h[k];
+      pos[k * 3] = x0 + i * st; pos[k * 3 + 1] = h < -2.9 ? -4 : h; pos[k * 3 + 2] = -(y0 + j * st);
+      if (h < 0) c.copy(cSea); else if (h < 1.2) c.copy(cSand).lerp(cLow, h / 1.2); else c.copy(cLow).lerp(cHigh, Math.min(1, (h - 8) / 40));
+      col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b;
+    }
+    const idx: number[] = [];
+    for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+      const a = j * nx + i, b = a + 1, c2 = a + nx, d = c2 + 1;
+      idx.push(a, c2, b, b, c2, d);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.setIndex(idx); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true }));
+    m.receiveShadow = true;
+    return m;
+  }
+}
+
+/** 線を幅 w の帯に。高さは地面＋off（長い区間は 12m ごとに分けて地面に沿わせる） */
+function ribbon(p: THREE.Vector2[], w: number, off: number, pos: number[], col: number[], c: THREE.Color, G: Ground) {
   const h = w / 2;
   for (let i = 0; i < p.length - 1; i++) {
     const a = p[i], b = p[i + 1];
     const dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy);
     if (l < 1e-3) continue;
     const nx = -dy / l * h, ny = dx / l * h;
-    // 継ぎ目が切れないよう少し延ばす
-    const ex = dx / l * h * 0.6, ey = dy / l * h * 0.6;
-    const ax = a.x - ex, ay = a.y - ey, bx = b.x + ex, by = b.y + ey;
-    const q = [ax + nx, ay + ny, ax - nx, ay - ny, bx - nx, by - ny, bx + nx, by + ny];
-    for (const k of [0, 1, 2, 0, 2, 3]) { pos.push(q[k * 2], y, -q[k * 2 + 1]); col.push(c.r, c.g, c.b); }
+    const n = Math.max(1, Math.ceil(l / 6));
+    for (let k = 0; k < n; k++) {
+      const u0 = k / n, u1 = (k + 1) / n;
+      const e0 = k === 0 ? -h * 0.5 / l : 0, e1 = k === n - 1 ? h * 0.5 / l : 0;
+      const ax = a.x + dx * (u0 + e0), ay = a.y + dy * (u0 + e0), bx = a.x + dx * (u1 + e1), by = a.y + dy * (u1 + e1);
+      // 道の横方向は水平（中心の高さ）。人もコースの中心の高さに立つ
+      const ya = G.at(ax, ay) + off, yb = G.at(bx, by) + off;
+      const q = [[ax + nx, ya, ay + ny], [ax - nx, ya, ay - ny], [bx - nx, yb, by - ny], [bx + nx, yb, by + ny]];
+      for (const t of [0, 1, 2, 0, 2, 3]) { pos.push(q[t][0], q[t][1], -q[t][2]); col.push(c.r, c.g, c.b); }
+    }
   }
 }
 
-function meshFrom(pos: number[], col: number[], mat: THREE.Material): THREE.Mesh {
+function meshFrom(pos: number[], col: number[], mat: THREE.Material, uv?: number[]): THREE.Mesh {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  if (uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.computeVertexNormals();
   const m = new THREE.Mesh(g, mat);
   m.receiveShadow = true;
   return m;
 }
 
-export function buildWorld(scene: THREE.Scene, map: MapData) {
-  const flatMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+// ---- 窓の模様 ------------------------------------------------------------------
+/** 壁の模様（1 マス＝幅 3.2m・1 階 3m）。集合住宅はベランダの帯、ビルは窓の格子、家は小さな窓 */
+function facadeTexture(kind: 'apt' | 'office' | 'house'): THREE.CanvasTexture {
+  const S = 128, cv = document.createElement('canvas'); cv.width = S * 4; cv.height = S * 4;
+  const x = cv.getContext('2d')!;
+  x.fillStyle = '#ffffff'; x.fillRect(0, 0, cv.width, cv.height);
+  let seed = kind.length * 7;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  for (let fy = 0; fy < 4; fy++) for (let fx = 0; fx < 4; fx++) {
+    const X = fx * S, Y = fy * S;
+    if (kind === 'apt') {
+      x.fillStyle = `rgba(60,75,95,${0.55 + rnd() * 0.3})`; x.fillRect(X + 14, Y + 18, S - 28, S * 0.5); // 窓（掃き出し）
+      x.fillStyle = 'rgba(0,0,0,0.10)'; x.fillRect(X, Y + S * 0.62, S, S * 0.38); // ベランダの手すり（影）
+      x.fillStyle = 'rgba(255,255,255,0.9)'; x.fillRect(X, Y + S * 0.64, S, 6);
+      if (rnd() < 0.25) { x.fillStyle = `hsl(${rnd() * 360},40%,70%)`; x.fillRect(X + 20 + rnd() * 50, Y + S * 0.66, 26, S * 0.22); } // 洗濯物
+    } else if (kind === 'office') {
+      x.fillStyle = `rgba(70,95,120,${0.6 + rnd() * 0.3})`; x.fillRect(X + 6, Y + 22, S - 12, S * 0.6);
+      x.fillStyle = 'rgba(255,255,255,0.35)'; x.fillRect(X + S / 2 - 2, Y + 22, 4, S * 0.6);
+    } else {
+      if (rnd() < 0.75) { x.fillStyle = `rgba(55,70,90,${0.6 + rnd() * 0.25})`; const w = S * (0.3 + rnd() * 0.25); x.fillRect(X + (S - w) / 2, Y + 30, w, S * 0.4); }
+      x.fillStyle = 'rgba(0,0,0,0.06)'; for (let k = 0; k < 8; k++) x.fillRect(X, Y + k * 16, S, 1); // 外壁の板の線
+    }
+  }
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
 
-  // 陸（広い板）
-  const land = new THREE.Mesh(new THREE.PlaneGeometry(90000, 60000), new THREE.MeshLambertMaterial({ color: 0xc9cfae }));
-  land.rotation.x = -Math.PI / 2; land.position.set(-5000, -0.02, -8000); land.receiveShadow = true;
-  scene.add(land);
+/** 最小の外接長方形（家の切妻屋根用） */
+function obb(ring: THREE.Vector2[]) {
+  let best = { area: Infinity, ux: 1, uy: 0, min0: 0, max0: 0, min1: 0, max1: 0 };
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i], b = ring[(i + 1) % ring.length];
+    const l = a.distanceTo(b); if (l < 0.5) continue;
+    const ux = (b.x - a.x) / l, uy = (b.y - a.y) / l;
+    let m0 = Infinity, M0 = -Infinity, m1 = Infinity, M1 = -Infinity;
+    for (const p of ring) { const s = p.x * ux + p.y * uy, t = -p.x * uy + p.y * ux; m0 = Math.min(m0, s); M0 = Math.max(M0, s); m1 = Math.min(m1, t); M1 = Math.max(M1, t); }
+    const area = (M0 - m0) * (M1 - m1);
+    if (area < best.area) best = { area, ux, uy, min0: m0, max0: M0, min1: m1, max1: M1 };
+  }
+  return best;
+}
 
-  // 海・川（穴＝島つき）
+export function buildWorld(scene: THREE.Scene, map: MapData, G: Ground) {
+  // 道・砂浜・線路は地形より手前に（地形の 25m 格子と道の細かい線のずれを隠す）
+  const flatMat = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+
+  // 地形（陸・丘・江の島の山）。外側は平らな陸と海
+  scene.add(G.mesh());
+  const land = new THREE.Mesh(new THREE.PlaneGeometry(90000, 60000), new THREE.MeshLambertMaterial({ color: 0xbfc59f }));
+  land.rotation.x = -Math.PI / 2; land.position.set(-5000, -6, -8000); scene.add(land);
+
+  // 海・川（穴＝島つき）。川は地面の高さに合わせる
   const seaPos: number[] = [];
   for (const rings of map.water) {
     const outer = pts(rings[0]); const holes = rings.slice(1).map(pts);
     const tris = THREE.ShapeUtils.triangulateShape(outer, holes);
     const all = outer.concat(...holes);
-    for (const t of tris) for (const k of t) seaPos.push(all[k].x, 0.05, -all[k].y);
+    for (const t of tris) for (const k of t) seaPos.push(all[k].x, Math.max(0.25, Math.min(6, G.terrain(all[k].x, all[k].y) + 0.25)), -all[k].y);
   }
   const seaGeo = new THREE.BufferGeometry();
   seaGeo.setAttribute('position', new THREE.Float32BufferAttribute(seaPos, 3));
   seaGeo.computeVertexNormals();
-  const seaMat = new THREE.MeshPhongMaterial({ color: 0x3f8fc4, specular: 0x9fd4ff, shininess: 60, side: THREE.DoubleSide });
+  const seaMat = new THREE.MeshPhongMaterial({ color: 0x3a86bd, specular: 0x30485a, shininess: 30, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1 });
   const sea = new THREE.Mesh(seaGeo, seaMat); sea.receiveShadow = true;
   scene.add(sea);
+  // 遠くの海
+  const farSea = new THREE.Mesh(new THREE.PlaneGeometry(200000, 80000), new THREE.MeshPhongMaterial({ color: 0x3a86bd, specular: 0x283c4c, shininess: 20 }));
+  farSea.rotation.x = -Math.PI / 2; farSea.position.set(0, -2.5, 40000 + 4000); scene.add(farSea);
 
-  // 砂浜：海岸線に沿った帯
+  // 砂浜
   const sandPos: number[] = [], sandCol: number[] = [];
-  const sand = new THREE.Color(0xe8dcb5);
-  for (const c of map.coast) ribbon(pts(c), 26, 0.03, sandPos, sandCol, sand);
+  for (const c of map.coast) ribbon(pts(c), 50, 0.05, sandPos, sandCol, new THREE.Color(0xe6d9b0), G);
   scene.add(meshFrom(sandPos, sandCol, flatMat));
 
-  // 道路（国道・高速は濃く）
+  // 道路（国道・高速は濃く、白線つき）
   const rPos: number[] = [], rCol: number[] = [];
-  const cMain = new THREE.Color(0x6d7075), cSub = new THREE.Color(0x9a9c9e);
+  const cMain = new THREE.Color(0x5f6267), cSub = new THREE.Color(0x8f9194), cLine = new THREE.Color(0xf2f2f2), cWalk = new THREE.Color(0xb9b2a6);
   const sorted = map.roads.slice().sort((a, b) => a[1] - b[1]);
-  for (const [f, w, m] of sorted) ribbon(pts(f), w, 0.08 + (m ? 0.04 : 0) + w * 0.002, rPos, rCol, m ? cMain : cSub);
+  for (const [f, w, m] of sorted) {
+    const p = pts(f);
+    if (w >= 8) ribbon(p, w + 6, 0.06, rPos, rCol, cWalk, G); // 歩道
+    ribbon(p, w, 0.12 + (m ? 0.03 : 0) + w * 0.002, rPos, rCol, m ? cMain : cSub, G);
+    if (w >= 13) { // 中央線と車線の線
+      ribbon(p, 0.3, 0.2 + w * 0.002, rPos, rCol, new THREE.Color(0xf2c230), G);
+    }
+    if (w >= 8) for (const s of [-1, 1]) {
+      const off = p.map((q, i) => { const a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)]; const dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1; return new THREE.Vector2(q.x - dy / l * s * (w / 2 - 0.4), q.y + dx / l * s * (w / 2 - 0.4)); });
+      ribbon(off, 0.18, 0.2 + w * 0.002, rPos, rCol, cLine, G);
+    }
+  }
   scene.add(meshFrom(rPos, rCol, flatMat));
+
+  // 橋：橋桁の側面と欄干
+  const bPos: number[] = [], bCol: number[] = [];
+  const cGirder = new THREE.Color(0x9aa0a6), cRail = new THREE.Color(0xd8dde2);
+  for (const [f, w] of map.bridges) {
+    const p = pts(f);
+    for (const s of [-1, 1]) for (let i = 0; i < p.length - 1; i++) {
+      const a = p[i], b = p[i + 1]; const dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1;
+      const ox = -dy / l * s * w / 2, oy = dx / l * s * w / 2;
+      const n = Math.max(1, Math.ceil(l / 6));
+      for (let k = 0; k < n; k++) {
+        const x0 = a.x + dx * k / n + ox, y0 = a.y + dy * k / n + oy, x1 = a.x + dx * (k + 1) / n + ox, y1 = a.y + dy * (k + 1) / n + oy;
+        const h0 = G.at(x0 - ox * 0.5, y0 - oy * 0.5), h1 = G.at(x1 - ox * 0.5, y1 - oy * 0.5);
+        const quad = (ya0: number, ya1: number, yb0: number, yb1: number, c: THREE.Color) => {
+          const q = [[x0, ya0, y0], [x1, ya1, y1], [x1, yb1, y1], [x0, yb0, y0]];
+          for (const t of [0, 1, 2, 0, 2, 3]) { bPos.push(q[t][0], q[t][1], -q[t][2]); bCol.push(c.r, c.g, c.b); }
+        };
+        quad(h0 - 1.6, h1 - 1.6, h0 + 0.1, h1 + 0.1, cGirder); // 桁
+        quad(h0 + 0.1, h1 + 0.1, h0 + 1.1, h1 + 1.1, cRail); // 欄干
+      }
+      // 橋脚（40m ごと）
+      for (let d = 20; d < l; d += 40) {
+        const x = a.x + dx * d / l, y = a.y + dy * d / l, top = G.at(x, y) - 1.6;
+        if (s === 1) {
+          const pier = new THREE.Mesh(new THREE.BoxGeometry(w * 0.7, Math.max(1, top + 3), 1.6), new THREE.MeshLambertMaterial({ color: 0x8e9398 }));
+          pier.position.set(x, (top - 3) / 2, -y); pier.rotation.y = Math.atan2(dx, dy) + Math.PI / 2; scene.add(pier);
+        }
+      }
+    }
+  }
+  const bm = meshFrom(bPos, bCol, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  bm.castShadow = true; scene.add(bm);
 
   // 線路
   const tPos: number[] = [], tCol: number[] = [];
-  const cRail = new THREE.Color(0x7b6a5a);
-  for (const f of map.rails) ribbon(pts(f), 3.2, 0.14, tPos, tCol, cRail);
+  for (const f of map.rails) ribbon(pts(f), 3.4, 0.16, tPos, tCol, new THREE.Color(0x7b6a5a), G);
   scene.add(meshFrom(tPos, tCol, flatMat));
 
-  // 建物：1km ごとの塊に分けて（見えない塊は描かない）
-  const chunks = new Map<number, { pos: number[]; col: number[] }>();
+  // 建物：家（切妻屋根・小窓）・集合住宅（ベランダ）・ビル（窓の格子）。1km ごとの塊に
+  const texApt = facadeTexture('apt'), texOff = facadeTexture('office'), texHouse = facadeTexture('house');
+  const mats = {
+    apt: new THREE.MeshLambertMaterial({ vertexColors: true, map: texApt }),
+    office: new THREE.MeshLambertMaterial({ vertexColors: true, map: texOff }),
+    house: new THREE.MeshLambertMaterial({ vertexColors: true, map: texHouse }),
+    roof: new THREE.MeshLambertMaterial({ vertexColors: true }),
+  };
+  type Buf = { pos: number[]; col: number[]; uv: number[] };
+  const chunks = new Map<number, Record<keyof typeof mats, Buf>>();
+  const newBuf = (): Buf => ({ pos: [], col: [], uv: [] });
   const tmp = new THREE.Color();
+  const wallPal = [0xf3efe6, 0xebe3d0, 0xdcd8d0, 0xd3c6ae, 0xe6e8ea, 0xdccdb9, 0xc9c2b8, 0xefe9dc];
+  const roofPal = [0x4c4f55, 0x5b4b45, 0x3f4f63, 0x6a5a4f, 0x7a3e33, 0x52605a, 0x3a3a3f];
   for (const [f, h] of map.buildings) {
     const ring = pts(f);
     if (ring.length < 3) continue;
     if (THREE.ShapeUtils.isClockWise(ring)) ring.reverse();
     let cx = 0, cy = 0; for (const p of ring) { cx += p.x; cy += p.y; } cx /= ring.length; cy /= ring.length;
+    const area = Math.abs(THREE.ShapeUtils.area(ring));
     const key = Math.floor(cx / 1000) * 1000 + Math.floor(cy / 1000);
-    let ch = chunks.get(key); if (!ch) { ch = { pos: [], col: [] }; chunks.set(key, ch); }
+    let ch = chunks.get(key); if (!ch) { ch = { apt: newBuf(), office: newBuf(), house: newBuf(), roof: newBuf() }; chunks.set(key, ch); }
     const hash = Math.abs(Math.sin(cx * 12.9898 + cy * 78.233) * 43758.5453) % 1;
-    // 色：白・クリーム・灰・薄い茶（高い建物ほど白っぽく）
-    const palette = [0xf1ede4, 0xe9e1cf, 0xd8d5cf, 0xcfc4b0, 0xe4e6e8, 0xd9cbb8];
-    tmp.setHex(palette[Math.floor(hash * palette.length)]);
-    const wall = tmp.clone(), roof = tmp.clone().multiplyScalar(h > 12 ? 0.9 : 0.78);
-    if (h <= 10 && hash > 0.55) roof.setHex(hash > 0.8 ? 0x7d6a62 : 0x5f6d7a); // 家の屋根の色
+    const base = Math.min(...ring.map((p) => G.terrain(p.x, p.y)).map((v) => Math.max(0.3, v)));
+    const top = Math.max(...ring.map((p) => Math.max(0.3, G.terrain(p.x, p.y))));
+    const y0 = base - 1.5, H = h + (top - base);
+    const o = obb(ring);
+    const L0 = o.max0 - o.min0, L1 = o.max1 - o.min1;
+    const isHouse = h <= 10 && area < 260;
+    const gable = isHouse && area / o.area > 0.72 && Math.min(L0, L1) > 4;
+    const kind: 'apt' | 'office' | 'house' = isHouse ? 'house' : (hash < 0.62 ? 'apt' : 'office');
+    tmp.setHex(wallPal[Math.floor(hash * wallPal.length)]);
+    const wb = ch[kind];
+    const eave = base + h;
+    // 壁（UV：横は周長÷3.2、縦は高さ÷3）
+    let per = 0;
     for (let i = 0; i < ring.length; i++) {
       const a = ring[i], b = ring[(i + 1) % ring.length];
-      const s = 0.82 + 0.18 * Math.abs((b.x - a.x) / (Math.hypot(b.x - a.x, b.y - a.y) || 1)); // 面の向きで少し陰影
-      const q = [[a.x, 0, a.y], [b.x, 0, b.y], [b.x, h, b.y], [a.x, h, a.y]];
-      for (const k of [0, 1, 2, 0, 2, 3]) { ch.pos.push(q[k][0], q[k][1], -q[k][2]); ch.col.push(wall.r * s, wall.g * s, wall.b * s); }
+      const len = a.distanceTo(b);
+      const s = 0.8 + 0.2 * Math.abs((b.x - a.x) / (len || 1));
+      const u0 = per / 3.2, u1 = (per + len) / 3.2; per += len;
+      const v0 = (y0 - base) / 3, v1 = (eave - base) / 3;
+      const q = [[a.x, y0, a.y, u0, v0], [b.x, y0, b.y, u1, v0], [b.x, eave, b.y, u1, v1], [a.x, eave, a.y, u0, v1]];
+      for (const t of [0, 1, 2, 0, 2, 3]) { wb.pos.push(q[t][0], q[t][1], -q[t][2]); wb.col.push(tmp.r * s, tmp.g * s, tmp.b * s); wb.uv.push(q[t][3], q[t][4]); }
     }
-    const tris = THREE.ShapeUtils.triangulateShape(ring, []);
-    for (const t of tris) for (const k of [t[0], t[2], t[1]]) { ch.pos.push(ring[k].x, h, -ring[k].y); ch.col.push(roof.r, roof.g, roof.b); }
+    const rb = ch.roof;
+    if (gable) {
+      // 長い辺に沿った棟。勾配 約 26°、軒の出 0.4m
+      const along = L0 >= L1;
+      const ux = along ? o.ux : -o.uy, uy = along ? o.uy : o.ux; // 棟の向き
+      const vx = -uy, vy = ux;
+      const sMin = (along ? o.min0 : o.min1) - 0.4, sMax = (along ? o.max0 : o.max1) + 0.4;
+      // 直交方向の範囲
+      let tMin = Infinity, tMax = -Infinity; for (const p of ring) { const t = p.x * vx + p.y * vy; tMin = Math.min(tMin, t); tMax = Math.max(tMax, t); }
+      tMin -= 0.4; tMax += 0.4;
+      const ridge = eave + (tMax - tMin) / 2 * 0.5;
+      const tm = (tMin + tMax) / 2;
+      const P = (s: number, t: number) => [ux * s + vx * t, uy * s + vy * t];
+      const rc = new THREE.Color(roofPal[Math.floor((hash * 7.3 % 1) * roofPal.length)]);
+      const tri = (A: number[], B: number[], C: number[], ya: number, yb: number, yc: number, c: THREE.Color, buf: Buf) => {
+        for (const [p, y] of [[A, ya], [B, yb], [C, yc]] as [number[], number][]) { buf.pos.push(p[0], y, -p[1]); buf.col.push(c.r, c.g, c.b); buf.uv.push(0, 0); }
+      };
+      const a1 = P(sMin, tMin), a2 = P(sMax, tMin), m1 = P(sMin, tm), m2 = P(sMax, tm), b1 = P(sMin, tMax), b2 = P(sMax, tMax);
+      const ye = eave - 0.15;
+      tri(a1, a2, m2, ye, ye, ridge, rc, rb); tri(a1, m2, m1, ye, ridge, ridge, rc, rb);
+      const rc2 = rc.clone().multiplyScalar(0.82);
+      tri(b2, b1, m1, ye, ye, ridge, rc2, rb); tri(b2, m1, m2, ye, ridge, ridge, rc2, rb);
+      // 妻壁
+      const g1 = P(sMin + 0.4, tMin + 0.4), g2 = P(sMin + 0.4, tMax - 0.4), g3 = P(sMin + 0.4, tm);
+      const h1 = P(sMax - 0.4, tMin + 0.4), h2 = P(sMax - 0.4, tMax - 0.4), h3 = P(sMax - 0.4, tm);
+      tri(g2, g1, g3, eave, eave, ridge - 0.2, tmp, rb); tri(h1, h2, h3, eave, eave, ridge - 0.2, tmp, rb);
+    } else {
+      const rc = tmp.clone().multiplyScalar(H > 12 ? 0.86 : 0.78);
+      if (isHouse && hash > 0.5) rc.setHex(roofPal[Math.floor((hash * 3.1 % 1) * roofPal.length)]);
+      const tris = THREE.ShapeUtils.triangulateShape(ring, []);
+      for (const t of tris) for (const k of [t[0], t[2], t[1]]) { rb.pos.push(ring[k].x, eave, -ring[k].y); rb.col.push(rc.r, rc.g, rc.b); rb.uv.push(0, 0); }
+      // 屋上の塔屋・室外機（大きな建物）
+      if (!isHouse && area > 300 && hash > 0.3) {
+        const s = Math.sqrt(area) * 0.18;
+        const bx = cx, by = cy, bh = 2.6;
+        const q = [[bx - s, by - s], [bx + s, by - s], [bx + s, by + s], [bx - s, by + s]];
+        const pc = tmp.clone().multiplyScalar(0.9);
+        for (let i = 0; i < 4; i++) {
+          const a = q[i], b = q[(i + 1) % 4];
+          const quad = [[a[0], eave, a[1]], [b[0], eave, b[1]], [b[0], eave + bh, b[1]], [a[0], eave + bh, a[1]]];
+          for (const t of [0, 1, 2, 0, 2, 3]) { rb.pos.push(quad[t][0], quad[t][1], -quad[t][2]); rb.col.push(pc.r, pc.g, pc.b); rb.uv.push(0, 0); }
+        }
+        for (const t of [[0, 2, 1], [0, 3, 2]]) for (const k of t) { rb.pos.push(q[k][0], eave + bh, -q[k][1]); rb.col.push(pc.r * 0.9, pc.g * 0.9, pc.b * 0.9); rb.uv.push(0, 0); }
+      }
+    }
   }
-  const bMat = new THREE.MeshLambertMaterial({ vertexColors: true });
   for (const ch of chunks.values()) {
-    const m = meshFrom(ch.pos, ch.col, bMat);
-    m.castShadow = true;
-    scene.add(m);
+    for (const k of Object.keys(mats) as (keyof typeof mats)[]) {
+      const b = ch[k]; if (!b.pos.length) continue;
+      const m = meshFrom(b.pos, b.col, mats[k], b.uv);
+      m.castShadow = true; scene.add(m);
+    }
   }
 
-  // 松林
+  // 松林（クロマツ：幹が少し傾き、上に笠のような葉）
   const nT = map.trees.length / 2;
-  const tree = new THREE.ConeGeometry(2.6, 7, 6); tree.translate(0, 6.5, 0);
-  const trunk = new THREE.CylinderGeometry(0.3, 0.4, 3.2, 5); trunk.translate(0, 1.6, 0);
-  const treeMesh = new THREE.InstancedMesh(tree, new THREE.MeshLambertMaterial({ color: 0x3e6b3a }), nT);
+  const crown = new THREE.SphereGeometry(2.6, 7, 4); crown.scale(1, 0.55, 1); crown.translate(0, 7.2, 0);
+  const crown2 = new THREE.SphereGeometry(1.9, 6, 4); crown2.scale(1, 0.55, 1); crown2.translate(0.8, 5.6, 0.3);
+  const trunk = new THREE.CylinderGeometry(0.22, 0.32, 7, 5); trunk.translate(0, 3.5, 0); trunk.rotateZ(0.08);
+  const treeMesh = new THREE.InstancedMesh(crown, new THREE.MeshLambertMaterial({ color: 0x35603a }), nT);
+  const tree2 = new THREE.InstancedMesh(crown2, new THREE.MeshLambertMaterial({ color: 0x3e6d40 }), nT);
   const trunkMesh = new THREE.InstancedMesh(trunk, new THREE.MeshLambertMaterial({ color: 0x6b4f3a }), nT);
   const mm = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
   for (let i = 0; i < nT; i++) {
@@ -125,11 +372,28 @@ export function buildWorld(scene: THREE.Scene, map: MapData) {
     const s = 0.75 + (Math.abs(Math.sin(x * 3.1 + y)) % 0.6);
     q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), x);
     sc.set(s, s * (0.9 + 0.3 * (Math.abs(Math.cos(y)) % 1)), s);
-    mm.compose(new THREE.Vector3(x, 0, -y), q, sc);
-    treeMesh.setMatrixAt(i, mm); trunkMesh.setMatrixAt(i, mm);
+    mm.compose(new THREE.Vector3(x, G.terrain(x, y) > -1 ? Math.max(0.3, G.terrain(x, y)) : 0.3, -y), q, sc);
+    treeMesh.setMatrixAt(i, mm); tree2.setMatrixAt(i, mm); trunkMesh.setMatrixAt(i, mm);
   }
-  treeMesh.castShadow = true;
-  scene.add(treeMesh, trunkMesh);
+  treeMesh.castShadow = true; tree2.castShadow = true;
+  scene.add(treeMesh, tree2, trunkMesh);
+
+  // 江の島シーキャンドル（展望灯台、高さ約 60m、島の頂上）
+  {
+    const lat = 35.29966, lon = 139.48073;
+    const x = (lon - map.origin[1]) * 111320 * Math.cos(map.origin[0] * Math.PI / 180), y = (lat - map.origin[0]) * 111320;
+    const g0 = G.terrain(x, y);
+    const grp = new THREE.Group();
+    const white = new THREE.MeshLambertMaterial({ color: 0xf2f4f6 });
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 5.5, 44, 12, 1, true), new THREE.MeshLambertMaterial({ color: 0xd9dee3, wireframe: false }));
+    shaft.position.y = 22;
+    const core = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.6, 50, 10), white); core.position.y = 25;
+    const deck = new THREE.Mesh(new THREE.CylinderGeometry(6.5, 5, 4.5, 16), new THREE.MeshLambertMaterial({ color: 0xbfd8e8 })); deck.position.y = 47;
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(4.5, 5, 16), white); roof.position.y = 52;
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(1.2, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffe9a8 })); lamp.position.y = 55.5;
+    for (const m of [shaft, core, deck, roof]) m.castShadow = true;
+    grp.add(shaft, core, deck, roof, lamp); grp.position.set(x, g0, -y); scene.add(grp);
+  }
 
   // 富士山（実際の方角と距離：大磯から西北西に約 60km）
   const fx = (138.7274 - map.origin[1]) * 111320 * Math.cos(map.origin[0] * Math.PI / 180);

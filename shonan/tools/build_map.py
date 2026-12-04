@@ -156,7 +156,7 @@ def main():
     c10 = simplify(c10, 0.8)
     print(f'10km {length(c10):.1f} m, turn at {length(out10c):.0f} (虹ケ浜まで {length(out10):.0f})')
 
-    corridor = LineString(course).buffer(650)
+    corridor = LineString(course).buffer(800)
     near = LineString(course).buffer(1600)
 
     # ベクトルタイル
@@ -252,7 +252,37 @@ def main():
         k += 50
     coast = merge_lines(coast)
     labels = dedupe_labels(labels)
-    print('buildings', len(bld), 'roads', len(roads), 'rails', len(rails), 'water', len(seas), 'trees', len(trees), 'bp', ''.join(bp).count('1') * 50, 'coast', len(coast), 'labels', len(labels))
+    from shapely.prepared import prep
+    psea = prep(sea)
+    # 橋：幅 8m 以上の道路で、川・海の上を通る所（両側とも水の所）
+    bridges = []
+    for f in feats:
+        if f['w'] < 8 or f['type'] in ('徒歩道', '石段', '庭園路'): continue
+        run = []
+        pts = f['pts']
+        for a, b in zip(pts, pts[1:]):
+            segs = max(1, int(math.dist(a, b) / 6))
+            for k in range(segs):
+                p0 = (a[0] + (b[0] - a[0]) * k / segs, a[1] + (b[1] - a[1]) * k / segs)
+                p1 = (a[0] + (b[0] - a[0]) * (k + 1) / segs, a[1] + (b[1] - a[1]) * (k + 1) / segs)
+                if psea.contains(Point((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2)):
+                    if not run: run = [p0]
+                    run.append(p1)
+                elif run:
+                    if length(run) > 12: bridges.append((run, f['w']))
+                    run = []
+        if run and length(run) > 12: bridges.append((run, f['w']))
+    def both_sides_water(r, w):
+        ok = n = 0
+        for a, b in zip(r, r[1:]):
+            dx, dy = b[0] - a[0], b[1] - a[1]; l = math.hypot(dx, dy) or 1
+            mx, my = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2; o = w / 2 + 12
+            n += 1
+            if psea.contains(Point(mx - dy / l * o, my + dx / l * o)) and psea.contains(Point(mx + dy / l * o, my - dx / l * o)): ok += 1
+        return n and ok / n >= 0.6
+    bridges = [(r, w) for r, w in bridges if near.intersects(LineString(r)) and both_sides_water(r, w)]
+    dem = build_dem(cache, course, psea)
+    print('bridges', len(bridges), 'dem', dem['nx'], dem['ny']); print('buildings', len(bld), 'roads', len(roads), 'rails', len(rails), 'water', len(seas), 'trees', len(trees), 'bp', ''.join(bp).count('1') * 50, 'coast', len(coast), 'labels', len(labels))
 
     out = {
         'origin': [LAT0, LON0], 'unit': 0.5,
@@ -268,9 +298,55 @@ def main():
         'bp': ''.join(bp),
         'coast': [flat(simplify(p, 1.0)) for p in coast],
         'labels': [[k, q(p[0]), q(p[1]), c] for k, p, c in labels],
+        'dem': dem,
+        'bridges': [[flat(simplify(r, 0.5)), w] for r, w in bridges],
     }
     json.dump(out, open(dst, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
     print('->', dst, os.path.getsize(dst) // 1024, 'KB')
+
+def build_dem(cache, course, psea):
+    """標高を 25m の格子に（デシメートルの int16、海と値の無い所は -3m）。江の島の山や大磯の丘のため"""
+    import base64, io
+    import numpy as np
+    from PIL import Image
+    tiles = {}
+    def load(name, z, x, y):
+        k = (name, z, x, y)
+        if k not in tiles:
+            pth = os.path.join(cache, 'dem', f'{name}_{z}_{x}_{y}.png')
+            arr = None
+            if os.path.exists(pth) and os.path.getsize(pth) > 0:
+                im = np.asarray(Image.open(pth).convert('RGB')).astype(np.int64)
+                v = im[:, :, 0] * 65536 + im[:, :, 1] * 256 + im[:, :, 2]
+                h = np.where(v < 2 ** 23, v * 0.01, (v - 2 ** 24) * 0.01)
+                arr = np.where(v == 2 ** 23, np.nan, h)
+            tiles[k] = arr
+        return tiles[k]
+    def elev(lat, lon):
+        for name, z in (('dem5a_png', 15), ('dem10b_png', 14)):
+            n = 2 ** z * 256
+            gx = (lon + 180) / 360 * n
+            gy = (1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * n
+            t = load(name, z, int(gx // 256), int(gy // 256))
+            if t is None: continue
+            v = t[int(gy % 256), int(gx % 256)]
+            if not np.isnan(v): return float(v)
+        return None
+    xs = [p[0] for p in course]; ys = [p[1] for p in course]
+    step = 25.0
+    x0, x1 = min(xs) - 2600, max(xs) + 2600
+    y0, y1 = min(ys) - 2600, max(ys) + 2600
+    nx, ny = int((x1 - x0) / step) + 1, int((y1 - y0) / step) + 1
+    out = np.full((ny, nx), -30, dtype=np.int16)
+    for j in range(ny):
+        lat = LAT0 + (y0 + j * step) / KY
+        for i in range(nx):
+            lon = LON0 + (x0 + i * step) / KX
+            h = elev(lat, lon)
+            if h is not None: out[j, i] = int(round(max(-3, h) * 10))
+            elif not psea.contains(Point(x0 + i * step, y0 + j * step)): out[j, i] = 10  # 値の無い陸は 1m
+    return {'x0': round(x0, 1), 'y0': round(y0, 1), 'step': step, 'nx': nx, 'ny': ny,
+            'h': base64.b64encode(out.astype('<i2').tobytes()).decode()}
 
 def code_h(code, area):
     """建物の高さ（m）。地理院の建物には高さが無いので、種類と面積から決める"""

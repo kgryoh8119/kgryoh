@@ -3,10 +3,10 @@ import * as THREE from 'three';
 import { MapControls } from 'three/examples/jsm/controls/MapControls.js';
 import results from '../data/results2025.json';
 import mapJson from '../data/map.json';
-import { buildRace, runnerAt, Ev, GUN, LIMIT, START_CLOSE, sweepDistAt, finishClock, type Results, type Runner } from './race';
+import { buildRace, runnerAt, Ev, Kind, GUN, LIMIT, START_CLOSE, sweepDistAt, finishClock, WATER_KM, FOOD, MEDIC, TOILET_KM, type Results, type Runner } from './race';
 import { Course } from './course';
-import { buildWorld, textSprite, type MapData } from './world';
-import { runnerGeometry, spectatorGeometry, crowdMesh, setTRS } from './people';
+import { buildWorld, textSprite, Ground, type MapData } from './world';
+import { personGeometry, Crowd, Mode } from './people';
 
 const map = mapJson as unknown as MapData;
 const res = results as unknown as Results;
@@ -39,14 +39,21 @@ sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.6;
 scene.add(sun, sun.target);
 
-buildWorld(scene, map);
+const G = new Ground(map);
+buildWorld(scene, map, G);
+const SCALE = course.L / 42195; // race.ts と同じ距離の補正
 
 // ---- 大会の設営：コースの線・距離表示・関門・スタートとゴール ----------------------
-function toWorld(x: number, y: number, h = 0) { return new THREE.Vector3(x, h, -y); }
+/** 地図の (x, y) → three.js。高さは地面（橋の上は橋桁）＋h */
+function toWorld(x: number, y: number, h = 0) { return new THREE.Vector3(x, G.at(x, y) + h, -y); }
 const P = new Float32Array(4);
-function posOn(c: Course, d: number, side: number, h = 0) { // side: 進む向きの左へ（m）
+function posOn(c: Course, d: number, side: number, h = 0) { // side: 進む向きの左へ（m）。高さはコースの中心（道は横に水平）
   c.at(d, P);
-  return toWorld(P[0] - P[3] * side, P[1] + P[2] * side, h);
+  return new THREE.Vector3(P[0] - P[3] * side, G.at(P[0], P[1]) + h, -(P[1] + P[2] * side));
+}
+/** 物をコースの横に置く。物の +Z が進む向き、+X が左 */
+function placeOn(o: THREE.Object3D, c: Course, d: number, side: number, yaw = 0) {
+  o.position.copy(posOn(c, d, side)); c.at(d, P); o.rotation.y = Math.atan2(P[2], -P[3]) + yaw; scene.add(o); return o;
 }
 {
   // コースの青い線（道の中央）
@@ -56,10 +63,11 @@ function posOn(c: Course, d: number, side: number, h = 0) { // side: 進む向�
       const a = posOn(c, d, off), b = posOn(c, d + 4, off);
       c.at(d, P); const nx = -P[3] * w / 2, nz = -P[2] * w / 2; // 左の法線（world の z は -y）
       const q = [a.x + nx, a.z + nz, a.x - nx, a.z - nz, b.x - nx, b.z - nz, b.x + nx, b.z + nz];
-      for (const k of [0, 2, 1, 0, 3, 2]) pos.push(q[k * 2], y, q[k * 2 + 1]);
+      const ys = [a.y, a.y, b.y, b.y];
+      for (const k of [0, 2, 1, 0, 3, 2]) pos.push(q[k * 2], ys[k] + y, q[k * 2 + 1]);
     }
   };
-  addLine(course, 0.6, 0.35, 0.3);
+  addLine(course, 0.6, 0.35, 0.12);
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   scene.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x2b6cd8, side: THREE.DoubleSide })));
 }
@@ -88,7 +96,7 @@ function arch(at: THREE.Vector3, dir: number, label: string, color: number) {
   const w = 22;
   for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(1, 7, 1), m); p.position.set(s * w / 2, 3.5, 0); p.castShadow = true; g.add(p); }
   const top = new THREE.Mesh(new THREE.BoxGeometry(w + 1, 1.6, 1), m); top.position.y = 7.4; top.castShadow = true; g.add(top);
-  const sp = textSprite(label, { bg: 'rgba(0,0,0,0)', fg: '#fff', size: 56 }); sp.position.set(0, 7.4, 0.8); sp.scale.multiplyScalar(0.55); g.add(sp);
+  const sp = textSprite(label, { bg: 'rgba(0,0,0,0)', fg: '#fff', size: 56 }); sp.position.set(0, 7.4, 0.8); sp.scale.multiplyScalar(0.55); sp.material.depthTest = false; sp.renderOrder = 4; g.add(sp);
   g.position.copy(at); g.rotation.y = dir; scene.add(g);
 }
 course.at(0, P); arch(posOn(course, 0, 2.5), Math.atan2(P[2], -P[3]), 'START', 0x1d4f9c);
@@ -97,31 +105,120 @@ course.at(course.L, P); arch(posOn(course, course.L - 2, 0), Math.atan2(P[2], -P
 for (const [c, d] of [[course, map.turns[0]], [course, map.turns[1]], [course10, map.turns10[0]]] as [Course, number][]) {
   for (let k = -2; k <= 2; k++) {
     const cone = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.9, 8), new THREE.MeshLambertMaterial({ color: 0xff6a00 }));
-    cone.position.copy(posOn(c, d + 3, k * 1.6, 0.45)); scene.add(cone);
+    cone.position.copy(posOn(c, d + 3, k * 1.6, 0.6)); scene.add(cone);
   }
 }
-// 給水・給食（マイボトル方式。約 2km ごとの給水所と、関門の所の給食）
-{
-  const tent = new THREE.Group();
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(3.4, 1.4, 4), new THREE.MeshLambertMaterial({ color: 0xffffff })); roof.rotation.y = Math.PI / 4; roof.position.y = 3.1;
-  const table = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.8, 0.8), new THREE.MeshLambertMaterial({ color: 0x2f7fd0 })); table.position.y = 0.4;
-  tent.add(roof, table);
-  for (let d = 2500; d < map.turns[0]; d += 2000) {
-    const t = tent.clone(); t.position.copy(posOn(course, d, -11)); scene.add(t);
-    const t2 = tent.clone(); t2.position.copy(posOn(course, 2 * map.turns[0] - d, -11)); scene.add(t2);
+// ---- 給水・給食・救護所・トイレ・1km ごとの表示 --------------------------------------
+// 物は進む向きの左（往路は山側、復路は海側）。ボランティアはオレンジのベスト
+const nearSigns: THREE.Object3D[] = []; // 近くで見るときだけ出す札
+function smallSign(text: string, bg: string, y: number, z = 0) {
+  const sp = textSprite(text, { bg, size: 40 }); sp.scale.multiplyScalar(0.3); sp.position.set(0, y, z); nearSigns.push(sp); return sp;
+}
+const lam = (c: number) => new THREE.MeshLambertMaterial({ color: c });
+const matTable = lam(0xf0f0ee), matPole = lam(0x8a8a8a), matJug = lam(0x2f7fd0), matCanopy = lam(0xf7f7f5), matCanopyB = lam(0x2a6bb8);
+const matBooth = lam(0x86bcd9), matDoor = lam(0x3d6f96), matFood = lam(0xd9a441), matCot = lam(0x5a7fa8);
+const geoTable = new THREE.BoxGeometry(0.75, 0.75, 3.6); geoTable.translate(0, 0.375, 0);
+const geoJug = new THREE.CylinderGeometry(0.17, 0.17, 0.42, 10); geoJug.translate(0, 0.96, 0);
+const geoPole = new THREE.CylinderGeometry(0.04, 0.04, 2.5, 5); geoPole.translate(0, 1.25, 0);
+function canopy(g: THREE.Group, w: number, len: number, z0: number, mat: THREE.Material) {
+  const top = new THREE.Mesh(new THREE.BoxGeometry(w, 0.1, len), mat); top.position.set(0, 2.55, z0 + len / 2); top.castShadow = true; g.add(top);
+  for (const sx of [-1, 1]) for (const sz of [0, 1]) { const p = new THREE.Mesh(geoPole, matPole); p.position.set(sx * w / 2, 0, z0 + sz * len); g.add(p); }
+}
+function tableWith(g: THREE.Group, z: number, item: 'jug' | 'food', x = 0) {
+  const t = new THREE.Mesh(geoTable, matTable); t.position.set(x, 0, z); t.castShadow = true; g.add(t);
+  for (let j = 0; j < 4; j++) {
+    const m = item === 'jug' ? new THREE.Mesh(geoJug, matJug) : new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.08, 0.6), matFood);
+    m.position.set(x, item === 'jug' ? 0 : 0.79, z - 1.35 + j * 0.9); g.add(m);
   }
+}
+
+// 沿道にいる人（応援・ボランティア）。1 回のインスタンス描画で
+interface Person { x: number; y: number; h: number; cos: number; sin: number; d: number; d2: number; from: number; to: number; ph: number; rnd: number; staff: boolean; act: number }
+const people: Person[] = [];
+let prng = 99; const rnd = () => { prng = (prng * 16807) % 2147483647; return prng / 2147483647; };
+function sweepAt(d: number) { // 収容バスが d を通る時刻
+  const s = race.sweep;
+  for (let i = 1; i < s.length; i++) if (d <= s[i].d) return s[i - 1].t + (s[i].t - s[i - 1].t) * (d - s[i - 1].d) / (s[i].d - s[i - 1].d);
+  return LIMIT;
+}
+/** コースの横（side、左が＋）に立つ人。face：1 道の方を向く */
+function addPerson(d: number, side: number, staff: boolean, act: number, from: number, to: number, d2 = -1) {
+  course.at(d, P);
+  const x = P[0] - P[3] * side, y = P[1] + P[2] * side;
+  const sg = side >= 0 ? 1 : -1; // 道の方を向く
+  people.push({ x, y, h: Math.abs(side) < 16 ? G.at(P[0], P[1]) : G.at(x, y), sin: sg * P[3], cos: sg * P[2], d, d2, from, to, ph: rnd() * 6.28, rnd: rnd(), staff, act });
+}
+const STAFF_FROM = GUN - 3600;
+
+// 給水：ジャグの並ぶ机（推定 2.5km ごと）。ランナーは左へ寄って止まり、マイボトルに注いで飲む
+const WATER_SIDE = 9.6, WATER_RUN = 8.6;
+for (const km of WATER_KM) {
+  const d0 = km * 1000 * SCALE;
+  if (d0 > course.L - 50) continue;
+  const g = new THREE.Group();
+  for (let k = 0; k < 3; k++) tableWith(g, 3 + k * 8.5, 'jug');
+  canopy(g, 2.2, 6, 0.5, matCanopyB);
+  g.add(smallSign('給水', 'rgba(30,110,210,0.95)', 3.4, 3));
+  placeOn(g, course, d0, WATER_SIDE);
+  for (let k = 0; k < 3; k++) addPerson(d0 + 3 + k * 8.5, WATER_SIDE + 0.9, true, Mode.HandOut, STAFF_FROM, sweepAt(d0) + 600);
+}
+// 給食（公式の 6 か所と品目）
+const FOOD_SIDE = 10.2, FOOD_RUN = 8.6;
+for (const f of FOOD) {
+  const d0 = f.km * 1000 * SCALE;
+  const g = new THREE.Group();
+  canopy(g, 2.6, 9, 0, matCanopy);
+  tableWith(g, 2.3, 'food'); tableWith(g, 6.6, 'food');
+  g.add(smallSign(`${f.name.split(' ')[0]}：${f.items}`, 'rgba(210,120,20,0.95)', 3.6, 4.5));
+  placeOn(g, course, d0, FOOD_SIDE);
+  for (let k = 0; k < 4; k++) addPerson(d0 + 1.5 + k * 2.2, FOOD_SIDE + 0.9, true, Mode.HandOut, STAFF_FROM, sweepAt(d0) + 600);
+}
+// 救護所（公式：往路・復路の距離）
+for (const m of MEDIC) for (const km of m.km) {
+  const d0 = km * 1000 * SCALE;
+  const g = new THREE.Group();
+  canopy(g, 4, 5, 0, matCanopy);
+  const cot = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.45, 1.9), matCot); cot.position.set(0.6, 0.23, 2.5); g.add(cot);
+  g.add(smallSign('✚ 救護所', 'rgba(210,30,30,0.95)', 3.5, 2.5));
+  placeOn(g, course, d0, 13);
+  addPerson(d0 + 1, 11, true, Mode.Stand, STAFF_FROM, LIMIT + 1200); addPerson(d0 + 3.5, 11.4, true, Mode.Stand, STAFF_FROM, LIMIT + 1200);
+}
+// 仮設トイレ（関門を中心に）。並ぶ列は道の横
+const TOILET_SIDE = 14.5, QUEUE_SIDE = 12.4, BOOTHS = 6;
+const toiletD = TOILET_KM.map((k) => k * 1000 * SCALE);
+const geoBooth = new THREE.BoxGeometry(1.15, 2.3, 1.15); geoBooth.translate(0, 1.15, 0);
+const geoDoor = new THREE.BoxGeometry(0.05, 1.9, 0.75); geoDoor.translate(-0.6, 0.95, 0);
+for (const d0 of toiletD) {
+  const g = new THREE.Group();
+  for (let k = 0; k < BOOTHS; k++) {
+    const b = new THREE.Mesh(geoBooth, matBooth); b.position.z = k * 1.3; b.castShadow = true;
+    const dr = new THREE.Mesh(geoDoor, matDoor); dr.position.z = k * 1.3;
+    g.add(b, dr);
+  }
+  g.add(smallSign('トイレ', 'rgba(60,90,140,0.95)', 3.4, 3));
+  placeOn(g, course, d0, TOILET_SIDE);
+}
+// 関門の係員
+for (const gt of race.gates) { addPerson(gt.d - 4, 10.5, true, Mode.Clap, STAFF_FROM, gt.close + 900); addPerson(gt.d + 4, 10.5, true, Mode.Stand, STAFF_FROM, gt.close + 900); }
+// 1km ごとの距離表示（5km ごとは大きい札）
+for (let k = 1; k <= 42; k++) {
+  if (k % 5 === 0) continue;
+  const g = new THREE.Group();
+  const p = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.8, 5), matPole); p.position.y = 0.9; g.add(p);
+  g.add(smallSign(`${k}km`, 'rgba(30,90,200,0.9)', 2.3));
+  placeOn(g, course, k * 1000 * SCALE, 9.2);
 }
 
 // ---- ランナー -----------------------------------------------------------------
 const NR = R.length;
 const shirt = [0xe74c3c, 0x2e86de, 0xf1c40f, 0x27ae60, 0xffffff, 0x8e44ad, 0xff7f50, 0x1abc9c, 0x34495e, 0xff69b4, 0xf39c12, 0x00b4d8];
-const runnersMesh = crowdMesh(runnerGeometry(), NR, (i, c) => {
+const runCrowd = new Crowd(personGeometry('runner'), NR, (i, c) => {
   const r = R[i];
   c.setHex(shirt[Math.floor(r.hue * shirt.length)]);
   if (r.ev === Ev.Ten) c.lerp(new THREE.Color(0x00c48c), 0.35);
 });
-scene.add(runnersMesh);
-const RM = runnersMesh.instanceMatrix.array as Float32Array;
+scene.add(runCrowd.mesh);
+const rndOf = R.map((_, i) => { const v = Math.sin(i * 12.9898 + 1.3) * 43758.5453; return v - Math.floor(v); });
 const crossSortedFull = R.filter((r) => r.ev === Ev.Full).map((r) => r.cross).sort((a, b) => a - b);
 const crossSorted10 = R.filter((r) => r.ev === Ev.Ten).map((r) => r.cross).sort((a, b) => a - b);
 function countLE(a: number[], t: number) { let lo = 0, hi = a.length; while (lo < hi) { const m = (lo + hi) >> 1; if (a[m] <= t) lo = m + 1; else hi = m; } return lo; }
@@ -131,62 +228,109 @@ const BIN = 50;
 const binsF = new Float32Array(Math.ceil(course.L / BIN) + 1);
 const binsT = new Float32Array(Math.ceil(course10.L / BIN) + 1);
 const counts = { wait: 0, run: 0, fin: 0, dnf: 0, wait10: 0, run10: 0, fin10: 0, leader: 0, leader10: 0 };
+let wall = 0; // 実時間（秒）：再生が速いときの手足の振り
+const ease = (u: number) => { u = Math.min(1, Math.max(0, u)); return u * u * (3 - 2 * u); };
 
-function placeRunners(t: number, camDist: number) {
+function placeRunners(t: number, camDist: number, tgt: THREE.Vector3) {
   binsF.fill(0); binsT.fill(0);
   for (const k in counts) (counts as any)[k] = 0;
   const crossedF = countLE(crossSortedFull, t), crossed10 = countLE(crossSorted10, t);
   const scale = Math.min(3.2, Math.max(1, camDist / 260));
   const draw = camDist < 6000;
+  const near2 = Math.max(1200, camDist * 2.5) ** 2;
+  const wallLoco = speed > 3; // 速い再生では手足は実時間で振る（そのままだと速すぎて見えない）
+  runCrowd.begin();
   for (let i = 0; i < NR; i++) {
     const r = R[i];
-    const c = r.ev === Ev.Full ? course : course10;
+    const ten = r.ev === Ev.Ten;
+    const c = ten ? course10 : course;
     const s = runnerAt(race, r, t);
-    let x = 0, y = 0, cos = 1, sin = 0, h = 0, show = true, sc = scale;
+    const st = s.state, d = s.d, kind = s.kind, prog = s.prog, ei = s.evIdx;
+    // 数える
+    if (st === 0) { if (ten) counts.wait10++; else counts.wait++; }
+    else if (st === 1) {
+      if (!ten) { counts.run++; binsF[Math.floor(d / BIN)]++; counts.leader = Math.max(counts.leader, d); }
+      else { counts.run10++; binsT[Math.floor(d / BIN)]++; counts.leader10 = Math.max(counts.leader10, d); }
+    } else if (st === 2) { if (ten) counts.fin10++; else counts.fin++; }
+    else counts.dnf++;
+    if (!draw) continue;
+
+    const rn = rndOf[i];
     const lane = 1.4 + (r.lane + 1) * 2.6;
-    if (s.state === 0) {
-      const ten = r.ev === Ev.Ten;
-      if (ten) counts.wait10++; else counts.wait++;
-      // 号砲の 40 分前から並ぶ
+    const vAvg = c.L / r.net;
+    const stride = 0.35 + 0.28 * vAvg; // 1 歩（m）
+    const runPh = (dd: number) => wallLoco ? wall * 9.1 + rn * 6.28 : Math.PI * dd / stride;
+    const walkPh = (dd: number) => wallLoco ? wall * 6.0 + rn * 6.28 : Math.PI * dd / 0.72;
+    let X = 0, Y = 0, dd = d, side = lane, yaw = 0, mode: number = Mode.Run, phase = 0, k = 0, custom = false;
+
+    if (st === 0) {
+      // スタートラインの後ろへまっすぐ並ぶ（10km は 206m 後ろから）。号砲の前は立って待つ・準備運動、号砲の後は列ごと歩いて進む
       const g0 = ten ? race.start10 : GUN;
-      if (t < g0 - 2400) { show = false; }
+      if (t < g0 - 2400) continue;
       const ahead = r.seedRank - (ten ? crossed10 : crossedF);
       const back = 3 + Math.max(0, ahead) / 26 * 0.8;
-      // スタートラインの後ろへまっすぐ並ぶ（10km は 206m 後ろから）
       c.at(0, P);
-      const bk = back + (ten ? 206 : 0), side = lane * 1.6 - 5;
-      x = P[0] - P[2] * bk - P[3] * side; y = P[1] - P[3] * bk + P[2] * side;
-      cos = -P[3]; sin = P[2];
-      h = Math.abs(Math.sin(t * 0.7 + i)) * 0.03;
-      if (ten && t < race.start10 - 2400) show = false;
-    } else if (s.state === 1) {
-      if (r.ev === Ev.Full) { counts.run++; binsF[Math.floor(s.d / BIN)]++; counts.leader = Math.max(counts.leader, s.d); }
-      else { counts.run10++; binsT[Math.floor(s.d / BIN)]++; counts.leader10 = Math.max(counts.leader10, s.d); }
-      c.at(s.d, P);
-      x = P[0] - P[3] * lane; y = P[1] + P[2] * lane;
-      cos = -P[3]; sin = P[2];
-      const speed = r.net > 0 ? c.L / r.net : 3;
-      h = Math.abs(Math.sin((t - r.cross) * speed * 1.9 + i)) * 0.12;
-    } else if (s.state === 2) {
-      if (r.ev === Ev.Full) counts.fin++; else counts.fin10++;
-      // ゴールの後は少し歩いて会場へ（10 分）
-      const after = t - finishClock(r);
-      if (after > 600) show = false;
-      else {
-        c.at(c.L, P);
-        const w = 4 + after * 0.45;
-        x = P[0] + P[2] * w - P[3] * (r.lane * 6); y = P[1] + P[3] * w + P[2] * (r.lane * 6);
-        cos = -P[3]; sin = P[2]; sc = scale * 0.98;
+      const bk = back + (ten ? 206 : 0), sd = lane * 1.6 - 5;
+      X = P[0] - P[2] * bk - P[3] * sd; Y = P[1] - P[3] * bk + P[2] * sd; custom = true;
+      if (t >= g0) { mode = Mode.Walk; phase = wall * 6 + rn * 6.28; k = 0.2; }
+      else { mode = rn < 0.13 && t < g0 - 90 ? Mode.Stretch : Mode.Stand; phase = wall * 2 + rn * 6.28; }
+    } else if (st === 1) {
+      k = Math.min(1, Math.max(0, (vAvg - 2.2) / 2.8)) * (1 - 0.35 * d / c.L);
+      if (kind === Kind.None) {
+        // 渋滞（スタート直後など）で遅いときは歩く
+        const v = t - 4 > r.cross ? (d - runnerAt(race, r, t - 4).d) / 4 : vAvg;
+        if (v < 1.9) { mode = Mode.Walk; phase = walkPh(d); } else { mode = Mode.Run; phase = runPh(d); }
+      } else if (kind === Kind.Walk) {
+        mode = Mode.Walk; phase = walkPh(d); k = 0.7;
+      } else if (kind === Kind.Water) {
+        // 左の机へ寄る → 止まってマイボトルに注いで飲む → 戻る
+        if (prog < 0.18) { const u = ease(prog / 0.18); side = lane + (WATER_RUN - lane) * u; yaw = 0.9 * Math.sin(u * Math.PI); mode = Mode.Walk; phase = wall * 6 + rn * 6.28; }
+        else if (prog < 0.86) { side = WATER_RUN; yaw = Math.PI / 2; mode = Mode.Drink; phase = wall * 3 + rn * 6.28; }
+        else { const u = ease((prog - 0.86) / 0.14); side = WATER_RUN + (lane - WATER_RUN) * u; yaw = -0.9 * Math.sin(u * Math.PI) + Math.PI / 2 * (1 - u); mode = Mode.Walk; phase = wall * 6 + rn * 6.28; }
+      } else if (kind === Kind.Food) {
+        // 机から取って、食べながら歩く
+        const u = prog < 0.2 ? ease(prog / 0.2) : 1 - ease((prog - 0.2) / 0.4);
+        side = lane + (FOOD_RUN - lane) * u; yaw = prog < 0.2 ? 0.5 * u : 0;
+        mode = Mode.Eat; phase = wallLoco ? wall * 5 + rn * 6.28 : Math.PI * d / 0.6;
+      } else if (kind === Kind.Toilet) {
+        // 列に並ぶ → 中へ（見えない）→ 戻る
+        const e0 = r.evD[ei];
+        let tD = toiletD[0]; for (const q of toiletD) if (Math.abs(q - e0) < Math.abs(tD - e0)) tD = q;
+        const booth = tD + Math.floor(rn * BOOTHS) * 1.3;
+        if (prog < 0.06) { const u = ease(prog / 0.06); side = lane + (QUEUE_SIDE - lane) * u; yaw = 1.2 * Math.sin(u * Math.PI); mode = Mode.Walk; phase = wall * 6 + rn * 6.28; }
+        else if (prog < 0.78) { dd = e0 + (tD - 1 - e0) * (prog - 0.06) / 0.72; side = QUEUE_SIDE; mode = Mode.Stand; phase = wall * 2 + rn * 6.28; }
+        else if (prog < 0.93) continue; // 中にいる
+        else { const u = ease((prog - 0.93) / 0.07); dd = booth + (e0 - booth) * u; side = TOILET_SIDE - 1 + (lane - TOILET_SIDE + 1) * u; yaw = -Math.PI * 0.75; mode = Mode.Walk; phase = wall * 6 + rn * 6.28; }
       }
+    } else if (st === 2) {
+      // ゴールの後：歩いて会場へ → 4 割ほどは座りこむ、ほかは立って休む・ストレッチ
+      const after = t - finishClock(r);
+      if (after > 1500) continue;
+      c.at(c.L, P);
+      const w = 4 + Math.min(after, 300) * 0.7;
+      const sd = r.lane * (after > 300 ? 10 : 6);
+      X = P[0] + P[2] * w - P[3] * sd; Y = P[1] + P[3] * w + P[2] * sd; custom = true;
+      if (after < 300) { mode = Mode.Walk; phase = wallLoco ? wall * 5.5 + rn * 6.28 : Math.PI * w / 0.65; k = 0.8; }
+      else if (rn < 0.4) { mode = Mode.SitGround; yaw = rn * 20; }
+      else { mode = rn > 0.85 ? Mode.Stretch : Mode.Stand; phase = wall * 2 + rn * 6.28; yaw = rn * 9; }
     } else {
-      counts.dnf++;
-      if (t - r.stopT > 1200) show = false; // 収容車・バスで会場へ
-      else { c.at(s.d, P); const side = 9 + r.lane * 2; x = P[0] - P[3] * side; y = P[1] + P[2] * side; cos = P[2]; sin = P[3]; }
+      // 途中棄権：道の端へ歩いて縁石に座り、収容バスを待つ
+      const since = t - r.stopT;
+      const pick = Math.min(r.stopT + 9000, Math.max(r.stopT + 120, sweepAt(r.stopD)));
+      if (t > pick) continue;
+      if (since < 25) { const u = ease(since / 25); side = lane + (10 - lane) * u; yaw = 1.3 * Math.sin(u * Math.PI); mode = Mode.Walk; phase = wall * 5 + rn * 6.28; k = 0.9; }
+      else { side = 10 + rn * 1.5; yaw = -Math.PI / 2; mode = Mode.SitCurb; }
     }
-    if (!show || !draw) { setTRS(RM, i, 0, -1000, 0, 1, 0, 0.0001); continue; }
-    setTRS(RM, i, x, h, -y, cos, sin, sc);
+    c.at(dd, P);
+    if (!custom) { X = P[0] - P[3] * side; Y = P[1] + P[2] * side; }
+    const dx = X - tgt.x, dz = -Y - tgt.z;
+    if (dx * dx + dz * dz > near2) continue;
+    // 向き：進む向き（world (tx, -ty)）を yaw だけ左へ回す（左 = world (-ty, -tx)）
+    const cy = Math.cos(yaw), sy = Math.sin(yaw);
+    const wx = P[2] * cy - P[3] * sy, wz = -P[3] * cy - P[2] * sy;
+    runCrowd.put(i, X, custom ? G.at(X, Y) : G.at(P[0], P[1]), -Y, wz, wx, scale, phase, mode, k, rn);
   }
-  runnersMesh.instanceMatrix.needsUpdate = true;
+  runCrowd.end();
 }
 
 // ---- 車：先導車・最後尾の収容バス --------------------------------------------------
@@ -194,6 +338,10 @@ function vehicle(len: number, w: number, hgt: number, color: number, label: stri
   const g = new THREE.Group();
   const b = new THREE.Mesh(new THREE.BoxGeometry(w, hgt, len), new THREE.MeshLambertMaterial({ color })); b.position.y = hgt / 2 + 0.3; b.castShadow = true;
   const win = new THREE.Mesh(new THREE.BoxGeometry(w * 1.01, hgt * 0.3, len * 0.8), new THREE.MeshLambertMaterial({ color: 0x223344 })); win.position.y = hgt * 0.72 + 0.3;
+  for (const z of [-len * 0.32, len * 0.32]) for (const x of [-w / 2, w / 2]) {
+    const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.25, 10), new THREE.MeshLambertMaterial({ color: 0x1a1a1a }));
+    wh.rotation.z = Math.PI / 2; wh.position.set(x, 0.38, z); g.add(wh);
+  }
   const sp = textSprite(label, { bg: 'rgba(0,0,0,0.75)', size: 36 }); sp.position.y = hgt + 3; sp.scale.multiplyScalar(0.7);
   g.add(b, win, sp); scene.add(g); return g;
 }
@@ -202,18 +350,16 @@ const bus = vehicle(11, 2.5, 3.0, 0xd35400, '最後尾 収容バス');
 const bus10 = vehicle(7, 2.2, 2.6, 0x16a085, '10km 最後尾');
 function placeVehicle(v: THREE.Group, c: Course, d: number, visible: boolean, side = 3.5) {
   v.visible = visible; if (!visible) return;
-  c.at(d, P);
-  v.position.set(P[0] - P[3] * side, 0, -(P[1] + P[2] * side));
+  v.position.copy(posOn(c, d, side));
   v.rotation.y = Math.atan2(P[2], -P[3]);
 }
 const sweep10 = [{ d: 0, t: race.start10 + 600 }, { d: course10.L, t: race.start10 + 120 * 60 }];
 
 // ---- 沿道の応援 ---------------------------------------------------------------
 // 西湘バイパス（自動車専用道）には人がいない。会場・江の島・浜辺の公園の前は多め。
-interface Fan { d: number; side: number; x: number; y: number; cos: number; sin: number; leave: number; ph: number }
-const fans: Fan[] = [];
+// ランナーが近くを通ると手を振る・拍手する。1 割ほどは縁石や椅子に座って見る
+const NSTAFF = people.length;
 {
-  let seed = 99; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
   const turn1 = map.turns[0];
   const hot = [{ d: 0, w: 3.5, r: 900 }, { d: turn1, w: 3, r: 700 }, { d: 10800, w: 1.6, r: 500 }, { d: 14200, w: 1.5, r: 500 }, { d: 5100, w: 1.6, r: 600 }];
   for (let d = 0; d < turn1; d += 1) {
@@ -221,49 +367,52 @@ const fans: Fan[] = [];
     let dens = 0.16; for (const hz of hot) dens += 0.16 * hz.w * Math.exp(-(((d - hz.d) / hz.r) ** 2));
     for (const side of [-1, 1]) {
       if (rnd() > dens) continue;
-      const off = side * (10.5 + rnd() * 3.5);
-      course.at(d, P);
-      const x = P[0] - P[3] * off, y = P[1] + P[2] * off;
-      // 道の方を向く
-      const fx = side * P[3], fy = -side * P[2];
+      const off = side * (11 + rnd() * 3.5);
+      // 給水・給食・トイレの所は空ける
+      if (side > 0 && (WATER_KM.some((k) => d - k * 1000 * SCALE > -3 && d - k * 1000 * SCALE < 28) || toiletD.some((q) => d - q > -35 && d - q < 10))) continue;
       const back = 2 * turn1 - d; // 帰りに同じ所を通る距離
       const tLeave = Math.max(sweepAt(d), sweepAt(back));
-      fans.push({ d, side, x, y, cos: fy * -1, sin: fx, leave: tLeave + 900 + rnd() * 900, ph: rnd() * 6.28 });
+      addPerson(d, off, false, Mode.Cheer, GUN - 3600, tLeave + 900 + rnd() * 900, back);
     }
   }
   // ゴールの会場のまわり
   course.at(course.L, P);
+  const cx = P[0], cy = P[1];
   for (let k = 0; k < 900; k++) {
     const a = 0.25 + rnd() * 2.64, rr = 20 + rnd() * 45; // 陸側（北）の半円
-    fans.push({ d: course.L, side: 0, x: P[0] + Math.cos(a) * rr, y: P[1] + Math.sin(a) * rr, cos: Math.cos(a), sin: Math.sin(a), leave: LIMIT + 1800, ph: rnd() * 6.28 });
+    const x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr;
+    people.push({ x, y, h: G.at(x, y), sin: -Math.cos(a), cos: Math.sin(a), d: course.L - 1, d2: -1, from: GUN - 3600, to: LIMIT + 1800, ph: rnd() * 6.28, rnd: rnd(), staff: false, act: Mode.Cheer });
   }
-}
-function sweepAt(d: number) { // 収容バスが d を通る時刻
-  const s = race.sweep;
-  for (let i = 1; i < s.length; i++) if (d <= s[i].d) return s[i - 1].t + (s[i].t - s[i - 1].t) * (d - s[i - 1].d) / (s[i].d - s[i - 1].d);
-  return LIMIT;
 }
 const coats = [0x2c3e50, 0x7f8c8d, 0xc0392b, 0xecf0f1, 0x8e5a2b, 0x1f6fb2, 0x556b2f, 0xe67e22, 0x4b3f72, 0x111111];
-const fansMesh = crowdMesh(spectatorGeometry(), fans.length, (i, c) => c.setHex(coats[Math.floor(Math.abs(Math.sin(i * 7.31)) * coats.length) % coats.length]));
-scene.add(fansMesh);
-const FM = fansMesh.instanceMatrix.array as Float32Array;
-function placeFans(t: number, camDist: number, tgt: THREE.Vector3) {
+const pplCrowd = new Crowd(personGeometry('person'), people.length, (i, c) => {
+  if (people[i].staff) c.setHex(0xff7a1a);
+  else c.setHex(coats[Math.floor(Math.abs(Math.sin(i * 7.31)) * coats.length) % coats.length]);
+});
+scene.add(pplCrowd.mesh);
+void NSTAFF;
+function placePeople(t: number, camDist: number, tgt: THREE.Vector3) {
   const scale = Math.min(3.2, Math.max(1, camDist / 260));
-  const near2 = Math.max(1500, camDist * 2.5) ** 2;
-  const turn1 = map.turns[0];
-  for (let i = 0; i < fans.length; i++) {
-    const f = fans[i];
-    const dx = f.x - tgt.x, dy = -f.y - tgt.z;
-    if (t < GUN - 3600 || t > f.leave || dx * dx + dy * dy > near2 || camDist > 6000) { setTRS(FM, i, 0, -1000, 0, 1, 0, 0.0001); continue; }
-    // 近くをランナーが通っているほど跳ねる
-    const b = Math.floor(f.d / BIN), b2 = Math.floor((2 * turn1 - f.d) / BIN);
-    const busy = Math.min(1, ((binsF[b] ?? 0) + (binsF[b2] ?? 0)) / 20);
-    const h = busy * Math.max(0, Math.sin(t * 9 + f.ph)) * 0.25;
-    setTRS(FM, i, f.x, h, -f.y, f.cos, f.sin, scale, scale * (1 + busy * 0.04));
+  const near2 = Math.max(1200, camDist * 2.5) ** 2;
+  pplCrowd.begin();
+  if (camDist < 6000) for (let i = 0; i < people.length; i++) {
+    const f = people[i];
+    if (t < f.from || t > f.to) continue;
+    const dx = f.x - tgt.x, dz = -f.y - tgt.z;
+    if (dx * dx + dz * dz > near2) continue;
+    // 近くをランナーが通っているか
+    const b = Math.floor(f.d / BIN);
+    const busy = Math.min(1, ((binsF[b] ?? 0) + (binsF[b + 1] ?? 0) + (f.d2 >= 0 ? (binsF[Math.floor(f.d2 / BIN)] ?? 0) : 0)) / 14);
+    let mode: number;
+    if (f.staff) mode = f.act === Mode.HandOut ? (busy > 0.03 ? Mode.HandOut : Mode.Stand) : f.act === Mode.Clap && busy > 0.03 ? Mode.Clap : Mode.Stand;
+    else if (f.rnd < 0.11) mode = Mode.SitCurb;
+    else if (busy > 0.25) mode = f.rnd < 0.55 ? Mode.Cheer : Mode.Clap;
+    else if (busy > 0.02) mode = f.rnd < 0.35 ? Mode.Clap : Mode.Stand;
+    else mode = Mode.Stand;
+    pplCrowd.put(i, f.x, f.h, -f.y, f.cos, f.sin, scale, wall * 3 + f.ph, mode, busy, f.rnd);
   }
-  fansMesh.instanceMatrix.needsUpdate = true;
+  pplCrowd.end();
 }
-
 // ---- 遠くから見たとき：コースの上の人の密度を色の帯で ----------------------------------
 const densTex = new THREE.DataTexture(new Uint8Array(binsF.length * 4), binsF.length, 1, THREE.RGBAFormat);
 densTex.magFilter = THREE.LinearFilter; densTex.needsUpdate = true;
@@ -284,7 +433,8 @@ const densMesh = (() => {
     // 左右の端：中心 + 法線 × (0〜1) × 幅（左へだけ広げる）
     const verts = [[a.x, a.z, 0, 0], [a.x, a.z, ax, az], [b.x, b.z, bx, bz], [b.x, b.z, 0, 0]];
     const u0 = d / course.L, u1 = (d + STEPD) / course.L, us = [u0, u0, u1, u1];
-    for (const k of [0, 1, 2, 0, 2, 3]) { pos.push(verts[k][0], 3, verts[k][1]); nn.push(verts[k][2], verts[k][3]); uu.push(us[k]); }
+    const hy = [a.y, a.y, b.y, b.y];
+    for (const k of [0, 1, 2, 0, 2, 3]) { pos.push(verts[k][0], hy[k] + 3, verts[k][1]); nn.push(verts[k][2], verts[k][3]); uu.push(us[k]); }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -311,7 +461,7 @@ function updateDensity(camDist: number) {
 const labelLayer = document.getElementById('labels')!;
 const labels = map.labels.map(([k, x, y, cat]) => {
   const el = document.createElement('div'); el.className = 'lbl c' + cat; el.textContent = k; labelLayer.appendChild(el);
-  return { el, p: new THREE.Vector3(x * U, 8, -y * U), cat };
+  return { el, p: new THREE.Vector3(x * U, G.terrain(x * U, y * U) + 8, -y * U), cat };
 });
 const v3 = new THREE.Vector3();
 function placeLabels(camDist: number) {
@@ -421,11 +571,23 @@ function resize() {
   renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize); resize();
-views.start();
+/** URL の # で場所と時刻を指定できる（例 #km=10.8&t=11:20&dist=60&az=0.5） */
+function fromHash() {
+  const q = new URLSearchParams(location.hash.slice(1));
+  const km = q.get('km'), tt = q.get('t');
+  if (tt) { const m = tt.match(/(\d+):(\d+)/); if (m) simT = +m[1] * 3600 + +m[2] * 60; }
+  if (q.get('pause')) { playing = false; $('play').textContent = '▶'; }
+  if (!km) return false;
+  follow = null;
+  flyTo(posOn(course, +km * 1000 * SCALE, +(q.get('side') ?? 6)), +(q.get('dist') ?? 80), +(q.get('polar') ?? 1.05), q.get('az') ? +q.get('az')! : undefined);
+  return true;
+}
+if (!fromHash()) views.start();
+addEventListener('hashchange', fromHash);
 let last = performance.now();
 let frame = 0;
 function tick(now: number) {
-  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  const dt = Math.min(0.1, (now - last) / 1000); last = now; wall = now / 1000;
   if (playing) simT = Math.min(T1, simT + dt * speed);
   if (simT >= T1) { playing = false; $('play').textContent = '▶'; }
   slider.value = String(simT);
@@ -437,13 +599,14 @@ function tick(now: number) {
   const camDist = camera.position.distanceTo(controls.target);
   // 影は注視点のまわりだけ
   const tg = controls.target;
-  sun.position.set(tg.x - 300, 420, tg.z + 420); sun.target.position.copy(tg);
+  sun.position.set(tg.x - 300, tg.y + 420, tg.z + 420); sun.target.position.copy(tg);
   const ext = Math.min(900, Math.max(120, camDist * 0.9));
   const sc = sun.shadow.camera; sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext; sc.near = 10; sc.far = 2000; sc.updateProjectionMatrix();
   sun.castShadow = camDist < 2500;
 
-  placeRunners(simT, camDist);
-  if (frame % 2 === 0) placeFans(simT, camDist, tg);
+  placeRunners(simT, camDist, tg);
+  placePeople(simT, camDist, tg);
+  for (const s of nearSigns) s.visible = camDist < 1600;
   updateDensity(camDist);
   placeVehicle(lead, course, counts.leader + 45, counts.leader > 0 && counts.run > 0 && counts.leader < course.L - 40);
   placeVehicle(bus, course, sweepDistAt(race.sweep, simT), simT > START_CLOSE && simT < LIMIT, 4);
@@ -456,7 +619,7 @@ function tick(now: number) {
       ns.position.copy(s.sp.position); s.g.remove(s.sp); s.g.add(ns); s.sp = ns;
     }
   }
-  for (const s of signs) s.scale.setScalar(Math.min(6, Math.max(1, camDist / 300)));
+  for (const s of signs) s.scale.setScalar(Math.min(6, Math.max(0.3, camDist / 300)));
   lead.scale.setScalar(Math.min(4, Math.max(1, camDist / 300))); bus.scale.copy(lead.scale); bus10.scale.copy(lead.scale);
   placeLabels(camDist);
   if (frame % 6 === 0) updateHud();
@@ -500,7 +663,7 @@ $('aboutText').innerHTML = `
 <ul>
 <li>フルマラソン完走者 <b>${race.stats.finish.toLocaleString()}</b> 人全員のネットタイム・性別・年代（大会公式「年代別順位」）。氏名とゼッケンは使っていません。</li>
 <li>出走 ${NF.toLocaleString()} 人・完走率 93.1%、号砲 9:00、制限 6 時間 30 分、スタート閉鎖 9:30、関門 9 か所の距離と閉鎖時刻（大会公式）。</li>
-<li>コースと街：国土地理院 地理院タイル（道路中心線・ベクトルタイル）を加工。地図の道路だけで測ったコース長は 42.20km（公式 42.195km と 9m 差）。建物 ${map.buildings.length.toLocaleString()} 棟。</li>
+<li>コースと街：国土地理院 地理院タイル（道路中心線・ベクトルタイル）を加工。地図の道路だけで測ったコース長は 42.20km（公式 42.195km と 9m 差）。建物 ${map.buildings.length.toLocaleString()} 棟、標高（5m・10m メッシュ）。</li>
 </ul>
 <p><b>推定でおぎなった所</b></p>
 <ul>
@@ -508,7 +671,8 @@ $('aboutText').innerHTML = `
 <li>途中の通過タイム：10km ごとの計測はあるが一覧は非公開。後半の失速（速い人ほど小さい）・スタート直後の渋滞・折り返しの減速を入れた配分で、ネットタイムに合わせた。全完走者が全関門と 15:30 に間に合うことを確かめてある（${race.stats.rescued} 人は配分を調整）。</li>
 <li>途中棄権 ${race.stats.dnf.toLocaleString()} 人：タイムも場所も非公開。関門で止められた人（推定 ${Object.entries(race.stats.dnfByGate).filter(([k]) => k.startsWith('第')).reduce((a, [, v]) => a + v, 0)} 人）と体調不良などでやめた人に分けた。</li>
 <li>ファンラン 10km（9:50 スタート・虹ケ浜折り返し）${race.stats.ten.toLocaleString()} 人のタイムは、完走数・優勝タイム・制限時間から作った分布。</li>
-<li>沿道の応援の人数・場所、松林、建物の高さ（地図に高さが無い）は推定。西湘バイパス区間には応援を置いていない。</li>
+<li>給水・給食・トイレ・歩き：給食 6 か所と品目・救護所・トイレの場所は公式。給水所は 2.5km ごとと仮定。誰がどこで何秒止まるかは推定（2:40 より速い人は止まらない、遅い人ほど給食と歩きが多い、1 割強がトイレに並ぶ）。止まった分は走る所を速くして、ネットタイムは記録どおり。</li>
+<li>沿道の応援の人数・場所、松林、建物の高さ・屋根・窓（地図には形だけ）は推定。地面の高さと橋は国土地理院の標高と道路から。西湘バイパス区間には応援を置いていない。</li>
 </ul>
 <p>出典：第20回湘南国際マラソン公式サイト（shonan-kokusai.jp）、国土地理院。</p>`;
 
