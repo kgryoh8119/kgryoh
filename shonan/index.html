@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>湘南国際マラソン 2025 再現シミュレーション</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1520; font-family: "Noto Sans JP", "Hiragino Sans", "Yu Gothic", sans-serif; color: #eef3fa; }
+  #c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #labels { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+  .lbl { position: absolute; left: 0; top: 0; font-size: 12px; padding: 1px 6px; border-radius: 4px; background: rgba(255,255,255,0.78); color: #1d2b3a; white-space: nowrap; box-shadow: 0 1px 3px rgba(0,0,0,0.25); }
+  .lbl.c422 { background: rgba(40,60,90,0.85); color: #fff; } /* 駅 */
+  .lbl.c412 { background: rgba(0,110,80,0.85); color: #fff; } /* IC */
+  .lbl.c352 { font-size: 15px; font-weight: bold; } /* 島 */
+  .panel { position: fixed; background: rgba(14,22,34,0.82); backdrop-filter: blur(6px); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 10px 12px; box-shadow: 0 6px 24px rgba(0,0,0,0.3); }
+  #top { left: 12px; top: 12px; width: 330px; }
+  #top h1 { font-size: 14px; margin: 0 0 2px; font-weight: 700; letter-spacing: 0.02em; }
+  #top .sub { font-size: 11px; color: #9fb3c8; }
+  #clock { font-size: 40px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; margin-top: 6px; }
+  #since { font-size: 12px; color: #9fb3c8; }
+  .grid { display: grid; grid-template-columns: auto 1fr 1fr 1fr 1fr; gap: 2px 8px; font-size: 12px; margin-top: 8px; align-items: baseline; }
+  .grid .h { color: #8da2b8; font-size: 11px; }
+  .grid b { font-size: 15px; font-variant-numeric: tabular-nums; }
+  .kv { font-size: 12px; margin-top: 6px; color: #cfdbe8; }
+  .kv span { color: #fff; font-weight: 700; }
+  #gate { font-size: 12px; color: #ffd28a; margin-top: 4px; }
+  #bottom { left: 12px; right: 12px; bottom: 12px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  #bottom input[type=range] { flex: 1; min-width: 200px; accent-color: #4aa3ff; }
+  button { background: #22324a; color: #e8f0fa; border: 1px solid #34496a; border-radius: 8px; padding: 5px 9px; font-size: 12px; cursor: pointer; font-family: inherit; }
+  button:hover { background: #2d4364; }
+  button.on { background: #3b82f6; border-color: #5b9bff; }
+  #play { font-size: 16px; width: 40px; }
+  #right { right: 12px; top: 12px; width: 300px; }
+  #right .t { font-size: 11px; color: #9fb3c8; margin: 6px 0 3px; }
+  #right canvas { width: 100%; height: 70px; display: block; border-radius: 6px; }
+  .views { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  #who { display: none; font-size: 12px; margin-top: 8px; padding: 6px 8px; background: rgba(59,130,246,0.18); border-radius: 8px; line-height: 1.5; }
+  #target { width: 64px; background: #0f1a28; color: #fff; border: 1px solid #34496a; border-radius: 6px; padding: 4px 6px; font-family: inherit; }
+  #aboutPanel { display: none; right: 12px; top: 12px; width: min(560px, calc(100% - 48px)); max-height: 70vh; overflow: auto; font-size: 13px; line-height: 1.6; z-index: 5; }
+  #aboutPanel.show { display: block; }
+  #aboutPanel ul { padding-left: 1.2em; margin: 4px 0 10px; }
+  .legend { display: flex; align-items: center; gap: 6px; font-size: 11px; color: #9fb3c8; margin-top: 4px; }
+  .legend i { display: inline-block; width: 70px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, #ffe63c, #ff9a3c, #ff1e5a, #b41eb4); }
+  @media (max-width: 760px) { #right { display: none; } #top { width: calc(100% - 48px); } #clock { font-size: 30px; } }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="labels"></div>
+<div id="top" class="panel">
+  <h1>第20回 湘南国際マラソン 再現シミュレーション</h1>
+  <div class="sub">2025年12月7日（日）大磯〜江の島〜二宮　公式記録 16,142 人分から再現</div>
+  <div id="clock">8:50:00</div>
+  <div id="since"></div>
+  <div class="grid">
+    <div></div><div class="h">待機</div><div class="h">走行中</div><div class="h">完走</div><div class="h">リタイア</div>
+    <div class="h">フル</div><b id="nWait">0</b><b id="nRun">0</b><b id="nFin">0</b><b id="nDnf">0</b>
+    <div class="h">10km</div><b id="nWait10">0</b><b id="nRun10">0</b><b id="nFin10">0</b><b>—</b>
+  </div>
+  <div class="kv">先頭 <span id="lead">—</span>　最後尾の収容バス <span id="busd">—</span></div>
+  <div id="gate"></div>
+  <div id="who"></div>
+</div>
+<div id="right" class="panel">
+  <div class="t">見る場所</div>
+  <div class="views">
+    <button data-view="start">スタート</button><button data-view="chigasaki">茅ヶ崎</button><button data-view="enoshima">江の島</button>
+    <button data-view="ninomiya">二宮</button><button data-view="finish">フィニッシュ</button><button data-view="all">全体</button>
+    <button data-view="leader">先頭を追う</button><button data-view="bus">収容バスを追う</button>
+  </div>
+  <div class="t">ランナーを追う（記録がこのくらいの人）</div>
+  <div class="views"><input id="target" value="4:00"><button id="pick">追いかける</button></div>
+  <div class="t">コースの上の人数（0〜42km、250m ごと）</div>
+  <canvas id="strip" width="560" height="140"></canvas>
+  <div class="t">ゴールした人数（5分ごと・実際の記録）</div>
+  <canvas id="hist" width="560" height="140"></canvas>
+  <div class="legend">遠くから見たときの帯の色：人の密度 <i></i></div>
+  <div class="views" style="margin-top:8px"><button id="about">データと推定について</button></div>
+</div>
+<div id="aboutPanel" class="panel"><div style="text-align:right"><button onclick="document.getElementById('aboutPanel').classList.remove('show')">閉じる</button></div><div id="aboutText"></div></div>
+<div id="bottom" class="panel">
+  <button id="play">⏸</button>
+  <button data-speed="1">×1</button><button data-speed="10">×10</button><button data-speed="30" class="on">×30</button><button data-speed="120">×120</button><button data-speed="600">×600</button>
+  <input id="time" type="range">
+</div>
+<script type="module" src="./src/main.ts"></script>
+</body>
+</html>

@@ -10,7 +10,9 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "verify": "node scripts/play.mjs && node scripts/term.mjs",
-    "check:sandbox": "node scripts/sandbox-check.mjs"
+    "check:sandbox": "node scripts/sandbox-check.mjs",
+    "shonan:dev": "vite --config vite.shonan.config.ts",
+    "shonan:build": "tsc --noEmit && vite build --config vite.shonan.config.ts"
   },
   "dependencies": {
     "three": "^0.186.1"
