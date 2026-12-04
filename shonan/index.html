@@ -42,6 +42,14 @@
   .legend { display: flex; align-items: center; gap: 6px; font-size: 11px; color: #9fb3c8; margin-top: 4px; }
   .legend i { display: inline-block; width: 70px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, #ffe63c, #ff9a3c, #ff1e5a, #b41eb4); }
   @media (max-width: 760px) { #right { display: none; } #top { width: calc(100% - 48px); } #clock { font-size: 30px; } }
+#right .me input, #right .me select { width: 7.2em; }
+#right .me input.wide { width: 100%; }
+.note { font-size: 11px; opacity: 0.7; margin-top: 3px; }
+#fp { position: absolute; left: 12px; top: 12px; display: none; min-width: 300px; }
+#fp.show { display: block; }
+#fpText { font-size: 14px; line-height: 1.55; }
+#fpText b.big { font-size: 26px; }
+body.fpmode #top { display: none; }
 </style>
 </head>
 <body>
@@ -70,6 +78,16 @@
   </div>
   <div class="t">ランナーを追う（記録がこのくらいの人）</div>
   <div class="views"><input id="target" value="4:00"><button id="pick">追いかける</button></div>
+  <div class="t">自分の記録で追体験（その人の目線で走る）</div>
+  <div class="views me">
+    <select id="meEv"><option value="0">フル</option><option value="1">10km</option></select>
+    <select id="meSex"><option value="-1">性別</option><option value="0">男子</option><option value="1">女子</option></select>
+    <input id="meNet" placeholder="ネット 4:12:34">
+    <input id="meGross" placeholder="グロス（任意）">
+    <input id="meSplits" class="wide" placeholder="5kmごとの通過（任意・ネット）例 0:29:10, 0:58:30, …">
+    <button id="meGo">この人の目線で走る</button>
+  </div>
+  <div class="note">入力した記録はこのブラウザの中だけに保存します（送信しません）。</div>
   <div class="t">コースの上の人数（0〜42km、250m ごと）</div>
   <canvas id="strip" width="560" height="140"></canvas>
   <div class="t">ゴールした人数（5分ごと・実際の記録）</div>
@@ -77,6 +95,9 @@
   <div class="legend">遠くから見たときの帯の色：人の密度 <i></i></div>
   <div class="views" style="margin-top:8px"><button id="about">データと推定について</button></div>
 </div>
+<div id="fp" class="panel"><div id="fpText"></div>
+  <div class="views"><button id="fpView">後ろから見る</button><button id="fpExit">追体験をやめる</button></div>
+  <div class="note">ドラッグで見回す・V で視点切替・Esc でやめる</div></div>
 <div id="aboutPanel" class="panel"><div style="text-align:right"><button onclick="document.getElementById('aboutPanel').classList.remove('show')">閉じる</button></div><div id="aboutText"></div></div>
 <div id="bottom" class="panel">
   <button id="play">⏸</button>

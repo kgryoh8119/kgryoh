@@ -79,7 +79,7 @@ export function rng(seed: number) {
 //   ・30km 前後からの失速：速い人ほど小さく（2:25 で終盤 4%、6 時間で 30%）
 // τ(x) = ∫0..x dx/f ÷ ∫0..L dx/f（0〜1）を表にしておき、ランナーの経過時間 e から τ = e/net → 距離 x を引く。
 export interface Profile { inv: Float32Array; tau: Float32Array } // inv[k] = τ が k/N のときの距離 / tau[j] = 距離 j×STEP の τ
-const NT = 2000;
+export const NT = 2000;
 export const STEP = 50;
 export const FADE_LV = 14, JAM_LV = 6;
 

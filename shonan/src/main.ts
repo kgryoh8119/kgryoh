@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { MapControls } from 'three/examples/jsm/controls/MapControls.js';
 import results from '../data/results2025.json';
 import mapJson from '../data/map.json';
-import { buildRace, runnerAt, Ev, Kind, GUN, LIMIT, START_CLOSE, sweepDistAt, finishClock, WATER_KM, FOOD, MEDIC, TOILET_KM, type Results, type Runner } from './race';
+import { buildRace, runnerAt, Ev, Kind, GUN, LIMIT, START_CLOSE, sweepDistAt, finishClock, finalize, NT, STEP, WATER_KM, FOOD, MEDIC, TOILET_KM, type Results, type Runner, type Profile } from './race';
 import { Course } from './course';
 import { buildWorld, textSprite, Ground, ROAD_Y, type MapData } from './world';
 import { personGeometry, Crowd, Mode, CYCLE, CLIP_SPEED } from './people';
@@ -252,6 +252,8 @@ function loco(i: number, v: number, d: number, walk: boolean, wallLoco: boolean)
 let hideIdx = -1;
 /** 一人称（追体験）表示中 */
 let fp = false;
+/** 自分の今の位置（world）・向き・動き */
+const me = { x: 0, y: 0, z: 0, hx: 0, hz: 1, mode: 0, phase: 0, k: 0, seen: false };
 
 function placeRunners(t: number, camDist: number, tgt: THREE.Vector3) {
   binsF.fill(0); binsT.fill(0);
@@ -275,7 +277,7 @@ function placeRunners(t: number, camDist: number, tgt: THREE.Vector3) {
       else { counts.run10++; binsT[Math.floor(d / BIN)]++; counts.leader10 = Math.max(counts.leader10, d); }
     } else if (st === 2) { if (ten) counts.fin10++; else counts.fin++; }
     else counts.dnf++;
-    if (!draw || i === hideIdx) continue;
+    if (!draw && i !== hideIdx) continue;
 
     const rn = rndOf[i];
     const lane = 1.4 + (r.lane + 1) * 2.6;
@@ -343,11 +345,16 @@ function placeRunners(t: number, camDist: number, tgt: THREE.Vector3) {
     }
     c.at(dd, P);
     if (!custom) { X = P[0] - P[3] * side; Y = P[1] + P[2] * side; }
-    const dx = X - tgt.x, dz = -Y - tgt.z;
-    if (dx * dx + dz * dz > near2) continue;
     // 向き：進む向き（world (tx, -ty)）を yaw だけ左へ回す（左 = world (-ty, -tx)）
     const cy = Math.cos(yaw), sy = Math.sin(yaw);
     const wx = P[2] * cy - P[3] * sy, wz = -P[3] * cy - P[2] * sy;
+    if (i === hideIdx) { // 自分：描かずに、目の位置と向きを覚える
+      me.x = X; me.y = custom ? G.stand(X, Y) : G.stand(X, Y, P[0], P[1]); me.z = -Y; me.hx = wx; me.hz = wz;
+      me.mode = mode; me.phase = phase; me.k = k; me.seen = true;
+      continue;
+    }
+    const dx = X - tgt.x, dz = -Y - tgt.z;
+    if (dx * dx + dz * dz > near2) continue;
     runCrowd.put(i, X, custom ? G.stand(X, Y) : G.stand(X, Y, P[0], P[1]), -Y, wz, wx, scale, phase, mode, k, rn);
   }
   runCrowd.end();
@@ -550,6 +557,152 @@ $('pick').onclick = () => {
   flyTo(follow(), 90, 1.1);
 };
 
+// ---- 自分の記録で追体験 -------------------------------------------------------------
+// 記録（ネット、任意でグロス・5km ごとの通過）から、データの中のいちばん近い人を自分とみなす。
+// グロスがあればスタートラインを越えた時刻を合わせ、通過タイムがあればペース配分をそれに置きかえる。
+// 入力はこのブラウザ（localStorage）にだけ保存する
+const parseT = (v: string) => { const m = v.trim().match(/^(\d+):(\d{1,2})(?::(\d{1,2}))?$/); return m ? (m[3] !== undefined ? +m[1] * 3600 + +m[2] * 60 + +m[3] : +m[1] * 3600 + +m[2] * 60) : NaN; };
+const ME_KEY = 'shonan2025-me';
+const meInputs = ['meEv', 'meSex', 'meNet', 'meGross', 'meSplits'];
+try { const sv = JSON.parse(localStorage.getItem(ME_KEY) ?? '{}'); for (const k of meInputs) if (sv[k] !== undefined) ($(k) as HTMLInputElement).value = sv[k]; } catch { /* 無視 */ }
+let meRunner: Runner | null = null, behind = false, lookYaw = 0, lookPitch = 0;
+let meSaved: { cross: number; prof: number; net: number } | null = null;
+function profileFromSplits(L: number, pts: [number, number][]): Profile {
+  const n = Math.ceil(L / STEP);
+  const tau = new Float32Array(n + 1), inv = new Float32Array(NT + 1);
+  const T = pts[pts.length - 1][1];
+  const tAt = (d: number) => { for (let i = 1; i < pts.length; i++) if (d <= pts[i][0]) return pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * (d - pts[i - 1][0]) / (pts[i][0] - pts[i - 1][0]); return T; };
+  const dAt = (t: number) => { for (let i = 1; i < pts.length; i++) if (t <= pts[i][1]) return pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * (t - pts[i - 1][1]) / (pts[i][1] - pts[i - 1][1]); return L; };
+  for (let j = 0; j <= n; j++) tau[j] = tAt(Math.min(L, j * STEP)) / T;
+  for (let k = 0; k <= NT; k++) inv[k] = dAt(k / NT * T);
+  return { tau, inv };
+}
+function startMe() {
+  const ev = +($('meEv') as HTMLSelectElement).value, sex = +($('meSex') as HTMLSelectElement).value;
+  const net = parseT(($('meNet') as HTMLInputElement).value), gross = parseT(($('meGross') as HTMLInputElement).value);
+  if (!(net > 0)) { alert('ネットタイムを 4:12:34 のように入れてください'); return; }
+  const sv: Record<string, string> = {}; for (const k of meInputs) sv[k] = ($(k) as HTMLInputElement).value;
+  try { localStorage.setItem(ME_KEY, JSON.stringify(sv)); } catch { /* 無視 */ }
+  stopMe();
+  const g0 = ev ? race.start10 : GUN;
+  let best = -1, bestErr = Infinity;
+  for (let i = 0; i < NR; i++) {
+    const r = R[i];
+    if (r.ev !== (ev ? Ev.Ten : Ev.Full) || r.stopD !== Infinity || (sex >= 0 && r.sex !== sex)) continue;
+    let e = Math.abs(r.net - net);
+    if (gross > 0) e += Math.abs((r.cross - g0) - (gross - net)) * 0.3;
+    if (e < bestErr) { bestErr = e; best = i; }
+  }
+  if (best < 0) return;
+  const r = R[best];
+  meSaved = { cross: r.cross, prof: r.prof, net: r.net };
+  if (gross > net) r.cross = g0 + gross - net;
+  const c = ev ? course10 : course;
+  const sp = ($('meSplits') as HTMLInputElement).value.split(/[,、\s]+/).map(parseT).filter((v) => v > 0);
+  if (sp.length) {
+    const pts: [number, number][] = [[0, 0]];
+    sp.forEach((t, k) => { const d = (k + 1) * 5000 * SCALE; if (d < c.L && t > pts[pts.length - 1][1] && t < net) pts.push([d, t]); });
+    pts.push([c.L, net]);
+    const list = ev ? race.profiles10 : race.profiles;
+    list.push(profileFromSplits(c.L, pts)); r.prof = list.length - 1;
+  }
+  r.net = net; // 自分の記録そのものにする
+  finalize(r, (ev ? race.profiles10 : race.profiles)[r.prof]);
+  meRunner = r; hideIdx = best; fp = true; behind = false; lookYaw = 0; lookPitch = 0; me.seen = false;
+  followRunner = r; follow = null;
+  camera.near = 0.08; camera.fov = 70; camera.updateProjectionMatrix();
+  controls.enabled = false;
+  document.body.classList.add('fpmode'); $('fp').classList.add('show');
+  if (simT < r.cross - 240 || simT > finishClock(r)) simT = r.cross - 240;
+  speed = 10; document.querySelectorAll('[data-speed]').forEach((x) => x.classList.toggle('on', (x as HTMLElement).dataset.speed === '10'));
+}
+function stopMe() {
+  if (!fp) return;
+  if (meRunner && meSaved) {
+    const r = meRunner; r.cross = meSaved.cross; r.prof = meSaved.prof; r.net = meSaved.net;
+    finalize(r, (r.ev === Ev.Ten ? race.profiles10 : race.profiles)[r.prof]);
+  }
+  fp = false; hideIdx = -1; meRunner = null; followRunner = null;
+  camera.near = 1; camera.fov = 40; camera.updateProjectionMatrix();
+  controls.enabled = true;
+  document.body.classList.remove('fpmode'); $('fp').classList.remove('show');
+  flyTo(new THREE.Vector3(me.x, me.y, me.z), 90, 1.1);
+}
+$('meGo').onclick = startMe;
+$('fpExit').onclick = stopMe;
+$('fpView').onclick = () => { behind = !behind; $('fpView').textContent = behind ? '自分の目線に戻る' : '後ろから見る'; };
+addEventListener('keydown', (e) => {
+  if (!fp || (e.target as HTMLElement).tagName === 'INPUT') return;
+  if (e.key === 'Escape') stopMe();
+  if (e.key === 'v' || e.key === 'V') $('fpView').click();
+});
+{ // ドラッグで見回す（放すとゆっくり前へ戻る）
+  let drag = false, px = 0, py = 0;
+  canvas.addEventListener('pointerdown', (e) => { if (fp) { drag = true; px = e.clientX; py = e.clientY; } });
+  addEventListener('pointerup', () => { drag = false; });
+  addEventListener('pointermove', (e) => {
+    if (!fp || !drag) return;
+    lookYaw += (e.clientX - px) * 0.005; lookPitch = Math.max(-1.2, Math.min(1.0, lookPitch - (e.clientY - py) * 0.004));
+    px = e.clientX; py = e.clientY;
+  });
+  (window as any).__fpRelax = () => { if (!drag) { lookYaw *= 0.985; lookPitch *= 0.985; } };
+}
+const hd = new THREE.Vector3();
+/** 一人称のカメラ。頭は走りに合わせて少し上下・左右にゆれる */
+function fpCamera(dt: number) {
+  if (!meRunner || !me.seen) return;
+  (window as any).__fpRelax();
+  const hs = runCrowd.height(hideIdx);
+  const len = Math.hypot(me.hx, me.hz) || 1;
+  const fx = me.hx / len, fz = me.hz / len;
+  hd.set(fx, 0, fz);
+  const run = me.mode === Mode.Run, walk = me.mode === Mode.Walk || me.mode === Mode.Eat;
+  const amp = run ? 0.035 + 0.02 * Math.min(1, me.k) : walk ? 0.02 : 0;
+  const bob = amp * Math.abs(Math.cos(me.phase)) , sway = (run || walk ? 0.02 : 0) * Math.sin(me.phase);
+  const sit = me.mode === Mode.SitGround ? 0.55 : 1;
+  const eye = 1.6 * hs * sit + bob;
+  const cy = Math.cos(lookYaw), sy = Math.sin(lookYaw);
+  const lx = fx * cy - fz * sy, lz = fz * cy + fx * sy; // 見る向き（水平）
+  if (!behind) {
+    camera.position.set(me.x + fz * sway + fx * 0.12, me.y + eye, me.z - fx * sway + fz * 0.12);
+    const cp = Math.cos(lookPitch - 0.06), spch = Math.sin(lookPitch - 0.06);
+    camera.lookAt(camera.position.x + lx * cp * 10, camera.position.y + spch * 10, camera.position.z + lz * cp * 10);
+  } else {
+    const k = 1 - Math.exp(-dt * 4);
+    const want = new THREE.Vector3(me.x - lx * 6, me.y + 2.6 + lookPitch * 2, me.z - lz * 6);
+    camera.position.lerp(want, k);
+    camera.lookAt(me.x + lx * 2, me.y + 1.3, me.z + lz * 2);
+  }
+  controls.target.set(me.x + fx * 20, me.y, me.z + fz * 20);
+}
+/** 一人称の表示：距離・ペース・次の給水・給食・関門 */
+let paceHist: [number, number][] = [];
+function fpHud() {
+  const r = meRunner; if (!r) return;
+  const s = runnerAt(race, r, simT);
+  const ten = r.ev === Ev.Ten, L = ten ? course10.L : course.L;
+  const el = s.state === 1 ? simT - r.cross : s.state === 2 ? r.net : 0;
+  paceHist.push([simT, s.d]); while (paceHist.length > 2 && paceHist[0][0] < simT - 120) paceHist.shift();
+  const [t0, d0] = paceHist[0];
+  const pnow = s.state === 1 && s.d - d0 > 5 ? (simT - t0) / ((s.d - d0) / 1000) : 0;
+  const pace = (p: number) => p > 0 && p < 3600 ? `${Math.floor(p / 60)}'${String(Math.round(p % 60)).padStart(2, '0')}"/km` : '—';
+  const km = s.d / 1000 / (ten ? 1 : SCALE);
+  let next = '';
+  if (!ten && s.state === 1) {
+    const w = WATER_KM.find((k) => k * 1000 * SCALE > s.d + 5), f = FOOD.find((x) => x.km * 1000 * SCALE > s.d + 5);
+    const g = race.gates.find((x) => x.d > s.d);
+    if (w) next += `次の給水 ${((w * 1000 * SCALE - s.d) / 1000).toFixed(2)}km<br>`;
+    if (f) next += `次の給食 ${f.name.split(' ')[0]}（${f.items}）まで ${((f.km * 1000 * SCALE - s.d) / 1000).toFixed(1)}km<br>`;
+    if (g) next += `次の関門 ${g.name.split(' ')[0]}：閉鎖 ${fmtHM(g.close)}（あと ${fmtHMS(Math.max(0, g.close - simT))}）<br>`;
+  }
+  const act = s.kind === Kind.Water ? '給水中' : s.kind === Kind.Food ? '給食を食べながら歩く' : s.kind === Kind.Toilet ? 'トイレ' : s.kind === Kind.Walk ? '歩き' : '';
+  const head = s.state === 0 ? `スタート待ち（号砲まで ${fmtHMS(Math.max(0, (ten ? race.start10 : GUN) - simT))}・ライン通過 ${fmtHMS(r.cross)}）`
+    : s.state === 2 ? `<b class="big">フィニッシュ ${fmtHMS(r.net)}</b>（グロス ${fmtHMS(finishClock(r) - (ten ? race.start10 : GUN))}）` : `<b class="big">${km.toFixed(2)}km</b> / ${ten ? '10' : '42.195'}km　${act}`;
+  $('fpText').innerHTML = `<b>追体験：${ten ? '10km' : 'フル'} ${fmtHMS(r.net)} の記録</b><br>${head}<br>` +
+    (s.state === 1 ? `経過 ${fmtHMS(el)}・平均 ${pace(el / Math.max(0.2, km))}・いま ${pace(pnow / (ten ? 1 : 1 / SCALE))}<br>残り ${((L - s.d) / 1000 / (ten ? 1 : SCALE)).toFixed(2)}km<br>` : '') + next +
+    `時刻 ${fmtHMS(simT)}`;
+}
+
 // グラフ：コースの上の人数（0〜42km）と、ゴールした人数（5 分ごと）
 const strip = $('strip') as HTMLCanvasElement, sctx = strip.getContext('2d')!;
 const hist = $('hist') as HTMLCanvasElement, hctx = hist.getContext('2d')!;
@@ -614,7 +767,7 @@ function tick(now: number) {
     const p = follow(); const dlt = p.clone().sub(controls.target);
     controls.target.add(dlt); camera.position.add(dlt);
   }
-  controls.update();
+  if (!fp) controls.update();
   const camDist = camera.position.distanceTo(controls.target);
   // 影は注視点のまわりだけ
   const tg = controls.target;
@@ -625,6 +778,7 @@ function tick(now: number) {
 
   for (const gt of gates) gt.update(simT);
   placeRunners(simT, camDist, tg);
+  if (fp) fpCamera(dt);
   placePeople(simT, camDist, tg);
   for (const s of nearSigns) s.visible = camDist < 1600;
   updateDensity(camDist);
@@ -642,7 +796,7 @@ function tick(now: number) {
   for (const s of signs) s.scale.setScalar(Math.min(6, Math.max(0.3, camDist / 300)));
   lead.scale.setScalar(Math.min(4, Math.max(1, camDist / 300))); bus.scale.copy(lead.scale); bus10.scale.copy(lead.scale);
   placeLabels(camDist);
-  if (frame % 6 === 0) updateHud();
+  if (frame % 6 === 0) { updateHud(); if (fp) fpHud(); }
   if (frame % 10 === 0) drawCharts(simT);
   renderer.render(scene, camera);
   frame++;
