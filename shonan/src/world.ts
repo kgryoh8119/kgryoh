@@ -13,6 +13,8 @@ export interface MapData {
 }
 
 const U = 0.5;
+/** 道路の表面の高さ（地面からの上げ）。人・物はこの上に立つ */
+export const ROAD_Y = 0.18;
 function pts(f: number[]): THREE.Vector2[] { const o: THREE.Vector2[] = []; for (let i = 0; i < f.length; i += 2) o.push(new THREE.Vector2(f[i] * U, f[i + 1] * U)); return o; }
 
 // ---- 地面の高さ ----------------------------------------------------------------
@@ -72,6 +74,8 @@ export class Ground {
     const t = this.terrain(x, y);
     return dk !== undefined ? Math.max(dk, t) : Math.max(0.3, t);
   }
+  /** 人が立つ高さ：(x, y) に立つ人。道の上は道の中心 (cx, cy) の表面、道の外の地面が高ければ地面 */
+  stand(x: number, y: number, cx = x, cy = y): number { return Math.max(this.at(cx, cy) + ROAD_Y, this.terrain(x, y) + 0.03); }
   /** 地形のメッシュ */
   mesh(): THREE.Mesh {
     const { nx, ny, x0, y0, st } = this;
@@ -174,7 +178,7 @@ function obb(ring: THREE.Vector2[]) {
 
 export function buildWorld(scene: THREE.Scene, map: MapData, G: Ground) {
   // 道・砂浜・線路は地形より手前に（地形の 25m 格子と道の細かい線のずれを隠す）
-  const flatMat = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+  const flatMat = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
 
   // 地形（陸・丘・江の島の山）。外側は平らな陸と海
   scene.add(G.mesh());
@@ -210,14 +214,14 @@ export function buildWorld(scene: THREE.Scene, map: MapData, G: Ground) {
   const sorted = map.roads.slice().sort((a, b) => a[1] - b[1]);
   for (const [f, w, m] of sorted) {
     const p = pts(f);
-    if (w >= 8) ribbon(p, w + 6, 0.06, rPos, rCol, cWalk, G); // 歩道
-    ribbon(p, w, 0.12 + (m ? 0.03 : 0) + w * 0.002, rPos, rCol, m ? cMain : cSub, G);
+    if (w >= 8) ribbon(p, w + 6, ROAD_Y - 0.06, rPos, rCol, cWalk, G); // 歩道
+    ribbon(p, w, ROAD_Y - 0.03 + Math.min(w, 30) * 0.001, rPos, rCol, m ? cMain : cSub, G);
     if (w >= 13) { // 中央線と車線の線
-      ribbon(p, 0.3, 0.2 + w * 0.002, rPos, rCol, new THREE.Color(0xf2c230), G);
+      ribbon(p, 0.3, ROAD_Y + 0.006 + Math.min(w, 30) * 0.001, rPos, rCol, new THREE.Color(0xf2c230), G);
     }
     if (w >= 8) for (const s of [-1, 1]) {
       const off = p.map((q, i) => { const a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)]; const dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1; return new THREE.Vector2(q.x - dy / l * s * (w / 2 - 0.4), q.y + dx / l * s * (w / 2 - 0.4)); });
-      ribbon(off, 0.18, 0.2 + w * 0.002, rPos, rCol, cLine, G);
+      ribbon(off, 0.18, ROAD_Y + 0.006 + Math.min(w, 30) * 0.001, rPos, rCol, cLine, G);
     }
   }
   scene.add(meshFrom(rPos, rCol, flatMat));

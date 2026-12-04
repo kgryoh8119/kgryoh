@@ -1,209 +1,450 @@
-// 人：関節（腿・すね・上腕・前腕）を頂点シェーダーで動かす。走る・歩く・立つ・座る・飲む・食べる・応援・手渡し。
-// 1 体 約 170 三角形。全員を 1 回のインスタンス描画で。
+// 人：13 本の骨（腰・胸・頭・腿・すね・足・上腕・前腕）を、モーションキャプチャの周期で動かす。
+// 走る・ジョグ・歩くは CMU モーションキャプチャ（data/motion.json）。立つ・座る・飲む・食べる・応援・拍手・手渡し・準備運動は、同じ骨に角度を与えて作る。
+// 服装（上下の色と丈・帽子・手袋・アームカバー・ゲイター・靴・ベスト・仮装）は人ごとに変え、全員を 1 回のインスタンス描画で。
 import * as THREE from 'three';
+import motion from '../data/motion.json';
 
 /** 動きの種類（aAnim.y） */
 export const enum Mode { Stand = 0, Walk = 1, Run = 2, SitGround = 3, Drink = 4, Eat = 5, Cheer = 6, Clap = 7, HandOut = 8, SitCurb = 9, Stretch = 10 }
 
-// 骨：0 胴・頭、1 左腿、2 右腿、3 左すね、4 右すね、5 左上腕、6 右上腕、7 左前腕、8 右前腕
-interface Part { g: THREE.BufferGeometry; c: [number, number, number]; mask: number; bone: number }
-
-function box(w: number, h: number, d: number, x: number, y: number, z: number): THREE.BufferGeometry {
-  const g = new THREE.BoxGeometry(w, h, d);
-  g.translate(x, y, z);
-  return g.toNonIndexed();
+/** 服装 */
+export interface Style {
+  top: THREE.Color; bottom: THREE.Color; shoe: THREE.Color; accent: THREE.Color;
+  sleeve: number; // 0 袖なし 1 半袖 2 長袖
+  legs: number; // 0 短パン 1 ハーフタイツ 2 ロングタイツ 3 長ズボン
+  head: number; // 0 なし 1 キャップ 2 サンバイザー 3 ニット帽 4 ヘアバンド
+  costume: number; // 0 なし 1 サンタ 2 チュチュ 3 マント 4 耳 5 アフロ
+  skin: number; hair: number; // 0〜1
+  flags: number; // F_* の和
+  female: number; height: number; // 身長の倍率（1 = 1.72m）
+}
+export const F_GLOVE = 1, F_ARMW = 2, F_CALF = 4, F_VEST = 8, F_BELT = 16, F_BIB = 32, F_COAT = 64, F_SCARF = 128, F_LONGSOCK = 256, F_DARKSOLE = 512;
+export function newStyle(): Style {
+  return { top: new THREE.Color(1, 1, 1), bottom: new THREE.Color(0.1, 0.1, 0.1), shoe: new THREE.Color(1, 1, 1), accent: new THREE.Color(0.1, 0.1, 0.1), sleeve: 1, legs: 0, head: 0, costume: 0, skin: 0.3, hair: 0, flags: 0, female: 0, height: 1 };
 }
 
-function merge(parts: Part[]): THREE.BufferGeometry {
-  const pos: number[] = [], nor: number[] = [], col: number[] = [], mask: number[] = [], bone: number[] = [];
-  for (const p of parts) {
-    const a = p.g.getAttribute('position'), n = p.g.getAttribute('normal');
-    for (let i = 0; i < a.count; i++) {
-      pos.push(a.getX(i), a.getY(i), a.getZ(i)); nor.push(n.getX(i), n.getY(i), n.getZ(i));
-      col.push(...p.c); mask.push(p.mask); bone.push(p.bone);
+// ---- 骨と動き -------------------------------------------------------------------
+const NB = 13; // hips chest head thighL thighR shinL shinR footL footR armL armR foreL foreR
+const PARENT: number[] = motion.parent;
+const NF = motion.N; // 1 周期のフレーム数
+const ARM_UP = 0.09; // BVH の肩は低めなので、上腕・前腕の付け根を胸の向きに沿って 9cm 上げる
+const REST = motion.rest.map((p: number[]) => new THREE.Vector3(p[0], p[1], p[2]));
+for (const b of [9, 10, 11, 12]) REST[b].y += ARM_UP;
+// 立った時の足首の高さ（靴底から）
+const ANKLE = 0.075;
+
+// クリップの並び（シェーダーと同じ）
+const C_WALK = 0, C_JOG = 1, C_RUN = 2, C_STAND = 3, C_SITG = 4, C_DRINK = 5, C_EAT = 6, C_CHEER = 7, C_CLAP = 8, C_HAND = 9, C_SITC = 10, C_STRETCH = 11;
+const NCLIP = 12;
+/** 走り（mocap）の 1 周期で進む距離（m、身長 1.72m のとき）：歩く・ジョグ・走る */
+export const CYCLE = { walk: motion.clips[0].cycle, jog: motion.clips[1].cycle, run: motion.clips[2].cycle };
+export const CLIP_SPEED = { walk: motion.clips[0].cycle / motion.clips[0].T, jog: motion.clips[1].cycle / motion.clips[1].T, run: motion.clips[2].cycle / motion.clips[2].T };
+
+type Frame = { q: THREE.Quaternion[]; p: THREE.Vector3[] };
+const tmpV = new THREE.Vector3();
+
+function mocapFrames(ci: number): Frame[] {
+  const c = motion.clips[ci];
+  const out: Frame[] = [];
+  for (let k = 0; k < NF; k++) {
+    const q = c.q[k].map((a: number[]) => new THREE.Quaternion(a[0], a[1], a[2], a[3]));
+    const p = c.p[k].map((a: number[]) => new THREE.Vector3(a[0], a[1], a[2]));
+    const up = new THREE.Vector3(0, ARM_UP, 0).applyQuaternion(q[1]);
+    for (const b of [9, 10, 11, 12]) p[b].add(up);
+    out.push({ q, p });
+  }
+  return out;
+}
+
+const eul = new THREE.Euler();
+/** 角度（x 曲げ、z 開く、y ひねり の順）→ 四元数 */
+function E(x = 0, z = 0, y = 0) { eul.set(x, y, z, 'YZX'); return new THREE.Quaternion().setFromEuler(eul); }
+type Pose = { root: THREE.Vector3; rootQ: THREE.Quaternion; L: (THREE.Quaternion | undefined)[]; snap: boolean };
+const SOLE = [new THREE.Vector3(0, -ANKLE, -0.07), new THREE.Vector3(0, -ANKLE, 0.21)];
+function fkPose(ps: Pose): Frame {
+  const q: THREE.Quaternion[] = [], p: THREE.Vector3[] = [];
+  q[0] = ps.rootQ.clone(); p[0] = ps.root.clone();
+  for (let b = 1; b < NB; b++) {
+    const pa = PARENT[b];
+    q[b] = q[pa].clone().multiply(ps.L[b] ?? new THREE.Quaternion());
+    p[b] = p[pa].clone().add(tmpV.copy(REST[b]).sub(REST[pa]).applyQuaternion(q[pa]));
+  }
+  if (ps.snap) {
+    let lo = Infinity;
+    for (const b of [7, 8]) for (const s of SOLE) lo = Math.min(lo, p[b].y + tmpV.copy(s).applyQuaternion(q[b]).y);
+    for (const v of p) v.y -= lo;
+  }
+  return { q, p };
+}
+function standBase(): Pose {
+  const L: THREE.Quaternion[] = [];
+  L[3] = E(0, 0.03); L[4] = E(0, -0.03);
+  L[9] = E(0.02, 0.1); L[10] = E(0.02, -0.1); L[11] = E(-0.25); L[12] = E(-0.25); L[2] = E(0.05);
+  return { root: REST[0].clone(), rootQ: new THREE.Quaternion(), L, snap: true };
+}
+const TAU = Math.PI * 2;
+function procFrames(f: (u: number) => Pose): Frame[] { const o: Frame[] = []; for (let k = 0; k < NF; k++) o.push(fkPose(f(k / NF))); return o; }
+
+function buildClips(): Frame[][] {
+  const clips: Frame[][] = [];
+  clips[C_WALK] = mocapFrames(0); clips[C_JOG] = mocapFrames(1); clips[C_RUN] = mocapFrames(2);
+  clips[C_STAND] = procFrames((u) => { const s = standBase(); s.L[1] = E(0.03 + 0.012 * Math.sin(TAU * u)); s.rootQ = E(0, 0.015 * Math.sin(TAU * u)); return s; });
+  clips[C_SITG] = procFrames((u) => {
+    const L: THREE.Quaternion[] = [];
+    L[3] = E(-1.3, 0.14); L[4] = E(-1.05, -0.12); L[5] = E(0.35); L[6] = E(1.15); L[7] = E(0.2); L[8] = E(-0.25);
+    L[1] = E(0.12 + 0.015 * Math.sin(TAU * u)); L[2] = E(0.12);
+    L[9] = E(0.6, 0.3); L[10] = E(0.6, -0.3); L[11] = E(0.05); L[12] = E(0.05);
+    return { root: new THREE.Vector3(0, 0.2, 0), rootQ: E(-0.28), L, snap: false };
+  });
+  clips[C_DRINK] = procFrames((u) => {
+    const s = standBase(); const sip = 0.5 + 0.5 * Math.sin(TAU * u);
+    s.L[10] = E(-1.45 - 0.3 * sip, -0.05, -0.5); s.L[12] = E(-1.95); s.L[2] = E(-0.28 * sip); s.L[9] = E(-0.3, 0.12); s.L[11] = E(-0.7);
+    return s;
+  });
+  clips[C_EAT] = clips[C_WALK].map((fr, k) => {
+    const u = k / NF, bite = Math.max(0, Math.sin(TAU * 2 * u));
+    const q = fr.q.map((x) => x.clone()), p = fr.p.map((x) => x.clone());
+    q[10] = q[1].clone().multiply(E(-1.2 - 0.35 * bite, -0.05, -0.55));
+    p[10] = p[1].clone().add(tmpV.copy(REST[10]).sub(REST[1]).applyQuaternion(q[1]));
+    q[12] = q[10].clone().multiply(E(-2.0));
+    p[12] = p[10].clone().add(tmpV.copy(REST[12]).sub(REST[10]).applyQuaternion(q[10]));
+    return { q, p };
+  });
+  clips[C_CHEER] = procFrames((u) => {
+    const s = standBase(); const w = Math.sin(TAU * 3 * u), b = Math.max(0, Math.sin(TAU * 3 * u + 1));
+    s.L[9] = E(-0.25, 2.65 + 0.3 * w); s.L[10] = E(-0.25, -2.65 + 0.3 * w); s.L[11] = E(-0.25); s.L[12] = E(-0.25);
+    s.L[3] = E(-0.35 * b, 0.04); s.L[4] = E(-0.35 * b, -0.04); s.L[5] = E(0.7 * b); s.L[6] = E(0.7 * b); s.L[7] = E(-0.35 * b); s.L[8] = E(-0.35 * b);
+    return s;
+  });
+  clips[C_CLAP] = procFrames((u) => {
+    const s = standBase(); const c = 0.5 + 0.5 * Math.cos(TAU * 6 * u);
+    s.L[9] = E(-1.1, 0, -(0.2 + 0.4 * c)); s.L[10] = E(-1.1, 0, 0.2 + 0.4 * c); s.L[11] = E(-0.9); s.L[12] = E(-0.9);
+    return s;
+  });
+  clips[C_HAND] = procFrames((u) => {
+    const s = standBase();
+    s.L[10] = E(-1.3 + 0.1 * Math.sin(TAU * u), -0.05); s.L[12] = E(-0.2); s.L[9] = E(-0.55, 0.05); s.L[11] = E(-1.3); s.L[1] = E(0.12);
+    return s;
+  });
+  clips[C_SITC] = procFrames((u) => {
+    const L: THREE.Quaternion[] = [];
+    L[3] = E(-1.5, 0.08); L[4] = E(-1.5, -0.08); L[5] = E(1.45); L[6] = E(1.4); L[7] = E(0.05); L[8] = E(0.1);
+    L[1] = E(0.22 + 0.015 * Math.sin(TAU * u)); L[2] = E(0.05);
+    L[9] = E(-0.55, 0.08); L[10] = E(-0.55, -0.08); L[11] = E(-0.8); L[12] = E(-0.8);
+    return { root: new THREE.Vector3(0, 0.56, 0), rootQ: new THREE.Quaternion(), L, snap: false };
+  });
+  clips[C_STRETCH] = procFrames((u) => {
+    const s = standBase(); const q = 0.5 - 0.5 * Math.cos(TAU * u);
+    s.L[3] = E(-1.35 * q, 0.06); s.L[4] = E(-1.35 * q, -0.06); s.L[5] = E(2.2 * q); s.L[6] = E(2.2 * q); s.L[7] = E(-0.85 * q); s.L[8] = E(-0.85 * q);
+    s.L[1] = E(0.45 * q); s.L[9] = E(-1.4 * q, 0.1); s.L[10] = E(-1.4 * q, -0.1);
+    return s;
+  });
+  return clips;
+}
+
+function motionTexture(): THREE.DataTexture {
+  const clips = buildClips();
+  const W = NB * 2, H = NCLIP * NF;
+  const data = new Float32Array(W * H * 4);
+  for (let c = 0; c < NCLIP; c++) {
+    for (let b = 0; b < NB; b++) {
+      let prev: THREE.Quaternion | null = null;
+      for (let k = 0; k < NF; k++) {
+        const fr = clips[c][k];
+        const q = fr.q[b].clone(); if (prev && q.dot(prev) < 0) q.set(-q.x, -q.y, -q.z, -q.w); prev = q;
+        const o = ((c * NF + k) * W + b * 2) * 4;
+        data[o] = q.x; data[o + 1] = q.y; data[o + 2] = q.z; data[o + 3] = q.w;
+        data[o + 4] = fr.p[b].x; data[o + 5] = fr.p[b].y; data[o + 6] = fr.p[b].z; data[o + 7] = 1;
+      }
     }
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.setAttribute('aMask', new THREE.Float32BufferAttribute(mask, 1));
-  g.setAttribute('aBone', new THREE.Float32BufferAttribute(bone, 1));
-  return g;
+  const t = new THREE.DataTexture(data, W, H, THREE.RGBAFormat, THREE.FloatType);
+  t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true;
+  return t;
 }
 
-const SKIN: [number, number, number] = [0.93, 0.76, 0.62];
-const HAIR: [number, number, number] = [0.12, 0.1, 0.09];
-const W: [number, number, number] = [1, 1, 1];
+// ---- 形 ------------------------------------------------------------------------
+// 部位（aBP.y）。服装で色・見える見えないが変わる
+const P = {
+  SKIN: 0, HAIR: 1, TOP: 2, UPARM: 3, FOREARM: 4, HAND: 5, SHORTS: 6, THIGHLO: 7, SHINUP: 8, SOCK: 9, SHOE: 10, SOLE: 11,
+  CAP: 12, BEANIE: 14, SANTAHAT: 15, BIB: 16, TUTU: 17, CAPE: 18, BEARD: 19, EARS: 20, AFRO: 21, PONY: 22, COAT: 23, SCARF: 24,
+  VEST: 25, BELT: 26, VISOR: 27, HEADBAND: 28, POM: 29, CHAIR: 30, EYE: 31, SHOELACE: 32,
+};
 
-/**
- * 人の形（+Z が前、足元が原点、背 1.7m）。mask 1 は服（人ごとの色 aTint）、0.55 は下（色を半分）。
- * kind 'runner' はショートパンツと脚、マイボトルを右手に。'person' は長ズボンと上着。
- */
-export function personGeometry(kind: 'runner' | 'person'): THREE.BufferGeometry {
-  const r = kind === 'runner';
-  const leg: [number, number, number] = r ? SKIN : [0.22, 0.22, 0.26];
-  const shorts: [number, number, number] = r ? [0.12, 0.12, 0.15] : [0.22, 0.22, 0.26];
-  const shoe: [number, number, number] = r ? [0.95, 0.95, 0.95] : [0.18, 0.15, 0.13];
-  const parts: Part[] = [
-    // 胴・頭（骨 0）
-    { g: box(0.36, 0.5, 0.21, 0, 1.2, 0), c: W, mask: 1, bone: 0 },
-    { g: box(0.34, 0.16, 0.2, 0, 0.93, 0), c: shorts, mask: 0, bone: 0 }, // 腰
-    { g: box(0.19, 0.23, 0.21, 0, 1.56, 0.01), c: SKIN, mask: 0, bone: 0 },
-    { g: box(0.21, 0.08, 0.23, 0, 1.7, 0), c: HAIR, mask: r ? 0.4 : 0, bone: 0 }, // 帽子・髪
-    // 腿（腰 0.95 → 膝 0.52）
-    { g: box(0.14, 0.43, 0.15, -0.09, 0.735, 0), c: r ? shorts : leg, mask: 0, bone: 1 },
-    { g: box(0.14, 0.43, 0.15, 0.09, 0.735, 0), c: r ? shorts : leg, mask: 0, bone: 2 },
-    // すね（膝 0.52 → 足首）と靴
-    { g: box(0.11, 0.46, 0.12, -0.09, 0.29, 0), c: leg, mask: 0, bone: 3 },
-    { g: box(0.11, 0.46, 0.12, 0.09, 0.29, 0), c: leg, mask: 0, bone: 4 },
-    { g: box(0.12, 0.08, 0.25, -0.09, 0.04, 0.05), c: shoe, mask: 0, bone: 3 },
-    { g: box(0.12, 0.08, 0.25, 0.09, 0.04, 0.05), c: shoe, mask: 0, bone: 4 },
-    // 上腕（肩 1.42 → 肘 1.15）
-    { g: box(0.09, 0.28, 0.1, -0.235, 1.285, 0), c: W, mask: 1, bone: 5 },
-    { g: box(0.09, 0.28, 0.1, 0.235, 1.285, 0), c: W, mask: 1, bone: 6 },
-    // 前腕（肘 1.15 → 手）
-    { g: box(0.08, 0.27, 0.09, -0.235, 1.01, 0), c: r ? SKIN : W, mask: r ? 0 : 1, bone: 7 },
-    { g: box(0.08, 0.27, 0.09, 0.235, 1.01, 0), c: r ? SKIN : W, mask: r ? 0 : 1, bone: 8 },
-  ];
-  if (r) parts.push({ g: box(0.07, 0.16, 0.07, 0.235, 0.86, 0.04), c: [0.55, 0.8, 0.95], mask: 0, bone: 8 }); // マイボトル
-  return merge(parts);
-}
-
-// 頂点シェーダーの部品：骨ごとの角度を動きの種類から計算し、腿→すね、上腕→前腕の順に回す
-const ANIM_PARS = /* glsl */`
-attribute float aBone;
-attribute vec4 aAnim; // x 位相, y 動き, z 強さ（跳ねる・疲れ）, w 人ごとの乱数
-vec3 rotX(vec3 v, float a) { float c = cos(a), s = sin(a); return vec3(v.x, v.y * c - v.z * s, v.y * s + v.z * c); }
-vec3 rotY(vec3 v, float a) { float c = cos(a), s = sin(a); return vec3(v.x * c + v.z * s, v.y, -v.x * s + v.z * c); }
-// 角度：thighL, thighR, kneeL, kneeR, armL, armR, elbowL, elbowR, lean, drop(y), bob(y), twist
-void poseAngles(out float th[2], out float kn[2], out float ar[2], out float el[2], out float lean, out float drop, out float bob, out float side[2]) {
-  float ph = aAnim.x; int m = int(aAnim.y + 0.5); float k = aAnim.z; float rnd = aAnim.w;
-  th[0] = 0.0; th[1] = 0.0; kn[0] = 0.0; kn[1] = 0.0; ar[0] = 0.0; ar[1] = 0.0; el[0] = 0.15; el[1] = 0.15;
-  lean = 0.0; drop = 0.0; bob = 0.0; side[0] = 0.0; side[1] = 0.0;
-  float s = sin(ph), c = cos(ph);
-  if (m == 2) { // 走る：腿 ±、膝は後ろへ振るときに大きく曲がる、腕は逆位相で肘を曲げる
-    float amp = 0.55 + 0.35 * k;
-    th[0] = -amp * s - 0.12; th[1] = amp * s - 0.12;
-    kn[0] = 0.25 + (0.9 + 0.5 * k) * max(0.0, sin(ph + 1.9)); kn[1] = 0.25 + (0.9 + 0.5 * k) * max(0.0, sin(ph + 1.9 + 3.14159));
-    ar[0] = 0.55 * s; ar[1] = -0.55 * s; el[0] = -1.45; el[1] = -1.45;
-    lean = 0.14 + 0.06 * k; bob = (0.035 + 0.04 * k) * abs(sin(ph + 0.4));
-  } else if (m == 1) { // 歩く
-    th[0] = -0.38 * s; th[1] = 0.38 * s;
-    kn[0] = 0.55 * max(0.0, sin(ph + 1.6)); kn[1] = 0.55 * max(0.0, sin(ph + 1.6 + 3.14159));
-    ar[0] = 0.32 * s; ar[1] = -0.32 * s; el[0] = -0.35; el[1] = -0.35; lean = 0.04 + 0.08 * k; bob = 0.02 * abs(s);
-  } else if (m == 0) { // 立つ（少し揺れる）
-    ar[0] = 0.05 * sin(ph * 0.5 + rnd * 6.0); ar[1] = -0.05 * sin(ph * 0.5 + rnd * 6.0); el[0] = -0.2; el[1] = -0.2;
-    side[0] = -0.08; side[1] = 0.08;
-  } else if (m == 3) { // 地面に座る（脚を前へ、手を後ろにつく）
-    th[0] = -1.5; th[1] = -1.35; kn[0] = 0.25 + 0.5 * rnd; kn[1] = 0.6; ar[0] = 0.55; ar[1] = 0.55; el[0] = 0.0; el[1] = 0.0;
-    lean = -0.18; drop = 0.86;
-  } else if (m == 9) { // 縁石・椅子に座る
-    th[0] = -1.5; th[1] = -1.5; kn[0] = 1.5; kn[1] = 1.45; ar[0] = -0.35; ar[1] = -0.35; el[0] = -0.9; el[1] = -0.9; lean = 0.12; drop = 0.47;
-  } else if (m == 4) { // 飲む：マイボトルを口へ（ジャグから注ぐ・飲む）
-    float sip = 0.5 + 0.5 * sin(ph * 0.35);
-    ar[1] = -1.2 - 0.9 * sip; el[1] = -1.5 - 0.5 * sip; ar[0] = -0.5; el[0] = -1.2; lean = -0.12 * sip;
-  } else if (m == 5) { // 食べながら歩く
-    th[0] = -0.25 * s; th[1] = 0.25 * s; kn[0] = 0.4 * max(0.0, sin(ph + 1.6)); kn[1] = 0.4 * max(0.0, sin(ph + 1.6 + 3.14159));
-    float bite = max(0.0, sin(ph * 0.45));
-    ar[1] = -0.9 - 1.0 * bite; el[1] = -1.6 - 0.4 * bite; ar[0] = 0.15 * s; el[0] = -0.5; bob = 0.015 * abs(s);
-  } else if (m == 6) { // 応援：両手を上げて振る、跳ねる
-    float wv = sin(ph * 2.2);
-    ar[0] = -2.75 + 0.25 * wv; ar[1] = -2.75 - 0.25 * wv; el[0] = -0.2; el[1] = -0.2;
-    side[0] = -0.35 - 0.2 * wv; side[1] = 0.35 - 0.2 * wv;
-    bob = 0.12 * k * max(0.0, sin(ph * 2.0));
-    kn[0] = 0.25 * k * max(0.0, -sin(ph * 2.0)); kn[1] = kn[0]; th[0] = -kn[0] * 0.5; th[1] = th[0];
-  } else if (m == 7) { // 拍手
-    float cl = 0.5 + 0.5 * sin(ph * 5.0);
-    ar[0] = -1.1; ar[1] = -1.1; el[0] = -0.7; el[1] = -0.7; side[0] = 0.25 * cl; side[1] = -0.25 * cl;
-  } else if (m == 8) { // 手渡し（ボランティア）
-    ar[1] = -1.35 + 0.15 * sin(ph); el[1] = -0.15; ar[0] = -0.2; el[0] = -0.4; lean = 0.08;
-  } else if (m == 10) { // 準備運動（屈伸・伸び）
-    float q = 0.5 + 0.5 * sin(ph * 0.7);
-    th[0] = -0.9 * q; th[1] = -0.9 * q; kn[0] = 1.6 * q; kn[1] = 1.6 * q; drop = 0.32 * q; lean = 0.4 * q;
-    ar[0] = -1.2 * q - 1.6 * (1.0 - q); ar[1] = ar[0];
+class Builder {
+  pos: number[] = []; nor: number[] = []; bp: number[] = [];
+  private add(g: THREE.BufferGeometry, bone: number, part: number) {
+    const ng = g.index ? g.toNonIndexed() : g; ng.computeVertexNormals();
+    const a = ng.getAttribute('position'), n = ng.getAttribute('normal');
+    for (let i = 0; i < a.count; i++) { this.pos.push(a.getX(i), a.getY(i), a.getZ(i)); this.nor.push(n.getX(i), n.getY(i), n.getZ(i)); this.bp.push(bone, part); }
+  }
+  /** a から c へ、楕円の断面（幅 w・奥行き d）がしだいに変わる筒 */
+  tube(bone: number, part: number, a: THREE.Vector3, c: THREE.Vector3, wa: number, da: number, wc: number, dc: number, sides = 8, cz = 0) {
+    const g = new THREE.CylinderGeometry(1, 1, 1, sides, 1, false);
+    const p = g.getAttribute('position');
+    for (let i = 0; i < p.count; i++) {
+      const t = p.getY(i) + 0.5; // 0 下 1 上
+      const w = wa + (wc - wa) * (1 - t), d = da + (dc - da) * (1 - t);
+      // 下が a、上が c とする（a.y > c.y でも同じ式）
+      const base = new THREE.Vector3().lerpVectors(c, a, t);
+      p.setXYZ(i, base.x + p.getX(i) * w / 2, base.y, base.z + p.getZ(i) * d / 2 + cz);
+    }
+    this.add(g, bone, part);
+  }
+  ball(bone: number, part: number, c: THREE.Vector3, rx: number, ry: number, rz: number, wS = 10, hS = 7, phiLen = Math.PI) {
+    const g = new THREE.SphereGeometry(1, wS, hS, 0, Math.PI * 2, 0, phiLen); g.scale(rx, ry, rz); g.translate(c.x, c.y, c.z); this.add(g, bone, part);
+  }
+  box(bone: number, part: number, c: THREE.Vector3, w: number, h: number, d: number, rotX = 0) {
+    const g = new THREE.BoxGeometry(w, h, d); if (rotX) g.rotateX(rotX); g.translate(c.x, c.y, c.z); this.add(g, bone, part);
+  }
+  cone(bone: number, part: number, c: THREE.Vector3, r: number, h: number, sides = 8, rotX = 0, rotZ = 0, open = false) {
+    const g = new THREE.ConeGeometry(r, h, sides, 1, open); if (rotX) g.rotateX(rotX); if (rotZ) g.rotateZ(rotZ); g.translate(c.x, c.y, c.z); this.add(g, bone, part);
+  }
+  geometry(): THREE.BufferGeometry {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
+    g.setAttribute('aBP', new THREE.Float32BufferAttribute(this.bp, 2));
+    return g;
   }
 }
-vec3 animate(vec3 p, bool isNormal) {
-  float th[2]; float kn[2]; float ar[2]; float el[2]; float lean; float drop; float bob; float side[2];
-  poseAngles(th, kn, ar, el, lean, drop, bob, side);
-  int b = int(aBone + 0.5);
-  vec3 q = p;
-  vec3 hip = vec3(0.0, 0.95, 0.0), knee = vec3(0.0, 0.52, 0.0), sh = vec3(0.0, 1.42, 0.0), elb = vec3(0.0, 1.15, 0.0);
-  if (b == 3 || b == 4) { int i = b - 3; q = isNormal ? rotX(q, kn[i]) : rotX(q - knee, kn[i]) + knee; b = b - 2; }
-  if (b == 1 || b == 2) { int i = b - 1; q = isNormal ? rotX(q, th[i]) : rotX(q - hip, th[i]) + hip; }
-  if (b == 7 || b == 8) { int i = b - 7; q = isNormal ? rotX(q, el[i]) : rotX(q - elb, el[i]) + elb; b = b - 2; }
-  if (b == 5 || b == 6) {
-    int i = b - 5;
-    vec3 o = vec3(i == 0 ? -0.235 : 0.235, 1.42, 0.0);
-    // 横へ開く（z 軸まわり）→ 前後に振る（x 軸まわり）
-    float a = side[i]; float c = cos(a), s = sin(a);
-    vec3 v = isNormal ? q : q - o;
-    v = vec3(v.x * c - v.y * s, v.x * s + v.y * c, v.z);
-    v = rotX(v, ar[i]);
-    q = isNormal ? v : v + o;
+
+const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+/** 人の形（気をつけの姿勢、+Z が前、左が +X、足元が y=0、身長 1.72m）。服・帽子・仮装は全部入れておき、人ごとに見せる物を選ぶ */
+export function personGeometry(): THREE.BufferGeometry {
+  const b = new Builder();
+  const R = REST;
+  const hipY = R[0].y; // 1.02
+  // 腰（短パン）と胴
+  b.tube(0, P.SHORTS, V(0, hipY - 0.15, 0), V(0, hipY + 0.06, 0), 0.33, 0.21, 0.31, 0.19, 10);
+  b.tube(1, P.TOP, V(0, hipY + 0.04, -0.005), V(0, 1.22, -0.01), 0.30, 0.19, 0.31, 0.2, 10);
+  b.tube(1, P.TOP, V(0, 1.2, -0.01), V(0, 1.43, -0.02), 0.31, 0.2, 0.37, 0.21, 10);
+  b.ball(1, P.TOP, V(0, 1.43, -0.02), 0.19, 0.045, 0.105, 10, 4); // 肩の丸み
+  // ゼッケン（胸の前）
+  b.box(1, P.BIB, V(0, 1.27, 0.103), 0.2, 0.15, 0.008);
+  // 首と頭
+  b.tube(2, P.SKIN, V(0, 1.4, -0.01), V(0, 1.5, 0), 0.1, 0.1, 0.09, 0.095, 7);
+  const hc = V(0, 1.585, 0.012);
+  b.ball(2, P.SKIN, hc, 0.082, 0.112, 0.098, 10, 8);
+  b.ball(2, P.HAIR, V(0, hc.y + 0.012, hc.z - 0.008), 0.088, 0.108, 0.1, 10, 5, Math.PI * 0.55);
+  b.box(2, P.EYE, V(-0.03, hc.y + 0.008, hc.z + 0.093), 0.022, 0.012, 0.01); b.box(2, P.EYE, V(0.03, hc.y + 0.008, hc.z + 0.093), 0.022, 0.012, 0.01);
+  b.box(2, P.SKIN, V(0, hc.y - 0.02, hc.z + 0.1), 0.022, 0.035, 0.03); // 鼻
+  b.ball(2, P.PONY, V(0, hc.y - 0.02, hc.z - 0.12), 0.04, 0.075, 0.04, 7, 5);
+  // 帽子など
+  b.ball(2, P.CAP, V(0, hc.y + 0.04, hc.z - 0.005), 0.094, 0.085, 0.104, 10, 5, Math.PI * 0.5);
+  b.box(2, P.CAP, V(0, hc.y + 0.045, hc.z + 0.135), 0.15, 0.012, 0.09, 0.15); // つば
+  b.box(2, P.VISOR, V(0, hc.y + 0.045, hc.z + 0.135), 0.15, 0.012, 0.09, 0.15);
+  b.tube(2, P.VISOR, V(0, hc.y + 0.025, hc.z), V(0, hc.y + 0.06, hc.z), 0.178, 0.208, 0.176, 0.206, 10);
+  b.ball(2, P.BEANIE, V(0, hc.y + 0.02, hc.z - 0.005), 0.097, 0.118, 0.106, 10, 6, Math.PI * 0.55);
+  b.tube(2, P.HEADBAND, V(0, hc.y + 0.035, hc.z), V(0, hc.y + 0.07, hc.z), 0.176, 0.205, 0.172, 0.2, 10);
+  b.tube(2, P.SANTAHAT, V(0, hc.y + 0.04, hc.z), V(0, hc.y + 0.08, hc.z), 0.2, 0.22, 0.2, 0.22, 10); // 白い縁は POM の色で
+  b.cone(2, P.SANTAHAT, V(0.04, hc.y + 0.2, hc.z - 0.03), 0.095, 0.24, 9, 0, -0.5);
+  b.ball(2, P.POM, V(0.12, hc.y + 0.3, hc.z - 0.03), 0.035, 0.035, 0.035, 6, 4);
+  b.ball(2, P.BEARD, V(0, hc.y - 0.08, hc.z + 0.05), 0.085, 0.085, 0.07, 9, 6);
+  b.cone(2, P.EARS, V(-0.06, hc.y + 0.12, hc.z), 0.035, 0.08, 4); b.cone(2, P.EARS, V(0.06, hc.y + 0.12, hc.z), 0.035, 0.08, 4);
+  b.ball(2, P.AFRO, V(0, hc.y + 0.05, hc.z - 0.01), 0.16, 0.15, 0.16, 10, 7);
+  b.tube(1, P.SCARF, V(0, 1.38, -0.01), V(0, 1.46, -0.005), 0.16, 0.16, 0.15, 0.15, 9);
+  // ベスト（給水ボトルつき）・ウエストポーチ・コート・マント・チュチュ
+  b.tube(1, P.VEST, V(0, 1.12, -0.012), V(0, 1.42, -0.022), 0.315, 0.215, 0.38, 0.225, 10);
+  b.box(1, P.VEST, V(-0.07, 1.28, 0.12), 0.05, 0.11, 0.04); b.box(1, P.VEST, V(0.07, 1.28, 0.12), 0.05, 0.11, 0.04);
+  b.tube(0, P.BELT, V(0, hipY - 0.03, 0), V(0, hipY + 0.03, 0), 0.345, 0.225, 0.345, 0.225, 10);
+  b.box(0, P.BELT, V(0, hipY, -0.12), 0.15, 0.07, 0.05);
+  b.tube(0, P.COAT, V(0, hipY - 0.37, -0.01), V(0, hipY + 0.07, -0.005), 0.42, 0.3, 0.34, 0.22, 10);
+  b.box(1, P.CAPE, V(0, 1.02, -0.14), 0.42, 0.78, 0.015, -0.12);
+  b.cone(0, P.TUTU, V(0, hipY - 0.06, 0), 0.32, 0.16, 12, 0, 0, true);
+  // 脚
+  for (const s of [1, -1]) {
+    const L = s > 0;
+    const th = L ? 3 : 4, sh = L ? 5 : 6, ft = L ? 7 : 8;
+    const hj = R[th], kn = R[sh], an = R[ft];
+    const x = hj.x;
+    b.tube(th, P.SHORTS, V(x, hj.y + 0.03, hj.z - 0.01), V(x * 1.02, 0.7, hj.z - 0.005), 0.165, 0.18, 0.15, 0.155, 8);
+    b.tube(th, P.THIGHLO, V(x * 1.02, 0.71, hj.z - 0.005), V(x, kn.y - 0.01, kn.z), 0.145, 0.15, 0.115, 0.12, 8);
+    b.tube(sh, P.SHINUP, V(x, kn.y, kn.z), V(x, 0.2, an.z - 0.01), 0.112, 0.118, 0.085, 0.09, 8, 0);
+    b.ball(sh, P.SHINUP, V(x, 0.36, kn.z - 0.03), 0.05, 0.1, 0.05, 7, 5); // ふくらはぎ
+    b.tube(sh, P.SOCK, V(x, 0.205, an.z - 0.01), V(x, 0.085, an.z - 0.005), 0.085, 0.09, 0.075, 0.08, 8);
+    // 靴（足首から前へ）
+    b.box(ft, P.SHOE, V(x, 0.055, an.z + 0.065), 0.098, 0.07, 0.27);
+    b.box(ft, P.SHOE, V(x, 0.095, an.z + 0.0), 0.09, 0.04, 0.12);
+    b.box(ft, P.SOLE, V(x, 0.014, an.z + 0.065), 0.104, 0.028, 0.28);
+    b.box(ft, P.SHOELACE, V(x, 0.093, an.z + 0.11), 0.05, 0.012, 0.09);
   }
-  // 前傾（腰まわり）・座る・跳ねる
-  q = isNormal ? rotX(q, lean) : rotX(q - hip, lean) + hip;
-  if (!isNormal) q.y += bob - drop;
-  return q;
+  // 腕
+  for (const s of [1, -1]) {
+    const L = s > 0;
+    const ua = L ? 9 : 10, fa = L ? 11 : 12;
+    const sj = R[ua], ej = R[fa];
+    const x = sj.x;
+    b.ball(ua, P.UPARM, V(x, sj.y - 0.01, sj.z), 0.055, 0.055, 0.058, 7, 5);
+    b.tube(ua, P.UPARM, V(x, sj.y, sj.z), V(x, ej.y, ej.z), 0.095, 0.1, 0.075, 0.078, 7);
+    b.tube(fa, P.FOREARM, V(x, ej.y, ej.z), V(x, ej.y - 0.25, ej.z + 0.005), 0.074, 0.076, 0.055, 0.05, 7);
+    b.ball(fa, P.HAND, V(x, ej.y - 0.3, ej.z + 0.01), 0.033, 0.065, 0.045, 7, 5);
+  }
+  // 折りたたみ椅子（縁に座るとき）：座った時の腰の高さ 0.56 に合わせる
+  const sy = hipY - 0.56; // 基準の姿勢と座った姿勢の腰の高さの差
+  b.box(0, P.CHAIR, V(0, 0.43 + sy, 0.05), 0.42, 0.03, 0.38);
+  b.box(0, P.CHAIR, V(0, 0.68 + sy, -0.17), 0.42, 0.42, 0.03, -0.12);
+  for (const [cx, cz] of [[-0.19, -0.12], [0.19, -0.12], [-0.19, 0.22], [0.19, 0.22]]) b.box(0, P.CHAIR, V(cx, 0.215 + sy, cz), 0.025, 0.43, 0.025);
+  return b.geometry();
+}
+
+// ---- シェーダー ------------------------------------------------------------------
+const VS_PARS = /* glsl */`
+uniform sampler2D uMotion;
+uniform vec3 uRest[${NB}];
+in vec2 aBP;
+in vec4 aAnim; // x 位相（rad、1 周期 2π）, y 動き Mode, z 走りの強さ s（0 歩く 1 ジョグ 2 走る）, w 人ごとの乱数
+in vec4 aCol; // 上・下・靴・小物の色（RGB を 1 つの数に）
+in vec4 aSty; // x 袖+4×脚+16×頭+128×仮装, y 肌, z 髪, w フラグ+1024×女性
+vec3 unpackRGB(float f) { float r = floor(f / 65536.0); float g = floor((f - r * 65536.0) / 256.0); float b = f - r * 65536.0 - g * 256.0; return vec3(r, g, b) / 255.0; }
+const int MODECLIP[11] = int[11](${C_STAND}, ${C_WALK}, ${C_RUN}, ${C_SITG}, ${C_DRINK}, ${C_EAT}, ${C_CHEER}, ${C_CLAP}, ${C_HAND}, ${C_SITC}, ${C_STRETCH});
+vec3 qrot(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
+void boneAt(int clip, float u, int b, out vec4 q, out vec3 p) {
+  float f = u * ${NF}.0; int f0 = int(floor(f)); float t = f - float(f0); f0 = f0 % ${NF}; int f1 = (f0 + 1) % ${NF};
+  int r0 = clip * ${NF} + f0, r1 = clip * ${NF} + f1;
+  vec4 qa = texelFetch(uMotion, ivec2(b * 2, r0), 0), qb = texelFetch(uMotion, ivec2(b * 2, r1), 0);
+  if (dot(qa, qb) < 0.0) qb = -qb;
+  q = normalize(mix(qa, qb, t));
+  p = mix(texelFetch(uMotion, ivec2(b * 2 + 1, r0), 0).xyz, texelFetch(uMotion, ivec2(b * 2 + 1, r1), 0).xyz, t);
+}
+bool hasF(int f, int bit) { return (f / bit) % 2 == 1; }
+// 部位の色。見せない部位は hide
+vec3 partColor(int part, out bool hide) {
+  hide = false;
+  int sc = int(aSty.x + 0.5);
+  int sleeve = sc % 4, legs = (sc / 4) % 4, head = (sc / 16) % 8, cos_ = sc / 128;
+  int fw = int(aSty.w + 0.5); int fl = fw % 1024; float female = float(fw / 1024);
+  vec3 aTop = unpackRGB(aCol.x), aBottom = unpackRGB(aCol.y), aShoe = unpackRGB(aCol.z), aAcc = unpackRGB(aCol.w);
+  vec3 skin = mix(vec3(0.97, 0.80, 0.66), vec3(0.60, 0.42, 0.30), aSty.y);
+  vec3 hair = aSty.z > 0.85 ? vec3(0.62, 0.6, 0.58) : mix(vec3(0.07, 0.06, 0.05), vec3(0.42, 0.28, 0.16), aSty.z);
+  vec3 tights = legs == 3 ? aBottom : vec3(0.07, 0.07, 0.08);
+  if (part == 0) return skin;
+  if (part == 1) { hide = head == 3 || cos_ == 5; return hair; }
+  if (part == 2) return aTop;
+  if (part == 3) return sleeve >= 1 ? aTop : skin;
+  if (part == 4) return sleeve >= 2 ? aTop : (hasF(fl, 2) ? aAcc * 0.25 + 0.05 : skin);
+  if (part == 5) return hasF(fl, 1) ? (cos_ == 1 ? vec3(0.95) : aAcc * 0.5 + 0.1) : skin;
+  if (part == 6) return aBottom;
+  if (part == 7) return legs >= 1 ? tights : skin;
+  if (part == 8) return legs >= 2 ? tights : (hasF(fl, 4) ? aAcc : skin);
+  if (part == 9) return legs == 3 ? aBottom : (hasF(fl, 256) ? aAcc : vec3(0.93));
+  if (part == 10) return aShoe;
+  if (part == 11) return hasF(fl, 512) ? aShoe * 0.4 : vec3(0.95);
+  if (part == 32) return aShoe * 0.6 + 0.35;
+  if (part == 12) { hide = head != 1 || cos_ == 1 || cos_ == 5; return aAcc; }
+  if (part == 27) { hide = head != 2 || cos_ == 1; return aAcc; }
+  if (part == 14) { hide = head != 3 || cos_ == 1 || cos_ == 5; return aAcc; }
+  if (part == 28) { hide = head != 4 || cos_ == 1; return aAcc; }
+  if (part == 15) { hide = cos_ != 1; return vec3(0.85, 0.08, 0.1); }
+  if (part == 29) { hide = cos_ != 1; return vec3(0.97); }
+  if (part == 19) { hide = cos_ != 1; return vec3(0.97); }
+  if (part == 16) { hide = !hasF(fl, 32); return vec3(0.98); }
+  if (part == 17) { hide = cos_ != 2; return aAcc; }
+  if (part == 18) { hide = cos_ != 3; return aAcc; }
+  if (part == 20) { hide = cos_ != 4; return aAcc; }
+  if (part == 21) { hide = cos_ != 5; return aAcc; }
+  if (part == 22) { hide = female < 0.5 || head == 3 || cos_ == 5 || cos_ == 1; return hair; }
+  if (part == 23) { hide = !hasF(fl, 64); return aTop * 0.92; }
+  if (part == 24) { hide = !hasF(fl, 128); return aAcc; }
+  if (part == 25) { hide = !hasF(fl, 8); return aAcc; }
+  if (part == 26) { hide = !hasF(fl, 16); return vec3(0.1); }
+  if (part == 30) { hide = int(aAnim.y + 0.5) != ${Mode.SitCurb}; return vec3(0.15, 0.3, 0.55); }
+  if (part == 31) return vec3(0.08);
+  return vec3(1.0, 0.0, 1.0);
 }
 `;
 
-function patch(sh: { vertexShader: string }, withNormal: boolean) {
+function patch(sh: { vertexShader: string; uniforms: Record<string, THREE.IUniform> }, withColor: boolean, tex: THREE.DataTexture) {
+  sh.uniforms.uMotion = { value: tex };
+  sh.uniforms.uRest = { value: REST };
   sh.vertexShader = sh.vertexShader
-    .replace('#include <common>', '#include <common>\nattribute float aMask;\nattribute vec3 aTint;\n' + ANIM_PARS)
-    .replace('#include <begin_vertex>', 'vec3 transformed = animate(vec3(position), false);');
-  if (withNormal) sh.vertexShader = sh.vertexShader
-    .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = animate(vec3(normal), true);')
-    .replace('#include <color_vertex>', '#include <color_vertex>\n#ifdef USE_COLOR\n vColor.rgb = mix(vColor.rgb, vColor.rgb * aTint, aMask);\n#endif');
+    .replace('#include <common>', '#include <common>\n' + VS_PARS)
+    .replace('#include <begin_vertex>', /* glsl */`
+      int bone = int(aBP.x + 0.5), part = int(aBP.y + 0.5);
+      bool hideP; vec3 pcol = partColor(part, hideP);
+      int mode = int(aAnim.y + 0.5);
+      float u = fract(aAnim.x / 6.2831853);
+      int ca; int cb = -1; float w = 0.0;
+      if (mode == ${Mode.Run}) { float s = clamp(aAnim.z, 0.0, 1.999); ca = int(floor(s)); cb = ca + 1; w = s - float(ca); }
+      else ca = MODECLIP[mode];
+      vec4 bq; vec3 bpos; boneAt(ca, u, bone, bq, bpos);
+      if (w > 0.002) { vec4 q2; vec3 p2; boneAt(cb, u, bone, q2, p2); if (dot(bq, q2) < 0.0) q2 = -q2; bq = normalize(mix(bq, q2, w)); bpos = mix(bpos, p2, w); }
+      vec3 local = hideP ? uRest[bone] : position;
+      vec3 transformed = qrot(bq, local - uRest[bone]) + bpos;
+    `);
+  if (withColor) sh.vertexShader = sh.vertexShader
+    .replace('#include <beginnormal_vertex>', /* glsl */`
+      int bone_n = int(aBP.x + 0.5); int mode_n = int(aAnim.y + 0.5);
+      float u_n = fract(aAnim.x / 6.2831853); int ca_n; int cb_n = -1; float w_n = 0.0;
+      if (mode_n == ${Mode.Run}) { float s = clamp(aAnim.z, 0.0, 1.999); ca_n = int(floor(s)); cb_n = ca_n + 1; w_n = s - float(ca_n); } else ca_n = MODECLIP[mode_n];
+      vec4 nq; vec3 np_; boneAt(ca_n, u_n, bone_n, nq, np_);
+      if (w_n > 0.002) { vec4 q2; vec3 p2; boneAt(cb_n, u_n, bone_n, q2, p2); if (dot(nq, q2) < 0.0) q2 = -q2; nq = normalize(mix(nq, q2, w_n)); }
+      vec3 objectNormal = qrot(nq, normal);
+    `)
+    .replace('#include <color_vertex>', '#include <color_vertex>\n vColor = vec4(pcol, 1.0);');
 }
+
+const motionTex = motionTexture();
 
 /** 動く人々（インスタンス描画）。見える人だけを前に詰めて count を変える */
 export class Crowd {
   readonly mesh: THREE.InstancedMesh;
-  private tintBase: Float32Array;
-  private tint: THREE.InstancedBufferAttribute;
+  private st: Float32Array[]; // 服装（人ごと、固定）：aCol, aSty
+  private at: THREE.InstancedBufferAttribute[]; // 描画用（詰めたもの）
   private anim: THREE.InstancedBufferAttribute;
+  private hgt: Float32Array;
   private M: Float32Array;
   private n = 0;
-  constructor(geo: THREE.BufferGeometry, max: number, colorOf: (i: number, c: THREE.Color) => void) {
+  constructor(geo: THREE.BufferGeometry, max: number, styleOf: (i: number, s: Style) => void) {
     const g = geo.clone();
-    this.tintBase = new Float32Array(max * 3);
-    const c = new THREE.Color();
-    for (let i = 0; i < max; i++) { colorOf(i, c); this.tintBase[i * 3] = c.r; this.tintBase[i * 3 + 1] = c.g; this.tintBase[i * 3 + 2] = c.b; }
-    this.tint = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3); this.tint.setUsage(THREE.DynamicDrawUsage);
+    this.st = [new Float32Array(max * 4), new Float32Array(max * 4)];
+    this.hgt = new Float32Array(max);
+    const s = newStyle();
+    const pack = (c: THREE.Color) => Math.round(Math.min(1, Math.max(0, c.r)) * 255) * 65536 + Math.round(Math.min(1, Math.max(0, c.g)) * 255) * 256 + Math.round(Math.min(1, Math.max(0, c.b)) * 255);
+    for (let i = 0; i < max; i++) {
+      Object.assign(s, newStyle()); styleOf(i, s);
+      this.st[0].set([pack(s.top), pack(s.bottom), pack(s.shoe), pack(s.accent)], i * 4);
+      this.st[1].set([s.sleeve + 4 * s.legs + 16 * s.head + 128 * s.costume, s.skin, s.hair, s.flags + 1024 * (s.female ? 1 : 0)], i * 4);
+      this.hgt[i] = s.height;
+    }
+    this.at = ['aCol', 'aSty'].map((name) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); return a; });
     this.anim = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4); this.anim.setUsage(THREE.DynamicDrawUsage);
-    g.setAttribute('aTint', this.tint); g.setAttribute('aAnim', this.anim);
+    g.setAttribute('aAnim', this.anim);
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
-    mat.onBeforeCompile = (sh) => patch(sh, true);
+    mat.onBeforeCompile = (sh) => patch(sh, true, motionTex);
     const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
-    depth.onBeforeCompile = (sh) => patch(sh, false);
+    depth.onBeforeCompile = (sh) => patch(sh, false, motionTex);
     this.mesh = new THREE.InstancedMesh(g, mat, max);
     this.mesh.customDepthMaterial = depth;
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.mesh.frustumCulled = false; this.mesh.castShadow = true;
+    this.mesh.frustumCulled = false; this.mesh.castShadow = true; this.mesh.receiveShadow = true;
     this.M = this.mesh.instanceMatrix.array as Float32Array;
   }
   begin() { this.n = 0; }
-  /** 人 i を置く。向き（cos, sin）は +Z を進む向きへ回す。scale は遠くで大きく見せる倍率 */
+  /** 人 i を置く。向き（cos, sin）は +Z を進む向きへ回す。s は遠くで大きく見せる倍率（身長はこちらで掛ける） */
   put(i: number, x: number, y: number, z: number, cos: number, sin: number, s: number, phase: number, mode: number, k: number, rnd: number) {
     const j = this.n++;
     const M = this.M, o = j * 16;
+    s *= this.hgt[i];
     M[o] = cos * s; M[o + 1] = 0; M[o + 2] = -sin * s; M[o + 3] = 0;
     M[o + 4] = 0; M[o + 5] = s; M[o + 6] = 0; M[o + 7] = 0;
     M[o + 8] = sin * s; M[o + 9] = 0; M[o + 10] = cos * s; M[o + 11] = 0;
     M[o + 12] = x; M[o + 13] = y; M[o + 14] = z; M[o + 15] = 1;
-    const T = this.tint.array as Float32Array, B = this.tintBase;
-    T[j * 3] = B[i * 3]; T[j * 3 + 1] = B[i * 3 + 1]; T[j * 3 + 2] = B[i * 3 + 2];
+    for (let a = 0; a < 2; a++) {
+      const src = this.st[a], dst = this.at[a].array as Float32Array;
+      dst[j * 4] = src[i * 4]; dst[j * 4 + 1] = src[i * 4 + 1]; dst[j * 4 + 2] = src[i * 4 + 2]; dst[j * 4 + 3] = src[i * 4 + 3];
+    }
     const A = this.anim.array as Float32Array;
     A[j * 4] = phase; A[j * 4 + 1] = mode; A[j * 4 + 2] = k; A[j * 4 + 3] = rnd;
   }
   end() {
     this.mesh.count = this.n;
-    this.mesh.instanceMatrix.needsUpdate = true; this.tint.needsUpdate = true; this.anim.needsUpdate = true;
-    this.mesh.instanceMatrix.clearUpdateRanges(); this.tint.clearUpdateRanges(); this.anim.clearUpdateRanges();
-    if (this.n) { this.mesh.instanceMatrix.addUpdateRange(0, this.n * 16); this.tint.addUpdateRange(0, this.n * 3); this.anim.addUpdateRange(0, this.n * 4); }
+    const all = [this.mesh.instanceMatrix, this.anim, ...this.at];
+    for (const a of all) {
+      a.needsUpdate = true; a.clearUpdateRanges();
+      if (this.n) a.addUpdateRange(0, this.n * a.itemSize);
+    }
   }
   get count() { return this.n; }
+  height(i: number) { return this.hgt[i]; }
 }

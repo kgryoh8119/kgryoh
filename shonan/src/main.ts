@@ -5,8 +5,9 @@ import results from '../data/results2025.json';
 import mapJson from '../data/map.json';
 import { buildRace, runnerAt, Ev, Kind, GUN, LIMIT, START_CLOSE, sweepDistAt, finishClock, WATER_KM, FOOD, MEDIC, TOILET_KM, type Results, type Runner } from './race';
 import { Course } from './course';
-import { buildWorld, textSprite, Ground, type MapData } from './world';
-import { personGeometry, Crowd, Mode } from './people';
+import { buildWorld, textSprite, Ground, ROAD_Y, type MapData } from './world';
+import { personGeometry, Crowd, Mode, CYCLE, CLIP_SPEED } from './people';
+import { runnerStyle, spectatorStyle, staffStyle } from './styles';
 
 const map = mapJson as unknown as MapData;
 const res = results as unknown as Results;
@@ -45,11 +46,12 @@ const SCALE = course.L / 42195; // race.ts と同じ距離の補正
 
 // ---- 大会の設営：コースの線・距離表示・関門・スタートとゴール ----------------------
 /** 地図の (x, y) → three.js。高さは地面（橋の上は橋桁）＋h */
-function toWorld(x: number, y: number, h = 0) { return new THREE.Vector3(x, G.at(x, y) + h, -y); }
+function toWorld(x: number, y: number, h = 0) { return new THREE.Vector3(x, G.stand(x, y) + h, -y); }
 const P = new Float32Array(4);
 function posOn(c: Course, d: number, side: number, h = 0) { // side: 進む向きの左へ（m）。高さはコースの中心（道は横に水平）
   c.at(d, P);
-  return new THREE.Vector3(P[0] - P[3] * side, G.at(P[0], P[1]) + h, -(P[1] + P[2] * side));
+  const x = P[0] - P[3] * side, y = P[1] + P[2] * side;
+  return new THREE.Vector3(x, G.stand(x, y, P[0], P[1]) + h, -y);
 }
 /** 物をコースの横に置く。物の +Z が進む向き、+X が左 */
 function placeOn(o: THREE.Object3D, c: Course, d: number, side: number, yaw = 0) {
@@ -67,7 +69,7 @@ function placeOn(o: THREE.Object3D, c: Course, d: number, side: number, yaw = 0)
       for (const k of [0, 2, 1, 0, 3, 2]) pos.push(q[k * 2], ys[k] + y, q[k * 2 + 1]);
     }
   };
-  addLine(course, 0.6, 0.35, 0.12);
+  addLine(course, 0.6, 0.35, 0.012);
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   scene.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x2b6cd8, side: THREE.DoubleSide })));
 }
@@ -105,7 +107,7 @@ course.at(course.L, P); arch(posOn(course, course.L - 2, 0), Math.atan2(P[2], -P
 for (const [c, d] of [[course, map.turns[0]], [course, map.turns[1]], [course10, map.turns10[0]]] as [Course, number][]) {
   for (let k = -2; k <= 2; k++) {
     const cone = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.9, 8), new THREE.MeshLambertMaterial({ color: 0xff6a00 }));
-    cone.position.copy(posOn(c, d + 3, k * 1.6, 0.6)); scene.add(cone);
+    cone.position.copy(posOn(c, d + 3, k * 1.6, 0.45)); scene.add(cone);
   }
 }
 // ---- 給水・給食・救護所・トイレ・1km ごとの表示 --------------------------------------
@@ -146,7 +148,7 @@ function addPerson(d: number, side: number, staff: boolean, act: number, from: n
   course.at(d, P);
   const x = P[0] - P[3] * side, y = P[1] + P[2] * side;
   const sg = side >= 0 ? 1 : -1; // 道の方を向く
-  people.push({ x, y, h: Math.abs(side) < 16 ? G.at(P[0], P[1]) : G.at(x, y), sin: sg * P[3], cos: sg * P[2], d, d2, from, to, ph: rnd() * 6.28, rnd: rnd(), staff, act });
+  people.push({ x, y, h: G.stand(x, y, P[0], P[1]), sin: sg * P[3], cos: sg * P[2], d, d2, from, to, ph: rnd() * 6.28, rnd: rnd(), staff, act });
 }
 const STAFF_FROM = GUN - 3600;
 
@@ -211,11 +213,9 @@ for (let k = 1; k <= 42; k++) {
 
 // ---- ランナー -----------------------------------------------------------------
 const NR = R.length;
-const shirt = [0xe74c3c, 0x2e86de, 0xf1c40f, 0x27ae60, 0xffffff, 0x8e44ad, 0xff7f50, 0x1abc9c, 0x34495e, 0xff69b4, 0xf39c12, 0x00b4d8];
-const runCrowd = new Crowd(personGeometry('runner'), NR, (i, c) => {
+const runCrowd = new Crowd(personGeometry(), NR, (i, st) => {
   const r = R[i];
-  c.setHex(shirt[Math.floor(r.hue * shirt.length)]);
-  if (r.ev === Ev.Ten) c.lerp(new THREE.Color(0x00c48c), 0.35);
+  runnerStyle(i, { sex: r.sex, age: r.age, elite: r.ev === Ev.Full && r.net < 9600, ten: r.ev === Ev.Ten }, st);
 });
 scene.add(runCrowd.mesh);
 const rndOf = R.map((_, i) => { const v = Math.sin(i * 12.9898 + 1.3) * 43758.5453; return v - Math.floor(v); });
@@ -228,16 +228,42 @@ const BIN = 50;
 const binsF = new Float32Array(Math.ceil(course.L / BIN) + 1);
 const binsT = new Float32Array(Math.ceil(course10.L / BIN) + 1);
 const counts = { wait: 0, run: 0, fin: 0, dnf: 0, wait10: 0, run10: 0, fin10: 0, leader: 0, leader10: 0 };
-let wall = 0; // 実時間（秒）：再生が速いときの手足の振り
+let wall = 0; // 実時間（秒）
+let dtWall = 0;
 const ease = (u: number) => { u = Math.min(1, Math.max(0, u)); return u * u * (3 - 2 * u); };
+const TAU = Math.PI * 2;
+
+// 足の運び：位相（rad、1 周期 = 左右 1 歩ずつ）を、進んだ距離 ÷ 1 周期の歩幅 で進める。
+// 走りの強さ s：0 歩く・1 ジョグ・2 走る（モーションキャプチャ）を、身長あたりの速さで選ぶ
+const phaseOf = new Float32Array(NR), lastD = new Float32Array(NR).fill(-1);
+let loS = 1;
+function loco(i: number, v: number, d: number, walk: boolean, wallLoco: boolean): number {
+  const hs = runCrowd.height(i), vn = v / hs;
+  let s: number, cyc: number;
+  if (walk) { s = 0; cyc = CYCLE.walk; }
+  else if (vn <= CLIP_SPEED.jog) { s = Math.min(1, Math.max(0.55, (vn - CLIP_SPEED.walk) / (CLIP_SPEED.jog - CLIP_SPEED.walk))); cyc = CYCLE.walk + (CYCLE.jog - CYCLE.walk) * s; }
+  else if (vn <= CLIP_SPEED.run) { s = 1 + (vn - CLIP_SPEED.jog) / (CLIP_SPEED.run - CLIP_SPEED.jog); cyc = CYCLE.jog + (CYCLE.run - CYCLE.jog) * (s - 1); }
+  else { s = 2; cyc = CYCLE.run * Math.pow(vn / CLIP_SPEED.run, 0.55); }
+  cyc *= hs;
+  if (!walk) cyc = Math.min(cyc, v / 1.2); // ゆっくり走る人も 1 秒に 1.2 周期（144 歩/分）より遅くしない
+  if (wallLoco) phaseOf[i] += dtWall * v / cyc * TAU;
+  else { const dd = d - lastD[i]; if (lastD[i] >= 0 && dd >= 0 && dd < 40) phaseOf[i] += dd / cyc * TAU; }
+  lastD[i] = d;
+  loS = s;
+  return phaseOf[i];
+}
+/** 自分（追体験中のランナー）は描かない */
+let hideIdx = -1;
+/** 一人称（追体験）表示中 */
+let fp = false;
 
 function placeRunners(t: number, camDist: number, tgt: THREE.Vector3) {
   binsF.fill(0); binsT.fill(0);
   for (const k in counts) (counts as any)[k] = 0;
   const crossedF = countLE(crossSortedFull, t), crossed10 = countLE(crossSorted10, t);
-  const scale = Math.min(3.2, Math.max(1, camDist / 260));
+  const scale = fp ? 1 : Math.min(3.2, Math.max(1, camDist / 260));
   const draw = camDist < 6000;
-  const near2 = Math.max(1200, camDist * 2.5) ** 2;
+  const near2 = fp ? 600 ** 2 : Math.max(1200, camDist * 2.5) ** 2;
   const wallLoco = speed > 3; // 速い再生では手足は実時間で振る（そのままだと速すぎて見えない）
   runCrowd.begin();
   for (let i = 0; i < NR; i++) {
@@ -253,15 +279,13 @@ function placeRunners(t: number, camDist: number, tgt: THREE.Vector3) {
       else { counts.run10++; binsT[Math.floor(d / BIN)]++; counts.leader10 = Math.max(counts.leader10, d); }
     } else if (st === 2) { if (ten) counts.fin10++; else counts.fin++; }
     else counts.dnf++;
-    if (!draw) continue;
+    if (!draw || i === hideIdx) continue;
 
     const rn = rndOf[i];
     const lane = 1.4 + (r.lane + 1) * 2.6;
     const vAvg = c.L / r.net;
-    const stride = 0.35 + 0.28 * vAvg; // 1 歩（m）
-    const runPh = (dd: number) => wallLoco ? wall * 9.1 + rn * 6.28 : Math.PI * dd / stride;
-    const walkPh = (dd: number) => wallLoco ? wall * 6.0 + rn * 6.28 : Math.PI * dd / 0.72;
     let X = 0, Y = 0, dd = d, side = lane, yaw = 0, mode: number = Mode.Run, phase = 0, k = 0, custom = false;
+    const walkWall = () => { lastD[i] = -1; return wall * 5.5 + rn * TAU; };
 
     if (st === 0) {
       // スタートラインの後ろへまっすぐ並ぶ（10km は 206m 後ろから）。号砲の前は立って待つ・準備運動、号砲の後は列ごと歩いて進む
@@ -272,35 +296,35 @@ function placeRunners(t: number, camDist: number, tgt: THREE.Vector3) {
       c.at(0, P);
       const bk = back + (ten ? 206 : 0), sd = lane * 1.6 - 5;
       X = P[0] - P[2] * bk - P[3] * sd; Y = P[1] - P[3] * bk + P[2] * sd; custom = true;
-      if (t >= g0) { mode = Mode.Walk; phase = wall * 6 + rn * 6.28; k = 0.2; }
-      else { mode = rn < 0.13 && t < g0 - 90 ? Mode.Stretch : Mode.Stand; phase = wall * 2 + rn * 6.28; }
+      if (t >= g0) { mode = Mode.Walk; phase = walkWall(); }
+      else { mode = rn < 0.13 && t < g0 - 90 ? Mode.Stretch : Mode.Stand; phase = wall * 2 + rn * TAU; lastD[i] = -1; }
     } else if (st === 1) {
-      k = Math.min(1, Math.max(0, (vAvg - 2.2) / 2.8)) * (1 - 0.35 * d / c.L);
       if (kind === Kind.None) {
         // 渋滞（スタート直後など）で遅いときは歩く
         const v = t - 4 > r.cross ? (d - runnerAt(race, r, t - 4).d) / 4 : vAvg;
-        if (v < 1.9) { mode = Mode.Walk; phase = walkPh(d); } else { mode = Mode.Run; phase = runPh(d); }
+        if (v < 1.9) { mode = Mode.Walk; phase = loco(i, Math.max(0.5, v), d, true, wallLoco); }
+        else { mode = Mode.Run; phase = loco(i, v, d, false, wallLoco); k = loS; }
       } else if (kind === Kind.Walk) {
-        mode = Mode.Walk; phase = walkPh(d); k = 0.7;
+        mode = Mode.Walk; phase = loco(i, 1.3, d, true, wallLoco);
       } else if (kind === Kind.Water) {
         // 左の机へ寄る → 止まってマイボトルに注いで飲む → 戻る
-        if (prog < 0.18) { const u = ease(prog / 0.18); side = lane + (WATER_RUN - lane) * u; yaw = 0.9 * Math.sin(u * Math.PI); mode = Mode.Walk; phase = wall * 6 + rn * 6.28; }
-        else if (prog < 0.86) { side = WATER_RUN; yaw = Math.PI / 2; mode = Mode.Drink; phase = wall * 3 + rn * 6.28; }
-        else { const u = ease((prog - 0.86) / 0.14); side = WATER_RUN + (lane - WATER_RUN) * u; yaw = -0.9 * Math.sin(u * Math.PI) + Math.PI / 2 * (1 - u); mode = Mode.Walk; phase = wall * 6 + rn * 6.28; }
+        if (prog < 0.18) { const u = ease(prog / 0.18); side = lane + (WATER_RUN - lane) * u; yaw = 0.9 * Math.sin(u * Math.PI); mode = Mode.Walk; phase = walkWall(); }
+        else if (prog < 0.86) { side = WATER_RUN; yaw = Math.PI / 2; mode = Mode.Drink; phase = wall * 3 + rn * TAU; lastD[i] = -1; }
+        else { const u = ease((prog - 0.86) / 0.14); side = WATER_RUN + (lane - WATER_RUN) * u; yaw = -0.9 * Math.sin(u * Math.PI) + Math.PI / 2 * (1 - u); mode = Mode.Walk; phase = walkWall(); }
       } else if (kind === Kind.Food) {
         // 机から取って、食べながら歩く
         const u = prog < 0.2 ? ease(prog / 0.2) : 1 - ease((prog - 0.2) / 0.4);
         side = lane + (FOOD_RUN - lane) * u; yaw = prog < 0.2 ? 0.5 * u : 0;
-        mode = Mode.Eat; phase = wallLoco ? wall * 5 + rn * 6.28 : Math.PI * d / 0.6;
+        mode = Mode.Eat; phase = loco(i, 1.0, d, true, wallLoco);
       } else if (kind === Kind.Toilet) {
         // 列に並ぶ → 中へ（見えない）→ 戻る
         const e0 = r.evD[ei];
         let tD = toiletD[0]; for (const q of toiletD) if (Math.abs(q - e0) < Math.abs(tD - e0)) tD = q;
         const booth = tD + Math.floor(rn * BOOTHS) * 1.3;
-        if (prog < 0.06) { const u = ease(prog / 0.06); side = lane + (QUEUE_SIDE - lane) * u; yaw = 1.2 * Math.sin(u * Math.PI); mode = Mode.Walk; phase = wall * 6 + rn * 6.28; }
-        else if (prog < 0.78) { dd = e0 + (tD - 1 - e0) * (prog - 0.06) / 0.72; side = QUEUE_SIDE; mode = Mode.Stand; phase = wall * 2 + rn * 6.28; }
+        if (prog < 0.06) { const u = ease(prog / 0.06); side = lane + (QUEUE_SIDE - lane) * u; yaw = 1.2 * Math.sin(u * Math.PI); mode = Mode.Walk; phase = walkWall(); }
+        else if (prog < 0.78) { dd = e0 + (tD - 1 - e0) * (prog - 0.06) / 0.72; side = QUEUE_SIDE; mode = Mode.Stand; phase = wall * 2 + rn * TAU; lastD[i] = -1; }
         else if (prog < 0.93) continue; // 中にいる
-        else { const u = ease((prog - 0.93) / 0.07); dd = booth + (e0 - booth) * u; side = TOILET_SIDE - 1 + (lane - TOILET_SIDE + 1) * u; yaw = -Math.PI * 0.75; mode = Mode.Walk; phase = wall * 6 + rn * 6.28; }
+        else { const u = ease((prog - 0.93) / 0.07); dd = booth + (e0 - booth) * u; side = TOILET_SIDE - 1 + (lane - TOILET_SIDE + 1) * u; yaw = -Math.PI * 0.75; mode = Mode.Walk; phase = walkWall(); }
       }
     } else if (st === 2) {
       // ゴールの後：歩いて会場へ → 4 割ほどは座りこむ、ほかは立って休む・ストレッチ
@@ -310,16 +334,16 @@ function placeRunners(t: number, camDist: number, tgt: THREE.Vector3) {
       const w = 4 + Math.min(after, 300) * 0.7;
       const sd = r.lane * (after > 300 ? 10 : 6);
       X = P[0] + P[2] * w - P[3] * sd; Y = P[1] + P[3] * w + P[2] * sd; custom = true;
-      if (after < 300) { mode = Mode.Walk; phase = wallLoco ? wall * 5.5 + rn * 6.28 : Math.PI * w / 0.65; k = 0.8; }
-      else if (rn < 0.4) { mode = Mode.SitGround; yaw = rn * 20; }
-      else { mode = rn > 0.85 ? Mode.Stretch : Mode.Stand; phase = wall * 2 + rn * 6.28; yaw = rn * 9; }
+      if (after < 300) { mode = Mode.Walk; phase = walkWall(); }
+      else if (rn < 0.4) { mode = Mode.SitGround; yaw = rn * 20; lastD[i] = -1; }
+      else { mode = rn > 0.85 ? Mode.Stretch : Mode.Stand; phase = wall * 2 + rn * TAU; yaw = rn * 9; lastD[i] = -1; }
     } else {
-      // 途中棄権：道の端へ歩いて縁石に座り、収容バスを待つ
+      // 途中棄権：道の端へ歩いて座りこみ、収容バスを待つ
       const since = t - r.stopT;
       const pick = Math.min(r.stopT + 9000, Math.max(r.stopT + 120, sweepAt(r.stopD)));
       if (t > pick) continue;
-      if (since < 25) { const u = ease(since / 25); side = lane + (10 - lane) * u; yaw = 1.3 * Math.sin(u * Math.PI); mode = Mode.Walk; phase = wall * 5 + rn * 6.28; k = 0.9; }
-      else { side = 10 + rn * 1.5; yaw = -Math.PI / 2; mode = Mode.SitCurb; }
+      if (since < 25) { const u = ease(since / 25); side = lane + (10 - lane) * u; yaw = 1.3 * Math.sin(u * Math.PI); mode = Mode.Walk; phase = walkWall(); }
+      else { side = 10.3 + rn * 1.5; yaw = -Math.PI / 2; mode = Mode.SitGround; lastD[i] = -1; }
     }
     c.at(dd, P);
     if (!custom) { X = P[0] - P[3] * side; Y = P[1] + P[2] * side; }
@@ -328,7 +352,7 @@ function placeRunners(t: number, camDist: number, tgt: THREE.Vector3) {
     // 向き：進む向き（world (tx, -ty)）を yaw だけ左へ回す（左 = world (-ty, -tx)）
     const cy = Math.cos(yaw), sy = Math.sin(yaw);
     const wx = P[2] * cy - P[3] * sy, wz = -P[3] * cy - P[2] * sy;
-    runCrowd.put(i, X, custom ? G.at(X, Y) : G.at(P[0], P[1]), -Y, wz, wx, scale, phase, mode, k, rn);
+    runCrowd.put(i, X, custom ? G.stand(X, Y) : G.stand(X, Y, P[0], P[1]), -Y, wz, wx, scale, phase, mode, k, rn);
   }
   runCrowd.end();
 }
@@ -381,13 +405,12 @@ const NSTAFF = people.length;
   for (let k = 0; k < 900; k++) {
     const a = 0.25 + rnd() * 2.64, rr = 20 + rnd() * 45; // 陸側（北）の半円
     const x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr;
-    people.push({ x, y, h: G.at(x, y), sin: -Math.cos(a), cos: Math.sin(a), d: course.L - 1, d2: -1, from: GUN - 3600, to: LIMIT + 1800, ph: rnd() * 6.28, rnd: rnd(), staff: false, act: Mode.Cheer });
+    people.push({ x, y, h: G.stand(x, y), sin: -Math.cos(a), cos: Math.sin(a), d: course.L - 1, d2: -1, from: GUN - 3600, to: LIMIT + 1800, ph: rnd() * 6.28, rnd: rnd(), staff: false, act: Mode.Cheer });
   }
 }
 const coats = [0x2c3e50, 0x7f8c8d, 0xc0392b, 0xecf0f1, 0x8e5a2b, 0x1f6fb2, 0x556b2f, 0xe67e22, 0x4b3f72, 0x111111];
-const pplCrowd = new Crowd(personGeometry('person'), people.length, (i, c) => {
-  if (people[i].staff) c.setHex(0xff7a1a);
-  else c.setHex(coats[Math.floor(Math.abs(Math.sin(i * 7.31)) * coats.length) % coats.length]);
+const pplCrowd = new Crowd(personGeometry(), people.length, (i, st) => {
+  if (people[i].staff) staffStyle(i, st); else spectatorStyle(i, st);
 });
 scene.add(pplCrowd.mesh);
 void NSTAFF;
@@ -587,7 +610,7 @@ addEventListener('hashchange', fromHash);
 let last = performance.now();
 let frame = 0;
 function tick(now: number) {
-  const dt = Math.min(0.1, (now - last) / 1000); last = now; wall = now / 1000;
+  const dt = Math.min(0.1, (now - last) / 1000); last = now; wall = now / 1000; dtWall = dt;
   if (playing) simT = Math.min(T1, simT + dt * speed);
   if (simT >= T1) { playing = false; $('play').textContent = '▶'; }
   slider.value = String(simT);
