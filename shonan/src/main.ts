@@ -7,6 +7,7 @@ import { buildRace, runnerAt, Ev, Kind, GUN, LIMIT, START_CLOSE, sweepDistAt, fi
 import { Course } from './course';
 import { buildWorld, textSprite, Ground, ROAD_Y, type MapData } from './world';
 import { personGeometry, Crowd, Mode, CYCLE, CLIP_SPEED } from './people';
+import { makeGate, type Gate } from './gates';
 import { runnerStyle, spectatorStyle, staffStyle } from './styles';
 
 const map = mapJson as unknown as MapData;
@@ -91,18 +92,13 @@ const gateSigns = race.gates.map((g) => {
   const s = sign(`${g.name.split(' ')[0]} ${fmtHM(g.close)}`, posOn(course, g.d, 10), { bg: 'rgba(20,140,60,0.95)', size: 38 }, 4);
   return { gate: g, ...s, closed: false };
 });
-// スタートとゴールのアーチ
-function arch(at: THREE.Vector3, dir: number, label: string, color: number) {
-  const g = new THREE.Group();
-  const m = new THREE.MeshLambertMaterial({ color });
-  const w = 22;
-  for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(1, 7, 1), m); p.position.set(s * w / 2, 3.5, 0); p.castShadow = true; g.add(p); }
-  const top = new THREE.Mesh(new THREE.BoxGeometry(w + 1, 1.6, 1), m); top.position.y = 7.4; top.castShadow = true; g.add(top);
-  const sp = textSprite(label, { bg: 'rgba(0,0,0,0)', fg: '#fff', size: 56 }); sp.position.set(0, 7.4, 0.8); sp.scale.multiplyScalar(0.55); sp.material.depthTest = false; sp.renderOrder = 4; g.add(sp);
-  g.position.copy(at); g.rotation.y = dir; scene.add(g);
+// スタートとゴールのゲート（当日の写真から。スタートは同じつくりで推定）
+const gates: Gate[] = [];
+for (const [d, side, label] of [[0, 2.5, 'START'], [course.L - 2, 0, 'FINISH']] as [number, number, string][]) {
+  const gt = makeGate(label, [['FULL', GUN], ['10K', race.start10]], 22);
+  course.at(d, P); gt.group.position.copy(posOn(course, d, side)); gt.group.rotation.y = Math.atan2(P[2], -P[3]);
+  scene.add(gt.group); gates.push(gt);
 }
-course.at(0, P); arch(posOn(course, 0, 2.5), Math.atan2(P[2], -P[3]), 'START', 0x1d4f9c);
-course.at(course.L, P); arch(posOn(course, course.L - 2, 0), Math.atan2(P[2], -P[3]), 'FINISH', 0xc0392b);
 // 折り返しのコーン
 for (const [c, d] of [[course, map.turns[0]], [course, map.turns[1]], [course10, map.turns10[0]]] as [Course, number][]) {
   for (let k = -2; k <= 2; k++) {
@@ -627,6 +623,7 @@ function tick(now: number) {
   const sc = sun.shadow.camera; sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext; sc.near = 10; sc.far = 2000; sc.updateProjectionMatrix();
   sun.castShadow = camDist < 2500;
 
+  for (const gt of gates) gt.update(simT);
   placeRunners(simT, camDist, tg);
   placePeople(simT, camDist, tg);
   for (const s of nearSigns) s.visible = camDist < 1600;

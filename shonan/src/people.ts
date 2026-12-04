@@ -371,6 +371,9 @@ function patch(sh: { vertexShader: string; uniforms: Record<string, THREE.IUnifo
       if (w > 0.002) { vec4 q2; vec3 p2; boneAt(cb, u, bone, q2, p2); if (dot(bq, q2) < 0.0) q2 = -q2; bq = normalize(mix(bq, q2, w)); bpos = mix(bpos, p2, w); }
       vec3 local = hideP ? uRest[bone] : position;
       vec3 transformed = qrot(bq, local - uRest[bone]) + bpos;
+      #ifdef USE_COLOR
+      vColor = vec4(pcol, 1.0);
+      #endif
     `);
   if (withColor) sh.vertexShader = sh.vertexShader
     .replace('#include <beginnormal_vertex>', /* glsl */`
@@ -380,8 +383,7 @@ function patch(sh: { vertexShader: string; uniforms: Record<string, THREE.IUnifo
       vec4 nq; vec3 np_; boneAt(ca_n, u_n, bone_n, nq, np_);
       if (w_n > 0.002) { vec4 q2; vec3 p2; boneAt(cb_n, u_n, bone_n, q2, p2); if (dot(nq, q2) < 0.0) q2 = -q2; nq = normalize(mix(nq, q2, w_n)); }
       vec3 objectNormal = qrot(nq, normal);
-    `)
-    .replace('#include <color_vertex>', '#include <color_vertex>\n vColor = vec4(pcol, 1.0);');
+    `);
 }
 
 const motionTex = motionTexture();
