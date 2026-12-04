@@ -8,6 +8,7 @@ import { Course } from './course';
 import { buildWorld, textSprite, Ground, ROAD_Y, type MapData } from './world';
 import { personGeometry, Crowd, Mode, CYCLE, CLIP_SPEED } from './people';
 import { makeGate, type Gate } from './gates';
+import { buildLandmarks, dropOverlaps } from './landmarks';
 import { runnerStyle, spectatorStyle, staffStyle } from './styles';
 
 const map = mapJson as unknown as MapData;
@@ -42,6 +43,7 @@ sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.6;
 scene.add(sun, sun.target);
 
 const G = new Ground(map);
+dropOverlaps(map);
 buildWorld(scene, map, G);
 const SCALE = course.L / 42195; // race.ts と同じ距離の補正
 
@@ -99,6 +101,7 @@ for (const [d, side, label] of [[0, 2.5, 'START'], [course.L - 2, 0, 'FINISH']] 
   course.at(d, P); gt.group.position.copy(posOn(course, d, side)); gt.group.rotation.y = Math.atan2(P[2], -P[3]);
   scene.add(gt.group); gates.push(gt);
 }
+buildLandmarks({ scene, G, map, course, nearSigns: [] });
 // 折り返しのコーン
 for (const [c, d] of [[course, map.turns[0]], [course, map.turns[1]], [course10, map.turns10[0]]] as [Course, number][]) {
   for (let k = -2; k <= 2; k++) {
@@ -848,6 +851,15 @@ $('aboutText').innerHTML = `
 <li>給水・給食・トイレ・歩き：給食 6 か所と品目・救護所・トイレの場所は公式。給水所は 2.5km ごとと仮定。誰がどこで何秒止まるかは推定（2:40 より速い人は止まらない、遅い人ほど給食と歩きが多い、1 割強がトイレに並ぶ）。止まった分は走る所を速くして、ネットタイムは記録どおり。</li>
 <li>沿道の応援の人数・場所、松林、建物の高さ・屋根・窓（地図には形だけ）は推定。地面の高さと橋は国土地理院の標高と道路から。西湘バイパス区間には応援を置いていない。</li>
 </ul>
-<p>出典：第20回湘南国際マラソン公式サイト（shonan-kokusai.jp）、国土地理院。</p>`;
+<p><b>人の動き・服装・会場</b></p>
+<ul>
+<li>走る・ジョグ・歩くの動きは、カーネギーメロン大学のモーションキャプチャ（CMU Graphics Lab Motion Capture Database、BVH 版）の実測から。速さに合わせて混ぜ、歩幅とピッチを合わせて足が滑らないようにした。立つ・座る・飲む・応援などは手づけ。</li>
+<li>足は地面と道の高さ（橋・坂を含む）に合わせて立たせている。</li>
+<li>服装：当日の写真（ランナーのブログ）から、参加賞のベージュの T シャツ（約 4 割）・黒タイツ・アームカバー・キャップ・手袋・ランニングベスト・サンタなどの仮装の割合を推定。一人ひとり色・長さ・小物・身長が違う。</li>
+<li>フィニッシュのゲート：当日の写真から（黄色の水玉の板・FINISH・Take Action, Be Better・FULL と 10K の時計）。スタートのゲートは写真が見つからず、同じつくりと推定。</li>
+<li>新江ノ島水族館・片瀬江ノ島駅（竜宮城の形）・江の島シーキャンドルは、写真の記憶と地図からの簡略な形。沿道の店の名前と場所は OpenStreetMap（© OpenStreetMap contributors）から、名前のわからない店は種類だけの看板（推定）。ロゴは描いていない。</li>
+<li>「自分の記録で追体験」は、入力したタイムにいちばん近い人を自分とみなし、グロスや 5km ごとの通過があればそれに合わせる。入力はこのブラウザの中だけに保存。</li>
+</ul>
+<p>出典：第20回湘南国際マラソン公式サイト（shonan-kokusai.jp）、国土地理院、CMU Graphics Lab Motion Capture Database（mocap.cs.cmu.edu）、OpenStreetMap、当日の写真（ランナーのブログ）。</p>`;
 
 requestAnimationFrame(tick);
