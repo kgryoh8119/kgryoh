@@ -1,6 +1,6 @@
 // v102：遠くの簡略な人・車（2 段の描き分けの「遠く」の側）。
 // 近くは今までの精細な人（people.ts、1 人 約 900 三角形）と車（vehgen.ts）、上限を超えた分と遠くの分はここで描く。
-// 人は 6 角の柱と頭（22 三角形）、車は車体と屋根の 2 つの箱（20 三角形）。影は落とさない。押したときの紹介（v98）は近くの精細な人・車だけ。
+// 人は 4 角の柱と頭（22 三角形）、車は車体と屋根の 2 つの箱（20 三角形）。影は落とさない。押したときの紹介（v98）は近くの精細な人・車だけ。
 import * as THREE from 'three';
 import { lanePos, walkPos, type PathEnv, type PathOut } from './farpath';
 
@@ -10,7 +10,7 @@ export function lowPersonGeo(): THREE.BufferGeometry {
   const tri = (a: number[], b: number[], c: number[], k: number) => { pos.push(...a, ...b, ...c); for (let i = 0; i < 3; i++) col.push(k, k, k); };
   const S = 6, r0 = 0.17, r1 = 0.21, y0 = 0, y1 = 1.42;
   for (let i = 0; i < S; i++) {
-    const a0 = (i / S) * Math.PI * 2, a1 = ((i + 1) / S) * Math.PI * 2;
+    const a0 = (i / S + 0.125) * Math.PI * 2, a1 = ((i + 1) / S + 0.125) * Math.PI * 2;
     const p = (a: number, r: number, y: number) => [Math.cos(a) * r, y, Math.sin(a) * r * 0.75];
     // 側面（下が脚で少し暗い）
     tri(p(a0, r0, y0), p(a1, r1, y1), p(a1, r0, y0), 0.62); tri(p(a0, r0, y0), p(a0, r1, y1), p(a1, r1, y1), 0.62);
@@ -18,11 +18,38 @@ export function lowPersonGeo(): THREE.BufferGeometry {
   }
   // 頭（8 面）
   const hy = 1.53, hr = 0.12, top = [0, hy + hr, 0], bot = [0, hy - hr, 0];
-  for (let i = 0; i < 4; i++) { const a0 = (i / 4) * Math.PI * 2, a1 = ((i + 1) / 4) * Math.PI * 2, q0 = [Math.cos(a0) * hr, hy, Math.sin(a0) * hr], q1 = [Math.cos(a1) * hr, hy, Math.sin(a1) * hr];
+  for (let i = 0; i < 3; i++) { const a0 = (i / 3) * Math.PI * 2, a1 = ((i + 1) / 3) * Math.PI * 2, q0 = [Math.cos(a0) * hr, hy, Math.sin(a0) * hr], q1 = [Math.cos(a1) * hr, hy, Math.sin(a1) * hr];
     tri(q0, top, q1, 0.3); tri(q0, q1, bot, 0.45); }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.computeVertexNormals(); return g;
+}
+/** v108：遠くのランナー（26 三角形。前の遠くの人と同じ数）。lowPersonGeo と同じ大きさで、腰（y 0.88）で上下に分けた 4 角の柱と頭。
+ *  属性 aReg：0 上（インスタンスの色＝シャツ・仮装の色）・1 下（aLow＝ランニングパンツ・仮装の脚の色）・2 頭（色はそのまま：顔と髪） */
+export function lowRunnerGeo(): THREE.BufferGeometry {
+  const pos: number[] = [], col: number[] = [], reg: number[] = [];
+  const tri = (a: number[], b: number[], c: number[], k: number[], g: number) => { pos.push(...a, ...b, ...c); for (let i = 0; i < 3; i++) { col.push(k[0], k[1], k[2]); reg.push(g); } };
+  const S = 4, r0 = 0.15, rm = 0.19, r1 = 0.21, y0 = 0, ym = 0.88, y1 = 1.42, G = [0.75, 0.75, 0.75], T = [0.95, 0.95, 0.95];
+  for (let i = 0; i < S; i++) {
+    const a0 = (i / S + 0.125) * Math.PI * 2, a1 = ((i + 1) / S + 0.125) * Math.PI * 2;
+    const p = (a: number, r: number, y: number) => [Math.cos(a) * r, y, Math.sin(a) * r * 0.75];
+    tri(p(a0, r0, y0), p(a1, rm, ym), p(a1, r0, y0), G, 1); tri(p(a0, r0, y0), p(a0, rm, ym), p(a1, rm, ym), G, 1);   // 脚（パンツ・タイツ）
+    tri(p(a0, rm, ym), p(a1, r1, y1), p(a1, rm, ym), T, 0); tri(p(a0, rm, ym), p(a0, r1, y1), p(a1, r1, y1), T, 0);   // 胴（シャツ）
+    tri(p(a0, r1, y1), [0, y1 + 0.02, 0], p(a1, r1, y1), [1, 1, 1], 0);
+  }
+  const hy = 1.53, hr = 0.12, top = [0, hy + hr, 0], bot = [0, hy - hr, 0], HAIR = [0.05, 0.045, 0.04], FACE = [0.62, 0.45, 0.33];
+  for (let i = 0; i < 3; i++) { const a0 = (i / 3) * Math.PI * 2, a1 = ((i + 1) / 3) * Math.PI * 2, q0 = [Math.cos(a0) * hr, hy, Math.sin(a0) * hr], q1 = [Math.cos(a1) * hr, hy, Math.sin(a1) * hr];
+    tri(q0, top, q1, HAIR, 2); tri(q0, q1, bot, FACE, 2); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('aReg', new THREE.Float32BufferAttribute(reg, 1));
+  g.computeVertexNormals(); return g;
+}
+/** v108：遠くのランナーの材質（上はインスタンスの色、下は aLow、頭は頂点色のまま） */
+export function lowRunnerMat(): THREE.MeshLambertMaterial {
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  mat.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aReg; attribute vec3 aLow;')
+    .replace('#include <color_vertex>', '#include <color_vertex>\nif (aReg > 1.5) vColor.xyz = color.xyz; else if (aReg > 0.5) vColor.xyz = color.xyz * aLow;'); };
+  mat.customProgramCacheKey = () => 'low-runner-1'; return mat;
 }
 /** 簡略な車：長さ 1・幅 1・高さ 1 の単位（インスタンスの拡大で車・バス・自転車にする）。前が +z。窓は暗い帯 */
 export function lowCarGeo(): THREE.BufferGeometry {

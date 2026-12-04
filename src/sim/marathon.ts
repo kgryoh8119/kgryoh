@@ -441,3 +441,31 @@ export function sanitizeMarathon(s: GameState): void {
   if (Number.isInteger(m.turn) && (m.turn as number) >= 0 && (m.turn as number) < N) out.turn = m.turn as number;
   s.marathon = out;
 }
+
+// ---------------------------------------------------------------- v108：ペースランナーと車いすの部（画面に出す人。sim の参加者・効果には数えない）
+/** ペースランナーの目標の時間（フル。時間） */
+export const PACE_TARGETS = [3.5, 4, 4.5, 5];
+export interface Pacer { j: number; target: number; start: number; queue: number; lat: number }
+const pacerCache = new WeakMap<Field, Pacer[]>();
+/** フルのペースランナー：目標の時間（3:30・4:00・4:30・5:00）ごとに 1〜2 人。申告がその時間に近い人たち（完走の時間 ±4%）の並ぶ位置の真ん中から、
+ *  そのウェーブでスタートの線を越え、ずっと同じ速さ（42.195km ÷ 目標の時間）で走る。近い人が 3 人より少ない目標には出さない */
+export function pacers(f: Field): Pacer[] {
+  const hit = pacerCache.get(f); if (hit) return hit;
+  const out: Pacer[] = [];
+  if (f.count[0]) PACE_TARGETS.forEach((h, j) => { const tg = h * 3600, near: number[] = []; for (let k = 0; k < f.n; k++) if (f.cat[k] === 0 && Math.abs(f.T[k] - tg) <= tg * 0.04) near.push(k);
+    if (near.length < 3) return; near.sort((a, b) => f.start[a] - f.start[b] || a - b); const m = near[near.length >> 1], two = near.length >= 20;
+    for (let q = 0; q < (two ? 2 : 1); q++) out.push({ j, target: tg, start: f.start[m], queue: f.queue[m], lat: two ? (q ? 0.42 : -0.42) : 0 }); });
+  pacerCache.set(f, out); return out;
+}
+/** 一定の速さで走る人（ペースランナー・車いす）のいま：0 スタート待ち（d は並ぶ位置の負の値）、1 走っている、2 ゴールした */
+export function evenAt(start: number, T: number, queue: number, hour: number, D = CAT_DIST.full): { st: 0 | 1 | 2; d: number } {
+  const net = (hour - start) * 3600; if (net < 0) return { st: 0, d: -queue }; if (net >= T) return { st: 2, d: D }; return { st: 1, d: net / T * D };
+}
+export interface Wheeler { j: number; T: number; start: number; lat: number }
+/** 車いすの部（フルがあるとき）：フルの号砲の 5 分前に、スタートの線の先頭から。人数はフルの 0.2%（2〜10 人）。
+ *  完走の時間は、いちばん速い人の時間の 8 分前〜30 分後（先導車より 10 分以上は先に出ないので、通行止めの前に道へ出ることはない） */
+export function wheelers(f: Field, seed: number): Wheeler[] {
+  if (!f.count[0]) return []; const n = Math.max(2, Math.min(10, Math.round(f.count[0] * 0.002))), out: Wheeler[] = [], best = CAT_TIME.full.best;
+  for (let j = 0; j < n; j++) out.push({ j, T: best - 480 + hsh(seed, j, 21) * 2280, start: f.gun[0] - 5 / 60, lat: (j % 3 - 1) * 0.5 });
+  return out.sort((a, b) => a.T - b.T);
+}
