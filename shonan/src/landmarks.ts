@@ -174,10 +174,10 @@ export function buildLandmarks({ scene, G, map, course }: Deps) {
     put(station(), STATION[0], STATION[1], 0, 1, Math.max(0.3, G.terrain(STATION[0], STATION[1])));
   }
   put(candle(), CANDLE[0], CANDLE[1], 0, 1, G.terrain(CANDLE[0], CANDLE[1]) - 0.5);
-  { // 会場：フィニッシュの先、左右
+  { // 会場（テント・キッチンカー）：フィニッシュの通路の先、左（海側）の駐車場の端
     course.at(course.L, P);
     const fx = P[2], fy = P[3], lx = -fy, ly = fx;
-    const x = P[0] + fx * 60 + lx * 40, y = P[1] + fy * 60 + ly * 40;
+    const x = P[0] + fx * 80 + lx * 29, y = P[1] + fy * 80 + ly * 29;
     put(venue(), x, y, -lx, -ly, G.stand(x, y));
   }
 

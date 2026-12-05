@@ -15,6 +15,8 @@ export interface MapData {
 const U = 0.5;
 /** 道路の表面の高さ（地面からの上げ）。人・物はこの上に立つ */
 export const ROAD_Y = 0.18;
+/** 駐車場などの舗装の高さ（地面から） */
+export const PAVE_Y = 0.13;
 function pts(f: number[]): THREE.Vector2[] { const o: THREE.Vector2[] = []; for (let i = 0; i < f.length; i += 2) o.push(new THREE.Vector2(f[i] * U, f[i + 1] * U)); return o; }
 
 // ---- 地面の高さ ----------------------------------------------------------------
@@ -75,7 +77,20 @@ export class Ground {
     return dk !== undefined ? Math.max(dk, t) : Math.max(0.3, t);
   }
   /** 人が立つ高さ：(x, y) に立つ人。道の上は道の中心 (cx, cy) の表面、道の外の地面が高ければ地面 */
-  stand(x: number, y: number, cx = x, cy = y): number { return Math.max(this.at(cx, cy) + ROAD_Y, this.terrain(x, y) + 0.03); }
+  stand(x: number, y: number, cx = x, cy = y): number { return Math.max(this.at(cx, cy) + ROAD_Y, this.onPaved(x, y) ? Math.max(0.3, this.terrain(x, y)) + PAVE_Y + 0.02 : this.terrain(x, y) + 0.03); }
+  /** 地図の道路データに無い舗装（駐車場など）：paveAreas が足す */
+  paved: { x0: number; x1: number; y0: number; y1: number; ring: [number, number][] }[] = [];
+  onPaved(x: number, y: number): boolean {
+    for (const a of this.paved) {
+      if (x < a.x0 || x > a.x1 || y < a.y0 || y > a.y1) continue;
+      let inside = false; const r = a.ring;
+      for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+        if ((r[i][1] > y) !== (r[j][1] > y) && x < (r[j][0] - r[i][0]) * (y - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) inside = !inside;
+      }
+      if (inside) return true;
+    }
+    return false;
+  }
   /** 地形のメッシュ */
   mesh(): THREE.Mesh {
     const { nx, ny, x0, y0, st } = this;
@@ -535,7 +550,7 @@ export function paveAreas(scene: THREE.Scene, G: Ground, areas: { ring: [number,
     // 少しまだらに（補修の跡・汚れ）
     const n = Math.sin(x * 0.37 + y * 0.11) * Math.sin(y * 0.29 - x * 0.07);
     c.copy(base).multiplyScalar(1 + n * 0.035);
-    pos.push(x, Math.max(0.3, G.terrain(x, y)) + 0.05, -y); col.push(c.r, c.g, c.b);
+    pos.push(x, Math.max(0.3, G.terrain(x, y)) + PAVE_Y, -y); col.push(c.r, c.g, c.b);
   };
   const tri = (a: THREE.Vector2, b: THREE.Vector2, d: THREE.Vector2, base: THREE.Color, depth = 0): void => {
     const ab = a.distanceTo(b), bd = b.distanceTo(d), da = d.distanceTo(a), m = Math.max(ab, bd, da);
@@ -548,6 +563,8 @@ export function paveAreas(scene: THREE.Scene, G: Ground, areas: { ring: [number,
     v(a.x, a.y, base); v(b.x, b.y, base); v(d.x, d.y, base);
   };
   for (const ar of areas) {
+    const xs = ar.ring.map((p) => p[0]), ys = ar.ring.map((p) => p[1]);
+    G.paved.push({ x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys), ring: ar.ring });
     const ring = ar.ring.map(([x, y]) => new THREE.Vector2(x, y));
     if (THREE.ShapeUtils.isClockWise(ring)) ring.reverse(); // 反時計回り（上から見て表）
     const base = ar.kind === 'dirt' ? cD : cA;

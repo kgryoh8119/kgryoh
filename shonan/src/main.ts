@@ -145,7 +145,7 @@ const gateSigns = race.gates.map((g) => {
 const gates: Gate[] = [];
 { // フィニッシュのゲート（当日の写真から）
   const d = course.L - 2;
-  const gt = makeGate('FINISH', [['FULL', GUN], ['10K', race.start10]], 22);
+  const gt = makeGate('FINISH', [['FULL', GUN], ['10K', race.start10]], 12); // 駐車場の中の通路（写真：幅 10m ほど）
   course.at(d, P); gt.group.position.copy(posOn(course, d, 0)); gt.group.rotation.y = Math.atan2(P[2], -P[3]);
   scene.add(gt.group); gates.push(gt);
 }
@@ -301,6 +301,81 @@ for (const d0 of toiletD) {
   }
   g.add(smallSign('トイレ', 'rgba(60,90,140,0.95)', 3.4, 3));
   placeOn(g, course, d0, TOILET_SIDE);
+}
+// ---- フィニッシュエリア（大会の「フィニッシュ管理」資料 2025 の図 1）---------------------------------
+// 第1駐車場の中。ゴールの先に計測マット 15m → 10m → メダル渡し 20m → 計測タグ回収 20m、その先は荷物エリアへ。
+// 左（海側）に救護テントの列とフィニッシュ管理テント、右（山側）に中継のクレーン。手前の道の両側は白いフェンス
+const FIN_LANE = 4.6; // 通路の半分の幅（資料：10km・フル 4m ＋ 2km 3m ＋ 間）
+function finXY(fwd: number, side: number): [number, number] { // ゴールの所から前へ fwd、左へ side
+  course.at(course.L, P);
+  return [P[0] + P[2] * fwd - P[3] * side, P[1] + P[3] * fwd + P[2] * side];
+}
+{
+  const fin = new THREE.Group();
+  course.at(course.L, P);
+  const yaw = Math.atan2(P[2], -P[3]); // local +z → 進む向き
+  const put = (o: THREE.Object3D, fwd: number, side: number, rot = 0) => {
+    const [x, y] = finXY(fwd, side); o.position.set(x, G.stand(x, y), -y); o.rotation.y = yaw + rot; fin.add(o); return o;
+  };
+  // 白いフェンス（2m の板）：ゴールの手前の道と、ゴールの先の通路の両側
+  const geoFence = new THREE.BoxGeometry(0.06, 1.0, 2.0); geoFence.translate(0, 0.62, 0);
+  const matFence = lam(0xf4f4f2);
+  const fenceAt = (x: number, y: number, tx: number, ty: number) => {
+    const m = new THREE.Mesh(geoFence, matFence); m.position.set(x, G.stand(x, y), -y); m.rotation.y = Math.atan2(tx, -ty); fin.add(m);
+  };
+  for (let d = course.L - 94; d < course.L - 1; d += 2) { // 手前：駐車場に入ってからコースに沿って
+    course.at(d + 1, P);
+    for (const sd of [-FIN_LANE - 0.6, FIN_LANE + 0.6]) fenceAt(P[0] - P[3] * sd, P[1] + P[2] * sd, P[2], P[3]);
+  }
+  course.at(course.L, P);
+  for (let f = 1; f < 66; f += 2) for (const sd of [-FIN_LANE - 0.6, FIN_LANE + 0.6]) { const [x, y] = finXY(f, sd); fenceAt(x, y, P[2], P[3]); }
+  // 計測マット（青）：ゴールの所
+  const mat = new THREE.Mesh(new THREE.BoxGeometry(FIN_LANE * 2, 0.03, 4), lam(0x1f5fbf)); put(mat, 1.5, 0); mat.position.y += 0.015;
+  // メダル渡し（25〜45m）：両側に机と、真ん中にメダルのラック
+  const geoRack = new THREE.BoxGeometry(0.5, 1.5, 3.5); geoRack.translate(0, 0.75, 0);
+  const matRack = lam(0xc9a43a);
+  for (const z of [27, 32, 37, 42]) {
+    for (const sd of [-FIN_LANE + 0.6, FIN_LANE - 0.6]) put(new THREE.Mesh(geoTable, matTable), z, sd);
+    put(new THREE.Mesh(geoRack, matRack), z, 0);
+  }
+  // 計測タグ回収（45〜65m）：ベンチ 6 台 × 3 列
+  const geoBench = new THREE.BoxGeometry(0.4, 0.45, 1.8); geoBench.translate(0, 0.225, 0);
+  const matBench = lam(0x6b6f74);
+  for (const sd of [-3, 0, 3]) for (let k = 0; k < 6; k++) put(new THREE.Mesh(geoBench, matBench), 47 + k * 3, sd);
+  // テント：左（海側）に救護テント 8 張り（赤い屋根）、ゴールの横にフィニッシュ管理テント（青）
+  const tentG = (w: number, len: number, top: THREE.Material) => { const g = new THREE.Group(); canopy(g, w, len, -len / 2, top); g.traverse((o) => { o.castShadow = true; }); return g; };
+  const matRed = lam(0xd23a32);
+  for (let k = 0; k < 8; k++) put(tentG(3, 3, matRed), 8 + k * 6.5, FIN_LANE + 5.5);
+  put(tentG(4, 6, matCanopyB), -6, FIN_LANE + 6);
+  const sp = smallSign('救護', 'rgba(200,40,40,0.95)', 3.4); put(sp, 30, FIN_LANE + 5.5);
+  // 中継のクレーン（右＝山側、ゴールの 25m 先）：台車・柱・腕・カメラ
+  {
+    const cr = new THREE.Group(); const dark = lam(0x2b2f36);
+    cr.add(new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.6, 3.2).translate(0, 0.3, 0), dark));
+    cr.add(new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.25, 6, 8).translate(0, 3.6, 0), dark));
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 11).translate(0, 0, 3.5), dark); arm.position.y = 6.6; arm.rotation.x = -0.32; arm.rotation.y = -Math.PI * 0.6; cr.add(arm);
+    const cam = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.45, 0.7), lam(0x111111)); cam.position.set(0, 0, 9); arm.add(cam);
+    cr.traverse((o) => { o.castShadow = true; });
+    put(cr, 25, -FIN_LANE - 3.2);
+  }
+  scene.add(fin);
+  // スタッフ：メダル渡し・計測タグ回収・テープ係（10:00 から）
+  const STAFF_FIN = race.start10 + 1200;
+  for (const z of [27, 32, 37, 42]) for (const sd of [-FIN_LANE + 1.4, FIN_LANE - 1.4]) { addPerson(course.L, 0, true, Mode.HandOut, STAFF_FIN, LIMIT + 900); relocate(z, sd); }
+  for (let k = 0; k < 10; k++) { addPerson(course.L, 0, true, Mode.Stand, STAFF_FIN, LIMIT + 900); relocate(47 + (k % 5) * 4, k < 5 ? -1.5 : 1.5); }
+  for (const sd of [-FIN_LANE - 1.2, FIN_LANE + 1.2]) { addPerson(course.L, 0, true, Mode.Clap, STAFF_FIN, LIMIT + 900); relocate(3, sd); }
+  // 応援：手前の道のフェンスの外（ゴールに近いほど多い）。10km の先頭が来る少し前から
+  for (let k = 0; k < 700; k++) {
+    const back = 2 + 92 * rnd() ** 1.6, sg = rnd() < 0.5 ? -1 : 1;
+    addPerson(course.L - back, sg * (FIN_LANE + 1.4 + rnd() * 3.2), false, Mode.Cheer, race.start10 + 1200, LIMIT + 1200);
+  }
+}
+/** 最後に足した人を、ゴールの所から前へ fwd・左へ side の所へ動かし、通路の方を向かせる */
+function relocate(fwd: number, side: number) {
+  const pp = people[people.length - 1], [x, y] = finXY(fwd, side);
+  course.at(course.L, P);
+  const sg = side >= 0 ? 1 : -1;
+  pp.x = x; pp.y = y; pp.h = G.stand(x, y); pp.sin = sg * P[3]; pp.cos = sg * P[2]; pp.d = course.L - 1;
 }
 // 関門の係員
 for (const gt of race.gates) { addPerson(gt.d - 4, 10.5, true, Mode.Clap, STAFF_FROM, gt.close + 900); addPerson(gt.d + 4, 10.5, true, Mode.Stand, STAFF_FROM, gt.close + 900); }
@@ -548,14 +623,14 @@ function placeRunners(t: number, camDist: number, tgt: THREE.Vector3) {
         else { const u = ease((prog - 0.93) / 0.07); dd = booth + (e0 - booth) * u; side = TOILET_SIDE - 1 + (lane - TOILET_SIDE + 1) * u; yaw = -Math.PI * 0.75; mode = Mode.Walk; phase = walkWall(); }
       }
     } else if (st === 2) {
-      // ゴールの後：歩いて会場へ → 4 割ほどは座りこむ、ほかは立って休む・ストレッチ
+      // ゴールの後：通路（メダル・計測タグ回収、約 65m）を歩き、その先の荷物エリアの方へ広がる → 4 割ほどは座りこむ、ほかは立って休む・ストレッチ
       const after = t - finishClock(r);
       if (after > 1500) continue;
-      c.at(c.L, P);
-      const w = 4 + Math.min(after, 300) * 0.7;
-      const sd = r.lane * (after > 300 ? 10 : 6);
-      X = P[0] + P[2] * w - P[3] * sd; Y = P[1] + P[3] * w + P[2] * sd; custom = true;
-      if (after < 300) { mode = Mode.Walk; phase = walkWall(); }
+      let w: number, sd: number;
+      if (after < 130) { w = 4 + after * 0.5; sd = r.lane * (FIN_LANE - 1); }
+      else { const u = ease(Math.min(1, (after - 130) / 150)); w = 69 + u * (20 + rn * 60); sd = r.lane * ((FIN_LANE - 1) + u * 22); }
+      [X, Y] = finXY(w, sd); custom = true;
+      if (after < 280) { mode = Mode.Walk; phase = walkWall(); }
       else if (rn < 0.4) { mode = Mode.SitGround; yaw = rn * 20; lastD[i] = -1; }
       else { mode = rn > 0.85 ? Mode.Stretch : Mode.Stand; phase = wall * 2 + rn * TAU; yaw = rn * 9; lastD[i] = -1; }
     } else {
@@ -693,14 +768,6 @@ const NSTAFF = people.length;
       const tLeave = Math.max(sweepAt(d), sweepAt(back));
       addPerson(d, off, false, Mode.Cheer, GUN - 3600, tLeave + 900 + rnd() * 900, back);
     }
-  }
-  // ゴールの会場のまわり
-  course.at(course.L, P);
-  const cx = P[0], cy = P[1];
-  for (let k = 0; k < 900; k++) {
-    const a = 0.25 + rnd() * 2.64, rr = 20 + rnd() * 45; // 陸側（北）の半円
-    const x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr;
-    people.push({ x, y, h: G.stand(x, y), sin: -Math.cos(a), cos: Math.sin(a), d: course.L - 1, d2: -1, from: GUN - 3600, to: LIMIT + 1800, ph: rnd() * 6.28, rnd: rnd(), staff: false, act: Mode.Cheer });
   }
 }
 const coats = [0x2c3e50, 0x7f8c8d, 0xc0392b, 0xecf0f1, 0x8e5a2b, 0x1f6fb2, 0x556b2f, 0xe67e22, 0x4b3f72, 0x111111];
@@ -1425,6 +1492,7 @@ $('aboutText').innerHTML = `
 <li>足は地面と道の高さ（橋・坂を含む）に合わせて立たせている。</li>
 <li>距離の看板：当日の写真（20km・35km）から、白い板に緑の帯・大きな距離・「次のトイレまで ◯m」の形で 1km ごとに。中間点と「あと1km」の看板は形を推定。</li>
 <li>服装：当日の写真（ランナーのブログ）から、参加賞のベージュの T シャツ（約 4 割）・黒タイツ・アームカバー・キャップ・手袋・ランニングベスト・サンタなどの仮装の割合を推定。一人ひとり色・長さ・小物・身長が違う。</li>
+<li>フィニッシュの場所：大会の「フィニッシュ管理」資料（2025）から、大磯プリンスホテル第1駐車場の中。バイパスから駐車場の東の端へ入り、西向きにゴール（当日のゴール写真の向き）。ゴールの先の計測マット・メダル渡し・計測タグ回収・救護テント・中継クレーンの並びは資料の図のとおり。曲がり方は航空写真から推定。</li>
 <li>フィニッシュのゲート：当日の写真から（黄色の水玉の板・FINISH・Take Action, Be Better・FULL と 10K の時計）。スタートのゲートは写真が見つからず、同じつくりと推定。</li>
 <li>新江ノ島水族館・片瀬江ノ島駅（竜宮城の形）・江の島シーキャンドルは、写真の記憶と地図からの簡略な形。沿道の店の名前と場所は OpenStreetMap（© OpenStreetMap contributors）から、名前のわからない店は種類だけの看板（推定）。ロゴは描いていない。</li>
 <li>「自分の記録で追体験」は、入力したタイムにいちばん近い人を自分とみなし、グロスや 5km ごとの通過があればそれに合わせる。入力はこのブラウザの中だけに保存。</li>
