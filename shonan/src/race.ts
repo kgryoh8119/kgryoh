@@ -274,6 +274,11 @@ export function buildRace(res: Results, course: CourseInfo): Race {
 
   for (const r of full) finalize(r, profiles[r.prof]);
 
+  // 並び順をスタートラインを越える順に合わせる。制限時間・関門に間に合わせるためにスタートを早めた人は、
+  // そのままだと列の後ろから一気にラインへ飛ぶので、越える順の位置（前の方のブロック）に並んでいたことにする
+  full.sort((a, b) => a.cross - b.cross || a.seedRank - b.seedRank);
+  full.forEach((r, i) => { r.seedRank = i; });
+
   // 10km（記録の一覧は無い。完走 4,433 人・トップ 32:31／女子 37:06・制限 2 時間から対数正規で作った推定）
   const start10 = hms(res.fun10k.start);
   const n10 = res.fun10k.finishers;

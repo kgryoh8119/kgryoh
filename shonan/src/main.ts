@@ -345,25 +345,27 @@ const me = { x: 0, y: 0, z: 0, hx: 0, hz: 1, mode: 0, phase: 0, k: 0, seen: fals
 const BLOCKS = EVENT.blocks ?? [];
 interface Lot { x: number; y: number; ex: number; ey: number; d1: number; d2: number; go: number; walk: number }
 const lotOf: (Lot | null)[] = R.map(() => null);
-{
-  const full = R.map((r, i) => [r, i] as [Runner, number]).filter(([r]) => r.ev === Ev.Full).sort((a, b) => a[0].seedRank - b[0].seedRank);
-  const tot = BLOCKS.reduce((a, b) => a + b.n, 0);
+/** 列の中の位置（スタートラインから後ろへ何 m・横へ何 m）。placeRunners と同じ式 */
+const queueBack = (rank: number, ten: boolean) => 0.8 + rank / 26 * 0.8 + (ten ? 206 : 0);
+const queueSide = (r: Runner) => (1.4 + (r.lane + 1) * 2.6) * 1.6 - 5;
+/** 人を申告順に、ブロックの場所へ割り当てる（ブロックの n の割合で分ける） */
+function assignLots(list: [Runner, number][], blocks: typeof BLOCKS, ten: boolean) {
+  const tot = blocks.reduce((a, b) => a + b.n, 0);
   course.at(0, P);
   const fx = P[2], fy = P[3], lx = -fy, ly = fx;
   let k0 = 0;
-  BLOCKS.forEach((B, bi) => {
-    const cnt = bi === BLOCKS.length - 1 ? full.length - k0 : Math.round(full.length * B.n / tot);
+  blocks.forEach((B, bi) => {
+    const cnt = bi === blocks.length - 1 ? list.length - k0 : Math.round(list.length * B.n / tot);
     const rows = Math.ceil(cnt / B.row), gap = B.len / rows;
     for (let k = 0; k < cnt; k++) {
-      const [r, i] = full[k0 + k];
+      const [r, i] = list[k0 + k];
       const row = Math.floor(k / B.row), col = k % B.row;
       const back = B.b + row * gap, left = B.l + (col - (B.row - 1) / 2) * (B.w / B.row);
       const x = P[0] - fx * back + lx * left, y = P[1] - fy * back + ly * left;
       // バイパスへの出口：同じ「後ろ」の道の上（D はインターの出口から）
       const eb = B.name === 'D' ? 250 : back;
       const ex = P[0] - fx * eb + lx * 4, ey = P[1] - fy * eb + ly * 4;
-      // 並ぶ場所（placeRunners と同じ式）
-      const qb = 3 + r.seedRank / 26 * 0.8, qs = (1.4 + (r.lane + 1) * 2.6) * 1.6 - 5;
+      const qb = queueBack(r.seedRank, ten), qs = queueSide(r);
       const qx = P[0] - fx * qb - P[3] * qs, qy = P[1] - fy * qb + P[2] * qs;
       const d1 = Math.hypot(ex - x, ey - y), d2 = Math.hypot(qx - ex, qy - ey);
       // 列の前の人から順に動く（前の方ほど先に出る）
@@ -372,6 +374,12 @@ const lotOf: (Lot | null)[] = R.map(() => null);
     }
     k0 += cnt;
   });
+}
+{
+  const byEv = (ev: Ev) => R.map((r, i) => [r, i] as [Runner, number]).filter(([r]) => r.ev === ev).sort((a, b) => a[0].seedRank - b[0].seedRank);
+  assignLots(byEv(Ev.Full), BLOCKS, false);
+  // 10km：フルが出たあとの会場で待ち、フルのスタートが閉まってから列へ（大会の資料に無いので推定）
+  if (EVENT.block10) assignLots(byEv(Ev.Ten), [EVENT.block10], true);
 }
 
 function placeRunners(t: number, camDist: number, tgt: THREE.Vector3) {
@@ -410,11 +418,10 @@ function placeRunners(t: number, camDist: number, tgt: THREE.Vector3) {
       const g0 = ten ? race.start10 : GUN;
       if (t < g0 - 2400) continue;
       const ahead = r.seedRank - (ten ? crossed10 : crossedF);
-      const back = 0.8 + Math.max(0, ahead) / 26 * 0.8; // 列の先頭はラインのすぐ後ろ（隙間を空けない）
       c.at(0, P);
-      const bk = back + (ten ? 206 : 0), sd = lane * 1.6 - 5;
+      const bk = queueBack(Math.max(0, ahead), ten), sd = queueSide(r); // 列の先頭はラインのすぐ後ろ（隙間を空けない）
       X = P[0] - P[2] * bk - P[3] * sd; Y = P[1] - P[3] * bk + P[2] * sd; custom = true;
-      const lot = ten ? null : lotOf[i];
+      const lot = lotOf[i];
       if (lot && t < lot.go + lot.walk) {
         // 8:35 までは会場の中のブロックに並ぶ → 順にバイパスへ歩いて出て、列の場所へ
         if (t < lot.go) { X = lot.x; Y = lot.y; mode = rn < 0.1 ? Mode.Stretch : Mode.Stand; phase = wall * 2 + rn * TAU; lastD[i] = -1; yaw = 0; }
@@ -1027,7 +1034,7 @@ function highlightScript(): Scene[] {
   const km = (k: number) => course.L * k / 42.195;
   const fc = (name: string) => fixedCams.find((c) => c.name.startsWith(name))!;
   let peak = 0; for (let i = 0; i < finBins.length; i++) if (finBins[i] > finBins[peak]) peak = i;
-  const lots = lotOf.filter((l): l is Lot => !!l);
+  const lots = lotOf.filter((l, i): l is Lot => !!l && R[i].ev === Ev.Full);
   const lx = lots.reduce((a, l) => a + l.x, 0) / Math.max(1, lots.length), ly = lots.reduce((a, l) => a + l.y, 0) / Math.max(1, lots.length);
   const at = (x: number, y: number, h: number) => new THREE.Vector3(x, G.stand(x, y) + h, -y);
   // 富士山（地図の座標：東 x・北 y、m）

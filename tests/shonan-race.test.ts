@@ -42,6 +42,12 @@ describe('湘南国際マラソン 2025 の再現モデル', () => {
     }
   });
 
+  it('列の並び順とスタートラインを越える順が同じ（列の後ろからラインへ飛ぶ人がいない）', () => {
+    for (const ev of [Ev.Full, Ev.Ten]) {
+      const rs = race.runners.filter((r) => r.ev === ev).sort((a, b) => a.seedRank - b.seedRank);
+      for (let i = 1; i < rs.length; i++) expect(rs[i].cross).toBeGreaterThanOrEqual(rs[i - 1].cross);
+    }
+  });
   it('時刻とともに距離は減らない', () => {
     for (const r of full.slice(0, 400)) {
       let last = -1;

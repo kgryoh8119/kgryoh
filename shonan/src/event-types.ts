@@ -28,6 +28,8 @@ export interface MarathonEvent {
   toiletKm: number[];
   /** スタート前の整列（無ければスタートラインの後ろにまっすぐ並ぶ） */
   blocks?: StartBlock[];
+  /** 10km の部の待機場所（無ければ号砲の 40 分前から列に並ぶ） */
+  block10?: StartBlock;
   /** スタートの形：'tower' 道の横の台（湘南）・'arch' 道をまたぐゲート。side は台の横の位置（m、左が＋） */
   start: { kind: 'tower' | 'arch'; side: number };
   /** 定点カメラにする地名（地図の注記の名前）と表示名 */
