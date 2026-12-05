@@ -9,6 +9,7 @@ import { personGeometry, Crowd, Mode, CYCLE, CLIP_SPEED } from './people';
 import { makeSky, makeFar, sunDir } from './sky';
 import { Sound, toWav, type Ear } from './audio';
 import { makeBoards, board, type KmBoard } from './kmsigns';
+import type { StartBlock } from './event-types';
 import { makeHeli, heliFromModel, type Heli, type HeliModelOpt } from './heli';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 const KM_SIDE = 11.2; // 看板は進む向きの左の端
@@ -340,46 +341,111 @@ let fp = false;
 const me = { x: 0, y: 0, z: 0, hx: 0, hz: 1, mode: 0, phase: 0, k: 0, seen: false };
 
 // ---- スタート前の整列（大会の「大磯会場 スタート誘導」資料から） ------------------------------
-// フル A〜G の 7 ブロック。8:00〜8:35 は会場の中に並び、8:35 から A→B→C→D、8:40 から E→F→G の順に西湘バイパスへ出て、
-// 8:45 には全員がスタートの後ろに並ぶ。人数の割合と、並ぶ場所・幅・長さは資料どおり。場所の細かい位置は資料の航空写真からの推定
-const BLOCKS = EVENT.blocks ?? [];
-interface Lot { x: number; y: number; ex: number; ey: number; d1: number; d2: number; go: number; walk: number }
+// フル A〜G：8:00〜8:35 は会場の中（第3駐車場・その手前のカーブ・くず川沿い・第1駐車場）に並び、8:35 から A→B→C→D、8:40 から
+// E→F→G の順に西湘バイパスへ出る。8:45 にはスタートから後ろへ、バイパスの上（A〜D）から大磯西IC のランプ（E〜G）まで 1 本の列になる。
+// 10km（H〜M）は 9:00 からくず川沿いに並び、9:20 にバイパスへ出て、9:30（フルのスタート閉鎖）まで IC の所で待ってから前へ詰める。
+// 場所・幅・1 列の人数・順番は資料どおり。位置は資料の航空写真を国土地理院の写真に重ねて地図の座標にした
+type XY = [number, number];
+/** 折れ線：長さの累積と、距離 s の点・向き */
+class Line {
+  readonly p: XY[]; readonly cum: number[]; readonly L: number;
+  constructor(p: XY[]) { this.p = p; this.cum = [0]; for (let i = 1; i < p.length; i++) this.cum.push(this.cum[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1])); this.L = this.cum[this.cum.length - 1]; }
+  seg(s: number) { let k = 0; while (k < this.p.length - 2 && this.cum[k + 1] < s) k++; return k; }
+  /** s の点と、進む向き（単位） */
+  at(s: number): [number, number, number, number, number] {
+    s = Math.max(0, Math.min(this.L, s));
+    const k = this.seg(s), a = this.p[k], b = this.p[k + 1], l = this.cum[k + 1] - this.cum[k] || 1, u = (s - this.cum[k]) / l;
+    return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, (b[0] - a[0]) / l, (b[1] - a[1]) / l, k];
+  }
+  /** いちばん近い点の s */
+  project(x: number, y: number) {
+    let best = 0, bd = Infinity;
+    for (let k = 0; k < this.p.length - 1; k++) {
+      const a = this.p[k], b = this.p[k + 1], dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1;
+      const u = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / l2)), px = a[0] + dx * u, py = a[1] + dy * u, d = (px - x) ** 2 + (py - y) ** 2;
+      if (d < bd) { bd = d; best = this.cum[k] + Math.sqrt(l2) * u; }
+    }
+    return best;
+  }
+  /** s0 から s1 までの点（向きどおり） */
+  between(s0: number, s1: number): XY[] {
+    const out: XY[] = [], [x0, y0] = this.at(s0), [x1, y1] = this.at(s1);
+    out.push([x0, y0]);
+    if (s1 > s0) { for (let k = 1; k < this.p.length - 1; k++) if (this.cum[k] > s0 && this.cum[k] < s1) out.push(this.p[k]); }
+    else { for (let k = this.p.length - 2; k >= 1; k--) if (this.cum[k] < s0 && this.cum[k] > s1) out.push(this.p[k]); }
+    out.push([x1, y1]);
+    return out;
+  }
+}
+// 列：スタートラインから後ろへの折れ線と幅。人は 0.6m おきに横へ、0.55m おきに前後に並ぶ（資料の整列の広さからの密度）
+const Q_SIDE = 0.6, Q_ROW = 0.55;
+function makeQueue(cfg: { path: XY[]; w: number[] }) {
+  const line = new Line(cfg.path as XY[]);
+  const wAt = (s: number) => { const [, , , , k] = line.at(s), l = line.cum[k + 1] - line.cum[k] || 1, u = Math.max(0, Math.min(1, (s - line.cum[k]) / l)); return cfg.w[k] + (cfg.w[k + 1] - cfg.w[k]) * u; };
+  // 距離 → そこまでに並べる人数（0.5m きざみの表）
+  const STEP = 0.5, n = Math.ceil(line.L / STEP) + 1, cap = new Float64Array(n);
+  for (let i = 1; i < n; i++) cap[i] = cap[i - 1] + Math.max(1, Math.floor(wAt(i * STEP) / Q_SIDE)) / Q_ROW * STEP;
+  const perM = Math.max(1, Math.floor(wAt(line.L) / Q_SIDE)) / Q_ROW; // 折れ線の先は、端の向きのまま延ばす
+  const sAt = (rank: number) => {
+    if (rank >= cap[n - 1]) return (n - 1) * STEP + (rank - cap[n - 1]) / perM;
+    let lo = 0, hi = n - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (cap[m] <= rank) lo = m; else hi = m; }
+    return (lo + (rank - cap[lo]) / Math.max(1e-6, cap[hi] - cap[lo])) * STEP;
+  };
+  const rankAt = (s: number) => cap[Math.min(n - 1, Math.max(0, Math.round(s / STEP)))];
+  /** rank 番目の人の位置。lane は -1〜1（横のどこか）。向きはスタートへ向かう向き */
+  const pos = (rank: number, lane: number): [number, number, number, number] => {
+    const s = sAt(Math.max(0, rank)), [x, y, tx, ty] = line.at(Math.min(s, line.L)), ex = Math.max(0, s - line.L);
+    const off = lane * (wAt(Math.min(s, line.L)) / 2 - 0.4);
+    // 進む向き f = -t、その左 = (t.y, -t.x)
+    return [x + tx * ex + ty * off, y + ty * ex - tx * off, -tx, -ty];
+  };
+  return { line, pos, rankAt, sAt, w0: cfg.w[0] };
+}
+course.at(0, P);
+const straightQ = { path: [[P[0], P[1]], [P[0] - P[2] * 1500, P[1] - P[3] * 1500]] as XY[], w: [20, 20] };
+const queue = makeQueue((EVENT.queue as { path: XY[]; w: number[] } | undefined) ?? straightQ);
+// 10km の列（別の道に並ぶとき）と、フルのスタートが閉まるまで止まって待つ所
+const queue10 = EVENT.queue?.path10 ? makeQueue({ path: EVENT.queue.path10 as XY[], w: EVENT.queue.w10 ?? EVENT.queue.path10.map(() => 8) }) : queue;
+const HOLD10 = EVENT.queue?.hold10 ?? 0;
+/** スタート直後の横の位置（列の横 → 走る位置へ寄せる元） */
+const queueSide0 = (r: Runner) => r.lane * (queue.w0 / 2 - 0.4);
+
+interface Lot { x: number; y: number; hx: number; hy: number; path: Line; lat: number; go: number; walk: number }
 const lotOf: (Lot | null)[] = R.map(() => null);
-/** 列の中の位置（スタートラインから後ろへ何 m・横へ何 m）。placeRunners と同じ式 */
-const queueBack = (rank: number, ten: boolean) => 0.8 + rank / 26 * 0.8 + (ten ? 206 : 0);
-const queueSide = (r: Runner) => (1.4 + (r.lane + 1) * 2.6) * 1.6 - 5;
-/** 人を申告順に、ブロックの場所へ割り当てる（ブロックの n の割合で分ける） */
-function assignLots(list: [Runner, number][], blocks: typeof BLOCKS, ten: boolean) {
+/** 人を申告順に、ブロックの場所へ割り当て、列の自分の場所までの歩く道を作る */
+function assignLots(list: [Runner, number][], blocks: StartBlock[], ten: boolean) {
   const tot = blocks.reduce((a, b) => a + b.n, 0);
-  course.at(0, P);
-  const fx = P[2], fy = P[3], lx = -fy, ly = fx;
   let k0 = 0;
+  const q = ten ? queue10 : queue;
   blocks.forEach((B, bi) => {
     const cnt = bi === blocks.length - 1 ? list.length - k0 : Math.round(list.length * B.n / tot);
-    const rows = Math.ceil(cnt / B.row), gap = B.len / rows;
+    const bl = new Line(B.path as XY[]), rows = Math.max(1, Math.ceil(cnt / B.row)), gap = bl.L / rows;
+    const route = (B.route ?? []) as XY[];
+    const join = route.length ? route[route.length - 1] : (B.path[0] as XY);
+    const sJoin = q.line.project(join[0], join[1]);
     for (let k = 0; k < cnt; k++) {
       const [r, i] = list[k0 + k];
       const row = Math.floor(k / B.row), col = k % B.row;
-      const back = B.b + row * gap, left = B.l + (col - (B.row - 1) / 2) * (B.w / B.row);
-      const x = P[0] - fx * back + lx * left, y = P[1] - fy * back + ly * left;
-      // バイパスへの出口：同じ「後ろ」の道の上（D はインターの出口から）
-      const eb = B.name === 'D' ? 250 : back;
-      const ex = P[0] - fx * eb + lx * 4, ey = P[1] - fy * eb + ly * 4;
-      const qb = queueBack(r.seedRank, ten), qs = queueSide(r);
-      const qx = P[0] - fx * qb - P[3] * qs, qy = P[1] - fy * qb + P[2] * qs;
-      const d1 = Math.hypot(ex - x, ey - y), d2 = Math.hypot(qx - ex, qy - ey);
-      // 列の前の人から順に動く（前の方ほど先に出る）
-      const go = B.go + row * 0.9;
-      lotOf[i] = { x, y, ex, ey, d1, d2, go, walk: (d1 + d2) / 1.25 };
+      const sb = (row + 0.5) * gap, [cx, cy, tx, ty] = bl.at(sb);
+      const left = (col - (B.row - 1) / 2) * (B.w / B.row);
+      // 並ぶ向きは先頭（path の始め）へ向かう向き f = -t、その左 = (t.y, -t.x)
+      const x = cx + ty * left, y = cy - tx * left;
+      const rank = r.seedRank + (ten ? q.rankAt(HOLD10) : 0);
+      const [qx, qy] = q.pos(rank, r.lane);
+      const sq = q.sAt(rank);
+      const pts: XY[] = [[x, y], ...bl.between(sb, 0).slice(1), ...route, ...q.line.between(sJoin, Math.min(sq, q.line.L)).slice(1), [qx, qy]];
+      const path = new Line(pts);
+      // 列の前の人から順に動く（前の方ほど先に出る）。歩く速さ 1.25m/s
+      const go = B.go + row * gap / 1.2;
+      lotOf[i] = { x, y, hx: -tx, hy: -ty, path, lat: Math.max(-2, Math.min(2, left)), go, walk: path.L / 1.25 };
     }
     k0 += cnt;
   });
 }
 {
   const byEv = (ev: Ev) => R.map((r, i) => [r, i] as [Runner, number]).filter(([r]) => r.ev === ev).sort((a, b) => a[0].seedRank - b[0].seedRank);
-  assignLots(byEv(Ev.Full), BLOCKS, false);
-  // 10km：フルが出たあとの会場で待ち、フルのスタートが閉まってから列へ（大会の資料に無いので推定）
-  if (EVENT.block10) assignLots(byEv(Ev.Ten), [EVENT.block10], true);
+  if (EVENT.blocks) assignLots(byEv(Ev.Full), EVENT.blocks, false);
+  if (EVENT.blocks10) assignLots(byEv(Ev.Ten), EVENT.blocks10, true);
 }
 
 function placeRunners(t: number, camDist: number, tgt: THREE.Vector3) {
@@ -414,31 +480,29 @@ function placeRunners(t: number, camDist: number, tgt: THREE.Vector3) {
     const walkWall = () => { lastD[i] = -1; return wall * 5.5 + rn * TAU; };
 
     if (st === 0) {
-      // スタートラインの後ろへまっすぐ並ぶ（10km は 206m 後ろから）。号砲の前は立って待つ・準備運動、号砲の後は列ごと歩いて進む
+      // 列に並ぶ。号砲の前は立って待つ・準備運動、号砲の後は前の人がラインを越えた分だけ列ごと前へ進む
       const g0 = ten ? race.start10 : GUN;
-      if (t < g0 - 2400) continue;
-      const ahead = r.seedRank - (ten ? crossed10 : crossedF);
-      c.at(0, P);
-      const bk = queueBack(Math.max(0, ahead), ten), sd = queueSide(r); // 列の先頭はラインのすぐ後ろ（隙間を空けない）
-      X = P[0] - P[2] * bk - P[3] * sd; Y = P[1] - P[3] * bk + P[2] * sd; custom = true;
+      if (t < g0 - (ten ? 3000 : 3600)) continue; // フルは 8:00、10km は 9:00 から並ぶ
+      let ahead = r.seedRank - (ten ? crossed10 : crossedF);
+      // 10km は 9:30 まで IC の所で止まって待ち、そのあと 3 分ほどでスタートの後ろへ詰める
+      if (ten) ahead += queue10.rankAt(HOLD10) * Math.max(0, Math.min(1, 1 - (t - START_CLOSE) / 180));
+      const [qx, qy, fx, fy] = (ten ? queue10 : queue).pos(Math.max(0, ahead), r.lane);
+      X = qx; Y = qy; custom = true; heading = [fx, fy];
       const lot = lotOf[i];
       if (lot && t < lot.go + lot.walk) {
-        // 8:35 までは会場の中のブロックに並ぶ → 順にバイパスへ歩いて出て、列の場所へ
-        if (t < lot.go) { X = lot.x; Y = lot.y; mode = rn < 0.1 ? Mode.Stretch : Mode.Stand; phase = wall * 2 + rn * TAU; lastD[i] = -1; yaw = 0; }
+        // 会場の中のブロックに並ぶ → 順にバイパスへ歩いて出て、列の場所へ
+        if (t < lot.go) { X = lot.x; Y = lot.y; heading = [lot.hx, lot.hy]; mode = rn < 0.1 ? Mode.Stretch : Mode.Stand; phase = wall * 2 + rn * TAU; lastD[i] = -1; }
         else {
-          const u = (t - lot.go) / lot.walk, m1 = lot.d1 / (lot.d1 + lot.d2);
-          const [ax, ay, bx, by] = u < m1 ? [lot.x, lot.y, lot.ex, lot.ey] : [lot.ex, lot.ey, X, Y];
-          const w = u < m1 ? u / m1 : (u - m1) / (1 - m1);
-          X = ax + (bx - ax) * w; Y = ay + (by - ay) * w;
+          const [wx, wy, tx, ty] = lot.path.at((t - lot.go) * 1.25);
+          const k = Math.min(1, (t - lot.go) / 20); // 歩き出してから横へ少しずつ散る
+          X = wx + ty * lot.lat * k; Y = wy - tx * lot.lat * k; heading = [tx, ty];
           mode = Mode.Walk; phase = walkWall();
-          const hx = bx - ax, hy = by - ay, hl = Math.hypot(hx, hy) || 1; // 歩く向き
-          heading = [hx / hl, hy / hl];
         }
       } else if (t >= g0) { mode = Mode.Walk; phase = walkWall(); }
       else { mode = rn < 0.13 && t < g0 - 90 ? Mode.Stretch : Mode.Stand; phase = wall * 2 + rn * TAU; lastD[i] = -1; }
     } else if (st === 1) {
       // スタート直後の 150m で、列の横の位置（道いっぱい）から走る位置（左寄り）へなめらかに寄る
-      if (d < 150) side = (lane * 1.6 - 5) + (lane - (lane * 1.6 - 5)) * ease(d / 150);
+      if (d < 150) { const q0 = queueSide0(r); side = q0 + (lane - q0) * ease(d / 150); }
       if (kind === Kind.None) {
         // 渋滞（スタート直後など）で遅いときは歩く
         const v = t - 4 > r.cross ? (d - runnerAt(race, r, t - 4).d) / 4 : vAvg;

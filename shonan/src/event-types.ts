@@ -8,8 +8,20 @@ import type { FarData } from './sky';
 
 export interface StartBlock {
   name: string; n: number; where: string;
-  /** スタートラインから後ろ（m）・左（m）の位置、幅・長さ（m）、1 列の人数、会場から出る時刻（"8:35" か秒） */
-  b: number; l: number; w: number; len: number; row: number; go: number;
+  /** 待つ場所の中心線（地図の座標 m、[x, y]）。先頭 → 最後尾の順 */
+  path: [number, number][];
+  /** 幅（m）・1 列の人数・会場から出る時刻（0:00 からの秒） */
+  w: number; row: number; go: number;
+  /** 先頭から列（queue）に入るまでの道（地図の座標 m）。最後の点に近い所から列に入り、自分の場所まで列の上を歩く */
+  route?: [number, number][];
+}
+/** スタート前の列：スタートラインから後ろへの中心線（地図の座標 m）と、各点の幅（m） */
+export interface StartQueue {
+  path: [number, number][]; w: number[];
+  /** 10km の部が、フルのスタートが閉まるまで止まって待つ所（列の上の、スタートからの距離 m） */
+  hold10?: number;
+  /** 10km の列が別の道に並ぶとき：その中心線と幅（スタートラインから後ろへ） */
+  path10?: [number, number][]; w10?: number[];
 }
 export interface DecorateCtx { scene: THREE.Scene; G: Ground; map: MapData; course: Course; nearSigns: THREE.Object3D[] }
 
@@ -28,8 +40,10 @@ export interface MarathonEvent {
   toiletKm: number[];
   /** スタート前の整列（無ければスタートラインの後ろにまっすぐ並ぶ） */
   blocks?: StartBlock[];
-  /** 10km の部の待機場所（無ければ号砲の 40 分前から列に並ぶ） */
-  block10?: StartBlock;
+  /** 10km の部の待機場所（無ければ号砲の 50 分前から列に並ぶ） */
+  blocks10?: StartBlock[];
+  /** スタート前の列の形（無ければスタートラインの後ろへまっすぐ） */
+  queue?: StartQueue;
   /** スタートの形：'tower' 道の横の台（湘南）・'arch' 道をまたぐゲート。side は台の横の位置（m、左が＋） */
   start: { kind: 'tower' | 'arch'; side: number };
   /** 定点カメラにする地名（地図の注記の名前）と表示名 */
