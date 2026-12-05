@@ -216,7 +216,11 @@ def main():
     wat = unary_union([w.buffer(0) for w in water]).buffer(0.5).buffer(-0.5)
     xs = [p[0] for p in course]; ys = [p[1] for p in course]
     big = box(min(xs) - 15000, min(ys) - 20000, max(xs) + 15000, max(ys) + 15000)
-    outside = big.difference(LineString(course).buffer(1450))
+    # コースの帯の外のうち、南（沖）の側だけを海にする。帯だけでは両端を回り込んで北（内陸）までつながるので、
+    # コースの西の端からは西へ、東の端からは東へ、細い区切りの線を箱の端まで引いて南北に分ける
+    iw = min(range(len(xs)), key=lambda i: xs[i]); ie = max(range(len(xs)), key=lambda i: xs[i])
+    walls = LineString([(big.bounds[0] - 1, ys[iw]), (xs[iw], ys[iw])]).union(LineString([(xs[ie], ys[ie]), (big.bounds[2] + 1, ys[ie])])).buffer(1)
+    outside = big.difference(LineString(course).buffer(1450).union(walls))
     parts = list(outside.geoms) if outside.geom_type == 'MultiPolygon' else [outside]
     far = [g for g in parts if g.contains(Point(sum(xs) / len(xs), min(ys) - 15000))]
     sea = unary_union([wat] + far).simplify(1.0)
