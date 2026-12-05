@@ -50,6 +50,13 @@
 #fpText { font-size: 14px; line-height: 1.55; }
 #fpText b.big { font-size: 26px; }
 body.fpmode #top { display: none; }
+#tvbar { display: none; position: fixed; left: 40px; bottom: 96px; padding: 10px 18px 10px 22px; background: rgba(10,30,60,0.8); border-left: 6px solid #e8343a; color: #fff; font-size: 15px; line-height: 1.6; border-radius: 4px; }
+#tvbar .live { background: #e8343a; padding: 1px 7px; margin-right: 10px; border-radius: 3px; font-size: 12px; }
+body.tvmode #tvbar { display: block; }
+body.tvmode #top { display: none; }
+body.clean .panel, body.clean #labels { display: none !important; }
+body.clean #tvbar { display: block; bottom: 40px; }
+button.on { background: #e8343a !important; color: #fff; }
 </style>
 </head>
 <body>
@@ -78,6 +85,12 @@ body.fpmode #top { display: none; }
   </div>
   <div class="t">ランナーを追う（記録がこのくらいの人）</div>
   <div class="views"><input id="target" value="4:00"><button id="pick">追いかける</button></div>
+  <div class="t">定点カメラ・テレビ中継（T：中継、1〜9：定点、H：画面の文字を隠す）</div>
+  <div class="views">
+    <select id="camSel" style="flex:1"><option value="">定点カメラを選ぶ…</option></select>
+    <button id="tvOn">📺 中継モード</button><button id="camFree">自由に動かす</button>
+    <button id="cleanOn">撮影モード（文字を隠す）</button><button id="recBtn">● 録画</button>
+  </div>
   <div class="t">自分の記録で追体験（その人の目線で走る）</div>
   <div class="views me">
     <select id="meEv"><option value="0">フル</option><option value="1">10km</option></select>
@@ -98,6 +111,7 @@ body.fpmode #top { display: none; }
 <div id="fp" class="panel"><div id="fpText"></div>
   <div class="views"><button id="fpView">後ろから見る</button><button id="fpExit">追体験をやめる</button></div>
   <div class="note">ドラッグで見回す・V で視点切替・Esc でやめる</div></div>
+<div id="tvbar"></div>
 <div id="aboutPanel" class="panel"><div style="text-align:right"><button onclick="document.getElementById('aboutPanel').classList.remove('show')">閉じる</button></div><div id="aboutText"></div></div>
 <div id="bottom" class="panel">
   <button id="play">⏸</button>

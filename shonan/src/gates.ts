@@ -160,3 +160,41 @@ export function makeGate(label: string, clocks: [string, number][], roadW: numbe
   }
   return { group, update: (t) => { for (const c of cl) c.set(t); } };
 }
+
+// スタート：当日の写真では、アーチではなく道の右（海側）に立つ白い箱の台（高さ約 3.3m）。
+// 四面に「START」と緑の「Take Action, Be Better」、上は手すりのある台で、スターター（大会名誉会長）や来賓が手を振る
+function startPanel(): THREE.CanvasTexture {
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 640;
+  const g = cv.getContext('2d')!;
+  g.fillStyle = '#f7f7f5'; g.fillRect(0, 0, 512, 640);
+  g.fillStyle = '#e9ecec'; g.fillRect(0, 600, 512, 40);
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = '#2b3f4f'; g.font = 'bold 34px sans-serif'; g.fillText('SHONAN INTERNATIONAL MARATHON', 256, 70);
+  g.fillStyle = '#20313d'; g.font = 'bold 150px Georgia, "Times New Roman", serif'; g.fillText('START', 256, 250);
+  g.fillStyle = '#1e8a3c'; g.font = 'italic bold 44px Georgia, serif'; g.fillText('Take Action, Be Better', 256, 380);
+  g.fillStyle = '#20313d'; g.font = 'bold 40px Georgia, serif'; g.fillText('20th  2025', 256, 470);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+/** スタートの台。原点は台の下の地面。上に立つ人の高さは START_TOP */
+export const START_TOP = 3.3;
+export function makeStartTower(): THREE.Group {
+  const g = new THREE.Group();
+  const S = 2.8, H = START_TOP;
+  const face = new THREE.MeshLambertMaterial({ map: startPanel() });
+  const white = new THREE.MeshLambertMaterial({ color: 0xf2f2f0 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(S, H, S), [face, face, white, white, face, face]);
+  body.position.y = H / 2; body.castShadow = true; body.receiveShadow = true; g.add(body);
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(S + 0.4, 0.12, S + 0.4), new THREE.MeshLambertMaterial({ color: 0x9aa0a6 }));
+  deck.position.y = H + 0.06; g.add(deck);
+  // 手すり
+  const rail = new THREE.MeshLambertMaterial({ color: 0xd8dcdf });
+  const r = (S + 0.4) / 2;
+  for (const [x, z, w, d] of [[0, r, S + 0.4, 0.05], [0, -r, S + 0.4, 0.05], [r, 0, 0.05, S + 0.4], [-r, 0, 0.05, S + 0.4]]) {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(w, 0.05, d), rail); b.position.set(x, H + 1.05, z); g.add(b);
+  }
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.0, 0.05), rail); p.position.set(sx * r, H + 0.55, sz * r); g.add(p); }
+  // 後ろのはしご
+  const lad = new THREE.Mesh(new THREE.BoxGeometry(0.6, H, 0.08), rail); lad.position.set(0, H / 2, S / 2 + 0.25); g.add(lad);
+  return g;
+}

@@ -3,11 +3,11 @@ import * as THREE from 'three';
 import { MapControls } from 'three/examples/jsm/controls/MapControls.js';
 import results from '../data/results2025.json';
 import mapJson from '../data/map.json';
-import { buildRace, runnerAt, Ev, Kind, GUN, LIMIT, START_CLOSE, sweepDistAt, finishClock, finalize, NT, STEP, WATER_KM, FOOD, MEDIC, TOILET_KM, type Results, type Runner, type Profile } from './race';
+import { buildRace, runnerAt, hms, Ev, Kind, GUN, LIMIT, START_CLOSE, sweepDistAt, finishClock, finalize, NT, STEP, WATER_KM, FOOD, MEDIC, TOILET_KM, type Results, type Runner, type Profile } from './race';
 import { Course } from './course';
 import { buildWorld, textSprite, Ground, ROAD_Y, type MapData } from './world';
 import { personGeometry, Crowd, Mode, CYCLE, CLIP_SPEED } from './people';
-import { makeGate, type Gate } from './gates';
+import { makeGate, makeStartTower, START_TOP, type Gate } from './gates';
 import { buildLandmarks, dropOverlaps } from './landmarks';
 import { runnerStyle, spectatorStyle, staffStyle } from './styles';
 
@@ -96,10 +96,20 @@ const gateSigns = race.gates.map((g) => {
 });
 // スタートとゴールのゲート（当日の写真から。スタートは同じつくりで推定）
 const gates: Gate[] = [];
-for (const [d, side, label] of [[0, 2.5, 'START'], [course.L - 2, 0, 'FINISH']] as [number, number, string][]) {
-  const gt = makeGate(label, [['FULL', GUN], ['10K', race.start10]], 22);
-  course.at(d, P); gt.group.position.copy(posOn(course, d, side)); gt.group.rotation.y = Math.atan2(P[2], -P[3]);
+{ // フィニッシュのゲート（当日の写真から）
+  const d = course.L - 2;
+  const gt = makeGate('FINISH', [['FULL', GUN], ['10K', race.start10]], 22);
+  course.at(d, P); gt.group.position.copy(posOn(course, d, 0)); gt.group.rotation.y = Math.atan2(P[2], -P[3]);
   scene.add(gt.group); gates.push(gt);
+}
+// スタートの台（道の右＝海側）と、道を横切る青い計測マット
+const START_SIDE = -9.5;
+const startTower = makeStartTower();
+course.at(0, P); startTower.position.copy(posOn(course, 1.5, START_SIDE)); startTower.rotation.y = Math.atan2(P[2], -P[3]);
+scene.add(startTower);
+{
+  const mat = new THREE.Mesh(new THREE.BoxGeometry(17, 0.03, 2.4), new THREE.MeshLambertMaterial({ color: 0x1f5fbf }));
+  course.at(0, P); mat.position.copy(posOn(course, 0, -1, 0.02)); mat.rotation.y = Math.atan2(P[2], -P[3]); mat.receiveShadow = true; scene.add(mat);
 }
 buildLandmarks({ scene, G, map, course, nearSigns: [] });
 // 折り返しのコーン
@@ -134,7 +144,7 @@ function tableWith(g: THREE.Group, z: number, item: 'jug' | 'food', x = 0) {
 }
 
 // 沿道にいる人（応援・ボランティア）。1 回のインスタンス描画で
-interface Person { x: number; y: number; h: number; cos: number; sin: number; d: number; d2: number; from: number; to: number; ph: number; rnd: number; staff: boolean; act: number }
+interface Person { x: number; y: number; h: number; cos: number; sin: number; d: number; d2: number; from: number; to: number; ph: number; rnd: number; staff: boolean; act: number; fixed?: boolean }
 const people: Person[] = [];
 let prng = 99; const rnd = () => { prng = (prng * 16807) % 2147483647; return prng / 2147483647; };
 function sweepAt(d: number) { // 収容バスが d を通る時刻
@@ -150,6 +160,17 @@ function addPerson(d: number, side: number, staff: boolean, act: number, from: n
   people.push({ x, y, h: G.stand(x, y, P[0], P[1]), sin: sg * P[3], cos: sg * P[2], d, d2, from, to, ph: rnd() * 6.28, rnd: rnd(), staff, act });
 }
 const STAFF_FROM = GUN - 3600;
+// スタート台の上：スターター（大会名誉会長）と来賓・司会。号砲の前後に手を振る（写真から。顔や名前は描かない）
+{
+  course.at(1.5, P);
+  for (let k = 0; k < 5; k++) {
+    const along = 1.5 + (k % 2 ? -0.6 : 0.6), across = START_SIDE + (k - 2) * 0.5;
+    course.at(along, P);
+    const x = P[0] - P[3] * across, y = P[1] + P[2] * across;
+    // 来る人の方（後ろ）を向く
+    people.push({ x, y, h: posOn(course, along, across).y + START_TOP + 0.06, cos: P[3], sin: -P[2], d: along, d2: -1, from: GUN - 1500, to: START_CLOSE + 300, ph: k * 1.3, rnd: 0.2 + k * 0.1, staff: false, act: k % 2 ? Mode.Clap : Mode.Cheer, fixed: true });
+  }
+}
 
 // 給水：ジャグの並ぶ机（推定 2.5km ごと）。ランナーは左へ寄って止まり、マイボトルに注いで飲む
 const WATER_SIDE = 9.6, WATER_RUN = 8.6;
@@ -226,7 +247,7 @@ function countLE(a: number[], t: number) { let lo = 0, hi = a.length; while (lo 
 const BIN = 50;
 const binsF = new Float32Array(Math.ceil(course.L / BIN) + 1);
 const binsT = new Float32Array(Math.ceil(course10.L / BIN) + 1);
-const counts = { wait: 0, run: 0, fin: 0, dnf: 0, wait10: 0, run10: 0, fin10: 0, leader: 0, leader10: 0 };
+const counts = { wait: 0, run: 0, fin: 0, dnf: 0, wait10: 0, run10: 0, fin10: 0, leader: 0, leader10: 0, leaderW: 0 };
 let wall = 0; // 実時間（秒）
 let dtWall = 0;
 const ease = (u: number) => { u = Math.min(1, Math.max(0, u)); return u * u * (3 - 2 * u); };
@@ -258,6 +279,50 @@ let fp = false;
 /** 自分の今の位置（world）・向き・動き */
 const me = { x: 0, y: 0, z: 0, hx: 0, hz: 1, mode: 0, phase: 0, k: 0, seen: false };
 
+// ---- スタート前の整列（大会の「大磯会場 スタート誘導」資料から） ------------------------------
+// フル A〜G の 7 ブロック。8:00〜8:35 は会場の中に並び、8:35 から A→B→C→D、8:40 から E→F→G の順に西湘バイパスへ出て、
+// 8:45 には全員がスタートの後ろに並ぶ。人数の割合と、並ぶ場所・幅・長さは資料どおり。場所の細かい位置は資料の航空写真からの推定
+const BLOCKS = [
+  //       人数   並ぶ場所                 後ろ(m) 左(m) 幅  長さ  1列  出る時刻
+  { n: 1800, name: 'A', where: '第3駐車場', b: 30, l: 34, w: 6, len: 90, row: 12, go: hms('8:35') },
+  { n: 2700, name: 'B', where: '第3駐車場', b: 25, l: 48, w: 10, len: 100, row: 20, go: hms('8:36') + 30 },
+  { n: 1800, name: 'C', where: '第3駐車場手前のカーブ', b: 150, l: 40, w: 6, len: 120, row: 12, go: hms('8:38') },
+  { n: 4200, name: 'D', where: 'くず川沿い', b: 330, l: 105, w: 6, len: 200, row: 12, go: hms('8:39') },
+  { n: 3000, name: 'E', where: 'プリンスホテル会場内 山側', b: 190, l: 32, w: 5.5, len: 175, row: 11, go: hms('8:40') },
+  { n: 3000, name: 'F', where: 'プリンスホテル会場内 山側', b: 190, l: 39, w: 5.5, len: 175, row: 11, go: hms('8:42') },
+  { n: 3000, name: 'G', where: 'プリンスホテル会場内 山側', b: 190, l: 46, w: 5.5, len: 175, row: 11, go: hms('8:44') },
+];
+interface Lot { x: number; y: number; ex: number; ey: number; d1: number; d2: number; go: number; walk: number }
+const lotOf: (Lot | null)[] = R.map(() => null);
+{
+  const full = R.map((r, i) => [r, i] as [Runner, number]).filter(([r]) => r.ev === Ev.Full).sort((a, b) => a[0].seedRank - b[0].seedRank);
+  const tot = BLOCKS.reduce((a, b) => a + b.n, 0);
+  course.at(0, P);
+  const fx = P[2], fy = P[3], lx = -fy, ly = fx;
+  let k0 = 0;
+  BLOCKS.forEach((B, bi) => {
+    const cnt = bi === BLOCKS.length - 1 ? full.length - k0 : Math.round(full.length * B.n / tot);
+    const rows = Math.ceil(cnt / B.row), gap = B.len / rows;
+    for (let k = 0; k < cnt; k++) {
+      const [r, i] = full[k0 + k];
+      const row = Math.floor(k / B.row), col = k % B.row;
+      const back = B.b + row * gap, left = B.l + (col - (B.row - 1) / 2) * (B.w / B.row);
+      const x = P[0] - fx * back + lx * left, y = P[1] - fy * back + ly * left;
+      // バイパスへの出口：同じ「後ろ」の道の上（D はインターの出口から）
+      const eb = B.name === 'D' ? 250 : back;
+      const ex = P[0] - fx * eb + lx * 4, ey = P[1] - fy * eb + ly * 4;
+      // 並ぶ場所（placeRunners と同じ式）
+      const qb = 3 + r.seedRank / 26 * 0.8, qs = (1.4 + (r.lane + 1) * 2.6) * 1.6 - 5;
+      const qx = P[0] - fx * qb - P[3] * qs, qy = P[1] - fy * qb + P[2] * qs;
+      const d1 = Math.hypot(ex - x, ey - y), d2 = Math.hypot(qx - ex, qy - ey);
+      // 列の前の人から順に動く（前の方ほど先に出る）
+      const go = B.go + row * 0.9;
+      lotOf[i] = { x, y, ex, ey, d1, d2, go, walk: (d1 + d2) / 1.25 };
+    }
+    k0 += cnt;
+  });
+}
+
 function placeRunners(t: number, camDist: number, tgt: THREE.Vector3) {
   binsF.fill(0); binsT.fill(0);
   for (const k in counts) (counts as any)[k] = 0;
@@ -276,7 +341,7 @@ function placeRunners(t: number, camDist: number, tgt: THREE.Vector3) {
     // 数える
     if (st === 0) { if (ten) counts.wait10++; else counts.wait++; }
     else if (st === 1) {
-      if (!ten) { counts.run++; binsF[Math.floor(d / BIN)]++; counts.leader = Math.max(counts.leader, d); }
+      if (!ten) { counts.run++; binsF[Math.floor(d / BIN)]++; counts.leader = Math.max(counts.leader, d); if (r.sex) counts.leaderW = Math.max(counts.leaderW, d); }
       else { counts.run10++; binsT[Math.floor(d / BIN)]++; counts.leader10 = Math.max(counts.leader10, d); }
     } else if (st === 2) { if (ten) counts.fin10++; else counts.fin++; }
     else counts.dnf++;
@@ -286,6 +351,7 @@ function placeRunners(t: number, camDist: number, tgt: THREE.Vector3) {
     const lane = 1.4 + (r.lane + 1) * 2.6;
     const vAvg = c.L / r.net;
     let X = 0, Y = 0, dd = d, side = lane, yaw = 0, mode: number = Mode.Run, phase = 0, k = 0, custom = false;
+    let heading: [number, number] | null = null; // 地図の向き（指定するとき）
     const walkWall = () => { lastD[i] = -1; return wall * 5.5 + rn * TAU; };
 
     if (st === 0) {
@@ -297,7 +363,20 @@ function placeRunners(t: number, camDist: number, tgt: THREE.Vector3) {
       c.at(0, P);
       const bk = back + (ten ? 206 : 0), sd = lane * 1.6 - 5;
       X = P[0] - P[2] * bk - P[3] * sd; Y = P[1] - P[3] * bk + P[2] * sd; custom = true;
-      if (t >= g0) { mode = Mode.Walk; phase = walkWall(); }
+      const lot = ten ? null : lotOf[i];
+      if (lot && t < lot.go + lot.walk) {
+        // 8:35 までは会場の中のブロックに並ぶ → 順にバイパスへ歩いて出て、列の場所へ
+        if (t < lot.go) { X = lot.x; Y = lot.y; mode = rn < 0.1 ? Mode.Stretch : Mode.Stand; phase = wall * 2 + rn * TAU; lastD[i] = -1; yaw = 0; }
+        else {
+          const u = (t - lot.go) / lot.walk, m1 = lot.d1 / (lot.d1 + lot.d2);
+          const [ax, ay, bx, by] = u < m1 ? [lot.x, lot.y, lot.ex, lot.ey] : [lot.ex, lot.ey, X, Y];
+          const w = u < m1 ? u / m1 : (u - m1) / (1 - m1);
+          X = ax + (bx - ax) * w; Y = ay + (by - ay) * w;
+          mode = Mode.Walk; phase = walkWall();
+          const hx = bx - ax, hy = by - ay, hl = Math.hypot(hx, hy) || 1; // 歩く向き
+          heading = [hx / hl, hy / hl];
+        }
+      } else if (t >= g0) { mode = Mode.Walk; phase = walkWall(); }
       else { mode = rn < 0.13 && t < g0 - 90 ? Mode.Stretch : Mode.Stand; phase = wall * 2 + rn * TAU; lastD[i] = -1; }
     } else if (st === 1) {
       if (kind === Kind.None) {
@@ -350,7 +429,8 @@ function placeRunners(t: number, camDist: number, tgt: THREE.Vector3) {
     if (!custom) { X = P[0] - P[3] * side; Y = P[1] + P[2] * side; }
     // 向き：進む向き（world (tx, -ty)）を yaw だけ左へ回す（左 = world (-ty, -tx)）
     const cy = Math.cos(yaw), sy = Math.sin(yaw);
-    const wx = P[2] * cy - P[3] * sy, wz = -P[3] * cy - P[2] * sy;
+    let wx = P[2] * cy - P[3] * sy, wz = -P[3] * cy - P[2] * sy;
+    if (heading) { wx = heading[0]; wz = -heading[1]; }
     if (i === hideIdx) { // 自分：描かずに、目の位置と向きを覚える
       me.x = X; me.y = custom ? G.stand(X, Y) : G.stand(X, Y, P[0], P[1]); me.z = -Y; me.hx = wx; me.hz = wz;
       me.mode = mode; me.phase = phase; me.k = k; me.seen = true;
@@ -433,7 +513,8 @@ function placePeople(t: number, camDist: number, tgt: THREE.Vector3) {
     const b = Math.floor(f.d / BIN);
     const busy = Math.min(1, ((binsF[b] ?? 0) + (binsF[b + 1] ?? 0) + (f.d2 >= 0 ? (binsF[Math.floor(f.d2 / BIN)] ?? 0) : 0)) / 14);
     let mode: number;
-    if (f.staff) mode = f.act === Mode.HandOut ? (busy > 0.03 ? Mode.HandOut : Mode.Stand) : f.act === Mode.Clap && busy > 0.03 ? Mode.Clap : Mode.Stand;
+    if (f.fixed) mode = f.act;
+    else if (f.staff) mode = f.act === Mode.HandOut ? (busy > 0.03 ? Mode.HandOut : Mode.Stand) : f.act === Mode.Clap && busy > 0.03 ? Mode.Clap : Mode.Stand;
     else if (f.rnd < 0.11) mode = Mode.SitCurb;
     else if (busy > 0.25) mode = f.rnd < 0.55 ? Mode.Cheer : Mode.Clap;
     else if (busy > 0.02) mode = f.rnd < 0.35 ? Mode.Clap : Mode.Stand;
@@ -706,6 +787,160 @@ function fpHud() {
     `時刻 ${fmtHMS(simT)}`;
 }
 
+// ---- 定点カメラ・テレビ中継 -------------------------------------------------------------
+/** コースの外（スタートの手前・フィニッシュの先）は、端の向きのまま延ばす */
+function posX(c: Course, d: number, side: number, h = 0) {
+  const dc = Math.min(c.L, Math.max(0, d));
+  c.at(dc, P);
+  const ex = d - dc;
+  const x = P[0] + P[2] * ex - P[3] * side, y = P[1] + P[3] * ex + P[2] * side;
+  return new THREE.Vector3(x, G.stand(x, y) + h, -y);
+}
+interface Shot { name: string; pos: () => THREE.Vector3; look: () => THREE.Vector3; d?: number }
+/** 地名から、往路でいちばん近いコースの位置と横 */
+function nearLabel(name: string): { d: number; side: number } | null {
+  const l = map.labels.find((q) => q[0] === name); if (!l) return null;
+  const x = l[1] * U, y = l[2] * U;
+  let best = { d: 0, side: 0, q: Infinity };
+  for (let d = 0; d < map.turns[0]; d += 10) { course.at(d, P); const dx = x - P[0], dy = y - P[1], q = dx * dx + dy * dy; if (q < best.q) best = { d, side: -P[3] * dx + P[2] * dy, q }; }
+  return best.q < 600 ** 2 ? best : null;
+}
+const fixedCams: Shot[] = [];
+const roadside = (name: string, d: number, side: number, h = 2.6, back = 45) => {
+  const sd = Math.sign(side || 1) * Math.min(14, Math.max(11, Math.abs(side)));
+  fixedCams.push({ name, d, pos: () => posX(course, d, sd, h), look: () => posX(course, d - back, 0, 1.2) });
+};
+fixedCams.push({ name: 'スタート台（正面）', d: 0, pos: () => posX(course, 22, -3, 2.2), look: () => posX(course, -25, -2, 2.4) });
+fixedCams.push({ name: 'スタート（俯瞰）', d: 0, pos: () => posX(course, 60, 70, 45), look: () => posX(course, -120, 0, 0) });
+for (const [nm, label] of [['花水川橋', '花水川橋'], ['湘南大橋（相模川）', '湘南大橋'], ['柳島', '柳島スポーツ公園'], ['辻堂海浜公園', '辻堂海浜公園'], ['鵠沼海浜公園', '鵠沼海浜公園']] as [string, string][]) {
+  const n = nearLabel(label); if (n) roadside(nm, n.d, n.side);
+}
+roadside('茅ヶ崎 サザンビーチ', 10700 * SCALE, -12);
+{ const n = nearLabel('新江ノ島水族館'); if (n) roadside('新江ノ島水族館前', n.d, -n.side, 3.2, 60); }
+fixedCams.push({ name: '江の島 折り返し', d: map.turns[0], pos: () => posX(course, map.turns[0] + 25, 14, 7), look: () => posX(course, map.turns[0] - 25, 0, 1) });
+fixedCams.push({ name: '二宮 折り返し', d: map.turns[1], pos: () => posX(course, map.turns[1] + 25, -14, 7), look: () => posX(course, map.turns[1] - 25, 0, 1) });
+fixedCams.push({ name: 'フィニッシュ（正面）', d: course.L, pos: () => posX(course, course.L + 16, 2, 2.3), look: () => posX(course, course.L - 35, 0, 2.2) });
+fixedCams.push({ name: 'フィニッシュ（俯瞰）', d: course.L, pos: () => posX(course, course.L - 70, 45, 30), look: () => posX(course, course.L, 0, 1) });
+fixedCams.sort((a, b) => (a.d ?? 0) - (b.d ?? 0));
+
+let camMode: 'free' | 'fixed' | 'tv' = 'free';
+let shot: Shot | null = null, shotUntil = 0, shotName = '';
+const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
+let snap = true;
+function useShot(sh: Shot, secs: number) { shot = sh; shotName = sh.name; shotUntil = wall + secs; snap = true; }
+const leadD = () => Math.max(5, counts.leader);
+// 中継のカメラ：バイク（横から並走）・先導車（前から）・ヘリ（上から）・定点・女子の先頭・集団・フィニッシュ
+const TV = {
+  bike: (): Shot => ({ name: '中継バイク（先頭）', pos: () => posX(course, leadD() + 1.5, -7.5, 1.7), look: () => posX(course, leadD(), 0, 1.2) }),
+  car: (): Shot => ({ name: '先導車（先頭）', pos: () => posX(course, leadD() + 14, 1.5, 2.6), look: () => posX(course, leadD() - 2, 1, 1.3) }),
+  heli: (): Shot => { const a = Math.random() < 0.5 ? 1 : -1; return { name: 'ヘリコプター', pos: () => posX(course, leadD() - 90, a * 140, 110), look: () => posX(course, leadD() + 30, 0, 0) }; },
+  women: (): Shot => ({ name: '中継バイク（女子の先頭）', pos: () => posX(course, Math.max(5, counts.leaderW) + 1.5, -7.5, 1.7), look: () => posX(course, Math.max(5, counts.leaderW), 0, 1.2) }),
+  pack: (): Shot => {
+    let bi = 0; for (let i = 0; i < binsF.length; i++) if (binsF[i] > binsF[bi]) bi = i;
+    const d = bi * BIN + BIN / 2;
+    return { name: `ランナーの集団（${(d / SCALE / 1000).toFixed(1)}km）`, pos: () => posX(course, d + 8, 12, 4.5), look: () => posX(course, d - 25, 0, 1) };
+  },
+};
+function director() {
+  // 次のカット。号砲の前はスタート、先頭が走っている間は先頭まわりを中心に、先頭のゴール後はフィニッシュと集団
+  const t = simT;
+  const fin = fixedCams.filter((c) => c.name.startsWith('フィニッシュ'));
+  if (t < GUN - 30) return useShot(fixedCams[Math.random() < 0.6 ? 0 : 1], 14);
+  if (t < GUN + 240) return useShot(Math.random() < 0.5 ? fixedCams[0] : fixedCams[1], 10);
+  const L = counts.leader;
+  if (counts.run > 0 && L < course.L - 400 && counts.fin === 0) {
+    const ahead = fixedCams.find((c) => (c.d ?? 0) > L + 40 && (c.d ?? 0) < L + 500);
+    const r = Math.random();
+    if (ahead && r < 0.3) return useShot(ahead, 14);
+    if (r < 0.52) return useShot(TV.bike(), 12);
+    if (r < 0.7) return useShot(TV.car(), 10);
+    if (r < 0.82) return useShot(TV.heli(), 10);
+    if (r < 0.92 && counts.leaderW > 0) return useShot(TV.women(), 10);
+    return useShot(TV.pack(), 10);
+  }
+  if (counts.run > 0 && counts.fin < 3) return useShot(Math.random() < 0.6 ? fin[0] : TV.car(), 10);
+  const r = Math.random();
+  if (r < 0.45) return useShot(fin[Math.floor(Math.random() * fin.length)], 12);
+  if (r < 0.75) return useShot(TV.pack(), 10);
+  const busy = fixedCams.filter((c) => (binsF[Math.floor((c.d ?? 0) / BIN)] ?? 0) > 3);
+  return useShot(busy.length ? busy[Math.floor(Math.random() * busy.length)] : fin[0], 12);
+}
+function tvCamera(dt: number) {
+  if (camMode === 'tv' && (wall > shotUntil || !shot)) director();
+  if (!shot) return;
+  const p = shot.pos(), l = shot.look();
+  if (snap) { camPos.copy(p); camLook.copy(l); snap = false; }
+  else { const k = 1 - Math.exp(-dt * 5); camPos.lerp(p, k); camLook.lerp(l, k); }
+  camera.position.copy(camPos); camera.lookAt(camLook);
+  controls.target.copy(camLook);
+}
+function setCamMode(m: 'free' | 'fixed' | 'tv', sh?: Shot) {
+  if (fp) stopMe();
+  camMode = m; follow = null;
+  controls.enabled = m === 'free';
+  camera.near = m === 'free' ? 1 : 0.3; camera.fov = m === 'free' ? 40 : 45; camera.updateProjectionMatrix();
+  document.body.classList.toggle('tvmode', m !== 'free');
+  if (m === 'fixed' && sh) useShot(sh, 1e9);
+  if (m === 'tv') { shot = null; shotUntil = 0; }
+  if (m === 'free') { shot = null; flyTo(camLook.clone(), 160, 1.0); }
+  $('tvOn').classList.toggle('on', m === 'tv');
+}
+{
+  const sel = $('camSel') as HTMLSelectElement;
+  fixedCams.forEach((c, k) => { const o = document.createElement('option'); o.value = String(k); o.textContent = `${c.name}（${((c.d ?? 0) / SCALE / 1000).toFixed(1)}km）`; sel.appendChild(o); });
+  sel.onchange = () => { if (sel.value !== '') setCamMode('fixed', fixedCams[+sel.value]); };
+  $('tvOn').onclick = () => setCamMode(camMode === 'tv' ? 'free' : 'tv');
+  $('camFree').onclick = () => { sel.value = ''; setCamMode('free'); };
+  $('cleanOn').onclick = () => document.body.classList.toggle('clean');
+  addEventListener('keydown', (e) => {
+    if ((e.target as HTMLElement).tagName === 'INPUT') return;
+    if (e.key === 'h' || e.key === 'H') document.body.classList.toggle('clean');
+    if (e.key === 't' || e.key === 'T') $('tvOn').click();
+    if (camMode !== 'free' && e.key >= '1' && e.key <= '9') { const c = fixedCams[+e.key - 1]; if (c) { sel.value = String(+e.key - 1); setCamMode('fixed', c); } }
+    if (e.key === 'Escape' && camMode !== 'free') $('camFree').click();
+  });
+}
+// 中継のテロップ（録画にも入るよう、canvas にも描く）
+function tvCaption(): [string, string] {
+  const after = simT - GUN;
+  const l1 = `LIVE　第20回 湘南国際マラソン　${shotName}`;
+  const l2 = counts.run > 0 ? `先頭 ${(counts.leader / SCALE / 1000).toFixed(1)}km　号砲から ${fmtHMS(Math.max(0, after))}　走行中 ${counts.run.toLocaleString()} 人　完走 ${counts.fin.toLocaleString()} 人`
+    : after < 0 ? `号砲まで ${fmtHMS(-after)}　スタート：大磯西IC（西湘バイパス）` : `号砲から ${fmtHMS(after)}　完走 ${counts.fin.toLocaleString()} 人`;
+  return [l1, l2];
+}
+
+// ---- 録画（YouTube 用）：canvas をそのまま WebM に。テロップも重ねる ---------------------------
+let rec: MediaRecorder | null = null, recChunks: Blob[] = [];
+const recCanvas = document.createElement('canvas'), recCtx = recCanvas.getContext('2d')!;
+function drawRecFrame() {
+  if (!rec) return;
+  const w = canvas.width, h = canvas.height;
+  if (recCanvas.width !== w || recCanvas.height !== h) { recCanvas.width = w; recCanvas.height = h; }
+  recCtx.drawImage(canvas, 0, 0);
+  if (camMode !== 'free' || document.body.classList.contains('clean')) {
+    const [a, b] = tvCaption(), s = h / 1080;
+    recCtx.fillStyle = 'rgba(10,30,60,0.78)'; recCtx.fillRect(60 * s, h - 170 * s, 1150 * s, 110 * s);
+    recCtx.fillStyle = '#e8343a'; recCtx.fillRect(60 * s, h - 170 * s, 14 * s, 110 * s);
+    recCtx.fillStyle = '#fff'; recCtx.font = `bold ${34 * s}px sans-serif`; recCtx.fillText(a, 92 * s, h - 125 * s);
+    recCtx.font = `${28 * s}px sans-serif`; recCtx.fillText(b, 92 * s, h - 80 * s);
+  }
+}
+$('recBtn').onclick = () => {
+  if (rec) { rec.stop(); return; }
+  const stream = (recCanvas as any).captureStream(60) as MediaStream;
+  const mt = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find((m) => MediaRecorder.isTypeSupported(m)) ?? '';
+  rec = new MediaRecorder(stream, { mimeType: mt, videoBitsPerSecond: 20_000_000 });
+  recChunks = [];
+  rec.ondataavailable = (e) => { if (e.data.size) recChunks.push(e.data); };
+  rec.onstop = () => {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(recChunks, { type: 'video/webm' }));
+    a.download = `shonan2025_${fmtHMS(simT).replace(/:/g, '')}.webm`; a.click();
+    rec = null; $('recBtn').textContent = '● 録画'; $('recBtn').classList.remove('on');
+  };
+  rec.start(1000);
+  $('recBtn').textContent = '■ 録画を止めて保存'; $('recBtn').classList.add('on');
+};
+
 // グラフ：コースの上の人数（0〜42km）と、ゴールした人数（5 分ごと）
 const strip = $('strip') as HTMLCanvasElement, sctx = strip.getContext('2d')!;
 const hist = $('hist') as HTMLCanvasElement, hctx = hist.getContext('2d')!;
@@ -770,7 +1005,7 @@ function tick(now: number) {
     const p = follow(); const dlt = p.clone().sub(controls.target);
     controls.target.add(dlt); camera.position.add(dlt);
   }
-  if (!fp) controls.update();
+  if (!fp && camMode === 'free') controls.update();
   const camDist = camera.position.distanceTo(controls.target);
   // 影は注視点のまわりだけ
   const tg = controls.target;
@@ -780,7 +1015,8 @@ function tick(now: number) {
   sun.castShadow = camDist < 2500;
 
   for (const gt of gates) gt.update(simT);
-  placeRunners(simT, camDist, tg);
+  if (!fp && camMode !== 'free') tvCamera(dt);
+  placeRunners(simT, camMode !== 'free' ? camera.position.distanceTo(controls.target) : camDist, controls.target);
   if (fp) fpCamera(dt);
   placePeople(simT, camDist, tg);
   for (const s of nearSigns) s.visible = camDist < 1600;
@@ -802,6 +1038,8 @@ function tick(now: number) {
   if (frame % 6 === 0) { updateHud(); if (fp) fpHud(); }
   if (frame % 10 === 0) drawCharts(simT);
   renderer.render(scene, camera);
+  drawRecFrame();
+  if (camMode !== 'free' && frame % 10 === 0) { const [a, b] = tvCaption(); $('tvbar').innerHTML = `<b><span class="live">LIVE</span>${a.replace('LIVE　', '')}</b><br>${b}`; }
   frame++;
   requestAnimationFrame(tick);
 }
