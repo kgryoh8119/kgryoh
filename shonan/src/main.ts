@@ -527,7 +527,7 @@ const sweep10 = [{ d: 0, t: race.start10 + 600 }, { d: course10.L, t: race.start
 interface TVHeli { h: Heli; lead: () => number; on: () => boolean; side: number; sideCur: number; sideAt: number; ph: number; cam: () => THREE.Vector3; prevSide: number }
 function tvHeli(body: number, stripe: number, lead: () => number, on: () => boolean, side: number, ph: number): TVHeli {
   const h = makeHeli(body, stripe); h.g.visible = false; scene.add(h.g);
-  const o: TVHeli = { h, lead, on, side, sideCur: side * 140, prevSide: side * 140, sideAt: 0, ph, cam: () => h.g.localToWorld(new THREE.Vector3(0, 0.4, 2.6)) };
+  const o: TVHeli = { h, lead, on, side, sideCur: side * 140, prevSide: side * 140, sideAt: 0, ph, cam: () => h.g.localToWorld(new THREE.Vector3(0, 0.22, 2.85)) };
   return o;
 }
 const racing = () => counts.leader > 0 && counts.run > 0 && counts.leader < course.L - 40;
