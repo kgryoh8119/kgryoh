@@ -1,0 +1,41 @@
+// 大会ごとに違うもの。新しい大会は shonan/events/<id>/event.ts に MarathonEvent を書けば、同じ仕組みで動く（docs: shonan/events/README.md）
+import type { MapData } from './world';
+import type { Results } from './race';
+import type * as THREE from 'three';
+import type { Course } from './course';
+import type { Ground } from './world';
+
+export interface StartBlock {
+  name: string; n: number; where: string;
+  /** スタートラインから後ろ（m）・左（m）の位置、幅・長さ（m）、1 列の人数、会場から出る時刻（"8:35" か秒） */
+  b: number; l: number; w: number; len: number; row: number; go: number;
+}
+export interface DecorateCtx { scene: THREE.Scene; G: Ground; map: MapData; course: Course; nearSigns: THREE.Object3D[] }
+
+export interface MarathonEvent {
+  id: string;
+  title: string; // 画面の見出し・テロップ（例「第20回 湘南国際マラソン」）
+  date: string; // 表示用（例「2025年12月7日（日）」）
+  route: string; // 表示用（例「大磯〜江の島〜二宮」）
+  results: Results;
+  map: MapData;
+  /** 号砲・制限・スタート閉鎖（0:00 からの秒） */
+  gun: number; limit: number; startClose: number;
+  waterKm: number[];
+  food: { km: number; name: string; items: string }[];
+  medic: { name: string; km: number[] }[];
+  toiletKm: number[];
+  /** スタート前の整列（無ければスタートラインの後ろにまっすぐ並ぶ） */
+  blocks?: StartBlock[];
+  /** スタートの形：'tower' 道の横の台（湘南）・'arch' 道をまたぐゲート。side は台の横の位置（m、左が＋） */
+  start: { kind: 'tower' | 'arch'; side: number };
+  /** 定点カメラにする地名（地図の注記の名前）と表示名 */
+  cams: [string, string][];
+  /** 「見る場所」のボタン：名前と、コース上の距離（m、地図の上）か特別な場所 */
+  views: { label: string; d: number | 'start' | 'finish' | 'all'; dist: number; polar: number; az: number }[];
+  /** 大会ごとの建物・飾り（水族館・駅など） */
+  decorate?: (ctx: DecorateCtx) => void;
+  /** 取り除く地図の建物（作った建物と重なる所） */
+  dropBuildings?: (map: MapData) => void;
+  sources: string; // 出典（説明の欄）
+}

@@ -14,11 +14,17 @@
     "resolveJsonModule": true,
     "types": [
       "vite/client"
-    ]
+    ],
+    "paths": {
+      "@event": [
+        "./shonan/events/shonan2025/event.ts"
+      ]
+    }
   },
   "include": [
     "src",
     "tests",
-    "shonan/src"
+    "shonan/src",
+    "shonan/events"
   ]
 }

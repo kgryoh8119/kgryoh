@@ -1,18 +1,16 @@
 // 第20回湘南国際マラソン（2025-12-07）再現シミュレーション
 import * as THREE from 'three';
 import { MapControls } from 'three/examples/jsm/controls/MapControls.js';
-import results from '../data/results2025.json';
-import mapJson from '../data/map.json';
+import EVENT from '@event';
 import { buildRace, runnerAt, hms, Ev, Kind, GUN, LIMIT, START_CLOSE, sweepDistAt, finishClock, finalize, NT, STEP, WATER_KM, FOOD, MEDIC, TOILET_KM, type Results, type Runner, type Profile } from './race';
 import { Course } from './course';
 import { buildWorld, textSprite, Ground, ROAD_Y, type MapData } from './world';
 import { personGeometry, Crowd, Mode, CYCLE, CLIP_SPEED } from './people';
 import { makeGate, makeStartTower, START_TOP, type Gate } from './gates';
-import { buildLandmarks, dropOverlaps } from './landmarks';
 import { runnerStyle, spectatorStyle, staffStyle } from './styles';
 
-const map = mapJson as unknown as MapData;
-const res = results as unknown as Results;
+const map = EVENT.map;
+const res = EVENT.results;
 const U = map.unit;
 const course = new Course(map.course, U);
 const course10 = new Course(map.course10, U);
@@ -43,7 +41,7 @@ sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.6;
 scene.add(sun, sun.target);
 
 const G = new Ground(map);
-dropOverlaps(map);
+EVENT.dropBuildings?.(map);
 buildWorld(scene, map, G);
 const SCALE = course.L / 42195; // race.ts と同じ距離の補正
 
@@ -103,15 +101,25 @@ const gates: Gate[] = [];
   scene.add(gt.group); gates.push(gt);
 }
 // スタートの台（道の右＝海側）と、道を横切る青い計測マット
-const START_SIDE = -9.5;
-const startTower = makeStartTower();
-course.at(0, P); startTower.position.copy(posOn(course, 1.5, START_SIDE)); startTower.rotation.y = Math.atan2(P[2], -P[3]);
-scene.add(startTower);
+const START_SIDE = EVENT.start.side;
+if (EVENT.start.kind === 'tower') {
+  const startTower = makeStartTower();
+  course.at(0, P); startTower.position.copy(posOn(course, 1.5, START_SIDE)); startTower.rotation.y = Math.atan2(P[2], -P[3]);
+  scene.add(startTower);
+} else {
+  const gt = makeGate('START', [['FULL', GUN]], 22);
+  course.at(0, P); gt.group.position.copy(posOn(course, 0, 0)); gt.group.rotation.y = Math.atan2(P[2], -P[3]);
+  scene.add(gt.group); gates.push(gt);
+}
+// 見出し
+document.title = `${EVENT.title} 再現シミュレーション`;
+document.querySelector('#top h1')!.textContent = document.title;
+document.querySelector('#top .sub')!.textContent = `${EVENT.date} ${EVENT.route}　公式記録 ${res.net.length.toLocaleString()} 人分から再現`;
 {
   const mat = new THREE.Mesh(new THREE.BoxGeometry(17, 0.03, 2.4), new THREE.MeshLambertMaterial({ color: 0x1f5fbf }));
   course.at(0, P); mat.position.copy(posOn(course, 0, -1, 0.02)); mat.rotation.y = Math.atan2(P[2], -P[3]); mat.receiveShadow = true; scene.add(mat);
 }
-buildLandmarks({ scene, G, map, course, nearSigns: [] });
+EVENT.decorate?.({ scene, G, map, course, nearSigns: [] });
 // 折り返しのコーン
 for (const [c, d] of [[course, map.turns[0]], [course, map.turns[1]], [course10, map.turns10[0]]] as [Course, number][]) {
   for (let k = -2; k <= 2; k++) {
@@ -161,7 +169,7 @@ function addPerson(d: number, side: number, staff: boolean, act: number, from: n
 }
 const STAFF_FROM = GUN - 3600;
 // スタート台の上：スターター（大会名誉会長）と来賓・司会。号砲の前後に手を振る（写真から。顔や名前は描かない）
-{
+if (EVENT.start.kind === 'tower') {
   course.at(1.5, P);
   for (let k = 0; k < 5; k++) {
     const along = 1.5 + (k % 2 ? -0.6 : 0.6), across = START_SIDE + (k - 2) * 0.5;
@@ -282,16 +290,7 @@ const me = { x: 0, y: 0, z: 0, hx: 0, hz: 1, mode: 0, phase: 0, k: 0, seen: fals
 // ---- スタート前の整列（大会の「大磯会場 スタート誘導」資料から） ------------------------------
 // フル A〜G の 7 ブロック。8:00〜8:35 は会場の中に並び、8:35 から A→B→C→D、8:40 から E→F→G の順に西湘バイパスへ出て、
 // 8:45 には全員がスタートの後ろに並ぶ。人数の割合と、並ぶ場所・幅・長さは資料どおり。場所の細かい位置は資料の航空写真からの推定
-const BLOCKS = [
-  //       人数   並ぶ場所                 後ろ(m) 左(m) 幅  長さ  1列  出る時刻
-  { n: 1800, name: 'A', where: '第3駐車場', b: 30, l: 34, w: 6, len: 90, row: 12, go: hms('8:35') },
-  { n: 2700, name: 'B', where: '第3駐車場', b: 25, l: 48, w: 10, len: 100, row: 20, go: hms('8:36') + 30 },
-  { n: 1800, name: 'C', where: '第3駐車場手前のカーブ', b: 150, l: 40, w: 6, len: 120, row: 12, go: hms('8:38') },
-  { n: 4200, name: 'D', where: 'くず川沿い', b: 330, l: 105, w: 6, len: 200, row: 12, go: hms('8:39') },
-  { n: 3000, name: 'E', where: 'プリンスホテル会場内 山側', b: 190, l: 32, w: 5.5, len: 175, row: 11, go: hms('8:40') },
-  { n: 3000, name: 'F', where: 'プリンスホテル会場内 山側', b: 190, l: 39, w: 5.5, len: 175, row: 11, go: hms('8:42') },
-  { n: 3000, name: 'G', where: 'プリンスホテル会場内 山側', b: 190, l: 46, w: 5.5, len: 175, row: 11, go: hms('8:44') },
-];
+const BLOCKS = EVENT.blocks ?? [];
 interface Lot { x: number; y: number; ex: number; ey: number; d1: number; d2: number; go: number; walk: number }
 const lotOf: (Lot | null)[] = R.map(() => null);
 {
@@ -812,11 +811,9 @@ const roadside = (name: string, d: number, side: number, h = 2.6, back = 45) => 
 };
 fixedCams.push({ name: 'スタート台（正面）', d: 0, pos: () => posX(course, 22, -3, 2.2), look: () => posX(course, -25, -2, 2.4) });
 fixedCams.push({ name: 'スタート（俯瞰）', d: 0, pos: () => posX(course, 60, 70, 45), look: () => posX(course, -120, 0, 0) });
-for (const [nm, label] of [['花水川橋', '花水川橋'], ['湘南大橋（相模川）', '湘南大橋'], ['柳島', '柳島スポーツ公園'], ['辻堂海浜公園', '辻堂海浜公園'], ['鵠沼海浜公園', '鵠沼海浜公園']] as [string, string][]) {
-  const n = nearLabel(label); if (n) roadside(nm, n.d, n.side);
+for (const [label, nm] of EVENT.cams) {
+  const n = nearLabel(label); if (n) roadside(nm, n.d, label.includes('水族館') ? -n.side : n.side, label.includes('水族館') ? 3.2 : 2.6, label.includes('水族館') ? 60 : 45);
 }
-roadside('茅ヶ崎 サザンビーチ', 10700 * SCALE, -12);
-{ const n = nearLabel('新江ノ島水族館'); if (n) roadside('新江ノ島水族館前', n.d, -n.side, 3.2, 60); }
 fixedCams.push({ name: '江の島 折り返し', d: map.turns[0], pos: () => posX(course, map.turns[0] + 25, 14, 7), look: () => posX(course, map.turns[0] - 25, 0, 1) });
 fixedCams.push({ name: '二宮 折り返し', d: map.turns[1], pos: () => posX(course, map.turns[1] + 25, -14, 7), look: () => posX(course, map.turns[1] - 25, 0, 1) });
 fixedCams.push({ name: 'フィニッシュ（正面）', d: course.L, pos: () => posX(course, course.L + 16, 2, 2.3), look: () => posX(course, course.L - 35, 0, 2.2) });
@@ -903,7 +900,7 @@ function setCamMode(m: 'free' | 'fixed' | 'tv', sh?: Shot) {
 // 中継のテロップ（録画にも入るよう、canvas にも描く）
 function tvCaption(): [string, string] {
   const after = simT - GUN;
-  const l1 = `LIVE　第20回 湘南国際マラソン　${shotName}`;
+  const l1 = `LIVE　${EVENT.title}　${shotName}`;
   const l2 = counts.run > 0 ? `先頭 ${(counts.leader / SCALE / 1000).toFixed(1)}km　号砲から ${fmtHMS(Math.max(0, after))}　走行中 ${counts.run.toLocaleString()} 人　完走 ${counts.fin.toLocaleString()} 人`
     : after < 0 ? `号砲まで ${fmtHMS(-after)}　スタート：大磯西IC（西湘バイパス）` : `号砲から ${fmtHMS(after)}　完走 ${counts.fin.toLocaleString()} 人`;
   return [l1, l2];
@@ -1098,6 +1095,6 @@ $('aboutText').innerHTML = `
 <li>新江ノ島水族館・片瀬江ノ島駅（竜宮城の形）・江の島シーキャンドルは、写真の記憶と地図からの簡略な形。沿道の店の名前と場所は OpenStreetMap（© OpenStreetMap contributors）から、名前のわからない店は種類だけの看板（推定）。ロゴは描いていない。</li>
 <li>「自分の記録で追体験」は、入力したタイムにいちばん近い人を自分とみなし、グロスや 5km ごとの通過があればそれに合わせる。入力はこのブラウザの中だけに保存。</li>
 </ul>
-<p>出典：第20回湘南国際マラソン公式サイト（shonan-kokusai.jp）、国土地理院、CMU Graphics Lab Motion Capture Database（mocap.cs.cmu.edu）、OpenStreetMap、当日の写真（ランナーのブログ）。</p>`;
+<p>出典：${EVENT.sources}</p>`;
 
 requestAnimationFrame(tick);

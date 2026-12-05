@@ -5,10 +5,13 @@
 // 分からないこと（モデルで補う）：各ランナーのスタートラインを越えた時刻（グロスとネットの差）、
 // 途中の通過タイム（10km ごとの計測はあるが一覧は公開されていない）、途中棄権した 1,201 人のタイムと場所、10km の各人のタイム。
 
+import EVENT from '@event';
+
 export const FULL = 42195;
-export const GUN = 9 * 3600; // 9:00（時刻は 0:00 からの秒）
-export const LIMIT = GUN + 390 * 60; // 15:30
-export const START_CLOSE = GUN + 30 * 60;
+// 大会ごとの値は shonan/events/<id>/event.ts（ビルドのときに EVENT=<id> で選ぶ。ふだんは shonan2025）
+export const GUN = EVENT.gun; // 号砲（時刻は 0:00 からの秒）
+export const LIMIT = EVENT.limit;
+export const START_CLOSE = EVENT.startClose;
 
 export interface Results {
   sex: string; age: string; net: number[]; seed: number[];
@@ -21,25 +24,10 @@ export interface Gate { name: string; d: number; close: number }
 
 /** 予定の種類 */
 export const enum Kind { None = 0, Water = 1, Food = 2, Toilet = 3, Walk = 4 }
-/** 給水ポイント（マイボトルに注ぐジャグの並ぶ所）：公式は「約200か所」。2.5km ごとにジャグ 10〜12 個の列があるとした（推定） */
-export const WATER_KM = Array.from({ length: 16 }, (_, i) => 2.5 * (i + 1));
-/** 給食（公式の給食リスト） */
-export const FOOD = [
-  { km: 10.8, name: '第1給食 茅ヶ崎公園', items: 'ハニードーナツ・レーズン' },
-  { km: 14.2, name: '第2給食 辻堂海浜公園西駐車場', items: '不二家チョコ・レーズン' },
-  { km: 19.2, name: '第3給食 中部バス駐車場', items: 'エナジージェル・レーズン' },
-  { km: 23.9, name: '第4給食 浜須賀', items: 'ういろう・レーズン' },
-  { km: 28.3, name: '第5給食 相模川流域下水道左岸処理場', items: 'バナナ・MANABAR' },
-  { km: 33.9, name: '第6給食 唐ケ原', items: 'バナナ・湘南バターどら焼き' },
-];
-/** 救護所（公式：往路・復路の距離） */
-export const MEDIC = [
-  { name: '大磯港駐車場', km: [2.2, 35.0] }, { name: '湘南ひらつかビーチセンター', km: [6, 30.8] },
-  { name: '相模川流域下水道左岸処理場', km: [8.5, 28.3] }, { name: '茅ヶ崎公園', km: [10.8, 26.2] },
-  { name: '辻堂海浜公園西駐車場', km: [14.4, 22.5] }, { name: '中部バス駐車場', km: [17.7, 19.2] },
-];
-/** 仮設トイレ：関門を中心に（公式）。往路は山側・復路は海側＝どちらも進む向きの左 */
-export const TOILET_KM = [5.1, 10.8, 14.2, 19.2, 21.9, 28.3, 35.0];
+export const WATER_KM = EVENT.waterKm;
+export const FOOD = EVENT.food;
+export const MEDIC = EVENT.medic;
+export const TOILET_KM = EVENT.toiletKm;
 
 /** 種目（0 フル・1 10km） */
 export const enum Ev { Full = 0, Ten = 1 }
