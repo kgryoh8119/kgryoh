@@ -104,21 +104,55 @@ export class Ground {
 
 /** 線を幅 w の帯に。高さは地面＋off（長い区間は 12m ごとに分けて地面に沿わせる） */
 function ribbon(p: THREE.Vector2[], w: number, off: number, pos: number[], col: number[], c: THREE.Color, G: Ground) {
+  // 道を 1 本の帯としてつなぐ（角は斜めに合わせる＝マイター。鋭い角は長さを抑えて、外側を扇で埋める）。
+  // 以前は区間ごとの長方形を少し延ばして重ねていたので、曲がり角に段や三角のはみ出しが出ていた
   const h = w / 2;
-  for (let i = 0; i < p.length - 1; i++) {
-    const a = p[i], b = p[i + 1];
-    const dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy);
-    if (l < 1e-3) continue;
-    const nx = -dy / l * h, ny = dx / l * h;
-    const n = Math.max(1, Math.ceil(l / 6));
+  const q = p.filter((v, i) => i === 0 || v.distanceTo(p[i - 1]) > 0.05);
+  if (q.length < 2) return;
+  const N = q.length;
+  const sn: THREE.Vector2[] = [];
+  for (let i = 0; i < N - 1; i++) { const dx = q[i + 1].x - q[i].x, dy = q[i + 1].y - q[i].y, l = Math.hypot(dx, dy); sn.push(new THREE.Vector2(-dy / l, dx / l)); }
+  const vn: THREE.Vector2[] = [];
+  const tri = (a: THREE.Vector2, b: THREE.Vector2, d: THREE.Vector2, y: number) => {
+    for (const v of [a, b, d, a, d, b]) { pos.push(v.x, y, -v.y); col.push(c.r, c.g, c.b); } // 両面
+  };
+  // 端は半円でふさぐ（別の線とつながる所のすき間を埋める）
+  for (const [i, dir] of [[0, -1], [N - 1, 1]] as const) {
+    const nrm = sn[i === 0 ? 0 : N - 2], t = new THREE.Vector2(nrm.y, -nrm.x).multiplyScalar(-dir); // 外向き
+    const y = G.at(q[i].x, q[i].y) + off;
+    let prev = q[i].clone().addScaledVector(nrm, h);
+    for (let k = 1; k <= 6; k++) {
+      const an = Math.PI * k / 6, cur = q[i].clone().addScaledVector(nrm, h * Math.cos(an)).addScaledVector(t, h * Math.sin(an));
+      tri(q[i], prev, cur, y); prev = cur;
+    }
+  }
+  for (let i = 0; i < N; i++) {
+    if (i === 0) { vn.push(sn[0].clone()); continue; }
+    if (i === N - 1) { vn.push(sn[N - 2].clone()); continue; }
+    const a = sn[i - 1], b = sn[i];
+    const m = a.clone().add(b); const ml = m.length();
+    if (ml < 1e-3) { vn.push(b.clone()); continue; }
+    m.divideScalar(ml);
+    const cs = m.dot(a);
+    vn.push(m.multiplyScalar(1 / Math.max(cs, 0.6)));
+    if (cs < 0.6) { // 鋭い角：外側のすき間を扇で埋める
+      const y = G.at(q[i].x, q[i].y) + off;
+      for (const s of [-1, 1]) tri(q[i], q[i].clone().addScaledVector(a, s * h), q[i].clone().addScaledVector(b, s * h), y);
+    }
+  }
+  for (let i = 0; i < N - 1; i++) {
+    const a = q[i], b = q[i + 1];
+    const La = a.clone().addScaledVector(vn[i], h), Ra = a.clone().addScaledVector(vn[i], -h);
+    const Lb = b.clone().addScaledVector(vn[i + 1], h), Rb = b.clone().addScaledVector(vn[i + 1], -h);
+    const n = Math.max(1, Math.ceil(a.distanceTo(b) / 6));
     for (let k = 0; k < n; k++) {
       const u0 = k / n, u1 = (k + 1) / n;
-      const e0 = k === 0 ? -h * 0.5 / l : 0, e1 = k === n - 1 ? h * 0.5 / l : 0;
-      const ax = a.x + dx * (u0 + e0), ay = a.y + dy * (u0 + e0), bx = a.x + dx * (u1 + e1), by = a.y + dy * (u1 + e1);
       // 道の横方向は水平（中心の高さ）。人もコースの中心の高さに立つ
-      const ya = G.at(ax, ay) + off, yb = G.at(bx, by) + off;
-      const q = [[ax + nx, ya, ay + ny], [ax - nx, ya, ay - ny], [bx - nx, yb, by - ny], [bx + nx, yb, by + ny]];
-      for (const t of [0, 1, 2, 0, 2, 3]) { pos.push(q[t][0], q[t][1], -q[t][2]); col.push(c.r, c.g, c.b); }
+      const c0 = a.clone().lerp(b, u0), c1 = a.clone().lerp(b, u1);
+      const y0 = G.at(c0.x, c0.y) + off, y1 = G.at(c1.x, c1.y) + off;
+      const l0 = La.clone().lerp(Lb, u0), r0 = Ra.clone().lerp(Rb, u0), l1 = La.clone().lerp(Lb, u1), r1 = Ra.clone().lerp(Rb, u1);
+      const quad = [[l0, y0], [r0, y0], [r1, y1], [l0, y0], [r1, y1], [l1, y1]] as const;
+      for (const [v, y] of quad) { pos.push(v.x, y, -v.y); col.push(c.r, c.g, c.b); }
     }
   }
 }

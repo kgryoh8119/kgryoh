@@ -130,9 +130,6 @@ function venue(): THREE.Group {
     const m = new THREE.Mesh(tent, pole); m.position.set(x, 0, z); g.add(m);
     const r = new THREE.Mesh(roofG, white); r.position.set(x, 0, z); r.castShadow = true; g.add(r);
   }
-  // 白いドーム（写真に写っていたエアドーム）
-  const dome = new THREE.SphereGeometry(9, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2); dome.translate(-16, 0, 6);
-  const dm = new THREE.Mesh(dome, white); dm.castShadow = true; g.add(dm);
   // キッチンカー
   const colors = [0xffc93a, 0x2f7de1, 0xe23b3b, 0x6fbf4a, 0xf2f2f2, 0xff8a3a];
   colors.forEach((c, k) => {

@@ -8,6 +8,8 @@ import { buildWorld, textSprite, Ground, ROAD_Y, type MapData } from './world';
 import { personGeometry, Crowd, Mode, CYCLE, CLIP_SPEED } from './people';
 import { makeSky, makeFar, sunDir } from './sky';
 import { Sound, toWav, type Ear } from './audio';
+import { makeBoards, board, type KmBoard } from './kmsigns';
+const KM_SIDE = 11.2; // 看板は進む向きの左の端
 import { makeGate, makeStartTower, START_TOP, type Gate } from './gates';
 import { runnerStyle, spectatorStyle, staffStyle } from './styles';
 
@@ -96,9 +98,9 @@ function placeOn(o: THREE.Object3D, c: Course, d: number, side: number, yaw = 0)
       for (const k of [0, 2, 1, 0, 3, 2]) pos.push(q[k * 2], ys[k] + y, q[k * 2 + 1]);
     }
   };
-  addLine(course, 0.6, 0.35, 0.012);
+  addLine(course, 0.6, 0.35, 0.045); // 道の中央線（+0.031m 前後）より上に
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  scene.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x2b6cd8, side: THREE.DoubleSide })));
+  scene.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x2b6cd8, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 })));
 }
 const signs: THREE.Object3D[] = [];
 function sign(text: string, at: THREE.Vector3, opts: Parameters<typeof textSprite>[1] = {}, pole = 4) {
@@ -109,8 +111,10 @@ function sign(text: string, at: THREE.Vector3, opts: Parameters<typeof textSprit
   g.add(sp, p); g.position.copy(at); scene.add(g); signs.push(g);
   return { g, sp };
 }
-for (let k = 5; k <= 40; k += 5) sign(`${k}km`, posOn(course, k * 1000, 9), { bg: 'rgba(30,90,200,0.9)', size: 40 }, 3);
-sign('中間点', posOn(course, 21097.5, 9), { bg: 'rgba(30,90,200,0.9)', size: 40 }, 3);
+// 遠くから見たときの目印（近くでは本物の看板が見えるので隠す）
+const farSigns: THREE.Object3D[] = [];
+for (let k = 5; k <= 40; k += 5) farSigns.push(sign(`${k}km`, posOn(course, k * 1000 * SCALE, 9), { bg: 'rgba(30,90,200,0.9)', size: 40 }, 3).g);
+farSigns.push(sign('中間点', posOn(course, 21097.5 * SCALE, 9), { bg: 'rgba(30,90,200,0.9)', size: 40 }, 3).g);
 sign('折り返し① 江の島入口', posOn(course, map.turns[0], 0), { bg: 'rgba(230,120,0,0.95)' }, 5);
 sign('折り返し② 西湘二宮IC', posOn(course, map.turns[1], 0), { bg: 'rgba(230,120,0,0.95)' }, 5);
 sign('10km 折り返し 虹ケ浜', posOn(course10, map.turns10[0], 0), { bg: 'rgba(0,150,110,0.95)', size: 36 }, 4);
@@ -242,6 +246,30 @@ for (const m of MEDIC) for (const km of m.km) {
 // 仮設トイレ（関門を中心に）。並ぶ列は道の横
 const TOILET_SIDE = 14.5, QUEUE_SIDE = 12.4, BOOTHS = 6;
 const toiletD = TOILET_KM.map((k) => k * 1000 * SCALE);
+// ---- 距離の看板（当日の写真から：白い板に緑の帯、「20 km」と「次のトイレまで 200m」）。1km ごと・中間点・あと1km --------
+{
+  const list: { d: number; c: Course; b: KmBoard; until: number }[] = [];
+  const nextToilet = (k: number): KmBoard['sub'] => {
+    const t = TOILET_KM.filter((q) => q > k + 0.05).sort((a, b) => a - b)[0];
+    if (t === undefined) return undefined;
+    const m = Math.round((t - k) * 100) * 10;
+    return m < 1000 ? ['次のトイレまで ', String(m), 'm'] : ['次のトイレまで ', (m / 1000).toFixed(1), 'km'];
+  };
+  for (let k = 1; k <= 42; k++) {
+    const b: KmBoard = k === 42 ? { main: '42', unit: 'km', sub: ['フィニッシュまで ', '195', 'm'] } : { main: String(k), unit: 'km', sub: nextToilet(k) };
+    list.push({ d: k * 1000 * SCALE, c: course, b, until: LIMIT + 600 });
+  }
+  list.push({ d: 21097.5 * SCALE, c: course, b: { main: '中間点', unit: '', sub: ['', '21.0975', ' km'] }, until: LIMIT + 600 });
+  list.push({ d: course.L - 1000 * SCALE, c: course, b: { main: 'あと1', unit: 'km', sub: ['フィニッシュまで ', '1', 'km'], header: '#c8264a' }, until: LIMIT + 600 }); // ラスト 1km（推定）
+  for (let k = 1; k <= 9; k++) list.push({ d: k * 1000 * (course10.L / 10000), c: course10, b: { main: String(k), unit: 'km', sub: ['', '10km', ' の部'], header: '#1f6fb8' }, until: race.start10 + 7800 });
+  const atlas = makeBoards(list.map((q) => q.b));
+  const back = new THREE.MeshLambertMaterial({ color: 0xe9ebee }), pole = new THREE.MeshLambertMaterial({ color: 0x9a9fa5 });
+  list.forEach((q, i) => {
+    const g = board(atlas.material, atlas.uv(i), back, pole);
+    placeOn(g, q.c, q.d, KM_SIDE, -0.25); // 少し道の方へ向ける
+    if (q.c === course) addPerson(q.d - 1.2, KM_SIDE + 0.7, true, Mode.Stand, STAFF_FROM, q.until); // そばに立つスタッフ
+  });
+}
 const geoBooth = new THREE.BoxGeometry(1.15, 2.3, 1.15); geoBooth.translate(0, 1.15, 0);
 const geoDoor = new THREE.BoxGeometry(0.05, 1.9, 0.75); geoDoor.translate(-0.6, 0.95, 0);
 for (const d0 of toiletD) {
@@ -256,14 +284,6 @@ for (const d0 of toiletD) {
 }
 // 関門の係員
 for (const gt of race.gates) { addPerson(gt.d - 4, 10.5, true, Mode.Clap, STAFF_FROM, gt.close + 900); addPerson(gt.d + 4, 10.5, true, Mode.Stand, STAFF_FROM, gt.close + 900); }
-// 1km ごとの距離表示（5km ごとは大きい札）
-for (let k = 1; k <= 42; k++) {
-  if (k % 5 === 0) continue;
-  const g = new THREE.Group();
-  const p = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.8, 5), matPole); p.position.y = 0.9; g.add(p);
-  g.add(smallSign(`${k}km`, 'rgba(30,90,200,0.9)', 2.3));
-  placeOn(g, course, k * 1000 * SCALE, 9.2);
-}
 
 // ---- ランナー -----------------------------------------------------------------
 const NR = R.length;
@@ -388,7 +408,7 @@ function placeRunners(t: number, camDist: number, tgt: THREE.Vector3) {
       const g0 = ten ? race.start10 : GUN;
       if (t < g0 - 2400) continue;
       const ahead = r.seedRank - (ten ? crossed10 : crossedF);
-      const back = 3 + Math.max(0, ahead) / 26 * 0.8;
+      const back = 0.8 + Math.max(0, ahead) / 26 * 0.8; // 列の先頭はラインのすぐ後ろ（隙間を空けない）
       c.at(0, P);
       const bk = back + (ten ? 206 : 0), sd = lane * 1.6 - 5;
       X = P[0] - P[2] * bk - P[3] * sd; Y = P[1] - P[3] * bk + P[2] * sd; custom = true;
@@ -408,6 +428,8 @@ function placeRunners(t: number, camDist: number, tgt: THREE.Vector3) {
       } else if (t >= g0) { mode = Mode.Walk; phase = walkWall(); }
       else { mode = rn < 0.13 && t < g0 - 90 ? Mode.Stretch : Mode.Stand; phase = wall * 2 + rn * TAU; lastD[i] = -1; }
     } else if (st === 1) {
+      // スタート直後の 150m で、列の横の位置（道いっぱい）から走る位置（左寄り）へなめらかに寄る
+      if (d < 150) side = (lane * 1.6 - 5) + (lane - (lane * 1.6 - 5)) * ease(d / 150);
       if (kind === Kind.None) {
         // 渋滞（スタート直後など）で遅いときは歩く
         const v = t - 4 > r.cross ? (d - runnerAt(race, r, t - 4).d) / 4 : vAvg;
@@ -1114,6 +1136,9 @@ function fromHash() {
   const km = q.get('km'), tt = q.get('t');
   if (tt) { const m = tt.match(/(\d+):(\d+)/); if (m) simT = +m[1] * 3600 + +m[2] * 60; }
   if (q.get('tv')) setCamMode('tv');
+  // #cam=km,横,高さ,見るkm,見る横,見る高さ ：コースの上の決まった所から決まった所を見る（リンクで場面を共有できる）
+  const cm = q.get('cam')?.split(',').map(Number);
+  if (cm && cm.length >= 5) setCamMode('fixed', { name: '指定のカメラ', pos: () => posX(course, cm[0] * 1000 * SCALE, cm[1], cm[2]), look: () => posX(course, cm[3] * 1000 * SCALE, cm[4], cm[5] ?? 1.5) });
   if (q.get('hl') !== null) { startHighlight(); sceneIdx = +(q.get('hl') || 0); } // #hl=0 でハイライトを最初から（数字はその場面から）
   if (q.get('pause')) { playing = false; $('play').textContent = '▶'; }
   if (!km) return false;
@@ -1157,6 +1182,7 @@ function tick(now: number) {
   placePeople(simT, camDist, tg);
   if (snd) soundTick(dt);
   for (const s of nearSigns) s.visible = camDist < 1600;
+  for (const s of farSigns) s.visible = camDist > 350 || camMode === 'free' && camDist > 200;
   updateDensity(camDist);
   placeVehicle(lead, course, counts.leader + 45, counts.leader > 0 && counts.run > 0 && counts.leader < course.L - 40);
   placeVehicle(bus, course, sweepDistAt(race.sweep, simT), simT > START_CLOSE && simT < LIMIT, 4);
@@ -1242,6 +1268,7 @@ $('aboutText').innerHTML = `
 <ul>
 <li>走る・ジョグ・歩くの動きは、カーネギーメロン大学のモーションキャプチャ（CMU Graphics Lab Motion Capture Database、BVH 版）の実測から。速さに合わせて混ぜ、歩幅とピッチを合わせて足が滑らないようにした。立つ・座る・飲む・応援などは手づけ。</li>
 <li>足は地面と道の高さ（橋・坂を含む）に合わせて立たせている。</li>
+<li>距離の看板：当日の写真（20km・35km）から、白い板に緑の帯・大きな距離・「次のトイレまで ◯m」の形で 1km ごとに。中間点と「あと1km」の看板は形を推定。</li>
 <li>服装：当日の写真（ランナーのブログ）から、参加賞のベージュの T シャツ（約 4 割）・黒タイツ・アームカバー・キャップ・手袋・ランニングベスト・サンタなどの仮装の割合を推定。一人ひとり色・長さ・小物・身長が違う。</li>
 <li>フィニッシュのゲート：当日の写真から（黄色の水玉の板・FINISH・Take Action, Be Better・FULL と 10K の時計）。スタートのゲートは写真が見つからず、同じつくりと推定。</li>
 <li>新江ノ島水族館・片瀬江ノ島駅（竜宮城の形）・江の島シーキャンドルは、写真の記憶と地図からの簡略な形。沿道の店の名前と場所は OpenStreetMap（© OpenStreetMap contributors）から、名前のわからない店は種類だけの看板（推定）。ロゴは描いていない。</li>

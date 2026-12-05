@@ -98,6 +98,7 @@ N = 32
 
 def process(path, name):
     joints, ends, data, ft = parse_bvh(path)
+    data = data[1:]  # 最初のコマは CMU の基準姿勢（腕を横に広げた T ポーズ）なので使わない
     idx = {j['name']: i for i, j in enumerate(joints)}
     G, P = fk(joints, data)
     # 基準の姿勢（全部 0 回転）での関節の位置
