@@ -41,7 +41,12 @@ WP = {
 # フィニッシュまでの最後（地図の座標 m）：バイパスから第1駐車場の東の端へ入り、北へ上がって左へ回り、駐車場の中を西へ。
 # 大会の「フィニッシュ管理」資料（2025）：フィニッシュゲートは大磯プリンスホテル第1駐車場。ゴールの後は計測マット 15m → 10m → メダル渡し 20m → 計測タグ回収 20m → 荷物エリアへ。
 # 向きは当日のゴール写真（ゲートの向こうに大磯ロングビーチのスライダー、左に低い太陽）から西向き。曲がり方は航空写真の舗装から推定
-FIN_TAIL = [(-7604, -994), (-7601, -985), (-7602, -976), (-7608, -968), (-7618, -963), (-7630, -963), (-7665, -971)]
+# フィニッシュへ：東向きのバイパスから北の出口へ上がり、橋の手前で西へ回って折り返し、駐車場の東の端を南へ下りて、西向きにゴール
+# （大会のアクセスマップに参加者が描いた実際の道筋と、航空写真から）
+FIN_X = -7592
+FIN_TAIL = [(-7592, -991), (-7578, -980), (-7574, -968), (-7572, -952), (-7576, -928), (-7582, -908), (-7586, -888), (-7589, -872),
+            (-7594, -862), (-7608, -860), (-7628, -856), (-7645, -853), (-7655, -857), (-7651, -866), (-7636, -871), (-7612, -875),
+            (-7602, -883), (-7600, -910), (-7601, -938), (-7606, -952), (-7620, -959), (-7645, -965), (-7665, -971)]
 
 ROAD_W = {'3m未満': 2.5, '3m-5.5m未満': 4.5, '5.5m-13m未満': 8, '13m-19.5m未満': 15, '19.5m以上': 22}
 
@@ -107,6 +112,16 @@ def cut(pts, d):
 def simplify(pts, tol=1.5):
     return list(LineString(pts).simplify(tol, preserve_topology=False).coords)
 
+def clip_to(leg, sgn):
+    """バイパスの上の道筋を、出口（x = FIN_X）で終わるように切る。sgn = +1：西から東向きに来る、-1：東から西向きに来る"""
+    leg = list(leg)
+    while len(leg) > 1 and (leg[-2][0] - FIN_X) * sgn >= 0: leg.pop()
+    a, b = leg[-2], leg[-1]
+    u = (FIN_X - a[0]) / ((b[0] - a[0]) or 1e-9)
+    leg[-1] = (FIN_X, a[1] + (b[1] - a[1]) * u) if 0 <= u <= 1 else leg[-1]
+    leg.append(FIN_TAIL[0])
+    return leg
+
 def q(v): return int(round(v * 2))
 def flat(pts): return [c for p in pts for c in (q(p[0]), q(p[1]))]
 
@@ -121,10 +136,7 @@ def main():
     # 二宮 → 大磯西IC はふつう legB の最後の部分を戻る。ゴールはそこからホテルへ
     # フル：東向きにバイパスを来るので、入口（x = -7612）より東の所は切ってから駐車場へ曲がる（10km は西向きに来るのでそのまま）
     legC = path(nodes, adj, n['turn2'], n['finish'])
-    while len(legC) > 1 and legC[-2][0] >= -7612: legC.pop()
-    a, b = legC[-2], legC[-1]
-    if b[0] > -7612: u = (-7612 - a[0]) / (b[0] - a[0]); legC[-1] = (-7612, a[1] + (b[1] - a[1]) * u)
-    legC = legC + FIN_TAIL[1:]
+    legC = clip_to(legC, +1) + FIN_TAIL[1:]
     # 折り返し①の位置合わせ：第8関門（大磯西IC）が 37.1km になるよう、江の島側の折り返しを道の上で手前へ動かす
     ic = Point(xy(*WP['ic']))
     lsB = LineString(legB)
@@ -159,7 +171,7 @@ def main():
     # 10km：スタート → 虹ケ浜で折り返し → スタートの所 → ゴール
     n10 = nearest(nodes, W['turn10'], adj)
     out10 = path(nodes, adj, n['start'], n10)
-    tailC = path(nodes, adj, n['start'], n['finish']) + FIN_TAIL
+    tailC = clip_to(path(nodes, adj, n['start'], n['finish']), -1) + FIN_TAIL[1:]
     tail = length(tailC)
     half = (10000 - tail) / 2
     out10c = cut(out10, half) if length(out10) >= half else out10

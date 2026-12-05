@@ -91,7 +91,8 @@ def main():
     for rings in m['water']:
         try: waters.append(Polygon([(rings[0][i] * u, rings[0][i + 1] * u) for i in range(0, len(rings[0]), 2)]).buffer(0))
         except Exception: pass
-    block = STRtree(blds + roads + waters); blocks = blds + roads + waters
+    course = [cl.buffer(8)]  # コースの上（地図の道路に無い駐車場の中の区間など）
+    block = STRtree(blds + roads + waters + course); blocks = blds + roads + waters + course
     photo = Photo(os.path.join(cache, 'photo17'))
     random.seed(11)
     trees, palms = [], []
