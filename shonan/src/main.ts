@@ -929,10 +929,14 @@ $('recBtn').onclick = () => {
   rec = new MediaRecorder(stream, { mimeType: mt, videoBitsPerSecond: 20_000_000 });
   recChunks = [];
   rec.ondataavailable = (e) => { if (e.data.size) recChunks.push(e.data); };
-  rec.onstop = () => {
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(recChunks, { type: 'video/webm' }));
-    a.download = `shonan2025_${fmtHMS(simT).replace(/:/g, '')}.webm`; a.click();
+  rec.onstop = async () => {
+    const blob = new Blob(recChunks, { type: 'video/webm' });
+    const filename = `${EVENT.id}_${fmtHMS(simT).replace(/:/g, '')}.webm`;
     rec = null; $('recBtn').textContent = '● 録画'; $('recBtn').classList.remove('on');
+    // claude.ai の中では downloads の機能で保存（見る人が確かめる）。ふつうのページではリンクで
+    const dl = (window as any).claude?.use ? await (window as any).claude.use('downloads').catch(() => null) : null;
+    if (dl) { try { await dl.save({ filename, data: blob }); } catch (e: any) { if (e?.code !== 'declined') alert('保存できませんでした：' + (e?.message ?? e)); } return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; a.click();
   };
   rec.start(1000);
   $('recBtn').textContent = '■ 録画を止めて保存'; $('recBtn').classList.add('on');
