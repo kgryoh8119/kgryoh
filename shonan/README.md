@@ -15,6 +15,8 @@ npx vitest run tests/shonan-race.test.ts
 |---|---|---|
 | `data/results2025.json` | フル完走者 16,142 人のネットタイム・性別・年代・seed（申告タイムの推定）。出走数・完走数・関門・号砲・制限時間 | `tools/build_results.py`（大会公式「年代別順位」ページの HTML から）。**氏名・ゼッケンは出力しない** |
 | `data/map.json` | コース（42.193km）・10km コース・コースから 800m 以内の建物 50,399 棟・道路・橋・線路・海と川・松林（推定）・地名・標高（25m 格子） | `tools/fetch_gsi.py` で地理院タイル（z16）、`tools/fetch_dem.py` で標高タイル（5m・10m メッシュ）を取り、`tools/build_map.py` で加工 |
+| `data/ortho/*.jpg` | コースから約 230m までの地面の航空写真（400m 四方・1m/画素、126 枚・約 1.6MB） | `tools/build_ortho.py`（国土地理院 シームレス空中写真 z17）|
+| `data/map.json` の `trees`・`palms` | 沿道の林（約 3 万本） | `tools/build_trees.py`（地理院地図の植生記号＋空中写真の緑の所）|
 
 出典：第20回湘南国際マラソン公式サイト（shonan-kokusai.jp：年代別順位・確報記録のお知らせ・大会要項・競技マニュアル・給食リスト・救護所）、国土地理院（地理院タイル：ベクトルタイル提供実験・道路中心線・標高タイル）。
 

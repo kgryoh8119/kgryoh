@@ -1,12 +1,13 @@
 // 静止した街：地形（標高）・海と川・道路と橋・線路・建物（切妻屋根の家・窓のある集合住宅やビル）・松林・江の島シーキャンドル・富士山。
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export interface MapData {
   origin: [number, number]; unit: number; source: string;
   course: number[]; L: number; turns: number[]; course10: number[]; L10: number; turns10: number[];
   wp: Record<string, [number, number]>;
   buildings: [number[], number][]; roads: [number[], number, number][]; rails: number[][];
-  water: number[][][]; trees: number[]; bp: string; coast: number[][];
+  water: number[][][]; trees: number[]; palms?: number[]; bp: string; coast: number[][];
   labels: [string, number, number, number][];
   dem: { x0: number; y0: number; step: number; nx: number; ny: number; h: string };
   bridges: [number[], number][];
@@ -492,25 +493,61 @@ export function buildWorld(scene: THREE.Scene, map: MapData, G: Ground) {
     }
   }
 
-  // 松林（クロマツ：幹が少し傾き、上に笠のような葉）
+  // 松林（クロマツ：写真のとおり、細く高い幹が少し傾き、上の方に笠のような葉のかたまりが いくつか）。根元に低い木（下草・生け垣）
   const nT = map.trees.length / 2;
-  const crown = new THREE.SphereGeometry(2.6, 7, 4); crown.scale(1, 0.55, 1); crown.translate(0, 7.2, 0);
-  const crown2 = new THREE.SphereGeometry(1.9, 6, 4); crown2.scale(1, 0.55, 1); crown2.translate(0.8, 5.6, 0.3);
-  const trunk = new THREE.CylinderGeometry(0.22, 0.32, 7, 5); trunk.translate(0, 3.5, 0); trunk.rotateZ(0.08);
-  const treeMesh = new THREE.InstancedMesh(crown, new THREE.MeshLambertMaterial({ color: 0x35603a }), nT);
-  const tree2 = new THREE.InstancedMesh(crown2, new THREE.MeshLambertMaterial({ color: 0x3e6d40 }), nT);
-  const trunkMesh = new THREE.InstancedMesh(trunk, new THREE.MeshLambertMaterial({ color: 0x6b4f3a }), nT);
-  const mm = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
-  for (let i = 0; i < nT; i++) {
-    const x = map.trees[i * 2] * U, y = map.trees[i * 2 + 1] * U;
-    const s = 0.75 + (Math.abs(Math.sin(x * 3.1 + y)) % 0.6);
-    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), x);
-    sc.set(s, s * (0.9 + 0.3 * (Math.abs(Math.cos(y)) % 1)), s);
-    mm.compose(new THREE.Vector3(x, G.terrain(x, y) > -1 ? Math.max(0.3, G.terrain(x, y)) : 0.3, -y), q, sc);
-    treeMesh.setMatrixAt(i, mm); tree2.setMatrixAt(i, mm); trunkMesh.setMatrixAt(i, mm);
+  const blob = (r: number, x: number, y: number, z: number, sy = 0.5) => { const g = new THREE.IcosahedronGeometry(r, 0); g.scale(1, sy, 1); g.translate(x, y, z); return g; };
+  const crownGeo = mergeGeometries([blob(2.4, 0, 10.6, 0), blob(1.9, 1.6, 9.6, 0.6), blob(1.7, -1.3, 9.2, -0.8), blob(1.5, 0.4, 8.2, -1.5, 0.55), blob(1.3, -0.6, 11.6, 0.9, 0.6)]);
+  const trunkGeo = mergeGeometries([new THREE.CylinderGeometry(0.16, 0.27, 10.5, 5).translate(0, 5.25, 0), new THREE.CylinderGeometry(0.06, 0.1, 2.6, 4).rotateZ(-1.0).translate(1.0, 9.2, 0.4)]);
+  trunkGeo.rotateZ(0.07);
+  const bushGeo = new THREE.IcosahedronGeometry(1.5, 0); bushGeo.scale(1.3, 0.75, 1.3); bushGeo.translate(0, 0.9, 0);
+  // 600m ごとの塊に分けて描く（画面の外の塊は描かない）
+  const treeChunks = new Map<number, number[]>();
+  for (let i = 0; i < nT; i++) { const k = Math.floor(map.trees[i * 2] * U / 600); const l = treeChunks.get(k); if (l) l.push(i); else treeChunks.set(k, [i]); }
+  const matCrown = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), matTrunk = new THREE.MeshLambertMaterial({ color: 0x6e5844 }), matBush = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true });
+  const mm = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), tc = new THREE.Color();
+  for (const idx of treeChunks.values()) {
+    const crownMesh = new THREE.InstancedMesh(crownGeo, matCrown, idx.length);
+    const trunkMesh = new THREE.InstancedMesh(trunkGeo, matTrunk, idx.length);
+    const bushMesh = new THREE.InstancedMesh(bushGeo, matBush, idx.length);
+    let nb = 0;
+    idx.forEach((i, n) => {
+      const x = map.trees[i * 2] * U, y = map.trees[i * 2 + 1] * U;
+      const r1 = Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1, r2 = Math.abs(Math.sin(x * 39.34 - y * 11.13) * 24634.6345) % 1;
+      const s = 0.72 + r1 * 0.5;
+      q.setFromAxisAngle(up, r2 * 6.283);
+      sc.set(s * (0.9 + r2 * 0.25), s * (0.85 + r1 * 0.3), s);
+      const h = G.terrain(x, y) > -1 ? Math.max(0.3, G.terrain(x, y)) : 0.3;
+      mm.compose(new THREE.Vector3(x, h, -y), q, sc);
+      crownMesh.setMatrixAt(n, mm); trunkMesh.setMatrixAt(n, mm);
+      tc.setHSL(0.29 + r2 * 0.06, 0.26 + r1 * 0.1, 0.17 + r1 * 0.07); crownMesh.setColorAt(n, tc);
+      if (r2 < 0.55) { // 根元の低い木（半分ほど）
+        sc.set(0.7 + r1 * 0.8, 0.6 + r2 * 0.8, 0.7 + r2 * 0.6);
+        mm.compose(new THREE.Vector3(x + (r1 - 0.5) * 3, h, -y + (r2 - 0.5) * 3), q, sc);
+        bushMesh.setMatrixAt(nb, mm); tc.setHSL(0.26 + r1 * 0.08, 0.28, 0.19 + r2 * 0.07); bushMesh.setColorAt(nb, tc); nb++;
+      }
+    });
+    bushMesh.count = nb;
+    for (const m of [crownMesh, trunkMesh, bushMesh]) m.computeBoundingSphere();
+    crownMesh.castShadow = true; trunkMesh.castShadow = true;
+    scene.add(crownMesh, trunkMesh, bushMesh);
   }
-  treeMesh.castShadow = true; tree2.castShadow = true;
-  scene.add(treeMesh, tree2, trunkMesh);
+
+  // ヤシ（ヤシ科樹林の記号の所）
+  const palms = map.palms ?? [];
+  if (palms.length) {
+    const nP = palms.length / 2;
+    const leaf = (a: number) => new THREE.ConeGeometry(0.5, 3.6, 3).rotateZ(Math.PI / 2 + 0.5).translate(1.6, 7.6, 0).rotateY(a);
+    const palmTop = mergeGeometries([0, 1, 2, 3, 4, 5, 6].map((k) => leaf(k * 0.9)));
+    const palmTrunk = new THREE.CylinderGeometry(0.22, 0.32, 8, 6).translate(0, 4, 0);
+    const pt = new THREE.InstancedMesh(palmTop, new THREE.MeshLambertMaterial({ color: 0x4f7f3a, flatShading: true }), nP);
+    const pk = new THREE.InstancedMesh(palmTrunk, new THREE.MeshLambertMaterial({ color: 0x8a7458 }), nP);
+    for (let i = 0; i < nP; i++) {
+      const x = palms[i * 2] * U, y = palms[i * 2 + 1] * U, s = 0.85 + (Math.abs(Math.sin(x * 7 + y)) % 0.4);
+      q.setFromAxisAngle(up, x); sc.set(s, s, s); mm.compose(new THREE.Vector3(x, Math.max(0.3, G.terrain(x, y)), -y), q, sc);
+      pt.setMatrixAt(i, mm); pk.setMatrixAt(i, mm);
+    }
+    pt.castShadow = true; scene.add(pt, pk);
+  }
 
   // 江の島シーキャンドル（展望灯台、高さ約 60m、島の頂上）
   {

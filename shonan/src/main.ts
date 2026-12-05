@@ -4,6 +4,8 @@ import { MapControls } from 'three/examples/jsm/controls/MapControls.js';
 import EVENT from '@event';
 import { buildRace, runnerAt, hms, Ev, Kind, GUN, LIMIT, START_CLOSE, sweepDistAt, finishClock, finalize, NT, STEP, WATER_KM, FOOD, MEDIC, TOILET_KM, type Results, type Runner, type Profile } from './race';
 import { Course } from './course';
+import { buildRoadside } from './roadside';
+import { buildOrtho } from './ortho';
 import { buildWorld, paveAreas, textSprite, Ground, ROAD_Y, type MapData } from './world';
 import { personGeometry, Crowd, Mode, CYCLE, CLIP_SPEED } from './people';
 import { makeSky, makeFar, sunDir } from './sky';
@@ -169,6 +171,8 @@ document.querySelector('#top .sub')!.textContent = `${EVENT.date} ${EVENT.route}
   course.at(0, P); mat.position.copy(posOn(course, 0, -1, 0.02)); mat.rotation.y = Math.atan2(P[2], -P[3]); mat.receiveShadow = true; scene.add(mat);
 }
 if (EVENT.paved) paveAreas(scene, G, EVENT.paved);
+console.log('roadside', buildRoadside(scene, G, map, course));
+console.log('ortho', buildOrtho(scene, G, map));
 EVENT.decorate?.({ scene, G, map, course, nearSigns: [] });
 // 折り返しのコーン
 for (const [c, d] of [[course, map.turns[0]], [course, map.turns[1]], [course10, map.turns10[0]]] as [Course, number][]) {
@@ -1484,7 +1488,8 @@ $('aboutText').innerHTML = `
 <li>途中棄権 ${race.stats.dnf.toLocaleString()} 人：タイムも場所も非公開。関門で止められた人（推定 ${Object.entries(race.stats.dnfByGate).filter(([k]) => k.startsWith('第')).reduce((a, [, v]) => a + v, 0)} 人）と体調不良などでやめた人に分けた。</li>
 <li>ファンラン 10km（9:50 スタート・虹ケ浜折り返し）${race.stats.ten.toLocaleString()} 人のタイムは、完走数・優勝タイム・制限時間から作った分布。</li>
 <li>給水・給食・トイレ・歩き：給食 6 か所と品目・救護所・トイレの場所は公式。給水所は 2.5km ごとと仮定。誰がどこで何秒止まるかは推定（2:40 より速い人は止まらない、遅い人ほど給食と歩きが多い、1 割強がトイレに並ぶ）。止まった分は走る所を速くして、ネットタイムは記録どおり。</li>
-<li>沿道の応援の人数・場所、松林、建物の高さ・屋根・窓（地図には形だけ）は推定。地面の高さと橋は国土地理院の標高と道路から。西湘バイパス区間には応援を置いていない。</li>
+<li>沿道の地面：コースから約 200m までは国土地理院のシームレス空中写真（約 1m/画素）を地形に貼った。松林は地図の植生記号（針葉樹林など）と空中写真の緑の所から置いた。街灯・ガードレール・中央分離帯・フェンス・コーン・信号・横断歩道・案内標識は当日の写真の並びから推定して道路に沿って置いた。</li>
+<li>沿道の応援の人数・場所、建物の高さ・屋根・窓（地図には形だけ）は推定。地面の高さと橋は国土地理院の標高と道路から。西湘バイパス区間には応援を置いていない。</li>
 </ul>
 <p><b>人の動き・服装・会場</b></p>
 <ul>
