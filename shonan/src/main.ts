@@ -9,7 +9,8 @@ import { personGeometry, Crowd, Mode, CYCLE, CLIP_SPEED } from './people';
 import { makeSky, makeFar, sunDir } from './sky';
 import { Sound, toWav, type Ear } from './audio';
 import { makeBoards, board, type KmBoard } from './kmsigns';
-import { makeHeli, type Heli } from './heli';
+import { makeHeli, heliFromModel, type Heli, type HeliModelOpt } from './heli';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 const KM_SIDE = 11.2; // 看板は進む向きの左の端
 import { makeGate, makeStartTower, START_TOP, type Gate } from './gates';
 import { runnerStyle, spectatorStyle, staffStyle } from './styles';
@@ -527,7 +528,7 @@ const sweep10 = [{ d: 0, t: race.start10 + 600 }, { d: course10.L, t: race.start
 interface TVHeli { h: Heli; lead: () => number; on: () => boolean; side: number; sideCur: number; sideAt: number; ph: number; cam: () => THREE.Vector3; prevSide: number }
 function tvHeli(body: number, stripe: number, lead: () => number, on: () => boolean, side: number, ph: number): TVHeli {
   const h = makeHeli(body, stripe); h.g.visible = false; scene.add(h.g);
-  const o: TVHeli = { h, lead, on, side, sideCur: side * 140, prevSide: side * 140, sideAt: 0, ph, cam: () => h.g.localToWorld(new THREE.Vector3(0, 0.22, 2.85)) };
+  const o: TVHeli = { h, lead, on, side, sideCur: side * 140, prevSide: side * 140, sideAt: 0, ph, cam: () => o.h.g.localToWorld((o.h.g.userData.cam as THREE.Vector3 | undefined)?.clone() ?? new THREE.Vector3(0, 0.22, 2.85)) };
   return o;
 }
 const racing = () => counts.leader > 0 && counts.run > 0 && counts.leader < course.L - 40;
@@ -535,6 +536,28 @@ const helis = [
   tvHeli(0xf2f2ee, 0x1f5fa8, () => leadD(), () => simT > GUN - 900 && (simT < GUN + 600 || racing()), 1, 0),
   tvHeli(0xf2f2ee, 0xc0392b, () => Math.max(5, counts.leaderW), () => counts.leaderW > 0 && counts.run > 0 && counts.leaderW < course.L - 40 && simT > GUN + 600, -1, 2.1),
 ];
+// 外のヘリのモデル：shonan/assets/heli/ に *.glb（と heli.json）があればそれを使う。画面に .glb を落としても試せる
+const HELI_GLB = import.meta.glob('../assets/heli/*.glb', { query: '?inline', import: 'default', eager: true }) as Record<string, string>;
+const HELI_OPT = (Object.values(import.meta.glob('../assets/heli/heli.json', { import: 'default', eager: true }))[0] ?? {}) as HeliModelOpt;
+function useHeliModel(src: THREE.Object3D, opt: HeliModelOpt) {
+  for (const o of helis) {
+    const old = o.h.g, nh = heliFromModel(src, opt);
+    nh.g.position.copy(old.position); nh.g.rotation.copy(old.rotation); nh.g.visible = old.visible;
+    scene.remove(old); scene.add(nh.g); o.h = nh;
+  }
+}
+const heliLoader = new GLTFLoader();
+{
+  const url = Object.values(HELI_GLB)[0];
+  if (url) heliLoader.load(url, (gl) => useHeliModel(gl.scene, HELI_OPT), undefined, (e) => console.warn('ヘリのモデルを読めませんでした', e));
+}
+addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
+addEventListener('drop', async (e) => {
+  const f = e.dataTransfer?.files[0]; if (!f || !/\.(glb|gltf)$/i.test(f.name)) return;
+  e.preventDefault();
+  const q = new URLSearchParams(location.hash.slice(1));
+  heliLoader.parse(await f.arrayBuffer(), '', (gl) => useHeliModel(gl.scene, { rotateY: +(q.get('heliRot') ?? 0) }), (err) => alert('ヘリのモデルを読めませんでした：' + err.message));
+});
 const HV = new THREE.Vector3();
 function placeHelis(dt: number, camDist: number) {
   for (const o of helis) {
@@ -1318,7 +1341,7 @@ $('aboutText').innerHTML = `
 <li>新江ノ島水族館・片瀬江ノ島駅（竜宮城の形）・江の島シーキャンドルは、写真の記憶と地図からの簡略な形。沿道の店の名前と場所は OpenStreetMap（© OpenStreetMap contributors）から、名前のわからない店は種類だけの看板（推定）。ロゴは描いていない。</li>
 <li>「自分の記録で追体験」は、入力したタイムにいちばん近い人を自分とみなし、グロスや 5km ごとの通過があればそれに合わせる。入力はこのブラウザの中だけに保存。</li>
 </ul>
-<p>出典：${EVENT.sources}</p>`;
+<p>出典：${EVENT.sources}${HELI_OPT.credit ? `、中継のヘリのモデル：${HELI_OPT.credit}` : ''}</p>`;
 
 if (!EXP) requestAnimationFrame(tick);
 else {

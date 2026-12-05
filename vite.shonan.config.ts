@@ -10,6 +10,7 @@ const EVENT = process.env.EVENT ?? 'shonan2025';
 export default defineConfig({
   root: 'shonan',
   plugins: [viteSingleFile()],
+  assetsInclude: ['**/*.glb'], // 中継のヘリのモデル（shonan/assets/heli/）
   resolve: { alias: { '@event': fileURLToPath(new URL(`./shonan/events/${EVENT}/event.ts`, import.meta.url)) } },
   build: { target: 'es2022', outDir: EVENT === 'shonan2025' ? '../dist-shonan' : `../dist-${EVENT}`, emptyOutDir: true, chunkSizeWarningLimit: 8000 },
 });

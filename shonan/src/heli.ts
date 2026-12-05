@@ -175,3 +175,56 @@ export function makeHeli(bodyHex: number, stripeHex: number): Heli {
     },
   };
 }
+
+// ---- 外のモデル（glTF / .glb）を使う ------------------------------------------------------------
+// shonan/assets/heli/ に model.glb と heli.json を置くとビルドに入る。画面に .glb を落としても試せる（その場だけ）。
+export interface HeliModelOpt {
+  /** 機首を +Z に向けるための回転（度）。モデルが -Z 向きなら 180、+X 向きなら -90 など */
+  rotateY?: number;
+  /** 全長（m）に大きさを合わせる。既定 11（小型の報道ヘリ） */
+  length?: number;
+  /** 主回転翼・尾の回転翼の部品の名前（省略すると名前から推測：main rotor / blade / tail rotor など） */
+  mainRotor?: string; tailRotor?: string;
+  /** 回す軸（部品の座標で "x" | "y" | "z"）。既定は主回転翼 y・尾 x */
+  mainAxis?: 'x' | 'y' | 'z'; tailAxis?: 'x' | 'y' | 'z';
+  /** 出典（「データと推定について」に出る。CC-BY などで表記が要るときは必ず書く） */
+  credit?: string;
+}
+
+/** 読み込んだモデルを、機首 +Z・地面 0・全長 length に合わせて包む。回転翼の部品が見つかれば回す */
+export function heliFromModel(src: THREE.Object3D, opt: HeliModelOpt = {}): Heli {
+  const model = src.clone(true);
+  const inner = new THREE.Group(); inner.add(model);
+  inner.rotation.y = THREE.MathUtils.degToRad(opt.rotateY ?? 0);
+  inner.updateMatrixWorld(true);
+  let box = new THREE.Box3().setFromObject(inner);
+  const size = box.getSize(new THREE.Vector3());
+  const k = (opt.length ?? 11) / Math.max(size.z, 1e-6);
+  inner.scale.setScalar(k); inner.updateMatrixWorld(true);
+  box = new THREE.Box3().setFromObject(inner);
+  const c = box.getCenter(new THREE.Vector3());
+  inner.position.set(-c.x, -box.min.y, -c.z);
+  const g = new THREE.Group(); g.add(inner);
+  model.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (m.isMesh) { m.castShadow = true; m.receiveShadow = false; }
+  });
+  const find = (name: string | undefined, re: RegExp, not?: RegExp) => {
+    let hit: THREE.Object3D | undefined;
+    model.traverse((o) => { if (hit) return; if (name ? o.name === name : re.test(o.name) && !(not && not.test(o.name))) hit = o; });
+    return hit;
+  };
+  const main = find(opt.mainRotor, /main.?rotor|rotor.?main|^rotor$|mainblade|propeller.?main|blades?$/i, /tail/i);
+  const tail = find(opt.tailRotor, /tail.?rotor|rotor.?tail|tailblade|tail.?prop/i);
+  const ma = opt.mainAxis ?? 'y', ta = opt.tailAxis ?? 'x';
+  // カメラ（機首の下）の位置：箱の前・下のあたり
+  box = new THREE.Box3().setFromObject(g);
+  g.userData.cam = new THREE.Vector3(0, box.min.y + (box.max.y - box.min.y) * 0.12, box.max.z + 0.1);
+  return {
+    g,
+    spin(dt: number) {
+      if (main) main.rotation[ma] -= dt * 23.3;
+      if (tail) tail.rotation[ta] += dt * 61;
+    },
+  };
+}
