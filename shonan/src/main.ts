@@ -7,6 +7,7 @@ import { Course } from './course';
 import { buildWorld, textSprite, Ground, ROAD_Y, type MapData } from './world';
 import { personGeometry, Crowd, Mode, CYCLE, CLIP_SPEED } from './people';
 import { makeSky, makeFar, sunDir } from './sky';
+import { Sound, type Ear } from './audio';
 import { makeGate, makeStartTower, START_TOP, type Gate } from './gates';
 import { runnerStyle, spectatorStyle, staffStyle } from './styles';
 
@@ -263,6 +264,10 @@ function countLE(a: number[], t: number) { let lo = 0, hi = a.length; while (lo 
 const BIN = 50;
 const binsF = new Float32Array(Math.ceil(course.L / BIN) + 1);
 const binsT = new Float32Array(Math.ceil(course10.L / BIN) + 1);
+// 音（ボタンで出す。ブラウザは操作の後でないと音を出せない）
+let snd: Sound | null = null;
+const ear: Ear = { run: 0, walk: 0, cheer: 0, clap: 0, height: 0, coast: 1, moving: false, heli: false };
+let earT = -1;
 const counts = { wait: 0, run: 0, fin: 0, dnf: 0, wait10: 0, run10: 0, fin10: 0, leader: 0, leader10: 0, leaderW: 0 };
 let wall = 0; // 実時間（秒）
 let dtWall = 0;
@@ -443,6 +448,11 @@ function placeRunners(t: number, camDist: number, tgt: THREE.Vector3) {
       me.mode = mode; me.phase = phase; me.k = k; me.seen = true;
       continue;
     }
+    if (snd) { // 耳（カメラ）の近くの人を数える
+      const ex = X - camera.position.x, ez = -Y - camera.position.z, ey = camera.position.y - G.stand(X, Y);
+      const e2 = ex * ex + ez * ez + ey * ey;
+      if (e2 < 6400) { const w = 1 / (1 + e2 / 150); if (mode === Mode.Run) ear.run += w; else if (mode === Mode.Walk || mode === Mode.Eat) ear.walk += w; }
+    }
     const dx = X - tgt.x, dz = -Y - tgt.z;
     if (dx * dx + dz * dz > near2) continue;
     runCrowd.put(i, X, custom ? G.stand(X, Y) : G.stand(X, Y, P[0], P[1]), -Y, wz, wx, scale, phase, mode, k, rn);
@@ -526,6 +536,11 @@ function placePeople(t: number, camDist: number, tgt: THREE.Vector3) {
     else if (busy > 0.25) mode = f.rnd < 0.55 ? Mode.Cheer : Mode.Clap;
     else if (busy > 0.02) mode = f.rnd < 0.35 ? Mode.Clap : Mode.Stand;
     else mode = Mode.Stand;
+    if (snd && (mode === Mode.Cheer || mode === Mode.Clap)) {
+      const ex = f.x - camera.position.x, ez = -f.y - camera.position.z, ey = camera.position.y - f.h;
+      const e2 = ex * ex + ez * ez + ey * ey;
+      if (e2 < 10000) { const w = 1 / (1 + e2 / 200); if (mode === Mode.Cheer) ear.cheer += w; else ear.clap += w; }
+    }
     pplCrowd.put(i, f.x, f.h, -f.y, f.cos, f.sin, scale, wall * 3 + f.ph, mode, busy, f.rnd);
   }
   pplCrowd.end();
@@ -914,6 +929,24 @@ function tvCaption(): [string, string] {
   return [l1, l2];
 }
 
+// ---- 音 ----------------------------------------------------------------------------
+function soundTick(dt: number) {
+  const cp = camera.position;
+  ear.height = Math.max(0, cp.y - G.stand(cp.x, -cp.z));
+  ear.moving = playing; ear.heli = camMode === 'tv' && shotName === 'ヘリコプター';
+  // 号砲（フル・10km）：時刻がまたいだら。早送りで大きく飛んだときは鳴らさない
+  if (earT >= 0 && simT > earT && simT - earT < 90) for (const g0 of [GUN, race.start10]) if (earT < g0 && simT >= g0) {
+    course.at(0, P); snd!.gun(Math.hypot(P[0] - cp.x, -P[1] - cp.z, cp.y));
+  }
+  earT = simT;
+  snd!.update(ear, dt);
+}
+$('sndBtn').onclick = async () => {
+  if (!snd) { snd = new Sound(); earT = simT; }
+  else if (snd.ctx.state === 'running') { await snd.suspend(); $('sndBtn').textContent = '🔇 音を出す'; $('sndBtn').classList.remove('on'); return; }
+  await snd.resume(); $('sndBtn').textContent = '🔊 音を止める'; $('sndBtn').classList.add('on');
+};
+
 // ---- 録画（YouTube 用）：canvas をそのまま WebM に。テロップも重ねる ---------------------------
 let rec: MediaRecorder | null = null, recChunks: Blob[] = [];
 const recCanvas = document.createElement('canvas'), recCtx = recCanvas.getContext('2d')!;
@@ -932,8 +965,10 @@ function drawRecFrame() {
 }
 $('recBtn').onclick = () => {
   if (rec) { rec.stop(); return; }
+  recCanvas.width = canvas.width; recCanvas.height = canvas.height; recCtx.drawImage(canvas, 0, 0); // 先に大きさを決める（後で変えると録れないことがある）
   const stream = (recCanvas as any).captureStream(60) as MediaStream;
-  const mt = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find((m) => MediaRecorder.isTypeSupported(m)) ?? '';
+  if (snd && snd.ctx.state === 'running') for (const tr of snd.dest.stream.getAudioTracks()) stream.addTrack(tr); // 音も入れる
+  const mt = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find((m) => MediaRecorder.isTypeSupported(m)) ?? '';
   rec = new MediaRecorder(stream, { mimeType: mt, videoBitsPerSecond: 20_000_000 });
   recChunks = [];
   rec.ondataavailable = (e) => { if (e.data.size) recChunks.push(e.data); };
@@ -1031,9 +1066,11 @@ function tick(now: number) {
 
   for (const gt of gates) gt.update(simT);
   if (!fp && camMode !== 'free') tvCamera(dt);
+  ear.run = ear.walk = ear.cheer = ear.clap = 0;
   placeRunners(simT, camMode !== 'free' ? camera.position.distanceTo(controls.target) : camDist, controls.target);
   if (fp) fpCamera(dt);
   placePeople(simT, camDist, tg);
+  if (snd) soundTick(dt);
   for (const s of nearSigns) s.visible = camDist < 1600;
   updateDensity(camDist);
   placeVehicle(lead, course, counts.leader + 45, counts.leader > 0 && counts.run > 0 && counts.leader < course.L - 40);
