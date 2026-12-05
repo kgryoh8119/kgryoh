@@ -6,6 +6,7 @@ import { buildRace, runnerAt, hms, Ev, Kind, GUN, LIMIT, START_CLOSE, sweepDistA
 import { Course } from './course';
 import { buildWorld, textSprite, Ground, ROAD_Y, type MapData } from './world';
 import { personGeometry, Crowd, Mode, CYCLE, CLIP_SPEED } from './people';
+import { makeSky, makeFar, sunDir } from './sky';
 import { makeGate, makeStartTower, START_TOP, type Gate } from './gates';
 import { runnerStyle, spectatorStyle, staffStyle } from './styles';
 
@@ -43,6 +44,13 @@ scene.add(sun, sun.target);
 const G = new Ground(map);
 EVENT.dropBuildings?.(map);
 buildWorld(scene, map, G);
+// 空・遠くの山・太陽（大会の日の時刻ごと）
+const sky = makeSky(); scene.add(sky.mesh); scene.background = null;
+if (EVENT.far) {
+  const dm = map.dem;
+  scene.add(makeFar(EVENT.far, { x0: dm.x0, y0: dm.y0, x1: dm.x0 + dm.nx * dm.step, y1: dm.y0 + dm.ny * dm.step }, new THREE.Color(0xc4d6e6)));
+}
+const sunV = new THREE.Vector3();
 const SCALE = course.L / 42195; // race.ts と同じ距離の補正
 
 // ---- 大会の設営：コースの線・距離表示・関門・スタートとゴール ----------------------
@@ -1010,7 +1018,13 @@ function tick(now: number) {
   const camDist = camera.position.distanceTo(controls.target);
   // 影は注視点のまわりだけ
   const tg = controls.target;
-  sun.position.set(tg.x - 300, tg.y + 420, tg.z + 420); sun.target.position.copy(tg);
+  const sd = sunDir(simT, EVENT.sun.lat, EVENT.sun.lon, EVENT.sun.doy, sunV);
+  const alt = Math.max(0.06, sd.alt);
+  sunV.y = Math.max(sunV.y, 0.06); sunV.normalize();
+  sun.position.set(tg.x + sunV.x * 900, tg.y + sunV.y * 900, tg.z + sunV.z * 900); sun.target.position.copy(tg);
+  sun.intensity = 2.3 * Math.min(1, 0.45 + Math.sin(alt) * 1.4);
+  sun.color.setRGB(1, 0.86 + 0.12 * Math.min(1, alt / 0.5), 0.72 + 0.22 * Math.min(1, alt / 0.5));
+  sky.update(sunV, sd.alt);
   const ext = Math.min(900, Math.max(120, camDist * 0.9));
   const sc = sun.shadow.camera; sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext; sc.near = 10; sc.far = 2000; sc.updateProjectionMatrix();
   sun.castShadow = camDist < 2500;

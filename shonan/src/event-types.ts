@@ -4,6 +4,7 @@ import type { Results } from './race';
 import type * as THREE from 'three';
 import type { Course } from './course';
 import type { Ground } from './world';
+import type { FarData } from './sky';
 
 export interface StartBlock {
   name: string; n: number; where: string;
@@ -37,5 +38,9 @@ export interface MarathonEvent {
   decorate?: (ctx: DecorateCtx) => void;
   /** 取り除く地図の建物（作った建物と重なる所） */
   dropBuildings?: (map: MapData) => void;
+  /** 太陽の計算：緯度・経度・大会の日（1 月 1 日からの日数） */
+  sun: { lat: number; lon: number; doy: number };
+  /** 遠くの山（tools/build_far.py） */
+  far?: FarData;
   sources: string; // 出典（説明の欄）
 }

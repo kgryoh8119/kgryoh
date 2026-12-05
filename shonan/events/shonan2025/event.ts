@@ -4,6 +4,7 @@ import type { Results } from '../../src/race';
 import type { MapData } from '../../src/world';
 import results from '../../data/results2025.json';
 import mapJson from '../../data/map.json';
+import far from '../../data/far.json';
 import { buildLandmarks, dropOverlaps } from '../../src/landmarks';
 
 const hm = (s: string) => { const [h, m] = s.split(':').map(Number); return h * 3600 + m * 60; };
@@ -47,8 +48,10 @@ const EVENT: MarathonEvent = {
   start: { kind: 'tower', side: -9.5 }, // 写真：道の右（海側）の白い台。上にスターターと来賓
   cams: [['花水川橋', '花水川橋'], ['湘南大橋', '湘南大橋（相模川）'], ['柳島スポーツ公園', '柳島'], ['辻堂海浜公園', '辻堂海浜公園'], ['鵠沼海浜公園', '鵠沼海浜公園'], ['新江ノ島水族館', '新江ノ島水族館前']],
   views: [],
+  sun: { lat: 35.31, lon: 139.37, doy: 341 }, // 12 月 7 日
+  far,
   decorate: buildLandmarks,
   dropBuildings: dropOverlaps,
-  sources: '第20回湘南国際マラソン公式サイト（shonan-kokusai.jp：年代別順位・大会要項・競技マニュアル・給食リスト・救護所・大磯会場スタート誘導資料）、国土地理院、CMU Graphics Lab Motion Capture Database（mocap.cs.cmu.edu）、OpenStreetMap、当日の写真（ランナーのブログ・大会のプレスリリース）。',
+  sources: '第20回湘南国際マラソン公式サイト（shonan-kokusai.jp：年代別順位・大会要項・競技マニュアル・給食リスト・救護所・大磯会場スタート誘導資料）、国土地理院（地理院タイル・標高タイル）、CMU Graphics Lab Motion Capture Database（mocap.cs.cmu.edu）、OpenStreetMap、当日の写真（ランナーのブログ・大会のプレスリリース）。',
 };
 export default EVENT;
