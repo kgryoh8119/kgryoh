@@ -1,7 +1,7 @@
 // 音。音のファイルは使わず、WebAudio でその場で作る（著作権の心配がなく、軽い）。
 //   足音：カメラ（耳）の近くを走る・歩く人の数だけ、短い「タッ」を鳴らす。多いときはざわざわした下地に。
 //   応援：近くの沿道の人が声を出す・手をたたく（ざわめき・「わー」・拍手）。
-//   まわり：波（湘南の海沿い）・風（高いところほど強く）・ヘリの音（上から撮るとき）。
+//   まわり：波（湘南の海沿い）・風（高いところほど強く）・ヘリの音（上から撮るとき・近くを飛ぶとき）。
 //   号砲：スタートで「パン」と、そのあとの歓声。遠いほど小さく遅れて届く。
 // 録画のときは、この音も一緒に入れる（dest.stream）。
 
@@ -13,7 +13,7 @@ export interface Ear {
   height: number; // 耳の地面からの高さ（m）
   coast: number;  // 海の近さ 0〜1
   moving: boolean; // 時間が進んでいるか
-  heli: boolean;   // 中継のヘリの画面か
+  heli: number;    // ヘリの音の大きさ 0〜0.5（ヘリの画面・近くを飛ぶヘリ）
 }
 
 export class Sound {
@@ -130,7 +130,7 @@ export class Sound {
 
     this.waves.gain.setTargetAtTime(0.1 * e.coast * (0.4 + 0.6 * Math.max(0, 1 - e.height / 400)), now, 1);
     this.wind.gain.setTargetAtTime(0.025 + Math.min(0.1, e.height / 2500), now, 1);
-    this.rotor.gain.setTargetAtTime(e.heli ? 0.5 : 0, now, 0.6);
+    this.rotor.gain.setTargetAtTime(e.heli, now, 0.6);
   }
 }
 

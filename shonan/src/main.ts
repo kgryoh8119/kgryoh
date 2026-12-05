@@ -9,6 +9,7 @@ import { personGeometry, Crowd, Mode, CYCLE, CLIP_SPEED } from './people';
 import { makeSky, makeFar, sunDir } from './sky';
 import { Sound, toWav, type Ear } from './audio';
 import { makeBoards, board, type KmBoard } from './kmsigns';
+import { makeHeli, type Heli } from './heli';
 const KM_SIDE = 11.2; // 看板は進む向きの左の端
 import { makeGate, makeStartTower, START_TOP, type Gate } from './gates';
 import { runnerStyle, spectatorStyle, staffStyle } from './styles';
@@ -303,7 +304,7 @@ const binsF = new Float32Array(Math.ceil(course.L / BIN) + 1);
 const binsT = new Float32Array(Math.ceil(course10.L / BIN) + 1);
 // 音（ボタンで出す。ブラウザは操作の後でないと音を出せない）
 let snd: Sound | null = null;
-const ear: Ear = { run: 0, walk: 0, cheer: 0, clap: 0, height: 0, coast: 1, moving: false, heli: false };
+const ear: Ear = { run: 0, walk: 0, cheer: 0, clap: 0, height: 0, coast: 1, moving: false, heli: 0 };
 let earT = -1;
 const counts = { wait: 0, run: 0, fin: 0, dnf: 0, wait10: 0, run10: 0, fin10: 0, leader: 0, leader10: 0, leaderW: 0 };
 let wall = 0; // 実時間（秒）
@@ -521,6 +522,46 @@ function placeVehicle(v: THREE.Group, c: Course, d: number, visible: boolean, si
   v.rotation.y = Math.atan2(P[2], -P[3]);
 }
 const sweep10 = [{ d: 0, t: race.start10 + 600 }, { d: course10.L, t: race.start10 + 120 * 60 }];
+// ---- 中継のヘリ：男子の先頭・女子の先頭の上を、少し後ろ・横 140m・高さ 110m ほどで追う ----------------
+// ときどきコースの反対側へ回り込む。横の位置だけをなめらかに動かす（前後は先頭にぴったり付く）
+interface TVHeli { h: Heli; lead: () => number; on: () => boolean; side: number; sideCur: number; sideAt: number; ph: number; cam: () => THREE.Vector3; prevSide: number }
+function tvHeli(body: number, stripe: number, lead: () => number, on: () => boolean, side: number, ph: number): TVHeli {
+  const h = makeHeli(body, stripe); h.g.visible = false; scene.add(h.g);
+  const o: TVHeli = { h, lead, on, side, sideCur: side * 140, prevSide: side * 140, sideAt: 0, ph, cam: () => h.g.localToWorld(new THREE.Vector3(0, 0.4, 2.6)) };
+  return o;
+}
+const racing = () => counts.leader > 0 && counts.run > 0 && counts.leader < course.L - 40;
+const helis = [
+  tvHeli(0xf2f2ee, 0x1f5fa8, () => leadD(), () => simT > GUN - 900 && (simT < GUN + 600 || racing()), 1, 0),
+  tvHeli(0xf2f2ee, 0xc0392b, () => Math.max(5, counts.leaderW), () => counts.leaderW > 0 && counts.run > 0 && counts.leaderW < course.L - 40 && simT > GUN + 600, -1, 2.1),
+];
+const HV = new THREE.Vector3();
+function placeHelis(dt: number, camDist: number) {
+  for (const o of helis) {
+    const g = o.h.g; g.visible = o.on(); if (!g.visible) continue;
+    if (wall > o.sideAt) { if (o.sideAt) o.side = -o.side; o.sideAt = wall + 35 + Math.random() * 50; }
+    o.ph += dt * 0.12;
+    o.prevSide = o.sideCur; o.sideCur += (o.side * 140 - o.sideCur) * (1 - Math.exp(-dt * 0.35));
+    const d = o.lead(), sd = o.sideCur + 25 * Math.cos(o.ph * 0.7) * Math.sign(o.sideCur || 1);
+    g.position.copy(posX(course, d - 90 + 30 * Math.sin(o.ph), sd, 0));
+    g.position.y = Math.max(g.position.y, 0) + 110 + 8 * Math.sin(o.ph * 1.3);
+    // 機首を先頭の少し前に向け、少し前に傾ける。横へ動くときは傾ける
+    HV.copy(posX(course, d + 30, 0, 0)).sub(g.position);
+    g.rotation.set(0, 0, 0, 'YXZ');
+    g.rotation.y = Math.atan2(HV.x, HV.z); g.rotation.x = 0.08;
+    g.rotation.z = Math.max(-0.35, Math.min(0.35, (o.sideCur - o.prevSide) / Math.max(dt, 1e-3) * 0.02));
+    g.scale.setScalar(camMode === 'free' ? Math.min(3, Math.max(1, camDist / 400)) : 1);
+    o.h.spin(dt);
+  }
+}
+/** 耳に届くヘリの音（0〜0.5）。ヘリの画面ではいちばん大きい */
+function heliLoud(cp: THREE.Vector3) {
+  if (camMode === 'tv' && shot?.heli) return 0.5;
+  let a = 0;
+  for (const o of helis) if (o.h.g.visible) a = Math.max(a, 0.5 * Math.min(1, (110 / Math.max(1, o.h.g.position.distanceTo(cp))) ** 2));
+  return a;
+}
+
 
 // ---- 沿道の応援 ---------------------------------------------------------------
 // 西湘バイパス（自動車専用道）には人がいない。会場・江の島・浜辺の公園の前は多め。
@@ -858,7 +899,7 @@ function posX(c: Course, d: number, side: number, h = 0) {
   const x = P[0] + P[2] * ex - P[3] * side, y = P[1] + P[3] * ex + P[2] * side;
   return new THREE.Vector3(x, G.stand(x, y) + h, -y);
 }
-interface Shot { name: string; pos: () => THREE.Vector3; look: () => THREE.Vector3; d?: number }
+interface Shot { name: string; pos: () => THREE.Vector3; look: () => THREE.Vector3; d?: number; heli?: TVHeli }
 /** 地名から、往路でいちばん近いコースの位置と横 */
 function nearLabel(name: string): { d: number; side: number } | null {
   const l = map.labels.find((q) => q[0] === name); if (!l) return null;
@@ -893,7 +934,8 @@ const leadD = () => Math.max(5, counts.leader);
 const TV = {
   bike: (): Shot => ({ name: '中継バイク（先頭）', pos: () => posX(course, leadD() + 1.5, -7.5, 1.7), look: () => posX(course, leadD(), 0, 1.2) }),
   car: (): Shot => ({ name: '先導車（先頭）', pos: () => posX(course, leadD() + 14, 1.5, 2.6), look: () => posX(course, leadD() - 2, 1, 1.3) }),
-  heli: (): Shot => { const a = Math.random() < 0.5 ? 1 : -1; return { name: 'ヘリコプター', pos: () => posX(course, leadD() - 90, a * 140, 110), look: () => posX(course, leadD() + 30, 0, 0) }; },
+  // ヘリの画面は、空を飛んでいるヘリ（男子の先頭の上）の機首のカメラから撮る
+  heli: (): Shot => ({ name: 'ヘリコプター', heli: helis[0], pos: () => helis[0].cam(), look: () => posX(course, leadD() + 30, 0, 0) }),
   women: (): Shot => ({ name: '中継バイク（女子の先頭）', pos: () => posX(course, Math.max(5, counts.leaderW) + 1.5, -7.5, 1.7), look: () => posX(course, Math.max(5, counts.leaderW), 0, 1.2) }),
   pack: (): Shot => {
     let bi = 0; for (let i = 0; i < binsF.length; i++) if (binsF[i] > binsF[bi]) bi = i;
@@ -999,7 +1041,7 @@ function nextScene() {
   useShot(sc.shot(), sc.secs); shotName = sc.title;
 }
 // 書き出し・確かめ用（コンソールから見られる）
-(window as any).__sim = () => ({ simT, speed, playing, camMode, shotName, sceneIdx, frame, cam: camera.position.toArray().map(Math.round), tgt: controls.target.toArray().map(Math.round) });
+(window as any).__sim = () => ({ simT, speed, playing, camMode, shotName, sceneIdx, frame, cam: camera.position.toArray().map(Math.round), tgt: controls.target.toArray().map(Math.round), leadKm: counts.leader / SCALE / 1000, helis: helis.map((o) => o.h.g.visible ? o.h.g.position.toArray().map(Math.round) : null) });
 function startHighlight() { setCamMode('tv'); script = highlightScript(); sceneIdx = 0; }
 
 {
@@ -1031,7 +1073,7 @@ function tvCaption(): [string, string] {
 function soundTick(dt: number) {
   const cp = camera.position;
   ear.height = Math.max(0, cp.y - G.stand(cp.x, -cp.z));
-  ear.moving = playing; ear.heli = camMode === 'tv' && shotName === 'ヘリコプター';
+  ear.moving = playing; ear.heli = heliLoud(cp);
   // 号砲（フル・10km）：時刻がまたいだら。早送りで大きく飛んだときは鳴らさない
   if (earT >= 0 && simT > earT && simT - earT < 90) for (const g0 of [GUN, race.start10]) if (earT < g0 && simT >= g0) {
     course.at(0, P); snd!.gun(Math.hypot(P[0] - cp.x, -P[1] - cp.z, cp.y));
@@ -1175,7 +1217,9 @@ function tick(now: number) {
   sun.castShadow = Q.shadow && camDist < 2500;
 
   for (const gt of gates) gt.update(simT);
+  placeHelis(dt, camDist);
   if (!fp && camMode !== 'free') tvCamera(dt);
+  for (const o of helis) if (camMode === 'tv' && shot?.heli === o) o.h.g.visible = false; // 自分の乗っているヘリは映さない
   ear.run = ear.walk = ear.cheer = ear.clap = 0;
   placeRunners(simT, camMode !== 'free' ? camera.position.distanceTo(controls.target) : camDist, controls.target);
   if (fp) fpCamera(dt);
