@@ -2,6 +2,7 @@
 // 走る・ジョグ・歩くは CMU モーションキャプチャ（data/motion.json）。立つ・座る・飲む・食べる・応援・拍手・手渡し・準備運動は、同じ骨に角度を与えて作る。
 // 服装（上下の色と丈・帽子・手袋・アームカバー・ゲイター・靴・ベスト・仮装）は人ごとに変え、全員を 1 回のインスタンス描画で。
 import * as THREE from 'three';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import motion from '../data/motion.json';
 
 /** 動きの種類（aAnim.y） */
@@ -168,19 +169,28 @@ function motionTexture(): THREE.DataTexture {
 const P = {
   SKIN: 0, HAIR: 1, TOP: 2, UPARM: 3, FOREARM: 4, HAND: 5, SHORTS: 6, THIGHLO: 7, SHINUP: 8, SOCK: 9, SHOE: 10, SOLE: 11,
   CAP: 12, BEANIE: 14, SANTAHAT: 15, BIB: 16, TUTU: 17, CAPE: 18, BEARD: 19, EARS: 20, AFRO: 21, PONY: 22, COAT: 23, SCARF: 24,
-  VEST: 25, BELT: 26, VISOR: 27, HEADBAND: 28, POM: 29, CHAIR: 30, EYE: 31, SHOELACE: 32,
+  VEST: 25, BELT: 26, VISOR: 27, HEADBAND: 28, POM: 29, CHAIR: 30, EYE: 31, SHOELACE: 32, BROW: 33, MOUTH: 34, MOUTHO: 35, WHITE: 36, LIP: 37,
 };
 
 class Builder {
-  pos: number[] = []; nor: number[] = []; bp: number[] = [];
-  private add(g: THREE.BufferGeometry, bone: number, part: number) {
-    const ng = g.index ? g.toNonIndexed() : g; ng.computeVertexNormals();
-    const a = ng.getAttribute('position'), n = ng.getAttribute('normal');
+  pos: number[] = []; nor: number[] = []; bp: number[] = []; idx: number[] = [];
+  /** 頂点を共有して法線をなめらかに（flat：箱など、角を立てたい物は面ごとの法線のまま） */
+  private add(g: THREE.BufferGeometry, bone: number, part: number, flat = false) {
+    let ng = g;
+    if (!flat) {
+      ng = g.clone(); ng.deleteAttribute('uv'); ng.deleteAttribute('normal');
+      ng = mergeVertices(ng, 1e-4); ng.computeVertexNormals();
+    }
+    const a = ng.getAttribute('position'), n = ng.getAttribute('normal'), o = this.pos.length / 3;
     for (let i = 0; i < a.count; i++) { this.pos.push(a.getX(i), a.getY(i), a.getZ(i)); this.nor.push(n.getX(i), n.getY(i), n.getZ(i)); this.bp.push(bone, part); }
+    const ix = ng.index;
+    if (ix) for (let i = 0; i < ix.count; i++) this.idx.push(o + ix.getX(i));
+    else for (let i = 0; i < a.count; i++) this.idx.push(o + i);
   }
   /** a から c へ、楕円の断面（幅 w・奥行き d）がしだいに変わる筒 */
   tube(bone: number, part: number, a: THREE.Vector3, c: THREE.Vector3, wa: number, da: number, wc: number, dc: number, sides = 8, cz = 0) {
-    const g = new THREE.CylinderGeometry(1, 1, 1, sides, 1, false);
+    sides = Math.max(12, Math.round(sides * 1.6));
+    const g = new THREE.CylinderGeometry(1, 1, 1, sides, 2, false);
     const p = g.getAttribute('position');
     for (let i = 0; i < p.count; i++) {
       const t = p.getY(i) + 0.5; // 0 下 1 上
@@ -192,10 +202,10 @@ class Builder {
     this.add(g, bone, part);
   }
   ball(bone: number, part: number, c: THREE.Vector3, rx: number, ry: number, rz: number, wS = 10, hS = 7, phiLen = Math.PI) {
-    const g = new THREE.SphereGeometry(1, wS, hS, 0, Math.PI * 2, 0, phiLen); g.scale(rx, ry, rz); g.translate(c.x, c.y, c.z); this.add(g, bone, part);
+    const g = new THREE.SphereGeometry(1, Math.max(8, Math.round(wS * 1.6)), Math.max(5, Math.round(hS * 1.6)), 0, Math.PI * 2, 0, phiLen); g.scale(rx, ry, rz); g.translate(c.x, c.y, c.z); this.add(g, bone, part);
   }
   box(bone: number, part: number, c: THREE.Vector3, w: number, h: number, d: number, rotX = 0) {
-    const g = new THREE.BoxGeometry(w, h, d); if (rotX) g.rotateX(rotX); g.translate(c.x, c.y, c.z); this.add(g, bone, part);
+    const g = new THREE.BoxGeometry(w, h, d); if (rotX) g.rotateX(rotX); g.translate(c.x, c.y, c.z); this.add(g, bone, part, true);
   }
   cone(bone: number, part: number, c: THREE.Vector3, r: number, h: number, sides = 8, rotX = 0, rotZ = 0, open = false) {
     const g = new THREE.ConeGeometry(r, h, sides, 1, open); if (rotX) g.rotateX(rotX); if (rotZ) g.rotateZ(rotZ); g.translate(c.x, c.y, c.z); this.add(g, bone, part);
@@ -205,6 +215,7 @@ class Builder {
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
     g.setAttribute('aBP', new THREE.Float32BufferAttribute(this.bp, 2));
+    g.setIndex(this.idx);
     return g;
   }
 }
@@ -227,8 +238,16 @@ export function personGeometry(): THREE.BufferGeometry {
   const hc = V(0, 1.585, 0.012);
   b.ball(2, P.SKIN, hc, 0.082, 0.112, 0.098, 10, 8);
   b.ball(2, P.HAIR, V(0, hc.y + 0.012, hc.z - 0.008), 0.088, 0.108, 0.1, 10, 5, Math.PI * 0.55);
-  b.box(2, P.EYE, V(-0.03, hc.y + 0.008, hc.z + 0.093), 0.022, 0.012, 0.01); b.box(2, P.EYE, V(0.03, hc.y + 0.008, hc.z + 0.093), 0.022, 0.012, 0.01);
-  b.box(2, P.SKIN, V(0, hc.y - 0.02, hc.z + 0.1), 0.022, 0.035, 0.03); // 鼻
+  // 顔：白目・黒目・眉・鼻・耳・口（口は閉じた口と開いた口を持っておき、動きで選ぶ）
+  for (const sx of [-1, 1]) {
+    b.ball(2, P.WHITE, V(sx * 0.03, hc.y + 0.006, hc.z + 0.084), 0.016, 0.009, 0.01, 8, 5);
+    b.ball(2, P.EYE, V(sx * 0.029, hc.y + 0.006, hc.z + 0.092), 0.0075, 0.0078, 0.004, 7, 5);
+    b.ball(2, P.BROW, V(sx * 0.031, hc.y + 0.029, hc.z + 0.086), 0.018, 0.0038, 0.006, 7, 4);
+    b.ball(2, P.SKIN, V(sx * 0.081, hc.y - 0.004, hc.z - 0.004), 0.013, 0.027, 0.02, 7, 5); // 耳
+  }
+  b.ball(2, P.SKIN, V(0, hc.y - 0.016, hc.z + 0.092), 0.0095, 0.018, 0.013, 7, 5); // 鼻
+  b.ball(2, P.MOUTH, V(0, hc.y - 0.047, hc.z + 0.083), 0.017, 0.0032, 0.007, 8, 4);
+  b.ball(2, P.MOUTHO, V(0, hc.y - 0.048, hc.z + 0.083), 0.016, 0.012, 0.007, 8, 5);
   b.ball(2, P.PONY, V(0, hc.y - 0.02, hc.z - 0.12), 0.04, 0.075, 0.04, 7, 5);
   // 帽子など
   b.ball(2, P.CAP, V(0, hc.y + 0.04, hc.z - 0.005), 0.094, 0.085, 0.104, 10, 5, Math.PI * 0.5);
@@ -349,7 +368,16 @@ vec3 partColor(int part, out bool hide) {
   if (part == 25) { hide = !hasF(fl, 8); return aAcc; }
   if (part == 26) { hide = !hasF(fl, 16); return vec3(0.1); }
   if (part == 30) { hide = int(aAnim.y + 0.5) != ${Mode.SitCurb}; return vec3(0.15, 0.3, 0.55); }
-  if (part == 31) return vec3(0.08);
+  if (part == 31) return vec3(0.06, 0.05, 0.05);
+  if (part == 36) return vec3(0.93, 0.92, 0.9);
+  if (part == 33) return hair * 0.85;
+  // 口：全力で走る人・疲れて歩く人・応援する人は口を開ける（人ごとの乱数でばらつき）
+  if (part == 34 || part == 35) {
+    int md = int(aAnim.y + 0.5);
+    bool open_ = (md == ${Mode.Run} && aAnim.z > 1.2 + aAnim.w * 0.7) || md == ${Mode.Cheer} || (md == ${Mode.Walk} && aAnim.w > 0.7) || md == ${Mode.Drink};
+    hide = (part == 35) != open_;
+    return part == 35 ? vec3(0.3, 0.09, 0.09) : mix(skin, vec3(0.7, 0.33, 0.32), 0.55);
+  }
   return vec3(1.0, 0.0, 1.0);
 }
 `;
