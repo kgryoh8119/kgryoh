@@ -4,7 +4,7 @@ import { MapControls } from 'three/examples/jsm/controls/MapControls.js';
 import EVENT from '@event';
 import { buildRace, runnerAt, hms, Ev, Kind, GUN, LIMIT, START_CLOSE, sweepDistAt, finishClock, finalize, NT, STEP, WATER_KM, FOOD, MEDIC, TOILET_KM, type Results, type Runner, type Profile } from './race';
 import { Course } from './course';
-import { buildWorld, textSprite, Ground, ROAD_Y, type MapData } from './world';
+import { buildWorld, paveAreas, textSprite, Ground, ROAD_Y, type MapData } from './world';
 import { personGeometry, Crowd, Mode, CYCLE, CLIP_SPEED } from './people';
 import { makeSky, makeFar, sunDir } from './sky';
 import { Sound, toWav, type Ear } from './audio';
@@ -66,6 +66,22 @@ scene.add(sun, sun.target);
 
 const G = new Ground(map);
 EVENT.dropBuildings?.(map);
+if (EVENT.woods) { // 林：外周の中に少しずらして植える（地図の木は 0.5m 単位）
+  const add: number[] = [];
+  for (const ring of EVENT.woods) {
+    const xs = ring.map((p) => p[0]), ys = ring.map((p) => p[1]);
+    for (let x = Math.min(...xs); x <= Math.max(...xs); x += 7) for (let y = Math.min(...ys); y <= Math.max(...ys); y += 7) {
+      const jx = x + Math.sin(x * 12.9 + y * 78.2) * 2.5, jy = y + Math.sin(x * 39.3 - y * 11.1) * 2.5;
+      let inside = false; // 外周の内側か（交差数）
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const [xi, yi] = ring[i], [xj, yj] = ring[j];
+        if ((yi > jy) !== (yj > jy) && jx < (xj - xi) * (jy - yi) / (yj - yi) + xi) inside = !inside;
+      }
+      if (inside) add.push(Math.round(jx / map.unit), Math.round(jy / map.unit));
+    }
+  }
+  map.trees = map.trees.concat(add);
+}
 buildWorld(scene, map, G);
 // 空・遠くの山・太陽（大会の日の時刻ごと）
 const sky = makeSky(); scene.add(sky.mesh); scene.background = null;
@@ -152,6 +168,7 @@ document.querySelector('#top .sub')!.textContent = `${EVENT.date} ${EVENT.route}
   const mat = new THREE.Mesh(new THREE.BoxGeometry(17, 0.03, 2.4), new THREE.MeshLambertMaterial({ color: 0x1f5fbf }));
   course.at(0, P); mat.position.copy(posOn(course, 0, -1, 0.02)); mat.rotation.y = Math.atan2(P[2], -P[3]); mat.receiveShadow = true; scene.add(mat);
 }
+if (EVENT.paved) paveAreas(scene, G, EVENT.paved);
 EVENT.decorate?.({ scene, G, map, course, nearSigns: [] });
 // 折り返しのコーン
 for (const [c, d] of [[course, map.turns[0]], [course, map.turns[1]], [course10, map.turns10[0]]] as [Course, number][]) {

@@ -44,6 +44,10 @@ export interface MarathonEvent {
   blocks10?: StartBlock[];
   /** スタート前の列の形（無ければスタートラインの後ろへまっすぐ） */
   queue?: StartQueue;
+  /** 地図の道路データに無い舗装（駐車場・構内の道）：外周（地図の座標 m）。dirt は土の広場 */
+  paved?: { name: string; ring: [number, number][]; kind?: 'asphalt' | 'dirt' }[];
+  /** 地図の木のデータに無い林（外周、地図の座標 m）：約 7m おきに松を植える */
+  woods?: [number, number][][];
   /** スタートの形：'tower' 道の横の台（湘南）・'arch' 道をまたぐゲート。side は台の横の位置（m、左が＋） */
   start: { kind: 'tower' | 'arch'; side: number };
   /** 定点カメラにする地名（地図の注記の名前）と表示名 */

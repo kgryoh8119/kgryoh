@@ -527,6 +527,40 @@ export function buildWorld(scene: THREE.Scene, map: MapData, G: Ground) {
 }
 
 /** 文字の板（看板・札） */
+/** 地図の道路データに無い舗装（駐車場など）：外周を三角形に分け、細かく割って地形に沿わせる */
+export function paveAreas(scene: THREE.Scene, G: Ground, areas: { ring: [number, number][]; kind?: 'asphalt' | 'dirt' }[]) {
+  const pos: number[] = [], col: number[] = [];
+  const cA = new THREE.Color(0x9a9da0), cD = new THREE.Color(0xa8977a), c = new THREE.Color();
+  const v = (x: number, y: number, base: THREE.Color) => {
+    // 少しまだらに（補修の跡・汚れ）
+    const n = Math.sin(x * 0.37 + y * 0.11) * Math.sin(y * 0.29 - x * 0.07);
+    c.copy(base).multiplyScalar(1 + n * 0.035);
+    pos.push(x, Math.max(0.3, G.terrain(x, y)) + 0.05, -y); col.push(c.r, c.g, c.b);
+  };
+  const tri = (a: THREE.Vector2, b: THREE.Vector2, d: THREE.Vector2, base: THREE.Color, depth = 0): void => {
+    const ab = a.distanceTo(b), bd = b.distanceTo(d), da = d.distanceTo(a), m = Math.max(ab, bd, da);
+    if (m > 8 && depth < 12) { // 一番長い辺を半分に
+      if (m === ab) { const h = a.clone().lerp(b, 0.5); tri(a, h, d, base, depth + 1); tri(h, b, d, base, depth + 1); }
+      else if (m === bd) { const h = b.clone().lerp(d, 0.5); tri(a, b, h, base, depth + 1); tri(a, h, d, base, depth + 1); }
+      else { const h = d.clone().lerp(a, 0.5); tri(a, b, h, base, depth + 1); tri(h, b, d, base, depth + 1); }
+      return;
+    }
+    v(a.x, a.y, base); v(b.x, b.y, base); v(d.x, d.y, base);
+  };
+  for (const ar of areas) {
+    const ring = ar.ring.map(([x, y]) => new THREE.Vector2(x, y));
+    if (THREE.ShapeUtils.isClockWise(ring)) ring.reverse(); // 反時計回り（上から見て表）
+    const base = ar.kind === 'dirt' ? cD : cA;
+    for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(ring, [])) tri(ring[i], ring[j], ring[k], base);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+  m.receiveShadow = true; scene.add(m);
+}
+
 export function textSprite(text: string, opts: { bg?: string; fg?: string; size?: number; scale?: number } = {}): THREE.Sprite {
   const size = opts.size ?? 44;
   const c = document.createElement('canvas');
