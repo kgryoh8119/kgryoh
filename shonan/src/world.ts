@@ -103,11 +103,13 @@ export class Ground {
 }
 
 /** 線を幅 w の帯に。高さは地面＋off（長い区間は 12m ごとに分けて地面に沿わせる） */
-function ribbon(p: THREE.Vector2[], w: number, off: number, pos: number[], col: number[], c: THREE.Color, G: Ground) {
+function ribbon(p: THREE.Vector2[], w: number | number[], off: number, pos: number[], col: number[], c: THREE.Color, G: Ground, caps = true) {
   // 道を 1 本の帯としてつなぐ（角は斜めに合わせる＝マイター。鋭い角は長さを抑えて、外側を扇で埋める）。
   // 以前は区間ごとの長方形を少し延ばして重ねていたので、曲がり角に段や三角のはみ出しが出ていた
-  const h = w / 2;
-  const q = p.filter((v, i) => i === 0 || v.distanceTo(p[i - 1]) > 0.05);
+  // w は一定の幅か、点ごとの幅（道の幅がなだらかに変わるとき）
+  const keep = p.map((v, i) => i === 0 || v.distanceTo(p[i - 1]) > 0.05);
+  const q = p.filter((_, i) => keep[i]);
+  const hs = (typeof w === 'number' ? p.map(() => w) : w).filter((_, i) => keep[i]).map((x) => x / 2);
   if (q.length < 2) return;
   const N = q.length;
   const sn: THREE.Vector2[] = [];
@@ -117,7 +119,8 @@ function ribbon(p: THREE.Vector2[], w: number, off: number, pos: number[], col: 
     for (const v of [a, b, d, a, d, b]) { pos.push(v.x, y, -v.y); col.push(c.r, c.g, c.b); } // 両面
   };
   // 端は半円でふさぐ（別の線とつながる所のすき間を埋める）
-  for (const [i, dir] of [[0, -1], [N - 1, 1]] as const) {
+  if (caps) for (const [i, dir] of [[0, -1], [N - 1, 1]] as const) {
+    const h = hs[i];
     const nrm = sn[i === 0 ? 0 : N - 2], t = new THREE.Vector2(nrm.y, -nrm.x).multiplyScalar(-dir); // 外向き
     const y = G.at(q[i].x, q[i].y) + off;
     let prev = q[i].clone().addScaledVector(nrm, h);
@@ -136,14 +139,14 @@ function ribbon(p: THREE.Vector2[], w: number, off: number, pos: number[], col: 
     const cs = m.dot(a);
     vn.push(m.multiplyScalar(1 / Math.max(cs, 0.6)));
     if (cs < 0.6) { // 鋭い角：外側のすき間を扇で埋める
-      const y = G.at(q[i].x, q[i].y) + off;
+      const y = G.at(q[i].x, q[i].y) + off, h = hs[i];
       for (const s of [-1, 1]) tri(q[i], q[i].clone().addScaledVector(a, s * h), q[i].clone().addScaledVector(b, s * h), y);
     }
   }
   for (let i = 0; i < N - 1; i++) {
     const a = q[i], b = q[i + 1];
-    const La = a.clone().addScaledVector(vn[i], h), Ra = a.clone().addScaledVector(vn[i], -h);
-    const Lb = b.clone().addScaledVector(vn[i + 1], h), Rb = b.clone().addScaledVector(vn[i + 1], -h);
+    const La = a.clone().addScaledVector(vn[i], hs[i]), Ra = a.clone().addScaledVector(vn[i], -hs[i]);
+    const Lb = b.clone().addScaledVector(vn[i + 1], hs[i + 1]), Rb = b.clone().addScaledVector(vn[i + 1], -hs[i + 1]);
     const n = Math.max(1, Math.ceil(a.distanceTo(b) / 6));
     for (let k = 0; k < n; k++) {
       const u0 = k / n, u1 = (k + 1) / n;
@@ -155,6 +158,84 @@ function ribbon(p: THREE.Vector2[], w: number, off: number, pos: number[], col: 
       for (const [v, y] of quad) { pos.push(v.x, y, -v.y); col.push(c.r, c.g, c.b); }
     }
   }
+}
+
+// ---- 道路を 1 本ずつの道（鎖）にまとめる ------------------------------------------------
+// 地図の道路は交差点ごと・幅の区分ごとの短い区間（ほとんど 2 点）に分かれていて、幅の区分（2.5・4.5・8・15・22m）が
+// 区間ごとに飛ぶ。そのまま描くと幅が急に変わり、継ぎ目ごとに端の丸めが出る。
+// そこで、まっすぐ続く区間どうしをつないで 1 本にし、幅は短い飛びを除いて（中央値）、なだらかに変える（移動平均。約 50m で変わる）。
+export interface RoadChain { p: THREE.Vector2[]; w: number[]; main: boolean }
+export function roadChains(roads: [number[], number, number][]): RoadChain[] {
+  const segs = roads.map(([f, w, m]) => ({ p: pts(f), w, m }));
+  const key = (v: THREE.Vector2) => `${Math.round(v.x * 2)},${Math.round(v.y * 2)}`;
+  type End = { s: number; e: 0 | 1 };
+  const nodes = new Map<string, End[]>();
+  segs.forEach((sg, i) => {
+    if (sg.p.length < 2) return;
+    for (const e of [0, 1] as const) { const k = key(e ? sg.p[sg.p.length - 1] : sg.p[0]); const l = nodes.get(k); if (l) l.push({ s: i, e }); else nodes.set(k, [{ s: i, e }]); }
+  });
+  // 交点から区間へ出ていく向き
+  const out = (en: End) => { const p = segs[en.s].p; const a = en.e ? p[p.length - 1] : p[0], b = en.e ? p[p.length - 2] : p[1]; return b.clone().sub(a).normalize(); };
+  const link = new Map<string, End>(); const lk = (en: End) => `${en.s}:${en.e}`;
+  for (const ends of nodes.values()) {
+    if (ends.length < 2) continue;
+    // まっすぐに近い組から順につなぐ（2 本だけの所は 90° まで、交差点では 35° まで）
+    const lim = ends.length === 2 ? 0 : -0.82;
+    const pairs: [number, End, End][] = [];
+    for (let i = 0; i < ends.length; i++) for (let j = i + 1; j < ends.length; j++) {
+      if (ends[i].s === ends[j].s) continue;
+      const d = out(ends[i]).dot(out(ends[j]));
+      const dw = Math.abs(segs[ends[i].s].w - segs[ends[j].s].w);
+      if (d < lim) pairs.push([d + dw * 0.01, ends[i], ends[j]]);
+    }
+    pairs.sort((a, b) => a[0] - b[0]);
+    for (const [, a, b] of pairs) if (!link.has(lk(a)) && !link.has(lk(b))) { link.set(lk(a), b); link.set(lk(b), a); }
+  }
+  const used = new Uint8Array(segs.length);
+  const chains: RoadChain[] = [];
+  for (let i0 = 0; i0 < segs.length; i0++) {
+    if (used[i0] || segs[i0].p.length < 2) continue;
+    // 鎖の始まりまで戻る（輪になっていたら止める）
+    let cur: End = { s: i0, e: 0 }; const seen = new Set<number>([i0]);
+    for (;;) { const n = link.get(lk(cur)); if (!n || seen.has(n.s)) break; seen.add(n.s); cur = { s: n.s, e: (1 - n.e) as 0 | 1 }; }
+    // 始まりから前へ
+    const P: THREE.Vector2[] = [], W: number[] = []; let mainLen = 0, len = 0;
+    let s = cur.s, from = cur.e; // from：入ってくる端
+    for (;;) {
+      used[s] = 1;
+      const sg = segs[s]; const p = from === 0 ? sg.p : sg.p.slice().reverse();
+      for (let k = 0; k < p.length; k++) {
+        if (k === 0 && P.length) { W[W.length - 1] = (W[W.length - 1] + sg.w) / 2; continue; } // 継ぎ目は 2 本の平均
+        // 区間の中は 6m ごとに点を足す（幅をなだらかに変えるため）
+        if (k > 0) {
+          const a = p[k - 1], b = p[k], l = a.distanceTo(b), n = Math.floor(l / 6);
+          for (let t = 1; t < n; t++) { P.push(a.clone().lerp(b, t / n)); W.push(sg.w); }
+          len += l; if (sg.m) mainLen += l;
+        }
+        P.push(p[k].clone()); W.push(sg.w);
+      }
+      const n = link.get(lk({ s, e: (1 - from) as 0 | 1 }));
+      if (!n || used[n.s]) break;
+      s = n.s; from = n.e;
+    }
+    // 幅：±40m の中央値で短い飛びを消し、±25m の平均でなだらかに
+    const S: number[] = [0]; for (let k = 1; k < P.length; k++) S.push(S[k - 1] + P[k].distanceTo(P[k - 1]));
+    const win = (src: number[], r: number, f: (v: number[]) => number) => src.map((_, k) => {
+      const v: number[] = []; for (let j = k; j >= 0 && S[k] - S[j] <= r; j--) v.push(src[j]); for (let j = k + 1; j < src.length && S[j] - S[k] <= r; j++) v.push(src[j]); return f(v);
+    });
+    const med = win(W, 40, (v) => v.sort((a, b) => a - b)[v.length >> 1]);
+    const avg = win(med, 25, (v) => v.reduce((a, b) => a + b, 0) / v.length);
+    chains.push({ p: P, w: avg, main: mainLen > len / 2 });
+  }
+  return chains;
+}
+/** 条件を満たす点の続き（2 点以上）ごとに切り出す */
+function runs(c: RoadChain, ok: (w: number) => boolean): { p: THREE.Vector2[]; w: number[] }[] {
+  const out: { p: THREE.Vector2[]; w: number[] }[] = []; let cur: { p: THREE.Vector2[]; w: number[] } | null = null;
+  c.p.forEach((v, k) => {
+    if (ok(c.w[k])) { if (!cur) { cur = { p: [], w: [] }; out.push(cur); } cur.p.push(v); cur.w.push(c.w[k]); } else cur = null;
+  });
+  return out.filter((r) => r.p.length >= 2);
 }
 
 function meshFrom(pos: number[], col: number[], mat: THREE.Material, uv?: number[]): THREE.Mesh {
@@ -244,18 +325,18 @@ export function buildWorld(scene: THREE.Scene, map: MapData, G: Ground) {
 
   // 道路（国道・高速は濃く、白線つき）
   const rPos: number[] = [], rCol: number[] = [];
-  const cMain = new THREE.Color(0x5f6267), cSub = new THREE.Color(0x8f9194), cLine = new THREE.Color(0xf2f2f2), cWalk = new THREE.Color(0xb9b2a6);
-  const sorted = map.roads.slice().sort((a, b) => a[1] - b[1]);
-  for (const [f, w, m] of sorted) {
-    const p = pts(f);
-    if (w >= 8) ribbon(p, w + 6, ROAD_Y - 0.06, rPos, rCol, cWalk, G); // 歩道
-    ribbon(p, w, ROAD_Y - 0.03 + Math.min(w, 30) * 0.001, rPos, rCol, m ? cMain : cSub, G);
-    if (w >= 13) { // 中央線と車線の線
-      ribbon(p, 0.3, ROAD_Y + 0.006 + Math.min(w, 30) * 0.001, rPos, rCol, new THREE.Color(0xf2c230), G);
-    }
-    if (w >= 8) for (const s of [-1, 1]) {
-      const off = p.map((q, i) => { const a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)]; const dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1; return new THREE.Vector2(q.x - dy / l * s * (w / 2 - 0.4), q.y + dx / l * s * (w / 2 - 0.4)); });
-      ribbon(off, 0.18, ROAD_Y + 0.006 + Math.min(w, 30) * 0.001, rPos, rCol, cLine, G);
+  const cMain = new THREE.Color(0x5f6267), cSub = new THREE.Color(0x8f9194), cLine = new THREE.Color(0xf2f2f2), cWalk = new THREE.Color(0xb9b2a6), cYellow = new THREE.Color(0xf2c230);
+  // 1 本ずつの道にまとめ、幅をなだらかに（roadChains）。細い道から描いて、広い道を上に
+  const chains = roadChains(map.roads).sort((a, b) => Math.max(...a.w) - Math.max(...b.w));
+  for (const c of chains) {
+    const wm = Math.max(...c.w), lift = Math.min(wm, 30) * 0.001;
+    // 歩道：幅 8m 以上の所。幅が 6〜8m の間で歩道の幅を 0〜6m に（急に出たり消えたりしない）
+    for (const r of runs(c, (w) => w > 6)) ribbon(r.p, r.w.map((w) => w + 6 * Math.min(1, (w - 6) / 2)), ROAD_Y - 0.06, rPos, rCol, cWalk, G);
+    ribbon(c.p, c.w, ROAD_Y - 0.03 + lift, rPos, rCol, c.main ? cMain : cSub, G);
+    for (const r of runs(c, (w) => w >= 13)) ribbon(r.p, 0.3, ROAD_Y + 0.006 + lift, rPos, rCol, cYellow, G, false); // 中央線
+    for (const r of runs(c, (w) => w >= 8)) for (const sd of [-1, 1]) { // 端の白線
+      const off = r.p.map((q, i) => { const a = r.p[Math.max(0, i - 1)], b = r.p[Math.min(r.p.length - 1, i + 1)]; const dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1; const o = r.w[i] / 2 - 0.4; return new THREE.Vector2(q.x - dy / l * sd * o, q.y + dx / l * sd * o); });
+      ribbon(off, 0.18, ROAD_Y + 0.006 + lift, rPos, rCol, cLine, G, false);
     }
   }
   scene.add(meshFrom(rPos, rCol, flatMat));
