@@ -57,11 +57,32 @@ body.tvmode #top { display: none; }
 body.clean .panel, body.clean #labels { display: none !important; }
 body.clean #tvbar { display: block; bottom: 40px; }
 button.on { background: #e8343a !important; color: #fff; }
+#menuBtn { display: none; position: fixed; right: 12px; top: 12px; z-index: 6; font-size: 18px; padding: 6px 12px; }
+#notice { display: none; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(520px, calc(100% - 48px)); z-index: 10; font-size: 13px; line-height: 1.7; }
+#notice.show { display: block; }
+#notice h2 { font-size: 16px; margin: 0 0 6px; }
+#quality { background: #0f1a28; color: #fff; border: 1px solid #34496a; border-radius: 6px; padding: 4px; font-family: inherit; }
+body.export #notice, body.export #menuBtn { display: none !important; }
+@media (max-width: 760px) {
+  #menuBtn { display: block; }
+  body.menu #right { display: block; top: 58px; left: 12px; right: 12px; width: auto; max-height: calc(100% - 175px); overflow: auto; z-index: 5; }
+  #top .grid, #top #gate, #top .sub { display: none; }
+  #top { width: calc(100% - 100px); padding: 8px 10px; }
+  #bottom { gap: 6px; } #bottom button { padding: 5px 7px; }
+  #tvbar { left: 12px; right: 12px; font-size: 12px; bottom: 120px; }
+}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
 <div id="labels"></div>
+<button id="menuBtn">☰</button>
+<div id="notice" class="panel">
+  <h2>ご覧になる前に</h2>
+  <div id="noticeText">これは公開されている公式記録と地図をもとに作った<b>非公式の再現シミュレーション</b>です。大会の主催者・関係者とは関係ありません。
+  一人ひとりの位置・動き・服装、スタートの並び方、建物の形などには<b>推定</b>が多く含まれ、実際とは違います。個人の氏名・ゼッケンは使っていません。</div>
+  <div style="text-align:right;margin-top:10px"><button id="noticeOk">わかりました</button></div>
+</div>
 <div id="top" class="panel">
   <h1>第20回 湘南国際マラソン 再現シミュレーション</h1>
   <div class="sub">2025年12月7日（日）大磯〜江の島〜二宮　公式記録 16,142 人分から再現</div>
@@ -88,7 +109,7 @@ button.on { background: #e8343a !important; color: #fff; }
   <div class="t">定点カメラ・テレビ中継（T：中継、1〜9：定点、H：画面の文字を隠す）</div>
   <div class="views">
     <select id="camSel" style="flex:1"><option value="">定点カメラを選ぶ…</option></select>
-    <button id="tvOn">📺 中継モード</button><button id="camFree">自由に動かす</button>
+    <button id="tvOn">📺 中継モード</button><button id="hlOn">🎬 ハイライト</button><button id="camFree">自由に動かす</button>
     <button id="cleanOn">撮影モード（文字を隠す）</button><button id="recBtn">● 録画</button><button id="sndBtn">🔇 音を出す</button>
   </div>
   <div class="t">自分の記録で追体験（その人の目線で走る）</div>
@@ -106,7 +127,8 @@ button.on { background: #e8343a !important; color: #fff; }
   <div class="t">ゴールした人数（5分ごと・実際の記録）</div>
   <canvas id="hist" width="560" height="140"></canvas>
   <div class="legend">遠くから見たときの帯の色：人の密度 <i></i></div>
-  <div class="views" style="margin-top:8px"><button id="about">データと推定について</button></div>
+  <div class="views" style="margin-top:8px"><button id="about">データと推定について</button>
+    <select id="quality" title="画質"><option value="auto">画質：自動</option><option value="high">画質：高</option><option value="mid">画質：標準</option><option value="low">画質：軽い（スマホ）</option></select></div>
 </div>
 <div id="fp" class="panel"><div id="fpText"></div>
   <div class="views"><button id="fpView">後ろから見る</button><button id="fpExit">追体験をやめる</button></div>

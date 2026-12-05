@@ -17,21 +17,24 @@ export interface Ear {
 }
 
 export class Sound {
-  readonly ctx: AudioContext;
-  readonly dest: MediaStreamAudioDestinationNode;
+  readonly ctx: BaseAudioContext;
+  readonly dest: MediaStreamAudioDestinationNode | null;
+  /** 書き出しのとき：音の時計を画面のコマに合わせる（OfflineAudioContext で、あとでまとめて作る） */
+  clock: (() => number) | null = null;
   private master: GainNode;
   private noise: AudioBuffer;
   private murmur: GainNode; private bed: GainNode; private waves: GainNode; private wind: GainNode; private rotor: GainNode;
   private stepAcc = 0; private clapAcc = 0; private yayAt = 0;
   private vol = 1.8;
 
-  constructor() {
-    const ctx = this.ctx = new AudioContext();
+  constructor(ctx: BaseAudioContext = new AudioContext()) {
+    this.ctx = ctx;
     this.master = ctx.createGain(); this.master.gain.value = this.vol;
     // 大きな音がそのまま割れないように
     const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
     this.master.connect(comp); comp.connect(ctx.destination);
-    this.dest = ctx.createMediaStreamDestination(); comp.connect(this.dest);
+    this.dest = ctx instanceof AudioContext ? ctx.createMediaStreamDestination() : null;
+    if (this.dest) comp.connect(this.dest);
 
     const n = ctx.sampleRate * 3, buf = ctx.createBuffer(1, n, ctx.sampleRate), ch = buf.getChannelData(0);
     for (let i = 0; i < n; i++) ch[i] = Math.random() * 2 - 1;
@@ -61,9 +64,11 @@ export class Sound {
     const amg = ctx.createGain(); amg.gain.value = 0.5; am.connect(amg); amg.connect(r.g.gain); am.start();
   }
 
-  setVolume(v: number) { this.vol = v; this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.05); }
-  suspend() { return this.ctx.suspend(); }
-  resume() { return this.ctx.resume(); }
+  private now() { return this.clock ? this.clock() : this.ctx.currentTime; }
+  setVolume(v: number) { this.vol = v; this.master.gain.setTargetAtTime(v, this.now(), 0.05); }
+  get running() { return (this.ctx as AudioContext).state === 'running'; }
+  suspend() { return (this.ctx as AudioContext).suspend(); }
+  resume() { return (this.ctx as AudioContext).resume(); }
 
   private burst(at: number, type: BiquadFilterType, freq: number, q: number, dur: number, gain: number, pan = 0) {
     const ctx = this.ctx;
@@ -98,7 +103,7 @@ export class Sound {
 
   /** 号砲。dist は耳からの距離（m）：遠いほど小さく、音の速さの分だけ遅れる */
   gun(dist: number) {
-    const ctx = this.ctx, at = ctx.currentTime + Math.min(3, dist / 340), a = Math.min(1, 60 / Math.max(30, dist));
+    const at = this.now() + Math.min(3, dist / 340), a = Math.min(1, 60 / Math.max(30, dist));
     if (a < 0.02) return;
     this.burst(at, 'highpass', 900, 0.7, 0.12, 1.2 * a);
     this.burst(at, 'lowpass', 220, 0.8, 0.9, 1.4 * a);
@@ -108,7 +113,7 @@ export class Sound {
   }
 
   update(e: Ear, dt: number) {
-    const ctx = this.ctx, now = ctx.currentTime, tc = 0.25;
+    const now = this.now(), tc = 0.25;
     const far = Math.max(0, 1 - e.height / 220); // 高いところでは人の音はとどかない
     const steps = e.moving ? (e.run * 2.9 + e.walk * 1.8) * far : 0; // 1 秒あたりの歩数
     // 少ないときは 1 歩ずつ、多いときは下地を足す（1 秒 70 歩まで）
@@ -127,4 +132,16 @@ export class Sound {
     this.wind.gain.setTargetAtTime(0.025 + Math.min(0.1, e.height / 2500), now, 1);
     this.rotor.gain.setTargetAtTime(e.heli ? 0.5 : 0, now, 0.6);
   }
+}
+
+/** AudioBuffer → WAV（16bit） */
+export function toWav(b: AudioBuffer): ArrayBuffer {
+  const ch = b.numberOfChannels, n = b.length, out = new DataView(new ArrayBuffer(44 + n * ch * 2));
+  const w = (o: number, t: string) => { for (let i = 0; i < t.length; i++) out.setUint8(o + i, t.charCodeAt(i)); };
+  w(0, 'RIFF'); out.setUint32(4, 36 + n * ch * 2, true); w(8, 'WAVE'); w(12, 'fmt '); out.setUint32(16, 16, true);
+  out.setUint16(20, 1, true); out.setUint16(22, ch, true); out.setUint32(24, b.sampleRate, true); out.setUint32(28, b.sampleRate * ch * 2, true);
+  out.setUint16(32, ch * 2, true); out.setUint16(34, 16, true); w(36, 'data'); out.setUint32(40, n * ch * 2, true);
+  const d = Array.from({ length: ch }, (_, c) => b.getChannelData(c));
+  for (let i = 0, o = 44; i < n; i++) for (let c = 0; c < ch; c++, o += 2) out.setInt16(o, Math.max(-1, Math.min(1, d[c][i])) * 32767, true);
+  return out.buffer;
 }

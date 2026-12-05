@@ -7,7 +7,7 @@ import { Course } from './course';
 import { buildWorld, textSprite, Ground, ROAD_Y, type MapData } from './world';
 import { personGeometry, Crowd, Mode, CYCLE, CLIP_SPEED } from './people';
 import { makeSky, makeFar, sunDir } from './sky';
-import { Sound, type Ear } from './audio';
+import { Sound, toWav, type Ear } from './audio';
 import { makeGate, makeStartTower, START_TOP, type Gate } from './gates';
 import { runnerStyle, spectatorStyle, staffStyle } from './styles';
 
@@ -24,6 +24,23 @@ const NF = R.filter((r) => r.ev === Ev.Full).length;
 const canvas = document.getElementById('c') as HTMLCanvasElement;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', logarithmicDepthBuffer: true });
 renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+/** 書き出しモード（#export=1）：大きさ・コマ数・テロップ */
+const EXP = (() => {
+  const q = new URLSearchParams(location.hash.slice(1));
+  return q.get('export') ? { w: +(q.get('w') ?? 3840), h: +(q.get('h') ?? 2160), fps: +(q.get('fps') ?? 60), cap: q.get('cap') !== '0' } : null;
+})();
+// 画質（スマホは軽く）：画素の細かさ・影・人を描く範囲。選んだものはこのブラウザに覚える
+const QUALITY = {
+  high: { pr: 2, shadow: true, near: 1 },
+  mid: { pr: 1.25, shadow: true, near: 0.7 },
+  low: { pr: 1, shadow: false, near: 0.45 },
+};
+type QName = keyof typeof QUALITY;
+const MOBILE = matchMedia('(pointer: coarse)').matches || innerWidth < 760;
+const autoQ = (): QName => (MOBILE ? 'low' : devicePixelRatio > 1.5 ? 'mid' : 'high');
+let qSel = (localStorage.getItem('shonan-quality') ?? 'auto') as QName | 'auto';
+let Q = QUALITY[EXP ? 'high' : qSel === 'auto' ? autoQ() : qSel] ?? QUALITY.high;
+renderer.setPixelRatio(Math.min(Q.pr, devicePixelRatio));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene();
@@ -341,7 +358,7 @@ function placeRunners(t: number, camDist: number, tgt: THREE.Vector3) {
   const crossedF = countLE(crossSortedFull, t), crossed10 = countLE(crossSorted10, t);
   const scale = fp ? 1 : Math.min(3.2, Math.max(1, camDist / 260));
   const draw = camDist < 6000;
-  const near2 = fp ? 600 ** 2 : Math.max(1200, camDist * 2.5) ** 2;
+  const near2 = fp ? 600 ** 2 : (Math.max(1200, camDist * 2.5) * Q.near) ** 2;
   const wallLoco = speed > 3; // 速い再生では手足は実時間で振る（そのままだと速すぎて見えない）
   runCrowd.begin();
   for (let i = 0; i < NR; i++) {
@@ -470,13 +487,14 @@ function vehicle(len: number, w: number, hgt: number, color: number, label: stri
     wh.rotation.z = Math.PI / 2; wh.position.set(x, 0.38, z); g.add(wh);
   }
   const sp = textSprite(label, { bg: 'rgba(0,0,0,0.75)', size: 36 }); sp.position.y = hgt + 3; sp.scale.multiplyScalar(0.7);
-  g.add(b, win, sp); scene.add(g); return g;
+  g.add(b, win, sp); g.userData.label = sp; scene.add(g); return g;
 }
 const lead = vehicle(4.6, 1.8, 1.5, 0xffffff, '先導車');
 const bus = vehicle(11, 2.5, 3.0, 0xd35400, '最後尾 収容バス');
 const bus10 = vehicle(7, 2.2, 2.6, 0x16a085, '10km 最後尾');
 function placeVehicle(v: THREE.Group, c: Course, d: number, visible: boolean, side = 3.5) {
   v.visible = visible; if (!visible) return;
+  v.userData.label.visible = camMode === 'free'; // 中継・ハイライトでは札を出さない（人が隠れる）
   v.position.copy(posOn(c, d, side));
   v.rotation.y = Math.atan2(P[2], -P[3]);
 }
@@ -519,7 +537,7 @@ scene.add(pplCrowd.mesh);
 void NSTAFF;
 function placePeople(t: number, camDist: number, tgt: THREE.Vector3) {
   const scale = Math.min(3.2, Math.max(1, camDist / 260));
-  const near2 = Math.max(1200, camDist * 2.5) ** 2;
+  const near2 = (Math.max(1200, camDist * 2.5) * Q.near) ** 2;
   pplCrowd.begin();
   if (camDist < 6000) for (let i = 0; i < people.length; i++) {
     const f = people[i];
@@ -846,7 +864,7 @@ fixedCams.sort((a, b) => (a.d ?? 0) - (b.d ?? 0));
 let camMode: 'free' | 'fixed' | 'tv' = 'free';
 let shot: Shot | null = null, shotUntil = 0, shotName = '';
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
-let snap = true;
+let snap = true, snapN = 0; // snapN：時刻を飛ばした後、先頭の位置が数え直されるまで数コマは追いかけずに置く
 function useShot(sh: Shot, secs: number) { shot = sh; shotName = sh.name; shotUntil = wall + secs; snap = true; }
 const leadD = () => Math.max(5, counts.leader);
 // 中継のカメラ：バイク（横から並走）・先導車（前から）・ヘリ（上から）・定点・女子の先頭・集団・フィニッシュ
@@ -886,10 +904,10 @@ function director() {
   return useShot(busy.length ? busy[Math.floor(Math.random() * busy.length)] : fin[0], 12);
 }
 function tvCamera(dt: number) {
-  if (camMode === 'tv' && (wall > shotUntil || !shot)) director();
+  if (camMode === 'tv' && (wall > shotUntil || !shot)) { if (script) nextScene(); else director(); }
   if (!shot) return;
   const p = shot.pos(), l = shot.look();
-  if (snap) { camPos.copy(p); camLook.copy(l); snap = false; }
+  if (snap || snapN > 0) { camPos.copy(p); camLook.copy(l); snap = false; snapN--; }
   else { const k = 1 - Math.exp(-dt * 5); camPos.lerp(p, k); camLook.lerp(l, k); }
   camera.position.copy(camPos); camera.lookAt(camLook);
   controls.target.copy(camLook);
@@ -902,14 +920,72 @@ function setCamMode(m: 'free' | 'fixed' | 'tv', sh?: Shot) {
   document.body.classList.toggle('tvmode', m !== 'free');
   if (m === 'fixed' && sh) useShot(sh, 1e9);
   if (m === 'tv') { shot = null; shotUntil = 0; }
+  if (m !== 'tv') script = null;
   if (m === 'free') { shot = null; flyTo(camLook.clone(), 160, 1.0); }
   $('tvOn').classList.toggle('on', m === 'tv');
 }
+// ---- ハイライト（台本どおりにカメラと時刻を切り替える。YouTube 用の 3 分ほど）------------------
+interface Scene { t?: number; sp: number; secs: number; title: string; shot: () => Shot }
+let script: Scene[] | null = null, sceneIdx = 0;
+/** その人がコースの d に来る時刻 */
+function whenAt(r: Runner, d: number) {
+  let a = r.cross, b = finishClock(r);
+  for (let k = 0; k < 40; k++) { const m = (a + b) / 2; if (runnerAt(race, r, m).d < d) a = m; else b = m; }
+  return b;
+}
+function highlightScript(): Scene[] {
+  const full = R.filter((r) => r.ev !== Ev.Ten && r.net > 0);
+  const best = (f: (r: Runner) => boolean) => full.filter(f).reduce((a, r) => (finishClock(r) < finishClock(a) ? r : a));
+  const win = best(() => true), winW = best((r) => !!r.sex);
+  const km = (k: number) => course.L * k / 42.195;
+  const fc = (name: string) => fixedCams.find((c) => c.name.startsWith(name))!;
+  let peak = 0; for (let i = 0; i < finBins.length; i++) if (finBins[i] > finBins[peak]) peak = i;
+  const lots = lotOf.filter((l): l is Lot => !!l);
+  const lx = lots.reduce((a, l) => a + l.x, 0) / Math.max(1, lots.length), ly = lots.reduce((a, l) => a + l.y, 0) / Math.max(1, lots.length);
+  const at = (x: number, y: number, h: number) => new THREE.Vector3(x, G.stand(x, y) + h, -y);
+  // 富士山（地図の座標：東 x・北 y、m）
+  const fx = (138.727 - EVENT.sun.lon) * 111320 * Math.cos(EVENT.sun.lat * Math.PI / 180), fy = (35.361 - EVENT.sun.lat) * 111320;
+  const S: Scene[] = [
+    { t: GUN - 3600, sp: 30, secs: 8, title: '冬の朝　富士山と大磯', shot: () => ({ name: '', pos: () => posX(course, 30, -40, 70), look: () => new THREE.Vector3(fx, 2600, -fy) }) },
+  ];
+  if (lots.length) S.push({ t: GUN - 2100, sp: 20, secs: 8, title: 'スタート前　ブロックごとに会場で待機', shot: () => ({ name: '', pos: () => at(lx + 160, ly - 120, 110), look: () => at(lx, ly, 0) }) });
+  S.push(
+    { t: GUN - 600, sp: 15, secs: 7, title: 'スタート地点へ整列', shot: () => fc('スタート（俯瞰）') },
+    { t: GUN - 9, sp: 1, secs: 15, title: '号砲　9:00 スタート', shot: () => fc('スタート台') },
+    { t: GUN + 45, sp: 4, secs: 9, title: 'スタートを切るランナーの波', shot: () => fc('スタート（俯瞰）') },
+    { t: whenAt(win, map.turns[0] - 70), sp: 1, secs: 12, title: '先頭　江の島の折り返し', shot: () => fc('江の島') },
+    { sp: 1, secs: 9, title: '先頭を中継バイクで', shot: TV.bike },
+    { t: GUN + 5400, sp: 6, secs: 8, title: '大きな集団', shot: TV.pack },
+    { t: whenAt(win, km(30)), sp: 2, secs: 9, title: '先頭　30km', shot: TV.heli },
+    { t: whenAt(winW, km(35)), sp: 1, secs: 9, title: '女子の先頭　35km', shot: TV.women },
+    { t: finishClock(win) - 14, sp: 1, secs: 17, title: '優勝　フィニッシュ', shot: () => fc('フィニッシュ（正面）') },
+    { t: GUN + peak * 300, sp: 6, secs: 10, title: 'フィニッシュの混雑', shot: () => fc('フィニッシュ（俯瞰）') },
+    { sp: 2, secs: 8, title: '次々とゴールへ', shot: () => fc('フィニッシュ（正面）') },
+    { t: LIMIT - 600, sp: 10, secs: 8, title: '制限時間まぎわ　収容バス', shot: () => ({ name: '', pos: () => posX(course, sweepDistAt(race.sweep, simT) + 30, 10, 6), look: () => posX(course, sweepDistAt(race.sweep, simT) - 10, 0, 1.5) }) },
+  );
+  return S;
+}
+function setSpeed(v: number) {
+  speed = v; document.querySelectorAll<HTMLElement>('[data-speed]').forEach((x) => x.classList.toggle('on', +x.dataset.speed! === v));
+  if (!playing) $('play').click();
+}
+function nextScene() {
+  if (!script || sceneIdx >= script.length) { script = null; return director(); }
+  const sc = script[sceneIdx++];
+  if (sc.t !== undefined) { simT = sc.t; earT = -1; snapN = 3; }
+  setSpeed(sc.sp);
+  useShot(sc.shot(), sc.secs); shotName = sc.title;
+}
+// 書き出し・確かめ用（コンソールから見られる）
+(window as any).__sim = () => ({ simT, speed, playing, camMode, shotName, sceneIdx, frame, cam: camera.position.toArray().map(Math.round), tgt: controls.target.toArray().map(Math.round) });
+function startHighlight() { setCamMode('tv'); script = highlightScript(); sceneIdx = 0; }
+
 {
   const sel = $('camSel') as HTMLSelectElement;
   fixedCams.forEach((c, k) => { const o = document.createElement('option'); o.value = String(k); o.textContent = `${c.name}（${((c.d ?? 0) / SCALE / 1000).toFixed(1)}km）`; sel.appendChild(o); });
   sel.onchange = () => { if (sel.value !== '') setCamMode('fixed', fixedCams[+sel.value]); };
   $('tvOn').onclick = () => setCamMode(camMode === 'tv' ? 'free' : 'tv');
+  $('hlOn').onclick = () => startHighlight();
   $('camFree').onclick = () => { sel.value = ''; setCamMode('free'); };
   $('cleanOn').onclick = () => document.body.classList.toggle('clean');
   addEventListener('keydown', (e) => {
@@ -943,31 +1019,37 @@ function soundTick(dt: number) {
 }
 $('sndBtn').onclick = async () => {
   if (!snd) { snd = new Sound(); earT = simT; }
-  else if (snd.ctx.state === 'running') { await snd.suspend(); $('sndBtn').textContent = '🔇 音を出す'; $('sndBtn').classList.remove('on'); return; }
+  else if (snd.running) { await snd.suspend(); $('sndBtn').textContent = '🔇 音を出す'; $('sndBtn').classList.remove('on'); return; }
   await snd.resume(); $('sndBtn').textContent = '🔊 音を止める'; $('sndBtn').classList.add('on');
 };
 
 // ---- 録画（YouTube 用）：canvas をそのまま WebM に。テロップも重ねる ---------------------------
 let rec: MediaRecorder | null = null, recChunks: Blob[] = [];
 const recCanvas = document.createElement('canvas'), recCtx = recCanvas.getContext('2d')!;
+const WATERMARK = `非公式の再現シミュレーション（公式記録をもとに推定を含む）`;
 function drawRecFrame() {
-  if (!rec) return;
+  if (!rec && !EXP) return;
   const w = canvas.width, h = canvas.height;
   if (recCanvas.width !== w || recCanvas.height !== h) { recCanvas.width = w; recCanvas.height = h; }
   recCtx.drawImage(canvas, 0, 0);
-  if (camMode !== 'free' || document.body.classList.contains('clean')) {
+  if (EXP ? EXP.cap && camMode !== 'free' : camMode !== 'free' || document.body.classList.contains('clean')) {
     const [a, b] = tvCaption(), s = h / 1080;
     recCtx.fillStyle = 'rgba(10,30,60,0.78)'; recCtx.fillRect(60 * s, h - 170 * s, 1150 * s, 110 * s);
     recCtx.fillStyle = '#e8343a'; recCtx.fillRect(60 * s, h - 170 * s, 14 * s, 110 * s);
     recCtx.fillStyle = '#fff'; recCtx.font = `bold ${34 * s}px sans-serif`; recCtx.fillText(a, 92 * s, h - 125 * s);
     recCtx.font = `${28 * s}px sans-serif`; recCtx.fillText(b, 92 * s, h - 80 * s);
   }
+  { // 右上に小さく「非公式・推定を含む」
+    const s = h / 1080; recCtx.font = `${20 * s}px sans-serif`; recCtx.textAlign = 'right';
+    recCtx.fillStyle = 'rgba(0,0,0,0.35)'; recCtx.fillText(WATERMARK, w - 28 * s + 1.5 * s, 44 * s + 1.5 * s);
+    recCtx.fillStyle = 'rgba(255,255,255,0.85)'; recCtx.fillText(WATERMARK, w - 28 * s, 44 * s); recCtx.textAlign = 'left';
+  }
 }
 $('recBtn').onclick = () => {
   if (rec) { rec.stop(); return; }
   recCanvas.width = canvas.width; recCanvas.height = canvas.height; recCtx.drawImage(canvas, 0, 0); // 先に大きさを決める（後で変えると録れないことがある）
   const stream = (recCanvas as any).captureStream(60) as MediaStream;
-  if (snd && snd.ctx.state === 'running') for (const tr of snd.dest.stream.getAudioTracks()) stream.addTrack(tr); // 音も入れる
+  if (snd?.running && snd.dest) for (const tr of snd.dest.stream.getAudioTracks()) stream.addTrack(tr); // 音も入れる
   const mt = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find((m) => MediaRecorder.isTypeSupported(m)) ?? '';
   rec = new MediaRecorder(stream, { mimeType: mt, videoBitsPerSecond: 20_000_000 });
   recChunks = [];
@@ -1021,7 +1103,8 @@ function drawCharts(t: number) {
 
 // ---- 毎フレーム ----------------------------------------------------------------
 function resize() {
-  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (EXP) renderer.setPixelRatio(1);
+  const w = EXP ? EXP.w : canvas.clientWidth, h = EXP ? EXP.h : canvas.clientHeight;
   renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize); resize();
@@ -1030,6 +1113,8 @@ function fromHash() {
   const q = new URLSearchParams(location.hash.slice(1));
   const km = q.get('km'), tt = q.get('t');
   if (tt) { const m = tt.match(/(\d+):(\d+)/); if (m) simT = +m[1] * 3600 + +m[2] * 60; }
+  if (q.get('tv')) setCamMode('tv');
+  if (q.get('hl') !== null) { startHighlight(); sceneIdx = +(q.get('hl') || 0); } // #hl=0 でハイライトを最初から（数字はその場面から）
   if (q.get('pause')) { playing = false; $('play').textContent = '▶'; }
   if (!km) return false;
   follow = null;
@@ -1041,7 +1126,7 @@ addEventListener('hashchange', fromHash);
 let last = performance.now();
 let frame = 0;
 function tick(now: number) {
-  const dt = Math.min(0.1, (now - last) / 1000); last = now; wall = now / 1000; dtWall = dt;
+  const dt = EXP ? 1 / EXP.fps : Math.min(0.1, (now - last) / 1000); last = now; wall = now / 1000; dtWall = dt;
   if (playing) simT = Math.min(T1, simT + dt * speed);
   if (simT >= T1) { playing = false; $('play').textContent = '▶'; }
   slider.value = String(simT);
@@ -1062,7 +1147,7 @@ function tick(now: number) {
   sky.update(sunV, sd.alt);
   const ext = Math.min(900, Math.max(120, camDist * 0.9));
   const sc = sun.shadow.camera; sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext; sc.near = 10; sc.far = 2000; sc.updateProjectionMatrix();
-  sun.castShadow = camDist < 2500;
+  sun.castShadow = Q.shadow && camDist < 2500;
 
   for (const gt of gates) gt.update(simT);
   if (!fp && camMode !== 'free') tvCamera(dt);
@@ -1093,7 +1178,7 @@ function tick(now: number) {
   drawRecFrame();
   if (camMode !== 'free' && frame % 10 === 0) { const [a, b] = tvCaption(); $('tvbar').innerHTML = `<b><span class="live">LIVE</span>${a.replace('LIVE　', '')}</b><br>${b}`; }
   frame++;
-  requestAnimationFrame(tick);
+  if (!EXP) requestAnimationFrame(tick);
 }
 
 function updateHud() {
@@ -1124,6 +1209,18 @@ function updateHud() {
 }
 
 // 説明
+// ---- 画質・スマホのメニュー・注意書き --------------------------------------------------
+{
+  const qs = $('quality') as HTMLSelectElement;
+  qs.value = qSel;
+  qs.onchange = () => {
+    qSel = qs.value as QName | 'auto'; localStorage.setItem('shonan-quality', qSel);
+    Q = QUALITY[qSel === 'auto' ? autoQ() : qSel]; renderer.setPixelRatio(Math.min(Q.pr, devicePixelRatio)); resize();
+  };
+  $('menuBtn').onclick = () => document.body.classList.toggle('menu');
+  if (!EXP && !localStorage.getItem('shonan-notice')) $('notice').classList.add('show');
+  $('noticeOk').onclick = () => { $('notice').classList.remove('show'); localStorage.setItem('shonan-notice', '1'); };
+}
 $('about').onclick = () => $('aboutPanel').classList.toggle('show');
 $('aboutText').innerHTML = `
 <p><b>使ったデータ（実際の記録）</b></p>
@@ -1152,4 +1249,28 @@ $('aboutText').innerHTML = `
 </ul>
 <p>出典：${EVENT.sources}</p>`;
 
-requestAnimationFrame(tick);
+if (!EXP) requestAnimationFrame(tick);
+else {
+  // ---- 書き出し：コマを 1 つずつ進めて、絵（と音）を外のスクリプト（tools/export_video.cjs）へ渡す ----
+  // 例 #export=1&hl=0&w=3840&h=2160&fps=60 。時計は 1/fps 秒ずつ進むので、遅い機械でもカクつかない
+  document.body.classList.add('clean', 'export');
+  let fno = 0; last = 0;
+  (window as any).__exp = {
+    /** ハイライトの長さ（秒）。台本が無ければ 0 */
+    length: () => (script ? script.slice(sceneIdx).reduce((a, sc) => a + sc.secs, 0) : 0),
+    step: (n = 1) => { for (let k = 0; k < n; k++) { fno++; tick(fno * 1000 / EXP.fps); } return script !== null || sceneIdx === 0; },
+    frame: (type = 'image/jpeg', q = 0.95) => recCanvas.toDataURL(type, q),
+    audioInit: (secs: number) => {
+      const oc = new OfflineAudioContext(2, Math.ceil(48000 * secs), 48000);
+      snd = new Sound(oc); snd.clock = () => fno / EXP.fps; earT = simT;
+      (window as any).__exp.oc = oc;
+    },
+    audio: async () => {
+      const buf = await ((window as any).__exp.oc as OfflineAudioContext).startRendering();
+      const bytes = new Uint8Array(toWav(buf)); let bin = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      return btoa(bin);
+    },
+  };
+}
+
