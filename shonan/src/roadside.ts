@@ -42,7 +42,7 @@ export function buildRoadside(scene: THREE.Scene, G: Ground, map: MapData, cours
   // 分離壁をあける所：スタートの列（スタートから IC まで道いっぱいに並ぶ）・二宮の折り返し・フィニッシュへ曲がる所
   const gaps: [number, number, number][] = [];
   course.at(0, P); gaps.push([P[0], P[1], 420]);
-  course.at(map.turns[1], P); gaps.push([P[0], P[1], 45]);
+  course.at(map.turns[1] - 6, P); gaps.push([P[0] + P[2] * 36, P[1] + P[3] * 36, 30]); // 二宮：分離帯は折り返しの点で切れ、その先 60m があいている（動画）
   course.at(course.L - 96, P); gaps.push([P[0], P[1], 35]);
   // コーンをあける所：江の島と 10km の折り返し（道を横切って戻る）
   const turnsXY: [number, number][] = [];

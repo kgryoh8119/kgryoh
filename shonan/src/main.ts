@@ -176,10 +176,12 @@ terraceWalls(scene, G);
 console.log('roadside', buildRoadside(scene, G, map, course));
 console.log('ortho', buildOrtho(scene, G, map));
 EVENT.decorate?.({ scene, G, map, course, nearSigns: [] });
-// 折り返し（2025 年の写真・動画から）
+// 折り返し（2025 年の大会の動画から）
 //  江の島入口：交差点の中で右へ U ターン。中央分離帯の先に白い「折返し」の立て看板、白い帯のオレンジのコーン、
 //              その先は青い大型バスと白いワゴンで道をふさぐ
-//  二宮：緑に白い帯のコーンが U ターンの内側に並ぶ。10km の虹ケ浜は写真が無いので二宮と同じにする
+//  二宮：西湘バイパスのコンクリートの分離帯が切れた所で右へ U ターン。分離帯の端に同じ立て看板とオレンジのコーン、
+//        その先に白い大型バス 2 台、上に歩道橋。分離帯の向こう（北の擁壁ぎわ）に給水車と白いワゴン
+//  10km の虹ケ浜：写真が無いので、看板とコーンだけ
 {
   const coneGeo = (bodyC: number, bandC: number, baseC: number) => {
     const body = new THREE.CylinderGeometry(0.05, 0.2, 0.62, 12); body.translate(0, 0.35, 0);
@@ -195,65 +197,91 @@ EVENT.decorate?.({ scene, G, map, course, nearSigns: [] });
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     return geo;
   };
-  const green: THREE.Vector3[] = [], orange: THREE.Vector3[] = [];
-  // 折り返しの点の座標系：a は進む向き（m）、l は左（m）。折り返しの点ではコースの向きが逆になるので、少し手前の向きを使う
-  const frame = (c: Course, d: number) => {
-    c.at(d - 6, P); const fx = P[2], fy = P[3]; c.at(d, P); const ox = P[0], oy = P[1];
-    const at = (a: number, l: number, h = 0) => { const x = ox + fx * a - fy * l, y = oy + fy * a + fx * l; return new THREE.Vector3(x, G.stand(x, y, ox, oy) + h, -y); };
-    return { at, yaw: Math.atan2(fy, fx) }; // yaw：物の +x を進む向きへ
-  };
+  const cones: THREE.Vector3[] = [];
   const lam = (c: number) => new THREE.MeshLambertMaterial({ color: c });
-  for (const [c, d] of [[course, map.turns[1]], [course10, map.turns10[0]]] as [Course, number][]) {
-    const { at } = frame(c, d), R = 1.4;
-    for (let k = 0; k <= 8; k++) { const th = -Math.PI / 2 + Math.PI * k / 8; green.push(at(R * Math.cos(th), R * Math.sin(th))); } // 回る所の半円
-    for (let a = -2; a >= -40; a -= 2) green.push(at(a, 0));                                                                  // 行きと帰りを分ける列
-  }
-  { // 江の島入口
-    const { at, yaw } = frame(course, map.turns[0]);
-    for (const [a, l] of [[0, 0], [1.2, 0.8], [1.2, -0.8], [-3, 0], [-6, 0]]) orange.push(at(a, l));          // 分離帯の先と回る所
-    for (let l = -9; l <= 9; l += 3) orange.push(at(9, l));                                                     // その先をふさぐ列
-    for (const [a, l] of [[3, 7.5], [3, -7.5], [-2, 8.5], [-2, -8.5]]) orange.push(at(a, l));                   // 交差点の角
-    // 「折返し」の立て看板（白い板に黒い字と右へ回る矢印。A 型の脚）
+  const shadowed = <T extends THREE.Object3D>(o: T) => { o.traverse((m) => { m.castShadow = true; }); return o; };
+  const box = (g: THREE.Group, w: number, h: number, l: number, c: number, x: number, y: number, z: number) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, l), lam(c)); m.position.set(x, y, z); g.add(m); return m; };
+  const wheelG = new THREE.CylinderGeometry(0.5, 0.5, 0.3, 14); wheelG.rotateZ(Math.PI / 2);
+  const wheels = (g: THREE.Group, xs: number, zs: number[], r: number) => { for (const z of zs) for (const x of [-xs, xs]) { const w = new THREE.Mesh(wheelG, lam(0x1a1a1a)); w.scale.setScalar(r / 0.5); w.position.set(x, r, z); g.add(w); } };
+  // 物の向き：+z が前（運転席）
+  const bigBus = (bodyC: number, winC: number, stripeC: number) => {
+    const g = new THREE.Group();
+    box(g, 2.5, 2.5, 11, bodyC, 0, 1.75, 0); box(g, 2.54, 0.85, 9.6, winC, 0, 2.3, -0.4); box(g, 2.52, 1.3, 0.06, winC, 0, 2.15, 5.5);
+    box(g, 2.56, 0.14, 11.02, stripeC, 0, 1.68, 0); box(g, 2.3, 0.12, 10.6, 0xdfe4ea, 0, 3.02, 0);
+    wheels(g, 1.15, [-3.8, 3.6], 0.5); return shadowed(g);
+  };
+  const van = () => { const g = new THREE.Group(); box(g, 1.9, 1.6, 4.7, 0xf2f2f0, 0, 1.15, 0); box(g, 1.94, 0.6, 3.6, 0x222a33, 0, 1.45, 0.3); wheels(g, 0.9, [-1.5, 1.5], 0.36); return shadowed(g); };
+  const tanker = () => { // 給水車：白い運転台に、銀色のタンクと荷台の枠
+    const g = new THREE.Group(); box(g, 2.0, 2.1, 1.8, 0xf4f4f2, 0, 1.45, 2.6); box(g, 2.02, 0.7, 0.05, 0x222a33, 0, 1.9, 3.52);
+    box(g, 2.1, 0.25, 5.0, 0x777b80, 0, 0.75, -0.9);
+    const t = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 3.6, 16), lam(0xc9ccd0)); t.rotation.x = Math.PI / 2; t.position.set(0, 1.65, -1.1); g.add(t);
+    box(g, 2.1, 1.6, 0.06, 0xa9b3bd, 0, 2.2, 1.6); wheels(g, 0.95, [-2.4, 2.4], 0.42); return shadowed(g);
+  };
+  // 「折返し」の立て看板（白い板に黒い字と右へ回る矢印。A 型の脚）。+x の向きから来る人に見せる
+  const signTex = (() => {
     const cv = document.createElement('canvas'); cv.width = 256; cv.height = 384;
     const x2 = cv.getContext('2d')!;
     x2.fillStyle = '#fafafa'; x2.fillRect(0, 0, 256, 384); x2.strokeStyle = '#222'; x2.lineWidth = 6; x2.strokeRect(8, 8, 240, 368);
     x2.fillStyle = '#111'; x2.font = 'bold 64px sans-serif'; x2.textAlign = 'center'; x2.fillText('折返し', 128, 86);
-    x2.lineWidth = 26; x2.lineCap = 'butt'; x2.beginPath(); x2.moveTo(88, 350); x2.lineTo(88, 190); x2.arc(128, 190, 40, Math.PI, 0); x2.lineTo(168, 250); x2.stroke();
+    x2.lineWidth = 26; x2.beginPath(); x2.moveTo(88, 350); x2.lineTo(88, 190); x2.arc(128, 190, 40, Math.PI, 0); x2.lineTo(168, 250); x2.stroke();
     x2.beginPath(); x2.moveTo(132, 248); x2.lineTo(204, 248); x2.lineTo(168, 310); x2.closePath(); x2.fill();
-    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-    const board = new THREE.Group();
-    const face = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 1.2), new THREE.MeshLambertMaterial({ map: tex }));
-    face.rotation.y = -Math.PI / 2; face.position.set(-0.02, 1.0, 0); board.add(face);
-    const back = new THREE.Mesh(new THREE.BoxGeometry(0.02, 1.2, 0.8), lam(0xe8e8e8)); back.position.set(0, 1.0, 0); board.add(back);
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+  })();
+  const turnSign = () => {
+    const g = new THREE.Group();
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 1.2), new THREE.MeshLambertMaterial({ map: signTex }));
+    face.rotation.y = -Math.PI / 2; face.position.set(-0.02, 1.0, 0); g.add(face);
+    box(g, 0.02, 1.2, 0.8, 0xe8e8e8, 0, 1.0, 0);
     for (const z of [-0.36, 0.36]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.6, 0.04), lam(0x9a9a9a)); leg.position.set(0.25, 0.75, z); leg.rotation.z = 0.33; board.add(leg);
-      const leg2 = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.45, 0.04), lam(0x9a9a9a)); leg2.position.set(0, 0.2, z); board.add(leg2);
+      const leg = box(g, 0.04, 1.6, 0.04, 0x9a9a9a, 0.25, 0.75, z); leg.rotation.z = 0.33;
+      box(g, 0.04, 0.45, 0.04, 0x9a9a9a, 0, 0.2, z);
     }
-    board.traverse((o) => { o.castShadow = true; });
-    board.position.copy(at(1.8, 0)); board.rotation.y = yaw; scene.add(board);
-    // 道をふさぐ車：青い大型バス（横向き）と白いワゴン
-    const bus = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.BoxGeometry(2.5, 2.4, 10.5), lam(0x37557f)); body.position.y = 1.7; bus.add(body);
-    const win = new THREE.Mesh(new THREE.BoxGeometry(2.54, 0.8, 9.2), lam(0x1d2a3a)); win.position.set(0, 2.25, -0.3); bus.add(win);
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.56, 0.14, 10.52), lam(0xe9edf2)); stripe.position.y = 1.72; bus.add(stripe);
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.12, 10.2), lam(0xdfe4ea)); roof.position.y = 2.96; bus.add(roof);
-    const wheelG = new THREE.CylinderGeometry(0.5, 0.5, 0.3, 14); wheelG.rotateZ(Math.PI / 2);
-    for (const z of [-3.6, 3.4]) for (const x of [-1.15, 1.15]) { const w = new THREE.Mesh(wheelG, lam(0x1a1a1a)); w.position.set(x, 0.5, z); bus.add(w); }
-    bus.traverse((o) => { o.castShadow = true; });
-    bus.position.copy(at(15, 2.5)); bus.rotation.y = yaw; scene.add(bus);
-    const van = new THREE.Group();
-    const vb = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.6, 4.7), lam(0xf2f2f0)); vb.position.y = 1.15; van.add(vb);
-    const vw = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.6, 3.6), lam(0x222a33)); vw.position.set(0, 1.45, 0.3); van.add(vw);
-    for (const z of [-1.5, 1.5]) for (const x of [-0.9, 0.9]) { const w = new THREE.Mesh(wheelG, lam(0x1a1a1a)); w.position.set(x * 1.0, 0.36, z); w.scale.setScalar(0.72); van.add(w); }
-    van.traverse((o) => { o.castShadow = true; });
-    van.position.copy(at(14, -7)); van.rotation.y = yaw + Math.PI / 2 + 0.25; scene.add(van);
+    return shadowed(g);
+  };
+  // 折り返しの点の座標系：a は進む向き（m）、l は左（m）。折り返しの点ではコースの向きが逆になるので、少し手前の向きを使う
+  const frame = (c: Course, d: number) => {
+    c.at(d - 6, P); const fx = P[2], fy = P[3]; c.at(d, P); const ox = P[0], oy = P[1];
+    const at = (a: number, l: number, h = 0) => { const x = ox + fx * a - fy * l, y = oy + fy * a + fx * l; return new THREE.Vector3(x, G.stand(x, y, ox, oy) + h, -y); };
+    const yaw = Math.atan2(fy, fx); // 物の +x を進む向きへ
+    const put = (o: THREE.Object3D, a: number, l: number, turn = 0) => { o.position.copy(at(a, l)); o.rotation.y = yaw + turn; scene.add(o); };
+    return { at, put };
+  };
+  const BACK = -Math.PI / 2; // 車の前（+z）を戻る向き（来る人の方）へ
+  { // 江の島入口
+    const { at, put } = frame(course, map.turns[0]);
+    for (const [a, l] of [[0, 0], [1.2, 0.8], [1.2, -0.8], [-3, 0], [-6, 0]]) cones.push(at(a, l));          // 分離帯の先と回る所
+    for (let l = -9; l <= 9; l += 3) cones.push(at(9, l));                                                     // その先をふさぐ列
+    for (const [a, l] of [[3, 7.5], [3, -7.5], [-2, 8.5], [-2, -8.5]]) cones.push(at(a, l));                   // 交差点の角
+    put(turnSign(), 1.8, 0);
+    put(bigBus(0x37557f, 0x1d2a3a, 0xe9edf2), 15, 2.5, Math.PI);   // 横向きに道をふさぐ
+    put(van(), 14, -7, Math.PI / 2 + 0.25);
   }
-  for (const [spots, geo] of [[green, coneGeo(0x1fa85a, 0xf2f2f2, 0x178a48)], [orange, coneGeo(0xf26a1e, 0xf4f4f4, 0x2a2a2a)]] as [THREE.Vector3[], THREE.BufferGeometry][]) {
-    const im = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }), spots.length);
-    const m4 = new THREE.Matrix4();
-    spots.forEach((v, i) => im.setMatrixAt(i, m4.makeTranslation(v.x, v.y, v.z)));
-    im.castShadow = true; scene.add(im);
+  { // 二宮
+    const { at, put } = frame(course, map.turns[1]);
+    for (const [a, l] of [[0.6, 0], [2, 1], [2, -1], [4, 0]]) cones.push(at(a, l));                        // 分離帯の端と回る所
+    for (let l = 1.5; l <= 9; l += 2.5) cones.push(at(11, l));                                              // 西向きの道をふさぐ列
+    for (let a = 13; a <= 30; a += 4) cones.push(at(a, 0.6));
+    put(turnSign(), 1.6, 0);
+    put(bigBus(0xf3f3f1, 0x26303a, 0x9fb4c8), 30, 2.6, BACK);
+    put(bigBus(0xf3f3f1, 0x26303a, 0x9fb4c8), 31, 6.0, BACK);
+    put(tanker(), -14, -11.5, BACK);
+    put(van(), -2, -11.8, BACK);
+    // 歩道橋（青緑の桁と手すり、両端に橋脚）
+    const br = new THREE.Group(), W = 34;
+    box(br, 2.4, 0.7, W, 0x4f8f86, 0, 5.6, 0); box(br, 2.4, 0.05, W, 0x8e9a98, 0, 5.98, 0);
+    for (const x of [-1.15, 1.15]) { box(br, 0.06, 1.1, W, 0x9fb8b2, x, 6.5, 0); for (let z = -W / 2; z <= W / 2; z += 1.2) box(br, 0.04, 1.1, 0.04, 0x9fb8b2, x, 6.5, z); }
+    for (const z of [-W / 2 + 1, W / 2 - 1]) box(br, 0.7, 5.3, 0.7, 0x6f8c88, 0, 2.65, z);
+    put(shadowed(br), 42, 0);
   }
+  { // 10km 虹ケ浜
+    const { at, put } = frame(course10, map.turns10[0]);
+    for (const [a, l] of [[0, 0], [1.4, 0.9], [1.4, -0.9], [-3, 0], [-6, 0]]) cones.push(at(a, l));
+    put(turnSign(), 1.8, 0);
+  }
+  const im = new THREE.InstancedMesh(coneGeo(0xf26a1e, 0xf4f4f4, 0x2a2a2a), new THREE.MeshLambertMaterial({ vertexColors: true }), cones.length);
+  const m4 = new THREE.Matrix4();
+  cones.forEach((v, i) => im.setMatrixAt(i, m4.makeTranslation(v.x, v.y, v.z)));
+  im.castShadow = true; scene.add(im);
 }
 // ---- 給水・給食・救護所・トイレ・1km ごとの表示 --------------------------------------
 // 物は進む向きの左（往路は山側、復路は海側）。ボランティアはオレンジのベスト
