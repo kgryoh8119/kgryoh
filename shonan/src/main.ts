@@ -68,6 +68,7 @@ scene.add(sun, sun.target);
 
 const G = new Ground(map);
 for (const t of EVENT.terraces ?? []) G.addTerrace(t.ring, (a) => t.wall.includes(t.ring.indexOf(a)));
+G.levelRoads(map.roads); // 広い道の路面を横断面でいちばん高い地面に合わせる
 EVENT.dropBuildings?.(map);
 if (EVENT.woods) { // 林：外周の中に少しずらして植える（地図の木は 0.5m 単位）
   const add: number[] = [];
@@ -1336,6 +1337,7 @@ function nextScene() {
 }
 // 書き出し・確かめ用（コンソールから見られる）
 (window as any).__sim = () => ({ simT, speed, playing, camMode, shotName, sceneIdx, frame, cam: camera.position.toArray().map(Math.round), tgt: controls.target.toArray().map(Math.round), leadKm: counts.leader / SCALE / 1000, helis: helis.map((o) => o.h.g.visible ? o.h.g.position.toArray().map(Math.round) : null) });
+(window as any).__G = G; // 調べる用
 function startHighlight() { setCamMode('tv'); script = highlightScript(); sceneIdx = 0; }
 
 {

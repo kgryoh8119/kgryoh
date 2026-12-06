@@ -111,10 +111,36 @@ export class Ground {
     const a = this.h[j * this.nx + i], b = this.h[j * this.nx + i + 1], c = this.h[(j + 1) * this.nx + i], d = this.h[(j + 1) * this.nx + i + 1];
     return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
   }
+  /** 広い道の路面の高さ：4m 格子 → [道の幅, 高さ]。道の横方向は水平なので、横断面でいちばん高い地面に合わせる
+   *  （25m 格子の標高をならすと、崖ぎわのバイパスなどで山側の地面が路面より高くなり、道の半分が地面に埋まっていた） */
+  private road = new Map<number, [number, number]>();
+  private rkey(x: number, y: number) { return Math.floor(x / 4) * 100000 + Math.floor(y / 4); }
+  levelRoads(roads: [number[], number, number][], minW = 8) {
+    for (const [f, w] of roads) {
+      if (w < minW) continue;
+      const p = pts(f), hw = w / 2;
+      for (let i = 0; i < p.length - 1; i++) {
+        const a = p[i], b = p[i + 1], L = a.distanceTo(b); if (L < 0.01) continue;
+        const nx = -(b.y - a.y) / L, ny = (b.x - a.x) / L;
+        for (let s = 0; s <= L; s += 2) {
+          const x = a.x + (b.x - a.x) * s / L, y = a.y + (b.y - a.y) * s / L;
+          let lv = -Infinity; for (let o = -hw; o <= hw + 0.01; o += Math.min(2, hw)) lv = Math.max(lv, this.terrain(x + nx * o, y + ny * o));
+          lv += 0.12;
+          for (let o = -hw - 1; o <= hw + 1.01; o += 2) {
+            const k = this.rkey(x + nx * o, y + ny * o), old = this.road.get(k);
+            if (!old || w > old[0] || (w === old[0] && lv > old[1])) this.road.set(k, [w, lv]);
+          }
+        }
+      }
+    }
+  }
+  /** 広い道の上か（木を植えない） */
+  onRoad(x: number, y: number) { return this.road.has(this.rkey(x, y)); }
   /** 道路・人が立つ高さ（橋の上は橋桁） */
   at(x: number, y: number): number {
     const dk = this.deck.get(this.key(x, y));
-    const t = this.terrain(x, y);
+    const r = this.road.get(this.rkey(x, y));
+    const t = r ? Math.max(r[1], this.terrain(x, y)) : this.terrain(x, y);
     return dk !== undefined ? Math.max(dk, t) : Math.max(0.3, t);
   }
   /** 人が立つ高さ：(x, y) に立つ人。道の上は道の中心 (cx, cy) の表面、道の外の地面が高ければ地面 */
@@ -212,6 +238,25 @@ function ribbon(p: THREE.Vector2[], w: number | number[], off: number, pos: numb
       const l0 = La.clone().lerp(Lb, u0), r0 = Ra.clone().lerp(Rb, u0), l1 = La.clone().lerp(Lb, u1), r1 = Ra.clone().lerp(Rb, u1);
       const quad = [[l0, y0], [r0, y0], [r1, y1], [l0, y0], [r1, y1], [l1, y1]] as const;
       for (const [v, y] of quad) { pos.push(v.x, y, -v.y); col.push(c.r, c.g, c.b); }
+    }
+  }
+}
+
+/** 道の端から下の地面までの側面（路面が地面より高い所：盛り土・擁壁） */
+function skirt(p: THREE.Vector2[], w: number[], pos: number[], col: number[], c: THREE.Color, G: Ground) {
+  for (let i = 0; i < p.length - 1; i++) {
+    const a = p[i], b = p[i + 1], L = a.distanceTo(b); if (L < 0.05) continue;
+    const nx = -(b.y - a.y) / L, ny = (b.x - a.x) / L, n = Math.max(1, Math.ceil(L / 6));
+    for (const sd of [-1, 1]) for (let k = 0; k < n; k++) {
+      const q: [number, number, number, number][] = [];
+      for (const u of [k / n, (k + 1) / n]) {
+        const cx = a.x + (b.x - a.x) * u, cy = a.y + (b.y - a.y) * u, hw = (w[i] + (w[i + 1] - w[i]) * u) / 2 + 3; // 歩道の外まで
+        const ex = cx + nx * sd * hw, ey = cy + ny * sd * hw;
+        q.push([ex, ey, G.at(cx, cy) + ROAD_Y - 0.06, G.terrain(ex, ey) - 0.4]);
+      }
+      if (q[0][2] - q[0][3] < 0.6 && q[1][2] - q[1][3] < 0.6) continue;
+      const [[x0, y0, t0, b0], [x1, y1, t1, b1]] = q;
+      for (const [x, y, h] of [[x0, y0, t0], [x0, y0, b0], [x1, y1, b1], [x0, y0, t0], [x1, y1, b1], [x1, y1, t1]] as const) { pos.push(x, h, -y); col.push(c.r, c.g, c.b); }
     }
   }
 }
@@ -381,7 +426,7 @@ export function buildWorld(scene: THREE.Scene, map: MapData, G: Ground) {
 
   // 道路（国道・高速は濃く、白線つき）
   const rPos: number[] = [], rCol: number[] = [];
-  const cMain = new THREE.Color(0x5f6267), cSub = new THREE.Color(0x8f9194), cLine = new THREE.Color(0xf2f2f2), cWalk = new THREE.Color(0xb9b2a6), cYellow = new THREE.Color(0xf2c230);
+  const cMain = new THREE.Color(0x5f6267), cSub = new THREE.Color(0x8f9194), cLine = new THREE.Color(0xf2f2f2), cWalk = new THREE.Color(0xb9b2a6), cYellow = new THREE.Color(0xf2c230), cSkirt = new THREE.Color(0x9c9a92);
   // 1 本ずつの道にまとめ、幅をなだらかに（roadChains）。細い道から描いて、広い道を上に
   const chains = roadChains(map.roads).sort((a, b) => Math.max(...a.w) - Math.max(...b.w));
   for (const c of chains) {
@@ -389,6 +434,7 @@ export function buildWorld(scene: THREE.Scene, map: MapData, G: Ground) {
     // 歩道：幅 8m 以上の所。幅が 6〜8m の間で歩道の幅を 0〜6m に（急に出たり消えたりしない）
     for (const r of runs(c, (w) => w > 6)) ribbon(r.p, r.w.map((w) => w + 6 * Math.min(1, (w - 6) / 2)), ROAD_Y - 0.06, rPos, rCol, cWalk, G);
     ribbon(c.p, c.w, ROAD_Y - 0.03 + lift, rPos, rCol, c.main ? cMain : cSub, G);
+    if (wm >= 8) skirt(c.p, c.w, rPos, rCol, cSkirt, G);
     for (const r of runs(c, (w) => w >= 13)) ribbon(r.p, 0.3, ROAD_Y + 0.006 + lift, rPos, rCol, cYellow, G, false); // 中央線
     for (const r of runs(c, (w) => w >= 8)) for (const sd of [-1, 1]) { // 端の白線
       const off = r.p.map((q, i) => { const a = r.p[Math.max(0, i - 1)], b = r.p[Math.min(r.p.length - 1, i + 1)]; const dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1; const o = r.w[i] / 2 - 0.4; return new THREE.Vector2(q.x - dy / l * sd * o, q.y + dx / l * sd * o); });
@@ -553,6 +599,7 @@ export function buildWorld(scene: THREE.Scene, map: MapData, G: Ground) {
     let nb = 0;
     idx.forEach((i, n) => {
       const x = map.trees[i * 2] * U, y = map.trees[i * 2 + 1] * U;
+      if (G.onRoad(x, y)) { mm.makeScale(0, 0, 0); crownMesh.setMatrixAt(n, mm); trunkMesh.setMatrixAt(n, mm); return; } // 広い道の上には植えない
       const r1 = Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1, r2 = Math.abs(Math.sin(x * 39.34 - y * 11.13) * 24634.6345) % 1;
       const s = 0.72 + r1 * 0.5;
       q.setFromAxisAngle(up, r2 * 6.283);
