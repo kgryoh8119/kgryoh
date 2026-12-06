@@ -264,8 +264,8 @@ EVENT.decorate?.({ scene, G, map, course, nearSigns: [] });
     put(turnSign(), 1.6, 0);
     put(bigBus(0xf3f3f1, 0x26303a, 0x9fb4c8), 30, 2.6, BACK);
     put(bigBus(0xf3f3f1, 0x26303a, 0x9fb4c8), 31, 6.0, BACK);
-    put(tanker(), -14, -11.5, BACK);
-    put(van(), -2, -11.8, BACK);
+    put(tanker(), -14, -9.6, BACK);
+    put(van(), -2, -9.8, BACK);
     // 歩道橋（青緑の桁と手すり、両端に橋脚）
     const br = new THREE.Group(), W = 34;
     box(br, 2.4, 0.7, W, 0x4f8f86, 0, 5.6, 0); box(br, 2.4, 0.05, W, 0x8e9a98, 0, 5.98, 0);
