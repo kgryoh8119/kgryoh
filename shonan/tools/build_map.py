@@ -376,11 +376,17 @@ def build_dem(cache, course, psea):
             'h': base64.b64encode(out.astype('<i2').tobytes()).decode()}
 
 def code_h(code, area):
-    """建物の高さ（m）。地理院の建物には高さが無いので、種類と面積から決める"""
+    """建物の高さ（m）。地理院の建物には高さが無いので、種類（普通・堅ろう・高層）と面積から階数を決める。
+    郊外の沿道に多い大きさ：木造の家は 2 階、鉄筋の建物は小さいもので 3 階前後、大きくなるほど高いが、
+    とても広い建物（店・工場・学校）は低い。高層建物（地理院の区分）は 10〜14 階。1 階 3.1m"""
     h0 = math.sin(area * 12.9898) * 43758.5453; h0 -= math.floor(h0)  # 面積から決まる 0〜1
-    if code == 3103: return round(30 + 30 * h0)
-    if code == 3102: return round(min(36, 9 + math.sqrt(area) * 0.35 + 9 * h0))
-    return round(6 + 3.5 * h0 + (2.5 if area > 150 else 0))
+    if code == 3103: return round(0.6 + 3.1 * (10 + int(h0 * 5)), 1)
+    if code == 3102:
+        if area > 2500: fl = 2 + int(h0 * 3)                     # 店・工場・学校など
+        else: fl = max(2, min(9, round(1.6 + math.sqrt(area) / 10 + h0 * 1.8)))
+        return round(0.6 + 3.1 * fl, 1)
+    fl = 1 if area < 45 else (2 if area < 400 or h0 < 0.7 else 3)
+    return round(0.4 + 2.9 * fl + (0.8 if area > 150 else 0), 1)
 
 def merge_lines(lines):
     lines = [l for l in lines if len(l) >= 2]

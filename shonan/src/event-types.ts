@@ -48,6 +48,8 @@ export interface MarathonEvent {
   paved?: { name: string; ring: [number, number][]; kind?: 'asphalt' | 'dirt' }[];
   /** 地図の木のデータに無い林（外周、地図の座標 m）：約 7m おきに松を植える */
   woods?: [number, number][][];
+  /** 高台（まわりより高い駐車場など）：中は平ら。wall の番号の辺（ring[i]→ring[i+1]）は擁壁とフェンス、ほかの辺はなじませる */
+  terraces?: { name: string; ring: [number, number][]; wall: number[] }[];
   /** スタートの形：'tower' 道の横の台（湘南）・'arch' 道をまたぐゲート。side は台の横の位置（m、左が＋） */
   start: { kind: 'tower' | 'arch'; side: number };
   /** 定点カメラにする地名（地図の注記の名前）と表示名 */

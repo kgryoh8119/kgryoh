@@ -6,7 +6,7 @@ import { buildRace, runnerAt, hms, Ev, Kind, GUN, LIMIT, START_CLOSE, sweepDistA
 import { Course } from './course';
 import { buildRoadside } from './roadside';
 import { buildOrtho } from './ortho';
-import { buildWorld, paveAreas, textSprite, Ground, ROAD_Y, type MapData } from './world';
+import { buildWorld, paveAreas, terraceWalls, textSprite, Ground, ROAD_Y, type MapData } from './world';
 import { personGeometry, Crowd, Mode, CYCLE, CLIP_SPEED } from './people';
 import { makeSky, makeFar, sunDir } from './sky';
 import { Sound, toWav, type Ear } from './audio';
@@ -67,6 +67,7 @@ sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.6;
 scene.add(sun, sun.target);
 
 const G = new Ground(map);
+for (const t of EVENT.terraces ?? []) G.addTerrace(t.ring, (a) => t.wall.includes(t.ring.indexOf(a)));
 EVENT.dropBuildings?.(map);
 if (EVENT.woods) { // 林：外周の中に少しずらして植える（地図の木は 0.5m 単位）
   const add: number[] = [];
@@ -171,6 +172,7 @@ document.querySelector('#top .sub')!.textContent = `${EVENT.date} ${EVENT.route}
   course.at(0, P); mat.position.copy(posOn(course, 0, -1, 0.02)); mat.rotation.y = Math.atan2(P[2], -P[3]); mat.receiveShadow = true; scene.add(mat);
 }
 if (EVENT.paved) paveAreas(scene, G, EVENT.paved);
+terraceWalls(scene, G);
 console.log('roadside', buildRoadside(scene, G, map, course));
 console.log('ortho', buildOrtho(scene, G, map));
 EVENT.decorate?.({ scene, G, map, course, nearSigns: [] });
@@ -544,6 +546,7 @@ function assignLots(list: [Runner, number][], blocks: StartBlock[], ten: boolean
   if (EVENT.blocks10) assignLots(byEv(Ev.Ten), EVENT.blocks10, true);
 }
 
+let leadLane = 0, leadLaneW = 0; // 先頭の人の列（横の位置。中継カメラが狙う）
 function placeRunners(t: number, camDist: number, tgt: THREE.Vector3) {
   binsF.fill(0); binsT.fill(0);
   for (const k in counts) (counts as any)[k] = 0;
@@ -562,7 +565,7 @@ function placeRunners(t: number, camDist: number, tgt: THREE.Vector3) {
     // 数える
     if (st === 0) { if (ten) counts.wait10++; else counts.wait++; }
     else if (st === 1) {
-      if (!ten) { counts.run++; binsF[Math.floor(d / BIN)]++; counts.leader = Math.max(counts.leader, d); if (r.sex) counts.leaderW = Math.max(counts.leaderW, d); }
+      if (!ten) { counts.run++; binsF[Math.floor(d / BIN)]++; if (d > counts.leader) leadLane = r.lane; counts.leader = Math.max(counts.leader, d); if (r.sex) { if (d > counts.leaderW) leadLaneW = r.lane; counts.leaderW = Math.max(counts.leaderW, d); } }
       else { counts.run10++; binsT[Math.floor(d / BIN)]++; counts.leader10 = Math.max(counts.leader10, d); }
     } else if (st === 2) { if (ten) counts.fin10++; else counts.fin++; }
     else counts.dnf++;
@@ -992,7 +995,7 @@ function stopMe() {
     finalize(r, (r.ev === Ev.Ten ? race.profiles10 : race.profiles)[r.prof]);
   }
   fp = false; hideIdx = -1; meRunner = null; followRunner = null;
-  camera.near = 1; camera.fov = 40; camera.updateProjectionMatrix();
+  camera.near = 1; baseFov = 40; fitFov(); camera.updateProjectionMatrix();
   controls.enabled = true;
   document.body.classList.remove('fpmode'); $('fp').classList.remove('show');
   flyTo(new THREE.Vector3(me.x, me.y, me.z), 90, 1.1);
@@ -1112,13 +1115,22 @@ const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
 let snap = true, snapN = 0; // snapN：時刻を飛ばした後、先頭の位置が数え直されるまで数コマは追いかけずに置く
 function useShot(sh: Shot, secs: number) { shot = sh; shotName = sh.name; shotUntil = wall + secs; snap = true; }
 const leadD = () => Math.max(5, counts.leader);
+const laneSide = (lane: number) => 1.4 + (lane + 1) * 2.6;
+/** 中継バイク：先頭の人の斜め前、同じ側（コーンや中央線をはさまない）を並走して、少し振り返って撮る。外側の列なら内側から、内側の列なら外側から */
+function bikeShot(d: () => number, lane: () => number, name: string): Shot {
+  return {
+    name,
+    pos: () => { const sd = laneSide(lane()); return posX(course, d() + 4.5, sd < 4 ? sd + 3.2 : sd - 3.2, 1.65); },
+    look: () => posX(course, d() - 1.5, laneSide(lane()), 1.15),
+  };
+}
 // 中継のカメラ：バイク（横から並走）・先導車（前から）・ヘリ（上から）・定点・女子の先頭・集団・フィニッシュ
 const TV = {
-  bike: (): Shot => ({ name: '中継バイク（先頭）', pos: () => posX(course, leadD() + 1.5, -7.5, 1.7), look: () => posX(course, leadD(), 0, 1.2) }),
-  car: (): Shot => ({ name: '先導車（先頭）', pos: () => posX(course, leadD() + 14, 1.5, 2.6), look: () => posX(course, leadD() - 2, 1, 1.3) }),
+  bike: (): Shot => bikeShot(leadD, () => leadLane, '中継バイク（先頭）'),
+  car: (): Shot => ({ name: '先導車（先頭）', pos: () => posX(course, leadD() + 11, laneSide(leadLane) * 0.75, 2.7), look: () => posX(course, leadD() - 3, laneSide(leadLane), 1.2) }),
   // ヘリの画面は、空を飛んでいるヘリ（男子の先頭の上）の機首のカメラから撮る
   heli: (): Shot => ({ name: 'ヘリコプター', heli: helis[0], pos: () => helis[0].cam(), look: () => posX(course, leadD() + 30, 0, 0) }),
-  women: (): Shot => ({ name: '中継バイク（女子の先頭）', pos: () => posX(course, Math.max(5, counts.leaderW) + 1.5, -7.5, 1.7), look: () => posX(course, Math.max(5, counts.leaderW), 0, 1.2) }),
+  women: (): Shot => bikeShot(() => Math.max(5, counts.leaderW), () => leadLaneW, '中継バイク（女子の先頭）'),
   pack: (): Shot => {
     let bi = 0; for (let i = 0; i < binsF.length; i++) if (binsF[i] > binsF[bi]) bi = i;
     const d = bi * BIN + BIN / 2;
@@ -1162,7 +1174,7 @@ function setCamMode(m: 'free' | 'fixed' | 'tv', sh?: Shot) {
   if (fp) stopMe();
   camMode = m; follow = null;
   controls.enabled = m === 'free';
-  camera.near = m === 'free' ? 1 : 0.3; camera.fov = m === 'free' ? 40 : 45; camera.updateProjectionMatrix();
+  camera.near = m === 'free' ? 1 : 0.3; baseFov = m === 'free' ? 40 : 45; fitFov(); camera.updateProjectionMatrix();
   document.body.classList.toggle('tvmode', m !== 'free');
   if (m === 'fixed' && sh) useShot(sh, 1e9);
   if (m === 'tv') { shot = null; shotUntil = 0; }
@@ -1348,10 +1360,13 @@ function drawCharts(t: number) {
 }
 
 // ---- 毎フレーム ----------------------------------------------------------------
+/** 縦長の画面（スマホ）では、横の見える幅が横長と同じくらいになるよう縦の画角を広げる */
+let baseFov = 40;
+function fitFov() { const a = camera.aspect; camera.fov = a >= 1 ? baseFov : Math.min(78, 2 * Math.atan(Math.tan(baseFov * Math.PI / 360) * 0.8 / a) * 180 / Math.PI); }
 function resize() {
   if (EXP) renderer.setPixelRatio(1);
   const w = EXP ? EXP.w : canvas.clientWidth, h = EXP ? EXP.h : canvas.clientHeight;
-  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+  renderer.setSize(w, h, false); camera.aspect = w / h; fitFov(); camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize); resize();
 /** URL の # で場所と時刻を指定できる（例 #km=10.8&t=11:20&dist=60&az=0.5） */
@@ -1363,6 +1378,8 @@ function fromHash() {
   // #cam=km,横,高さ,見るkm,見る横,見る高さ ：コースの上の決まった所から決まった所を見る（リンクで場面を共有できる）
   const cm = q.get('cam')?.split(',').map(Number);
   if (cm && cm.length >= 5) setCamMode('fixed', { name: '指定のカメラ', pos: () => posX(course, cm[0] * 1000 * SCALE, cm[1], cm[2]), look: () => posX(course, cm[3] * 1000 * SCALE, cm[4], cm[5] ?? 1.5) });
+  const tvShot = q.get('shot') as keyof typeof TV | null; // #shot=bike など：中継のカメラに固定
+  if (tvShot && TV[tvShot]) setCamMode('fixed', TV[tvShot]());
   if (q.get('hl') !== null) { startHighlight(); sceneIdx = +(q.get('hl') || 0); } // #hl=0 でハイライトを最初から（数字はその場面から）
   if (q.get('pause')) { playing = false; $('play').textContent = '▶'; }
   if (!km) return false;
@@ -1421,7 +1438,10 @@ function tick(now: number) {
       ns.position.copy(s.sp.position); s.g.remove(s.sp); s.g.add(ns); s.sp = ns;
     }
   }
-  for (const s of signs) s.scale.setScalar(Math.min(6, Math.max(0.3, camDist / 300)));
+  for (const s of signs) {
+    s.scale.setScalar(Math.min(6, Math.max(0.3, camDist / 300)));
+    s.visible = camMode === 'free' || s.position.distanceToSquared(camera.position) > 70 ** 2; // 中継の画面では、目の前の目印の札は出さない
+  }
   lead.scale.setScalar(Math.min(4, Math.max(1, camDist / 300))); bus.scale.copy(lead.scale); bus10.scale.copy(lead.scale);
   placeLabels(camDist);
   if (frame % 6 === 0) { updateHud(); if (fp) fpHud(); }
