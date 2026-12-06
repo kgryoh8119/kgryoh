@@ -1337,7 +1337,6 @@ function nextScene() {
 }
 // 書き出し・確かめ用（コンソールから見られる）
 (window as any).__sim = () => ({ simT, speed, playing, camMode, shotName, sceneIdx, frame, cam: camera.position.toArray().map(Math.round), tgt: controls.target.toArray().map(Math.round), leadKm: counts.leader / SCALE / 1000, helis: helis.map((o) => o.h.g.visible ? o.h.g.position.toArray().map(Math.round) : null) });
-(window as any).__G = G; // 調べる用
 function startHighlight() { setCamMode('tv'); script = highlightScript(); sceneIdx = 0; }
 
 {
