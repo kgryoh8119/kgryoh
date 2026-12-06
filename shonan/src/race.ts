@@ -180,7 +180,7 @@ export function buildRace(res: Results, course: CourseInfo): Race {
   const nFin = res.net.length;
   for (let i = 0; i < nFin; i++) {
     runners.push({
-      ev: Ev.Full, evD: [], evDur: [], evRate: [], evKind: [], evE: new Float32Array(0), evR: new Float32Array(0), netRun: 0, sex: res.sex[i] === 'F' ? 1 : 0, age: +res.age[i], net: res.net[i] * scale,
+      ev: Ev.Full, evD: [], evDur: [], evRate: [], evKind: [], evE: new Float32Array(0), evR: new Float32Array(0), netRun: 0, sex: res.sex[i] === 'F' ? 1 : 0, age: +res.age[i], net: res.net[i], // タイムは公式のまま（地図のコースが少し長い分は、速さのほうで合わせる）
       cross: 0, prof: 0, stopD: Infinity, stopT: Infinity, lane: R() * 2 - 1, dnfAt: '', planDnf: false, hue: R(), seedRank: res.seed[i] + (R() - 0.5) * 900,
     });
   }
@@ -194,7 +194,7 @@ export function buildRace(res: Results, course: CourseInfo): Race {
     const capable = u < 0.3;
     const net = capable ? q(0.25 + 0.75 * R()) : 21900 + Math.pow(R(), 1.4) * 4200;
     runners.push({
-      ev: Ev.Full, evD: [], evDur: [], evRate: [], evKind: [], evE: new Float32Array(0), evR: new Float32Array(0), netRun: 0, sex: k < dnfM ? 0 : 1, age: 3 + Math.floor(R() * 4), net: net * scale, cross: 0, prof: 0,
+      ev: Ev.Full, evD: [], evDur: [], evRate: [], evKind: [], evE: new Float32Array(0), evR: new Float32Array(0), netRun: 0, sex: k < dnfM ? 0 : 1, age: 3 + Math.floor(R() * 4), net, cross: 0, prof: 0,
       stopD: capable ? L * (0.08 + 0.85 * Math.pow(R(), 0.8)) : Infinity, stopT: Infinity,
       lane: R() * 2 - 1, dnfAt: capable ? '体調不良などでリタイア' : '', planDnf: true, hue: R(), seedRank: net * 0.8 + 4000 * R() + 2500,
     });
@@ -364,8 +364,8 @@ export function finalize(r: Runner, p: Profile) {
 /** ランナーごとの予定（推定）。速い人ほど止まらない、遅い人ほど給食・歩きが多い */
 function planEvents(r: Runner, L: number, scale: number, R: () => number) {
   const ev: [number, number, number, number][] = []; // d, dur, rate, kind
-  const slow = Math.min(1, Math.max(0, (r.net / scale - 9600) / (22800 - 9600))); // 0（2:40）〜1（6:20）
-  if (r.net / scale < 9600) return; // 招待・上位の選手は止まらない（スペシャルドリンク等は描かない）
+  const slow = Math.min(1, Math.max(0, (r.net - 9600) / (22800 - 9600))); // 0（2:40）〜1（6:20）
+  if (r.net < 9600) return; // 招待・上位の選手は止まらない（スペシャルドリンク等は描かない）
   // 給水：マイボトルにジャグから注ぐ（止まる 6〜22 秒）。回数は 2〜7
   const nW = Math.round(2 + slow * 4 + R() * 1.5);
   const ws = WATER_KM.map((k) => k * 1000 * scale).filter(() => true);
@@ -381,8 +381,8 @@ function planEvents(r: Runner, L: number, scale: number, R: () => number) {
     ev.push([k * 1000 * scale - 30 + R() * 20, 90 + R() * 210, 0, Kind.Toilet]);
   }
   // 歩き：4 時間 45 分より遅い人は 25km 過ぎから、遅いほど多く長く
-  if (r.net / scale > 17100) {
-    const n = Math.min(7, 1 + Math.floor((r.net / scale - 17100) / 1500));
+  if (r.net > 17100) {
+    const n = Math.min(7, 1 + Math.floor((r.net - 17100) / 1500));
     const v = L / r.net, rate = Math.min(0.85, 1.35 / v);
     for (let k = 0; k < n; k++) ev.push([L * (0.6 + 0.37 * (k + R()) / n), 50 + R() * 150 + slow * 60, rate, Kind.Walk]);
   }
