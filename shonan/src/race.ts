@@ -200,13 +200,16 @@ export function buildRace(res: Results, course: CourseInfo): Race {
     });
   }
 
-  // スタート：申告順（seed）に並び、号砲から一定の流れでラインを越える。最後尾は約 20 分。
+  // スタート：申告順（seed）に並び、号砲と同時に先頭から飛び出す。最前列は 1 秒以内、
+  // 前の方（列の前から数十 m）は前の人が空けた所へ走って詰めながら数十秒で、最後尾は約 20 分でラインを越える。
   const full = runners.slice();
   full.sort((a, b) => a.seedRank - b.seedRank);
   const N = full.length, T_ALL = 20 * 60;
   full.forEach((r, i) => {
     r.seedRank = i;
-    let delay = 8 + T_ALL * Math.pow(i / N, 1.08);
+    // 走って詰める速さ（列の前から何 m か ÷ 3m/s）と、ラインを越えられる人数の上限の、遅い方
+    const back = i / 36 * 0.55; // 列は横 36 人・前後 0.55m おき
+    let delay = Math.max(0.3 + back / 3, T_ALL * Math.pow(i / N, 1.35));
     // ゴールの制限は時刻（15:30）。完走した人は必ず間に合っていたので、遅い人のスタートの遅れはそこまでに収める
     if (!r.planDnf) delay = Math.min(delay, LIMIT - GUN - r.net - 30);
     r.cross = GUN + Math.max(0, delay);
@@ -241,8 +244,8 @@ export function buildRace(res: Results, course: CourseInfo): Race {
         const cost = Math.abs(Math.floor(pi / JAM_LV) - a0) + 2 * Math.abs((pi % JAM_LV) - c0);
         if (cost < bestCost && !firstBad(r, pi)) { best = pi; bestCost = cost; }
       }
-      for (let k = 0; best < 0 && k < 200 && r.cross > GUN + 8; k++) { // それでも無理ならスタートを早める（グロスとの差は分からない）
-        r.cross = Math.max(GUN + 8, r.cross - 15);
+      for (let k = 0; best < 0 && k < 200 && r.cross > GUN + 1; k++) { // それでも無理ならスタートを早める（グロスとの差は分からない）
+        r.cross = Math.max(GUN + 1, r.cross - 15);
         for (let pi = 0; pi < profiles.length; pi++) {
           const cost = Math.abs(Math.floor(pi / JAM_LV) - a0) + 2 * Math.abs((pi % JAM_LV) - c0);
           if (cost < bestCost && !firstBad(r, pi)) { best = pi; bestCost = cost; }

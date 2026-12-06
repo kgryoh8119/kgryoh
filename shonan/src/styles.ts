@@ -95,3 +95,14 @@ export function staffStyle(i: number, s: Style) {
   s.bottom.setHex(pick(rng(i), [[0x18181a, 2], [0x1e2a45, 1]]));
   if (s.head === 1) s.accent.setHex(0x6fd14a);
 }
+
+/** スタート台の上の来賓（大人だけ・身長をそろえる）。濃い色のコートかジャンパー、帽子なし */
+export function guestStyle(i: number, s: Style) {
+  spectatorStyle(i, s);
+  const R = rng(i * 7919 + 11);
+  s.female = i % 5 === 3 ? 1 : 0;
+  s.height = (s.female ? 1.62 : 1.72) / 1.72 * (1 + 0.02 * (R() - 0.5));
+  s.top.setHex(pick(R, [[0x1d2333, 3], [0x2b2b2e, 2], [0x3a4a6b, 1], [0xf2f2ee, 1]]));
+  s.bottom.setHex(0x22242a); s.shoe.setHex(0x1a1a1a);
+  s.head = 0; s.flags = F_DARKSOLE | F_COAT;
+}

@@ -6,7 +6,7 @@ import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import motion from '../data/motion.json';
 
 /** 動きの種類（aAnim.y） */
-export const enum Mode { Stand = 0, Walk = 1, Run = 2, SitGround = 3, Drink = 4, Eat = 5, Cheer = 6, Clap = 7, HandOut = 8, SitCurb = 9, Stretch = 10 }
+export const enum Mode { Stand = 0, Walk = 1, Run = 2, SitGround = 3, Drink = 4, Eat = 5, Cheer = 6, Clap = 7, HandOut = 8, SitCurb = 9, Stretch = 10, Pistol = 11 }
 
 /** 服装 */
 export interface Style {
@@ -35,8 +35,8 @@ for (const b of [9, 10, 11, 12]) REST[b].y += ARM_UP;
 const ANKLE = 0.075;
 
 // クリップの並び（シェーダーと同じ）
-const C_WALK = 0, C_JOG = 1, C_RUN = 2, C_STAND = 3, C_SITG = 4, C_DRINK = 5, C_EAT = 6, C_CHEER = 7, C_CLAP = 8, C_HAND = 9, C_SITC = 10, C_STRETCH = 11;
-const NCLIP = 12;
+const C_WALK = 0, C_JOG = 1, C_RUN = 2, C_STAND = 3, C_SITG = 4, C_DRINK = 5, C_EAT = 6, C_CHEER = 7, C_CLAP = 8, C_HAND = 9, C_SITC = 10, C_STRETCH = 11, C_PISTOL = 12;
+const NCLIP = 13;
 /** 走り（mocap）の 1 周期で進む距離（m、身長 1.72m のとき）：歩く・ジョグ・走る */
 export const CYCLE = { walk: motion.clips[0].cycle, jog: motion.clips[1].cycle, run: motion.clips[2].cycle };
 export const CLIP_SPEED = { walk: motion.clips[0].cycle / motion.clips[0].T, jog: motion.clips[1].cycle / motion.clips[1].T, run: motion.clips[2].cycle / motion.clips[2].T };
@@ -138,6 +138,13 @@ function buildClips(): Frame[][] {
     const s = standBase(); const q = 0.5 - 0.5 * Math.cos(TAU * u);
     s.L[3] = E(-1.35 * q, 0.06); s.L[4] = E(-1.35 * q, -0.06); s.L[5] = E(2.2 * q); s.L[6] = E(2.2 * q); s.L[7] = E(-0.85 * q); s.L[8] = E(-0.85 * q);
     s.L[1] = E(0.45 * q); s.L[9] = E(-1.4 * q, 0.1); s.L[10] = E(-1.4 * q, -0.1);
+    return s;
+  });
+  // スターター：右手（ピストル）を真上に挙げ、左手で左の耳をふさぐ
+  clips[C_PISTOL] = procFrames((u) => {
+    const s = standBase();
+    s.L[10] = E(-0.15, -2.95 + 0.01 * Math.sin(TAU * u)); s.L[12] = E(-0.05);
+    s.L[9] = E(-0.9, 0.95); s.L[11] = E(-2.3); s.L[2] = E(0.03, 0, 0.12); s.L[1] = E(-0.02);
     return s;
   });
   return clips;
@@ -316,7 +323,7 @@ in vec4 aAnim; // x 位相（rad、1 周期 2π）, y 動き Mode, z 走りの�
 in vec4 aCol; // 上・下・靴・小物の色（RGB を 1 つの数に）
 in vec4 aSty; // x 袖+4×脚+16×頭+128×仮装, y 肌, z 髪, w フラグ+1024×女性
 vec3 unpackRGB(float f) { float r = floor(f / 65536.0); float g = floor((f - r * 65536.0) / 256.0); float b = f - r * 65536.0 - g * 256.0; return vec3(r, g, b) / 255.0; }
-const int MODECLIP[11] = int[11](${C_STAND}, ${C_WALK}, ${C_RUN}, ${C_SITG}, ${C_DRINK}, ${C_EAT}, ${C_CHEER}, ${C_CLAP}, ${C_HAND}, ${C_SITC}, ${C_STRETCH});
+const int MODECLIP[12] = int[12](${C_STAND}, ${C_WALK}, ${C_RUN}, ${C_SITG}, ${C_DRINK}, ${C_EAT}, ${C_CHEER}, ${C_CLAP}, ${C_HAND}, ${C_SITC}, ${C_STRETCH}, ${C_PISTOL});
 vec3 qrot(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 void boneAt(int clip, float u, int b, out vec4 q, out vec3 p) {
   float f = u * ${NF}.0; int f0 = int(floor(f)); float t = f - float(f0); f0 = f0 % ${NF}; int f1 = (f0 + 1) % ${NF};

@@ -16,6 +16,7 @@
   #top { left: 12px; top: 12px; width: 330px; }
   #top h1 { font-size: 14px; margin: 0 0 2px; font-weight: 700; letter-spacing: 0.02em; }
   #top .sub { font-size: 11px; color: #9fb3c8; }
+  #countdown { position: fixed; left: 50%; top: 22%; transform: translateX(-50%); font-size: 96px; font-weight: 800; color: #fff; text-shadow: 0 3px 14px rgba(0,0,0,.6); pointer-events: none; display: none; z-index: 5; font-variant-numeric: tabular-nums; }
   #clock { font-size: 40px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; margin-top: 6px; }
   #since { font-size: 12px; color: #9fb3c8; }
   .grid { display: grid; grid-template-columns: auto 1fr 1fr 1fr 1fr; gap: 2px 8px; font-size: 12px; margin-top: 8px; align-items: baseline; }
@@ -83,6 +84,7 @@ body.export #notice, body.export #menuBtn { display: none !important; }
   一人ひとりの位置・動き・服装、スタートの並び方、建物の形などには<b>推定</b>が多く含まれ、実際とは違います。個人の氏名・ゼッケンは使っていません。</div>
   <div style="text-align:right;margin-top:10px"><button id="noticeOk">わかりました</button></div>
 </div>
+<div id="countdown"></div>
 <div id="top" class="panel">
   <h1>第20回 湘南国際マラソン 再現シミュレーション</h1>
   <div class="sub">2025年12月7日（日）大磯〜江の島〜二宮　公式記録 16,142 人分から再現</div>

@@ -16,7 +16,7 @@ import { makeHeli, heliFromModel, type Heli, type HeliModelOpt } from './heli';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 const KM_SIDE = 11.2; // 看板は進む向きの左の端
 import { makeGate, makeStartTower, START_TOP, type Gate } from './gates';
-import { runnerStyle, spectatorStyle, staffStyle } from './styles';
+import { guestStyle, runnerStyle, spectatorStyle, staffStyle } from './styles';
 
 const map = EVENT.map;
 const res = EVENT.results;
@@ -325,16 +325,63 @@ function addPerson(d: number, side: number, staff: boolean, act: number, from: n
   people.push({ x, y, h: G.stand(x, y, P[0], P[1]), sin: sg * P[3], cos: sg * P[2], d, d2, from, to, ph: rnd() * 6.28, rnd: rnd(), staff, act });
 }
 const STAFF_FROM = GUN - 3600;
-// スタート台の上：スターター（大会名誉会長）と来賓・司会。号砲の前後に手を振る（写真から。顔や名前は描かない）
+// スタート台の上：スターター（大会名誉会長）と来賓・司会。大人だけで身長をそろえる（顔や名前は描かない）
+// 号砲（2025 年の発表：9 時の号砲、スターターは大会名誉会長）：12 秒前から右手のピストルを真上に挙げ、9:00:00 に撃つ。
+// 来賓は号砲まで立って待ち、そのあとは拍手と手を振って送り出す
+let starterIdx = -1;
+const towerP: number[] = [];
 if (EVENT.start.kind === 'tower') {
-  course.at(1.5, P);
   for (let k = 0; k < 5; k++) {
     const along = 1.5 + (k % 2 ? -0.6 : 0.6), across = START_SIDE + (k - 2) * 0.5;
     course.at(along, P);
     const x = P[0] - P[3] * across, y = P[1] + P[2] * across;
+    if (k === 2) starterIdx = people.length;
+    towerP.push(people.length);
     // 来る人の方（後ろ）を向く
     people.push({ x, y, h: posOn(course, along, across).y + START_TOP + 0.06, cos: P[3], sin: -P[2], d: along, d2: -1, from: GUN - 1500, to: START_CLOSE + 300, ph: k * 1.3, rnd: 0.2 + k * 0.1, staff: false, act: k % 2 ? Mode.Clap : Mode.Cheer, fixed: true });
   }
+}
+// 号砲の煙と光、ピストル（スターターの右手の先：体の -x 側、肩 1.31m の真上 0.6m ほど）
+const smokeTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d')!;
+  const g = x.createRadialGradient(32, 32, 2, 32, 32, 31); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.5, 'rgba(240,240,236,0.6)'); g.addColorStop(1, 'rgba(230,230,226,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c);
+})();
+const smokes = [0, 1, 2].map(() => { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: smokeTex, color: 0xdedcd6, transparent: true, depthWrite: false })); m.visible = false; scene.add(m); return m; });
+const flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: smokeTex, color: 0xffd27a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+flash.visible = false; scene.add(flash);
+const pistol = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.2, 0.1), new THREE.MeshLambertMaterial({ color: 0x18181a }));
+pistol.visible = false; scene.add(pistol);
+function startFx(t: number, scale: number) {
+  const e = t - GUN, f = starterIdx >= 0 ? people[starterIdx] : null;
+  const on = !!f && e > -12 && e < 2.5;
+  pistol.visible = on;
+  for (const m of smokes) m.visible = false;
+  flash.visible = false;
+  if (!f) return;
+  const hs = 1.0 * scale; // guestStyle の男性の身長 ≈ 1.72m
+  const hx = f.x - f.cos * 0.2 * hs, hz = -f.y + f.sin * 0.2 * hs, hy = f.h + 2.02 * hs;
+  if (on) { pistol.position.set(hx, hy + 0.05 * hs, hz); pistol.scale.setScalar(scale); pistol.rotation.y = Math.atan2(f.sin, f.cos); }
+  if (e >= 0 && e < 0.12) { flash.visible = true; flash.position.set(hx, hy + 0.2 * hs, hz); flash.scale.setScalar(0.7 * scale); }
+  if (e >= 0 && e < 6) smokes.forEach((m, k) => {
+    const u = Math.max(0, e - k * 0.08), a = Math.min(1, u / 0.1) * Math.max(0, 1 - u / 6);
+    if (a <= 0) return;
+    m.visible = true; m.material.opacity = 0.85 * a;
+    const r = (0.25 + 1.1 * Math.sqrt(u / 6) + k * 0.1) * scale;
+    m.position.set(hx + 0.12 * u * (k - 1), hy + 0.2 * hs + 0.25 * u, hz + 0.1 * u); m.scale.setScalar(r);
+  });
+}
+/** 台の上の人の動き */
+function towerMode(i: number, f: Person, t: number): number {
+  const e = t - GUN;
+  if (i === starterIdx) {
+    if (e >= -12 && e < 2.5) return Mode.Pistol;
+    if (e >= 2.5 && e < 600) return Mode.Cheer;
+    return Mode.Stand;
+  }
+  if (e < 0) return e > -300 && f.act === Mode.Clap && e < -200 ? Mode.Clap : Mode.Stand; // 号砲の数分前に司会の紹介で一度拍手
+  if (e < 30) return Mode.Clap;
+  return e < 1500 ? f.act : Mode.Stand;
 }
 
 // 給水：ジャグの並ぶ机（推定 2.5km ごと）。ランナーは左へ寄って止まり、マイボトルに注いで飲む
@@ -652,6 +699,7 @@ function placeRunners(t: number, camDist: number, tgt: THREE.Vector3) {
   binsF.fill(0); binsT.fill(0);
   for (const k in counts) (counts as any)[k] = 0;
   const crossedF = countLE(crossSortedFull, t), crossed10 = countLE(crossSorted10, t);
+  const crossedF1 = countLE(crossSortedFull, t - 1), crossed10_1 = countLE(crossSorted10, t - 1); // 1 秒前（列の進む速さ）
   const scale = fp ? 1 : Math.min(3.2, Math.max(1, camDist / 260));
   const draw = camDist < 6000;
   const near2 = fp ? 600 ** 2 : (Math.max(1200, camDist * 2.5) * Q.near) ** 2;
@@ -698,7 +746,14 @@ function placeRunners(t: number, camDist: number, tgt: THREE.Vector3) {
           X = wx + ty * lot.lat * k; Y = wy - tx * lot.lat * k; heading = [tx, ty];
           mode = Mode.Walk; phase = walkWall();
         }
-      } else if (t >= g0) { mode = Mode.Walk; phase = walkWall(); }
+      } else if (t >= g0) {
+        // 列の進む速さ（この 1 秒）で、走って詰める・歩く・止まって待つ
+        const q = ten ? queue10 : queue, a1 = Math.max(0, ahead + (ten ? crossed10 - crossed10_1 : crossedF - crossedF1));
+        const s0 = q.sAt(Math.max(0, ahead)), v = q.sAt(a1) - s0;
+        if (v > 1.9) { mode = Mode.Run; phase = loco(i, v, 9000 - s0, false, wallLoco); k = loS; }
+        else if (v > 0.15) { mode = Mode.Walk; phase = walkWall(); }
+        else { mode = Mode.Stand; phase = wall * 2 + rn * TAU; lastD[i] = -1; }
+      }
       else { mode = rn < 0.13 && t < g0 - 90 ? Mode.Stretch : Mode.Stand; phase = wall * 2 + rn * TAU; lastD[i] = -1; }
     } else if (st === 1) {
       // スタート直後の 150m で、列の横の位置（道いっぱい）から走る位置（左寄り）へなめらかに寄る
@@ -880,7 +935,7 @@ const NSTAFF = people.length;
 }
 const coats = [0x2c3e50, 0x7f8c8d, 0xc0392b, 0xecf0f1, 0x8e5a2b, 0x1f6fb2, 0x556b2f, 0xe67e22, 0x4b3f72, 0x111111];
 const pplCrowd = new Crowd(personGeometry(), people.length, (i, st) => {
-  if (people[i].staff) staffStyle(i, st); else spectatorStyle(i, st);
+  if (people[i].fixed) guestStyle(i, st); else if (people[i].staff) staffStyle(i, st); else spectatorStyle(i, st);
 });
 scene.add(pplCrowd.mesh);
 void NSTAFF;
@@ -897,7 +952,7 @@ function placePeople(t: number, camDist: number, tgt: THREE.Vector3) {
     const b = Math.floor(f.d / BIN);
     const busy = Math.min(1, ((binsF[b] ?? 0) + (binsF[b + 1] ?? 0) + (f.d2 >= 0 ? (binsF[Math.floor(f.d2 / BIN)] ?? 0) : 0)) / 14);
     let mode: number;
-    if (f.fixed) mode = f.act;
+    if (f.fixed) mode = towerMode(i, f, t);
     else if (f.staff) mode = f.act === Mode.HandOut ? (busy > 0.03 ? Mode.HandOut : Mode.Stand) : f.act === Mode.Clap && busy > 0.03 ? Mode.Clap : Mode.Stand;
     else if (f.rnd < 0.11) mode = Mode.SitCurb;
     else if (busy > 0.25) mode = f.rnd < 0.55 ? Mode.Cheer : Mode.Clap;
@@ -1474,7 +1529,7 @@ addEventListener('resize', resize); resize();
 function fromHash() {
   const q = new URLSearchParams(location.hash.slice(1));
   const km = q.get('km'), tt = q.get('t');
-  if (tt) { const m = tt.match(/(\d+):(\d+)/); if (m) simT = +m[1] * 3600 + +m[2] * 60; }
+  if (tt) { const m = tt.match(/(\d+):(\d+)(?::(\d+(?:\.\d+)?))?/); if (m) simT = +m[1] * 3600 + +m[2] * 60 + +(m[3] ?? 0); }
   if (q.get('tv')) setCamMode('tv');
   // #cam=km,横,高さ,見るkm,見る横,見る高さ ：コースの上の決まった所から決まった所を見る（リンクで場面を共有できる）
   const cm = q.get('cam')?.split(',').map(Number);
@@ -1494,7 +1549,13 @@ let last = performance.now();
 let frame = 0;
 function tick(now: number) {
   const dt = EXP ? 1 / EXP.fps : Math.min(0.1, (now - last) / 1000); last = now; wall = now / 1000; dtWall = dt;
-  if (playing) simT = Math.min(T1, simT + dt * speed);
+  if (playing) {
+    // 号砲の前後（12 秒前〜15 秒後）は、早送りでも実際の速さで見せる
+    const S0 = GUN - 12, S1 = GUN + 15;
+    let nt = simT + dt * speed;
+    if (speed > 1 && simT < S1 && nt > S0) nt = simT < S0 ? S0 : simT + dt;
+    simT = Math.min(T1, nt);
+  }
   if (simT >= T1) { playing = false; $('play').textContent = '▶'; }
   slider.value = String(simT);
   if (follow) {
@@ -1524,6 +1585,7 @@ function tick(now: number) {
   placeRunners(simT, camMode !== 'free' ? camera.position.distanceTo(controls.target) : camDist, controls.target);
   if (fp) fpCamera(dt);
   placePeople(simT, camDist, tg);
+  startFx(simT, Math.min(3.2, Math.max(1, camDist / 260)));
   if (snd) soundTick(dt);
   for (const s of nearSigns) s.visible = camDist < 1600;
   for (const s of farSigns) s.visible = camDist > 350 || camMode === 'free' && camDist > 200;
@@ -1556,6 +1618,11 @@ function tick(now: number) {
 
 function updateHud() {
   $('clock').textContent = fmtHMS(simT);
+  { // 号砲の前の 10 秒のカウントダウン（司会と会場の声に合わせて、という想定）と「スタート！」
+    const cd = $('countdown'), e = simT - GUN, on = e >= -10 && e < 2.5 && speed <= 30;
+    cd.style.display = on ? 'block' : 'none';
+    if (on) cd.textContent = e < 0 ? String(Math.ceil(-e)) : 'スタート！';
+  }
   const after = simT - GUN;
   $('since').textContent = after >= 0 ? `号砲から ${fmtHMS(after)}` : `号砲まで ${fmtHMS(-after)}`;
   $('nWait').textContent = counts.wait.toLocaleString();
