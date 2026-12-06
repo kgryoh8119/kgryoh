@@ -176,12 +176,37 @@ terraceWalls(scene, G);
 console.log('roadside', buildRoadside(scene, G, map, course));
 console.log('ortho', buildOrtho(scene, G, map));
 EVENT.decorate?.({ scene, G, map, course, nearSigns: [] });
-// 折り返しのコーン
-for (const [c, d] of [[course, map.turns[0]], [course, map.turns[1]], [course10, map.turns10[0]]] as [Course, number][]) {
-  for (let k = -2; k <= 2; k++) {
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.9, 8), new THREE.MeshLambertMaterial({ color: 0xff6a00 }));
-    cone.position.copy(posOn(c, d + 3, k * 1.6, 0.45)); scene.add(cone);
+// 折り返しのコーン（2025 年の写真：二宮の折り返しは緑に白い帯のコーンが U ターンの内側に並ぶ。江の島は交差点の中で同じように回る）
+{
+  const parts: THREE.BufferGeometry[] = [];
+  const body = new THREE.CylinderGeometry(0.05, 0.2, 0.62, 12); body.translate(0, 0.35, 0);
+  const band = new THREE.CylinderGeometry(0.135, 0.165, 0.16, 12); band.translate(0, 0.33, 0);
+  const base = new THREE.BoxGeometry(0.44, 0.05, 0.44); base.translate(0, 0.025, 0);
+  const paint = (g: THREE.BufferGeometry, c: number) => {
+    const col = new THREE.Color(c), n = g.getAttribute('position').count, a = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) col.toArray(a, i * 3);
+    g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.deleteAttribute('uv'); return g.toNonIndexed();
+  };
+  parts.push(paint(body, 0x1fa85a), paint(band.scale(1.04, 1, 1.04), 0xf2f2f2), paint(base, 0x178a48));
+  const geo = new THREE.BufferGeometry();
+  { // 3 つをつなぐ
+    const pos: number[] = [], nor: number[] = [], col: number[] = [];
+    for (const g of parts) { g.computeVertexNormals(); pos.push(...g.getAttribute('position').array); nor.push(...g.getAttribute('normal').array); col.push(...g.getAttribute('color').array); }
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   }
+  const spots: THREE.Vector3[] = [];
+  for (const [c, d] of [[course, map.turns[0]], [course, map.turns[1]], [course10, map.turns10[0]]] as [Course, number][]) {
+    // 折り返しの点ではコースの向きが逆になるので、少し手前の向きで置く
+    c.at(d - 6, P); const fx = P[2], fy = P[3]; c.at(d, P); const ox = P[0], oy = P[1];
+    const put = (a: number, l: number) => { const x = ox + fx * a - fy * l, y = oy + fy * a + fx * l; spots.push(new THREE.Vector3(x, G.stand(x, y, ox, oy), -y)); };
+    const R = 1.4;
+    for (let k = 0; k <= 8; k++) { const th = -Math.PI / 2 + Math.PI * k / 8; put(R * Math.cos(th), R * Math.sin(th)); } // 回る所の半円
+    for (let a = -2; a >= -40; a -= 2) put(a, 0);                                                                        // 行きと帰りを分ける列
+  }
+  const im = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }), spots.length);
+  const m4 = new THREE.Matrix4();
+  spots.forEach((v, i) => im.setMatrixAt(i, m4.makeTranslation(v.x, v.y, v.z)));
+  im.castShadow = true; scene.add(im);
 }
 // ---- 給水・給食・救護所・トイレ・1km ごとの表示 --------------------------------------
 // 物は進む向きの左（往路は山側、復路は海側）。ボランティアはオレンジのベスト
