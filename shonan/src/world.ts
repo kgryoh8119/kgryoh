@@ -6,7 +6,7 @@ export interface MapData {
   origin: [number, number]; unit: number; source: string;
   course: number[]; L: number; turns: number[]; course10: number[]; L10: number; turns10: number[];
   wp: Record<string, [number, number]>;
-  buildings: [number[], number][]; roads: [number[], number, number][]; rails: number[][];
+  buildings: [number[], number, number?][]; /* [輪郭, 高さ, 1=PLATEAU の計測高さ（屋根の一番上まで）] */ roads: [number[], number, number][]; rails: number[][];
   water: number[][][]; trees: number[]; palms?: number[]; bp: string; coast: number[][];
   labels: [string, number, number, number][];
   dem: { x0: number; y0: number; step: number; nx: number; ny: number; h: string };
@@ -448,7 +448,7 @@ export function buildWorld(scene: THREE.Scene, map: MapData, G: Ground) {
   const tmp = new THREE.Color();
   const wallPal = [0xf3efe6, 0xebe3d0, 0xdcd8d0, 0xd3c6ae, 0xe6e8ea, 0xdccdb9, 0xc9c2b8, 0xefe9dc];
   const roofPal = [0x4c4f55, 0x5b4b45, 0x3f4f63, 0x6a5a4f, 0x7a3e33, 0x52605a, 0x3a3a3f];
-  for (const [f, h] of map.buildings) {
+  for (const [f, h, measured] of map.buildings) {
     const ring = pts(f);
     if (ring.length < 3) continue;
     if (THREE.ShapeUtils.isClockWise(ring)) ring.reverse();
@@ -467,7 +467,8 @@ export function buildWorld(scene: THREE.Scene, map: MapData, G: Ground) {
     const kind: 'apt' | 'office' | 'house' = isHouse ? 'house' : (hash < 0.62 ? 'apt' : 'office');
     tmp.setHex(wallPal[Math.floor(hash * wallPal.length)]);
     const wb = ch[kind];
-    const eave = base + h;
+    // 計測高さは屋根のてっぺんまでなので、切妻の家は棟の高さの分だけ軒を下げる
+    const eave = base + (measured && gable ? Math.max(2.6, h - (Math.min(L0, L1) + 0.8) / 4) : h);
     // 壁（UV：横は周長÷3.2、縦は高さ÷3）
     let per = 0;
     for (let i = 0; i < ring.length; i++) {

@@ -93,6 +93,6 @@ const EVENT: MarathonEvent = {
   far,
   decorate: buildLandmarks,
   dropBuildings: dropOverlaps,
-  sources: '第20回湘南国際マラソン公式サイト（shonan-kokusai.jp：年代別順位・大会要項・競技マニュアル・給食リスト・救護所・大磯会場スタート誘導資料）、国土地理院（地理院タイル・標高タイル）、CMU Graphics Lab Motion Capture Database（mocap.cs.cmu.edu）、OpenStreetMap、当日の写真（ランナーのブログ・大会のプレスリリース）。',
+  sources: '第20回湘南国際マラソン公式サイト（shonan-kokusai.jp：年代別順位・大会要項・競技マニュアル・給食リスト・救護所・大磯会場スタート誘導資料）、国土地理院（地理院タイル・標高タイル・シームレス空中写真）、国土交通省 Project PLATEAU（藤沢市 3D 都市モデル 建築物）、CMU Graphics Lab Motion Capture Database（mocap.cs.cmu.edu）、OpenStreetMap、当日の写真（ランナーのブログ・大会のプレスリリース）。',
 };
 export default EVENT;
