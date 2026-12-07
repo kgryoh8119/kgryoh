@@ -10,6 +10,16 @@ import { buildLandmarks, dropOverlaps } from '../../src/landmarks';
 const hm = (s: string) => { const [h, m] = s.split(':').map(Number); return h * 3600 + m * 60; };
 const map = mapJson as unknown as MapData;
 
+// 大磯プリンスホテル：地図では客室棟と宴会場が 1 つの形で高さ 13m の見積もり。公式サイトの客室案内に 10 階の部屋があるので、
+// 航空写真で分かれて見える 2 つに分け、海側の長い客室棟を 11 階（36m）、山側の四角い宴会場の棟を 14m に（高さは推定）
+{
+  const u = map.unit, S = (r: number[][]) => r.flatMap(([x, y]) => [Math.round(x / u), Math.round(y / u)]);
+  const i = map.buildings.findIndex(([r]) => { const x = r[0] * u, y = r[1] * u; return Math.abs(x + 8113) < 3 && Math.abs(y + 916) < 3; });
+  if (i >= 0) map.buildings.splice(i, 1,
+    [S([[-8147, -922], [-8113, -916], [-8106, -953], [-8140, -959]]), 14],
+    [S([[-8140, -959], [-8106, -953], [-8087, -950], [-8086, -956], [-8083, -956], [-8081, -968], [-8084, -968], [-8082, -972], [-8147, -984], [-8182, -990], [-8187, -967]]), 36]);
+}
+
 // スタート前の待機場所から列への道（地図の座標 m）
 // 第3駐車場 → ループの南から入口ランプを下りてバイパスへ
 const LOT3_OUT: [number, number][] = [[-7564, -900], [-7544, -936], [-7530, -950], [-7518, -958], [-7493, -962], [-7484, -966]];

@@ -106,3 +106,26 @@ export function guestStyle(i: number, s: Style) {
   s.bottom.setHex(0x22242a); s.shoe.setHex(0x1a1a1a);
   s.head = 0; s.flags = F_DARKSOLE | F_COAT;
 }
+
+/** 警備員（紺の制服に黄色の反射ベスト・帽子） */
+export function guardStyle(i: number, s: Style) {
+  spectatorStyle(i, s);
+  if (s.height < 0.85) s.height /= 0.7; // 子どもにしない
+  s.top.setHex(0x1f2b4a); s.bottom.setHex(0x1f2b4a); s.shoe.setHex(0x111111);
+  s.flags = F_DARKSOLE | F_VEST; s.accent.setHex(0xe6f23a); s.head = 1;
+}
+/** 救護スタッフ（赤いジャンパー） */
+export function medicStyle(i: number, s: Style) {
+  spectatorStyle(i, s);
+  if (s.height < 0.85) s.height /= 0.7;
+  s.top.setHex(0xd23a2e); s.flags &= ~(F_COAT | F_SCARF); s.bottom.setHex(0x1b1d22); s.head = 0;
+}
+
+/** 2km の部・ラン＆ウォーク：子ども（小・中学生）と、親子の親。kid：0 大人 1 小学生低学年 2 小学生高学年 3 中学生 */
+export function kidStyle(i: number, kid: number, s: Style) {
+  const R = rng(i * 4241 + 5);
+  runnerStyle(i + 900000, { sex: R() < 0.45 ? 1 : 0, age: 4, elite: false, ten: true }, s);
+  s.costume = 0;
+  if (kid) s.height *= kid === 1 ? 0.72 + 0.05 * R() : kid === 2 ? 0.8 + 0.06 * R() : 0.9 + 0.06 * R();
+  if (kid) { s.sleeve = R() < 0.6 ? 2 : 1; s.legs = R() < 0.5 ? 2 : 0; }
+}

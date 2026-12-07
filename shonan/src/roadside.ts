@@ -16,14 +16,15 @@ const cyl = (r0: number, r1: number, h: number, x = 0, y = 0, z = 0) => { const 
 interface Spot { x: number; y: number; h: number; a: number }
 
 function instanced(scene: THREE.Scene, geo: THREE.BufferGeometry, mat: THREE.Material, spots: Spot[], shadow = false) {
-  if (!spots.length) return;
+  if (!spots.length) return null;
   const m = new THREE.InstancedMesh(geo, mat, spots.length);
   const mm = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
   spots.forEach((s, i) => { q.setFromAxisAngle(up, s.a); mm.compose(new THREE.Vector3(s.x, s.h, -s.y), q, one); m.setMatrixAt(i, mm); });
-  m.castShadow = shadow; scene.add(m);
+  m.castShadow = shadow; scene.add(m); return m;
 }
 
-export function buildRoadside(scene: THREE.Scene, G: Ground, map: MapData, course: Course) {
+/** clearAt(x, y)：その場所のコーンを片づける時刻（交通規制の解除。最後の収容車が過ぎたあと） */
+export function buildRoadside(scene: THREE.Scene, G: Ground, map: MapData, course: Course, clearAt?: (x: number, y: number) => number) {
   // コースの近くか・バイパスか：コースの点（5m おき）を 30m の格子に
   const cell = 30, grid = new Map<number, number[]>();
   const key = (x: number, y: number) => Math.floor(x / cell) * 100000 + Math.floor(y / cell);
@@ -69,6 +70,7 @@ export function buildRoadside(scene: THREE.Scene, G: Ground, map: MapData, cours
     for (const [x, y] of v) arr.push(x, h, -y);
   };
   const placed: [number, number][] = []; // 同じ交差点（30m 以内の交点）に 2 回置かない
+  const junctions: number[] = []; // 交差点のコースの距離（警備員・誘導員を立てる）
 
   for (const c of roadChains(map.roads)) {
     if (!c.main) continue;
@@ -104,7 +106,7 @@ export function buildRoadside(scene: THREE.Scene, G: Ground, map: MapData, cours
           const e = Math.hypot(cr.x - q.x, cr.y - q.y);
           if (e < hw + 8) nearX = true;
           if (e < 3 && !placed.some(([px, py]) => (px - cr.x) ** 2 + (py - cr.y) ** 2 < 30 * 30)) {
-            placed.push([cr.x, cr.y]);
+            placed.push([cr.x, cr.y]); junctions.push(d);
             // 横断歩道：交差点の手前と先、道を横切る白い縞
             for (const along of [-hw - 4, hw + 4]) {
               const cx = q.x + q.tx * along, cy = q.y + q.ty * along;
@@ -186,8 +188,11 @@ export function buildRoadside(scene: THREE.Scene, G: Ground, map: MapData, cours
   instanced(scene, lampGeo, matPole, lamps, true);
   instanced(scene, tallGeo, matPole, tall, true);
   instanced(scene, railGeo, new THREE.MeshLambertMaterial({ color: 0xd4d8dc }), rails);
-  instanced(scene, coneGeo, new THREE.MeshLambertMaterial({ color: 0xf06a1e }), cones);
-  instanced(scene, coneBand, new THREE.MeshLambertMaterial({ color: 0xf4f4f4 }), cones);
+  // コーンは片づける時刻の遅い順に並べ、表示する数（count）だけで時刻に合わせて消せるように
+  const coneT = cones.map((c) => clearAt ? clearAt(c.x, c.y) : Infinity);
+  const ord = cones.map((_, i) => i).sort((a, b) => coneT[b] - coneT[a]);
+  const conesS = ord.map((i) => cones[i]), coneTS = ord.map((i) => coneT[i]);
+  const coneMeshes = [instanced(scene, coneGeo, new THREE.MeshLambertMaterial({ color: 0xf06a1e }), conesS), instanced(scene, coneBand, new THREE.MeshLambertMaterial({ color: 0xf4f4f4 }), conesS)].filter(Boolean) as THREE.InstancedMesh[];
   instanced(scene, fenceGeo, new THREE.MeshLambertMaterial({ color: 0xeef0f2 }), fences);
   instanced(scene, sigGeo, matPole, signals, true);
   instanced(scene, sigHead, new THREE.MeshLambertMaterial({ color: 0x2b2e33 }), signals);
@@ -205,5 +210,5 @@ export function buildRoadside(scene: THREE.Scene, G: Ground, map: MapData, cours
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(wall, 3)); g.computeVertexNormals();
     const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: 0xbdb9ae, side: THREE.DoubleSide })); m.castShadow = true; m.receiveShadow = true; scene.add(m);
   }
-  return { cones: cones.length, rails: rails.length, lamps: lamps.length, tall: tall.length, fences: fences.length, signals: signals.length / 2 };
+  return { junctions, coneMeshes, coneT: coneTS, cones: cones.length, rails: rails.length, lamps: lamps.length, tall: tall.length, fences: fences.length, signals: signals.length / 2 };
 }
