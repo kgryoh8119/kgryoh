@@ -132,7 +132,9 @@ const EVENT: MarathonEvent = {
   ],
   start: { kind: 'tower', side: -9.5 }, // 写真：道の右（海側）の白い台。上にスターターと来賓
   cams: [['花水川橋', '花水川橋'], ['湘南大橋', '湘南大橋（相模川）'], ['柳島スポーツ公園', '柳島'], ['辻堂海浜公園', '辻堂海浜公園'], ['鵠沼海浜公園', '鵠沼海浜公園'], ['新江ノ島水族館', '新江ノ島水族館前']],
-  views: [],
+  views: [{ label: '茅ヶ崎', d: 10800, dist: 600, polar: 0.95, az: -0.3 }, { label: '江の島', turn: 0, dist: 700, polar: 0.95, az: -0.4 }, { label: '二宮', turn: 1, dist: 600, polar: 0.95, az: 0.4 }],
+  turnNames: ['折り返し① 江の島入口', '折り返し② 西湘二宮IC'], turnNames10: ['10km 折り返し 虹ケ浜'], turnShort: ['江の島', '二宮'],
+  startName: '大磯西IC（西湘バイパス）', extras: 'shonan',
   sun: { lat: 35.31, lon: 139.37, doy: 341 }, // 12 月 7 日
   far,
   decorate: buildLandmarks,

@@ -6,7 +6,7 @@ import { buildRace, runnerAt, hms, Ev, Kind, GUN, LIMIT, START_CLOSE, sweepDistA
 import { Course } from './course';
 import { buildRoadside } from './roadside';
 import { buildOrtho } from './ortho';
-import { buildWorld, paveAreas, terraceWalls, textSprite, Ground, ROAD_Y, type MapData } from './world';
+import { buildWorld, paveAreas, terraceWalls, textSprite, Ground, ROAD_Y, URBAN, type MapData } from './world';
 import { personGeometry, Crowd, Mode, CYCLE, CLIP_SPEED } from './people';
 import { makeSky, makeFar, sunDir } from './sky';
 import { Sound, toWav, type Ear } from './audio';
@@ -26,6 +26,7 @@ const course = new Course(map.course, U);
 const course10 = new Course(map.course10, U);
 const race = buildRace(res, { L: course.L, turns: map.turns, L10: course10.L, turns10: map.turns10 });
 const R = race.runners;
+const SHONAN = EVENT.extras === 'shonan'; // 湘南だけの飾り・ミニ種目・説明
 const NF = R.filter((r) => r.ev === Ev.Full).length;
 
 // ---- 描画の土台 ----------------------------------------------------------------
@@ -67,6 +68,7 @@ sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.6;
 scene.add(sun, sun.target);
 
+URBAN.on = !!EVENT.urban;
 const G = new Ground(map);
 for (const t of EVENT.terraces ?? []) G.addTerrace(t.ring, (a) => t.wall.includes(t.ring.indexOf(a)));
 G.levelRoads(map.roads); // 広い道の路面を横断面でいちばん高い地面に合わせる
@@ -140,9 +142,8 @@ function sign(text: string, at: THREE.Vector3, opts: Parameters<typeof textSprit
 const farSigns: THREE.Object3D[] = [];
 for (let k = 5; k <= 40; k += 5) farSigns.push(sign(`${k}km`, posOn(course, k * 1000 * SCALE, 9), { bg: 'rgba(30,90,200,0.9)', size: 40 }, 3).g);
 farSigns.push(sign('中間点', posOn(course, 21097.5 * SCALE, 9), { bg: 'rgba(30,90,200,0.9)', size: 40 }, 3).g);
-sign('折り返し① 江の島入口', posOn(course, map.turns[0], 0), { bg: 'rgba(230,120,0,0.95)' }, 5);
-sign('折り返し② 西湘二宮IC', posOn(course, map.turns[1], 0), { bg: 'rgba(230,120,0,0.95)' }, 5);
-sign('10km 折り返し 虹ケ浜', posOn(course10, map.turns10[0], 0), { bg: 'rgba(0,150,110,0.95)', size: 36 }, 4);
+map.turns.forEach((d, i) => sign(EVENT.turnNames[i] ?? '折り返し', posOn(course, d, 0), { bg: 'rgba(230,120,0,0.95)' }, 5));
+map.turns10.forEach((d, i) => sign(EVENT.turnNames10?.[i] ?? '10km 折り返し', posOn(course10, d, 0), { bg: 'rgba(0,150,110,0.95)', size: 36 }, 4));
 const gateSigns = race.gates.map((g) => {
   const s = sign(`${g.name.split(' ')[0]} ${fmtHM(g.close)}`, posOn(course, g.d, 10), { bg: 'rgba(20,140,60,0.95)', size: 38 }, 4);
   return { gate: g, ...s, closed: false };
@@ -151,7 +152,7 @@ const gateSigns = race.gates.map((g) => {
 const gates: Gate[] = [];
 { // フィニッシュのゲート（当日の写真から）
   const d = course.L - 2;
-  const gt = makeGate('FINISH', [['FULL', GUN], ['10K', race.start10]], 12); // 駐車場の中の通路（写真：幅 10m ほど）
+  const gt = SHONAN ? makeGate('FINISH', [['FULL', GUN], ['10K', race.start10]], 12) : makeGate('FINISH', [['FULL', GUN]], 22, true); // 駐車場の中の通路（写真：幅 10m ほど）
   course.at(d, P); gt.group.position.copy(posOn(course, d, 0)); gt.group.rotation.y = Math.atan2(P[2], -P[3]);
   scene.add(gt.group); gates.push(gt);
 }
@@ -162,14 +163,23 @@ if (EVENT.start.kind === 'tower') {
   course.at(0, P); startTower.position.copy(posOn(course, 1.5, START_SIDE)); startTower.rotation.y = Math.atan2(P[2], -P[3]);
   scene.add(startTower);
 } else {
-  const gt = makeGate('START', [['FULL', GUN]], 22);
+  const gt = makeGate('START', [['FULL', GUN]], 22, !SHONAN);
   course.at(0, P); gt.group.position.copy(posOn(course, 0, 0)); gt.group.rotation.y = Math.atan2(P[2], -P[3]);
+  scene.add(gt.group); gates.push(gt);
+}
+if (!SHONAN && map.turns10.length === 0 && course10.L > 1000) { // 短い種目のゴールが別の所（東京の 10.7km は日本橋）
+  const d = course10.L - 2, gt = makeGate('FINISH', [[EVENT.tenName ?? '10km', race.start10]], 22, true);
+  course10.at(d, P); gt.group.position.copy(posOn(course10, d, 0)); gt.group.rotation.y = Math.atan2(P[2], -P[3]);
   scene.add(gt.group); gates.push(gt);
 }
 // 見出し
 document.title = `${EVENT.title} 再現シミュレーション`;
 document.querySelector('#top h1')!.textContent = document.title;
-document.querySelector('#top .sub')!.textContent = `${EVENT.date} ${EVENT.route}　公式記録 ${res.net.length.toLocaleString()} 人分から再現`;
+if (EVENT.tenName) { // 短い種目の名前（東京は 10.7km）
+  document.querySelector('#top .grid div.h:nth-of-type(7)')!.textContent = EVENT.tenName;
+  document.querySelector('#meEv option[value="1"]')!.textContent = EVENT.tenName;
+}
+document.querySelector('#top .sub')!.textContent = EVENT.sub ?? `${EVENT.date} ${EVENT.route}　公式記録 ${res.net.length.toLocaleString()} 人分から再現`;
 {
   const mat = new THREE.Mesh(new THREE.BoxGeometry(17, 0.03, 2.4), new THREE.MeshLambertMaterial({ color: 0x1f5fbf }));
   course.at(0, P); mat.position.copy(posOn(course, 0, -1, 0.02)); mat.rotation.y = Math.atan2(P[2], -P[3]); mat.receiveShadow = true; scene.add(mat);
@@ -303,6 +313,14 @@ EVENT.decorate?.({ scene, G, map, course, nearSigns: [] });
     return { at, put };
   };
   const BACK = -Math.PI / 2; // 車の前（+z）を戻る向き（来る人の方）へ
+  if (!SHONAN) { // ほかの大会：写真が無いので、折り返しの点に立て看板とコーンだけ（推定）
+    for (const [c, ds] of [[course, map.turns], [course10, map.turns10]] as [Course, number[]][]) for (const d of ds) {
+      const { at, put } = frame(c, d);
+      for (const [a, l] of [[0, 0], [1.4, 0.9], [1.4, -0.9], [-3, 0], [-6, 0], [-9, 0]]) cones.push(at(a, l));
+      for (let l = -7.5; l <= 7.5; l += 2.5) cones.push(at(8, l));
+      put(turnSign(), 1.8, 0);
+    }
+  } else { // 湘南
   { // 江の島入口
     const { at, put } = frame(course, map.turns[0]);
     for (const [a, l] of [[0, 0], [1.2, 0.8], [1.2, -0.8], [-3, 0], [-6, 0]]) cones.push(at(a, l));          // 分離帯の先と回る所
@@ -333,6 +351,7 @@ EVENT.decorate?.({ scene, G, map, course, nearSigns: [] });
     const { at, put } = frame(course10, map.turns10[0]);
     for (const [a, l] of [[0, 0], [1.4, 0.9], [1.4, -0.9], [-3, 0], [-6, 0]]) cones.push(at(a, l));
     put(turnSign(), 1.8, 0);
+  }
   }
   // 2t の給水タンク車（公式マニュアル：水かけ・近くの給水ポイントの補充用。止めたまま動かない）。待避所・道ばたの左に
   for (const km of EVENT.waterTanks ?? []) {
@@ -565,7 +584,7 @@ const toiletD = TOILET_KM.map((k) => k * 1000 * SCALE);
   }
   list.push({ d: 21097.5 * SCALE, c: course, b: { main: '中間点', unit: '', sub: ['', '21.0975', ' km'] }, until: LIMIT + 600 });
   list.push({ d: course.L - 1000 * SCALE, c: course, b: { main: 'あと1', unit: 'km', sub: ['フィニッシュまで ', '1', 'km'], header: '#c8264a' }, until: LIMIT + 600 }); // ラスト 1km（推定）
-  for (let k = 1; k <= 9; k++) list.push({ d: k * 1000 * (course10.L / 10000), c: course10, b: { main: String(k), unit: 'km', sub: ['', '10km', ' の部'], header: '#1f6fb8' }, until: race.start10 + 7800 });
+  for (let k = 1; k <= 9; k++) if (k * 1000 < race.ten.dist) list.push({ d: k * 1000 * (course10.L / race.ten.dist), c: course10, b: { main: String(k), unit: 'km', sub: ['', EVENT.tenName ?? '10km', ' の部'], header: '#1f6fb8' }, until: race.start10 + 7800 });
   const atlas = makeBoards(list.map((q) => q.b));
   const back = new THREE.MeshLambertMaterial({ color: 0xe9ebee }), pole = new THREE.MeshLambertMaterial({ color: 0x9a9fa5 });
   list.forEach((q, i) => {
@@ -830,7 +849,7 @@ let leadLane = 0, leadLaneW = 0; // 先頭の人の列（横の位置。中継�
 // 西浜歩道橋〜江の島入口交差点（折返し）〜西浜歩道橋）。記録は無いので速さは推定。号砲で一斉に、並んだ所から走り出す ----
 interface Mini { line: Line; t0: number; n: number; kid: number; v0: number; v1: number; pair?: boolean }
 const minis: Mini[] = [];
-{
+if (SHONAN) {
   const off = (c: Course, d0: number, d1: number, o: number, step = 5): XY[] => {
     const out: XY[] = [], sg = d1 >= d0 ? 1 : -1;
     for (let d = d0; sg > 0 ? d <= d1 : d >= d1; d += sg * step) { c.at(d, P); out.push([P[0] - P[3] * o * sg, P[1] + P[2] * o * sg]); }
@@ -1106,7 +1125,38 @@ function heliLoud(cp: THREE.Vector3) {
 // 西湘バイパス（自動車専用道）には人がいない。会場・江の島・浜辺の公園の前は多め。
 // ランナーが近くを通ると手を振る・拍手する。1 割ほどは縁石や椅子に座って見る
 const NSTAFF = people.length;
-{
+// コースの道の端（中心線から、m）：25m ごとに、コースの点にかかる地図の道の幅から（湘南は 11m）
+const EDGE_BIN = 25, edgeOf: number[] = [];
+if (!SHONAN) {
+  const cell = 60, grid = new Map<string, [number, number, number, number, number][]>();
+  for (const [f, w] of map.roads) for (let i = 0; i + 3 < f.length; i += 2) {
+    const a = [f[i] * U, f[i + 1] * U], b = [f[i + 2] * U, f[i + 3] * U];
+    for (const q of [a, b]) { const k = Math.floor(q[0] / cell) + ',' + Math.floor(q[1] / cell); let l = grid.get(k); if (!l) grid.set(k, l = []); l.push([a[0], a[1], b[0], b[1], w]); }
+  }
+  for (let d = 0; d < course.L; d += EDGE_BIN) {
+    course.at(d, P); const x = P[0], y = P[1]; let e = 11;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const [ax, ay, bx, by, w] of grid.get((Math.floor(x / cell) + i) + ',' + (Math.floor(y / cell) + j)) ?? []) {
+      const dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy || 1, u = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l));
+      const q = Math.hypot(x - ax - dx * u, y - ay - dy * u);
+      if (q < w / 2 + 2) e = Math.max(e, q + w / 2);
+    }
+    edgeOf.push(Math.min(26, e));
+  }
+}
+const edgeAt = (d: number) => SHONAN ? 11 : edgeOf[Math.max(0, Math.min(edgeOf.length - 1, Math.round(d / EDGE_BIN)))];
+if (!SHONAN) { // ほかの大会：コース全体の両側。スタート・フィニッシュ・折り返しの前は多め。帰りに同じ道を通る所は、遅い方の収容バスまで残る
+  const hot = [{ d: 0, w: 3.5, r: 700 }, { d: course.L, w: 4, r: 900 }, ...map.turns.map((d) => ({ d, w: 2.5, r: 600 }))];
+  for (let d = 0; d < course.L - 150; d += 1) {
+    let dens = 0.14; for (const hz of hot) dens += 0.14 * hz.w * Math.exp(-(((d - hz.d) / hz.r) ** 2));
+    for (const side of [-1, 1]) {
+      if (rnd() > dens) continue;
+      const off = side * (edgeAt(d) + 0.6 + rnd() * 3);
+      if (side > 0 && (WATER_KM.some((k) => Math.abs(d - k * 1000 * SCALE) < 9) || toiletD.some((q) => d - q > -35 && d - q < 10))) continue;
+      course.at(d, P); const t = reopen.at(P[0], P[1]);
+      addPerson(d, off, false, Mode.Cheer, GUN - 3600, (t > -Infinity ? t : sweepAt(d)) + 900 + rnd() * 900);
+    }
+  }
+} else {
   const turn1 = map.turns[0];
   const hot = [{ d: 0, w: 3.5, r: 900 }, { d: turn1, w: 3, r: 700 }, { d: 10800, w: 1.6, r: 500 }, { d: 14200, w: 1.5, r: 500 }, { d: 5100, w: 1.6, r: 600 }];
   for (let d = 0; d < turn1; d += 1) {
@@ -1254,14 +1304,25 @@ const views: Record<string, () => void> = {
     const fx = P[2], fz = -P[3], rx = P[3], rz = P[2];
     flyTo(tgt, 330, 1.0, Math.atan2(rx + fx * 0.9, rz + fz * 0.9));
   },
-  enoshima: () => { follow = null; flyTo(posOn(course, map.turns[0], 0), 700, 0.95, -0.4); },
-  chigasaki: () => { follow = null; flyTo(posOn(course, 10800, 0), 600, 0.95, -0.3); },
-  ninomiya: () => { follow = null; flyTo(posOn(course, map.turns[1], 0), 600, 0.95, 0.4); },
   finish: () => { follow = null; flyTo(posOn(course, course.L - 30, 0), 230, 1.0, 2.6); },
-  all: () => { follow = null; flyTo(posOn(course, 9000, 0, 0), 21000, 0.75, 0.02); },
+  all: () => {
+    follow = null;
+    if (SHONAN) { flyTo(posOn(course, 9000, 0, 0), 21000, 0.75, 0.02); return; }
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (let d = 0; d < course.L; d += 100) { course.at(d, P); x0 = Math.min(x0, P[0]); x1 = Math.max(x1, P[0]); y0 = Math.min(y0, P[1]); y1 = Math.max(y1, P[1]); }
+    flyTo(toWorld((x0 + x1) / 2, (y0 + y1) / 2), Math.max(x1 - x0, y1 - y0) * 1.25, 0.75, 0.02);
+  },
   leader: () => { followRunner = null; follow = () => posOn(course, Math.max(10, counts.leader), 0); flyTo(follow(), 160, 1.05); },
   bus: () => { followRunner = null; follow = () => posOn(course, Math.max(5, sweepDistAt(race.sweep, simT)), 0); flyTo(follow(), 200, 1.05); },
 };
+{ // 大会ごとの「見る場所」（ボタンはフィニッシュの前に入れる）
+  const fin = document.querySelector<HTMLButtonElement>('[data-view="finish"]')!;
+  EVENT.views.forEach((v, i) => {
+    const key = 'ev' + i, d = v.turn !== undefined ? map.turns[v.turn] : v.km !== undefined ? v.km * 1000 * SCALE : v.d ?? 0;
+    views[key] = () => { follow = null; flyTo(posOn(course, d, 0), v.dist, v.polar, v.az); };
+    const b = document.createElement('button'); b.dataset.view = key; b.textContent = v.label; fin.before(b);
+  });
+}
 document.querySelectorAll<HTMLButtonElement>('[data-view]').forEach((b) => b.onclick = () => views[b.dataset.view!]());
 $('pick').onclick = () => {
   const m = ($('target') as HTMLInputElement).value.match(/(\d+):(\d+)/);
@@ -1281,7 +1342,7 @@ $('pick').onclick = () => {
 // グロスがあればスタートラインを越えた時刻を合わせ、通過タイムがあればペース配分をそれに置きかえる。
 // 入力はこのブラウザ（localStorage）にだけ保存する
 const parseT = (v: string) => { const m = v.trim().match(/^(\d+):(\d{1,2})(?::(\d{1,2}))?$/); return m ? (m[3] !== undefined ? +m[1] * 3600 + +m[2] * 60 + +m[3] : +m[1] * 3600 + +m[2] * 60) : NaN; };
-const ME_KEY = 'shonan2025-me';
+const ME_KEY = `${EVENT.id}-me`;
 const meInputs = ['meEv', 'meSex', 'meNet', 'meGross', 'meSplits'];
 try { const sv = JSON.parse(localStorage.getItem(ME_KEY) ?? '{}'); for (const k of meInputs) if (sv[k] !== undefined) ($(k) as HTMLInputElement).value = sv[k]; } catch { /* 無視 */ }
 let meRunner: Runner | null = null, behind = false, lookYaw = 0, lookPitch = 0;
@@ -1417,7 +1478,7 @@ function fpHud() {
   const act = s.kind === Kind.Water ? '給水中' : s.kind === Kind.Food ? '給食を食べながら歩く' : s.kind === Kind.Toilet ? 'トイレ' : s.kind === Kind.Walk ? '歩き' : '';
   const head = s.state === 0 ? `スタート待ち（号砲まで ${fmtHMS(Math.max(0, (ten ? race.start10 : GUN) - simT))}・ライン通過 ${fmtHMS(r.cross)}）`
     : s.state === 2 ? `<b class="big">フィニッシュ ${fmtHMS(r.net)}</b>（グロス ${fmtHMS(finishClock(r) - (ten ? race.start10 : GUN))}）` : `<b class="big">${km.toFixed(2)}km</b> / ${ten ? '10' : '42.195'}km　${act}`;
-  $('fpText').innerHTML = `<b>追体験：${ten ? '10km' : 'フル'} ${fmtHMS(r.net)} の記録</b><br>${head}<br>` +
+  $('fpText').innerHTML = `<b>追体験：${ten ? EVENT.tenName ?? '10km' : 'フル'} ${fmtHMS(r.net)} の記録</b><br>${head}<br>` +
     (s.state === 1 ? `経過 ${fmtHMS(el)}・平均 ${pace(el / Math.max(0.2, km))}・いま ${pace(pnow / (ten ? 1 : 1 / SCALE))}<br>残り ${((L - s.d) / 1000 / (ten ? 1 : SCALE)).toFixed(2)}km<br>` : '') + next +
     `時刻 ${fmtHMS(simT)}`;
 }
@@ -1437,7 +1498,7 @@ function nearLabel(name: string): { d: number; side: number } | null {
   const l = map.labels.find((q) => q[0] === name); if (!l) return null;
   const x = l[1] * U, y = l[2] * U;
   let best = { d: 0, side: 0, q: Infinity };
-  for (let d = 0; d < map.turns[0]; d += 10) { course.at(d, P); const dx = x - P[0], dy = y - P[1], q = dx * dx + dy * dy; if (q < best.q) best = { d, side: -P[3] * dx + P[2] * dy, q }; }
+  for (let d = 0; d < (SHONAN ? map.turns[0] : course.L); d += 10) { course.at(d, P); const dx = x - P[0], dy = y - P[1], q = dx * dx + dy * dy; if (q < best.q) best = { d, side: -P[3] * dx + P[2] * dy, q }; }
   return best.q < 600 ** 2 ? best : null;
 }
 const fixedCams: Shot[] = [];
@@ -1450,8 +1511,7 @@ fixedCams.push({ name: 'スタート（俯瞰）', d: 0, pos: () => posX(course,
 for (const [label, nm] of EVENT.cams) {
   const n = nearLabel(label); if (n) roadside(nm, n.d, label.includes('水族館') ? -n.side : n.side, label.includes('水族館') ? 3.2 : 2.6, label.includes('水族館') ? 60 : 45);
 }
-fixedCams.push({ name: '江の島 折り返し', d: map.turns[0], pos: () => posX(course, map.turns[0] + 25, 14, 7), look: () => posX(course, map.turns[0] - 25, 0, 1) });
-fixedCams.push({ name: '二宮 折り返し', d: map.turns[1], pos: () => posX(course, map.turns[1] + 25, -14, 7), look: () => posX(course, map.turns[1] - 25, 0, 1) });
+map.turns.forEach((td, i) => { const sd = i % 2 ? -14 : 14; fixedCams.push({ name: `${EVENT.turnShort[i] ?? ''} 折り返し`, d: td, pos: () => posX(course, td + 25, sd, 7), look: () => posX(course, td - 25, 0, 1) }); });
 fixedCams.push({ name: 'フィニッシュ（正面）', d: course.L, pos: () => posX(course, course.L + 16, 2, 2.3), look: () => posX(course, course.L - 35, 0, 2.2) });
 fixedCams.push({ name: 'フィニッシュ（俯瞰）', d: course.L, pos: () => posX(course, course.L - 70, 45, 30), look: () => posX(course, course.L, 0, 1) });
 fixedCams.sort((a, b) => (a.d ?? 0) - (b.d ?? 0));
@@ -1550,15 +1610,18 @@ function highlightScript(): Scene[] {
   const at = (x: number, y: number, h: number) => new THREE.Vector3(x, G.stand(x, y) + h, -y);
   // 富士山（地図の座標：東 x・北 y、m）
   const fx = (138.727 - EVENT.sun.lon) * 111320 * Math.cos(EVENT.sun.lat * Math.PI / 180), fy = (35.361 - EVENT.sun.lat) * 111320;
-  const S: Scene[] = [
+  const S: Scene[] = SHONAN ? [
     { t: GUN - 3600, sp: 30, secs: 8, title: '冬の朝　富士山と大磯', shot: () => ({ name: '', pos: () => posX(course, 30, -40, 70), look: () => new THREE.Vector3(fx, 2600, -fy) }) },
+  ] : [
+    { t: GUN - 3600, sp: 30, secs: 8, title: `朝の${EVENT.startName}`, shot: () => ({ name: '', pos: () => posX(course, -200, -150, 160), look: () => posX(course, 300, 0, 0) }) },
   ];
+  const gunHM = `${Math.floor(GUN / 3600)}:${String(Math.floor(GUN / 60) % 60).padStart(2, '0')}`;
   if (lots.length) S.push({ t: GUN - 2100, sp: 20, secs: 8, title: 'スタート前　ブロックごとに会場で待機', shot: () => ({ name: '', pos: () => at(lx + 160, ly - 120, 110), look: () => at(lx, ly, 0) }) });
   S.push(
     { t: GUN - 600, sp: 15, secs: 7, title: 'スタート地点へ整列', shot: () => fc('スタート（俯瞰）') },
-    { t: GUN - 9, sp: 1, secs: 15, title: '号砲　9:00 スタート', shot: () => fc('スタート台') },
+    { t: GUN - 9, sp: 1, secs: 15, title: `号砲　${gunHM} スタート`, shot: () => fc('スタート台') },
     { t: GUN + 45, sp: 4, secs: 9, title: 'スタートを切るランナーの波', shot: () => fc('スタート（俯瞰）') },
-    { t: whenAt(win, map.turns[0] - 70), sp: 1, secs: 12, title: '先頭　江の島の折り返し', shot: () => fc('江の島') },
+    { t: whenAt(win, map.turns[0] - 70), sp: 1, secs: 12, title: `先頭　${EVENT.turnShort[0]}の折り返し`, shot: () => fc(EVENT.turnShort[0]) },
     { sp: 1, secs: 9, title: '先頭を中継バイクで', shot: TV.bike },
     { t: GUN + 5400, sp: 6, secs: 8, title: '大きな集団', shot: TV.pack },
     { t: whenAt(win, km(30)), sp: 2, secs: 9, title: '先頭　30km', shot: TV.heli },
@@ -1606,7 +1669,7 @@ function tvCaption(): [string, string] {
   const after = simT - GUN;
   const l1 = `LIVE　${EVENT.title}　${shotName}`;
   const l2 = counts.run > 0 ? `先頭 ${(counts.leader / SCALE / 1000).toFixed(1)}km　号砲から ${fmtHMS(Math.max(0, after))}　走行中 ${counts.run.toLocaleString()} 人　完走 ${counts.fin.toLocaleString()} 人`
-    : after < 0 ? `号砲まで ${fmtHMS(-after)}　スタート：大磯西IC（西湘バイパス）` : `号砲から ${fmtHMS(after)}　完走 ${counts.fin.toLocaleString()} 人`;
+    : after < 0 ? `号砲まで ${fmtHMS(-after)}　スタート：${EVENT.startName}` : `号砲から ${fmtHMS(after)}　完走 ${counts.fin.toLocaleString()} 人`;
   return [l1, l2];
 }
 
@@ -1692,7 +1755,7 @@ function drawCharts(t: number) {
   for (let k = 0; k <= 40; k += 10) { const x = k * 1000 / course.L * W; sctx.fillRect(x, H - 12, 1, 4); sctx.fillText(`${k}`, x + 2, H - 2); }
   for (const g of race.gates) { const x = g.d / course.L * W; sctx.fillStyle = t > g.close ? '#e74c3c' : '#2ecc71'; sctx.fillRect(x - 1, 0, 2, 6); }
   const bd = sweepDistAt(race.sweep, t); if (t > START_CLOSE) { sctx.fillStyle = '#e67e22'; sctx.fillRect(bd / course.L * W - 2, H - 22, 4, 10); }
-  for (const [d, name] of [[map.turns[0], '江の島'], [map.turns[1], '二宮']] as [number, string][]) { sctx.fillStyle = '#ccd'; sctx.fillText(name, d / course.L * W - 12, 18); }
+  for (const [d, name] of map.turns.map((d, i) => [d, EVENT.turnShort[i] ?? '']) as [number, string][]) { sctx.fillStyle = '#ccd'; sctx.fillText(name, d / course.L * W - 12, 18); }
   // ゴール
   const HW = hist.width, HH = hist.height;
   hctx.clearRect(0, 0, HW, HH); hctx.fillStyle = 'rgba(255,255,255,0.08)'; hctx.fillRect(0, 0, HW, HH);
@@ -1855,7 +1918,14 @@ function updateHud() {
   $('noticeOk').onclick = () => { $('notice').classList.remove('show'); localStorage.setItem('shonan-notice', '1'); };
 }
 $('about').onclick = () => $('aboutPanel').classList.toggle('show');
-$('aboutText').innerHTML = `
+$('aboutText').innerHTML = !SHONAN ? `
+<p><b>使ったデータ・推定した所</b></p>
+<ul>${(EVENT.notes ?? []).map((n) => `<li>${n}</li>`).join('')}
+<li>建物 ${map.buildings.length.toLocaleString()} 棟の形は国土地理院の地図から、高さ・屋根・窓は推定。沿道の応援の人数・場所、誘導員・警備員・救護の一人ひとりの位置、車の量は推定。</li>
+<li>走る・ジョグ・歩くの動きは、カーネギーメロン大学のモーションキャプチャ（CMU Graphics Lab Motion Capture Database、BVH 版）の実測から。服装・身長は一人ひとり違う（推定）。ロゴは描いていない。</li>
+<li>「自分の記録で追体験」は、入力したタイムにいちばん近い人を自分とみなす。入力はこのブラウザの中だけに保存。</li>
+</ul>
+<p>出典：${EVENT.sources}${HELI_OPT.credit ? `、中継のヘリのモデル：${HELI_OPT.credit}` : ''}</p>` : `
 <p><b>使ったデータ（実際の記録）</b></p>
 <ul>
 <li>フルマラソン完走者 <b>${race.stats.finish.toLocaleString()}</b> 人全員のネットタイム・性別・年代（大会公式「年代別順位」）。氏名とゼッケンは使っていません。</li>

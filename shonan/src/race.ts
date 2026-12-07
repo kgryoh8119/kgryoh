@@ -17,7 +17,7 @@ export interface Results {
   sex: string; age: string; net: number[]; seed: number[];
   starters: { M: number; F: number }; finishers: { M: number; F: number };
   gates: { name: string; km: number; close: string }[];
-  fun10k: { start: string; limitMin: number; starters: number; finishers: number; best: { M: number; F: number } };
+  fun10k: { start: string; limitMin: number; starters: number; finishers: number; best: { M: number; F: number }; dist?: number; median?: number; sigma?: number; from?: string };
 }
 
 export interface Gate { name: string; d: number; close: number }
@@ -139,6 +139,8 @@ export interface Race {
   gates: Gate[];
   L: number; L10: number;
   start10: number;
+  /** 短い種目（ファンラン）の公式の距離（m） */
+  ten: { dist: number };
   sweep: { d: number; t: number }[]; // 収容バスの時刻表（距離→時刻）
   stats: { full: number; finish: number; dnf: number; ten: number; dnfByGate: Record<string, number>; rescued: number };
 }
@@ -284,30 +286,31 @@ export function buildRace(res: Results, course: CourseInfo): Race {
 
   // 10km（記録の一覧は無い。完走 4,433 人・トップ 32:31／女子 37:06・制限 2 時間から対数正規で作った推定）
   const start10 = hms(res.fun10k.start);
+  const F10 = res.fun10k, D10 = F10.dist ?? 10000; // 種目の距離（m）。記録の分布はこの距離での値
   const n10 = res.fun10k.finishers;
   const L10 = course.L10;
   const ten: Runner[] = [];
   for (let k = 0; k < n10; k++) {
     const p = (k + 0.5) / n10;
     const z = normInv(p);
-    let net = Math.exp(Math.log(3720) + 0.24 * z); // 中央値 62 分
-    net = Math.max(1951 + k * 0.6, Math.min(res.fun10k.limitMin * 60 - 60, net));
+    let net = Math.exp(Math.log(F10.median ?? 3720) + (F10.sigma ?? 0.24) * z); // 湘南：中央値 62 分（10km）
+    net = Math.max(F10.best.M + k * 0.6, Math.min(res.fun10k.limitMin * 60 - 60, net));
     const sex: 0 | 1 = R() < 0.47 ? 1 : 0;
-    if (sex === 1) net = Math.max(2226, net * 1.06);
-    ten.push({ ev: Ev.Ten, evD: [], evDur: [], evRate: [], evKind: [], evE: new Float32Array(0), evR: new Float32Array(0), netRun: 0, sex, age: 2 + Math.floor(R() * 5), net: net * (L10 / 10000), cross: 0, prof: 0, stopD: Infinity, stopT: Infinity, lane: R() * 2 - 1, dnfAt: '', planDnf: false, hue: R(), seedRank: net + R() * 600 });
+    if (sex === 1) net = Math.max(F10.best.F, net * 1.06);
+    ten.push({ ev: Ev.Ten, evD: [], evDur: [], evRate: [], evKind: [], evE: new Float32Array(0), evR: new Float32Array(0), netRun: 0, sex, age: 2 + Math.floor(R() * 5), net: net * (L10 / D10), cross: 0, prof: 0, stopD: Infinity, stopT: Infinity, lane: R() * 2 - 1, dnfAt: '', planDnf: false, hue: R(), seedRank: net + R() * 600 });
   }
   ten.sort((a, b) => a.seedRank - b.seedRank);
   ten.forEach((r, i) => {
     r.seedRank = i;
     r.cross = start10 + 5 + 360 * Math.pow(i / ten.length, 1.05); // 最後尾まで約 6 分（10 分で閉鎖）
-    r.prof = profIndex(0.04 + 0.05 * Math.min(1, (r.net - 1900) / 5000), 0.16 * i / ten.length);
+    r.prof = profIndex(0.04 + 0.05 * Math.min(1, (r.net - 1900 * L10 / D10) / 5000), 0.16 * i / ten.length);
   });
   for (const r of ten) finalize(r, profiles10[r.prof]);
   runners.push(...ten);
 
   const nDnf = full.filter((r) => r.stopD !== Infinity).length;
   return {
-    runners, profiles, profiles10, gates, L, L10, start10, sweep,
+    runners, profiles, profiles10, gates, L, L10, start10, sweep, ten: { dist: D10 },
     stats: { full: full.length, finish: full.length - nDnf, dnf: nDnf, ten: ten.length, dnfByGate, rescued },
   };
 }

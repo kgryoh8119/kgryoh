@@ -59,7 +59,19 @@ export interface MarathonEvent {
   /** 定点カメラにする地名（地図の注記の名前）と表示名 */
   cams: [string, string][];
   /** 「見る場所」のボタン：名前と、コース上の距離（m、地図の上）か特別な場所 */
-  views: { label: string; d: number | 'start' | 'finish' | 'all'; dist: number; polar: number; az: number }[];
+  views: { label: string; d?: number; km?: number; turn?: number; dist: number; polar: number; az: number }[];
+  /** 折り返しの看板（map.turns と同じ並び）・短い名前（グラフ・カメラ）・10km の部の折り返し */
+  turnNames: string[]; turnShort: string[]; turnNames10?: string[];
+  /** スタート地点の名前（画面の上の表示）・短い種目の名前（看板。無ければ「10km」） */
+  startName: string; tenName?: string;
+  /** 'shonan'：湘南だけの飾り・ミニ種目・説明を出す */
+  extras?: 'shonan';
+  /** 都心の大会：地面を舗装の色に */
+  urban?: boolean;
+  /** 説明の欄（ほかの大会）：出典と推定の注記（HTML の li の中身） */
+  notes?: string[];
+  /** トップ画面の説明と、見出しの下の 1 行 */
+  sub?: string;
   /** 大会ごとの建物・飾り（水族館・駅など） */
   decorate?: (ctx: DecorateCtx) => void;
   /** 取り除く地図の建物（作った建物と重なる所） */

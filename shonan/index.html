@@ -16,6 +16,8 @@
   #top { left: 12px; top: 12px; width: 330px; }
   #top h1 { font-size: 14px; margin: 0 0 2px; font-weight: 700; letter-spacing: 0.02em; }
   #top .sub { font-size: 11px; color: #9fb3c8; }
+  #home { font-size: 11px; color: #8fc1ff; text-decoration: none; display: inline-block; margin-bottom: 3px; }
+  #home:hover { text-decoration: underline; }
   #countdown { position: fixed; left: 50%; top: 22%; transform: translateX(-50%); font-size: 96px; font-weight: 800; color: #fff; text-shadow: 0 3px 14px rgba(0,0,0,.6); pointer-events: none; display: none; z-index: 5; font-variant-numeric: tabular-nums; }
   #clock { font-size: 40px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; margin-top: 6px; }
   #since { font-size: 12px; color: #9fb3c8; }
@@ -86,6 +88,7 @@ body.export #notice, body.export #menuBtn { display: none !important; }
 </div>
 <div id="countdown"></div>
 <div id="top" class="panel">
+  <a id="home" href="../index.html">← 大会を選ぶ</a>
   <h1>第20回 湘南国際マラソン 再現シミュレーション</h1>
   <div class="sub">2025年12月7日（日）大磯〜江の島〜二宮　公式記録 16,142 人分から再現</div>
   <div id="clock">8:50:00</div>
@@ -102,8 +105,7 @@ body.export #notice, body.export #menuBtn { display: none !important; }
 <div id="right" class="panel">
   <div class="t">見る場所</div>
   <div class="views">
-    <button data-view="start">スタート</button><button data-view="chigasaki">茅ヶ崎</button><button data-view="enoshima">江の島</button>
-    <button data-view="ninomiya">二宮</button><button data-view="finish">フィニッシュ</button><button data-view="all">全体</button>
+    <button data-view="start">スタート</button><button data-view="finish">フィニッシュ</button><button data-view="all">全体</button>
     <button data-view="leader">先頭を追う</button><button data-view="bus">収容バスを追う</button>
   </div>
   <div class="t">ランナーを追う（記録がこのくらいの人）</div>

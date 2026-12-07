@@ -40,6 +40,22 @@ function wave(g: CanvasRenderingContext2D, x0: number, x1: number, y: number, a:
   g.stroke();
 }
 
+/** ほかの大会：写真を使っていないので、無地の白っぽい板に紺の文字だけ（大会のロゴや標語は描かない） */
+function plainTexture(label: string): THREE.CanvasTexture {
+  const cv = document.createElement('canvas'); cv.width = W * PX; cv.height = H * PX;
+  const g = cv.getContext('2d')!;
+  const Y = (m: number) => (H - m) * PX;
+  g.fillStyle = '#eef1f4'; g.fillRect(0, 0, cv.width, cv.height);
+  g.fillStyle = '#1d3557'; g.fillRect(0, Y(BEAM1), cv.width, (BEAM1 - BEAM0) * PX);
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = '#1d3557'; g.font = `bold ${1.4 * PX}px "Helvetica Neue", Arial, sans-serif`;
+  g.fillText(label, (W / 2) * PX, Y(7.6));
+  g.fillStyle = '#ffffff'; g.font = `bold ${1.1 * PX}px "Helvetica Neue", Arial, sans-serif`;
+  g.fillText(label, (W / 2) * PX, Y((BEAM0 + BEAM1) / 2));
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+
 function faceTexture(label: string): THREE.CanvasTexture {
   const cv = document.createElement('canvas'); cv.width = W * PX; cv.height = H * PX;
   const g = cv.getContext('2d')!;
@@ -104,11 +120,11 @@ class Clock {
 export interface Gate { group: THREE.Group; update(t: number): void }
 
 /** ゲート。group の原点は道の中心の地面、+z が進む向き。clocks：[題, 起点の時刻] */
-export function makeGate(label: string, clocks: [string, number][], roadW: number): Gate {
+export function makeGate(label: string, clocks: [string, number][], roadW: number, plain = false): Gate {
   const group = new THREE.Group();
   const shape = outline();
-  const tex = faceTexture(label);
-  const yellow = new THREE.MeshLambertMaterial({ color: 0xe9b322 });
+  const tex = plain ? plainTexture(label) : faceTexture(label);
+  const yellow = new THREE.MeshLambertMaterial({ color: plain ? 0xd5dae0 : 0xe9b322 });
   const D = 0.7;
   const body = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: D, bevelEnabled: false, curveSegments: 20 }), yellow);
   body.position.set(-W / 2, 0, -D / 2); body.castShadow = true; group.add(body);
@@ -132,7 +148,7 @@ export function makeGate(label: string, clocks: [string, number][], roadW: numbe
   // 緑と白のコーン（ゲートの前の両側）
   const coneG = new THREE.ConeGeometry(0.22, 0.7, 10); coneG.translate(0, 0.35, 0);
   const coneG2 = new THREE.CylinderGeometry(0.12, 0.16, 0.16, 10); coneG2.translate(0, 0.38, 0);
-  const green = new THREE.MeshLambertMaterial({ color: 0x2aa05a }), white = new THREE.MeshLambertMaterial({ color: 0xf4f4f2 });
+  const green = new THREE.MeshLambertMaterial({ color: plain ? 0xf26a1e : 0x2aa05a }), white = new THREE.MeshLambertMaterial({ color: 0xf4f4f2 });
   for (const sx of [-1, 1]) for (let k = 0; k < 6; k++) {
     const x = sx * (W / 2 - LEG - 0.4), z = -4 - k * 3;
     const c = new THREE.Mesh(coneG, green); c.position.set(x, 0, z); group.add(c);
@@ -150,7 +166,7 @@ export function makeGate(label: string, clocks: [string, number][], roadW: numbe
   const poleG = new THREE.CylinderGeometry(0.025, 0.025, 3.4, 5); poleG.translate(0, 1.7, 0);
   const flagG = new THREE.PlaneGeometry(0.6, 2.2); flagG.translate(0.32, 2.2, 0);
   const flagCv = document.createElement('canvas'); flagCv.width = 32; flagCv.height = 128;
-  const fgx = flagCv.getContext('2d')!; fgx.fillStyle = '#ffffff'; fgx.fillRect(0, 0, 32, 128); fgx.fillStyle = '#2aa05a'; fgx.fillRect(0, 0, 32, 10); fgx.fillStyle = '#f2bd27'; fgx.fillRect(0, 118, 32, 10);
+  const fgx = flagCv.getContext('2d')!; fgx.fillStyle = '#ffffff'; fgx.fillRect(0, 0, 32, 128); if (!plain) { fgx.fillStyle = '#2aa05a'; fgx.fillRect(0, 0, 32, 10); fgx.fillStyle = '#f2bd27'; fgx.fillRect(0, 118, 32, 10); }
   const flagT = new THREE.CanvasTexture(flagCv); flagT.colorSpace = THREE.SRGBColorSpace;
   const flagM = new THREE.MeshLambertMaterial({ map: flagT, side: THREE.DoubleSide });
   const poleM = new THREE.MeshLambertMaterial({ color: 0x9a9a9a });

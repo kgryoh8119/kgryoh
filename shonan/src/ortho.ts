@@ -5,7 +5,7 @@ import type { Ground, MapData } from './world';
  * 地面に貼る航空写真（国土地理院 シームレス空中写真）。tools/build_ortho.py が作った 400m 四方の画像を、地形に沿わせて貼る。
  * コースから 190〜225m で透明にして、もとの地面へなじませる。
  */
-const TILES = import.meta.glob('../data/ortho/*.jpg', { query: '?inline', import: 'default', eager: true }) as Record<string, string>;
+const TILES = import.meta.glob('@ortho/*.jpg', { query: '?inline', import: 'default', eager: true }) as Record<string, string>;
 const T = 400, CELL = 20, R0 = 190, R1 = 225;
 
 export function buildOrtho(scene: THREE.Scene, G: Ground, map: MapData): number {

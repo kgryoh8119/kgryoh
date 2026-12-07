@@ -3,4 +3,5 @@ dist/
 shots/
 .claude/worktrees/
 dist-shonan/
+dist-*/
 __pycache__/

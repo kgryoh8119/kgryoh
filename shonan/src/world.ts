@@ -14,6 +14,8 @@ export interface MapData {
 }
 
 const U = 0.5;
+/** 都心の大会（地面を舗装の色に、遠くの海を出さない）。main.ts が地形を作る前に決める */
+export const URBAN = { on: false };
 /** 道路の表面の高さ（地面からの上げ）。人・物はこの上に立つ */
 export const ROAD_Y = 0.18;
 /** 駐車場などの舗装の高さ（地面から） */
@@ -163,10 +165,12 @@ export class Ground {
     const { nx, ny, x0, y0, st } = this;
     const pos = new Float32Array(nx * ny * 3), col = new Float32Array(nx * ny * 3);
     const cLow = new THREE.Color(0xc3c9a4), cHigh = new THREE.Color(0x6f8a55), cSand = new THREE.Color(0xd9cfa8), cSea = new THREE.Color(0x8a8a70), c = new THREE.Color();
+    const cCity = new THREE.Color(0xaeaca6);
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
       const k = j * nx + i, h = this.h[k];
-      pos[k * 3] = x0 + i * st; pos[k * 3 + 1] = h < -2.9 ? -4 : h; pos[k * 3 + 2] = -(y0 + j * st);
-      if (h < 0) c.copy(cSea); else if (h < 1.2) c.copy(cSand).lerp(cLow, h / 1.2); else c.copy(cLow).lerp(cHigh, Math.min(1, (h - 8) / 40));
+      pos[k * 3] = x0 + i * st; pos[k * 3 + 1] = h < -2.9 && !URBAN.on ? -4 : h; pos[k * 3 + 2] = -(y0 + j * st);
+      if (URBAN.on) c.copy(cCity); // 都心：地面は舗装・敷地の灰色（海抜ゼロメートルの所も陸）
+      else if (h < 0) c.copy(cSea); else if (h < 1.2) c.copy(cSand).lerp(cLow, h / 1.2); else c.copy(cLow).lerp(cHigh, Math.min(1, (h - 8) / 40));
       col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b;
     }
     const idx: number[] = [];
@@ -398,7 +402,7 @@ export function buildWorld(scene: THREE.Scene, map: MapData, G: Ground) {
 
   // 地形（陸・丘・江の島の山）。外側は平らな陸と海
   scene.add(G.mesh());
-  const land = new THREE.Mesh(new THREE.PlaneGeometry(90000, 60000), new THREE.MeshLambertMaterial({ color: 0xbfc59f }));
+  const land = new THREE.Mesh(new THREE.PlaneGeometry(90000, 60000), new THREE.MeshLambertMaterial({ color: URBAN.on ? 0xaeaca6 : 0xbfc59f }));
   land.rotation.x = -Math.PI / 2; land.position.set(-5000, -6, -8000); scene.add(land);
 
   // 海・川（穴＝島つき）。川は地面の高さに合わせる
@@ -417,7 +421,7 @@ export function buildWorld(scene: THREE.Scene, map: MapData, G: Ground) {
   scene.add(sea);
   // 遠くの海
   const farSea = new THREE.Mesh(new THREE.PlaneGeometry(200000, 80000), new THREE.MeshPhongMaterial({ color: 0x3a86bd, specular: 0x283c4c, shininess: 20 }));
-  farSea.rotation.x = -Math.PI / 2; farSea.position.set(0, -2.5, 40000 + 4000); scene.add(farSea);
+  farSea.rotation.x = -Math.PI / 2; farSea.position.set(0, -2.5, 40000 + 4000); if (!URBAN.on) scene.add(farSea);
 
   // 砂浜
   const sandPos: number[] = [], sandCol: number[] = [];
