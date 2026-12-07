@@ -374,7 +374,7 @@ function planEvents(r: Runner, L: number, scale: number, R: () => number) {
   const ws = WATER_KM.map((k) => k * 1000 * scale).filter(() => true);
   for (let k = 0; k < nW; k++) {
     const d = ws[Math.min(ws.length - 1, Math.floor((k + 0.3 + R() * 0.6) * ws.length / nW))];
-    if (!ev.some((e) => e[0] === d)) ev.push([d + 2 + R() * 22, 6 + R() * 10 + slow * 6, 0, Kind.Water]);
+    if (!ev.some((e) => Math.abs(e[0] - d) < 30)) ev.push([d - 4.5 + R() * 9, 6 + R() * 10 + slow * 6, 0, Kind.Water]); // 机（給水ポイントの前後 ±4.5m）の前で止まる
   }
   // 給食：歩きながら食べる（ゆっくり歩く 8〜40 秒）
   for (const f of FOOD) if (R() < 0.15 + slow * 0.7) ev.push([f.km * 1000 * scale + 2 + R() * 25, 8 + R() * 20 + slow * 12, 0.25, Kind.Food]);

@@ -14,6 +14,7 @@ import { makeBoards, board, type KmBoard } from './kmsigns';
 import type { StartBlock } from './event-types';
 import { makeHeli, heliFromModel, type Heli, type HeliModelOpt } from './heli';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 const KM_SIDE = 11.2; // 看板は進む向きの左の端
 import { makeGate, makeStartTower, START_TOP, type Gate } from './gates';
 import { guestStyle, runnerStyle, spectatorStyle, staffStyle } from './styles';
@@ -106,6 +107,7 @@ function posOn(c: Course, d: number, side: number, h = 0) { // side: 進む向�
   return new THREE.Vector3(x, G.stand(x, y, P[0], P[1]) + h, -y);
 }
 /** 物をコースの横に置く。物の +Z が進む向き、+X が左 */
+const tankStaff: number[] = []; // 給水タンク車の横の人（人の表が出来てから置く）
 function placeOn(o: THREE.Object3D, c: Course, d: number, side: number, yaw = 0) {
   o.position.copy(posOn(c, d, side)); c.at(d, P); o.rotation.y = Math.atan2(P[2], -P[3]) + yaw; scene.add(o); return o;
 }
@@ -279,6 +281,13 @@ EVENT.decorate?.({ scene, G, map, course, nearSigns: [] });
     for (const [a, l] of [[0, 0], [1.4, 0.9], [1.4, -0.9], [-3, 0], [-6, 0]]) cones.push(at(a, l));
     put(turnSign(), 1.8, 0);
   }
+  // 2t の給水タンク車（公式マニュアル：水かけ・近くの給水ポイントの補充用。止めたまま動かない）。待避所・道ばたの左に
+  for (const km of EVENT.waterTanks ?? []) {
+    const d = km * 1000 * SCALE; if (d > course.L - 20) continue;
+    const { put } = frame(course, d + 6);
+    put(tanker(), 0, 12.2, Math.PI / 2);
+    tankStaff.push(d + 3);
+  }
   const im = new THREE.InstancedMesh(coneGeo(0xf26a1e, 0xf4f4f4, 0x2a2a2a), new THREE.MeshLambertMaterial({ vertexColors: true }), cones.length);
   const m4 = new THREE.Matrix4();
   cones.forEach((v, i) => im.setMatrixAt(i, m4.makeTranslation(v.x, v.y, v.z)));
@@ -325,6 +334,7 @@ function addPerson(d: number, side: number, staff: boolean, act: number, from: n
   people.push({ x, y, h: G.stand(x, y, P[0], P[1]), sin: sg * P[3], cos: sg * P[2], d, d2, from, to, ph: rnd() * 6.28, rnd: rnd(), staff, act });
 }
 const STAFF_FROM = GUN - 3600;
+for (const d of tankStaff) addPerson(d, 10.6, true, Mode.Stand, STAFF_FROM, sweepAt(d) + 600);
 // スタート台の上：スターター（大会名誉会長）と来賓・司会。大人だけで身長をそろえる（顔や名前は描かない）
 // 号砲（2025 年の発表：9 時の号砲、スターターは大会名誉会長）：12 秒前から右手のピストルを真上に挙げ、9:00:00 に撃つ。
 // 来賓は号砲まで立って待ち、そのあとは拍手と手を振って送り出す
@@ -384,17 +394,49 @@ function towerMode(i: number, f: Person, t: number): number {
   return e < 1500 ? f.act : Mode.Stand;
 }
 
-// 給水：ジャグの並ぶ机（推定 2.5km ごと）。ランナーは左へ寄って止まり、マイボトルに注いで飲む
+// 給水ポイント（公式の給水・給食マニュアルの配置図）：長机 4 台を道に沿って並べ、手前 2 台に水（12L のリターナブルボトル）、
+// 奥 2 台にスポーツドリンクなど（20L のステンレスのジャグ。机の下に替え）、真ん中に緑のかご台車。後ろのプラダンの上に替えのボトル。
+// テントは無し。ボランティアは 1〜2 人。約 200m おき（171 か所）なので、1 つの形をインスタンスで並べる
 const WATER_SIDE = 9.6, WATER_RUN = 8.6;
-for (const km of WATER_KM) {
-  const d0 = km * 1000 * SCALE;
-  if (d0 > course.L - 50) continue;
-  const g = new THREE.Group();
-  for (let k = 0; k < 3; k++) tableWith(g, 3 + k * 8.5, 'jug');
-  canopy(g, 2.2, 6, 0.5, matCanopyB);
-  g.add(smallSign('給水', 'rgba(30,110,210,0.95)', 3.4, 3));
-  placeOn(g, course, d0, WATER_SIDE);
-  for (let k = 0; k < 3; k++) addPerson(d0 + 3 + k * 8.5, WATER_SIDE + 0.9, true, Mode.HandOut, STAFF_FROM, sweepAt(d0) + 600);
+const WATER_INFO: { n: number; known: boolean; drinks?: string }[] = EVENT.waterInfo ?? WATER_KM.map((_, i) => ({ n: i + 1, known: false }));
+{
+  const parts: THREE.BufferGeometry[] = [];
+  const add = (g: THREE.BufferGeometry, c: number, x: number, y: number, z: number) => {
+    g = g.index ? g.toNonIndexed() : g; g.deleteAttribute('uv'); g.translate(x, y, z);
+    const col = new THREE.Color(c), n = g.getAttribute('position').count, a = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { a[i * 3] = col.r; a[i * 3 + 1] = col.g; a[i * 3 + 2] = col.b; }
+    g.setAttribute('color', new THREE.BufferAttribute(a, 3)); parts.push(g);
+  };
+  const box = (w: number, h: number, d: number, c: number, x: number, y: number, z: number) => add(new THREE.BoxGeometry(w, h, d), c, x, y + h / 2, z);
+  const cyl = (r: number, h: number, c: number, x: number, y: number, z: number) => add(new THREE.CylinderGeometry(r, r, h, 10), c, x, y + h / 2, z);
+  const table = (z: number) => { box(0.45, 0.04, 1.8, 0xf2f2ef, 0, 0.68, z); for (const sz of [-0.8, 0.8]) box(0.36, 0.68, 0.04, 0x8d8f93, 0, 0, z + sz); };
+  for (const z of [-4.3, -2.2]) { // 水：ボトルを台に寝かせて、コックから注ぐ
+    table(z);
+    for (const dz of [-0.55, 0, 0.55]) { box(0.36, 0.1, 0.4, 0xe9e9e6, 0, 0.72, z + dz); add(new THREE.CylinderGeometry(0.135, 0.135, 0.38, 10).rotateZ(Math.PI / 2), 0x9cc9ea, 0.02, 0.96, z + dz); }
+  }
+  for (const z of [2.2, 4.3]) { // スポーツドリンクなど：ジャグを 3 つ、机の下に 3 つ
+    table(z);
+    for (const dz of [-0.55, 0, 0.55]) { cyl(0.165, 0.4, 0xc9ccd1, 0, 0.72, z + dz); cyl(0.165, 0.4, 0xb9bcc1, 0.02, 0, z + dz); box(0.06, 0.05, 0.05, 0x222222, -0.19, 0.78, z + dz); }
+  }
+  box(0.62, 1.5, 0.8, 0x3f9a4a, 0.15, 0.05, 0); // かご台車
+  for (const dy of [0.25, 0.7, 1.15]) cyl(0.14, 0.38, 0x9cc9ea, 0.15, dy, 0);
+  box(0.9, 0.03, 1.4, 0xd8dde3, 1.3, 0, -3.2); // プラダン + 替えのボトル
+  for (const [dx, dz, dy] of [[1.12, -3.6, 0], [1.48, -3.6, 0], [1.12, -3.2, 0], [1.48, -3.2, 0], [1.12, -2.8, 0], [1.48, -2.8, 0], [1.3, -3.4, 0.4], [1.3, -3.0, 0.4]]) cyl(0.135, 0.38, 0x9cc9ea, dx, 0.03 + dy, dz);
+  for (const z of [-3.25, 3.25]) box(0.4, 0.62, 0.4, 0x3b6fb6, 0.05, 0, z); // ゴミ箱（机の間）
+  const geo = mergeGeometries(parts);
+  const im = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }), WATER_KM.length);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
+  let n = 0;
+  WATER_KM.forEach((km, i) => {
+    const d0 = km * 1000 * SCALE;
+    if (d0 > course.L - 30) return;
+    course.at(d0, P); q.setFromAxisAngle(up, Math.atan2(P[2], -P[3]));
+    m.compose(posOn(course, d0, WATER_SIDE), q, one); im.setMatrixAt(n++, m);
+    // ボランティア：水の机の後ろに 1 人、ジャグの机の後ろに 1 人（番号で 1 人の所もある）
+    addPerson(d0 - 3.2, WATER_SIDE + 0.75, true, Mode.HandOut, STAFF_FROM, sweepAt(d0) + 600);
+    if (WATER_INFO[i].n % 3) addPerson(d0 + 3.2, WATER_SIDE + 0.75, true, Mode.HandOut, STAFF_FROM, sweepAt(d0) + 600);
+  });
+  im.count = n; im.castShadow = true; im.receiveShadow = true; im.computeBoundingSphere(); im.frustumCulled = false; scene.add(im);
 }
 // 給食（公式の 6 か所と品目）
 const FOOD_SIDE = 10.2, FOOD_RUN = 8.6;
@@ -926,7 +968,7 @@ const NSTAFF = people.length;
       if (rnd() > dens) continue;
       const off = side * (11 + rnd() * 3.5);
       // 給水・給食・トイレの所は空ける
-      if (side > 0 && (WATER_KM.some((k) => d - k * 1000 * SCALE > -3 && d - k * 1000 * SCALE < 28) || toiletD.some((q) => d - q > -35 && d - q < 10))) continue;
+      if (side > 0 && (WATER_KM.some((k) => Math.abs(d - k * 1000 * SCALE) < 7) || toiletD.some((q) => d - q > -35 && d - q < 10))) continue;
       const back = 2 * turn1 - d; // 帰りに同じ所を通る距離
       const tLeave = Math.max(sweepAt(d), sweepAt(back));
       addPerson(d, off, false, Mode.Cheer, GUN - 3600, tLeave + 900 + rnd() * 900, back);
@@ -1219,7 +1261,7 @@ function fpHud() {
   if (!ten && s.state === 1) {
     const w = WATER_KM.find((k) => k * 1000 * SCALE > s.d + 5), f = FOOD.find((x) => x.km * 1000 * SCALE > s.d + 5);
     const g = race.gates.find((x) => x.d > s.d);
-    if (w) next += `次の給水 ${((w * 1000 * SCALE - s.d) / 1000).toFixed(2)}km<br>`;
+    if (w) { const wi = WATER_INFO[WATER_KM.indexOf(w)]; next += `次の給水（${wi.n} 番${wi.drinks ? '：' + wi.drinks : ''}）まで ${Math.round(w * 1000 * SCALE - s.d)}m<br>`; }
     if (f) next += `次の給食 ${f.name.split(' ')[0]}（${f.items}）まで ${((f.km * 1000 * SCALE - s.d) / 1000).toFixed(1)}km<br>`;
     if (g) next += `次の関門 ${g.name.split(' ')[0]}：閉鎖 ${fmtHM(g.close)}（あと ${fmtHMS(Math.max(0, g.close - simT))}）<br>`;
   }
@@ -1675,7 +1717,7 @@ $('aboutText').innerHTML = `
 <li>途中の通過タイム：10km ごとの計測はあるが一覧は非公開。後半の失速（速い人ほど小さい）・スタート直後の渋滞・折り返しの減速を入れた配分で、ネットタイムに合わせた。全完走者が全関門と 15:30 に間に合うことを確かめてある（${race.stats.rescued} 人は配分を調整）。</li>
 <li>途中棄権 ${race.stats.dnf.toLocaleString()} 人：タイムも場所も非公開。関門で止められた人（推定 ${Object.entries(race.stats.dnfByGate).filter(([k]) => k.startsWith('第')).reduce((a, [, v]) => a + v, 0)} 人）と体調不良などでやめた人に分けた。</li>
 <li>ファンラン 10km（9:50 スタート・虹ケ浜折り返し）${race.stats.ten.toLocaleString()} 人のタイムは、完走数・優勝タイム・制限時間から作った分布。</li>
-<li>給水・給食・トイレ・歩き：給食 6 か所と品目・救護所・トイレの場所は公式。給水所は 2.5km ごとと仮定。誰がどこで何秒止まるかは推定（2:40 より速い人は止まらない、遅い人ほど給食と歩きが多い、1 割強がトイレに並ぶ）。止まった分は走る所を速くして、ネットタイムは記録どおり。</li>
+<li>給水・給食・トイレ・歩き：給食 6 か所と品目・救護所・トイレの場所は公式。給水ポイントは公式の給水・給食マニュアルどおり約 200m おきに 171 か所（長机 4 台・水のボトルとスポーツドリンクなどのジャグ・かご台車）。番号と km・置いてある飲み物は資料のある区間（大磯西IC・柳島・浜須賀・辻堂）は資料から、ほかの区間は番号の並びから推定。2t の給水タンク車 4 台（33・35・37・39.6km）も資料から。誰がどこで何秒止まるかは推定（2:40 より速い人は止まらない、遅い人ほど給食と歩きが多い、1 割強がトイレに並ぶ）。止まった分は走る所を速くして、ネットタイムは記録どおり。</li>
 <li>沿道の地面：コースから約 200m までは国土地理院のシームレス空中写真（約 1m/画素）を地形に貼った。松林は地図の植生記号（針葉樹林など）と空中写真の緑の所から置いた。街灯・ガードレール・中央分離帯・フェンス・コーン・信号・横断歩道・案内標識は当日の写真の並びから推定して道路に沿って置いた。</li>
 <li>沿道の応援の人数・場所、建物の高さ・屋根・窓（地図には形だけ）は推定。地面の高さと橋は国土地理院の標高と道路から。西湘バイパス区間には応援を置いていない。</li>
 </ul>

@@ -35,6 +35,10 @@ export interface MarathonEvent {
   /** 号砲・制限・スタート閉鎖（0:00 からの秒） */
   gun: number; limit: number; startClose: number;
   waterKm: number[];
+  /** 給水ポイントの番号（waterKm と同じ並び）と、資料で分かる所は置いてある飲み物（12L ボトル本数・20L ジャグ個数） */
+  waterInfo?: { n: number; known: boolean; drinks?: string }[];
+  /** 給水タンク車を止めておく所（km） */
+  waterTanks?: number[];
   food: { km: number; name: string; items: string }[];
   medic: { name: string; km: number[] }[];
   toiletKm: number[];
