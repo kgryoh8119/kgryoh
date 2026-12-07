@@ -1151,8 +1151,20 @@ if (!SHONAN) {
 const edgeAt = (d: number) => SHONAN ? 11 : edgeOf[Math.max(0, Math.min(edgeOf.length - 1, Math.round(d / EDGE_BIN)))];
 if (!SHONAN) { // ほかの大会：コース全体の両側。スタート・フィニッシュ・折り返しの前は多め。帰りに同じ道を通る所は、遅い方の収容バスまで残る
   const hot = [{ d: 0, w: 3.5, r: 700 }, { d: course.L, w: 4, r: 900 }, ...map.turns.map((d) => ({ d, w: 2.5, r: 600 }))];
+  // 大会の設定の「応援の多い所」：コースがそこから 80m 以内を通るたびに
+  const kx = 111320 * Math.cos(map.origin[0] * Math.PI / 180);
+  for (const sp of EVENT.cheerSpots ?? []) {
+    const sx = (sp.lon - map.origin[1]) * kx, sy = (sp.lat - map.origin[0]) * 111320; let inside = -1, best = { d: 0, q: Infinity };
+    for (let d = 0; d <= course.L; d += 5) {
+      course.at(d, P); const q = Math.hypot(P[0] - sx, P[1] - sy);
+      if (q < 80) { if (inside < 0) best = { d, q: Infinity }; inside = d; if (q < best.q) best = { d, q }; }
+      else if (inside >= 0) { hot.push({ d: best.d, w: sp.w, r: sp.r }); inside = -1; }
+    }
+    if (inside >= 0) hot.push({ d: best.d, w: sp.w, r: sp.r });
+  }
+  const base = EVENT.cheerBase ?? 0.14;
   for (let d = 0; d < course.L - 150; d += 1) {
-    let dens = 0.14; for (const hz of hot) dens += 0.14 * hz.w * Math.exp(-(((d - hz.d) / hz.r) ** 2));
+    let dens = base; for (const hz of hot) dens += base * hz.w * Math.exp(-(((d - hz.d) / hz.r) ** 2));
     for (const side of [-1, 1]) {
       if (rnd() > dens) continue;
       const off = side * (edgeAt(d) + 0.6 + rnd() * 3);
@@ -1926,7 +1938,7 @@ $('about').onclick = () => $('aboutPanel').classList.toggle('show');
 $('aboutText').innerHTML = !SHONAN ? `
 <p><b>使ったデータ・推定した所</b></p>
 <ul>${(EVENT.notes ?? []).map((n) => `<li>${n}</li>`).join('')}
-<li>建物 ${map.buildings.length.toLocaleString()} 棟の形は国土地理院の地図から、高さ・屋根・窓は推定。沿道の応援の人数・場所、誘導員・警備員・救護の一人ひとりの位置、車の量は推定。</li>
+<li>建物 ${map.buildings.length.toLocaleString()} 棟の形は国土地理院の地図から。${EVENT.urban ? '' : '高さ・'}屋根・窓は推定。沿道の応援の人数・場所、誘導員・警備員・救護の一人ひとりの位置、車の量は推定。</li>
 <li>走る・ジョグ・歩くの動きは、カーネギーメロン大学のモーションキャプチャ（CMU Graphics Lab Motion Capture Database、BVH 版）の実測から。服装・身長は一人ひとり違う（推定）。ロゴは描いていない。</li>
 <li>「自分の記録で追体験」は、入力したタイムにいちばん近い人を自分とみなす。入力はこのブラウザの中だけに保存。</li>
 </ul>

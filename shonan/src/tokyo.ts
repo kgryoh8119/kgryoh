@@ -71,9 +71,12 @@ function findBuilding(map: MapData, x: number, y: number) {
 function expressways(d: Deps, nearCourse: (x: number, y: number, r: number) => boolean) {
   const { map, G } = d; const u = map.unit;
   const kit = new Kit(), piers = new Kit();
+  const S0 = [0, 0, 0, 0]; d.course.at(0, S0);
   for (const [f, w] of map.expressways ?? []) {
     const pts: [number, number][] = []; for (let i = 0; i < f.length; i += 2) pts.push([f[i] * u, f[i + 1] * u]);
     if (pts.length < 2) continue;
+    // 西新宿の二層の道（都庁通りなど）は高架ではなくコースと同じ高さに描いているので、スタートの近く 400m は描かない
+    if (pts.some(([x, y]) => Math.hypot(x - S0[0], y - S0[1]) < 400)) continue;
     const hw = w / 2; let acc = 0, nextPier = 15;
     for (let i = 0; i + 1 < pts.length; i++) {
       const [x0, y0] = pts[i], [x1, y1] = pts[i + 1], dx = x1 - x0, dy = y1 - y0, l = Math.hypot(dx, dy); if (l < 0.2) continue;

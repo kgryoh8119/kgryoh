@@ -78,6 +78,9 @@ export interface MarathonEvent {
   decorate?: (ctx: DecorateCtx) => void;
   /** 取り除く地図の建物（作った建物と重なる所） */
   dropBuildings?: (map: MapData) => void;
+  /** 応援の多い所（緯度・経度、何倍か、広がり m）。コースがその近くを通るたびに多くする。cheerBase は 1m あたりの基本の人数 */
+  cheerSpots?: { lat: number; lon: number; w: number; r: number }[];
+  cheerBase?: number;
   /** 太陽の計算：緯度・経度・大会の日（1 月 1 日からの日数） */
   sun: { lat: number; lon: number; doy: number };
   /** 遠くの山（tools/build_far.py） */
