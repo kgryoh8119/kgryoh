@@ -284,9 +284,11 @@ EVENT.decorate?.({ scene, G, map, course, nearSigns: [] });
   // 2t の給水タンク車（公式マニュアル：水かけ・近くの給水ポイントの補充用。止めたまま動かない）。待避所・道ばたの左に
   for (const km of EVENT.waterTanks ?? []) {
     const d = km * 1000 * SCALE; if (d > course.L - 20) continue;
-    const { put } = frame(course, d + 6);
-    put(tanker(), 0, 12.2, Math.PI / 2);
-    tankStaff.push(d + 3);
+    const near = WATER_KM.some((k) => Math.abs(k * 1000 * SCALE - d) < 14); // 給水ポイントと重ならないよう先へ
+    const dd = d + (near ? 18 : 0);
+    const { put } = frame(course, dd + 6);
+    put(tanker(), 0, 12.4, Math.PI / 2);
+    tankStaff.push(dd + 3);
   }
   const im = new THREE.InstancedMesh(coneGeo(0xf26a1e, 0xf4f4f4, 0x2a2a2a), new THREE.MeshLambertMaterial({ vertexColors: true }), cones.length);
   const m4 = new THREE.Matrix4();
