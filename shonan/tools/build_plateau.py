@@ -15,13 +15,17 @@
   python3 -I build_plateau.py apply   shonan/data/plateau_bldg.json shonan/data/map.json   （shapely が要る）
 build_map.py で map.json を作り直したら apply をもう一度。
 """
-import json, math, os, struct, sys, urllib.request
+import json, math, os, struct, sys, time, urllib.request
 
 TILESET = ('https://assets.cms.plateau.reearth.io/assets/ef/44cc4e-632e-4765-b7ca-5fa3f0929afc/'
            '14205_fujisawa-shi_city_2025_citygml_1_op_bldg_3dtiles_lod1/tileset.json')
 LAT0, LON0 = 35.31, 139.37
+# ほかの大会：PLATEAU_TILESETS（tileset.json の URL をカンマで）と PLATEAU_ORIGIN（地図の原点「緯度,経度」）で切りかえる。
+# 例（東京マラソン：8 区の LOD1）は tools/build_map_tokyo.py の PLATEAU_TOKYO を参照
+TILESETS = os.environ['PLATEAU_TILESETS'].split(',') if os.environ.get('PLATEAU_TILESETS') else [TILESET]
+if os.environ.get('PLATEAU_ORIGIN'): LAT0, LON0 = map(float, os.environ['PLATEAU_ORIGIN'].split(','))
 KY = 111320; KX = 111320 * math.cos(math.radians(LAT0))
-R_SEL = 700
+R_SEL = int(os.environ.get('PLATEAU_R', 700))
 
 
 def course_pts(map_path):
@@ -30,24 +34,36 @@ def course_pts(map_path):
 
 
 def fetch(cache, map_path):
-    os.makedirs(os.path.join(cache, 'data'), exist_ok=True)
-    tp = os.path.join(cache, 'tileset.json')
-    if not os.path.exists(tp): urllib.request.urlretrieve(TILESET, tp)
-    t = json.load(open(tp)); pts = course_pts(map_path)
+    pts = course_pts(map_path)
     loc = lambda lon, lat: ((math.degrees(lon) - LON0) * KX, (math.degrees(lat) - LAT0) * KY)
     sel = []
-    def walk(n):
-        ch = n.get('children', [])
-        if 'content' in n and not ch:   # 末端（一番細かい）タイルだけ
-            w, s, e, nn = n['boundingVolume']['region'][:4]
-            (x0, y0), (x1, y1) = loc(w, s), loc(e, nn)
-            if any(x0 - R_SEL < x < x1 + R_SEL and y0 - R_SEL < y < y1 + R_SEL for x, y in pts): sel.append(n['content']['uri'])
-        for k in ch: walk(k)
-    walk(t['root'])
-    base = TILESET.rsplit('/', 1)[0]
-    for uri in sel:
-        p = os.path.join(cache, uri)
-        if not os.path.exists(p): urllib.request.urlretrieve(base + '/' + uri, p)
+    for k, ts in enumerate(TILESETS):
+        sub = f'ts{k}' if len(TILESETS) > 1 else ''
+        os.makedirs(os.path.join(cache, sub, 'data'), exist_ok=True)
+        tp = os.path.join(cache, sub, 'tileset.json')
+        if not os.path.exists(tp): urllib.request.urlretrieve(ts, tp)
+        t = json.load(open(tp))
+        mine = []
+        def walk(n):
+            ch = n.get('children', [])
+            if 'content' in n and not ch:   # 末端（一番細かい）タイルだけ
+                w, s, e, nn = n['boundingVolume']['region'][:4]
+                (x0, y0), (x1, y1) = loc(w, s), loc(e, nn)
+                if any(x0 - R_SEL < x < x1 + R_SEL and y0 - R_SEL < y < y1 + R_SEL for x, y in pts): mine.append(n['content']['uri'])
+            for c in ch: walk(c)
+        walk(t['root'])
+        base = ts.rsplit('/', 1)[0]
+        for uri in mine:
+            p = os.path.join(cache, sub, uri)
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            for tr in range(4):
+                try:
+                    if not os.path.exists(p): urllib.request.urlretrieve(base + '/' + uri, p)
+                    break
+                except OSError as e:
+                    print('retry', uri, e); time.sleep(2)
+        sel += [os.path.join(sub, u) for u in mine]
+        print(ts.rsplit('/', 2)[-2], len(mine))
     json.dump(sel, open(os.path.join(cache, 'sel.json'), 'w'))
     print('tiles', len(sel))
 
@@ -67,6 +83,20 @@ def extract(cache, out):
     res = {}
     for uri in json.load(open(os.path.join(cache, 'sel.json'))):
         f = open(os.path.join(cache, uri), 'rb').read()
+        if f[:4] == b'glTF':  # 3D Tiles 1.1（台東区など）：属性の表に中心の経度・緯度（_x・_y）と高さがある
+            jl, _ = struct.unpack('<II', f[12:20]); G = json.loads(f[20:20 + jl])
+            q = 20 + jl; bl, _ = struct.unpack('<II', f[q:q + 8]); B = f[q + 8:q + 8 + bl]
+            for pt in G.get('extensions', {}).get('EXT_structural_metadata', {}).get('propertyTables', []):
+                n = pt['count']; pr = pt['properties']
+                if 'bldg:measuredHeight' not in pr or '_x' not in pr: continue
+                def arr(k):
+                    bv = G['bufferViews'][pr[k]['values']]
+                    return np.frombuffer(B, dtype='<f8', count=n, offset=bv.get('byteOffset', 0))
+                lon, lat, mh = arr('_x'), arr('_y'), arr('bldg:measuredHeight')
+                for k in range(n):
+                    if not (0 < mh[k] < 1000): continue
+                    res[f'{uri}#{k}'] = [round(float((lon[k] - LON0) * KX), 1), round(float((lat[k] - LAT0) * KY), 1), round(float(mh[k]), 1)]
+            continue
         _, _, _, ftj, ftb, btj, btb = struct.unpack('<4s6I', f[:28])
         p = 28; FT = json.loads(f[p:p + ftj]); p += ftj + ftb
         BT = json.loads(f[p:p + btj]); BTB = f[p + btj:p + btj + btb]; p += btj + btb

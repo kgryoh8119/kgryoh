@@ -18,6 +18,7 @@ from shapely.strtree import STRtree
 
 Z = 16
 LAT0, LON0 = 35.31, 139.37
+if os.environ.get('MAP_ORIGIN'): LAT0, LON0 = map(float, os.environ['MAP_ORIGIN'].split(','))  # ほかの大会（東京：35.685,139.755）
 KY = 111320.0
 KX = 111320.0 * math.cos(math.radians(LAT0))
 
@@ -62,7 +63,7 @@ def load_roads(cache):
             for ln in lines:
                 pts = [xy(c[1], c[0]) for c in ln]
                 if len(pts) >= 2:
-                    feats.append({'ctg': p['rdCtg'], 'mw': p['motorway'], 'w': ROAD_W.get(p['rnkWidth'], 4), 'type': p['type'], 'pts': pts})
+                    feats.append({'ctg': p['rdCtg'], 'mw': p['motorway'], 'w': ROAD_W.get(p['rnkWidth'], 4), 'type': p['type'], 'pts': pts, 'state': p.get('state', ''), 'lv': p.get('lvOrder', 0)})
     return feats
 
 def graph(feats):

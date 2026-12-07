@@ -31,8 +31,13 @@ def xy(lat, lon): return ((lon - LON0) * KX, (lat - LAT0) * KY)
 
 # 通る点：名前・緯度・経度・公式の km（分かる所）・'T' は折り返し
 WP = [
-    ('スタート 都庁第一本庁舎前（公園通り）', 35.69060, 139.69082, 0.0, '', 13),
-    ('新宿中央公園北', 35.69305, 139.69000, None, ''),
+    # ガイドブック 2026 のスタートエリアマップ・コースマップ：都庁通り（第一本庁舎と都民広場の間）を南へスタート →
+    # 都庁南を左 → 議事堂南を左 → 議事堂通りを北へ → 議事堂北を右（北通り）
+    ('スタート 都庁通り（都民広場の北）', 35.69015, 139.69225, 0.0, '', 8),
+    # 都庁通りは高架（2 階）で、地図の道の線が都庁南の交差点とつながっていないので、ここまではまっすぐの線でつなぐ（'S'）
+    ('都庁南', 35.68884, 139.69252, None, 'S', 8),
+    ('議事堂南', 35.68903, 139.69385, None, 'S', 8),
+    ('議事堂北', 35.69238, 139.69307, None, 'S', 8),
     ('新宿三井ビル前（北通り）', 35.69262, 139.69600, 1.0, ''),
     ('新宿大ガード西', 35.69440, 139.69930, None, ''),
     ('新宿ピカデリー前（靖国通り）', 35.69330, 139.70420, 2.0, ''),
@@ -124,12 +129,20 @@ def nearest(nodes, p, adj, minw=0):
     return min((k for k in nodes if adj.get(k) and NODE_W.get(k, 0) >= minw), key=lambda k: math.dist(nodes[k], p))
 
 
-def route(nodes, adj, pts, minw=None):
+def route(nodes, adj, pts, minw=None, straight=None):
+    """点の間を地図の道でつなぐ。straight[i] が真なら、点 i-1 → i はまっすぐの線（地図の道がつながっていない所）"""
     out = []
     ks = [nearest(nodes, p, adj, (minw or [8] * len(pts))[i]) for i, p in enumerate(pts)]
+    st = straight or [False] * len(pts)
     legs = []
-    for a, b in zip(ks, ks[1:]):
-        leg = bm.path(nodes, adj, a, b)
+    for i, (a, b) in enumerate(zip(ks, ks[1:])):
+        if st[i + 1]:
+            p0 = pts[i] if (i == 0 or st[i]) else nodes[a]; p1 = pts[i + 1]
+            n = max(1, int(math.dist(p0, p1) // 10))
+            leg = [(p0[0] + (p1[0] - p0[0]) * k / n, p0[1] + (p1[1] - p0[1]) * k / n) for k in range(n + 1)]
+        else:
+            leg = bm.path(nodes, adj, a, b)
+            if st[i]: leg = [pts[i]] + leg
         legs.append(leg)
         out = leg if not out else out + leg[1:]
     return out, legs, ks
@@ -142,7 +155,8 @@ def main():
     nodes, adj = graph(feats)
     P = [xy(w[1], w[2]) for w in WP]
     MINW = [w[5] if len(w) > 5 else 13 for w in WP]
-    course, legs, ks = route(nodes, adj, P, MINW)
+    STR = ['S' in w[4] for w in WP]
+    course, legs, ks = route(nodes, adj, P, MINW, STR)
     # 各点の距離（地図の上）と公式の km
     acc = 0; cum = [0.0]
     for lg in legs: acc += bm.length(lg); cum.append(acc)
@@ -152,13 +166,13 @@ def main():
         snap = math.dist(nodes[k], p)
         mark = '' if km is None else f'  公式 {km:6.2f} → 換算 {c / L * 42.195:6.2f}（差 {c / L * 42195 - km * 1000:+5.0f} m）'
         print(f'  {c / 1000:6.2f} km  {name}{mark}' + (f'  [点から {snap:.0f}m]' if snap > 25 else ''))
-    turns = [cum[i] for i, w in enumerate(WP) if w[4] == 'T']
+    turns = [cum[i] for i, w in enumerate(WP) if 'T' in w[4]]
     course = bm.simplify(course, 0.8)
     L = bm.length(course)
     # 10.7km
     i_suda = next(i for i, w in enumerate(WP) if w[0].startswith('須田町'))
     c10a = bm.cut(course, cum[i_suda]) if False else None
-    head, _, _ = route(nodes, adj, P[:i_suda + 1], MINW[:i_suda + 1])
+    head, _, _ = route(nodes, adj, P[:i_suda + 1], MINW[:i_suda + 1], STR[:i_suda + 1])
     tail, _, _ = route(nodes, adj, [P[i_suda]] + [xy(la, lo) for _, la, lo in WP10_TAIL], [13, 13, 13])
     c10 = bm.simplify(head + tail[1:], 0.8)
     print(f'10.7km {bm.length(c10):.0f} m（公式 10700、比 {bm.length(c10) / 10700:.4f}）')
@@ -208,12 +222,16 @@ def main():
                         if near.intersects(Point(pt)): labels.append((k, pt, p.get('annoCtg')))
     # 地図の建物は高さが無い：PLATEAU（東京 23 区）の計測高さで置きかえる（build_plateau.py apply）。それまでの見積もり
     roads = []
+    exprs = []  # 首都高などの高架（地面には描かず、橋脚の上に）。トンネル・掘割の所は描かない
     for f in feats:
-        if f['type'] in BAD_TYPE: continue
+        if f['type'] in BAD_TYPE or f['state'] == 'トンネル': continue
         ls = LineString(f['pts'])
         zone = near if f['w'] >= 13 else corridor
-        if zone.intersects(ls):
-            roads.append((bm.simplify(f['pts'], 1.0), f['w'], 1 if f['ctg'] in ('国道', '高速自動車国道等') else 0, 1 if (f['ctg'].startswith('高速') or f['mw'] == 1) else 0))
+        if not zone.intersects(ls): continue
+        if f['ctg'].startswith('高速') or f['mw'] == 1:
+            if f['state'] == '橋・高架' and corridor.intersects(ls): exprs.append((bm.simplify(f['pts'], 1.0), max(f['w'], 8)))
+            continue
+        roads.append((bm.simplify(f['pts'], 1.0), f['w'], 1 if f['ctg'] in ('国道', '高速自動車国道等') else 0, 0))
     wat = unary_union([w.buffer(0) for w in water]).buffer(0.5).buffer(-0.5).simplify(1.0)
     seas = [g for g in (list(wat.geoms) if wat.geom_type == 'MultiPolygon' else [wat]) if g.area > 400]
     from shapely.prepared import prep
@@ -255,7 +273,7 @@ def main():
         'labels': [[k, q(p[0]), q(p[1]), c] for k, p, c in labels],
         'dem': dem,
         'bridges': [[flat(bm.simplify(r, 0.5)), w] for r, w in bridges],
-        'expressways': [flat(p) for p, w, m, e in roads if e],
+        'expressways': [[flat(p), w] for p, w in exprs],
     }
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     json.dump(out, open(dst, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
@@ -264,3 +282,17 @@ def main():
 
 if __name__ == '__main__':
     main()
+
+# 建物の高さ（PLATEAU 2025 年度、LOD1・3D Tiles）：コースが通る 8 区。tools/build_plateau.py に渡す
+#   PLATEAU_TILESETS=$(python3 -c "import sys; sys.path.insert(0, 'shonan/tools'); import build_map_tokyo as b; print(','.join(b.PLATEAU_TOKYO))") PLATEAU_ORIGIN=35.685,139.755 \
+#   python3 -I shonan/tools/build_plateau.py fetch <cache> shonan/data/tokyo2026/map.json
+PLATEAU_TOKYO = [
+    'https://assets.cms.plateau.reearth.io/assets/bd/858f21-55cb-46da-afcf-885d44eee90f/13104_shinjuku-ku_pref_2025_citygml_1_op_bldg_3dtiles_13104_shinjuku-ku_lod1/tileset.json',
+    'https://assets.cms.plateau.reearth.io/assets/3f/e07412-5455-40c0-9f64-2ac43086a209/13101_chiyoda-ku_pref_2025_citygml_1_op_bldg_3dtiles_13101_chiyoda-ku_lod1/tileset.json',
+    'https://assets.cms.plateau.reearth.io/assets/2a/2e5263-b983-44aa-838d-ad12a80e438a/13105_bunkyo-ku_pref_2025_citygml_1_op_bldg_3dtiles_13105_bunkyo-ku_lod1/tileset.json',
+    'https://assets.cms.plateau.reearth.io/assets/98/c5ff8d-d6b4-40fb-8ef9-fcca1407f9c0/13106_taito-ku_city_2025_citygml_1_op_bldg_3dtiles_lod1/tileset.json',
+    'https://assets.cms.plateau.reearth.io/assets/cf/ccca91-acfc-4e01-b114-a56f63c2cd6b/13102_chuo-ku_pref_2025_citygml_1_op_bldg_3dtiles_13102_chuo-ku_lod1/tileset.json',
+    'https://assets.cms.plateau.reearth.io/assets/23/84525d-1d36-42f8-8e5d-39a0af203f51/13107_sumida-ku_pref_2025_citygml_1_op_bldg_3dtiles_13107_sumida-ku_lod1/tileset.json',
+    'https://assets.cms.plateau.reearth.io/assets/4d/ba6c87-3dd2-496e-8091-a1aa32bb83cc/13108_koto-ku_pref_2025_citygml_1_op_bldg_3dtiles_13108_koto-ku_lod1/tileset.json',
+    'https://assets.cms.plateau.reearth.io/assets/71/15d8f0-c4e1-4866-8df4-e66cac71c248/13103_minato-ku_pref_2025_citygml_1_op_bldg_3dtiles_13103_minato-ku_lod1/tileset.json',
+]

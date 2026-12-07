@@ -523,7 +523,7 @@ const WATER_INFO: { n: number; known: boolean; drinks?: string }[] = EVENT.water
   for (const [dx, dz, dy] of [[1.12, -3.6, 0], [1.48, -3.6, 0], [1.12, -3.2, 0], [1.48, -3.2, 0], [1.12, -2.8, 0], [1.48, -2.8, 0], [1.3, -3.4, 0.4], [1.3, -3.0, 0.4]]) cyl(0.135, 0.38, 0x9cc9ea, dx, 0.03 + dy, dz);
   for (const z of [-3.25, 3.25]) box(0.4, 0.62, 0.4, 0x3b6fb6, 0.05, 0, z); // ゴミ箱（机の間）
   const geo = mergeGeometries(parts);
-  const im = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }), WATER_KM.length);
+  const im = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }), WATER_KM.length * (EVENT.waterBoth ? 2 : 1));
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
   let n = 0;
   WATER_KM.forEach((km, i) => {
@@ -531,6 +531,11 @@ const WATER_INFO: { n: number; known: boolean; drinks?: string }[] = EVENT.water
     if (d0 > course.L - 30) return;
     course.at(d0, P); q.setFromAxisAngle(up, Math.atan2(P[2], -P[3]));
     m.compose(posOn(course, d0, WATER_SIDE), q, one); im.setMatrixAt(n++, m);
+    if (EVENT.waterBoth) { // 道の右にも同じ机（向きは道の方）
+      const q2 = q.clone().multiply(new THREE.Quaternion().setFromAxisAngle(up, Math.PI));
+      m.compose(posOn(course, d0, -WATER_SIDE), q2, one); im.setMatrixAt(n++, m);
+      addPerson(d0 + 1.5, -WATER_SIDE - 0.75, true, Mode.HandOut, STAFF_FROM, sweepAt(d0) + 600);
+    }
     // ボランティア：水の机の後ろに 1 人、ジャグの机の後ろに 1 人（番号で 1 人の所もある）
     addPerson(d0 - 3.2, WATER_SIDE + 0.75, true, Mode.HandOut, STAFF_FROM, sweepAt(d0) + 600);
     if (WATER_INFO[i].n % 3) addPerson(d0 + 3.2, WATER_SIDE + 0.75, true, Mode.HandOut, STAFF_FROM, sweepAt(d0) + 600);

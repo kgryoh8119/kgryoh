@@ -8,6 +8,8 @@ export interface MapData {
   wp: Record<string, [number, number]>;
   buildings: [number[], number, number?][]; /* [輪郭, 高さ, 1=PLATEAU の計測高さ（屋根の一番上まで）] */ roads: [number[], number, number][]; rails: number[][];
   water: number[][][]; trees: number[]; palms?: number[]; bp: string; coast: number[][];
+  /** 都心の大会：葉の無い街路樹・首都高などの高架（[線, 幅]） */
+  street?: number[]; expressways?: [number[], number][];
   labels: [string, number, number, number][];
   dem: { x0: number; y0: number; step: number; nx: number; ny: number; h: string };
   bridges: [number[], number][];
@@ -587,8 +589,13 @@ export function buildWorld(scene: THREE.Scene, map: MapData, G: Ground) {
   // 松林（クロマツ：写真のとおり、細く高い幹が少し傾き、上の方に笠のような葉のかたまりが いくつか）。根元に低い木（下草・生け垣）
   const nT = map.trees.length / 2;
   const blob = (r: number, x: number, y: number, z: number, sy = 0.5) => { const g = new THREE.IcosahedronGeometry(r, 0); g.scale(1, sy, 1); g.translate(x, y, z); return g; };
-  const crownGeo = mergeGeometries([blob(2.4, 0, 10.6, 0), blob(1.9, 1.6, 9.6, 0.6), blob(1.7, -1.3, 9.2, -0.8), blob(1.5, 0.4, 8.2, -1.5, 0.55), blob(1.3, -0.6, 11.6, 0.9, 0.6)]);
-  const trunkGeo = mergeGeometries([new THREE.CylinderGeometry(0.16, 0.27, 10.5, 5).translate(0, 5.25, 0), new THREE.CylinderGeometry(0.06, 0.1, 2.6, 4).rotateZ(-1.0).translate(1.0, 9.2, 0.4)]);
+  // 湘南：海辺の松（高い幹の上に平たい葉の塊）。都心：公園の常緑の広葉樹（クスノキなど。低い幹に丸い葉の塊）
+  const crownGeo = URBAN.on
+    ? mergeGeometries([blob(3.4, 0, 7.4, 0, 0.8), blob(2.6, 2.0, 6.4, 0.8, 0.8), blob(2.5, -1.8, 6.2, -1.0, 0.8), blob(2.3, 0.5, 5.4, -2.0, 0.8), blob(2.2, -0.6, 8.9, 1.0, 0.75)])
+    : mergeGeometries([blob(2.4, 0, 10.6, 0), blob(1.9, 1.6, 9.6, 0.6), blob(1.7, -1.3, 9.2, -0.8), blob(1.5, 0.4, 8.2, -1.5, 0.55), blob(1.3, -0.6, 11.6, 0.9, 0.6)]);
+  const trunkGeo = URBAN.on
+    ? mergeGeometries([new THREE.CylinderGeometry(0.2, 0.32, 5.5, 5).translate(0, 2.75, 0)])
+    : mergeGeometries([new THREE.CylinderGeometry(0.16, 0.27, 10.5, 5).translate(0, 5.25, 0), new THREE.CylinderGeometry(0.06, 0.1, 2.6, 4).rotateZ(-1.0).translate(1.0, 9.2, 0.4)]);
   trunkGeo.rotateZ(0.07);
   const bushGeo = new THREE.IcosahedronGeometry(1.5, 0); bushGeo.scale(1.3, 0.75, 1.3); bushGeo.translate(0, 0.9, 0);
   // 600m ごとの塊に分けて描く（画面の外の塊は描かない）

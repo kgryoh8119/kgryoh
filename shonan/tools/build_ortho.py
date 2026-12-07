@@ -13,7 +13,7 @@ import build_trees as bt
 
 T = 400        # 1 枚の大きさ（m）
 PX = 400       # 1 枚の画素（1m/px）
-R_KEEP = 230   # コースからこの距離まで写真
+R_KEEP = int(os.environ.get('ORTHO_KEEP', 230))   # コースからこの距離まで写真（東京は 160）
 
 
 def main():
