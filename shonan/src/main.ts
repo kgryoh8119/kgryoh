@@ -808,7 +808,38 @@ const queue = makeQueue((EVENT.queue as { path: XY[]; w: number[] } | undefined)
 const queue10 = EVENT.queue?.path10 ? makeQueue({ path: EVENT.queue.path10 as XY[], w: EVENT.queue.w10 ?? EVENT.queue.path10.map(() => 8) }) : queue;
 const HOLD10 = EVENT.queue?.hold10 ?? 0;
 /** スタート直後の横の位置（列の横 → 走る位置へ寄せる元） */
-const queueSide0 = (r: Runner) => r.lane * (queue.w0 / 2 - 0.4);
+const CORRAL_LAT = 6.1; // ブロックの待機場所から歩いて出たあとの横の広がり（m、片側）
+const queueSide0 = (r: Runner) => r.lane * (EVENT.corrals ? CORRAL_LAT : queue.w0 / 2 - 0.4);
+
+// ---- ブロックごとの待機場所（EVENT.corrals）。スタートを越える順に、ブロックの先頭から並べる ----
+interface CorralLot { path: Line; x: number; y: number; hx: number; hy: number; lat: number }
+const corralOf: (CorralLot | null)[] = R.map(() => null);
+if (EVENT.corrals) {
+  for (const ten of [false, true]) {
+    const cs = EVENT.corrals.filter((c) => !!c.ten === ten); if (!cs.length) continue;
+    const list = R.map((r, i) => [r, i] as [Runner, number]).filter(([r]) => (r.ev === Ev.Ten) === ten).sort((a, b) => a[0].cross - b[0].cross);
+    const lines = cs.map((c) => new Line(c.path as XY[])), area = cs.map((c, k) => lines[k].L * c.w), tot = area.reduce((a, b) => a + b, 0);
+    let k0 = 0;
+    cs.forEach((c, ci) => {
+      const cl = lines[ci], cnt = ci === cs.length - 1 ? list.length - k0 : Math.round(list.length * area[ci] / tot);
+      const per = Math.max(1, Math.floor(c.w / Q_SIDE)), rows = Math.max(1, Math.ceil(cnt / per)), gap = cl.L / rows;
+      for (let k = 0; k < cnt; k++) {
+        const [, i] = list[k0 + k], row = Math.floor(k / per), col = k % per, j = rndOf[i];
+        const sb = (row + 0.5) * gap, [cx, cy, tx, ty] = cl.at(sb);
+        const left = (col - (per - 1) / 2) * (c.w / per) + (j - 0.5) * 0.25;
+        // 並ぶ向きは先頭へ（f = -t）、その左 = (t.y, -t.x)
+        const x = cx + ty * left, y = cy - tx * left;
+        const pts: XY[] = [];
+        for (const q of [[x, y] as XY, ...cl.between(sb, 0).slice(1), ...(c.route as XY[]).slice(1)]) {
+          const z = pts[pts.length - 1]; if (!z || Math.hypot(q[0] - z[0], q[1] - z[1]) > 0.05) pts.push(q);
+        }
+        if (pts.length < 2) pts.push([pts[0][0] + 0.1, pts[0][1]]);
+        corralOf[i] = { path: new Line(pts), x, y, hx: -tx, hy: -ty, lat: left };
+      }
+      k0 += cnt;
+    });
+  }
+}
 
 interface Lot { x: number; y: number; hx: number; hy: number; path: Line; lat: number; go: number; walk: number }
 const lotOf: (Lot | null)[] = R.map(() => null);
@@ -945,6 +976,22 @@ function placeRunners(t: number, camDist: number, tgt: THREE.Vector3) {
       // 列に並ぶ。号砲の前は立って待つ・準備運動、号砲の後は前の人がラインを越えた分だけ列ごと前へ進む
       const g0 = ten ? race.start10 : GUN;
       if (t < g0 - (ten ? 3000 : 3600)) continue; // フルは 8:00、10km は 9:00 から並ぶ
+      const co = corralOf[i];
+      if (co) {
+        // ブロックの待機場所で待つ → 号砲の後、自分がラインを越える時刻に着くように歩く（前の方の人は小走り）
+        const Lp = co.path.L, v = Math.max(1.0, Lp / Math.max(1, r.cross - g0)), rem = t < g0 ? Lp : Math.min(Lp, v * (r.cross - t));
+        custom = true;
+        if (rem >= Lp - 0.01) {
+          X = co.x; Y = co.y; heading = [co.hx, co.hy];
+          mode = rn < 0.13 && t < g0 - 90 ? Mode.Stretch : Mode.Stand; phase = wall * 2 + rn * TAU; lastD[i] = -1;
+        } else {
+          const s = Lp - rem, [wx, wy, tx, ty] = co.path.at(s), u = Math.min(1, s / 25);
+          const lat = co.lat + (r.lane * CORRAL_LAT - co.lat) * u; // 進む向きの左 = (-t.y, t.x)
+          X = wx - ty * lat; Y = wy + tx * lat; heading = [tx, ty];
+          if (v > 1.9) { mode = Mode.Run; phase = loco(i, v, 9000 - rem, false, wallLoco); k = loS; }
+          else { mode = Mode.Walk; phase = walkWall(); }
+        }
+      } else {
       let ahead = r.seedRank - (ten ? crossed10 : crossedF);
       // 10km は 9:30 まで IC の所で止まって待ち、そのあと 3 分ほどでスタートの後ろへ詰める
       if (ten) ahead += queue10.rankAt(HOLD10) * Math.max(0, Math.min(1, 1 - (t - START_CLOSE) / 180));
@@ -969,6 +1016,7 @@ function placeRunners(t: number, camDist: number, tgt: THREE.Vector3) {
         else { mode = Mode.Stand; phase = wall * 2 + rn * TAU; lastD[i] = -1; }
       }
       else { mode = rn < 0.13 && t < g0 - 90 ? Mode.Stretch : Mode.Stand; phase = wall * 2 + rn * TAU; lastD[i] = -1; }
+      }
     } else if (st === 1) {
       // スタート直後の 150m で、列の横の位置（道いっぱい）から走る位置（左寄り）へなめらかに寄る
       if (d < 150) { const q0 = queueSide0(r); side = q0 + (lane - q0) * ease(d / 150); }

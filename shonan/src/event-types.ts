@@ -23,6 +23,10 @@ export interface StartQueue {
   /** 10km の列が別の道に並ぶとき：その中心線と幅（スタートラインから後ろへ） */
   path10?: [number, number][]; w10?: number[];
 }
+/** ブロックごとの待機場所（東京など）：号砲までその場所に並び、号砲の後は前のブロックから順に、自分のスタートの時刻に
+ *  間に合うように route を歩いてスタートラインへ。path は待つ場所の中心線（先頭 → 最後尾、地図の座標 m）、w は幅、
+ *  route は先頭からスタートラインまでの道（先頭の点から始める）。人数は場所の広さの割合で分ける */
+export interface Corral { name: string; path: [number, number][]; w: number; route: [number, number][]; ten?: boolean }
 export interface DecorateCtx { scene: THREE.Scene; G: Ground; map: MapData; course: Course; nearSigns: THREE.Object3D[] }
 
 export interface MarathonEvent {
@@ -50,6 +54,7 @@ export interface MarathonEvent {
   blocks10?: StartBlock[];
   /** スタート前の列の形（無ければスタートラインの後ろへまっすぐ） */
   queue?: StartQueue;
+  corrals?: Corral[];
   /** 地図の道路データに無い舗装（駐車場・構内の道）：外周（地図の座標 m）。dirt は土の広場 */
   paved?: { name: string; ring: [number, number][]; kind?: 'asphalt' | 'dirt' }[];
   /** 地図の木のデータに無い林（外周、地図の座標 m）：約 7m おきに松を植える */

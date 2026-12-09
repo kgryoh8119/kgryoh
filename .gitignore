@@ -5,3 +5,4 @@ shots/
 dist-shonan/
 dist-*/
 __pycache__/
+/handover-*.zip

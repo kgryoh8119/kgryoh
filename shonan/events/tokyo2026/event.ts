@@ -19,6 +19,36 @@ STATIONS.forEach((km, i) => {
   for (let k = 0; k < 8; k++) WATER.push({ km: +(km + k * 0.012).toFixed(3), n: i + 1, drinks });
 });
 
+// ---- スタートの待機場所（ガイドブック 2026 のスタートエリアマップ）----
+// 2F 都庁通り：スタートラインの北に A・B・C（都庁北まで）。1F 公園通り（新宿中央公園の東）：北から D・E・F（中央公園前〜南）、
+// 中央公園南の交差点から西の道に 10.7km・G・K、南へ H（角筈区民センター前まで）、公園側の 2F に J、公園の南の広場に L。
+// 号砲の後は A から順に前へ。D〜L は公園通りを北へ、北通りを東へ、都庁北から都庁通りを南へ歩いてスタートへ（図の矢印）。
+// 道の位置は国土地理院の道路中心線から。待機場所の長さ・幅とブロックの人数（場所の広さの割合）は推定
+const m = (lat: number, lon: number): [number, number] => [(lon - 139.755) * 90418.6, (lat - 35.685) * 111320];
+type P2 = [number, number];
+const add = (a: P2, b: P2, k = 1): P2 => [a[0] + b[0] * k, a[1] + b[1] * k];
+const dir = (a: P2, b: P2): P2 => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
+const S0 = m(35.69015, 139.69225), TK = m(35.69218, 139.69171); // スタートライン、都庁北
+const KN = m(35.69196, 139.69032), KF = m(35.69028, 139.69075), KS = m(35.68858, 139.69114), KC = m(35.68699, 139.69151); // 公園通り：中央公園北・前・南、角筈区民センター前
+const toN = dir(S0, TK), park = dir(KN, KC), west: P2 = dir([0, 0], [-0.975, -0.22]); // 都庁通りを北へ、公園通りを南へ、中央公園南の道を西へ
+const pW = (o: number): P2 => [park[1] * o, -park[0] * o]; // 公園通りから西（公園側）へ o m
+const fromKN = (a: number) => add(KN, park, a), fromKS = (a: number) => add(KS, park, a);
+const toStart = [KN, TK, S0];
+const corrals = [
+  { name: 'A', path: [add(S0, toN, 6), add(S0, toN, 65)], w: 20, route: [add(S0, toN, 6), S0] },
+  { name: 'B', path: [add(S0, toN, 68), add(S0, toN, 125)], w: 20, route: [add(S0, toN, 68), S0] },
+  { name: 'C', path: [add(S0, toN, 128), add(S0, toN, 224)], w: 20, route: [add(S0, toN, 128), S0] },
+  { name: 'D', path: [fromKN(8), fromKN(95)], w: 14, route: [fromKN(8), ...toStart] },
+  { name: 'E', path: [fromKN(98), KF], w: 14, route: [fromKN(98), ...toStart] },
+  { name: 'F', path: [add(KF, park, 6), add(KS, park, -6)], w: 14, route: [add(KF, park, 6), ...toStart] },
+  { name: '10.7km', ten: true, path: [add(KS, west, 9), add(KS, west, 30)], w: 12, route: [add(KS, west, 9), KS, ...toStart] },
+  { name: 'G', path: [add(KS, west, 33), add(KS, west, 80)], w: 12, route: [add(KS, west, 33), KS, ...toStart] },
+  { name: 'H', path: [fromKS(9), add(KC, park, -2)], w: 14, route: [fromKS(9), KS, ...toStart] },
+  { name: 'J', path: [add(fromKS(16), pW(12)), add(fromKS(150), pW(12))], w: 8, route: [add(fromKS(16), pW(12)), add(KS, pW(9)), KS, ...toStart] },
+  { name: 'K', path: [add(KS, west, 83), add(KS, west, 150)], w: 12, route: [add(KS, west, 83), KS, ...toStart] },
+  { name: 'L', path: [add(KC, [-28, 30]), add(KC, [-78, 24])], w: 22, route: [add(KC, [-28, 30]), add(fromKS(150), pW(12)), add(fromKS(16), pW(12)), add(KS, pW(9)), KS, ...toStart] },
+];
+
 const EVENT: MarathonEvent = {
   id: 'tokyo2026',
   title: '東京マラソン 2026',
@@ -46,6 +76,7 @@ const EVENT: MarathonEvent = {
     path: [[-5674, 573], [-5723, 799], [-5848, 775], [-5813, 587], [-5774, 403], [-5740, 221]],
     w: [22, 22, 20, 20, 20, 20],
   },
+  corrals,
   start: { kind: 'arch', side: 0 }, // 都庁の前（公園通り）。ゲートの形は推定
   cams: [
     ['市ヶ谷駅', '市ヶ谷'], ['飯田橋駅', '飯田橋'], ['水道橋駅', '水道橋'], ['秋葉原駅', '秋葉原'], ['上野広小路駅', '上野広小路'],

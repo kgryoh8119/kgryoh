@@ -17,7 +17,9 @@ export interface Results {
   sex: string; age: string; net: number[]; seed: number[];
   starters: { M: number; F: number }; finishers: { M: number; F: number };
   gates: { name: string; km: number; close: string }[];
-  fun10k: { start: string; limitMin: number; starters: number; finishers: number; best: { M: number; F: number }; dist?: number; median?: number; sigma?: number; from?: string };
+  fun10k: { start: string; limitMin: number; starters: number; finishers: number; best: { M: number; F: number }; dist?: number; median?: number; sigma?: number; from?: string;
+    /** 号砲からスタートラインを越え始めるまで（秒）と、最後尾までの時間（秒）。既定は 5 と 360 */
+    delay?: number; spread?: number };
 }
 
 export interface Gate { name: string; d: number; close: number }
@@ -302,7 +304,7 @@ export function buildRace(res: Results, course: CourseInfo): Race {
   ten.sort((a, b) => a.seedRank - b.seedRank);
   ten.forEach((r, i) => {
     r.seedRank = i;
-    r.cross = start10 + 5 + 360 * Math.pow(i / ten.length, 1.05); // 最後尾まで約 6 分（10 分で閉鎖）
+    r.cross = start10 + (F10.delay ?? 5) + (F10.spread ?? 360) * Math.pow(i / ten.length, 1.05); // 既定：最後尾まで約 6 分（10 分で閉鎖）
     r.prof = profIndex(0.04 + 0.05 * Math.min(1, (r.net - 1900 * L10 / D10) / 5000), 0.16 * i / ten.length);
   });
   for (const r of ten) finalize(r, profiles10[r.prof]);
