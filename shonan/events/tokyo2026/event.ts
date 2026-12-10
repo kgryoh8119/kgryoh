@@ -40,13 +40,13 @@ const corrals = [
   { name: 'C', path: [add(S0, toN, 128), add(S0, toN, 224)], w: 20, route: [add(S0, toN, 128), S0] },
   { name: 'D', path: [fromKN(8), fromKN(95)], w: 14, route: [fromKN(8), ...toStart] },
   { name: 'E', path: [fromKN(98), KF], w: 14, route: [fromKN(98), ...toStart] },
-  { name: 'F', path: [add(KF, park, 6), add(KS, park, -6)], w: 14, route: [add(KF, park, 6), ...toStart] },
-  { name: '10.7km', ten: true, path: [add(KS, west, 9), add(KS, west, 30)], w: 12, route: [add(KS, west, 9), KS, ...toStart] },
+  { name: 'F', path: [add(KF, park, 6), add(KS, park, -10)], w: 14, route: [add(KF, park, 6), ...toStart] },
+  { name: '10.7km', ten: true, path: [add(KS, west, 13), add(KS, west, 30)], w: 12, route: [add(KS, west, 13), KS, ...toStart] },
   { name: 'G', path: [add(KS, west, 33), add(KS, west, 80)], w: 12, route: [add(KS, west, 33), KS, ...toStart] },
   { name: 'H', path: [fromKS(9), add(KC, park, -2)], w: 14, route: [fromKS(9), KS, ...toStart] },
-  { name: 'J', path: [add(fromKS(16), pW(12)), add(fromKS(150), pW(12))], w: 8, route: [add(fromKS(16), pW(12)), add(KS, pW(9)), KS, ...toStart] },
+  { name: 'J', path: [add(fromKS(16), pW(12)), add(fromKS(118), pW(12))], w: 8, route: [add(fromKS(16), pW(12)), add(KS, pW(9)), KS, ...toStart] },
   { name: 'K', path: [add(KS, west, 83), add(KS, west, 150)], w: 12, route: [add(KS, west, 83), KS, ...toStart] },
-  { name: 'L', path: [add(KC, [-28, 30]), add(KC, [-78, 24])], w: 22, route: [add(KC, [-28, 30]), add(fromKS(150), pW(12)), add(fromKS(16), pW(12)), add(KS, pW(9)), KS, ...toStart] },
+  { name: 'L', path: [add(KC, [-28, 36]), add(KC, [-78, 30])], w: 22, route: [add(KC, [-28, 36]), add(fromKS(150), pW(12)), add(fromKS(16), pW(12)), add(KS, pW(9)), KS, ...toStart] },
 ];
 
 const EVENT: MarathonEvent = {
