@@ -1,0 +1,10 @@
+{
+  "checks": [
+    { "name": "typecheck", "cmd": "npm run typecheck" },
+    { "name": "test", "cmd": "npm test --silent", "timeoutSec": 900 }
+  ],
+  "editable": ["CLAUDE.md", ".claude/skills/", ".claude/commands/"],
+  "protected": [".claude/settings.json", ".claude/settings.local.json", ".claude/hooks/", ".claude/worktrees/", "harness/", ".harness/", "src/", "tests/", "scripts/", "public/"],
+  "maxClaudeMdLines": 200,
+  "reflect": { "maxFailures": 40, "maxCorrections": 20, "maxHistory": 10, "model": null }
+}
