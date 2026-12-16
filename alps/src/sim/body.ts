@@ -145,9 +145,9 @@ export const FITNESS: Record<FitnessId, Fitness> = {
 export type Pace = 'slow' | 'normal' | 'fast';
 /** 歩き方ごとに、最大の何割の力で歩くか */
 export const PACE: Record<Pace, { label: string; target: number }> = {
-  slow: { label: 'ゆっくり', target: 0.5 },
-  normal: { label: 'ふつう', target: 0.63 },
-  fast: { label: '急ぐ', target: 0.85 },
+  slow: { label: 'ゆっくり', target: 0.45 },
+  normal: { label: 'ふつう', target: 0.55 },
+  fast: { label: '急ぐ', target: 0.78 },
 };
 
 /** 安静時の代謝（W） */

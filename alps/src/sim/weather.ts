@@ -68,7 +68,7 @@ const pickW = (r: Rng, w: Partial<Record<WeatherKind, number>>): WeatherKind => 
 };
 
 /** 天気の予定を作る（似た天気が続きやすい。夏は午後に雷雨が出やすい） */
-export function makeWeather(season: SeasonId, seed: number, first?: WeatherKind): Weather {
+export function makeWeather(season: SeasonId, seed: number, first?: WeatherKind, startHour = 0): Weather {
   const r = mulberry32(seed * 13 + 5);
   const plan: WeatherKind[] = [];
   let cur: WeatherKind = first ?? pickW(r, CLIMATE[season]);
@@ -80,10 +80,13 @@ export function makeWeather(season: SeasonId, seed: number, first?: WeatherKind)
     if (season === 'winter' && k === 'rain') k = 'snow';
     plan.push(k);
   }
-  if (first) { plan[0] = plan[1] = plan[2] = first; }
+  // 出発の時刻から 9 時間は、選んだ天気にする
+  const b0 = clamp(Math.floor(startHour / 3), 0, plan.length - 3);
+  if (first) { plan[b0] = plan[b0 + 1] = plan[b0 + 2] = first; }
   const forecast = plan.map((k) => (r() < 0.2 ? pickW(r, CLIMATE[season]) : k));
-  const { label: _l, icon: _i, ...now } = WEATHER[plan[0]];
-  return { kind: plan[0], now: { ...now }, plan, forecast, override: null };
+  // 出発のときの天気から始める（夜中の天気が残らないように）
+  const { label: _l, icon: _i, ...now } = WEATHER[plan[b0]];
+  return { kind: plan[b0], now: { ...now }, plan, forecast, override: null };
 }
 
 /** 経過時間（時、出発日 0 時から）の予定の天気 */

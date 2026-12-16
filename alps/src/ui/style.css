@@ -365,3 +365,7 @@ td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
   #chara .pageFoot .primary { padding: 10px; flex: 1; }
 }
 .ch.lock { padding-right: 26px; }
+
+/* 縦向きのときだけ、横向きをすすめる */
+.rotHint { display: none; margin: 10px 0 0; font-size: 12.5px; color: #ffe2a8; }
+@media (orientation: portrait) and (max-width: 600px) { .rotHint { display: block; } }

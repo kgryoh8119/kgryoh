@@ -30,14 +30,14 @@ export interface SurfaceInfo {
 }
 
 export const SURFACES: Record<SurfaceId, SurfaceInfo> = {
-  [S.FOREST]: { name: '樹林帯', speed: 0.55, eta: 1.6, slip: 0.00004, mu: 0.75, grab: 1.0 },
+  [S.FOREST]: { name: '樹林帯', speed: 0.55, eta: 1.8, slip: 0.00004, mu: 0.75, grab: 1.0 },
   [S.MEADOW]: { name: '草地・砂礫', speed: 0.8, eta: 1.3, slip: 0.00008, mu: 0.6, grab: 0.7 },
   [S.HAIMATSU]: { name: 'ハイマツ帯', speed: 0.4, eta: 2.2, slip: 0.00006, mu: 0.9, grab: 1.2 },
   [S.SCREE]: { name: 'ガレ場', speed: 0.6, eta: 1.8, slip: 0.0004, mu: 0.5, grab: 0.8 },
-  [S.ROCK]: { name: '岩場', speed: 0.5, eta: 1.7, slip: 0.0005, mu: 0.42, grab: 1.0 },
+  [S.ROCK]: { name: '岩場', speed: 0.5, eta: 1.9, slip: 0.0005, mu: 0.42, grab: 1.0 },
   [S.SNOW]: { name: '雪', speed: 0.75, eta: 1.6, slip: 0.0009, mu: 0.12, grab: 0.35 },
-  [S.TRAIL]: { name: '登山道', speed: 1.0, eta: 1.2, slip: 0.00004, mu: 0.55, grab: 0.8 },
-  [S.CHAIN]: { name: '鎖場・ハシゴ', speed: 0.7, eta: 1.6, slip: 0.0004, mu: 0.42, grab: 1.4 },
+  [S.TRAIL]: { name: '登山道', speed: 1.0, eta: 1.45, slip: 0.00004, mu: 0.55, grab: 0.8 },
+  [S.CHAIN]: { name: '鎖場・ハシゴ', speed: 0.7, eta: 1.9, slip: 0.0004, mu: 0.42, grab: 1.4 },
   [S.ROAD]: { name: '林道・遊歩道', speed: 1.08, eta: 1.0, slip: 0.00002, mu: 0.6, grab: 0.6 },
   [S.WATER]: { name: '沢・池', speed: 0.25, eta: 2.6, slip: 0.002, mu: 0.3, grab: 0.3 },
 };

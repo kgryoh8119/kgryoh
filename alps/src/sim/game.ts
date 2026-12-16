@@ -91,7 +91,7 @@ export function newGame(o: NewGameOptions): GameState {
     party: makeParty(Math.max(0, (o.partySize ?? 1) - 1)),
     npcs: [],
     animals: [],
-    weather: makeWeather(seasonId, seed, o.weather),
+    weather: makeWeather(seasonId, seed, o.weather, startHour),
     season,
     play: o.play ?? 'real',
     timeScale: o.timeScale ?? 10,

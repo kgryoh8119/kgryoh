@@ -57,8 +57,9 @@ export function stepBody(b: Body, e: BodyEnv) {
     b.breath = clamp(b.breath, 0, 100);
     // 疲労：基礎代謝を超えた仕事の積み重ね。休むと少し、寝るとたくさん戻る
     const work = Math.max(0, b.metabolicW - BASAL_W * 1.2) * dt / 1000;
-    b.fatigue += work / fit.fatigueKJ;
-    if (!e.moving) b.fatigue -= (e.sleeping ? 9 : 1.2) * (fit.restMul ?? 1) * (dt / 3600);
+    // 1300 m 登るとふつうの人で 4 割ほど疲れる。座って休むと少し、眠るとたくさん戻る
+    b.fatigue += (work / fit.fatigueKJ) * 2;
+    if (!e.moving) b.fatigue -= (e.sleeping ? 9 : 4) * (fit.restMul ?? 1) * (dt / 3600);
     b.fatigue = clamp(b.fatigue, 0, 100);
     // エネルギー：胃から吸収（1 時間に約 330 kcal）、糖を使う
     const absorb = Math.min(b.gut, (330 / 3600) * dt);

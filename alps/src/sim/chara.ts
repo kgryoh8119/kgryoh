@@ -114,7 +114,7 @@ export const CHARAS: CharaDef[] = [
     id: 'granny', name: '元気なおばあちゃん', icon: '👵', catch: '山歴 50 年。ゆっくり、でも止まらない',
     desc: '力は弱く足も遅いが、疲れにくく、足運びが確か。高山にも慣れていて、休めばすぐ回復する。寒さには少し弱い',
     sex: '女性', age: 72, heightCm: 150, weightKg: 46, money: 60000,
-    fit: F('ベテラン', 600, 220, 70, 150, { bodyKg: 46, speedMul: 0.88, loadMul: 1.2, maxPackKg: 14, slipMul: 0.7, coldMul: 1.15, altMul: 0.7, restMul: 1.6, mentalMul: 0.7 }),
+    fit: F('ベテラン', 520, 220, 70, 150, { bodyKg: 46, speedMul: 0.88, loadMul: 1.2, maxPackKg: 14, slipMul: 0.7, coldMul: 1.15, altMul: 0.7, restMul: 1.6, mentalMul: 0.7 }),
     skills: ['veteran'],
     look: { jacket: 0x9a4ab0, pants: 0x505060, pack: 0xc06030, hat: 0xe8d8a0, head: 3, skin: 0xe0b898 },
   },
