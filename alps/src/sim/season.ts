@@ -1,0 +1,107 @@
+// 季節と日付：太陽の位置（日の出・日の入り）、月ごとの気温、積雪、混み具合
+import { clamp } from './noise.ts';
+
+export type SeasonId = 'spring' | 'summer' | 'autumn' | 'winter';
+
+export interface SeasonDef {
+  id: SeasonId;
+  label: string;
+  /** 出発日（月・日） */
+  month: number;
+  day: number;
+  note: string;
+  /** 登山者の多さ 0〜1 */
+  crowd: number;
+  /** 積雪：この標高より上に雪（m）。Infinity なら万年雪（雪渓）だけ */
+  snowline: number;
+  /** 雪の深さ（m）：snowline から 1000 m 上がるごとに増える量 */
+  snowPer1000: number;
+  /** 稜線の雪が締まって凍っているか（アイゼンが要る） */
+  icy: boolean;
+  /** 雪渓（万年雪）の大きさ（m、まわりに広げる幅） */
+  snowfieldGrow: number;
+}
+
+export const SEASONS: Record<SeasonId, SeasonDef> = {
+  spring: {
+    id: 'spring', label: '残雪期（5月上旬）', month: 5, day: 4, crowd: 0.45,
+    note: '小屋は営業を始めたばかり。稜線や沢にまだ雪が多く、アイゼン・ピッケルが必要',
+    snowline: 2050, snowPer1000: 2.2, icy: true, snowfieldGrow: 90,
+  },
+  summer: {
+    id: 'summer', label: '夏山（8月上旬）', month: 8, day: 5, crowd: 1,
+    note: 'いちばんにぎわう季節。午後の雷雨と熱中症・脱水に注意。槍沢・涸沢に雪渓が残る',
+    snowline: Infinity, snowPer1000: 0, icy: false, snowfieldGrow: 10,
+  },
+  autumn: {
+    id: 'autumn', label: '秋山（10月上旬・紅葉）', month: 10, day: 3, crowd: 0.8,
+    note: '紅葉の見ごろ。朝晩は氷点下になることも。日が短い',
+    snowline: Infinity, snowPer1000: 0, icy: false, snowfieldGrow: 0,
+  },
+  winter: {
+    id: 'winter', label: '冬山（12月末）', month: 12, day: 30, crowd: 0.12,
+    note: 'ほとんどの小屋は閉まっている（燕山荘の年末年始営業・冬期小屋を除く）。深い雪と強い冷え込み。上級者向け',
+    snowline: 1050, snowPer1000: 1.6, icy: true, snowfieldGrow: 0,
+  },
+};
+
+export const SEASON_ORDER: SeasonId[] = ['spring', 'summer', 'autumn', 'winter'];
+
+const DAYS_BEFORE = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+export const dayOfYear = (month: number, day: number) => DAYS_BEFORE[month - 1] + day;
+
+/** 日付の表示（day は出発日からの日数） */
+export function dateText(season: SeasonDef, dayIndex: number): string {
+  let doy = dayOfYear(season.month, season.day) + dayIndex;
+  if (doy > 365) doy -= 365;
+  let m = 12;
+  for (let i = 11; i >= 0; i--) if (doy > DAYS_BEFORE[i]) { m = i + 1; break; }
+  return `${m}月${doy - DAYS_BEFORE[m - 1]}日`;
+}
+
+const LAT = 36.33, LON = 137.68;
+const RAD = Math.PI / 180;
+
+/**
+ * 太陽の高度・方位（度）。hour は日本時間。方位は北 0°・東 90°。
+ * 簡易式（誤差は数分程度）
+ */
+export function sunPosition(doy: number, hour: number): { elev: number; azim: number } {
+  const g = ((2 * Math.PI) / 365) * (doy - 1 + (hour - 12) / 24);
+  const decl = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g) + 0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
+  const eqt = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g) - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));
+  const tst = hour * 60 + eqt + 4 * LON - 60 * 9; // 真太陽時（分）
+  const ha = (tst / 4 - 180) * RAD;
+  const lat = LAT * RAD;
+  const cosZ = Math.sin(lat) * Math.sin(decl) + Math.cos(lat) * Math.cos(decl) * Math.cos(ha);
+  const zen = Math.acos(clamp(cosZ, -1, 1));
+  let az = Math.acos(clamp((Math.sin(lat) * Math.cos(zen) - Math.sin(decl)) / (Math.cos(lat) * Math.sin(zen) || 1e-6), -1, 1)) / RAD;
+  az = ha > 0 ? (az + 180) % 360 : (540 - az) % 360;
+  return { elev: 90 - zen / RAD, azim: az };
+}
+
+/** 日の出・日の入り（時、地平線の高さ 0° で計算。稜線ではもう少し早く明るくなる） */
+export function sunTimes(doy: number): { rise: number; set: number } {
+  let rise = 6, set = 18;
+  for (let h = 2; h < 12; h += 1 / 60) if (sunPosition(doy, h).elev > -0.83) { rise = h; break; }
+  for (let h = 22; h > 12; h -= 1 / 60) if (sunPosition(doy, h).elev > -0.83) { set = h; break; }
+  return { rise, set };
+}
+
+/** 明るさ 0（夜）〜1（昼）。太陽高度から（薄明を含む） */
+export function daylight(elev: number): number {
+  return clamp((elev + 7) / 13, 0, 1);
+}
+
+/** 標高 2000 m の月平均気温（°C、北アルプスの山小屋の記録を参考にした目安） */
+const MONTH_T2000 = [-9, -9, -5, 1, 6, 10, 14, 15.5, 11, 5, -1, -6];
+
+/** 気温（°C）：月平均 + 日変化。日の出前が最も低く、14 時ごろ最も高い */
+export function baseTemp(doy: number, hour: number, elev: number): number {
+  // 月の中ごろの値を線形にならす
+  const m = clamp((doy - 15) / 30.4, 0, 11.99);
+  const i = Math.floor(m), f = m - i;
+  const mean = MONTH_T2000[i] * (1 - f) + MONTH_T2000[Math.min(11, i + 1)] * f;
+  const diurnal = 4.5 * Math.cos((2 * Math.PI * (hour - 14)) / 24);
+  return mean + diurnal - (6.2 * (elev - 2000)) / 1000;
+}

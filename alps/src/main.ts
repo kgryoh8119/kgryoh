@@ -1,200 +1,241 @@
-// 起動：地形を作り、装備を選んで出発。キー入力 → シミュレーション → 描画
-import { generateTerrain, cloneTerrain, type Terrain } from './sim/terrain.ts';
+// 起動：地形データを読み込み → タイトル（燕山荘からの朝の景色）→ 計画・パッキング → 山行。
+// 入力 → シミュレーション（src/sim）→ 描画（src/render）と表示（src/ui）
+import { fetchData, type AllData } from './sim/data.ts';
+import { buildTerrain, cloneTerrain, placeByName, type Terrain } from './sim/terrain.ts';
 import { newGame, step, isEnded, type Action, type Input } from './sim/game.ts';
-import type { GameState } from './sim/state.ts';
-import { createView } from './render/view.ts';
-import { createHud } from './ui/hud.ts';
-import { createPacking, type PackChoice } from './ui/packing.ts';
+import { SEASONS, dayOfYear } from './sim/season.ts';
+import { STAY_LABEL } from './sim/gear.ts';
 import { pickSources, spawnRock } from './sim/rockfall.ts';
+import { spawnNpc, spawnAnimal } from './sim/party.ts';
+import type { GameState } from './sim/state.ts';
+import { createView, type TitleScene } from './render/view.ts';
+import { createHud } from './ui/hud.ts';
+import { createPlanUi, defaultPlan, planStops, type Plan } from './ui/plan.ts';
+import { createControls } from './ui/input.ts';
 
-const canvas = document.getElementById('c') as HTMLCanvasElement;
-const view = createView(canvas, document.getElementById('labels')!);
-const hud = createHud();
-let base: Terrain | null = null;
+const $ = (id: string) => document.getElementById(id)!;
+const canvas = $('c') as HTMLCanvasElement;
+const base = new URL('.', document.baseURI).href;
+const view = createView(canvas, $('labels'), `${base}models/Xbot.glb`);
+let data: AllData | null = null;
+let world: Terrain | null = null;
 let state: GameState | null = null;
-let lastChoice: PackChoice | null = null;
+let lastPlan: Plan | null = null;
+const queued: Action[] = [];
 
-const packing = createPacking((c) => start(c));
+// ---------------------------------------------------------------- 画面の切り替え
+
+const SCREENS = ['loading', 'title', 'plan', 'pack', 'end'];
+function screen(id: string | null) {
+  for (const s of SCREENS) $(s).classList.toggle('hidden', s !== id);
+}
+for (const b of Array.from(document.querySelectorAll<HTMLButtonElement>('[data-go]'))) {
+  b.addEventListener('click', () => screen(b.dataset.go!));
+}
+
+const hud = createHud({
+  act: (a) => queued.push(a),
+  look: () => {
+    view.cam.mode = view.cam.mode === 'look' ? 'follow' : 'look';
+    view.cam.pitch = view.cam.mode === 'look' ? -0.05 : 0.32;
+    $('aLook').classList.toggle('on', view.cam.mode === 'look');
+  },
+  quality: (q) => view.setQuality(q),
+  labels: (on) => view.setLabels(on),
+  quit: () => toTitle(),
+  getQuality: () => view.quality,
+});
+
+const planUi = createPlanUi({ onGo: (p) => start(p), onScreen: (id) => screen(id) });
+$('tPlan').addEventListener('click', () => planUi.showPlan());
+$('tQuick').addEventListener('click', () => start(defaultPlan()));
+
+const controls = createControls(canvas, view.cam, (code) => {
+  if (!state) return;
+  const KEYS: Record<string, Action> = {
+    Space: 'arrest', KeyR: 'rest', KeyE: 'eat', KeyQ: 'drink', KeyP: 'pace', KeyC: 'careful', KeyL: 'lamp', KeyG: 'down', KeyT: 'auto',
+  };
+  if (KEYS[code]) queued.push(KEYS[code]);
+  if (code === 'KeyM') hud.sheetOpen() ? hud.closeSheet() : hud.openSheet('map');
+  if (code === 'KeyI') hud.sheetOpen() ? hud.closeSheet() : hud.openSheet('gear');
+  if (code === 'KeyH') hud.sheetOpen() ? hud.closeSheet() : hud.openSheet('hut');
+  if (code === 'KeyV') $('aLook').click();
+  if (code === 'Escape') hud.closeSheet();
+});
 
 // ---------------------------------------------------------------- 開始・終了
 
-function start(c: PackChoice) {
-  if (!base) return;
-  lastChoice = c;
-  // 崩落で地形が変わるので、毎回まっさらな地形の写しから始める
-  state = newGame({ terrain: cloneTerrain(base), items: c.items, weather: c.weather, start: c.start });
+function start(p: Plan) {
+  if (!world) return;
+  lastPlan = p;
+  // 崩落で地形が変わるので、毎回まっさらな写しから始める
+  const t = cloneTerrain(world);
+  state = newGame({
+    terrain: t, season: p.season, play: p.play, fitness: p.fitness, packing: p.packing, pack: p.pack, partySize: p.party,
+    stops: planStops(p), startHour: p.startHour, weather: p.weather === 'auto' ? undefined : p.weather, hazard: p.hazard,
+    seed: Math.floor(Math.random() * 1e6),
+  });
   state.events.length = 0;
-  view.setTerrain(state.terrain);
-  view.hiker.setGear(state);
-  view.cam.yaw = state.player.heading;
-  view.cam.pitch = 0.36;
-  if (c.start !== 'start') {
-    // 小屋から出発するときは南（縦走の向き）を向く
-    view.cam.yaw = 0;
+  view.cam.mode = 'follow';
+  view.cam.dist = 9;
+  view.cam.pitch = 0.3;
+  const r = state.route;
+  if (r && r.pts.length > 3) {
+    const a = r.pts[0], b = r.pts[Math.min(r.pts.length - 1, 12)];
+    view.cam.yaw = Math.atan2(b.x - a.x, b.z - a.z);
   }
   hud.reset(state);
   hud.show(true);
-  packing.close();
-  document.getElementById('end')!.classList.add('hidden');
+  screen(null);
+  $('aLook').classList.remove('on');
+}
+
+function toTitle() {
+  state = null;
+  hud.show(false);
+  screen('title');
+  if (world) view.setTerrain(world);
 }
 
 function showEnd(s: GameState) {
   const p = s.player;
-  const title: Record<string, string> = {
-    goal: '縦走成功', escaped: 'エスケープ成功', rescued: '救助・生還', dead: '遭難死',
-  };
-  document.getElementById('endTitle')!.textContent = title[p.mode] ?? '';
-  document.getElementById('endText')!.textContent = s.log[s.log.length - 1]?.text ?? '';
+  const title: Record<string, string> = { goal: '🎉 山行成功', rescued: '🚁 救助・生還', dead: '遭難…' };
+  $('endTitle').textContent = title[p.mode] ?? '';
+  $('endText').textContent = s.log[s.log.length - 1]?.text ?? '';
   const st = s.stats;
+  const h = s.hours - (lastPlan?.startHour ?? 0);
   const rows: [string, string][] = [
-    ['行動時間（ゲーム内）', `${Math.floor((s.t * 20) / 3600)}時間${Math.floor(((s.t * 20) % 3600) / 60)}分`],
+    ['かかった時間', `${Math.floor(h)}時間${Math.round((h % 1) * 60)}分（${s.day + 1}日目）`],
     ['歩いた距離', `${(st.dist / 1000).toFixed(2)} km`],
-    ['最高到達点', `${st.maxAlt.toFixed(0)} m`],
-    ['つまずき・転倒', `${st.slips} 回`],
-    ['滑落', `${st.slides} 回`],
-    ['落石に当たった', `${st.rockHits} 回`],
-    ['最低体力', `${Math.max(0, st.minHp).toFixed(0)}`],
+    ['登り・下り', `↑${Math.round(st.up)} m ↓${Math.round(st.down)} m`],
+    ['最高到達点', `${Math.round(st.maxAlt)} m`],
+    ['山頂', st.summits.length ? st.summits.join('・') : '—'],
+    ['泊まり', st.nights.length ? st.nights.map((n) => `${n.where}（${STAY_LABEL[n.style]}）`).join('・') : '—'],
+    ['あいさつした人', `${st.greeted} 人`],
+    ['出会った動物', st.animals.length ? st.animals.join('・') : '—'],
+    ['使ったお金', `${st.spent.toLocaleString()} 円`],
+    ['つまずき・滑落', `${st.slips} 回・${st.slides} 回`],
+    ['最低の体力', `${Math.max(0, Math.round(st.minHp))}`],
   ];
-  document.getElementById('endStats')!.innerHTML = rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('');
-  document.getElementById('end')!.classList.remove('hidden');
+  $('endStats').innerHTML = rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('');
+  $('endWalk').classList.toggle('hidden', p.mode !== 'goal');
+  screen('end');
 }
-
-document.getElementById('retryBtn')!.addEventListener('click', () => lastChoice && start(lastChoice));
-document.getElementById('repackBtn')!.addEventListener('click', () => {
-  document.getElementById('end')!.classList.add('hidden');
-  hud.show(false);
-  state = null;
-  if (base) view.setTerrain(base);
-  packing.open();
-});
+$('endRetry').addEventListener('click', () => lastPlan && start(lastPlan));
+$('endPlan').addEventListener('click', () => { state = null; hud.show(false); planUi.showPlan(); });
+$('endWalk').addEventListener('click', () => { queued.push('continue'); screen(null); });
 
 // ---------------------------------------------------------------- 入力
 
-const held = new Set<string>();
-const queued: Action[] = [];
-const KEY_ACTIONS: Record<string, Action> = {
-  KeyQ: 'quake', KeyF: 'slip', KeyV: 'weather', Space: 'arrest', KeyG: 'down', KeyR: 'rain',
-  KeyH: 'aid', KeyB: 'bivouac', KeyT: 'rescue', KeyC: 'careful',
-};
-
-addEventListener('keydown', (e) => {
-  if (!state || (e.target as HTMLElement).tagName === 'SELECT') return;
-  if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
-  held.add(e.code);
-  if (e.repeat) return;
-  const a = KEY_ACTIONS[e.code];
-  if (a) queued.push(a);
-  if (e.code === 'KeyM') hud.toggleMap();
-});
-addEventListener('keyup', (e) => held.delete(e.code));
-addEventListener('blur', () => held.clear());
-
-for (const b of Array.from(document.querySelectorAll<HTMLButtonElement>('#test button[data-a]'))) {
-  b.addEventListener('click', () => { queued.push(b.dataset.a as Action); b.blur(); });
-}
-
 function readInput(): Input {
-  let f = 0, r = 0;
-  if (held.has('KeyW') || held.has('ArrowUp')) f += 1;
-  if (held.has('KeyS') || held.has('ArrowDown')) f -= 1;
-  if (held.has('KeyD') || held.has('ArrowRight')) r += 1;
-  if (held.has('KeyA') || held.has('ArrowLeft')) r -= 1;
+  const { f, r, hurry } = controls.move();
   const [fx, fz] = view.forward();
-  // 画面の右 = 前 × 上
+  // 画面の右 = 前を時計回りに 90°（x 東・z 南）
   const rx = -fz, rz = fx;
   const actions = queued.splice(0);
-  return { mx: fx * f + rx * r, mz: fz * f + rz * r, hurry: held.has('ShiftLeft') || held.has('ShiftRight'), actions };
+  return { mx: fx * f + rx * r, mz: fz * f + rz * r, hurry, actions };
 }
 
-// カメラ：ドラッグで回す・ホイールで寄る
-let drag: { x: number; y: number } | null = null;
-let dragging = 0;
-canvas.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); });
-canvas.addEventListener('pointermove', (e) => {
-  if (!drag) return;
-  view.cam.yaw -= (e.clientX - drag.x) * 0.006;
-  view.cam.pitch = Math.max(-0.15, Math.min(1.35, view.cam.pitch + (e.clientY - drag.y) * 0.005));
-  drag = { x: e.clientX, y: e.clientY };
-  dragging = 1.5;
-});
-canvas.addEventListener('pointerup', () => { drag = null; });
-canvas.addEventListener('wheel', (e) => {
-  e.preventDefault();
-  view.cam.dist = Math.max(4, Math.min(90, view.cam.dist * Math.exp(e.deltaY * 0.0012)));
-}, { passive: false });
 addEventListener('resize', () => view.resize());
+addEventListener('orientationchange', () => setTimeout(() => view.resize(), 300));
+
+// ---------------------------------------------------------------- タイトルの景色
+
+let title: TitleScene | null = null;
+function titleScene(t: Terrain): TitleScene {
+  const hut = placeByName(t, '燕山荘')!;
+  const yari = placeByName(t, '槍ヶ岳')!;
+  view.cam.mode = 'follow';
+  view.cam.yaw = Math.atan2(yari.x - hut.x, yari.z - hut.z) - 0.35;
+  view.cam.pitch = 0.06;
+  view.cam.dist = 30;
+  return { x: hut.x - 60, z: hut.z + 40, hour: 5.05, doy: dayOfYear(8, 5), weather: 'clear', sea: true };
+}
 
 // ---------------------------------------------------------------- ループ
 
 let last = performance.now();
-let ended = false;
+let endTimer = 0;
+let fpsT = 0, fpsN = 0, fps = 60;
 function frame(now: number) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
+  fpsT += dt; fpsN++;
+  if (fpsT > 1) { fps = fpsN / fpsT; fpsT = 0; fpsN = 0; }
   const s = state;
   if (s) {
     const input = readInput();
-    // 前に進んでいるときは、カメラがゆっくり背中側へ回り込む
-    dragging = Math.max(0, dragging - dt);
-    if (!drag && dragging <= 0 && s.player.moving && held.has('KeyW') && !held.has('KeyA') && !held.has('KeyD')) {
-      let d = s.player.heading - view.cam.yaw;
-      d = Math.atan2(Math.sin(d), Math.cos(d));
-      view.cam.yaw += d * Math.min(1, dt * 0.9);
-    }
-    // シミュレーションは 1 回 0.05 秒まで
-    let rest = dt;
-    let first = true;
-    while (rest > 1e-6) {
-      const h = Math.min(0.05, rest);
-      step(s, first ? input : { ...input, actions: [] }, h);
-      first = false;
-      rest -= h;
-    }
+    // 板やお知らせを開いているときは歩かない
+    if (hud.modalOpen()) { input.mx = 0; input.mz = 0; }
+    step(s, input, dt);
     for (const e of s.events) {
       hud.event(e, s);
-      if (e.type === 'end') ended = true;
+      view.event(e, s);
+      if (e.type === 'end') endTimer = 2;
     }
     s.events.length = 0;
     hud.update(s, dt);
-    if (ended && isEnded(s)) {
-      ended = false;
-      setTimeout(() => state === s && showEnd(s), 1800);
+    if (endTimer > 0) {
+      endTimer -= dt;
+      if (endTimer <= 0 && isEnded(s)) showEnd(s);
     }
+    view.render(s, dt);
+  } else if (world && title) {
+    view.render(null, dt, title);
   }
-  view.render(s, dt);
   requestAnimationFrame(frame);
 }
 
-// 地形づくりは 1 秒ほどかかるので、画面を出してから
-setTimeout(() => {
-  const t0 = performance.now();
-  base = generateTerrain({ seed: 3180 });
-  view.setTerrain(base);
-  const warps = document.getElementById('warps')!;
-  for (const pl of base.places) {
-    const b = document.createElement('button');
-    b.textContent = pl.name.replace(/（.*）|\s.*$/, '');
-    b.title = pl.name;
-    b.addEventListener('click', () => { queued.push(`warp:${pl.id}`); b.blur(); });
-    warps.appendChild(b);
-  }
-  packing.ready();
-  console.info(`terrain ${(performance.now() - t0).toFixed(0)} ms`);
-  requestAnimationFrame(frame);
-}, 30);
+// ---------------------------------------------------------------- 読み込み
 
-// 確認用（ブラウザの開発者ツール・自動テストから触れる）
+async function boot() {
+  const bar = $('loadBar') as HTMLElement;
+  let n = 0;
+  data = await fetchData(`${base}data/`, (msg) => {
+    $('loadMsg').textContent = msg;
+    bar.style.width = `${Math.min(90, (++n / 5) * 90)}%`;
+  });
+  await new Promise((r) => setTimeout(r, 30));
+  const t0 = performance.now();
+  world = buildTerrain(data.core, 'summer');
+  console.info(`terrain ${(performance.now() - t0).toFixed(0)} ms`);
+  $('loadMsg').textContent = '景色を準備中…';
+  bar.style.width = '95%';
+  view.setWorld(world, data.mid, data.far);
+  planUi.setTerrain(world);
+  await view.ready;
+  title = titleScene(world);
+  bar.style.width = '100%';
+  screen('title');
+  requestAnimationFrame(frame);
+}
+
+boot().catch((e) => {
+  console.error(e);
+  $('loadMsg').textContent = `読み込みに失敗しました：${e instanceof Error ? e.message : e}`;
+});
+
+// ---------------------------------------------------------------- 確認用（開発者ツール・自動テストから触れる）
+
 (window as unknown as { __alps: unknown }).__alps = {
   get state() { return state; },
+  get world() { return world; },
   view,
-  start: (c?: Partial<PackChoice>) => start({ ...packing.choice, ...c }),
+  hud,
+  get fps() { return fps; },
+  start: (p?: Partial<Plan>) => start({ ...defaultPlan(), ...p }),
+  plan: () => planUi.showPlan(),
   act: (a: Action) => queued.push(a),
-  hold: (code: string, on = true) => (on ? held.add(code) : held.delete(code)),
-  /** 上の斜面から石を落とす（当たり判定・ヘルメットの確認用） */
+  stick: (f: number, r: number) => controls.setStick(f, r),
+  hold: (code: string, on = true) => (on ? controls.held.add(code) : controls.held.delete(code)),
+  setTitle: (o: Partial<TitleScene>) => { if (title) Object.assign(title, o); },
+  seasons: SEASONS,
   dropRocks: (n = 5, r = 0.3) => {
     if (!state) return 0;
     let k = 0;
     for (const src of pickSources(state, n)) if (spawnRock(state, src.x, src.z, r, 3)) k++;
     return k;
   },
+  spawnNpc: () => state && spawnNpc(state, { ahead: 25, toward: true }),
+  spawnAnimal: (kind: 'raicho' | 'kamoshika' | 'bear' | 'saru') => state && spawnAnimal(state, kind),
 };

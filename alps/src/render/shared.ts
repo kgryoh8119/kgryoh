@@ -1,0 +1,147 @@
+// 描画で共有するもの：空の色の式（空・遠景のかすみで同じ式を使う）、地球の丸み、描画の層（遠景と近景の 2 回描き）
+import * as THREE from 'three';
+
+/** 遠景（空・遠くの山・広い地形）と近景（足もとの細かい地形・人・木）を別のカメラで描く */
+export const LAYER_FAR = 1;
+export const LAYER_NEAR = 2;
+
+/** 大気の屈折を入れた地球の半径（見かけ。遠くの山ほど沈んで見える） */
+const R_EFF = 6371000 / (1 - 0.13);
+
+/** すべての材質で共有する値 */
+export const U = {
+  uSunDir: { value: new THREE.Vector3(0, 1, 0) },
+  /** 明るさ 0（夜）〜1（昼） */
+  uDay: { value: 1 },
+  /** 曇り 0〜1 */
+  uOvercast: { value: 0 },
+  /** かすみの濃さ（1/m） */
+  uFogDen: { value: 1 / 90000 },
+  /** かすみの色の明るさ */
+  uFogLight: { value: 1 },
+  uCurv: { value: 1 / (2 * R_EFF) },
+  uTime: { value: 0 },
+  /** 雲の量 0〜1 */
+  uCloud: { value: 0.3 },
+  /** 星の見え方 */
+  uStars: { value: 0 },
+  /** 夕焼け・朝焼けの強さ */
+  uGlow: { value: 0 },
+};
+
+/** 空の色（線形の HDR。最後にトーンマップされる） */
+export const SKY_GLSL = /* glsl */ `
+uniform vec3 uSunDir;
+uniform float uDay;
+uniform float uOvercast;
+uniform float uGlow;
+vec3 skyColor(vec3 d) {
+  float y = max(d.y, 0.0);
+  float day = uDay;
+  vec3 zen = mix(vec3(0.0016, 0.0032, 0.0095), vec3(0.075, 0.20, 0.58), day);
+  vec3 hor = mix(vec3(0.006, 0.010, 0.022), vec3(0.58, 0.70, 0.86), day);
+  vec2 dh = normalize(d.xz + vec2(1e-5));
+  vec2 sh = normalize(uSunDir.xz + vec2(1e-5));
+  float toward = 0.5 + 0.5 * dot(dh, sh);
+  float tw = uGlow * toward * toward;
+  hor = mix(hor, vec3(1.15, 0.50, 0.20) * max(day, 0.35), clamp(tw, 0.0, 1.0) * 0.9);
+  zen = mix(zen, vec3(0.10, 0.12, 0.30) * max(day, 0.35), uGlow * 0.35);
+  float g = pow(1.0 - y, 4.0);
+  vec3 c = mix(zen, hor, g);
+  float cs = max(dot(d, uSunDir), 0.0);
+  float sunUp = smoothstep(-0.12, 0.02, uSunDir.y);
+  c += vec3(1.0, 0.78, 0.5) * (pow(cs, 6.0) * 0.18 + pow(cs, 48.0) * 0.45) * sunUp * (1.0 - 0.8 * uOvercast) * (0.4 + 0.6 * day);
+  vec3 gray = vec3(0.50, 0.53, 0.57) * (0.04 + 0.96 * day);
+  c = mix(c, gray * mix(1.05, 0.82, y), uOvercast);
+  return c;
+}
+`;
+
+/** 地形・物の材質に、かすみ（空の色に溶ける）・地球の丸み・穴（別の層が描く範囲）を足す */
+export interface PatchOpts {
+  /** 地球の丸みで遠くを下げる（地形だけ） */
+  curv?: boolean;
+  /** この長方形（minX, minZ, maxX, maxZ）の内側は描かない */
+  hole?: { value: THREE.Vector4 };
+  /** この長方形の外側は描かない */
+  keep?: { value: THREE.Vector4 };
+  /** 地表の細かなまだら模様 */
+  detail?: boolean;
+  /** 窓の明かりなど（属性 aGlow） */
+  glow?: { value: number };
+  key: string;
+}
+
+export function patchMaterial<T extends THREE.Material>(mat: T, o: PatchOpts): T {
+  const prev = mat.onBeforeCompile;
+  (mat as unknown as { fog: boolean }).fog = false;
+  mat.onBeforeCompile = (sh, r) => {
+    prev?.call(mat, sh, r);
+    Object.assign(sh.uniforms, U);
+    if (o.hole) sh.uniforms.uHole = o.hole;
+    if (o.keep) sh.uniforms.uKeep = o.keep;
+    if (o.glow) sh.uniforms.uGlowAmt = o.glow;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>
+varying vec3 vW;
+uniform float uCurv;
+${o.glow ? 'attribute float aGlow; varying float vGlow;' : ''}`)
+      .replace('#include <project_vertex>', `
+{
+  vec4 w0 = vec4(transformed, 1.0);
+  #ifdef USE_INSTANCING
+  w0 = instanceMatrix * w0;
+  #endif
+  w0 = modelMatrix * w0;
+  vW = w0.xyz;
+  ${o.curv ? 'vec2 dd = vW.xz - cameraPosition.xz; transformed.y -= dot(dd, dd) * uCurv;' : ''}
+  ${o.glow ? 'vGlow = aGlow;' : ''}
+}
+#include <project_vertex>`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+varying vec3 vW;
+uniform float uFogDen;
+uniform float uFogLight;
+${o.hole ? 'uniform vec4 uHole;' : ''}
+${o.keep ? 'uniform vec4 uKeep;' : ''}
+${o.glow ? 'uniform float uGlowAmt; varying float vGlow;' : ''}
+${SKY_GLSL}
+float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash12(i), hash12(i + vec2(1, 0)), u.x), mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), u.x), u.y); }`)
+      .replace('void main() {', `void main() {
+${o.hole ? 'if (vW.x > uHole.x && vW.x < uHole.z && vW.z > uHole.y && vW.z < uHole.w) discard;' : ''}
+${o.keep ? 'if (vW.x < uKeep.x || vW.x > uKeep.z || vW.z < uKeep.y || vW.z > uKeep.w) discard;' : ''}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+${o.detail ? `{
+  float fd = length(vW - cameraPosition);
+  float k = 1.0 - smoothstep(60.0, 1400.0, fd);
+  float n = vnoise(vW.xz * 0.9) * 0.55 + vnoise(vW.xz * 0.21) * 0.45;
+  float m = vnoise(vW.xz * 0.035);
+  diffuseColor.rgb *= mix(1.0, 0.80 + 0.40 * n, k) * (0.92 + 0.16 * m);
+}` : ''}`)
+      .replace('#include <opaque_fragment>', `
+${o.glow ? 'outgoingLight += diffuseColor.rgb * vGlow * uGlowAmt * 2.5;' : ''}
+{
+  vec3 vd = vW - cameraPosition;
+  float fd = length(vd);
+  vec3 dir = vd / max(fd, 1e-3);
+  float f = 1.0 - exp(-pow(fd * uFogDen, 1.6));
+  vec3 fc = skyColor(normalize(vec3(dir.x, abs(dir.y) * 0.25 + 0.01, dir.z))) * uFogLight;
+  outgoingLight = mix(outgoingLight, fc, clamp(f, 0.0, 1.0));
+}
+#include <opaque_fragment>`);
+  };
+  mat.customProgramCacheKey = () => o.key;
+  return mat;
+}
+
+/** sRGB（0〜255）から線形の色 */
+export const srgb = (r: number, g: number, b: number) => new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
+
+/** 物を遠景・近景どちらの層で描くか（近景の四角の中なら近景） */
+export function setLayer(o: THREE.Object3D, near: boolean) {
+  const m = near ? 1 << LAYER_NEAR : 1 << LAYER_FAR;
+  if (o.layers.mask !== m) o.traverse((c) => { c.layers.mask = m; });
+}

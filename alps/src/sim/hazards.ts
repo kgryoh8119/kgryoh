@@ -13,7 +13,8 @@ export interface SlipFactors {
   surf: SurfaceId;
   /** 足もとの最大傾斜（tan） */
   slope: number;
-  stamina: number;
+  /** 疲れ・息切れ 0〜1 */
+  tired: number;
   packKg: number;
   wind: number;
   exposure: number;
@@ -25,6 +26,13 @@ export interface SlipFactors {
   shake: number;
   fracture: 0 | 1 | 2;
   mental: number;
+  /** 暗さ 0（昼）〜1（夜）。ヘッドランプで軽くなる */
+  dark: number;
+  /** 雪の上でアイゼンなし（凍っている季節） */
+  icyNoCrampons: boolean;
+  poles: boolean;
+  /** ハプニングの多さの倍率 */
+  level: number;
 }
 
 /** 足を滑らせる危険度（1 秒あたりの起こりやすさ） */
@@ -32,7 +40,7 @@ export function slipRate(f: SlipFactors): number {
   const base = SURFACES[f.surf].slip;
   const deg = Math.atan(f.slope) * DEG;
   const fSlope = clamp(Math.exp((deg - 25) / 8), 0.3, 40);
-  const tired = Math.max(0, 30 - f.stamina) / 30;
+  const tired = clamp((f.tired - 0.55) / 0.45, 0, 1);
   const fSt = 1 + 3 * tired * tired;
   const fKg = 1 + Math.max(0, f.packKg - 10) * 0.06;
   const fWind = 1 + (f.wind / 11) ** 2 * f.exposure;
@@ -42,7 +50,11 @@ export function slipRate(f: SlipFactors): number {
   const fShake = 1 + 7 * f.shake * (f.careful ? 0.4 : 1);
   const fInj = f.fracture === 1 ? 2 : f.fracture === 2 ? 1.3 : 1;
   const fMental = f.mental < 25 ? 1.5 : 1;
-  return base * fSlope * fSt * fKg * fWind * fWet * fMove * fShake * fInj * fMental;
+  const fDark = 1 + 3 * f.dark;
+  const fIce = f.icyNoCrampons ? 6 : 1;
+  const fPole = f.poles ? 0.8 : 1;
+  // 実時間（ゲーム内の 1 秒）に合わせて小さくしてある
+  return 0.15 * f.level * base * fSlope * fSt * fKg * fWind * fWet * fMove * fShake * fInj * fMental * fDark * fIce * fPole;
 }
 
 /** 転倒だけで済むか、滑り落ちるかの境目（約 28°） */
@@ -51,7 +63,7 @@ export const SLIDE_MIN_SLOPE = Math.tan(28 / DEG);
 /** 足を滑らせた。緩い所なら転倒、急な所なら滑落が始まる */
 export function triggerSlip(s: GameState, cause: string) {
   const p = s.player;
-  if (p.mode !== 'walk' && p.mode !== 'bivouac' && p.mode !== 'treat') return;
+  if (p.mode !== 'walk' && p.mode !== 'bivouac' && p.mode !== 'treat' && p.mode !== 'rest') return;
   s.stats.slips++;
   const [gx, gz] = gradAt(s.terrain, p.x, p.z);
   const slope = Math.hypot(gx, gz);
@@ -62,7 +74,7 @@ export function triggerSlip(s: GameState, cause: string) {
     p.mode = 'down';
     p.modeT = 1.2;
     if (chance(s.rng, 0.08)) {
-      p.bleeding = Math.max(p.bleeding, 0.05);
+      p.bleeding = Math.max(p.bleeding, 0.008);
       say(s, `${cause}：転倒して手を切った（軽い出血）`, 'warn', 2.5);
     } else say(s, `${cause}：転倒した（体力 -${dmg.toFixed(0)}）`, 'warn', 2);
     return;
@@ -73,7 +85,7 @@ export function triggerSlip(s: GameState, cause: string) {
 /** テスト用：足を踏み外し、いちばん深く落ちている側の斜面へ滑り落ちる */
 export function forceFall(s: GameState, cause: string) {
   const p = s.player, t = s.terrain;
-  if (p.mode !== 'walk' && p.mode !== 'bivouac') return;
+  if (p.mode !== 'walk' && p.mode !== 'bivouac' && p.mode !== 'rest') return;
   let best = { a: 0, drop: -Infinity };
   for (let i = 0; i < 32; i++) {
     const a = (i / 32) * Math.PI * 2;
@@ -114,7 +126,7 @@ export function startSlide(s: GameState, cause: string) {
     t: 0,
   };
   p.slide = slide;
-  say(s, `${cause}：滑落！ ${tool === 'axe' ? 'ピッケル' : '岩角'}で止めろ（SPACE）`, 'danger', 2.5);
+  say(s, `${cause}：滑落！ ${tool === 'axe' ? 'ピッケル' : '岩角'}で止めろ（タイミングよく「止める」）`, 'danger', 2.5);
 }
 
 function makeQte(s: GameState, tool: Qte['tool']): Qte {
@@ -131,7 +143,8 @@ export function qteWindow(s: GameState): number {
   const soft = surf === S.SNOW || surf === S.SCREE || surf === S.MEADOW;
   const base = sl.qte.tool === 'axe' ? (soft ? 0.3 : 0.24) : 0.15 * info.grab;
   const speed = Math.hypot(sl.vx, sl.vz);
-  const w = base * (0.55 + 0.45 * p.stamina / 100) * (0.55 + 0.45 * p.mental / 100) / (1 + speed / 11) * (p.fracture === 1 ? 0.75 : 1);
+  const fresh = 1 - Math.max(p.breath, p.fatigue) / 100;
+  const w = base * (0.55 + 0.45 * fresh) * (0.55 + 0.45 * p.mental / 100) / (1 + speed / 11) * (p.fracture === 1 ? 0.75 : 1);
   return clamp(w, 0.035, 0.5);
 }
 
@@ -153,7 +166,7 @@ export function pressArrest(s: GameState): 'ok' | 'miss' | 'wait' | 'none' {
   q.last = 'miss';
   q.cooldown = 0.6;
   q.center = range(s.rng, 0.15, 0.85);
-  p.stamina = Math.max(0, p.stamina - 6);
+  p.breath = Math.min(100, p.breath + 6);
   p.mental -= 3;
   return 'miss';
 }
@@ -241,14 +254,14 @@ export function endSlide(s: GameState) {
   const bleedP = clamp(sl.roughDist / 45 + sl.impacts * 0.2, 0, 0.85);
   const hurt: string[] = [];
   if (p.fracture === 0 && chance(s.rng, fractureP)) { p.fracture = 1; hurt.push('足を骨折'); }
-  if (p.bleeding < 0.2 && chance(s.rng, bleedP)) { p.bleeding = 0.25; hurt.push('出血'); }
+  if (p.bleeding < 0.03 && chance(s.rng, bleedP)) { p.bleeding = 0.045; hurt.push('出血'); }
   p.mental -= 8 + Math.min(25, sl.dist / 5);
   const td = trailDistAt(s.terrain, p.x, p.z);
   say(s, `滑落が止まった：${sl.dist.toFixed(0)}m 滑り、${Math.max(0, drop).toFixed(0)}m 落ちた${hurt.length ? '。' + hurt.join('・') + '！' : ''}`, hurt.length ? 'danger' : 'warn', 3);
   if (td > 15 || drop > 25) {
     if (!p.lost) {
       p.lost = true;
-      say(s, '遭難：登山道から外れた。応急処置（H）・ビバーク（B）・電波の入る尾根で救助要請（T）、または道へ戻る', 'danger', 5);
+      say(s, '遭難：登山道から外れた。応急処置・ビバーク・電波の入る尾根で救助要請、または道へ戻る', 'danger', 5);
     }
   }
 }

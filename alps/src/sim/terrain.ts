@@ -1,13 +1,18 @@
-// テスト用の山岳フィールド：槍ヶ岳〜大キレット〜北穂高岳をイメージした稜線を、尾根の「テント」を重ねて作る。
-// 実在の地形の写しではなく、距離を縮めた架空の地形（北が -z、南が +z、西が -x、東が +x）。
-import { makeNoise2, fbm, clamp, lerp, smoothstep, smax, smin, type Noise2 } from './noise.ts';
+// 実在の地形：国土地理院の標高（15 m 間隔）・登山道・岩場・植生・地点から、ゲームの地形を組み立てる。
+// 座標は x が西→東、z が北→南（m）。高さは 15 m の格子を三次補間し、細かな凹凸（岩のでこぼこ）を重ねる
+import { clamp, lerp, smoothstep, makeNoise2, type Noise2 } from './noise.ts';
 import { mulberry32, range } from './rng.ts';
-import { findPath, chaikin, resample } from './pathfind.ts';
+import type { CoreData, CoreJson, RawPlace, LineKind } from './data.ts';
+import { SEASONS, type SeasonDef, type SeasonId } from './season.ts';
+import { hutInfo, type HutInfo } from './huts.ts';
 
-export const FIELD = { width: 1400, depth: 2400, cell: 5 } as const;
+/** 地物の印（core.bin の flags） */
+export const F = { ROCK: 1, CLIFF: 2, EARTH: 4, WATER: 8, SNOWFIELD: 16, GRAVEL: 32 } as const;
+/** 植生（地図記号から） */
+export const V = { NONE: 0, CONIFER: 1, BROAD: 2, HAIMATSU: 3, WASTE: 4, SASA: 5 } as const;
 
 // 地表の種類（enum は使わず定数で持つ）
-export const S = { FOREST: 0, MEADOW: 1, HAIMATSU: 2, SCREE: 3, ROCK: 4, SNOW: 5, TRAIL: 6, CHAIN: 7 } as const;
+export const S = { FOREST: 0, MEADOW: 1, HAIMATSU: 2, SCREE: 3, ROCK: 4, SNOW: 5, TRAIL: 6, CHAIN: 7, ROAD: 8, WATER: 9 } as const;
 export type SurfaceId = (typeof S)[keyof typeof S];
 
 export interface SurfaceInfo {
@@ -25,17 +30,17 @@ export interface SurfaceInfo {
 }
 
 export const SURFACES: Record<SurfaceId, SurfaceInfo> = {
-  [S.FOREST]: { name: '樹林帯', speed: 0.85, eta: 1.5, slip: 0.00004, mu: 0.75, grab: 1.0 },
-  [S.MEADOW]: { name: '草地・砂礫', speed: 0.9, eta: 1.3, slip: 0.00008, mu: 0.6, grab: 0.7 },
-  [S.HAIMATSU]: { name: 'ハイマツ帯', speed: 0.55, eta: 2.1, slip: 0.00006, mu: 0.9, grab: 1.2 },
-  [S.SCREE]: { name: 'ガレ場', speed: 0.7, eta: 1.8, slip: 0.0004, mu: 0.5, grab: 0.8 },
-  [S.ROCK]: { name: '岩場', speed: 0.6, eta: 1.7, slip: 0.0005, mu: 0.42, grab: 1.0 },
-  [S.SNOW]: { name: '雪渓', speed: 0.75, eta: 1.6, slip: 0.0009, mu: 0.12, grab: 0.35 },
+  [S.FOREST]: { name: '樹林帯', speed: 0.55, eta: 1.6, slip: 0.00004, mu: 0.75, grab: 1.0 },
+  [S.MEADOW]: { name: '草地・砂礫', speed: 0.8, eta: 1.3, slip: 0.00008, mu: 0.6, grab: 0.7 },
+  [S.HAIMATSU]: { name: 'ハイマツ帯', speed: 0.4, eta: 2.2, slip: 0.00006, mu: 0.9, grab: 1.2 },
+  [S.SCREE]: { name: 'ガレ場', speed: 0.6, eta: 1.8, slip: 0.0004, mu: 0.5, grab: 0.8 },
+  [S.ROCK]: { name: '岩場', speed: 0.5, eta: 1.7, slip: 0.0005, mu: 0.42, grab: 1.0 },
+  [S.SNOW]: { name: '雪', speed: 0.75, eta: 1.6, slip: 0.0009, mu: 0.12, grab: 0.35 },
   [S.TRAIL]: { name: '登山道', speed: 1.0, eta: 1.2, slip: 0.00004, mu: 0.55, grab: 0.8 },
-  [S.CHAIN]: { name: '鎖場・ハシゴ', speed: 0.8, eta: 1.6, slip: 0.0004, mu: 0.42, grab: 1.4 },
+  [S.CHAIN]: { name: '鎖場・ハシゴ', speed: 0.7, eta: 1.6, slip: 0.0004, mu: 0.42, grab: 1.4 },
+  [S.ROAD]: { name: '林道・遊歩道', speed: 1.08, eta: 1.0, slip: 0.00002, mu: 0.6, grab: 0.6 },
+  [S.WATER]: { name: '沢・池', speed: 0.25, eta: 2.6, slip: 0.002, mu: 0.3, grab: 0.3 },
 };
-
-export type TrailId = 'omote' | 'ridge' | 'yarisawa';
 
 export interface TrailPt {
   x: number;
@@ -49,21 +54,30 @@ export interface TrailPt {
 }
 
 export interface Trail {
-  id: TrailId;
+  id: string;
+  kind: Exclude<LineKind, 'river'>;
   name: string;
   pts: TrailPt[];
   length: number;
+  /** 経路網での最初の点の番号 */
+  node0: number;
 }
 
-export type PlaceKind = 'hut' | 'peak' | 'col' | 'trailhead' | 'exit';
+export type PlaceKind =
+  | 'hut' | 'shelter' | 'iwagoya' | 'peak' | 'col' | 'trailhead' | 'area' | 'pond' | 'fall' | 'bridge' | 'landmark' | 'rock' | 'ridge' | 'tentsite';
 
 export interface Place {
   id: string;
   name: string;
   kind: PlaceKind;
+  kana: string;
   x: number;
   z: number;
   y: number;
+  /** 山小屋の設備 */
+  hut?: HutInfo;
+  /** テント場（小屋の名前） */
+  tentOf?: string;
 }
 
 /** 落石から身を守れる大岩（岩陰） */
@@ -74,679 +88,225 @@ export interface Shelter {
   r: number;
 }
 
-/** 山小屋の建物（落石とプレイヤーの当たり判定用の箱） */
+/** 山小屋の建物（向きのある箱）。当たり判定と描画 */
 export interface HutBox {
   placeId: string;
+  name: string;
   x: number;
   z: number;
+  /** 床の高さ（低い側の地面） */
   y: number;
+  /** 高い側の地面 */
+  yTop: number;
   hw: number;
   hd: number;
   height: number;
+  /** 向き（ラジアン。箱の長辺が sin/cos の向き） */
+  rot: number;
+  roof: number;
+}
+
+export interface Crater {
+  x: number;
+  z: number;
+  r: number;
+  depth: number;
+}
+
+/** 経路網（登山道の点をつないだもの） */
+export interface Graph {
+  n: number;
+  x: Float32Array;
+  z: Float32Array;
+  y: Float32Array;
+  trail: Uint16Array;
+  pt: Uint32Array;
+  /** 分かれ道のつながり（点の番号 → つながる点） */
+  links: Map<number, number[]>;
 }
 
 export interface Terrain {
-  seed: number;
+  meta: Omit<CoreJson, 'lines' | 'places'>;
   nx: number;
   nz: number;
   cell: number;
   width: number;
   depth: number;
+  /** 高さ（m） */
   h: Float32Array;
-  gx: Float32Array;
-  gz: Float32Array;
-  slope: Float32Array;
-  /** 描画用の地表（登山道を重ねたもの） */
-  surf: Uint8Array;
-  /** 道を除いた自然の地表 */
+  flags: Uint8Array;
+  veg: Uint8Array;
+  /** 雪を除いた自然の地表 */
   ground: Uint8Array;
-  /** 道の種類（0 なし / 1 登山道 / 2 鎖場）。道から 4m 以内の頂点 */
-  trailKind: Uint8Array;
+  /** 積雪の深さ（m）。季節で変わる */
+  snow: Float32Array;
+  /** 風の当たりやすさ 0〜255 */
+  exposure: Uint8Array;
+  /** 携帯電話の電波 0〜255 */
+  signal: Uint8Array;
+  /** 細かな凹凸の大きさ（cm） */
+  rough: Uint8Array;
+  /** 登山道からの距離（m、格子の値） */
   trailDist: Float32Array;
-  signal: Float32Array;
-  /** 風の当たりやすさ 0〜1（尾根・山頂で大きく、沢の中で小さい） */
-  exposure: Float32Array;
-  treeline: Float32Array;
   trails: Trail[];
-  /** 登山道の点の索引（8m 四方の升目 → [道の番号, 点の番号]） */
   trailIndex: Map<number, [number, number][]>;
+  graph: Graph;
+  rivers: [number, number][][];
   places: Place[];
   shelters: Shelter[];
+  shelterIndex: Map<number, number[]>;
   huts: HutBox[];
-  spire: { x: number; z: number; top: number };
+  craters: Crater[];
+  season: SeasonDef;
+  noiseA: Noise2;
+  noiseB: Noise2;
   /** 地形を変えた回数（描画の更新用） */
   rev: number;
 }
 
-// ---------------------------------------------------------------- 尾根（テント）の定義
+const BUCKET = 16;
+const bucketKey = (bx: number, bz: number) => bx + bz * 8192;
 
-interface CrestCtl {
-  x: number;
-  z: number;
-  /** 稜線の標高 */
-  e: number;
-  /** 稜線の丸み（m）。小屋の肩は広く、キレットは細い */
-  r: number;
-  /** 進行方向の右手（+側）の稜線直下の傾斜（tan） */
-  kp: number;
-  /** 左手（-側）の傾斜 */
-  kn: number;
-  /** 稜線上のギザギザ（ジャンダルム）の高さ */
-  pin: number;
-}
+// ---------------------------------------------------------------- 組み立て
 
-interface RidgeDef {
-  name: string;
-  relief: number;
-  /** 斜面の「広くゆるい成分」の傾斜（tan）。稜線から離れると最後はこの傾斜に近づく */
-  broad: number;
-  gully: number;
-  ctl: CrestCtl[];
-}
-
-
-const c = (x: number, z: number, e: number, r: number, kp: number, kn: number, pin = 2): CrestCtl => ({ x, z, e, r, kp, kn, pin });
-
-// 主稜線（北→南）。+側＝東（信州側・槍沢）、-側＝西（飛騨側、より切り立つ）
-const MAIN: RidgeDef = {
-  name: '主稜線',
-  relief: 1000,
-  broad: 0.62,
-  gully: 0,
-  ctl: [
-    c(515, -120, 2880, 6, 1.4, 1.7),
-    c(530, 80, 2990, 6, 1.35, 1.7, 3),
-    c(552, 290, 3070, 10, 1.1, 1.7),
-    c(566, 430, 3072, 26, 0.85, 1.6, 0),
-    c(574, 570, 3096, 10, 0.8, 1.6, 2),
-    c(562, 770, 3082, 9, 0.85, 1.6, 2),
-    c(572, 950, 3052, 9, 1.0, 1.6, 2),
-    c(562, 1110, 3030, 20, 1.15, 1.6, 0),
-    c(556, 1260, 2950, 5, 1.6, 1.75, 3),
-    c(550, 1410, 2800, 3, 1.7, 1.9, 4),
-    c(548, 1500, 2752, 4, 1.7, 1.9, 3),
-    c(551, 1580, 2826, 2, 1.8, 2.0, 6),
-    c(547, 1665, 2795, 3, 1.8, 2.0, 5),
-    c(551, 1785, 2885, 2, 1.8, 2.0, 6),
-    c(556, 1895, 2990, 4, 1.6, 1.8, 4),
-    c(561, 2000, 3090, 20, 1.3, 1.6, 0),
-    c(566, 2085, 3104, 8, 1.3, 1.6, 2),
-    c(575, 2260, 3040, 6, 1.4, 1.7, 3),
-    c(582, 2560, 3080, 6, 1.4, 1.7, 3),
-  ],
-};
-
-// 東鎌尾根（槍ヶ岳山荘から東へ。表銀座：燕山荘・大天井岳・西岳から来る道）。+側＝北
-const EAST_KAMA: RidgeDef = {
-  name: '東鎌尾根',
-  relief: 850,
-  broad: 0.42,
-  gully: 0,
-  ctl: [
-    c(566, 430, 3060, 12, 1.0, 1.0, 0),
-    c(700, 410, 3000, 5, 1.15, 1.05, 3),
-    c(850, 388, 2930, 4, 1.15, 1.05, 3),
-    c(1000, 420, 2850, 10, 1.0, 0.95, 0),
-    c(1150, 400, 2810, 5, 1.05, 1.0, 3),
-    c(1300, 386, 2740, 6, 1.05, 1.0, 2),
-    c(1560, 380, 2620, 6, 1.05, 1.0, 2),
-  ],
-};
-
-// 南岳から東へ下る支尾根（槍沢の南の壁）。+側＝北
-const SOUTH_SPUR: RidgeDef = {
-  name: '中岳東尾根',
-  relief: 800,
-  broad: 0.42,
-  gully: 0,
-  ctl: [
-    c(570, 930, 3040, 8, 1.1, 1.2, 0),
-    c(760, 990, 2800, 5, 1.15, 1.25, 3),
-    c(960, 1080, 2630, 6, 1.1, 1.15, 2),
-    c(1160, 1180, 2520, 8, 1.0, 1.05, 1),
-    c(1560, 1340, 2420, 10, 0.95, 0.95, 1),
-  ],
-};
-
-const RIDGES = [MAIN, EAST_KAMA, SOUTH_SPUR];
-
-// ---------------------------------------------------------------- 曲線の補間
-
-interface CrestSample extends CrestCtl {
-  s: number;
-  tx: number;
-  tz: number;
-  /** 稜線の標高を前後 ±数百 m で均したもの（稜線から離れた斜面は、局所的な鞍部やピークに引きずられない） */
-  eS: number;
-  kpS: number;
-  knS: number;
-}
-
-const catmull = (p0: number, p1: number, p2: number, p3: number, t: number) => {
-  const t2 = t * t, t3 = t2 * t;
-  return 0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
-};
-
-function sampleRidge(def: RidgeDef, step: number): CrestSample[] {
-  const P = def.ctl;
-  const out: CrestSample[] = [];
-  for (let i = 0; i < P.length - 1; i++) {
-    const p0 = P[Math.max(0, i - 1)], p1 = P[i], p2 = P[i + 1], p3 = P[Math.min(P.length - 1, i + 2)];
-    const L = Math.hypot(p2.x - p1.x, p2.z - p1.z);
-    const n = Math.max(1, Math.ceil(L / step));
-    for (let k = 0; k < n; k++) {
-      const t = k / n;
-      out.push({
-        x: catmull(p0.x, p1.x, p2.x, p3.x, t),
-        z: catmull(p0.z, p1.z, p2.z, p3.z, t),
-        e: catmull(p0.e, p1.e, p2.e, p3.e, t),
-        r: lerp(p1.r, p2.r, t),
-        kp: lerp(p1.kp, p2.kp, t),
-        kn: lerp(p1.kn, p2.kn, t),
-        pin: lerp(p1.pin, p2.pin, t),
-        s: 0, tx: 0, tz: 0, eS: 0, kpS: 0, knS: 0,
-      });
-    }
-  }
-  const last = P[P.length - 1];
-  out.push({ ...last, s: 0, tx: 0, tz: 0, eS: 0, kpS: 0, knS: 0 });
-  let s = 0;
-  for (let i = 0; i < out.length; i++) {
-    if (i > 0) s += Math.hypot(out[i].x - out[i - 1].x, out[i].z - out[i - 1].z);
-    out[i].s = s;
-    const a = out[Math.max(0, i - 1)], b = out[Math.min(out.length - 1, i + 1)];
-    const L = Math.hypot(b.x - a.x, b.z - a.z) || 1;
-    out[i].tx = (b.x - a.x) / L;
-    out[i].tz = (b.z - a.z) / L;
-  }
-  // ガウスで均す（σ = 220m）
-  const sigma = 220;
-  for (let i = 0; i < out.length; i++) {
-    let se = 0, sp = 0, sn = 0, w = 0;
-    for (let j = 0; j < out.length; j++) {
-      const ds = out[j].s - out[i].s;
-      if (Math.abs(ds) > 3 * sigma) continue;
-      const g = Math.exp(-(ds * ds) / (2 * sigma * sigma));
-      se += out[j].e * g; sp += out[j].kp * g; sn += out[j].kn * g; w += g;
-    }
-    out[i].eS = se / w; out[i].kpS = sp / w; out[i].knS = sn / w;
-  }
-  return out;
-}
-
-/** 折れ線への最近点：距離（+側が正）と、区間内の補間位置 */
-function closest(samples: { x: number; z: number }[], x: number, z: number): { i: number; t: number; d2: number; side: number; over: number } {
-  let best = { i: 0, t: 0, d2: Infinity, side: 0, over: 0 };
-  for (let i = 0; i < samples.length - 1; i++) {
-    const a = samples[i], b = samples[i + 1];
-    const ex = b.x - a.x, ez = b.z - a.z;
-    const L2 = ex * ex + ez * ez || 1;
-    const raw = ((x - a.x) * ex + (z - a.z) * ez) / L2;
-    const t = raw < 0 ? 0 : raw > 1 ? 1 : raw;
-    const px = a.x + ex * t, pz = a.z + ez * t;
-    const dx = x - px, dz = z - pz;
-    const d2 = dx * dx + dz * dz;
-    if (d2 < best.d2) {
-      // +側：南向きの尾根なら東、東向きの尾根なら北（dx·(-ez) + dz·ex が負の側）
-      // over：始点より手前にはみ出した距離（支尾根が主稜線の向こうへ伸びないようにする）
-      best = { i, t, d2, side: dx * -ez + dz * ex < 0 ? 1 : -1, over: i === 0 && raw < 0 ? -raw * Math.sqrt(L2) : 0 };
-    }
-  }
-  return best;
-}
-
-// ---------------------------------------------------------------- 生成
-
-export interface GenOptions {
-  seed?: number;
-}
-
-export function generateTerrain(opts: GenOptions = {}): Terrain {
-  const seed = opts.seed ?? 3180;
-  const { width, depth, cell } = FIELD;
-  const nx = Math.round(width / cell) + 1, nz = Math.round(depth / cell) + 1;
+export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Terrain {
+  const J = core.json;
+  const { nx, nz, cell } = J;
   const N = nx * nz;
-  const nA = makeNoise2(seed), nB = makeNoise2(seed + 1), nC = makeNoise2(seed + 2), nD = makeNoise2(seed + 3);
-  const ridges = RIDGES.map((r) => ({ def: r, smp: sampleRidge(r, 20) }));
-
-  // 槍の穂先：主稜線の上に立つ尖塔
-  const yariIdx = nearestSample(ridges[0].smp, 330);
-  const spire = { x: ridges[0].smp[yariIdx].x - 4, z: 322, top: 0 };
-
   const h = new Float32Array(N);
-  for (let iz = 0; iz < nz; iz++) {
-    for (let ix = 0; ix < nx; ix++) {
-      const x = ix * cell, z = iz * cell;
-      let H = -Infinity;
-      let mainSigned = 0, dRidge = Infinity;
-      for (const { def, smp } of ridges) {
-        const q = closest(smp, x, z);
-        const a = smp[q.i], b = smp[Math.min(smp.length - 1, q.i + 1)];
-        const s = lerp(a.s, b.s, q.t);
-        const r = lerp(a.r, b.r, q.t);
-        const pin = lerp(a.pin, b.pin, q.t);
-        const d = Math.sqrt(q.d2);
-        const dd = Math.sqrt(d * d + r * r) - r;
-        // 稜線の近くは稜線そのものの高さ・傾斜、離れるほど均した値
-        const far = smoothstep(20, 380, dd);
-        const e = lerp(lerp(a.e, b.e, q.t), lerp(a.eS, b.eS, q.t), far);
-        const k = q.side > 0 ? lerp(lerp(a.kp, b.kp, q.t), lerp(a.kpS, b.kpS, q.t), far) : lerp(lerp(a.kn, b.kn, q.t), lerp(a.knS, b.knS, q.t), far);
-        // 稜線直下は急で、離れるほど緩くなる凹型の斜面（岩壁 → ガレの裾 → 谷）。
-        // 急な成分（稜線近くだけ効く）と、広くゆるい成分の 2 つを足す
-        const k1 = Math.max(0.15, k - def.broad), D1 = 120 * k1;
-        const D2 = def.relief;
-        let hv = e - D1 * (1 - Math.exp((-dd * k1) / D1)) - D2 * (1 - Math.exp((-dd * def.broad) / D2));
-        dRidge = Math.min(dRidge, d);
-        if (def === MAIN) mainSigned = q.side * d;
-        // 支尾根（どれも主稜線の東側）は、付け根より先や主稜線の西側へは伸ばさない
-        else hv -= Math.max(q.over, -mainSigned) * 2.5;
-        // 稜線上のギザギザ（ジャンダルム）。稜線のすぐそばだけ
-        if (pin > 0 && dd < 60) {
-          const pn = 1 - Math.abs(nA(s / 34, 3.7 + def.relief * 0.01));
-          hv += pin * pn * pn * pn * Math.exp(-dd / 9);
-        }
-        H = H < -1e8 ? hv : smax(H, hv, 26);
-      }
-      // 槍の穂先
-      const sx = x - spire.x, sz = (z - spire.z) * 1.15;
-      const rho = Math.hypot(sx, sz) * (1 + 0.12 * nD(x / 18, z / 18));
-      if (rho < 60) H += 112 * Math.pow(1 - rho / 60, 1.05) + 6 * (1 - rho / 60) * nA(x / 7, z / 7);
-      // 全体の起伏と、水の通り道のきっかけになる中くらいの凹凸、細かい岩のでこぼこ
-      // 稜線の形は保ち、斜面の大きな平面を崩す
-      const face = 0.25 + 0.75 * smoothstep(15, 160, dRidge);
-      H += face * (24 * fbm(nC, x / 240, z / 240, 3) + 14 * fbm(nB, x / 110, z / 110, 3) + 5 * fbm(nA, x / 40 + 9, z / 40, 2)) + 2 * fbm(nD, x / 22, z / 22, 3);
-      h[iz * nx + ix] = H;
-    }
-  }
-  // 斜面を流れる水が刻むルンゼ（ガリー）と、それが集まる沢
-  flowCarve(h, nx, nz, cell, 1.0);
-  flowCarve(h, nx, nz, cell, 0.5);
-  for (let i = 0; i < N; i++) h[i] = smax(h[i], 2060, 30);
-
+  for (let i = 0; i < N; i++) h[i] = core.h10[i] / 10;
+  const { lines: _l, places: _p, ...meta } = J;
   const t: Terrain = {
-    seed, nx, nz, cell, width, depth, h,
-    gx: new Float32Array(N), gz: new Float32Array(N), slope: new Float32Array(N),
-    surf: new Uint8Array(N), ground: new Uint8Array(N), trailKind: new Uint8Array(N), trailDist: new Float32Array(N).fill(60), signal: new Float32Array(N), exposure: new Float32Array(N),
-    treeline: new Float32Array(N),
-    trails: [], trailIndex: new Map(), places: [], shelters: [], huts: [], spire, rev: 0,
+    meta, nx, nz, cell, width: (nx - 1) * cell, depth: (nz - 1) * cell,
+    h, flags: core.flags, veg: core.veg,
+    ground: new Uint8Array(N), snow: new Float32Array(N), exposure: new Uint8Array(N), signal: new Uint8Array(N), rough: new Uint8Array(N),
+    trailDist: new Float32Array(N),
+    trails: [], trailIndex: new Map(),
+    graph: { n: 0, x: new Float32Array(0), z: new Float32Array(0), y: new Float32Array(0), trail: new Uint16Array(0), pt: new Uint32Array(0), links: new Map() },
+    rivers: J.lines.river,
+    places: [], shelters: [], shelterIndex: new Map(), huts: [], craters: [],
+    season: SEASONS[seasonId],
+    noiseA: makeNoise2(31), noiseB: makeNoise2(77),
+    rev: 0,
   };
-  spire.top = maxHeightNear(t, spire.x, spire.z, 20);
-
-  // ---- 地名（稜線の上の点から決める）
-  const main = ridges[0].smp, ek = ridges[1].smp;
-  const onMain = (z: number, dx = 0) => { const p = main[nearestSample(main, z)]; return { x: p.x + dx, z: p.z }; };
-  const yariSanso = onMain(452, 10);
-  const minami = onMain(1112, 10);
-  const kitaho = onMain(1992, 10);
-  const lowCol = lowestOnCrest(t, main, 1440, 1560);
-  const hasegawa = highestOnCrest(t, main, 1545, 1615);
-  const places: Place[] = [
-    { id: 'start', name: '東鎌尾根（西岳・燕山荘方面）', kind: 'trailhead', x: 1385, z: crestZAt(ek, 1385), y: 0 },
-    { id: 'mizumata', name: '水俣乗越', kind: 'col', x: 1000, z: crestZAt(ek, 1000), y: 0 },
-    { id: 'yarisanso', name: '槍ヶ岳山荘', kind: 'hut', x: yariSanso.x, z: yariSanso.z, y: 0 },
-    { id: 'yari', name: '槍ヶ岳 3180m', kind: 'peak', x: spire.x, z: spire.z, y: 0 },
-    { id: 'ookui', name: '大喰岳', kind: 'peak', ...onMain(570), y: 0 },
-    { id: 'nakadake', name: '中岳', kind: 'peak', ...onMain(770), y: 0 },
-    { id: 'minami', name: '南岳小屋', kind: 'hut', x: minami.x, z: minami.z, y: 0 },
-    { id: 'kiretto', name: '大キレット', kind: 'col', x: lowCol.x, z: lowCol.z, y: 0 },
-    { id: 'hasegawa', name: '長谷川ピーク', kind: 'peak', x: hasegawa.x, z: hasegawa.z, y: 0 },
-    { id: 'kitaho', name: '北穂高小屋', kind: 'hut', x: kitaho.x, z: kitaho.z, y: 0 },
-    { id: 'exit', name: '槍沢（横尾・上高地方面）', kind: 'exit', ...lowestAlong(t, 1385, 560, 1250), y: 0 },
-  ];
-  t.places = places;
-
-  // 小屋の敷地を平らにする
-  for (const p of places) if (p.kind === 'hut') flatten(t, p.x, p.z, 15, 30);
-  computeGrad(t);
-
-  // ---- 登山道（A* で斜面に合わせて自動で引く）
-  const P = (id: string) => places.find((p) => p.id === id)!;
-  const legs: { id: TrailId; name: string; way: string[]; maxGrade: number; comfort: number }[] = [
-    { id: 'omote', name: '東鎌尾根', way: ['start', 'mizumata', 'yarisanso'], maxGrade: 0.9, comfort: 0.55 },
-    { id: 'ridge', name: '縦走路（槍〜大キレット〜北穂）', way: ['yarisanso', 'ookui', 'nakadake', 'minami', 'kiretto', 'hasegawa', 'kitaho'], maxGrade: 1.35, comfort: 0.6 },
-    { id: 'yarisawa', name: '槍沢ルート（エスケープ）', way: ['yarisanso', 'exit'], maxGrade: 0.6, comfort: 0.45 },
-  ];
-  const rawTrails: { id: TrailId; name: string; xy: [number, number][] }[] = [];
-  for (const leg of legs) {
-    let xy: [number, number][] = [];
-    for (let i = 0; i < leg.way.length - 1; i++) {
-      const a = P(leg.way[i]), b = P(leg.way[i + 1]);
-      const seg = findPath(t, [a.x, a.z], [b.x, b.z], { maxGrade: leg.maxGrade, comfortGrade: leg.comfort });
-      if (!seg) throw new Error(`登山道を引けない: ${leg.way[i]} → ${leg.way[i + 1]}`);
-      seg[0] = [a.x, a.z];
-      seg[seg.length - 1] = [b.x, b.z];
-      xy = xy.length ? xy.concat(seg.slice(1)) : seg;
-    }
-    rawTrails.push({ id: leg.id, name: leg.name, xy: resample(chaikin(xy, 3), 2) });
-  }
-  t.trails = rawTrails.map((r) => buildTrail(t, r.id, r.name, r.xy));
-  indexTrails(t);
-  carveTrails(t);
-  for (const p of places) if (p.kind === 'hut') flatten(t, p.x, p.z, 13, 22);
-  computeGrad(t);
-  for (const tr of t.trails) for (const p of tr.pts) p.y = heightAt(t, p.x, p.z);
-  for (const tr of t.trails) updateGrades(tr);
-  for (const p of places) p.y = p.id === 'yari' ? spire.top : heightAt(t, p.x, p.z);
-
-  classify(t, nA, nC);
+  classifyGround(t);
+  computeExposure(t);
+  buildTrails(t, J.lines);
+  computeTrailDist(t);
+  computeRough(t);
+  buildPlaces(t, J.places);
+  buildGraph(t);
   computeSignal(t);
-  placeShelters(t, mulberry32(seed + 77));
-  t.huts = places.filter((p) => p.kind === 'hut').map((p) => ({ placeId: p.id, x: p.x + 9, z: p.z, y: p.y, hw: 6, hd: 4, height: 6 }));
+  placeHuts(t);
+  placeShelters(t);
+  applySeason(t, seasonId);
   return t;
 }
 
-function nearestSample(smp: { z: number }[], z: number): number {
-  let bi = 0, bd = Infinity;
-  smp.forEach((p, i) => { const d = Math.abs(p.z - z); if (d < bd) { bd = d; bi = i; } });
-  return bi;
+/** 傾斜（tan）。格子の中心差分 */
+function cellSlope(t: Terrain, ix: number, iz: number): [number, number] {
+  const { nx, nz, h, cell } = t;
+  const x0 = Math.max(0, ix - 1), x1 = Math.min(nx - 1, ix + 1), z0 = Math.max(0, iz - 1), z1 = Math.min(nz - 1, iz + 1);
+  return [(h[iz * nx + x1] - h[iz * nx + x0]) / ((x1 - x0) * cell), (h[z1 * nx + ix] - h[z0 * nx + ix]) / ((z1 - z0) * cell)];
 }
 
-function crestZAt(smp: { x: number; z: number }[], x: number): number {
-  let bi = 0, bd = Infinity;
-  smp.forEach((p, i) => { const d = Math.abs(p.x - x); if (d < bd) { bd = d; bi = i; } });
-  return smp[bi].z;
-}
-
-function lowestOnCrest(t: Terrain, smp: CrestSample[], z0: number, z1: number) {
-  let best = { x: 0, z: 0, y: Infinity };
-  for (let z = z0; z <= z1; z += 2) {
-    const p = smp[nearestSample(smp, z)];
-    const x = crestXAt(t, p.x, z);
-    const y = heightAt(t, x, z);
-    if (y < best.y) best = { x, z, y };
-  }
-  return best;
-}
-function highestOnCrest(t: Terrain, smp: CrestSample[], z0: number, z1: number) {
-  let best = { x: 0, z: 0, y: -Infinity };
-  for (let z = z0; z <= z1; z += 2) {
-    const p = smp[nearestSample(smp, z)];
-    const x = crestXAt(t, p.x, z);
-    const y = heightAt(t, x, z);
-    if (y > best.y) best = { x, z, y };
-  }
-  return best;
-}
-/** 東西方向に ±20m 探して、いちばん高い x（実際の稜線の位置） */
-function crestXAt(t: Terrain, x0: number, z: number): number {
-  let bx = x0, by = -Infinity;
-  for (let x = x0 - 20; x <= x0 + 20; x += 1) {
-    const y = heightAt(t, x, z);
-    if (y > by) { by = y; bx = x; }
-  }
-  return bx;
-}
-
-function maxHeightNear(t: Terrain, x: number, z: number, r: number): number {
-  let m = -Infinity;
-  for (let dz = -r; dz <= r; dz += 1) for (let dx = -r; dx <= r; dx += 1) m = Math.max(m, heightAt(t, x + dx, z + dz));
-  return m;
-}
-
-function flatten(t: Terrain, x: number, z: number, r0: number, r1: number) {
-  const target = heightAt(t, x, z);
-  forEachVertexNear(t, x, z, r1, (i, d) => {
-    const w = 1 - smoothstep(r0, r1, d);
-    t.h[i] = lerp(t.h[i], target, w);
-  });
-}
-
-function forEachVertexNear(t: Terrain, x: number, z: number, r: number, f: (i: number, d: number, ix: number, iz: number) => void) {
-  const { nx, nz, cell } = t;
-  const ix0 = Math.max(0, Math.floor((x - r) / cell)), ix1 = Math.min(nx - 1, Math.ceil((x + r) / cell));
-  const iz0 = Math.max(0, Math.floor((z - r) / cell)), iz1 = Math.min(nz - 1, Math.ceil((z + r) / cell));
-  for (let iz = iz0; iz <= iz1; iz++) {
-    for (let ix = ix0; ix <= ix1; ix++) {
-      const d = Math.hypot(ix * cell - x, iz * cell - z);
-      if (d <= r) f(iz * t.nx + ix, d, ix, iz);
-    }
+function classifyGround(t: Terrain) {
+  const { nx, nz, h, flags, veg, ground } = t;
+  for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) {
+    const i = iz * nx + ix;
+    const [gx, gz] = cellSlope(t, ix, iz);
+    const sl = Math.hypot(gx, gz), y = h[i], f = flags[i], v = veg[i];
+    let g: SurfaceId;
+    if (f & F.WATER) g = S.WATER;
+    else if (f & (F.ROCK | F.CLIFF) || sl > 1.25) g = S.ROCK;
+    else if (f & (F.GRAVEL | F.EARTH)) g = S.SCREE;
+    else if (v === V.CONIFER || v === V.BROAD) g = y > 2650 && sl > 0.7 ? S.SCREE : S.FOREST;
+    else if (v === V.HAIMATSU) g = sl > 0.95 ? S.SCREE : S.HAIMATSU;
+    else if (v === V.WASTE) g = sl > 0.6 || y > 2850 ? S.SCREE : S.MEADOW;
+    else if (v === V.SASA) g = S.MEADOW;
+    else g = y < 2350 ? S.FOREST : y < 2750 ? S.HAIMATSU : S.SCREE;
+    ground[i] = g;
   }
 }
 
-export function computeGrad(t: Terrain, ix0 = 0, iz0 = 0, ix1 = t.nx - 1, iz1 = t.nz - 1) {
-  const { nx, nz, cell, h } = t;
-  for (let iz = iz0; iz <= iz1; iz++) {
-    for (let ix = ix0; ix <= ix1; ix++) {
-      const i = iz * nx + ix;
-      const xl = Math.max(0, ix - 1), xr = Math.min(nx - 1, ix + 1);
-      const zl = Math.max(0, iz - 1), zr = Math.min(nz - 1, iz + 1);
-      const gx = (h[iz * nx + xr] - h[iz * nx + xl]) / ((xr - xl) * cell);
-      const gz = (h[zr * nx + ix] - h[zl * nx + ix]) / ((zr - zl) * cell);
-      t.gx[i] = gx;
-      t.gz[i] = gz;
-      t.slope[i] = Math.hypot(gx, gz);
-    }
-  }
-}
-
-function buildTrail(t: Terrain, id: TrailId, name: string, xy: [number, number][]): Trail {
-  const raw = xy.map(([x, z]) => heightAt(t, x, z));
-  // 道の高さは前後を均して、ギザギザを削る（道を付けたぶん地形も削る）
-  const W = 5;
-  const ys = raw.map((_, i) => {
-    let s = 0, n = 0;
-    for (let k = -W; k <= W; k++) {
-      const j = i + k;
-      if (j < 0 || j >= raw.length) continue;
-      const w = 1 - Math.abs(k) / (W + 1);
-      s += raw[j] * w;
-      n += w;
-    }
-    return s / n;
-  });
-  let s = 0;
-  const pts: TrailPt[] = xy.map(([x, z], i) => {
-    if (i > 0) s += Math.hypot(x - xy[i - 1][0], z - xy[i - 1][1]);
-    return { x, z, y: ys[i], s, grade: 0, chain: false };
-  });
-  const tr: Trail = { id, name, pts, length: s };
-  updateGrades(tr);
-  return tr;
-}
-
-function updateGrades(tr: Trail) {
-  const p = tr.pts;
-  for (let i = 0; i < p.length; i++) {
-    const a = p[Math.max(0, i - 2)], b = p[Math.min(p.length - 1, i + 2)];
-    const L = b.s - a.s || 1;
-    p[i].grade = (b.y - a.y) / L;
-  }
-  // 急な区間（約 37° 超）は鎖場・ハシゴ扱い。前後に少し広げる
-  const steep = p.map((q) => Math.abs(q.grade) > 0.75);
-  for (let i = 0; i < p.length; i++) {
-    let on = false;
-    for (let k = -2; k <= 2 && !on; k++) on = steep[Math.min(p.length - 1, Math.max(0, i + k))];
-    p[i].chain = on;
-  }
-}
-
-function carveTrails(t: Terrain) {
-  const N = t.nx * t.nz;
-  const target = new Float32Array(N);
-  t.trailDist.fill(60);
-  for (const tr of t.trails) {
-    for (const p of tr.pts) {
-      forEachVertexNear(t, p.x, p.z, 40, (i, d) => {
-        if (d < t.trailDist[i]) {
-          t.trailDist[i] = d;
-          target[i] = p.y;
-        }
-      });
-    }
-  }
-  for (let i = 0; i < N; i++) {
-    const d = t.trailDist[i];
-    if (d < 11) t.h[i] = lerp(t.h[i], target[i], 1 - smoothstep(2.5, 11, d));
-  }
-}
-
-function boxBlur(src: Float32Array, nx: number, nz: number, r: number): Float32Array {
-  const tmp = new Float32Array(src.length), out = new Float32Array(src.length);
+/** 地形の凸凹の大きさ（周りより高い尾根ほど風が強い） */
+function computeExposure(t: Terrain) {
+  const { nx, nz, h, ground, exposure } = t;
+  const W = nx + 1;
+  const sat = new Float64Array(W * (nz + 1));
   for (let iz = 0; iz < nz; iz++) {
+    let row = 0;
     for (let ix = 0; ix < nx; ix++) {
-      let s = 0, n = 0;
-      for (let k = -r; k <= r; k++) { const x = ix + k; if (x >= 0 && x < nx) { s += src[iz * nx + x]; n++; } }
-      tmp[iz * nx + ix] = s / n;
+      row += h[iz * nx + ix];
+      sat[(iz + 1) * W + ix + 1] = sat[iz * W + ix + 1] + row;
     }
   }
-  for (let iz = 0; iz < nz; iz++) {
-    for (let ix = 0; ix < nx; ix++) {
-      let s = 0, n = 0;
-      for (let k = -r; k <= r; k++) { const z = iz + k; if (z >= 0 && z < nz) { s += tmp[z * nx + ix]; n++; } }
-      out[iz * nx + ix] = s / n;
-    }
-  }
-  return out;
-}
-
-function classify(t: Terrain, nA: Noise2, nC: Noise2) {
-  const { nx, nz, cell, h, slope } = t;
-  const hb = boxBlur(h, nx, nz, 5);
-  // 道の点ごとの「鎖場か」を頂点へ写す
-  const chainNear = new Uint8Array(nx * nz);
-  for (const tr of t.trails) for (const p of tr.pts) if (p.chain) forEachVertexNear(t, p.x, p.z, 4, (i) => { chainNear[i] = 1; });
-  for (let iz = 0; iz < nz; iz++) {
-    for (let ix = 0; ix < nx; ix++) {
-      const i = iz * nx + ix;
-      const x = ix * cell, z = iz * cell;
-      const y = h[i];
-      const deg = Math.atan(slope[i]) * 57.2958;
-      const tl = 2560 + 60 * nA(x / 160, z / 160);
-      t.treeline[i] = tl;
-      const patch = nC(x / 45 + 11, z / 45 - 4);
-      const concave = hb[i] - y;
-      let s: SurfaceId;
-      if (deg > 41) s = S.ROCK;
-      else if (y < tl && deg < 38) s = S.FOREST;
-      // 雪渓：標高 2500〜2900 の東・北向きの窪み（ルンゼの底）に残る
-      else if (y > 2480 && y < 2900 && deg < 34 && deg > 8 && concave > 2.5 && t.gx[i] < 0.15 && patch > -0.25) s = S.SNOW;
-      else if (y < tl + 170 && deg < 30) s = patch > 0.05 ? S.HAIMATSU : S.MEADOW;
-      else if (deg > 29) s = patch > 0.45 ? S.ROCK : S.SCREE;
-      else s = patch > 0.25 ? S.SCREE : S.MEADOW;
-      t.ground[i] = s;
-      t.trailKind[i] = t.trailDist[i] < 4 ? (chainNear[i] ? 2 : 1) : 0;
-      t.surf[i] = t.trailDist[i] < 2.6 ? (chainNear[i] ? S.CHAIN : S.TRAIL) : s;
-    }
+  const mean = (ix: number, iz: number, r: number) => {
+    const x0 = Math.max(0, ix - r), x1 = Math.min(nx - 1, ix + r), z0 = Math.max(0, iz - r), z1 = Math.min(nz - 1, iz + r);
+    const s = sat[(z1 + 1) * W + x1 + 1] - sat[z0 * W + x1 + 1] - sat[(z1 + 1) * W + x0] + sat[z0 * W + x0];
+    return s / ((x1 - x0 + 1) * (z1 - z0 + 1));
+  };
+  for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) {
+    const i = iz * nx + ix;
+    const big = h[i] - mean(ix, iz, 20), small = h[i] - mean(ix, iz, 4);
+    let e = 0.42 + big / 160 + small / 45 + smoothstep(2300, 3050, h[i]) * 0.18;
+    if (ground[i] === S.FOREST) e *= 0.45;
+    exposure[i] = Math.round(clamp(e, 0, 1) * 255);
   }
 }
 
-function computeSignal(t: Terrain) {
-  const { nx, nz, h } = t;
-  const hb = boxBlur(h, nx, nz, 12);
-  for (let i = 0; i < nx * nz; i++) {
-    const open = h[i] - hb[i];
-    t.signal[i] = smoothstep(2820, 3060, h[i]) * smoothstep(-8, 12, open);
-    t.exposure[i] = 0.25 + 0.75 * smoothstep(-12, 18, open) * (0.5 + 0.5 * smoothstep(2600, 3050, h[i]));
-  }
-  for (const p of t.places) {
-    if (p.kind !== 'hut') continue;
-    forEachVertexNear(t, p.x, p.z, 45, (i, d) => { t.signal[i] = Math.max(t.signal[i], 1 - smoothstep(25, 45, d)); });
-  }
-}
-
-function placeShelters(t: Terrain, rng: () => number) {
-  for (const tr of t.trails) {
-    let next = range(rng, 20, 50);
-    for (const p of tr.pts) {
-      if (p.s < next) continue;
-      next = p.s + range(rng, 45, 85);
-      const [gx, gz] = gradAt(t, p.x, p.z);
-      const g = Math.hypot(gx, gz);
-      if (g < 0.3) continue;
-      // 斜面の上側（落石が来る側）に置く
-      const ux = gx / g, uz = gz / g;
-      const r = range(rng, 1.3, 2.1);
-      const x = p.x + ux * (r + 1.4), z = p.z + uz * (r + 1.4);
-      const nearHut = t.places.some((q) => q.kind === 'hut' && Math.hypot(q.x - x, q.z - z) < 25);
-      if (nearHut) continue;
-      t.shelters.push({ x, z, y: heightAt(t, x, z) + r * 0.55, r });
-    }
-  }
-}
-
-/** x を固定して z の範囲でいちばん低い点（沢の出口） */
-function lowestAlong(t: Terrain, x: number, z0: number, z1: number) {
-  let best = { x, z: z0, y: Infinity };
-  for (let z = z0; z <= z1; z += 2) {
-    const y = heightAt(t, x, z);
-    if (y < best.y) best = { x, z, y };
-  }
-  return { x: best.x, z: best.z };
-}
-
-/**
- * 流水による侵食（1 回分）。各点から最も急に下る隣へ水を流し、集まった水の量（集水面積）と
- * 傾斜に応じて削る（ストリームパワー則 E = K·A^0.5·S^0.5 の簡略版）。
- * 稜線の雨はすぐ分かれて流れるので削れず、下るほど沢が深くなる
- */
-function flowCarve(h: Float32Array, nx: number, nz: number, cell: number, K: number) {
-  const N = nx * nz;
-  const order = new Uint32Array(N);
-  for (let i = 0; i < N; i++) order[i] = i;
-  order.sort((a, b) => h[b] - h[a]);
-  const acc = new Float32Array(N).fill(1);
-  const recv = new Int32Array(N).fill(-1);
-  const sl = new Float32Array(N);
-  const D8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
-  for (let iz = 0; iz < nz; iz++) {
-    for (let ix = 0; ix < nx; ix++) {
-      const i = iz * nx + ix;
-      let best = 0, bi = -1;
-      for (const [dx, dz] of D8) {
-        const x = ix + dx, z = iz + dz;
-        if (x < 0 || z < 0 || x >= nx || z >= nz) continue;
-        const j = z * nx + x;
-        const g = (h[i] - h[j]) / (Math.hypot(dx, dz) * cell);
-        if (g > best) { best = g; bi = j; }
+function buildTrails(t: Terrain, lines: CoreJson['lines']) {
+  const kinds: Exclude<LineKind, 'river'>[] = ['path', 'track', 'road'];
+  let node = 0;
+  for (const kind of kinds) {
+    lines[kind].forEach((line, li) => {
+      const pts: TrailPt[] = [];
+      let s = 0;
+      for (let i = 0; i < line.length; i++) {
+        const [x, z] = line[i];
+        if (i > 0) {
+          const [px, pz] = line[i - 1];
+          const L = Math.hypot(x - px, z - pz);
+          const n = Math.max(1, Math.ceil(L / 5));
+          for (let k = 1; k <= n; k++) {
+            const qx = px + ((x - px) * k) / n, qz = pz + ((z - pz) * k) / n;
+            s += L / n;
+            pts.push({ x: qx, z: qz, y: 0, s, grade: 0, chain: false });
+          }
+        } else pts.push({ x, z, y: 0, s: 0, grade: 0, chain: false });
       }
-      recv[i] = bi;
-      sl[i] = best;
+      // 画面の外へ出る部分は捨てない（範囲の外は高さを端で止める）
+      if (pts.length < 2) return;
+      const tr: Trail = { id: `${kind[0]}${li}`, kind, name: '', pts, length: s, node0: node };
+      node += pts.length;
+      t.trails.push(tr);
+    });
+  }
+  // 高さ・勾配・鎖場（凹凸は道の上では小さいので、ここでは三次補間の高さを使う）
+  for (const tr of t.trails) {
+    const p = tr.pts;
+    for (const q of p) q.y = heightBase(t, q.x, q.z);
+    for (let i = 0; i < p.length; i++) {
+      const a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)];
+      p[i].grade = (b.y - a.y) / Math.max(1, b.s - a.s);
+    }
+    if (tr.kind === 'path') {
+      const steep = p.map((q) => {
+        const ix = clamp(Math.round(q.x / t.cell), 0, t.nx - 1), iz = clamp(Math.round(q.z / t.cell), 0, t.nz - 1);
+        const rocky = (t.flags[iz * t.nx + ix] & (F.ROCK | F.CLIFF)) !== 0 || q.y > 2800;
+        return q.y > 2300 && Math.abs(q.grade) > (rocky ? 0.8 : 1.15);
+      });
+      for (let i = 0; i < p.length; i++) {
+        let on = false;
+        for (let k = -2; k <= 2; k++) if (steep[i + k]) on = true;
+        p[i].chain = on;
+      }
     }
   }
-  for (let k = 0; k < N; k++) {
-    const i = order[k];
-    if (recv[i] >= 0) acc[recv[i]] += acc[i];
-  }
-  const cut = new Float32Array(N);
-  for (let i = 0; i < N; i++) cut[i] = K * Math.sqrt(Math.min(acc[i], 1500) - 1) * Math.sqrt(Math.min(sl[i], 1.2));
-  const sm = boxBlur(cut, nx, nz, 1);
-  for (let i = 0; i < N; i++) h[i] -= sm[i];
+  indexTrails(t);
 }
 
-// ---------------------------------------------------------------- 問い合わせ
-
-const clampIdx = (v: number, n: number) => (v < 0 ? 0 : v > n - 1 ? n - 1 : v);
-
-/** 描画と同じ三角形分割での高さ（足が地面にめり込まない） */
-export function heightAt(t: Terrain, x: number, z: number): number {
-  const { nx, nz, cell, h } = t;
-  const fx = clamp(x / cell, 0, nx - 1.0001), fz = clamp(z / cell, 0, nz - 1.0001);
-  const ix = Math.floor(fx), iz = Math.floor(fz);
-  const u = fx - ix, v = fz - iz;
-  const a = h[iz * nx + ix], b = h[iz * nx + ix + 1], cc = h[(iz + 1) * nx + ix], d = h[(iz + 1) * nx + ix + 1];
-  if (u + v <= 1) return a + (b - a) * u + (cc - a) * v;
-  return d + (cc - d) * (1 - u) + (b - d) * (1 - v);
-}
-
-const bilerp = (arr: Float32Array, t: Terrain, x: number, z: number) => {
-  const { nx, nz, cell } = t;
-  const fx = clamp(x / cell, 0, nx - 1.0001), fz = clamp(z / cell, 0, nz - 1.0001);
-  const ix = Math.floor(fx), iz = Math.floor(fz);
-  const u = fx - ix, v = fz - iz;
-  const i = iz * nx + ix;
-  return lerp(lerp(arr[i], arr[i + 1], u), lerp(arr[i + nx], arr[i + nx + 1], u), v);
-};
-
-/** なめらかな勾配（dh/dx, dh/dz） */
-export function gradAt(t: Terrain, x: number, z: number): [number, number] {
-  return [bilerp(t.gx, t, x, z), bilerp(t.gz, t, x, z)];
-}
-export const slopeAt = (t: Terrain, x: number, z: number) => bilerp(t.slope, t, x, z);
-export const signalAt = (t: Terrain, x: number, z: number) => bilerp(t.signal, t, x, z);
-const BUCKET = 8;
-const bucketKey = (bx: number, bz: number) => bx + bz * 4096;
-
-function indexTrails(t: Terrain) {
+export function indexTrails(t: Terrain) {
   t.trailIndex.clear();
   t.trails.forEach((tr, ti) => tr.pts.forEach((p, pi) => {
     const k = bucketKey(Math.floor(p.x / BUCKET), Math.floor(p.z / BUCKET));
@@ -756,49 +316,370 @@ function indexTrails(t: Terrain) {
   }));
 }
 
-/** 近くの登山道（線分）までの正確な距離。16m 以上離れていれば null */
-function nearTrailExact(t: Terrain, x: number, z: number): TrailHit | null {
-  const bx = Math.floor(x / BUCKET), bz = Math.floor(z / BUCKET);
-  let best: TrailHit | null = null;
-  for (let dz = -2; dz <= 2; dz++) {
-    for (let dx = -2; dx <= 2; dx++) {
-      const a = t.trailIndex.get(bucketKey(bx + dx, bz + dz));
-      if (!a) continue;
-      for (const [ti, pi] of a) {
-        const tr = t.trails[ti], p = tr.pts[pi], q = tr.pts[Math.min(tr.pts.length - 1, pi + 1)];
-        const ex = q.x - p.x, ez = q.z - p.z, L2 = ex * ex + ez * ez;
-        const u = L2 > 0 ? clamp(((x - p.x) * ex + (z - p.z) * ez) / L2, 0, 1) : 0;
-        const d = Math.hypot(p.x + ex * u - x, p.z + ez * u - z);
-        if (!best || d < best.dist) best = { trail: tr, index: u > 0.5 ? Math.min(tr.pts.length - 1, pi + 1) : pi, dist: d, pt: u > 0.5 ? q : p };
-      }
+/** 格子の各点から登山道までの距離（面取り距離変換） */
+function computeTrailDist(t: Terrain) {
+  const { nx, nz, cell, trailDist: d } = t;
+  d.fill(1e6);
+  for (const tr of t.trails) for (const p of tr.pts) {
+    const cx = Math.round(p.x / cell), cz = Math.round(p.z / cell);
+    for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) {
+      const ix = cx + dx, iz = cz + dz;
+      if (ix < 0 || iz < 0 || ix >= nx || iz >= nz) continue;
+      const i = iz * nx + ix;
+      d[i] = Math.min(d[i], Math.hypot(ix * cell - p.x, iz * cell - p.z));
     }
   }
-  return best && best.dist < 16 ? best : null;
+  const c1 = cell, c2 = cell * Math.SQRT2;
+  for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) {
+    const i = iz * nx + ix;
+    let v = d[i];
+    if (ix > 0) v = Math.min(v, d[i - 1] + c1);
+    if (iz > 0) {
+      v = Math.min(v, d[i - nx] + c1);
+      if (ix > 0) v = Math.min(v, d[i - nx - 1] + c2);
+      if (ix < nx - 1) v = Math.min(v, d[i - nx + 1] + c2);
+    }
+    d[i] = v;
+  }
+  for (let iz = nz - 1; iz >= 0; iz--) for (let ix = nx - 1; ix >= 0; ix--) {
+    const i = iz * nx + ix;
+    let v = d[i];
+    if (ix < nx - 1) v = Math.min(v, d[i + 1] + c1);
+    if (iz < nz - 1) {
+      v = Math.min(v, d[i + nx] + c1);
+      if (ix < nx - 1) v = Math.min(v, d[i + nx + 1] + c2);
+      if (ix > 0) v = Math.min(v, d[i + nx - 1] + c2);
+    }
+    d[i] = v;
+  }
 }
 
-/** 登山道までの距離（m）。近くは線分までの正確な距離、遠くは格子の値 */
-export function trailDistAt(t: Terrain, x: number, z: number): number {
-  const hit = nearTrailExact(t, x, z);
-  return hit ? hit.dist : Math.max(16, bilerp(t.trailDist, t, x, z));
-}
-export const exposureAt = (t: Terrain, x: number, z: number) => bilerp(t.exposure, t, x, z);
-
-/** 足もとの地表（道の上なら登山道・鎖場） */
-export function surfaceAt(t: Terrain, x: number, z: number): SurfaceId {
-  const ix = clampIdx(Math.round(x / t.cell), t.nx), iz = clampIdx(Math.round(z / t.cell), t.nz);
-  const i = iz * t.nx + ix;
-  const hit = nearTrailExact(t, x, z);
-  if (hit && hit.dist < 2.5) return hit.pt.chain ? S.CHAIN : S.TRAIL;
-  return t.ground[i] as SurfaceId;
+function computeRough(t: Terrain) {
+  const AMP: Record<number, number> = {
+    [S.ROCK]: 110, [S.SCREE]: 55, [S.HAIMATSU]: 35, [S.FOREST]: 30, [S.MEADOW]: 18, [S.WATER]: 4,
+  };
+  for (let i = 0; i < t.ground.length; i++) {
+    const near = smoothstep(5, 22, t.trailDist[i]);
+    t.rough[i] = Math.round((AMP[t.ground[i]] ?? 20) * (0.12 + 0.88 * near));
+  }
 }
 
+const KINDS: Record<string, PlaceKind> = {
+  hut: 'hut', shelter: 'shelter', peak: 'peak', col: 'col', onsen: 'trailhead', area: 'area', pond: 'pond', fall: 'fall',
+  bridge: 'bridge', landmark: 'landmark', rock: 'rock', ridge: 'ridge',
+};
+
+/** テント場の場所（小屋から離れているもの。名前は地図の地名） */
+const TENT_AREAS: Record<string, string> = { 槍沢ロッジ: 'ババ平', 横尾山荘: '横尾', 徳沢園: '徳沢' };
+
+function buildPlaces(t: Terrain, raw: RawPlace[]) {
+  const used = new Map<string, number>();
+  for (const r of raw) {
+    let kind = KINDS[r.kind];
+    if (!kind) continue;
+    let name = r.name;
+    if (kind === 'hut' && /岩小屋/.test(name)) kind = 'iwagoya';
+    if (kind === 'landmark' && name === 'インフォメーションセンター') { kind = 'trailhead'; name = '上高地バスターミナル'; }
+    if (kind === 'trailhead' && name === '中房温泉') name = '中房温泉（燕岳登山口）';
+    if (kind === 'shelter' && name === '避難小屋') name = r.x > 12000 ? '前常念岳避難小屋' : '横尾避難小屋';
+    const n = used.get(name) ?? 0;
+    used.set(name, n + 1);
+    // 同じ名前の山（地図の注記の重なり）は一つにする
+    if (n > 0 && (kind === 'peak' || kind === 'area')) {
+      const prev = t.places.find((p) => p.name === name);
+      if (prev && Math.hypot(prev.x - r.x, prev.z - r.z) < 400) continue;
+    }
+    const id = n > 0 ? `${name}#${n}` : name;
+    const place: Place = { id, name, kind, kana: r.kana, x: r.x, z: r.z, y: heightBase(t, r.x, r.z) };
+    if (kind === 'hut') place.hut = hutInfo(name);
+    t.places.push(place);
+  }
+  // テント場（小屋とは別の場所にあるもの）
+  for (const p of t.places.slice()) {
+    if (!p.hut?.tent) continue;
+    if (p.hut.tent.where && t.places.some((q) => q.name === p.hut!.tent!.where)) continue;
+    const areaName = TENT_AREAS[p.name];
+    const area = areaName ? t.places.find((q) => q.name === areaName && q.kind === 'area') : null;
+    const at = area ? nearestTrail(t, area.x, area.z).pt : null;
+    t.places.push({
+      id: `${p.name}:テント場`, name: p.hut.tent.where ?? `${p.name}テント場`, kind: 'tentsite', kana: '',
+      x: at ? at.x : p.x, z: at ? at.z : p.z, y: at ? at.y : p.y, tentOf: p.name,
+    });
+  }
+  for (const tr of t.trails) tr.name = trailName(t, tr);
+}
+
+const NAMED: PlaceKind[] = ['hut', 'peak', 'col', 'trailhead', 'area', 'bridge', 'shelter', 'tentsite'];
+
+function nearPlaceName(t: Terrain, x: number, z: number, r: number): string | null {
+  let best: { n: string; d: number } | null = null;
+  for (const p of t.places) {
+    if (!NAMED.includes(p.kind) || p.kind === 'tentsite') continue;
+    const d = Math.hypot(p.x - x, p.z - z);
+    if (d < r && (!best || d < best.d)) best = { n: p.name.replace(/（.*）/, ''), d };
+  }
+  return best?.n ?? null;
+}
+
+function trailName(t: Terrain, tr: Trail): string {
+  const a = tr.pts[0], b = tr.pts[tr.pts.length - 1];
+  const na = nearPlaceName(t, a.x, a.z, 450), nb = nearPlaceName(t, b.x, b.z, 450);
+  const kind = tr.kind === 'path' ? '登山道' : tr.kind === 'track' ? '林道' : '道';
+  if (na && nb && na !== nb) return `${na}〜${nb}の${kind}`;
+  const m = tr.pts[Math.floor(tr.pts.length / 2)];
+  const nm = na ?? nb ?? nearPlaceName(t, m.x, m.z, 1500);
+  return nm ? `${nm}付近の${kind}` : kind;
+}
+
+function buildGraph(t: Terrain) {
+  const n = t.trails.reduce((s, tr) => s + tr.pts.length, 0);
+  const g: Graph = {
+    n, x: new Float32Array(n), z: new Float32Array(n), y: new Float32Array(n), trail: new Uint16Array(n), pt: new Uint32Array(n), links: new Map(),
+  };
+  t.trails.forEach((tr, ti) => tr.pts.forEach((p, pi) => {
+    const k = tr.node0 + pi;
+    g.x[k] = p.x; g.z[k] = p.z; g.y[k] = p.y; g.trail[k] = ti; g.pt[k] = pi;
+  }));
+  const link = (a: number, b: number) => {
+    if (a === b) return;
+    let la = g.links.get(a);
+    if (!la) g.links.set(a, (la = []));
+    if (!la.includes(b)) la.push(b);
+    let lb = g.links.get(b);
+    if (!lb) g.links.set(b, (lb = []));
+    if (!lb.includes(a)) lb.push(a);
+  };
+  // 端の点は、近くの別の道（または同じ道の離れた所）の最も近い点へつなぐ
+  t.trails.forEach((tr, ti) => {
+    for (const pi of [0, tr.pts.length - 1]) {
+      const p = tr.pts[pi];
+      let best: { k: number; d: number } | null = null;
+      forTrailPtsNear(t, p.x, p.z, 1, (tj, pj, q) => {
+        if (tj === ti && Math.abs(q.s - p.s) < 30) return;
+        const d = Math.hypot(q.x - p.x, q.z - p.z);
+        if (d < 12 && (!best || d < best.d)) best = { k: t.trails[tj].node0 + pj, d };
+      });
+      if (best) link(tr.node0 + pi, (best as { k: number }).k);
+    }
+  });
+  // 途中で交わる道（端点どうしではない十字路）
+  for (const [, arr] of t.trailIndex) {
+    if (arr.length < 2) continue;
+    for (let a = 0; a < arr.length; a++) for (let b = a + 1; b < arr.length; b++) {
+      const [ta, pa] = arr[a], [tb, pb] = arr[b];
+      if (ta === tb) continue;
+      const p = t.trails[ta].pts[pa], q = t.trails[tb].pts[pb];
+      if (Math.hypot(p.x - q.x, p.z - q.z) < 3) link(t.trails[ta].node0 + pa, t.trails[tb].node0 + pb);
+    }
+  }
+  t.graph = g;
+}
+
+/** 電波：高い尾根・安曇野（東）を向いた斜面・電波のある小屋と登山口のまわり */
+function computeSignal(t: Terrain) {
+  const { nx, nz, h, cell, exposure, signal } = t;
+  const spots = t.places.filter((p) => p.hut?.signal || p.kind === 'trailhead').map((p) => ({ x: p.x, z: p.z, r: p.kind === 'trailhead' ? 700 : 160 }));
+  for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) {
+    const i = iz * nx + ix;
+    const [gx, gz] = cellSlope(t, ix, iz);
+    const g = Math.hypot(gx, gz) || 1;
+    const e = exposure[i] / 255;
+    let s = smoothstep(2250, 2950, h[i]) * (0.45 + 0.55 * e);
+    s = Math.max(s, clamp(-gx / g, 0, 1) * smoothstep(1900, 2700, h[i]) * 0.55 * (0.5 + e));
+    const x = ix * cell, z = iz * cell;
+    for (const p of spots) {
+      const d = Math.hypot(p.x - x, p.z - z);
+      if (d < p.r) s = Math.max(s, 1 - (d / p.r) ** 2 * 0.5);
+    }
+    signal[i] = Math.round(clamp(s, 0, 1) * 255);
+  }
+}
+
+/** 小屋を道の脇に建てる（低い側の地面に床を合わせる） */
+function placeHuts(t: Terrain) {
+  for (const p of t.places) {
+    if (p.kind !== 'hut' && p.kind !== 'shelter') continue;
+    const cap = p.hut?.cap ?? 30;
+    const [L, W, H] = p.kind === 'shelter' ? [7, 5, 4] : cap >= 400 ? [34, 13, 8] : cap >= 150 ? [24, 11, 7] : cap >= 60 ? [16, 9, 6] : [11, 7, 5];
+    const hit = nearestTrail(t, p.x, p.z);
+    const tr = hit.trail, i = hit.index;
+    const a = tr.pts[Math.max(0, i - 2)], b = tr.pts[Math.min(tr.pts.length - 1, i + 2)];
+    const dx = b.x - a.x, dz = b.z - a.z, dl = Math.hypot(dx, dz) || 1;
+    const ux = dx / dl, uz = dz / dl;
+    const off = W / 2 + 3.5;
+    let best: HutBox | null = null, bestScore = Infinity;
+    for (const side of [1, -1]) {
+      const cx = hit.pt.x - uz * off * side, cz = hit.pt.z + ux * off * side;
+      if (trailDistAt(t, cx, cz) < W / 2) continue;
+      const rot = Math.atan2(ux, uz);
+      const ys = [-1, 1].flatMap((sx) => [-1, 1].map((sz) => heightBase(t, cx + (sx * W / 2) * uz + (sz * L / 2) * ux, cz - (sx * W / 2) * ux + (sz * L / 2) * uz)));
+      const y0 = Math.min(...ys), y1 = Math.max(...ys);
+      const score = y1 - y0;
+      if (score < bestScore) {
+        bestScore = score;
+        best = { placeId: p.id, name: p.name, x: cx, z: cz, y: y0, yTop: y1, hw: W / 2, hd: L / 2, height: H, rot, roof: (p.name.charCodeAt(0) * 7) % 4 };
+      }
+    }
+    if (best) t.huts.push(best);
+  }
+}
+
+/** 岩場・ガレ場の登山道に沿って大岩（岩陰）を置く */
+function placeShelters(t: Terrain) {
+  const rng = mulberry32(4242);
+  for (const tr of t.trails) {
+    if (tr.kind !== 'path') continue;
+    let next = range(rng, 20, 60);
+    for (const p of tr.pts) {
+      if (p.s < next) continue;
+      next = p.s + range(rng, 40, 95);
+      const g = surfaceAtGround(t, p.x, p.z);
+      if (!(g === S.ROCK || g === S.SCREE || p.y > 2500)) continue;
+      const [gx, gz] = gradAt(t, p.x, p.z);
+      const gl = Math.hypot(gx, gz);
+      if (gl < 0.25) continue;
+      const ux = gx / gl, uz = gz / gl;
+      const r = range(rng, 1.2, 2.2);
+      const x = p.x + ux * (r + 1.6), z = p.z + uz * (r + 1.6);
+      if (t.huts.some((hb) => Math.hypot(hb.x - x, hb.z - z) < hb.hd + 8)) continue;
+      const s: Shelter = { x, z, y: heightBase(t, x, z) + r * 0.55, r };
+      const k = bucketKey(Math.floor(x / 64), Math.floor(z / 64));
+      let arr = t.shelterIndex.get(k);
+      if (!arr) t.shelterIndex.set(k, (arr = []));
+      arr.push(t.shelters.length);
+      t.shelters.push(s);
+    }
+  }
+}
+
+/** 季節の積雪を計算する（冬は全面、残雪期は高い所と北向き・沢、夏は雪渓だけ） */
+export function applySeason(t: Terrain, id: SeasonId) {
+  const se = SEASONS[id];
+  t.season = se;
+  const { nx, nz, h, flags, snow, exposure } = t;
+  for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) {
+    const i = iz * nx + ix;
+    let d = 0;
+    if (Number.isFinite(se.snowline)) {
+      const [gx, gz] = cellSlope(t, ix, iz);
+      const g = Math.hypot(gx, gz);
+      const north = g > 0.05 ? gz / g : 0; // 北向き斜面（南ほど高い）で +1
+      const line = se.snowline - north * (id === 'spring' ? 260 : 80);
+      if (h[i] > line) {
+        d = 0.25 + ((h[i] - line) / 1000) * se.snowPer1000;
+        const e = exposure[i] / 255;
+        d *= 1.25 - 0.85 * e; // 尾根は風で飛ばされ、くぼみに吹きだまる
+        if (g > 1.0) d *= 0.15; // 岩壁には積もらない
+      }
+    }
+    if (flags[i] & F.SNOWFIELD) d = Math.max(d, id === 'autumn' ? 0.6 : 2.5);
+    snow[i] = d;
+  }
+  // 残雪期・夏は雪渓のまわりにも少し広げる
+  if (se.snowfieldGrow > 0) {
+    const r = Math.round(se.snowfieldGrow / t.cell);
+    const add = new Float32Array(snow.length);
+    for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) {
+      if (!(flags[iz * nx + ix] & F.SNOWFIELD)) continue;
+      for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
+        const jx = ix + dx, jz = iz + dz;
+        if (jx < 0 || jz < 0 || jx >= nx || jz >= nz) continue;
+        const k = 1 - Math.hypot(dx, dz) / (r + 1);
+        if (k > 0) add[jz * nx + jx] = Math.max(add[jz * nx + jx], 1.5 * k);
+      }
+    }
+    for (let i = 0; i < snow.length; i++) snow[i] = Math.max(snow[i], add[i]);
+  }
+  t.rev++;
+}
+
+// ---------------------------------------------------------------- 問い合わせ
+
+const ci = (v: number, n: number) => (v < 0 ? 0 : v > n - 1 ? n - 1 : v);
+
+const cr = (p0: number, p1: number, p2: number, p3: number, u: number) =>
+  p1 + 0.5 * u * (p2 - p0 + u * (2 * p0 - 5 * p1 + 4 * p2 - p3 + u * (3 * (p1 - p2) + p3 - p0)));
+
+/** 格子の高さを三次補間（細かな凹凸なし） */
+export function heightBase(t: Terrain, x: number, z: number): number {
+  const { nx, nz, cell, h } = t;
+  const fx = clamp(x / cell, 0, nx - 1.0001), fz = clamp(z / cell, 0, nz - 1.0001);
+  const ix = Math.floor(fx), iz = Math.floor(fz);
+  const u = fx - ix, v = fz - iz;
+  const rows = [0, 0, 0, 0];
+  for (let k = -1; k <= 2; k++) {
+    const r = ci(iz + k, nz) * nx;
+    rows[k + 1] = cr(h[r + ci(ix - 1, nx)], h[r + ix], h[r + ci(ix + 1, nx)], h[r + ci(ix + 2, nx)], u);
+  }
+  return cr(rows[0], rows[1], rows[2], rows[3], v);
+}
+
+const bilerpU8 = (arr: Uint8Array, t: Terrain, x: number, z: number) => {
+  const { nx, nz, cell } = t;
+  const fx = clamp(x / cell, 0, nx - 1.0001), fz = clamp(z / cell, 0, nz - 1.0001);
+  const ix = Math.floor(fx), iz = Math.floor(fz);
+  const u = fx - ix, v = fz - iz;
+  const i = iz * nx + ix;
+  return lerp(lerp(arr[i], arr[i + 1], u), lerp(arr[i + nx], arr[i + nx + 1], u), v);
+};
+
+const bilerpF = (arr: Float32Array, t: Terrain, x: number, z: number) => {
+  const { nx, nz, cell } = t;
+  const fx = clamp(x / cell, 0, nx - 1.0001), fz = clamp(z / cell, 0, nz - 1.0001);
+  const ix = Math.floor(fx), iz = Math.floor(fz);
+  const u = fx - ix, v = fz - iz;
+  const i = iz * nx + ix;
+  return lerp(lerp(arr[i], arr[i + 1], u), lerp(arr[i + nx], arr[i + nx + 1], u), v);
+};
+
+/** 細かな凹凸（m） */
+export function detailAt(t: Terrain, x: number, z: number): number {
+  const amp = bilerpU8(t.rough, t, x, z) / 100;
+  if (amp < 0.01) return 0;
+  return amp * (0.62 * t.noiseA(x / 9.5, z / 9.5) + 0.38 * t.noiseB(x / 3.3, z / 3.3));
+}
+
+function craterAt(t: Terrain, x: number, z: number): number {
+  let d = 0;
+  for (const c of t.craters) {
+    const dx = x - c.x, dz = z - c.z, r2 = c.r * c.r, q = dx * dx + dz * dz;
+    if (q < r2) d -= c.depth * (1 - q / r2);
+  }
+  return d;
+}
+
+/** 足もとの高さ（描画の細かい地形と同じ） */
+export function heightAt(t: Terrain, x: number, z: number): number {
+  return heightBase(t, x, z) + detailAt(t, x, z) + (t.craters.length ? craterAt(t, x, z) : 0);
+}
+
+/** なめらかな勾配（dh/dx, dh/dz）。細かな凹凸は含めない（崩落のくぼみは含める） */
+export function gradAt(t: Terrain, x: number, z: number): [number, number] {
+  const e = 3;
+  const hb = (px: number, pz: number) => heightBase(t, px, pz) + (t.craters.length ? craterAt(t, px, pz) : 0);
+  return [(hb(x + e, z) - hb(x - e, z)) / (2 * e), (hb(x, z + e) - hb(x, z - e)) / (2 * e)];
+}
+export const slopeAt = (t: Terrain, x: number, z: number) => Math.hypot(...gradAt(t, x, z));
+export const signalAt = (t: Terrain, x: number, z: number) => bilerpU8(t.signal, t, x, z) / 255;
+export const exposureAt = (t: Terrain, x: number, z: number) => bilerpU8(t.exposure, t, x, z) / 255;
+export const snowAt = (t: Terrain, x: number, z: number) => bilerpF(t.snow, t, x, z);
+
+/** 面の向き（細かな凹凸を含む。落石の跳ね返り用） */
 export function normalAt(t: Terrain, x: number, z: number): [number, number, number] {
-  const [gx, gz] = gradAt(t, x, z);
+  const e = 0.6;
+  const gx = (heightAt(t, x + e, z) - heightAt(t, x - e, z)) / (2 * e);
+  const gz = (heightAt(t, x, z + e) - heightAt(t, x, z - e)) / (2 * e);
   const L = Math.hypot(gx, 1, gz);
   return [-gx / L, 1 / L, -gz / L];
 }
 
-export const inField = (t: Terrain, x: number, z: number, m = 0) => x >= m && z >= m && x <= t.width - m && z <= t.depth - m;
+function forTrailPtsNear(t: Terrain, x: number, z: number, rb: number, fn: (ti: number, pi: number, p: TrailPt) => void) {
+  const bx = Math.floor(x / BUCKET), bz = Math.floor(z / BUCKET);
+  for (let dz = -rb; dz <= rb; dz++) for (let dx = -rb; dx <= rb; dx++) {
+    const a = t.trailIndex.get(bucketKey(bx + dx, bz + dz));
+    if (a) for (const [ti, pi] of a) fn(ti, pi, t.trails[ti].pts[pi]);
+  }
+}
 
 export interface TrailHit {
   trail: Trail;
@@ -807,47 +688,125 @@ export interface TrailHit {
   pt: TrailPt;
 }
 
+/** 近くの登山道（線分）までの正確な距離。16 m 以上離れていれば null */
+function nearTrailExact(t: Terrain, x: number, z: number): TrailHit | null {
+  let best: TrailHit | null = null;
+  forTrailPtsNear(t, x, z, 1, (ti, pi) => {
+    const tr = t.trails[ti], p = tr.pts[pi], q = tr.pts[Math.min(tr.pts.length - 1, pi + 1)];
+    const ex = q.x - p.x, ez = q.z - p.z, L2 = ex * ex + ez * ez;
+    const u = L2 > 0 ? clamp(((x - p.x) * ex + (z - p.z) * ez) / L2, 0, 1) : 0;
+    const d = Math.hypot(p.x + ex * u - x, p.z + ez * u - z);
+    if (!best || d < best.dist) best = { trail: tr, index: u > 0.5 ? Math.min(tr.pts.length - 1, pi + 1) : pi, dist: d, pt: u > 0.5 ? q : p };
+  });
+  const b = best as TrailHit | null;
+  return b && b.dist < 16 ? b : null;
+}
+
+/** 登山道までの距離（m）。近くは線分までの正確な距離、遠くは格子の値 */
+export function trailDistAt(t: Terrain, x: number, z: number): number {
+  const hit = nearTrailExact(t, x, z);
+  return hit ? hit.dist : Math.max(16, bilerpF(t.trailDist, t, x, z));
+}
+
+function surfaceAtGround(t: Terrain, x: number, z: number): SurfaceId {
+  const ix = ci(Math.round(x / t.cell), t.nx), iz = ci(Math.round(z / t.cell), t.nz);
+  return t.ground[iz * t.nx + ix] as SurfaceId;
+}
+
+export interface Ground {
+  surf: SurfaceId;
+  /** 道の上（雪に埋もれていても） */
+  onTrail: boolean;
+  chain: boolean;
+  road: boolean;
+  /** 積雪（m） */
+  snow: number;
+  /** 崩落したところ */
+  crater: boolean;
+}
+
+/** 足もとの様子 */
+export function groundAt(t: Terrain, x: number, z: number): Ground {
+  const hit = nearTrailExact(t, x, z);
+  const onTrail = !!hit && hit.dist < 2.5;
+  const snow = snowAt(t, x, z);
+  const crater = t.craters.some((c) => Math.hypot(x - c.x, z - c.z) < c.r);
+  let surf: SurfaceId;
+  if (crater) surf = S.SCREE;
+  else if (snow > 0.12) surf = S.SNOW;
+  else if (onTrail) surf = hit!.trail.kind === 'path' ? (hit!.pt.chain ? S.CHAIN : S.TRAIL) : S.ROAD;
+  else surf = surfaceAtGround(t, x, z);
+  return { surf, onTrail, chain: onTrail && hit!.pt.chain, road: onTrail && hit!.trail.kind !== 'path', snow, crater };
+}
+
+/** 足もとの地表（道の上なら登山道・鎖場） */
+export const surfaceAt = (t: Terrain, x: number, z: number): SurfaceId => groundAt(t, x, z).surf;
+
+export const inField = (t: Terrain, x: number, z: number, m = 0) => x >= m && z >= m && x <= t.width - m && z <= t.depth - m;
+
 export function nearestTrail(t: Terrain, x: number, z: number): TrailHit {
   const near = nearTrailExact(t, x, z);
   if (near) return near;
+  for (let rb = 2; rb <= 24; rb += 2) {
+    let best: TrailHit | null = null;
+    forTrailPtsNear(t, x, z, rb, (ti, pi, p) => {
+      const d = Math.hypot(p.x - x, p.z - z);
+      if (!best || d < best.dist) best = { trail: t.trails[ti], index: pi, dist: d, pt: p };
+    });
+    if (best && (best as TrailHit).dist < (rb - 1) * BUCKET) return best;
+  }
   let best: TrailHit | null = null;
-  for (const tr of t.trails) {
-    const p = tr.pts;
-    for (let i = 0; i < p.length; i += 1) {
-      const d = Math.hypot(p[i].x - x, p[i].z - z);
-      if (!best || d < best.dist) best = { trail: tr, index: i, dist: d, pt: p[i] };
-    }
+  for (const tr of t.trails) for (let i = 0; i < tr.pts.length; i++) {
+    const d = Math.hypot(tr.pts[i].x - x, tr.pts[i].z - z);
+    if (!best || d < best.dist) best = { trail: tr, index: i, dist: d, pt: tr.pts[i] };
   }
   return best!;
 }
 
-/** 崩落：地形をえぐる。変えた頂点の範囲を返す（描画の更新用） */
-export function digCrater(t: Terrain, x: number, z: number, r: number, depth: number) {
-  forEachVertexNear(t, x, z, r, (i, d) => {
-    const w = 1 - (d / r) * (d / r);
-    t.h[i] -= depth * w;
-  });
-  const ix0 = Math.max(0, Math.floor((x - r) / t.cell) - 1), ix1 = Math.min(t.nx - 1, Math.ceil((x + r) / t.cell) + 1);
-  const iz0 = Math.max(0, Math.floor((z - r) / t.cell) - 1), iz1 = Math.min(t.nz - 1, Math.ceil((z + r) / t.cell) + 1);
-  computeGrad(t, ix0, iz0, ix1, iz1);
-  forEachVertexNear(t, x, z, r, (i) => { t.surf[i] = S.SCREE; t.ground[i] = S.SCREE; t.trailKind[i] = 0; t.trailDist[i] = Math.max(t.trailDist[i], 5); });
-  t.rev++;
-  return { ix0, iz0, ix1, iz1 };
+/** 近くの大岩 */
+export function sheltersNear(t: Terrain, x: number, z: number, r: number): Shelter[] {
+  const out: Shelter[] = [];
+  const b = Math.ceil(r / 64);
+  const bx = Math.floor(x / 64), bz = Math.floor(z / 64);
+  for (let dz = -b; dz <= b; dz++) for (let dx = -b; dx <= b; dx++) {
+    for (const i of t.shelterIndex.get(bucketKey(bx + dx, bz + dz)) ?? []) {
+      const s = t.shelters[i];
+      if (Math.hypot(s.x - x, s.z - z) < r + s.r) out.push(s);
+    }
+  }
+  return out;
 }
 
-/** やり直し用の複製（崩落で削った地形を元に戻す） */
-export function cloneTerrain(t: Terrain): Terrain {
-  const c: Terrain = {
-    ...t,
-    h: t.h.slice(), gx: t.gx.slice(), gz: t.gz.slice(), slope: t.slope.slice(),
-    surf: t.surf.slice(), ground: t.ground.slice(), trailKind: t.trailKind.slice(), trailDist: t.trailDist.slice(),
-    trails: t.trails.map((tr) => ({ ...tr, pts: tr.pts.map((p) => ({ ...p })) })),
-    places: t.places.map((p) => ({ ...p })),
-    shelters: t.shelters.map((s) => ({ ...s })),
-    huts: t.huts.map((h) => ({ ...h })),
-    trailIndex: new Map(),
-    rev: t.rev + 1,
-  };
-  indexTrails(c);
-  return c;
+/** 近くの小屋 */
+export const hutsNear = (t: Terrain, x: number, z: number, r: number) => t.huts.filter((hb) => Math.hypot(hb.x - x, hb.z - z) < r + hb.hd + hb.hw);
+
+/** 点を小屋の箱の座標へ（u：幅の向き、v：長さの向き） */
+export function hutLocal(hb: HutBox, x: number, z: number): [number, number] {
+  const dx = x - hb.x, dz = z - hb.z;
+  const s = Math.sin(hb.rot), c = Math.cos(hb.rot);
+  return [dx * c - dz * s, dx * s + dz * c];
 }
+
+export const insideHut = (hb: HutBox, x: number, z: number, m = 0) => {
+  const [u, v] = hutLocal(hb, x, z);
+  return Math.abs(u) < hb.hw + m && Math.abs(v) < hb.hd + m;
+};
+
+/** 崩落：地形をえぐる（高さの格子は変えず、くぼみを足す） */
+export function digCrater(t: Terrain, x: number, z: number, r: number, depth: number) {
+  t.craters.push({ x, z, r, depth });
+  t.rev++;
+}
+
+/** やり直し用の複製（崩落のくぼみを元に戻す） */
+export function cloneTerrain(t: Terrain): Terrain {
+  return { ...t, craters: [], rev: t.rev + 1 };
+}
+
+/** 経度・緯度 */
+export function lonLat(t: Terrain, x: number, z: number): [number, number] {
+  return [t.meta.lonW + x / t.meta.mLon, t.meta.latN - z / t.meta.mLat];
+}
+
+export const placeById = (t: Terrain, id: string) => t.places.find((p) => p.id === id);
+export const placeByName = (t: Terrain, name: string) => t.places.find((p) => p.name === name || p.id === name);

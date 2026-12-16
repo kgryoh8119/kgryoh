@@ -1,21 +1,11 @@
 // 体の計算：歩く速さ（Tobler の式）、エネルギー消費（Pandolf の式）、体温（熱の出入り）
-// 数値はゲームとして遊べるよう、時間の流れを縮めてある（TUNE を参照）
 import { clamp } from './noise.ts';
 
 export const TUNE = {
-  /** 世界を縮めたぶん、歩く速さを何倍にするか */
-  moveScale: 4.5,
   /** 体重（kg） */
   bodyKg: 65,
-  /** 楽に続けられる代謝（W）。これを超えるとスタミナが減る */
-  sustainW: 450,
-  /** スタミナ 1 あたりの仕事（J）。小さいほど早くばてる */
-  staminaJ: 900,
-  /** 体温の変化を何倍速にするか（実際の体はもっとゆっくり冷える） */
-  thermalSpeed: 22,
-  /** 急ぐ（Shift）／慎重（C）の速さ */
-  hurry: 1.55,
-  careful: 0.6,
+  /** 体温の変化を何倍速にするか（1 で実際の速さ） */
+  thermalSpeed: 1,
   /** これより急な登りは進めない（tan）。約 52° */
   maxUp: 1.3,
   /** これより急な下りは自分からは降りない（tan）。約 56° */
@@ -28,7 +18,7 @@ export function tobler(g: number): number {
 }
 
 /**
- * 歩く速さ（実際の m/s。ゲーム内ではさらに moveScale 倍）。
+ * 歩く速さ（m/s）。
  * 急斜面では Tobler の式は遅すぎるので、手も使ってよじ登る速さ（垂直 0.3 m/s）を下限にする
  */
 export function walkSpeed(g: number): number {
@@ -91,3 +81,75 @@ export function thermalStep(o: ThermalInput): number {
 
 export const hypothermiaLabel = (core: number): string | null =>
   core < 32 ? '低体温症（重度）' : core < 34 ? '低体温症（中等度）' : core < 35.5 ? '低体温（軽度）' : null;
+
+// ---------------------------------------------------------------- 体力の設計（息切れ・疲労・エネルギー・水分・高山病）
+
+export type FitnessId = 'beginner' | 'normal' | 'strong';
+
+export interface Fitness {
+  label: string;
+  /** 最大の代謝（W、海抜 0 m）。VO2max に相当 */
+  maxW: number;
+  /** 疲労 1 あたりの仕事（kJ）。大きいほど疲れにくい */
+  fatigueKJ: number;
+  hrRest: number;
+  hrMax: number;
+}
+
+export const FITNESS: Record<FitnessId, Fitness> = {
+  beginner: { label: '体力に自信なし', maxW: 780, fatigueKJ: 150, hrRest: 72, hrMax: 185 },
+  normal: { label: 'ふつう', maxW: 950, fatigueKJ: 190, hrRest: 64, hrMax: 182 },
+  strong: { label: '健脚', maxW: 1180, fatigueKJ: 240, hrRest: 55, hrMax: 180 },
+};
+
+export type Pace = 'slow' | 'normal' | 'fast';
+/** 歩き方ごとに、最大の何割の力で歩くか */
+export const PACE: Record<Pace, { label: string; target: number }> = {
+  slow: { label: 'ゆっくり', target: 0.5 },
+  normal: { label: 'ふつう', target: 0.63 },
+  fast: { label: '急ぐ', target: 0.85 },
+};
+
+/** 安静時の代謝（W） */
+export const BASAL_W = 95;
+/** 体の水分不足が体重の 1% になる量（L） */
+export const WATER_1PCT = TUNE.bodyKg / 100;
+
+/** 標高による最大酸素摂取量の低下（1200 m から 1000 m ごとに約 7.5%） */
+export const altitudeFactor = (y: number) => 1 - 0.075 * Math.max(0, (y - 1200) / 1000);
+
+export interface CapacityInput {
+  fit: Fitness;
+  y: number;
+  fatigue: number;
+  energy: number;
+  waterDeficit: number;
+  core: number;
+  ams: number;
+}
+
+/** いま出せる最大の代謝（W） */
+export function capacityW(o: CapacityInput): number {
+  let c = o.fit.maxW * altitudeFactor(o.y);
+  c *= 1 - 0.38 * clamp(o.fatigue / 100, 0, 1);
+  if (o.energy < 400) c *= 0.6 + 0.4 * (o.energy / 400); // シャリバテ
+  const pct = o.waterDeficit / WATER_1PCT;
+  if (pct > 2) c *= Math.max(0.55, 1 - 0.06 * (pct - 2)); // 脱水
+  if (o.core < 35.5) c *= 0.8;
+  if (o.ams > 60) c *= 0.85;
+  return c;
+}
+
+/** 糖（グリコーゲン）の消費（kcal/秒）：強度が高いほど糖を多く使う */
+export function carbKcalPerSec(metW: number, intensity: number): number {
+  const f = clamp(0.3 + 0.62 * intensity, 0.3, 0.95);
+  return (Math.max(0, metW - BASAL_W) * f + BASAL_W * 0.35) / 4184;
+}
+
+/** 汗と呼吸で失う水（L/秒）。暑い・きつい・標高が高いほど多い */
+export function sweatLPerSec(metW: number, feelC: number, y: number, clo: number): number {
+  const heat = clamp((feelC + 6 + clo * 4) / 26, 0.25, 1.8);
+  const sweat = 0.1 + 0.0011 * Math.max(0, metW - 120) * heat;
+  const breath = 0.03 + 0.03 * Math.max(0, (y - 1500) / 1500);
+  return (sweat + breath) / 3600;
+}

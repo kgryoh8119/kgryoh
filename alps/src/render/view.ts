@@ -1,545 +1,404 @@
-// 3D の描画：地形・木・岩・山小屋・登山道・落石・雨・カメラ
+// 3D の描画のまとめ役：地面・空・木・小屋・人・動物・雨雪・山の名前を置き、
+// 遠景（空・山並み）と近景（足もと・人）を別のカメラで 2 回描く（遠い山と足もとの両方をにじまずに描くため）
 import * as THREE from 'three';
-import type { GameState } from '../sim/state.ts';
-import { S, heightAt, type Terrain, type SurfaceId } from '../sim/terrain.ts';
-import { SURF_RGB } from '../sim/mapimage.ts';
-import { makeNoise2 } from '../sim/noise.ts';
-import { mulberry32 } from '../sim/rng.ts';
+import { smoothstep } from '../sim/noise.ts';
+import { heightAt, heightBase, inField, type Terrain } from '../sim/terrain.ts';
+import { has, packKg } from '../sim/gear.ts';
 import { shakeAmp } from '../sim/rockfall.ts';
-import { createHiker, type Hiker } from './hiker.ts';
+import type { RingData } from '../sim/data.ts';
+import type { GameState, GameEvent } from '../sim/state.ts';
+import type { WeatherKind } from '../sim/weather.ts';
+import { sunPosition } from '../sim/season.ts';
+import { LAYER_FAR, LAYER_NEAR, U, setLayer } from './shared.ts';
+import { createGround, NEAR_H } from './ground.ts';
+import { createSky } from './sky.ts';
+import { createProps } from './props.ts';
+import { createPrecip } from './fx.ts';
+import { createLabels } from './labels.ts';
+import { loadPeople, createPerson, createAnimal, peopleReady, type Person, type Outfit, type AnimalView, type Pose } from './people.ts';
 
-export interface Label {
-  el: HTMLElement;
-  pos: THREE.Vector3;
+export type Quality = 'low' | 'mid' | 'high';
+
+export interface CamState {
+  yaw: number;
+  pitch: number;
+  dist: number;
+  /** 'follow' 後ろから追う / 'look' 景色を見る（自分の目の高さ） */
+  mode: 'follow' | 'look';
+  /** 手で回した直後は自動で回り込まない（秒） */
+  manual: number;
+}
+
+export interface TitleScene {
+  x: number;
+  z: number;
+  hour: number;
+  doy: number;
+  weather: WeatherKind;
+  sea: boolean;
 }
 
 export interface View {
   renderer: THREE.WebGLRenderer;
-  scene: THREE.Scene;
-  camera: THREE.PerspectiveCamera;
-  cam: { yaw: number; pitch: number; dist: number };
-  hiker: Hiker;
+  cam: CamState;
+  setWorld(t: Terrain, mid: RingData, far: RingData): void;
   setTerrain(t: Terrain): void;
-  render(s: GameState | null, dt: number): void;
-  /** カメラの向き（画面の前方向をワールドの x,z で） */
+  render(s: GameState | null, dt: number, title?: TitleScene): void;
+  /** カメラの前の向き（ワールドの x・z） */
   forward(): [number, number];
-  /** 3D の点を画面の座標へ */
-  project(x: number, y: number, z: number): { x: number; y: number; visible: boolean };
   resize(): void;
+  event(e: GameEvent, s: GameState): void;
+  setQuality(q: Quality): void;
+  quality: Quality;
+  setLabels(on: boolean): void;
+  ready: Promise<void>;
+  info(): Record<string, unknown>;
 }
 
-/** でこぼこの岩：同じ位置の頂点は同じだけ動かす（面が割れないように） */
-function lumpy(g: THREE.BufferGeometry, seed: number, k0: number, dk: number, flat: number): THREE.BufferGeometry {
-  const pos = g.attributes.position as THREE.BufferAttribute;
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-    const hsh = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719 + seed * 0.618) * 43758.5453;
-    const k = k0 + dk * (hsh - Math.floor(hsh));
-    pos.setXYZ(i, x * k, y * k * flat, z * k);
-  }
-  g.computeVertexNormals();
-  return g;
-}
+const OUTFIT_COLORS = [0xc8322b, 0x2f6fb5, 0x3d8a4a, 0xe08a1e, 0x7a3fa0, 0x2a2f38, 0xd8c24a, 0x1f8f8f, 0xb84a78, 0x5a6b7a];
+const PANTS = [0x2d3440, 0x3a3a3a, 0x4a3f33, 0x29313d, 0x50565e];
 
-const sRGB = (rgb: [number, number, number], k = 1) => new THREE.Color().setRGB((rgb[0] / 255) * k, (rgb[1] / 255) * k, (rgb[2] / 255) * k, THREE.SRGBColorSpace);
-
-export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement): View {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, modelUrl: string): View {
+  const mobile = matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 700;
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !mobile, powerPreference: 'high-performance', stencil: false });
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.0;
+  renderer.autoClear = false;
+  renderer.info.autoReset = false;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
-
+  renderer.shadowMap.autoUpdate = false;
   const scene = new THREE.Scene();
-  const sky = new THREE.Color(0x9cc4e8);
-  scene.background = sky.clone();
-  scene.fog = new THREE.FogExp2(sky.clone(), 0.00035);
+  const farCam = new THREE.PerspectiveCamera(55, 1, 60, 420000);
+  const nearCam = new THREE.PerspectiveCamera(55, 1, 0.12, 1400);
+  farCam.layers.set(LAYER_FAR);
+  nearCam.layers.set(LAYER_NEAR);
 
-  const camera = new THREE.PerspectiveCamera(55, 1, 0.5, 8000);
-  const hemi = new THREE.HemisphereLight(0xdfeeff, 0x4a4036, 0.9);
-  scene.add(hemi);
-  const sun = new THREE.DirectionalLight(0xfff2dd, 2.2);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  const sc = sun.shadow.camera as THREE.OrthographicCamera;
-  sc.left = -70; sc.right = 70; sc.top = 70; sc.bottom = -70; sc.near = 10; sc.far = 900;
-  sun.shadow.bias = -0.0006;
-  sun.shadow.normalBias = 0.6;
-  scene.add(sun, sun.target);
+  const ground = createGround();
+  const sky = createSky();
+  const props = createProps();
+  const precip = createPrecip();
+  const labels = createLabels(labelsEl);
+  scene.add(ground.group, sky.group, props.group, precip.group);
 
-  const world = new THREE.Group();
-  scene.add(world);
-  const hiker = createHiker();
-  scene.add(hiker.root);
+  // ヘッドランプ
+  const lamp = new THREE.SpotLight(0xfff2dc, 0, 70, 0.5, 0.55, 2);
+  lamp.layers.enableAll();
+  scene.add(lamp, lamp.target);
 
-  // 落石（使い回し）
-  const rockGeo = lumpy(new THREE.IcosahedronGeometry(1, 1), 5, 0.75, 0.4, 0.85);
-  const rockMat = new THREE.MeshStandardMaterial({ color: 0x77706a, roughness: 0.95, flatShading: true });
-  const rockPool: THREE.Mesh[] = [];
-  const rockGroup = new THREE.Group();
-  scene.add(rockGroup);
-
-  // 雨（カメラのまわりだけ）
-  const RAIN = 1800;
-  const rainPos = new Float32Array(RAIN * 6);
-  const rainGeo = new THREE.BufferGeometry();
-  rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
-  const rain = new THREE.LineSegments(rainGeo, new THREE.LineBasicMaterial({ color: 0xaabbcc, transparent: true, opacity: 0.5 }));
-  rain.frustumCulled = false;
-  scene.add(rain);
-  const rainSeed = new Float32Array(RAIN * 3);
-  const rr = mulberry32(9);
-  for (let i = 0; i < RAIN * 3; i++) rainSeed[i] = rr();
-
-  // 崩落・迂回の表示
-  const markGroup = new THREE.Group();
-  scene.add(markGroup);
-  let markRev = '';
-
+  const cam: CamState = { yaw: 0, pitch: 0.32, dist: 9, mode: 'follow', manual: 0 };
+  const target = new THREE.Vector3();
+  let haveTarget = false;
   let terrain: Terrain | null = null;
-  let terrainMesh: THREE.Mesh | null = null;
-  let terrainRev = -1;
-  let trailsGroup: THREE.Group | null = null;
-  const labels: Label[] = [];
+  let rings: [RingData, RingData] | null = null;
+  let quality: Quality = mobile ? 'mid' : 'high';
+  let time = 0;
+  let shake = 0;
+  let flash = 0;
 
-  const cam = { yaw: -Math.PI * 0.5, pitch: 0.36, dist: 16 };
-  const camPos = new THREE.Vector3();
-  const look = new THREE.Vector3();
-  let first = true;
+  // 人
+  let me: Person | null = null;
+  const members = new Map<number, Person>();
+  const npcs = new Map<number, Person>();
+  const animals = new Map<number, { v: AnimalView; kind: string }>();
+  const lastPos = new Map<string, { x: number; z: number; v: number }>();
+  let gameRef: GameState | null = null;
 
-  function setTerrain(t: Terrain) {
-    terrain = t;
-    world.clear();
-    for (const l of labels) l.el.remove();
-    labels.length = 0;
-    terrainMesh = buildTerrainMesh(t);
-    world.add(terrainMesh);
-    world.add(buildVegetation(t));
-    trailsGroup = buildTrails(t, []);
-    world.add(trailsGroup);
-    world.add(buildShelters(t));
-    world.add(buildHuts(t));
-    for (const p of t.places) {
-      const el = document.createElement('div');
-      el.className = 'label ' + p.kind;
-      el.innerHTML = `<b>${p.name}</b><span></span>`;
-      labelsEl.appendChild(el);
-      const y = p.kind === 'peak' && p.id === 'yari' ? t.spire.top + 8 : p.y + (p.kind === 'hut' ? 10 : 4);
-      labels.push({ el, pos: new THREE.Vector3(p.x, y, p.z) });
-    }
-    terrainRev = t.rev;
-    markRev = '';
-    first = true;
-  }
+  const ready = loadPeople(modelUrl).then(() => undefined).catch((e) => { console.warn('人物モデルを読み込めない', e); });
 
   function resize() {
-    const w = canvas.clientWidth || window.innerWidth, h = canvas.clientHeight || window.innerHeight;
+    const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight;
+    const pr = quality === 'low' ? 1 : quality === 'mid' ? Math.min(devicePixelRatio, 1.5) : Math.min(devicePixelRatio, 2);
+    renderer.setPixelRatio(pr);
     renderer.setSize(w, h, false);
-    camera.aspect = w / h;
-    camera.updateProjectionMatrix();
+    for (const c of [farCam, nearCam]) { c.aspect = w / h; c.updateProjectionMatrix(); }
   }
   resize();
 
-  const tmp = new THREE.Vector3();
-  function project(x: number, y: number, z: number) {
-    tmp.set(x, y, z).project(camera);
-    const w = canvas.clientWidth, h = canvas.clientHeight;
-    return { x: ((tmp.x + 1) / 2) * w, y: ((1 - tmp.y) / 2) * h, visible: tmp.z < 1 && tmp.z > -1 };
+  function setTerrain(t: Terrain) {
+    terrain = t;
+    ground.setTerrain(t);
+    props.setTerrain(t);
+    if (rings) labels.setTerrain(t, rings[0], rings[1]);
   }
 
-  let time = 0;
-  function render(s: GameState | null, dt: number) {
-    time += dt;
-    if (s && terrain && s.terrain !== terrain) setTerrain(s.terrain);
-    if (s && terrain && terrain.rev !== terrainRev && terrainMesh) {
-      updateTerrainMesh(terrainMesh, terrain);
-      terrainRev = terrain.rev;
-      // 崩れた所の道は消す
-      if (trailsGroup) world.remove(trailsGroup);
-      trailsGroup = buildTrails(terrain, s.collapses);
-      world.add(trailsGroup);
+  function outfitFor(s: GameState): Outfit {
+    const g = s.gear;
+    const winter = s.season.id === 'winter';
+    return {
+      jacket: 0xc8322b, pants: 0x2d3440, pack: g.pack.liters >= 55 ? 0x2c4f7a : g.pack.liters >= 40 ? 0x2f6a4a : 0x6a3a2a,
+      hat: has(g, 'helmet') ? 0xf2c200 : winter ? 0x2a3a6a : 0xe8e0d0,
+      head: has(g, 'helmet') ? 1 : winter ? 2 : 3, packL: g.pack.liters, poles: has(g, 'poles'), axe: has(g, 'axe'),
+    };
+  }
+
+  function npcOutfit(look: number, kind: string, winter: boolean): Outfit {
+    const c = OUTFIT_COLORS[look % OUTFIT_COLORS.length];
+    if (kind === 'staff') return { jacket: 0x3a4a5a, pants: 0x2a2a2a, pack: 0x555555, hat: 0x2a2a2a, head: 0, packL: 18, poles: false, axe: false };
+    if (kind === 'runner') return { jacket: c, pants: 0x1a1a1a, pack: 0x222222, hat: 0xffffff, head: 3, packL: 18, poles: look % 2 === 0, axe: false };
+    if (kind === 'guide') return { jacket: 0xb02020, pants: 0x222222, pack: 0x333333, hat: 0xffffff, head: 1, packL: 40, poles: true, axe: winter };
+    return {
+      jacket: c, pants: PANTS[(look >> 3) % PANTS.length], pack: OUTFIT_COLORS[(look >> 2) % OUTFIT_COLORS.length],
+      hat: OUTFIT_COLORS[(look >> 4) % OUTFIT_COLORS.length], head: winter ? 2 : (([1, 3, 3, 0] as const)[(look >> 5) % 4]),
+      packL: 30 + ((look >> 1) % 3) * 12, poles: (look >> 6) % 3 !== 0, axe: winter,
+    };
+  }
+
+  function speedOf(key: string, x: number, z: number, dtGame: number) {
+    const lp = lastPos.get(key);
+    let v = 0;
+    if (lp && dtGame > 0) {
+      const d = Math.hypot(x - lp.x, z - lp.z);
+      v = d > 30 ? 0 : d / dtGame;
+      v = lp.v + (v - lp.v) * 0.25;
     }
+    lastPos.set(key, { x, z, v });
+    return v;
+  }
+
+  function syncPeople(s: GameState, dt: number) {
+    if (!peopleReady()) return;
+    const anim = Math.min(dt * Math.min(s.timeScale, 3), 0.25);
+    const p = s.player;
+    const winter = s.season.id === 'winter';
+    if (!me) {
+      me = createPerson(outfitFor(s));
+      scene.add(me.root);
+    }
+    const jacket = p.wearRain ? 0x2a5fb0 : p.wearDown ? 0xe07020 : 0xc8322b;
+    const st = p.mode === 'walk' ? (p.gasp > 0 ? 'gasp' : p.careful ? 'careful' : 'walk')
+      : p.mode === 'rest' || p.mode === 'treat' || p.mode === 'bivouac' ? 'sit'
+        : p.mode === 'down' || p.mode === 'dead' ? 'down' : p.mode === 'slide' ? 'slide' : 'walk';
+    const pose: Pose = {
+      x: p.x, y: p.y, z: p.z, heading: p.heading, speed: p.moving ? p.speed : 0, grade: p.grade, fatigue: p.fatigue, breath: p.breath,
+      state: st, lamp: p.lampOn, jacket,
+    };
+    me.update(pose, anim, time);
+    setLayer(me.root, true);
+    // 仲間
+    for (const m of s.party) {
+      let pm = members.get(m.id);
+      if (!pm) {
+        pm = createPerson({ jacket: m.color, pants: PANTS[m.id % PANTS.length], pack: OUTFIT_COLORS[(m.id * 3) % 10], hat: winter ? 0x333333 : 0xeeeeee, head: has(s.gear, 'helmet') ? 1 : winter ? 2 : 3, packL: 40, poles: true, axe: winter });
+        members.set(m.id, pm);
+        scene.add(pm.root);
+      }
+      const v = speedOf(`m${m.id}`, m.x, m.z, dt * s.timeScale);
+      pm.update({
+        x: m.x, y: m.y, z: m.z, heading: m.heading, speed: m.moving ? Math.max(v, m.speed) : 0, grade: p.grade, fatigue: m.fatigue, breath: m.breath,
+        state: p.mode === 'rest' || p.mode === 'treat' ? 'sit' : 'walk', lamp: p.lampOn,
+      }, anim, time);
+      pm.root.visible = ground.inNear(m.x, m.z, 2);
+    }
+    for (const [id, pm] of members) if (!s.party.some((m) => m.id === id)) { scene.remove(pm.root); pm.dispose(); members.delete(id); }
+    // すれ違う人（近い 6 人まで）
+    const near = s.npcs
+      .map((n) => ({ n, d: Math.hypot(n.x - p.x, n.z - p.z) }))
+      .filter((o) => o.d < 160 && ground.inNear(o.n.x, o.n.z, 2))
+      .sort((a, b) => a.d - b.d)
+      .slice(0, 6);
+    const keep = new Set(near.map((o) => o.n.id));
+    for (const [id, pn] of npcs) if (!keep.has(id)) { scene.remove(pn.root); pn.dispose(); npcs.delete(id); lastPos.delete(`n${id}`); }
+    for (const { n } of near) {
+      let pn = npcs.get(n.id);
+      if (!pn) {
+        pn = createPerson(npcOutfit(n.look, n.kind, winter));
+        npcs.set(n.id, pn);
+        scene.add(pn.root);
+      }
+      const v = speedOf(`n${n.id}`, n.x, n.z, dt * s.timeScale);
+      pn.update({
+        x: n.x, y: n.y, z: n.z, heading: n.heading, speed: n.wait > 0 ? 0 : v, grade: 0, fatigue: (n.look % 50), breath: 0,
+        state: n.wait > 0 && n.kind === 'staff' ? 'walk' : 'walk', lamp: s.light < 0.3,
+      }, anim, time);
+    }
+    // 動物
+    const seen = new Set<number>();
+    for (const a of s.animals) {
+      if (Math.hypot(a.x - p.x, a.z - p.z) > 220 || !ground.inNear(a.x, a.z, 2)) continue;
+      seen.add(a.id);
+      let av = animals.get(a.id);
+      if (!av) {
+        av = { v: createAnimal(a.kind), kind: a.kind };
+        animals.set(a.id, av);
+        scene.add(av.v.root);
+      }
+      av.v.update(a, anim, time, winter || s.season.id === 'spring');
+    }
+    for (const [id, av] of animals) if (!seen.has(id)) { scene.remove(av.v.root); animals.delete(id); }
+  }
+
+  function clearPeople() {
+    for (const pm of [me, ...members.values(), ...npcs.values()]) if (pm) { scene.remove(pm.root); pm.dispose(); }
+    me = null;
+    members.clear(); npcs.clear(); lastPos.clear();
+    for (const av of animals.values()) scene.remove(av.v.root);
+    animals.clear();
+    labels.clear();
+  }
+
+  // ---- カメラ
+  const tmp = new THREE.Vector3();
+  function placeCamera(s: GameState | null, dt: number, title?: TitleScene) {
     const t = terrain;
-    // ---- 天気・時刻
-    const hour = s ? s.clock : 9;
-    const w = s?.weather.now;
-    const fog = w ? w.fog : 0.0004;
-    const storm = w ? Math.min(1, w.rain) : 0;
-    const day = Math.max(0, Math.min(1, (Math.sin(((hour - 6) / 12) * Math.PI) + 0.25) / 0.6));
-    const clearSky = new THREE.Color(0x9cc4e8).lerp(new THREE.Color(0xf0a070), Math.max(0, 0.6 - day) * 0.6);
-    const fogSky = new THREE.Color(0xc5cbd0);
-    const stormSky = new THREE.Color(0x5d656e);
-    const skyNow = clearSky.clone().lerp(fogSky, Math.min(1, fog / 0.02)).lerp(stormSky, storm * 0.85).multiplyScalar(0.25 + 0.75 * day);
-    (scene.background as THREE.Color).copy(skyNow);
-    const f = scene.fog as THREE.FogExp2;
-    f.color.copy(skyNow);
-    f.density = fog;
-    sun.intensity = (2.4 * (1 - 0.75 * Math.min(1, fog / 0.015)) * (1 - 0.6 * storm)) * day;
-    hemi.intensity = 0.35 + 0.65 * day;
-
-    // ---- 登山者・カメラ
-    const px = s ? s.player.x : t ? t.width / 2 : 0;
-    const pz = s ? s.player.z : t ? t.depth / 2 : 0;
-    const py = s ? s.player.y : t ? heightAt(t, px, pz) : 0;
+    if (!t) return;
+    let px: number, py: number, pz: number;
     if (s) {
-      hiker.root.visible = true;
-      hiker.sync(s, dt);
-    } else hiker.root.visible = false;
-    const sunAz = ((hour - 12) / 12) * Math.PI;
-    sun.position.set(px - Math.sin(sunAz) * 300, py + 260 + 200 * day, pz - 220);
-    sun.target.position.set(px, py, pz);
-
-    const cp = Math.cos(cam.pitch), spch = Math.sin(cam.pitch);
-    const want = new THREE.Vector3(px - Math.sin(cam.yaw) * cp * cam.dist, py + 1.4 + spch * cam.dist, pz - Math.cos(cam.yaw) * cp * cam.dist);
-    if (!s) {
-      // タイトル画面：ゆっくり回る
-      cam.yaw += dt * 0.05;
+      px = s.player.x; py = s.player.y; pz = s.player.z;
+    } else if (title) {
+      px = title.x; pz = title.z; py = heightAt(t, px, pz);
+      cam.yaw += dt * 0.025;
+    } else return;
+    const eye = cam.mode === 'look' ? 1.62 : 1.45;
+    tmp.set(px, py + eye, pz);
+    if (!haveTarget || tmp.distanceTo(target) > 40) { target.copy(tmp); haveTarget = true; }
+    else target.lerp(tmp, Math.min(1, dt * 10));
+    const fx = Math.sin(cam.yaw), fz = Math.cos(cam.yaw);
+    const pos = farCam.position;
+    if (cam.mode === 'look') {
+      pos.copy(target);
+      const look = new THREE.Vector3(fx * Math.cos(-cam.pitch), Math.sin(-cam.pitch), fz * Math.cos(-cam.pitch));
+      farCam.up.set(0, 1, 0);
+      farCam.lookAt(pos.clone().add(look));
+    } else {
+      const d = cam.dist;
+      pos.set(target.x - fx * d * Math.cos(cam.pitch), target.y + d * Math.sin(cam.pitch), target.z - fz * d * Math.cos(cam.pitch));
+      // 地面にめりこまない
+      if (inField(t, pos.x, pos.z)) {
+        const gy = (ground.inNear(pos.x, pos.z) ? heightAt(t, pos.x, pos.z) : heightBase(t, pos.x, pos.z)) + 0.9;
+        if (pos.y < gy) pos.y = gy;
+      }
+      farCam.lookAt(target.x, target.y + Math.min(2, d * 0.04), target.z);
     }
-    if (t) {
-      const ground = heightAt(t, want.x, want.z) + 1.2;
-      if (want.y < ground) want.y = ground;
-    }
-    if (first) { camPos.copy(want); first = false; } else camPos.lerp(want, Math.min(1, dt * 6));
-    look.set(px, py + 1.2, pz);
-    // 揺れ
-    let shake = s ? shakeAmp(s.quake) : 0;
-    if (s?.player.mode === 'slide' && s.player.slide) shake = Math.max(shake, Math.min(0.5, Math.hypot(s.player.slide.vx, s.player.slide.vz) / 25));
-    camera.position.copy(camPos);
+    // 地震・落石で揺れる
     if (shake > 0) {
-      const a = shake * 0.45;
-      camera.position.x += Math.sin(time * 37.1) * a + Math.sin(time * 23.3) * a * 0.6;
-      camera.position.y += Math.sin(time * 41.7) * a * 0.8;
-      camera.position.z += Math.sin(time * 29.9) * a;
+      pos.x += (Math.random() - 0.5) * shake * 0.5;
+      pos.y += (Math.random() - 0.5) * shake * 0.5;
+      pos.z += (Math.random() - 0.5) * shake * 0.5;
     }
-    camera.lookAt(look);
+    farCam.updateMatrixWorld();
+    nearCam.position.copy(farCam.position);
+    nearCam.quaternion.copy(farCam.quaternion);
+    nearCam.updateMatrixWorld();
+  }
 
-    // ---- 落石
+  // ---- 描く
+  function render(s: GameState | null, dt: number, title?: TitleScene) {
+    time += dt;
+    U.uTime.value = time;
+    if (s !== gameRef) {
+      clearPeople();
+      gameRef = s;
+      haveTarget = false;
+    }
+    const t = s?.terrain ?? terrain;
+    if (t && t !== terrain) setTerrain(t);
+    if (!terrain) { renderer.clear(); return; }
+    if (s && cam.mode === 'follow' && cam.manual <= 0 && s.player.moving && s.player.mode === 'walk') {
+      let d = s.player.heading - cam.yaw;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      cam.yaw += d * Math.min(1, dt * (s.auto ? 1.1 : 0.7));
+    }
+    cam.manual = Math.max(0, cam.manual - dt);
+    shake = Math.max(0, shake - dt * 2.5);
+    if (s) shake = Math.max(shake, shakeAmp(s.quake) * 0.9);
+    placeCamera(s, dt, title);
+    const cp = farCam.position;
+    const px = s ? s.player.x : title!.x, pz = s ? s.player.z : title!.z;
+    // 地面・木
+    const moved = ground.update(cp, px, pz);
+    if (moved || Math.hypot(px - props.lastCenter.x, pz - props.lastCenter.y) > 90) props.rebuild(terrain, px, pz, ground.inNear);
+    const nc = ground.nearCenter;
+    sky.setNearRect(new THREE.Vector4(nc.x - NEAR_H, nc.y - NEAR_H, nc.x + NEAR_H, nc.y + NEAR_H));
+    // 空と光
+    const hour = s ? s.clock : title!.hour;
+    const sun = s ? s.sun : null;
+    let elev: number, azim: number;
+    if (sun) { elev = sun.elev; azim = sun.azim; } else {
+      const sp = sunPosition(title!.doy, title!.hour);
+      elev = sp.elev; azim = sp.azim;
+    }
+    const w = s?.weather;
+    sky.update(s, cp, {
+      hour, sunElev: elev, sunAzim: azim, kind: w ? w.kind : title!.weather,
+      fog: w ? w.now.fog : 0.000012, cloud: w ? w.now.cloud : 0.1, py: s ? s.player.y : cp.y,
+      sea: s ? null : title!.sea ? 1 : null,
+    });
+    const day = U.uDay.value;
+    props.setNight(smoothstep(0.55, 0.1, day));
+    renderer.toneMappingExposure = 1.0 + 0.9 * (1 - day);
+    // 雷の光
+    if (s && s.weather.kind === 'thunder' && Math.random() < dt * 0.12) flash = 0.18;
+    flash = Math.max(0, flash - dt);
+    if (flash > 0) sky.hemi.intensity += 3 * (flash / 0.18);
+    // 影は近景の四角の中だけ。昼・晴れのときだけ
+    const shadows = quality !== 'low' && sky.sun.intensity > 0.6;
+    sky.sun.castShadow = shadows;
+    // ヘッドランプ
+    if (s && me && s.player.lampOn && day < 0.6) {
+      me.headWorld(lamp.position);
+      const hx = Math.sin(s.player.heading), hz = Math.cos(s.player.heading);
+      lamp.target.position.set(lamp.position.x + hx * 8, lamp.position.y - 2.6, lamp.position.z + hz * 8);
+      lamp.intensity = 260 * (1 - day / 0.6);
+    } else lamp.intensity = 0;
     if (s) {
-      while (rockPool.length < s.rocks.length) {
-        const m = new THREE.Mesh(rockGeo, rockMat);
-        m.castShadow = true;
-        rockPool.push(m);
-        rockGroup.add(m);
-      }
-      for (let i = 0; i < rockPool.length; i++) {
-        const m = rockPool[i];
-        const r = s.rocks[i];
-        if (!r) { m.visible = false; continue; }
-        m.visible = true;
-        m.position.set(r.x, r.y, r.z);
-        // 小石は遠くから見えないので、少し大きめに描く
-        m.scale.setScalar(Math.max(0.22, r.r * 1.4));
-        m.rotation.set(r.rx, r.id, r.rz);
-      }
-    }
-
-    // ---- 雨
-    rain.visible = storm > 0.05;
-    if (rain.visible) {
-      const wind = s ? s.env.wind : 0;
-      const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
-      const n = Math.floor(RAIN * Math.min(1, storm));
-      for (let i = 0; i < RAIN; i++) {
-        const o = i * 6;
-        if (i >= n) { rainPos.fill(0, o, o + 6); continue; }
-        const fall = (rainSeed[i * 3 + 1] * 30 - time * 22) % 30;
-        const x = cx + (rainSeed[i * 3] - 0.5) * 50 + fall * wind * 0.04;
-        const z = cz + (rainSeed[i * 3 + 2] - 0.5) * 50;
-        const y = cy + 12 + (fall < 0 ? fall + 30 : fall) - 20;
-        rainPos[o] = x; rainPos[o + 1] = y; rainPos[o + 2] = z;
-        rainPos[o + 3] = x + wind * 0.05; rainPos[o + 4] = y - 1.0; rainPos[o + 5] = z;
-      }
-      (rainGeo.attributes.position as THREE.BufferAttribute).needsUpdate = true;
-    }
-
-    // ---- 崩落・迂回
-    if (s) {
-      const key = s.collapses.length + ':' + (s.detour ? s.detour.length : 0);
-      if (key !== markRev) {
-        markRev = key;
-        markGroup.clear();
-        for (const c of s.collapses) markGroup.add(collapseMarker(c.x, heightAt(s.terrain, c.x, c.z), c.z, c.r));
-        if (s.detour) {
-          const g = new THREE.BufferGeometry().setFromPoints(s.detour.map((q) => new THREE.Vector3(q.x, q.y + 0.3, q.z)));
-          const line = new THREE.Line(g, new THREE.LineDashedMaterial({ color: 0xff8c1a, dashSize: 2, gapSize: 1.2, depthTest: false, transparent: true }));
-          line.computeLineDistances();
-          line.renderOrder = 5;
-          markGroup.add(line);
-          // 目印の小旗
-          const flagMat = new THREE.MeshBasicMaterial({ color: 0xff8c1a });
-          const flagGeo = new THREE.ConeGeometry(0.25, 0.7, 6);
-          for (let i = 0; i < s.detour.length; i += 3) {
-            const q = s.detour[i];
-            const f = new THREE.Mesh(flagGeo, flagMat);
-            f.position.set(q.x, q.y + 0.6, q.z);
-            f.rotation.x = Math.PI;
-            markGroup.add(f);
-          }
-        }
-      }
-    }
-
-    // ---- 地名の札
-    for (const l of labels) {
-      const pr = project(l.pos.x, l.pos.y, l.pos.z);
-      const d = Math.hypot(l.pos.x - px, l.pos.z - pz);
-      const show = pr.visible && d < (fog > 0.01 ? 120 : 1600) && d > 6;
-      l.el.style.display = show ? '' : 'none';
-      if (show) {
-        l.el.style.transform = `translate(${pr.x.toFixed(0)}px, ${pr.y.toFixed(0)}px) translate(-50%, -100%)`;
-        (l.el.lastChild as HTMLElement).textContent = d > 60 ? `${Math.round(d / 10) * 10}m` : '';
-      }
-    }
-
-    renderer.render(scene, camera);
+      syncPeople(s, dt);
+      props.update(s, dt, ground.inNear);
+      const ww = s.weather.now;
+      precip.update(cp, time, { rain: ww.rain, snow: ww.snowfall, wind: s.env.wind, windDir: 0.7, day });
+    } else precip.update(cp, time, { rain: 0, snow: 0, wind: 0, windDir: 0, day });
+    const W = canvas.clientWidth || innerWidth, H = canvas.clientHeight || innerHeight;
+    labels.update(farCam, W, H, time, U.uFogDen.value);
+    // 2 回描く
+    renderer.setRenderTarget(null);
+    renderer.info.reset();
+    renderer.clear();
+    renderer.render(scene, farCam);
+    renderer.clearDepth();
+    if (shadows) renderer.shadowMap.needsUpdate = true;
+    renderer.render(scene, nearCam);
   }
 
   return {
-    renderer, scene, camera, cam, hiker, setTerrain, render, project, resize,
+    renderer,
+    cam,
+    get quality() { return quality; },
+    setWorld(t, mid, far) {
+      rings = [mid, far];
+      ground.setRings(mid, far);
+      setTerrain(t);
+      ground.setRings(mid, far);
+    },
+    setTerrain,
+    render,
     forward() {
-      return [Math.sin(cam.yaw), Math.cos(cam.yaw)];
+      if (cam.mode === 'look') return [Math.sin(cam.yaw), Math.cos(cam.yaw)];
+      const dx = target.x - farCam.position.x, dz = target.z - farCam.position.z;
+      const l = Math.hypot(dx, dz) || 1;
+      return [dx / l, dz / l];
+    },
+    resize,
+    event(e, s) {
+      if (e.type === 'hit') shake = Math.max(shake, e.head ? 1.4 : 0.8);
+      if (e.type === 'terrain') ground.refreshNear();
+      if (e.type === 'speech') {
+        const who = e.who === 'npc' ? () => npcs.get(e.id)?.root.position.clone().add(new THREE.Vector3(0, 2.05, 0)) ?? null
+          : e.who === 'member' ? () => members.get(e.id)?.root.position.clone().add(new THREE.Vector3(0, 2.05, 0)) ?? null
+            : () => me?.root.position.clone().add(new THREE.Vector3(0, 2.05, 0)) ?? null;
+        labels.bubble(e.text, who, time, e.who);
+        if (e.who === 'npc') npcs.get(e.id)?.nod();
+        if (e.who === 'me') me?.nod();
+      }
+      void s;
+    },
+    setQuality(q) { quality = q; resize(); },
+    setLabels(on) { labels.setVisible(on); },
+    ready: ready.then(() => undefined),
+    info() {
+      return {
+        calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries,
+        cam: farCam.position.toArray().map((v) => Math.round(v)), quality, packKg: gameRef ? packKg(gameRef.gear) : 0,
+      };
     },
   };
-}
-
-// ---------------------------------------------------------------- 地形
-
-const GRAVEL = sRGB([150, 140, 126]);
-
-function terrainColors(t: Terrain, colors: Float32Array, i0 = 0, i1 = t.nx * t.nz - 1) {
-  const n = makeNoise2(t.seed + 99);
-  const c = new THREE.Color();
-  for (let i = i0; i <= i1; i++) {
-    const ix = i % t.nx, iz = (i - ix) / t.nx;
-    const x = ix * t.cell, z = iz * t.cell;
-    const s = t.surf[i] as SurfaceId;
-    let rgb = SURF_RGB[s];
-    // 道は細い帯で別に描くので、地形は下地の色にする
-    if (s === S.TRAIL || s === S.CHAIN) rgb = SURF_RGB[t.ground[i] as SurfaceId];
-    const v = 0.86 + 0.22 * n(x / 9, z / 9) + 0.08 * n(x / 40, z / 40);
-    // 樹林帯の地面は暗く、標高が高い岩は少し青みがかる
-    const dark = s === S.FOREST ? 0.7 : 1;
-    c.copy(sRGB(rgb, v * dark));
-    // 高い所の草地は、ほとんど砂礫
-    if (s === S.MEADOW || (s !== t.surf[i] && t.ground[i] === S.MEADOW)) c.lerp(GRAVEL, Math.max(0, Math.min(0.85, (t.h[i] - 2650) / 400)));
-    if (s === S.ROCK || s === S.SCREE) c.lerp(new THREE.Color(0x8a8f99), Math.max(0, Math.min(0.25, (t.h[i] - 2900) / 800)));
-    colors[i * 3] = c.r;
-    colors[i * 3 + 1] = c.g;
-    colors[i * 3 + 2] = c.b;
-  }
-}
-
-function buildTerrainMesh(t: Terrain): THREE.Mesh {
-  const { nx, nz, cell } = t;
-  const pos = new Float32Array(nx * nz * 3);
-  for (let iz = 0; iz < nz; iz++) {
-    for (let ix = 0; ix < nx; ix++) {
-      const i = iz * nx + ix;
-      pos[i * 3] = ix * cell;
-      pos[i * 3 + 1] = t.h[i];
-      pos[i * 3 + 2] = iz * cell;
-    }
-  }
-  const idx = new Uint32Array((nx - 1) * (nz - 1) * 6);
-  let k = 0;
-  for (let iz = 0; iz < nz - 1; iz++) {
-    for (let ix = 0; ix < nx - 1; ix++) {
-      const a = iz * nx + ix, b = a + 1, c = a + nx, d = c + 1;
-      // heightAt と同じ分け方（b–c の対角線）
-      idx[k++] = a; idx[k++] = c; idx[k++] = b;
-      idx[k++] = b; idx[k++] = c; idx[k++] = d;
-    }
-  }
-  const colors = new Float32Array(nx * nz * 3);
-  terrainColors(t, colors);
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  g.setIndex(new THREE.BufferAttribute(idx, 1));
-  g.computeVertexNormals();
-  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.97, metalness: 0 }));
-  m.receiveShadow = true;
-  m.castShadow = false;
-  return m;
-}
-
-function updateTerrainMesh(m: THREE.Mesh, t: Terrain) {
-  const g = m.geometry;
-  const pos = g.attributes.position as THREE.BufferAttribute;
-  const arr = pos.array as Float32Array;
-  for (let i = 0; i < t.nx * t.nz; i++) arr[i * 3 + 1] = t.h[i];
-  pos.needsUpdate = true;
-  const col = g.attributes.color as THREE.BufferAttribute;
-  terrainColors(t, col.array as Float32Array);
-  col.needsUpdate = true;
-  g.computeVertexNormals();
-}
-
-// ---------------------------------------------------------------- 木・ハイマツ・岩
-
-function buildVegetation(t: Terrain): THREE.Group {
-  const grp = new THREE.Group();
-  const rng = mulberry32(t.seed + 11);
-  const trees: THREE.Matrix4[] = [], pines: THREE.Matrix4[] = [], stones: THREE.Matrix4[] = [];
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3();
-  const up = new THREE.Vector3(0, 1, 0);
-  for (let iz = 1; iz < t.nz - 1; iz++) {
-    for (let ix = 1; ix < t.nx - 1; ix++) {
-      const i = iz * t.nx + ix;
-      const s = t.surf[i];
-      if (t.trailDist[i] < 3.5) continue;
-      const x = ix * t.cell + (rng() - 0.5) * t.cell, z = iz * t.cell + (rng() - 0.5) * t.cell;
-      if (s === S.FOREST && rng() < 0.55) {
-        const h = 7 + rng() * 7;
-        // 森林限界に近いほど低くなる
-        const k = Math.max(0.35, Math.min(1, (t.treeline[i] - t.h[i]) / 120));
-        p.set(x, heightAt(t, x, z) - 0.5, z);
-        q.setFromAxisAngle(up, rng() * 6.28);
-        sc.set(2.0 * k, h * k, 2.0 * k);
-        trees.push(m.compose(p, q, sc).clone());
-      } else if (s === S.HAIMATSU && rng() < 0.5) {
-        p.set(x, heightAt(t, x, z), z);
-        q.setFromAxisAngle(up, rng() * 6.28);
-        const r = 1.5 + rng() * 2.2;
-        sc.set(r, 0.5 + rng() * 0.4, r * (0.7 + rng() * 0.5));
-        pines.push(m.compose(p, q, sc).clone());
-      } else if ((s === S.SCREE && rng() < 0.08) || (s === S.ROCK && rng() < 0.03) || (s === S.MEADOW && rng() < 0.02)) {
-        p.set(x, heightAt(t, x, z), z);
-        q.setFromEuler(new THREE.Euler(rng() * 3, rng() * 3, rng() * 3));
-        const r = 0.3 + rng() * rng() * 1.6;
-        sc.set(r, r * 0.7, r);
-        stones.push(m.compose(p, q, sc).clone());
-      }
-    }
-  }
-  const coneGeo = new THREE.ConeGeometry(1, 1, 7);
-  coneGeo.translate(0, 0.5, 0);
-  const treeMesh = new THREE.InstancedMesh(coneGeo, new THREE.MeshStandardMaterial({ color: 0x24452c, roughness: 0.9 }), trees.length);
-  trees.forEach((mm, i) => treeMesh.setMatrixAt(i, mm));
-  treeMesh.castShadow = true;
-  treeMesh.receiveShadow = true;
-  const pineGeo = new THREE.IcosahedronGeometry(1, 1);
-  const pineMesh = new THREE.InstancedMesh(pineGeo, new THREE.MeshStandardMaterial({ color: 0x35552e, roughness: 1, flatShading: true }), pines.length);
-  pines.forEach((mm, i) => pineMesh.setMatrixAt(i, mm));
-  pineMesh.receiveShadow = true;
-  const stoneGeo = new THREE.DodecahedronGeometry(1, 0);
-  const stoneMesh = new THREE.InstancedMesh(stoneGeo, new THREE.MeshStandardMaterial({ color: 0x8b8580, roughness: 1, flatShading: true }), stones.length);
-  stones.forEach((mm, i) => stoneMesh.setMatrixAt(i, mm));
-  stoneMesh.castShadow = true;
-  stoneMesh.receiveShadow = true;
-  grp.add(treeMesh, pineMesh, stoneMesh);
-  return grp;
-}
-
-// ---------------------------------------------------------------- 登山道（細い帯）と鎖場の杭
-
-function buildTrails(t: Terrain, holes: { x: number; z: number; r: number }[]): THREE.Group {
-  const grp = new THREE.Group();
-  const posts: THREE.Matrix4[] = [];
-  const m = new THREE.Matrix4();
-  for (const tr of t.trails) {
-    const P = tr.pts;
-    const pos = new Float32Array(P.length * 6);
-    const col = new Float32Array(P.length * 6);
-    const idx: number[] = [];
-    const cTrail = sRGB(SURF_RGB[S.TRAIL]), cChain = sRGB([200, 120, 70]), cEsc = sRGB([190, 170, 130]);
-    for (let i = 0; i < P.length; i++) {
-      const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)];
-      let dx = b.x - a.x, dz = b.z - a.z;
-      const L = Math.hypot(dx, dz) || 1;
-      dx /= L; dz /= L;
-      const w = 0.55;
-      const lx = P[i].x - dz * w, lz = P[i].z + dx * w, rx = P[i].x + dz * w, rz = P[i].z - dx * w;
-      pos.set([lx, heightAt(t, lx, lz) + 0.15, lz, rx, heightAt(t, rx, rz) + 0.15, rz], i * 6);
-      const c = P[i].chain ? cChain : tr.id === 'yarisawa' ? cEsc : cTrail;
-      col.set([c.r, c.g, c.b, c.r, c.g, c.b], i * 6);
-      const gone = (q: { x: number; z: number }) => holes.some((h) => Math.hypot(q.x - h.x, q.z - h.z) < h.r + 1.5);
-      if (i < P.length - 1 && !gone(P[i]) && !gone(P[i + 1])) {
-        const o = i * 2;
-        idx.push(o, o + 2, o + 1, o + 1, o + 2, o + 3);
-      }
-      if (P[i].chain && i % 4 === 0) {
-        const y = heightAt(t, rx, rz);
-        m.makeTranslation(rx + dz * 0.3, y + 0.5, rz - dx * 0.3);
-        posts.push(m.clone());
-      }
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    g.setIndex(idx);
-    g.computeVertexNormals();
-    const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide }));
-    mesh.receiveShadow = true;
-    grp.add(mesh);
-  }
-  const postGeo = new THREE.CylinderGeometry(0.04, 0.04, 1.0, 5);
-  const postMesh = new THREE.InstancedMesh(postGeo, new THREE.MeshStandardMaterial({ color: 0x555a60, metalness: 0.6, roughness: 0.4 }), posts.length);
-  posts.forEach((mm, i) => postMesh.setMatrixAt(i, mm));
-  grp.add(postMesh);
-  return grp;
-}
-
-function buildShelters(t: Terrain): THREE.Group {
-  const grp = new THREE.Group();
-  const geo = lumpy(new THREE.DodecahedronGeometry(1, 1), t.seed + 3, 0.85, 0.25, 0.8);
-  const rr = mulberry32(t.seed + 3);
-  const mat = new THREE.MeshStandardMaterial({ color: 0x7d7670, roughness: 1, flatShading: true });
-  for (const s of t.shelters) {
-    const m = new THREE.Mesh(geo, mat);
-    m.position.set(s.x, s.y, s.z);
-    m.scale.setScalar(s.r);
-    m.rotation.y = rr() * 6;
-    m.castShadow = true;
-    m.receiveShadow = true;
-    grp.add(m);
-  }
-  return grp;
-}
-
-function buildHuts(t: Terrain): THREE.Group {
-  const grp = new THREE.Group();
-  const wall = new THREE.MeshStandardMaterial({ color: 0x7a5a3c, roughness: 0.9 });
-  const roof = new THREE.MeshStandardMaterial({ color: 0x9c2f2a, roughness: 0.7 });
-  for (const h of t.huts) {
-    const g = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.BoxGeometry(h.hw * 2, h.height * 0.6, h.hd * 2), wall);
-    body.position.y = h.height * 0.3;
-    const r = new THREE.Mesh(new THREE.CylinderGeometry(h.hd * 1.25, h.hd * 1.25, h.hw * 2.1, 3, 1), roof);
-    r.rotation.z = Math.PI / 2;
-    r.rotation.x = Math.PI / 2;
-    r.scale.set(1, 1, 0.55);
-    r.position.y = h.height * 0.6 + h.hd * 0.3;
-    body.castShadow = r.castShadow = true;
-    body.receiveShadow = true;
-    g.add(body, r);
-    // 土台は斜面に埋める
-    const base = new THREE.Mesh(new THREE.BoxGeometry(h.hw * 2, 6, h.hd * 2), new THREE.MeshStandardMaterial({ color: 0x6b6660, roughness: 1 }));
-    base.position.y = -3;
-    g.add(base);
-    g.position.set(h.x, h.y, h.z);
-    grp.add(g);
-  }
-  return grp;
-}
-
-function collapseMarker(x: number, y: number, z: number, r: number): THREE.Group {
-  const g = new THREE.Group();
-  const mat = new THREE.MeshBasicMaterial({ color: 0xff2a1a });
-  const bar = new THREE.BoxGeometry(5, 0.6, 0.6);
-  const a = new THREE.Mesh(bar, mat), b = new THREE.Mesh(bar, mat);
-  a.rotation.z = Math.PI / 4;
-  b.rotation.z = -Math.PI / 4;
-  const x0 = new THREE.Group();
-  x0.add(a, b);
-  x0.position.y = 6;
-  const ring = new THREE.Mesh(new THREE.RingGeometry(r - 0.6, r, 40), new THREE.MeshBasicMaterial({ color: 0xff3b1f, side: THREE.DoubleSide, transparent: true, opacity: 0.6, depthTest: false }));
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.y = 1.5;
-  ring.renderOrder = 4;
-  g.add(x0, ring);
-  g.position.set(x, y, z);
-  g.userData.billboard = x0;
-  return g;
 }

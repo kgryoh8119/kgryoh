@@ -1,0 +1,455 @@
+// 国土地理院のタイルから、ゲームで使う地形データを作る
+//   node scripts/build-data.mjs
+// 出典：国土地理院（標高タイル DEM10B、地理院地図Vector 提供実験のベクトルタイル）
+// 出力（public/data/）
+//   core.bin   遊ぶ範囲の高さ（15 m 間隔、Uint16 の 0.1 m 単位）、地物の印（Uint8）、植生（Uint8）
+//   core.json  範囲・登山道（線）・地点（小屋・山・登山口…）・川
+//   mid.bin    周り ±45 km の高さ（250 m 間隔、Int16 の m。海は -1）
+//   far.bin    周り ±170 km の高さ（1 km 間隔、同上）
+import { mkdirSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
+import { PNG } from 'pngjs';
+import { VectorTile } from '@mapbox/vector-tile';
+import Pbf from 'pbf';
+
+const CACHE = '.cache/gsi';
+const OUT = 'public/data';
+mkdirSync(CACHE, { recursive: true });
+mkdirSync(OUT, { recursive: true });
+
+// 遊ぶ範囲（西・東の経度、北・南の緯度）。中房温泉・燕岳〜槍ヶ岳〜穂高〜上高地
+const CORE = { lonW: 137.5935, lonE: 137.7675, latN: 36.4085, latS: 36.24, cell: 15 };
+const LAT0 = (CORE.latN + CORE.latS) / 2;
+const M_LAT = 110950; // 1 度あたりの m（北緯 36° 付近）
+const M_LON = 111320 * Math.cos((LAT0 * Math.PI) / 180);
+const toLocal = (lon, lat) => [(lon - CORE.lonW) * M_LON, (CORE.latN - lat) * M_LAT];
+const fromLocal = (x, z) => [CORE.lonW + x / M_LON, CORE.latN - z / M_LAT];
+
+// ---------------------------------------------------------------- タイル
+
+const tileX = (lon, z) => Math.floor(((lon + 180) / 360) * 2 ** z);
+const tileY = (lat, z) => Math.floor(((1 - Math.log(Math.tan((lat * Math.PI) / 180) + 1 / Math.cos((lat * Math.PI) / 180)) / Math.PI) / 2) * 2 ** z);
+const merc = (lon, lat, z) => [((lon + 180) / 360) * 256 * 2 ** z, ((1 - Math.log(Math.tan((lat * Math.PI) / 180) + 1 / Math.cos((lat * Math.PI) / 180)) / Math.PI) / 2) * 256 * 2 ** z];
+
+async function fetchTiles(kind, z, lonW, latS, lonE, latN) {
+  const ext = kind.includes('bvmap') ? 'pbf' : 'png';
+  const jobs = [];
+  for (let x = tileX(lonW, z); x <= tileX(lonE, z); x++) for (let y = tileY(latN, z); y <= tileY(latS, z); y++) jobs.push([x, y]);
+  let i = 0;
+  const worker = async () => {
+    while (i < jobs.length) {
+      const [x, y] = jobs[i++];
+      const f = `${CACHE}/${kind}_${z}_${x}_${y}.${ext}`;
+      if (existsSync(f)) continue;
+      for (let t = 0; t < 5; t++) {
+        const r = await fetch(`https://cyberjapandata.gsi.go.jp/xyz/${kind}/${z}/${x}/${y}.${ext}`).catch(() => null);
+        if (r && r.ok) { writeFileSync(f, Buffer.from(await r.arrayBuffer())); break; }
+        if (r && r.status === 404) { writeFileSync(f, ''); break; } // 海など
+        await new Promise((res) => setTimeout(res, 800 * (t + 1)));
+      }
+    }
+  };
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  return { kind, z, x0: tileX(lonW, z), x1: tileX(lonE, z), y0: tileY(latN, z), y1: tileY(latS, z), ext };
+}
+
+/** DEM タイルをつなげた画像。値は m（データなし・海は NaN） */
+function demMosaic(t) {
+  const W = (t.x1 - t.x0 + 1) * 256, H = (t.y1 - t.y0 + 1) * 256;
+  const d = new Float32Array(W * H).fill(NaN);
+  for (let x = t.x0; x <= t.x1; x++) for (let y = t.y0; y <= t.y1; y++) {
+    const buf = readFileSync(`${CACHE}/${t.kind}_${t.z}_${x}_${y}.png`);
+    if (!buf.length) continue;
+    const png = PNG.sync.read(buf);
+    for (let j = 0; j < 256; j++) for (let i = 0; i < 256; i++) {
+      const o = (j * 256 + i) * 4;
+      const v = png.data[o] * 65536 + png.data[o + 1] * 256 + png.data[o + 2];
+      d[((y - t.y0) * 256 + j) * W + (x - t.x0) * 256 + i] = v === 8388608 ? NaN : v < 8388608 ? v * 0.01 : (v - 16777216) * 0.01;
+    }
+  }
+  return {
+    W, H,
+    /** 経緯度で双一次補間 */
+    at(lon, lat) {
+      const [mx, my] = merc(lon, lat, t.z);
+      const fx = mx - t.x0 * 256 - 0.5, fy = my - t.y0 * 256 - 0.5;
+      const ix = Math.max(0, Math.min(W - 2, Math.floor(fx))), iy = Math.max(0, Math.min(H - 2, Math.floor(fy)));
+      const u = Math.max(0, Math.min(1, fx - ix)), v = Math.max(0, Math.min(1, fy - iy));
+      const a = d[iy * W + ix], b = d[iy * W + ix + 1], c = d[(iy + 1) * W + ix], e = d[(iy + 1) * W + ix + 1];
+      const vals = [a, b, c, e];
+      if (vals.some(Number.isNaN)) {
+        const ok = vals.filter((q) => !Number.isNaN(q));
+        return ok.length >= 2 ? ok.reduce((s, q) => s + q, 0) / ok.length : NaN;
+      }
+      return a * (1 - u) * (1 - v) + b * u * (1 - v) + c * (1 - u) * v + e * u * v;
+    },
+  };
+}
+
+// ---------------------------------------------------------------- 遊ぶ範囲の高さ
+
+const pad = 0.01;
+console.log('DEM z14 …');
+const demT = await fetchTiles('dem_png', 14, CORE.lonW - pad, CORE.latS - pad, CORE.lonE + pad, CORE.latN + pad);
+const dem = demMosaic(demT);
+const width = (CORE.lonE - CORE.lonW) * M_LON, depth = (CORE.latN - CORE.latS) * M_LAT;
+const nx = Math.floor(width / CORE.cell) + 1, nz = Math.floor(depth / CORE.cell) + 1;
+const hdm = new Uint16Array(nx * nz);
+let hmin = 1e9, hmax = -1e9;
+for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) {
+  const [lon, lat] = fromLocal(ix * CORE.cell, iz * CORE.cell);
+  let h = dem.at(lon, lat);
+  if (Number.isNaN(h)) h = 1000;
+  hmin = Math.min(hmin, h); hmax = Math.max(hmax, h);
+  hdm[iz * nx + ix] = Math.round(h * 10);
+}
+console.log(`core ${nx}×${nz}（${(width / 1000).toFixed(1)}×${(depth / 1000).toFixed(1)} km）標高 ${hmin.toFixed(0)}〜${hmax.toFixed(0)} m`);
+
+// ---------------------------------------------------------------- ベクトル（登山道・岩・崖・川・注記）
+
+console.log('ベクトル z14 …');
+const bvT = await fetchTiles('experimental_bvmap', 14, CORE.lonW - pad, CORE.latS - pad, CORE.lonE + pad, CORE.latN + pad);
+const FLAG = { rock: 1, cliff: 2, earthCliff: 4, water: 8, snowfield: 16, gravel: 32 };
+const flags = new Uint8Array(nx * nz);
+// 植生（地図記号の点から、いちばん近い記号の種類を広げる）
+const VEG = { conifer: 1, broadleaf: 2, haimatsu: 3, waste: 4, sasa: 5 };
+const VEG_CODE = { 6322: VEG.conifer, 6321: VEG.broadleaf, 6325: VEG.haimatsu, 6327: VEG.waste, 6326: VEG.sasa };
+const vegPts = [];
+/** 面（多角形）の中の格子点に印をつける */
+const fillPoly = (pts, bit) => {
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const [x, z] of pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+  for (let iz = Math.max(0, Math.floor(z0 / CORE.cell)); iz <= Math.min(nz - 1, Math.ceil(z1 / CORE.cell)); iz++) {
+    for (let ix = Math.max(0, Math.floor(x0 / CORE.cell)); ix <= Math.min(nx - 1, Math.ceil(x1 / CORE.cell)); ix++) {
+      const px = ix * CORE.cell, pz = iz * CORE.cell;
+      let inside = false;
+      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+        const [xi, zi] = pts[i], [xj, zj] = pts[j];
+        if (zi > pz !== zj > pz && px < ((xj - xi) * (pz - zi)) / (zj - zi) + xi) inside = !inside;
+      }
+      if (inside) flags[iz * nx + ix] |= bit;
+    }
+  }
+  for (const [x, z] of pts) mark(x, z, bit);
+};
+const mark = (x, z, bit) => {
+  const ix = Math.round(x / CORE.cell), iz = Math.round(z / CORE.cell);
+  if (ix >= 0 && iz >= 0 && ix < nx && iz < nz) flags[iz * nx + ix] |= bit;
+};
+const markLine = (pts, bit) => {
+  for (let i = 1; i < pts.length; i++) {
+    const [x0, z0] = pts[i - 1], [x1, z1] = pts[i];
+    const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / (CORE.cell * 0.5));
+    for (let k = 0; k <= n; k++) mark(x0 + ((x1 - x0) * k) / n, z0 + ((z1 - z0) * k) / n, bit);
+  }
+};
+/** 線をタイルの内側だけに切る（となりのタイルとの重なりを除く） */
+function clipLine(pts, ext) {
+  const out = [];
+  let cur = [];
+  const inside = (p) => p[0] >= 0 && p[0] <= ext && p[1] >= 0 && p[1] <= ext;
+  for (let i = 1; i < pts.length; i++) {
+    let [a, b] = [pts[i - 1], pts[i]];
+    // Liang–Barsky
+    let t0 = 0, t1 = 1;
+    const dx = b[0] - a[0], dy = b[1] - a[1];
+    const p = [-dx, dx, -dy, dy], q = [a[0], ext - a[0], a[1], ext - a[1]];
+    let ok = true;
+    for (let k = 0; k < 4; k++) {
+      if (p[k] === 0) { if (q[k] < 0) ok = false; }
+      else {
+        const r = q[k] / p[k];
+        if (p[k] < 0) t0 = Math.max(t0, r); else t1 = Math.min(t1, r);
+      }
+    }
+    if (!ok || t0 > t1) { if (cur.length > 1) out.push(cur); cur = []; continue; }
+    const s = [a[0] + dx * t0, a[1] + dy * t0], e = [a[0] + dx * t1, a[1] + dy * t1];
+    if (!cur.length) cur.push(s);
+    cur.push(e);
+    if (t1 < 1 || !inside(b)) { if (cur.length > 1) out.push(cur); cur = []; }
+  }
+  if (cur.length > 1) out.push(cur);
+  return out;
+}
+
+const segs = { path: [], track: [], road: [], river: [] };
+const labels = [];
+const buildings = [];
+for (let x = bvT.x0; x <= bvT.x1; x++) for (let y = bvT.y0; y <= bvT.y1; y++) {
+  const buf = readFileSync(`${CACHE}/experimental_bvmap_14_${x}_${y}.pbf`);
+  if (!buf.length) continue;
+  const tile = new VectorTile(new Pbf(buf));
+  const toLL = (p, ext) => {
+    const mx = (x + p.x / ext) * 256, my = (y + p.y / ext) * 256;
+    const n = 256 * 2 ** 14;
+    const lon = (mx / n) * 360 - 180;
+    const lat = (Math.atan(Math.sinh(Math.PI * (1 - (2 * my) / n))) * 180) / Math.PI;
+    return toLocal(lon, lat);
+  };
+  for (const [name, layer] of Object.entries(tile.layers)) {
+    for (let k = 0; k < layer.length; k++) {
+      const f = layer.feature(k);
+      const code = f.properties.ftCode;
+      if (name === 'road' || (name === 'river' && (code === 5301 || code === 5201 || code === 5202))) {
+        const kind = name === 'river' ? 'river' : code >= 2721 ? 'path' : code >= 2711 ? 'track' : 'road';
+        for (const ring of f.loadGeometry()) {
+          for (const part of clipLine(ring.map((p) => [p.x, p.y]), layer.extent)) {
+            segs[kind].push(part.map(([px, py]) => toLL({ x: px, y: py }, layer.extent)));
+          }
+        }
+      } else if (name === 'landformp' && code === 7601) {
+        for (const ring of f.loadGeometry()) for (const p of ring) { const [lx, lz] = toLL(p, layer.extent); mark(lx, lz, FLAG.rock); }
+      } else if (name === 'landforml' && (code === 7509 || code === 7501 || code === 7502 || code === 7521)) {
+        const bit = code === 7521 ? FLAG.earthCliff : code === 7509 ? FLAG.rock | FLAG.cliff : FLAG.cliff;
+        for (const ring of f.loadGeometry()) for (const part of clipLine(ring.map((p) => [p.x, p.y]), layer.extent)) markLine(part.map(([px, py]) => toLL({ x: px, y: py }, layer.extent)), bit);
+      } else if (name === 'building') {
+        for (const ring of f.loadGeometry()) {
+          const pts = ring.map((p) => toLL(p, layer.extent));
+          const cx = pts.reduce((q, p) => q + p[0], 0) / pts.length, cz = pts.reduce((q, p) => q + p[1], 0) / pts.length;
+          buildings.push({ x: cx, z: cz, r: Math.max(4, ...pts.map((p) => Math.hypot(p[0] - cx, p[1] - cz))) });
+        }
+      } else if (name === 'waterarea' || (name === 'landforma' && (code === 7401 || code === 7402))) {
+        // 7402 万年雪（雪渓）、7401 砂礫地（河原など）
+        const bit = name === 'waterarea' ? FLAG.water : code === 7402 ? FLAG.snowfield : FLAG.gravel;
+        for (const ring of f.loadGeometry()) fillPoly(ring.map((p) => toLL(p, layer.extent)), bit);
+      } else if (name === 'symbol' && VEG_CODE[code]) {
+        for (const ring of f.loadGeometry()) for (const p of ring) {
+          if (p.x < 0 || p.y < 0 || p.x > layer.extent || p.y > layer.extent) continue;
+          const [lx, lz] = toLL(p, layer.extent);
+          vegPts.push([lx, lz, VEG_CODE[code]]);
+        }
+      } else if (name === 'label' && f.properties.knj) {
+        const p = f.loadGeometry()[0][0];
+        if (p.x < 0 || p.y < 0 || p.x > layer.extent || p.y > layer.extent) continue;
+        const [lx, lz] = toLL(p, layer.extent);
+        labels.push({ cat: f.properties.annoCtg, name: f.properties.knj.replace(/\s/g, ''), kana: f.properties.kana ?? '', x: lx, z: lz });
+      }
+    }
+  }
+}
+for (const k of Object.keys(segs)) console.log(k, segs[k].length);
+
+/** 切れた線をつなぐ（端点が 1.5 m 以内なら同じ点） */
+function joinLines(lines) {
+  const key = (p) => `${Math.round(p[0] / 1.5)},${Math.round(p[1] / 1.5)}`;
+  const nbr = (p) => {
+    const out = [];
+    const bx = Math.round(p[0] / 1.5), bz = Math.round(p[1] / 1.5);
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) out.push(`${bx + dx},${bz + dz}`);
+    return out;
+  };
+  const ends = new Map();
+  const add = (i, end) => {
+    const p = end === 0 ? lines[i][0] : lines[i][lines[i].length - 1];
+    const k = key(p);
+    if (!ends.has(k)) ends.set(k, []);
+    ends.get(k).push([i, end]);
+  };
+  lines.forEach((_, i) => { add(i, 0); add(i, 1); });
+  const deg = (p) => nbr(p).reduce((s, k) => s + (ends.get(k)?.filter(([j, e]) => !used[j] || true).length ?? 0), 0);
+  const used = new Uint8Array(lines.length);
+  const find = (p, self) => {
+    for (const k of nbr(p)) for (const [j, e] of ends.get(k) ?? []) {
+      if (used[j] || j === self) continue;
+      const q = e === 0 ? lines[j][0] : lines[j][lines[j].length - 1];
+      if (Math.hypot(q[0] - p[0], q[1] - p[1]) < 1.5) return [j, e];
+    }
+    return null;
+  };
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (used[i]) continue;
+    used[i] = 1;
+    let line = lines[i].slice();
+    // 端の点が分かれ道（3 本以上）なら、そこではつながない
+    const extend = (atEnd) => {
+      for (;;) {
+        const p = atEnd ? line[line.length - 1] : line[0];
+        if (deg(p) > 2) return;
+        const hit = find(p, -1);
+        if (!hit) return;
+        const [j, e] = hit;
+        used[j] = 1;
+        let other = lines[j].slice();
+        if ((atEnd && e === 1) || (!atEnd && e === 0)) other.reverse();
+        line = atEnd ? line.concat(other.slice(1)) : other.slice(0, -1).concat(line);
+      }
+    };
+    extend(true);
+    extend(false);
+    out.push(line);
+  }
+  return out;
+}
+
+/** 間引き（Douglas–Peucker） */
+function simplify(pts, tol) {
+  if (pts.length < 3) return pts;
+  const keep = new Uint8Array(pts.length);
+  keep[0] = keep[pts.length - 1] = 1;
+  const stack = [[0, pts.length - 1]];
+  while (stack.length) {
+    const [a, b] = stack.pop();
+    let best = -1, bd = tol;
+    const [ax, az] = pts[a], [bx, bz] = pts[b];
+    const L = Math.hypot(bx - ax, bz - az) || 1;
+    for (let i = a + 1; i < b; i++) {
+      const d = Math.abs((bx - ax) * (az - pts[i][1]) - (ax - pts[i][0]) * (bz - az)) / L;
+      if (d > bd) { bd = d; best = i; }
+    }
+    if (best >= 0) { keep[best] = 1; stack.push([a, best], [best, b]); }
+  }
+  return pts.filter((_, i) => keep[i]);
+}
+
+const inCore = (p) => p[0] >= -5 && p[1] >= -5 && p[0] <= width + 5 && p[1] <= depth + 5;
+const round = (pts) => pts.map(([x, z]) => [Math.round(x * 10) / 10, Math.round(z * 10) / 10]);
+const lines = {};
+for (const kind of ['path', 'track', 'road', 'river']) {
+  const j = joinLines(segs[kind]).map((l) => simplify(l, kind === 'river' ? 3 : 1)).filter((l) => l.some(inCore));
+  lines[kind] = j.map(round).filter((l) => l.length >= 2);
+  const len = lines[kind].reduce((s, l) => s + l.reduce((a, p, i) => (i ? a + Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) : 0), 0), 0);
+  console.log(`${kind}: ${lines[kind].length} 本・${(len / 1000).toFixed(1)} km`);
+}
+
+// ---------------------------------------------------------------- 植生の格子
+
+const veg = new Uint8Array(nx * nz);
+{
+  const B = 200, buckets = new Map();
+  for (const v of vegPts) {
+    const k = `${Math.floor(v[0] / B)},${Math.floor(v[1] / B)}`;
+    if (!buckets.has(k)) buckets.set(k, []);
+    buckets.get(k).push(v);
+  }
+  const R = 260;
+  for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) {
+    const x = ix * CORE.cell, z = iz * CORE.cell, bx = Math.floor(x / B), bz = Math.floor(z / B);
+    let best = R * R, code = 0;
+    for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) {
+      for (const v of buckets.get(`${bx + dx},${bz + dz}`) ?? []) {
+        const d = (v[0] - x) ** 2 + (v[1] - z) ** 2;
+        if (d < best) { best = d; code = v[2]; }
+      }
+    }
+    veg[iz * nx + ix] = code;
+  }
+  const cnt = {};
+  for (const c of veg) cnt[c] = (cnt[c] ?? 0) + 1;
+  console.log('植生の記号', vegPts.length, '格子', Object.entries(cnt).map(([k, v]) => `${k}:${((v / veg.length) * 100).toFixed(0)}%`).join(' '));
+}
+
+// ---------------------------------------------------------------- 地点
+
+// 地図に名前が出ない主な山（緯度・経度は概略。近くの最高点へ寄せる）
+const EXTRA = [
+  { name: '燕岳', cat: 312, lat: 36.4003, lon: 137.7125 },
+  { name: '大天井岳', cat: 312, lat: 36.3597, lon: 137.6869 },
+  { name: '常念岳', cat: 312, lat: 36.3253, lon: 137.7272 },
+  { name: '蝶ヶ岳', cat: 312, lat: 36.2864, lon: 137.7433 },
+  { name: '横通岳', cat: 312, lat: 36.3425, lon: 137.7060 },
+];
+for (const e of EXTRA) {
+  if (labels.some((l) => l.name === e.name)) continue;
+  const [x, z] = toLocal(e.lon, e.lat);
+  labels.push({ cat: e.cat, name: e.name, kana: '', x, z, extra: true });
+}
+const H = (x, z) => {
+  const ix = Math.max(0, Math.min(nx - 1, Math.round(x / CORE.cell))), iz = Math.max(0, Math.min(nz - 1, Math.round(z / CORE.cell)));
+  return hdm[iz * nx + ix] / 10;
+};
+const snapPeak = (l, r) => {
+  let best = { x: l.x, z: l.z, h: H(l.x, l.z) };
+  for (let dz = -r; dz <= r; dz += CORE.cell) for (let dx = -r; dx <= r; dx += CORE.cell) {
+    if (dx * dx + dz * dz > r * r) continue;
+    const h = H(l.x + dx, l.z + dz);
+    if (h > best.h) best = { x: l.x + dx, z: l.z + dz, h };
+  }
+  l.x = best.x; l.z = best.z;
+};
+const KIND = (l) => {
+  const n = l.name;
+  if (l.cat === 673 || l.cat === 681) {
+    if (/避難小屋/.test(n)) return 'shelter';
+    if (/小屋|山荘|ヒュッテ|ロッヂ|ロッジ|荘|園/.test(n)) return 'hut';
+    return 'landmark';
+  }
+  if (l.cat === 311 || l.cat === 312) return /尾根|グラード|新道/.test(n) ? 'ridge' : 'peak';
+  if (l.cat === 332 || l.cat === 832) return /乗越|坂|ダルミ/.test(n) ? 'col' : /温泉/.test(n) ? 'onsen' : 'rock';
+  if (l.cat === 831) return 'onsen';
+  if (l.cat === 220 || l.cat === 331) return 'area';
+  if (l.cat === 321) return 'pond';
+  if (l.cat === 822) return 'fall';
+  if (l.cat === 413) return 'bridge';
+  if (l.cat === 411) return 'trailname';
+  if (l.cat === 322 || l.cat === 323) return 'stream';
+  return null;
+};
+const seen = new Set();
+const places = [];
+for (const l of labels) {
+  const kind = KIND(l);
+  if (!kind) continue;
+  if (!inCore([l.x, l.z])) continue;
+  const key = `${kind}:${l.name}:${Math.round(l.x / 300)}:${Math.round(l.z / 300)}`;
+  if (seen.has(key)) continue;
+  seen.add(key);
+  if (kind === 'peak') snapPeak(l, l.extra ? 350 : 120);
+  // 小屋は名前の位置（記号の横）ではなく、近くの登山道の上へ寄せる（ゲームでは道の脇に建てる）
+  let snap = null;
+  if (kind === 'hut' || kind === 'shelter' || kind === 'landmark' || kind === 'onsen' || kind === 'col' || kind === 'bridge') {
+    const lim = kind === 'col' || kind === 'bridge' ? 120 : 240;
+    for (const kindL of ['path', 'track', 'road']) for (const line of lines[kindL]) for (let i = 1; i < line.length; i++) {
+      const [ax, az] = line[i - 1], [bx, bz] = line[i];
+      const ex = bx - ax, ez = bz - az, L2 = ex * ex + ez * ez || 1;
+      const u = Math.max(0, Math.min(1, ((l.x - ax) * ex + (l.z - az) * ez) / L2));
+      const px = ax + ex * u, pz = az + ez * u, d = Math.hypot(px - l.x, pz - l.z);
+      if (d < lim && (!snap || d < snap.d)) snap = { x: px, z: pz, d };
+    }
+    if (snap) { l.lx = l.x; l.lz = l.z; l.x = snap.x; l.z = snap.z; }
+  }
+  places.push({
+    kind, name: l.name, kana: l.kana, x: Math.round(l.x * 10) / 10, z: Math.round(l.z * 10) / 10, y: Math.round(H(l.x, l.z)),
+    ...(snap ? { snap: Math.round(snap.d) } : {}),
+  });
+}
+// 同じ名前の山が近くに二つ（810 と 312 の重複など）
+for (const p of places) if (p.kind === 'hut' || p.kind === 'shelter') console.log(`  ${p.name} 道へ ${p.snap ?? '—'} m`);
+console.log('地点', places.length, Object.entries(places.reduce((a, p) => ((a[p.kind] = (a[p.kind] ?? 0) + 1), a), {})).map((e) => e.join(':')).join(' '));
+
+const core = {
+  source: '国土地理院（標高タイル DEM10B・地理院地図Vector 提供実験）を加工',
+  lonW: CORE.lonW, lonE: CORE.lonE, latN: CORE.latN, latS: CORE.latS, lat0: LAT0, mLat: M_LAT, mLon: M_LON,
+  nx, nz, cell: CORE.cell, width, depth, flagBits: FLAG, vegCodes: VEG,
+  lines, places,
+};
+writeFileSync(`${OUT}/core.json`, JSON.stringify(core));
+const bin = Buffer.concat([Buffer.from(hdm.buffer), Buffer.from(flags.buffer), Buffer.from(veg.buffer)]);
+writeFileSync(`${OUT}/core.bin.gz`, gzipSync(bin, { level: 9 }));
+console.log('core.bin.gz', (readFileSync(`${OUT}/core.bin.gz`).length / 1e6).toFixed(2), 'MB / core.json', (readFileSync(`${OUT}/core.json`).length / 1e6).toFixed(2), 'MB');
+
+// ---------------------------------------------------------------- 遠景
+
+async function ring(file, z, radiusKm, cellM) {
+  const cx = width / 2, cz = depth / 2;
+  const [clon, clat] = fromLocal(cx, cz);
+  const dLat = (radiusKm * 1000) / M_LAT, dLon = (radiusKm * 1000) / (111320 * Math.cos((clat * Math.PI) / 180));
+  const t = await fetchTiles('dem_png', z, clon - dLon, clat - dLat, clon + dLon, clat + dLat);
+  const m = demMosaic(t);
+  const n = Math.floor((radiusKm * 2000) / cellM) + 1;
+  const arr = new Int16Array(n * n);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const x = cx - radiusKm * 1000 + i * cellM, zz = cz - radiusKm * 1000 + j * cellM;
+    const lat = clat - (zz - cz) / M_LAT;
+    const lon = clon + (x - cx) / (111320 * Math.cos((lat * Math.PI) / 180));
+    const h = m.at(lon, lat);
+    arr[j * n + i] = Number.isNaN(h) || h < 0.5 ? -1 : Math.round(h);
+  }
+  const header = Buffer.from(JSON.stringify({ n, cell: cellM, x0: cx - radiusKm * 1000, z0: cz - radiusKm * 1000 }).padEnd(120, ' '));
+  writeFileSync(`${OUT}/${file}`, gzipSync(Buffer.concat([header, Buffer.from(arr.buffer)]), { level: 9 }));
+  console.log(file, `${n}×${n}`, (readFileSync(`${OUT}/${file}`).length / 1e6).toFixed(2), 'MB');
+}
+console.log('遠景 …');
+await ring('mid.bin.gz', 11, 45, 250);
+await ring('far.bin.gz', 8, 170, 1000);
+console.log('完了');

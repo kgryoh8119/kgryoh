@@ -1,8 +1,12 @@
 // 地震と落石。石は球として、地形（高さの格子）・岩陰の大岩・小屋・プレイヤーとぶつかる
 import { clamp } from './noise.ts';
 import { range, chance } from './rng.ts';
-import { gradAt, heightAt, normalAt, slopeAt, inField, nearestTrail, digCrater, surfaceAt, signalAt, S, type Trail } from './terrain.ts';
+import {
+  gradAt, heightAt, normalAt, slopeAt, inField, nearestTrail, digCrater, surfaceAt, signalAt, sheltersNear, hutsNear, hutLocal, trailDistAt, S,
+  type Trail,
+} from './terrain.ts';
 import { findPath, chaikin, resample } from './pathfind.ts';
+import { nearestNode, shortestNodes, routeFromNodes } from './route.ts';
 import { has } from './gear.ts';
 import { say } from './log.ts';
 import { triggerSlip } from './hazards.ts';
@@ -20,7 +24,7 @@ export function startQuake(s: GameState, intensity?: number) {
   if (s.quake) return;
   const I = intensity ?? range(s.rng, 4.6, 6.6);
   const p = s.player;
-  const phone = has(s.gear, 'phone') && signalAt(s.terrain, p.x, p.z) > 0.3;
+  const phone = has(s.gear, 'phone') && p.phone > 0 && signalAt(s.terrain, p.x, p.z) > 0.3;
   const q: Quake = {
     t: 0,
     warn: phone ? 3.5 : 0.7,
@@ -137,7 +141,7 @@ export function spawnRock(s: GameState, x: number, z: number, r: number, v0 = 1.
   const [gx, gz] = gradAt(t, x, z);
   const g = Math.hypot(gx, gz) || 1;
   const rock: Rock = {
-    id: s.nextRockId++, x, z, y: heightAt(t, x, z) + r + 0.3,
+    id: s.nextId++, x, z, y: heightAt(t, x, z) + r + 0.3,
     vx: (-gx / g) * v0 + range(s.rng, -0.5, 0.5), vy: 0, vz: (-gz / g) * v0 + range(s.rng, -0.5, 0.5),
     r, mass: ROCK_DENSITY * (4 / 3) * Math.PI * r ** 3,
     still: 0, resting: false, age: 0, hit: false, nearMiss: false, rx: 0, rz: 0,
@@ -149,7 +153,7 @@ export function spawnRock(s: GameState, x: number, z: number, r: number, v0 = 1.
 /** プレイヤーの体（縦の線分＋半径）。しゃがむ・滑落中は低い */
 export function playerBody(s: GameState) {
   const p = s.player;
-  const h = p.mode === 'slide' || p.mode === 'down' ? 0.55 : p.mode === 'bivouac' ? 0.9 : p.careful ? 1.05 : 1.7;
+  const h = p.mode === 'slide' || p.mode === 'down' ? 0.55 : p.mode === 'bivouac' || p.mode === 'rest' ? 0.95 : p.careful ? 1.05 : 1.7;
   return { x: p.x, z: p.z, y0: p.y + 0.3, y1: p.y + h - 0.25, height: h, r: 0.35 };
 }
 
@@ -166,6 +170,9 @@ export function rocksStep(s: GameState, dt: number) {
   const sub = 4, h = dt / sub;
   const body = playerBody(s);
   const helmet = has(s.gear, 'helmet');
+  if (!s.rocks.length) return;
+  const shelters = sheltersNear(t, s.player.x, s.player.z, 500);
+  const huts = hutsNear(t, s.player.x, s.player.z, 500);
   for (let k = 0; k < sub; k++) {
     for (const r of s.rocks) {
       if (r.resting) continue;
@@ -189,7 +196,7 @@ export function rocksStep(s: GameState, dt: number) {
         }
       }
       // 岩陰の大岩
-      for (const b of t.shelters) {
+      for (const b of shelters) {
         const dx = r.x - b.x, dy = r.y - b.y, dz = r.z - b.z;
         const d = Math.hypot(dx, dy, dz), m = r.r + b.r;
         if (d < m && d > 1e-4) {
@@ -200,13 +207,13 @@ export function rocksStep(s: GameState, dt: number) {
         }
       }
       // 小屋
-      for (const hb of t.huts) {
-        if (r.y - r.r > hb.y + hb.height) continue;
-        const cx = clamp(r.x, hb.x - hb.hw, hb.x + hb.hw), cz = clamp(r.z, hb.z - hb.hd, hb.z + hb.hd);
-        const dx = r.x - cx, dz = r.z - cz, d = Math.hypot(dx, dz);
-        if (d < r.r) {
-          if (d > 1e-4) { r.x = cx + (dx / d) * r.r; r.z = cz + (dz / d) * r.r; }
-          if (Math.abs(dx) > Math.abs(dz)) r.vx *= -0.3; else r.vz *= -0.3;
+      for (const hb of huts) {
+        if (r.y - r.r > hb.yTop + hb.height) continue;
+        const [u, v] = hutLocal(hb, r.x, r.z);
+        if (Math.abs(u) < hb.hw + r.r && Math.abs(v) < hb.hd + r.r) {
+          // 壁で跳ね返る（速さを落として来た向きへ戻す）
+          r.vx *= -0.3; r.vz *= -0.3;
+          r.x -= r.vx * h * 2; r.z -= r.vz * h * 2;
         }
       }
       // プレイヤー
@@ -240,7 +247,7 @@ export function rocksStep(s: GameState, dt: number) {
       r.still = sp < 0.6 ? r.still + dt : 0;
       if (r.still > 1.2) { r.resting = true; r.vx = r.vy = r.vz = 0; }
     }
-    if (!inField(t, r.x, r.z, 1) || r.y < 1500 || (r.resting && r.age > 45) || r.age > 90) s.rocks.splice(i, 1);
+    if (!inField(t, r.x, r.z, 1) || (r.resting && r.age > 45) || r.age > 90) s.rocks.splice(i, 1);
   }
 }
 
@@ -253,7 +260,7 @@ function applyRockHit(s: GameState, dmg: number, head: boolean, helmet: boolean,
   const size = r.r < 0.12 ? 'こぶし大' : r.r < 0.25 ? '頭ほど' : '大きな';
   const where = head ? (helmet ? '頭（ヘルメットが守った）' : '頭') : '体';
   say(s, `落石が${where}に当たった！ ${size}の石（体力 -${dmg.toFixed(0)}）`, 'danger', 2.2);
-  if (dmg > 18 && p.bleeding < 0.2 && chance(s.rng, 0.5)) { p.bleeding = 0.22; say(s, '出血している', 'danger'); }
+  if (dmg > 18 && p.bleeding < 0.03 && chance(s.rng, 0.5)) { p.bleeding = 0.04; say(s, '出血している', 'danger'); }
   if (!head && dmg > 30 && p.fracture === 0 && chance(s.rng, 0.4)) { p.fracture = 1; say(s, '足を骨折した', 'danger'); }
   // 当たった勢いで足を滑らせることがある
   if (dmg > 12 && p.mode === 'walk' && chance(s.rng, clamp(dmg / 60, 0, 0.6))) triggerSlip(s, '落石に当たってよろめいた');
@@ -284,30 +291,55 @@ export function collapseAhead(s: GameState) {
   const r = 9;
   digCrater(t, q.x, q.z, r + 3, 7);
   s.collapses.push({ x: q.x, z: q.z, r, trailId: tr.id });
-  for (const tp of tr.pts) if (Math.hypot(tp.x - q.x, tp.z - q.z) < r + 3) tp.y = heightAt(t, tp.x, tp.z);
   s.events.push({ type: 'terrain' });
   say(s, `崩落！ ${tr.name}の先（約 ${Math.round(q.s - s0)}m）が崩れて通れない`, 'danger', 3.5);
   planDetour(s, tr, best.i);
 }
 
-/** 崩落箇所を避ける迂回ルートを探す（見つからなければ引き返すよう伝える） */
+/** 崩落箇所を避ける迂回ルートを探す：道のない斜面を回り込む案と、別の登山道を使う案 */
 export function planDetour(s: GameState, tr: Trail, ci: number) {
   const t = s.terrain;
   const c = tr.pts[ci];
   const before = tr.pts.slice(0, ci).reverse().find((q) => c.s - q.s > 28);
   const after = tr.pts.slice(ci).find((q) => q.s - c.s > 28);
-  if (!before || !after) { s.detour = null; return; }
-  const block = (ix: number, iz: number) => s.collapses.some((k) => Math.hypot(ix * t.cell - k.x, iz * t.cell - k.z) < k.r + 3);
-  const path = findPath(t, [before.x, before.z], [after.x, after.z], { maxGrade: 1.1, comfortGrade: 0.6, blocked: block, offTrail: 1.2, maxExpand: 60000 });
-  if (!path) {
-    s.detour = null;
-    say(s, '迂回できそうな斜面が見つからない。引き返して別のルート（槍沢など）を考えよう', 'warn', 3);
-    return;
+  s.detour = null;
+  if (before && after) {
+    // 崩落のまわり 240 m 四方を 3 m の格子にして、斜面を回り込む道を探す
+    const cell = 3, n = 81, x0 = c.x - 120, z0 = c.z - 120;
+    const h = new Float32Array(n * n), slope = new Float32Array(n * n), trailDist = new Float32Array(n * n);
+    for (let iz = 0; iz < n; iz++) for (let ix = 0; ix < n; ix++) {
+      const x = x0 + ix * cell, z = z0 + iz * cell, i = iz * n + ix;
+      h[i] = heightAt(t, x, z);
+      slope[i] = slopeAt(t, x, z);
+      trailDist[i] = trailDistAt(t, x, z);
+    }
+    const block = (ix: number, iz: number) => s.collapses.some((k) => Math.hypot(x0 + ix * cell - k.x, z0 + iz * cell - k.z) < k.r + 3);
+    const path = findPath({ nx: n, nz: n, cell, h, slope, trailDist }, [before.x - x0, before.z - z0], [after.x - x0, after.z - z0], {
+      maxGrade: 1.1, comfortGrade: 0.6, blocked: block, offTrail: 1.2, maxExpand: 6000,
+    });
+    if (path) {
+      const pts = resample(chaikin(path, 2), 3).map(([x, z]) => ({ x: x + x0, z: z + z0, y: heightAt(t, x + x0, z + z0) + 0.3 }));
+      s.detour = pts;
+      const L = pts.reduce((a, q, i) => (i ? a + Math.hypot(q.x - pts[i - 1].x, q.z - pts[i - 1].z) : 0), 0);
+      say(s, `迂回ルート案（オレンジの破線、約 ${Math.round(L)} m）。道のない斜面は滑りやすい`, 'info', 2.5);
+    }
   }
-  const pts = resample(chaikin(path, 2), 3).map(([x, z]) => ({ x, z, y: heightAt(t, x, z) + 0.3 }));
-  s.detour = pts;
-  const L = pts.reduce((a, q, i) => (i ? a + Math.hypot(q.x - pts[i - 1].x, q.z - pts[i - 1].z) : 0), 0);
-  say(s, `迂回ルート案（オレンジの破線、約 ${Math.round(L)}m）。道のない斜面は滑りやすい`, 'info', 2.5);
+  // 登山道を使った遠回り（目的地までの経路を引き直す）
+  if (s.route) {
+    const goal = s.route.pts[s.route.pts.length - 1];
+    const from = nearestNode(t, s.player.x, s.player.z);
+    const blocked = (k: number) => s.collapses.some((q) => Math.hypot(t.graph.x[k] - q.x, t.graph.z[k] - q.z) < q.r + 2);
+    const nodes = shortestNodes(t, from, goal.node, blocked);
+    if (nodes && nodes.length > 1) {
+      const last = s.route.stops[s.route.stops.length - 1];
+      const r = routeFromNodes(t, nodes, [s.route.stops[0], last], [0, nodes.length - 1]);
+      s.route = r;
+      s.routeIdx = 0;
+      say(s, `登山道を使う別のルートに切り替えた（${last.name}まで ${(r.length / 1000).toFixed(1)} km）`, 'info', 3);
+    } else if (!s.detour) {
+      say(s, '迂回できる道が見つからない。引き返して別のルートを考えよう', 'warn', 3);
+    }
+  } else if (!s.detour) say(s, '迂回できそうな斜面が見つからない。引き返して別のルートを考えよう', 'warn', 3);
 }
 
 export function blockedByCollapse(s: GameState, x: number, z: number): boolean {

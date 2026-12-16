@@ -1,60 +1,126 @@
-// 天気と気温・風
+// 天気：3 時間ごとの予定（予報のもと）と、移り変わり。気温・風
 import { lerp, clamp } from './noise.ts';
+import { mulberry32, type Rng } from './rng.ts';
+import { baseTemp } from './season.ts';
+import type { SeasonId } from './season.ts';
 
-export type WeatherKind = 'clear' | 'fog' | 'storm';
+export type WeatherKind = 'clear' | 'cloudy' | 'fog' | 'rain' | 'storm' | 'thunder' | 'snow' | 'blizzard';
 
 export interface WeatherParams {
   label: string;
+  icon: string;
   /** 平地での風速（m/s）。尾根では exposure に応じて強まる */
   wind: number;
   /** 雨の強さ 0〜1 */
   rain: number;
-  /** 霧の濃さ（Three.js の FogExp2 の密度） */
+  /** 雪の強さ 0〜1 */
+  snowfall: number;
+  /** 霧の濃さ（見通しの悪さ）。FogExp2 の密度 */
   fog: number;
+  /** 空の雲の量 0〜1 */
+  cloud: number;
   /** 気温の補正（°C） */
   temp: number;
-  /** メンタルの増減（1 秒あたり） */
+  /** メンタルの増減（1 時間あたり） */
   mental: number;
 }
 
 export const WEATHER: Record<WeatherKind, WeatherParams> = {
-  clear: { label: '晴れ', wind: 3, rain: 0, fog: 0.00035, temp: 0, mental: 0.12 },
-  fog: { label: '濃霧（ガス）', wind: 6, rain: 0.15, fog: 0.022, temp: -2, mental: -0.06 },
-  storm: { label: '暴風雨', wind: 15, rain: 1, fog: 0.011, temp: -5, mental: -0.25 },
+  clear: { label: '快晴', icon: '☀', wind: 3, rain: 0, snowfall: 0, fog: 0.000012, cloud: 0.05, temp: 0.5, mental: 3 },
+  cloudy: { label: 'くもり', icon: '☁', wind: 5, rain: 0, snowfall: 0, fog: 0.00004, cloud: 0.75, temp: -1, mental: 0 },
+  fog: { label: '濃霧（ガス）', icon: '🌫', wind: 6, rain: 0.15, snowfall: 0, fog: 0.018, cloud: 1, temp: -2, mental: -2 },
+  rain: { label: '雨', icon: '☂', wind: 8, rain: 0.7, snowfall: 0, fog: 0.006, cloud: 1, temp: -3, mental: -4 },
+  storm: { label: '暴風雨', icon: '🌀', wind: 16, rain: 1, snowfall: 0, fog: 0.011, cloud: 1, temp: -5, mental: -10 },
+  thunder: { label: '雷雨', icon: '⚡', wind: 10, rain: 0.9, snowfall: 0, fog: 0.007, cloud: 1, temp: -4, mental: -12 },
+  snow: { label: '雪', icon: '❄', wind: 8, rain: 0, snowfall: 0.6, fog: 0.008, cloud: 1, temp: -3, mental: -3 },
+  blizzard: { label: '吹雪', icon: '🌨', wind: 20, rain: 0, snowfall: 1, fog: 0.02, cloud: 1, temp: -7, mental: -14 },
 };
 
-export const WEATHER_ORDER: WeatherKind[] = ['clear', 'fog', 'storm'];
+export const WEATHER_ORDER: WeatherKind[] = ['clear', 'cloudy', 'fog', 'rain', 'storm', 'thunder', 'snow', 'blizzard'];
+
+/** 季節ごとの天気の出やすさ（重み） */
+const CLIMATE: Record<SeasonId, Partial<Record<WeatherKind, number>>> = {
+  spring: { clear: 5, cloudy: 3, fog: 2, rain: 1, snow: 1.2, blizzard: 0.3 },
+  summer: { clear: 5, cloudy: 3, fog: 2, rain: 1.2, thunder: 0.8, storm: 0.25 },
+  autumn: { clear: 6, cloudy: 3, fog: 1.6, rain: 1, storm: 0.3, snow: 0.3 },
+  winter: { clear: 3.5, cloudy: 2.5, snow: 2.5, blizzard: 1.2, fog: 0.8 },
+};
 
 export interface Weather {
   kind: WeatherKind;
   /** いま（移り変わりの途中も含む）の値 */
-  now: Omit<WeatherParams, 'label'>;
+  now: Omit<WeatherParams, 'label' | 'icon'>;
+  /** 3 時間ごとの予定（出発日 0 時から） */
+  plan: WeatherKind[];
+  /** 予報（ときどき外れる） */
+  forecast: WeatherKind[];
+  /** テストなどで決めた天気（plan より優先、時刻まで） */
+  override: { kind: WeatherKind; until: number } | null;
 }
 
-export function makeWeather(kind: WeatherKind = 'clear'): Weather {
-  const { label: _l, ...now } = WEATHER[kind];
-  return { kind, now: { ...now } };
+const pickW = (r: Rng, w: Partial<Record<WeatherKind, number>>): WeatherKind => {
+  const ks = Object.keys(w) as WeatherKind[];
+  let sum = 0;
+  for (const k of ks) sum += w[k]!;
+  let u = r() * sum;
+  for (const k of ks) { u -= w[k]!; if (u <= 0) return k; }
+  return ks[0];
+};
+
+/** 天気の予定を作る（似た天気が続きやすい。夏は午後に雷雨が出やすい） */
+export function makeWeather(season: SeasonId, seed: number, first?: WeatherKind): Weather {
+  const r = mulberry32(seed * 13 + 5);
+  const plan: WeatherKind[] = [];
+  let cur: WeatherKind = first ?? pickW(r, CLIMATE[season]);
+  for (let b = 0; b < 8 * 6; b++) {
+    const hour = (b % 8) * 3;
+    if (b > 0 && r() < 0.35) cur = pickW(r, CLIMATE[season]);
+    let k = cur;
+    if (season === 'summer' && hour >= 12 && hour <= 15 && (k === 'cloudy' || k === 'clear') && r() < 0.3) k = 'thunder';
+    if (season === 'winter' && k === 'rain') k = 'snow';
+    plan.push(k);
+  }
+  if (first) { plan[0] = plan[1] = plan[2] = first; }
+  const forecast = plan.map((k) => (r() < 0.2 ? pickW(r, CLIMATE[season]) : k));
+  const { label: _l, icon: _i, ...now } = WEATHER[plan[0]];
+  return { kind: plan[0], now: { ...now }, plan, forecast, override: null };
 }
 
-/** 目標の天気へ 6 秒ほどかけて移る */
-export function stepWeather(w: Weather, dt: number) {
+/** 経過時間（時、出発日 0 時から）の予定の天気 */
+export function plannedKind(w: Weather, hours: number): WeatherKind {
+  if (w.override && hours < w.override.until) return w.override.kind;
+  return w.plan[clamp(Math.floor(hours / 3), 0, w.plan.length - 1)];
+}
+
+/** 目標の天気へ移る（ゲーム時間で約 20 分） */
+export function stepWeather(w: Weather, hours: number, dt: number) {
+  w.kind = plannedKind(w, hours);
   const target = WEATHER[w.kind];
-  const k = clamp(dt / 6, 0, 1);
+  const k = clamp(dt / 1200, 0, 1);
   w.now.wind = lerp(w.now.wind, target.wind, k);
   w.now.rain = lerp(w.now.rain, target.rain, k);
+  w.now.snowfall = lerp(w.now.snowfall, target.snowfall, k);
+  w.now.cloud = lerp(w.now.cloud, target.cloud, k);
   w.now.fog = Math.exp(lerp(Math.log(w.now.fog), Math.log(target.fog), k));
   w.now.temp = lerp(w.now.temp, target.temp, k);
   w.now.mental = lerp(w.now.mental, target.mental, k);
 }
 
-/** 気温（°C）：標高 2000m・その時刻の気温から、100m ごとに 0.65℃ 下がる */
-export function airTemp(hour: number, elev: number, w: Weather): number {
-  const at2000 = 15 + 5 * Math.cos((2 * Math.PI * (hour - 14)) / 24);
-  return at2000 - (6.5 * (elev - 2000)) / 1000 + w.now.temp;
+/** すぐに天気を変える（テスト用） */
+export function forceWeather(w: Weather, kind: WeatherKind, hours: number) {
+  w.override = { kind, until: hours + 3 };
+  w.kind = kind;
+  const { label: _l, icon: _i, ...now } = WEATHER[kind];
+  w.now = { ...now };
 }
 
-/** 風速（m/s）：尾根で強く、時々突風が吹く */
+/** 気温（°C） */
+export function airTemp(doy: number, hour: number, elev: number, w: Weather): number {
+  return baseTemp(doy, hour, elev) + w.now.temp;
+}
+
+/** 風速（m/s）：尾根で強く、時々突風が吹く。t は秒 */
 export function windAt(w: Weather, exposure: number, t: number): number {
-  const gust = 1 + 0.35 * Math.sin(t * 0.9) * Math.sin(t * 0.37 + 1.3) + 0.15 * Math.sin(t * 2.3);
-  return Math.max(0, w.now.wind * (0.35 + 1.1 * exposure) * gust);
+  const gust = 1 + 0.35 * Math.sin(t * 0.09) * Math.sin(t * 0.037 + 1.3) + 0.15 * Math.sin(t * 0.23);
+  return Math.max(0, w.now.wind * (0.3 + 1.25 * exposure) * gust);
 }

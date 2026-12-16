@@ -1,0 +1,261 @@
+// 登山道の経路探索（ダイクストラ法）とコースタイム、おすすめのコース
+import { tobler } from './body.ts';
+import { nearestTrail, placeByName, type Place, type Terrain } from './terrain.ts';
+
+export interface RoutePt {
+  x: number;
+  z: number;
+  y: number;
+  /** 起点からの距離（m） */
+  s: number;
+  /** 経路網の点の番号 */
+  node: number;
+}
+
+export interface Route {
+  pts: RoutePt[];
+  length: number;
+  up: number;
+  down: number;
+  /** コースタイム（時間、休憩を除く） */
+  hours: number;
+  /** 立ち寄る地点（出発・経由・到着） */
+  stops: Place[];
+  /** 各地点の pts での位置 */
+  stopIdx: number[];
+}
+
+/** 区間を歩くのにかかる時間（秒）。標準的な登山者の目安（休憩を除く） */
+export function edgeSeconds(dist: number, dh: number, chain: boolean, road: boolean): number {
+  const g = dh / Math.max(dist, 0.1);
+  let v = (tobler(g) / 3.6) * 0.72;
+  if (chain) v *= 0.55;
+  if (road) v *= 1.15;
+  return dist / Math.max(v, 0.05);
+}
+
+class Heap {
+  ids: number[] = [];
+  keys: number[] = [];
+  get size() { return this.ids.length; }
+  push(id: number, k: number) {
+    const { ids, keys } = this;
+    let i = ids.length;
+    ids.push(id); keys.push(k);
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (keys[p] <= k) break;
+      ids[i] = ids[p]; keys[i] = keys[p];
+      i = p;
+    }
+    ids[i] = id; keys[i] = k;
+  }
+  pop(): number {
+    const { ids, keys } = this;
+    const top = ids[0];
+    const lid = ids.pop()!, lk = keys.pop()!;
+    const n = ids.length;
+    if (n) {
+      let i = 0;
+      for (;;) {
+        const l = 2 * i + 1, r = l + 1;
+        let m = i, mk = lk;
+        if (l < n && keys[l] < mk) { m = l; mk = keys[l]; }
+        if (r < n && keys[r] < mk) { m = r; mk = keys[r]; }
+        if (m === i) break;
+        ids[i] = ids[m]; keys[i] = keys[m];
+        i = m;
+      }
+      ids[i] = lid; keys[i] = lk;
+    }
+    return top;
+  }
+}
+
+/** 点の近くの経路網の点 */
+export function nearestNode(t: Terrain, x: number, z: number): number {
+  const hit = nearestTrail(t, x, z);
+  return hit.trail.node0 + hit.index;
+}
+
+/** 経路網の隣り合う点 */
+export function neighbors(t: Terrain, k: number, out: number[] = []): number[] {
+  out.length = 0;
+  const g = t.graph;
+  const tr = t.trails[g.trail[k]];
+  const pi = g.pt[k];
+  if (pi > 0) out.push(k - 1);
+  if (pi < tr.pts.length - 1) out.push(k + 1);
+  const l = g.links.get(k);
+  if (l) out.push(...l);
+  return out;
+}
+
+function edgeCost(t: Terrain, a: number, b: number): number {
+  const g = t.graph;
+  const dist = Math.hypot(g.x[b] - g.x[a], g.z[b] - g.z[a]);
+  const tr = t.trails[g.trail[b]];
+  const p = tr.pts[g.pt[b]];
+  return edgeSeconds(Math.max(dist, 0.5), g.y[b] - g.y[a], p.chain, tr.kind !== 'path');
+}
+
+/** 2 点の間の最短（時間）の経路。blocked の点は通らない */
+export function shortestNodes(t: Terrain, from: number, to: number, blocked?: (k: number) => boolean): number[] | null {
+  const g = t.graph;
+  const dist = new Float64Array(g.n).fill(Infinity);
+  const prev = new Int32Array(g.n).fill(-1);
+  const heap = new Heap();
+  dist[from] = 0;
+  heap.push(from, 0);
+  const nb: number[] = [];
+  while (heap.size) {
+    const k = heap.pop();
+    if (k === to) break;
+    const dk = dist[k];
+    for (const j of neighbors(t, k, nb)) {
+      if (blocked && blocked(j)) continue;
+      const d = dk + edgeCost(t, k, j);
+      if (d < dist[j]) {
+        dist[j] = d;
+        prev[j] = k;
+        heap.push(j, d);
+      }
+    }
+  }
+  if (from !== to && prev[to] < 0) return null;
+  const out: number[] = [];
+  for (let k = to; k >= 0; k = prev[k]) {
+    out.push(k);
+    if (k === from) break;
+  }
+  return out.reverse();
+}
+
+/** 地点を順にたどる経路 */
+export function planRoute(t: Terrain, stops: Place[], blocked?: (k: number) => boolean): Route | null {
+  const nodes: number[] = [];
+  const stopIdx: number[] = [];
+  for (let i = 0; i < stops.length; i++) {
+    const n = nearestNode(t, stops[i].x, stops[i].z);
+    if (i === 0) { nodes.push(n); stopIdx.push(0); continue; }
+    const leg = shortestNodes(t, nodes[nodes.length - 1], n, blocked);
+    if (!leg) return null;
+    nodes.push(...leg.slice(1));
+    stopIdx.push(nodes.length - 1);
+  }
+  return routeFromNodes(t, nodes, stops, stopIdx);
+}
+
+export function routeFromNodes(t: Terrain, nodes: number[], stops: Place[], stopIdx: number[]): Route {
+  const g = t.graph;
+  const pts: RoutePt[] = [];
+  let s = 0, up = 0, down = 0, sec = 0;
+  for (let i = 0; i < nodes.length; i++) {
+    const k = nodes[i];
+    if (i > 0) {
+      const j = nodes[i - 1];
+      s += Math.hypot(g.x[k] - g.x[j], g.z[k] - g.z[j]);
+      const dh = g.y[k] - g.y[j];
+      if (dh > 0) up += dh; else down -= dh;
+      sec += edgeCost(t, j, k);
+    }
+    pts.push({ x: g.x[k], z: g.z[k], y: g.y[k], s, node: k });
+  }
+  return { pts, length: s, up, down, hours: sec / 3600, stops, stopIdx };
+}
+
+/** 経路の上で、点 (x, z) にいちばん近い位置（i の前後 win 点だけ探す） */
+export function progressOn(r: Route, x: number, z: number, near = -1, win = 80): { i: number; d: number } {
+  let best = { i: 0, d: Infinity };
+  const a = near < 0 ? 0 : Math.max(0, near - win), b = near < 0 ? r.pts.length - 1 : Math.min(r.pts.length - 1, near + win);
+  for (let i = a; i <= b; i++) {
+    const d = Math.hypot(r.pts[i].x - x, r.pts[i].z - z);
+    if (d < best.d) best = { i, d };
+  }
+  return best;
+}
+
+/** 点から線分までの距離 */
+function segDist(r: Route, j: number, x: number, z: number): number {
+  const a = r.pts[j], b = r.pts[Math.min(r.pts.length - 1, j + 1)];
+  const ex = b.x - a.x, ez = b.z - a.z, L2 = ex * ex + ez * ez;
+  const u = L2 > 1e-6 ? Math.max(0, Math.min(1, ((x - a.x) * ex + (z - a.z) * ez) / L2)) : 0;
+  return Math.hypot(a.x + ex * u - x, a.z + ez * u - z);
+}
+
+/**
+ * 経路の上の進みを更新する（後戻りしない）。次の点に着いたら進め、角を近道したときは前方の近い区間へ移る。
+ * 行って戻る道でも、戻りの区間へ飛ばない
+ */
+export function advanceProgress(r: Route, x: number, z: number, idx: number): number {
+  const P = r.pts, n = P.length;
+  let i = Math.max(0, Math.min(n - 1, idx));
+  while (i < n - 1 && Math.hypot(P[i + 1].x - x, P[i + 1].z - z) < 2.5) i++;
+  if (i >= n - 1) return n - 1;
+  const here = segDist(r, i, x, z);
+  let best = { j: i, d: here - 0.75 };
+  for (let j = i + 1; j < Math.min(n - 1, i + 24); j++) {
+    const d = segDist(r, j, x, z);
+    if (d < best.d) best = { j, d };
+  }
+  i = best.j;
+  if (here > 25) {
+    // 大きく外れた：前方 600 m の中で近い点を探す
+    let far = { j: i, d: here };
+    for (let j = i; j < Math.min(n - 1, i + 120); j++) {
+      const d = segDist(r, j, x, z);
+      if (d < far.d) far = { j, d };
+    }
+    i = far.j;
+  }
+  return i;
+}
+
+export const hm = (h: number) => {
+  const m = Math.round(h * 60);
+  return m >= 60 ? `${Math.floor(m / 60)}時間${m % 60 ? `${m % 60}分` : ''}` : `${m}分`;
+};
+
+// ---------------------------------------------------------------- おすすめのコース
+
+export interface Course {
+  id: string;
+  name: string;
+  /** 立ち寄る地点の名前 */
+  stops: string[];
+  level: '初級' | '中級' | '上級';
+  plan: string;
+  note: string;
+}
+
+export const COURSES: Course[] = [
+  {
+    id: 'enzan', name: '燕岳（中房温泉から往復）', level: '初級', plan: '日帰り〜1泊',
+    stops: ['中房温泉（燕岳登山口）', '合戦小屋', '燕山荘', '燕岳'],
+    note: '北アルプス三大急登の合戦尾根を登り、白い花崗岩の燕岳へ。燕山荘から槍ヶ岳がよく見える',
+  },
+  {
+    id: 'yarisawa', name: '槍沢ルート（上高地→槍ヶ岳）', level: '中級', plan: '1泊2日',
+    stops: ['上高地バスターミナル', '明神', '徳沢園', '横尾山荘', '槍沢ロッジ', '槍ヶ岳山荘', '槍ヶ岳'],
+    note: '梓川沿いの平らな道から槍沢を詰め、最後は穂先の岩場とハシゴ。夏も雪渓が残る',
+  },
+  {
+    id: 'omote', name: '表銀座（中房温泉→燕山荘→東鎌尾根→槍ヶ岳）', level: '中級', plan: '2泊3日',
+    stops: ['中房温泉（燕岳登山口）', '燕山荘', '大天荘', 'ヒュッテ西岳', 'ヒュッテ大槍', '槍ヶ岳山荘'],
+    note: '槍ヶ岳を正面に見ながら稜線を歩く人気の縦走路。東鎌尾根はハシゴが続く',
+  },
+  {
+    id: 'kiretto', name: '大キレット（槍ヶ岳山荘→南岳→北穂高岳）', level: '上級', plan: '1日（槍ヶ岳山荘泊の翌日）',
+    stops: ['槍ヶ岳山荘', '中岳', '南岳小屋', '大切戸', '北穂高小屋'],
+    note: '長谷川ピーク・飛騨泣きなど、落ちれば助からない岩場の連続。ヘルメット必携',
+  },
+  {
+    id: 'karasawa', name: '涸沢・北穂高岳（上高地→涸沢→北穂高岳）', level: '中級', plan: '1泊2日',
+    stops: ['上高地バスターミナル', '徳沢園', '横尾山荘', '涸沢ヒュッテ', '北穂高小屋'],
+    note: '屏風岩を見ながら涸沢カールへ。秋は紅葉の名所',
+  },
+];
+
+export function courseStops(t: Terrain, c: Course): Place[] {
+  return c.stops.map((n) => placeByName(t, n)).filter((p): p is Place => !!p);
+}

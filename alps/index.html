@@ -2,109 +2,136 @@
 <html lang="ja">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#0d1420" />
     <title>北アルプス縦走サバイバル（試作）</title>
-    <meta name="claude:search" content="北アルプスの槍ヶ岳から大キレットを越えて北穂高小屋をめざす、3D の登山サバイバルゲームの試作。ザックに装備を詰めて岩稜を歩き、地震の落石や滑落、嵐による低体温を切り抜ける。体力・スタミナ・体温・メンタルの表示とミニマップがある、三人称視点の山岳シミュレーター。" />
+    <meta name="claude:search" content="北アルプス（燕岳・槍ヶ岳・大キレット・穂高・上高地）を国土地理院の地形データで再現した 3D 登山シミュレーター。季節（夏山・秋の紅葉・残雪期・冬山）とコース・人数・装備を選び、ザックの重さや疲労で息切れしながら登る。山小屋の宿泊・テント泊・野宿、水や食事、充電・風呂、朝晩の暗さとヘッドランプ、雲海や遠くの富士山などの絶景、すれ違う登山者、ライチョウやクマ、落石・滑落・遭難救助。スマートフォン対応。" />
     <link rel="stylesheet" href="./src/ui/style.css" />
   </head>
   <body>
     <canvas id="c"></canvas>
     <div id="labels"></div>
     <div id="flash"></div>
+    <div id="vignette"></div>
 
-    <!-- 体の状態 -->
-    <section id="status" class="panel hidden">
-      <div class="bar" data-k="hp"><label>体力</label><div class="track"><i></i></div><span></span></div>
-      <div class="bar" data-k="stamina"><label>スタミナ</label><div class="track"><i></i></div><span></span></div>
-      <div class="bar" data-k="core"><label>体温</label><div class="track"><i></i></div><span></span></div>
-      <div class="bar" data-k="mental"><label>メンタル</label><div class="track"><i></i></div><span></span></div>
-      <div class="pack"><label>ザック</label><span id="packTxt"></span></div>
-      <div id="chips"></div>
-    </section>
-
-    <!-- 周りの状況 -->
-    <section id="info" class="panel hidden"></section>
-
-    <!-- ミニマップ -->
-    <section id="mapBox" class="panel hidden">
-      <canvas id="map"></canvas>
-      <div id="mapNote"></div>
-    </section>
-
-    <!-- できごとの記録 -->
-    <section id="log" class="hidden"></section>
-
-    <div id="banner"></div>
-
-    <!-- 滑落停止の操作 -->
-    <section id="qte" class="hidden">
-      <div id="qteTitle"></div>
-      <div id="qteTrack"><div id="qteWin"></div><div id="qteNeedle"></div></div>
-      <div id="qteSub"></div>
-    </section>
-
-    <!-- テスト用 -->
-    <section id="test" class="panel hidden">
-      <h3>テスト</h3>
-      <button data-a="quake">地震＆落石 <kbd>Q</kbd></button>
-      <button data-a="slip">滑落判定 <kbd>F</kbd></button>
-      <button data-a="weather">天気を変える <kbd>V</kbd></button>
-      <button data-a="autoquake" id="autoBtn">地震の自動発生</button>
-      <h3>ワープ</h3>
-      <div id="warps"></div>
-    </section>
-
-    <footer id="keys" class="hidden">
-      <span><kbd>WASD</kbd>移動</span><span><kbd>Shift</kbd>急ぐ</span><span><kbd>C</kbd>慎重</span>
-      <span><kbd>Space</kbd>滑落停止</span><span><kbd>G</kbd>防寒着</span><span><kbd>R</kbd>雨具</span>
-      <span><kbd>H</kbd>応急処置</span><span><kbd>B</kbd>ビバーク</span><span><kbd>T</kbd>救助要請</span>
-      <span><kbd>M</kbd>地図</span><span>ドラッグで視点・ホイールで距離</span>
-    </footer>
-
-    <!-- 装備と出発地の選択 -->
-    <section id="packing" class="screen">
-      <div class="card">
-        <h1>北アルプス縦走サバイバル <small>試作版</small></h1>
-        <p class="lead">槍ヶ岳から大キレットを越えて北穂高小屋へ。ザックに何を入れるかで、生き残れるかが変わる。</p>
-        <div class="cols">
-          <div>
-            <h2>パッキング</h2>
-            <div id="items"></div>
-          </div>
-          <div>
-            <h2>ザックの中身</h2>
-            <div id="packMeter">
-              <div class="meter"><label>重さ</label><div class="track"><i id="kgBar"></i><b id="kgRec"></b></div><span id="kgTxt"></span></div>
-              <div class="meter"><label>容量</label><div class="track"><i id="lBar"></i></div><span id="lTxt"></span></div>
-              <p id="packMsg"></p>
-            </div>
-            <h2>出発地点</h2>
-            <select id="startSel">
-              <option value="start">東鎌尾根（槍ヶ岳山荘まで登る）</option>
-              <option value="yarisanso">槍ヶ岳山荘（すぐに縦走路）</option>
-              <option value="minami">南岳小屋（大キレットの手前）</option>
-            </select>
-            <h2>天気</h2>
-            <select id="weatherSel">
-              <option value="clear">晴れ</option>
-              <option value="fog">霧（ガス）</option>
-              <option value="storm">嵐</option>
-            </select>
-            <button id="startBtn" class="primary" disabled>地形を作っています…</button>
-          </div>
+    <!-- 歩いているときの画面 -->
+    <div id="hud" class="hidden">
+      <header id="top">
+        <div id="clockBox">
+          <b id="clock">--:--</b>
+          <small id="date"></small>
         </div>
+        <div id="wxBox">
+          <b id="wxIcon">☀</b>
+          <span id="wxTxt"></span>
+        </div>
+        <div id="altBox"><b id="alt">0</b><small>m</small></div>
+        <button id="btnScale" class="pill" title="時間の早さ">×10</button>
+        <button id="btnMenu" class="icon" title="メニュー" aria-label="メニュー">☰</button>
+      </header>
+
+      <div id="vitals">
+        <div class="vb" data-k="hp"><i>❤</i><div class="track"><span></span></div></div>
+        <div class="vb" data-k="breath"><i>💨</i><div class="track"><span></span></div></div>
+        <div class="vb" data-k="fatigue"><i>🦵</i><div class="track"><span></span></div></div>
+        <div class="vb" data-k="water"><i>💧</i><div class="track"><span></span></div></div>
+        <div class="vb" data-k="energy"><i>🍙</i><div class="track"><span></span></div></div>
+        <div class="vb" data-k="core"><i>🌡</i><div class="track"><span></span></div></div>
+        <div id="chips"></div>
+      </div>
+
+      <canvas id="mini" width="200" height="200"></canvas>
+      <div id="goal"></div>
+      <div id="party"></div>
+
+      <div id="ticker"></div>
+      <div id="banner"></div>
+
+      <div id="joy"><div id="joyBase"><div id="joyKnob"></div></div></div>
+
+      <div id="acts">
+        <button id="aAuto" class="big" data-a="auto"><b>▶</b><small>自動で歩く</small></button>
+        <button id="aRest" data-a="rest"><b>🪑</b><small>休憩</small></button>
+        <button id="aEat" data-a="eat"><b>🍙</b><small>食べる</small></button>
+        <button id="aDrink" data-a="drink"><b>💧</b><small>飲む</small></button>
+        <button id="aGear" data-sheet="gear"><b>🎒</b><small>持ち物</small></button>
+        <button id="aHut" data-sheet="hut" class="hidden glow"><b>🏠</b><small>小屋</small></button>
+        <button id="aPace" data-a="pace"><b>🚶</b><small>ふつう</small></button>
+        <button id="aLook"><b>👀</b><small>景色</small></button>
+      </div>
+
+      <section id="qte" class="hidden">
+        <div id="qteTitle">滑落！</div>
+        <div id="qteTrack"><div id="qteWin"></div><div id="qteNeedle"></div></div>
+        <button id="qteBtn">止める！</button>
+        <div id="qteSub"></div>
+      </section>
+    </div>
+
+    <!-- 下から出る板（持ち物・小屋・地図・記録・メニュー） -->
+    <div id="sheetBack" class="hidden"></div>
+    <section id="sheet" class="hidden">
+      <header><h2 id="sheetTitle"></h2><button id="sheetClose" class="icon" aria-label="閉じる">✕</button></header>
+      <div id="sheetBody"></div>
+    </section>
+
+    <!-- お知らせ（眠り・到着など） -->
+    <section id="modal" class="hidden"><div class="card" id="modalCard"></div></section>
+
+    <!-- 読み込み中 -->
+    <section id="loading" class="screen">
+      <div class="card center">
+        <h1>北アルプス縦走サバイバル</h1>
+        <p id="loadMsg">地形データを読み込み中…</p>
+        <div class="bar"><span id="loadBar"></span></div>
+        <p class="fine">出典：国土地理院（標高タイル・地理院地図Vector 提供実験）を加工</p>
+      </div>
+    </section>
+
+    <!-- タイトル -->
+    <section id="title" class="screen hidden">
+      <div class="titleBox">
+        <h1>北アルプス<br /><span>縦走サバイバル</span></h1>
+        <p class="lead">燕岳・槍ヶ岳・大キレット・穂高。本物の地形で、季節と装備を選んで山を歩く。</p>
+        <div class="col">
+          <button id="tPlan" class="primary">山行を計画する</button>
+          <button id="tQuick">すぐに歩く（燕岳・夏・日帰り）</button>
+        </div>
+        <p class="fine">地形：国土地理院の標高・地図データを加工。山小屋の設備は公式情報などをもとにしたゲーム上の再現です。</p>
+      </div>
+    </section>
+
+    <!-- 計画 -->
+    <section id="plan" class="screen hidden">
+      <div class="page">
+        <header class="pageHead"><button class="back" data-go="title">‹</button><h1>山行の計画</h1></header>
+        <div id="planBody"></div>
+        <footer class="pageFoot"><button id="toPack" class="primary">次へ：パッキング</button></footer>
+      </div>
+    </section>
+
+    <!-- パッキング -->
+    <section id="pack" class="screen hidden">
+      <div class="page">
+        <header class="pageHead"><button class="back" data-go="plan">‹</button><h1>パッキング</h1></header>
+        <div id="packBody"></div>
+        <footer class="pageFoot">
+          <div id="packMeter"></div>
+          <button id="goBtn" class="primary">出発する</button>
+        </footer>
       </div>
     </section>
 
     <!-- 結果 -->
     <section id="end" class="screen hidden">
-      <div class="card small">
+      <div class="card">
         <h1 id="endTitle"></h1>
         <p id="endText"></p>
         <table id="endStats"></table>
-        <div class="row">
-          <button id="retryBtn" class="primary">同じ装備でもう一度</button>
-          <button id="repackBtn">装備を選び直す</button>
+        <div class="col">
+          <button id="endWalk" class="hidden">このまま歩き続ける</button>
+          <button id="endRetry" class="primary">同じ計画でもう一度</button>
+          <button id="endPlan">計画からやり直す</button>
         </div>
       </div>
     </section>

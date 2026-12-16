@@ -1,247 +1,588 @@
-// 画面の表示：体の状態・周りの状況・記録・大きな知らせ・滑落停止のゲージ・ミニマップ
-import type { GameState, GameEvent, LogEntry } from '../sim/state.ts';
-import type { Terrain } from '../sim/terrain.ts';
-import { has, packKg, packLiters, PACK } from '../sim/gear.ts';
-import { WEATHER } from '../sim/weather.ts';
+// 歩いているときの表示：時刻・天気・標高、体の状態の棒、小さな地図、次の目的地、仲間、できごと、滑落の操作、
+// 下から出る板（持ち物と体・山小屋の設備・地図・記録・メニュー）
+import { clamp } from '../sim/noise.ts';
 import { clockText } from '../sim/log.ts';
+import { dateText } from '../sim/season.ts';
+import { WEATHER } from '../sim/weather.ts';
+import { PACE, FITNESS } from '../sim/body.ts';
+import { ENERGY_MAX, bodyNotes, thirstPct } from '../sim/physio.ts';
+import { has, packKg, STAY_LABEL } from '../sim/gear.ts';
+import { openText, clinicOpen, type HutInfo, type Facility } from '../sim/huts.ts';
+import { hutAt, monthDay, TIME_SCALES, type Action } from '../sim/game.ts';
+import { hm } from '../sim/route.ts';
 import { reliefImage } from '../sim/mapimage.ts';
-import { hypothermiaLabel } from '../sim/body.ts';
+import { PLAY_MODES, type GameState, type GameEvent, type PlayMode, type SleepReport } from '../sim/state.ts';
+import type { Terrain, Place } from '../sim/terrain.ts';
+import type { Quality } from '../render/view.ts';
 
-const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const $ = (id: string) => document.getElementById(id)!;
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+const yen = (n: number) => `${n.toLocaleString()} 円`;
+
+export interface HudOpts {
+  act(a: Action): void;
+  look(): void;
+  quality(q: Quality): void;
+  labels(on: boolean): void;
+  quit(): void;
+  getQuality(): Quality;
+}
 
 export interface Hud {
   show(on: boolean): void;
+  reset(s: GameState): void;
   update(s: GameState, dt: number): void;
   event(e: GameEvent, s: GameState): void;
-  reset(s: GameState): void;
-  toggleMap(): void;
+  openSheet(kind: SheetKind): void;
+  closeSheet(): void;
+  sheetOpen(): boolean;
+  modalOpen(): boolean;
 }
 
-export function createHud(): Hud {
-  const panels = ['status', 'info', 'mapBox', 'log', 'test', 'keys'].map((id) => $(id));
-  const bars = new Map<string, { el: HTMLElement; fill: HTMLElement; txt: HTMLElement }>();
-  for (const el of Array.from(document.querySelectorAll<HTMLElement>('#status .bar'))) {
-    bars.set(el.dataset.k!, { el, fill: el.querySelector('i')!, txt: el.querySelector('span')! });
+type SheetKind = 'gear' | 'hut' | 'map' | 'log' | 'menu';
+
+const FAC_LABEL: Record<Facility, [string, string]> = {
+  lodge: ['🛏', '宿泊（1 泊 2 食）'], tent: ['⛺', 'テント場'], water: ['💧', '水'], shop: ['🛒', '売店'], meal: ['🍛', '食堂・軽食'],
+  charge: ['🔌', '充電'], bath: ['♨', 'お風呂'], clinic: ['🏥', '診療所'], winterRoom: ['❄', '冬期小屋'], signal: ['📶', '携帯の電波'], cafe: ['☕', 'カフェ'],
+};
+
+export function createHud(o: HudOpts): Hud {
+  const hud = $('hud');
+  const mini = $('mini') as HTMLCanvasElement;
+  const mctx = mini.getContext('2d')!;
+  const sheet = $('sheet'), sheetBack = $('sheetBack'), sheetBody = $('sheetBody'), sheetTitle = $('sheetTitle');
+  let sheetKind: SheetKind | null = null;
+  let state: GameState | null = null;
+  let relief: HTMLCanvasElement | null = null;
+  let reliefT: Terrain | null = null;
+  let miniT = 0, sheetT = 0, bannerT = 0, vignT = 0;
+  let mapZoom = 1;
+  let labelsOn = true;
+  const modal = $('modal'), modalCard = $('modalCard');
+
+  // ---- ボタン
+  for (const b of Array.from(document.querySelectorAll<HTMLButtonElement>('#acts button[data-a]'))) {
+    b.addEventListener('click', () => { o.act(b.dataset.a as Action); refreshSoon(); });
   }
-  const chips = $('chips');
-  const info = $('info');
-  const logEl = $('log');
-  const banner = $('banner');
-  const flash = $('flash');
-  const qte = $('qte'), qteTitle = $('qteTitle'), qteWin = $('qteWin'), qteNeedle = $('qteNeedle'), qteSub = $('qteSub');
-  const map = $<HTMLCanvasElement>('map');
-  const mapBox = $('mapBox');
-  const mapNote = $('mapNote');
-  const mctx = map.getContext('2d')!;
-  let base: HTMLCanvasElement | null = null;
-  let baseRev = -1;
-  let baseTerrain: Terrain | null = null;
-  let bannerT = 0;
-  let flashA = 0;
-  let slow = 0;
-  let lastChips = '';
+  for (const b of Array.from(document.querySelectorAll<HTMLButtonElement>('#acts button[data-sheet]'))) {
+    b.addEventListener('click', () => openSheet(b.dataset.sheet as SheetKind));
+  }
+  $('aLook').addEventListener('click', () => { o.look(); });
+  $('btnMenu').addEventListener('click', () => openSheet('menu'));
+  $('btnScale').addEventListener('click', () => {
+    if (!state) return;
+    const i = TIME_SCALES.indexOf(state.timeScale as (typeof TIME_SCALES)[number]);
+    o.act(`scale:${TIME_SCALES[(i + 1) % TIME_SCALES.length]}`);
+  });
+  mini.addEventListener('click', () => openSheet('map'));
+  $('ticker').addEventListener('click', () => openSheet('log'));
+  $('sheetClose').addEventListener('click', () => closeSheet());
+  sheetBack.addEventListener('click', () => closeSheet());
+  $('qteBtn').addEventListener('pointerdown', (e) => { e.preventDefault(); o.act('arrest'); });
 
-  const setBar = (k: string, frac: number, text: string, low: boolean) => {
-    const b = bars.get(k)!;
-    b.fill.style.width = `${Math.max(0, Math.min(1, frac)) * 100}%`;
-    b.txt.textContent = text;
-    b.el.classList.toggle('low', low);
-  };
+  function refreshSoon() { setTimeout(() => { if (sheetKind && state) renderSheet(state); }, 120); }
 
-  function addLog(e: LogEntry) {
-    const d = document.createElement('div');
-    d.className = e.level;
-    d.innerHTML = `<span class="t">${clockText(e.clock)}</span>`;
-    d.append(e.text);
-    logEl.appendChild(d);
-    while (logEl.childElementCount > 9) logEl.firstElementChild!.remove();
+  // ---- 体の棒
+  const bars = new Map<string, HTMLElement>();
+  for (const el of Array.from(document.querySelectorAll<HTMLElement>('#vitals .vb'))) bars.set(el.dataset.k!, el);
+  function setBar(k: string, v: number, warn: number, bad: number, title: string) {
+    const el = bars.get(k)!;
+    (el.querySelector('span') as HTMLElement).style.width = `${clamp(v, 0, 100)}%`;
+    el.classList.toggle('warn', v <= warn && v > bad);
+    el.classList.toggle('bad', v <= bad);
+    el.title = title;
   }
 
-  function buildBase(t: Terrain) {
-    const img = reliefImage(t, 'surface');
+  // ---- 地図
+  function ensureRelief(t: Terrain) {
+    if (reliefT === t && relief) return relief;
+    const img = reliefImage(t, 2);
     const c = document.createElement('canvas');
-    c.width = img.w;
-    c.height = img.h;
+    c.width = img.w; c.height = img.h;
     c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(img.data), img.w, img.h), 0, 0);
-    base = c;
-    baseRev = t.rev;
-    baseTerrain = t;
-    map.width = img.w;
-    map.height = img.h;
-  }
-
-  function drawMap(s: GameState) {
-    const t = s.terrain;
-    if (!base || baseTerrain !== t || baseRev !== t.rev) buildBase(t);
-    const k = 1 / t.cell;
-    mctx.drawImage(base!, 0, 0);
-    const withMap = has(s.gear, 'map');
-    if (withMap) {
-      mctx.lineWidth = 2;
-      for (const tr of t.trails) {
-        mctx.strokeStyle = tr.id === 'yarisawa' ? '#6fb3ff' : '#ffe14d';
-        mctx.beginPath();
-        tr.pts.forEach((q, i) => (i ? mctx.lineTo(q.x * k, q.z * k) : mctx.moveTo(q.x * k, q.z * k)));
-        mctx.stroke();
-      }
-      for (const pl of t.places) {
-        mctx.fillStyle = pl.kind === 'hut' ? '#ff5a4a' : pl.kind === 'peak' ? '#ffd98a' : '#e8f0ff';
-        mctx.fillRect(pl.x * k - 3, pl.z * k - 3, 6, 6);
-      }
-    }
-    if (s.detour) {
-      mctx.strokeStyle = '#ff8c1a';
-      mctx.setLineDash([4, 3]);
-      mctx.beginPath();
-      s.detour.forEach((q, i) => (i ? mctx.lineTo(q.x * k, q.z * k) : mctx.moveTo(q.x * k, q.z * k)));
-      mctx.stroke();
-      mctx.setLineDash([]);
-    }
-    for (const c of s.collapses) {
-      mctx.strokeStyle = '#ff2a1a';
-      mctx.lineWidth = 3;
-      const x = c.x * k, y = c.z * k;
-      mctx.beginPath();
-      mctx.moveTo(x - 6, y - 6); mctx.lineTo(x + 6, y + 6);
-      mctx.moveTo(x + 6, y - 6); mctx.lineTo(x - 6, y + 6);
-      mctx.stroke();
-    }
-    // 自分の位置と向き
-    const p = s.player;
-    const x = p.x * k, y = p.z * k;
-    mctx.save();
-    mctx.translate(x, y);
-    mctx.rotate(-p.heading + Math.PI);
-    mctx.fillStyle = '#fff';
-    mctx.strokeStyle = '#c8322b';
-    mctx.lineWidth = 2;
-    mctx.beginPath();
-    mctx.moveTo(0, -9); mctx.lineTo(6, 6); mctx.lineTo(0, 3); mctx.lineTo(-6, 6); mctx.closePath();
-    mctx.fill();
-    mctx.stroke();
-    mctx.restore();
-    mapNote.textContent = withMap ? '北が上。黄：縦走路 / 青：槍沢（エスケープ）' : '地図・コンパスがないので道がわからない';
-  }
-
-  function chipsFor(s: GameState): [string, string][] {
-    const p = s.player;
-    const c: [string, string][] = [];
-    if (p.lost) c.push(['遭難', 'danger']);
-    if (p.fracture === 1) c.push(['骨折', 'danger']);
-    if (p.fracture === 2) c.push(['骨折（固定済み）', 'warn']);
-    if (p.bleeding > 0) c.push([p.bleeding >= 0.1 ? '出血' : 'すり傷', p.bleeding >= 0.1 ? 'danger' : 'warn']);
-    const hypo = hypothermiaLabel(p.core);
-    if (hypo) c.push([hypo, 'danger']);
-    if (p.core > 38.5) c.push(['熱がこもっている', 'warn']);
-    if (p.wet > 0.3) c.push([`濡れ ${Math.round(p.wet * 100)}%`, 'warn']);
-    if (p.stamina < 15) c.push(['ばてている', 'warn']);
-    if (p.mental < 30) c.push(['パニック気味', 'warn']);
-    if (p.wearDown) c.push(['防寒着', 'good']);
-    if (p.wearRain) c.push(['レインウェア', 'good']);
-    if (p.careful) c.push(['慎重', '']);
-    if (p.hurry && p.moving) c.push(['急ぎ足', '']);
-    if (p.mode === 'bivouac') c.push([has(s.gear, 'tent') ? 'テント泊' : 'ツェルトでビバーク', 'good']);
-    if (p.mode === 'treat') c.push(['応急処置中', '']);
-    if (s.rescue) c.push([`救助待ち ${Math.ceil(s.rescue.eta)} 秒`, 'good']);
-    if (s.atHut) c.push(['小屋で休憩', 'good']);
+    relief = c;
+    reliefT = t;
     return c;
   }
 
-  return {
-    show(on) {
-      for (const p of panels) p.classList.toggle('hidden', !on);
-      if (!on) qte.classList.add('hidden');
-    },
-    reset(s) {
-      logEl.innerHTML = '';
-      for (const e of s.log.slice(-9)) addLog(e);
-      banner.classList.remove('show');
-      flashA = 0;
-      lastChips = '';
-      base = null;
-    },
-    toggleMap() {
-      mapBox.classList.toggle('big');
-    },
-    event(e) {
-      if (e.type === 'log') addLog(e.entry);
-      else if (e.type === 'banner') {
-        banner.textContent = e.text;
-        banner.className = 'show ' + e.level;
-        bannerT = e.dur;
-      } else if (e.type === 'hit') {
-        flashA = Math.min(0.95, Math.max(flashA, 0.25 + e.dmg / 30));
+  function canSeeMap(s: GameState) { return has(s.gear, 'map') || (has(s.gear, 'phone') && s.player.phone > 0); }
+  function gps(s: GameState) { return has(s.gear, 'phone') && s.player.phone > 0; }
+
+  function drawMap(ctx: CanvasRenderingContext2D, s: GameState, W: number, H: number, cx: number, cz: number, mPerPx: number, opts: { trails: boolean; labels: boolean; round: boolean }) {
+    const t = s.terrain;
+    const rel = ensureRelief(t);
+    const px = (x: number) => W / 2 + (x - cx) / mPerPx, pz = (z: number) => H / 2 + (z - cz) / mPerPx;
+    ctx.save();
+    ctx.fillStyle = '#26303c';
+    ctx.fillRect(0, 0, W, H);
+    if (opts.round) { ctx.beginPath(); ctx.arc(W / 2, H / 2, W / 2, 0, Math.PI * 2); ctx.clip(); }
+    // 陰影図（2 格子 = 30 m で 1 画素）
+    const rs = t.cell * 2;
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(rel, px(0), pz(0), (rel.width * rs) / mPerPx, (rel.height * rs) / mPerPx);
+    if (opts.trails) {
+      ctx.lineCap = 'round';
+      for (const tr of t.trails) {
+        ctx.strokeStyle = tr.kind === 'path' ? 'rgba(200,40,30,0.85)' : 'rgba(255,255,255,0.8)';
+        ctx.lineWidth = tr.kind === 'path' ? Math.max(1, 3 / Math.sqrt(mPerPx)) : 1.5;
+        ctx.setLineDash(tr.kind === 'path' ? [4, 3] : []);
+        ctx.beginPath();
+        let first = true;
+        for (let i = 0; i < tr.pts.length; i += mPerPx > 12 ? 3 : 1) {
+          const p = tr.pts[i];
+          const X = px(p.x), Y = pz(p.z);
+          if (first) { ctx.moveTo(X, Y); first = false; } else ctx.lineTo(X, Y);
+        }
+        ctx.stroke();
       }
+      ctx.setLineDash([]);
+    }
+    // ルート
+    if (s.route) {
+      ctx.strokeStyle = 'rgba(255,190,40,0.95)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      s.route.pts.forEach((p, i) => (i ? ctx.lineTo(px(p.x), pz(p.z)) : ctx.moveTo(px(p.x), pz(p.z))));
+      ctx.stroke();
+    }
+    // 崩落
+    for (const c of s.collapses) {
+      ctx.fillStyle = '#ff3b30';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.fillText('✕', px(c.x) - 5, pz(c.z) + 5);
+    }
+    // 地点
+    if (opts.labels) {
+      ctx.font = `${W > 300 ? 12 : 10}px sans-serif`;
+      for (const p of t.places) {
+        if (!['hut', 'peak', 'trailhead', 'tentsite', 'col'].includes(p.kind)) continue;
+        const X = px(p.x), Y = pz(p.z);
+        if (X < -20 || Y < -20 || X > W + 20 || Y > H + 20) continue;
+        ctx.fillStyle = p.kind === 'hut' ? '#ffd36b' : p.kind === 'peak' ? '#fff' : p.kind === 'tentsite' ? '#9fd4ff' : '#cde';
+        if (p.kind === 'peak') { ctx.beginPath(); ctx.moveTo(X, Y - 5); ctx.lineTo(X - 4, Y + 3); ctx.lineTo(X + 4, Y + 3); ctx.fill(); }
+        else ctx.fillRect(X - 3, Y - 3, 6, 6);
+        if (mPerPx < 14 || p.kind === 'peak' || p.kind === 'hut') {
+          ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.lineWidth = 3;
+          ctx.strokeText(p.name, X + 6, Y + 4);
+          ctx.fillText(p.name, X + 6, Y + 4);
+        }
+      }
+    }
+    // 人
+    for (const n of s.npcs) { ctx.fillStyle = '#cfd8e3'; ctx.beginPath(); ctx.arc(px(n.x), pz(n.z), 2.2, 0, 7); ctx.fill(); }
+    for (const m of s.party) { ctx.fillStyle = `#${m.color.toString(16).padStart(6, '0')}`; ctx.beginPath(); ctx.arc(px(m.x), pz(m.z), 3, 0, 7); ctx.fill(); }
+    if (gps(s) || opts.round) {
+      const p = s.player;
+      const X = px(p.x), Y = pz(p.z);
+      ctx.save();
+      ctx.translate(X, Y);
+      ctx.rotate(-p.heading + Math.PI);
+      ctx.fillStyle = '#ff3b30'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(6, 6); ctx.lineTo(0, 3); ctx.lineTo(-6, 6); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  // ---- 下から出る板
+  function openSheet(kind: SheetKind) {
+    if (!state) return;
+    sheetKind = kind;
+    sheet.classList.remove('hidden');
+    sheetBack.classList.remove('hidden');
+    sheetBody.scrollTop = 0;
+    renderSheet(state);
+  }
+  function closeSheet() {
+    sheetKind = null;
+    sheet.classList.add('hidden');
+    sheetBack.classList.add('hidden');
+  }
+
+  function btn(label: string, sub: string, a: Action | (() => void), on = false, disabled = false) {
+    const b = document.createElement('button');
+    b.className = `act${on ? ' on' : ''}`;
+    b.innerHTML = `<b>${esc(label)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}`;
+    b.disabled = disabled;
+    b.addEventListener('click', () => { if (typeof a === 'function') a(); else o.act(a); refreshSoon(); });
+    return b;
+  }
+  function sec(title: string, ...kids: (HTMLElement | string)[]) {
+    const d = document.createElement('div');
+    d.className = 'sec';
+    if (title) d.innerHTML = `<h3>${esc(title)}</h3>`;
+    for (const k of kids) { if (typeof k === 'string') d.insertAdjacentHTML('beforeend', k); else d.appendChild(k); }
+    return d;
+  }
+  function grid(cls: string, ...kids: HTMLElement[]) { const g = document.createElement('div'); g.className = cls; g.append(...kids); return g; }
+  const kv = (rows: [string, string][]) => `<dl class="kv">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
+
+  function renderSheet(s: GameState) {
+    const keep = sheetBody.scrollTop;
+    sheetBody.innerHTML = '';
+    const p = s.player, g = s.gear;
+    if (sheetKind === 'gear') {
+      sheetTitle.textContent = '持ち物と体';
+      const tp = thirstPct(p);
+      sheetBody.append(sec('体の状態', kv([
+        ['体力', `${Math.round(p.hp)} / 100${p.bleeding > 0 ? '（出血）' : ''}${p.fracture === 1 ? '（骨折）' : p.fracture === 2 ? '（固定済み）' : ''}`],
+        ['息切れ', `${Math.round(p.breath)}%${p.gasp > 0 ? '（立ち止まって息を整え中）' : ''}`],
+        ['疲労', `${Math.round(p.fatigue)}%`],
+        ['水分', tp < 0.5 ? '十分' : `${tp.toFixed(1)}% 不足${tp > 3 ? '（脱水）' : ''}`],
+        ['エネルギー', `${Math.round(p.energy)} kcal（胃に ${Math.round(p.gut)} kcal）`],
+        ['体温', `${p.core.toFixed(1)}℃${p.wet > 0.3 ? '・服が濡れている' : ''}`],
+        ['心拍', `${Math.round(p.hr)} 拍/分・運動の強さ ${Math.round(p.intensity * 100)}%`],
+        ['高山病', p.ams > 60 ? '重い（頭痛・吐き気）' : p.ams > 35 ? '軽い頭痛' : 'なし'],
+        ['体力の型', `${FITNESS[p.fitId].label}・ペース「${PACE[p.pace].label}」`],
+      ])));
+      sheetBody.append(sec('まわり', kv([
+        ['気温', `${s.env.airC.toFixed(0)}℃（体感 ${s.env.feelC.toFixed(0)}℃）`],
+        ['風', `${s.env.wind.toFixed(0)} m/s`],
+        ['足もと', `${s.env.surfName}・斜度 ${s.env.slopeDeg.toFixed(0)}°`],
+        ['電波', `${Math.round(s.env.signal * 100)}%`],
+        ['ザック', `${packKg(g).toFixed(1)} kg（${g.pack.liters} L）`],
+      ])));
+      sheetBody.append(sec('持ち物', kv([
+        ['水', `${g.n.water.toFixed(1)} / ${g.bottleL.toFixed(1)} L`],
+        ['行動食', `${g.n.snack} 個`],
+        ['山ごはん', `${g.n.meal} 食${has(g, 'stove') ? `・ガス ${g.gasLeft} 回` : ''}`],
+        ['スマートフォン', has(g, 'phone') ? `${Math.round(p.phone)}%${has(g, 'battery') ? `・バッテリー ${Math.round(g.batteryLeft)}%` : ''}` : 'なし'],
+        ['ヘッドランプ', has(g, 'lamp') ? `電池 ${g.lampHours.toFixed(1)} 時間` : 'なし'],
+        ['救急用品', has(g, 'firstaid') ? `${g.firstAidLeft} 回分` : 'なし'],
+        ['お金', yen(p.money)],
+      ])));
+      sheetBody.append(sec('する', grid('grid2',
+        btn('水を飲む', `${g.n.water.toFixed(1)} L`, 'drink', false, g.n.water <= 0),
+        btn('行動食を食べる', `${g.n.snack} 個`, 'eat', false, g.n.snack <= 0 && g.n.meal <= 0),
+        btn('お湯を沸かす', has(g, 'stove') ? '山ごはん・温かい飲み物（30 分）' : 'バーナーなし', 'cook', false, !has(g, 'stove')),
+        btn('防寒着', p.wearDown ? '着ている' : '着る', 'down', p.wearDown, !has(g, 'down')),
+        btn('レインウェア', p.wearRain ? '着ている' : '着る', 'rain', p.wearRain, !has(g, 'rain')),
+        btn('ヘッドランプ', p.lampOn ? 'ついている' : 'つける', 'lamp', p.lampOn, !has(g, 'lamp')),
+        btn('慎重に歩く', p.careful ? '三点支持で慎重に' : 'ふつう', 'careful', p.careful),
+        btn('ペースを変える', PACE[p.pace].label, 'pace'),
+        btn('スマホを充電', 'モバイルバッテリー', 'battery', false, !has(g, 'battery')),
+        btn('応急処置', '止血・骨折の固定（2 分）', 'aid', false, !has(g, 'firstaid')),
+        btn(p.mode === 'bivouac' ? 'ビバークをやめる' : 'ビバーク', 'ツェルトで風雨をしのぐ', 'bivouac', p.mode === 'bivouac'),
+        btn('救助を呼ぶ', '電波が必要（110 番）', 'rescue', !!s.rescue),
+        btn('ここで野宿', '緊急時だけ（国立公園）', 'stay:bivy'),
+      )));
+    } else if (sheetKind === 'hut') {
+      renderHut(s);
+    } else if (sheetKind === 'map') {
+      sheetTitle.textContent = '地図';
+      if (!canSeeMap(s)) {
+        sheetBody.append(sec('', '<p class="note">地図・コンパスを持っておらず、スマートフォンの電池もない。道がわからない…</p>'));
+      }
+      const c = document.createElement('canvas');
+      c.id = 'bigmap';
+      const zoomRow = document.createElement('div');
+      zoomRow.className = 'seg';
+      ([[0.35, '近く'], [1, '周り'], [3, '広く'], [7, '全体']] as [number, string][]).forEach(([z, l]) => {
+        const b = document.createElement('button');
+        b.textContent = l;
+        if (z === mapZoom) b.classList.add('on');
+        b.addEventListener('click', () => { mapZoom = z; renderSheet(s); });
+        zoomRow.appendChild(b);
+      });
+      sheetBody.append(zoomRow, c);
+      requestAnimationFrame(() => {
+        const W = c.clientWidth || 320;
+        c.width = W * devicePixelRatio; c.height = W * devicePixelRatio;
+        const ctx = c.getContext('2d')!;
+        ctx.scale(devicePixelRatio, devicePixelRatio);
+        const mpp = 10 * mapZoom;
+        const cx = mapZoom >= 7 ? s.terrain.width / 2 : p.x, cz = mapZoom >= 7 ? s.terrain.depth / 2 : p.z;
+        drawMap(ctx, s, W, W, cx, cz, mpp * (mapZoom >= 7 ? 18700 / (W * 10 * mapZoom) : 1), { trails: canSeeMap(s), labels: true, round: false });
+        c.onclick = (e) => {
+          const r = c.getBoundingClientRect();
+          const m = mpp * (mapZoom >= 7 ? 18700 / (W * 10 * mapZoom) : 1);
+          const x = cx + (e.clientX - r.left - W / 2) * m, z = cz + (e.clientY - r.top - W / 2) * m;
+          let best: Place | null = null, bd = 28 * m;
+          for (const q of s.terrain.places) {
+            if (!['hut', 'peak', 'trailhead', 'tentsite', 'col'].includes(q.kind)) continue;
+            const d = Math.hypot(q.x - x, q.z - z);
+            if (d < bd) { bd = d; best = q; }
+          }
+          if (best) { o.act(`goal:${best.id}`); refreshSoon(); }
+        };
+      });
+      // 目的地の候補
+      const list = document.createElement('div');
+      list.className = 'placeList';
+      const cands = s.terrain.places
+        .filter((q) => ['hut', 'peak', 'trailhead', 'tentsite'].includes(q.kind))
+        .map((q) => ({ q, d: Math.hypot(q.x - p.x, q.z - p.z) }))
+        .sort((a, b) => a.d - b.d)
+        .slice(0, 14);
+      for (const { q, d } of cands) {
+        const b = document.createElement('button');
+        b.innerHTML = `<span>${esc(q.name)}${q.kind === 'peak' ? ` <small>${Math.round(q.y)} m</small>` : ''}</span><small>${(d / 1000).toFixed(1)} km・目的地にする</small>`;
+        b.addEventListener('click', () => { o.act(`goal:${q.id}`); refreshSoon(); });
+        list.appendChild(b);
+      }
+      const r = s.route;
+      sheetBody.append(sec('', r ? `<p class="note">いまのルート：${esc(r.stops.map((q) => q.name).join(' → '))}（${(r.length / 1000).toFixed(1)} km・↑${Math.round(r.up)} m ↓${Math.round(r.down)} m・コースタイム約${hm(r.hours)}）。地図の地点をタップすると目的地にできる。</p>` : ''), sec('近くの地点', list));
+    } else if (sheetKind === 'log') {
+      sheetTitle.textContent = 'できごとの記録';
+      const d = document.createElement('div');
+      d.className = 'loglist';
+      d.innerHTML = s.log.slice().reverse().map((l) => `<div class="${l.level}"><span class="t">${l.day + 1}日目 ${clockText(l.clock)}</span>${esc(l.text)}</div>`).join('');
+      sheetBody.append(d);
+    } else if (sheetKind === 'menu') {
+      sheetTitle.textContent = 'メニュー';
+      const scale = document.createElement('div');
+      scale.className = 'seg';
+      for (const k of TIME_SCALES) {
+        const b = document.createElement('button');
+        b.textContent = `×${k}`;
+        if (s.timeScale === k) b.classList.add('on');
+        b.addEventListener('click', () => { o.act(`scale:${k}`); refreshSoon(); });
+        scale.appendChild(b);
+      }
+      const play = document.createElement('div');
+      play.className = 'seg';
+      for (const k of Object.keys(PLAY_MODES) as PlayMode[]) {
+        const b = document.createElement('button');
+        b.textContent = PLAY_MODES[k].label;
+        if (s.play === k) b.classList.add('on');
+        b.addEventListener('click', () => { s.play = k; renderSheet(s); });
+        play.appendChild(b);
+      }
+      const q = document.createElement('div');
+      q.className = 'seg';
+      for (const [k, l] of [['low', '軽い'], ['mid', 'ふつう'], ['high', 'きれい']] as [Quality, string][]) {
+        const b = document.createElement('button');
+        b.textContent = l;
+        if (o.getQuality() === k) b.classList.add('on');
+        b.addEventListener('click', () => { o.quality(k); renderSheet(s); });
+        q.appendChild(b);
+      }
+      sheetBody.append(
+        sec('時間の早さ（ゲーム内の 1 秒が何秒か）', scale, `<p class="note">事故・地震・クマが近いときは自動で ×1 になる。</p>`),
+        sec('遊び方', play, `<p class="note">${esc(PLAY_MODES[s.play].note)}</p>`),
+        sec('画質', q),
+        sec('', grid('grid2',
+          btn('山の名前', labelsOn ? '表示している' : '隠している', () => { labelsOn = !labelsOn; o.labels(labelsOn); renderSheet(s); }, labelsOn),
+          btn('できごとの記録', '', () => openSheet('log')),
+          btn('地図', '', () => openSheet('map')),
+          btn('タイトルへ戻る', '山行をやめる', () => { closeSheet(); o.quit(); }),
+        )),
+      );
+      // テスト
+      const warpSel = document.createElement('select');
+      warpSel.innerHTML = '<option value="">（地点へ移動）</option>' + s.terrain.places
+        .filter((q2) => ['hut', 'peak', 'trailhead', 'tentsite', 'col'].includes(q2.kind))
+        .map((q2) => `<option value="${esc(q2.id)}">${esc(q2.name)}</option>`).join('');
+      warpSel.addEventListener('change', () => { if (warpSel.value) { o.act(`warp:${warpSel.value}`); closeSheet(); } });
+      warpSel.style.cssText = 'width:100%;padding:10px;border-radius:10px;background:#1b2534;color:#eef2f7;border:1px solid rgba(255,255,255,.14);margin-top:8px';
+      sheetBody.append(sec('テスト用', grid('grid2',
+        btn('地震＆落石', '', 'quake'),
+        btn('滑落させる', '', 'slip'),
+        btn('天気を変える', WEATHER[s.weather.kind].label, 'weather'),
+        btn('地震の自動発生', s.autoQuake ? 'オン' : 'オフ', 'autoquake', s.autoQuake),
+      ), warpSel));
+    }
+    sheetBody.scrollTop = keep;
+  }
+
+  function facTag(h: HutInfo, f: Facility) {
+    return h.verified.includes(f) ? '<span class="tag v">✓確認済み</span>' : '<span class="tag g">※ゲーム上の設定</span>';
+  }
+
+  function renderHut(s: GameState) {
+    const here = hutAt(s);
+    if (!here) { sheetTitle.textContent = '小屋'; sheetBody.innerHTML = '<p class="note">小屋のそばにいない。</p>'; return; }
+    const { place, hut: h, open } = here;
+    sheetTitle.textContent = place.name;
+    const [m, d] = monthDay(s);
+    const people = 1 + s.party.length;
+    if (!h) {
+      sheetBody.append(sec('', `<p class="note">${esc(place.kind === 'trailhead' ? '登山口。トイレ・登山届のポストがある。' : 'ここには山小屋の設備がない。')}</p>`));
+      sheetBody.append(sec('', grid('grid2', btn(s.player.mode === 'rest' ? '休憩をやめる' : '休憩する', '', 'rest', s.player.mode === 'rest'))));
+      return;
+    }
+    const rows: string[] = [];
+    const li = (f: Facility, txt: string) => rows.push(`<li><i>${FAC_LABEL[f][0]}</i><span><b>${FAC_LABEL[f][1]}</b>：${esc(txt)} ${facTag(h, f)}</span></li>`);
+    if (h.lodge) li('lodge', `${yen(h.lodge)}（${people} 人で ${yen(h.lodge * people)}）・定員の目安 ${h.cap ?? '?'} 人`);
+    else if (h.restOnly) rows.push('<li><i>🪑</i><span><b>休憩のみ</b>（宿泊不可）</span></li>');
+    if (h.tent) li('tent', `1 人 ${yen(h.tent.price)}${h.tent.where ? `（${h.tent.where}）` : ''}`);
+    li('water', h.water === null ? 'なし' : h.water === 0 ? '水場あり（無料）' : `1 L ${yen(h.water)}（天水・ろ過）`);
+    li('shop', h.shop ? '行動食・飲み物・手ぬぐい・バッジなど' : 'なし');
+    if (h.meal) li('meal', `軽食・弁当 ${yen(h.meal)}`);
+    li('charge', !h.charge ? 'なし' : h.charge === 'guest' ? '宿泊者のみ（館内のコンセント）' : `1 回 ${yen(h.charge)}`);
+    if (h.bath) li('bath', h.bath);
+    if (h.clinic) li('clinic', `${h.clinic}${clinicOpen(h, m, d) ? '（開いている）' : '（今は閉まっている）'}`);
+    if (h.winterRoom) li('winterRoom', `${yen(h.winterRoom)}（小屋が閉まっている時期に使える避難用の部屋）`);
+    li('signal', h.signal ? '小屋の前で入る' : '入らない');
+    if (h.cafe) li('cafe', h.cafe);
+    sheetBody.append(sec(`営業 ${openText(h)}・今日は${open ? '営業中' : '営業期間外'}`, `<ul class="fac" style="padding:0;margin:0">${rows.join('')}</ul>`, h.note ? `<p class="note">${esc(h.note)}</p>` : ''));
+    const p = s.player, g = s.gear;
+    const checked = s.checkedIn === h.name;
+    const btns: HTMLElement[] = [];
+    if (h.lodge) btns.push(btn(checked ? '宿泊の手続き済み' : '泊まる', `1 泊 2 食 ${yen(h.lodge * people)}・朝 4:30 まで`, 'stay:lodge', checked, !open || checked));
+    if (h.tent) btns.push(btn('テントを張る', has(g, 'tent') ? `${yen(h.tent.price * people)}` : 'テントがない', 'stay:tent', false, !has(g, 'tent')));
+    if (h.winterRoom && !open) btns.push(btn('冬期小屋に泊まる', yen(h.winterRoom * people), 'stay:winter'));
+    if (h.water !== null) btns.push(btn(h.water === 0 ? '水をくむ' : '水を買う', `水筒 ${g.n.water.toFixed(1)} / ${g.bottleL.toFixed(1)} L`, 'buy:water', false, !open));
+    if (h.shop) btns.push(btn('行動食を買う', '2 個 600 円', 'buy:snack', false, !open));
+    if (h.meal) btns.push(btn('食堂で食べる', `${yen(h.meal * people)}・30 分`, 'buy:meal', false, !open));
+    if (h.charge) btns.push(btn('スマホを充電', h.charge === 'guest' ? (checked ? '宿泊者・1 時間' : '宿泊者のみ') : `${yen(h.charge)}・1 時間`, 'charge', false, !open || (h.charge === 'guest' && !checked)));
+    if (h.bath) btns.push(btn('お風呂に入る', checked ? h.bath : '宿泊者のみ', 'bath', false, !open || !checked));
+    if (h.clinic) btns.push(btn('診療所', clinicOpen(h, m, d) ? '手当てを受ける' : '閉まっている', 'clinic', false, !clinicOpen(h, m, d)));
+    btns.push(btn('トイレ', '協力金 200 円', 'toilet', false, !open));
+    btns.push(btn(p.mode === 'rest' ? '休憩をやめる' : 'ベンチで休憩', '', 'rest', p.mode === 'rest'));
+    sheetBody.append(sec(`所持金 ${yen(p.money)}`, grid('grid2', ...btns)));
+    sheetBody.append(sec('', '<p class="fine">設備・料金は公式サイトなどをもとにした目安です。「※ゲーム上の設定」は確かめられていない項目です。実際の営業期間・料金・予約の要否は各小屋の公式情報を確認してください。</p>'));
+  }
+
+  // ---- 眠りのお知らせ
+  function sleepModal(r: SleepReport) {
+    modalCard.innerHTML = `<h1>🌅 ${esc(clockText(r.to % 24))} 起床</h1>
+      <p>${esc(r.where)}（${esc(STAY_LABEL[r.style])}）</p>
+      <table>
+        <tr><td>眠った時間</td><td>${(r.hours).toFixed(1)} 時間（${esc(clockText(r.from % 24))}〜）</td></tr>
+        <tr><td>眠りの質</td><td>${Math.round(r.quality * 100)}%</td></tr>
+        <tr><td>夜の最低気温</td><td>${r.minTemp.toFixed(0)}℃</td></tr>
+      </table>
+      ${r.notes.length ? `<p class="note">${r.notes.map(esc).join('<br>')}</p>` : ''}
+      <div class="col"><button class="primary" id="mOk">出発の準備をする</button></div>`;
+    modal.classList.remove('hidden');
+    $('mOk').addEventListener('click', () => modal.classList.add('hidden'));
+  }
+
+  function banner(text: string, level: string, dur: number) {
+    const b = $('banner');
+    b.textContent = text;
+    b.className = `on ${level}`;
+    bannerT = dur;
+  }
+
+  const api: Hud = {
+    show(on) { hud.classList.toggle('hidden', !on); if (!on) closeSheet(); },
+    reset(s) {
+      state = s;
+      closeSheet();
+      modal.classList.add('hidden');
+      $('qte').classList.add('hidden');
+      ensureRelief(s.terrain);
+      $('vignette').style.opacity = '0';
     },
     update(s, dt) {
+      state = s;
       const p = s.player;
-      // ---- 数値
-      setBar('hp', p.hp / 100, p.hp.toFixed(0), p.hp < 30);
-      setBar('stamina', p.stamina / 100, p.stamina.toFixed(0), p.stamina < 15);
-      setBar('core', (p.core - 30) / 9, `${p.core.toFixed(1)}℃`, p.core < 35);
-      setBar('mental', p.mental / 100, p.mental.toFixed(0), p.mental < 30);
-
-      // ---- 大きな知らせ・赤いフラッシュ・滑落停止
-      if (bannerT > 0) {
-        bannerT -= dt;
-        if (bannerT <= 0) banner.classList.remove('show');
+      $('clock').textContent = clockText(s.clock);
+      $('date').textContent = `${dateText(s.season, s.day)}・${s.day + 1}日目`;
+      const w = WEATHER[s.weather.kind];
+      $('wxIcon').textContent = s.light < 0.25 && s.weather.kind === 'clear' ? '🌙' : w.icon;
+      $('wxTxt').innerHTML = `${esc(w.label)} ${s.env.airC.toFixed(0)}℃<br><small>体感 ${s.env.feelC.toFixed(0)}℃・風 ${s.env.wind.toFixed(0)} m/s</small>`;
+      $('alt').textContent = Math.round(p.y).toLocaleString();
+      const sc = $('btnScale');
+      sc.textContent = s.slowReason ? '×1 ⚠' : `×${s.timeScale}`;
+      sc.title = s.slowReason ?? '時間の早さ';
+      // 体
+      const tp = thirstPct(p);
+      setBar('hp', p.hp, 50, 25, `体力 ${Math.round(p.hp)}`);
+      setBar('breath', 100 - p.breath, 40, 15, `息切れ ${Math.round(p.breath)}%`);
+      setBar('fatigue', 100 - p.fatigue, 40, 15, `疲労 ${Math.round(p.fatigue)}%`);
+      setBar('water', 100 - tp * 20, 60, 30, `水分 ${tp.toFixed(1)}% 不足`);
+      setBar('energy', (p.energy / ENERGY_MAX) * 100, 35, 18, `エネルギー ${Math.round(p.energy)} kcal`);
+      setBar('core', ((p.core - 33) / 4) * 100, 55, 30, `体温 ${p.core.toFixed(1)}℃`);
+      const chips: [string, string][] = bodyNotes(p).map((n) => [n, /脱水|低体温|シャリバテ|高山病/.test(n) ? '' : 'w']);
+      if (p.gasp > 0) chips.unshift(['息切れで休止', '']);
+      if (p.bleeding > 0) chips.unshift(['出血', '']);
+      if (p.fracture === 1) chips.unshift(['骨折', '']);
+      if (p.lost) chips.unshift(['道迷い', '']);
+      if (s.light < 0.3 && !p.lampOn) chips.push(['暗い', 'w']);
+      if (p.wet > 0.4) chips.push(['濡れ', 'w']);
+      if (s.rescue) chips.push([`救助まで約${Math.ceil(s.rescue.eta / 60)}分`, 'i']);
+      $('chips').innerHTML = chips.slice(0, 4).map(([t, c]) => `<span class="${c}">${esc(t)}</span>`).join('');
+      // 地図
+      miniT -= dt;
+      if (miniT <= 0) {
+        miniT = 0.25;
+        const W = mini.width;
+        mctx.clearRect(0, 0, W, W);
+        drawMap(mctx, s, W, W, p.x, p.z, 3.2, { trails: canSeeMap(s), labels: false, round: true });
       }
-      flashA = Math.max(0, flashA - dt * 1.4);
-      const coldA = p.core < 34 ? 0.25 : 0;
-      flash.style.opacity = String(Math.max(flashA, p.hp < 25 ? 0.18 + 0.1 * Math.sin(s.t * 6) : 0, coldA));
-      flash.style.filter = flashA < coldA ? 'hue-rotate(200deg)' : '';
-
-      const sl = p.mode === 'slide' ? p.slide : null;
-      qte.classList.toggle('hidden', !sl);
-      if (sl) {
-        const q = sl.qte;
-        qteTitle.textContent = q.tool === 'axe' ? '滑落！ SPACE でピッケルを打ち込め' : '滑落！ SPACE で岩をつかめ';
-        qteWin.style.left = `${(q.center - q.width / 2) * 100}%`;
-        qteWin.style.width = `${q.width * 100}%`;
-        qteNeedle.style.left = `${q.needle * 100}%`;
-        const sp = Math.hypot(sl.vx, sl.vz);
-        qteSub.textContent = sl.arrest > 0
-          ? `止めている… 速さ ${sp.toFixed(1)} m/s`
-          : `針が緑に入った瞬間に押す｜速さ ${sp.toFixed(1)} m/s・滑った距離 ${sl.dist.toFixed(0)}m${q.cooldown > 0 ? '（体勢を立て直し中）' : ''}`;
-        qte.classList.toggle('ok', sl.arrest > 0);
-        qte.classList.toggle('miss', q.last === 'miss' && s.t - q.lastT < 0.3);
+      // 次の目的地
+      const r = s.route;
+      let goal = '';
+      if (r && !s.freeRoam) {
+        const k = r.stopIdx.findIndex((ix) => ix > s.routeIdx + 2);
+        if (k >= 0) {
+          const stop = r.stops[k];
+          const rem = r.pts[r.stopIdx[k]].s - r.pts[Math.min(s.routeIdx, r.pts.length - 1)].s;
+          const dy = r.pts[r.stopIdx[k]].y - p.y;
+          const hrs = (rem / r.length) * r.hours * (r.hours > 0 ? 1 : 0);
+          goal = `▶ ${stop.name}まで ${(rem / 1000).toFixed(1)} km・${dy >= 0 ? '↑' : '↓'}${Math.abs(Math.round(dy))} m・約${hm(Math.max(0.05, hrs))}`;
+        }
       }
-
-      // ---- 文字の多い所は 1 秒に 6 回だけ
-      slow -= dt;
-      if (slow > 0) return;
-      slow = 1 / 6;
-      const kg = packKg(s.gear), L = packLiters(s.gear);
-      $('packTxt').textContent = `${kg.toFixed(1)} kg（目安 ${PACK.recommendKg}kg）・${L.toFixed(0)}/${PACK.capacity} L`;
-      const ch = chipsFor(s);
-      const key = ch.map((c) => c.join(':')).join('|');
-      if (key !== lastChips) {
-        lastChips = key;
-        chips.innerHTML = ch.map(([txt, cls]) => `<span class="chip ${cls}">${txt}</span>`).join('');
+      $('goal').textContent = goal;
+      // 仲間
+      $('party').innerHTML = s.party.map((m) => {
+        const v = Math.min(m.hp, 100 - m.fatigue, 100 - m.breath);
+        const col = v < 25 ? 'var(--bad)' : v < 45 ? 'var(--warn)' : 'var(--good)';
+        return `<div class="pm"><b style="background:#${m.color.toString(16).padStart(6, '0')}"></b>${esc(m.name)}<div class="track"><span style="width:${clamp(v, 0, 100)}%;background:${col}"></span></div></div>`;
+      }).join('');
+      // ボタン
+      const auto = $('aAuto');
+      auto.classList.toggle('on', s.auto);
+      auto.innerHTML = s.auto ? '<b>⏸</b><small>止まる</small>' : '<b>▶</b><small>自動で歩く</small>';
+      $('aRest').classList.toggle('on', p.mode === 'rest');
+      ($('aPace').querySelector('small') as HTMLElement).textContent = PACE[p.pace].label;
+      ($('aPace').querySelector('b') as HTMLElement).textContent = p.pace === 'slow' ? '🐢' : p.pace === 'fast' ? '🏃' : '🚶';
+      ($('aEat') as HTMLButtonElement).disabled = s.gear.n.snack <= 0 && s.gear.n.meal <= 0;
+      ($('aDrink') as HTMLButtonElement).disabled = s.gear.n.water <= 0;
+      $('aHut').classList.toggle('hidden', !s.atHut);
+      // できごと
+      const last = s.log.slice(-2);
+      $('ticker').innerHTML = last.map((l) => `<div class="${l.level}">${esc(l.text)}</div>`).join('');
+      // 滑落
+      const q = $('qte');
+      if (p.mode === 'slide' && p.slide) {
+        q.classList.remove('hidden');
+        const qt = p.slide.qte;
+        ($('qteNeedle') as HTMLElement).style.left = `calc(${qt.needle * 100}% - 2px)`;
+        const win = $('qteWin') as HTMLElement;
+        win.style.left = `${(qt.center - qt.width / 2) * 100}%`;
+        win.style.width = `${qt.width * 100}%`;
+        $('qteTitle').textContent = qt.tool === 'axe' ? '滑落！ ピッケルを打ち込め' : '滑落！ 岩をつかめ';
+        $('qteSub').textContent = qt.last === 'miss' ? '外した！ もう一度' : '針が緑に入った瞬間に押す（スペースキーでも）';
+      } else q.classList.add('hidden');
+      // 画面の赤み
+      vignT = Math.max(0, vignT - dt);
+      const vg = Math.max(vignT, p.hp < 30 ? (30 - p.hp) / 40 : 0);
+      ($('vignette') as HTMLElement).style.opacity = String(clamp(vg, 0, 0.9));
+      bannerT -= dt;
+      if (bannerT <= 0) $('banner').classList.remove('on');
+      // 開いている板の数字を更新
+      sheetT -= dt;
+      if (sheetKind && sheetT <= 0 && sheetKind !== 'map' && sheetKind !== 'menu') {
+        sheetT = 2;
+        const active = document.activeElement;
+        if (!(active instanceof HTMLSelectElement)) renderSheet(s);
       }
-      const e = s.env;
-      const sig = Math.round(e.signal * 100);
-      const row = (k: string, v: string) => `<div class="row"><span>${k}</span><b>${v}</b></div>`;
-      const mode = {
-        walk: p.moving ? `歩行 ${(p.speed / 4.5 * 3.6).toFixed(1)} km/h 相当` : '立ち止まっている',
-        down: '倒れている', slide: '滑落中！', treat: '応急処置中', bivouac: 'ビバーク中',
-        dead: '行動不能', goal: '到着', escaped: '下山', rescued: '救助',
-      }[p.mode];
-      info.innerHTML = [
-        row('時刻', `${clockText(s.clock)}（経過 ${Math.floor(s.t / 60)}分${String(Math.floor(s.t % 60)).padStart(2, '0')}秒）`),
-        row('天気', WEATHER[s.weather.kind].label),
-        row('標高', `${p.y.toFixed(0)} m`),
-        row('足もと', `${e.surfName}・傾斜 ${e.slopeDeg.toFixed(0)}°`),
-        row('気温 / 体感', `${e.airC.toFixed(1)}℃ / ${e.feelC.toFixed(1)}℃`),
-        row('風', `${e.wind.toFixed(1)} m/s`),
-        row('携帯の電波', has(s.gear, 'phone') ? (sig >= 40 ? `${sig}%（通話可）` : `${sig}%（圏外）`) : '（持っていない）'),
-        row('状態', mode),
-        p.blocked ? `<div class="place" style="color:#ff9d8a">${p.blocked}</div>` : '',
-        s.near ? `<div class="place">${s.near}</div>` : '',
-      ].join('');
-      $('autoBtn').classList.toggle('on', s.autoQuake);
-      $('autoBtn').textContent = `地震の自動発生：${s.autoQuake ? 'オン' : 'オフ'}`;
-      drawMap(s);
     },
+    event(e, s) {
+      if (e.type === 'banner') banner(e.text, e.level, e.dur);
+      else if (e.type === 'hit') {
+        vignT = e.head ? 0.9 : 0.5;
+        const f = $('flash') as HTMLElement;
+        f.style.opacity = '0.35';
+        setTimeout(() => { f.style.opacity = '0'; }, 90);
+      } else if (e.type === 'sleep') {
+        closeSheet();
+        sleepModal(e.report);
+      } else if (e.type === 'summit') {
+        banner(`${e.name} 山頂（${Math.round(e.y)} m）`, 'good', 3.5);
+      } else if (e.type === 'arrive') {
+        const pl = s.terrain.places.find((q) => q.id === e.placeId);
+        if (pl?.hut && !sheetKind) $('aHut').classList.add('glow');
+      }
+    },
+    openSheet,
+    closeSheet,
+    sheetOpen: () => !!sheetKind,
+    modalOpen: () => !modal.classList.contains('hidden'),
   };
+  return api;
 }

@@ -1,21 +1,32 @@
 // ゲームの状態（描画・DOM には依存しない）
 import type { Terrain } from './terrain.ts';
-import type { Loadout } from './gear.ts';
+import type { Loadout, StayStyle } from './gear.ts';
 import type { Weather } from './weather.ts';
 import type { Rng } from './rng.ts';
+import type { SeasonDef } from './season.ts';
+import type { Fitness, FitnessId, Pace } from './body.ts';
+import type { Route } from './route.ts';
 
 export type Mode =
   | 'walk'
+  | 'rest' // 休憩（座る）
   | 'down' // 転倒・滑落のあと起き上がるまで
   | 'slide' // 滑落中
   | 'treat' // 応急処置中
-  | 'bivouac' // ビバーク中
+  | 'bivouac' // ツェルトをかぶって待つ
   | 'dead'
-  | 'goal' // 北穂高小屋に到着
-  | 'escaped' // エスケープルートで下山
+  | 'goal' // 目的地に着いた
   | 'rescued'; // 救助された
 
-export const ENDED: Mode[] = ['dead', 'goal', 'escaped', 'rescued'];
+export const ENDED: Mode[] = ['dead', 'goal', 'rescued'];
+
+/** 遊び方：リアル／疲れない／疲れない＋速い */
+export type PlayMode = 'real' | 'nofatigue' | 'fast';
+export const PLAY_MODES: Record<PlayMode, { label: string; note: string }> = {
+  real: { label: 'リアル', note: '息切れ・疲労・空腹・のどの渇き・寒さがすべて効く' },
+  nofatigue: { label: '無疲労', note: '疲れ・空腹・のどの渇きなし（寒さ・けがは効く）' },
+  fast: { label: '快速', note: '無疲労で、歩く速さが 2.5 倍' },
+};
 
 /** 滑落停止のタイミング操作（QTE） */
 export interface Qte {
@@ -51,22 +62,44 @@ export interface Slide {
   t: number;
 }
 
-export interface Player {
+/** 体の状態（プレイヤーと仲間で共通） */
+export interface Body {
+  hp: number;
+  /** 息切れ 0〜100（100 で立ち止まる） */
+  breath: number;
+  /** 疲労 0〜100（寝ると回復） */
+  fatigue: number;
+  /** 使える糖（kcal）。少ないとシャリバテ */
+  energy: number;
+  /** 胃の中の食べ物（kcal、少しずつ吸収） */
+  gut: number;
+  /** 水分の不足（L） */
+  thirst: number;
+  /** 体の中心の温度（°C） */
+  core: number;
+  mental: number;
+  /** 心拍数 */
+  hr: number;
+  /** 高山病 0〜100 */
+  ams: number;
+  /** 代謝（W） */
+  metabolicW: number;
+  /** 最大の何割で動いているか */
+  intensity: number;
+}
+
+export interface Player extends Body {
   x: number;
   z: number;
   y: number;
   heading: number;
-  hp: number;
-  stamina: number;
-  /** 体の中心の温度（°C） */
-  core: number;
-  mental: number;
   mode: Mode;
   modeT: number;
+  pace: Pace;
   careful: boolean;
-  hurry: boolean;
   wearDown: boolean;
   wearRain: boolean;
+  lampOn: boolean;
   /** 0 なし / 1 骨折（未処置）/ 2 固定済み */
   fracture: 0 | 1 | 2;
   /** 出血（1 秒あたりに減る体力。0 なら出血なし） */
@@ -76,15 +109,81 @@ export interface Player {
   /** 服の濡れ 0〜1 */
   wet: number;
   slide: Slide | null;
-  /** 表示用：直前の移動 */
+  /** 表示用：直前の移動（m/s） */
   speed: number;
   grade: number;
-  metabolicW: number;
   moving: boolean;
   /** 直前に移動を止められた理由 */
   blocked: string | null;
   /** 低体温の段階（知らせを一度だけ出す） */
   hypo: string | null;
+  /** 息が上がって立ち止まっている残り秒数 */
+  gasp: number;
+  /** スマートフォンの電池（%） */
+  phone: number;
+  money: number;
+  fit: Fitness;
+  fitId: FitnessId;
+}
+
+/** 仲間 */
+export interface Member extends Body {
+  id: number;
+  name: string;
+  color: number;
+  fit: Fitness;
+  packKg: number;
+  x: number;
+  z: number;
+  y: number;
+  heading: number;
+  speed: number;
+  moving: boolean;
+  /** 最後にしゃべった時刻（秒） */
+  talkT: number;
+}
+
+/** すれ違う登山者 */
+export interface Npc {
+  id: number;
+  x: number;
+  z: number;
+  y: number;
+  heading: number;
+  /** 歩く経路（登山道の点） */
+  path: { x: number; z: number }[];
+  /** 経路の上の位置（m） */
+  s: number;
+  len: number;
+  dir: 1 | -1;
+  /** m/s */
+  v: number;
+  /** 道を譲って脇に寄っている量（m） */
+  aside: number;
+  /** あいさつ済み */
+  greeted: boolean;
+  /** 立ち止まっている残り秒数 */
+  wait: number;
+  look: number;
+  party: number;
+  kind: 'hiker' | 'guide' | 'runner' | 'staff';
+  speech: string | null;
+  speechT: number;
+}
+
+/** 動物 */
+export interface Animal {
+  id: number;
+  kind: 'raicho' | 'kamoshika' | 'bear' | 'saru';
+  x: number;
+  z: number;
+  y: number;
+  heading: number;
+  vx: number;
+  vz: number;
+  t: number;
+  life: number;
+  seen: boolean;
 }
 
 export interface Rock {
@@ -135,8 +234,20 @@ export interface Collapse {
 export interface LogEntry {
   t: number;
   clock: number;
+  day: number;
   text: string;
   level: 'info' | 'good' | 'warn' | 'danger';
+}
+
+export interface SleepReport {
+  where: string;
+  style: StayStyle;
+  from: number;
+  to: number;
+  hours: number;
+  quality: number;
+  minTemp: number;
+  notes: string[];
 }
 
 export type GameEvent =
@@ -144,37 +255,78 @@ export type GameEvent =
   | { type: 'banner'; text: string; level: LogEntry['level']; dur: number }
   | { type: 'hit'; dmg: number; head: boolean }
   | { type: 'terrain' }
+  | { type: 'arrive'; placeId: string }
+  | { type: 'summit'; name: string; y: number }
+  | { type: 'speech'; who: 'npc' | 'member' | 'me'; id: number; text: string }
+  | { type: 'sleep'; report: SleepReport }
   | { type: 'end'; mode: Mode };
 
 export interface GameState {
   terrain: Terrain;
   gear: Loadout;
   player: Player;
+  party: Member[];
+  npcs: Npc[];
+  animals: Animal[];
   weather: Weather;
+  season: SeasonDef;
+  play: PlayMode;
+  /** 1 実秒あたりのゲーム秒（早送り） */
+  timeScale: number;
+  /** 事故などで ×1 に落としている */
+  slowReason: string | null;
+  route: Route | null;
+  /** 経路の上の進み（pts の番号） */
+  routeIdx: number;
+  /** 自動で歩く */
+  auto: boolean;
+  /** 着いた地点（id）。次の目的地を決めるのに使う */
+  visited: Set<string>;
   quake: Quake | null;
   rocks: Rock[];
   collapses: Collapse[];
   /** 崩落後に提案する迂回ルート（なければ null） */
   detour: { x: number; y: number; z: number }[] | null;
   rescue: { eta: number; waitingMsg: boolean } | null;
-  /** 経過時間（実時間の秒） */
+  /** 経過したゲーム内の時間（秒） */
   t: number;
+  /** 実時間の経過（秒） */
+  realT: number;
   /** 時刻（時） */
   clock: number;
+  /** 出発日からの日数 */
+  day: number;
+  /** 出発日 0 時からの時間（時） */
+  hours: number;
+  /** 太陽の高度・方位（度） */
+  sun: { elev: number; azim: number };
+  /** 明るさ 0〜1 */
+  light: number;
   rng: Rng;
   events: GameEvent[];
   log: LogEntry[];
-  nextRockId: number;
-  /** 自動の地震（テスト用タイマー） */
+  nextId: number;
+  /** ハプニングの多さ 0：なし 1：ふつう 2：多い */
+  hazardLevel: 0 | 1 | 2;
+  /** 地震の自動発生（テスト用） */
   autoQuake: boolean;
   nextQuakeAt: number;
-  /** 自動の滑落判定テスト（一定間隔で強制的に足を滑らせる） */
-  stats: { slips: number; slides: number; rockHits: number; dist: number; maxAlt: number; minHp: number };
-  /** 今いる地点（小屋など）の名前 */
+  stats: {
+    slips: number; slides: number; rockHits: number; dist: number; up: number; down: number; maxAlt: number; minHp: number;
+    summits: string[]; nights: { where: string; style: StayStyle }[]; spent: number; greeted: number; animals: string[];
+  };
+  /** 今いる地点の名前 */
   near: string | null;
-  atHut: boolean;
+  /** 今いる小屋（place の id） */
+  atHut: string | null;
+  /** 泊まった小屋（その夜の夕食・風呂など） */
+  checkedIn: string | null;
+  /** 足あと（仲間がたどる） */
+  crumbs: { x: number; z: number; y: number }[];
   /** 1 フレームの環境（表示用） */
-  env: { airC: number; feelC: number; wind: number; signal: number; surfName: string; slopeDeg: number; exposure: number };
+  env: { airC: number; feelC: number; wind: number; signal: number; surfName: string; slopeDeg: number; exposure: number; snow: number; capacityW: number };
+  /** 目的地（ゴール）に着いたあとも歩き続ける */
+  freeRoam: boolean;
 }
 
 export type { Loadout, Terrain, Weather };

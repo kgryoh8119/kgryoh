@@ -1,70 +1,157 @@
-// 装備（パッキング）。重さ・かさと、持っていると使える行動
+// 装備（パッキング）。重さ・かさ・数と、持っていると使える行動
+import type { SeasonId } from './season.ts';
+
 export type ItemId =
-  | 'water' | 'food' | 'down' | 'rain' | 'helmet' | 'axe' | 'tsuelt' | 'bell'
-  | 'firstaid' | 'lamp' | 'phone' | 'tent' | 'map' | 'camera';
+  | 'water' | 'snack' | 'meal' | 'stove'
+  | 'down' | 'rain' | 'winterwear' | 'helmet' | 'axe' | 'crampons' | 'wakan' | 'poles'
+  | 'tsuelt' | 'tent' | 'sleeping' | 'sleepingWinter'
+  | 'bell' | 'firstaid' | 'lamp' | 'phone' | 'battery' | 'map' | 'camera';
+
+export type ItemCat = '食料・水' | '服装' | '安全' | '冬・雪' | '泊まり' | '小物';
 
 export interface ItemDef {
   id: ItemId;
   name: string;
-  /** kg */
+  cat: ItemCat;
+  /** 1 単位の重さ（kg） */
   kg: number;
-  /** ザックの中で使う容量（L）。外付けできるものは 0 */
+  /** 1 単位のかさ（L）。外付けできるものは 0 */
   liters: number;
+  /** 数を選べるもの（単位と上限・刻み） */
+  unit?: string;
+  max?: number;
+  step?: number;
   note: string;
 }
 
 export const ITEMS: ItemDef[] = [
-  { id: 'water', name: '水 2L', kg: 2.0, liters: 2.2, note: '飲むとスタミナの回復が早まる（今回は重さのみ）' },
-  { id: 'food', name: '行動食・食料', kg: 1.2, liters: 3, note: '同上（今回は重さのみ）' },
-  { id: 'down', name: '防寒着（ダウン）', kg: 0.4, liters: 4, note: '着ると冷えにくい（G で着脱）' },
-  { id: 'rain', name: 'レインウェア上下', kg: 0.5, liters: 2, note: '雨で濡れない・風を防ぐ（R で着脱）' },
-  { id: 'helmet', name: 'ヘルメット', kg: 0.35, liters: 0, note: '頭への落石ダメージを大きく減らす' },
-  { id: 'axe', name: 'ピッケル', kg: 0.5, liters: 0, note: '滑落停止の成功率が大きく上がる' },
-  { id: 'tsuelt', name: 'ツェルト', kg: 0.3, liters: 1, note: 'ビバーク（B）で風雨をしのぐ' },
-  { id: 'bell', name: '熊鈴', kg: 0.05, liters: 0, note: '樹林帯でクマを遠ざける（今後の版で）' },
-  { id: 'firstaid', name: 'ファーストエイドキット', kg: 0.4, liters: 1, note: '応急処置（H）：止血・骨折の固定（2 回分）' },
-  { id: 'lamp', name: 'ヘッドランプ', kg: 0.1, liters: 0.3, note: '夜に歩ける（今後の版で）' },
-  { id: 'phone', name: 'スマートフォン・予備電池', kg: 0.3, liters: 0.3, note: '電波があれば救助要請（T）・緊急地震速報' },
-  { id: 'tent', name: 'テント・寝袋', kg: 2.6, liters: 14, note: 'ビバークがずっと暖かい（重い）' },
-  { id: 'map', name: '地図・コンパス', kg: 0.1, liters: 0.2, note: 'ミニマップに道を表示（M）' },
-  { id: 'camera', name: '一眼カメラ・三脚', kg: 1.9, liters: 4, note: '思い出は増えるが、ただ重い' },
+  { id: 'water', name: '水', cat: '食料・水', kg: 1.0, liters: 1.05, unit: 'L', max: 4, step: 0.5, note: '汗で 1 時間に 0.3〜0.8 L 失う。足りないと脱水（尾根の小屋では 1 L 約 200 円）' },
+  { id: 'snack', name: '行動食', cat: '食料・水', kg: 0.06, liters: 0.15, unit: '個', max: 20, step: 1, note: '1 個 約 240 kcal。こまめに食べないとシャリバテ（力が出なくなる）' },
+  { id: 'meal', name: '山ごはん（フリーズドライ）', cat: '食料・水', kg: 0.15, liters: 0.5, unit: '食', max: 6, step: 1, note: '1 食 約 550 kcal。テント泊・野宿の夕食と朝食に。お湯にはバーナーが要る' },
+  { id: 'stove', name: 'バーナー・ガス・コッヘル', cat: '食料・水', kg: 0.5, liters: 1.5, note: '温かい食事と飲み物。冬は雪を溶かして水を作れる' },
+  { id: 'down', name: '防寒着（ダウン）', cat: '服装', kg: 0.35, liters: 4, note: '休憩・小屋・朝晩の冷え込みに。着ると冷えにくい' },
+  { id: 'rain', name: 'レインウェア上下', cat: '服装', kg: 0.5, liters: 2, note: '雨で濡れない・風を防ぐ。濡れると体温が奪われる' },
+  { id: 'winterwear', name: '冬用アウター・手袋・ゴーグル', cat: '冬・雪', kg: 1.3, liters: 4, note: '冬山の強風と寒さに耐える（冬は必須）' },
+  { id: 'helmet', name: 'ヘルメット', cat: '安全', kg: 0.35, liters: 0, note: '頭への落石ダメージを大きく減らす（大キレット・槍の穂先では必携）' },
+  { id: 'axe', name: 'ピッケル', cat: '冬・雪', kg: 0.5, liters: 0, note: '雪の斜面の滑落停止に。残雪期・冬は必須' },
+  { id: 'crampons', name: 'アイゼン（12本爪）', cat: '冬・雪', kg: 0.9, liters: 1.5, note: '凍った雪の上で滑りにくくなる（残雪期・冬は必須）' },
+  { id: 'wakan', name: 'ワカン（スノーシュー）', cat: '冬・雪', kg: 1.4, liters: 0, note: '深い雪で沈みにくく、ラッセルが楽になる' },
+  { id: 'poles', name: 'トレッキングポール', cat: '安全', kg: 0.45, liters: 0, note: '下りの膝の負担と疲れを減らし、ふらつきにくい' },
+  { id: 'tsuelt', name: 'ツェルト', cat: '泊まり', kg: 0.3, liters: 1, note: '非常用の簡易テント。ビバーク（野宿）で風雨をしのぐ' },
+  { id: 'tent', name: 'テント（1〜2人用）', cat: '泊まり', kg: 1.5, liters: 6, note: 'テント場で泊まれる（1 人 1 泊 約 2,000 円）' },
+  { id: 'sleeping', name: '寝袋・マット（3シーズン）', cat: '泊まり', kg: 0.9, liters: 8, note: '快適温度 約 3℃。テント泊・野宿に' },
+  { id: 'sleepingWinter', name: '冬用寝袋・マット', cat: '泊まり', kg: 1.9, liters: 14, note: '快適温度 約 -15℃。冬のテント泊に' },
+  { id: 'bell', name: '熊鈴', cat: '安全', kg: 0.05, liters: 0, note: '樹林帯でクマに人の存在を知らせ、出会いにくくする' },
+  { id: 'firstaid', name: 'ファーストエイドキット', cat: '安全', kg: 0.35, liters: 1, note: '止血・骨折の固定（2 回分）' },
+  { id: 'lamp', name: 'ヘッドランプ（予備電池つき）', cat: '安全', kg: 0.12, liters: 0.3, note: '暗い朝・夜に歩ける。ないと足もとが見えない' },
+  { id: 'phone', name: 'スマートフォン', cat: '小物', kg: 0.2, liters: 0.2, note: '地図・GPS・緊急地震速報・救助要請（電波が要る）。寒いと電池が早く減る' },
+  { id: 'battery', name: 'モバイルバッテリー', cat: '小物', kg: 0.2, liters: 0.2, note: 'スマートフォンを 2 回ほど満充電できる' },
+  { id: 'map', name: '地図・コンパス', cat: '小物', kg: 0.1, liters: 0.2, note: '電池がなくても道がわかる（地図画面に道を表示）' },
+  { id: 'camera', name: '一眼カメラ・三脚', cat: '小物', kg: 1.9, liters: 4, note: '絶景を撮れるが、ただ重い' },
 ];
 
-export const PACK = { baseKg: 1.4, capacity: 30, recommendKg: 10, maxKg: 18 } as const;
+export const itemDef = (id: ItemId) => ITEMS.find((i) => i.id === id)!;
 
-export const DEFAULT_LOADOUT: ItemId[] = ['water', 'food', 'down', 'rain', 'helmet', 'firstaid', 'phone', 'map', 'tsuelt'];
+export interface PackDef {
+  liters: number;
+  kg: number;
+  label: string;
+}
+/** ザックの大きさ */
+export const PACKS: PackDef[] = [
+  { liters: 30, kg: 1.0, label: '30 L（日帰り・小屋泊）' },
+  { liters: 45, kg: 1.5, label: '45 L（小屋泊・軽いテント泊）' },
+  { liters: 60, kg: 2.1, label: '60 L（テント泊・冬山）' },
+];
+
+export const PACK_LIMIT = { recommendKg: 12, maxKg: 25 } as const;
+
+/** 選んだ装備（数つき） */
+export type Packing = Partial<Record<ItemId, number>>;
 
 export interface Loadout {
-  items: Set<ItemId>;
+  pack: PackDef;
+  /** 持っている数（水は L、食べ物は個・食。減っていく） */
+  n: Record<ItemId, number>;
+  /** 水筒の容量（L）。小屋で買い足せるのはここまで */
+  bottleL: number;
   /** 応急処置の残り回数 */
   firstAidLeft: number;
+  /** バーナーのガスの残り（回） */
+  gasLeft: number;
+  /** モバイルバッテリーの残り（%） */
+  batteryLeft: number;
+  /** ヘッドランプの電池の残り（時間） */
+  lampHours: number;
 }
 
-export function makeLoadout(ids: Iterable<ItemId>): Loadout {
-  const items = new Set(ids);
-  return { items, firstAidLeft: items.has('firstaid') ? 2 : 0 };
+export function makeLoadout(p: Packing, packLiters = 45): Loadout {
+  const n = Object.fromEntries(ITEMS.map((i) => [i.id, p[i.id] ?? 0])) as Record<ItemId, number>;
+  return {
+    pack: PACKS.find((q) => q.liters === packLiters) ?? PACKS[1],
+    n,
+    bottleL: Math.max(1, n.water),
+    firstAidLeft: n.firstaid ? 2 : 0,
+    gasLeft: n.stove ? 8 : 0,
+    batteryLeft: n.battery ? 200 : 0,
+    lampHours: n.lamp ? 14 : 0,
+  };
 }
 
-export const has = (l: Loadout, id: ItemId) => l.items.has(id);
+export const has = (l: Loadout, id: ItemId) => l.n[id] > 0;
 
-export function packKg(l: Loadout | Set<ItemId>): number {
-  const set = l instanceof Set ? l : l.items;
-  let kg: number = PACK.baseKg;
-  for (const it of ITEMS) if (set.has(it.id)) kg += it.kg;
-  return kg;
-}
-
-export function packLiters(l: Loadout | Set<ItemId>): number {
-  const set = l instanceof Set ? l : l.items;
+function sumOf(p: Packing | Record<ItemId, number>, key: 'kg' | 'liters') {
   let v = 0;
-  for (const it of ITEMS) if (set.has(it.id)) v += it.liters;
+  for (const it of ITEMS) v += (p[it.id] ?? 0) * it[key];
   return v;
 }
 
-export function packCheck(set: Set<ItemId>): { ok: boolean; msg: string } {
-  const L = packLiters(set), kg = packKg(set);
-  if (L > PACK.capacity) return { ok: false, msg: `ザックに入りきらない（${L.toFixed(1)}L / ${PACK.capacity}L）` };
-  if (kg > PACK.maxKg) return { ok: false, msg: `重すぎて背負えない（${kg.toFixed(1)}kg / 上限 ${PACK.maxKg}kg）` };
-  if (kg > PACK.recommendKg) return { ok: true, msg: `重め（${kg.toFixed(1)}kg）：疲れやすく、滑りやすい` };
-  return { ok: true, msg: `${kg.toFixed(1)}kg・${L.toFixed(1)}L` };
+export function packKg(l: Loadout): number {
+  return l.pack.kg + sumOf(l.n, 'kg');
+}
+
+export const packingKg = (p: Packing, packLiters: number) => (PACKS.find((q) => q.liters === packLiters)?.kg ?? 1.5) + sumOf(p, 'kg');
+export const packingLiters = (p: Packing) => sumOf(p, 'liters');
+
+export function packCheck(p: Packing, packLiters: number): { ok: boolean; level: 'ok' | 'warn' | 'bad'; msg: string } {
+  const L = packingLiters(p), kg = packingKg(p, packLiters);
+  if (L > packLiters) return { ok: false, level: 'bad', msg: `ザックに入りきらない（${L.toFixed(1)} L / ${packLiters} L）` };
+  if (kg > PACK_LIMIT.maxKg) return { ok: false, level: 'bad', msg: `重すぎて背負えない（${kg.toFixed(1)} kg / 上限 ${PACK_LIMIT.maxKg} kg）` };
+  if (kg > PACK_LIMIT.recommendKg) return { ok: true, level: 'warn', msg: `重め（${kg.toFixed(1)} kg）：疲れやすく、息が上がりやすく、滑りやすい` };
+  return { ok: true, level: 'ok', msg: `${kg.toFixed(1)} kg・${L.toFixed(1)} L / ${packLiters} L` };
+}
+
+export type StayStyle = 'day' | 'hut' | 'tent' | 'bivy';
+export const STAY_LABEL: Record<StayStyle, string> = {
+  day: '日帰り',
+  hut: '小屋泊',
+  tent: 'テント泊',
+  bivy: '野宿（ツェルト）',
+};
+
+/** 季節と泊まり方のおすすめの装備 */
+export function recommendPacking(season: SeasonId, stay: StayStyle, nights: number): { packing: Packing; pack: number } {
+  const p: Packing = {
+    water: 1.5, snack: 4 + nights * 3, down: 1, rain: 1, firstaid: 1, lamp: 1, phone: 1, map: 1, bell: 1, helmet: 1, poles: 1,
+  };
+  if (season === 'summer') p.water = 2;
+  if (stay !== 'day' && stay !== 'hut') {
+    p.meal = nights * 2;
+    p.stove = 1;
+  }
+  if (stay === 'tent') { p.tent = 1; p[season === 'winter' ? 'sleepingWinter' : 'sleeping'] = 1; }
+  if (stay === 'bivy') { p.tsuelt = 1; p.sleeping = 1; }
+  else p.tsuelt = 1;
+  if (nights > 0) p.battery = 1;
+  if (season === 'spring' || season === 'winter') { p.axe = 1; p.crampons = 1; p.winterwear = 1; }
+  if (season === 'winter') { p.wakan = 1; p.water = 1; p.stove = 1; p.meal = Math.max(p.meal ?? 0, nights * 2 + 1); }
+  const pack = stay === 'tent' || season === 'winter' ? 60 : stay === 'day' ? 30 : 45;
+  return { packing: p, pack };
+}
+
+/** 寝袋の快適温度（°C）。なしなら null */
+export function sleepRating(l: Loadout): number | null {
+  if (has(l, 'sleepingWinter')) return -15;
+  if (has(l, 'sleeping')) return 3;
+  return null;
 }
