@@ -137,7 +137,7 @@ export function newGame(o: NewGameOptions): GameState {
   s.visited.add(stops[0].id);
   const goal = stops[stops.length - 1];
   say(s, `${stops[0].name}から出発（${season.label}）。${route ? `目的地は${goal.name}（${(route.length / 1000).toFixed(1)} km）` : '自由に歩く'}`, 'info');
-  if (s.light < 0.3) say(s, 'まだ暗い。ヘッドランプをつけて歩こう', 'info');
+  if (s.light < 0.3) say(s, `${startHour % 24 < 12 ? 'まだ暗い' : '日が暮れて暗い'}。ヘッドランプをつけて歩こう`, 'info');
   if (!has(s.gear, 'water')) say(s, '水を持っていない！ 小屋で買えるまでのどが渇く', 'warn');
   return s;
 }
@@ -400,7 +400,9 @@ function physiology(s: GameState, dt: number, kg: number, exposure: number) {
     clo += (shelter ? 0.6 : 0) + (p.fit.skills?.includes('survival') ? 0.5 : 0);
   }
   let feel = windChill(air, wind);
-  const inHut = !!s.atHut && (p.mode === 'rest' || !p.moving);
+  // 営業中の小屋のそばで止まっていれば、中で休んでいることにする
+  const hutHere = s.atHut && (p.mode === 'rest' || !p.moving) ? hutAt(s) : null;
+  const inHut = !!hutHere && hutHere.open && hutHere.place.kind !== 'tentsite';
   if (inHut) { feel = Math.max(feel, 14); rain = 0; wind = 0; }
   p.wet = clamp(p.wet + rain * 0.0008 * dt - (inHut ? 0.0006 : p.moving ? 0.00008 : 0.00004) * dt, 0, 1);
   const cloEff = clo * (1 - 0.6 * p.wet);
