@@ -32,6 +32,8 @@ interface Label {
   prio: number;
   visible: boolean;
   occluded: boolean;
+  /** 一度でも隠れているか確かめたか */
+  checked?: boolean;
   far: boolean;
 }
 
@@ -56,6 +58,7 @@ export function createLabels(host: HTMLElement): Labels {
   let rr = 0;
   let on = true;
   const v = new THREE.Vector3();
+  const lastCam = new THREE.Vector3(1e9, 0, 0);
 
   const ringH = (r: RingData, x: number, z: number) => {
     const fx = (x - r.x0) / r.cell, fz = (z - r.z0) / r.cell;
@@ -102,6 +105,8 @@ export function createLabels(host: HTMLElement): Labels {
     return el;
   }
 
+  /** 重なったら必ず残す山 */
+  const FAMOUS = /^(槍ヶ岳|奥穂高岳|北穂高岳|涸沢岳|前穂高岳|燕岳|大天井岳|常念岳|蝶ヶ岳|南岳|大喰岳|中岳|富士山|笠ヶ岳|立山|剱岳|白馬岳|乗鞍岳|御嶽山)$/;
   const KIND_D: Record<string, [number, number]> = {
     peak: [30000, 3], hut: [5000, 2], col: [3500, 1], tentsite: [1500, 1], trailhead: [4000, 2], shelter: [1500, 0], area: [2500, 0], pond: [2000, 0], bridge: [800, 0],
   };
@@ -115,7 +120,7 @@ export function createLabels(host: HTMLElement): Labels {
       for (const p of pls) {
         const [maxD, prio] = KIND_D[p.kind];
         const sub = p.kind === 'peak' ? `${Math.round(p.y)} m` : p.kind === 'hut' ? '山小屋' : p.kind === 'tentsite' ? 'テント場' : '';
-        const big = p.kind === 'peak' && p.y > 2850 ? 3 : prio;
+        const big = p.kind === 'peak' && FAMOUS.test(p.name) ? 4 : p.kind === 'peak' && p.y > 2850 && !/独標|小槍|ピーク/.test(p.name) ? 3 : prio;
         labels.push({ el: make(p.name, sub, p.kind), x: p.x, y: p.y + (p.kind === 'peak' ? 6 : 12), z: p.z, name: p.name, kind: p.kind, maxD: p.kind === 'peak' && p.y > 2850 ? 60000 : maxD, prio: big, visible: false, occluded: false, far: false });
       }
       const { lonW, latN, mLat, mLon } = nt.meta;
@@ -131,7 +136,7 @@ export function createLabels(host: HTMLElement): Labels {
           if (h > best) { best = h; bx = sx; bz = sz; }
         }
         x = bx; z = bz;
-        labels.push({ el: make(name, `${alt} m`, 'far'), x, y: Math.max(best, 0) + 30, z, name, kind: 'far', maxD: 400000, prio: 3, visible: false, occluded: false, far: true });
+        labels.push({ el: make(name, `${alt} m`, 'far'), x, y: Math.max(best, 0) + 30, z, name, kind: 'far', maxD: 400000, prio: FAMOUS.test(name) ? 4 : 3, visible: false, occluded: false, far: true });
       }
     },
     update(cam, w, h, now, fogDen) {
@@ -150,15 +155,19 @@ export function createLabels(host: HTMLElement): Labels {
       // 見通しより遠い札は出さない
       const vis = fogDen > 0 ? 1.6 / fogDen : 1e9;
       const cp = cam.position;
+      // 大きく動いたら（ワープなど）確かめ直す
+      if (lastCam.distanceTo(cp) > 300) for (const l of labels) l.checked = false;
+      lastCam.copy(cp);
       // 隠れているかの確認は 1 フレームに 8 枚
       for (let k = 0; k < 8 && labels.length; k++) {
         const l = labels[rr++ % labels.length];
         const d = Math.hypot(l.x - cp.x, l.z - cp.z);
-        if (d < l.maxD && d < vis) l.occluded = occluded(cp, l);
+        if (d < l.maxD && d < vis) { l.occluded = occluded(cp, l); l.checked = true; }
       }
       const shown: { l: Label; sx: number; sy: number; d: number }[] = [];
       for (const l of labels) {
         const d = Math.hypot(l.x - cp.x, l.z - cp.z);
+        if (!l.visible && d < l.maxD && d < vis && !l.checked) { l.occluded = occluded(cp, l); l.checked = true; }
         let ok = d < l.maxD && d < vis && !l.occluded && d > 25;
         let sx = 0, sy = 0;
         if (ok) {

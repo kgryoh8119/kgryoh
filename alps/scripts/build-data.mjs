@@ -4,7 +4,8 @@
 // 出力（public/data/）
 //   core.bin   遊ぶ範囲の高さ（15 m 間隔、Uint16 の 0.1 m 単位）、地物の印（Uint8）、植生（Uint8）
 //   core.json  範囲・登山道（線）・地点（小屋・山・登山口…）・川
-//   mid.bin    周り ±45 km の高さ（250 m 間隔、Int16 の m。海は -1）
+//   near.bin   遊ぶ範囲のすぐ外 ±13 km の高さ（100 m 間隔、Int16 の m。海は -1）
+//   mid.bin    周り ±45 km の高さ（250 m 間隔、同上）
 //   far.bin    周り ±170 km の高さ（1 km 間隔、同上）
 import { mkdirSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
@@ -17,8 +18,8 @@ const OUT = 'public/data';
 mkdirSync(CACHE, { recursive: true });
 mkdirSync(OUT, { recursive: true });
 
-// 遊ぶ範囲（西・東の経度、北・南の緯度）。中房温泉・燕岳〜槍ヶ岳〜穂高〜上高地
-const CORE = { lonW: 137.5935, lonE: 137.7675, latN: 36.4085, latS: 36.24, cell: 15 };
+// 遊ぶ範囲（西・東の経度、北・南の緯度）。中房温泉・北燕岳・燕岳〜槍ヶ岳〜穂高〜上高地
+const CORE = { lonW: 137.5935, lonE: 137.7675, latN: 36.4235, latS: 36.24, cell: 15 };
 const LAT0 = (CORE.latN + CORE.latS) / 2;
 const M_LAT = 110950; // 1 度あたりの m（北緯 36° 付近）
 const M_LON = 111320 * Math.cos((LAT0 * Math.PI) / 180);
@@ -88,12 +89,14 @@ function demMosaic(t) {
 
 // ---------------------------------------------------------------- 遊ぶ範囲の高さ
 
+const RINGS_ONLY = process.argv.includes('--rings');
 const pad = 0.01;
 console.log('DEM z14 …');
 const demT = await fetchTiles('dem_png', 14, CORE.lonW - pad, CORE.latS - pad, CORE.lonE + pad, CORE.latN + pad);
 const dem = demMosaic(demT);
 const width = (CORE.lonE - CORE.lonW) * M_LON, depth = (CORE.latN - CORE.latS) * M_LAT;
 const nx = Math.floor(width / CORE.cell) + 1, nz = Math.floor(depth / CORE.cell) + 1;
+if (!RINGS_ONLY) {
 const hdm = new Uint16Array(nx * nz);
 let hmin = 1e9, hmax = -1e9;
 for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) {
@@ -427,6 +430,7 @@ writeFileSync(`${OUT}/core.json`, JSON.stringify(core));
 const bin = Buffer.concat([Buffer.from(hdm.buffer), Buffer.from(flags.buffer), Buffer.from(veg.buffer)]);
 writeFileSync(`${OUT}/core.bin.gz`, gzipSync(bin, { level: 9 }));
 console.log('core.bin.gz', (readFileSync(`${OUT}/core.bin.gz`).length / 1e6).toFixed(2), 'MB / core.json', (readFileSync(`${OUT}/core.json`).length / 1e6).toFixed(2), 'MB');
+} // RINGS_ONLY
 
 // ---------------------------------------------------------------- 遠景
 
@@ -450,6 +454,7 @@ async function ring(file, z, radiusKm, cellM) {
   console.log(file, `${n}×${n}`, (readFileSync(`${OUT}/${file}`).length / 1e6).toFixed(2), 'MB');
 }
 console.log('遠景 …');
+await ring('near.bin.gz', 13, 13, 100);
 await ring('mid.bin.gz', 11, 45, 250);
 await ring('far.bin.gz', 8, 170, 1000);
 console.log('完了');

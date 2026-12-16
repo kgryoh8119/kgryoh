@@ -5,7 +5,7 @@ import { smoothstep } from '../sim/noise.ts';
 import { heightAt, heightBase, inField, type Terrain } from '../sim/terrain.ts';
 import { has, packKg } from '../sim/gear.ts';
 import { shakeAmp } from '../sim/rockfall.ts';
-import type { RingData } from '../sim/data.ts';
+import type { Rings } from './ground.ts';
 import type { GameState, GameEvent } from '../sim/state.ts';
 import type { WeatherKind } from '../sim/weather.ts';
 import { sunPosition } from '../sim/season.ts';
@@ -41,7 +41,7 @@ export interface TitleScene {
 export interface View {
   renderer: THREE.WebGLRenderer;
   cam: CamState;
-  setWorld(t: Terrain, mid: RingData, far: RingData): void;
+  setWorld(t: Terrain, rings: Rings): void;
   setTerrain(t: Terrain): void;
   render(s: GameState | null, dt: number, title?: TitleScene): void;
   /** カメラの前の向き（ワールドの x・z） */
@@ -53,6 +53,7 @@ export interface View {
   setLabels(on: boolean): void;
   ready: Promise<void>;
   info(): Record<string, unknown>;
+  dbg: Record<string, unknown>;
 }
 
 const OUTFIT_COLORS = [0xc8322b, 0x2f6fb5, 0x3d8a4a, 0xe08a1e, 0x7a3fa0, 0x2a2f38, 0xd8c24a, 0x1f8f8f, 0xb84a78, 0x5a6b7a];
@@ -66,7 +67,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, mod
   renderer.autoClear = false;
   renderer.info.autoReset = false;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
   const scene = new THREE.Scene();
   const farCam = new THREE.PerspectiveCamera(55, 1, 60, 420000);
@@ -90,7 +91,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, mod
   const target = new THREE.Vector3();
   let haveTarget = false;
   let terrain: Terrain | null = null;
-  let rings: [RingData, RingData] | null = null;
+  let rings: Rings | null = null;
   let quality: Quality = mobile ? 'mid' : 'high';
   let time = 0;
   let shake = 0;
@@ -109,6 +110,8 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, mod
   function resize() {
     const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight;
     const pr = quality === 'low' ? 1 : quality === 'mid' ? Math.min(devicePixelRatio, 1.5) : Math.min(devicePixelRatio, 2);
+    props.setDensity(quality === 'low' ? 0.35 : quality === 'mid' ? 0.65 : 1);
+    ground.setDetail(quality === 'low' ? 0.5 : quality === 'mid' ? 0.7 : 1);
     renderer.setPixelRatio(pr);
     renderer.setSize(w, h, false);
     for (const c of [farCam, nearCam]) { c.aspect = w / h; c.updateProjectionMatrix(); }
@@ -119,7 +122,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, mod
     terrain = t;
     ground.setTerrain(t);
     props.setTerrain(t);
-    if (rings) labels.setTerrain(t, rings[0], rings[1]);
+    if (rings) labels.setTerrain(t, rings.mid, rings.far);
   }
 
   function outfitFor(s: GameState): Outfit {
@@ -333,7 +336,6 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, mod
     if (flash > 0) sky.hemi.intensity += 3 * (flash / 0.18);
     // 影は近景の四角の中だけ。昼・晴れのときだけ
     const shadows = quality !== 'low' && sky.sun.intensity > 0.6;
-    sky.sun.castShadow = shadows;
     // ヘッドランプ
     if (s && me && s.player.lampOn && day < 0.6) {
       me.headWorld(lamp.position);
@@ -353,7 +355,10 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, mod
     renderer.setRenderTarget(null);
     renderer.info.reset();
     renderer.clear();
+    // 遠景には影がいらない（影の地図は近景を描く前に作る）
+    sky.sun.castShadow = false;
     renderer.render(scene, farCam);
+    sky.sun.castShadow = shadows;
     renderer.clearDepth();
     if (shadows) renderer.shadowMap.needsUpdate = true;
     renderer.render(scene, nearCam);
@@ -363,11 +368,10 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, mod
     renderer,
     cam,
     get quality() { return quality; },
-    setWorld(t, mid, far) {
-      rings = [mid, far];
-      ground.setRings(mid, far);
+    setWorld(t, rs) {
+      rings = rs;
       setTerrain(t);
-      ground.setRings(mid, far);
+      ground.setRings(rs);
     },
     setTerrain,
     render,
@@ -394,6 +398,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, mod
     setQuality(q) { quality = q; resize(); },
     setLabels(on) { labels.setVisible(on); },
     ready: ready.then(() => undefined),
+    dbg: { scene, ground, props, sky, labels, farCam, nearCam, THREE },
     info() {
       return {
         calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries,

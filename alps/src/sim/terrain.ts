@@ -220,7 +220,8 @@ function classifyGround(t: Terrain) {
     if (f & F.WATER) g = S.WATER;
     else if (f & (F.ROCK | F.CLIFF) || sl > 1.25) g = S.ROCK;
     else if (f & (F.GRAVEL | F.EARTH)) g = S.SCREE;
-    else if (v === V.CONIFER || v === V.BROAD) g = y > 2650 && sl > 0.7 ? S.SCREE : S.FOREST;
+    // 植生記号は近くの記号を広げたものなので、森林限界（2450 m 前後）より上はハイマツ帯にする
+    else if (v === V.CONIFER || v === V.BROAD) g = y > 2420 + ((ix * 7 + iz * 13) % 9) * 10 ? (sl > 0.8 ? S.SCREE : S.HAIMATSU) : S.FOREST;
     else if (v === V.HAIMATSU) g = sl > 0.95 ? S.SCREE : S.HAIMATSU;
     else if (v === V.WASTE) g = sl > 0.6 || y > 2850 ? S.SCREE : S.MEADOW;
     else if (v === V.SASA) g = S.MEADOW;

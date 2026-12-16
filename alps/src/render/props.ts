@@ -30,24 +30,52 @@ function withGlow(g: THREE.BufferGeometry, v: number) {
 
 // ---------------------------------------------------------------- 形
 
+/** 下ほど暗く（木の内側の影）。y0〜y1 の高さで 0.55〜1.1 倍 */
+function shadeByHeight(g: THREE.BufferGeometry, y0: number, y1: number, lo = 0.55, hi = 1.1) {
+  const p = g.attributes.position, c = g.attributes.color;
+  for (let i = 0; i < p.count; i++) {
+    const k = lo + (hi - lo) * clamp((p.getY(i) - y0) / (y1 - y0), 0, 1);
+    c.setXYZ(i, c.getX(i) * k, c.getY(i) * k, c.getZ(i) * k);
+  }
+  return g;
+}
+
+/** 丸い塊：法線を中心からの向きにして、なめらかに見せる */
+function blob(r: number, sx: number, sy: number, sz: number, x: number, y: number, z: number, seed: number) {
+  const g = new THREE.IcosahedronGeometry(r, 0);
+  const p = g.attributes.position, n = g.attributes.normal;
+  for (let i = 0; i < p.count; i++) {
+    const vx = p.getX(i), vy = p.getY(i), vz = p.getZ(i);
+    const k = 0.86 + 0.28 * hash2(Math.round(vx * 97), Math.round(vy * 97), Math.round(vz * 97) + seed);
+    p.setXYZ(i, vx * k * sx + x, vy * k * sy + y, vz * k * sz + z);
+    const l = Math.hypot(vx, vy * 1.4, vz) || 1;
+    n.setXYZ(i, vx / l, (vy * 1.4) / l, vz / l);
+  }
+  return colored(g, srgb(255, 255, 255));
+}
+
 function coniferGeo() {
-  const trunk = colored(new THREE.CylinderGeometry(0.05, 0.08, 0.3, 5).translate(0, 0.15, 0), srgb(84, 62, 44));
-  const c1 = colored(new THREE.ConeGeometry(0.34, 0.6, 7).translate(0, 0.48, 0), srgb(255, 255, 255));
-  const c2 = colored(new THREE.ConeGeometry(0.25, 0.5, 7).translate(0, 0.78, 0), srgb(255, 255, 255));
-  return mergeGeometries([trunk, c1, c2]);
+  const trunk = colored(new THREE.CylinderGeometry(0.035, 0.07, 0.3, 5).translate(0, 0.15, 0), srgb(84, 62, 44));
+  const c1 = colored(new THREE.ConeGeometry(0.36, 0.5, 7).translate(0, 0.42, 0), srgb(255, 255, 255));
+  const c2 = colored(new THREE.ConeGeometry(0.28, 0.42, 7).translate(0, 0.66, 0), srgb(255, 255, 255));
+  const c3 = colored(new THREE.ConeGeometry(0.17, 0.34, 6).translate(0, 0.86, 0), srgb(255, 255, 255));
+  return shadeByHeight(mergeGeometries([trunk, c1, c2, c3]), 0.15, 1.0);
 }
 
 function broadGeo() {
   const trunk = colored(new THREE.CylinderGeometry(0.04, 0.07, 0.5, 5).translate(0, 0.25, 0), srgb(96, 80, 66));
-  const blob = colored(new THREE.IcosahedronGeometry(0.36, 0).scale(1, 0.85, 1).translate(0, 0.66, 0), srgb(255, 255, 255));
-  const blob2 = colored(new THREE.IcosahedronGeometry(0.24, 0).translate(0.16, 0.5, 0.1), srgb(255, 255, 255));
-  return mergeGeometries([trunk, blob, blob2]);
+  const b1 = blob(0.36, 1, 0.85, 1, 0, 0.66, 0, 1);
+  const b2 = blob(0.25, 1, 0.9, 1, 0.18, 0.52, 0.1, 2);
+  const b3 = blob(0.22, 1, 0.9, 1, -0.16, 0.56, -0.12, 3);
+  return shadeByHeight(mergeGeometries([trunk, b1, b2, b3]), 0.3, 0.95);
 }
 
+/** ハイマツ：低く横に広がる丸いかたまりが 3 つ */
 function shrubGeo() {
-  const a = colored(new THREE.DodecahedronGeometry(0.5, 0).scale(1.3, 0.45, 1).translate(0, 0.16, 0), srgb(255, 255, 255));
-  const b = colored(new THREE.DodecahedronGeometry(0.35, 0).scale(1, 0.5, 1.2).translate(0.45, 0.12, 0.2), srgb(255, 255, 255));
-  return mergeGeometries([a, b]);
+  const a = blob(0.42, 1.25, 0.62, 1.05, 0, 0.12, 0, 4);
+  const b = blob(0.3, 1.1, 0.6, 1.2, 0.42, 0.06, 0.18, 5);
+  const c = blob(0.28, 1.2, 0.55, 1, -0.36, 0.05, -0.2, 6);
+  return shadeByHeight(mergeGeometries([a, b, c]), -0.1, 0.38, 0.6, 1.15);
 }
 
 function rockGeo() {
@@ -97,6 +125,8 @@ export interface Props {
   update(s: GameState, dt: number, inNear: (x: number, z: number, m?: number) => boolean): void;
   /** 小屋の窓の明かり（夜） */
   setNight(k: number): void;
+  /** 木などの量（0.5〜1）。スマホでは少なめ */
+  setDensity(k: number): void;
   lastCenter: THREE.Vector2;
 }
 
@@ -162,6 +192,7 @@ export function createProps(): Props {
   const up = new THREE.Vector3(0, 1, 0);
   const lastCenter = new THREE.Vector2(-1e9, -1e9);
   let terrain: Terrain | null = null;
+  let density = 1;
 
   function put(scat: Scatter, near: boolean, x: number, y: number, z: number, rotY: number, sx: number, sy: number, sz: number, c: THREE.Color) {
     const m = near ? scat.near : scat.far;
@@ -243,8 +274,8 @@ export function createProps(): Props {
     const season = t.season.id;
     const winter = season === 'winter';
     const cellAt = (x: number, z: number) => clamp(Math.round(z / cell), 0, t.nz - 1) * nx + clamp(Math.round(x / cell), 0, nx - 1);
-    // 木（650 m 以内、7 m 間隔）
-    const R = 650, SP = 7;
+    // 木（650 m 以内、7 m 間隔。画質が低いと狭く）
+    const R = Math.round(650 * (0.45 + 0.55 * density)), SP = 7;
     const gx0 = Math.floor((px - R) / SP), gx1 = Math.ceil((px + R) / SP), gz0 = Math.floor((pz - R) / SP), gz1 = Math.ceil((pz + R) / SP);
     for (let gz = gz0; gz <= gz1; gz++) for (let gx = gx0; gx <= gx1; gx++) {
       const r1 = hash2(gx, gz, 1);
@@ -256,7 +287,7 @@ export function createProps(): Props {
       if (g !== S.FOREST || t.trailDist[i] < 4) continue;
       if (r1 > 0.82) continue;
       // 遠くは間引く
-      if (d > 380 && r1 > 0.5) continue;
+      if (d > 380 * (0.5 + 0.5 * density) && r1 > 0.5) continue;
       const near = inNear(x, z, 4);
       const y = near ? heightAt(t, x, z) - 0.2 : heightBase(t, x, z) - 0.3;
       const tall = 15 - 11 * smoothstep(1700, 2450, y);
@@ -278,8 +309,8 @@ export function createProps(): Props {
         put(conifer, near, x, y, z, rot, hgt * 0.55, hgt, hgt * 0.55, col);
       }
     }
-    // ハイマツ・ササ（320 m 以内、4 m 間隔）
-    const R2 = 320, SP2 = 4;
+    // ハイマツ・岩（320 m 以内、4 m 間隔）
+    const R2 = Math.round(320 * (0.5 + 0.5 * density)), SP2 = 4;
     for (let gz = Math.floor((pz - R2) / SP2); gz <= Math.ceil((pz + R2) / SP2); gz++) for (let gx = Math.floor((px - R2) / SP2); gx <= Math.ceil((px + R2) / SP2); gx++) {
       const r1 = hash2(gx, gz, 11);
       const x = (gx + hash2(gx, gz, 12)) * SP2, z = (gz + hash2(gx, gz, 13)) * SP2;
@@ -290,10 +321,10 @@ export function createProps(): Props {
       const near = inNear(x, z, 3);
       if (g === S.HAIMATSU && r1 < 0.72) {
         if (t.snow[i] > 0.6) continue; // 冬は雪の下
-        col.copy(srgb(46, 78, 40)).multiplyScalar(0.8 + 0.4 * hash2(gx, gz, 14));
-        const y = (near ? heightAt(t, x, z) : heightBase(t, x, z)) - 0.15;
-        const sz = 1.6 + 2.2 * hash2(gx, gz, 15);
-        put(shrub, near, x, y, z, r1 * 30, sz, 0.8 + 1.6 * hash2(gx, gz, 16), sz, col);
+        col.copy(srgb(58, 94, 46)).multiplyScalar(0.8 + 0.4 * hash2(gx, gz, 14));
+        const y = (near ? heightAt(t, x, z) : heightBase(t, x, z)) - 0.1;
+        const sz = 1.3 + 1.9 * hash2(gx, gz, 15);
+        put(shrub, near, x, y, z, r1 * 30, sz, sz * (0.45 + 0.4 * hash2(gx, gz, 16)), sz * (0.8 + 0.4 * hash2(gx, gz, 19)), col);
       } else if ((g === S.SCREE || g === S.ROCK) && r1 < 0.3) {
         const y = (near ? heightAt(t, x, z) : heightBase(t, x, z)) - 0.1;
         const sz = 0.4 + 1.4 * hash2(gx, gz, 17) ** 2;
@@ -465,5 +496,6 @@ export function createProps(): Props {
     rebuild,
     update,
     setNight(k) { glow.value = k; },
+    setDensity(k) { if (k !== density) { density = k; lastCenter.set(-1e9, -1e9); } },
   };
 }

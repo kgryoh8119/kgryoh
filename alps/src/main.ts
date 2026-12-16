@@ -145,11 +145,12 @@ let title: TitleScene | null = null;
 function titleScene(t: Terrain): TitleScene {
   const hut = placeByName(t, '燕山荘')!;
   const yari = placeByName(t, '槍ヶ岳')!;
+  // 小屋の上から槍ヶ岳の方を見下ろす（雲海の朝）
   view.cam.mode = 'follow';
-  view.cam.yaw = Math.atan2(yari.x - hut.x, yari.z - hut.z) - 0.35;
-  view.cam.pitch = 0.06;
-  view.cam.dist = 30;
-  return { x: hut.x - 60, z: hut.z + 40, hour: 5.05, doy: dayOfYear(8, 5), weather: 'clear', sea: true };
+  view.cam.yaw = Math.atan2(yari.x - hut.x, yari.z - hut.z) - 0.25;
+  view.cam.pitch = 0.2;
+  view.cam.dist = 70;
+  return { x: hut.x - 30, z: hut.z + 30, hour: 5.5, doy: dayOfYear(8, 5), weather: 'clear', sea: true };
 }
 
 // ---------------------------------------------------------------- ループ
@@ -201,7 +202,7 @@ async function boot() {
   console.info(`terrain ${(performance.now() - t0).toFixed(0)} ms`);
   $('loadMsg').textContent = '景色を準備中…';
   bar.style.width = '95%';
-  view.setWorld(world, data.mid, data.far);
+  view.setWorld(world, data);
   planUi.setTerrain(world);
   await view.ready;
   title = titleScene(world);

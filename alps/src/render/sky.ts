@@ -203,9 +203,9 @@ export function createSky(): Sky {
       sun.position.copy(p).addScaledVector(sd, 200);
       sun.target.position.copy(p);
       // 空の明るさ
-      hemi.intensity = 0.06 + 1.25 * day * (1 - 0.35 * over);
+      hemi.intensity = 0.08 + 1.5 * day * (1 - 0.35 * over);
       hemi.color.setRGB(0.55 + 0.25 * over, 0.68 + 0.12 * over, 1.0 - 0.05 * over);
-      hemi.groundColor.setRGB(0.42, 0.36, 0.3);
+      hemi.groundColor.setRGB(0.5, 0.45, 0.38);
       // 月明かり（夜でも稜線がうっすら見える）
       const night = 1 - day;
       moon.intensity = 0.22 * night * (1 - 0.75 * over);

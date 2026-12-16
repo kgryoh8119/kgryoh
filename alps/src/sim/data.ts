@@ -81,6 +81,7 @@ export function decodeRing(binIn: Uint8Array): RingData {
 
 export interface AllData {
   core: CoreData;
+  near: RingData;
   mid: RingData;
   far: RingData;
 }
@@ -93,12 +94,13 @@ export async function fetchData(base: string, onProgress?: (msg: string) => void
     if (!r.ok) throw new Error(`${name}: ${r.status}`);
     return new Uint8Array(await r.arrayBuffer());
   };
-  const [json, bin, mid, far] = await Promise.all([
+  const [json, bin, near, mid, far] = await Promise.all([
     get('core.json').then((b) => JSON.parse(new TextDecoder().decode(b)) as CoreJson),
     get('core.bin.gz'),
+    get('near.bin.gz'),
     get('mid.bin.gz'),
     get('far.bin.gz'),
   ]);
   onProgress?.('地形を組み立て中…');
-  return { core: decodeCore(json, bin), mid: decodeRing(mid), far: decodeRing(far) };
+  return { core: decodeCore(json, bin), near: decodeRing(near), mid: decodeRing(mid), far: decodeRing(far) };
 }
