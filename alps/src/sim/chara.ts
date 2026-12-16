@@ -26,14 +26,33 @@ export const SKILL_LABEL: Record<Skill, string> = {
   gentle: '急げない（息が上がらないペースに抑える）',
 };
 
+/** かぶり物：なし・ヘルメット・ニット帽・キャップ・つば広の帽子・シルクハット・手ぬぐい */
+export type HeadKind = 'none' | 'helmet' | 'knit' | 'cap' | 'brim' | 'tophat' | 'towel';
+/** 髪型：短い・坊主・肩まで・ポニーテール・おだんご・ぼさぼさ・はげ */
+export type HairKind = 'short' | 'buzz' | 'long' | 'pony' | 'bun' | 'messy' | 'bald';
+
 export interface CharaLook {
   jacket: number;
+  /** 上着の肩の切り替え・袖口の色 */
+  accent: number;
   pants: number;
   pack: number;
   hat: number;
-  /** 0 なし / 1 帽子 / 2 ヘルメット風 / 3 ハット */
-  head: 0 | 1 | 2 | 3;
+  head: HeadKind;
   skin: number;
+  hair: HairKind;
+  hairColor: number;
+  /** 1 めがね・2 サングラス */
+  glasses?: 1 | 2;
+  /** 1 口ひげ・2 短いあごひげ */
+  beard?: 1 | 2;
+  gloves?: number;
+  boots?: number;
+  shorts?: boolean;
+  shortSleeve?: boolean;
+  coat?: boolean;
+  bowtie?: boolean;
+  muscle?: number;
 }
 
 export interface CharaDef {
@@ -68,7 +87,7 @@ export const CHARAS: CharaDef[] = [
     sex: '男性', age: 34, heightCm: 172, weightKg: 68, money: 40000,
     fit: F('ふつう', 930, 185, 66, 184, { bodyKg: 68 }),
     skills: [],
-    look: { jacket: 0x2f6fd0, pants: 0x3a3f4a, pack: 0x2d6b3c, hat: 0x2b2f38, head: 1, skin: 0xe0b48c },
+    look: { jacket: 0x2f6fd0, accent: 0x1c2f55, pants: 0x3a3f4a, pack: 0x2d6b3c, hat: 0x2b2f38, head: 'cap', skin: 0xe0b48c, hair: 'short', hairColor: 0x17120e, glasses: 1, boots: 0x6a4a32 },
   },
   {
     id: 'cook', name: '元自衛隊員の料理人', icon: '🍳', catch: '重い荷物と野営はおまかせ',
@@ -76,7 +95,7 @@ export const CHARAS: CharaDef[] = [
     sex: '男性', age: 41, heightCm: 178, weightKg: 80, money: 50000,
     fit: F('鍛えている', 1150, 250, 56, 178, { bodyKg: 80, loadMul: 0.72, maxPackKg: 35, coldMul: 0.85, mentalMul: 0.8, foodMul: 1.4 }),
     skills: ['cook', 'survival'],
-    look: { jacket: 0x5b6b3a, pants: 0x4a4a3c, pack: 0x3d4a2c, hat: 0x5b6b3a, head: 3, skin: 0xc89870 },
+    look: { jacket: 0x5b6b3a, accent: 0x353d22, pants: 0x4a4a3c, pack: 0x3d4a2c, hat: 0xf2f0ea, head: 'towel', skin: 0xc89870, hair: 'buzz', hairColor: 0x15110d, beard: 1, boots: 0x2e2620, muscle: 0.5 },
   },
   {
     id: 'runner', name: '貧乏なトレイルランナー', icon: '🏃‍♀️', catch: '速い・軽い・お金がない',
@@ -84,7 +103,7 @@ export const CHARAS: CharaDef[] = [
     sex: '女性', age: 27, heightCm: 160, weightKg: 48, money: 6000,
     fit: F('健脚（速い）', 960, 235, 48, 190, { bodyKg: 48, speedMul: 1.12, loadMul: 1.3, maxPackKg: 16, coldMul: 1.2 }),
     skills: [],
-    look: { jacket: 0xe0405a, pants: 0x222630, pack: 0x30c0c8, hat: 0xffffff, head: 1, skin: 0xe8c09a },
+    look: { jacket: 0xe0405a, accent: 0x2a2a34, pants: 0x222630, pack: 0x30c0c8, hat: 0xffffff, head: 'cap', skin: 0xe8c09a, hair: 'pony', hairColor: 0x2a1a12, glasses: 2, boots: 0xd8dce0, shorts: true, shortSleeve: true },
   },
   {
     id: 'lifter', name: 'パワーだけの重量挙げ選手', icon: '🏋️', catch: '荷物は軽々、でも息が続かない',
@@ -92,7 +111,7 @@ export const CHARAS: CharaDef[] = [
     sex: '男性', age: 30, heightCm: 175, weightKg: 105, money: 30000,
     fit: F('力持ち', 1120, 170, 68, 180, { bodyKg: 105, loadMul: 0.55, maxPackKg: 40, speedMul: 0.95, slipMul: 1.25, altMul: 1.2 }),
     skills: [],
-    look: { jacket: 0xd06020, pants: 0x30303a, pack: 0x202020, hat: 0x202020, head: 0, skin: 0xd8a880 },
+    look: { jacket: 0xd06020, accent: 0x222222, pants: 0x30303a, pack: 0x202020, hat: 0x202020, head: 'none', skin: 0xd8a880, hair: 'buzz', hairColor: 0x15110d, beard: 2, boots: 0x3a3a3e, shortSleeve: true, muscle: 1 },
   },
   {
     id: 'scientist', name: '天才科学者のガリ勉', icon: '🧪', catch: '体は弱いが、頭で登る',
@@ -100,7 +119,7 @@ export const CHARAS: CharaDef[] = [
     sex: '男性', age: 22, heightCm: 168, weightKg: 55, money: 30000,
     fit: F('体力に自信なし', 760, 150, 74, 195, { bodyKg: 55, loadMul: 1.15, mentalMul: 0.9 }),
     skills: ['forecast', 'navi'],
-    look: { jacket: 0xf0f0f0, pants: 0x50586a, pack: 0x4060a0, hat: 0x303030, head: 0, skin: 0xf0cca8 },
+    look: { jacket: 0xf0f0f0, accent: 0xb8c0c8, pants: 0x50586a, pack: 0x4060a0, hat: 0x303030, head: 'none', skin: 0xf0cca8, hair: 'messy', hairColor: 0x2a2018, glasses: 1, boots: 0x5a5e66, coat: true },
   },
   {
     id: 'rich', name: '金持ちの引きこもり', icon: '💰', catch: 'お金と最新の道具はある',
@@ -108,7 +127,7 @@ export const CHARAS: CharaDef[] = [
     sex: '男性', age: 38, heightCm: 170, weightKg: 82, money: 300000,
     fit: F('運動不足', 720, 135, 80, 180, { bodyKg: 82, mentalMul: 1.4, coldMul: 1.05, gearKgMul: 0.8 }),
     skills: ['rich'],
-    look: { jacket: 0xd4af37, pants: 0x202024, pack: 0x8a1c2c, hat: 0xd4af37, head: 1, skin: 0xf2d0b0 },
+    look: { jacket: 0xd4af37, accent: 0x1a1a1a, pants: 0x202024, pack: 0x8a1c2c, hat: 0xf0e8d4, head: 'brim', skin: 0xf2d0b0, hair: 'short', hairColor: 0x3a2818, glasses: 2, beard: 1, boots: 0x7a4a2a },
   },
   {
     id: 'granny', name: '元気なおばあちゃん', icon: '👵', catch: '山歴 50 年。ゆっくり、でも止まらない',
@@ -116,7 +135,7 @@ export const CHARAS: CharaDef[] = [
     sex: '女性', age: 72, heightCm: 150, weightKg: 46, money: 60000,
     fit: F('ベテラン', 520, 220, 70, 150, { bodyKg: 46, speedMul: 0.88, loadMul: 1.2, maxPackKg: 14, slipMul: 0.7, coldMul: 1.15, altMul: 0.7, restMul: 1.6, mentalMul: 0.7 }),
     skills: ['veteran'],
-    look: { jacket: 0x9a4ab0, pants: 0x505060, pack: 0xc06030, hat: 0xe8d8a0, head: 3, skin: 0xe0b898 },
+    look: { jacket: 0x9a4ab0, accent: 0x5a2a70, pants: 0x505060, pack: 0xc06030, hat: 0xe8d8a0, head: 'brim', skin: 0xe0b898, hair: 'bun', hairColor: 0xc4c2be, glasses: 1, gloves: 0xf2f0ea, boots: 0x6a5a4a },
   },
   {
     id: 'magician', name: '小学生のマジシャン', icon: '🪄', catch: 'いつでも元気、荷物は小さく',
@@ -124,7 +143,7 @@ export const CHARAS: CharaDef[] = [
     sex: '男性', age: 11, heightCm: 140, weightKg: 35, money: 5000,
     fit: F('子ども', 560, 130, 80, 205, { bodyKg: 35, speedMul: 0.9, loadMul: 1.5, maxPackKg: 10, coldMul: 1.3, mentalMul: 0.55, priceMul: 0.6 }),
     skills: ['magic'],
-    look: { jacket: 0x202060, pants: 0x202020, pack: 0xf0c020, hat: 0x101010, head: 3, skin: 0xf2d0b0 },
+    look: { jacket: 0x202060, accent: 0xb01828, pants: 0x202020, pack: 0xf0c020, hat: 0x101010, head: 'tophat', skin: 0xf2d0b0, hair: 'short', hairColor: 0x2a1a10, boots: 0x202022, bowtie: true },
   },
   // ---- 山を下りると解放
   {
@@ -133,7 +152,7 @@ export const CHARAS: CharaDef[] = [
     sex: '男性', age: 45, heightCm: 174, weightKg: 70, money: 80000,
     fit: F('上級者（けが）', 1250, 260, 52, 176, { bodyKg: 70, slipMul: 0.8, mentalMul: 0.8, restMul: 1.3 }),
     skills: ['navi', 'forecast', 'veteran'], injury: 2, unlockClears: 1,
-    look: { jacket: 0x1c7a6a, pants: 0x303038, pack: 0x606a70, hat: 0x1c7a6a, head: 2, skin: 0xd8a880 },
+    look: { jacket: 0x1c7a6a, accent: 0x0e3f37, pants: 0x303038, pack: 0x606a70, hat: 0xe8e8e4, head: 'helmet', skin: 0xd8a880, hair: 'short', hairColor: 0x4a4440, beard: 2, boots: 0x4a3a2c },
   },
   {
     id: 'papa', name: '赤ちゃんを背負ったパパ', icon: '👶', catch: '背中に 9 kg の宝物',
@@ -141,7 +160,7 @@ export const CHARAS: CharaDef[] = [
     sex: '男性', age: 33, heightCm: 176, weightKg: 72, money: 45000,
     fit: F('ふつう', 980, 195, 62, 186, { bodyKg: 72, extraKg: 9, maxPackKg: 30 }),
     skills: ['baby'], unlockClears: 2,
-    look: { jacket: 0xf08a30, pants: 0x3a4050, pack: 0x7a5a9a, hat: 0x3a4050, head: 1, skin: 0xe0b48c },
+    look: { jacket: 0xf08a30, accent: 0x3a4050, pants: 0x3a4050, pack: 0x7a5a9a, hat: 0x3a4050, head: 'cap', skin: 0xe0b48c, hair: 'short', hairColor: 0x17120e, beard: 2, boots: 0x6a4a32 },
   },
   {
     id: 'guide', name: '妊娠中の山岳ガイド', icon: '🤰', catch: '安定期。医師と相談して、無理せずに',
@@ -149,7 +168,7 @@ export const CHARAS: CharaDef[] = [
     sex: '女性', age: 32, heightCm: 163, weightKg: 62, money: 70000,
     fit: F('ガイド（ゆっくり）', 900, 220, 64, 182, { bodyKg: 62, loadMul: 1.4, maxPackKg: 8, altMul: 1.3, mentalMul: 0.8 }),
     skills: ['navi', 'forecast', 'veteran', 'gentle'], unlockClears: 3,
-    look: { jacket: 0x40a0c0, pants: 0x404858, pack: 0x2a6a8a, hat: 0xf0f0f0, head: 1, skin: 0xe8c4a0 },
+    look: { jacket: 0x40a0c0, accent: 0x1a3a50, pants: 0x404858, pack: 0x2a6a8a, hat: 0xf0f0f0, head: 'helmet', skin: 0xe8c4a0, hair: 'long', hairColor: 0x2a1810, boots: 0x5a5048 },
   },
 ];
 

@@ -1,25 +1,60 @@
 // 人物：Mixamo の骨組みと動き（three.js 付属の Xbot。立つ・歩く・走る・うなだれる・忍び足・うなずき）を使う。
-// 服の色は骨組みの元の姿勢での高さで塗り分け、ザック・ヘルメット・ストック・ヘッドランプを骨にくっつける。
+// 服・顔・髪は cloth.ts で人形の表面に描き、髪の膨らみ・帽子・めがね・ヘッドランプ・ザックは gear.ts で作って骨にくっつける。
+// ストックは手と地面を毎フレーム結ぶ。
 // 坂の前傾・疲れてうつむく・息切れで肩が上下する・休憩で座る・転倒で倒れる、を動きに重ねる
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { clamp, smoothstep } from '../sim/noise.ts';
-import { LAYER_NEAR, patchMaterial, srgb } from './shared.ts';
+import { LAYER_NEAR, patchMaterial } from './shared.ts';
+import { clothMaterial, clothUniforms, HAIR_ID, type ClothUniforms } from './cloth.ts';
+import {
+  addGlasses, addHeadwear, addLamp, addPack, buildKit, faceGeometry, gearMaterial, hairGeometry, Kit, makeBodyData, poleGeometry, POLE_LEN,
+  type BodyData, type HairKind, type HeadKind,
+} from './gear.ts';
 import { fetchBytes } from '../sim/data.ts';
 import type { Animal } from '../sim/state.ts';
 
 export interface Outfit {
   jacket: number;
+  /** 肩の切り替え・袖口などの色（なければ上着を暗くした色） */
+  accent?: number;
   pants: number;
   pack: number;
   hat: number;
-  /** 0 なし・1 ヘルメット・2 ニット帽・3 キャップ */
-  head: 0 | 1 | 2 | 3;
+  head: HeadKind;
+  hair?: HairKind;
+  hairColor?: number;
+  /** 1 めがね・2 サングラス */
+  glasses?: 0 | 1 | 2;
+  /** 1 口ひげ・2 短いあごひげ */
+  beard?: 0 | 1 | 2;
+  /** 手袋の色（なければ素手） */
+  gloves?: number;
+  boots?: number;
+  skin?: number;
+  female?: boolean;
+  child?: boolean;
+  /** 0 若い〜1 年配 */
+  age?: number;
   packL: number;
   poles: boolean;
   axe: boolean;
-  skin?: number;
+  /** マット（テント泊・野宿） */
+  mat?: boolean;
+  baby?: boolean;
+  belly?: boolean;
+  /** 右脚のギプス */
+  cast?: boolean;
+  shorts?: boolean;
+  /** 長い上着（白衣のような） */
+  coat?: boolean;
+  /** 冬のスパッツ */
+  gaiters?: boolean;
+  shortSleeve?: boolean;
+  bowtie?: boolean;
+  /** 0〜1 腕や胸が太い */
+  muscle?: number;
 }
 
 /** 1 人分の見た目の状態（毎フレーム渡す） */
@@ -38,6 +73,12 @@ export interface Pose {
   lamp: boolean;
   /** 防寒着・雨具で上着の色を変える */
   jacket?: number;
+  /** ダウンを着ている（ふくらむ） */
+  puffy?: boolean;
+  /** 雨具を着ている（つやが出る） */
+  shiny?: boolean;
+  /** 添え木（骨折の手当て済み） */
+  splint?: boolean;
 }
 
 export interface Person {
@@ -54,6 +95,7 @@ export interface Person {
 interface Template {
   scene: THREE.Group;
   clips: THREE.AnimationClip[];
+  body: BodyData;
 }
 
 let template: Template | null = null;
@@ -64,19 +106,10 @@ export function loadPeople(url: string): Promise<Template> {
   loading = fetchBytes(url).then((b) => new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, '')).then((g) => {
     const scene = g.scene as THREE.Group;
     scene.updateMatrixWorld(true);
-    // 元の姿勢での高さ・横の位置を頂点に持たせる（服の塗り分け用）
-    scene.traverse((o) => {
-      const m = o as THREE.SkinnedMesh;
-      if (!m.isSkinnedMesh) return;
-      const pos = m.geometry.attributes.position;
-      const bind = new Float32Array(pos.count * 2);
-      const v = new THREE.Vector3();
-      for (let i = 0; i < pos.count; i++) {
-        v.fromBufferAttribute(pos, i).applyMatrix4(m.bindMatrix).applyMatrix4(m.matrixWorld);
-        bind[i * 2] = v.y; bind[i * 2 + 1] = Math.abs(v.x);
-      }
-      m.geometry.setAttribute('aBind', new THREE.BufferAttribute(bind, 2));
-    });
+    // 人形の頂点は元の姿勢のままメートル単位で入っている（服の塗り分け・体に沿う形づくりに使う）
+    const meshes: THREE.SkinnedMesh[] = [];
+    scene.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) meshes.push(o as THREE.SkinnedMesh); });
+    const body = makeBodyData(meshes);
     const clips = g.animations;
     // 姿勢の重ね合わせ用（うなだれる・忍び足・うなずき・首振り）
     for (const name of ['sad_pose', 'sneak_pose', 'agree', 'headShake']) {
@@ -90,7 +123,7 @@ export function loadPeople(url: string): Promise<Template> {
         clips[clips.indexOf(c)] = sub;
       }
     }
-    template = { scene, clips };
+    template = { scene, clips, body };
     return template;
   });
   return loading;
@@ -98,35 +131,8 @@ export function loadPeople(url: string): Promise<Template> {
 
 export const peopleReady = () => !!template;
 
-const BONES = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'LeftHand', 'RightHand', 'LeftUpLeg', 'RightUpLeg', 'LeftLeg', 'RightLeg', 'LeftArm', 'RightArm', 'LeftForeArm', 'RightForeArm'] as const;
+const BONES = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'LeftHand', 'RightHand', 'LeftHandMiddle1', 'RightHandMiddle1', 'LeftUpLeg', 'RightUpLeg', 'LeftLeg', 'RightLeg', 'LeftArm', 'RightArm', 'LeftForeArm', 'RightForeArm'] as const;
 type BoneName = (typeof BONES)[number];
-
-function clothMaterial(src: THREE.MeshStandardMaterial, joints: boolean, u: Record<string, { value: unknown }>) {
-  const m = new THREE.MeshLambertMaterial({ color: 0xffffff });
-  void src;
-  m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, u);
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec2 aBind;\nvarying vec2 vBind;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBind = aBind;');
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>
-varying vec2 vBind;
-uniform vec3 uJacket; uniform vec3 uPants; uniform vec3 uBoots; uniform vec3 uSkin; uniform vec3 uHat; uniform vec3 uGlove;`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
-{
-  float h = vBind.x, ax = vBind.y;
-  vec3 c = uPants;
-  if (h < 0.11) c = uBoots;
-  else if (h > 1.47 && ax < 0.16) c = h > 1.70 ? uHat : uSkin;
-  else if (ax > 0.66) c = uGlove;
-  else if (h > 0.98 || ax > 0.24) c = uJacket;
-  diffuseColor.rgb = c * ${joints ? '0.62' : '1.0'};
-}`);
-  };
-  m.customProgramCacheKey = () => (joints ? 'cloth-j' : 'cloth');
-  return patchMaterial(m, { key: joints ? 'cloth-j2' : 'cloth2' });
-}
 
 const gearMat = new Map<number, THREE.Material>();
 function gm(c: number) {
@@ -135,20 +141,22 @@ function gm(c: number) {
   return m;
 }
 
+const DOWN = new THREE.Vector3(0, -1, 0);
+
 export function createPerson(o: Outfit): Person {
   if (!template) throw new Error('人物のモデルがまだ読み込まれていない');
+  const tpl = template;
   const root = new THREE.Group();
-  const body = SkeletonUtils.clone(template.scene) as THREE.Group;
+  const body = SkeletonUtils.clone(tpl.scene) as THREE.Group;
   root.add(body);
-  const u = {
-    uJacket: { value: new THREE.Color() }, uPants: { value: new THREE.Color() }, uBoots: { value: srgb(70, 52, 40) },
-    uSkin: { value: srgb(224, 180, 140) }, uHat: { value: new THREE.Color() }, uGlove: { value: srgb(50, 50, 56) },
-  };
+  const u = clothUniforms();
+  const ownMats: THREE.Material[] = [];
   body.traverse((c) => {
     const m = c as THREE.SkinnedMesh;
     if (!m.isSkinnedMesh) return;
     const joints = (m.material as THREE.Material).name.includes('Joints');
-    m.material = clothMaterial(m.material as THREE.MeshStandardMaterial, joints, u);
+    m.material = clothMaterial(joints, u);
+    ownMats.push(m.material);
     m.castShadow = true;
     m.frustumCulled = false;
   });
@@ -160,81 +168,52 @@ export function createPerson(o: Outfit): Person {
     if ((BONES as readonly string[]).includes(n)) bones[n] = b;
   });
   body.updateMatrixWorld(true);
+  // 元の姿勢での骨の位置（物をくっつけるとき、元の姿勢の座標から骨の座標へ直す）
+  const bindInv = {} as Record<string, THREE.Matrix4>;
+  for (const k of Object.keys(bones)) bindInv[k] = bones[k as BoneName].matrixWorld.clone().invert();
 
-  // 骨にくっつける：元の姿勢でのワールド位置を決めてから、骨の座標へ直す
-  const attach = (boneName: BoneName, obj: THREE.Object3D, pos: THREE.Vector3, rot = new THREE.Euler()) => {
-    const b = bones[boneName];
-    const world = new THREE.Matrix4().compose(pos, new THREE.Quaternion().setFromEuler(rot), new THREE.Vector3(1, 1, 1));
-    const local = new THREE.Matrix4().copy(b.matrixWorld).invert().multiply(world);
-    local.decompose(obj.position, obj.quaternion, obj.scale);
-    b.add(obj);
-    return obj;
-  };
-
-  const gear = new THREE.Group();
-  let packMesh: THREE.Mesh | null = null, headMesh: THREE.Mesh | null = null, lampMesh: THREE.Mesh | null = null;
-  const poleMeshes: THREE.Object3D[] = [];
-  let axeMesh: THREE.Object3D | null = null;
+  const lens = new THREE.MeshBasicMaterial({ vertexColors: true, color: 0x333333 });
+  ownMats.push(lens);
+  let gearMeshes: THREE.Mesh[] = [];
+  // ストック（手と地面を結ぶので、骨ではなく場面に置く）
+  const poleGroup = new THREE.Group();
+  const poles = [new THREE.Mesh(poleGeometry(), gearMaterial('hard')), new THREE.Mesh(poleGeometry(), gearMaterial('hard'))];
+  for (const p of poles) { p.castShadow = true; p.frustumCulled = false; poleGroup.add(p); }
+  poleGroup.traverse((c) => c.layers.set(LAYER_NEAR));
 
   function setOutfit(no: Outfit) {
     api.outfit = no;
-    (u.uJacket.value as THREE.Color).setHex(no.jacket);
-    (u.uPants.value as THREE.Color).setHex(no.pants);
-    (u.uHat.value as THREE.Color).setHex(no.head === 0 ? 0x2b2018 : no.hat);
-    if (no.skin) (u.uSkin.value as THREE.Color).setHex(no.skin);
-    for (const m of [packMesh, headMesh, lampMesh, axeMesh, ...poleMeshes]) m?.parent?.remove(m);
-    poleMeshes.length = 0;
-    // ザック（容量で大きさが変わる）
-    const k = clamp(no.packL / 45, 0.6, 1.35);
-    const pg = new THREE.BoxGeometry(0.36, 0.5 * k, 0.2 * k);
-    pg.translate(0, 0, 0);
-    packMesh = new THREE.Mesh(pg, gm(no.pack));
-    packMesh.castShadow = true;
-    attach('Spine2', packMesh, new THREE.Vector3(0, 1.22 + 0.06 * k, -0.2 - 0.06 * k));
-    const lid = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.1, 0.22 * k), gm(0x222428));
-    lid.position.set(0, 0.27 * k, 0);
-    packMesh.add(lid);
-    // 頭
-    if (no.head === 1) {
-      headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.125, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), gm(no.hat));
-      attach('Head', headMesh, new THREE.Vector3(0, 1.69, 0.01));
-    } else if (no.head === 2) {
-      headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.115, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), gm(no.hat));
-      attach('Head', headMesh, new THREE.Vector3(0, 1.68, 0.0));
-    } else if (no.head === 3) {
-      headMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.11, 0.07, 12), gm(no.hat));
-      const brim = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.012, 0.1), gm(no.hat));
-      brim.position.set(0, -0.03, 0.1);
-      headMesh.add(brim);
-      attach('Head', headMesh, new THREE.Vector3(0, 1.73, 0.0));
-    }
-    // ヘッドランプ
-    lampMesh = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.035, 0.03), new THREE.MeshBasicMaterial({ color: 0x333333 }));
-    attach('Head', lampMesh, new THREE.Vector3(0, 1.64, 0.105));
-    // ストック（両手）
-    if (no.poles) {
-      for (const side of ['LeftHand', 'RightHand'] as const) {
-        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 1.15, 5).translate(0, -0.55, 0), gm(0x9aa0a8));
-        const x = side === 'LeftHand' ? 0.72 : -0.72;
-        // T 字の姿勢で手の先から下へ
-        attach(side, pole, new THREE.Vector3(x, 1.42, 0.02), new THREE.Euler(0, 0, 0));
-        poleMeshes.push(pole);
-      }
-    }
-    // ピッケル（ザックの横）
-    if (no.axe) {
-      const axe = new THREE.Group();
-      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.6, 5), gm(0x30343a));
-      const head = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.03, 0.03), gm(0xb0b4b8));
-      head.position.y = -0.3;
-      axe.add(shaft, head);
-      axeMesh = attach('Spine2', axe, new THREE.Vector3(0.16, 1.18, -0.3));
-    }
+    const col = (k: keyof ClothUniforms, hex: number) => (u[k].value as THREE.Color).setHex(hex);
+    col('uJacket', no.jacket);
+    if (no.accent !== undefined) col('uAccent', no.accent); else (u.uAccent.value as THREE.Color).setHex(no.jacket).multiplyScalar(0.5);
+    col('uPants', no.pants);
+    col('uBoots', no.boots ?? 0x5a4030);
+    col('uSkin', no.skin ?? 0xe0b48c);
+    col('uHair', no.hairColor ?? 0x1c1612);
+    col('uGlove', no.gloves ?? 0x2a2a30);
+    col('uGaiterC', 0x26282c);
+    const hairK: HairKind = no.hair ?? 'short';
+    u.uF1.value.set(no.female ? 1 : 0, no.beard ?? 0, no.gloves !== undefined ? 1 : 0, no.age ?? 0);
+    u.uF2.value.set(no.shorts ? 1 : 0, no.coat ? 1 : 0, no.gaiters ? 1 : 0, no.shortSleeve ? 1 : 0);
+    u.uF3.value.set(no.cast ? 1 : 0, no.belly ? 1 : 0, 0, 0);
+    u.uF4.value.set(no.muscle ?? 0, no.bowtie ? 1 : 0, HAIR_ID[hairK], no.child ? 1 : 0);
+    for (const m of gearMeshes) { m.parent?.remove(m); m.geometry.dispose(); }
+    const kit = new Kit();
+    const hg = hairGeometry(tpl.body, hairK, no.head);
+    if (hg) kit.add('Head', 'hair', hg, 0, no.hairColor ?? 0x1c1612);
+    kit.add('Head', 'skin', faceGeometry(hairK === 'long'), 0, no.skin ?? 0xe0b48c);
+    const lamp = addHeadwear(kit, no.head, no.hat);
+    addLamp(kit, lamp, 0x2a2c30);
+    if (no.glasses) addGlasses(kit, no.glasses, no.glasses === 2 ? 0x1a1a1c : 0x3a2c24);
+    addPack(kit, tpl.body, { liters: no.packL, color: no.pack, axe: no.axe, mat: !!no.mat, baby: !!no.baby, female: no.female ? 1 : 0, belly: !!no.belly });
+    gearMeshes = buildKit(kit, bones, bindInv, lens);
+    for (const m of gearMeshes) m.layers.set(LAYER_NEAR);
+    poles.forEach((p) => { p.visible = no.poles; });
   }
 
   // ---- 動き
   const mixer = new THREE.AnimationMixer(body);
-  const clip = (n: string) => template!.clips.find((c) => c.name === n)!;
+  const clip = (n: string) => tpl.clips.find((c) => c.name === n)!;
   const idle = mixer.clipAction(clip('idle'));
   const walk = mixer.clipAction(clip('walk'));
   const run = mixer.clipAction(clip('run'));
@@ -250,7 +229,35 @@ export function createPerson(o: Outfit): Person {
   idle.time = Math.random() * 3;
   walk.time = Math.random();
   let wIdle = 1, wWalk = 0, wRun = 0, wSad = 0, wSneak = 0, sitK = 0, downK = 0;
-  const qa = new THREE.Quaternion(), ax = new THREE.Vector3(1, 0, 0), az = new THREE.Vector3(0, 0, 1);
+  const qa = new THREE.Quaternion(), ax = new THREE.Vector3(1, 0, 0);
+  const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), v4 = new THREE.Vector3();
+
+  function updatePoles() {
+    const show = api.outfit.poles && root.visible && sitK < 0.3 && downK < 0.3 && !!root.parent;
+    poleGroup.visible = show;
+    if (!root.parent) return;
+    if (poleGroup.parent !== root.parent) root.parent.add(poleGroup);
+    if (!show) return;
+    root.updateMatrixWorld(true);
+    for (let i = 0; i < 2; i++) {
+      const hand = bones[i ? 'RightHand' : 'LeftHand'], mid = bones[i ? 'RightHandMiddle1' : 'LeftHandMiddle1'];
+      hand.getWorldPosition(v1);
+      if (mid) v1.lerp(mid.getWorldPosition(v2), 0.55);
+      // 先は手の少し外・少し後ろの地面
+      v3.copy(v1);
+      root.worldToLocal(v3);
+      const s = v3.x >= 0 ? 1 : -1;
+      v3.set(v3.x + s * 0.06, 0.02, v3.z - 0.14);
+      root.localToWorld(v3);
+      v4.copy(v3).sub(v1).normalize();
+      const top = v2.copy(v1).addScaledVector(v4, -0.06);
+      const len = v3.distanceTo(top);
+      const p = poles[i];
+      p.position.copy(top);
+      p.quaternion.setFromUnitVectors(DOWN, v4);
+      p.scale.set(1, Math.max(0.5, len / POLE_LEN), 1);
+    }
+  }
 
   const api: Person = {
     root,
@@ -286,6 +293,8 @@ export function createPerson(o: Outfit): Person {
       sitK += (sitT - sitK) * Math.min(1, dt * 3);
       const downT = p.state === 'down' || p.state === 'slide' ? 1 : 0;
       downK += (downT - downK) * Math.min(1, dt * 4);
+      // 子どもは頭が大きめ
+      bones.Head.scale.setScalar(api.outfit.child ? 1.12 : 1);
       // 坂の前傾（登り）・後傾（下り）
       const lean = clamp(p.grade, -0.6, 0.8) * (moving ? 0.38 : 0.1) + tired * 0.08;
       qa.setFromAxisAngle(ax, lean);
@@ -311,18 +320,30 @@ export function createPerson(o: Outfit): Person {
       body.rotation.x = -1.35 * downK;
       body.position.z = -0.6 * downK;
       body.position.y += 0.18 * downK;
-      void az;
       // ヘッドランプ
-      if (lampMesh) (lampMesh.material as THREE.MeshBasicMaterial).color.setHex(p.lamp ? 0xfff4d0 : 0x333333);
-      if (p.jacket !== undefined) (u.uJacket.value as THREE.Color).setHex(p.jacket);
+      lens.color.setHex(p.lamp ? 0xffffff : 0x2a2a2a);
+      // 着ている物
+      if (p.jacket !== undefined && p.jacket !== api.outfit.jacket) {
+        (u.uJacket.value as THREE.Color).setHex(p.jacket);
+        (u.uAccent.value as THREE.Color).setHex(p.jacket).multiplyScalar(0.55);
+      } else if (p.jacket !== undefined) {
+        (u.uJacket.value as THREE.Color).setHex(api.outfit.jacket);
+        if (api.outfit.accent !== undefined) (u.uAccent.value as THREE.Color).setHex(api.outfit.accent);
+        else (u.uAccent.value as THREE.Color).setHex(api.outfit.jacket).multiplyScalar(0.5);
+      }
+      u.uF3.value.x = api.outfit.cast || p.splint ? 1 : 0;
+      u.uF3.value.z = p.puffy ? 1 : 0;
+      u.uF3.value.w = p.shiny ? 1 : 0;
+      updatePoles();
     },
     dispose() {
       mixer.stopAllAction();
-      root.traverse((c) => { const m = c as THREE.Mesh; if (m.isMesh && m.geometry && !(m as THREE.SkinnedMesh).isSkinnedMesh) m.geometry.dispose(); });
+      poleGroup.parent?.remove(poleGroup);
+      for (const m of gearMeshes) m.geometry.dispose();
+      for (const m of ownMats) m.dispose();
     },
   };
   setOutfit(o);
-  void gear;
   root.traverse((c) => c.layers.set(LAYER_NEAR));
   return api;
 }

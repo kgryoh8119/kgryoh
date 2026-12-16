@@ -1,7 +1,7 @@
 // 3D の描画のまとめ役：地面・空・木・小屋・人・動物・雨雪・山の名前を置き、
 // 遠景（空・山並み）と近景（足もと・人）を別のカメラで 2 回描く（遠い山と足もとの両方をにじまずに描くため）
 import * as THREE from 'three';
-import { smoothstep } from '../sim/noise.ts';
+import { clamp, smoothstep } from '../sim/noise.ts';
 import { heightAt, heightBase, inField, type Terrain } from '../sim/terrain.ts';
 import { has, packKg } from '../sim/gear.ts';
 import { shakeAmp } from '../sim/rockfall.ts';
@@ -49,6 +49,8 @@ export interface View {
   forward(): [number, number];
   resize(): void;
   event(e: GameEvent, s: GameState): void;
+  /** 人の見た目を作り直す（確認用） */
+  resetPeople(): void;
   setQuality(q: Quality): void;
   quality: Quality;
   setLabels(on: boolean): void;
@@ -132,24 +134,52 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, mod
   function outfitFor(s: GameState): Outfit {
     const g = s.gear;
     const winter = s.season.id === 'winter';
-    const lk = charaById(s.player.charaId).look;
+    const ch = charaById(s.player.charaId);
+    const lk = ch.look;
+    const helmet = has(g, 'helmet') || lk.head === 'helmet';
+    const head: Outfit['head'] = helmet ? 'helmet' : winter && lk.head !== 'tophat' ? 'knit' : lk.head;
     return {
-      jacket: lk.jacket, pants: lk.pants, pack: lk.pack, skin: lk.skin,
-      hat: has(g, 'helmet') ? 0xf2c200 : winter && lk.head !== 1 ? 0x2a3a6a : lk.hat,
-      head: has(g, 'helmet') ? 1 : winter ? 2 : lk.head, packL: g.pack.liters, poles: has(g, 'poles'), axe: has(g, 'axe'),
+      jacket: lk.jacket, accent: lk.accent, pants: lk.pants, pack: lk.pack, skin: lk.skin,
+      hat: head === 'helmet' ? (lk.head === 'helmet' ? lk.hat : 0xf2c200) : head === 'knit' && lk.head !== 'knit' ? 0x2a3a6a : lk.hat,
+      head, hair: lk.hair, hairColor: lk.hairColor, glasses: lk.glasses ?? 0, beard: lk.beard ?? 0,
+      gloves: lk.gloves ?? (winter ? 0x24262a : undefined), boots: lk.boots,
+      female: ch.sex === '女性', child: ch.age < 15, age: clamp((ch.age - 30) / 45, 0, 1),
+      packL: g.pack.liters, poles: has(g, 'poles'), axe: has(g, 'axe'), mat: has(g, 'tent'),
+      baby: ch.skills.includes('baby'), belly: ch.skills.includes('gentle'), cast: ch.injury === 2,
+      shorts: lk.shorts && !winter, shortSleeve: lk.shortSleeve && !winter, coat: lk.coat, bowtie: lk.bowtie, muscle: lk.muscle,
+      gaiters: winter,
+    };
+  }
+
+  /** すれ違う人・仲間の見た目（番号から決める） */
+  function randomOutfit(look: number, winter: boolean): Outfit {
+    const h = (k: number) => ((look * 2654435761 + k * 40503) >>> 0) % 1000 / 1000;
+    const female = h(1) < 0.42;
+    const old = h(2) < 0.35;
+    const hairs: Outfit['hair'][] = female ? ['pony', 'bun', 'long', 'short'] : old ? ['short', 'bald', 'short', 'buzz'] : ['short', 'buzz', 'messy', 'short'];
+    const heads: Outfit['head'][] = ['cap', 'brim', 'cap', 'none', 'helmet', 'brim'];
+    const head = winter ? (h(3) < 0.2 ? 'helmet' : 'knit') : heads[Math.floor(h(4) * heads.length)];
+    const hairColor = old ? [0xb8b6b2, 0x8a8682, 0xd0cec8][Math.floor(h(5) * 3)] : [0x17120e, 0x2a1a12, 0x3a2a1c, 0x1c1612][Math.floor(h(5) * 4)];
+    const jacket = OUTFIT_COLORS[look % OUTFIT_COLORS.length];
+    return {
+      jacket, accent: h(6) < 0.5 ? 0x24272c : undefined, pants: PANTS[(look >> 3) % PANTS.length], pack: OUTFIT_COLORS[(look >> 2) % OUTFIT_COLORS.length],
+      hat: head === 'helmet' ? [0xf2f2f2, 0xe8c020, 0xd03030][Math.floor(h(7) * 3)] : OUTFIT_COLORS[(look >> 4) % OUTFIT_COLORS.length],
+      head, hair: hairs[Math.floor(h(8) * hairs.length)], hairColor,
+      glasses: h(9) < 0.18 ? 2 : h(9) < 0.33 ? 1 : 0, beard: !female && h(10) < 0.25 ? (h(11) < 0.5 ? 1 : 2) : 0,
+      gloves: winter || h(12) < 0.15 ? [0x24262a, 0x3a3020, 0xf0f0ea][Math.floor(h(13) * 3)] : undefined,
+      boots: [0x6a4a32, 0x4a4a50, 0x7a5a40, 0x3a3a3e][Math.floor(h(14) * 4)],
+      skin: [0xe0b48c, 0xd8a880, 0xf0cca8, 0xc89870][Math.floor(h(15) * 4)],
+      female, age: old ? 0.8 : 0.2,
+      packL: 30 + ((look >> 1) % 3) * 12, poles: (look >> 6) % 3 !== 0, axe: winter, gaiters: winter, mat: h(16) < 0.2,
     };
   }
 
   function npcOutfit(look: number, kind: string, winter: boolean): Outfit {
-    const c = OUTFIT_COLORS[look % OUTFIT_COLORS.length];
-    if (kind === 'staff') return { jacket: 0x3a4a5a, pants: 0x2a2a2a, pack: 0x555555, hat: 0x2a2a2a, head: 0, packL: 18, poles: false, axe: false };
-    if (kind === 'runner') return { jacket: c, pants: 0x1a1a1a, pack: 0x222222, hat: 0xffffff, head: 3, packL: 18, poles: look % 2 === 0, axe: false };
-    if (kind === 'guide') return { jacket: 0xb02020, pants: 0x222222, pack: 0x333333, hat: 0xffffff, head: 1, packL: 40, poles: true, axe: winter };
-    return {
-      jacket: c, pants: PANTS[(look >> 3) % PANTS.length], pack: OUTFIT_COLORS[(look >> 2) % OUTFIT_COLORS.length],
-      hat: OUTFIT_COLORS[(look >> 4) % OUTFIT_COLORS.length], head: winter ? 2 : (([1, 3, 3, 0] as const)[(look >> 5) % 4]),
-      packL: 30 + ((look >> 1) % 3) * 12, poles: (look >> 6) % 3 !== 0, axe: winter,
-    };
+    const base = randomOutfit(look, winter);
+    if (kind === 'staff') return { ...base, jacket: 0x3a4a5a, accent: 0x22303c, pants: 0x2a2a2a, head: 'towel', hat: 0xf2f0ea, packL: 0, poles: false, axe: false, mat: false };
+    if (kind === 'runner') return { ...base, pants: 0x1a1a1a, pack: 0x222222, hat: 0xffffff, head: winter ? 'knit' : 'cap', packL: 12, poles: look % 2 === 0, axe: false, mat: false, shorts: !winter, shortSleeve: !winter, glasses: 2, age: 0.1 };
+    if (kind === 'guide') return { ...base, jacket: 0xb02020, accent: 0x401010, pants: 0x222222, pack: 0x333333, hat: 0xffffff, head: 'helmet', packL: 40, poles: true, axe: winter, age: 0.4 };
+    return base;
   }
 
   function speedOf(key: string, x: number, z: number, dtGame: number) {
@@ -182,7 +212,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, mod
         : p.mode === 'down' || p.mode === 'dead' ? 'down' : p.mode === 'slide' ? 'slide' : 'walk';
     const pose: Pose = {
       x: p.x, y: p.y, z: p.z, heading: p.heading, speed: p.moving ? p.speed : 0, grade: p.grade, fatigue: p.fatigue, breath: p.breath,
-      state: st, lamp: p.lampOn, jacket,
+      state: st, lamp: p.lampOn, jacket, puffy: p.wearDown, shiny: p.wearRain, splint: p.fracture === 2,
     };
     me.update(pose, anim, time);
     setLayer(me.root, true);
@@ -190,7 +220,8 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, mod
     for (const m of s.party) {
       let pm = members.get(m.id);
       if (!pm) {
-        pm = createPerson({ jacket: m.color, pants: PANTS[m.id % PANTS.length], pack: OUTFIT_COLORS[(m.id * 3) % 10], hat: winter ? 0x333333 : 0xeeeeee, head: has(s.gear, 'helmet') ? 1 : winter ? 2 : 3, packL: 40, poles: true, axe: winter });
+        const base = randomOutfit(m.id * 7 + 3, winter);
+        pm = createPerson({ ...base, jacket: m.color, head: has(s.gear, 'helmet') ? 'helmet' : base.head, packL: 40, poles: true, axe: winter });
         members.set(m.id, pm);
         scene.add(pm.root);
       }
@@ -385,6 +416,8 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, mod
     },
     setTerrain,
     render,
+    /** 人の見た目を作り直す（確認用） */
+    resetPeople: () => clearPeople(),
     forward() {
       if (cam.mode === 'look') return [Math.sin(cam.yaw), Math.cos(cam.yaw)];
       const dx = target.x - farCam.position.x, dz = target.z - farCam.position.z;

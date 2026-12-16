@@ -11,6 +11,7 @@ import { packCheck, packLimitFor, recommendPacking } from '../src/sim/gear.ts';
 import { planRoute, courseStops, COURSES } from '../src/sim/route.ts';
 import { HUTS, hutOpen } from '../src/sim/huts.ts';
 import { S } from '../src/sim/terrain.ts';
+import { treesNear } from '../src/sim/trees.ts';
 import {
   CHARAS, charaById, emptySave, charaSave, unlocked, effectiveFitness, rewardFor, applyReward, buyUpgrade, buyShop,
 } from '../src/sim/chara.ts';
@@ -303,5 +304,34 @@ describe('歩き通す', () => {
     expect(s.hours - 5).toBeLessThan(5.5);
     // 1300 m 登れば疲れている
     expect(s.player.fatigue).toBeGreaterThan(25);
+  });
+});
+
+describe('木', () => {
+  it('登山道の上には木がなく、木の幹は通り抜けられない', () => {
+    let near = 0;
+    let tree: ReturnType<typeof treesNear>[number] | null = null;
+    for (const tr of base.trails) {
+      for (let i = 0; i < tr.pts.length; i += 3) {
+        const p = tr.pts[i];
+        for (const t of treesNear(base, p.x, p.z, 4)) {
+          near++;
+          expect(Math.hypot(t.x - p.x, t.z - p.z)).toBeGreaterThan(t.hitR);
+        }
+        if (!tree) tree = treesNear(base, p.x, p.z, 12).find((t) => t.h > 6 && t.hitR < 1.5) ?? null;
+      }
+    }
+    expect(near).toBeGreaterThan(0);
+    expect(tree).not.toBeNull();
+    // 森の中で木に向かって歩いても、幹の中には入らない
+    const s = game();
+    const p = s.player;
+    p.x = tree!.x + tree!.hitR + 1.5;
+    p.z = tree!.z;
+    p.y = heightAt(s.terrain, p.x, p.z);
+    const x0 = p.x;
+    run(s, 6, { ...idle, mx: tree!.x - p.x, mz: 0 });
+    expect(x0 - p.x).toBeGreaterThan(1.2);
+    expect(Math.hypot(p.x - tree!.x, p.z - tree!.z)).toBeGreaterThan(tree!.hitR - 0.05);
   });
 });

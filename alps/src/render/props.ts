@@ -6,11 +6,7 @@ import { S, V, heightAt, heightBase, type Terrain, type HutBox } from '../sim/te
 import type { GameState } from '../sim/state.ts';
 import { LAYER_FAR, LAYER_NEAR, patchMaterial, srgb } from './shared.ts';
 
-const hash2 = (x: number, z: number, k = 0) => {
-  let h = Math.imul(x * 73856093 ^ z * 19349663 ^ k * 83492791, 0x85ebca6b);
-  h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16;
-  return (h >>> 0) / 4294967296;
-};
+import { hash2, treeAt, TREE_SP } from '../sim/trees.ts';
 
 function colored(g: THREE.BufferGeometry, c: THREE.Color): THREE.BufferGeometry {
   const ng = g.index ? g.toNonIndexed() : g;
@@ -275,26 +271,25 @@ export function createProps(): Props {
     const winter = season === 'winter';
     const cellAt = (x: number, z: number) => clamp(Math.round(z / cell), 0, t.nz - 1) * nx + clamp(Math.round(x / cell), 0, nx - 1);
     // 木（650 m 以内、7 m 間隔。画質が低いと狭く）
-    const R = Math.round(650 * (0.45 + 0.55 * density)), SP = 7;
+    const R = Math.round(650 * (0.45 + 0.55 * density)), SP = TREE_SP;
     const gx0 = Math.floor((px - R) / SP), gx1 = Math.ceil((px + R) / SP), gz0 = Math.floor((pz - R) / SP), gz1 = Math.ceil((pz + R) / SP);
     for (let gz = gz0; gz <= gz1; gz++) for (let gx = gx0; gx <= gx1; gx++) {
+      // 先に距離で間引く（木の判定は少し重い）
       const r1 = hash2(gx, gz, 1);
-      const x = (gx + hash2(gx, gz, 2)) * SP, z = (gz + hash2(gx, gz, 3)) * SP;
-      const d = Math.hypot(x - px, z - pz);
-      if (d > R || x < 0 || z < 0 || x > t.width || z > t.depth) continue;
-      const i = cellAt(x, z);
-      const g = t.ground[i], v = t.veg[i];
-      if (g !== S.FOREST || t.trailDist[i] < 4) continue;
-      if (r1 > 0.82) continue;
-      // 遠くは間引く
+      const cx = (gx + 0.5) * SP, cz = (gz + 0.5) * SP;
+      const d = Math.hypot(cx - px, cz - pz);
+      if (d > R + SP) continue;
       if (d > 380 * (0.5 + 0.5 * density) && r1 > 0.42) continue;
+      const tr = treeAt(t, gx, gz);
+      if (!tr) continue;
+      const { x, z } = tr;
+      const i = cellAt(x, z);
       const near = inNear(x, z, 4);
-      const y = near ? heightAt(t, x, z) - 0.2 : heightBase(t, x, z) - 0.3;
-      const tall = 15 - 11 * smoothstep(1700, 2450, y);
-      const hgt = tall * (0.65 + 0.6 * hash2(gx, gz, 4));
+      const y = near ? heightAt(t, x, z) - 0.2 : tr.y - 0.3;
+      const hgt = tr.h;
       const rot = r1 * 40;
       const snowy = t.snow[i] > 0.3 && winter;
-      if (v === V.BROAD && !(y > 2300)) {
+      if (tr.broad) {
         if (season === 'autumn') {
           const pick = hash2(gx, gz, 5);
           col.copy(pick < 0.3 ? srgb(196, 70, 36) : pick < 0.65 ? srgb(222, 150, 40) : pick < 0.85 ? srgb(206, 188, 70) : srgb(110, 130, 60));

@@ -122,10 +122,14 @@ ${o.fade ? `{
   vec3 ab = uTarget - cameraPosition;
   float tt = clamp(dot(vW - cameraPosition, ab) / max(dot(ab, ab), 1e-3), 0.0, 1.0);
   float dd = length(vW - (cameraPosition + ab * tt));
-  // 網目状に抜いて、半透明のように見せる
-  float dither = fract(dot(floor(gl_FragCoord.xy), vec2(0.5, 0.25)) * 2.0) * 0.5 + 0.25;
-  float k = smoothstep(2.6, 1.2, dd) * smoothstep(0.98, 0.85, tt);
-  if (k > dither) discard;
+  // カメラと人を結ぶ線のまわり、とカメラのすぐそばを透かす
+  float k = smoothstep(3.4, 1.6, dd) * smoothstep(0.97, 0.8, tt);
+  k = max(k, smoothstep(4.5, 2.0, length(vW - cameraPosition)));
+  // 4×4 の細かい網目で抜いて、半透明のように見せる（縞にならないように）
+  ivec2 q = ivec2(mod(floor(gl_FragCoord.xy), 4.0));
+  int bi = q.x + q.y * 4;
+  float bm[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
+  if (k * 0.92 > (bm[bi] + 0.5) / 16.0) discard;
 }` : ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 ${o.detail ? `{

@@ -6,6 +6,7 @@ import {
   applySeason, placeByName, SURFACES, S, type Terrain, type Place,
 } from './terrain.ts';
 import { makeLoadout, packKg, has, sleepRating, recommendPacking, type Packing, type StayStyle } from './gear.ts';
+import { treesNear } from './trees.ts';
 import { makeWeather, stepWeather, plannedKind, airTemp, windAt, forceWeather, WEATHER, WEATHER_ORDER, type WeatherKind } from './weather.ts';
 import { TUNE, walkSpeed, pandolf, windChill, hypothermiaLabel, FITNESS, PACE, BASAL_W, type FitnessId, type Fitness } from './body.ts';
 import { freshBody, stepBody, capacityOf, bodyNotes, thirstPct } from './physio.ts';
@@ -365,6 +366,11 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
   for (const b of sheltersNear(t, nx, nz, 6)) {
     const ddx = nx - b.x, ddz = nz - b.z, d = Math.hypot(ddx, ddz), m = b.r + 0.4;
     if (d < m && d > 1e-4) { nx = b.x + (ddx / d) * m; nz = b.z + (ddz / d) * m; }
+  }
+  // 木の幹（低い木は枝）にぶつかったら、回り込む
+  for (const tr of treesNear(t, nx, nz, 1)) {
+    const ddx = nx - tr.x, ddz = nz - tr.z, d = Math.hypot(ddx, ddz);
+    if (d < tr.hitR && d > 1e-4) { nx = tr.x + (ddx / d) * tr.hitR; nz = tr.z + (ddz / d) * tr.hitR; }
   }
   for (const hbx of hutsNear(t, nx, nz, 10)) {
     if (insideHut(hbx, nx, nz, 0.4)) { nx = p.x; nz = p.z; p.blocked = '山小屋の壁'; }
