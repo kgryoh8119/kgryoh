@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>北アルプス縦走サバイバル（試作）</title>
+    <link rel="stylesheet" href="./src/ui/style.css" />
+  </head>
+  <body>
+    <canvas id="c"></canvas>
+    <div id="labels"></div>
+    <div id="flash"></div>
+
+    <!-- 体の状態 -->
+    <section id="status" class="panel hidden">
+      <div class="bar" data-k="hp"><label>体力</label><div class="track"><i></i></div><span></span></div>
+      <div class="bar" data-k="stamina"><label>スタミナ</label><div class="track"><i></i></div><span></span></div>
+      <div class="bar" data-k="core"><label>体温</label><div class="track"><i></i></div><span></span></div>
+      <div class="bar" data-k="mental"><label>メンタル</label><div class="track"><i></i></div><span></span></div>
+      <div class="pack"><label>ザック</label><span id="packTxt"></span></div>
+      <div id="chips"></div>
+    </section>
+
+    <!-- 周りの状況 -->
+    <section id="info" class="panel hidden"></section>
+
+    <!-- ミニマップ -->
+    <section id="mapBox" class="panel hidden">
+      <canvas id="map"></canvas>
+      <div id="mapNote"></div>
+    </section>
+
+    <!-- できごとの記録 -->
+    <section id="log" class="hidden"></section>
+
+    <div id="banner"></div>
+
+    <!-- 滑落停止の操作 -->
+    <section id="qte" class="hidden">
+      <div id="qteTitle"></div>
+      <div id="qteTrack"><div id="qteWin"></div><div id="qteNeedle"></div></div>
+      <div id="qteSub"></div>
+    </section>
+
+    <!-- テスト用 -->
+    <section id="test" class="panel hidden">
+      <h3>テスト</h3>
+      <button data-a="quake">地震＆落石 <kbd>Q</kbd></button>
+      <button data-a="slip">滑落判定 <kbd>F</kbd></button>
+      <button data-a="weather">天気を変える <kbd>V</kbd></button>
+      <button data-a="autoquake" id="autoBtn">地震の自動発生</button>
+      <h3>ワープ</h3>
+      <div id="warps"></div>
+    </section>
+
+    <footer id="keys" class="hidden">
+      <span><kbd>WASD</kbd>移動</span><span><kbd>Shift</kbd>急ぐ</span><span><kbd>C</kbd>慎重</span>
+      <span><kbd>Space</kbd>滑落停止</span><span><kbd>G</kbd>防寒着</span><span><kbd>R</kbd>雨具</span>
+      <span><kbd>H</kbd>応急処置</span><span><kbd>B</kbd>ビバーク</span><span><kbd>T</kbd>救助要請</span>
+      <span><kbd>M</kbd>地図</span><span>ドラッグで視点・ホイールで距離</span>
+    </footer>
+
+    <!-- 装備と出発地の選択 -->
+    <section id="packing" class="screen">
+      <div class="card">
+        <h1>北アルプス縦走サバイバル <small>試作版</small></h1>
+        <p class="lead">槍ヶ岳から大キレットを越えて北穂高小屋へ。ザックに何を入れるかで、生き残れるかが変わる。</p>
+        <div class="cols">
+          <div>
+            <h2>パッキング</h2>
+            <div id="items"></div>
+          </div>
+          <div>
+            <h2>ザックの中身</h2>
+            <div id="packMeter">
+              <div class="meter"><label>重さ</label><div class="track"><i id="kgBar"></i><b id="kgRec"></b></div><span id="kgTxt"></span></div>
+              <div class="meter"><label>容量</label><div class="track"><i id="lBar"></i></div><span id="lTxt"></span></div>
+              <p id="packMsg"></p>
+            </div>
+            <h2>出発地点</h2>
+            <select id="startSel">
+              <option value="start">東鎌尾根（槍ヶ岳山荘まで登る）</option>
+              <option value="yarisanso">槍ヶ岳山荘（すぐに縦走路）</option>
+              <option value="minami">南岳小屋（大キレットの手前）</option>
+            </select>
+            <h2>天気</h2>
+            <select id="weatherSel">
+              <option value="clear">晴れ</option>
+              <option value="fog">霧（ガス）</option>
+              <option value="storm">嵐</option>
+            </select>
+            <button id="startBtn" class="primary" disabled>地形を作っています…</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 結果 -->
+    <section id="end" class="screen hidden">
+      <div class="card small">
+        <h1 id="endTitle"></h1>
+        <p id="endText"></p>
+        <table id="endStats"></table>
+        <div class="row">
+          <button id="retryBtn" class="primary">同じ装備でもう一度</button>
+          <button id="repackBtn">装備を選び直す</button>
+        </div>
+      </div>
+    </section>
+
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>
