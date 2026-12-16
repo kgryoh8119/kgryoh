@@ -109,13 +109,15 @@ node scripts/build-data.mjs --rings   # 遠景だけ作り直す
 
 ### 参考にした情報
 
-- 長野県 山小屋ポータル（営業期間・設備）：https://www.pref.nagano.lg.jp/
+- 長野県 山小屋ポータル（北アルプスの山小屋の営業期間・設備）：https://www.pref.nagano.lg.jp/kankoki/sangyo/kanko/sotaikyo/yamagoya/yamagoya_kitaalps.html
 - 槍ヶ岳山荘グループ：https://www.yarigatake.co.jp/
-- 燕山荘グループ：https://www.enzanso.co.jp/
-- 山と溪谷オンライン：https://www.yamakei-online.com/
-- YAMAP MAGAZINE：https://yamap.com/magazine/
-- 環境省 山小屋マップ（中部山岳国立公園）：https://www.env.go.jp/
-- 「雲の上の診療所」（北アルプスの夏山診療所）
+- 燕山荘（宿泊の受付・設備）：https://www.enzanso.co.jp/register-lodge
+- 山と溪谷オンライン（山小屋の情報）：https://www.yamakei-online.com/yama-ya/detail.php?id=4051
+- YAMAP MAGAZINE：https://yamap.com/magazine/77118
+- 4travel（槍沢ロッジ）：https://4travel.jp/dm_hotel-11335593
+- 「雲の上の診療所」（北アルプスの夏山診療所）：https://webview.isho.jp/journal/detail/abs/10.11477/mf.3101200843
+- 環境省 中部山岳国立公園の山小屋マップ（PDF）：https://www.env.go.jp/nature/%E8%B3%87%E6%96%992-yamagoyamap.pdf
+- たびらい・旅行情報（涸沢ヒュッテ）：https://tabi-mag.jp/karasawa-hyutte/
 
 ## 技術
 
