@@ -227,7 +227,7 @@ td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
 .pageHead { display: flex; align-items: center; gap: 8px; padding: calc(var(--st) + 8px) 12px 8px; border-bottom: 1px solid var(--line); }
 .pageHead h1 { margin: 0; font-size: 18px; }
 .pageHead .back { width: 38px; height: 38px; padding: 0; border-radius: 50%; font-size: 22px; line-height: 1; }
-#planBody, #packBody { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 10px 14px 20px; }
+#planBody, #packBody, #charaBody { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 10px 14px 20px; }
 .pageFoot { padding: 10px 14px calc(var(--sb) + 10px); border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
 .pageFoot .primary { padding: 14px; font-size: 16px; }
 .opts { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
@@ -305,3 +305,63 @@ td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
   #ticker { font-size: 14px; }
   #joy { display: none; }
 }
+
+/* ---------- 主人公 */
+.charas { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.ch { position: relative; text-align: left; padding: 10px; border-radius: 14px; display: flex; flex-direction: column; gap: 2px; min-height: 92px; }
+.ch .ic { font-size: 26px; line-height: 1; }
+.ch b { font-size: 13.5px; line-height: 1.3; }
+.ch small { font-size: 11px; color: var(--sub); line-height: 1.35; }
+.ch.on { border-color: var(--acc); background: rgba(255, 180, 60, 0.16); box-shadow: inset 0 0 0 1px var(--acc); }
+.ch.lock { opacity: 0.45; }
+.ch.lock::after { content: '🔒'; position: absolute; right: 8px; top: 8px; font-size: 14px; }
+.chDetail { margin-top: 12px; padding: 12px; border-radius: 14px; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--line); }
+.chDetail h2 { margin: 0 0 2px; font-size: 17px; }
+.chDetail .who { font-size: 12px; color: var(--sub); margin-bottom: 6px; }
+.chDetail p { margin: 4px 0 8px; font-size: 13px; line-height: 1.5; }
+.stat { display: grid; grid-template-columns: 74px 1fr 44px; align-items: center; gap: 8px; font-size: 12px; margin: 3px 0; }
+.stat .track { height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.stat .track span { display: block; height: 100%; background: linear-gradient(90deg, #59d38a, #ffd15c); }
+.stat .v { text-align: right; color: var(--sub); font-variant-numeric: tabular-nums; }
+.skills { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+.skills span { font-size: 11px; padding: 2px 7px; border-radius: 8px; background: rgba(90, 169, 255, 0.22); color: #cfe4ff; }
+.wallet { display: flex; gap: 12px; font-size: 13px; margin: 10px 0 6px; flex-wrap: wrap; }
+.wallet b { color: var(--acc); }
+.grow { display: grid; grid-template-columns: 1fr auto; gap: 6px 8px; align-items: center; font-size: 12.5px; }
+.grow small { color: var(--sub); font-size: 11px; display: block; }
+.grow button { padding: 6px 10px; font-size: 12.5px; min-width: 84px; }
+.pips { letter-spacing: 1px; color: var(--acc); }
+#endReward { margin: 8px 0 10px; padding: 10px 12px; border-radius: 12px; background: rgba(89, 211, 138, 0.12); font-size: 13px; line-height: 1.6; }
+#endReward:empty { display: none; }
+.who-pill { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.04); }
+.who-pill .ic { font-size: 26px; }
+.who-pill div { flex: 1; font-size: 12.5px; color: var(--sub); }
+.who-pill b { display: block; color: var(--fg, #fff); font-size: 14px; }
+
+/* 主人公の画面：縦は 1 列で流す、横は左に一覧・右に説明 */
+#chara .page { width: min(100vw, 1060px); }
+#charaBody { display: flex; flex-direction: column; min-height: 0; }
+.chSide .chDetail { scroll-margin-top: 4px; }
+@media (orientation: portrait) and (max-width: 600px) {
+  .charas { grid-template-columns: 1fr 1fr; gap: 6px; }
+  .ch { min-height: 0; padding: 8px 9px; display: grid; grid-template-columns: 30px 1fr; column-gap: 6px; align-items: center; }
+  .ch .ic { grid-row: 1 / span 2; font-size: 24px; }
+  .ch b { font-size: 12.5px; }
+  .ch small { font-size: 10.5px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+}
+@media (orientation: landscape) {
+  #charaBody { flex-direction: row; gap: 12px; overflow: hidden; padding: 8px 12px 0; }
+  .chList, .chSide { overflow-y: auto; -webkit-overflow-scrolling: touch; padding-bottom: 16px; }
+  .chList { flex: 1.1; }
+  .chSide { flex: 1; }
+  .chSide .chDetail { margin-top: 0; }
+  .ch { min-height: 0; padding: 7px 9px; display: grid; grid-template-columns: 30px 1fr; column-gap: 6px; align-items: center; }
+  .ch .ic { grid-row: 1 / span 2; font-size: 24px; }
+  .charas { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  #chara .pageHead { padding-top: calc(var(--st) + 4px); padding-bottom: 4px; }
+  #chara .pageFoot { padding-top: 6px; padding-bottom: calc(var(--sb) + 6px); flex-direction: row; }
+  #chara .pageFoot .primary { padding: 10px; flex: 1; }
+}
+.ch.lock { padding-right: 26px; }

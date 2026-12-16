@@ -4,11 +4,11 @@ import { clamp } from '../sim/noise.ts';
 import { clockText } from '../sim/log.ts';
 import { dateText } from '../sim/season.ts';
 import { WEATHER } from '../sim/weather.ts';
-import { PACE, FITNESS } from '../sim/body.ts';
+import { PACE } from '../sim/body.ts';
 import { ENERGY_MAX, bodyNotes, thirstPct } from '../sim/physio.ts';
-import { has, packKg, STAY_LABEL } from '../sim/gear.ts';
+import { has, STAY_LABEL } from '../sim/gear.ts';
 import { openText, clinicOpen, type HutInfo, type Facility } from '../sim/huts.ts';
-import { hutAt, monthDay, TIME_SCALES, type Action } from '../sim/game.ts';
+import { carriedKg, hutAt, monthDay, TIME_SCALES, type Action } from '../sim/game.ts';
 import { hm } from '../sim/route.ts';
 import { reliefImage } from '../sim/mapimage.ts';
 import { PLAY_MODES, type GameState, type GameEvent, type PlayMode, type SleepReport } from '../sim/state.ts';
@@ -233,14 +233,15 @@ export function createHud(o: HudOpts): Hud {
         ['体温', `${p.core.toFixed(1)}℃${p.wet > 0.3 ? '・服が濡れている' : ''}`],
         ['心拍', `${Math.round(p.hr)} 拍/分・運動の強さ ${Math.round(p.intensity * 100)}%`],
         ['高山病', p.ams > 60 ? '重い（頭痛・吐き気）' : p.ams > 35 ? '軽い頭痛' : 'なし'],
-        ['体力の型', `${FITNESS[p.fitId].label}・ペース「${PACE[p.pace].label}」`],
+        ['主人公', `${p.charaName}（${p.fit.label}・${p.kg} kg）・ペース「${PACE[p.pace].label}」`],
+        ...(p.baby !== undefined ? [['赤ちゃん', p.baby > 70 ? 'ご機嫌' : p.baby > 30 ? 'ふつう' : 'ぐずっている（休んであやそう）'] as [string, string]] : []),
       ])));
       sheetBody.append(sec('まわり', kv([
         ['気温', `${s.env.airC.toFixed(0)}℃（体感 ${s.env.feelC.toFixed(0)}℃）`],
         ['風', `${s.env.wind.toFixed(0)} m/s`],
         ['足もと', `${s.env.surfName}・斜度 ${s.env.slopeDeg.toFixed(0)}°`],
         ['電波', `${Math.round(s.env.signal * 100)}%`],
-        ['ザック', `${packKg(g).toFixed(1)} kg（${g.pack.liters} L）`],
+        ['背負う重さ', `${carriedKg(s).toFixed(1)} kg（${g.pack.liters} L のザック${p.fit.extraKg ? `・赤ちゃん ${p.fit.extraKg} kg` : ''}）`],
       ])));
       sheetBody.append(sec('持ち物', kv([
         ['水', `${g.n.water.toFixed(1)} / ${g.bottleL.toFixed(1)} L`],

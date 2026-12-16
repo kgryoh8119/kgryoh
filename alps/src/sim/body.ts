@@ -56,6 +56,8 @@ export function windChill(T: number, v: number): number {
 export interface ThermalInput {
   /** 体の中心の温度（°C） */
   core: number;
+  /** 体重（kg）。軽い体ほど早く冷える */
+  kg?: number;
   /** 代謝（W） */
   metabolicW: number;
   /** 体感温度（°C） */
@@ -68,14 +70,16 @@ export interface ThermalInput {
 /** 体温の 1 ステップ。震えで熱を作り、暑いときは汗で逃がす */
 export function thermalStep(o: ThermalInput): number {
   const { core, metabolicW, feelC, clo, dt } = o;
-  const shiver = clamp((36.8 - core) / 1.6, 0, 1) * 190;
+  const kg = o.kg ?? TUNE.bodyKg;
+  const shiver = clamp((36.8 - core) / 1.6, 0, 1) * 190 * Math.sqrt(kg / 65);
   const produce = 0.8 * metabolicW + shiver;
-  const area = 1.8;
+  // 体の表面積（体重の 2/3 乗にだいたい比例）
+  const area = 1.8 * Math.pow(kg / 65, 0.67);
   const loss = (area * (33 - feelC)) / (0.155 * clo + 0.08);
   let net = produce - loss;
   // 暑いときは汗をかいて熱を逃がす（体温は 38℃ 台でほぼ止まる）
   if (net > 0 && core > 37.1) net *= clamp(1 - (core - 37.1) * 1.1, 0.05, 1);
-  const cap = TUNE.bodyKg * 3500;
+  const cap = (o.kg ?? TUNE.bodyKg) * 3500;
   return core + (net / cap) * dt * TUNE.thermalSpeed;
 }
 
@@ -94,6 +98,42 @@ export interface Fitness {
   fatigueKJ: number;
   hrRest: number;
   hrMax: number;
+  // ---- 主人公の種類（chara.ts）で変わるところ。なければ 1（ふつう）
+  /** 体重（kg） */
+  bodyKg?: number;
+  /** 歩く速さ（足の運び）の倍率 */
+  speedMul?: number;
+  /** 荷物の重さの感じ方（小さいほど楽） */
+  loadMul?: number;
+  /** 背負える重さの上限（kg） */
+  maxPackKg?: number;
+  /** 冷えやすさ */
+  coldMul?: number;
+  /** 滑りやすさ */
+  slipMul?: number;
+  /** 気持ちの落ち込みやすさ */
+  mentalMul?: number;
+  /** 高山病のなりやすさ */
+  altMul?: number;
+  /** 休んだときの回復の速さ */
+  restMul?: number;
+  /** ごはんから得る元気 */
+  foodMul?: number;
+  /** 小屋の料金 */
+  priceMul?: number;
+  /** 持ち物の重さ（良い道具で軽い） */
+  gearKgMul?: number;
+  /** 荷物とは別に背負う重さ（赤ちゃんなど） */
+  extraKg?: number;
+  /** ダウンの暖かさ */
+  downMul?: number;
+  /** スマートフォンの電池の減り方 */
+  phoneMul?: number;
+  /** ストックで下りが楽になる割合 */
+  poleDown?: number;
+  /** ザックの重さを減らす（kg） */
+  packMinus?: number;
+  skills?: string[];
 }
 
 export const FITNESS: Record<FitnessId, Fitness> = {
@@ -120,6 +160,8 @@ export const altitudeFactor = (y: number) => 1 - 0.075 * Math.max(0, (y - 1200) 
 
 export interface CapacityInput {
   fit: Fitness;
+  /** 体重（kg） */
+  kg?: number;
   y: number;
   fatigue: number;
   energy: number;
@@ -133,7 +175,7 @@ export function capacityW(o: CapacityInput): number {
   let c = o.fit.maxW * altitudeFactor(o.y);
   c *= 1 - 0.38 * clamp(o.fatigue / 100, 0, 1);
   if (o.energy < 400) c *= 0.6 + 0.4 * (o.energy / 400); // シャリバテ
-  const pct = o.waterDeficit / WATER_1PCT;
+  const pct = o.waterDeficit / ((o.kg ?? TUNE.bodyKg) / 100);
   if (pct > 2) c *= Math.max(0.55, 1 - 0.06 * (pct - 2)); // 脱水
   if (o.core < 35.5) c *= 0.8;
   if (o.ams > 60) c *= 0.85;

@@ -1,18 +1,21 @@
 // 体の 1 ステップ（プレイヤーと仲間で共通）：息切れ・心拍・疲労・エネルギー・水分・高山病・体温
 import { clamp } from './noise.ts';
 import {
-  BASAL_W, WATER_1PCT, capacityW, carbKcalPerSec, sweatLPerSec, thermalStep, type Fitness,
+  BASAL_W, capacityW, carbKcalPerSec, sweatLPerSec, thermalStep, type Fitness,
 } from './body.ts';
 import type { Body, PlayMode } from './state.ts';
 
 export const ENERGY_MAX = 1800;
 
-export function freshBody(): Body {
+export function freshBody(kg = 65): Body {
   return {
     hp: 100, breath: 0, fatigue: 0, energy: 1500, gut: 300, thirst: 0, core: 37, mental: 80,
-    hr: 70, ams: 0, metabolicW: BASAL_W, intensity: 0.1,
+    hr: 70, ams: 0, metabolicW: BASAL_W, intensity: 0.1, kg,
   };
 }
+
+/** 体重の 1% の水（L） */
+const w1 = (b: Body) => (b.kg ?? 65) / 100;
 
 export interface BodyEnv {
   fit: Fitness;
@@ -28,7 +31,7 @@ export interface BodyEnv {
 }
 
 export function capacityOf(b: Body, fit: Fitness, y: number): number {
-  return capacityW({ fit, y, fatigue: b.fatigue, energy: b.energy, waterDeficit: b.thirst, core: b.core, ams: b.ams });
+  return capacityW({ fit, y, kg: b.kg, fatigue: b.fatigue, energy: b.energy, waterDeficit: b.thirst, core: b.core, ams: b.ams });
 }
 
 /** 体を dt 秒進める。b.metabolicW は呼ぶ側で決めておく */
@@ -55,7 +58,7 @@ export function stepBody(b: Body, e: BodyEnv) {
     // 疲労：基礎代謝を超えた仕事の積み重ね。休むと少し、寝るとたくさん戻る
     const work = Math.max(0, b.metabolicW - BASAL_W * 1.2) * dt / 1000;
     b.fatigue += work / fit.fatigueKJ;
-    if (!e.moving) b.fatigue -= (e.sleeping ? 9 : 1.2) * (dt / 3600);
+    if (!e.moving) b.fatigue -= (e.sleeping ? 9 : 1.2) * (fit.restMul ?? 1) * (dt / 3600);
     b.fatigue = clamp(b.fatigue, 0, 100);
     // エネルギー：胃から吸収（1 時間に約 330 kcal）、糖を使う
     const absorb = Math.min(b.gut, (330 / 3600) * dt);
@@ -66,12 +69,12 @@ export function stepBody(b: Body, e: BodyEnv) {
     b.thirst += sweatLPerSec(b.metabolicW, e.feelC, e.y, e.clo) * dt * (e.sleeping ? 0.4 : 1);
   }
   // 高山病：2500 m より高いと少しずつ、脱水で悪化、下ると良くなる
-  const pct = b.thirst / WATER_1PCT;
-  const dA = e.y > 2500 ? ((e.y - 2500) / 700) * (1 + Math.max(0, pct - 1) * 0.4) * (e.sleeping ? 1.5 : 1) : -4;
+  const pct = b.thirst / w1(b);
+  const dA = e.y > 2500 ? ((e.y - 2500) / 700) * (1 + Math.max(0, pct - 1) * 0.4) * (e.sleeping ? 1.5 : 1) * (fit.altMul ?? 1) : -4;
   b.ams = clamp(b.ams + (dA - 0.9) * (dt / 3600) * (easy ? 0.3 : 1), 0, 100);
 
   // 体温
-  b.core = clamp(thermalStep({ core: b.core, metabolicW: b.metabolicW, feelC: e.feelC, clo: e.clo, dt }), 25, 41);
+  b.core = clamp(thermalStep({ core: b.core, kg: b.kg, metabolicW: b.metabolicW, feelC: e.feelC, clo: e.clo / (fit.coldMul ?? 1), dt }), 25, 41);
 
   // 体力：脱水・シャリバテ・低体温
   if (pct > 6) b.hp -= (pct - 6) * 0.002 * dt;
@@ -87,7 +90,7 @@ export function bodyNotes(b: Body): string[] {
   if (b.fatigue > 70) out.push('足が重い');
   if (b.energy < 400) out.push('シャリバテ');
   else if (b.energy < 700) out.push('おなかがすいた');
-  const pct = b.thirst / WATER_1PCT;
+  const pct = b.thirst / w1(b);
   if (pct > 3) out.push('脱水');
   else if (pct > 1.5) out.push('のどが渇いた');
   if (b.ams > 60) out.push('高山病（頭痛・吐き気）');
@@ -97,4 +100,4 @@ export function bodyNotes(b: Body): string[] {
   return out;
 }
 
-export const thirstPct = (b: Body) => b.thirst / WATER_1PCT;
+export const thirstPct = (b: Body) => b.thirst / w1(b);

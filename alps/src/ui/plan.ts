@@ -1,8 +1,8 @@
 // 山行の計画（季節・コース・人数・体力・泊まり方・出発時刻・遊び方）と、パッキング（何をいくつ持つか）
 import { SEASONS, SEASON_ORDER, type SeasonId } from '../sim/season.ts';
 import { COURSES, planRoute, hm, courseStops } from '../sim/route.ts';
-import { ITEMS, PACKS, PACK_LIMIT, STAY_LABEL, packCheck, packingKg, packingLiters, recommendPacking, type Packing, type StayStyle, type ItemCat } from '../sim/gear.ts';
-import { FITNESS, type FitnessId } from '../sim/body.ts';
+import { ITEMS, PACKS, STAY_LABEL, packCheck, packLimitFor, packingKg, packingLiters, recommendPacking, type Packing, type StayStyle, type ItemCat } from '../sim/gear.ts';
+import type { FitnessId, Fitness } from '../sim/body.ts';
 import { PLAY_MODES, type PlayMode } from '../sim/state.ts';
 import { WEATHER, type WeatherKind } from '../sim/weather.ts';
 import { placeByName, type Terrain, type Place } from '../sim/terrain.ts';
@@ -56,7 +56,10 @@ export interface PlanUi {
   setTerrain(t: Terrain): void;
 }
 
-export function createPlanUi(opts: { onGo: (p: Plan) => void; onScreen: (id: string) => void }): PlanUi {
+/** 計画の画面に出す主人公 */
+export interface Who { icon: string; name: string; note: string; fit: Fitness }
+
+export function createPlanUi(opts: { onGo: (p: Plan) => void; onScreen: (id: string) => void; who: () => Who }): PlanUi {
   let plan = defaultPlan();
   let terrain: Terrain | null = null;
   let packTouched = false;
@@ -179,7 +182,17 @@ export function createPlanUi(opts: { onGo: (p: Plan) => void; onScreen: (id: str
     // 人数・体力
     body.appendChild(section('人数', seg('party', [[1, 'ソロ'], [2, '2人'], [3, '3人'], [4, '4人']], plan.party, (v) => { plan.party = v; }),
       '<p class="note">仲間は後ろをついて歩き、いちばん遅い人に合わせて進む。疲れると「ちょっと休もう」と声をかけてくる。</p>'));
-    body.appendChild(section('自分の体力', seg('fit', (Object.keys(FITNESS) as FitnessId[]).map((k) => [k, FITNESS[k].label]), plan.fitness, (v) => { plan.fitness = v; })));
+    {
+      const w = opts.who();
+      const pill = document.createElement('div');
+      pill.className = 'who-pill';
+      pill.innerHTML = `<span class="ic">${w.icon}</span><div><b>${esc(w.name)}</b>${esc(w.note)}</div>`;
+      const ch = document.createElement('button');
+      ch.textContent = '変える';
+      ch.addEventListener('click', () => opts.onScreen('chara'));
+      pill.appendChild(ch);
+      body.prepend(section('主人公', pill));
+    }
     // 泊まり方
     body.appendChild(section('泊まり方の予定',
       seg('stay', (Object.keys(STAY_LABEL) as StayStyle[]).map((k) => [k, STAY_LABEL[k]]), plan.stay, (v) => { plan.stay = v; if (v === 'day') plan.nights = 0; else if (plan.nights === 0) plan.nights = 1; if (!packTouched) resetPacking(); }),
@@ -253,8 +266,12 @@ export function createPlanUi(opts: { onGo: (p: Plan) => void; onScreen: (id: str
   }
 
   function renderMeter() {
-    const kg = packingKg(plan.packing, plan.pack), L = packingLiters(plan.packing);
-    const chk = packCheck(plan.packing, plan.pack);
+    const f = opts.who().fit;
+    const lim = packLimitFor(f.maxPackKg);
+    // 実際に背負う重さ：良い道具なら軽く、赤ちゃんの分は足す
+    const kg = Math.max(0, packingKg(plan.packing, plan.pack) - (f.packMinus ?? 0)) * (f.gearKgMul ?? 1) + (f.extraKg ?? 0);
+    const L = packingLiters(plan.packing);
+    const chk = packCheck(plan.packing, plan.pack, lim, kg);
     const warns: string[] = [];
     const p = plan.packing;
     if ((plan.season === 'spring' || plan.season === 'winter') && !(p.crampons && p.axe)) warns.push('雪の斜面にアイゼン・ピッケルがない');
@@ -265,10 +282,11 @@ export function createPlanUi(opts: { onGo: (p: Plan) => void; onScreen: (id: str
     if (plan.stay === 'tent' && !p.tent) warns.push('テント泊なのにテントがない');
     if ((plan.stay === 'tent' || plan.stay === 'bivy') && !(p.sleeping || p.sleepingWinter)) warns.push('寝袋がない');
     if (plan.course === 'kiretto' && !p.helmet) warns.push('大キレットはヘルメット必携');
-    const kgPct = Math.min(100, (kg / PACK_LIMIT.maxKg) * 100), lPct = Math.min(100, (L / plan.pack) * 100);
-    const kgCol = kg > PACK_LIMIT.maxKg ? 'var(--bad)' : kg > PACK_LIMIT.recommendKg ? 'var(--warn)' : 'var(--good)';
+    if (f.extraKg) warns.push(`赤ちゃんの分 ${f.extraKg} kg を含む`);
+    const kgPct = Math.min(100, (kg / lim.maxKg) * 100), lPct = Math.min(100, (L / plan.pack) * 100);
+    const kgCol = kg > lim.maxKg ? 'var(--bad)' : kg > lim.recommendKg ? 'var(--warn)' : 'var(--good)';
     meter.innerHTML = `
-      <div class="meter"><label>重さ</label><div class="track"><span style="width:${kgPct}%;background:${kgCol}"></span><i style="left:${(PACK_LIMIT.recommendKg / PACK_LIMIT.maxKg) * 100}%"></i></div><span class="v">${kg.toFixed(1)} kg</span></div>
+      <div class="meter"><label>重さ</label><div class="track"><span style="width:${kgPct}%;background:${kgCol}"></span><i style="left:${(lim.recommendKg / lim.maxKg) * 100}%"></i></div><span class="v">${kg.toFixed(1)} kg</span></div>
       <div class="meter"><label>容量</label><div class="track"><span style="width:${lPct}%;background:${L > plan.pack ? 'var(--bad)' : 'var(--blue)'}"></span></div><span class="v">${L.toFixed(1)} / ${plan.pack} L</span></div>
       <div class="msg ${chk.level}">${esc(chk.msg)}${warns.length ? `<br><span class="msg warn">⚠ ${esc(warns.join('・'))}</span>` : ''}</div>`;
     (document.getElementById('goBtn') as HTMLButtonElement).disabled = !chk.ok;

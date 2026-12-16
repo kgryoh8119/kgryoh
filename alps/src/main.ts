@@ -12,6 +12,9 @@ import { createView, type TitleScene } from './render/view.ts';
 import { createHud } from './ui/hud.ts';
 import { createPlanUi, defaultPlan, planStops, type Plan } from './ui/plan.ts';
 import { createControls } from './ui/input.ts';
+import { createCharaUi } from './ui/chara.ts';
+import { charaSave, effectiveFitness, rewardFor, applyReward, charaById } from './sim/chara.ts';
+import { COURSES } from './sim/route.ts';
 
 const $ = (id: string) => document.getElementById(id)!;
 const canvas = $('c') as HTMLCanvasElement;
@@ -25,8 +28,9 @@ const queued: Action[] = [];
 
 // ---------------------------------------------------------------- 画面の切り替え
 
-const SCREENS = ['loading', 'title', 'plan', 'pack', 'end'];
+const SCREENS = ['loading', 'title', 'chara', 'plan', 'pack', 'end'];
 function screen(id: string | null) {
+  if (id === 'chara') charaUi.show();
   for (const s of SCREENS) $(s).classList.toggle('hidden', s !== id);
 }
 for (const b of Array.from(document.querySelectorAll<HTMLButtonElement>('[data-go]'))) {
@@ -46,9 +50,19 @@ const hud = createHud({
   getQuality: () => view.quality,
 });
 
-const planUi = createPlanUi({ onGo: (p) => start(p), onScreen: (id) => screen(id) });
-$('tPlan').addEventListener('click', () => planUi.showPlan());
+const charaUi = createCharaUi({ onGo: () => planUi.showPlan() });
+/** 選んでいる主人公（成長・道具を入れた体） */
+function who() {
+  const c = charaUi.current();
+  const cs = charaSave(charaUi.save(), c);
+  const fit = effectiveFitness(c, cs);
+  return { c, cs, fit, icon: c.icon, name: c.name, note: `${c.sex}・${c.age} 歳・${c.weightKg} kg・所持金 ${cs.money.toLocaleString()} 円`.replace(/^/, '') };
+}
+const planUi = createPlanUi({ onGo: (p) => start(p), onScreen: (id) => screen(id), who });
+$('tPlan').addEventListener('click', () => screen('chara'));
 $('tQuick').addEventListener('click', () => start(defaultPlan()));
+const updateQuick = () => { $('tQuick').textContent = `すぐに歩く（${charaUi.current().icon} ${charaUi.current().name}・燕岳・夏・日帰り）`; };
+updateQuick();
 
 const controls = createControls(canvas, view.cam, (code) => {
   if (!state) return;
@@ -70,11 +84,14 @@ function start(p: Plan) {
   lastPlan = p;
   // 崩落で地形が変わるので、毎回まっさらな写しから始める
   const t = cloneTerrain(world);
+  const w = who();
   state = newGame({
     terrain: t, season: p.season, play: p.play, fitness: p.fitness, packing: p.packing, pack: p.pack, partySize: p.party,
     stops: planStops(p), startHour: p.startHour, weather: p.weather === 'auto' ? undefined : p.weather, hazard: p.hazard,
     seed: Math.floor(Math.random() * 1e6),
+    chara: { id: w.c.id, name: w.c.name, fit: w.fit, injury: w.c.injury }, money: w.cs.money,
   });
+  rewarded = false;
   state.events.length = 0;
   view.cam.mode = 'follow';
   view.cam.dist = 9;
@@ -97,8 +114,44 @@ function toTitle() {
   if (world) view.setTerrain(world);
 }
 
+let rewarded = false;
+/** 山を下りたら（成功・救助）ごほうびを記録に入れる */
+function settle(s: GameState): string {
+  if (rewarded || !lastPlan) return '';
+  const p = s.player;
+  if (p.mode !== 'goal' && p.mode !== 'rescued' && p.mode !== 'dead') return '';
+  rewarded = true;
+  const sv = charaUi.save();
+  const c = charaById(p.charaId);
+  const cs = charaSave(sv, c);
+  const course = COURSES.find((x) => x.id === lastPlan!.course);
+  const level = course?.level ?? (s.stats.up > 1400 ? '中級' : '初級');
+  let left = p.money;
+  const lines: string[] = [];
+  if (p.mode === 'rescued') {
+    const ins = cs.owned.indexOf('insurance');
+    if (ins >= 0) { cs.owned.splice(ins, 1); lines.push('山岳保険で救助の費用をまかなった'); }
+    else { const cost = Math.min(left, 100000); left -= cost; lines.push(`救助の費用：-${cost.toLocaleString()} 円（山岳保険に入っておくと安心）`); }
+  }
+  if (p.mode === 'dead') {
+    cs.money = left;
+    cs.trips++;
+    charaUi.commit();
+    return '<b>ごほうびなし</b>（遭難）。体力・天気・装備を見直して、もう一度。';
+  }
+  const r = rewardFor({ level, season: s.season.id, nights: s.stats.nights.length, summits: s.stats.summits.length, rescued: p.mode === 'rescued', hazard: s.hazardLevel });
+  const res = applyReward(sv, c, course?.id ?? null, r, p.mode === 'goal', left);
+  charaUi.commit();
+  updateQuick();
+  const unl = res.unlockedNow.map((u) => `<br>🔓 新しい主人公「${u.icon} ${u.name}」が加わった！`).join('');
+  return `<b>ごほうび：${r.money.toLocaleString()} 円・能力ポイント ${r.points}</b><br>${[...lines, ...r.lines].join('<br>')}<br>所持金 ${cs.money.toLocaleString()} 円・ポイント ${cs.points}${unl}`;
+}
+
 function showEnd(s: GameState) {
   const p = s.player;
+  const rw = settle(s);
+  $('endReward').innerHTML = rw;
+  $('endGrow').classList.toggle('hidden', !rw || p.mode === 'dead');
   const title: Record<string, string> = { goal: '🎉 山行成功', rescued: '🚁 救助・生還', dead: '遭難…' };
   $('endTitle').textContent = title[p.mode] ?? '';
   $('endText').textContent = s.log[s.log.length - 1]?.text ?? '';
@@ -122,6 +175,7 @@ function showEnd(s: GameState) {
   screen('end');
 }
 $('endRetry').addEventListener('click', () => lastPlan && start(lastPlan));
+$('endGrow').addEventListener('click', () => { state = null; hud.show(false); screen('chara'); });
 $('endPlan').addEventListener('click', () => { state = null; hud.show(false); planUi.showPlan(); });
 $('endWalk').addEventListener('click', () => { queued.push('continue'); screen(null); });
 

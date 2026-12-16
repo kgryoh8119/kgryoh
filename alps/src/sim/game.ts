@@ -6,8 +6,8 @@ import {
   applySeason, placeByName, SURFACES, S, type Terrain, type Place,
 } from './terrain.ts';
 import { makeLoadout, packKg, has, sleepRating, recommendPacking, type Packing, type StayStyle } from './gear.ts';
-import { makeWeather, stepWeather, airTemp, windAt, forceWeather, WEATHER, WEATHER_ORDER, type WeatherKind } from './weather.ts';
-import { TUNE, walkSpeed, pandolf, windChill, hypothermiaLabel, FITNESS, PACE, BASAL_W, type FitnessId } from './body.ts';
+import { makeWeather, stepWeather, plannedKind, airTemp, windAt, forceWeather, WEATHER, WEATHER_ORDER, type WeatherKind } from './weather.ts';
+import { TUNE, walkSpeed, pandolf, windChill, hypothermiaLabel, FITNESS, PACE, BASAL_W, type FitnessId, type Fitness } from './body.ts';
 import { freshBody, stepBody, capacityOf, bodyNotes, thirstPct } from './physio.ts';
 import { slipRate, triggerSlip, forceFall, slideStep, endSlide, pressArrest } from './hazards.ts';
 import { startQuake, quakeStep, rocksStep, shakeAmp, blockedByCollapse } from './rockfall.ts';
@@ -43,6 +43,8 @@ export interface NewGameOptions {
   season?: SeasonId;
   play?: PlayMode;
   fitness?: FitnessId;
+  /** 主人公の種類（chara.ts）。fitness より優先 */
+  chara?: { id: string; name: string; fit: Fitness; injury?: 0 | 1 | 2 };
   packing?: Packing;
   pack?: number;
   partySize?: number;
@@ -69,15 +71,18 @@ export function newGame(o: NewGameOptions): GameState {
   const route = stops.length > 1 ? planRoute(terrain, stops) : null;
   const start = route ? route.pts[0] : nearestTrail(terrain, stops[0].x, stops[0].z).pt;
   const fitId = o.fitness ?? 'normal';
+  const fit = o.chara?.fit ?? FITNESS[fitId];
   const rec = recommendPacking(seasonId, 'hut', 1);
   const startHour = o.startHour ?? 5.5;
   const player: Player = {
-    ...freshBody(),
+    ...freshBody(fit.bodyKg ?? TUNE.bodyKg),
     x: start.x, z: start.z, y: heightAt(terrain, start.x, start.z), heading: 0,
     mode: 'walk', modeT: 0, pace: 'normal', careful: false, wearDown: false, wearRain: false, lampOn: false,
-    fracture: 0, bleeding: 0, lost: false, wet: 0, slide: null,
+    fracture: o.chara?.injury ?? 0, bleeding: 0, lost: false, wet: 0, slide: null,
     speed: 0, grade: 0, moving: false, blocked: null, hypo: null, gasp: 0,
-    phone: 100, money: o.money ?? 40000, fit: FITNESS[fitId], fitId,
+    phone: 100, money: o.money ?? 40000, fit, fitId,
+    charaId: o.chara?.id ?? 'salaryman', charaName: o.chara?.name ?? 'ふつうの会社員',
+    baby: fit.skills?.includes('baby') ? 80 : undefined,
   };
   const s: GameState = {
     terrain,
@@ -184,6 +189,7 @@ function substep(s: GameState, input: Input, dt: number) {
   const p = s.player, t = s.terrain;
   advanceClock(s, dt);
   stepWeather(s.weather, s.hours, dt);
+  if (s.player.fit.skills?.includes('forecast')) readSky(s);
 
   // ハプニング（地震）
   if (s.autoQuake && !s.quake && s.t >= s.nextQuakeAt) {
@@ -196,7 +202,8 @@ function substep(s: GameState, input: Input, dt: number) {
   const [gx, gz] = gradAt(t, p.x, p.z);
   const slope = Math.hypot(gx, gz);
   const shake = shakeAmp(s.quake);
-  const kg = packKg(s.gear);
+  // 背負っている重さ（感じ方の違いも入れる）
+  const kg = carriedKg(s) * (p.fit.loadMul ?? 1);
 
   // ---- 動き
   p.moving = false;
@@ -225,7 +232,7 @@ function substep(s: GameState, input: Input, dt: number) {
   if (p.mode === 'walk' || p.mode === 'bivouac' || p.mode === 'rest') {
     const wind = windAt(s.weather, exposure, s.t) * (p.mode === 'bivouac' ? 0.15 : 1);
     const dark = lampLight(s) < 0.4 ? (p.lampOn && s.gear.lampHours > 0 ? 0.2 : 1) * (1 - s.light) : 0;
-    const rate = slipRate({
+    const rate = (p.fit.slipMul ?? 1) * slipRate({
       surf: g.surf, slope, tired: Math.max(p.breath, p.fatigue) / 100, packKg: kg, wind, exposure,
       wet: s.weather.now.rain > 0.3, moving: p.moving, hurry: p.pace === 'fast', careful: p.careful || p.mode !== 'walk',
       shake, fracture: p.fracture, mental: p.mental, dark,
@@ -311,7 +318,7 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
   if (g > TUNE.maxUp * lim) { p.blocked = '急すぎて登れない'; p.speed = 0; return; }
   if (g < -TUNE.maxDown * lim) { p.blocked = '崖だ。ここからは下れない'; p.speed = 0; return; }
   const info = SURFACES[here.surf];
-  let v = walkSpeed(g) * info.speed;
+  let v = walkSpeed(g) * info.speed * (p.fit.speedMul ?? 1);
   // 雪：冬は深い新雪（ラッセル）、残雪期は硬い雪（アイゼンが要る）
   if (here.snow > 0.12) {
     if (s.season.id === 'winter') {
@@ -331,12 +338,14 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
   // 自分と仲間の力に合わせて速さを抑える（重い荷物・急な登り・疲れ・高い所で遅くなる）
   const eta = info.eta * (here.snow > 0.12 ? 1.4 : 1);
   if (s.play === 'real') {
-    let target = PACE[input.hurry ? 'fast' : p.pace].target;
+    const gentle = !!p.fit.skills?.includes('gentle');
+    let target = PACE[input.hurry && !gentle ? 'fast' : p.pace].target;
+    if (gentle) target = Math.min(target, 0.55);
     if (p.breath > 70) target *= 0.85;
     const capP = capacityOf(p, p.fit, p.y);
     const caps = s.party.map((m) => capacityOf(m, m.fit, m.y));
     const intensity = (vv: number) => {
-      let r = pandolf(TUNE.bodyKg, kg, vv, g * 100, eta) / capP;
+      let r = pandolf(p.kg, kg, vv, g * 100, eta) / capP;
       s.party.forEach((m, k) => { r = Math.max(r, (memberMetW(m, vv, g, eta) / caps[k]) * (m.breath > 80 ? 1.2 : 1)); });
       return r;
     };
@@ -368,7 +377,7 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
   p.x = nx; p.z = nz; p.y = ny;
   p.speed = moved / dt;
   p.moving = moved > 1e-3;
-  if (p.moving) p.metabolicW = pandolf(TUNE.bodyKg, kg, p.speed, g * 100, eta) * (has(s.gear, 'poles') && g < -0.15 ? 0.93 : 1);
+  if (p.moving) p.metabolicW = pandolf(p.kg, kg, p.speed, g * 100, eta) * (has(s.gear, 'poles') && g < -0.15 ? p.fit.poleDown ?? 0.93 : 1);
 }
 
 function physiology(s: GameState, dt: number, kg: number, exposure: number) {
@@ -381,14 +390,14 @@ function physiology(s: GameState, dt: number, kg: number, exposure: number) {
   let wind = windAt(s.weather, exposure, s.t);
   let rain = s.weather.now.rain + s.weather.now.snowfall * 0.3;
   const winter = s.season.id === 'winter' || s.season.id === 'spring';
-  let clo = 0.7 + (winter && has(s.gear, 'winterwear') ? 0.9 : 0) + (p.wearDown ? 1.1 : 0) + (p.wearRain ? 0.25 : 0);
+  let clo = 0.7 + (winter && has(s.gear, 'winterwear') ? 0.9 : 0) + (p.wearDown ? 1.1 * (p.fit.downMul ?? 1) : 0) + (p.wearRain ? 0.25 : 0);
   if (p.wearRain || (winter && has(s.gear, 'winterwear'))) wind *= 0.6;
   if (p.wearRain) rain *= 0.08;
   if (p.mode === 'bivouac') {
     const shelter = has(s.gear, 'tsuelt') || has(s.gear, 'tent');
     wind *= shelter ? 0.12 : 0.5;
     rain *= shelter ? 0 : 0.6;
-    clo += shelter ? 0.6 : 0;
+    clo += (shelter ? 0.6 : 0) + (p.fit.skills?.includes('survival') ? 0.5 : 0);
   }
   let feel = windChill(air, wind);
   const inHut = !!s.atHut && (p.mode === 'rest' || !p.moving);
@@ -402,7 +411,7 @@ function physiology(s: GameState, dt: number, kg: number, exposure: number) {
   s.env.capacityW = capacityOf(p, p.fit, p.y);
 
   // 休憩・小屋で疲れが少し戻る
-  if (!p.moving && (p.mode === 'rest' || inHut) && s.play === 'real') p.fatigue = Math.max(0, p.fatigue - (inHut ? 2.5 : 1.2) * (dt / 3600));
+  if (!p.moving && (p.mode === 'rest' || inHut) && s.play === 'real') p.fatigue = Math.max(0, p.fatigue - (inHut ? 2.5 : 1.2) * (p.fit.restMul ?? 1) * (dt / 3600));
   // 息が上がりきったら立ち止まる
   if (p.breath >= 99.5 && p.gasp <= 0 && p.mode === 'walk') {
     p.gasp = 40;
@@ -432,11 +441,27 @@ function physiology(s: GameState, dt: number, kg: number, exposure: number) {
   if (s.party.length) dM += 2;
   if (inHut) dM += 15;
   if (p.mode === 'bivouac') dM += 2;
+  // 主人公の種類：落ち込みやすさ・手品・赤ちゃん
+  if (dM < 0) dM *= p.fit.mentalMul ?? 1;
+  if (p.fit.skills?.includes('magic')) dM += 3;
+  if (p.baby !== undefined) {
+    // 高い所・寒さ・雨で赤ちゃんの機嫌が悪くなり、休むと直る
+    let dB = 4;
+    if (p.y > 2500) dB -= 10;
+    if (s.env.feelC < 8) dB -= 10;
+    if (s.weather.now.rain > 0.3) dB -= 8;
+    if (!p.moving && (p.mode === 'rest' || inHut)) dB += 25;
+    const before = p.baby;
+    p.baby = clamp(p.baby + dB * (dt / 3600), 0, 100);
+    if (p.baby < 30) dM -= 8; else if (p.baby > 70) dM += 3;
+    if (before >= 30 && p.baby < 30) say(s, '赤ちゃんがぐずって泣き出した。休んであやそう', 'warn', 2);
+    if (before < 70 && p.baby >= 70) say(s, '赤ちゃんがにこにこしている', 'good');
+  }
   p.mental = clamp(p.mental + dM * (dt / 3600), 0, 100);
 
   // ---- 電池
   if (has(s.gear, 'phone') && p.phone > 0) {
-    const drain = (2.5 + (s.env.signal < 0.2 ? 2 : 0)) * (air < 0 ? 1.7 : 1);
+    const drain = (2.5 + (s.env.signal < 0.2 ? 2 : 0)) * (air < 0 ? 1.7 : 1) * (p.fit.phoneMul ?? 1);
     p.phone = Math.max(0, p.phone - drain * (dt / 3600));
     if (p.phone <= 0) say(s, 'スマートフォンの電池が切れた', 'warn', 2);
   }
@@ -534,13 +559,31 @@ function passTime(s: GameState, sec: number, o: { sleeping?: boolean; feelC?: (a
   }
 }
 
+// ---------------------------------------------------------------- 天気を読む（主人公の得意なこと）
+
+const BAD_WX: WeatherKind[] = ['rain', 'storm', 'thunder', 'snow', 'blizzard'];
+/** 3 時間先までに天気が崩れるなら、前もって知らせる */
+function readSky(s: GameState) {
+  const st = s as GameState & { skyWarned?: number };
+  const now = plannedKind(s.weather, s.hours);
+  for (const ahead of [1, 2, 3]) {
+    const k = plannedKind(s.weather, s.hours + ahead);
+    const slot = Math.floor((s.hours + ahead) / 3);
+    if (BAD_WX.includes(k) && !BAD_WX.includes(now) && st.skyWarned !== slot) {
+      st.skyWarned = slot;
+      say(s, `空を読んだ：あと ${ahead} 時間ほどで「${WEATHER[k].label}」になりそう。早めに小屋へ`, 'warn', 3);
+      return;
+    }
+  }
+}
+
 // ---------------------------------------------------------------- 場所
 
 function checkPlace(s: GameState) {
   const p = s.player, t = s.terrain;
   if (p.mode === 'slide') return;
   const td = trailDistAt(t, p.x, p.z);
-  if (!p.lost && td > 40) {
+  if (!p.lost && td > (p.fit.skills?.includes('navi') ? 90 : 40)) {
     p.lost = true;
     say(s, '道迷い：登山道から大きく外れた（遭難モード）', 'danger', 3);
   } else if (p.lost && td < 6) {
@@ -654,6 +697,14 @@ export function monthDay(s: GameState): [number, number] {
 }
 
 const people = (s: GameState) => 1 + s.party.length;
+/** 小屋の料金（自分の分は主人公の種類で割り引き。仲間はふつう） */
+const hutPrice = (s: GameState, base: number) => Math.round(base * ((s.player.fit.priceMul ?? 1) + s.party.length));
+
+/** 背負っている重さ（kg）：ザックと中身（良い道具なら軽い）・赤ちゃん */
+export function carriedKg(s: GameState): number {
+  const f = s.player.fit;
+  return Math.max(0, packKg(s.gear) - (f.packMinus ?? 0)) * (f.gearKgMul ?? 1) + (f.extraKg ?? 0);
+}
 
 function pay(s: GameState, yen: number, what: string): boolean {
   const p = s.player;
@@ -793,11 +844,11 @@ function doAction(s: GameState, a: Action) {
     }
     if (a === 'buy:meal') {
       if (!h.meal) { say(s, '軽食の用意がない', 'warn'); return; }
-      if (!pay(s, h.meal * people(s), '軽食')) return;
+      if (!pay(s, hutPrice(s, h.meal), '軽食')) return;
       p.gut += 700; p.thirst = Math.max(0, p.thirst - 0.3); p.mental = Math.min(100, p.mental + 6);
       for (const m of s.party) m.gut += 700;
       passTime(s, 1800, { feelC: () => 16, clo: 1.4 });
-      say(s, `小屋の食堂で温かいごはんを食べた（${(h.meal * people(s)).toLocaleString()} 円・30 分）`, 'good');
+      say(s, `小屋の食堂で温かいごはんを食べた（${hutPrice(s, h.meal).toLocaleString()} 円・30 分）`, 'good');
       return;
     }
     if (a === 'charge') {
@@ -848,7 +899,8 @@ function cook(s: GameState) {
   if (melt) { g.n.water = g.bottleL; p.thirst = Math.max(0, p.thirst - 0.3); }
   if (g.n.meal > 0) {
     g.n.meal--;
-    p.gut += 550; p.thirst = Math.max(0, p.thirst - 0.3); p.mental = Math.min(100, p.mental + 6);
+    const fm = p.fit.foodMul ?? 1;
+    p.gut += 550 * fm; p.thirst = Math.max(0, p.thirst - 0.3); p.mental = Math.min(100, p.mental + 6 * fm);
     say(s, `お湯を沸かして山ごはんを食べた${melt ? '（雪を溶かして水も作った）' : ''}（残り ${g.n.meal} 食・30 分）`, 'good');
   } else {
     p.thirst = Math.max(0, p.thirst - 0.3); p.mental = Math.min(100, p.mental + 3);
@@ -865,14 +917,14 @@ function stay(s: GameState, kind: 'lodge' | 'tent' | 'bivy' | 'winter') {
   const notes: string[] = [];
   let style: StayStyle = 'hut', where = here?.place.name ?? '現在地';
   let feelC: (air: number, wind: number) => number = (air, wind) => windChill(air, wind);
-  let clo = 1.2 + (p.wearDown ? 1.1 : 0);
+  let clo = 1.2 + (p.wearDown ? 1.1 * (p.fit.downMul ?? 1) : 0);
   let quality = 0.85;
   let dinner = 0, breakfast = 0;
   if (kind === 'lodge') {
     if (!h || here!.place.kind === 'tentsite') { say(s, '小屋のそばでないと泊まれない', 'warn'); return; }
     if (!here!.open) { say(s, `${h.name}は営業期間外${h.winterRoom ? '（冬期小屋なら使える）' : ''}`, 'warn'); return; }
     if (!h.lodge) { say(s, `${h.name}は泊まれない（休憩のみ）`, 'warn'); return; }
-    if (!pay(s, h.lodge * people(s), '1 泊 2 食')) return;
+    if (!pay(s, hutPrice(s, h.lodge), '1 泊 2 食')) return;
     s.checkedIn = h.name;
     where = h.name;
     feelC = () => 15;
@@ -882,16 +934,16 @@ function stay(s: GameState, kind: 'lodge' | 'tent' | 'bivy' | 'winter') {
     if (crowd > 0.8) notes.push('混雑していて、布団 1 枚に 2 人の窮屈な夜');
     dinner = 900; breakfast = 700;
     if (h.charge === 'guest' || typeof h.charge === 'number') { p.phone = 100; notes.push('館内でスマートフォンを充電'); }
-    say(s, `${h.name}に泊まる（1 泊 2 食 ${(h.lodge * people(s)).toLocaleString()} 円）。夕食 17:30・消灯 20:00`, 'good', 2);
+    say(s, `${h.name}に泊まる（1 泊 2 食 ${hutPrice(s, h.lodge).toLocaleString()} 円）。夕食 17:30・消灯 20:00`, 'good', 2);
   } else if (kind === 'winter') {
     if (!h?.winterRoom) { say(s, '冬期小屋がない', 'warn'); return; }
     if (here!.open) { say(s, '営業中は本館に泊まろう', 'info'); return; }
-    if (!pay(s, h.winterRoom * people(s), '冬期小屋')) return;
+    if (!pay(s, hutPrice(s, h.winterRoom), '冬期小屋')) return;
     style = 'hut';
     where = `${h.name} 冬期小屋`;
     feelC = (air) => air + 12;
     const r = sleepRating(g);
-    clo = 1.2 + (p.wearDown ? 1.1 : 0) + (r === null ? 0.3 : r < -5 ? 6 : 3.5);
+    clo = 1.2 + (p.wearDown ? 1.1 * (p.fit.downMul ?? 1) : 0) + (r === null ? 0.3 : r < -5 ? 6 : 3.5);
     quality = 0.7;
   } else if (kind === 'tent') {
     style = 'tent';
@@ -900,14 +952,14 @@ function stay(s: GameState, kind: 'lodge' | 'tent' | 'bivy' | 'winter') {
     if (!has(g, 'tent')) { say(s, 'テントを持っていない', 'warn'); return; }
     if (!here!.open && s.season.id !== 'winter') { say(s, 'テント場の受付が閉まっている（営業期間外）', 'warn'); return; }
     const price = h?.tent?.price ?? 2000;
-    if (here!.open && !pay(s, price * people(s), 'テント場')) return;
+    if (here!.open && !pay(s, hutPrice(s, price), 'テント場')) return;
     where = site.name;
     const r = sleepRating(g);
     feelC = (air, wind) => windChill(air + 3, wind * 0.08);
-    clo = 1.2 + (p.wearDown ? 1.1 : 0) + (r === null ? 0.4 : r < -5 ? 6 : 3.6);
+    clo = 1.2 + (p.wearDown ? 1.1 * (p.fit.downMul ?? 1) : 0) + (r === null ? 0.4 : r < -5 ? 6 : 3.6);
     if (r === null) notes.push('寝袋がなく、寒くてほとんど眠れない');
     quality = 0.8;
-    say(s, `${site.name}にテントを張った${here!.open ? `（${(price * people(s)).toLocaleString()} 円）` : ''}`, 'good', 2);
+    say(s, `${site.name}にテントを張った${here!.open ? `（${hutPrice(s, price).toLocaleString()} 円）` : ''}`, 'good', 2);
   } else {
     style = 'bivy';
     const emergency = p.lost || p.hp < 50 || p.fracture > 0 || s.light < 0.2;
@@ -915,19 +967,19 @@ function stay(s: GameState, kind: 'lodge' | 'tent' | 'bivy' | 'winter') {
     const shelter = has(g, 'tent') || has(g, 'tsuelt');
     const r = sleepRating(g);
     feelC = (air, wind) => windChill(air + (shelter ? 2 : 0), wind * (shelter ? 0.2 : 0.6));
-    clo = 1.2 + (p.wearDown ? 1.1 : 0) + (shelter ? 0.5 : 0) + (r === null ? 0 : r < -5 ? 5 : 3);
+    clo = 1.2 + (p.wearDown ? 1.1 * (p.fit.downMul ?? 1) : 0) + (shelter ? 0.5 : 0) + (r === null ? 0 : r < -5 ? 5 : 3);
     quality = shelter ? 0.55 : 0.35;
     where = '野宿（ビバーク）';
     notes.push(shelter ? 'ツェルトの中で、岩の上に横になった' : '何もなく、岩陰で膝を抱えて夜を明かした');
   }
   if (style !== 'hut') {
     // 自分で夕食を作る
-    if (g.n.meal > 0 && has(g, 'stove') && g.gasLeft > 0) { g.n.meal--; g.gasLeft--; dinner = 550; notes.push('山ごはんで夕食'); }
+    if (g.n.meal > 0 && has(g, 'stove') && g.gasLeft > 0) { g.n.meal--; g.gasLeft--; dinner = 550 * (p.fit.foodMul ?? 1); notes.push(p.fit.foodMul && p.fit.foodMul > 1 ? '腕をふるった山ごはんで夕食' : '山ごはんで夕食'); }
     else if (g.n.snack > 0) { const k = Math.min(2, g.n.snack); g.n.snack -= k; dinner = 240 * k; notes.push('夕食は行動食だけ'); }
     else notes.push('食べるものがない');
   }
   const report = sleepUntil(s, { style, where, feelC, clo, quality, dinner, breakfast, notes });
-  if (style !== 'hut' && g.n.meal > 0 && has(g, 'stove') && g.gasLeft > 0) { g.n.meal--; g.gasLeft--; p.gut += 550; report.notes.push('朝は山ごはん'); }
+  if (style !== 'hut' && g.n.meal > 0 && has(g, 'stove') && g.gasLeft > 0) { g.n.meal--; g.gasLeft--; p.gut += 550 * (p.fit.foodMul ?? 1); report.notes.push('朝は山ごはん'); }
   else if (style !== 'hut' && g.n.snack > 0) { g.n.snack--; p.gut += 240; }
   s.stats.nights.push({ where, style });
   s.events.push({ type: 'sleep', report });

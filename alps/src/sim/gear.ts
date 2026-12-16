@@ -113,11 +113,19 @@ export function packKg(l: Loadout): number {
 export const packingKg = (p: Packing, packLiters: number) => (PACKS.find((q) => q.liters === packLiters)?.kg ?? 1.5) + sumOf(p, 'kg');
 export const packingLiters = (p: Packing) => sumOf(p, 'liters');
 
-export function packCheck(p: Packing, packLiters: number): { ok: boolean; level: 'ok' | 'warn' | 'bad'; msg: string } {
-  const L = packingLiters(p), kg = packingKg(p, packLiters);
+/** 背負う人に合わせた上限（kg） */
+export interface PackLimit { maxKg: number; recommendKg: number }
+export const packLimitFor = (maxKg?: number): PackLimit => {
+  const m = maxKg ?? PACK_LIMIT.maxKg;
+  return { maxKg: m, recommendKg: Math.min(PACK_LIMIT.recommendKg * (m / PACK_LIMIT.maxKg) ** 0.6 * 1.0, m * 0.7) };
+};
+
+/** kg を渡すと、その重さで調べる（道具の軽さ・赤ちゃんなどを入れた重さ） */
+export function packCheck(p: Packing, packLiters: number, lim: PackLimit = PACK_LIMIT, kgIn?: number): { ok: boolean; level: 'ok' | 'warn' | 'bad'; msg: string } {
+  const L = packingLiters(p), kg = kgIn ?? packingKg(p, packLiters);
   if (L > packLiters) return { ok: false, level: 'bad', msg: `ザックに入りきらない（${L.toFixed(1)} L / ${packLiters} L）` };
-  if (kg > PACK_LIMIT.maxKg) return { ok: false, level: 'bad', msg: `重すぎて背負えない（${kg.toFixed(1)} kg / 上限 ${PACK_LIMIT.maxKg} kg）` };
-  if (kg > PACK_LIMIT.recommendKg) return { ok: true, level: 'warn', msg: `重め（${kg.toFixed(1)} kg）：疲れやすく、息が上がりやすく、滑りやすい` };
+  if (kg > lim.maxKg) return { ok: false, level: 'bad', msg: `重すぎて背負えない（${kg.toFixed(1)} kg / この人の上限 ${Math.round(lim.maxKg)} kg）` };
+  if (kg > lim.recommendKg) return { ok: true, level: 'warn', msg: `重め（${kg.toFixed(1)} kg）：疲れやすく、息が上がりやすく、滑りやすい` };
   return { ok: true, level: 'ok', msg: `${kg.toFixed(1)} kg・${L.toFixed(1)} L / ${packLiters} L` };
 }
 

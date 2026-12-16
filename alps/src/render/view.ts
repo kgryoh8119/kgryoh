@@ -9,6 +9,7 @@ import type { Rings } from './ground.ts';
 import type { GameState, GameEvent } from '../sim/state.ts';
 import type { WeatherKind } from '../sim/weather.ts';
 import { sunPosition } from '../sim/season.ts';
+import { charaById, bodyScale } from '../sim/chara.ts';
 import { LAYER_FAR, LAYER_NEAR, U, setLayer } from './shared.ts';
 import { createGround, NEAR_H } from './ground.ts';
 import { createSky } from './sky.ts';
@@ -99,6 +100,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, mod
 
   // 人
   let me: Person | null = null;
+  let eyeK = 1;
   const members = new Map<number, Person>();
   const npcs = new Map<number, Person>();
   const animals = new Map<number, { v: AnimalView; kind: string }>();
@@ -130,10 +132,11 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, mod
   function outfitFor(s: GameState): Outfit {
     const g = s.gear;
     const winter = s.season.id === 'winter';
+    const lk = charaById(s.player.charaId).look;
     return {
-      jacket: 0xc8322b, pants: 0x2d3440, pack: g.pack.liters >= 55 ? 0x2c4f7a : g.pack.liters >= 40 ? 0x2f6a4a : 0x6a3a2a,
-      hat: has(g, 'helmet') ? 0xf2c200 : winter ? 0x2a3a6a : 0xe8e0d0,
-      head: has(g, 'helmet') ? 1 : winter ? 2 : 3, packL: g.pack.liters, poles: has(g, 'poles'), axe: has(g, 'axe'),
+      jacket: lk.jacket, pants: lk.pants, pack: lk.pack, skin: lk.skin,
+      hat: has(g, 'helmet') ? 0xf2c200 : winter && lk.head !== 1 ? 0x2a3a6a : lk.hat,
+      head: has(g, 'helmet') ? 1 : winter ? 2 : lk.head, packL: g.pack.liters, poles: has(g, 'poles'), axe: has(g, 'axe'),
     };
   }
 
@@ -168,9 +171,12 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, mod
     const winter = s.season.id === 'winter';
     if (!me) {
       me = createPerson(outfitFor(s));
+      const bs = bodyScale(charaById(p.charaId));
+      me.root.scale.set(bs.w * bs.h, bs.h, bs.w * bs.h);
+      eyeK = bs.h;
       scene.add(me.root);
     }
-    const jacket = p.wearRain ? 0x2a5fb0 : p.wearDown ? 0xe07020 : 0xc8322b;
+    const jacket = p.wearRain ? 0x2a5fb0 : p.wearDown ? 0xe07020 : me.outfit.jacket;
     const st = p.mode === 'walk' ? (p.gasp > 0 ? 'gasp' : p.careful ? 'careful' : 'walk')
       : p.mode === 'rest' || p.mode === 'treat' || p.mode === 'bivouac' ? 'sit'
         : p.mode === 'down' || p.mode === 'dead' ? 'down' : p.mode === 'slide' ? 'slide' : 'walk';
@@ -254,7 +260,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, mod
       px = title.x; pz = title.z; py = heightAt(t, px, pz);
       cam.yaw += dt * 0.025;
     } else return;
-    const eye = cam.mode === 'look' ? 1.62 : 1.45;
+    const eye = (cam.mode === 'look' ? 1.62 : 1.45) * eyeK;
     tmp.set(px, py + eye, pz);
     if (!haveTarget || tmp.distanceTo(target) > 40) { target.copy(tmp); haveTarget = true; }
     else target.lerp(tmp, Math.min(1, dt * 10));

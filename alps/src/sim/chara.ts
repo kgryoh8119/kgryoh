@@ -1,0 +1,296 @@
+// 主人公の種類（キャラクター）と、山を下りたあとの成長（お金・能力・装備）
+// 数字はゲームとしての目安。性別・年齢・体重・身長・暮らしぶりを掛け合わせて、体の強さや得意なことを決める
+import { clamp } from './noise.ts';
+import type { Fitness } from './body.ts';
+
+export type Skill =
+  | 'cook' // 料理がうまい：ごはんの元気が多い
+  | 'survival' // 野営に慣れている：ビバークで寒くない
+  | 'forecast' // 天気が読める：崩れる前に知らせる
+  | 'navi' // 地図が読める：道に迷わない
+  | 'veteran' // 山に慣れている：休むと早く回復
+  | 'magic' // 手品：すれ違う人や仲間を元気にする
+  | 'rich' // お金持ち：軽くて良い道具
+  | 'baby' // 赤ちゃんを背負っている
+  | 'gentle'; // 急いではいけない（妊娠中など）
+
+export const SKILL_LABEL: Record<Skill, string> = {
+  cook: '料理上手（ごはんの元気 1.4 倍）',
+  survival: '野営に慣れている（ビバークが暖かい）',
+  forecast: '天気が読める（崩れる前にわかる）',
+  navi: '地図が読める（道迷いしにくい）',
+  veteran: '山慣れ（休むと早く回復・高山病になりにくい）',
+  magic: '手品（仲間とすれ違う人を元気にする）',
+  rich: '良い道具（持ち物が 2 割軽い）',
+  baby: '赤ちゃんを背負う（+9 kg・ご機嫌に左右される）',
+  gentle: '急げない（息が上がらないペースに抑える）',
+};
+
+export interface CharaLook {
+  jacket: number;
+  pants: number;
+  pack: number;
+  hat: number;
+  /** 0 なし / 1 帽子 / 2 ヘルメット風 / 3 ハット */
+  head: 0 | 1 | 2 | 3;
+  skin: number;
+}
+
+export interface CharaDef {
+  id: string;
+  name: string;
+  /** 一言の説明 */
+  catch: string;
+  desc: string;
+  icon: string;
+  sex: '男性' | '女性';
+  age: number;
+  heightCm: number;
+  weightKg: number;
+  /** 最初の所持金（円） */
+  money: number;
+  fit: Fitness;
+  skills: Skill[];
+  look: CharaLook;
+  /** 解放の条件（クリア回数）。なければ最初から選べる */
+  unlockClears?: number;
+  /** 最初からけがをしている（1 骨折・未処置 / 2 固定済み） */
+  injury?: 0 | 1 | 2;
+}
+
+const F = (label: string, maxW: number, fatigueKJ: number, hrRest: number, hrMax: number, o: Partial<Fitness> = {}): Fitness =>
+  ({ label, maxW, fatigueKJ, hrRest, hrMax, ...o });
+
+export const CHARAS: CharaDef[] = [
+  {
+    id: 'salaryman', name: 'ふつうの会社員', icon: '👔', catch: '平日は机、週末は山',
+    desc: '体力も荷物もお金もほどほど。基準になる人',
+    sex: '男性', age: 34, heightCm: 172, weightKg: 68, money: 40000,
+    fit: F('ふつう', 930, 185, 66, 184, { bodyKg: 68 }),
+    skills: [],
+    look: { jacket: 0x2f6fd0, pants: 0x3a3f4a, pack: 0x2d6b3c, hat: 0x2b2f38, head: 1, skin: 0xe0b48c },
+  },
+  {
+    id: 'cook', name: '元自衛隊員の料理人', icon: '🍳', catch: '重い荷物と野営はおまかせ',
+    desc: '背負う力と寒さへの強さは一番。山ごはんで元気が大きく戻る。少し重い体で登りは並',
+    sex: '男性', age: 41, heightCm: 178, weightKg: 80, money: 50000,
+    fit: F('鍛えている', 1150, 250, 56, 178, { bodyKg: 80, loadMul: 0.72, maxPackKg: 35, coldMul: 0.85, mentalMul: 0.8, foodMul: 1.4 }),
+    skills: ['cook', 'survival'],
+    look: { jacket: 0x5b6b3a, pants: 0x4a4a3c, pack: 0x3d4a2c, hat: 0x5b6b3a, head: 3, skin: 0xc89870 },
+  },
+  {
+    id: 'runner', name: '貧乏なトレイルランナー', icon: '🏃‍♀️', catch: '速い・軽い・お金がない',
+    desc: '軽い体で登りも速く、疲れにくい。重い荷物は苦手で、寒さに弱い。所持金がほとんどないので小屋泊は厳しい',
+    sex: '女性', age: 27, heightCm: 160, weightKg: 48, money: 6000,
+    fit: F('健脚（速い）', 960, 235, 48, 190, { bodyKg: 48, speedMul: 1.12, loadMul: 1.3, maxPackKg: 16, coldMul: 1.2 }),
+    skills: [],
+    look: { jacket: 0xe0405a, pants: 0x222630, pack: 0x30c0c8, hat: 0xffffff, head: 1, skin: 0xe8c09a },
+  },
+  {
+    id: 'lifter', name: 'パワーだけの重量挙げ選手', icon: '🏋️', catch: '荷物は軽々、でも息が続かない',
+    desc: 'どんなに重い荷物も平気。体が重いので登りで息が上がりやすく、岩場で足をとられやすい',
+    sex: '男性', age: 30, heightCm: 175, weightKg: 105, money: 30000,
+    fit: F('力持ち', 1120, 170, 68, 180, { bodyKg: 105, loadMul: 0.55, maxPackKg: 40, speedMul: 0.95, slipMul: 1.25, altMul: 1.2 }),
+    skills: [],
+    look: { jacket: 0xd06020, pants: 0x30303a, pack: 0x202020, hat: 0x202020, head: 0, skin: 0xd8a880 },
+  },
+  {
+    id: 'scientist', name: '天才科学者のガリ勉', icon: '🧪', catch: '体は弱いが、頭で登る',
+    desc: '体力は少なめ。天気の崩れを前もって読み、地図を読んで道に迷わない',
+    sex: '男性', age: 22, heightCm: 168, weightKg: 55, money: 30000,
+    fit: F('体力に自信なし', 760, 150, 74, 195, { bodyKg: 55, loadMul: 1.15, mentalMul: 0.9 }),
+    skills: ['forecast', 'navi'],
+    look: { jacket: 0xf0f0f0, pants: 0x50586a, pack: 0x4060a0, hat: 0x303030, head: 0, skin: 0xf0cca8 },
+  },
+  {
+    id: 'rich', name: '金持ちの引きこもり', icon: '💰', catch: 'お金と最新の道具はある',
+    desc: '体力も気持ちも弱いが、お金はいくらでもある。軽くて良い道具で荷物が 2 割軽い。小屋のサービスは使い放題',
+    sex: '男性', age: 38, heightCm: 170, weightKg: 82, money: 300000,
+    fit: F('運動不足', 720, 135, 80, 180, { bodyKg: 82, mentalMul: 1.4, coldMul: 1.05, gearKgMul: 0.8 }),
+    skills: ['rich'],
+    look: { jacket: 0xd4af37, pants: 0x202024, pack: 0x8a1c2c, hat: 0xd4af37, head: 1, skin: 0xf2d0b0 },
+  },
+  {
+    id: 'granny', name: '元気なおばあちゃん', icon: '👵', catch: '山歴 50 年。ゆっくり、でも止まらない',
+    desc: '力は弱く足も遅いが、疲れにくく、足運びが確か。高山にも慣れていて、休めばすぐ回復する。寒さには少し弱い',
+    sex: '女性', age: 72, heightCm: 150, weightKg: 46, money: 60000,
+    fit: F('ベテラン', 600, 220, 70, 150, { bodyKg: 46, speedMul: 0.88, loadMul: 1.2, maxPackKg: 14, slipMul: 0.7, coldMul: 1.15, altMul: 0.7, restMul: 1.6, mentalMul: 0.7 }),
+    skills: ['veteran'],
+    look: { jacket: 0x9a4ab0, pants: 0x505060, pack: 0xc06030, hat: 0xe8d8a0, head: 3, skin: 0xe0b898 },
+  },
+  {
+    id: 'magician', name: '小学生のマジシャン', icon: '🪄', catch: 'いつでも元気、荷物は小さく',
+    desc: '体は小さく、荷物は重く感じ、寒さに弱い。でもめげない。手品で仲間やすれ違う人を元気にする。小屋は子ども料金',
+    sex: '男性', age: 11, heightCm: 140, weightKg: 35, money: 5000,
+    fit: F('子ども', 560, 130, 80, 205, { bodyKg: 35, speedMul: 0.9, loadMul: 1.5, maxPackKg: 10, coldMul: 1.3, mentalMul: 0.55, priceMul: 0.6 }),
+    skills: ['magic'],
+    look: { jacket: 0x202060, pants: 0x202020, pack: 0xf0c020, hat: 0x101010, head: 3, skin: 0xf2d0b0 },
+  },
+  // ---- 山を下りると解放
+  {
+    id: 'injured', name: '先週骨折した上級者', icon: '🦯', catch: '腕は一流、足はギプス',
+    desc: '技術と体力は最高だが、足を骨折して固定したまま。速く歩けない。天気も地図も読める',
+    sex: '男性', age: 45, heightCm: 174, weightKg: 70, money: 80000,
+    fit: F('上級者（けが）', 1250, 260, 52, 176, { bodyKg: 70, slipMul: 0.8, mentalMul: 0.8, restMul: 1.3 }),
+    skills: ['navi', 'forecast', 'veteran'], injury: 2, unlockClears: 1,
+    look: { jacket: 0x1c7a6a, pants: 0x303038, pack: 0x606a70, hat: 0x1c7a6a, head: 2, skin: 0xd8a880 },
+  },
+  {
+    id: 'papa', name: '赤ちゃんを背負ったパパ', icon: '👶', catch: '背中に 9 kg の宝物',
+    desc: 'ベビーキャリアで赤ちゃんを背負う。荷物が 9 kg 増え、赤ちゃんの機嫌で気持ちが上下する。高い所では赤ちゃんがぐずりやすい',
+    sex: '男性', age: 33, heightCm: 176, weightKg: 72, money: 45000,
+    fit: F('ふつう', 980, 195, 62, 186, { bodyKg: 72, extraKg: 9, maxPackKg: 30 }),
+    skills: ['baby'], unlockClears: 2,
+    look: { jacket: 0xf08a30, pants: 0x3a4050, pack: 0x7a5a9a, hat: 0x3a4050, head: 1, skin: 0xe0b48c },
+  },
+  {
+    id: 'guide', name: '妊娠中の山岳ガイド', icon: '🤰', catch: '安定期。医師と相談して、無理せずに',
+    desc: '経験と知識は一流。息が上がらないペースより速くは歩かない。重い荷物は持たない',
+    sex: '女性', age: 32, heightCm: 163, weightKg: 62, money: 70000,
+    fit: F('ガイド（ゆっくり）', 900, 220, 64, 182, { bodyKg: 62, loadMul: 1.4, maxPackKg: 8, altMul: 1.3, mentalMul: 0.8 }),
+    skills: ['navi', 'forecast', 'veteran', 'gentle'], unlockClears: 3,
+    look: { jacket: 0x40a0c0, pants: 0x404858, pack: 0x2a6a8a, hat: 0xf0f0f0, head: 1, skin: 0xe8c4a0 },
+  },
+];
+
+export const charaById = (id: string) => CHARAS.find((c) => c.id === id) ?? CHARAS[0];
+
+// ---------------------------------------------------------------- 成長（山を下りたあと）
+
+export type UpgradeId = 'heart' | 'legs' | 'back' | 'cold' | 'mind';
+export const UPGRADES: { id: UpgradeId; name: string; note: string }[] = [
+  { id: 'heart', name: '心肺', note: '息が上がりにくい（最大の力 +4%／段）' },
+  { id: 'legs', name: '脚力', note: '疲れにくい・少し速い（+5%／段）' },
+  { id: 'back', name: '背負う力', note: '荷物が軽く感じる（-5%／段、上限 +2 kg）' },
+  { id: 'cold', name: '寒さ', note: '体が冷えにくい（-6%／段）' },
+  { id: 'mind', name: '心', note: '気持ちが折れにくい（-8%／段）' },
+];
+export const UPGRADE_MAX = 5;
+
+export type ShopId = 'ulpack' | 'shoes' | 'down' | 'battery' | 'carbon' | 'insurance';
+export const SHOP: { id: ShopId; name: string; price: number; note: string }[] = [
+  { id: 'ulpack', name: '軽量ザック', price: 18000, note: 'ザックの重さ -0.6 kg' },
+  { id: 'shoes', name: '良い登山靴', price: 25000, note: '滑りにくい（-20%）・少し速い' },
+  { id: 'down', name: '高性能ダウン', price: 30000, note: 'ダウンを着たときの暖かさ +40%' },
+  { id: 'battery', name: '大容量バッテリー', price: 6000, note: 'スマートフォンの電池が長持ち（減り方 半分）' },
+  { id: 'carbon', name: 'カーボンのストック', price: 12000, note: '下りの膝の負担が減る（ストックを持っているとき）' },
+  { id: 'insurance', name: '山岳保険', price: 4000, note: '救助されても所持金が減らない（1 回分）' },
+];
+
+export interface CharaSave {
+  money: number;
+  points: number;
+  up: Partial<Record<UpgradeId, number>>;
+  owned: ShopId[];
+  clears: number;
+  trips: number;
+}
+
+export interface SaveData {
+  v: 1;
+  charas: Record<string, CharaSave>;
+  /** 全体のクリア回数（解放に使う） */
+  clears: number;
+  /** コースごとのクリア回数 */
+  courses: Record<string, number>;
+  last?: string;
+}
+
+export const emptySave = (): SaveData => ({ v: 1, charas: {}, clears: 0, courses: {} });
+
+export function charaSave(sv: SaveData, c: CharaDef): CharaSave {
+  let cs = sv.charas[c.id];
+  if (!cs) { cs = { money: c.money, points: 0, up: {}, owned: [], clears: 0, trips: 0 }; sv.charas[c.id] = cs; }
+  return cs;
+}
+
+export const unlocked = (sv: SaveData, c: CharaDef) => (c.unlockClears ?? 0) <= sv.clears;
+
+/** 成長と装備を入れた体の数字 */
+export function effectiveFitness(c: CharaDef, cs: CharaSave | null): Fitness {
+  const f: Fitness = { ...c.fit };
+  const up = cs?.up ?? {};
+  const L = (k: UpgradeId) => clamp(up[k] ?? 0, 0, UPGRADE_MAX);
+  f.maxW *= 1 + 0.04 * L('heart');
+  f.fatigueKJ *= 1 + 0.05 * L('legs');
+  f.speedMul = (f.speedMul ?? 1) * (1 + 0.012 * L('legs'));
+  f.loadMul = (f.loadMul ?? 1) * (1 - 0.05 * L('back'));
+  f.maxPackKg = (f.maxPackKg ?? 25) + 2 * L('back');
+  f.coldMul = (f.coldMul ?? 1) * (1 - 0.06 * L('cold'));
+  f.mentalMul = (f.mentalMul ?? 1) * (1 - 0.08 * L('mind'));
+  const owned = new Set(cs?.owned ?? []);
+  if (owned.has('shoes')) { f.slipMul = (f.slipMul ?? 1) * 0.8; f.speedMul *= 1.02; }
+  if (owned.has('down')) f.downMul = 1.4;
+  if (owned.has('battery')) f.phoneMul = 0.5;
+  if (owned.has('carbon')) f.poleDown = 0.88;
+  if (owned.has('ulpack')) f.packMinus = 0.6;
+  f.skills = c.skills;
+  return f;
+}
+
+/** 山を下りたときのごほうび */
+export interface Reward {
+  money: number;
+  points: number;
+  lines: string[];
+  unlockedNow: CharaDef[];
+}
+
+const LEVEL_PAY: Record<string, [number, number]> = { 初級: [8000, 1], 中級: [16000, 2], 上級: [30000, 3] };
+
+export function rewardFor(o: { level: string; season: string; nights: number; summits: number; rescued: boolean; hazard: number }): { money: number; points: number; lines: string[] } {
+  const [base, pts] = LEVEL_PAY[o.level] ?? [10000, 1];
+  const lines: string[] = [];
+  let money = base, points = pts;
+  lines.push(`${o.level}のコース：${base.toLocaleString()} 円・能力ポイント ${pts}`);
+  if (o.season === 'winter') { money *= 2; points += 2; lines.push('冬山：お金 2 倍・ポイント +2'); }
+  else if (o.season === 'spring' || o.season === 'autumn') { points += 1; lines.push('残雪期・秋：ポイント +1'); }
+  if (o.nights > 0) { money += 3000 * o.nights; lines.push(`山中 ${o.nights} 泊：+${(3000 * o.nights).toLocaleString()} 円`); }
+  if (o.summits > 0) { money += 2000 * o.summits; lines.push(`山頂 ${o.summits} か所：+${(2000 * o.summits).toLocaleString()} 円`); }
+  if (o.hazard >= 2) { points += 1; lines.push('ハプニング多め：ポイント +1'); }
+  if (o.rescued) { money = Math.round(money * 0.3); points = Math.max(0, points - 1); lines.push('救助された：ごほうびは 3 割・ポイント -1'); }
+  return { money: Math.round(money), points, lines };
+}
+
+/** ごほうびを記録に入れる */
+export function applyReward(sv: SaveData, c: CharaDef, courseId: string | null, r: { money: number; points: number }, cleared: boolean, tripMoneyLeft: number): Reward {
+  const cs = charaSave(sv, c);
+  const before = CHARAS.filter((x) => unlocked(sv, x)).map((x) => x.id);
+  cs.trips++;
+  cs.money = Math.max(0, Math.round(tripMoneyLeft)) + r.money;
+  cs.points += r.points;
+  if (cleared) {
+    cs.clears++;
+    sv.clears++;
+    if (courseId) sv.courses[courseId] = (sv.courses[courseId] ?? 0) + 1;
+  }
+  const unlockedNow = CHARAS.filter((x) => unlocked(sv, x) && !before.includes(x.id));
+  return { money: r.money, points: r.points, lines: [], unlockedNow };
+}
+
+export function buyUpgrade(sv: SaveData, c: CharaDef, id: UpgradeId): boolean {
+  const cs = charaSave(sv, c);
+  const lv = cs.up[id] ?? 0;
+  if (cs.points < 1 || lv >= UPGRADE_MAX) return false;
+  cs.points--;
+  cs.up[id] = lv + 1;
+  return true;
+}
+
+export function buyShop(sv: SaveData, c: CharaDef, id: ShopId): boolean {
+  const cs = charaSave(sv, c);
+  const item = SHOP.find((s) => s.id === id)!;
+  if (id !== 'insurance' && cs.owned.includes(id)) return false;
+  if (cs.money < item.price) return false;
+  cs.money -= item.price;
+  cs.owned.push(id);
+  return true;
+}
+
+/** 体格の見た目（身長・体重からモデルの大きさ） */
+export function bodyScale(c: CharaDef): { h: number; w: number } {
+  const h = c.heightCm / 175;
+  const bmi = c.weightKg / (c.heightCm / 100) ** 2;
+  const w = clamp(Math.sqrt(bmi / 22), 0.85, 1.35);
+  return { h, w };
+}

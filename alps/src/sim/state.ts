@@ -78,6 +78,8 @@ export interface Body {
   /** 体の中心の温度（°C） */
   core: number;
   mental: number;
+  /** 体重（kg） */
+  kg: number;
   /** 心拍数 */
   hr: number;
   /** 高山病 0〜100 */
@@ -124,6 +126,11 @@ export interface Player extends Body {
   money: number;
   fit: Fitness;
   fitId: FitnessId;
+  /** 主人公の種類（chara.ts の id）と名前 */
+  charaId: string;
+  charaName: string;
+  /** 赤ちゃんのご機嫌 0〜100（赤ちゃんを背負っているとき） */
+  baby?: number;
 }
 
 /** 仲間 */

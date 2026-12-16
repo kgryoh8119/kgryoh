@@ -102,9 +102,18 @@
     </section>
 
     <!-- 計画 -->
+    <!-- 主人公を選ぶ・育てる -->
+    <section id="chara" class="screen hidden">
+      <div class="page">
+        <header class="pageHead"><button class="back" data-go="title">‹</button><h1>主人公を選ぶ</h1></header>
+        <div id="charaBody"></div>
+        <footer class="pageFoot"><button id="charaGo" class="primary">この人で山行を計画する</button></footer>
+      </div>
+    </section>
+
     <section id="plan" class="screen hidden">
       <div class="page">
-        <header class="pageHead"><button class="back" data-go="title">‹</button><h1>山行の計画</h1></header>
+        <header class="pageHead"><button class="back" data-go="chara">‹</button><h1>山行の計画</h1></header>
         <div id="planBody"></div>
         <footer class="pageFoot"><button id="toPack" class="primary">次へ：パッキング</button></footer>
       </div>
@@ -127,10 +136,12 @@
       <div class="card">
         <h1 id="endTitle"></h1>
         <p id="endText"></p>
+        <div id="endReward"></div>
         <table id="endStats"></table>
         <div class="col">
           <button id="endWalk" class="hidden">このまま歩き続ける</button>
-          <button id="endRetry" class="primary">同じ計画でもう一度</button>
+          <button id="endGrow" class="primary hidden">ごほうびで育てる・道具を買う</button>
+          <button id="endRetry">同じ計画でもう一度</button>
           <button id="endPlan">計画からやり直す</button>
         </div>
       </div>
