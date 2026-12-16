@@ -6,6 +6,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { clamp, smoothstep } from '../sim/noise.ts';
 import { LAYER_NEAR, patchMaterial, srgb } from './shared.ts';
+import { fetchBytes } from '../sim/data.ts';
 import type { Animal } from '../sim/state.ts';
 
 export interface Outfit {
@@ -60,7 +61,7 @@ let loading: Promise<Template> | null = null;
 
 export function loadPeople(url: string): Promise<Template> {
   if (loading) return loading;
-  loading = new GLTFLoader().loadAsync(url).then((g) => {
+  loading = fetchBytes(url).then((b) => new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, '')).then((g) => {
     const scene = g.scene as THREE.Group;
     scene.updateMatrixWorld(true);
     // 元の姿勢での高さ・横の位置を頂点に持たせる（服の塗り分け用）

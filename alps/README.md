@@ -13,6 +13,7 @@ npm run dev        # http://localhost:5173 で遊べる（スマホからは同�
 npm test           # シミュレーションの自動テスト（vitest）
 npm run build      # dist/ に 1 ファイルの index.html と地形データ・人物モデルをまとめる
 npm run verify     # ビルドして、ブラウザ（Playwright）でスマホの横・縦画面を通しで動かし、画面を撮る
+node scripts/pack-artifact.mjs        # claude.ai のアーティファクト用に、地形データ・人物モデルを base64 の .txt にして dist-artifact/ へ
 node scripts/build-data.mjs           # 国土地理院のタイルから地形データ（public/data）を作り直す
 node scripts/build-data.mjs --rings   # 遠景だけ作り直す
 ```

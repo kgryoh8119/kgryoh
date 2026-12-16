@@ -86,13 +86,34 @@ export interface AllData {
   far: RingData;
 }
 
+/** base64 の文字列をバイト列へ */
+function fromBase64(text: string): Uint8Array {
+  const s = text.replace(/\s+/g, '');
+  const f = (Uint8Array as unknown as { fromBase64?: (s: string) => Uint8Array }).fromBase64;
+  if (f) return f(s);
+  const bin = atob(s);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+/**
+ * ファイルをバイト列で読む。置き場所によってはバイナリを配れないので、
+ * 見つからなければ同じ名前に .txt を付けた base64 版を読む（scripts/pack-artifact.mjs が作る）
+ */
+export async function fetchBytes(url: string): Promise<Uint8Array> {
+  const r = await fetch(url);
+  if (r.ok) return new Uint8Array(await r.arrayBuffer());
+  const t = await fetch(url + '.txt');
+  if (!t.ok) throw new Error(`${url}: ${r.status}`);
+  return fromBase64(await t.text());
+}
+
 /** ブラウザで読む（base は data/ の場所） */
 export async function fetchData(base: string, onProgress?: (msg: string) => void): Promise<AllData> {
   const get = async (name: string) => {
     onProgress?.(`${name} を読み込み中…`);
-    const r = await fetch(base + name);
-    if (!r.ok) throw new Error(`${name}: ${r.status}`);
-    return new Uint8Array(await r.arrayBuffer());
+    return fetchBytes(base + name);
   };
   const [json, bin, near, mid, far] = await Promise.all([
     get('core.json').then((b) => JSON.parse(new TextDecoder().decode(b)) as CoreJson),
