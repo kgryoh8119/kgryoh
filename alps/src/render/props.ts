@@ -55,19 +55,19 @@ function blob(r: number, sx: number, sy: number, sz: number, x: number, y: numbe
 }
 
 function coniferGeo() {
-  const trunk = colored(new THREE.CylinderGeometry(0.035, 0.07, 0.3, 5).translate(0, 0.15, 0), srgb(84, 62, 44));
-  const c1 = colored(new THREE.ConeGeometry(0.36, 0.5, 7).translate(0, 0.42, 0), srgb(255, 255, 255));
-  const c2 = colored(new THREE.ConeGeometry(0.28, 0.42, 7).translate(0, 0.66, 0), srgb(255, 255, 255));
-  const c3 = colored(new THREE.ConeGeometry(0.17, 0.34, 6).translate(0, 0.86, 0), srgb(255, 255, 255));
+  // 底のふたは見えないので付けない（三角形を減らす）
+  const trunk = colored(new THREE.CylinderGeometry(0.035, 0.07, 0.3, 4, 1, true).translate(0, 0.15, 0), srgb(84, 62, 44));
+  const c1 = colored(new THREE.ConeGeometry(0.36, 0.5, 7, 1, true).translate(0, 0.42, 0), srgb(255, 255, 255));
+  const c2 = colored(new THREE.ConeGeometry(0.28, 0.42, 7, 1, true).translate(0, 0.66, 0), srgb(255, 255, 255));
+  const c3 = colored(new THREE.ConeGeometry(0.17, 0.34, 6, 1, true).translate(0, 0.86, 0), srgb(255, 255, 255));
   return shadeByHeight(mergeGeometries([trunk, c1, c2, c3]), 0.15, 1.0);
 }
 
 function broadGeo() {
-  const trunk = colored(new THREE.CylinderGeometry(0.04, 0.07, 0.5, 5).translate(0, 0.25, 0), srgb(96, 80, 66));
-  const b1 = blob(0.36, 1, 0.85, 1, 0, 0.66, 0, 1);
-  const b2 = blob(0.25, 1, 0.9, 1, 0.18, 0.52, 0.1, 2);
-  const b3 = blob(0.22, 1, 0.9, 1, -0.16, 0.56, -0.12, 3);
-  return shadeByHeight(mergeGeometries([trunk, b1, b2, b3]), 0.3, 0.95);
+  const trunk = colored(new THREE.CylinderGeometry(0.04, 0.07, 0.5, 4, 1, true).translate(0, 0.25, 0), srgb(96, 80, 66));
+  const b1 = blob(0.38, 1, 0.85, 1, 0.03, 0.66, 0, 1);
+  const b2 = blob(0.26, 1.1, 0.9, 1, -0.17, 0.52, -0.08, 2);
+  return shadeByHeight(mergeGeometries([trunk, b1, b2]), 0.3, 0.95);
 }
 
 /** ハイマツ：低く横に広がる丸いかたまりが 3 つ */
@@ -102,9 +102,9 @@ interface Scatter {
   cap: number;
 }
 
-function makeScatter(geo: THREE.BufferGeometry, cap: number, key: string, shadow = false): Scatter {
+function makeScatter(geo: THREE.BufferGeometry, cap: number, key: string, shadow = false, fade = false): Scatter {
   const mk = (layer: number) => {
-    const mat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: `sc-${key}-${layer}` });
+    const mat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: `sc-${key}-${layer}`, fade: fade && layer === LAYER_NEAR });
     const m = new THREE.InstancedMesh(geo, mat, cap);
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
@@ -132,8 +132,8 @@ export interface Props {
 
 export function createProps(): Props {
   const group = new THREE.Group();
-  const conifer = makeScatter(coniferGeo(), 9000, 'conifer');
-  const broad = makeScatter(broadGeo(), 6000, 'broad');
+  const conifer = makeScatter(coniferGeo(), 9000, 'conifer', false, true);
+  const broad = makeScatter(broadGeo(), 6000, 'broad', false, true);
   const shrub = makeScatter(shrubGeo(), 9000, 'shrub');
   const rocks = makeScatter(rockGeo(), 5000, 'rock');
   const tents = makeScatter(tentGeo(), 600, 'tent');
@@ -287,7 +287,7 @@ export function createProps(): Props {
       if (g !== S.FOREST || t.trailDist[i] < 4) continue;
       if (r1 > 0.82) continue;
       // 遠くは間引く
-      if (d > 380 * (0.5 + 0.5 * density) && r1 > 0.5) continue;
+      if (d > 380 * (0.5 + 0.5 * density) && r1 > 0.42) continue;
       const near = inNear(x, z, 4);
       const y = near ? heightAt(t, x, z) - 0.2 : heightBase(t, x, z) - 0.3;
       const tall = 15 - 11 * smoothstep(1700, 2450, y);
@@ -304,7 +304,7 @@ export function createProps(): Props {
         else col.copy(srgb(88, 128, 56)).multiplyScalar(0.85 + 0.3 * hash2(gx, gz, 6));
         put(broad, near, x, y, z, rot, hgt * 0.75, hgt * (winter ? 0.8 : 1), hgt * 0.75, col);
       } else {
-        col.copy(srgb(52, 82, 50)).multiplyScalar(0.8 + 0.35 * hash2(gx, gz, 6));
+        col.copy(srgb(60, 94, 56)).multiplyScalar(0.8 + 0.35 * hash2(gx, gz, 6));
         if (snowy) col.lerp(srgb(220, 226, 236), 0.55);
         put(conifer, near, x, y, z, rot, hgt * 0.55, hgt, hgt * 0.55, col);
       }

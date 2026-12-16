@@ -114,7 +114,9 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, mod
     ground.setDetail(quality === 'low' ? 0.5 : quality === 'mid' ? 0.7 : 1);
     renderer.setPixelRatio(pr);
     renderer.setSize(w, h, false);
-    for (const c of [farCam, nearCam]) { c.aspect = w / h; c.updateProjectionMatrix(); }
+    // 縦長の画面では上下を広く（横の見える幅が狭くなりすぎないように）
+    const fov = w / h < 1 ? 50 + 22 * Math.min(1, (1 - w / h) * 1.8) : 55;
+    for (const c of [farCam, nearCam]) { c.aspect = w / h; c.fov = fov; c.updateProjectionMatrix(); }
   }
   resize();
 
@@ -329,7 +331,9 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, mod
     });
     const day = U.uDay.value;
     props.setNight(smoothstep(0.55, 0.1, day));
-    renderer.toneMappingExposure = 1.0 + 0.9 * (1 - day);
+    renderer.toneMappingExposure = 1.12 + 0.85 * (1 - day);
+    U.uTarget.value.copy(target);
+    if (cam.mode === 'look' || !s) U.uTarget.value.y = -1e6;
     // 雷の光
     if (s && s.weather.kind === 'thunder' && Math.random() < dt * 0.12) flash = 0.18;
     flash = Math.max(0, flash - dt);

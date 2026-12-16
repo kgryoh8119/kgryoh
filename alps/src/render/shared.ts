@@ -27,6 +27,8 @@ export const U = {
   uStars: { value: 0 },
   /** 夕焼け・朝焼けの強さ */
   uGlow: { value: 0 },
+  /** カメラが追っている人の頭の位置（間にある木を透かす） */
+  uTarget: { value: new THREE.Vector3(0, -1e6, 0) },
 };
 
 /** 空の色（線形の HDR。最後にトーンマップされる） */
@@ -69,6 +71,8 @@ export interface PatchOpts {
   detail?: boolean;
   /** 窓の明かりなど（属性 aGlow） */
   glow?: { value: number };
+  /** カメラと人の間にある部分を透かす（木など） */
+  fade?: boolean;
   key: string;
 }
 
@@ -106,13 +110,23 @@ uniform float uFogLight;
 ${o.hole ? 'uniform vec4 uHole;' : ''}
 ${o.keep ? 'uniform vec4 uKeep;' : ''}
 ${o.glow ? 'uniform float uGlowAmt; varying float vGlow;' : ''}
+${o.fade ? 'uniform vec3 uTarget;' : ''}
 ${SKY_GLSL}
 float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash12(i), hash12(i + vec2(1, 0)), u.x), mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), u.x), u.y); }`)
       .replace('void main() {', `void main() {
 ${o.hole ? 'if (vW.x > uHole.x && vW.x < uHole.z && vW.z > uHole.y && vW.z < uHole.w) discard;' : ''}
-${o.keep ? 'if (vW.x < uKeep.x || vW.x > uKeep.z || vW.z < uKeep.y || vW.z > uKeep.w) discard;' : ''}`)
+${o.keep ? 'if (vW.x < uKeep.x || vW.x > uKeep.z || vW.z < uKeep.y || vW.z > uKeep.w) discard;' : ''}
+${o.fade ? `{
+  vec3 ab = uTarget - cameraPosition;
+  float tt = clamp(dot(vW - cameraPosition, ab) / max(dot(ab, ab), 1e-3), 0.0, 1.0);
+  float dd = length(vW - (cameraPosition + ab * tt));
+  // 網目状に抜いて、半透明のように見せる
+  float dither = fract(dot(floor(gl_FragCoord.xy), vec2(0.5, 0.25)) * 2.0) * 0.5 + 0.25;
+  float k = smoothstep(2.6, 1.2, dd) * smoothstep(0.98, 0.85, tt);
+  if (k > dither) discard;
+}` : ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 ${o.detail ? `{
   float fd = length(vW - cameraPosition);

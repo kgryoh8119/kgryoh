@@ -155,7 +155,7 @@ export function createPerson(o: Outfit): Person {
   body.traverse((c) => {
     const b = c as THREE.Bone;
     if (!b.isBone) return;
-    const n = b.name.replace('mixamorig:', '') as BoneName;
+    const n = b.name.replace(/^mixamorig:?/, '') as BoneName;
     if ((BONES as readonly string[]).includes(n)) bones[n] = b;
   });
   body.updateMatrixWorld(true);
