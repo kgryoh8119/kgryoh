@@ -27,7 +27,7 @@ export type Action =
   | 'quake' | 'slip' | 'drill' | 'rescueDrill' | 'arrest' | 'aid' | 'bivouac' | 'rescue' | 'weather' | 'autoquake'
   | 'down' | 'rain' | 'careful' | 'lamp' | 'pace' | 'rest' | 'auto' | 'eat' | 'drink' | 'cook' | 'battery'
   | 'stay:lodge' | 'stay:tent' | 'stay:bivy' | 'stay:winter' | 'helmet' | 'photo' | `repel:${string}`
-  | 'buy:water' | 'buy:snack' | 'buy:meal' | 'charge' | 'bath' | 'clinic' | 'toilet' | 'continue'
+  | 'buy:water' | 'buy:snack' | 'buy:meal' | 'buy:beer' | 'charge' | 'bath' | 'clinic' | 'toilet' | 'continue'
   | `warp:${string}` | `scale:${number}` | `goal:${string}`;
 
 export interface Input {
@@ -972,7 +972,7 @@ function doAction(s: GameState, a: Action) {
   // ---- 小屋・テント場
   if (a.startsWith('stay:')) { stay(s, a.slice(5) as 'lodge' | 'tent' | 'bivy' | 'winter'); return; }
   const here = hutAt(s);
-  if (a === 'buy:water' || a === 'buy:snack' || a === 'buy:meal' || a === 'charge' || a === 'bath' || a === 'clinic' || a === 'toilet') {
+  if (a === 'buy:water' || a === 'buy:snack' || a === 'buy:meal' || a === 'buy:beer' || a === 'charge' || a === 'bath' || a === 'clinic' || a === 'toilet') {
     if (!here || !here.hut) { say(s, '小屋のそばでないとできない', 'warn'); return; }
     const h = here.hut;
     if (!here.open) { say(s, `${h.name}は営業期間外（閉まっている）`, 'warn'); return; }
@@ -992,6 +992,24 @@ function doAction(s: GameState, a: Action) {
       if (!pay(s, buyPrice(s, 600), '行動食')) return;
       s.gear.n.snack += 2;
       say(s, `売店で行動食を 2 個買った（${buyPrice(s, 600)} 円）`, 'good');
+      return;
+    }
+    if (a === 'buy:beer') {
+      // 小屋の前のベンチで缶ビール（子どもはジュース）。気分は上がるが、体の水は減り、高い所では高山病が出やすくなる
+      if (!h.shop) { say(s, '売店がない', 'warn'); return; }
+      const kid = p.charaId === 'kid';
+      const price = buyPrice(s, kid ? 500 : 900);
+      if (!pay(s, price, kid ? 'ジュース' : 'ビール')) return;
+      p.mental = Math.min(100, p.mental + (kid ? 6 : 10));
+      if (kid) p.thirst = Math.max(0, p.thirst - 0.3);
+      else {
+        p.thirst = Math.max(0, p.thirst - 0.1) + 0.15;
+        if (p.y > 2400) p.ams = Math.min(100, p.ams + 4);
+      }
+      p.mode = 'rest';
+      passTime(s, 900, { feelC: () => 14, clo: 1.2 });
+      s.events.push({ type: 'act', what: 'beer' });
+      say(s, kid ? `ベンチでジュースを飲んだ（${price} 円）。おいしい！` : `ベンチで缶ビールを飲んだ（${price} 円）。最高の一杯！ ただし山の上では酔いやすく、のども渇く`, 'good', 2);
       return;
     }
     if (a === 'buy:meal') {

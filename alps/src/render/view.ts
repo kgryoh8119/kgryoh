@@ -18,7 +18,7 @@ import { createPrecip } from './fx.ts';
 import { createLabels } from './labels.ts';
 import { createSigns } from './signs.ts';
 import {
-  initPeople, startPeople, setPeopleGround, loadModel, modelReady, createPerson, createAnimal, peopleReady, CHARA_MODEL, HIKER_MODELS, RUNNER_MODELS, GUIDE_MODELS, STAFF_MODELS, OWN_HAT,
+  initPeople, startPeople, setPeopleGround, setPeopleFeat, loadModel, modelReady, createPerson, createAnimal, peopleReady, CHARA_MODEL, HIKER_MODELS, RUNNER_MODELS, GUIDE_MODELS, STAFF_MODELS, OWN_HAT,
   outfitKey, type Person, type Outfit, type AnimalView, type Pose,
 } from './people.ts';
 
@@ -64,7 +64,7 @@ export interface View {
   /** 今の画面を写真にする（JPEG の data URL）。stamp は写真の下に入れる文字 */
   snap(o?: { maxW?: number; q?: number; stamp?: string }): string;
   /** 主人公にポーズをとらせる */
-  pose(k: 'cheer' | 'wave' | 'bow' | 'drink'): void;
+  pose(k: 'cheer' | 'wave' | 'bow' | 'drink' | 'beer'): void;
   /** 撮影モード（自分を前から撮る・景色だけ） */
   photoCam(mode: 'self' | 'view' | null, s?: GameState): void;
   setQuality(q: Quality): void;
@@ -100,6 +100,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
   const props = createProps();
   // 人の足は、描いている地面（登山道の段の上なら段）に合わせる
   setPeopleGround((x, z) => props.groundY(x, z) ?? ground.surfaceY(x, z));
+  setPeopleFeat((x, z) => props.featAt(x, z));
   const precip = createPrecip();
   const labels = createLabels(labelsEl);
   const signs = createSigns();
@@ -162,7 +163,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
   const members = new Map<number, Person>();
   const npcs = new Map<number, Person>();
   const animals = new Map<number, { v: AnimalView; kind: string }>();
-  const lastPos = new Map<string, { x: number; z: number; v: number }>();
+  const lastPos = new Map<string, { x: number; z: number; v: number; y: number; g: number }>();
   let gameRef: GameState | null = null;
 
   const ready = initPeople(peopleDir).then(() => undefined).catch((e) => { console.warn('人物の動きを読み込めない', e); });
@@ -246,17 +247,20 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     return createPerson(o);
   }
 
-  function speedOf(key: string, x: number, z: number, dtGame: number) {
+  function speedOf(key: string, x: number, z: number, dtGame: number, y = 0) {
     const lp = lastPos.get(key);
-    let v = 0;
+    let v = 0, g = lp?.g ?? 0;
     if (lp && dtGame > 0) {
       const d = Math.hypot(x - lp.x, z - lp.z);
       v = d > 30 ? 0 : d / dtGame;
       v = lp.v + (v - lp.v) * 0.25;
+      // 勾配（ハシゴ・岩場で手足を使うかを決める）。止まっているときは前の値のまま
+      if (d > 0.02 && d < 30) g = lp.g + ((y - lp.y) / d - lp.g) * 0.3;
     }
-    lastPos.set(key, { x, z, v });
+    lastPos.set(key, { x, z, v, y, g });
     return v;
   }
+  const gradeOf = (key: string) => lastPos.get(key)?.g ?? 0;
 
   function syncPeople(s: GameState, dt: number) {
     if (!peopleReady()) return;
@@ -346,10 +350,10 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
         npcs.set(n.id, pn);
         scene.add(pn.root);
       }
-      const v = speedOf(`n${n.id}`, n.x, n.z, dt * s.timeScale);
+      const v = speedOf(`n${n.id}`, n.x, n.z, dt * s.timeScale, n.y);
       const rain = s.weather.now.rain > 0.3 && n.kind !== 'staff';
       pn.update({
-        x: n.x, y: n.y, z: n.z, heading: n.heading, speed: n.wait > 0 ? 0 : v, grade: 0, fatigue: (n.look % 50), breath: 0,
+        x: n.x, y: n.y, z: n.z, heading: n.heading, speed: n.wait > 0 ? 0 : v, grade: gradeOf(`n${n.id}`), fatigue: (n.look % 50), breath: 0,
         state: n.wait > 0 ? 'wait' : 'walk', lamp: night && n.kind !== 'staff',
         jacket: rain ? OUTFIT_COLORS[(n.look >> 3) % OUTFIT_COLORS.length] : undefined, shiny: rain, puffy: winter && n.kind !== 'staff', fast,
         cover: rain ? OUTFIT_COLORS[(n.look >> 3) % OUTFIT_COLORS.length] : undefined,
@@ -619,7 +623,11 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       }
       // 山頂で喜ぶ・水を飲む
       if (e.type === 'summit') { me?.emote('cheer'); for (const m of members.values()) m.emote('cheer'); }
-      if (e.type === 'act') me?.emote('drink');
+      if (e.type === 'act') {
+        me?.emote(e.what === 'beer' ? 'beer' : 'drink');
+        // 仲間もいっしょに乾杯
+        if (e.what === 'beer') for (const m of members.values()) m.emote('beer');
+      }
       if (e.type === 'repel' && me) {
         // 道具を使う：スプレーの霧・爆竹の煙と光・銃声の光
         const p = s.player;

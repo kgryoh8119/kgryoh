@@ -485,6 +485,7 @@ export function createHud(o: HudOpts): Hud {
     if (h.winterRoom && !open) btns.push(btn('冬期小屋に泊まる', yen(h.winterRoom * people), 'stay:winter'));
     if (h.water !== null) btns.push(btn(h.water === 0 ? '水をくむ' : '水を買う', `水筒 ${g.n.water.toFixed(1)} / ${g.bottleL.toFixed(1)} L`, 'buy:water', false, !open));
     if (h.shop) btns.push(btn('行動食を買う', '2 個 600 円', 'buy:snack', false, !open));
+    if (h.shop) btns.push(btn(s.player.charaId === 'kid' ? 'ジュースを飲む' : 'ビールを飲む', s.player.charaId === 'kid' ? '500 円・15 分' : '900 円・15 分', 'buy:beer', false, !open));
     if (h.meal) btns.push(btn('食堂で食べる', `${yen(h.meal * people)}・30 分`, 'buy:meal', false, !open));
     if (h.charge) btns.push(btn('スマホを充電', h.charge === 'guest' ? (checked ? '宿泊者・1 時間' : '宿泊者のみ') : `${yen(h.charge)}・1 時間`, 'charge', false, !open || (h.charge === 'guest' && !checked)));
     if (h.bath) btns.push(btn('お風呂に入る', checked ? h.bath : '宿泊者のみ', 'bath', false, !open || !checked));

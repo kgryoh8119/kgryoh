@@ -42,8 +42,8 @@ export interface TrailDetail {
   waterGeo: THREE.BufferGeometry;
   /** 道の上なら面の高さ（段・ハシゴ・階段・木道・橋を含む）。外なら null */
   groundY(x: number, z: number): number | null;
-  /** (x, z) の道の設備（ハシゴ・橋など）。なければ null */
-  featAt(x: number, z: number): TrailFeat | 'bridge' | null;
+  /** (x, z) の道の設備（ハシゴ・橋・鎖場など）。なければ null */
+  featAt(x: number, z: number): TrailFeat | 'bridge' | 'chain' | null;
 }
 
 const Z = { FOREST: 0, MEADOW: 1, HAIMATSU: 2, ROCK: 3, GRAVEL: 4, SNOW: 5 } as const;
@@ -75,7 +75,7 @@ export function buildTrailDetail(
   const segs: number[] = []; // ax, az, ay, ah, bx, bz, by, bh, halfW, 設備（0 なし、1 ハシゴ、2 階段、3 木道、4 橋）
   const SEG = 10;
   const FEAT_ID: Record<string, number> = { ladder: 1, stairs: 2, board: 3, bridge: 4 };
-  const FEAT_NAME = [null, 'ladder', 'stairs', 'board', 'bridge'] as const;
+  const FEAT_NAME = [null, 'ladder', 'stairs', 'board', 'bridge', null, 'chain'] as const;
   const sb = new GeoBuf();
   // 近くの橋（床の高さは近景の地面から決める）
   const decks: Deck[] = t.bridges.filter((b) => Math.hypot(b.x - px, b.z - pz) < DETAIL_R + 60 && inNear(b.x, b.z, b.len / 2 + 3)).map((b) => makeDeck(b, surf));
@@ -294,8 +294,10 @@ export function buildTrailDetail(
     // 足の高さを引く区切り。段差は手前の点の高さで区切りを終え、次の区切りが上の高さから始める
     for (let q = 1; q < n; q++) {
       const fa = ft[q - 1], fb = ft[q];
-      const fid = fb && fb !== 5 ? fb : fa && fa !== 5 ? fa : 0;
-      const ya = walk[q - 1], yb = riser[q] && !fid ? walk[q - 1] : walk[q];
+      // 設備（ハシゴ・階段・木道・橋）、なければ鎖場は 6
+      const fid = fb && fb !== 5 ? fb : fa && fa !== 5 ? fa : chain[q] && chain[q - 1] ? 6 : 0;
+      const flat = fid >= 1 && fid <= 4;
+      const ya = walk[q - 1], yb = riser[q] && !flat ? walk[q - 1] : walk[q];
       const si = segs.length / SEG;
       segs.push(X[q - 1], Zs[q - 1], ya, H[q - 1], X[q], Zs[q], yb, H[q], Math.max(hw[q], fid === 4 ? (deckOf[q]?.br.w ?? 0) / 2 + 0.1 : 0), fid);
       const x0 = Math.floor((Math.min(X[q - 1], X[q]) - 1.2) / CELL), x1 = Math.floor((Math.max(X[q - 1], X[q]) + 1.2) / CELL);
@@ -475,12 +477,12 @@ export function buildTrailDetail(
       const lv = segs[o + 2] + (segs[o + 6] - segs[o + 2]) * uc;
       const hc = segs[o + 3] + (segs[o + 7] - segs[o + 3]) * uc;
       // 設備の上は平ら（横の傾きを足さない）
-      by = segs[o + 9] ? lv : lv + surf(x, z) - hc;
+      by = segs[o + 9] >= 1 && segs[o + 9] <= 4 ? lv : lv + surf(x, z) - hc;
     }
     return best < Infinity ? by : null;
   }
 
-  function featAt(x: number, z: number): TrailFeat | 'bridge' | null {
+  function featAt(x: number, z: number): TrailFeat | 'bridge' | 'chain' | null {
     if (deckAt(decks, x, z, 0.5) !== null) return 'bridge';
     const l = grid.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
     if (!l) return null;

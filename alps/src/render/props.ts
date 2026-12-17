@@ -235,6 +235,8 @@ export interface Props {
   setDensity(k: number): void;
   /** 登山道の上なら、描いている道の面の高さ（段を含む）。道の外なら null */
   groundY(x: number, z: number): number | null;
+  /** 足もとの設備（ハシゴ・階段・木道・橋・鎖場） */
+  featAt(x: number, z: number): string | null;
   lastCenter: THREE.Vector2;
 }
 
@@ -663,5 +665,6 @@ export function createProps(): Props {
     setNight(k) { glow.value = k; },
     setDensity(k) { if (k !== density) { density = k; lastCenter.set(-1e9, -1e9); } },
     groundY: (x, z) => detail?.groundY(x, z) ?? null,
+    featAt: (x, z) => detail?.featAt(x, z) ?? null,
   };
 }

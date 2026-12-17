@@ -91,7 +91,7 @@ export interface Pose {
   fast?: number;
 }
 
-export type Emote = 'cheer' | 'drink' | 'wave' | 'bow';
+export type Emote = 'cheer' | 'drink' | 'wave' | 'bow' | 'beer';
 
 export interface Person {
   root: THREE.Group;
@@ -132,6 +132,9 @@ let base = '';
 /** 足もとの高さ（描いている地面・登山道の段）。足を地面に合わせるのに使う */
 let groundFn: ((x: number, z: number) => number) | null = null;
 export function setPeopleGround(fn: ((x: number, z: number) => number) | null) { groundFn = fn; }
+/** 足もとの設備（'ladder' | 'chain' など）。手足を使って登るかを決める */
+let featFn: ((x: number, z: number) => string | null) | null = null;
+export function setPeopleFeat(fn: ((x: number, z: number) => string | null) | null) { featFn = fn; }
 let anims: THREE.AnimationClip[] | null = null;
 let animsLoading: Promise<void> | null = null;
 const templates = new Map<string, Template>();
@@ -186,6 +189,9 @@ export function loadModel(name: string, later = false): Promise<void> {
   return begin(name);
 }
 
+/** 腰の高さを下げる量（元の動きの単位）：ハシゴ・壁の動きは足が高い所にある */
+const HIPS_SHIFT: Record<string, number> = { ladder: 0.765, climbDown: 1.215 };
+
 const UPPER = /^(Spine1|Spine2|Neck|Head|HeadTop_End|(Left|Right)(Shoulder|Arm|ForeArm|Hand\w*))$/;
 const boneOf = (track: string) => track.slice(0, track.lastIndexOf('.'));
 
@@ -233,6 +239,12 @@ function makeTemplate(name: string, g: GLTF): Template {
       if (t.name === 'Hips.position') {
         const s = t.clone();
         for (let i = 0; i < s.values.length; i++) s.values[i] *= k;
+        const v = s.values, n = v.length / 3;
+        // 壁やハシゴの動きは、足が地面（今の足場）の高さに来るように下げる
+        const dy = (HIPS_SHIFT[c.name] ?? 0) * k;
+        // ベンチに座って飲む動き：歩いて座るまでの前後の動きを消し、その場で座る
+        const ex = c.name === 'beer' ? v[(n - 1) * 3] : 0, ez = c.name === 'beer' ? v[(n - 1) * 3 + 2] : 0;
+        if (dy || ex || ez) for (let i = 0; i < n; i++) { v[i * 3] -= ex; v[i * 3 + 1] -= dy; v[i * 3 + 2] -= ez; }
         tracks.push(s);
       } else tracks.push(t);
     }
@@ -251,6 +263,44 @@ function makeTemplate(name: string, g: GLTF): Template {
     clips.set('nodA', c);
   }
   return { name, scene, fit, clips, bind, lm };
+}
+
+/** 350 mL の缶（銀に金の帯） */
+function canGeometry(): THREE.BufferGeometry {
+  const g = new THREE.CylinderGeometry(0.033, 0.033, 0.122, 12, 3);
+  const pos = g.attributes.position, col: number[] = [];
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i);
+    const c = Math.abs(y) > 0.055 ? [0.78, 0.79, 0.8] : y > -0.02 && y < 0.03 ? [0.86, 0.66, 0.16] : [0.82, 0.83, 0.85];
+    col.push(...c);
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  return g;
+}
+
+/** 座って飲むときのベンチ（人の足もとの座標。座面は腰の少し下・後ろ） */
+function benchGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const box = (w: number, h: number, d: number, x: number, y: number, z: number) => parts.push(new THREE.BoxGeometry(w, h, d).translate(x, y, z));
+  box(1.3, 0.05, 0.34, 0, 0.4, -0.12);
+  for (const x of [-0.55, 0.55]) box(0.06, 0.38, 0.3, x, 0.19, -0.12);
+  const n = parts.reduce((a, g) => a + g.attributes.position.count, 0);
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col: number[] = [];
+  const idx: number[] = [];
+  let o = 0;
+  for (const g of parts) {
+    pos.set(g.attributes.position.array as Float32Array, o * 3);
+    nor.set(g.attributes.normal.array as Float32Array, o * 3);
+    for (let i = 0; i < g.attributes.position.count; i++) col.push(0.45, 0.33, 0.22);
+    for (const k of g.index!.array) idx.push(k + o);
+    o += g.attributes.position.count;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
+  return g;
 }
 
 // ---------------------------------------------------------------- 材質
@@ -353,7 +403,9 @@ type BoneName = (typeof BONES)[number];
 
 /** 歩く動きの、元の速さ（足が地面を後ろへ送る速さ m/s） */
 const LOCO: Record<string, number> = { walk: 1.05, tired: 0.8, careful: 0.85, run: 1.9, limp: 1.2, up: 0.4, down: 0.6 };
-const BASE = ['idle', 'idle2', 'walk', 'tired', 'up', 'down', 'careful', 'run', 'limp', 'gasp', 'sit', 'lie', 'sleep'];
+/** 手足を使って登る動き：この速さ（斜めの道のり m/s）で 1 倍 */
+const CLIMB: Record<string, number> = { ladder: 0.42, climb: 0.3, climbDown: 0.3 };
+const BASE = ['idle', 'idle2', 'walk', 'tired', 'up', 'down', 'careful', 'run', 'limp', 'gasp', 'sit', 'lie', 'sleep', 'ladder', 'climb', 'climbDown'];
 
 const gearMat = new Map<number, THREE.Material>();
 function gm(c: number) {
@@ -399,6 +451,22 @@ export function createPerson(o: Outfit): Person {
   // 元の姿勢での骨の位置（物をくっつけるとき、元の姿勢の座標から骨の座標へ直す）
   const bindInv = {} as Record<string, THREE.Matrix4>;
   for (const k of Object.keys(bones)) bindInv[k] = bones[k as BoneName].matrixWorld.clone().invert();
+  root.rotation.order = 'YXZ';
+  // ビールの缶（右手に持つ）と、座って飲むときのベンチ。飲むときだけ見せる
+  const can = new THREE.Mesh(canGeometry(), gearMaterial('hard'));
+  if (bones.RightHand) {
+    const h = bones.RightHand.getWorldPosition(new THREE.Vector3());
+    const m = bones.RightHandMiddle1 ? bones.RightHandMiddle1.getWorldPosition(new THREE.Vector3()) : h.clone().add(new THREE.Vector3(-0.08, 0, 0));
+    // 元の姿勢（T ポーズ）は手のひらが下、指が外：缶は手のひらの下、親指の向き（前）に軸
+    const c = h.clone().lerp(m, 0.75).add(new THREE.Vector3(0, -0.045, 0.01));
+    can.geometry.applyMatrix4(new THREE.Matrix4().makeRotationX(Math.PI / 2).setPosition(c)).applyMatrix4(bindInv.RightHand);
+    bones.RightHand.add(can);
+  }
+  can.visible = false;
+  can.frustumCulled = false;
+  const bench = new THREE.Mesh(benchGeometry(), gearMaterial('hard'));
+  bench.visible = false;
+  root.add(bench);
 
   const lens = new THREE.MeshBasicMaterial({ vertexColors: true, color: 0x333333 });
   ownMats.push(lens);
@@ -537,7 +605,8 @@ export function createPerson(o: Outfit): Person {
   // ---- 足を地面に合わせる
   // 動きは平らな地面の上で作ってあるので、坂や段では片足が浮き、片足がめりこむ。
   // 低いほうの足に合わせて体を下げ（上げ）、もう一方の足は膝を曲げて持ち上げる（2 本の骨の IK）
-  let offY = 0, offInit = false;
+  let offY = 0, offInit = false, climbK = 0;
+  const vB = new THREE.Vector3();
   const qA = new THREE.Quaternion(), qB = new THREE.Quaternion(), qP = new THREE.Quaternion();
   const vH = new THREE.Vector3(), vK = new THREE.Vector3(), vA = new THREE.Vector3(), vT = new THREE.Vector3(), vN = new THREE.Vector3(), vU = new THREE.Vector3(), vV = new THREE.Vector3();
   /** 骨を世界の向きで回す（子の骨もついてくる） */
@@ -582,7 +651,9 @@ export function createPerson(o: Outfit): Person {
       dr = groundFn(vA.x, vA.z) - p.y;
       want = Math.min(dl, dr);
     } else want = groundFn(p.x, p.z) - p.y;
-    want = clamp(want, -0.5, 0.5);
+    // 橋の上は川底の地面からずっと上になる
+    const lim = featFn?.(p.x, p.z) === 'bridge' ? 4 : 0.5;
+    want = clamp(want, -lim, lim);
     offY = offInit ? offY + (want - offY) * Math.min(1, dt * 14) : want;
     offInit = true;
     root.position.y = p.y + offY;
@@ -592,9 +663,26 @@ export function createPerson(o: Outfit): Person {
     liftFoot('Right', clamp(dr - offY, 0, 0.5));
   }
 
+  /** 手足を使って登る：ハシゴの上、または鎖場や岩場の急な所 */
+  function climbOf(p: Pose): 'ladder' | 'rock' | null {
+    const st = p.state;
+    if (st !== 'walk' && st !== 'careful' && st !== 'gasp' && st !== 'wait') return null;
+    const f = featFn?.(p.x, p.z) ?? null;
+    const g = Math.abs(p.grade);
+    if (f === 'ladder' && g > 0.5) return 'ladder';
+    if (f === 'chain' && g > (climbing ? 0.72 : 0.8)) return 'rock';
+    return null;
+  }
+  let climbing: 'ladder' | 'rock' | null = null;
+
   /** 状態と速さから、土台の動きを選ぶ */
   function chooseBase(p: Pose, moving: boolean, dt: number) {
     const st = p.state;
+    if (climbing) {
+      idleT = 0;
+      if (climbing === 'ladder') return 'ladder';
+      return p.grade < 0 ? 'climbDown' : 'climb';
+    }
     if (moving) {
       idleT = 0;
       if (st === 'careful') return 'careful';
@@ -640,6 +728,12 @@ export function createPerson(o: Outfit): Person {
     emote(k) {
       if (shot && !shot.out && shot.hold) return;
       const st = lastState;
+      if (k === 'beer') {
+        // ベンチに座って缶ビールを飲む（座るところから）
+        if (st === 'sleep' || st === 'down' || st === 'dead' || st === 'slide' || climbing) return;
+        playShot('beer', { from: 3.3 });
+        return;
+      }
       if (st === 'sit' || st === 'sleep' || st === 'down' || st === 'dead' || st === 'slide') return;
       if (k === 'bow') { if (lastMoving) api.nod(); else playShot('bow', { speed: 1.2 }); return; }
       const reps = k === 'wave' ? 4 : 1;
@@ -650,12 +744,14 @@ export function createPerson(o: Outfit): Person {
     headWorld(out) { return (bones.Head ?? root).getWorldPosition(out); },
     update(p, dt, time) {
       root.position.set(p.x, p.y, p.z);
-      // 向きはなめらかに
-      let d = p.heading - root.rotation.y;
-      d = Math.atan2(Math.sin(d), Math.cos(d));
-      root.rotation.y += d * Math.min(1, dt * 8);
       const st = p.state;
       const moving = p.speed > 0.08 && (st === 'walk' || st === 'careful' || st === 'gasp');
+      climbing = climbOf(p);
+      // 向きはなめらかに。下りのハシゴ・岩は、壁のほうを向いて後ろ向きに下りる
+      const face = climbing && p.grade < 0 ? p.heading + Math.PI : p.heading;
+      let d = face - root.rotation.y;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      root.rotation.y += d * Math.min(1, dt * 8);
       // ---- 倒れる・滑る・起き上がる
       const lying = (s: string) => s === 'down' || s === 'dead' || s === 'slide';
       if (st !== lastState) {
@@ -686,6 +782,12 @@ export function createPerson(o: Outfit): Person {
         const a = act(cur)!;
         const k = clamp(p.speed / LOCO[cur], 0.5, 1.8) * Math.max(1, p.fast ?? 1);
         a.timeScale = dt > 0 ? Math.min(k, (0.3 * a.getClip().duration) / dt) : k;
+      } else if (CLIMB[cur]) {
+        // 登る動き：止まっていれば手足も止める。ハシゴを下りるときは登る動きを逆に回す
+        const a = act(cur)!;
+        const k = moving ? clamp(p.speed / CLIMB[cur], 0.4, 1.8) * Math.max(1, p.fast ?? 1) : 0;
+        const ks = dt > 0 ? Math.min(k, (0.3 * a.getClip().duration) / dt) : k;
+        a.timeScale = cur === 'ladder' && p.grade < 0 ? -ks : ks;
       }
       const kf = Math.min(1, dt * 6);
       // 1 回きりの動きの重み
@@ -722,8 +824,27 @@ export function createPerson(o: Outfit): Person {
         qa.setFromAxisAngle(ax, Math.sin(time * (5 + br * 4)) * 0.035 * br);
         bones.Spine2.quaternion.multiply(qa);
       }
+      // 手足で登る：体を斜面と平行になるまで前に倒し、手がハシゴ・岩に届く所まで体を斜面から離す
+      const th = Math.atan(Math.abs(p.grade));
+      const tiltT = climbing ? (Math.PI / 2 - th) * (climbing === 'rock' ? 0.85 : 1) : 0;
+      climbK += ((climbing ? 1 : 0) - climbK) * Math.min(1, dt * 5);
+      root.rotation.x += (tiltT - root.rotation.x) * Math.min(1, dt * 5);
+      if (climbK > 0.02) {
+        const gy = groundFn ? groundFn(p.x, p.z) : p.y;
+        const back = (climbing === 'rock' ? 0.24 : 0.33) * root.scale.y;
+        // 後ろ（体の背中側）＝斜面から外へ向かう向き
+        vB.set(0, 0, -1).applyEuler(root.rotation);
+        const k = climbK;
+        root.position.set(p.x + vB.x * back * k, p.y + (gy - p.y) * k + vB.y * back * k, p.z + vB.z * back * k);
+        offY = gy - p.y;
+        offInit = true;
+      }
       // 足を地面に合わせる（坂・段・でこぼこ）。座る・倒れているときは体ごと地面の高さに合わせるだけ
-      plant(p, dt, (moving || st === 'walk' || st === 'careful' || st === 'gasp' || st === 'wait') && full < 0.5 && !lying(st));
+      if (climbK < 0.5) plant(p, dt, (moving || st === 'walk' || st === 'careful' || st === 'gasp' || st === 'wait') && full < 0.5 && !lying(st));
+      // 缶ビールとベンチ
+      const beer = !!shot && shot.name === 'beer' && shot.w > 0.25;
+      can.visible = beer;
+      bench.visible = beer && shot!.t > 0.3;
       // 着ている物
       if (p.jacket !== undefined) setJacket(p.jacket); else setJacket(api.outfit.jacket);
       u.uShape.value.x = p.puffy ? 1 : 0;
@@ -735,7 +856,7 @@ export function createPerson(o: Outfit): Person {
       // ヘッドランプ
       for (const m of lampMeshes) m.visible = p.lamp;
       lens.color.setHex(p.lamp ? 0xffffff : 0x2a2a2a);
-      updatePoles(api.outfit.poles && root.visible && !!LOCO[cur] && full < 0.3 && w.get(cur)! > 0.5);
+      updatePoles(api.outfit.poles && root.visible && !!LOCO[cur] && full < 0.3 && w.get(cur)! > 0.5 && climbK < 0.3);
     },
     dispose() {
       mixer.stopAllAction();

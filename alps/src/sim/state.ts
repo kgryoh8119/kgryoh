@@ -276,7 +276,7 @@ export type GameEvent =
   | { type: 'summit'; name: string; y: number }
   | { type: 'speech'; who: 'npc' | 'member' | 'me'; id: number; text: string }
   /** 水を飲む・食べる（見た目の動きのため） */
-  | { type: 'act'; what: 'drink' | 'eat' }
+  | { type: 'act'; what: 'drink' | 'eat' | 'beer' }
   /** ヘルメットの区間に入った・出た（level 2 必携・1 推奨） */
   | { type: 'zone'; name: string; level: 1 | 2; enter: boolean }
   | { type: 'helmet'; on: boolean }
