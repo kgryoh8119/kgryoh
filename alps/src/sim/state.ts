@@ -1,4 +1,5 @@
 // ゲームの状態（描画・DOM には依存しない）
+import type { Heli } from './heli.ts';
 import type { Terrain } from './terrain.ts';
 import type { Loadout, StayStyle } from './gear.ts';
 import type { Weather } from './weather.ts';
@@ -322,7 +323,15 @@ export interface GameState {
   collapses: Collapse[];
   /** 崩落後に提案する迂回ルート（なければ null） */
   detour: { x: number; y: number; z: number }[] | null;
-  rescue: { eta: number; waitingMsg: boolean } | null;
+  rescue: { eta: number; waitingMsg: boolean; said?: number } | null;
+  /** 飛んでいるヘリ（荷揚げ・救助） */
+  helis: Heli[];
+  /** 次にヘリを出すか決めるまで（ゲーム内の秒） */
+  heliCheck: number;
+  /** 近くまで来たことのあるヘリポートの小屋（1 回は荷揚げを見られる） */
+  heliMet: string[];
+  /** 早送りの上限（ヘリを見せるとき）。なければ null */
+  scaleCap: number | null;
   /** 経過したゲーム内の時間（秒） */
   t: number;
   /** 実時間の経過（秒） */

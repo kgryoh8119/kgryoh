@@ -1,4 +1,5 @@
 // ゲームの進行：入力を受けて進める（描画・DOM には依存しない）。時間はゲーム内の秒で、早送りできる
+import { stepHelis, makeHeli, flyable, hoisting, heliCap, FLY_IN, PLAYER_LIFTED } from './heli.ts';
 import { clamp } from './noise.ts';
 import { mulberry32, range, pick } from './rng.ts';
 import {
@@ -117,6 +118,10 @@ export function newGame(o: NewGameOptions): GameState {
     collapses: [],
     detour: null,
     rescue: null,
+    helis: [],
+    heliCheck: 20,
+    heliMet: [],
+    scaleCap: null,
     t: 0,
     realT: 0,
     clock: startHour,
@@ -183,7 +188,9 @@ export function step(s: GameState, input: Input, dtReal: number) {
   if (ENDED.includes(p.mode)) return;
   const reason = urgentReason(s);
   s.slowReason = reason;
-  const scale = reason ? 1 : s.timeScale;
+  // ヘリが近くで降りてくる・吊り上げているときは、早送りを弱めて見せる
+  s.scaleCap = reason ? null : heliCap(s);
+  const scale = reason ? 1 : Math.min(s.timeScale, s.scaleCap ?? Infinity);
   let remain = Math.min(dtReal, 0.1) * scale;
   const maxSub = scale <= 1 ? 0.05 : 0.5;
   let guard = 0;
@@ -229,7 +236,11 @@ function substep(s: GameState, input: Input, dt: number) {
   // ---- 動き
   p.moving = false;
   p.blocked = null;
-  if (p.mode === 'slide') {
+  if (p.mode !== 'slide' && hoisting(s)) {
+    // 救助ヘリの真下：隊員が来るまで動かずに待つ
+    p.speed = 0;
+    s.auto = false;
+  } else if (p.mode === 'slide') {
     if (input.actions.includes('arrest')) pressArrest(s);
     if (slideStep(s, dt)) endSlide(s);
   } else if (p.mode === 'down' || p.mode === 'treat') {
@@ -277,6 +288,7 @@ function substep(s: GameState, input: Input, dt: number) {
   if (!quiet) { stepNpcs(s, dt); stepAnimals(s, dt); }
   checkPlace(s);
   if (s.rescue) stepRescue(s, dt);
+  stepHelis(s, dt);
   thunder(s, dt, exposure);
 
   s.stats.maxAlt = Math.max(s.stats.maxAlt, p.y);
@@ -827,17 +839,28 @@ export function rescueBlock(s: GameState): string | null {
 }
 
 function stepRescue(s: GameState, dt: number) {
-  const r = s.rescue!;
-  const k = s.weather.kind;
-  const flyable = s.light > 0.45 && (k === 'clear' || k === 'cloudy');
-  const rate = flyable ? 1 : 0;
-  if (rate === 0 && !r.waitingMsg) {
+  const r = s.rescue!, p = s.player;
+  // 救助ヘリが来ている：隊員が降りてきて、一緒に吊り上げられたら生還
+  const h = s.helis.find((q) => q.forPlayer);
+  if (h) {
+    const said = r.said ?? 0;
+    if (!(said & 1) && h.t >= FLY_IN - 4) { r.said = said | 1; say(s, '救助隊員がワイヤーで降りてくる。その場で動かずに待とう', 'good', 2.5); }
+    else if (!(said & 2) && h.t >= FLY_IN + 55) { r.said = said | 2; say(s, '隊員と一緒に、ワイヤーで吊り上げられていく…', 'good', 2); }
+    if (h.t >= PLAYER_LIFTED) end(s, 'rescued', '救助ヘリに吊り上げられた。生還！');
+    return;
+  }
+  const fly = flyable(s);
+  if (!fly && !r.waitingMsg) {
     r.waitingMsg = true;
     say(s, s.light <= 0.45 ? '暗いあいだはヘリが飛べない。朝まで耐えろ（ビバーク）' : '悪天候でヘリが飛べない。天気の回復まで耐えろ', 'warn', 2.5);
   }
-  if (rate > 0) r.waitingMsg = false;
-  r.eta -= dt * rate;
-  if (r.eta <= 0) end(s, 'rescued', '救助ヘリに吊り上げられた。生還！');
+  if (fly) r.waitingMsg = false;
+  r.eta -= dt * (fly ? 1 : 0);
+  // 着くより少し前に、遠くからヘリが見えてくる
+  if (fly && r.eta <= FLY_IN) {
+    s.helis.push(makeHeli(s, { kind: 'rescue', job: 'hoist', where: 'ここ', pad: null, x: p.x, y: p.y, z: p.z, forPlayer: true, t: FLY_IN - Math.max(0, r.eta) }));
+    say(s, 'ヘリの音が近づいてきた！ 手を振って居場所を知らせよう', 'good', 3);
+  }
 }
 
 function end(s: GameState, mode: GameState['player']['mode'], text: string) {

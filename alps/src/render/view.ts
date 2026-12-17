@@ -17,6 +17,8 @@ import { createProps } from './props.ts';
 import { createPrecip } from './fx.ts';
 import { createLabels } from './labels.ts';
 import { createSigns } from './signs.ts';
+import { createHeli, type HeliView } from './heli.ts';
+import { heliPose, FLY_IN, HARNESS, type Heli } from '../sim/heli.ts';
 import {
   initPeople, startPeople, setPeopleGround, setPeopleFeat, loadModel, modelReady, createPerson, createAnimal, peopleReady, CHARA_MODEL, HIKER_MODELS, RUNNER_MODELS, GUIDE_MODELS, STAFF_MODELS, OWN_HAT, BEAR_MODEL,
   outfitKey, type Person, type Outfit, type AnimalView, type Pose,
@@ -165,9 +167,16 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
   const animals = new Map<number, { v: AnimalView; kind: string }>();
   const lastPos = new Map<string, { x: number; z: number; v: number; y: number; g: number }>();
   let gameRef: GameState | null = null;
+  // ヘリと、ワイヤーで降りてくる隊員・吊り上げられる人
+  const helis = new Map<number, { v: HeliView; rescuer: Person | null; victim: Person | null; look: number }>();
+  /** 自分が吊り上げられている所（なければ null）と、カメラが見るヘリ */
+  let playerHang: THREE.Vector3 | null = null;
+  let heliFocus: THREE.Vector3 | null = null;
+  const hangV = new THREE.Vector3(), focusV = new THREE.Vector3(), hookV = new THREE.Vector3();
 
   const ready = initPeople(peopleDir).then(() => undefined).catch((e) => { console.warn('人物の動きを読み込めない', e); });
   let lastMode = '';
+  let lastWave = -99;
 
   function resize() {
     const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight;
@@ -325,6 +334,10 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
         state: st, lamp: p.lampOn, jacket, puffy: !bare && p.wearDown, shiny: !bare && p.wearRain, cover: p.wearRain ? s.look.rainColor : undefined, splint: p.fracture === 2, limp: p.fracture > 0 || charaById(p.charaId).injury === 2,
         fast, snow: snowUnder(s, p.x, p.z),
       };
+      // 救助ヘリのワイヤーで吊り上げられている
+      if (playerHang) Object.assign(pose, { x: playerHang.x, y: playerHang.y, z: playerHang.z, state: 'wait', speed: 0, hang: true });
+      // 救助ヘリが近づいてきたら手を振る
+      if (heliFocus && !playerHang && (p.mode === 'walk' || p.mode === 'rest') && time - lastWave > 6) { lastWave = time; me.emote('wave'); }
       // 自分の目で見ているとき（景色・撮影の景色）は自分の体を描かない（帽子のつばや髪が目の前を横切ってちらつく）
       me.root.visible = cam.mode !== 'look';
       // ゴールに着いたら喜ぶ
@@ -405,7 +418,102 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     for (const [id, av] of animals) if (!seen.has(id)) { scene.remove(av.v.root); animals.delete(id); }
   }
 
+  /** 地面（ヘリポートの床・鉄骨の台・登山道の段）の高さ */
+  const groundOf = (x: number, z: number) => props.groundY(x, z) ?? ground.surfaceY(x, z);
+
+  function rescuerOutfit(): Outfit {
+    return {
+      ...randomOutfit(7, false), model: GUIDE_MODELS[0], jacket: 0xe25a18, pack: 0x2a2a2a, hat: 0xf4f4f4, head: 'helmet',
+      packL: 0, poles: false, axe: false, mat: false, gloves: 0x1e1e1e, eyes: 'sun',
+    };
+  }
+
+  function syncHelis(s: GameState, dt: number) {
+    playerHang = null;
+    heliFocus = null;
+    const p = s.player;
+    const seen = new Set<number>();
+    for (const h of s.helis) {
+      seen.add(h.id);
+      let hv = helis.get(h.id);
+      if (!hv) {
+        hv = { v: createHeli(h.kind), rescuer: null, victim: null, look: h.id * 13 + 5 };
+        helis.set(h.id, hv);
+        scene.add(hv.v.root);
+      }
+      const pose = heliPose(h);
+      // 描いている地面（床・台）に合わせる。行き先に近いほど強く
+      const gy = h.forPlayer && me ? groundOf(p.x, p.z) : groundOf(h.x, h.z);
+      const k = 1 - smoothstep(150, 600, Math.hypot(pose.x - h.x, pose.z - h.z));
+      pose.y += (gy - h.y) * k;
+      const camD = Math.hypot(pose.x - farCam.position.x, pose.z - farCam.position.z);
+      hv.v.root.visible = camD < 9000;
+      hv.v.update(pose, h, gy, dt, time);
+      setLayer(hv.v.root, camD < 1250 && ground.inNear(pose.x, pose.z, 15));
+      // 砂ぼこり（ダウンウォッシュ）
+      if (pose.agl < 22 && pose.phase !== 'in' && camD < 400 && Math.random() < dt * 14 * (1 - pose.agl / 22)) {
+        const a = Math.random() * Math.PI * 2, r = 3 + Math.random() * 5;
+        const at = new THREE.Vector3(h.x + Math.cos(a) * r, gy + 0.3, h.z + Math.sin(a) * r);
+        puff(at, 0xb9ad96, 1, 6, 1.6, new THREE.Vector3(Math.cos(a), 0.15, Math.sin(a)));
+      }
+      if (h.job !== 'hoist') continue;
+      // ---- 吊り上げ：隊員がワイヤーで降り、けが人と一緒に上がる
+      hv.v.hook(hookV);
+      const fwdX = Math.sin(pose.yaw), fwdZ = Math.cos(pose.yaw);
+      const showRescuer = pose.load === 'rescuer' || pose.load === 'pair';
+      if (showRescuer && !hv.rescuer) {
+        hv.rescuer = make(rescuerOutfit());
+        if (hv.rescuer) { scene.add(hv.rescuer.root); setLayer(hv.rescuer.root, true); }
+      }
+      if (hv.rescuer) {
+        hv.rescuer.root.visible = showRescuer;
+        if (showRescuer) {
+          const down = pose.rescuerDown;
+          const rx = down ? h.x + fwdZ * 0.9 : hookV.x, rz = down ? h.z - fwdX * 0.9 : hookV.z;
+          hv.rescuer.update({
+            x: rx, y: down ? groundOf(rx, rz) : hookV.y - HARNESS, z: rz, heading: pose.yaw + Math.PI / 2 + (down ? Math.PI : 0), speed: 0, grade: 0, fatigue: 0, breath: 0,
+            state: down ? 'wait' : 'wait', lamp: s.light < 0.4, hang: !down,
+          }, dt, time);
+          setLayer(hv.rescuer.root, true);
+        }
+      }
+      const inside = pose.phase === 'out' || (pose.phase === 'work' && pose.line < 0.5 && pose.load === 'none' && h.t > FLY_IN + 60);
+      if (h.forPlayer) {
+        // 自分：隊員と並んで吊られる
+        if (pose.load === 'pair' || inside) {
+          playerHang = hangV.set(hookV.x - fwdZ * 0.45, hookV.y - HARNESS, hookV.z + fwdX * 0.45);
+        }
+        focusV.set(pose.x, pose.y + 1.5, pose.z);
+        if (h.t > FLY_IN - 70) heliFocus = focusV;
+        continue;
+      }
+      // ほかの人のけが人：寝ている → 一緒に吊り上げられる → 機内へ
+      if (!hv.victim && camDist(h.x, h.z) < 300) {
+        hv.victim = make(randomOutfit(hv.look, s.season.id === 'winter'), true);
+        if (hv.victim) { scene.add(hv.victim.root); setLayer(hv.victim.root, true); }
+      }
+      if (hv.victim) {
+        const hang = pose.load === 'pair';
+        hv.victim.root.visible = !inside && camDist(h.x, h.z) < 400;
+        hv.victim.update({
+          x: hang ? hookV.x - fwdZ * 0.45 : h.x, y: hang ? hookV.y - HARNESS : groundOf(h.x, h.z), z: hang ? hookV.z + fwdX * 0.45 : h.z,
+          heading: pose.yaw, speed: 0, grade: 0, fatigue: 60, breath: 0, state: hang ? 'wait' : 'down', lamp: false, hang, splint: true,
+        }, dt, time);
+      }
+    }
+    for (const [id, hv] of helis) if (!seen.has(id)) disposeHeli(id, hv);
+  }
+  const camDist = (x: number, z: number) => Math.hypot(x - farCam.position.x, z - farCam.position.z);
+  function disposeHeli(id: number, hv: { v: HeliView; rescuer: Person | null; victim: Person | null }) {
+    scene.remove(hv.v.root); hv.v.dispose();
+    for (const pm of [hv.rescuer, hv.victim]) if (pm) { scene.remove(pm.root); pm.dispose(); }
+    helis.delete(id);
+  }
+
   function clearPeople() {
+    for (const [id, hv] of [...helis]) disposeHeli(id, hv);
+    playerHang = null;
+    heliFocus = null;
     for (const pm of [me, ...members.values(), ...npcs.values()]) if (pm) { scene.remove(pm.root); pm.dispose(); }
     me = null;
     meKey = '';
@@ -481,9 +589,21 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     if (!c.mid) c.onMid?.();
     c.onEnd?.();
   }
+  /** 確認用：カメラの位置と見る所を決め打ちにする（自動テストの撮影） */
+  const camOverride: { pos: THREE.Vector3 | null; look: THREE.Vector3 } = { pos: null, look: new THREE.Vector3() };
   function placeCamera(s: GameState | null, dt: number, title?: TitleScene) {
     const t = terrain;
     if (!t) return;
+    if (camOverride.pos) {
+      farCam.position.copy(camOverride.pos);
+      farCam.up.set(0, 1, 0);
+      farCam.lookAt(camOverride.look);
+      farCam.updateMatrixWorld();
+      nearCam.position.copy(farCam.position);
+      nearCam.quaternion.copy(farCam.quaternion);
+      nearCam.updateMatrixWorld();
+      return;
+    }
     if (cine && s) {
       cineCamera(cine, dt);
       if (shake > 0) farCam.position.addScalar((Math.random() - 0.5) * shake * 0.3);
@@ -497,6 +617,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     let px: number, py: number, pz: number;
     if (s) {
       px = s.player.x; py = s.player.y; pz = s.player.z;
+      if (playerHang) { px = playerHang.x; py = playerHang.y; pz = playerHang.z; }
     } else if (title) {
       px = title.x; pz = title.z; py = heightAt(t, px, pz);
       cam.yaw += dt * 0.025;
@@ -521,6 +642,20 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
         if (pos.y < gy) pos.y = gy;
       }
       farCam.lookAt(target.x, target.y + Math.min(2, d * 0.04), target.z);
+      // 救助ヘリが来るとき：少し離れて、自分とヘリの両方が入るように見上げる
+      if (heliFocus && cam.manual <= 0) {
+        const hx = heliFocus.x - target.x, hz = heliFocus.z - target.z, hd = Math.hypot(hx, hz);
+        // 真上にいるときは、いまのカメラの向きの後ろから。遠いときはヘリの来る向きの反対から
+        const bx = hd > 25 ? -hx / hd : -fx, bz = hd > 25 ? -hz / hd : -fz;
+        const span = heliFocus.y - target.y;
+        const near = hd < 60;
+        const dd = near ? clamp(span * 0.95, 12, 40) : Math.max(d, 14);
+        pos.set(target.x + bx * dd + bz * dd * 0.3, target.y + 2.5, target.z + bz * dd - bx * dd * 0.3);
+        if (inField(t, pos.x, pos.z)) pos.y = Math.max(pos.y, heightAt(t, pos.x, pos.z) + 1.6);
+        // 近いときは自分とヘリの真ん中、遠いときは自分から少しヘリのほうを見上げる
+        const k = near ? 0.48 : Math.min(0.4, 30 / Math.max(30, heliFocus.distanceTo(target)));
+        farCam.lookAt(target.x + hx * k * (near ? 1 : 0.6), target.y + span * k, target.z + hz * k * (near ? 1 : 0.6));
+      }
     }
     // 地震・落石で揺れる
     if (shake > 0) {
@@ -596,6 +731,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       lamp.intensity = 260 * (1 - day / 0.6);
     } else lamp.intensity = 0;
     if (s) {
+      syncHelis(s, dt);
       syncPeople(s, dt);
       signs.update(s.terrain, s.player.x, s.player.z);
       stepPuffs(dt);
@@ -728,7 +864,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     setLabels(on) { labels.setVisible(on); },
     ready: ready.then(() => undefined),
     preload(ids) { for (const id of ids) void loadModel(CHARA_MODEL[id] ?? 'Josh'); },
-    dbg: { scene, ground, props, sky, labels, farCam, nearCam, THREE, people: () => ({ me, members, npcs }) },
+    dbg: { scene, ground, props, sky, labels, farCam, nearCam, THREE, people: () => ({ me, members, npcs }), camOverride, helis },
     info() {
       return {
         calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries,

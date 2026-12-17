@@ -562,8 +562,8 @@ export function createHud(o: HudOpts): Hud {
       $('wxTxt').innerHTML = `${esc(w.label)} ${s.env.airC.toFixed(0)}℃<br><small>体感 ${s.env.feelC.toFixed(0)}℃・風 ${s.env.wind.toFixed(0)} m/s</small>`;
       $('alt').textContent = Math.round(p.y).toLocaleString();
       const sc = $('btnScale');
-      sc.textContent = s.slowReason ? '×1 ⚠' : `×${s.timeScale}`;
-      sc.title = s.slowReason ?? '時間の早さ';
+      sc.textContent = s.slowReason ? '×1 ⚠' : s.scaleCap && s.scaleCap < s.timeScale ? `×${s.scaleCap} 🚁` : `×${s.timeScale}`;
+      sc.title = s.slowReason ?? (s.scaleCap && s.scaleCap < s.timeScale ? 'ヘリを見られるように、早送りを弱めている' : '時間の早さ');
       // 体
       const tp = thirstPct(p);
       setBar('hp', p.hp, 50, 25, `体力 ${Math.round(p.hp)}`);

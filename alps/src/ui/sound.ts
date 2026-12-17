@@ -5,6 +5,7 @@
 import type { GameEvent, GameState } from '../sim/state.ts';
 import { WEATHER } from '../sim/weather.ts';
 import { groundAt, S } from '../sim/terrain.ts';
+import { heliPose } from '../sim/heli.ts';
 
 export type SoundMode = 'on' | 'low' | 'off';
 
@@ -35,6 +36,8 @@ export function createSound(): Sound {
   let rain: { f: BiquadFilterNode; g: GainNode } | null = null;
   let brook: { f: BiquadFilterNode; g: GainNode } | null = null;
   let quake: { f: BiquadFilterNode; g: GainNode } | null = null;
+  // ヘリ：回転翼の「バタバタ」（低いノイズを羽根の数だけ揺らす）と、エンジンの「キーン」
+  let rotor: { g: GainNode; am: OscillatorNode; whine: GainNode; wo: OscillatorNode } | null = null;
   let stepAcc = 0, stepSide = 0, bellAcc = 0, birdT = 3, thunderT = 8, gust = 0, gustT = 0;
   let wasSlide = false, wasQuake = false;
 
@@ -69,6 +72,31 @@ export function createSound(): Sound {
     rain = loop('highpass', 1800, 0.4);
     brook = loop('bandpass', 900, 0.6);
     quake = loop('lowpass', 120, 1);
+    {
+      const c = ctx;
+      const r = loop('lowpass', 320, 0.9);
+      const am = c.createGain();
+      am.gain.value = 0.5;
+      r.g.disconnect();
+      r.g.gain.value = 1;
+      r.g.connect(am);
+      const lfo = c.createOscillator(), lg = c.createGain();
+      lfo.frequency.value = 11;
+      lg.gain.value = 0.48;
+      lfo.connect(lg).connect(am.gain);
+      lfo.start();
+      const g = c.createGain();
+      g.gain.value = 0;
+      am.connect(g).connect(amb);
+      const wo = c.createOscillator(), wf = c.createBiquadFilter(), whine = c.createGain();
+      wo.type = 'sawtooth';
+      wo.frequency.value = 1350;
+      wf.type = 'bandpass'; wf.frequency.value = 1500; wf.Q.value = 3;
+      whine.gain.value = 0;
+      wo.connect(wf).connect(whine).connect(amb);
+      wo.start();
+      rotor = { g, am: lfo, whine, wo };
+    }
   };
   const loop = (type: BiquadFilterType, freq: number, q: number) => {
     const src = ctx!.createBufferSource();
@@ -256,6 +284,7 @@ export function createSound(): Sound {
     if (!ctx || mode === 'off') return;
     if (!s) {
       for (const l of [wind, rain, brook, quake]) if (l) set(l.g.gain, 0, 0.6);
+      if (rotor) { set(rotor.g.gain, 0, 0.6); set(rotor.whine.gain, 0, 0.6); }
       return;
     }
     const p = s.player, w = WEATHER[s.weather.kind];
@@ -277,6 +306,18 @@ export function createSound(): Sound {
     set(quake!.g.gain, s.quake ? 0.45 : 0, 0.3);
     if (s.quake && !wasQuake) alarm();
     wasQuake = !!s.quake;
+    // ヘリ：近いほど大きく、低く響く
+    if (rotor) {
+      let hd = Infinity;
+      for (const h of s.helis) {
+        const q = heliPose(h);
+        hd = Math.min(hd, Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z));
+      }
+      const v = hd < 5000 ? Math.min(0.6, 45 / (hd + 45)) * (1 - hd / 5000) : 0;
+      set(rotor.g.gain, v * 1.4, 0.25);
+      set(rotor.whine.gain, v * v * 0.06, 0.25);
+      set(rotor.am.frequency, 10.5 + Math.min(2, 80 / (hd + 40)), 0.5);
+    }
     if (paused) return;
     // 滑落の始まり
     const sliding = p.mode === 'slide';

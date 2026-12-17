@@ -21,6 +21,7 @@ import {
   CHARAS, charaById, emptySave, charaSave, unlocked, effectiveFitness, rewardFor, applyReward, buyUpgrade, buyShop, rescueBill, RESCUE_COST,
 } from '../src/sim/chara.ts';
 import type { GameState } from '../src/sim/state.ts';
+import { heliPose, heliEnd, FLY_IN, WORK, LINE } from '../src/sim/heli.ts';
 
 const D = new URL('../public/data/', import.meta.url);
 let base: Terrain;
@@ -685,5 +686,61 @@ describe('装備の種類・色・サイズ', () => {
     expect(unlockReason({ medal: 'first' }, 9, {}, [])).toContain('勲章');
     expect(unlockReason({ medal: 'first' }, 9, { first: 1 }, [])).toBeNull();
     expect(unlockReason({ conn: 'hunter' }, 9, {}, ['hunter'])).toBeNull();
+  });
+});
+
+describe('ヘリ（荷揚げ・救助）', () => {
+  it('槍ヶ岳山荘には晴れた朝に荷揚げのヘリが来て、尾根を越えて降り、荷を下ろして帰っていく', () => {
+    const s = game({ stops: ['槍ヶ岳山荘'], startHour: 8, weather: 'clear' });
+    expect(s.terrain.helipads.some((h) => h.hut === '槍ヶ岳山荘')).toBe(true);
+    run(s, 4);
+    const h = s.helis.find((q) => q.where === '槍ヶ岳山荘');
+    expect(h, '着いてすぐに 1 機来る').toBeTruthy();
+    // 途中で地面にぶつからない（行き先の近く以外は 15 m 以上の高さ）
+    let low = Infinity, landed = false, cargoDown = false;
+    for (let t = 0; t <= heliEnd(h!); t += 1) {
+      const q = heliPose(h!, t);
+      const g = heightAt(s.terrain, q.x, q.z);
+      const away = Math.hypot(q.x - h!.x, q.z - h!.z);
+      if (away > 90) expect(q.y - g, `t=${t} 離れ ${away.toFixed(0)} m`).toBeGreaterThan(15);
+      if (q.phase === 'work') low = Math.min(low, q.agl);
+      landed ||= q.landed;
+      cargoDown ||= q.padCargo;
+      // 吊った荷も地面の下に入らない
+      if (q.load === 'cargo' && away > 90) expect(q.y - LINE - 1.3 - g, `t=${t} 荷`).toBeGreaterThan(5);
+    }
+    if (h!.job === 'land') { expect(landed).toBe(true); expect(low).toBeLessThan(0.5); }
+    else { expect(cargoDown).toBe(true); expect(low).toBeLessThan(LINE + 2); }
+    // 帰ったら消える
+    run(s, 120);
+    expect(s.helis.some((q) => q.id === h!.id)).toBe(false);
+  });
+
+  it('夜と雨の日は荷揚げのヘリが飛ばない', () => {
+    for (const o of [{ startHour: 21 }, { startHour: 9, weather: 'rain' as const }]) {
+      const s = game({ stops: ['槍ヶ岳山荘'], ...o });
+      run(s, 30);
+      expect(s.helis.length, JSON.stringify(o)).toBe(0);
+    }
+  });
+
+  it('救助を呼ぶとヘリが来て、隊員がワイヤーで降り、一緒に吊り上げられて生還する（そのあいだは動けない）', () => {
+    const s = game({ stops: ['槍ヶ岳山荘', '殺生ヒュッテ'], startHour: 10, weather: 'clear' });
+    s.rescue = { eta: 200, waitingMsg: false };
+    const walk: Input = { ...idle, mx: 1, mz: 0 };
+    let held = false, sawHeli = false;
+    for (let i = 0; i < 4000 && s.player.mode !== 'rescued'; i++) {
+      const h = s.helis.find((q) => q.forPlayer);
+      if (h) sawHeli = true;
+      const x0 = s.player.x, z0 = s.player.z;
+      step(s, h && h.t > FLY_IN ? walk : idle, 0.05);
+      if (h && h.t > FLY_IN + 1) { held = true; expect(Math.hypot(s.player.x - x0, s.player.z - z0)).toBeLessThan(1e-6); }
+    }
+    expect(sawHeli).toBe(true);
+    expect(held).toBe(true);
+    expect(s.player.mode).toBe('rescued');
+    expect(s.log.some((l) => /隊員がワイヤーで降りてくる/.test(l.text))).toBe(true);
+    // 吊り上げのあいだは、早送りを弱めて見せる
+    expect(WORK.hoist).toBeGreaterThan(60);
   });
 });

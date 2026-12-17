@@ -114,6 +114,8 @@ export interface Pose {
   fast?: number;
   /** 雪の上：アイゼンを付け、ピッケルを手に持つ */
   snow?: boolean;
+  /** ヘリのワイヤーに吊られている（足を地面に合わせず、両手でワイヤーをつかむ） */
+  hang?: boolean;
 }
 
 export type Emote = 'cheer' | 'drink' | 'wave' | 'bow' | 'beer';
@@ -863,7 +865,7 @@ export function createPerson(o: Outfit): Person {
       root.position.set(p.x, p.y, p.z);
       const st = p.state;
       const moving = p.speed > 0.08 && (st === 'walk' || st === 'careful' || st === 'gasp');
-      climbing = climbOf(p);
+      climbing = p.hang ? null : climbOf(p);
       // 向きはなめらかに。下りのハシゴ・岩は、壁のほうを向いて後ろ向きに下りる
       const face = climbing && p.grade < 0 ? p.heading + Math.PI : p.heading;
       let d = face - root.rotation.y;
@@ -931,15 +933,23 @@ export function createPerson(o: Outfit): Person {
       // ゴリラ：長くて太い腕
       if (api.outfit.body === 'gorilla') for (const b of [bones.LeftArm, bones.RightArm]) b?.scale.setScalar(1.18);
       // 配信中：右腕を前に出して、自撮り棒のスマートフォンを顔の前に掲げる（立っている・歩いているとき）
-      if (api.outfit.selfie && !climbing && full < 0.3 && (st === 'walk' || st === 'careful' || st === 'wait' || st === 'gasp') && bones.RightArm && bones.RightForeArm && bones.RightHand) {
+      const aim = (b: THREE.Bone, c: THREE.Bone, dir: THREE.Vector3) => {
+        b.getWorldPosition(v1); c.getWorldPosition(v2);
+        qB.setFromUnitVectors(v3.copy(v2).sub(v1).normalize(), dir.applyQuaternion(root.quaternion).normalize());
+        rotateWorld(b, qB);
+      };
+      if (api.outfit.selfie && !p.hang && !climbing && full < 0.3 && (st === 'walk' || st === 'careful' || st === 'wait' || st === 'gasp') && bones.RightArm && bones.RightForeArm && bones.RightHand) {
         root.updateMatrixWorld(true);
-        const aim = (b: THREE.Bone, c: THREE.Bone, dir: THREE.Vector3) => {
-          b.getWorldPosition(v1); c.getWorldPosition(v2);
-          qB.setFromUnitVectors(v3.copy(v2).sub(v1).normalize(), dir.applyQuaternion(root.quaternion).normalize());
-          rotateWorld(b, qB);
-        };
         aim(bones.RightArm, bones.RightForeArm, v4.set(-0.35, -0.75, 0.55));
         aim(bones.RightForeArm, bones.RightHand, v4.set(-0.05, 0.35, 0.95));
+      }
+      // ヘリのワイヤーに吊られている：両手を頭の上に上げてワイヤーをつかみ、足は少し前に
+      if (p.hang && bones.RightArm && bones.RightForeArm && bones.RightHand && bones.LeftArm && bones.LeftForeArm && bones.LeftHand) {
+        root.updateMatrixWorld(true);
+        aim(bones.RightArm, bones.RightForeArm, v4.set(-0.25, 0.9, 0.2));
+        aim(bones.RightForeArm, bones.RightHand, v4.set(0.2, 1, 0.05));
+        aim(bones.LeftArm, bones.LeftForeArm, v4.set(0.25, 0.9, 0.2));
+        aim(bones.LeftForeArm, bones.LeftHand, v4.set(-0.2, 1, 0.05));
       }
       // ---- 動きに重ねる
       // ゆるい坂の前傾（登り）・後傾（下り）。急な坂は動きそのものが変わる
@@ -970,7 +980,8 @@ export function createPerson(o: Outfit): Person {
         offInit = true;
       }
       // 足を地面に合わせる（坂・段・でこぼこ）。座る・倒れているときは体ごと地面の高さに合わせるだけ
-      if (climbK < 0.5) plant(p, dt, (moving || st === 'walk' || st === 'careful' || st === 'gasp' || st === 'wait') && full < 0.5 && !lying(st));
+      if (climbK < 0.5 && !p.hang) plant(p, dt, (moving || st === 'walk' || st === 'careful' || st === 'gasp' || st === 'wait') && full < 0.5 && !lying(st));
+      else if (p.hang) { offY = 0; offInit = false; }
       // 缶ビールとベンチ
       const beer = !!shot && shot.name === 'beer' && shot.w > 0.25;
       can.visible = beer;
@@ -1039,6 +1050,8 @@ function createBearPerson(o: Outfit): Person {
       const gF = groundAtRig(p.x + fx, p.z + fz, p.y), gB = groundAtRig(p.x - fx, p.z - fz, p.y);
       const grade = Math.max(-1.5, Math.min(1.5, (gF - gB) / 1));
       root.position.set(p.x, Math.min(gF, gB) + Math.abs(gF - gB) * 0.15, p.z);
+      // ヘリのワイヤーに吊られている：立ち上がった姿勢で宙に（前足でワイヤーにつかまる）
+      if (p.hang) { root.position.y = p.y; mode = 'rear'; }
       // 早送りでは足の運びも速める
       rig.update({ mode, speed: moving ? p.speed * Math.max(1, p.fast ?? 1) : 0, grade }, dt);
       rig.setLamp(p.lamp);
