@@ -1,5 +1,6 @@
 // 実在の地形：国土地理院の標高（15 m 間隔）・登山道・岩場・植生・地点から、ゲームの地形を組み立てる。
 // 座標は x が西→東、z が北→南（m）。高さは 15 m の格子を三次補間し、細かな凹凸（岩のでこぼこ）を重ねる
+import { applyFeatures, type Bench, type Bridge, type Helipad, type TrailFeat } from './features.ts';
 import { clamp, lerp, smoothstep, makeNoise2, type Noise2 } from './noise.ts';
 import { mulberry32, range } from './rng.ts';
 import type { CoreData, CoreJson, RawPlace, LineKind } from './data.ts';
@@ -51,6 +52,8 @@ export interface TrailPt {
   /** 進む向きの勾配（tan、登りが正） */
   grade: number;
   chain: boolean;
+  /** ハシゴ・木の階段・木道・ロープの柵（features.ts） */
+  feat?: TrailFeat;
 }
 
 export interface Trail {
@@ -156,6 +159,12 @@ export interface Terrain {
   trailIndex: Map<number, [number, number][]>;
   graph: Graph;
   rivers: [number, number][][];
+  /** 登山道が川を渡る所の橋・飛び石 */
+  bridges: Bridge[];
+  /** 道ばたのベンチ（合戦尾根） */
+  benches: Bench[];
+  /** 小屋のヘリポート */
+  helipads: Helipad[];
   places: Place[];
   shelters: Shelter[];
   shelterIndex: Map<number, number[]>;
@@ -188,6 +197,7 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
     trails: [], trailIndex: new Map(),
     graph: { n: 0, x: new Float32Array(0), z: new Float32Array(0), y: new Float32Array(0), trail: new Uint16Array(0), pt: new Uint32Array(0), links: new Map() },
     rivers: J.lines.river,
+    bridges: [], benches: [], helipads: [],
     places: [], shelters: [], shelterIndex: new Map(), huts: [], craters: [],
     season: SEASONS[seasonId],
     noiseA: makeNoise2(31), noiseB: makeNoise2(77),
@@ -199,9 +209,11 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
   computeTrailDist(t);
   computeRough(t);
   buildPlaces(t, J.places);
+  placeHuts(t);
+  // ハシゴ・クサリ・階段・木道・橋（道の通りやすさに効くので、経路網より先に）
+  applyFeatures(t);
   buildGraph(t);
   computeSignal(t);
-  placeHuts(t);
   placeShelters(t);
   applySeason(t, seasonId);
   return t;
