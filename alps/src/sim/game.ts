@@ -2,7 +2,7 @@
 import { clamp } from './noise.ts';
 import { mulberry32, range } from './rng.ts';
 import {
-  heightAt, heightBase, gradAt, groundAt, signalAt, trailDistAt, exposureAt, inField, sheltersNear, hutsNear, insideHut, nearestTrail,
+  heightAt, heightBase, gradAt, groundAt, signalAt, trailDistAt, exposureAt, inField, sheltersNear, hutsNear, insideHut, hutLocal, nearestTrail,
   applySeason, placeByName, SURFACES, S, type Terrain, type Place,
 } from './terrain.ts';
 import { makeLoadout, packKg, has, sleepRating, recommendPacking, type Packing, type StayStyle } from './gear.ts';
@@ -302,8 +302,13 @@ function autoDir(s: GameState): [number, number] | null {
   if (i0 >= r.pts.length - 1) return null;
   if (Math.hypot(r.pts[i0].x - p.x, r.pts[i0].z - p.z) > 18) return [r.pts[i0].x - p.x, r.pts[i0].z - p.z];
   // 道に沿って 4 m 以上、かつ今の位置から 3 m 以上離れた点をめざす（つづら折りで止まらない）
+  // 3 m 以内まで来た点は「通った」ことにして進みも進める。こうしないと、ヘアピンの角の手前で
+  // めざす点が角と角の先（背中側）とを行き来して、同じ所で足踏みしつづける
   let i = i0, acc = 0;
-  while (i < r.pts.length - 1 && (acc < 4 || Math.hypot(r.pts[i].x - p.x, r.pts[i].z - p.z) < 3)) {
+  while (i < r.pts.length - 1) {
+    const near = Math.hypot(r.pts[i].x - p.x, r.pts[i].z - p.z) < 3;
+    if (near && i > s.routeIdx) s.routeIdx = i;
+    if (acc >= 4 && !near) break;
     acc += Math.hypot(r.pts[i + 1].x - r.pts[i].x, r.pts[i + 1].z - r.pts[i].z);
     i++;
   }
@@ -325,7 +330,7 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
   if (p.gasp > 0) {
     p.gasp -= dt;
     p.speed = 0;
-    if (p.gasp <= 0) say(s, '息が整った', 'info');
+    if (p.gasp <= 0 && s.t - ((s as GameState & { gaspSaid?: number }).gaspSaid ?? -1e9) < 60) say(s, '息が整った', 'info');
     return;
   }
   if (len < 0.1) { p.speed = 0; p.grade = 0; return; }
@@ -394,8 +399,16 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
     const ddx = nx - tr.x, ddz = nz - tr.z, d = Math.hypot(ddx, ddz);
     if (d < tr.hitR && d > 1e-4) { nx = tr.x + (ddx / d) * tr.hitR; nz = tr.z + (ddz / d) * tr.hitR; }
   }
+  // 小屋の壁：近い方の壁の外へ押し出して、壁に沿って歩けるようにする
   for (const hbx of hutsNear(t, nx, nz, 10)) {
-    if (insideHut(hbx, nx, nz, 0.4)) { nx = p.x; nz = p.z; p.blocked = '山小屋の壁'; }
+    if (!insideHut(hbx, nx, nz, 0.4)) continue;
+    const [u, v] = hutLocal(hbx, nx, nz);
+    const pu = hbx.hw + 0.4 - Math.abs(u), pv = hbx.hd + 0.4 - Math.abs(v);
+    const u2 = pu < pv ? Math.sign(u || 1) * (hbx.hw + 0.41) : u, v2 = pu < pv ? v : Math.sign(v || 1) * (hbx.hd + 0.41);
+    const sn = Math.sin(hbx.rot), cs = Math.cos(hbx.rot);
+    nx = hbx.x + u2 * cs + v2 * sn;
+    nz = hbx.z - u2 * sn + v2 * cs;
+    if (insideHut(hbx, nx, nz, 0.4) || Math.hypot(nx - p.x, nz - p.z) < 1e-3) { nx = p.x; nz = p.z; p.blocked = '山小屋の壁'; }
   }
   const moved = Math.hypot(nx - p.x, nz - p.z);
   const ny = heightAt(t, nx, nz);
@@ -447,7 +460,9 @@ function physiology(s: GameState, dt: number, kg: number, exposure: number) {
   if (p.breath >= 99.5 && p.gasp <= 0 && p.mode === 'walk') {
     p.gasp = 40;
     p.breath = 92;
-    say(s, '息が上がって立ち止まった。ペースを落とそう', 'warn', 1.5);
+    // 何度も続くときは、知らせは 10 分に 1 回だけ
+    const g = s as GameState & { gaspSaid?: number };
+    if (s.t - (g.gaspSaid ?? -1e9) > 600) { g.gaspSaid = s.t; say(s, '息が上がって立ち止まった。ペースを落とそう', 'warn', 1.5); }
   }
 
   // ---- 出血・回復
@@ -624,13 +639,17 @@ function checkPlace(s: GameState) {
     say(s, '登山道に戻った', 'good', 2);
   }
   s.near = null;
-  let hut: string | null = null;
+  // いちばん近い小屋・テント場・登山口（小屋とテント場が並んでいるときは小屋を優先）
+  let hut: string | null = null, hutD = 1e9;
   for (const pl of t.places) {
     const d = Math.hypot(pl.x - p.x, pl.z - p.z);
     if (d > 90) continue;
     if (d < 30) s.near = pl.name;
     if (d < 45) s.touched.add(pl.name);
-    if ((pl.kind === 'hut' || pl.kind === 'shelter' || pl.kind === 'tentsite' || pl.kind === 'trailhead') && d < 32) hut = pl.id;
+    if ((pl.kind === 'hut' || pl.kind === 'shelter' || pl.kind === 'tentsite' || pl.kind === 'trailhead') && d < 32) {
+      const score = d - (pl.kind === 'hut' || pl.kind === 'shelter' ? 15 : 0);
+      if (score < hutD) { hutD = score; hut = pl.id; }
+    }
     if (pl.kind === 'peak') {
       // 山頂：登山道でいちばん近い点に立つ（なければ地図の山頂の点）
       const top = pl.top ?? pl;

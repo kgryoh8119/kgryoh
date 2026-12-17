@@ -99,6 +99,13 @@ function edgeCost(t: Terrain, a: number, b: number): number {
   return edgeSeconds(Math.max(dist, 0.5), g.y[b] - g.y[a], p.chain, tr.kind !== 'path');
 }
 
+/** 地形データの範囲の外（歩けない）を通る道は、ほかに道がないときだけ使う */
+function outsideCost(t: Terrain, k: number): number {
+  const g = t.graph, m = 4;
+  const out = Math.max(m - g.x[k], g.x[k] - (t.width - m), m - g.z[k], g.z[k] - (t.depth - m), 0);
+  return out > 0 ? 3600 + out * 60 : 0;
+}
+
 /** 2 点の間の最短（時間）の経路。blocked の点は通らない */
 export function shortestNodes(t: Terrain, from: number, to: number, blocked?: (k: number) => boolean): number[] | null {
   const g = t.graph;
@@ -114,7 +121,7 @@ export function shortestNodes(t: Terrain, from: number, to: number, blocked?: (k
     const dk = dist[k];
     for (const j of neighbors(t, k, nb)) {
       if (blocked && blocked(j)) continue;
-      const d = dk + edgeCost(t, k, j);
+      const d = dk + edgeCost(t, k, j) + outsideCost(t, j);
       if (d < dist[j]) {
         dist[j] = d;
         prev[j] = k;

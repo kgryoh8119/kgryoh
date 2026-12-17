@@ -8,6 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
+    "test:quick": "vitest run --exclude tests/courses.test.ts",
+    "test:courses": "vitest run tests/courses.test.ts",
     "typecheck": "tsc --noEmit",
     "relief": "node scripts/relief.mjs",
     "verify": "vite build && node scripts/verify.mjs"

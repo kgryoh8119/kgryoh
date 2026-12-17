@@ -62,12 +62,20 @@ async function phone(name, width, height) {
   await page.click('#toPack');
   await wait(500);
   await shot('3-pack');
+  // パッキングの「見た目」のタブ
+  await page.click('#packTabs button:nth-child(2)');
+  await wait(400);
+  await shot('3b-look');
+  await page.click('#packTabs button:nth-child(1)');
+  await wait(300);
   await page.click('#goBtn');
   await page.waitForFunction(() => window.__alps.state && window.__alps.view, null, { timeout: 60000 });
   await page.evaluate(() => { window.__alps.state.autoQuake = false; });
   await wait(3000);
   console.log(name, '出発', await snap());
+  console.log(name, 'ヒント', await page.evaluate(() => { const h = document.getElementById('hint'); return h && !h.classList.contains('hidden') ? h.querySelector('.hTitle').textContent : '出ていない'; }));
   await shot('4-start');
+  await page.evaluate(() => document.querySelector('#hint .hOk')?.click());
 
   // スティックで歩く
   await page.evaluate(() => window.__alps.stick(1, 0));
@@ -114,9 +122,18 @@ async function phone(name, width, height) {
     s.player.mode = 'goal';
     s.events.push({ type: 'end', mode: 'goal' });
   });
-  await wait(3500);
+  await page.waitForFunction(() => !document.getElementById('end').classList.contains('hidden'), null, { timeout: 30000 });
+  await wait(800);
   await shot('9-end');
   console.log(name, 'ごほうび', await page.evaluate(() => document.getElementById('endReward').innerText));
+  console.log(name, '結果画面のうしろの歩く画面', await page.evaluate(() => getComputedStyle(document.getElementById('hud')).display));
+  // 登山手帳の「記録の保存」
+  await page.click('#endBook');
+  await wait(400);
+  await page.evaluate(() => [...document.querySelectorAll('#bookTabs button')].find((b) => b.textContent === '記録の保存').click());
+  await wait(400);
+  await shot('10-data');
+  console.log(name, '書き出しコードの長さ', await page.evaluate(() => document.querySelector('.dataBox .code').value.length));
   await ctx.close();
 }
 

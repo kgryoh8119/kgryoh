@@ -18,7 +18,7 @@ import { createPrecip } from './fx.ts';
 import { createLabels } from './labels.ts';
 import { createSigns } from './signs.ts';
 import {
-  initPeople, loadModel, modelReady, createPerson, createAnimal, peopleReady, CHARA_MODEL, HIKER_MODELS, RUNNER_MODELS, GUIDE_MODELS, STAFF_MODELS, OWN_HAT,
+  initPeople, startPeople, loadModel, modelReady, createPerson, createAnimal, peopleReady, CHARA_MODEL, HIKER_MODELS, RUNNER_MODELS, GUIDE_MODELS, STAFF_MODELS, OWN_HAT,
   outfitKey, type Person, type Outfit, type AnimalView, type Pose,
 } from './people.ts';
 
@@ -71,6 +71,8 @@ export interface View {
   quality: Quality;
   setLabels(on: boolean): void;
   ready: Promise<void>;
+  /** 自分（と仲間）のモデルを先に読み込んでおく（計画を立てているあいだに） */
+  preload(charaIds: string[]): void;
   info(): Record<string, unknown>;
   dbg: Record<string, unknown>;
 }
@@ -237,8 +239,8 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
   }
 
   /** モデルが読み込めていれば人を作る（まだなら読み込みを始めて null） */
-  function make(o: Outfit): Person | null {
-    if (!modelReady(o.model)) { void loadModel(o.model); return null; }
+  function make(o: Outfit, later = false): Person | null {
+    if (!modelReady(o.model)) { void loadModel(o.model, later); return null; }
     return createPerson(o);
   }
 
@@ -331,7 +333,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     for (const { n } of near) {
       let pn = npcs.get(n.id);
       if (!pn) {
-        const made = make(npcOutfit(n.look, n.kind, winter));
+        const made = make(npcOutfit(n.look, n.kind, winter), true);
         if (!made) continue;
         pn = made;
         npcs.set(n.id, pn);
@@ -578,6 +580,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     cam,
     get quality() { return quality; },
     setWorld(t, rs) {
+      startPeople();
       rings = rs;
       setTerrain(t);
       ground.setRings(rs);
@@ -677,6 +680,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     setQuality(q) { quality = q; resize(); },
     setLabels(on) { labels.setVisible(on); },
     ready: ready.then(() => undefined),
+    preload(ids) { for (const id of ids) void loadModel(CHARA_MODEL[id] ?? 'Josh'); },
     dbg: { scene, ground, props, sky, labels, farCam, nearCam, THREE, people: () => ({ me, members, npcs }) },
     info() {
       return {

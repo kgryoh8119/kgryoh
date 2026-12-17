@@ -262,6 +262,7 @@ function computeExposure(t: Terrain) {
 
 function buildTrails(t: Terrain, lines: CoreJson['lines']) {
   const kinds: Exclude<LineKind, 'river'>[] = ['path', 'track', 'road'];
+  const E = 4, inX = (x: number) => clamp(x, E, t.width - E), inZ = (z: number) => clamp(z, E, t.depth - E);
   let node = 0;
   for (const kind of kinds) {
     lines[kind].forEach((line, li) => {
@@ -276,11 +277,11 @@ function buildTrails(t: Terrain, lines: CoreJson['lines']) {
           for (let k = 1; k <= n; k++) {
             const qx = px + ((x - px) * k) / n, qz = pz + ((z - pz) * k) / n;
             s += L / n;
-            pts.push({ x: qx, z: qz, y: 0, s, grade: 0, chain: false });
+            pts.push({ x: inX(qx), z: inZ(qz), y: 0, s, grade: 0, chain: false });
           }
-        } else pts.push({ x, z, y: 0, s: 0, grade: 0, chain: false });
+        } else pts.push({ x: inX(x), z: inZ(z), y: 0, s: 0, grade: 0, chain: false });
       }
-      // 画面の外へ出る部分は捨てない（範囲の外は高さを端で止める）
+      // 範囲の外へはみ出す部分は、範囲の端に沿わせる（歩けない所に道を残さない）
       if (pts.length < 2) return;
       const tr: Trail = { id: `${kind[0]}${li}`, kind, name: '', pts, length: s, node0: node };
       node += pts.length;
@@ -377,11 +378,14 @@ const KINDS: Record<string, PlaceKind> = {
 /**
  * 下山口。一ノ沢・三股・新穂高温泉は本当の登山口が地形データの範囲の少し外にあるので、登山道が範囲の端から出るところに置く。
  * 西穂高口駅は新穂高ロープウェイの山頂駅（ここからロープウェイで下る）
+ * 座標は、範囲の北西の角を東経 137.5935°・北緯 36.4235° としたときのもの（範囲を広げても ORIGIN からずらして使う）
+ * 地図にすでに同じ名前の登山口（温泉）があれば、そちらを使う。
  */
-const EDGE_HEADS: { name: string; x: number; z: number; note: string }[] = [
+const ORIGIN = { lonW: 137.5935, latN: 36.4235 };
+const EDGE_HEADS: { name: string; x: number; z: number; note: string; noteIn?: string }[] = [
   { name: '一ノ沢登山口', x: 15480, z: 9860, note: '常念岳の東の登山口。この先は沢沿いを下ってヒエ平の駐車場へ（ゲームではここが下山口）' },
   { name: '三股登山口', x: 15590, z: 16290, note: '蝶ヶ岳・常念岳の東の登山口。この先はまめうち平から三股の駐車場へ（ゲームではここが下山口）' },
-  { name: '新穂高温泉', x: 60, z: 12680, note: '岐阜県側の登山口。この先は左俣林道を下って新穂高のバス停へ（ゲームではここが下山口）' },
+  { name: '新穂高温泉', x: 60, z: 12680, note: '岐阜県側の登山口。この先は左俣林道を下って新穂高のバス停へ（ゲームではここが下山口）', noteIn: '岐阜県側の登山口。新穂高ロープウェイとバスの発着する温泉街' },
   { name: '西穂高口駅（新穂高ロープウェイ）', x: 1047, z: 17257, note: '標高 2,156 m のロープウェイの駅。ここからゴンドラで新穂高温泉へ下る' },
 ];
 
@@ -390,6 +394,8 @@ const TENT_AREAS: Record<string, string> = { 槍沢ロッジ: 'ババ平', 横�
 
 function buildPlaces(t: Terrain, raw: RawPlace[]) {
   const used = new Map<string, number>();
+  // 範囲を広げたときの、もとの座標からのずれ
+  const ox = (ORIGIN.lonW - t.meta.lonW) * t.meta.mLon, oz = (t.meta.latN - ORIGIN.latN) * t.meta.mLat;
   for (const r of raw) {
     let kind = KINDS[r.kind];
     if (!kind) continue;
@@ -397,7 +403,7 @@ function buildPlaces(t: Terrain, raw: RawPlace[]) {
     if (kind === 'hut' && /岩小屋/.test(name)) kind = 'iwagoya';
     if (kind === 'landmark' && name === 'インフォメーションセンター') { kind = 'trailhead'; name = '上高地バスターミナル'; }
     if (kind === 'trailhead' && name === '中房温泉') name = '中房温泉（燕岳登山口）';
-    if (kind === 'shelter' && name === '避難小屋') name = r.x > 12000 ? '前常念岳避難小屋' : '横尾避難小屋';
+    if (kind === 'shelter' && name === '避難小屋') name = r.x - ox > 12000 ? '前常念岳避難小屋' : '横尾避難小屋';
     const n = used.get(name) ?? 0;
     used.set(name, n + 1);
     // 同じ名前の山（地図の注記の重なり）は一つにする
@@ -418,7 +424,15 @@ function buildPlaces(t: Terrain, raw: RawPlace[]) {
   }
   // 下山口：データの範囲の外へ続く登山道の口と、ロープウェイの駅
   for (const h of EDGE_HEADS) {
-    const at = nearestTrail(t, h.x, h.z).pt;
+    const have = t.places.find((q) => q.name === h.name && q.kind === 'trailhead');
+    if (have) {
+      // 地図の注記の位置から、範囲の中でいちばん近い登山道の上へ
+      const at = nearestTrailInside(t, have.x, have.z, 600);
+      if (at) { have.x = at.x; have.z = at.z; have.y = at.y; }
+      have.headNote = h.noteIn ?? h.note;
+      continue;
+    }
+    const at = nearestTrail(t, h.x + ox, h.z + oz).pt;
     t.places.push({ id: h.name, name: h.name, kind: 'trailhead', kana: '', x: at.x, z: at.z, y: at.y, headNote: h.note });
   }
   // テント場（小屋とは別の場所にあるもの）
@@ -533,21 +547,31 @@ function placeHuts(t: Terrain) {
     const a = tr.pts[Math.max(0, i - 2)], b = tr.pts[Math.min(tr.pts.length - 1, i + 2)];
     const dx = b.x - a.x, dz = b.z - a.z, dl = Math.hypot(dx, dz) || 1;
     const ux = dx / dl, uz = dz / dl;
-    const off = W / 2 + 3.5;
-    let best: HutBox | null = null, bestScore = Infinity;
-    for (const side of [1, -1]) {
-      const cx = hit.pt.x - uz * off * side, cz = hit.pt.z + ux * off * side;
-      if (trailDistAt(t, cx, cz) < W / 2) continue;
-      const rot = Math.atan2(ux, uz);
-      const ys = [-1, 1].flatMap((sx) => [-1, 1].map((sz) => heightBase(t, cx + (sx * W / 2) * uz + (sz * L / 2) * ux, cz - (sx * W / 2) * ux + (sz * L / 2) * uz)));
-      const y0 = Math.min(...ys), y1 = Math.max(...ys);
-      const score = y1 - y0;
-      if (score < bestScore) {
-        bestScore = score;
-        best = { placeId: p.id, name: p.name, x: cx, z: cz, y: y0, yTop: y1, hw: W / 2, hd: L / 2, height: H, rot, roof: (p.name.charCodeAt(0) * 7) % 4 };
+    const rot = Math.atan2(ux, uz);
+    // 建物の床全体が、どの登山道にもかからない所（分岐の近くでは別の道が角を通ることがある）
+    const clear = (cx: number, cz: number) => {
+      for (const su of [-1, -0.5, 0, 0.5, 1]) for (const sv of [-1, 0, 1]) {
+        const x = cx + sv * (W / 2 + 0.6) * uz + su * (L / 2 + 0.6) * ux, z = cz - sv * (W / 2 + 0.6) * ux + su * (L / 2 + 0.6) * uz;
+        if (trailDistAt(t, x, z) < 2.2) return false;
       }
+      return true;
+    };
+    let best: HutBox | null = null, bestScore = Infinity, fallback: HutBox | null = null;
+    for (const extra of [0, 3, 7, 12, 18]) {
+      const off = W / 2 + 3.5 + extra;
+      for (const side of [1, -1]) {
+        const cx = hit.pt.x - uz * off * side, cz = hit.pt.z + ux * off * side;
+        const ys = [-1, 1].flatMap((sx) => [-1, 1].map((sz) => heightBase(t, cx + (sx * W / 2) * uz + (sz * L / 2) * ux, cz - (sx * W / 2) * ux + (sz * L / 2) * uz)));
+        const y0 = Math.min(...ys), y1 = Math.max(...ys);
+        const box: HutBox = { placeId: p.id, name: p.name, x: cx, z: cz, y: y0, yTop: y1, hw: W / 2, hd: L / 2, height: H, rot, roof: (p.name.charCodeAt(0) * 7) % 4 };
+        if (!fallback && extra === 0 && trailDistAt(t, cx, cz) >= W / 2) fallback = box;
+        if (!clear(cx, cz)) continue;
+        const score = y1 - y0 + extra * 0.4;
+        if (score < bestScore) { bestScore = score; best = box; }
+      }
+      if (best) break;
     }
-    if (best) t.huts.push(best);
+    if (best ?? fallback) t.huts.push((best ?? fallback)!);
   }
 }
 
@@ -569,6 +593,8 @@ function placeShelters(t: Terrain) {
       const r = range(rng, 1.2, 2.2);
       const x = p.x + ux * (r + 1.6), z = p.z + uz * (r + 1.6);
       if (t.huts.some((hb) => Math.hypot(hb.x - x, hb.z - z) < hb.hd + 8)) continue;
+      // つづら折りでは、横にずらした先が別の折り返しの道の上になることがある
+      if (trailDistAt(t, x, z) < r + 1.2) continue;
       const s: Shelter = { x, z, y: heightBase(t, x, z) + r * 0.55, r };
       const k = bucketKey(Math.floor(x / 64), Math.floor(z / 64));
       let arr = t.shelterIndex.get(k);
@@ -802,6 +828,17 @@ export function sheltersNear(t: Terrain, x: number, z: number, r: number): Shelt
     }
   }
   return out;
+}
+
+/** 範囲の端から m 以上内側にある、いちばん近い登山道の点（r m 以内） */
+export function nearestTrailInside(t: Terrain, x: number, z: number, r: number, m = 8): { x: number; z: number; y: number } | null {
+  let best: { x: number; z: number; y: number } | null = null, bd = r;
+  for (const tr of t.trails) for (const q of tr.pts) {
+    if (q.x < m || q.z < m || q.x > t.width - m || q.z > t.depth - m) continue;
+    const d = Math.hypot(q.x - x, q.z - z);
+    if (d < bd) { bd = d; best = { x: q.x, z: q.z, y: q.y }; }
+  }
+  return best;
 }
 
 /** 近くの小屋 */

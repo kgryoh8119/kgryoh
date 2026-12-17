@@ -134,24 +134,49 @@ function parse(name: string): Promise<GLTF> {
   return fetchBytes(base + name).then((b) => loader.parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, ''));
 }
 
-/** 動き（anims.glb）を読み込む。dir は models/people/ の場所 */
+let kick: (() => void) | null = null;
+/** 動き（anims.glb）の読み込みを用意する。dir は models/people/ の場所。読み込みは startPeople() から（地形を先に読むため） */
 export function initPeople(dir: string): Promise<void> {
   base = dir;
-  if (!animsLoading) animsLoading = parse('anims.glb').then((g) => { anims = g.animations; });
+  if (!animsLoading) animsLoading = new Promise<void>((ok) => { kick = ok; }).then(() => parse('anims.glb')).then((g) => { anims = g.animations; });
   return animsLoading;
 }
+/** 人の動きとモデルの読み込みを始める（地形を読み終えてから） */
+export function startPeople() { kick?.(); kick = null; }
 
 export const peopleReady = () => !!anims;
 export const modelReady = (name: string) => templates.has(name);
 
-/** キャラのモデルを読み込み始める（読み込み済み・読み込み中なら何もしない） */
-export function loadModel(name: string): Promise<void> {
-  const p = pending.get(name);
-  if (p) return p;
+// 読み込みの順番：自分と仲間（急ぎ）を先に。すれ違う人（あとで）は、急ぎがないときに 1 人ずつ
+const waiting: string[] = [];
+let active = 0;
+function begin(name: string): Promise<void> {
+  active++;
   const q = (animsLoading ?? Promise.resolve()).then(() => parse(`${name}.glb`)).then((g) => { templates.set(name, makeTemplate(name, g)); })
-    .catch((e) => { console.warn(`人物モデル ${name} を読み込めない`, e); });
+    .catch((e) => { console.warn(`人物モデル ${name} を読み込めない`, e); })
+    .finally(() => { active--; pump(); });
   pending.set(name, q);
   return q;
+}
+function pump() {
+  while (active === 0 && waiting.length) {
+    const n = waiting.shift()!;
+    if (!pending.has(n)) begin(n);
+  }
+}
+
+/** キャラのモデルを読み込み始める（読み込み済み・読み込み中なら何もしない）。later なら急ぎのあとで */
+export function loadModel(name: string, later = false): Promise<void> {
+  const p = pending.get(name);
+  if (p) return p;
+  if (later) {
+    if (!waiting.includes(name)) waiting.push(name);
+    pump();
+    return Promise.resolve();
+  }
+  const i = waiting.indexOf(name);
+  if (i >= 0) waiting.splice(i, 1);
+  return begin(name);
 }
 
 const UPPER = /^(Spine1|Spine2|Neck|Head|HeadTop_End|(Left|Right)(Shoulder|Arm|ForeArm|Hand\w*))$/;

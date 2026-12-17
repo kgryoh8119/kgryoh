@@ -14,8 +14,10 @@ import { createPlanUi, defaultPlan, planStops, planTargets, type Plan } from './
 import { createControls } from './ui/input.ts';
 import { createCharaUi } from './ui/chara.ts';
 import { createBookUi } from './ui/book.ts';
-import { savePhoto, type Photo } from './ui/album.ts';
+import { savePhoto, initAlbum, type Photo } from './ui/album.ts';
 import type { FxMode } from './ui/hud.ts';
+import { createSound } from './ui/sound.ts';
+import { createHints } from './ui/hints.ts';
 import { clockText } from './sim/log.ts';
 import { dateText } from './sim/season.ts';
 import { peakDef } from './sim/mountains.ts';
@@ -38,6 +40,10 @@ const queued: Action[] = [];
 let fxMode: FxMode = (() => { try { return (localStorage.getItem('alps-fx') as FxMode) || 'on'; } catch { return 'on'; } })();
 /** 演出・撮影・ハイライトのあいだは山の時間を止める */
 let paused = false;
+const sound = createSound();
+const hints = createHints();
+// ボタンを押した音（画面のどのボタンでも）
+document.addEventListener('click', (ev) => { if ((ev.target as HTMLElement | null)?.closest?.('button')) sound.click(); }, true);
 
 // ---------------------------------------------------------------- 画面の切り替え
 
@@ -45,6 +51,8 @@ const SCREENS = ['loading', 'title', 'chara', 'plan', 'pack', 'book', 'shop', 'e
 function screen(id: string | null) {
   if (id === 'chara') charaUi.show();
   for (const s of SCREENS) $(s).classList.toggle('hidden', s !== id);
+  // 結果画面・登山手帳などのうしろに、歩く画面のボタンが透けて見えないように
+  document.body.classList.toggle('endOn', id !== null);
 }
 for (const b of Array.from(document.querySelectorAll<HTMLButtonElement>('[data-go]'))) {
   b.addEventListener('click', () => screen(b.dataset.go!));
@@ -64,9 +72,13 @@ const hud = createHud({
   photo: () => openPhoto(),
   fx: () => fxMode,
   setFx: (m) => { fxMode = m; try { localStorage.setItem('alps-fx', m); } catch { /* 保存できない */ } },
+  sound: () => sound.mode(),
+  setSound: (m) => sound.setMode(m),
+  hints: () => hints.on(),
+  setHints: (on) => { if (on) hints.reset(); hints.setOn(on); },
 });
 
-const charaUi = createCharaUi({ onGo: () => planUi.showPlan() });
+const charaUi = createCharaUi({ onGo: () => { view.preload([charaUi.current().id]); planUi.showPlan(); } });
 const career = () => careerOf(charaUi.save());
 const locker = () => lockerOf(charaUi.save());
 const selOf = (c: CharaDef) => selFor(locker(), c.id, c.look);
@@ -163,6 +175,7 @@ function start(p: Plan) {
   }
   hud.reset(state);
   hud.show(true);
+  hints.start();
   screen(null);
   $('aLook').classList.remove('on');
   highlights.length = 0;
@@ -217,7 +230,9 @@ function play(kind: Parameters<typeof view.cinema>[0], s: GameState, title: stri
     return;
   }
   hud.closeSheet();
+  hints.hide();
   cineUi(true, title, sub);
+  sound.sting(kind);
   view.cinema(kind, s, {
     dur: (o.dur ?? 6) * (fxMode === 'short' ? 0.55 : 1), target: o.target,
     onMid: () => { if (o.shot) pendingShots.push({ caption: o.shot, stamp: o.stamp }); },
@@ -305,6 +320,7 @@ $('phShot').addEventListener('click', () => {
   $('photoUi').classList.add('hidden');
   const src = view.snap({ stamp: `${stamp}  ${dateText(s.season, s.day)}` });
   $('photoUi').classList.remove('hidden');
+  sound.shutter();
   const f = $('flash');
   f.classList.add('snap');
   requestAnimationFrame(() => requestAnimationFrame(() => f.classList.remove('snap')));
@@ -356,6 +372,7 @@ function playReel(list: Photo[], title: string, sec = 2.2, onEnd?: () => void) {
 
 function toTitle() {
   closePhoto();
+  hints.hide();
   if (view.cineActive()) view.skipCine();
   state = null;
   hud.show(false);
@@ -429,6 +446,8 @@ function settle(s: GameState): string {
 
 function showEnd(s: GameState) {
   const p = s.player;
+  hints.hide();
+  setTimeout(() => hints.screen('end'), 1500);
   careerHtml = '';
   const rw = settle(s);
   $('endReward').innerHTML = rw;
@@ -525,8 +544,11 @@ function frame(now: number) {
       // 板やお知らせを開いているときは歩かない
       if (hud.modalOpen()) { input.mx = 0; input.mz = 0; }
       step(s, input, dt);
+      if (!isEnded(s)) hints.update(s, dt);
     }
     for (const e of s.events) {
+      sound.event(e, s);
+      hints.event(e);
       hud.event(e, s);
       view.event(e, s);
       director(e, s);
@@ -542,6 +564,7 @@ function frame(now: number) {
       }
     }
     s.events.length = 0;
+    sound.update(s, dt, paused || view.cineActive());
     hud.update(s, dt);
     if (endTimer > 0) {
       endTimer -= dt;
@@ -554,6 +577,7 @@ function frame(now: number) {
       takeHighlight(s, sh.caption);
     }
   } else if (world && title) {
+    sound.update(null, dt, true);
     view.render(null, dt, title);
   }
   requestAnimationFrame(frame);
@@ -563,6 +587,7 @@ function frame(now: number) {
 
 async function boot() {
   const bar = $('loadBar') as HTMLElement;
+  void initAlbum();
   let n = 0;
   data = await fetchData(`${base}data/`, (msg) => {
     $('loadMsg').textContent = msg;
@@ -576,10 +601,12 @@ async function boot() {
   bar.style.width = '95%';
   view.setWorld(world, data);
   planUi.setTerrain(world);
-  await view.ready;
+  // 人の動き（anims）は地形のあとに読み始め、タイトルはそれを待たずに出す
   title = titleScene(world);
   bar.style.width = '100%';
   screen('title');
+  // 自分のモデルは、タイトルを見ているあいだに読み込んでおく（すれ違う人は山の中で 1 人ずつ）
+  view.preload([charaUi.current().id]);
   requestAnimationFrame(frame);
 }
 

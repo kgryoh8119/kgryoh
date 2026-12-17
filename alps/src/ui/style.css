@@ -543,3 +543,47 @@ body.cinema #hud, body.cinema #labels, body.photo #hud, body.reel #hud { display
 #reelCap small { display: block; color: var(--sub); font-size: 12px; margin-top: 2px; }
 #reelSkip { position: absolute; right: calc(var(--sr) + 12px); top: calc(var(--st) + 10px); padding: 6px 14px; font-size: 13px; background: rgba(255, 255, 255, 0.12); border-radius: 14px; }
 .endReelBtn { margin-top: 2px; }
+
+/* ---------- はじめての人へのヒント */
+#hint { position: fixed; z-index: 40; left: 50%; transform: translateX(-50%); top: calc(var(--st) + 54px); width: min(calc(100vw - 280px), 430px);
+  display: flex; gap: 10px; padding: 10px 12px; border-radius: 14px; background: rgba(18, 32, 48, 0.94); border: 1px solid rgba(255, 200, 90, 0.55);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45); color: #eef3f8; animation: hintIn 0.35s ease-out; }
+#hint.hidden { display: none; }
+#hint .hIcon { font-size: 26px; line-height: 1; padding-top: 2px; }
+#hint .hBody { flex: 1; min-width: 0; }
+#hint .hTitle { display: block; font-size: 14.5px; color: #ffd27a; margin-bottom: 3px; }
+#hint .hText { margin: 0; font-size: 13px; line-height: 1.55; }
+#hint .hText b { color: #fff; }
+#hint .hBtns { display: flex; gap: 8px; margin-top: 8px; }
+#hint .hBtns button { padding: 6px 14px; border-radius: 16px; font-size: 13px; background: rgba(240, 139, 28, 0.9); color: #1a1206; font-weight: 700; border: 0; }
+#hint .hBtns .hOff { background: transparent; color: #aebccb; font-weight: 400; padding: 6px 4px; text-decoration: underline; }
+@keyframes hintIn { from { opacity: 0; transform: translate(-50%, -8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+.hintAt { outline: 3px solid #ffd27a !important; outline-offset: 3px; animation: hintPulse 1.2s infinite !important; }
+@keyframes hintPulse { 50% { outline-color: rgba(255, 210, 122, 0.25); } }
+@media (orientation: landscape) and (max-height: 520px) {
+  #hint { top: calc(var(--st) + 46px); width: min(calc(100vw - 260px), 460px); padding: 8px 10px; }
+  #hint .hText { font-size: 12px; line-height: 1.45; }
+  #hint .hBtns { margin-top: 5px; }
+}
+@media (orientation: portrait) and (max-width: 600px) {
+  #hint { left: calc(var(--sl) + 8px); right: calc(var(--sr) + 8px); width: auto; transform: none; top: calc(var(--st) + 168px); animation: none; }
+}
+#hint.out, #hint.out[class] { top: auto; bottom: calc(var(--sb) + 16px); }
+
+/* ---------- パッキング：分類へ飛ぶ */
+#packTabs { padding: 6px 12px; }
+#packTabs button { font-size: 14px; padding: 7px 16px; }
+.catJump { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.catJump button { padding: 5px 10px; font-size: 12.5px; border-radius: 14px; display: inline-flex; gap: 5px; align-items: center; }
+.catJump button small { min-width: 16px; padding: 0 4px; border-radius: 8px; background: rgba(255, 180, 60, 0.3); font-size: 11px; }
+/* 結果画面・登山手帳などを開いているあいだは、歩く画面の表示を隠す（景色だけ残す） */
+body.endOn #hud, body.endOn #photoUi { display: none; }
+
+/* ---------- 記録の保存 */
+.dataBox h2 { font-size: 15px; margin: 14px 0 6px; }
+.dataBox textarea { width: 100%; box-sizing: border-box; font: 11px/1.4 ui-monospace, Menlo, Consolas, monospace; color: #dfe8f1;
+  background: rgba(0, 0, 0, 0.35); border: 1px solid var(--line); border-radius: 10px; padding: 8px; resize: vertical; }
+.dataBox .btnRow { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.dataBox .file { display: inline-flex; align-items: center; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--line); cursor: pointer; font-size: 14px; }
+.dataBox .file input { display: none; }
+.dataBox .msgOut, .dataBox .msgIn { min-height: 1em; color: #ffd27a; }

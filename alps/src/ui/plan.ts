@@ -90,6 +90,9 @@ export function createPlanUi(opts: {
   let packTouched = false;
   const body = document.getElementById('planBody')!;
   const packBody = document.getElementById('packBody')!;
+  const packTabs = document.getElementById('packTabs')!;
+  /** パッキング画面のタブ：荷物（持ち物の一覧）・見た目（身につける物と色） */
+  let packTab: 'gear' | 'look' = 'gear';
   const meter = document.getElementById('packMeter')!;
   const routeCache = new Map<string, string>();
 
@@ -341,6 +344,21 @@ export function createPlanUi(opts: {
     packBody.innerHTML = '';
     const sel = opts.sel();
     plan.pack = wearDef(sel.pack)?.liters ?? plan.pack;
+    packTabs.innerHTML = '';
+    for (const [k, l] of [['gear', '🎒 荷物'], ['look', '👕 見た目']] as const) {
+      const b = document.createElement('button');
+      b.textContent = l;
+      b.className = packTab === k ? 'on' : '';
+      b.addEventListener('click', () => { if (packTab !== k) { packTab = k; packBody.scrollTop = 0; renderPack(); packBody.scrollTop = 0; } });
+      packTabs.appendChild(b);
+    }
+    if (packTab === 'gear') renderGear();
+    else renderLook(sel);
+    if (packTab === 'gear') packBody.scrollTop = keep;
+    renderMeter();
+  }
+
+  function renderLook(sel: Sel) {
     const top = document.createElement('div');
     top.className = 'planSec';
     top.innerHTML = '<h2>身につける物（見た目が変わる）</h2>';
@@ -353,21 +371,46 @@ export function createPlanUi(opts: {
       colorRow('ダウン', sel, 'downColor'),
       colorRow('ストック', sel, 'poleColor'),
     );
-    top.insertAdjacentHTML('beforeend', '<p class="note">ヘルメットは下の持ち物で「ヘルメット」を入れたときに持っていきます。山の中では 🪖 ボタンで帽子とかぶり替え（必携・推奨の区間に入ると知らせます）。</p>');
-    const row = document.createElement('div');
-    row.className = 'btnRow';
+    top.insertAdjacentHTML('beforeend', '<p class="note">ヘルメットは「荷物」の安全で「ヘルメット」を入れたときに持っていきます。山の中では 🪖 ボタンで帽子とかぶり替え（必携・推奨の区間に入ると知らせます）。</p>');
     const shop = document.createElement('button');
     shop.textContent = '🏪 山道具店へ（種類・色を増やす）';
     shop.addEventListener('click', () => opts.onShop());
+    const row = document.createElement('div');
+    row.className = 'btnRow';
+    row.appendChild(shop);
+    top.appendChild(row);
+    packBody.appendChild(top);
+  }
+
+  function renderGear() {
+    const top = document.createElement('div');
+    top.className = 'planSec';
+    const row = document.createElement('div');
+    row.className = 'btnRow';
     const reset = document.createElement('button');
     reset.textContent = `持ち物をおすすめに戻す（${SEASONS[plan.season].label.replace(/（.*/, '')}・${STAY_LABEL[plan.stay]}${plan.nights ? `${plan.nights}泊` : ''}）`;
     reset.addEventListener('click', () => { resetPacking(); opts.commit(); renderPack(); });
-    row.append(shop, reset);
+    row.appendChild(reset);
     top.appendChild(row);
+    // 分類へ飛ぶ（入れた数つき）
+    const jump = document.createElement('div');
+    jump.className = 'catJump';
+    for (const cat of ITEM_CATS) {
+      const n = ITEMS.filter((i) => i.cat === cat && (plan.packing[i.id] ?? 0) > 0).length;
+      const b = document.createElement('button');
+      b.innerHTML = `${esc(cat)}<small>${n}</small>`;
+      b.addEventListener('click', () => {
+        const el = packBody.querySelector<HTMLElement>(`[data-cat="${cat}"]`);
+        if (el) packBody.scrollTo({ top: el.getBoundingClientRect().top - packBody.getBoundingClientRect().top + packBody.scrollTop - 4, behavior: 'smooth' });
+      });
+      jump.appendChild(b);
+    }
+    top.appendChild(jump);
     packBody.appendChild(top);
     for (const cat of ITEM_CATS) {
       const sec = document.createElement('div');
       sec.className = 'planSec';
+      sec.dataset.cat = cat;
       sec.innerHTML = `<h2>${cat}</h2>`;
       for (const it of ITEMS.filter((i) => i.cat === cat)) {
         const n = plan.packing[it.id] ?? 0;
@@ -406,8 +449,6 @@ export function createPlanUi(opts: {
       }
       packBody.appendChild(sec);
     }
-    packBody.scrollTop = keep;
-    renderMeter();
   }
 
   /** 実際に背負う重さ（良い道具なら軽く、赤ちゃんの分は足す） */

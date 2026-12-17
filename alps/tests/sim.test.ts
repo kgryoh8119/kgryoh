@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { decodeCore } from '../src/sim/data.ts';
-import { buildTerrain, cloneTerrain, groundAt, heightAt, placeByName, type Terrain } from '../src/sim/terrain.ts';
+import { buildTerrain, cloneTerrain, groundAt, heightAt, placeByName, insideHut, sheltersNear, type Terrain } from '../src/sim/terrain.ts';
 import { newGame, step, carriedKg, NO_INPUT, type Input, type NewGameOptions } from '../src/sim/game.ts';
 import { tobler, walkSpeed, pandolf, thermalStep, FITNESS } from '../src/sim/body.ts';
 import { slipRate, qteWindow, startSlide, slideStep, pressArrest, type SlipFactors } from '../src/sim/hazards.ts';
@@ -70,6 +70,20 @@ describe('地形（国土地理院の標高・地図データ）', () => {
         expect(top, n).toBeTruthy();
         expect(Math.min(...r!.pts.map((q) => Math.hypot(q.x - top.x, q.z - top.z))), `${c.name} ${n}`).toBeLessThan(10);
       }
+    }
+  });
+
+  it('どのコースのルートも、山小屋の建物や大岩の中・地図の外を通らない', () => {
+    for (const c of COURSES) {
+      const r = planRoute(base, courseStops(base, c))!;
+      const hit = r.pts.find((q) => base.huts.some((h) => insideHut(h, q.x, q.z, 0.3)));
+      const h = hit && base.huts.find((b) => insideHut(b, hit.x, hit.z, 0.3));
+      expect(h?.name, c.name).toBeUndefined();
+      // 道の脇の大岩（岩陰）も道をふさがない
+      const rock = r.pts.find((q) => sheltersNear(base, q.x, q.z, 3).some((b) => Math.hypot(b.x - q.x, b.z - q.z) < b.r + 0.4));
+      expect(rock, c.name).toBeUndefined();
+      // ルートは地形データの範囲の中
+      expect(r.pts.every((q) => q.x > 0 && q.z > 0 && q.x < base.width && q.z < base.depth), c.name).toBe(true);
     }
   });
 

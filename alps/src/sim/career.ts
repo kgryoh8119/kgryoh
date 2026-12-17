@@ -62,31 +62,31 @@ export interface MedalDef {
 }
 
 export const MEDALS: MedalDef[] = [
-  { id: 'first', name: '初登頂', icon: '🥉', how: '山頂に立って、無事に下山する', xp: 120 },
-  { id: 'yari', name: '槍の穂先', icon: '🗡️', how: '槍ヶ岳に登頂して下山する', xp: 250 },
-  { id: 'okuho', name: '日本第三位の頂', icon: '🏔️', how: '奥穂高岳に登頂して下山する', xp: 250 },
-  { id: 'm3000', name: '3000 m 峰 5 座', icon: '⛰️', how: '標高 3,000 m を超える山を 5 つ登る', xp: 300 },
-  { id: 'hyaku', name: '百名山ハンター', icon: '📕', how: 'この地域の日本百名山（槍・奥穂・常念・鷲羽）をすべて登る', xp: 400 },
-  { id: 'kiretto', name: '大キレット踏破', icon: '⚔️', how: '南岳〜北穂高岳の大キレットを越えて下山する', xp: 400 },
-  { id: 'jandarm', name: 'ジャンダルム越え', icon: '🛡️', how: '西穂高岳〜奥穂高岳の岩稜を越えて下山する', xp: 500 },
-  { id: 'omote', name: '表銀座 縦走', icon: '🌉', how: '表銀座コースを完登する', xp: 300 },
-  { id: 'yariho', name: '槍・穂高 完全縦走', icon: '👑', how: '槍・穂高 完全縦走を完登する', xp: 800 },
-  { id: 'goraiko', name: 'ご来光', icon: '🌅', how: '山頂で日の出を迎える', xp: 150 },
-  { id: 'raicho', name: 'ライチョウとの出会い', icon: '🐦', how: 'ライチョウに会う', xp: 60 },
-  { id: 'bear', name: 'クマを追い払った', icon: '🐻', how: 'クマを撃退して、無事に下山する', xp: 150 },
-  { id: 'winter', name: '冬山', icon: '❄️', how: '冬山で山頂に立ち、無事に下山する', xp: 400 },
-  { id: 'noslip', name: '無事故', icon: '🍀', how: '★3 以上のコースを、つまずき・滑落・落石なしで完登する', xp: 200 },
-  { id: 'retreat', name: '撤退の勇気', icon: '🚩', how: '山頂をあきらめて、無事に下山する', xp: 100 },
-  { id: 'huts', name: '小屋めぐり', icon: '🏠', how: '5 つの山小屋に泊まる', xp: 150 },
-  { id: 'tent', name: 'テント泊', icon: '⛺', how: 'テント場で泊まって下山する', xp: 100 },
-  { id: 'early', name: '早出早着', icon: '🕒', how: '午後 3 時より前に下山する（山頂のあるコース）', xp: 80 },
-  { id: 'fast', name: '健脚', icon: '💨', how: '歩いた時間がコースタイムの 8 割以下で完登する', xp: 150 },
-  { id: 'photo', name: '山岳写真家', icon: '📷', how: '写真を 10 枚撮る', xp: 100 },
-  { id: 'greet', name: 'あいさつ名人', icon: '👋', how: 'すれ違う人とあわせて 30 回あいさつする', xp: 80 },
-  { id: 'helmet', name: '安全第一', icon: '🪖', how: 'ヘルメット必携の区間を、ずっとかぶって通る', xp: 120 },
-  { id: 'bokka', name: '歩荷', icon: '🎒', how: '20 kg 以上を背負って下山する', xp: 120 },
-  { id: 'family', name: '親子登山', icon: '👶', how: '赤ちゃんを背負って山頂に立ち、下山する', xp: 200 },
-  { id: 'rescue', name: '生還', icon: '🚁', how: '救助されて生きて帰る', xp: 50 },
+  { id: 'first', name: '初登頂', icon: '🥉', how: '山頂に立って、無事に下山する', xp: 60 },
+  { id: 'yari', name: '槍の穂先', icon: '🗡️', how: '槍ヶ岳に登頂して下山する', xp: 120 },
+  { id: 'okuho', name: '日本第三位の頂', icon: '🏔️', how: '奥穂高岳に登頂して下山する', xp: 120 },
+  { id: 'm3000', name: '3000 m 峰 5 座', icon: '⛰️', how: '標高 3,000 m を超える山を 5 つ登る', xp: 150 },
+  { id: 'hyaku', name: '百名山ハンター', icon: '📕', how: 'この地域の日本百名山（槍・奥穂・常念・鷲羽）をすべて登る', xp: 200 },
+  { id: 'kiretto', name: '大キレット踏破', icon: '⚔️', how: '南岳〜北穂高岳の大キレットを越えて下山する', xp: 200 },
+  { id: 'jandarm', name: 'ジャンダルム越え', icon: '🛡️', how: '西穂高岳〜奥穂高岳の岩稜を越えて下山する', xp: 250 },
+  { id: 'omote', name: '表銀座 縦走', icon: '🌉', how: '表銀座コースを完登する', xp: 150 },
+  { id: 'yariho', name: '槍・穂高 完全縦走', icon: '👑', how: '槍・穂高 完全縦走を完登する', xp: 400 },
+  { id: 'goraiko', name: 'ご来光', icon: '🌅', how: '山頂で日の出を迎える', xp: 80 },
+  { id: 'raicho', name: 'ライチョウとの出会い', icon: '🐦', how: 'ライチョウに会う', xp: 30 },
+  { id: 'bear', name: 'クマを追い払った', icon: '🐻', how: 'クマを撃退して、無事に下山する', xp: 80 },
+  { id: 'winter', name: '冬山', icon: '❄️', how: '冬山で山頂に立ち、無事に下山する', xp: 200 },
+  { id: 'noslip', name: '無事故', icon: '🍀', how: '★3 以上のコースを、つまずき・滑落・落石なしで完登する', xp: 100 },
+  { id: 'retreat', name: '撤退の勇気', icon: '🚩', how: '山頂をあきらめて、無事に下山する', xp: 50 },
+  { id: 'huts', name: '小屋めぐり', icon: '🏠', how: '5 つの山小屋に泊まる', xp: 80 },
+  { id: 'tent', name: 'テント泊', icon: '⛺', how: 'テント場で泊まって下山する', xp: 50 },
+  { id: 'early', name: '早出早着', icon: '🕒', how: '午後 3 時より前に下山する（山頂のあるコース）', xp: 40 },
+  { id: 'fast', name: '健脚', icon: '💨', how: '歩いた時間がコースタイムの 8 割以下で完登する', xp: 80 },
+  { id: 'photo', name: '山岳写真家', icon: '📷', how: '写真を 10 枚撮る', xp: 50 },
+  { id: 'greet', name: 'あいさつ名人', icon: '👋', how: 'すれ違う人とあわせて 30 回あいさつする', xp: 40 },
+  { id: 'helmet', name: '安全第一', icon: '🪖', how: 'ヘルメット必携の区間を、ずっとかぶって通る', xp: 60 },
+  { id: 'bokka', name: '歩荷', icon: '🎒', how: '20 kg 以上を背負って下山する', xp: 60 },
+  { id: 'family', name: '親子登山', icon: '👶', how: '赤ちゃんを背負って山頂に立ち、下山する', xp: 100 },
+  { id: 'rescue', name: '生還', icon: '🚁', how: '救助されて生きて帰る', xp: 30 },
 ];
 
 export const medalDef = (id: MedalId) => MEDALS.find((m) => m.id === id)!;
@@ -180,7 +180,7 @@ export const emptyCareer = (): CareerSave => ({
 // ---------------------------------------------------------------- 登山家レベル
 
 /** レベル L から L+1 に上がるのに要る経験値 */
-export const xpStep = (L: number) => Math.round(80 + 40 * L ** 1.3);
+export const xpStep = (L: number) => Math.round(120 + 60 * L ** 1.3);
 
 export function levelOf(xp: number): { level: number; into: number; need: number } {
   let L = 1, left = xp;
@@ -242,7 +242,7 @@ export function applyCareer(f: Fitness, cr: CareerSave | null): Fitness {
 
 // ---------------------------------------------------------------- 山行を終えたとき
 
-const STAR_XP = [0, 80, 150, 260, 420, 650];
+const STAR_XP = [0, 60, 100, 160, 240, 340];
 const SEASON_XP: Record<string, number> = { summer: 1, autumn: 1.1, spring: 1.3, winter: 1.8 };
 const PLAY_XP: Record<string, number> = { real: 1, nofatigue: 0.7, fast: 0.5 };
 
@@ -279,9 +279,12 @@ export function settleCareer(cr: CareerSave, t: TripSummary, levelUpMsg = true):
     const rec = course ? (cr.courses[course.id] ??= { full: 0, retreat: 0 }) : null;
     const first = rec ? rec.full + rec.retreat === 0 : false;
     if (t.outcome === 'full') {
-      const v = base * (first ? 1.5 : 1);
+      // 同じコースは、歩くたびに少しずつ減る（2 回目は 0.8 倍、3 回目からは 0.6 倍）
+      const again = rec ? rec.full : 0;
+      const k = first ? 1.5 : again >= 2 ? 0.6 : 0.8;
+      const v = base * k;
       xp += v;
-      lines.push(`${course ? `${course.name.replace(/（.*/, '')}（★${course.stars}）を完登` : '下山'}：+${Math.round(v)}${first ? '（はじめて ×1.5）' : ''}`);
+      lines.push(`${course ? `${course.name.replace(/（.*/, '')}（★${course.stars}）を完登` : '下山'}：+${Math.round(v)}${first ? '（はじめて ×1.5）' : `（${again + 1} 回目 ×${k}）`}`);
       if (rec) {
         rec.full++;
         if (t.walkHours > 0 && (!rec.best || t.walkHours < rec.best)) rec.best = t.walkHours;
@@ -297,18 +300,18 @@ export function settleCareer(cr: CareerSave, t: TripSummary, levelUpMsg = true):
       const pd = peakDef(name);
       const alt = pd?.alt ?? 2500;
       const firstPeak = !cr.climbed[name];
-      const v = Math.max(20, (alt - 2000) / 5) * (firstPeak ? 2 : 1);
+      const v = Math.max(15, (alt - 2000) / 10) * (firstPeak ? 1.5 : 0.5);
       xp += v;
       cr.climbed[name] = (cr.climbed[name] ?? 0) + 1;
       if (firstPeak) newPeaks.push(name);
       lines.push(`${name}（${alt.toLocaleString()} m）${firstPeak ? 'はじめての登頂' : '登頂'}：+${Math.round(v)}`);
     }
-    if (t.nights.length) { const v = 40 * t.nights.length; xp += v; lines.push(`山中 ${t.nights.length} 泊：+${v}`); }
+    if (t.nights.length) { const v = 25 * t.nights.length; xp += v; lines.push(`山中 ${t.nights.length} 泊：+${v}`); }
   } else if (t.outcome === 'rescued') {
     xp += 20;
     lines.push('救助されて生還：+20（記録には残らない）');
   }
-  if (t.photos) { const v = Math.min(10, t.photos) * 8; xp += v; lines.push(`写真 ${t.photos} 枚：+${v}`); }
+  if (t.photos) { const v = Math.min(10, t.photos) * 5; xp += v; lines.push(`写真 ${t.photos} 枚：+${v}`); }
   xp *= mul;
   if (mul !== 1) lines.push(`季節・遊び方：×${mul.toFixed(2)}`);
 

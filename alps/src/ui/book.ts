@@ -6,8 +6,9 @@ import { PEAKS, COURSES } from '../sim/mountains.ts';
 import { hm } from '../sim/route.ts';
 import { ITEMS } from '../sim/gear.ts';
 import { WEARS, WEAPON_SHOP, SLOT_LABEL, COLORS, unlockReason, type Locker, type Slot } from '../sim/wardrobe.ts';
-import { loadAlbum, removePhoto, type Photo } from './album.ts';
+import { loadAlbum, removePhoto, albumMax, type Photo } from './album.ts';
 import { stars } from './plan.ts';
+import { exportCode, readCode, applyCode, downloadCode, describe } from './backup.ts';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const yen = (n: number) => `${Math.round(n).toLocaleString()} 円`;
@@ -35,7 +36,50 @@ export function createBookUi(o: {
   document.getElementById('shopBack')!.addEventListener('click', () => shopBack());
   let shopTab: Slot | 'weapon' = 'pack';
 
-  const TABS: [string, string][] = [['level', 'レベル'], ['medal', '勲章'], ['skill', 'スキル'], ['conn', 'コネ'], ['peak', '山'], ['course', 'コース'], ['album', 'アルバム']];
+  const TABS: [string, string][] = [['level', 'レベル'], ['medal', '勲章'], ['skill', 'スキル'], ['conn', 'コネ'], ['peak', '山'], ['course', 'コース'], ['album', 'アルバム'], ['data', '記録の保存']];
+
+  /** 記録の書き出し・読み込み */
+  function renderData() {
+    const code = exportCode();
+    const box = document.createElement('div');
+    box.className = 'dataBox';
+    box.innerHTML = `<h2>書き出す</h2>
+      <p class="note">記録（主人公の成長・お金・登山家レベル・勲章・装備・設定）は、<b>この端末のブラウザの中だけ</b>にあります。
+      別の端末で続けるときや、ブラウザのデータを消す前に、下のコードを取っておいてください。写真は入りません。</p>
+      <textarea class="code" readonly rows="5"></textarea>
+      <div class="btnRow"><button class="dl">📄 ファイルに保存</button><button class="cp">📋 コードをコピー</button></div>
+      <p class="note msgOut"></p>
+      <h2>読み込む</h2>
+      <p class="note">書き出したコードを貼るか、保存したファイルを選びます。<b>今の記録は置き換わります。</b></p>
+      <textarea class="paste" rows="4" placeholder="ALPS-SAVE-1: から始まる文字をまるごと貼る"></textarea>
+      <div class="btnRow"><button class="ld">⬇ このコードを読み込む</button><label class="file"><input type="file" accept=".txt,text/plain">📂 ファイルから</label></div>
+      <p class="note msgIn"></p>`;
+    const out = box.querySelector('.code') as HTMLTextAreaElement;
+    out.value = code;
+    out.addEventListener('focus', () => out.select());
+    const msgOut = box.querySelector('.msgOut') as HTMLElement, msgIn = box.querySelector('.msgIn') as HTMLElement;
+    box.querySelector('.dl')!.addEventListener('click', () => {
+      msgOut.textContent = downloadCode(code) ? 'ファイルを保存しました（保存できないときは、コードをコピーしてメモなどに貼ってください）' : 'この画面ではファイルに保存できません。コードをコピーしてください';
+    });
+    box.querySelector('.cp')!.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(code); msgOut.textContent = 'コピーしました。メモやメールに貼って取っておけます'; }
+      catch { out.focus(); out.select(); msgOut.textContent = 'コードを選びました。長押し（または Ctrl+C）でコピーしてください'; }
+    });
+    const load = (text: string) => {
+      const r = readCode(text);
+      if (!r.ok) { msgIn.textContent = `⚠ ${r.why}`; return; }
+      if (!confirm(`この記録を読み込みますか？\n${describe(r.save)}\n\n今の記録は置き換わります。`)) return;
+      if (!applyCode(r.data)) { msgIn.textContent = '⚠ この端末には保存できませんでした'; return; }
+      msgIn.textContent = '読み込みました。もう一度起動します…';
+      setTimeout(() => location.reload(), 600);
+    };
+    box.querySelector('.ld')!.addEventListener('click', () => load((box.querySelector('.paste') as HTMLTextAreaElement).value));
+    box.querySelector('input[type=file]')!.addEventListener('change', async (ev) => {
+      const f = (ev.target as HTMLInputElement).files?.[0];
+      if (f) load(await f.text());
+    });
+    bookBody.appendChild(box);
+  }
 
   function renderBook() {
     const cr = o.career();
@@ -107,6 +151,8 @@ export function createBookUi(o: {
         g.appendChild(row);
       }
       bookBody.appendChild(g);
+    } else if (tab === 'data') {
+      renderData();
     } else if (tab === 'conn') {
       add(`<p class="note">山で出会った人とのつながり。持っているだけで効きます。</p><div class="skillsList">${CONNS.map((c) => {
         const have = cr.conns.includes(c.id);
@@ -132,6 +178,7 @@ export function createBookUi(o: {
     } else if (tab === 'album') {
       const list = loadAlbum().slice().reverse();
       if (!list.length) add('<p class="note">まだ写真がありません。山の中で 📷 ボタンを押すと撮れます（山頂では山頂標柱と一緒に）。</p>');
+      else add(`<p class="note">${list.length} / ${albumMax()} 枚（この端末のブラウザに保存。いっぱいになると古いものから消えます）</p>`);
       const g = document.createElement('div');
       g.className = 'album';
       for (const p of list) {

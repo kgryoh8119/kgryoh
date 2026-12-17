@@ -15,6 +15,7 @@ import { PLAY_MODES, type GameState, type GameEvent, type PlayMode, type SleepRe
 import type { Terrain, Place } from '../sim/terrain.ts';
 import type { Quality } from '../render/view.ts';
 import { threatNear, weaponsReady, ANIMAL_NAME } from '../sim/party.ts';
+import type { SoundMode } from './sound.ts';
 
 const $ = (id: string) => document.getElementById(id)!;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -32,6 +33,12 @@ export interface HudOpts {
   /** 演出（映画のようなカメラ・ハイライト）の長さ */
   fx(): FxMode;
   setFx(m: FxMode): void;
+  /** 音の大きさ */
+  sound(): SoundMode;
+  setSound(m: SoundMode): void;
+  /** はじめての人へのヒント（出すにすると最初から出し直す） */
+  hints(): boolean;
+  setHints(on: boolean): void;
 }
 
 export type FxMode = 'on' | 'short' | 'off';
@@ -387,13 +394,24 @@ export function createHud(o: HudOpts): Hud {
         b.addEventListener('click', () => { o.setFx(k); renderSheet(s); });
         fx.appendChild(b);
       }
+      const snd = document.createElement('div');
+      snd.className = 'seg';
+      for (const [k, l] of [['on', '大きめ'], ['low', '小さめ'], ['off', 'なし']] as [SoundMode, string][]) {
+        const b = document.createElement('button');
+        b.textContent = l;
+        if (o.sound() === k) b.classList.add('on');
+        b.addEventListener('click', () => { o.setSound(k); renderSheet(s); });
+        snd.appendChild(b);
+      }
       sheetBody.append(
         sec('時間の早さ（ゲーム内の 1 秒が何秒か）', scale, `<p class="note">事故・地震・クマが近いときは自動で ×1 になる。</p>`),
         sec('演出（登頂・ご来光・動物・難所のカメラとハイライト）', fx),
+        sec('音（風・雨・足音・熊鈴・鳥・雷など）', snd),
         sec('遊び方', play, `<p class="note">${esc(PLAY_MODES[s.play].note)}</p>`),
         sec('画質', q),
         sec('', grid('grid2',
           btn('山の名前', labelsOn ? '表示している' : '隠している', () => { labelsOn = !labelsOn; o.labels(labelsOn); renderSheet(s); }, labelsOn),
+          btn('ヒント', o.hints() ? '出す' : '出さない', () => { o.setHints(!o.hints()); renderSheet(s); }, o.hints()),
           btn('できごとの記録', '', () => openSheet('log')),
           btn('地図', '', () => openSheet('map')),
           btn('タイトルへ戻る', '山行をやめる', () => { closeSheet(); o.quit(); }),

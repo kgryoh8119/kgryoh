@@ -1,0 +1,360 @@
+// 音（Web Audio で、その場で合成する。音のファイルは使わない）
+//   風・雨・足音・熊鈴・小鳥・沢・雷・地震・落石などの山の音と、
+//   害獣対策の道具・カメラ・登頂・演出・ボタンの音。
+// ブラウザは、画面に触れるまで音を出せないので、最初のタップで鳴らし始める。
+import type { GameEvent, GameState } from '../sim/state.ts';
+import { WEATHER } from '../sim/weather.ts';
+import { groundAt, S } from '../sim/terrain.ts';
+
+export type SoundMode = 'on' | 'low' | 'off';
+
+export interface Sound {
+  mode(): SoundMode;
+  setMode(m: SoundMode): void;
+  /** 毎フレーム：山の音（風・雨・足音・熊鈴・小鳥） */
+  update(s: GameState | null, dt: number, paused: boolean): void;
+  event(e: GameEvent, s: GameState): void;
+  /** 演出の始まり */
+  sting(kind: string): void;
+  /** ボタン */
+  click(): void;
+  /** 写真 */
+  shutter(): void;
+}
+
+const KEY = 'alps-sound';
+const VOL: Record<SoundMode, number> = { on: 0.8, low: 0.32, off: 0 };
+
+export function createSound(): Sound {
+  let mode: SoundMode = (() => { try { return (localStorage.getItem(KEY) as SoundMode) || 'on'; } catch { return 'on'; } })();
+  let ctx: AudioContext | null = null;
+  let master: GainNode, sfx: GainNode, amb: GainNode;
+  let noise: AudioBuffer;
+  // 続く音（風・雨・沢）
+  let wind: { f: BiquadFilterNode; g: GainNode } | null = null;
+  let rain: { f: BiquadFilterNode; g: GainNode } | null = null;
+  let brook: { f: BiquadFilterNode; g: GainNode } | null = null;
+  let quake: { f: BiquadFilterNode; g: GainNode } | null = null;
+  let stepAcc = 0, stepSide = 0, bellAcc = 0, birdT = 3, thunderT = 8, gust = 0, gustT = 0;
+  let wasSlide = false, wasQuake = false;
+
+  const ensure = () => {
+    if (ctx || mode === 'off') return;
+    const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AC) return;
+    ctx = new AC();
+    master = ctx.createGain();
+    master.gain.value = VOL[mode];
+    // 大きな音で割れないように
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -14;
+    comp.ratio.value = 6;
+    master.connect(comp).connect(ctx.destination);
+    sfx = ctx.createGain();
+    amb = ctx.createGain();
+    sfx.connect(master);
+    amb.connect(master);
+    noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    const d = noise.getChannelData(0);
+    // ピンクノイズ（自然の音に近い）
+    let b0 = 0, b1 = 0, b2 = 0;
+    for (let i = 0; i < d.length; i++) {
+      const w = Math.random() * 2 - 1;
+      b0 = 0.99765 * b0 + w * 0.099046;
+      b1 = 0.963 * b1 + w * 0.2965164;
+      b2 = 0.57 * b2 + w * 1.0526913;
+      d[i] = (b0 + b1 + b2 + w * 0.1848) * 0.2;
+    }
+    wind = loop('lowpass', 400, 0.7);
+    rain = loop('highpass', 1800, 0.4);
+    brook = loop('bandpass', 900, 0.6);
+    quake = loop('lowpass', 120, 1);
+  };
+  const loop = (type: BiquadFilterType, freq: number, q: number) => {
+    const src = ctx!.createBufferSource();
+    src.buffer = noise;
+    src.loop = true;
+    src.playbackRate.value = 0.8 + Math.random() * 0.4;
+    const f = ctx!.createBiquadFilter();
+    f.type = type;
+    f.frequency.value = freq;
+    f.Q.value = q;
+    const g = ctx!.createGain();
+    g.gain.value = 0;
+    src.connect(f).connect(g).connect(amb);
+    src.start();
+    return { f, g };
+  };
+  const unlock = () => {
+    ensure();
+    if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
+  };
+  window.addEventListener('pointerdown', unlock, { passive: true });
+  window.addEventListener('keydown', unlock);
+  document.addEventListener('visibilitychange', () => {
+    if (!ctx) return;
+    if (document.hidden) ctx.suspend().catch(() => {});
+    else if (mode !== 'off') ctx.resume().catch(() => {});
+  });
+
+  const ok = () => !!ctx && mode !== 'off' && ctx.state === 'running';
+  const now = () => ctx!.currentTime;
+
+  /** ノイズの一発（フィルタと音量の形） */
+  function burst(o: { type?: BiquadFilterType; freq: number; q?: number; gain: number; a?: number; d: number; to?: number; at?: number; rate?: number; out?: AudioNode }) {
+    if (!ok()) return;
+    const t0 = now() + (o.at ?? 0);
+    const src = ctx!.createBufferSource();
+    src.buffer = noise;
+    src.playbackRate.value = o.rate ?? 1;
+    const f = ctx!.createBiquadFilter();
+    f.type = o.type ?? 'bandpass';
+    f.frequency.setValueAtTime(o.freq, t0);
+    if (o.to) f.frequency.exponentialRampToValueAtTime(o.to, t0 + (o.a ?? 0.005) + o.d);
+    f.Q.value = o.q ?? 1;
+    const g = ctx!.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(o.gain, t0 + (o.a ?? 0.005));
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + (o.a ?? 0.005) + o.d);
+    src.connect(f).connect(g).connect(o.out ?? sfx);
+    src.start(t0, Math.random() * 1.5);
+    src.stop(t0 + (o.a ?? 0.005) + o.d + 0.05);
+  }
+  /** 音程のある音の一発 */
+  function tone(o: { freq: number; type?: OscillatorType; gain: number; a?: number; d: number; to?: number; at?: number; vib?: number; out?: AudioNode }) {
+    if (!ok()) return;
+    const t0 = now() + (o.at ?? 0);
+    const osc = ctx!.createOscillator();
+    osc.type = o.type ?? 'sine';
+    osc.frequency.setValueAtTime(o.freq, t0);
+    if (o.to) osc.frequency.exponentialRampToValueAtTime(o.to, t0 + (o.a ?? 0.01) + o.d);
+    if (o.vib) {
+      const lfo = ctx!.createOscillator(), lg = ctx!.createGain();
+      lfo.frequency.value = o.vib;
+      lg.gain.value = o.freq * 0.04;
+      lfo.connect(lg).connect(osc.frequency);
+      lfo.start(t0);
+      lfo.stop(t0 + (o.a ?? 0.01) + o.d + 0.05);
+    }
+    const g = ctx!.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(o.gain, t0 + (o.a ?? 0.01));
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + (o.a ?? 0.01) + o.d);
+    osc.connect(g).connect(o.out ?? sfx);
+    osc.start(t0);
+    osc.stop(t0 + (o.a ?? 0.01) + o.d + 0.05);
+  }
+  const set = (p: AudioParam, v: number, tc = 0.4) => { if (ctx) p.setTargetAtTime(v, now(), tc); };
+
+  // ---------------------------------------------------------------- 音の種類
+
+  /** 足音（地面で変わる） */
+  function footstep(surf: number, kg: number, snow: number) {
+    const heavy = Math.min(1.4, 0.8 + kg / 40);
+    const side = (stepSide ^= 1) ? 1 : 0.85;
+    if (snow > 0.3 || surf === S.SNOW) {
+      burst({ type: 'lowpass', freq: 900, q: 0.7, gain: 0.22 * heavy * side, a: 0.02, d: 0.16, rate: 0.6 });
+      burst({ type: 'bandpass', freq: 2500, q: 2, gain: 0.05 * side, a: 0.03, d: 0.1 });
+    } else if (surf === S.SCREE) {
+      burst({ type: 'bandpass', freq: 2200, q: 0.8, gain: 0.2 * heavy * side, a: 0.004, d: 0.12 });
+      burst({ type: 'bandpass', freq: 3800, q: 3, gain: 0.08 * side, a: 0.002, d: 0.06, at: 0.05 });
+    } else if (surf === S.ROCK || surf === S.CHAIN) {
+      burst({ type: 'bandpass', freq: 1400, q: 2.5, gain: 0.16 * heavy * side, a: 0.002, d: 0.05 });
+      if (surf === S.CHAIN && Math.random() < 0.3) for (let i = 0; i < 3; i++) tone({ freq: 2900 + Math.random() * 900, type: 'triangle', gain: 0.025, a: 0.002, d: 0.08, at: 0.03 * i });
+    } else if (surf === S.ROAD) {
+      burst({ type: 'bandpass', freq: 1700, q: 1.5, gain: 0.12 * heavy * side, a: 0.003, d: 0.07 });
+    } else {
+      // 土の道・草・樹林（やわらかい）
+      burst({ type: 'lowpass', freq: 700, q: 0.8, gain: 0.2 * heavy * side, a: 0.006, d: 0.1 });
+      burst({ type: 'bandpass', freq: 1900, q: 1.2, gain: 0.04 * side, a: 0.005, d: 0.06, at: 0.02 });
+    }
+  }
+  /** 熊鈴（りん…） */
+  function bell(gain = 0.05) {
+    const f = 2100 + Math.random() * 80;
+    for (const [k, gk, dk] of [[1, 1, 0.9], [2.76, 0.5, 0.5], [5.4, 0.25, 0.3]] as const) tone({ freq: f * k, gain: gain * gk, a: 0.003, d: dk });
+  }
+  /** 小鳥のさえずり（ウグイス・コマドリのような、短い上がり下がり） */
+  function bird() {
+    const base = 2600 + Math.random() * 1400, n = 2 + Math.floor(Math.random() * 4);
+    for (let i = 0; i < n; i++) {
+      const f = base * (0.85 + Math.random() * 0.3);
+      tone({ freq: f, to: f * (Math.random() < 0.5 ? 1.35 : 0.7), gain: 0.035, a: 0.01, d: 0.08 + Math.random() * 0.06, at: i * (0.12 + Math.random() * 0.06), out: amb });
+    }
+  }
+  /** ライチョウ（低い「グワッ、グワッ」） */
+  function raicho() {
+    for (let i = 0; i < 3; i++) {
+      burst({ type: 'bandpass', freq: 520, q: 6, gain: 0.12, a: 0.01, d: 0.13, at: i * 0.32 });
+      tone({ freq: 180, type: 'sawtooth', to: 150, gain: 0.03, a: 0.01, d: 0.12, at: i * 0.32 });
+    }
+  }
+  /** クマのうなり */
+  function growl(gain = 0.25) {
+    burst({ type: 'lowpass', freq: 260, q: 4, gain, a: 0.15, d: 1.1, to: 140, rate: 0.5 });
+    tone({ freq: 75, type: 'sawtooth', to: 60, gain: gain * 0.25, a: 0.2, d: 1.0, vib: 9 });
+  }
+  /** 雷（遠い・近い） */
+  function thunder(near: boolean) {
+    if (near) {
+      burst({ type: 'highpass', freq: 1500, q: 0.5, gain: 0.5, a: 0.002, d: 0.25 });
+      burst({ type: 'lowpass', freq: 600, q: 0.5, gain: 0.7, a: 0.01, d: 2.6, to: 80, at: 0.05, rate: 0.6 });
+    } else {
+      const at = 0.3 + Math.random() * 1.5;
+      burst({ type: 'lowpass', freq: 220, q: 0.6, gain: 0.32, a: 0.5, d: 3.2, to: 60, at, rate: 0.4 });
+      burst({ type: 'lowpass', freq: 160, q: 0.6, gain: 0.2, a: 0.3, d: 2.0, at: at + 0.9, rate: 0.35 });
+    }
+  }
+  /** 地震の知らせ（2 音のくり返し。ゲーム用の音） */
+  function alarm() {
+    for (let i = 0; i < 4; i++) {
+      tone({ freq: 880, type: 'square', gain: 0.06, a: 0.01, d: 0.16, at: i * 0.5 });
+      tone({ freq: 660, type: 'square', gain: 0.06, a: 0.01, d: 0.16, at: i * 0.5 + 0.22 });
+    }
+  }
+  /** 小さな和音（登頂・演出） */
+  function chord(notes: number[], o: { gain?: number; arp?: number; d?: number; type?: OscillatorType } = {}) {
+    notes.forEach((n, i) => {
+      const f = 440 * 2 ** ((n - 9) / 12);
+      tone({ freq: f, type: o.type ?? 'triangle', gain: o.gain ?? 0.06, a: 0.04, d: o.d ?? 1.6, at: i * (o.arp ?? 0.09) });
+      tone({ freq: f * 2, gain: (o.gain ?? 0.06) * 0.25, a: 0.04, d: (o.d ?? 1.6) * 0.7, at: i * (o.arp ?? 0.09) });
+    });
+  }
+
+  function weapon(id: string, okHit: boolean) {
+    switch (id) {
+      case 'whistle':
+        tone({ freq: 3100, type: 'sine', gain: 0.12, a: 0.02, d: 0.55, vib: 28 });
+        burst({ type: 'highpass', freq: 4000, gain: 0.03, a: 0.02, d: 0.5 });
+        break;
+      case 'firecracker':
+        for (let i = 0; i < 9; i++) burst({ type: 'bandpass', freq: 1200 + Math.random() * 1500, q: 0.6, gain: 0.35, a: 0.001, d: 0.06, at: i * (0.06 + Math.random() * 0.07) });
+        break;
+      case 'spray':
+        burst({ type: 'highpass', freq: 2500, q: 0.4, gain: 0.25, a: 0.05, d: 1.4 });
+        break;
+      case 'rifle':
+        burst({ type: 'lowpass', freq: 2400, q: 0.4, gain: 0.9, a: 0.001, d: 0.35, to: 300 });
+        // 谷にこだまする
+        for (let i = 1; i <= 3; i++) burst({ type: 'lowpass', freq: 900, q: 0.4, gain: 0.25 / i, a: 0.02, d: 0.6, at: 0.45 * i + Math.random() * 0.2 });
+        break;
+      case 'nata':
+        burst({ type: 'bandpass', freq: 1800, to: 600, q: 1.5, gain: 0.2, a: 0.02, d: 0.25 });
+        break;
+      default:
+        burst({ type: 'bandpass', freq: 1000, gain: 0.1, d: 0.2 });
+    }
+    if (okHit) chord([7, 11, 14], { gain: 0.03, arp: 0.06, d: 0.6, type: 'sine' });
+  }
+
+  // ---------------------------------------------------------------- 毎フレーム
+
+  function update(s: GameState | null, dt: number, paused: boolean) {
+    if (!ctx || mode === 'off') return;
+    if (!s) {
+      for (const l of [wind, rain, brook, quake]) if (l) set(l.g.gain, 0, 0.6);
+      return;
+    }
+    const p = s.player, w = WEATHER[s.weather.kind];
+    // 風：強さ・標高・突風
+    gustT -= dt;
+    if (gustT <= 0) { gustT = 1.5 + Math.random() * 4; gust = Math.random(); }
+    const wv = s.env.wind * (0.75 + 0.5 * gust);
+    const alt = Math.min(1, Math.max(0, (p.y - 1800) / 1200));
+    set(wind!.g.gain, Math.min(0.5, 0.02 + wv * wv * 0.0016 + alt * 0.04), 0.8);
+    set(wind!.f.frequency, 250 + wv * 55 + alt * 200, 0.8);
+    // 雨・雪
+    set(rain!.g.gain, w.rain * 0.22 + (w.snowfall ? 0.02 : 0), 1);
+    set(rain!.f.frequency, w.snowfall ? 3500 : 1800, 1);
+    // 沢の音（低い所の樹林・谷）
+    const g0 = groundAt(s.terrain, p.x, p.z);
+    const low = p.y < 1900 ? 1 - Math.max(0, (p.y - 1500) / 400) : 0;
+    set(brook!.g.gain, low * 0.05, 1.5);
+    // 地震の地鳴り
+    set(quake!.g.gain, s.quake ? 0.45 : 0, 0.3);
+    if (s.quake && !wasQuake) alarm();
+    wasQuake = !!s.quake;
+    if (paused) return;
+    // 滑落の始まり
+    const sliding = p.mode === 'slide';
+    if (sliding && !wasSlide) burst({ type: 'bandpass', freq: 1500, to: 500, q: 0.6, gain: 0.4, a: 0.01, d: 1.0 });
+    wasSlide = sliding;
+    // 足音（早送りでは鳴らさない）
+    if (p.moving && p.speed > 0.1 && s.timeScale <= 3) {
+      stepAcc += dt * (1.1 + p.speed * 0.75) * Math.min(1, s.timeScale);
+      if (stepAcc >= 1) {
+        stepAcc -= 1;
+        footstep(g0.surf, 10, g0.snow);
+        // 熊鈴：歩くと揺れて鳴る
+        if (s.gear.n.bell > 0 && (bellAcc += 1) >= 2) { bellAcc = Math.random() < 0.5 ? 0 : 1; bell(0.03 + Math.random() * 0.02); }
+      }
+    } else stepAcc = 0.7;
+    // 小鳥：明るい朝・昼の樹林と草地
+    birdT -= dt;
+    if (birdT <= 0) {
+      birdT = 3 + Math.random() * 9;
+      if (s.light > 0.4 && p.y < 2500 && w.rain < 0.5 && (g0.surf === S.FOREST || g0.surf === S.MEADOW || g0.surf === S.TRAIL || g0.surf === S.ROAD)) bird();
+    }
+    // 雷雨：遠くでゴロゴロ
+    if (s.weather.kind === 'thunder') {
+      thunderT -= dt;
+      if (thunderT <= 0) { thunderT = 6 + Math.random() * 16; thunder(false); }
+    }
+  }
+
+  function event(e: GameEvent, s: GameState) {
+    if (!ok()) return;
+    switch (e.type) {
+      case 'summit': chord([0, 4, 7, 12], { gain: 0.07, arp: 0.12, d: 2.2 }); break;
+      case 'arrive': chord([7, 12], { gain: 0.035, arp: 0.15, d: 1.0, type: 'sine' }); break;
+      case 'sunrise': chord([-5, 2, 7, 11, 14], { gain: 0.05, arp: 0.35, d: 3.5, type: 'sine' }); break;
+      case 'hit': burst({ type: 'lowpass', freq: 500, q: 1, gain: 0.6, a: 0.002, d: 0.25 }); if (e.head) tone({ freq: 1200, type: 'triangle', gain: 0.08, d: 0.3 }); break;
+      case 'helmet': burst({ type: 'bandpass', freq: 1100, q: 4, gain: 0.12, a: 0.002, d: 0.05 }); break;
+      case 'zone': if (e.enter && e.level === 2) { tone({ freq: 392, type: 'triangle', gain: 0.06, d: 0.35 }); tone({ freq: 311, type: 'triangle', gain: 0.06, d: 0.5, at: 0.3 }); } break;
+      case 'animal':
+        if (e.kind === 'bear') { if (e.what === 'seen' || e.what === 'charge') growl(e.what === 'charge' ? 0.4 : 0.22); }
+        else if (e.kind === 'raicho' && e.what === 'seen') raicho();
+        else if (e.what === 'charge') burst({ type: 'lowpass', freq: 400, q: 1, gain: 0.25, a: 0.05, d: 0.6 });
+        if (e.what === 'repelled') chord([12, 16, 19], { gain: 0.03, arp: 0.05, d: 0.5, type: 'sine' });
+        break;
+      case 'repel': weapon(e.weapon, e.ok); break;
+      case 'act': if (e.what === 'drink') burst({ type: 'bandpass', freq: 700, q: 3, gain: 0.08, a: 0.05, d: 0.3 }); break;
+      case 'sleep': chord([0, 7], { gain: 0.025, arp: 0.4, d: 2, type: 'sine' }); break;
+      case 'log':
+        if (/落雷/.test(e.entry.text)) thunder(true);
+        else if (/落石|石が落ちて/.test(e.entry.text)) for (let i = 0; i < 6; i++) burst({ type: 'bandpass', freq: 600 + Math.random() * 900, q: 2, gain: 0.15, a: 0.003, d: 0.12, at: i * 0.12 + Math.random() * 0.1 });
+        break;
+      case 'end':
+        if (e.mode === 'goal') chord([0, 4, 7, 11, 14], { gain: 0.06, arp: 0.14, d: 2.6 });
+        else if (e.mode === 'dead') chord([0, 3, 7], { gain: 0.05, arp: 0.3, d: 3, type: 'sine' });
+        break;
+    }
+    void s;
+  }
+
+  function shutter() {
+    if (!ok()) return;
+    burst({ type: 'highpass', freq: 3000, gain: 0.18, a: 0.001, d: 0.03 });
+    burst({ type: 'bandpass', freq: 1800, q: 2, gain: 0.14, a: 0.001, d: 0.04, at: 0.07 });
+  }
+
+  return {
+    mode: () => mode,
+    setMode(m) {
+      mode = m;
+      try { localStorage.setItem(KEY, m); } catch { /* 保存できない */ }
+      if (m !== 'off') unlock();
+      if (ctx) set(master.gain, VOL[m], 0.05);
+    },
+    update,
+    event,
+    sting(kind) {
+      if (!ok()) return;
+      const k: Record<string, number[]> = { summit: [0, 7, 12, 16], depart: [-5, 2, 7], goal: [0, 4, 7, 12], sunrise: [-5, 2, 7, 11], bear: [-12, -11], animal: [7, 12], zone: [-3, 0, 3] };
+      if (kind === 'bear') { growl(0.3); tone({ freq: 98, type: 'sawtooth', gain: 0.05, a: 0.3, d: 1.6 }); return; }
+      chord(k[kind] ?? [0, 7], { gain: 0.045, arp: 0.18, d: 2.4, type: 'sine' });
+    },
+    click() { if (ok()) tone({ freq: 1500, type: 'triangle', gain: 0.03, a: 0.002, d: 0.04 }); },
+    shutter,
+  };
+}

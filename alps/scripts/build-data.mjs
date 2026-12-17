@@ -18,8 +18,8 @@ const OUT = 'public/data';
 mkdirSync(CACHE, { recursive: true });
 mkdirSync(OUT, { recursive: true });
 
-// 遊ぶ範囲（西・東の経度、北・南の緯度）。中房温泉・北燕岳・燕岳〜槍ヶ岳〜穂高〜上高地
-const CORE = { lonW: 137.5935, lonE: 137.7675, latN: 36.4235, latS: 36.24, cell: 15 };
+// 遊ぶ範囲（西・東の経度、北・南の緯度）。中房温泉・北燕岳・燕岳〜槍ヶ岳〜穂高〜上高地、西は新穂高温泉・双六岳・三俣蓮華岳まで
+const CORE = { lonW: 137.5625, lonE: 137.7675, latN: 36.4235, latS: 36.24, cell: 15 };
 const LAT0 = (CORE.latN + CORE.latS) / 2;
 const M_LAT = 110950; // 1 度あたりの m（北緯 36° 付近）
 const M_LON = 111320 * Math.cos((LAT0 * Math.PI) / 180);
