@@ -16,7 +16,10 @@ import { createSky } from './sky.ts';
 import { createProps } from './props.ts';
 import { createPrecip } from './fx.ts';
 import { createLabels } from './labels.ts';
-import { loadPeople, createPerson, createAnimal, peopleReady, type Person, type Outfit, type AnimalView, type Pose } from './people.ts';
+import {
+  initPeople, loadModel, modelReady, createPerson, createAnimal, peopleReady, CHARA_MODEL, HIKER_MODELS, RUNNER_MODELS, GUIDE_MODELS, STAFF_MODELS, OWN_HAT,
+  type Person, type Outfit, type AnimalView, type Pose,
+} from './people.ts';
 
 export type Quality = 'low' | 'mid' | 'high';
 
@@ -60,9 +63,8 @@ export interface View {
 }
 
 const OUTFIT_COLORS = [0xc8322b, 0x2f6fb5, 0x3d8a4a, 0xe08a1e, 0x7a3fa0, 0x2a2f38, 0xd8c24a, 0x1f8f8f, 0xb84a78, 0x5a6b7a];
-const PANTS = [0x2d3440, 0x3a3a3a, 0x4a3f33, 0x29313d, 0x50565e];
 
-export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, modelUrl: string): View {
+export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peopleDir: string): View {
   const mobile = matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 700;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !mobile, powerPreference: 'high-performance', stencil: false });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -109,7 +111,8 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, mod
   const lastPos = new Map<string, { x: number; z: number; v: number }>();
   let gameRef: GameState | null = null;
 
-  const ready = loadPeople(modelUrl).then(() => undefined).catch((e) => { console.warn('人物モデルを読み込めない', e); });
+  const ready = initPeople(peopleDir).then(() => undefined).catch((e) => { console.warn('人物の動きを読み込めない', e); });
+  let lastMode = '';
 
   function resize() {
     const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight;
@@ -136,50 +139,47 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, mod
     const winter = s.season.id === 'winter';
     const ch = charaById(s.player.charaId);
     const lk = ch.look;
+    const model = CHARA_MODEL[ch.id] ?? 'Josh';
     const helmet = has(g, 'helmet') || lk.head === 'helmet';
-    const head: Outfit['head'] = helmet ? 'helmet' : winter && lk.head !== 'tophat' ? 'knit' : lk.head;
+    const head: Outfit['head'] = OWN_HAT.has(model) ? 'none' : helmet ? 'helmet' : winter && lk.head !== 'tophat' ? 'knit' : lk.head;
     return {
-      jacket: lk.jacket, accent: lk.accent, pants: lk.pants, pack: lk.pack, skin: lk.skin,
+      model, pack: lk.pack,
       hat: head === 'helmet' ? (lk.head === 'helmet' ? lk.hat : 0xf2c200) : head === 'knit' && lk.head !== 'knit' ? 0x2a3a6a : lk.hat,
-      head, hair: lk.hair, hairColor: lk.hairColor, glasses: lk.glasses ?? 0, beard: lk.beard ?? 0,
-      gloves: lk.gloves ?? (winter ? 0x24262a : undefined), boots: lk.boots,
-      female: ch.sex === '女性', child: ch.age < 15, age: clamp((ch.age - 30) / 45, 0, 1),
-      packL: g.pack.liters, poles: has(g, 'poles'), axe: has(g, 'axe'), mat: has(g, 'tent'),
+      head, packL: g.pack.liters, poles: has(g, 'poles'), axe: has(g, 'axe'), mat: has(g, 'tent'),
       baby: ch.skills.includes('baby'), belly: ch.skills.includes('gentle'), cast: ch.injury === 2,
-      shorts: lk.shorts && !winter, shortSleeve: lk.shortSleeve && !winter, coat: lk.coat, bowtie: lk.bowtie, muscle: lk.muscle,
-      gaiters: winter,
     };
   }
 
-  /** すれ違う人・仲間の見た目（番号から決める） */
-  function randomOutfit(look: number, winter: boolean): Outfit {
+  /** すれ違う人・仲間の見た目（番号から決める）。avoid は使わないモデル */
+  function randomOutfit(look: number, winter: boolean, avoid = ''): Outfit {
     const h = (k: number) => ((look * 2654435761 + k * 40503) >>> 0) % 1000 / 1000;
-    const female = h(1) < 0.42;
-    const old = h(2) < 0.35;
-    const hairs: Outfit['hair'][] = female ? ['pony', 'bun', 'long', 'short'] : old ? ['short', 'bald', 'short', 'buzz'] : ['short', 'buzz', 'messy', 'short'];
-    const heads: Outfit['head'][] = ['cap', 'brim', 'cap', 'none', 'helmet', 'brim'];
+    const pool = HIKER_MODELS.filter((m) => m !== avoid);
+    const model = pool[Math.floor(h(1) * pool.length)];
+    const heads: Outfit['head'][] = ['cap', 'brim', 'cap', 'none', 'helmet', 'brim', 'none'];
     const head = winter ? (h(3) < 0.2 ? 'helmet' : 'knit') : heads[Math.floor(h(4) * heads.length)];
-    const hairColor = old ? [0xb8b6b2, 0x8a8682, 0xd0cec8][Math.floor(h(5) * 3)] : [0x17120e, 0x2a1a12, 0x3a2a1c, 0x1c1612][Math.floor(h(5) * 4)];
-    const jacket = OUTFIT_COLORS[look % OUTFIT_COLORS.length];
     return {
-      jacket, accent: h(6) < 0.5 ? 0x24272c : undefined, pants: PANTS[(look >> 3) % PANTS.length], pack: OUTFIT_COLORS[(look >> 2) % OUTFIT_COLORS.length],
+      model,
+      // 夏は半分くらいが上着を羽織る。冬はみんな
+      jacket: winter || h(6) < 0.55 ? OUTFIT_COLORS[look % OUTFIT_COLORS.length] : undefined,
+      pack: OUTFIT_COLORS[(look >> 2) % OUTFIT_COLORS.length],
       hat: head === 'helmet' ? [0xf2f2f2, 0xe8c020, 0xd03030][Math.floor(h(7) * 3)] : OUTFIT_COLORS[(look >> 4) % OUTFIT_COLORS.length],
-      head, hair: hairs[Math.floor(h(8) * hairs.length)], hairColor,
-      glasses: h(9) < 0.18 ? 2 : h(9) < 0.33 ? 1 : 0, beard: !female && h(10) < 0.25 ? (h(11) < 0.5 ? 1 : 2) : 0,
-      gloves: winter || h(12) < 0.15 ? [0x24262a, 0x3a3020, 0xf0f0ea][Math.floor(h(13) * 3)] : undefined,
-      boots: [0x6a4a32, 0x4a4a50, 0x7a5a40, 0x3a3a3e][Math.floor(h(14) * 4)],
-      skin: [0xe0b48c, 0xd8a880, 0xf0cca8, 0xc89870][Math.floor(h(15) * 4)],
-      female, age: old ? 0.8 : 0.2,
-      packL: 30 + ((look >> 1) % 3) * 12, poles: (look >> 6) % 3 !== 0, axe: winter, gaiters: winter, mat: h(16) < 0.2,
+      head, packL: 30 + ((look >> 1) % 3) * 12, poles: (look >> 6) % 3 !== 0, axe: winter, mat: h(16) < 0.2,
     };
   }
 
   function npcOutfit(look: number, kind: string, winter: boolean): Outfit {
     const base = randomOutfit(look, winter);
-    if (kind === 'staff') return { ...base, jacket: 0x3a4a5a, accent: 0x22303c, pants: 0x2a2a2a, head: 'towel', hat: 0xf2f0ea, packL: 0, poles: false, axe: false, mat: false };
-    if (kind === 'runner') return { ...base, pants: 0x1a1a1a, pack: 0x222222, hat: 0xffffff, head: winter ? 'knit' : 'cap', packL: 12, poles: look % 2 === 0, axe: false, mat: false, shorts: !winter, shortSleeve: !winter, glasses: 2, age: 0.1 };
-    if (kind === 'guide') return { ...base, jacket: 0xb02020, accent: 0x401010, pants: 0x222222, pack: 0x333333, hat: 0xffffff, head: 'helmet', packL: 40, poles: true, axe: winter, age: 0.4 };
+    const pick = (a: string[]) => a[look % a.length];
+    if (kind === 'staff') return { ...base, model: pick(STAFF_MODELS), jacket: undefined, head: 'towel', hat: 0xf2f0ea, packL: 0, poles: false, axe: false, mat: false };
+    if (kind === 'runner') return { ...base, model: pick(RUNNER_MODELS), jacket: winter ? base.jacket : undefined, pack: 0x222222, hat: 0xffffff, head: winter ? 'knit' : 'cap', packL: 12, poles: look % 2 === 0, axe: false, mat: false };
+    if (kind === 'guide') return { ...base, model: pick(GUIDE_MODELS), jacket: 0xb02020, pack: 0x333333, hat: 0xffffff, head: 'helmet', packL: 40, poles: true, axe: winter };
     return base;
+  }
+
+  /** モデルが読み込めていれば人を作る（まだなら読み込みを始めて null） */
+  function make(o: Outfit): Person | null {
+    if (!modelReady(o.model)) { void loadModel(o.model); return null; }
+    return createPerson(o);
   }
 
   function speedOf(key: string, x: number, z: number, dtGame: number) {
@@ -199,59 +199,78 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, mod
     const anim = Math.min(dt * Math.min(s.timeScale, 3), 0.25);
     const p = s.player;
     const winter = s.season.id === 'winter';
+    const night = s.light < 0.3;
     if (!me) {
-      me = createPerson(outfitFor(s));
-      const bs = bodyScale(charaById(p.charaId));
-      me.root.scale.set(bs.w * bs.h, bs.h, bs.w * bs.h);
-      eyeK = bs.h;
-      scene.add(me.root);
+      me = make(outfitFor(s));
+      if (me) {
+        const bs = bodyScale(charaById(p.charaId));
+        // 体格はモデルの形にもう出ているので、横幅の差は半分だけ
+        const w = 1 + (bs.w - 1) * 0.5;
+        me.root.scale.set(w * bs.h, bs.h, w * bs.h);
+        eyeK = bs.h;
+        scene.add(me.root);
+      }
     }
-    const jacket = p.wearRain ? 0x2a5fb0 : p.wearDown ? 0xe07020 : me.outfit.jacket;
-    const st = p.mode === 'walk' ? (p.gasp > 0 ? 'gasp' : p.careful ? 'careful' : 'walk')
-      : p.mode === 'rest' || p.mode === 'treat' || p.mode === 'bivouac' ? 'sit'
-        : p.mode === 'down' || p.mode === 'dead' ? 'down' : p.mode === 'slide' ? 'slide' : 'walk';
-    const pose: Pose = {
-      x: p.x, y: p.y, z: p.z, heading: p.heading, speed: p.moving ? p.speed : 0, grade: p.grade, fatigue: p.fatigue, breath: p.breath,
-      state: st, lamp: p.lampOn, jacket, puffy: p.wearDown, shiny: p.wearRain, splint: p.fracture === 2,
-    };
-    me.update(pose, anim, time);
-    setLayer(me.root, true);
+    if (me) {
+      const jacket = p.wearRain ? 0x2a5fb0 : p.wearDown ? 0xe07020 : undefined;
+      const st = p.mode === 'walk' ? (p.gasp > 0 ? 'gasp' : p.careful ? 'careful' : 'walk')
+        : p.mode === 'rest' || p.mode === 'treat' ? 'sit'
+          : p.mode === 'bivouac' ? (night ? 'sleep' : 'sit')
+            : p.mode === 'down' || p.mode === 'dead' ? p.mode : p.mode === 'slide' ? 'slide' : 'walk';
+      const pose: Pose = {
+        x: p.x, y: p.y, z: p.z, heading: p.heading, speed: p.moving ? p.speed : 0, grade: p.grade, fatigue: p.fatigue, breath: p.breath,
+        state: st, lamp: p.lampOn, jacket, puffy: p.wearDown, shiny: p.wearRain, splint: p.fracture === 2, limp: p.fracture > 0 || charaById(p.charaId).injury === 2,
+      };
+      // ゴールに着いたら喜ぶ
+      if (p.mode === 'goal' && lastMode !== 'goal') me.emote('cheer');
+      lastMode = p.mode;
+      me.update(pose, anim, time);
+      setLayer(me.root, true);
+    }
     // 仲間
     for (const m of s.party) {
       let pm = members.get(m.id);
       if (!pm) {
-        const base = randomOutfit(m.id * 7 + 3, winter);
-        pm = createPerson({ ...base, jacket: m.color, head: has(s.gear, 'helmet') ? 'helmet' : base.head, packL: 40, poles: true, axe: winter });
+        const base = randomOutfit(m.id * 7 + 3, winter, me?.outfit.model);
+        const made = make({ ...base, jacket: m.color, head: has(s.gear, 'helmet') ? 'helmet' : base.head, packL: 40, poles: true, axe: winter });
+        if (!made) continue;
+        pm = made;
         members.set(m.id, pm);
         scene.add(pm.root);
       }
       const v = speedOf(`m${m.id}`, m.x, m.z, dt * s.timeScale);
       pm.update({
         x: m.x, y: m.y, z: m.z, heading: m.heading, speed: m.moving ? Math.max(v, m.speed) : 0, grade: p.grade, fatigue: m.fatigue, breath: m.breath,
-        state: p.mode === 'rest' || p.mode === 'treat' ? 'sit' : 'walk', lamp: p.lampOn,
+        state: p.mode === 'rest' || p.mode === 'treat' ? 'sit' : p.mode === 'bivouac' ? (night ? 'sleep' : 'sit') : 'walk', lamp: p.lampOn,
+        puffy: winter, shiny: s.weather.now.rain > 0.3,
       }, anim, time);
       pm.root.visible = ground.inNear(m.x, m.z, 2);
     }
     for (const [id, pm] of members) if (!s.party.some((m) => m.id === id)) { scene.remove(pm.root); pm.dispose(); members.delete(id); }
-    // すれ違う人（近い 6 人まで）
+    // すれ違う人（近い人から。画質が低いときは少なめ）
+    const maxN = quality === 'low' ? 3 : quality === 'mid' ? 5 : 6;
     const near = s.npcs
       .map((n) => ({ n, d: Math.hypot(n.x - p.x, n.z - p.z) }))
       .filter((o) => o.d < 160 && ground.inNear(o.n.x, o.n.z, 2))
       .sort((a, b) => a.d - b.d)
-      .slice(0, 6);
+      .slice(0, maxN);
     const keep = new Set(near.map((o) => o.n.id));
     for (const [id, pn] of npcs) if (!keep.has(id)) { scene.remove(pn.root); pn.dispose(); npcs.delete(id); lastPos.delete(`n${id}`); }
     for (const { n } of near) {
       let pn = npcs.get(n.id);
       if (!pn) {
-        pn = createPerson(npcOutfit(n.look, n.kind, winter));
+        const made = make(npcOutfit(n.look, n.kind, winter));
+        if (!made) continue;
+        pn = made;
         npcs.set(n.id, pn);
         scene.add(pn.root);
       }
       const v = speedOf(`n${n.id}`, n.x, n.z, dt * s.timeScale);
+      const rain = s.weather.now.rain > 0.3 && n.kind !== 'staff';
       pn.update({
         x: n.x, y: n.y, z: n.z, heading: n.heading, speed: n.wait > 0 ? 0 : v, grade: 0, fatigue: (n.look % 50), breath: 0,
-        state: n.wait > 0 && n.kind === 'staff' ? 'walk' : 'walk', lamp: s.light < 0.3,
+        state: n.wait > 0 ? 'wait' : 'walk', lamp: night && n.kind !== 'staff',
+        jacket: rain ? OUTFIT_COLORS[(n.look >> 3) % OUTFIT_COLORS.length] : undefined, shiny: rain, puffy: winter && n.kind !== 'staff',
       }, anim, time);
     }
     // 動物
@@ -433,15 +452,19 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, mod
           : e.who === 'member' ? () => members.get(e.id)?.root.position.clone().add(new THREE.Vector3(0, 2.05, 0)) ?? null
             : () => me?.root.position.clone().add(new THREE.Vector3(0, 2.05, 0)) ?? null;
         labels.bubble(e.text, who, time, e.who);
-        if (e.who === 'npc') npcs.get(e.id)?.nod();
-        if (e.who === 'me') me?.nod();
+        if (e.who === 'npc') npcs.get(e.id)?.emote('bow');
+        if (e.who === 'member') members.get(e.id)?.nod();
+        if (e.who === 'me') me?.emote('wave');
       }
+      // 山頂で喜ぶ・水を飲む
+      if (e.type === 'summit') { me?.emote('cheer'); for (const m of members.values()) m.emote('cheer'); }
+      if (e.type === 'act') me?.emote('drink');
       void s;
     },
     setQuality(q) { quality = q; resize(); },
     setLabels(on) { labels.setVisible(on); },
     ready: ready.then(() => undefined),
-    dbg: { scene, ground, props, sky, labels, farCam, nearCam, THREE },
+    dbg: { scene, ground, props, sky, labels, farCam, nearCam, THREE, people: () => ({ me, members, npcs }) },
     info() {
       return {
         calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries,

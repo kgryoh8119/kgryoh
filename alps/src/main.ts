@@ -19,7 +19,7 @@ import { COURSES } from './sim/route.ts';
 const $ = (id: string) => document.getElementById(id)!;
 const canvas = $('c') as HTMLCanvasElement;
 const base = new URL('.', document.baseURI).href;
-const view = createView(canvas, $('labels'), `${base}models/Xbot.glb`);
+const view = createView(canvas, $('labels'), `${base}models/people/`);
 let data: AllData | null = null;
 let world: Terrain | null = null;
 let state: GameState | null = null;

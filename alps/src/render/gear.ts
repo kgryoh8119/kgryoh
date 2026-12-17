@@ -1,12 +1,13 @@
-// 人が身につける物の形：髪・耳と鼻・帽子とヘルメット・めがね・ヘッドランプ・ザック（肩ベルト・腰ベルト）・
-// ストック・ピッケル・マット・ベビーキャリア。
-// 形は人形の元の姿勢（T 字・+Z が前・メートル）で作り、骨ごと・材質ごとに 1 つにまとめて骨にくっつける。
-// 体の表面の位置は、人形の三角形へ光線を当てて求める（肩ベルトや腰ベルトが体に沿うように）
+// 人が身につける物の形：帽子とヘルメット・ヘッドランプ・ザック（肩ベルト・腰ベルト）・
+// ストック・ピッケル・マット・ベビーキャリア・ギプス。
+// 形は基準の人形の元の姿勢（T 字・+Z が前・メートル）で作り、人ごとに測った体形（Fit）でその人の座標へ移して、
+// 骨ごと・材質ごとに 1 つにまとめて骨にくっつける。
+// 肩ベルトや腰ベルトは、その人の体の三角形へ光線を当てて表面に沿わせる
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { patchMaterial } from './shared.ts';
-import type { HeadKind, HairKind } from '../sim/chara.ts';
+import type { HeadKind } from '../sim/chara.ts';
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const sm = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -15,35 +16,26 @@ const hashf = (a: number, b: number, c = 0) => { const s = Math.sin(a * 127.1 + 
 // ---------------------------------------------------------------- 体の形（光線を当てる）
 
 export interface BodyData {
-  /** 三角形ごとの 3 頂点（9 個ずつ） */
+  /** 三角形ごとの 3 頂点（9 個ずつ・元の姿勢の座標） */
   tri: Float32Array;
-  /** 頂点の法線（9 個ずつ） */
-  nrm: Float32Array;
   head: Int32Array;
   torso: Int32Array;
+  all: Int32Array;
 }
 
-export function makeBodyData(meshes: THREE.SkinnedMesh[]): BodyData {
-  const T: number[] = [], N: number[] = [];
-  for (const m of meshes) {
-    const p = m.geometry.attributes.position.array, n = m.geometry.attributes.normal.array;
-    const idx = m.geometry.index!.array;
-    for (let i = 0; i < idx.length; i++) {
-      const k = idx[i] * 3;
-      T.push(p[k], p[k + 1], p[k + 2]);
-      N.push(n[k], n[k + 1], n[k + 2]);
-    }
-  }
-  const tri = new Float32Array(T), nrm = new Float32Array(N);
-  const head: number[] = [], torso: number[] = [];
+/** 三角形の部位：0 肌・体 1 上着 2 ズボン 3 靴 4 髪 5 目 6 その他 */
+export function makeBodyData(tri: Float32Array, part: Uint8Array, lm: { hips: number; neck: number; arm: number; top: number }): BodyData {
+  const head: number[] = [], torso: number[] = [], all: number[] = [];
+  const hw = 0.6 * (lm.top - lm.neck);
   for (let t = 0; t < tri.length / 9; t++) {
     const b = t * 9;
     const ymin = Math.min(tri[b + 1], tri[b + 4], tri[b + 7]), ymax = Math.max(tri[b + 1], tri[b + 4], tri[b + 7]);
     const xmax = Math.max(Math.abs(tri[b]), Math.abs(tri[b + 3]), Math.abs(tri[b + 6]));
-    if (ymin > 1.5 && xmax < 0.16) head.push(t);
-    if (ymax > 0.85 && ymin < 1.65 && xmax < 0.3) torso.push(t);
+    all.push(t);
+    if (ymin > lm.neck + 0.02 && xmax < hw) head.push(t);
+    if (ymax > lm.hips - 0.2 && ymin < lm.neck + 0.15 && xmax < 2 * lm.arm && part[t] !== 4 && part[t] !== 5) torso.push(t);
   }
-  return { tri, nrm, head: new Int32Array(head), torso: new Int32Array(torso) };
+  return { tri, head: new Int32Array(head), torso: new Int32Array(torso), all: new Int32Array(all) };
 }
 
 /** 外から光線を当てて、最初に当たった体の表面（点と面の向き） */
@@ -75,38 +67,111 @@ function hit(bd: BodyData, list: Int32Array, o: THREE.Vector3, d: THREE.Vector3)
   return { p: o.clone().addScaledVector(d, best), n };
 }
 
-/** 体の形の直し（cloth.ts の shapeBody と同じ：細い腰を楕円の外へ）＋上着の厚み */
-function wearSurface(p: THREE.Vector3, n: THREE.Vector3, female: number) {
-  const ax = Math.abs(p.x), y = p.y;
-  const tw = Math.exp(-(((y - 1.2) / 0.11) ** 2)) * (1 - sm(0.16, 0.2, ax)) * (y <= 1.4 ? 1 : 0);
-  const q = p.clone();
-  const pw = Math.exp(-(((y - 0.94) / 0.1) ** 2)) * sm(0.11, 0.15, ax) * (y < 1.3 ? 1 : 0);
-  if (tw > 0.002) {
-    const hw = 0.122 + 0.026 * sm(1.17, 1.34, y) - 0.01 * female;
-    const e = Math.hypot(p.x / hw, p.z / (p.z > 0 ? 0.104 : 0.098));
-    if (e < 1) { const k = 1 + (1 / Math.max(e, 0.2) - 1) * tw; q.x *= k; q.z *= k; }
+/**
+ * 体形に合わせる：装備の形は基準の人形（身長 1.8 m ほど・頭のてっぺん 1.806 m）の座標で作ってあるので、
+ * 人ごとに胴（ザック）と頭（帽子・ランプ）の寸法を測り、基準から人の座標へ直す行列を作る
+ */
+const REF = {
+  hips: 1.040, neck: 1.500, head: 1.596, arm: 0.152, top: 1.8056,
+  hSide: 0.0879, hFront: 0.1264, hBack: -0.1205,
+  /** 背中（肩甲骨のあたり）とおしりのいちばん後ろ */
+  upper: -0.1262, butt: -0.1437,
+};
+
+/** 基準の頭蓋の半径（頭の中心 (0, 1.675, 0.0035) から。帽子はこれより外に作ってある） */
+const SKULL = V(0.097, 0.142, 0.133);
+
+export interface Fit {
+  key: string;
+  body: BodyData;
+  /** 基準の胴の座標 → この人の座標 */
+  torso: THREE.Matrix4;
+  /** 基準の頭の座標 → この人の座標 */
+  head: THREE.Matrix4;
+  /** 骨の元の位置 */
+  bone: Record<string, THREE.Vector3>;
+  /** 基準の高さ → この人の高さ（胴） */
+  ty(y: number): number;
+}
+
+export function makeFit(key: string, tri: Float32Array, part: Uint8Array, bone: Record<string, THREE.Vector3>): Fit {
+  const hips = bone.Hips.y, neck = bone.Neck.y, arm = Math.abs(bone.LeftArm.x), hy = bone.Head.y;
+  const top0 = bone.HeadTop_End?.y ?? hy + 0.2;
+  const body = makeBodyData(tri, part, { hips, neck, arm, top: top0 });
+  const cl = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+  // 胴
+  const sy = cl((neck - hips) / (REF.neck - REF.hips), 0.6, 1.4);
+  const sx = cl(arm / REF.arm, 0.75, 1.35);
+  const ty = (y: number) => hips + (y - REF.hips) * sy;
+  const back = (ys: number[]) => {
+    let m = Infinity;
+    for (const y of ys) { const h = hit(body, body.torso, V(0, ty(y), -2), V(0, 0, 1)); if (h) m = Math.min(m, h.p.z); }
+    return m;
+  };
+  const upper = back([1.25, 1.3, 1.35, 1.4, 1.42]), butt = back([0.96, 0.98, 1.0, 1.02, 1.04]);
+  let dz = Math.min(upper - REF.upper, butt - REF.butt);
+  if (!Number.isFinite(dz)) dz = 0;
+  const torso = new THREE.Matrix4().set(sx, 0, 0, 0, 0, sy, 0, hips - REF.hips * sy, 0, 0, 1, dz, 0, 0, 0, 1);
+  // 頭（髪・かぶり物を含む）
+  const cz0 = bone.Head.z + 0.0135, cx = bone.Head.x;
+  const th = hit(body, body.head, V(cx, hy + 2, cz0), V(0, -1, 0));
+  const top = th ? th.p.y : top0;
+  const syh = cl((top - hy) / (REF.top - REF.head), 0.7, 2.2);
+  const yc = hy + (1.70 - REF.head) * syh;
+  const r = hit(body, body.head, V(cx + 2, yc, cz0), V(-1, 0, 0)), l = hit(body, body.head, V(cx - 2, yc, cz0), V(1, 0, 0));
+  const f = hit(body, body.head, V(cx, yc, 2), V(0, 0, -1)), b = hit(body, body.head, V(cx, yc, -2), V(0, 0, 1));
+  const side = r && l ? (r.p.x - l.p.x) / 2 : REF.hSide * syh;
+  const sxh = cl(side / REF.hSide, 0.7, 2.4);
+  const front = f ? f.p.z : cz0 + REF.hFront * sxh, bk = b ? b.p.z : cz0 + REF.hBack * sxh;
+  const szh = cl((front - bk) / (REF.hFront - REF.hBack), sxh * 0.85, sxh * 1.3);
+  const mid = (front + bk) / 2, rmid = (REF.hFront + REF.hBack) / 2;
+  const head = new THREE.Matrix4().set(sxh, 0, 0, cx, 0, syh, 0, hy - REF.head * syh, 0, 0, szh, mid - rmid * szh, 0, 0, 0, 1);
+  // 頭の上半分が、基準の頭蓋（少しゆとりのある楕円体）に収まるように広げる（漫画のような大きな頭でも帽子からはみ出さない）
+  {
+    const inv = head.clone().invert();
+    const q = new THREE.Vector3();
+    let e = 0;
+    for (let i = 0; i < body.head.length; i++) {
+      const t = body.head[i];
+      if (part[t] === 4) continue;
+      for (let j = 0; j < 9; j += 3) {
+        q.set(tri[t * 9 + j], tri[t * 9 + j + 1], tri[t * 9 + j + 2]).applyMatrix4(inv);
+        // ヘルメットのふちより上（顔・耳は除く）
+        if (q.y < 1.722 - 0.07 * sm(0.4, 2.6, Math.abs(Math.atan2(q.x, q.z - 0.0035)))) continue;
+        e = Math.max(e, Math.hypot(q.x / SKULL.x, (q.y - 1.675) / SKULL.y, (q.z - 0.0035) / SKULL.z));
+      }
+    }
+    const k = Math.min(1.35, Math.max(1, e));
+    if (k > 1) {
+      const c = V(0, 1.675, 0.0035);
+      head.multiply(new THREE.Matrix4().makeTranslation(c.x, c.y, c.z)).multiply(new THREE.Matrix4().makeScale(k, k, k)).multiply(new THREE.Matrix4().makeTranslation(-c.x, -c.y, -c.z));
+    }
   }
-  q.x *= 1 + ((0.11 + (ax - 0.11) * (0.5 + 0.12 * female)) / Math.max(ax, 0.11) - 1) * pw;
-  return q.addScaledVector(n, 0.014);
+  return { key, body, torso, head, bone, ty };
+}
+
+/** 上着の表面から少し浮かせる */
+function wearSurface(p: THREE.Vector3, n: THREE.Vector3) {
+  return p.clone().addScaledVector(n, 0.008);
 }
 
 /** 体の表面に沿う点の列（向きつき） */
-function surfacePath(bd: BodyData, rays: { o: THREE.Vector3; d: THREE.Vector3 }[], female: number) {
+function surfacePath(bd: BodyData, rays: { o: THREE.Vector3; d: THREE.Vector3 }[]) {
   const out: { p: THREE.Vector3; n: THREE.Vector3 }[] = [];
   for (const r of rays) {
     const h = hit(bd, bd.torso, r.o, r.d);
-    if (h) out.push({ p: wearSurface(h.p, h.n, female), n: h.n });
+    if (h) out.push({ p: wearSurface(h.p, h.n), n: h.n });
   }
   return out;
 }
 
 // ---------------------------------------------------------------- 形をまとめる
 
-export type GearCls = 'fab' | 'hard' | 'skin' | 'hair' | 'glow';
+export type GearCls = 'fab' | 'hard' | 'skin' | 'glow';
 type ColorFn = (p: THREE.Vector3) => number | THREE.Color;
 
 const tmpC = new THREE.Color();
-function prep(g: THREE.BufferGeometry, color: number | THREE.Color | ColorFn, hairAttr = false) {
+function prep(g: THREE.BufferGeometry, color: number | THREE.Color | ColorFn) {
   if (!g.index) {
     const n = g.attributes.position.count;
     const idx = new Uint32Array(n);
@@ -125,15 +190,6 @@ function prep(g: THREE.BufferGeometry, color: number | THREE.Color | ColorFn, ha
     col[i * 3] = tmpC.r; col[i * 3 + 1] = tmpC.g; col[i * 3 + 2] = tmpC.b;
   }
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  if (hairAttr) {
-    const hs = new Float32Array(pos.count * 2);
-    for (let i = 0; i < pos.count; i++) {
-      v.fromBufferAttribute(pos, i);
-      hs[i * 2] = Math.abs(Math.atan2(v.x, v.z - 0.003));
-      hs[i * 2 + 1] = v.y;
-    }
-    g.setAttribute('aHS', new THREE.BufferAttribute(hs, 2));
-  }
   return g;
 }
 
@@ -145,11 +201,16 @@ function tf(g: THREE.BufferGeometry, p: [number, number, number], r: [number, nu
 
 export class Kit {
   groups = new Map<string, { bone: string; cls: GearCls; color: number; geos: THREE.BufferGeometry[] }>();
+  /** 基準の座標で作った形を、この人の座標へ直す行列（null ならそのまま） */
+  xf: THREE.Matrix4 | null = null;
   add(bone: string, cls: GearCls, g: THREE.BufferGeometry, color: number | THREE.Color | ColorFn, clsColor = 0) {
     const key = `${bone}|${cls}|${clsColor}`;
     let e = this.groups.get(key);
     if (!e) { e = { bone, cls, color: clsColor, geos: [] }; this.groups.set(key, e); }
-    e.geos.push(prep(g, color, cls === 'hair'));
+    // 色は基準の座標で決めてから、形を移す
+    const pg = prep(g, color);
+    if (this.xf) pg.applyMatrix4(this.xf);
+    e.geos.push(pg);
   }
 }
 
@@ -157,7 +218,7 @@ export class Kit {
 
 const mats = new Map<string, THREE.Material>();
 export function gearMaterial(cls: GearCls, color = 0): THREE.Material {
-  const key = `${cls}${cls === 'skin' || cls === 'hair' ? color : ''}`;
+  const key = `${cls}${cls === 'skin' ? color : ''}`;
   let m = mats.get(key);
   if (m) return m;
   if (cls === 'fab') {
@@ -166,24 +227,8 @@ export function gearMaterial(cls: GearCls, color = 0): THREE.Material {
     m = patchMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.15 }), { key: 'g-hard' });
   } else if (cls === 'skin') {
     m = patchMaterial(new THREE.MeshStandardMaterial({ color, roughness: 0.6 }), { key: 'g-skin' });
-  } else if (cls === 'glow') {
-    m = new THREE.MeshBasicMaterial({ vertexColors: true });
   } else {
-    const hm = new THREE.MeshStandardMaterial({ color, roughness: 0.5, side: THREE.DoubleSide });
-    hm.onBeforeCompile = (sh) => {
-      sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute vec2 aHS;\nvarying vec2 vHS;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHS = aHS;');
-      sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec2 vHS;')
-        .replace('#include <color_fragment>', `#include <color_fragment>
-{
-  float f = 1.0 - smoothstep(0.25, 1.0, fwidth(vHS.y) * 90.0);
-  float s = mix(0.5, vnoise(vec2(vHS.x * 70.0, vHS.y * 9.0)) * 0.7 + vnoise(vec2(vHS.x * 23.0, vHS.y * 3.0)) * 0.3, f);
-  diffuseColor.rgb *= 0.7 + 0.6 * s;
-}`);
-    };
-    m = patchMaterial(hm, { key: 'g-hair' });
+    m = new THREE.MeshBasicMaterial({ vertexColors: true });
   }
   mats.set(key, m);
   return m;
@@ -191,143 +236,24 @@ export function gearMaterial(cls: GearCls, color = 0): THREE.Material {
 
 // ---------------------------------------------------------------- 頭のまわり
 
-/** 頭（髪込み）の大きさ：中心と半径 */
-const HC = V(0, 1.675, 0.0035);
+export type { HeadKind };
 
-export type { HeadKind, HairKind };
-
-/** かぶり物の下のふち（前からの角度 → 高さ）。null は頭を覆わない */
-export function rimOf(k: HeadKind): ((at: number) => number) | null {
+/** かぶり物の下のふち：正面の高さ・後ろへの下がり幅・下がり始める角度（基準の頭の座標）。null は頭を覆わない */
+export function rimParams(k: HeadKind): [number, number, number] | null {
   switch (k) {
-    case 'helmet': return (at) => 1.712 - 0.07 * sm(0.4, 2.6, at);
-    case 'knit': return (at) => 1.70 - 0.075 * sm(0.5, 2.6, at);
-    case 'cap': return (at) => 1.712 - 0.04 * sm(0.5, 2.6, at);
-    case 'brim': return (at) => 1.706 - 0.012 * sm(0.5, 2.6, at);
-    case 'tophat': return (at) => 1.72 - 0.012 * sm(0.5, 2.6, at);
+    case 'helmet': return [1.712, 0.07, 0.4];
+    case 'knit': return [1.70, 0.075, 0.5];
+    case 'cap': return [1.712, 0.04, 0.5];
+    case 'brim': return [1.706, 0.012, 0.5];
+    case 'tophat': return [1.72, 0.012, 0.5];
     default: return null;
   }
 }
 
-/** 髪の生え際（cloth.ts と同じ） */
-function hairline(at: number, style: HairKind) {
-  let hl = 1.722 - 0.012 * sm(0.3, 0.9, at) - 0.045 * sm(1.0, 1.5, at) - 0.064 * sm(1.9, 2.6, at);
-  hl -= 0.022 * sm(1.15, 1.3, at) * (1 - sm(1.4, 1.55, at));
-  if (style === 'long') hl = Math.min(hl, 1.722 - 0.012 * sm(0.3, 0.9, at) - 0.12 * sm(0.95, 1.4, at) - 0.1 * sm(1.9, 2.6, at));
-  return hl;
-}
-
-const hairCache = new Map<string, THREE.BufferGeometry>();
-
-/** 髪：頭の三角形のうち髪の生えている所を、少し外へ浮かせた殻 */
-export function hairGeometry(bd: BodyData, style: HairKind, head: HeadKind): THREE.BufferGeometry | null {
-  if (style === 'buzz' || style === 'bald') return null;
-  const key = `${style}|${head}`;
-  const c = hairCache.get(key);
-  if (c) return c.clone();
-  const rim = rimOf(head);
-  const tri = bd.tri, nrm = bd.nrm;
-  const pos: number[] = [], nor: number[] = [];
-  const ok = (x: number, y: number, z: number) => {
-    const at = Math.abs(Math.atan2(x, z - 0.003));
-    if (y < hairline(at, style) + 0.004) return false;
-    if (rim && y > rim(at) + 0.014) return false;
-    if (head === 'towel' && y > 1.69 && y < 1.725) return true;
-    return true;
-  };
-  const off = (x: number, y: number, z: number) => {
-    let o = 0.006 + 0.006 * sm(1.7, 1.79, y);
-    if (style === 'messy') o = 0.01 + 0.026 * hashf(Math.round(x * 55), Math.round(y * 55), Math.round(z * 55)) * sm(1.64, 1.74, y);
-    if (style === 'long' || style === 'pony' || style === 'bun') o = 0.005 + 0.004 * sm(1.7, 1.79, y);
-    if (rim) o = Math.min(o, 0.006);
-    return o;
-  };
-  for (let k = 0; k < bd.head.length; k++) {
-    const b = bd.head[k] * 9;
-    if (!ok(tri[b], tri[b + 1], tri[b + 2]) || !ok(tri[b + 3], tri[b + 4], tri[b + 5]) || !ok(tri[b + 6], tri[b + 7], tri[b + 8])) continue;
-    for (let j = 0; j < 9; j += 3) {
-      const o = off(tri[b + j], tri[b + j + 1], tri[b + j + 2]);
-      pos.push(tri[b + j] + nrm[b + j] * o, tri[b + j + 1] + nrm[b + j + 1] * o, tri[b + j + 2] + nrm[b + j + 2] * o);
-      nor.push(nrm[b + j], nrm[b + j + 1], nrm[b + j + 2]);
-    }
-  }
-  let g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  const parts = [g];
-  if (style === 'long') {
-    // 肩までの髪：後ろと横に垂れる面
-    const segU = 18, segV = 6;
-    const pp: number[] = [];
-    const idx: number[] = [];
-    for (let v = 0; v <= segV; v++) {
-      const tv = v / segV;
-      for (let u = 0; u <= segU; u++) {
-        const th = Math.PI * (0.42 + 1.16 * (u / segU));
-        const len = 1 - 0.08 * hashf(u, 3) * tv;
-        const y = 1.67 - (1.67 - 1.49) * tv * len;
-        const sp = 1 + 0.18 * tv;
-        pp.push(Math.sin(th) * 0.1 * sp, y, 0.0035 + Math.cos(th) * 0.132 * (1 + 0.1 * tv));
-      }
-    }
-    for (let v = 0; v < segV; v++) for (let u = 0; u < segU; u++) {
-      const a = v * (segU + 1) + u, b2 = a + 1, c2 = a + segU + 1, d = c2 + 1;
-      idx.push(a, c2, b2, b2, c2, d);
-    }
-    const lg = new THREE.BufferGeometry();
-    lg.setAttribute('position', new THREE.Float32BufferAttribute(pp, 3));
-    lg.setIndex(idx);
-    lg.computeVertexNormals();
-    parts[0] = prep(parts[0], 0);
-    parts.push(prep(lg, 0));
-  }
-  if (style === 'pony') {
-    const curve = new THREE.CatmullRomCurve3([V(0, 1.7, -0.118), V(0, 1.68, -0.16), V(0, 1.61, -0.178), V(0, 1.53, -0.168), V(0, 1.47, -0.15)]);
-    const tg = new THREE.TubeGeometry(curve, 14, 0.022, 8, false);
-    const p = tg.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const t = Math.floor(i / 9) / 14;
-      const cp = curve.getPoint(t);
-      const k = 1 - 0.65 * t;
-      p.setXYZ(i, cp.x + (p.getX(i) - cp.x) * k, cp.y + (p.getY(i) - cp.y) * k, cp.z + (p.getZ(i) - cp.z) * k);
-    }
-    tg.computeVertexNormals();
-    parts[0] = prep(parts[0], 0);
-    parts.push(prep(tg, 0));
-  }
-  if (style === 'bun') {
-    const low = !!rim;
-    const sg = new THREE.SphereGeometry(0.04, 12, 10);
-    tf(sg, low ? [0, 1.655, -0.138] : [0, 1.735, -0.108], [0.3, 0, 0], [1, 0.85, 0.9]);
-    parts[0] = prep(parts[0], 0);
-    parts.push(prep(sg, 0));
-  }
-  if (parts.length > 1) {
-    g = mergeGeometries(parts.map((x) => { x.deleteAttribute('color'); return x; }), false)!;
-  }
-  hairCache.set(key, g);
-  return g.clone();
-}
-
-/** 耳と鼻 */
-export function faceGeometry(longHair: boolean) {
-  const parts: THREE.BufferGeometry[] = [];
-  const nose = new THREE.SphereGeometry(1, 12, 10);
-  // 鼻すじが通り、先が少し下がる
-  const p = nose.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const y = p.getY(i), z = p.getZ(i);
-    p.setZ(i, z * (z > 0 ? 1 + 0.35 * (1 - y) : 0.6));
-    p.setX(i, p.getX(i) * (0.75 + 0.35 * (1 - y) * 0.5));
-  }
-  nose.computeVertexNormals();
-  parts.push(tf(nose, [0, 1.632, 0.121], [-0.12, 0, 0], [0.0095, 0.02, 0.0125]));
-  if (!longHair) {
-    for (const s of [-1, 1]) {
-      const ear = new THREE.SphereGeometry(1, 10, 8);
-      parts.push(tf(ear, [s * 0.087, 1.646, -0.012], [0.25, s * 0.35, s * 0.08], [0.012, 0.027, 0.018]));
-    }
-  }
-  return mergeGeometries(parts, false)!;
+/** かぶり物の下のふち（前からの角度 → 高さ）。null は頭を覆わない */
+export function rimOf(k: HeadKind): ((at: number) => number) | null {
+  const r = rimParams(k);
+  return r ? (at) => r[0] - r[1] * sm(r[2], 2.6, at) : null;
 }
 
 /** 楕円体の帽子の形（前からの角度でふちの高さが変わる）。add は外へのふくらみ */
@@ -497,20 +423,6 @@ export function addLamp(kit: Kit, lamp: ReturnType<typeof addHeadwear>, band: nu
   kit.add('Head', 'glow', small, 0xff3020);
 }
 
-/** めがね（1）・サングラス（2） */
-export function addGlasses(kit: Kit, kind: 1 | 2, frame: number) {
-  const z = 0.131;
-  for (const s of [-1, 1]) {
-    const rim = new THREE.TorusGeometry(0.0172, 0.0017, 6, 22);
-    kit.add('Head', 'hard', tf(rim, [s * 0.034, 1.665, z], [0, s * 0.12, 0], [1, 0.82, 1]), frame);
-    if (kind === 2) kit.add('Head', 'hard', tf(new THREE.CircleGeometry(0.0172, 18), [s * 0.034, 1.665, z - 0.001], [0, s * 0.12, 0], [1, 0.82, 1]), 0x0c1014);
-    const tc = new THREE.CatmullRomCurve3([V(s * 0.051, 1.668, z - 0.003), V(s * 0.08, 1.669, 0.105), V(s * 0.096, 1.667, 0.04), V(s * 0.095, 1.66, -0.01), V(s * 0.09, 1.642, -0.03)]);
-    kit.add('Head', 'hard', new THREE.TubeGeometry(tc, 10, 0.0013, 4, false), frame);
-  }
-  const br = new THREE.CatmullRomCurve3([V(-0.0168, 1.668, z), V(0, 1.672, z + 0.002), V(0.0168, 1.668, z)]);
-  kit.add('Head', 'hard', new THREE.TubeGeometry(br, 6, 0.0014, 4, false), frame);
-}
-
 // ---------------------------------------------------------------- ザック
 
 /** 体に沿うベルト（帯の幅と厚みは場所ごとに変えられる） */
@@ -561,47 +473,52 @@ export interface PackOpts {
   axe: boolean;
   mat: boolean;
   baby: boolean;
-  female: number;
   belly: boolean;
 }
 
 const strapCache = new Map<string, { pts: THREE.Vector3[]; nrm: THREE.Vector3[] }>();
 
-function shoulderPath(bd: BodyData, side: number, female: number, vest: boolean) {
-  const key = `${side}|${female}|${vest}`;
+/** 基準の座標の点を、この人の胴の座標へ */
+const mp = (fit: Fit, x: number, y: number, z: number) => V(x, y, z).applyMatrix4(fit.torso);
+
+function shoulderPath(fit: Fit, side: number, vest: boolean) {
+  const key = `${fit.key}|${side}|${vest}`;
   const c = strapCache.get(key);
   if (c) return c;
   const rays: { o: THREE.Vector3; d: THREE.Vector3 }[] = [];
   const xs = 0.102 * side;
-  for (const y of [1.36, 1.42]) rays.push({ o: V(xs, y, -1), d: V(0, 0, 1) });
+  for (const y of [1.36, 1.42]) rays.push({ o: mp(fit, xs, y, -1), d: V(0, 0, 1) });
+  const ctr = mp(fit, xs, 1.36, -0.015);
   for (const ph of [-55, -30, -8, 14, 36]) {
     const r = (ph * Math.PI) / 180;
     const d = V(0, Math.cos(r), Math.sin(r));
-    rays.push({ o: V(xs, 1.36, -0.015).addScaledVector(d, 0.6), d: d.clone().negate() });
+    rays.push({ o: ctr.clone().addScaledVector(d, 0.6), d: d.clone().negate() });
   }
   const ys = vest ? [1.38, 1.32, 1.26, 1.2, 1.14] : [1.38, 1.32, 1.26, 1.2, 1.14, 1.09];
   for (const y of ys) {
-    const x = side * (0.104 + (1.38 - y) * 0.08 + (female && y < 1.36 ? 0.012 : 0));
-    rays.push({ o: V(x, y, 1), d: V(0, 0, -1) });
+    const x = side * (0.104 + (1.38 - y) * 0.08);
+    rays.push({ o: mp(fit, x, y, 1), d: V(0, 0, -1) });
   }
-  const path = surfacePath(bd, rays, female);
-  const r = resample(path, 26);
+  const path = surfacePath(fit.body, rays);
+  const r = path.length >= 2 ? resample(path, 26) : { pts: [mp(fit, xs, 1.42, -0.13), mp(fit, xs, 1.1, 0.12)], nrm: [V(0, 0, -1), V(0, 0, 1)] };
   strapCache.set(key, r);
   return r;
 }
 
-function hipPath(bd: BodyData, y: number, from: number, to: number, female: number) {
-  const key = `hip|${y}|${from}|${to}|${female}`;
+function hipPath(fit: Fit, y: number, from: number, to: number) {
+  const key = `${fit.key}|hip|${y}|${from}|${to}`;
   const c = strapCache.get(key);
   if (c) return c;
   const rays: { o: THREE.Vector3; d: THREE.Vector3 }[] = [];
+  const ctr = mp(fit, 0, y, -0.005);
   for (let i = 0; i <= 16; i++) {
     const th = ((from + ((to - from) * i) / 16) * Math.PI) / 180;
     const d = V(Math.sin(th), 0, Math.cos(th));
-    rays.push({ o: V(0, y, -0.005).addScaledVector(d, 0.6), d: d.clone().negate() });
+    rays.push({ o: ctr.clone().addScaledVector(d, 0.6), d: d.clone().negate() });
   }
-  const r = resample(surfacePath(bd, rays, female), 30);
-  strapCache.set(key, r);
+  const path = surfacePath(fit.body, rays);
+  const r = path.length >= 2 ? resample(path, 30) : null;
+  strapCache.set(key, r!);
   return r;
 }
 
@@ -622,8 +539,9 @@ function packBody(w: number, h: number, d: number, bulge: number, cx: number, cy
   return g;
 }
 
-export function addPack(kit: Kit, bd: BodyData, o: PackOpts) {
+export function addPack(kit: Kit, fit: Fit, o: PackOpts) {
   if (o.liters <= 0 && !o.baby) return;
+  kit.xf = null;
   const base = new THREE.Color(o.color);
   const dark = new THREE.Color(0x2a2c30);
   const meshC = new THREE.Color(0x33373c);
@@ -633,31 +551,35 @@ export function addPack(kit: Kit, bd: BodyData, o: PackOpts) {
   // 肩ベルト・胸のベルト
   const sw = vest ? 0.062 : 0.056;
   for (const side of [-1, 1]) {
-    const sp = shoulderPath(bd, side, o.female, vest);
+    const sp = shoulderPath(fit, side, vest);
     kit.add('Spine2', 'fab', strapGeometry(sp.pts, sp.nrm, (t) => sw * (1 - 0.25 * sm(0.85, 1, t)), (t) => (vest ? 0.006 : 0.014) * (1 - 0.6 * sm(0.88, 1, t))), (p) => (p.z > 0.05 && Math.abs(Math.abs(p.x) - 0.11) < 0.004 ? dark : strapC));
   }
   {
-    const L = shoulderPath(bd, 1, o.female, vest), R = shoulderPath(bd, -1, o.female, vest);
-    const pick = (s: typeof L) => s.pts.reduce((b, p) => (Math.abs(p.y - 1.31) < Math.abs(b.y - 1.31) && p.z > 0 ? p : b), s.pts[0]);
+    const L = shoulderPath(fit, 1, vest), R = shoulderPath(fit, -1, vest);
+    const ys = fit.ty(1.31);
+    const pick = (s: typeof L) => s.pts.reduce((b, p) => (Math.abs(p.y - ys) < Math.abs(b.y - ys) && p.z > 0 ? p : b), s.pts[s.pts.length - 1]);
     const a = pick(L), b = pick(R);
     const zc = Math.max(a.z, b.z) + 0.016;
-    const pts = [V(a.x, 1.31, zc), V((a.x + b.x) / 2, 1.312, zc + 0.008), V(b.x, 1.31, zc)];
+    const pts = [V(a.x, ys, zc), V((a.x + b.x) / 2, ys + 0.002, zc + 0.008), V(b.x, ys, zc)];
     const nrm = pts.map(() => V(0, 0, 1));
     const sr = resample(pts.map((p, i) => ({ p, n: nrm[i] })), 8);
     kit.add('Spine2', 'fab', strapGeometry(sr.pts, sr.nrm, () => 0.017, () => 0.004), dark);
-    kit.add('Spine2', 'hard', tf(new RoundedBoxGeometry(0.034, 0.024, 0.01, 2, 0.004), [0, 1.312, zc + 0.013]), 0x18191b);
+    kit.add('Spine2', 'hard', tf(new RoundedBoxGeometry(0.034, 0.024, 0.01, 2, 0.004), [(a.x + b.x) / 2, ys + 0.002, zc + 0.013]), 0x18191b);
   }
   if (vest) {
     // ランニング用ベスト：小さな背中の袋と、胸のボトル
+    kit.xf = fit.torso;
     kit.add('Spine2', 'fab', packBody(0.25, 0.32, 0.075, 0.02, 0, 1.3, zf - 0.0375), (p) => (p.z > zf - 0.006 ? meshC : base));
     for (let i = 0; i < 4; i++) {
       const y = 1.2 + i * 0.06;
       const cord = new THREE.CatmullRomCurve3([V(-0.09, y, zf - 0.09), V(0, y + 0.03, zf - 0.1), V(0.09, y, zf - 0.09)]);
       kit.add('Spine2', 'fab', new THREE.TubeGeometry(cord, 8, 0.0025, 4, false), 0x111111);
     }
+    kit.xf = null;
+    const yb = fit.ty(1.25);
     for (const s of [-1, 1]) {
-      const sp = shoulderPath(bd, s, o.female, vest);
-      const at = sp.pts.reduce((b, p) => (p.z > 0 && Math.abs(p.y - 1.25) < Math.abs(b.y - 1.25) ? p : b), sp.pts[0]);
+      const sp = shoulderPath(fit, s, vest);
+      const at = sp.pts.reduce((b, p) => (p.z > 0 && Math.abs(p.y - yb) < Math.abs(b.y - yb) ? p : b), sp.pts[sp.pts.length - 1]);
       const fl = new THREE.CapsuleGeometry(0.026, 0.07, 4, 10);
       kit.add('Spine2', 'hard', tf(fl, [at.x, at.y, at.z + 0.04]), 0xd6e4ec);
       kit.add('Spine2', 'hard', tf(new THREE.CylinderGeometry(0.009, 0.011, 0.03, 8), [at.x, at.y + 0.075, at.z + 0.04]), 0x202428);
@@ -665,15 +587,17 @@ export function addPack(kit: Kit, bd: BodyData, o: PackOpts) {
     return;
   }
   // 腰ベルト（横はクッション、前は細いベルトとバックル）
-  if (!o.belly) {
+  const hp = o.belly ? null : hipPath(fit, 1.0, -150, 150);
+  if (hp) {
     const daypack = o.liters < 35 && !o.baby;
-    const hp = hipPath(bd, 1.0, -150, 150, o.female);
     kit.add('Hips', 'fab', strapGeometry(hp.pts, hp.nrm,
       (t) => { const a = Math.abs(t - 0.5) * 300; return daypack ? 0.024 : 0.024 + 0.066 * sm(48, 70, a); },
       (t) => { const a = Math.abs(t - 0.5) * 300; return daypack ? 0.004 : 0.004 + 0.014 * sm(48, 70, a); }), (p) => (p.z < -0.06 ? strapC : p.z > 0.05 ? dark : strapC));
     const fr = hp.pts[Math.floor(hp.pts.length / 2)];
     kit.add('Hips', 'hard', tf(new RoundedBoxGeometry(0.05, 0.03, 0.012, 2, 0.005), [fr.x, fr.y, fr.z + 0.014]), 0x18191b);
   }
+  // ここからは形の決まった物：基準の座標で作って移す
+  kit.xf = fit.torso;
   // 腰の当て物（背中のくぼみを埋める）
   kit.add('Spine', 'fab', tf(new RoundedBoxGeometry(0.22, 0.15, 0.06, 2, 0.02), [0, 1.11, -0.125]), dark);
   if (o.baby) {
@@ -770,6 +694,42 @@ function addBabyCarrier(kit: Kit, base: THREE.Color, zf: number) {
     kit.add('Spine2', 'fab', tf(new THREE.CapsuleGeometry(0.024, 0.08, 3, 8), [s * 0.16, 1.24, bz + 0.07], [0.6, 0, s * 0.9]), 0xf2b8c8);
     kit.add('Spine2', 'skin', tf(new THREE.SphereGeometry(0.02, 8, 6), [s * 0.2, 1.2, bz + 0.1]), 0xf2cdb0);
   }
+}
+
+// ---------------------------------------------------------------- ギプス
+
+/** 右のすねを包むギプス（元の姿勢の座標）。ひざから足首まで */
+export function castGeometry(fit: Fit) {
+  const knee = fit.bone.RightLeg, ankle = fit.bone.RightFoot;
+  if (!knee || !ankle) return null;
+  const axis = ankle.clone().sub(knee);
+  const len = axis.length();
+  axis.normalize();
+  // すねの太さを測る（4 方向から光線を当てる）
+  const rad = (t: number) => {
+    const c = knee.clone().lerp(ankle, t);
+    let r = 0;
+    for (const d of [V(1, 0, 0), V(-1, 0, 0), V(0, 0, 1), V(0, 0, -1)]) {
+      const h = hit(fit.body, fit.body.all, c.clone().addScaledVector(d, -0.3), d);
+      if (h) r = Math.max(r, Math.min(0.12, h.p.distanceTo(c)));
+    }
+    return (r || 0.055) + 0.012;
+  };
+  const r0 = rad(0.18), r1 = rad(0.85);
+  const g = new THREE.CylinderGeometry(r0, r1, len * 0.86, 16, 6, false);
+  // 包帯の巻き目
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i);
+    const k = 1 + 0.035 * Math.max(0, Math.sin(y * 90));
+    p.setX(i, p.getX(i) * k);
+    p.setZ(i, p.getZ(i) * k);
+  }
+  g.computeVertexNormals();
+  g.translate(0, -len * 0.5, 0);
+  g.applyMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, -1, 0), axis)));
+  g.translate(knee.x + axis.x * len * 0.02, knee.y + axis.y * len * 0.02, knee.z + axis.z * len * 0.02);
+  return prep(g, 0xf0eee6);
 }
 
 // ---------------------------------------------------------------- ストック

@@ -531,6 +531,7 @@ function drink(s: GameState, L: number, auto = false) {
   }
   n.water = Math.round((n.water - d) * 100) / 100;
   p.thirst = Math.max(0, p.thirst - d);
+  s.events.push({ type: 'act', what: 'drink' });
   if (!auto || n.water < 0.5) say(s, `水を飲んだ（残り ${n.water.toFixed(1)} L）`, n.water < 0.5 ? 'warn' : 'info');
 }
 
@@ -539,6 +540,7 @@ function eat(s: GameState, auto = false) {
   if (n.snack <= 0) { say(s, '行動食がない！', 'warn'); return; }
   n.snack--;
   p.gut += 240;
+  s.events.push({ type: 'act', what: 'eat' });
   p.mental = Math.min(100, p.mental + 1.5);
   if (!auto || n.snack <= 1) say(s, `行動食を食べた（残り ${n.snack} 個）`, n.snack <= 1 ? 'warn' : 'info');
 }

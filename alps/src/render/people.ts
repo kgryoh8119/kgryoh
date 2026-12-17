@@ -1,60 +1,56 @@
-// 人物：Mixamo の骨組みと動き（three.js 付属の Xbot。立つ・歩く・走る・うなだれる・忍び足・うなずき）を使う。
-// 服・顔・髪は cloth.ts で人形の表面に描き、髪の膨らみ・帽子・めがね・ヘッドランプ・ザックは gear.ts で作って骨にくっつける。
-// ストックは手と地面を毎フレーム結ぶ。
-// 坂の前傾・疲れてうつむく・息切れで肩が上下する・休憩で座る・転倒で倒れる、を動きに重ねる
+// 人物：Mixamo のキャラクターと動き。
+// キャラは models/people/<名前>.glb（服・顔・髪は絵を貼った形。骨の名前はどのキャラも同じ）、
+// 動きは models/people/anims.glb にまとめてあり、骨の名前でどのキャラにもそのまま当てる（腰の高さだけ人に合わせる）。
+// 歩く・疲れて歩く・階段のように登る／下る・慎重に歩く・走る・足を引きずる・座る・倒れる・眠る・汗をふく、を状況で切り替え、
+// 山頂で喜ぶ・水を飲む・手を振る・おじぎ・うなずき、を上に重ねる。
+// 雨具・ダウンを着たときは上着の色を変えてふくらませる。ザック・帽子・ヘッドランプ・ギプスは gear.ts で作って骨にくっつけ、
+// ストックは手と地面を毎フレーム結ぶ
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { clamp, smoothstep } from '../sim/noise.ts';
 import { LAYER_NEAR, patchMaterial } from './shared.ts';
-import { clothMaterial, clothUniforms, HAIR_ID, type ClothUniforms } from './cloth.ts';
 import {
-  addGlasses, addHeadwear, addLamp, addPack, buildKit, faceGeometry, gearMaterial, hairGeometry, Kit, makeBodyData, poleGeometry, POLE_LEN,
-  type BodyData, type HairKind, type HeadKind,
+  addHeadwear, addLamp, addPack, buildKit, castGeometry, gearMaterial, Kit, makeFit, poleGeometry, POLE_LEN, rimParams,
+  type Fit, type HeadKind,
 } from './gear.ts';
 import { fetchBytes } from '../sim/data.ts';
 import type { Animal } from '../sim/state.ts';
 
+// ---------------------------------------------------------------- 誰がどのキャラか
+
+/** 主人公（キャラクターの id）→ モデル */
+export const CHARA_MODEL: Record<string, string> = {
+  salaryman: 'Josh', cook: 'Steve', runner: 'Sophie', lifter: 'Pete', scientist: 'Aj', rich: 'Joe',
+  granny: 'Sporty_Granny', magician: 'Ty', injured: 'Remy', papa: 'Brian', guide: 'Kate',
+};
+/** すれ違う人・仲間 */
+export const HIKER_MODELS = ['Megan', 'Bryce', 'Adam', 'Leonard', 'David', 'Elizabeth', 'Jody', 'Shannon'];
+export const RUNNER_MODELS = ['Jody', 'Shannon'];
+export const GUIDE_MODELS = ['Adam', 'Leonard'];
+export const STAFF_MODELS = ['Lewis', 'David'];
+/** 自分の帽子・ヘルメットをかぶっているモデル（かぶり物を足さない） */
+export const OWN_HAT = new Set(['Steve', 'Pete', 'Aj', 'Sporty_Granny']);
+
 export interface Outfit {
-  jacket: number;
-  /** 肩の切り替え・袖口などの色（なければ上着を暗くした色） */
-  accent?: number;
-  pants: number;
+  /** モデルの名前（models/people/ の中） */
+  model: string;
+  /** 上に羽織る上着の色。なければモデルの服のまま */
+  jacket?: number;
   pack: number;
+  packL: number;
   hat: number;
   head: HeadKind;
-  hair?: HairKind;
-  hairColor?: number;
-  /** 1 めがね・2 サングラス */
-  glasses?: 0 | 1 | 2;
-  /** 1 口ひげ・2 短いあごひげ */
-  beard?: 0 | 1 | 2;
-  /** 手袋の色（なければ素手） */
-  gloves?: number;
-  boots?: number;
-  skin?: number;
-  female?: boolean;
-  child?: boolean;
-  /** 0 若い〜1 年配 */
-  age?: number;
-  packL: number;
   poles: boolean;
   axe: boolean;
   /** マット（テント泊・野宿） */
   mat?: boolean;
   baby?: boolean;
+  /** おなかが大きい（妊娠中） */
   belly?: boolean;
   /** 右脚のギプス */
   cast?: boolean;
-  shorts?: boolean;
-  /** 長い上着（白衣のような） */
-  coat?: boolean;
-  /** 冬のスパッツ */
-  gaiters?: boolean;
-  shortSleeve?: boolean;
-  bowtie?: boolean;
-  /** 0〜1 腕や胸が太い */
-  muscle?: number;
 }
 
 /** 1 人分の見た目の状態（毎フレーム渡す） */
@@ -68,18 +64,22 @@ export interface Pose {
   grade: number;
   fatigue: number;
   breath: number;
-  /** 'walk' | 'rest' | 'down' | 'slide' | 'gasp' | 'sit' | 'careful' | 'bow' */
+  /** 'walk' | 'careful' | 'gasp' | 'sit' | 'sleep' | 'down' | 'dead' | 'slide' | 'wait' */
   state: string;
   lamp: boolean;
-  /** 防寒着・雨具で上着の色を変える */
+  /** 防寒着・雨具を着て上着の色を変える */
   jacket?: number;
   /** ダウンを着ている（ふくらむ） */
   puffy?: boolean;
-  /** 雨具を着ている（つやが出る） */
+  /** 雨具を着ている（つやが出る・ズボンも雨具） */
   shiny?: boolean;
   /** 添え木（骨折の手当て済み） */
   splint?: boolean;
+  /** 足を引きずる（骨折） */
+  limp?: boolean;
 }
+
+export type Emote = 'cheer' | 'drink' | 'wave' | 'bow';
 
 export interface Person {
   root: THREE.Group;
@@ -88,51 +88,232 @@ export interface Person {
   update(p: Pose, dt: number, time: number): void;
   /** うなずき（あいさつ） */
   nod(): void;
+  /** 喜ぶ・水を飲む・手を振る・おじぎ（歩いているときは上半身だけ） */
+  emote(k: Emote): void;
   headWorld(out: THREE.Vector3): THREE.Vector3;
   dispose(): void;
 }
 
+// ---------------------------------------------------------------- 読み込み
+
 interface Template {
+  name: string;
   scene: THREE.Group;
-  clips: THREE.AnimationClip[];
-  body: BodyData;
+  fit: Fit;
+  clips: Map<string, THREE.AnimationClip>;
+  /** 形ごとの「元の姿勢の座標」への行列（量子化の戻しを含む） */
+  bind: Map<THREE.BufferGeometry, THREE.Matrix4>;
+  /** 腰の下・首・手首（|x|）・足首の高さ */
+  lm: THREE.Vector4;
 }
 
-let template: Template | null = null;
-let loading: Promise<Template> | null = null;
+/** 動きを作ったときの腰の高さ（anims.glb の Hips） */
+const REF_HIPS = 1.0055;
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+// 絵（GLB に埋め込んだ WebP）は <img> で読む。公開ページでは blob: を fetch できないことがあるため、
+// fetch を使う ImageBitmapLoader の代わりに TextureLoader を使わせる
+loader.register((parser) => {
+  parser.textureLoader = new THREE.TextureLoader(parser.options.manager);
+  return { name: 'img-texture' };
+});
+let base = '';
+let anims: THREE.AnimationClip[] | null = null;
+let animsLoading: Promise<void> | null = null;
+const templates = new Map<string, Template>();
+const pending = new Map<string, Promise<void>>();
 
-export function loadPeople(url: string): Promise<Template> {
-  if (loading) return loading;
-  loading = fetchBytes(url).then((b) => new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, '')).then((g) => {
-    const scene = g.scene as THREE.Group;
-    scene.updateMatrixWorld(true);
-    // 人形の頂点は元の姿勢のままメートル単位で入っている（服の塗り分け・体に沿う形づくりに使う）
-    const meshes: THREE.SkinnedMesh[] = [];
-    scene.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) meshes.push(o as THREE.SkinnedMesh); });
-    const body = makeBodyData(meshes);
-    const clips = g.animations;
-    // 姿勢の重ね合わせ用（うなだれる・忍び足・うなずき・首振り）
-    for (const name of ['sad_pose', 'sneak_pose', 'agree', 'headShake']) {
-      const c = clips.find((k) => k.name === name);
-      if (c) THREE.AnimationUtils.makeClipAdditive(c);
-    }
-    for (const name of ['sad_pose', 'sneak_pose']) {
-      const c = clips.find((k) => k.name === name);
-      if (c) {
-        const sub = THREE.AnimationUtils.subclip(c, c.name, 2, 3, 30);
-        clips[clips.indexOf(c)] = sub;
+function parse(name: string): Promise<GLTF> {
+  return fetchBytes(base + name).then((b) => loader.parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, ''));
+}
+
+/** 動き（anims.glb）を読み込む。dir は models/people/ の場所 */
+export function initPeople(dir: string): Promise<void> {
+  base = dir;
+  if (!animsLoading) animsLoading = parse('anims.glb').then((g) => { anims = g.animations; });
+  return animsLoading;
+}
+
+export const peopleReady = () => !!anims;
+export const modelReady = (name: string) => templates.has(name);
+
+/** キャラのモデルを読み込み始める（読み込み済み・読み込み中なら何もしない） */
+export function loadModel(name: string): Promise<void> {
+  const p = pending.get(name);
+  if (p) return p;
+  const q = (animsLoading ?? Promise.resolve()).then(() => parse(`${name}.glb`)).then((g) => { templates.set(name, makeTemplate(name, g)); })
+    .catch((e) => { console.warn(`人物モデル ${name} を読み込めない`, e); });
+  pending.set(name, q);
+  return q;
+}
+
+const UPPER = /^(Spine1|Spine2|Neck|Head|HeadTop_End|(Left|Right)(Shoulder|Arm|ForeArm|Hand\w*))$/;
+const boneOf = (track: string) => track.slice(0, track.lastIndexOf('.'));
+
+function makeTemplate(name: string, g: GLTF): Template {
+  const scene = g.scene as THREE.Group;
+  scene.updateMatrixWorld(true);
+  const bone: Record<string, THREE.Vector3> = {};
+  scene.traverse((o) => { if ((o as THREE.Bone).isBone) bone[o.name] = new THREE.Vector3().setFromMatrixPosition(o.matrixWorld); });
+  // 三角形を元の姿勢の座標で集める（体に沿う物を作るため）
+  const tris: number[] = [], parts: number[] = [];
+  const bind = new Map<THREE.BufferGeometry, THREE.Matrix4>();
+  const v = new THREE.Vector3();
+  scene.traverse((o) => {
+    const m = o as THREE.SkinnedMesh;
+    if (!m.isSkinnedMesh) return;
+    m.frustumCulled = false;
+    const sk = m.skeleton;
+    const B = new THREE.Matrix4().multiplyMatrices(sk.bones[0].matrixWorld, sk.boneInverses[0]).multiply(m.bindMatrix);
+    const geo = m.geometry;
+    bind.set(geo, B);
+    const pos = geo.attributes.position;
+    const part = geo.getAttribute('_part') ?? new THREE.BufferAttribute(new Uint8Array(pos.count), 1);
+    geo.deleteAttribute('_part');
+    geo.setAttribute('aPart', part);
+    const idx = geo.index;
+    const n = idx ? idx.count : pos.count;
+    for (let i = 0; i + 2 < n; i += 3) {
+      for (let k = 0; k < 3; k++) {
+        v.fromBufferAttribute(pos, idx ? idx.getX(i + k) : i + k).applyMatrix4(B);
+        tris.push(v.x, v.y, v.z);
       }
+      parts.push(part.getX(idx ? idx.getX(i) : i));
     }
-    template = { scene, clips, body };
-    return template;
   });
-  return loading;
+  const fit = makeFit(name, new Float32Array(tris), new Uint8Array(parts), bone);
+  const hipsY = bone.Hips?.y ?? REF_HIPS;
+  const lm = new THREE.Vector4(hipsY - 0.07, (bone.Neck?.y ?? 1.5) + 0.01, Math.abs(bone.LeftHand?.x ?? 0.7) - 0.03, (bone.LeftFoot?.y ?? 0.08) + 0.04);
+  // 動きをこの人に合わせる：ない骨の分を除き、腰の上下の動きを背丈に合わせる
+  const clips = new Map<string, THREE.AnimationClip>();
+  const k = hipsY / REF_HIPS;
+  for (const c of anims ?? []) {
+    const tracks: THREE.KeyframeTrack[] = [];
+    for (const t of c.tracks) {
+      if (!bone[boneOf(t.name)]) continue;
+      if (t.name === 'Hips.position') {
+        const s = t.clone();
+        for (let i = 0; i < s.values.length; i++) s.values[i] *= k;
+        tracks.push(s);
+      } else tracks.push(t);
+    }
+    clips.set(c.name, new THREE.AnimationClip(c.name, c.duration, tracks));
+  }
+  // 歩きながら使う上半身だけの動き
+  for (const n of ['cheer', 'drink', 'wave']) {
+    const c = clips.get(n);
+    if (c) clips.set(`${n}U`, new THREE.AnimationClip(`${n}U`, c.duration, c.tracks.filter((t) => UPPER.test(boneOf(t.name)))));
+  }
+  // うなずき（今の動きに重ねる）
+  const nod = clips.get('nod');
+  if (nod) {
+    const c = new THREE.AnimationClip('nodA', nod.duration, nod.tracks.filter((t) => /^(Spine2|Neck|Head)$/.test(boneOf(t.name))).map((t) => t.clone()));
+    THREE.AnimationUtils.makeClipAdditive(c);
+    clips.set('nodA', c);
+  }
+  return { name, scene, fit, clips, bind, lm };
 }
 
-export const peopleReady = () => !!template;
+// ---------------------------------------------------------------- 材質
 
-const BONES = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'LeftHand', 'RightHand', 'LeftHandMiddle1', 'RightHandMiddle1', 'LeftUpLeg', 'RightUpLeg', 'LeftLeg', 'RightLeg', 'LeftArm', 'RightArm', 'LeftForeArm', 'RightForeArm'] as const;
+interface PersonUniforms {
+  uLm: { value: THREE.Vector4 };
+  /** 上着の色と、塗る量 */
+  uJacket: { value: THREE.Vector4 };
+  /** ズボン（雨具）の色と、塗る量 */
+  uPants: { value: THREE.Vector4 };
+  /** ふくらみ（ダウン）・おなか・おなかの高さ・つや */
+  uShape: { value: THREE.Vector4 };
+  /** かぶり物のふち（正面の高さ・下がり幅・下がり始める角度・あり）。この上の髪は隠す */
+  uRim: { value: THREE.Vector4 };
+  /** 元の姿勢 → 基準の頭の座標 */
+  uHeadInv: { value: THREE.Matrix4 };
+}
+
+function personMaterial(src: THREE.Material, u: PersonUniforms, bind: THREE.Matrix4) {
+  const s = src as THREE.MeshStandardMaterial;
+  const alpha = s.alphaTest > 0;
+  const m = new THREE.MeshStandardMaterial({ map: s.map, roughness: 0.85, metalness: 0, side: s.side, alphaTest: s.alphaTest });
+  const bu = { uBind: { value: bind }, uBindInv: { value: bind.clone().invert() } };
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, u, bu);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>
+attribute float aPart;
+uniform mat4 uBind;
+uniform mat4 uBindInv;
+uniform vec4 uLm;
+uniform vec4 uShape;
+varying vec3 vBP;
+varying float vPart;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+{
+  // 元の姿勢（T 字・メートル）の座標で、上着の範囲を決めてふくらませる
+  vec3 bp = (uBind * vec4(transformed, 1.0)).xyz;
+  vPart = aPart;
+  vBP = bp;
+  if (uShape.x + uShape.y > 0.0) {
+    vec3 bn = normalize(mat3(uBind) * normal);
+    float reg = smoothstep(uLm.x - 0.03, uLm.x + 0.03, bp.y) * (1.0 - smoothstep(uLm.y - 0.04, uLm.y + 0.01, bp.y))
+      * (1.0 - smoothstep(uLm.z - 0.1, uLm.z - 0.04, abs(bp.x)));
+    if (aPart > 3.5 && aPart < 5.5) reg = 0.0;
+    // ダウンの縫い目（横の段）
+    float q = 0.72 + 0.28 * sin(bp.y * 75.0);
+    bp += bn * (uShape.x * reg * 0.022 * q);
+    // おなか
+    float g = exp(-pow((bp.y - uShape.z) / 0.13, 2.0) - pow(bp.x / 0.15, 2.0)) * smoothstep(-0.02, 0.08, bp.z);
+    bp.z += uShape.y * g * 0.12;
+    bp.y -= uShape.y * g * 0.02;
+    transformed = (uBindInv * vec4(bp, 1.0)).xyz;
+  }
+}`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+uniform vec4 uLm;
+uniform vec4 uJacket;
+uniform vec4 uPants;
+uniform vec4 uShape;
+uniform vec4 uRim;
+uniform mat4 uHeadInv;
+varying vec3 vBP;
+varying float vPart;`)
+      .replace('#include <map_fragment>', `
+// 帽子・ヘルメットの中に入る髪は描かない（はみ出さないように）
+if (uRim.w > 0.5 && vPart > 3.5 && vPart < 4.5) {
+  vec3 q = (uHeadInv * vec4(vBP, 1.0)).xyz;
+  float at = abs(atan(q.x, q.z - 0.0035));
+  float t = clamp((at - uRim.z) / (2.6 - uRim.z), 0.0, 1.0);
+  if (q.y > uRim.x - uRim.y * t * t * (3.0 - 2.0 * t) - 0.006) discard;
+}
+#include <map_fragment>
+float jReg = 0.0;
+{
+  // 上着：胴と腕（手と頭・髪は除く）。服の絵の明暗は少し残す
+  float reg = step(uLm.x, vBP.y) * step(vBP.y, uLm.y) * step(abs(vBP.x), uLm.z - 0.05);
+  if (vPart > 3.5 && vPart < 5.5) reg = 0.0;
+  float lum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+  float sh = 0.78 + 0.5 * sqrt(lum);
+  jReg = reg * uJacket.a;
+  diffuseColor.rgb = mix(diffuseColor.rgb, uJacket.rgb * sh, jReg);
+  // 雨具のズボン：腰から足首まで（靴は除く）
+  float leg = step(uLm.w, vBP.y) * step(vBP.y, uLm.x) * step(abs(vBP.x), 0.32);
+  if (vPart > 2.5 && vPart < 5.5) leg = 0.0;
+  diffuseColor.rgb = mix(diffuseColor.rgb, uPants.rgb * sh, leg * uPants.a);
+  jReg = max(jReg, leg * uPants.a);
+}`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+roughnessFactor = mix(roughnessFactor, 0.3, jReg * uShape.w);`);
+  };
+  return patchMaterial(m, { key: alpha ? 'person-a' : 'person' });
+}
+
+// ---------------------------------------------------------------- 人
+
+const BONES = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'LeftHand', 'RightHand', 'LeftHandMiddle1', 'RightHandMiddle1', 'LeftUpLeg', 'RightUpLeg', 'LeftLeg', 'RightLeg', 'LeftFoot', 'RightFoot', 'LeftArm', 'RightArm', 'LeftForeArm', 'RightForeArm'] as const;
 type BoneName = (typeof BONES)[number];
+
+/** 歩く動きの、元の速さ（足が地面を後ろへ送る速さ m/s） */
+const LOCO: Record<string, number> = { walk: 1.05, tired: 0.8, careful: 0.85, run: 1.9, limp: 1.2, up: 0.4, down: 0.6 };
+const BASE = ['idle', 'idle2', 'walk', 'tired', 'up', 'down', 'careful', 'run', 'limp', 'gasp', 'sit', 'lie', 'sleep'];
 
 const gearMat = new Map<number, THREE.Material>();
 function gm(c: number) {
@@ -142,20 +323,29 @@ function gm(c: number) {
 }
 
 const DOWN = new THREE.Vector3(0, -1, 0);
+const castCache = new Map<Template, THREE.BufferGeometry | null>();
+const tmpC = new THREE.Color();
 
 export function createPerson(o: Outfit): Person {
-  if (!template) throw new Error('人物のモデルがまだ読み込まれていない');
-  const tpl = template;
+  const t0 = templates.get(o.model);
+  if (!t0) throw new Error(`人物のモデル ${o.model} がまだ読み込まれていない`);
+  const tpl: Template = t0;
   const root = new THREE.Group();
   const body = SkeletonUtils.clone(tpl.scene) as THREE.Group;
   root.add(body);
-  const u = clothUniforms();
+  const u: PersonUniforms = {
+    uLm: { value: tpl.lm.clone() },
+    uJacket: { value: new THREE.Vector4(0, 0, 0, 0) },
+    uPants: { value: new THREE.Vector4(0.12, 0.14, 0.2, 0) },
+    uShape: { value: new THREE.Vector4(0, 0, tpl.fit.bone.Hips.y + 0.12, 0) },
+    uRim: { value: new THREE.Vector4() },
+    uHeadInv: { value: tpl.fit.head.clone().invert() },
+  };
   const ownMats: THREE.Material[] = [];
   body.traverse((c) => {
     const m = c as THREE.SkinnedMesh;
     if (!m.isSkinnedMesh) return;
-    const joints = (m.material as THREE.Material).name.includes('Joints');
-    m.material = clothMaterial(joints, u);
+    m.material = personMaterial(m.material as THREE.Material, u, tpl.bind.get(m.geometry) ?? new THREE.Matrix4());
     ownMats.push(m.material);
     m.castShadow = true;
     m.frustumCulled = false;
@@ -163,9 +353,7 @@ export function createPerson(o: Outfit): Person {
   const bones = {} as Record<BoneName, THREE.Bone>;
   body.traverse((c) => {
     const b = c as THREE.Bone;
-    if (!b.isBone) return;
-    const n = b.name.replace(/^mixamorig:?/, '') as BoneName;
-    if ((BONES as readonly string[]).includes(n)) bones[n] = b;
+    if (b.isBone && (BONES as readonly string[]).includes(b.name)) bones[b.name as BoneName] = b;
   });
   body.updateMatrixWorld(true);
   // 元の姿勢での骨の位置（物をくっつけるとき、元の姿勢の座標から骨の座標へ直す）
@@ -175,6 +363,23 @@ export function createPerson(o: Outfit): Person {
   const lens = new THREE.MeshBasicMaterial({ vertexColors: true, color: 0x333333 });
   ownMats.push(lens);
   let gearMeshes: THREE.Mesh[] = [];
+  let lampMeshes: THREE.Mesh[] = [];
+  // ギプス（手当て済みの骨折でも出す）。いるときに作る
+  let cast: THREE.Mesh | null = null;
+  function showCast(on: boolean) {
+    if (on && !cast && bones.RightLeg) {
+      let cg = castCache.get(tpl);
+      if (cg === undefined) { cg = castGeometry(tpl.fit); castCache.set(tpl, cg); }
+      if (!cg) return;
+      const g = cg.clone().applyMatrix4(bindInv.RightLeg);
+      cast = new THREE.Mesh(g, gearMaterial('fab'));
+      cast.castShadow = true;
+      cast.frustumCulled = false;
+      cast.layers.set(LAYER_NEAR);
+      bones.RightLeg.add(cast);
+    }
+    if (cast) cast.visible = on;
+  }
   // ストック（手と地面を結ぶので、骨ではなく場面に置く）
   const poleGroup = new THREE.Group();
   const poles = [new THREE.Mesh(poleGeometry(), gearMaterial('hard')), new THREE.Mesh(poleGeometry(), gearMaterial('hard'))];
@@ -183,57 +388,76 @@ export function createPerson(o: Outfit): Person {
 
   function setOutfit(no: Outfit) {
     api.outfit = no;
-    const col = (k: keyof ClothUniforms, hex: number) => (u[k].value as THREE.Color).setHex(hex);
-    col('uJacket', no.jacket);
-    if (no.accent !== undefined) col('uAccent', no.accent); else (u.uAccent.value as THREE.Color).setHex(no.jacket).multiplyScalar(0.5);
-    col('uPants', no.pants);
-    col('uBoots', no.boots ?? 0x5a4030);
-    col('uSkin', no.skin ?? 0xe0b48c);
-    col('uHair', no.hairColor ?? 0x1c1612);
-    col('uGlove', no.gloves ?? 0x2a2a30);
-    col('uGaiterC', 0x26282c);
-    const hairK: HairKind = no.hair ?? 'short';
-    u.uF1.value.set(no.female ? 1 : 0, no.beard ?? 0, no.gloves !== undefined ? 1 : 0, no.age ?? 0);
-    u.uF2.value.set(no.shorts ? 1 : 0, no.coat ? 1 : 0, no.gaiters ? 1 : 0, no.shortSleeve ? 1 : 0);
-    u.uF3.value.set(no.cast ? 1 : 0, no.belly ? 1 : 0, 0, 0);
-    u.uF4.value.set(no.muscle ?? 0, no.bowtie ? 1 : 0, HAIR_ID[hairK], no.child ? 1 : 0);
-    for (const m of gearMeshes) { m.parent?.remove(m); m.geometry.dispose(); }
+    for (const m of [...gearMeshes, ...lampMeshes]) { m.parent?.remove(m); m.geometry.dispose(); }
+    // かぶり物と、ザック
     const kit = new Kit();
-    const hg = hairGeometry(tpl.body, hairK, no.head);
-    if (hg) kit.add('Head', 'hair', hg, 0, no.hairColor ?? 0x1c1612);
-    kit.add('Head', 'skin', faceGeometry(hairK === 'long'), 0, no.skin ?? 0xe0b48c);
+    kit.xf = tpl.fit.head;
     const lamp = addHeadwear(kit, no.head, no.hat);
-    addLamp(kit, lamp, 0x2a2c30);
-    if (no.glasses) addGlasses(kit, no.glasses, no.glasses === 2 ? 0x1a1a1c : 0x3a2c24);
-    addPack(kit, tpl.body, { liters: no.packL, color: no.pack, axe: no.axe, mat: !!no.mat, baby: !!no.baby, female: no.female ? 1 : 0, belly: !!no.belly });
+    addPack(kit, tpl.fit, { liters: no.packL, color: no.pack, axe: no.axe, mat: !!no.mat, baby: !!no.baby, belly: !!no.belly });
     gearMeshes = buildKit(kit, bones, bindInv, lens);
-    for (const m of gearMeshes) m.layers.set(LAYER_NEAR);
+    // ヘッドランプ（つけているときだけ見せる）
+    const lk = new Kit();
+    lk.xf = tpl.fit.head;
+    addLamp(lk, lamp, 0x2a2c30);
+    lampMeshes = buildKit(lk, bones, bindInv, lens);
+    for (const m of [...gearMeshes, ...lampMeshes]) m.layers.set(LAYER_NEAR);
     poles.forEach((p) => { p.visible = no.poles; });
+    u.uShape.value.y = no.belly ? 1 : 0;
+    const rim = rimParams(no.head);
+    u.uRim.value.set(rim?.[0] ?? 0, rim?.[1] ?? 0, rim?.[2] ?? 0, rim ? 1 : 0);
+    setJacket(no.jacket);
+  }
+  function setJacket(c: number | undefined) {
+    const j = u.uJacket.value;
+    if (c === undefined) { j.w = 0; return; }
+    tmpC.setHex(c);
+    j.set(tmpC.r, tmpC.g, tmpC.b, 1);
   }
 
   // ---- 動き
   const mixer = new THREE.AnimationMixer(body);
-  const clip = (n: string) => tpl.clips.find((c) => c.name === n)!;
-  const idle = mixer.clipAction(clip('idle'));
-  const walk = mixer.clipAction(clip('walk'));
-  const run = mixer.clipAction(clip('run'));
-  const sad = mixer.clipAction(clip('sad_pose'));
-  const sneak = mixer.clipAction(clip('sneak_pose'));
-  const agree = mixer.clipAction(clip('agree'));
-  for (const a of [idle, walk, run, sad, sneak]) { a.play(); a.setEffectiveWeight(0); }
-  sad.blendMode = THREE.AdditiveAnimationBlendMode;
-  sneak.blendMode = THREE.AdditiveAnimationBlendMode;
-  agree.blendMode = THREE.AdditiveAnimationBlendMode;
-  agree.setLoop(THREE.LoopOnce, 1);
-  agree.clampWhenFinished = false;
-  idle.time = Math.random() * 3;
-  walk.time = Math.random();
-  let wIdle = 1, wWalk = 0, wRun = 0, wSad = 0, wSneak = 0, sitK = 0, downK = 0;
+  const acts = new Map<string, THREE.AnimationAction>();
+  const act = (n: string) => {
+    let a = acts.get(n);
+    if (!a) {
+      const c = tpl.clips.get(n);
+      if (!c) return null;
+      a = mixer.clipAction(c);
+      acts.set(n, a);
+    }
+    return a;
+  };
+  const w = new Map<string, number>();
+  let cur = 'idle';
+  {
+    const a = act('idle');
+    if (a) { a.play(); a.time = Math.random() * a.getClip().duration; w.set('idle', 1); }
+  }
+  /** 上に重ねる 1 回きりの動き */
+  let shot: { name: string; a: THREE.AnimationAction; upper: boolean; hold: boolean; t: number; len: number; w: number; out: boolean } | null = null;
+  let lastState = 'walk', lastMoving = false, idleT = 0, nodA: THREE.AnimationAction | null = null;
   const qa = new THREE.Quaternion(), ax = new THREE.Vector3(1, 0, 0);
   const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), v4 = new THREE.Vector3();
 
-  function updatePoles() {
-    const show = api.outfit.poles && root.visible && sitK < 0.3 && downK < 0.3 && !!root.parent;
+  function playShot(name: string, o: { upper?: boolean; hold?: boolean; speed?: number; reps?: number; from?: number } = {}) {
+    if (shot && shot.name === name && !shot.out) return;
+    const a = act(name);
+    if (!a) return;
+    if (shot && shot.a !== a) shot.a.stop();
+    const reps = o.reps ?? 1;
+    a.reset();
+    a.setLoop(reps > 1 ? THREE.LoopRepeat : THREE.LoopOnce, reps);
+    a.clampWhenFinished = !!o.hold;
+    a.timeScale = o.speed ?? 1;
+    a.time = o.from ?? 0;
+    a.setEffectiveWeight(0);
+    a.play();
+    const len = (a.getClip().duration * reps - (o.from ?? 0)) / (o.speed ?? 1);
+    // 前の動きから途切れずにつなぐ（倒れた姿勢から起き上がる、など）
+    shot = { name, a, upper: !!o.upper, hold: !!o.hold, t: 0, len, w: shot && shot.upper === !!o.upper ? shot.w : 0, out: false };
+  }
+
+  function updatePoles(show: boolean) {
     poleGroup.visible = show;
     if (!root.parent) return;
     if (poleGroup.parent !== root.parent) root.parent.add(poleGroup);
@@ -241,6 +465,7 @@ export function createPerson(o: Outfit): Person {
     root.updateMatrixWorld(true);
     for (let i = 0; i < 2; i++) {
       const hand = bones[i ? 'RightHand' : 'LeftHand'], mid = bones[i ? 'RightHandMiddle1' : 'LeftHandMiddle1'];
+      if (!hand) continue;
       hand.getWorldPosition(v1);
       if (mid) v1.lerp(mid.getWorldPosition(v2), 0.55);
       // 先は手の少し外・少し後ろの地面
@@ -259,87 +484,148 @@ export function createPerson(o: Outfit): Person {
     }
   }
 
-  const api: Person = {
+  /** 状態と速さから、土台の動きを選ぶ */
+  function chooseBase(p: Pose, moving: boolean, dt: number) {
+    const st = p.state;
+    if (moving) {
+      idleT = 0;
+      if (st === 'careful') return 'careful';
+      if (p.speed > 2.4) return 'run';
+      if (p.limp) return 'limp';
+      // 急な坂は、階段を上り下りする動き（切り替えに少し幅を持たせる）
+      const up = cur === 'up' ? 0.26 : 0.32, dn = cur === 'down' ? -0.26 : -0.32;
+      if (p.grade > up) return 'up';
+      if (p.grade < dn) return 'down';
+      if (st === 'gasp' || p.fatigue > 72) return 'tired';
+      return 'walk';
+    }
+    switch (st) {
+      case 'sit': return 'sit';
+      case 'sleep': return 'sleep';
+      case 'down': case 'dead': case 'slide': return 'lie';
+      case 'gasp': return 'gasp';
+      case 'wait': return 'idle2';
+      default:
+        // しばらく立っていると、まわりを見回す
+        idleT += dt;
+        if (idleT > 15) idleT = 0;
+        return idleT > 10 ? 'idle2' : 'idle';
+    }
+  }
+
+  const api: Person & { dbg(): unknown } = {
+    dbg: () => ({ cur, shot: shot && { name: shot.name, w: shot.w, t: shot.t, len: shot.len, out: shot.out }, w: Object.fromEntries(w) }),
     root,
     outfit: o,
     setOutfit,
-    nod() { agree.reset(); agree.setEffectiveWeight(1); agree.play(); },
-    headWorld(out) { return bones.Head.getWorldPosition(out); },
+    nod() {
+      if (!nodA) {
+        nodA = act('nodA');
+        if (!nodA) return;
+        nodA.blendMode = THREE.AdditiveAnimationBlendMode;
+        nodA.setLoop(THREE.LoopOnce, 1);
+      }
+      nodA.reset();
+      nodA.setEffectiveWeight(1);
+      nodA.play();
+    },
+    emote(k) {
+      if (shot && !shot.out && shot.hold) return;
+      const st = lastState;
+      if (st === 'sit' || st === 'sleep' || st === 'down' || st === 'dead' || st === 'slide') return;
+      if (k === 'bow') { if (lastMoving) api.nod(); else playShot('bow', { speed: 1.2 }); return; }
+      const reps = k === 'wave' ? 4 : 1;
+      const speed = k === 'drink' ? 1.6 : 1;
+      if (lastMoving) playShot(`${k}U`, { upper: true, reps, speed });
+      else playShot(k, { reps, speed });
+    },
+    headWorld(out) { return (bones.Head ?? root).getWorldPosition(out); },
     update(p, dt, time) {
       root.position.set(p.x, p.y, p.z);
       // 向きはなめらかに
       let d = p.heading - root.rotation.y;
       d = Math.atan2(Math.sin(d), Math.cos(d));
       root.rotation.y += d * Math.min(1, dt * 8);
-      const moving = p.speed > 0.08 && (p.state === 'walk' || p.state === 'careful');
-      const tgIdle = moving ? 0 : 1;
-      const tgRun = moving && p.speed > 2.6 ? 1 : 0;
-      const tgWalk = moving ? 1 - tgRun : 0;
-      const k = Math.min(1, dt * 5);
-      wIdle += (tgIdle - wIdle) * k; wWalk += (tgWalk - wWalk) * k; wRun += (tgRun - wRun) * k;
-      const tired = smoothstep(35, 95, p.fatigue);
-      const tgSad = p.state === 'gasp' ? 1 : p.state === 'rest' || p.state === 'sit' ? 0.4 : tired * 0.85;
-      const tgSneak = p.state === 'careful' ? 0.75 : 0;
-      wSad += (tgSad - wSad) * k; wSneak += (tgSneak - wSneak) * k;
-      idle.setEffectiveWeight(wIdle); walk.setEffectiveWeight(wWalk); run.setEffectiveWeight(wRun);
-      sad.setEffectiveWeight(wSad); sneak.setEffectiveWeight(wSneak);
-      // 足の運び：登りは小股でゆっくり、速いほど回転を上げる
-      const cad = clamp(0.45 + p.speed * 0.42, 0.5, 1.5);
-      walk.timeScale = cad;
-      run.timeScale = clamp(p.speed / 3.6, 0.7, 1.4);
+      const st = p.state;
+      const moving = p.speed > 0.08 && (st === 'walk' || st === 'careful' || st === 'gasp');
+      // ---- 倒れる・滑る・起き上がる
+      const lying = (s: string) => s === 'down' || s === 'dead' || s === 'slide';
+      if (st !== lastState) {
+        if (st === 'slide') playShot('slip', { hold: true });
+        else if (st === 'down' && lastState !== 'slide' && lastState !== 'dead') playShot('knock', { hold: true, speed: 1.4 });
+        else if (lying(lastState) && !lying(st) && st !== 'sleep') {
+          if (shot?.hold) shot.out = true;
+          playShot('getup', { speed: 2.2, from: 1.0 });
+        }
+      }
+      lastState = st;
+      lastMoving = moving;
+      // ---- 土台の動き
+      const want = chooseBase(p, moving, dt);
+      if (want !== cur && act(want)) {
+        const na = act(want)!, oa = act(cur);
+        if (!na.isRunning()) {
+          na.reset();
+          na.play();
+          // 歩く動き同士は、足の運びの段階をそろえる
+          if (oa && LOCO[want] && LOCO[cur]) na.time = (oa.time / oa.getClip().duration) * na.getClip().duration;
+          else if (!LOCO[want]) na.time = Math.random() * na.getClip().duration * 0.5;
+        }
+        cur = want;
+      }
+      if (LOCO[cur]) act(cur)!.timeScale = clamp(p.speed / LOCO[cur], 0.5, 1.8);
+      const kf = Math.min(1, dt * 6);
+      // 1 回きりの動きの重み
+      let full = 0, upper = 0;
+      if (shot) {
+        shot.t += dt;
+        if (shot.hold && !lying(st)) shot.out = true;
+        if (!shot.hold && shot.t > shot.len - 0.3) shot.out = true;
+        shot.w = clamp(shot.w + (shot.out ? -dt : dt) * 4, 0, 1);
+        if (shot.out && shot.w <= 0) { shot.a.stop(); shot = null; } else if (shot.upper) upper = shot.w; else full = shot.w;
+      }
+      for (const n of BASE) {
+        const a = acts.get(n);
+        if (!a) continue;
+        const tg = n === cur ? 1 : 0;
+        let ww = w.get(n) ?? 0;
+        ww += (tg - ww) * kf;
+        if (ww < 0.002 && tg === 0) { ww = 0; if (a.isRunning()) a.stop(); }
+        w.set(n, ww);
+        a.setEffectiveWeight(ww * (1 - full));
+      }
+      if (shot) shot.a.setEffectiveWeight(shot.upper ? upper * 12 : full);
       mixer.update(dt);
       // ---- 動きに重ねる
-      const sitT = p.state === 'sit' || p.state === 'rest' ? 1 : 0;
-      sitK += (sitT - sitK) * Math.min(1, dt * 3);
-      const downT = p.state === 'down' || p.state === 'slide' ? 1 : 0;
-      downK += (downT - downK) * Math.min(1, dt * 4);
-      // 子どもは頭が大きめ
-      bones.Head.scale.setScalar(api.outfit.child ? 1.12 : 1);
-      // 坂の前傾（登り）・後傾（下り）
-      const lean = clamp(p.grade, -0.6, 0.8) * (moving ? 0.38 : 0.1) + tired * 0.08;
-      qa.setFromAxisAngle(ax, lean);
-      bones.Spine.quaternion.multiply(qa);
+      // ゆるい坂の前傾（登り）・後傾（下り）。急な坂は動きそのものが変わる
+      if (moving && (cur === 'walk' || cur === 'tired' || cur === 'careful' || cur === 'limp') && bones.Spine) {
+        const tired = smoothstep(35, 95, p.fatigue);
+        qa.setFromAxisAngle(ax, clamp(p.grade, -0.35, 0.4) * 0.3 + tired * 0.05);
+        bones.Spine.quaternion.multiply(qa);
+      }
       // 息切れ：肩が上下する
-      const br = Math.max(p.breath / 100, p.state === 'gasp' ? 1 : 0);
-      if (br > 0.2) {
-        const s = Math.sin(time * (5 + br * 4)) * 0.05 * br;
-        qa.setFromAxisAngle(ax, s);
+      const br = Math.max(p.breath / 100, st === 'gasp' ? 1 : 0);
+      if (br > 0.2 && bones.Spine2 && full < 0.5) {
+        qa.setFromAxisAngle(ax, Math.sin(time * (5 + br * 4)) * 0.035 * br);
         bones.Spine2.quaternion.multiply(qa);
       }
-      // 座る（腰を落とし、膝を曲げる）
-      if (sitK > 0.01) {
-        qa.setFromAxisAngle(ax, -1.45 * sitK);
-        bones.LeftUpLeg.quaternion.multiply(qa);
-        bones.RightUpLeg.quaternion.multiply(qa);
-        qa.setFromAxisAngle(ax, 1.5 * sitK);
-        bones.LeftLeg.quaternion.multiply(qa);
-        bones.RightLeg.quaternion.multiply(qa);
-      }
-      body.position.y = -0.5 * sitK;
-      // 倒れている・滑っている
-      body.rotation.x = -1.35 * downK;
-      body.position.z = -0.6 * downK;
-      body.position.y += 0.18 * downK;
-      // ヘッドランプ
-      lens.color.setHex(p.lamp ? 0xffffff : 0x2a2a2a);
       // 着ている物
-      if (p.jacket !== undefined && p.jacket !== api.outfit.jacket) {
-        (u.uJacket.value as THREE.Color).setHex(p.jacket);
-        (u.uAccent.value as THREE.Color).setHex(p.jacket).multiplyScalar(0.55);
-      } else if (p.jacket !== undefined) {
-        (u.uJacket.value as THREE.Color).setHex(api.outfit.jacket);
-        if (api.outfit.accent !== undefined) (u.uAccent.value as THREE.Color).setHex(api.outfit.accent);
-        else (u.uAccent.value as THREE.Color).setHex(api.outfit.jacket).multiplyScalar(0.5);
-      }
-      u.uF3.value.x = api.outfit.cast || p.splint ? 1 : 0;
-      u.uF3.value.z = p.puffy ? 1 : 0;
-      u.uF3.value.w = p.shiny ? 1 : 0;
-      updatePoles();
+      if (p.jacket !== undefined) setJacket(p.jacket); else setJacket(api.outfit.jacket);
+      u.uShape.value.x = p.puffy ? 1 : 0;
+      u.uShape.value.w = p.shiny ? 1 : 0;
+      u.uPants.value.w = p.shiny ? 1 : 0;
+      showCast(!!(api.outfit.cast || p.splint));
+      // ヘッドランプ
+      for (const m of lampMeshes) m.visible = p.lamp;
+      lens.color.setHex(p.lamp ? 0xffffff : 0x2a2a2a);
+      updatePoles(api.outfit.poles && root.visible && !!LOCO[cur] && full < 0.3 && w.get(cur)! > 0.5);
     },
     dispose() {
       mixer.stopAllAction();
+      mixer.uncacheRoot(body);
       poleGroup.parent?.remove(poleGroup);
-      for (const m of gearMeshes) m.geometry.dispose();
+      for (const m of [...gearMeshes, ...lampMeshes]) m.geometry.dispose();
+      cast?.geometry.dispose();
       for (const m of ownMats) m.dispose();
     },
   };

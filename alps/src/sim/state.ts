@@ -265,6 +265,8 @@ export type GameEvent =
   | { type: 'arrive'; placeId: string }
   | { type: 'summit'; name: string; y: number }
   | { type: 'speech'; who: 'npc' | 'member' | 'me'; id: number; text: string }
+  /** 水を飲む・食べる（見た目の動きのため） */
+  | { type: 'act'; what: 'drink' | 'eat' }
   | { type: 'sleep'; report: SleepReport }
   | { type: 'end'; mode: Mode };
 
