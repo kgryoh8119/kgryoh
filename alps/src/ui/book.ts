@@ -1,4 +1,4 @@
-// 登山手帳（登山家レベル・勲章・特殊スキル・コネ・登った山・コース・アルバム）と山道具店（身につける物・害獣対策）
+// 登山手帳（登山家レベル・勲章・特殊スキル・コネ・登った山・コース・アルバム・遊び方）と山道具店（身につける物・害獣対策）
 import {
   MEDALS, SPECIALS, CONNS, levelOf, levelTitle, skillSlots, toggleSkill, courseLock, xpStep, type CareerSave,
 } from '../sim/career.ts';
@@ -9,12 +9,17 @@ import { WEARS, WEAPON_SHOP, SLOT_LABEL, COLORS, unlockReason, type Locker, type
 import { loadAlbum, removePhoto, albumMax, type Photo } from './album.ts';
 import { stars } from './plan.ts';
 import { exportCode, readCode, applyCode, downloadCode, prepareDownload, describe } from './backup.ts';
+import { guideHtml } from './guide.ts';
+import type { Cloud } from './cloud.ts';
 
+const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const yen = (n: number) => `${Math.round(n).toLocaleString()} 円`;
 
 export interface BookUi {
   showBook(tab?: string): void;
+  /** アカウントへの保存の状態が変わった（記録の保存のページを開いていれば書き直す） */
+  refreshData(): void;
   showShop(back: () => void): void;
 }
 
@@ -27,6 +32,10 @@ export function createBookUi(o: {
   onScreen: (id: string) => void;
   /** 写真を大きく見る */
   viewPhoto: (p: Photo, list: Photo[]) => void;
+  /** チュートリアルをもう一度 */
+  onTutorial: () => void;
+  /** アカウントへの保存 */
+  cloud: () => Cloud;
 }): BookUi {
   const bookBody = document.getElementById('bookBody')!;
   const shopBody = document.getElementById('shopBody')!;
@@ -36,17 +45,54 @@ export function createBookUi(o: {
   document.getElementById('shopBack')!.addEventListener('click', () => shopBack());
   let shopTab: Slot | 'weapon' = 'pack';
 
-  const TABS: [string, string][] = [['level', 'レベル'], ['medal', '勲章'], ['skill', 'スキル'], ['conn', 'コネ'], ['peak', '山'], ['course', 'コース'], ['album', 'アルバム'], ['data', '記録の保存']];
+  const TABS: [string, string][] = [['level', 'レベル'], ['medal', '勲章'], ['skill', 'スキル'], ['conn', 'コネ'], ['peak', '山'], ['course', 'コース'], ['album', 'アルバム'], ['guide', '遊び方'], ['data', '記録の保存']];
+
+  /** アカウントへの保存の状態（記録の保存のページの上） */
+  let cloudBox: HTMLElement | null = null;
+  function renderCloud() {
+    if (!cloudBox) return;
+    const c = o.cloud(), st = c.status(), at = c.lastAt();
+    const when = at ? new Date(at).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+    const line = st === 'ready' ? `自動で保存しています。${when ? `最後に保存：${when}` : 'まだ保存していません'}`
+      : st === 'saving' ? '保存しています…'
+      : st === 'connecting' ? 'つないでいます…'
+      : st === 'readonly' ? c.why()
+      : st === 'error' ? `⚠ ${c.why()}`
+      : `使えません（${c.why() || 'この画面では使えません'}）。下の「書き出す」で移してください`;
+    cloudBox.innerHTML = `<h2>☁ アカウントに保存</h2>
+      <p class="note">claude.ai で同じアカウントで開けば、<b>別の端末（スマホとパソコンなど）でも続き</b>から遊べます。
+      保存先はあなただけが読める場所です。写真は入りません。</p><p class="cst"></p>`;
+    (cloudBox.querySelector('.cst') as HTMLElement).textContent = line;
+    const row = document.createElement('div');
+    row.className = 'btnRow';
+    if (st === 'ready' || st === 'error') {
+      const b = document.createElement('button');
+      b.textContent = '☁ 今すぐ保存';
+      b.addEventListener('click', () => c.saveNow());
+      row.appendChild(b);
+    }
+    if (c.pending()) {
+      const p = document.createElement('p');
+      p.className = 'note';
+      p.textContent = '別の端末の新しい記録があります。タイトル画面で、読み込むか、この端末の記録を使うか選んでください。';
+      cloudBox.appendChild(p);
+    }
+    if (row.children.length) cloudBox.appendChild(row);
+  }
 
   /** 記録の書き出し・読み込み */
   function renderData() {
     const code = exportCode();
     prepareDownload();
+    cloudBox = document.createElement('div');
+    cloudBox.className = 'dataBox cloudBox';
+    bookBody.appendChild(cloudBox);
+    renderCloud();
     const box = document.createElement('div');
     box.className = 'dataBox';
     box.innerHTML = `<h2>書き出す</h2>
-      <p class="note">記録（主人公の成長・お金・登山家レベル・勲章・装備・設定）は、<b>この端末のブラウザの中だけ</b>にあります。
-      別の端末で続けるときや、ブラウザのデータを消す前に、下のコードを取っておいてください。写真は入りません。</p>
+      <p class="note">記録（主人公の成長・お金・登山家レベル・勲章・装備・設定）は、<b>この端末のブラウザの中</b>にあります（上のアカウントへの保存が使えるときは、そちらにも）。
+      claude.ai の外で遊ぶときや、ブラウザのデータを消す前は、下のコードを取っておいてください。写真は入りません。</p>
       <textarea class="code" readonly rows="5"></textarea>
       <div class="btnRow"><button class="dl">📄 ファイルに保存</button><button class="cp">📋 コードをコピー</button></div>
       <p class="note msgOut"></p>
@@ -169,6 +215,17 @@ export function createBookUi(o: {
         g.appendChild(row);
       }
       bookBody.appendChild(g);
+    } else if (tab === 'guide') {
+      const top = document.createElement('div');
+      top.className = 'guideTop';
+      top.innerHTML = '<p class="note">チュートリアルで説明したことと、チュートリアルでは出てこない場面（小屋泊・夜・天気・クマ・遭難）のまとめです。山の中でも ☰ メニューの「遊び方のてびき」から読めます。</p>';
+      const b = document.createElement('button');
+      b.className = 'primary';
+      b.textContent = '🎓 チュートリアルをもう一度（西穂丸山・10 分ほど）';
+      b.addEventListener('click', () => o.onTutorial());
+      top.appendChild(b);
+      bookBody.appendChild(top);
+      add(guideHtml(touch));
     } else if (tab === 'data') {
       renderData();
     } else if (tab === 'conn') {
@@ -282,6 +339,7 @@ export function createBookUi(o: {
 
   return {
     showBook(t) { if (t) tab = t; renderBook(); o.onScreen('book'); },
+    refreshData() { if (tab === 'data' && cloudBox?.isConnected) renderCloud(); },
     showShop(back) { shopBack = back; renderShop(); o.onScreen('shop'); },
   };
 }

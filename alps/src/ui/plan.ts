@@ -1,7 +1,9 @@
 // 山行の計画（季節・コース・人数・泊まり方・出発時刻・遊び方）と、パッキング（身につける物・何をいくつ持つか）。
 // コースはいつも登山口から始まり、下山口で終わる。山頂は途中の目標
 import { SEASONS, SEASON_ORDER, type SeasonId } from '../sim/season.ts';
-import { planRoute, hm } from '../sim/route.ts';
+import { planRoute, hm, type Route } from '../sim/route.ts';
+import { recommendForRoute, supplyNeed, type SupplyNeed } from '../sim/supply.ts';
+import { profileEl } from './profile.ts';
 import { COURSES, courseById, courseLevel, peakDef, type Course } from '../sim/mountains.ts';
 import {
   ITEMS, ITEM_CATS, WEAPONS, STAY_LABEL, packCheck, packLimitFor, packingKg, packingLiters, recommendPacking,
@@ -103,19 +105,45 @@ export function createPlanUi(opts: {
   /** 計画の「くわしい設定」を開いているか（詳しい人向け） */
   let planPro = (() => { try { return localStorage.getItem('alps-planpro') === '1'; } catch { return false; } })();
   const meter = document.getElementById('packMeter')!;
-  const routeCache = new Map<string, string>();
+  const routeCache = new Map<string, Route | null>();
 
-  function routeSummary(stops: string[]): string {
-    if (!terrain) return '';
+  /** 地点の名前の並びから、ルート（コースタイムつき）を引く。結果は覚えておく */
+  function routeOf(stops: string[]): Route | null {
+    if (!terrain) return null;
     const key = stops.join('>');
     let r = routeCache.get(key);
     if (r === undefined) {
       const pl = stops.map((n) => placeByName(terrain!, n)).filter((q): q is Place => !!q);
-      const rt = pl.length >= 2 && pl.length === stops.length ? planRoute(terrain, pl) : null;
-      r = rt ? `${(rt.length / 1000).toFixed(1)} km・登り ${Math.round(rt.up)} m・下り ${Math.round(rt.down)} m・コースタイム 約${hm(rt.hours)}` : '道が見つからない';
+      r = pl.length >= 2 && pl.length === stops.length ? planRoute(terrain, pl) : null;
       routeCache.set(key, r);
     }
     return r;
+  }
+
+  function routeSummary(stops: string[]): string {
+    if (!terrain) return '';
+    const rt = routeOf(stops);
+    return rt ? `${(rt.length / 1000).toFixed(1)} km・登り ${Math.round(rt.up)} m・下り ${Math.round(rt.down)} m・コースタイム 約${hm(rt.hours)}` : '道が見つからない';
+  }
+
+  /** 水と行動食の目安（コースの長さと水を足せる小屋から）。道がわからなければ null */
+  function curNeed(): SupplyNeed | null {
+    const r = routeOf(planStops(plan));
+    return r ? supplyNeed(r, SEASONS[plan.season], plan.nights, !!plan.packing.stove) : null;
+  }
+
+  /** 「足りる？」の行：持っている量と目安を比べる */
+  function supplyRows(need: SupplyNeed): string {
+    const w = plan.packing.water ?? 0, sn = plan.packing.snack ?? 0;
+    const mark = (have: number, want: number, many: number) => have < want
+      ? `<span class="sLack">⚠ 足りないかも</span>`
+      : have >= want + many ? `<span class="sMany">多め（重くなる）</span>` : `<span class="sOk">✓ 足りる</span>`;
+    const leg = need.legH > 0 ? `水を足せない最長の区間：${esc(short(need.legFrom))} → ${esc(short(need.legTo))}（約${hm(need.legH)}）` : '';
+    const refill = need.melt ? 'バーナーで雪を溶かして水を作れる' : need.refill.length ? `途中で水を買える：${esc(need.refill.map(short).join('・'))}` : '途中で水を買える小屋はない';
+    return `<div class="supply"><b>足りる？</b>
+      <div class="sRow"><span>💧 水</span><span class="sv">${w.toFixed(1)} L ／ 目安 ${need.waterL.toFixed(1)} L</span>${mark(w, need.waterL, 1.5)}</div>
+      <div class="sRow"><span>🍫 行動食</span><span class="sv">${sn} 個 ／ 目安 ${need.snack} 個</span>${mark(sn, need.snack, 6)}</div>
+      <small>${leg}${leg ? '<br>' : ''}${refill}。暑い日・ゆっくり歩く人は多めに</small></div>`;
   }
 
   function seg<T extends string | number>(name: string, items: [T, string][], cur: T, on: (v: T) => void) {
@@ -161,7 +189,8 @@ export function createPlanUi(opts: {
   const owned = () => opts.locker().owned;
 
   function resetPacking() {
-    const r = recommendPacking(plan.season, plan.stay, plan.nights);
+    // 季節と泊まり方のおすすめに、コースの長さ（水を足せない区間）に合わせた水と行動食
+    const r = recommendForRoute(routeOf(planStops(plan)), SEASONS[plan.season], plan.stay, plan.nights);
     // 持っていない害獣対策の道具は入れない
     for (const id of WEAPONS) if (id !== 'bell' && !owned().includes(id)) delete r.packing[id];
     plan.packing = r.packing;
@@ -248,7 +277,7 @@ export function createPlanUi(opts: {
     const customLock = lv.level < CUSTOM_LEVEL ? `登山家レベル ${CUSTOM_LEVEL} で解放` : null;
     if (plan.course === 'custom' && customLock) plan.course = 'enzan';
     cards.push(opt(`<b>自分で決める</b><small>登山口・目指す山（小屋）・下山口を選ぶ。縦走もピストンも</small>${customLock ? `<small class="lock">🔒 ${customLock}</small>` : ''}`,
-      plan.course === 'custom', customLock ? null : () => { plan.course = 'custom'; }, customLock ? 'locked' : ''));
+      plan.course === 'custom', customLock ? null : () => { plan.course = 'custom'; if (!packTouched) resetPacking(); }, customLock ? 'locked' : ''));
     for (const c of shut) cards.push(courseCard(c, courseLock(cr, c)));
     const courseSec = section(`コース（${open.length} / ${COURSES.length} 解放）`, grid(true, ...cards));
     courseSec.insertAdjacentHTML('beforeend', '<p class="note">ゴールは下山口（登山口・ロープウェイの駅）。目指す山頂に立ってから無事に下りると「完登」、途中で引き返しても無事に下りれば「撤退」として記録に残ります。</p>');
@@ -261,7 +290,7 @@ export function createPlanUi(opts: {
         <label>目指す所<select id="pVia">${placeOptions(['peak', 'hut', 'tentsite'], plan.via, '（なし：下山口へ歩く）')}</select></label>
         <label>下山口<select id="pTo">${placeOptions(['trailhead'], plan.to)}</select></label>
       </div><p class="note">${plan.from === plan.to ? 'ピストン（同じ道を戻る）' : '縦走（別の下山口へ）'}${tg.length ? `・目標 ${esc(tg.join('・'))}` : ''}<br>${esc(routeSummary(planStops(plan)))}</p>`;
-      const bind = (id: string, k: 'from' | 'via' | 'to') => box.querySelector(id)!.addEventListener('change', (e) => { plan[k] = (e.target as HTMLSelectElement).value; render(); });
+      const bind = (id: string, k: 'from' | 'via' | 'to') => box.querySelector(id)!.addEventListener('change', (e) => { plan[k] = (e.target as HTMLSelectElement).value; if (!packTouched) resetPacking(); render(); });
       bind('#pFrom', 'from'); bind('#pVia', 'via'); bind('#pTo', 'to');
       courseSec.appendChild(box);
     }
@@ -269,6 +298,9 @@ export function createPlanUi(opts: {
       courseSec.insertAdjacentHTML('beforeend', '<p class="note">冬は上高地へのバスが運休（釜トンネルから歩く）。ゲームでは上高地から出発します。</p>');
     }
     body.appendChild(courseSec);
+    // コースの高低図と区間ごとの時間
+    const rt = routeOf(planStops(plan));
+    if (rt && rt.stops.length >= 2) body.appendChild(section('高低図と区間の時間', profileEl(rt, planTargets(plan, terrain))));
     // ここから下は「くわしい設定」（標準はコースのおすすめのまま。詳しい人は開いて変える）
     const pro = document.createElement('details');
     pro.className = 'planPro';
@@ -416,8 +448,16 @@ export function createPlanUi(opts: {
     const winter = plan.season === 'winter', snow = winter || plan.season === 'spring';
     const night = plan.stay !== 'day';
     switch (id) {
-      case 'water': return winter ? '冬は凍りにくい量だけ。雪を溶かして作る' : plan.season === 'summer' ? '夏は汗が多い。小屋で買い足せる' : '1 時間に 0.3〜0.5 L が目安。小屋で買い足せる';
-      case 'snack': return '1 時間に 1 個くらい。少し多めに';
+      case 'water': {
+        const nd = curNeed();
+        if (nd?.melt) return '冬は凍りにくい量だけ。足りなければ雪を溶かして作る';
+        if (nd && nd.legH > 0) return `水を足せない最長の区間（${short(nd.legFrom)} → ${short(nd.legTo)}・約${hm(nd.legH)}）の分と予備${nd.refill.length ? '。途中の小屋で買い足せる' : ''}`;
+        return plan.season === 'summer' ? '夏は汗が多い。小屋で買い足せる' : '1 時間に 0.3 L ほどが目安。小屋で買い足せる';
+      }
+      case 'snack': {
+        const r = routeOf(planStops(plan));
+        return r ? `歩く時間 約${hm(r.hours)}。体の蓄えで足りない分と、予備 2 個` : '1 時間に 1 個くらい。少し多めに';
+      }
       case 'meal': return '夕食と朝食。お湯で戻す';
       case 'stove': return winter ? '雪を溶かして水を作る・温かい食事' : '山ごはんと温かい飲み物に';
       case 'down': return '休憩・山頂・朝晩は夏でも冷える';
@@ -507,6 +547,7 @@ export function createPlanUi(opts: {
       sec.className = 'planSec';
       sec.dataset.cat = cat;
       sec.innerHTML = `<h2>${cat}</h2>`;
+      if (cat === '食料・水') { const nd = curNeed(); if (nd) sec.insertAdjacentHTML('beforeend', supplyRows(nd)); }
       for (const it of ITEMS.filter((i) => i.cat === cat)) {
         const n = plan.packing[it.id] ?? 0;
         const weapon = (WEAPONS as ItemId[]).includes(it.id) && it.id !== 'bell';
@@ -565,7 +606,10 @@ export function createPlanUi(opts: {
     if (plan.season === 'winter' && !p.winterwear) warns.push('冬用アウターがないと凍える');
     if (!p.lamp) warns.push('ヘッドランプがない（暗くなると歩けない）');
     if (!p.rain) warns.push('レインウェアがない');
-    if ((p.water ?? 0) < 1) warns.push('水が少ない');
+    const need = curNeed();
+    if (need && (p.water ?? 0) < need.waterL) warns.push(`水が目安（${need.waterL} L）より少ない`);
+    else if (!need && (p.water ?? 0) < 1) warns.push('水が少ない');
+    if (need && (p.snack ?? 0) < need.snack) warns.push(`行動食が目安（${need.snack} 個）より少ない`);
     if (plan.stay === 'tent' && !p.tent) warns.push('テント泊なのにテントがない');
     if ((plan.stay === 'tent' || plan.stay === 'bivy') && !(p.sleeping || p.sleepingWinter)) warns.push('寝袋がない');
     if (course?.helmet === 'required' && !p.helmet) warns.push('ヘルメット必携の区間がある');
@@ -602,6 +646,6 @@ export function createPlanUi(opts: {
     set plan(p: Plan) { plan = p; },
     showPlan() { render(); opts.onScreen('plan'); },
     showPack() { renderPack(); opts.onScreen('pack'); },
-    setTerrain(t) { terrain = t; routeCache.clear(); },
+    setTerrain(t) { terrain = t; routeCache.clear(); if (!packTouched) resetPacking(); },
   };
 }

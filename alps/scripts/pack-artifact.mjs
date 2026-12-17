@@ -10,6 +10,8 @@ const out = resolve(process.argv[2] ?? 'dist-artifact');
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 copyFileSync(join(src, 'index.html'), join(out, 'index.html'));
+// 一覧やリンクの見本の絵（db を使うページは自動で撮られないので、タイトル画面を撮っておいたもの）
+try { copyFileSync(join(src, 'thumb.jpg'), join(out, 'thumb.jpg')); } catch { /* なくてもよい */ }
 const SERVED = /\.(json|html|txt)$/;
 /** フォルダの中を（下のフォルダも）たどって写す */
 function pack(dir) {

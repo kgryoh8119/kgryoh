@@ -89,7 +89,10 @@ export function createSound(): Sound {
     ensure();
     if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
   };
+  // iPhone の Safari は、指を離したとき（touchend・click）でないと音を出させてくれないことがあるので、そこでも試す
   window.addEventListener('pointerdown', unlock, { passive: true });
+  window.addEventListener('touchend', unlock, { passive: true });
+  window.addEventListener('click', unlock, { passive: true });
   window.addEventListener('keydown', unlock);
   document.addEventListener('visibilitychange', () => {
     if (!ctx) return;

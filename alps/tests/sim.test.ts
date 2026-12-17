@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { decodeCore } from '../src/sim/data.ts';
-import { buildTerrain, cloneTerrain, groundAt, heightAt, placeByName, insideHut, sheltersNear, type Terrain } from '../src/sim/terrain.ts';
+import { buildTerrain, cloneTerrain, groundAt, heightAt, placeByName, insideHut, sheltersNear, signalAt, trailDistAt, type Terrain } from '../src/sim/terrain.ts';
 import { newGame, step, carriedKg, NO_INPUT, type Input, type NewGameOptions } from '../src/sim/game.ts';
 import { tobler, walkSpeed, pandolf, thermalStep, FITNESS } from '../src/sim/body.ts';
 import { slipRate, qteWindow, startSlide, slideStep, pressArrest, type SlipFactors } from '../src/sim/hazards.ts';
@@ -18,7 +18,7 @@ import { HUTS, hutOpen } from '../src/sim/huts.ts';
 import { S } from '../src/sim/terrain.ts';
 import { treesNear } from '../src/sim/trees.ts';
 import {
-  CHARAS, charaById, emptySave, charaSave, unlocked, effectiveFitness, rewardFor, applyReward, buyUpgrade, buyShop,
+  CHARAS, charaById, emptySave, charaSave, unlocked, effectiveFitness, rewardFor, applyReward, buyUpgrade, buyShop, rescueBill, RESCUE_COST,
 } from '../src/sim/chara.ts';
 import type { GameState } from '../src/sim/state.ts';
 
@@ -293,6 +293,129 @@ describe('滑落', () => {
       expect(p.bleeding).toBe(0);
       expect(s.stats.slides + s.stats.slips).toBe(0);
     }
+  });
+});
+
+describe('遭難と救助', () => {
+  const MARU = ['西穂高口駅（新穂高ロープウェイ）', '西穂山荘', '西穂丸山', '西穂山荘', '西穂高口駅（新穂高ロープウェイ）'];
+  /** 西穂山荘から見て (dx, dz) の所へ立たせる（道から 150 m ほど外れた、電波のない谷と、電波の入る斜面） */
+  const putAt = (s: GameState, dx: number, dz: number) => {
+    const h = place(s.terrain, '西穂山荘'), p = s.player;
+    p.x = h.x + dx; p.z = h.z + dz; p.y = heightAt(s.terrain, p.x, p.z);
+    s.auto = false;
+  };
+  const NO_SIGNAL: [number, number] = [-540, 560], SIGNAL: [number, number] = [-600, -440];
+  const ended = (s: GameState, mode: string) => s.events.some((e) => e.type === 'end' && e.mode === mode);
+
+  it('（前提）選んだ 2 か所は、どちらも道から大きく外れ、片方は圏外・片方は電波が入る', () => {
+    const s = game({ stops: MARU });
+    const h = place(s.terrain, '西穂山荘');
+    for (const [dx, dz] of [NO_SIGNAL, SIGNAL]) expect(trailDistAt(s.terrain, h.x + dx, h.z + dz)).toBeGreaterThan(60);
+    expect(signalAt(s.terrain, h.x + NO_SIGNAL[0], h.z + NO_SIGNAL[1])).toBeLessThan(0.4);
+    expect(signalAt(s.terrain, h.x + SIGNAL[0], h.z + SIGNAL[1])).toBeGreaterThan(0.5);
+  });
+
+  it('登山道から大きく外れると遭難になり、道に戻ると解ける', () => {
+    const s = game({ stops: MARU });
+    putAt(s, ...NO_SIGNAL);
+    run(s, 1);
+    expect(s.player.lost).toBe(true);
+    const h = place(s.terrain, '西穂山荘');
+    s.player.x = h.x; s.player.z = h.z; s.player.y = heightAt(s.terrain, h.x, h.z);
+    run(s, 1);
+    expect(s.player.lost).toBe(false);
+  });
+
+  it('応急処置で出血が止まり、骨折が固定される（救急用品を 1 回分使う）', () => {
+    const s = game({ stops: MARU });
+    const p = s.player;
+    p.bleeding = 0.045; p.fracture = 1; p.hp = 70;
+    const left = s.gear.firstAidLeft;
+    step(s, { ...idle, actions: ['aid'] }, 0.05);
+    expect(p.mode).toBe('treat');
+    run(s, 125);
+    expect(p.bleeding).toBe(0);
+    expect(p.fracture).toBe(2);
+    expect(s.gear.firstAidLeft).toBe(left - 1);
+  });
+
+  it('圏外・スマホなし・電池切れでは救助を呼べず、電波の入る所なら呼べる（1〜2 時間）', () => {
+    const s = game({ stops: MARU });
+    putAt(s, ...NO_SIGNAL);
+    step(s, { ...idle, actions: ['rescue'] }, 0.05);
+    expect(s.rescue).toBeNull();
+    expect(s.log.some((l) => l.text.includes('圏外'))).toBe(true);
+    putAt(s, ...SIGNAL);
+    s.player.phone = 2;
+    step(s, { ...idle, actions: ['rescue'] }, 0.05);
+    expect(s.rescue).toBeNull();
+    s.player.phone = 80;
+    step(s, { ...idle, actions: ['rescue'] }, 0.05);
+    expect(s.rescue).not.toBeNull();
+    expect(s.rescue!.eta).toBeGreaterThanOrEqual(3600);
+    expect(s.rescue!.eta).toBeLessThanOrEqual(6000);
+
+    const rec = recommendPacking('summer', 'day', 0);
+    const noPhone = game({ stops: MARU, packing: { ...rec.packing, phone: 0 }, pack: rec.pack });
+    putAt(noPhone, ...SIGNAL);
+    step(noPhone, { ...idle, actions: ['rescue'] }, 0.05);
+    expect(noPhone.rescue).toBeNull();
+  });
+
+  it('暗いあいだと悪天候はヘリが飛べず、明るく晴れていれば来て生還（ビバークして待っても同じ）', () => {
+    const wait = (o: Partial<NewGameOptions>) => {
+      const s = game({ stops: MARU, ...o });
+      putAt(s, ...SIGNAL);
+      step(s, { ...idle, actions: ['rescue'] }, 0.05);
+      step(s, { ...idle, actions: ['bivouac'] }, 0.05);
+      expect(s.player.mode).toBe('bivouac');
+      s.rescue!.eta = 60;
+      run(s, 90);
+      return s;
+    };
+    const night = wait({ startHour: 22 });
+    expect(night.rescue!.eta).toBeCloseTo(60, 0);
+    expect(ended(night, 'rescued')).toBe(false);
+    const storm = wait({ startHour: 10, weather: 'storm' });
+    expect(storm.rescue!.eta).toBeCloseTo(60, 0);
+    expect(ended(storm, 'rescued')).toBe(false);
+    const day = wait({ startHour: 10, weather: 'clear' });
+    expect(day.player.mode).toBe('rescued');
+    expect(ended(day, 'rescued')).toBe(true);
+  });
+
+  it('救助の練習（チュートリアル）は、呼べるかどうかだけ確かめて、本当には呼ばない', () => {
+    const s = game({ stops: MARU });
+    const drill = () => {
+      s.events.length = 0;
+      step(s, { ...idle, actions: ['rescueDrill'] }, 0.05);
+      return s.events.find((e) => e.type === 'rescueDrill') as { ok: boolean; why: string };
+    };
+    putAt(s, ...SIGNAL);
+    expect(drill().ok).toBe(true);
+    putAt(s, ...NO_SIGNAL);
+    const ng = drill();
+    expect(ng.ok).toBe(false);
+    expect(ng.why).toContain('圏外');
+    expect(s.rescue).toBeNull();
+    expect(s.player.mode).not.toBe('rescued');
+  });
+
+  it('救助の費用：山岳保険があれば 1 回分を使ってゼロ、なければ所持金から（最大 10 万円）', () => {
+    const cs = charaSave(emptySave(), CHARAS[0]);
+    cs.owned = ['insurance', 'insurance'];
+    expect(rescueBill(cs, 50000)).toMatchObject({ left: 50000 });
+    expect(cs.owned.filter((x) => x === 'insurance').length).toBe(1);
+    cs.owned = [];
+    expect(rescueBill(cs, 250000).left).toBe(250000 - RESCUE_COST);
+    expect(rescueBill(cs, 30000).left).toBe(0);
+  });
+
+  it('救助されると、ごほうびは 3 割になり、能力ポイントが 1 減る', () => {
+    const base = { level: '初級', season: 'summer', nights: 0, summits: 1, hazard: 1 };
+    const ok = rewardFor({ ...base, rescued: false }), res = rewardFor({ ...base, rescued: true });
+    expect(res.money).toBe(Math.round(ok.money * 0.3));
+    expect(res.points).toBe(Math.max(0, ok.points - 1));
   });
 });
 

@@ -273,6 +273,15 @@ export interface Reward {
 
 const LEVEL_PAY: Record<string, [number, number]> = { 初級: [8000, 1], 中級: [16000, 2], 上級: [30000, 3] };
 
+/** 救助されたときの費用：山岳保険があれば 1 回分を使い、なければ所持金から（最大 10 万円） */
+export function rescueBill(cs: CharaSave, money: number): { left: number; line: string } {
+  const ins = cs.owned.indexOf('insurance');
+  if (ins >= 0) { cs.owned.splice(ins, 1); return { left: money, line: '山岳保険で救助の費用をまかなった' }; }
+  const cost = Math.min(money, RESCUE_COST);
+  return { left: money - cost, line: `救助の費用：-${cost.toLocaleString()} 円（山岳保険に入っておくと安心）` };
+}
+export const RESCUE_COST = 100000;
+
 export function rewardFor(o: { level: string; season: string; nights: number; summits: number; rescued: boolean; hazard: number }): { money: number; points: number; lines: string[] } {
   const [base, pts] = LEVEL_PAY[o.level] ?? [10000, 1];
   const lines: string[] = [];

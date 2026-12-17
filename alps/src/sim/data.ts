@@ -1,5 +1,6 @@
 // 地形データ（scripts/build-data.mjs が国土地理院のタイルから作った public/data/）の型と読み込み
 // 出典：国土地理院（標高タイル・地理院地図Vector 提供実験）を加工
+import { unpackHeights, unpackLines } from './heightcode.ts';
 import { gunzipSync } from 'fflate';
 
 export type LineKind = 'path' | 'track' | 'road' | 'river';
@@ -33,6 +34,10 @@ export interface CoreJson {
   vegCodes: Record<string, number>;
   lines: Record<LineKind, [number, number][][]>;
   places: RawPlace[];
+  /** 標高の詰め方（'pz1'：heightcode.ts）。ないときは古い形 */
+  enc?: 'pz1';
+  /** あれば、線（lines）は JSON ではなく core.bin の植生のあとに、この種類の順で詰めてある（heightcode.ts） */
+  lineKinds?: LineKind[];
 }
 
 export interface CoreData {
@@ -65,9 +70,11 @@ function aligned(buf: Uint8Array, offset: number, bytes: number): ArrayBuffer {
 export function decodeCore(json: CoreJson, binIn: Uint8Array): CoreData {
   const bin = maybeGunzip(binIn);
   const N = json.nx * json.nz;
+  if (json.lineKinds && !json.lines) json.lines = unpackLines(bin.subarray(N * 4), json.lineKinds) as CoreJson['lines'];
   return {
     json,
-    h10: new Uint16Array(aligned(bin, 0, N * 2)),
+    // enc: 'pz1' は標高を差で詰めた形（heightcode.ts）。ないときは Uint16 をそのまま並べた古い形
+    h10: json.enc === 'pz1' ? unpackHeights(bin.subarray(0, N * 2), json.nx, json.nz, new Uint16Array(N)) : new Uint16Array(aligned(bin, 0, N * 2)),
     flags: new Uint8Array(aligned(bin, N * 2, N)),
     veg: new Uint8Array(aligned(bin, N * 3, N)),
   };
@@ -76,7 +83,9 @@ export function decodeCore(json: CoreJson, binIn: Uint8Array): CoreData {
 export function decodeRing(binIn: Uint8Array): RingData {
   const bin = maybeGunzip(binIn);
   const head = JSON.parse(new TextDecoder().decode(bin.subarray(0, 120)).trim());
-  return { ...head, h: new Int16Array(aligned(bin, 120, head.n * head.n * 2)) };
+  const N = head.n * head.n;
+  const h = head.enc === 'pz1' ? unpackHeights(bin.subarray(120, 120 + N * 2), head.n, head.n, new Int16Array(N)) : new Int16Array(aligned(bin, 120, N * 2));
+  return { n: head.n, cell: head.cell, x0: head.x0, z0: head.z0, h };
 }
 
 export interface AllData {

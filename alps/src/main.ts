@@ -19,12 +19,13 @@ import type { FxMode } from './ui/hud.ts';
 import { createSound } from './ui/sound.ts';
 import { createHints } from './ui/hints.ts';
 import { createTutorial, TUTORIAL_COURSE } from './ui/tutorial.ts';
+import { createCloud } from './ui/cloud.ts';
 import { clockText } from './sim/log.ts';
 import { dateText } from './sim/season.ts';
 import { peakDef } from './sim/mountains.ts';
 import { ANIMAL_NAME } from './sim/party.ts';
 import type { GameEvent } from './sim/state.ts';
-import { charaSave, effectiveFitness, rewardFor, applyReward, charaById, careerOf, lockerOf, type CharaDef } from './sim/chara.ts';
+import { charaSave, effectiveFitness, rewardFor, rescueBill, applyReward, charaById, careerOf, lockerOf, type CharaDef } from './sim/chara.ts';
 import { courseById, courseLevel } from './sim/mountains.ts';
 import { settleCareer, medalDef, specialDef, connDef, levelTitle, type TripSummary } from './sim/career.ts';
 import { selFor, cosmeticOf, selKgAdj } from './sim/wardrobe.ts';
@@ -45,7 +46,8 @@ const sound = createSound();
 const hints = createHints();
 // チュートリアル（photoOn・view は下で決まるので、関数で後から読む）
 const tut = createTutorial({
-  act: (a) => queued.push(a),
+  // チュートリアルの救助の練習中は、「救助を呼ぶ」を本当には呼ばない練習にする
+  act: (a) => queued.push(a === 'rescue' && tut.practiceRescue() ? 'rescueDrill' : a),
   sheet: () => hud.sheet(),
   closeSheet: () => hud.closeSheet(),
   busy: () => view.cineActive() || photoOn || document.body.classList.contains('reel'),
@@ -54,6 +56,8 @@ const tut = createTutorial({
     updateTut();
   },
 });
+// iPhone の Safari は user-scalable=no を無視して 2 本指で画面ごと拡大するので、それを止める（景色の寄り・引きは自前で扱う）
+document.addEventListener('gesturestart', (e) => e.preventDefault());
 // ボタンを押した音（画面のどのボタンでも）
 document.addEventListener('click', (ev) => { if ((ev.target as HTMLElement | null)?.closest?.('button')) sound.click(); }, true);
 
@@ -109,6 +113,24 @@ const planUi = createPlanUi({
   onBook: () => { bookBack = () => planUi.showPlan(); book.showBook(); },
 });
 let bookBack = () => screen('title');
+// ---- 記録をアカウントに保存（別の端末で続ける）。別の端末の新しい記録があれば、タイトルで聞く
+const cloud = createCloud({
+  onStatus: () => setTimeout(() => book.refreshData()),
+  onRemote: (r) => {
+    const box = $('cloudAsk');
+    if (!r) { box.classList.add('hidden'); return; }
+    box.innerHTML = '<b>☁ 別の端末の記録があります</b><p class="rs"></p><p class="ls"></p><div class="row2"><button class="primary">読み込む</button><button>この端末の記録を使う</button></div>';
+    box.querySelector('.rs')!.textContent = `${new Date(r.at).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} に保存：${r.summary}`;
+    box.querySelector('.ls')!.textContent = r.local ? `この端末：${r.local}（読み込むと置き換わります）` : '読み込むと、この端末の記録は置き換わります。';
+    const [yes, no] = box.querySelectorAll('button');
+    yes.addEventListener('click', () => {
+      if (cloud.takeRemote()) { box.innerHTML = '<b>読み込みました。もう一度起動します…</b>'; setTimeout(() => location.reload(), 600); }
+      else box.querySelector('.ls')!.textContent = '⚠ 読み込めませんでした';
+    });
+    no.addEventListener('click', () => { cloud.keepLocal(); });
+    box.classList.remove('hidden');
+  },
+});
 const book = createBookUi({
   career, locker, commit: () => charaUi.commit(), onScreen: (id) => screen(id),
   wallet: () => {
@@ -116,6 +138,8 @@ const book = createBookUi({
     return { name: c.name, icon: c.icon, money: cs.money, spend: (n) => { if (cs.money < n) return false; cs.money -= n; return true; } };
   },
   viewPhoto: (p, list) => showPhoto(p, list),
+  onTutorial: () => startTutorial(),
+  cloud: () => cloud,
 });
 $('bookBack').addEventListener('click', () => bookBack());
 $('tBook').addEventListener('click', () => { bookBack = () => screen('title'); book.showBook('level'); });
@@ -455,9 +479,9 @@ function settle(s: GameState): string {
   let left = p.money;
   const lines: string[] = [];
   if (p.mode === 'rescued') {
-    const ins = cs.owned.indexOf('insurance');
-    if (ins >= 0) { cs.owned.splice(ins, 1); lines.push('山岳保険で救助の費用をまかなった'); }
-    else { const cost = Math.min(left, 100000); left -= cost; lines.push(`救助の費用：-${cost.toLocaleString()} 円（山岳保険に入っておくと安心）`); }
+    const b = rescueBill(cs, left);
+    left = b.left;
+    lines.push(b.line);
   }
   if (p.mode === 'dead') {
     cs.money = left;
@@ -574,7 +598,8 @@ function frame(now: number) {
       const input = readInput();
       // 板やお知らせを開いているときは歩かない
       if (hud.modalOpen()) { input.mx = 0; input.mz = 0; }
-      if (!tut.holds()) step(s, input, dt);
+      // てびきを読んでいるあいだは、山の時間を止める
+      if (!tut.holds() && hud.sheet() !== 'guide') step(s, input, dt);
       if (!isEnded(s) && !tut.active()) hints.update(s, dt);
     }
     for (const e of s.events) {

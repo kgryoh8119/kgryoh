@@ -9,7 +9,7 @@ import { mkdirSync, readFileSync, existsSync } from 'node:fs';
 import { resolve, join, extname } from 'node:path';
 
 // playwright はこのリポジトリの依存には入れていない（入っている環境のものを使う）
-const { chromium } = createRequire(import.meta.url)('playwright');
+const { chromium, devices } = createRequire(import.meta.url)('playwright');
 
 const out = resolve(process.argv[2] ?? 'shots');
 mkdirSync(out, { recursive: true });
@@ -149,8 +149,8 @@ async function phone(name, width, height) {
 }
 
 // チュートリアル：タイトルの「はじめての方へ」から始め、手順を順に操作して、結果の画面まで
-async function tutorial(name, width, height) {
-  const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
+async function tutorial(name, width, height, device) {
+  const ctx = await browser.newContext(device ?? { viewport: { width, height }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
   const page = await ctx.newPage();
   page.on('console', (m) => { if (m.type() === 'error') errors.push(`${name}: ${m.text()}`); });
   page.on('pageerror', (e) => errors.push(`${name}: ${e}`));
@@ -164,7 +164,7 @@ async function tutorial(name, width, height) {
   await shot('T0-title');
   await page.click('#tutGo');
   await page.waitForFunction(() => window.__alps.state, null, { timeout: 60000 });
-  const SHOTS = ['welcome', 'top', 'vitals', 'map', 'walk', 'auto', 'scale', 'drink', 'gearInfo', 'hut', 'photo', 'watch', 'drill', 'hut2'];
+  const SHOTS = ['welcome', 'top', 'vitals', 'map', 'walk', 'auto', 'scale', 'drink', 'gearInfo', 'hut', 'photo', 'watch', 'drill', 'sos', 'sosCall', 'sosInfo', 'hut2'];
   const seen = [], shotDone = new Set();
   const t0 = Date.now();
   let warped = '';
@@ -185,7 +185,8 @@ async function tutorial(name, width, height) {
     else if (t.step === 'scale') await click('#btnScale');
     else if (t.step === 'drink') await click('#aDrink');
     else if (t.step === 'eat') await click('#aEat');
-    else if (t.step === 'gear') await click('#aGear');
+    else if (t.step === 'gear' || t.step === 'sosGear') await click('#aGear');
+    else if (t.step === 'sosCall') await click('[data-act="rescue"]');
     else if (t.step === 'hut') await click('#aHut');
     else if (t.step === 'helmet') await click('#aHelmet');
     else if (t.step === 'photo') {
@@ -214,17 +215,23 @@ async function tutorial(name, width, height) {
   console.log(name, 'チュートリアルの手順', seen.join(' → '));
   await wait(800);
   console.log(name, '締めのカード', await page.evaluate(() => { const c = document.getElementById('coach'); return c.classList.contains('hidden') ? '出ていない' : c.querySelector('.cTitle').textContent; }));
-  console.log(name, '記録', await page.evaluate(() => localStorage.getItem('alps-tutorial')), '練習の滑落の回数（0 のはず）', await page.evaluate(() => window.__alps.state.stats.slides));
+  console.log(name, '記録', await page.evaluate(() => localStorage.getItem('alps-tutorial')), '練習の滑落の回数（0 のはず）', await page.evaluate(() => window.__alps.state.stats.slides),
+    '本当の救助（呼ばれていないはず）', await page.evaluate(() => !!window.__alps.state.rescue));
   await shot('T-end');
   await ctx.close();
 }
 
-// ONLY=tut でチュートリアルだけ、ONLY=main でいつもの流れだけ
-if (process.env.ONLY !== 'main') {
+// ONLY=tut でチュートリアルだけ、ONLY=main でいつもの流れだけ、ONLY=iphone で iPhone をまねたチュートリアルだけ（IPHONE=1 で全部に足す）
+if (process.env.ONLY !== 'main' && process.env.ONLY !== 'iphone') {
   await tutorial('tland', 844, 390);
   await tutorial('tport', 390, 844);
 }
-if (process.env.ONLY !== 'tut') {
+// iPhone 13 の画面・タッチ・ユーザーエージェントをまねて（中身は Chromium。本物の Safari ではない）
+if (process.env.ONLY === 'iphone' || process.env.IPHONE) {
+  await tutorial('iphone-port', 0, 0, devices['iPhone 13']);
+  await tutorial('iphone-land', 0, 0, devices['iPhone 13 landscape']);
+}
+if (process.env.ONLY !== 'tut' && process.env.ONLY !== 'iphone') {
   await phone('land', 844, 390);
   await phone('port', 390, 844);
 }

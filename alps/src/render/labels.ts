@@ -111,6 +111,7 @@ export function createLabels(host: HTMLElement): Labels {
     peak: [30000, 3], hut: [5000, 2], col: [3500, 1], tentsite: [1500, 1], trailhead: [4000, 2], shelter: [1500, 0], area: [2500, 0], pond: [2000, 0], bridge: [800, 0],
   };
 
+  let keep: [number, number, number, number][] = [], keepT = -1;
   return {
     setTerrain(nt, mid, far) {
       for (const l of labels) l.el.remove();
@@ -164,6 +165,15 @@ export function createLabels(host: HTMLElement): Labels {
         const d = Math.hypot(l.x - cp.x, l.z - cp.z);
         if (d < l.maxD && d < vis) { l.occluded = occluded(cp, l); l.checked = true; }
       }
+      // 画面の上の帯（時刻・天気・標高・ボタン）とタイトル画面の文字に札が重なって読めなくならないように、その場所には出さない
+      if (now - keepT > 0.5 || now < keepT) {
+        keepT = now;
+        keep = [];
+        for (const el of Array.from(document.querySelectorAll('#top > *, #title:not(.hidden) .titleBox > *'))) {
+          const r = el.getBoundingClientRect();
+          if (r.width > 0 && r.height > 0) keep.push([r.left - 4, r.top - 4, r.right + 4, r.bottom + 4]);
+        }
+      }
       const shown: { l: Label; sx: number; sy: number; d: number }[] = [];
       for (const l of labels) {
         const d = Math.hypot(l.x - cp.x, l.z - cp.z);
@@ -174,6 +184,9 @@ export function createLabels(host: HTMLElement): Labels {
           v.set(l.x, l.y - (d * d) / (2 * R_EFF), l.z).project(cam);
           if (v.z > 1 || Math.abs(v.x) > 1.05 || v.y > 1.05 || v.y < -0.6) ok = false;
           sx = ((v.x + 1) / 2) * w; sy = ((1 - v.y) / 2) * h;
+          // 札は下の端が地点。札（高さ約 38 px・幅は名前の長さから）が上の帯の文字にかかるなら出さない
+          const hw = Math.max(32, l.name.length * 6.5 + 6);
+          if (keep.some(([a, b, c, e]) => sx + hw > a && sx - hw < c && sy > b && sy - 38 < e)) ok = false;
         }
         if (ok) shown.push({ l, sx, sy, d });
         else if (l.visible) { l.el.style.display = 'none'; l.visible = false; }

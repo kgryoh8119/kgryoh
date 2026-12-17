@@ -23,7 +23,7 @@ import { cosmeticOf, defaultSel, type Cosmetic } from './wardrobe.ts';
 import { repel } from './party.ts';
 
 export type Action =
-  | 'quake' | 'slip' | 'drill' | 'arrest' | 'aid' | 'bivouac' | 'rescue' | 'weather' | 'autoquake'
+  | 'quake' | 'slip' | 'drill' | 'rescueDrill' | 'arrest' | 'aid' | 'bivouac' | 'rescue' | 'weather' | 'autoquake'
   | 'down' | 'rain' | 'careful' | 'lamp' | 'pace' | 'rest' | 'auto' | 'eat' | 'drink' | 'cook' | 'battery'
   | 'stay:lodge' | 'stay:tent' | 'stay:bivy' | 'stay:winter' | 'helmet' | 'photo' | `repel:${string}`
   | 'buy:water' | 'buy:snack' | 'buy:meal' | 'charge' | 'bath' | 'clinic' | 'toilet' | 'continue'
@@ -768,6 +768,16 @@ function thunder(s: GameState, dt: number, exposure: number) {
   }
 }
 
+/** 救助を呼べない理由（呼べるなら null）：スマホ・電池・電波 */
+export function rescueBlock(s: GameState): string | null {
+  const p = s.player;
+  if (!has(s.gear, 'phone')) return 'スマートフォンを持っていない';
+  if (p.phone <= 3) return 'スマートフォンの電池がない';
+  const sig = signalAt(s.terrain, p.x, p.z);
+  if (sig < 0.4) return `圏外（電波 ${Math.round(sig * 100)}%）。見晴らしのよい尾根や小屋の前へ動けば入るかも`;
+  return null;
+}
+
 function stepRescue(s: GameState, dt: number) {
   const r = s.rescue!;
   const k = s.weather.kind;
@@ -936,12 +946,17 @@ function doAction(s: GameState, a: Action) {
     say(s, has(s.gear, 'tsuelt') || has(s.gear, 'tent') ? 'ツェルトをかぶって風雨をしのぐ（動くとやめる）' : '岩陰で体を丸めて風を避ける（動くとやめる）', 'info', 1.5);
     return;
   }
+  if (a === 'rescueDrill') {
+    // チュートリアルの練習：本当には呼ばず、いまの場所で呼べるかだけを確かめる
+    const why = rescueBlock(s);
+    s.events.push({ type: 'rescueDrill', ok: !why, why: why ?? '' });
+    say(s, why ? `（練習）${why}` : '（練習）110 番（山岳救助）につながる場所です。本番なら、ヘリが 1〜2 時間で向かってきます', why ? 'warn' : 'good', 3);
+    return;
+  }
   if (a === 'rescue') {
     if (s.rescue) { say(s, `救助を待っている（あと約 ${Math.ceil(s.rescue.eta / 60)} 分・ヘリが飛べるとき）`, 'info'); return; }
-    if (!has(s.gear, 'phone')) { say(s, 'スマートフォンを持っていない', 'warn'); return; }
-    if (p.phone <= 3) { say(s, 'スマートフォンの電池がない', 'warn'); return; }
-    const sig = signalAt(s.terrain, p.x, p.z);
-    if (sig < 0.4) { say(s, `圏外（電波 ${Math.round(sig * 100)}%）。見晴らしのよい尾根へ登れば入るかも`, 'warn', 2); return; }
+    const why = rescueBlock(s);
+    if (why) { say(s, why, 'warn', 2); return; }
     s.rescue = { eta: range(s.rng, 3600, 6000) * (p.fit.rescueMul ?? 1), waitingMsg: false };
     p.phone -= 3;
     say(s, '110 番（山岳救助）につながった。ヘリが向かう。その場で待て（約 1〜2 時間）', 'good', 3);

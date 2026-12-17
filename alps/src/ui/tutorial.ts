@@ -18,7 +18,7 @@ interface Ctx {
 interface Step {
   id: string;
   title?: string;
-  text?: string;
+  text?: string | ((s: GameState | null) => string);
   /** 光らせる部品（id） */
   at?: string[];
   /** カードを出す所（top：上・mid：真ん中） */
@@ -54,6 +54,8 @@ export interface Tutorial {
   stop(): void;
   /** いまの手順（確認用） */
   step(): string;
+  /** 救助の練習中（「救助を呼ぶ」を本当には呼ばない） */
+  practiceRescue(): boolean;
   /** チュートリアルを終えたか・とばしたか */
   seen(): boolean;
   markSkipped(): void;
@@ -69,6 +71,7 @@ export function createTutorial(o: {
   onDone: (completed: boolean) => void;
 }): Tutorial {
   let on = false, idx = 0, shown = -1, quitAsk = 0;
+  let lastSos = { ok: false, why: '' };
   let ctx: Ctx = { t: 0, dist0: 0, ev: new Set() };
   let cur: GameState | null = null;
 
@@ -102,9 +105,10 @@ export function createTutorial(o: {
       wait: (s) => s.auto,
     },
     {
-      id: 'scale', title: '時間の早さ', at: ['btnScale'], pos: 'top', next: 'このままにする',
-      text: '右上の<b>「×10」</b>を押すたびに ×30・×120 と早くなります。<b>×30</b> にしてみよう。地震・クマ・事故のときは自動で ×1 に戻ります。',
+      id: 'scale', title: '時間の早さ', at: ['btnScale'], pos: 'top', next: '×30 にして次へ',
+      text: '右上の<b>「×10」</b>を押すたびに ×30・×120 と早くなります。<b>×30</b> にしてみよう（このチュートリアルは ×30 で 10 分ほど）。地震・クマ・事故のときは自動で ×1 に戻ります。',
       wait: (s) => s.timeScale >= 30,
+      done: (s) => { if (s.timeScale < 30) o.act('scale:30'); },
     },
     {
       id: 'body', title: '息と疲れ', at: ['aPace', 'aRest'], pos: 'top', next: 'わかった',
@@ -172,11 +176,34 @@ export function createTutorial(o: {
       text: '・<b>天気</b>：雲が増えたら早めに下りる（☰ メニューの記録・地図で確かめる）<br>・<b>時刻</b>：暗くなる前に下山。午後 2〜3 時には小屋か下山口へ<br>・<b>水と食べ物</b>：渇く前・空く前に<br>・<b>息と疲れ</b>：ペースを落とし、休む<br>・<b>引き返す勇気</b>：途中で戻っても、無事に下りれば「撤退」として記録に残ります',
     },
     {
-      id: 'drill', title: '練習：滑落の止め方', pause: true, next: '練習する', alt: 'とばす', altTo: 'back', pos: 'top',
+      id: 'drill', title: '練習：滑落の止め方', pause: true, next: '練習する', alt: 'とばす', altTo: 'sos', pos: 'top',
       text: '足を滑らせると<b>「止める！」</b>の画面が出ます。<b>針が緑の幅に入った瞬間</b>にボタン（Space キー）を押すと止まります。わざと滑ってみよう（練習なので、けがはせず、元の場所に戻ります）。',
       done: () => o.act('drill'),
     },
     { id: 'drilling', silent: true, wait: (_s, c) => c.ev.has('drill') || c.t > 15 },
+    {
+      id: 'sos', title: 'もしものとき：遭難したら', pause: true, next: '次へ', alt: 'とばす', altTo: 'back', pos: 'mid',
+      text: '道に迷った・けがで動けない・暗くなって進めない。そんなときは、むやみに歩き回らず、<br>'
+        + '<b>① 応急処置</b>（出血を止め、骨折を固定）→ <b>② ビバーク</b>（ツェルトで風雨と寒さをしのぐ）→ <b>③ 救助を呼ぶ</b>（スマホで 110 番）。<br>'
+        + '救助には<b>電波</b>が要ります。谷や樹林の中は圏外になりやすく、<b>尾根や山頂・小屋の前</b>は入りやすい。',
+    },
+    {
+      id: 'sosGear', title: '電波を確かめる', at: ['aGear'], pos: 'top',
+      text: 'もう一度<b>「🎒 持ち物」</b>を開こう。「まわり」の<b>電波</b>に、いまいる場所の電波の強さが出ています（40% あれば呼べる）。',
+      wait: () => o.sheet() === 'gear',
+    },
+    {
+      id: 'sosCall', title: '救助を呼ぶ（練習）', at: ['[data-act="rescue"]'], pos: 'top',
+      text: '下のほうの<b>「救助を呼ぶ」</b>を押してみよう。<b>練習なので、本当には呼びません。</b>',
+      wait: (_s, c) => c.ev.has('rescueDrill'),
+    },
+    {
+      id: 'sosInfo', title: '救助を待つあいだ', pause: true, next: '次へ', pos: 'top',
+      text: () => (lastSos.ok ? '<b>つながりました。</b>' : `<b>つながりませんでした</b>（${lastSos.why.match(/（(.*?)）/)?.[1] ?? lastSos.why}）。本番なら、尾根や小屋の前まで動いてから呼びます。<br>`)
+        + '本番では、ヘリが<b>1〜2 時間</b>で来ます。ただし<b>暗いあいだと悪天候は飛べない</b>ので、ビバークして体を冷やさないように待ちます。'
+        + '救助されると<b>費用（最大 10 万円）</b>がかかり、ごほうびも減ります。お店の<b>山岳保険</b>に入っておくと安心。',
+      done: () => o.closeSheet(),
+    },
     {
       id: 'back', title: '下山口へ', at: ['aAuto'], pos: 'top',
       text: 'あとは<b>下山口（西穂高口駅）</b>まで戻るだけ。山頂はゴールではなく、<b>無事に下りるまでが登山</b>です。<b>「▶ 自動で歩く」</b>で戻ろう。',
@@ -214,7 +241,7 @@ export function createTutorial(o: {
     const real = STEPS.filter((q) => !q.silent);
     $c('.cStep').textContent = `チュートリアル ${real.indexOf(st) + 1} / ${real.length}`;
     $c('.cTitle').textContent = st.title ?? '';
-    $c('.cText').innerHTML = st.text ?? '';
+    $c('.cText').innerHTML = typeof st.text === 'function' ? st.text(cur) : st.text ?? '';
     $c('.cQuit').textContent = 'チュートリアルをやめる';
     ($c('.cDo')).classList.toggle('hidden', !st.wait);
     const nx = $c<HTMLButtonElement>('.cNext');
@@ -226,9 +253,19 @@ export function createTutorial(o: {
     alt.textContent = st.alt ?? (st.wait && !st.next ? 'とばす' : '');
     alt.classList.toggle('hidden', !alt.textContent);
     card.className = `pos-${st.pos ?? 'top'}`;
-    glowOff();
-    for (const id of st.at ?? []) document.getElementById(id)?.classList.add('hintAt');
+    glow(st);
+    // 板の中のボタン（救助を呼ぶ など）は、見える所までスクロールしておく
+    for (const q of st.at ?? []) if (/^[[.]/.test(q)) document.querySelector(`#sheetBody ${q}`)?.scrollIntoView({ block: 'end' });
   }
+  /** 光らせる（id か、[data-act=…] のような選び方）。板が描き直されても光るように、ときどき付け直す */
+  function glow(st: Step) {
+    glowOff();
+    for (const q of st.at ?? []) {
+      if (/^[[.#]/.test(q)) document.querySelectorAll(q).forEach((el) => el.classList.add('hintAt'));
+      else document.getElementById(q)?.classList.add('hintAt');
+    }
+  }
+  let glowT = 0;
   function advance(skipDone = false) {
     const st = STEPS[idx];
     if (cur && !skipDone) st.done?.(cur, ctx);
@@ -280,10 +317,13 @@ export function createTutorial(o: {
         if (!st.silent) show(idx);
         else shown = idx;
       }
+      glowT += dt;
+      if (glowT > 0.4 && shown === idx && st.at?.length) { glowT = 0; glow(st); }
       if (st.wait && st.wait(s, ctx)) advance();
     },
     event(e) {
       if (!on) return;
+      if (e.type === 'rescueDrill') lastSos = { ok: e.ok, why: e.why };
       const k = e.type === 'act' ? e.what : e.type === 'summit' ? `summit:${e.name}` : e.type;
       ctx.ev.add(k);
     },
@@ -310,6 +350,7 @@ export function createTutorial(o: {
     },
     stop: () => stop(false),
     step: () => (on ? STEPS[idx]?.id ?? '' : ''),
+    practiceRescue: () => on && ['sos', 'sosGear', 'sosCall'].includes(STEPS[idx]?.id ?? ''),
     seen: () => { try { return !!localStorage.getItem(KEY); } catch { return true; } },
     markSkipped: () => { try { localStorage.setItem(KEY, 'skipped'); } catch { /* 保存できない */ } },
   };

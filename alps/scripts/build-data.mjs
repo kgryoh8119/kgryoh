@@ -2,13 +2,15 @@
 //   node scripts/build-data.mjs
 // 出典：国土地理院（標高タイル DEM10B、地理院地図Vector 提供実験のベクトルタイル）
 // 出力（public/data/）
-//   core.bin   遊ぶ範囲の高さ（15 m 間隔、Uint16 の 0.1 m 単位）、地物の印（Uint8）、植生（Uint8）
-//   core.json  範囲・登山道（線）・地点（小屋・山・登山口…）・川
-//   near.bin   遊ぶ範囲のすぐ外 ±13 km の高さ（100 m 間隔、Int16 の m。海は -1）
+//   core.bin   遊ぶ範囲の高さ（15 m 間隔、Uint16 の 0.1 m 単位。src/sim/heightcode.ts で差に詰める）、地物の印（Uint8）、植生（Uint8）
+//   core.json  範囲・地点（小屋・山・登山口…）。登山道・林道・車道・川の線は core.bin の最後に詰めて入れる
+//   near.bin   遊ぶ範囲のすぐ外 ±13 km の高さ（100 m 間隔、Int16 の m。海は -1。同じく差に詰める）
 //   mid.bin    周り ±45 km の高さ（250 m 間隔、同上）
 //   far.bin    周り ±170 km の高さ（1 km 間隔、同上）
 import { mkdirSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
+// 標高の詰め方はゲームの読み込みと同じものを使う（Node 22.18 以降は .ts をそのまま読める）
+import { packHeights, packLines } from '../src/sim/heightcode.ts';
 import { PNG } from 'pngjs';
 import { VectorTile } from '@mapbox/vector-tile';
 import Pbf from 'pbf';
@@ -420,14 +422,16 @@ for (const l of labels) {
 for (const p of places) if (p.kind === 'hut' || p.kind === 'shelter') console.log(`  ${p.name} 道へ ${p.snap ?? '—'} m`);
 console.log('地点', places.length, Object.entries(places.reduce((a, p) => ((a[p.kind] = (a[p.kind] ?? 0) + 1), a), {})).map((e) => e.join(':')).join(' '));
 
+const LINE_KINDS = ['path', 'track', 'road', 'river'];
 const core = {
   source: '国土地理院（標高タイル DEM10B・地理院地図Vector 提供実験）を加工',
   lonW: CORE.lonW, lonE: CORE.lonE, latN: CORE.latN, latS: CORE.latS, lat0: LAT0, mLat: M_LAT, mLon: M_LON,
   nx, nz, cell: CORE.cell, width, depth, flagBits: FLAG, vegCodes: VEG,
-  lines, places,
+  places, enc: 'pz1', lineKinds: LINE_KINDS,
 };
 writeFileSync(`${OUT}/core.json`, JSON.stringify(core));
-const bin = Buffer.concat([Buffer.from(hdm.buffer), Buffer.from(flags.buffer), Buffer.from(veg.buffer)]);
+// 線は文字より詰めた形のほうがずっと小さいので、core.bin の植生のあとに入れる
+const bin = Buffer.concat([Buffer.from(packHeights(hdm, nx, nz)), Buffer.from(flags.buffer), Buffer.from(veg.buffer), Buffer.from(packLines(lines, LINE_KINDS))]);
 writeFileSync(`${OUT}/core.bin.gz`, gzipSync(bin, { level: 9 }));
 console.log('core.bin.gz', (readFileSync(`${OUT}/core.bin.gz`).length / 1e6).toFixed(2), 'MB / core.json', (readFileSync(`${OUT}/core.json`).length / 1e6).toFixed(2), 'MB');
 } // RINGS_ONLY
@@ -449,8 +453,8 @@ async function ring(file, z, radiusKm, cellM) {
     const h = m.at(lon, lat);
     arr[j * n + i] = Number.isNaN(h) || h < 0.5 ? -1 : Math.round(h);
   }
-  const header = Buffer.from(JSON.stringify({ n, cell: cellM, x0: cx - radiusKm * 1000, z0: cz - radiusKm * 1000 }).padEnd(120, ' '));
-  writeFileSync(`${OUT}/${file}`, gzipSync(Buffer.concat([header, Buffer.from(arr.buffer)]), { level: 9 }));
+  const header = Buffer.from(JSON.stringify({ n, cell: cellM, x0: cx - radiusKm * 1000, z0: cz - radiusKm * 1000, enc: 'pz1' }).padEnd(120, ' '));
+  writeFileSync(`${OUT}/${file}`, gzipSync(Buffer.concat([header, Buffer.from(packHeights(arr, n, n))]), { level: 9 }));
   console.log(file, `${n}×${n}`, (readFileSync(`${OUT}/${file}`).length / 1e6).toFixed(2), 'MB');
 }
 console.log('遠景 …');

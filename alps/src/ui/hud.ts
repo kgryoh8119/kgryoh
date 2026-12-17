@@ -16,6 +16,9 @@ import type { Terrain, Place } from '../sim/terrain.ts';
 import type { Quality } from '../render/view.ts';
 import { threatNear, weaponsReady, ANIMAL_NAME } from '../sim/party.ts';
 import type { SoundMode } from './sound.ts';
+import { guideHtml } from './guide.ts';
+
+const touchUi = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 
 const $ = (id: string) => document.getElementById(id)!;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -56,7 +59,7 @@ export interface Hud {
   modalOpen(): boolean;
 }
 
-export type SheetKind = 'gear' | 'hut' | 'map' | 'log' | 'menu';
+export type SheetKind = 'gear' | 'hut' | 'map' | 'log' | 'menu' | 'guide';
 
 const FAC_LABEL: Record<Facility, [string, string]> = {
   lodge: ['🛏', '宿泊（1 泊 2 食）'], tent: ['⛺', 'テント場'], water: ['💧', '水'], shop: ['🛒', '売店'], meal: ['🍛', '食堂・軽食'],
@@ -218,9 +221,12 @@ export function createHud(o: HudOpts): Hud {
     sheetBack.classList.add('hidden');
   }
 
+  let layoutT = 0;
+  const portrait = matchMedia('(orientation: portrait) and (max-width: 600px)');
   function btn(label: string, sub: string, a: Action | (() => void), on = false, disabled = false) {
     const b = document.createElement('button');
     b.className = `act${on ? ' on' : ''}`;
+    if (typeof a === 'string') b.dataset.act = a;
     b.innerHTML = `<b>${esc(label)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}`;
     b.disabled = disabled;
     b.addEventListener('click', () => { if (typeof a === 'function') a(); else o.act(a); refreshSoon(); });
@@ -358,6 +364,9 @@ export function createHud(o: HudOpts): Hud {
       d.className = 'loglist';
       d.innerHTML = s.log.slice().reverse().map((l) => `<div class="${l.level}"><span class="t">${l.day + 1}日目 ${clockText(l.clock)}</span>${esc(l.text)}</div>`).join('');
       sheetBody.append(d);
+    } else if (sheetKind === 'guide') {
+      sheetTitle.textContent = '遊び方のてびき';
+      sheetBody.insertAdjacentHTML('beforeend', guideHtml(touchUi, []));
     } else if (sheetKind === 'menu') {
       sheetTitle.textContent = 'メニュー';
       const scale = document.createElement('div');
@@ -414,6 +423,7 @@ export function createHud(o: HudOpts): Hud {
         sec('', grid('grid2',
           btn('山の名前', labelsOn ? '表示している' : '隠している', () => { labelsOn = !labelsOn; o.labels(labelsOn); renderSheet(s); }, labelsOn),
           btn('ヒント', o.hints() ? '出す' : '出さない', () => { o.setHints(!o.hints()); renderSheet(s); }, o.hints()),
+          btn('遊び方のてびき', '画面・操作・もしものとき', () => openSheet('guide')),
           btn('できごとの記録', '', () => openSheet('log')),
           btn('地図', '', () => openSheet('map')),
           btn('タイトルへ戻る', '山行をやめる', () => { closeSheet(); o.quit(); }),
@@ -585,6 +595,20 @@ export function createHud(o: HudOpts): Hud {
       ($('aEat') as HTMLButtonElement).disabled = s.gear.n.snack <= 0 && s.gear.n.meal <= 0;
       ($('aDrink') as HTMLButtonElement).disabled = s.gear.n.water <= 0;
       $('aHut').classList.toggle('hidden', !s.atHut);
+      if (!s.atHut || sheetKind === 'hut') $('aHut').classList.remove('glow');
+      // 1：滑落の板が出ているあいだは、大きな知らせを出さない（重なって読めないので。下の知らせには残る）
+      document.body.classList.toggle('qteOn', p.mode === 'slide');
+      // 3：縦画面で、体のようすの札（ヘルメットの区間など）が増えたら、目的地の帯をその下へ
+      layoutT += dt;
+      if (layoutT > 0.3) {
+        layoutT = 0;
+        const g = $('goal');
+        g.style.top = '';
+        if (portrait.matches && g.textContent) {
+          const v = $('vitals').getBoundingClientRect(), r = g.getBoundingClientRect();
+          if (r.left < v.right && r.top < v.bottom + 4) g.style.top = `${Math.round(v.bottom + 6)}px`;
+        }
+      }
       // ヘルメットと帽子のかぶり替え（必携の区間でかぶっていないと光る）
       const hb = $('aHelmet');
       hb.classList.toggle('hidden', !has(s.gear, 'helmet'));
@@ -643,7 +667,7 @@ export function createHud(o: HudOpts): Hud {
       if (bannerT <= 0) $('banner').classList.remove('on');
       // 開いている板の数字を更新
       sheetT -= dt;
-      if (sheetKind && sheetT <= 0 && sheetKind !== 'map' && sheetKind !== 'menu') {
+      if (sheetKind && sheetT <= 0 && sheetKind !== 'map' && sheetKind !== 'menu' && sheetKind !== 'guide') {
         sheetT = 2;
         const active = document.activeElement;
         if (!(active instanceof HTMLSelectElement)) renderSheet(s);
@@ -663,7 +687,8 @@ export function createHud(o: HudOpts): Hud {
         banner(`${e.name} 山頂（${Math.round(e.y)} m）`, 'good', 3.5);
       } else if (e.type === 'arrive') {
         const pl = s.terrain.places.find((q) => q.id === e.placeId);
-        if (pl?.hut && !sheetKind) $('aHut').classList.add('glow');
+        // 山小屋に着いたら「小屋」を光らせる（登山口の駅や駐車場では光らせない）
+        if (pl?.hut && pl.kind === 'hut' && !sheetKind) $('aHut').classList.add('glow');
       }
     },
     openSheet,

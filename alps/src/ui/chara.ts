@@ -4,6 +4,7 @@ import {
   buyUpgrade, buyShop, type CharaDef, type SaveData, type Skill,
 } from '../sim/chara.ts';
 import { clamp } from '../sim/noise.ts';
+import { markLocalChanged } from './cloud.ts';
 
 const KEY = 'alps-save-v1';
 
@@ -20,6 +21,8 @@ export function loadSave(): SaveData {
 
 export function storeSave(sv: SaveData) {
   try { localStorage.setItem(KEY, JSON.stringify(sv)); } catch { /* 保存できない環境 */ }
+  // アカウントへの保存（あれば）に知らせる
+  markLocalChanged();
 }
 
 const yen = (n: number) => `${Math.round(n).toLocaleString()} 円`;

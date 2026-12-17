@@ -6,8 +6,10 @@
 // ・滑落したら、針が緑に入った瞬間に止める。出血・骨折はすぐ手当て
 import { cloneTerrain, type Terrain } from '../src/sim/terrain.ts';
 import { newGame, step, NO_INPUT, hutAt, type Action } from '../src/sim/game.ts';
-import { edgeSeconds } from '../src/sim/route.ts';
-import { recommendPacking } from '../src/sim/gear.ts';
+import { edgeSeconds, planRoute } from '../src/sim/route.ts';
+import { recommendForRoute } from '../src/sim/supply.ts';
+import { SEASONS } from '../src/sim/season.ts';
+import { placeByName } from '../src/sim/terrain.ts';
 import type { Course } from '../src/sim/mountains.ts';
 import type { SeasonId } from '../src/sim/season.ts';
 import type { GameState } from '../src/sim/state.ts';
@@ -27,7 +29,9 @@ export interface TripLog {
 
 export function startHike(t: Terrain, c: Course, o: { seed?: number; season?: SeasonId } = {}): GameState {
   const season = o.season ?? 'summer';
-  const { packing, pack } = recommendPacking(season, c.stay, c.nights);
+  // ゲームの「おまかせ」と同じ持ち物（水と行動食はコースの長さに合わせる）
+  const stops = c.stops.map((n) => placeByName(t, n)).filter((q) => !!q);
+  const { packing, pack } = recommendForRoute(stops.length === c.stops.length ? planRoute(t, stops) : null, SEASONS[season], c.stay, c.nights);
   const s = newGame({
     terrain: cloneTerrain(t), quiet: true, weather: 'clear', season, seed: o.seed ?? 7,
     stops: c.stops, startHour: c.start, course: c.id, targets: c.summits, packing, pack, money: 300000,

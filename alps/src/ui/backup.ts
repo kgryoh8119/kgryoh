@@ -1,10 +1,10 @@
 // 記録の書き出し・読み込み（別の端末へ移す・ブラウザのデータを消す前に取っておく）
-//   主人公の成長・お金・登山家レベル・勲章・装備と、設定（演出・音・ヒント）を 1 つの文字列にする。
+//   主人公の成長・お金・登山家レベル・勲章・装備と、設定（演出・音・ヒント・チュートリアルを済ませたか）を 1 つの文字列にする。
 //   写真は大きいので入れない（アルバムから画像として保存してもらう）。
 import type { SaveData } from '../sim/chara.ts';
 
 const PREFIX = 'ALPS-SAVE-1:';
-const KEYS = ['alps-save-v1', 'alps-fx', 'alps-sound', 'alps-hints'];
+const KEYS = ['alps-save-v1', 'alps-fx', 'alps-sound', 'alps-hints', 'alps-tutorial'];
 
 const b64 = (s: string) => {
   const u = new TextEncoder().encode(s);

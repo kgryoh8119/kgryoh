@@ -23,6 +23,8 @@ export interface Route {
   stops: Place[];
   /** 各地点の pts での位置 */
   stopIdx: number[];
+  /** 各地点に着くまでのコースタイム（時間、出発から） */
+  stopH: number[];
 }
 
 /** 区間を歩くのにかかる時間（秒）。標準的な登山者の目安（休憩を除く） */
@@ -157,6 +159,7 @@ export function routeFromNodes(t: Terrain, nodes: number[], stops: Place[], stop
   const g = t.graph;
   const pts: RoutePt[] = [];
   let s = 0, up = 0, down = 0, sec = 0;
+  const secAt: number[] = [];
   for (let i = 0; i < nodes.length; i++) {
     const k = nodes[i];
     if (i > 0) {
@@ -167,8 +170,9 @@ export function routeFromNodes(t: Terrain, nodes: number[], stops: Place[], stop
       sec += edgeCost(t, j, k);
     }
     pts.push({ x: g.x[k], z: g.z[k], y: g.y[k], s, node: k });
+    secAt.push(sec);
   }
-  return { pts, length: s, up, down, hours: sec / 3600, stops, stopIdx };
+  return { pts, length: s, up, down, hours: sec / 3600, stops, stopIdx, stopH: stopIdx.map((i) => (secAt[i] ?? sec) / 3600) };
 }
 
 /** 経路の上で、点 (x, z) にいちばん近い位置（i の前後 win 点だけ探す） */
