@@ -744,3 +744,22 @@ describe('ヘリ（荷揚げ・救助）', () => {
     expect(WORK.hoist).toBeGreaterThan(60);
   });
 });
+
+describe('敵のクマ', () => {
+  it('子連れの母グマは、子グマのいないクマより近づいてきやすい', () => {
+    const tries = (cubs: number) => {
+      let n = 0;
+      for (let seed = 1; seed <= 40; seed++) {
+        const s = game({ stops: ['燕山荘'], seed, startHour: 10, quiet: false, hazard: 1 });
+        spawnAnimal(s, 'bear');
+        const b = s.animals.find((a) => a.kind === 'bear')!;
+        b.cubs = cubs || undefined;
+        b.x = s.player.x + 12; b.z = s.player.z; b.y = s.player.y; b.life = 9999;
+        for (let i = 0; i < 200 && b.state === 'idle'; i++) step(s, idle, 0.05);
+        if (b.state !== 'idle') n++;
+      }
+      return n;
+    };
+    expect(tries(2)).toBeGreaterThan(tries(0));
+  });
+});

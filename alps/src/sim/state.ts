@@ -204,6 +204,8 @@ export interface Animal {
   /** うろつく・近づく・突進・逃げる */
   state: 'idle' | 'approach' | 'charge' | 'flee';
   stateT: number;
+  /** 子グマの数（子連れの母グマは子を守ろうとして気が立っている） */
+  cubs?: number;
 }
 
 export interface Rock {

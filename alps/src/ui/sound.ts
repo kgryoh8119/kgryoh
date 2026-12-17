@@ -356,7 +356,7 @@ export function createSound(): Sound {
       case 'helmet': burst({ type: 'bandpass', freq: 1100, q: 4, gain: 0.12, a: 0.002, d: 0.05 }); break;
       case 'zone': if (e.enter && e.level === 2) { tone({ freq: 392, type: 'triangle', gain: 0.06, d: 0.35 }); tone({ freq: 311, type: 'triangle', gain: 0.06, d: 0.5, at: 0.3 }); } break;
       case 'animal':
-        if (e.kind === 'bear') { if (e.what === 'seen' || e.what === 'charge') growl(e.what === 'charge' ? 0.4 : 0.22); }
+        if (e.kind === 'bear') { if (e.what === 'seen' || e.what === 'charge' || e.what === 'attack') growl(e.what === 'attack' ? 0.55 : e.what === 'charge' ? 0.4 : 0.22); }
         else if (e.kind === 'raicho' && e.what === 'seen') raicho();
         else if (e.what === 'charge') burst({ type: 'lowpass', freq: 400, q: 1, gain: 0.25, a: 0.05, d: 0.6 });
         if (e.what === 'repelled') chord([12, 16, 19], { gain: 0.03, arp: 0.05, d: 0.5, type: 'sine' });

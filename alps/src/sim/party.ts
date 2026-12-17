@@ -416,6 +416,7 @@ export function stepAnimals(s: GameState, dt: number) {
       else if (a.kind === 'saru') say(s, 'ニホンザルの群れ。食べ物を見せないように。ホイッスルや爆竹で追い払える', 'warn', 2.5);
       else if (a.kind === 'inoshishi') { say(s, 'イノシシだ！ 刺激しないように。向かってきたら追い払う', 'danger', 2.5); p.mental -= 6; }
       else if (p.fit.skills?.includes('bear')) { say(s, 'ほかのツキノワグマがいる。においをかいで、お互いに知らんぷり', 'info', 2); a.state = 'flee'; a.stateT = 0; }
+      else if (a.cubs) { say(s, `子連れのツキノワグマだ！ 子グマが${a.cubs}頭。母グマは子を守ろうと気が立っている。目を離さず、すぐに離れよう`, 'danger', 3.5); p.mental -= 20; }
       else { say(s, 'ツキノワグマだ！ 背中を見せず、ゆっくり後ずさり。近づいてきたら撃退スプレー', 'danger', 3.5); p.mental -= 15; }
     }
     if (a.state === 'flee') {
@@ -426,7 +427,9 @@ export function stepAnimals(s: GameState, dt: number) {
     } else if (a.kind === 'bear' || a.kind === 'inoshishi') {
       // クマ・イノシシ：近くで驚かせると、近づいてきて突進することがある
       const backing = p.moving && (p.x - a.x) * ux + (p.z - a.z) * uz > 0 && p.careful;
-      if (a.state === 'idle' && a.seen && !incidentBusy(s) && d < (bell ? 16 : 26) && chance(s.rng, dt * (bell ? 0.02 : 0.06) * wild * (backing ? 0.4 : 1))) {
+      // 子連れの母グマは、近くの人を追い払おうとしやすい
+      const mom = a.cubs ? 2.2 : 1;
+      if (a.state === 'idle' && a.seen && !incidentBusy(s) && d < (bell ? 16 : 26) * (a.cubs ? 1.4 : 1) && chance(s.rng, dt * (bell ? 0.02 : 0.06) * wild * mom * (backing ? 0.4 : 1))) {
         a.state = 'approach'; a.stateT = 0;
         say(s, `${ANIMAL_NAME[a.kind]}がこちらに近づいてくる！ 「撃退」で追い払う`, 'danger', 2.5);
       }
@@ -442,7 +445,7 @@ export function stepAnimals(s: GameState, dt: number) {
         a.vx = ux * 6; a.vz = uz * 6;
         if (d < 2.2) {
           // 突進の半分は手前で止まる（威嚇）。残りは襲いかかる
-          if (chance(s.rng, 0.5 * wild + (bell ? 0 : 0.1))) {
+          if (chance(s.rng, Math.min(0.9, (0.5 * wild + (bell ? 0 : 0.1)) * (a.cubs ? 1.3 : 1)))) {
             const dmg = a.kind === 'bear' ? 22 : 12;
             p.hp -= dmg;
             p.bleeding = Math.max(p.bleeding, a.kind === 'bear' ? 0.03 : 0.015);
@@ -487,6 +490,8 @@ export function spawnAnimal(s: GameState, kind: Animal['kind']) {
     s.animals.push({
       id: s.nextId++, kind, x: x + k * 1.5, z: z + k * 1.1, y: heightAt(s.terrain, x, z), heading: s.rng() * 6.28, vx: 0, vz: 0, t: 0,
       life: kind === 'bear' || kind === 'inoshishi' ? 70 : range(s.rng, 150, 360), seen: false, state: 'idle', stateT: 0,
+      // 3 割ほどは子連れ（初夏〜夏。子グマは 1〜2 頭）
+      ...(kind === 'bear' && s.season.id !== 'winter' && chance(s.rng, 0.3) ? { cubs: chance(s.rng, 0.5) ? 2 : 1 } : {}),
     });
   }
 }

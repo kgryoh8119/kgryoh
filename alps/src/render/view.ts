@@ -301,9 +301,11 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
 
   function syncPeople(s: GameState, dt: number) {
     if (!peopleReady()) return;
-    const anim = Math.min(dt * Math.min(s.timeScale, 3), 0.25);
+    // 実際の早送り（クマ・落石などで ×1 に落ちている、ヘリを見せるために弱めている）
+    const scale = s.slowReason ? 1 : Math.min(s.timeScale, s.scaleCap ?? Infinity);
+    const anim = Math.min(dt * Math.min(scale, 3), 0.25);
     // 動きの時間に入れていない早送りの分（歩く動きだけ、この分だけ速める）
-    const fast = s.timeScale / Math.min(s.timeScale, 3);
+    const fast = scale / Math.min(scale, 3);
     const p = s.player;
     const winter = s.season.id === 'winter';
     const night = s.light < 0.3;
@@ -366,7 +368,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
         members.set(m.id, pm);
         scene.add(pm.root);
       }
-      const v = speedOf(`m${m.id}`, m.x, m.z, dt * s.timeScale);
+      const v = speedOf(`m${m.id}`, m.x, m.z, dt * scale);
       pm.update({
         x: m.x, y: m.y, z: m.z, heading: m.heading, speed: m.moving ? Math.max(v, m.speed) : 0, grade: p.grade, fatigue: m.fatigue, breath: m.breath,
         state: p.mode === 'rest' || p.mode === 'treat' ? 'sit' : p.mode === 'bivouac' ? (night ? 'sleep' : 'sit') : 'walk', lamp: p.lampOn,
@@ -393,7 +395,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
         npcs.set(n.id, pn);
         scene.add(pn.root);
       }
-      const v = speedOf(`n${n.id}`, n.x, n.z, dt * s.timeScale, n.y);
+      const v = speedOf(`n${n.id}`, n.x, n.z, dt * scale, n.y);
       const rain = s.weather.now.rain > 0.3 && n.kind !== 'staff';
       pn.update({
         x: n.x, y: n.y, z: n.z, heading: n.heading, speed: n.wait > 0 ? 0 : v, grade: gradeOf(`n${n.id}`), fatigue: (n.look % 50), breath: 0,
@@ -819,6 +821,8 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
         const a = s.animals.find((q) => q.id === e.id);
         if (a) puff(new THREE.Vector3(a.x, a.y + 0.3, a.z), 0xb8a888, 6, 1.2, 1.2);
       }
+      // クマが襲いかかる（立ち上がって前足を振り下ろす）・追い払われてひるむ
+      if (e.type === 'animal' && (e.what === 'attack' || e.what === 'repelled')) animals.get(e.id)?.v.act?.(e.what);
     },
     cinema(kind, s, o = {}) {
       const p = s.player;
@@ -864,7 +868,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     setLabels(on) { labels.setVisible(on); },
     ready: ready.then(() => undefined),
     preload(ids) { for (const id of ids) void loadModel(CHARA_MODEL[id] ?? 'Josh'); },
-    dbg: { scene, ground, props, sky, labels, farCam, nearCam, THREE, people: () => ({ me, members, npcs }), camOverride, helis },
+    dbg: { scene, ground, props, sky, labels, farCam, nearCam, THREE, people: () => ({ me, members, npcs }), camOverride, helis, animals },
     info() {
       return {
         calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries,

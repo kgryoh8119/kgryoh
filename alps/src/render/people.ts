@@ -1077,32 +1077,76 @@ function createBearPerson(o: Outfit): Person {
 export interface AnimalView {
   root: THREE.Group;
   update(a: Animal, dt: number, time: number, winter: boolean): void;
+  /** できごと：襲いかかった・追い払われた（クマの動き） */
+  act?(what: 'attack' | 'repelled'): void;
+  dbg?(): unknown;
 }
 
-/** 野生のクマ：うろつく・近づく・突進する。突進が手前で止まる（威嚇）と、立ち上がって吠えてから去る */
+/** 野生のクマ：うろつく・近づく・突進する。突進が手前で止まる（威嚇）と、立ち上がって吠えてから去る。
+ *  襲いかかるときは立ち上がって前足を振り下ろす。子連れの母グマには、子グマが後ろをついて歩く */
 function createBearAnimal(): AnimalView {
   const rig = new BearRig(1);
-  rig.root.traverse((c) => c.layers.set(LAYER_NEAR));
-  let last: Animal['state'] = 'idle', rearT = 0, py = NaN, px = 0, pz = 0, grade = 0;
+  const root = new THREE.Group();
+  root.add(rig.root);
+  let last: Animal['state'] = 'idle', rearT = 0, swipeT = 0, py = NaN, px = 0, pz = 0, grade = 0;
+  // 子グマ（母グマの後ろ 2〜4 m を、少し遅れてついていく）
+  const cubs: { rig: BearRig; x: number; z: number; y: number; h: number; off: number; seed: number }[] = [];
+  let lastMode: BearMode = 'stand';
   return {
-    root: rig.root,
+    root,
+    dbg: () => ({ lastMode, rearT, swipeT, last }),
+    act(what) {
+      if (what === 'attack') { swipeT = 1.4; rearT = 0; }
+      else if (what === 'repelled') { rearT = Math.max(rearT, 1.0); swipeT = 0; }
+    },
     update(a, dt) {
-      if (last === 'charge' && a.state === 'flee') rearT = 2.2;
-      if (last === 'idle' && a.state === 'approach') rearT = 1.2;
+      if (last === 'charge' && a.state === 'flee' && swipeT <= 0) rearT = 2.2;
+      if (last === 'idle' && a.state === 'approach') rearT = a.cubs ? 2.0 : 1.2;
       last = a.state;
       rearT -= dt;
+      swipeT -= dt;
       const sp = Math.hypot(a.vx, a.vz);
       // 坂（動いた向きの高さの差）
       const dd = Math.hypot(a.x - px, a.z - pz);
       if (Number.isFinite(py) && dd > 0.05) grade += ((a.y - py) / dd - grade) * 0.2;
       if (!Number.isFinite(py) || dd > 0.05) { py = a.y; px = a.x; pz = a.z; }
-      const root = rig.root;
-      root.position.set(a.x, a.y, a.z);
-      let d = a.heading - root.rotation.y;
+      const br = rig.root;
+      br.position.set(a.x, a.y, a.z);
+      let d = a.heading - br.rotation.y;
       d = Math.atan2(Math.sin(d), Math.cos(d));
-      root.rotation.y += d * Math.min(1, dt * 6);
-      const rear = rearT > 0;
-      rig.update({ mode: rear ? 'rear' : sp > 0.1 ? 'walk' : 'stand', speed: rear ? 0 : sp, grade }, dt);
+      br.rotation.y += d * Math.min(1, dt * 6);
+      const mode: BearMode = swipeT > 0 ? 'swipe' : rearT > 0 ? 'rear' : sp > 0.1 ? 'walk' : 'stand';
+      lastMode = mode;
+      rig.update({ mode, speed: mode === 'walk' ? sp : 0, grade }, dt);
+      // ---- 子グマ
+      while (cubs.length < (a.cubs ?? 0)) {
+        const c = new BearRig(0.42);
+        root.add(c.root);
+        const k = cubs.length;
+        cubs.push({ rig: c, x: a.x - Math.sin(a.heading) * (2.5 + k), z: a.z - Math.cos(a.heading) * (2.5 + k), y: a.y, h: a.heading, off: k ? -0.9 : 0.9, seed: k * 1.7 + 0.3 });
+      }
+      for (const c of cubs) {
+        // 母グマの斜め後ろをねらって、追いつくように歩く（逃げるときは走る）
+        const hb = br.rotation.y;
+        const tx = a.x - Math.sin(hb + c.off * 0.5) * 2.6, tz = a.z - Math.cos(hb + c.off * 0.5) * 2.6;
+        const dx = tx - c.x, dz = tz - c.z, dl = Math.hypot(dx, dz);
+        const v = dl > 0.4 ? Math.min(sp * 1.15 + 0.6, dl * 1.8, 6.5) : 0;
+        if (dl > 0.01) { c.x += (dx / dl) * v * dt; c.z += (dz / dl) * v * dt; }
+        if (dl > 12) { c.x = tx; c.z = tz; }
+        const gy = groundFn ? groundFn(c.x, c.z) : a.y;
+        c.y = gy;
+        if (v > 0.1) {
+          let dh = Math.atan2(dx, dz) - c.h;
+          dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+          c.h += dh * Math.min(1, dt * 6);
+        }
+        c.rig.root.position.set(c.x, c.y, c.z);
+        c.rig.root.rotation.y = c.h;
+        // 母グマが立ち上がると、子グマも立ち止まって後ろ足で立つ
+        const cm: BearMode = v > 0.1 ? 'walk' : rearT > 0 || swipeT > 0 ? 'rear' : 'stand';
+        c.rig.update({ mode: cm, speed: v / 0.42, grade: 0 }, dt);
+      }
+      root.traverse((o) => o.layers.set(LAYER_NEAR));
     },
   };
 }

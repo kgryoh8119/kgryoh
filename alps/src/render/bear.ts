@@ -62,7 +62,7 @@ const POSTURES: Record<string, Posture> = {
   beer: P({ hipY: 0.3, pitch: -0.85, front: 0.82, hind: -0.6, hindLow: 0.2, neck: 0.55, armR: -1.55, elbowR: -1.35 }),
 };
 
-export type BearMode = 'stand' | 'walk' | 'rear' | 'sit' | 'lie' | 'down' | 'beer' | 'wave';
+export type BearMode = 'stand' | 'walk' | 'rear' | 'sit' | 'lie' | 'down' | 'beer' | 'wave' | 'swipe';
 
 export interface BearState {
   mode: BearMode;
@@ -220,7 +220,14 @@ export class BearRig {
     const run = moving && st.speed > 2.6;
     // 坂：体を坂に沿わせ、脚は重力の向き（まっすぐ下）に
     const slope = moving || st.mode === 'stand' || st.mode === 'walk' ? -Math.atan(Math.max(-1.2, Math.min(1.4, st.grade))) * 0.85 : 0;
-    let tgt = POSTURES[st.mode === 'walk' ? 'stand' : st.mode === 'wave' ? 'rear' : st.mode] ?? POSTURES.stand;
+    let tgt = POSTURES[st.mode === 'walk' ? 'stand' : st.mode === 'wave' || st.mode === 'swipe' ? 'rear' : st.mode] ?? POSTURES.stand;
+    // 襲いかかる：立ち上がって、前足を左右かわるがわる振り下ろし、口を大きく開ける
+    let swipeL = 0;
+    if (st.mode === 'swipe') {
+      const ph = this.t * 6.5;
+      tgt = { ...tgt, pitch: -0.95, hipY: 0.66, jaw: 0.75, neck: 0.75, armR: -2.3 + 1.9 * Math.max(0, Math.sin(ph)), elbowR: -0.3 - 0.5 * Math.max(0, Math.sin(ph)) };
+      swipeL = -2.3 + 1.9 * Math.max(0, Math.sin(ph + Math.PI));
+    }
     if (st.mode === 'stand' || st.mode === 'walk') tgt = { ...tgt, pitch: slope, front: -slope, hind: -slope };
     if (st.mode === 'wave') tgt = { ...tgt, jaw: 0.1, armR: -2.4 + Math.sin(this.t * 7) * 0.35, elbowR: -0.4 };
     if (st.mode === 'rear') tgt = { ...tgt, jaw: 0.3 + 0.3 * Math.max(0, Math.sin(this.t * 3)) };
@@ -254,7 +261,8 @@ export class BearRig {
       const swing = A * Math.sin(th), lift = B * Math.max(0, -Math.cos(th));
       let up = (L.front ? c.front : c.hind) + swing;
       let low = (L.front ? c.frontLow : c.hindLow) + lift;
-      if (L.front && L.right && (st.mode === 'beer' || st.mode === 'wave')) { up = c.front + c.armR; low = c.elbowR; }
+      if (L.front && L.right && (st.mode === 'beer' || st.mode === 'wave' || st.mode === 'swipe')) { up = c.front + c.armR; low = c.elbowR; }
+      else if (L.front && st.mode === 'swipe') { up = c.front + swipeL; low = -0.3; }
       L.root.rotation.x = up;
       L.mid.rotation.x = low;
       // 足の裏は地面と平行に（持ち上げている間は少し丸める）
