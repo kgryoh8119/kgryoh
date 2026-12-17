@@ -525,7 +525,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     const px = s ? s.player.x : title!.x, pz = s ? s.player.z : title!.z;
     // 地面・木
     const moved = ground.update(cp, px, pz);
-    if (moved || Math.hypot(px - props.lastCenter.x, pz - props.lastCenter.y) > 90) props.rebuild(terrain, px, pz, ground.inNear);
+    if (moved || Math.hypot(px - props.lastCenter.x, pz - props.lastCenter.y) > 90) props.rebuild(terrain, px, pz, ground.inNear, ground.surfaceY);
     const nc = ground.nearCenter;
     sky.setNearRect(new THREE.Vector4(nc.x - NEAR_H, nc.y - NEAR_H, nc.x + NEAR_H, nc.y + NEAR_H));
     // 空と光

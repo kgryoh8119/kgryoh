@@ -142,7 +142,7 @@ ${o.detail ? `{
   diffuseColor.rgb *= mix(1.0, 0.80 + 0.40 * n, k) * (0.92 + 0.16 * m);
 }` : ''}`)
       .replace('#include <opaque_fragment>', `
-${o.glow ? 'outgoingLight += diffuseColor.rgb * vGlow * uGlowAmt * 2.5;' : ''}
+${o.glow ? '// 窓：昼は暗いガラス、夜は暖かい明かり\noutgoingLight = mix(outgoingLight, vec3(1.0, 0.76, 0.42) * 1.7, clamp(vGlow * uGlowAmt, 0.0, 1.0));' : ''}
 {
   vec3 vd = vW - cameraPosition;
   float fd = length(vd);

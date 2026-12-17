@@ -7,6 +7,8 @@ import type { GameState } from '../sim/state.ts';
 import { LAYER_FAR, LAYER_NEAR, patchMaterial, srgb } from './shared.ts';
 
 import { hash2, treeAt, TREE_SP } from '../sim/trees.ts';
+import { buildTrailDetail, DETAIL_R, type DecoList, type TrailDetail } from './trail.ts';
+import { boardTexture, hutGeometry } from './huts.ts';
 
 function colored(g: THREE.BufferGeometry, c: THREE.Color): THREE.BufferGeometry {
   const ng = g.index ? g.toNonIndexed() : g;
@@ -50,13 +52,33 @@ function blob(r: number, sx: number, sy: number, sz: number, x: number, y: numbe
   return colored(g, srgb(255, 255, 255));
 }
 
+/** 亜高山の針葉樹（オオシラビソ・コメツガ）：細い円錐の枝の段が重なる。下のほうは枝が枯れて幹が見える。幹は別（coniferTrunkGeo） */
 function coniferGeo() {
-  // 底のふたは見えないので付けない（三角形を減らす）
-  const trunk = colored(new THREE.CylinderGeometry(0.035, 0.07, 0.3, 4, 1, true).translate(0, 0.15, 0), srgb(84, 62, 44));
-  const c1 = colored(new THREE.ConeGeometry(0.36, 0.5, 7, 1, true).translate(0, 0.42, 0), srgb(255, 255, 255));
-  const c2 = colored(new THREE.ConeGeometry(0.28, 0.42, 7, 1, true).translate(0, 0.66, 0), srgb(255, 255, 255));
-  const c3 = colored(new THREE.ConeGeometry(0.17, 0.34, 6, 1, true).translate(0, 0.86, 0), srgb(255, 255, 255));
-  return shadeByHeight(mergeGeometries([trunk, c1, c2, c3]), 0.15, 1.0);
+  const parts: THREE.BufferGeometry[] = [];
+  const tiers = 7;
+  for (let i = 0; i < tiers; i++) {
+    const y0 = 0.22 + i * 0.105;
+    const r = 0.3 * (1 - i / (tiers + 0.6)) * (0.9 + 0.2 * hash2(i, 7, 80));
+    const h = 0.2 + 0.03 * (i === tiers - 1 ? 1 : 0);
+    const g = new THREE.ConeGeometry(r, h, 8, 1, true);
+    // 枝先をぎざぎざに（下の輪の点を出し入れし、少し垂らす）
+    const p = g.attributes.position;
+    for (let k = 0; k < p.count; k++) {
+      if (p.getY(k) > -h / 2 + 1e-4) continue;
+      const a = Math.atan2(p.getZ(k), p.getX(k));
+      const j = 0.75 + 0.5 * hash2(Math.round(a * 10), i, 81);
+      p.setXYZ(k, p.getX(k) * j, p.getY(k) - 0.02 * hash2(Math.round(a * 10), i, 82), p.getZ(k) * j);
+    }
+    g.translate(0, y0 + h / 2, 0);
+    g.computeVertexNormals();
+    parts.push(colored(g, srgb(255, 255, 255)));
+  }
+  return shadeByHeight(mergeGeometries(parts), 0.2, 1.0, 0.5, 1.1);
+}
+
+/** 針葉樹の幹（根もとから上まで。灰色がかった茶） */
+function coniferTrunkGeo() {
+  return colored(new THREE.CylinderGeometry(0.008, 0.03, 0.75, 5, 1, true).translate(0, 0.375, 0), srgb(255, 255, 255));
 }
 
 function broadGeo() {
@@ -64,6 +86,35 @@ function broadGeo() {
   const b1 = blob(0.38, 1, 0.85, 1, 0.03, 0.66, 0, 1);
   const b2 = blob(0.26, 1.1, 0.9, 1, -0.17, 0.52, -0.08, 2);
   return shadeByHeight(mergeGeometries([trunk, b1, b2]), 0.3, 0.95);
+}
+
+/** ダケカンバの幹：白い幹が 2〜3 本、くねって斜めに伸びる。黒い横すじ */
+function birchTrunkGeo() {
+  const parts: THREE.BufferGeometry[] = [];
+  for (let k = 0; k < 3; k++) {
+    const a = k * 2.1 + 0.4, lean = 0.12 + 0.1 * k;
+    const P3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+    const pts = [P3(0, 0, 0), P3(Math.cos(a) * lean * 0.4, 0.25, Math.sin(a) * lean * 0.4), P3(Math.cos(a) * lean * 0.9 - 0.03, 0.5, Math.sin(a) * lean * 0.9 + 0.02), P3(Math.cos(a) * lean * 1.2, 0.72 - k * 0.06, Math.sin(a) * lean * 1.2)];
+    const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 8, 0.022 - k * 0.004, 5, false);
+    const ng = colored(g, srgb(236, 232, 222));
+    const pp = ng.attributes.position, c = ng.attributes.color;
+    for (let i = 0; i < pp.count; i++) {
+      const band = Math.sin(pp.getY(i) * 60 + k) > 0.82 ? 0.35 : 1;
+      c.setXYZ(i, c.getX(i) * band, c.getY(i) * band, c.getZ(i) * band);
+    }
+    parts.push(ng);
+  }
+  return mergeGeometries(parts);
+}
+
+/** ダケカンバの葉：まばらな小さな塊 */
+function birchCrownGeo() {
+  const parts: THREE.BufferGeometry[] = [];
+  for (let k = 0; k < 6; k++) {
+    const a = k * 1.7, r = 0.1 + 0.12 * hash2(k, 1, 85);
+    parts.push(blob(0.13 + 0.06 * hash2(k, 2, 85), 1.1, 0.75, 1.1, Math.cos(a) * r, 0.62 + 0.22 * hash2(k, 3, 85), Math.sin(a) * r, 10 + k));
+  }
+  return shadeByHeight(mergeGeometries(parts), 0.45, 0.95, 0.6, 1.1);
 }
 
 /** ハイマツ：低く横に広がる丸いかたまりが 3 つ */
@@ -85,9 +136,68 @@ function rockGeo() {
   return colored(g, srgb(255, 255, 255));
 }
 
+/** ドーム型のテント（フライシート）と、入口の前室 */
 function tentGeo() {
-  const g = new THREE.SphereGeometry(1, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2).scale(1.1, 0.95, 0.8);
-  return colored(g, srgb(255, 255, 255));
+  const g = new THREE.SphereGeometry(1, 10, 4, 0, Math.PI * 2, 0, Math.PI / 2).scale(1.05, 0.9, 0.75);
+  const v = new THREE.ConeGeometry(0.55, 0.75, 6, 1, true, 0, Math.PI).rotateZ(Math.PI / 2).rotateY(Math.PI / 2).scale(1, 1.1, 1).translate(0, 0.28, 0.72);
+  // 張り綱をとめる裾（少し暗い）
+  const a = colored(g, srgb(255, 255, 255)), b = colored(v, srgb(225, 225, 225));
+  const p = a.attributes.position, c = a.attributes.color;
+  for (let i = 0; i < p.count; i++) if (p.getY(i) < 0.12) c.setXYZ(i, 0.7, 0.7, 0.7);
+  return mergeGeometries([a, b]);
+}
+
+/** ササ：枝先に広い葉が 3 枚ずつ、斜め上や横を向く（高さ 1） */
+function sasaGeo() {
+  const pos: number[] = [], col: number[] = [];
+  for (let k = 0; k < 11; k++) {
+    const a0 = k * 2.39996;
+    const r0 = 0.3 * Math.sqrt(hash2(k, 1, 90));
+    const bx = Math.cos(a0) * r0, bz = Math.sin(a0) * r0;
+    const top = 0.45 + 0.55 * hash2(k, 2, 90);
+    for (let l = 0; l < 3; l++) {
+      const a = a0 + (l - 1) * 1.3 + hash2(k, l, 91);
+      const dx = Math.cos(a), dz = Math.sin(a);
+      const len = 0.24 + 0.1 * hash2(k, l, 92), wid = 0.055;
+      const droop = -0.08 - 0.12 * hash2(k, l, 93);
+      const y0 = top - l * 0.07;
+      const sx = bx + dx * 0.02, sz = bz + dz * 0.02;
+      const tx = sx + dx * len, tz = sz + dz * len, ty = y0 + droop;
+      const mx = sx + dx * len * 0.45, mz = sz + dz * len * 0.45, my = y0 + 0.02;
+      const px = -dz * wid, pz = dx * wid;
+      // ひし形の葉（2 枚の三角形）
+      const v = [sx, y0, sz, mx + px, my, mz + pz, tx, ty, tz, sx, y0, sz, tx, ty, tz, mx - px, my, mz - pz];
+      pos.push(...v);
+      for (let i = 0; i < 6; i++) { const k2 = i === 2 || i === 4 ? 1.15 : i === 0 || i === 3 ? 0.7 : 0.95; col.push(k2, k2, k2); }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  // 葉は上から光が当たるように
+  const n = g.attributes.normal;
+  for (let i = 0; i < n.count; i++) { const y = Math.abs(n.getY(i)); n.setXYZ(i, n.getX(i) * 0.4, Math.max(0.6, y), n.getZ(i) * 0.4); }
+  return g;
+}
+
+/** 草の株：細い葉が 9 本（高さ 1） */
+function grassGeo() {
+  const pos: number[] = [], col: number[] = [];
+  for (let k = 0; k < 9; k++) {
+    const a = k * 2.39996, lean = 0.15 + 0.3 * hash2(k, 3, 94);
+    const dx = Math.cos(a), dz = Math.sin(a);
+    const h = 0.65 + 0.35 * hash2(k, 4, 94), w = 0.035;
+    pos.push(-dz * w, 0, dx * w, dz * w, 0, -dx * w, dx * lean, h, dz * lean);
+    col.push(0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 1.15, 1.15, 1.15);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  const nn: number[] = [];
+  for (let i = 0; i < pos.length / 3; i++) nn.push(0, 1, 0);
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nn, 3));
+  return g;
 }
 
 // ---------------------------------------------------------------- 散らす物（木など）
@@ -117,7 +227,7 @@ export interface Props {
   group: THREE.Group;
   setTerrain(t: Terrain): void;
   /** 足もとの四角が変わったとき・大きく動いたとき */
-  rebuild(t: Terrain, px: number, pz: number, inNear: (x: number, z: number, m?: number) => boolean): void;
+  rebuild(t: Terrain, px: number, pz: number, inNear: (x: number, z: number, m?: number) => boolean, surf?: (x: number, z: number) => number): void;
   update(s: GameState, dt: number, inNear: (x: number, z: number, m?: number) => boolean): void;
   /** 小屋の窓の明かり（夜） */
   setNight(k: number): void;
@@ -131,13 +241,36 @@ export interface Props {
 export function createProps(): Props {
   const group = new THREE.Group();
   const conifer = makeScatter(coniferGeo(), 9000, 'conifer', false, true);
+  const coniferTrunk = makeScatter(coniferTrunkGeo(), 9000, 'ctrunk', false, true);
   const broad = makeScatter(broadGeo(), 6000, 'broad', false, true);
+  const birch = makeScatter(birchTrunkGeo(), 4000, 'birch', false, true);
+  const birchCrown = makeScatter(birchCrownGeo(), 4000, 'birchc', false, true);
+  for (const sc of [coniferTrunk, birch, birchCrown]) group.add(sc.near, sc.far);
   const shrub = makeScatter(shrubGeo(), 9000, 'shrub');
   const rocks = makeScatter(rockGeo(), 5000, 'rock');
   const tents = makeScatter(tentGeo(), 600, 'tent');
   for (const sc of [conifer, broad, shrub, rocks, tents]) group.add(sc.near, sc.far);
   const shelterMesh = makeScatter(rockGeo(), 800, 'shelter', true);
   group.add(shelterMesh.near);
+  // 足もとの登山道（段・丸太・石・根・道ばたの草）
+  const detailMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), { key: 'trail-d' });
+  const detailMesh = new THREE.Mesh(new THREE.BufferGeometry(), detailMat);
+  detailMesh.layers.set(LAYER_NEAR);
+  detailMesh.receiveShadow = true;
+  detailMesh.frustumCulled = false;
+  group.add(detailMesh);
+  let detail: TrailDetail | null = null;
+  const logGeo = colored(new THREE.CylinderGeometry(1, 1, 1, 8, 1).rotateZ(Math.PI / 2), srgb(255, 255, 255));
+  const decoLog = makeScatter(logGeo, 3000, 'log', true);
+  const decoStake = makeScatter(colored(new THREE.CylinderGeometry(1, 1, 1, 5, 1, true).translate(0, 0.5, 0), srgb(255, 255, 255)), 6000, 'stake');
+  const decoStone = makeScatter(rockGeo(), 7000, 'stone', true);
+  const decoRoot = makeScatter(logGeo, 2000, 'root');
+  const decoSasa = makeScatter(sasaGeo(), 9000, 'sasa', false, true);
+  const decoGrass = makeScatter(grassGeo(), 9000, 'grass', false, true);
+  const decoFlower = makeScatter(colored(new THREE.OctahedronGeometry(1, 0), srgb(255, 255, 255)), 6000, 'flower');
+  const decos = [decoLog, decoStake, decoStone, decoRoot, decoSasa, decoGrass, decoFlower];
+  for (const d of decos) group.add(d.near);
+  for (const d of [decoSasa, decoGrass]) (d.near.material as THREE.Material).side = THREE.DoubleSide;
 
   const glow = { value: 0 };
   const hutMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: 'hut', glow });
@@ -202,72 +335,62 @@ export function createProps(): Props {
     m.count++;
   }
 
-  // ---- 山小屋
-  function hutGeo(hb: HutBox): THREE.BufferGeometry {
-    const W = hb.hw * 2, L = hb.hd * 2, H = hb.height;
-    const base = hb.y - 1.5;
-    const wallH = H - 2 + 1.5 + (hb.yTop - hb.y) * 0.4;
-    const winter = terrain?.season.id === 'winter';
-    const ROOF = winter ? srgb(232, 236, 244) : [srgb(150, 52, 40), srgb(52, 96, 70), srgb(54, 84, 128), srgb(70, 70, 76)][hb.roof % 4];
-    const parts: THREE.BufferGeometry[] = [];
-    // 石垣の土台
-    parts.push(withGlow(colored(new THREE.BoxGeometry(W + 0.6, 1.8, L + 0.6).translate(0, base + 0.9, 0), srgb(120, 116, 110)), 0));
-    // 壁（木の板）
-    parts.push(withGlow(colored(new THREE.BoxGeometry(W, wallH, L).translate(0, base + 1.8 + wallH / 2, 0), srgb(150, 118, 86)), 0));
-    // 窓（夜に光る）
-    const floors = H >= 7 ? 2 : 1;
-    for (let f = 0; f < floors; f++) {
-      const wy = base + 1.8 + 1.4 + f * 2.6;
-      for (let k = -L / 2 + 2; k <= L / 2 - 2; k += 3.2) {
-        for (const side of [-1, 1]) {
-          parts.push(withGlow(colored(new THREE.BoxGeometry(0.08, 0.9, 1.3).translate(side * (W / 2 + 0.02), wy, k), srgb(255, 214, 140)), 1));
-        }
-      }
-    }
-    // 切妻の屋根
-    const top = base + 1.8 + wallH, ridge = Math.min(3.5, W * 0.32), ov = 0.6;
-    const hw = W / 2 + ov, hl = L / 2 + ov;
-    const rp = new Float32Array([
-      // 両側の屋根面（2 枚 × 2 三角形）
-      -hw, top, -hl, 0, top + ridge, -hl, 0, top + ridge, hl,
-      -hw, top, -hl, 0, top + ridge, hl, -hw, top, hl,
-      hw, top, -hl, hw, top, hl, 0, top + ridge, hl,
-      hw, top, -hl, 0, top + ridge, hl, 0, top + ridge, -hl,
-      // 妻側の三角
-      -W / 2, top, -L / 2, W / 2, top, -L / 2, 0, top + ridge, -L / 2,
-      -W / 2, top, L / 2, 0, top + ridge, L / 2, W / 2, top, L / 2,
-    ]);
-    const roof = new THREE.BufferGeometry();
-    roof.setAttribute('position', new THREE.BufferAttribute(rp, 3));
-    roof.computeVertexNormals();
-    const rc = new Float32Array(rp.length);
-    for (let i = 0; i < rp.length / 3; i++) {
-      const c = i < 12 ? ROOF : srgb(150, 118, 86);
-      rc[i * 3] = c.r; rc[i * 3 + 1] = c.g; rc[i * 3 + 2] = c.b;
-    }
-    roof.setAttribute('color', new THREE.BufferAttribute(rc, 3));
-    parts.push(withGlow(roof, 0));
-    const g = mergeGeometries(parts.map((p) => (p.index ? p.toNonIndexed() : p)));
-    return g;
-  }
-
+  // ---- 山小屋（形は huts.ts）
   function buildHuts(t: Terrain) {
-    for (const h of hutMeshes) { group.remove(h.mesh); h.mesh.geometry.dispose(); }
+    for (const h of hutMeshes) {
+      group.remove(h.mesh);
+      h.mesh.geometry.dispose();
+      for (const c of h.mesh.children) { const m = c as THREE.Mesh; m.geometry.dispose(); const mm = m.material as THREE.MeshLambertMaterial; mm.map?.dispose(); mm.dispose(); }
+    }
     hutMeshes = t.huts.map((hb) => {
-      const mesh = new THREE.Mesh(hutGeo(hb), hutMat);
+      const b = hutGeometry(hb, t);
+      const mesh = new THREE.Mesh(b.geo, hutMat);
       mesh.position.set(hb.x, 0, hb.z);
       mesh.rotation.y = hb.rot;
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       mesh.layers.set(LAYER_FAR);
+      // 名前の看板
+      if (hb.name) {
+        const plane = new THREE.Mesh(new THREE.PlaneGeometry(b.board.w, b.board.h), patchMaterial(new THREE.MeshLambertMaterial({ map: boardTexture(hb.name) }), { key: 'hut-board' }));
+        plane.position.set(b.board.x, b.board.y, b.board.z);
+        plane.rotation.y = b.board.ry;
+        plane.layers.set(LAYER_FAR);
+        mesh.add(plane);
+      }
       group.add(mesh);
       return { mesh, hb };
     });
   }
 
-  function rebuild(t: Terrain, px: number, pz: number, inNear: (x: number, z: number, m?: number) => boolean) {
+  function fillDeco(sc: Scatter, L: DecoList) {
+    const m = sc.near;
+    m.count = 0;
+    for (let o = 0; o + 9 < L.length + 1 && m.count < sc.cap; o += 10) {
+      q.setFromAxisAngle(up, L[o + 3]);
+      m4.compose(v3.set(L[o], L[o + 1], L[o + 2]), q, sc3.set(L[o + 4], L[o + 5], L[o + 6]));
+      m.setMatrixAt(m.count, m4);
+      m.setColorAt(m.count, col.setRGB(L[o + 7], L[o + 8], L[o + 9]));
+      m.count++;
+    }
+    m.instanceMatrix.needsUpdate = true;
+    if (m.instanceColor) m.instanceColor.needsUpdate = true;
+  }
+
+  function rebuild(t: Terrain, px: number, pz: number, inNear: (x: number, z: number, m?: number) => boolean, surf?: (x: number, z: number) => number) {
     lastCenter.set(px, pz);
-    for (const sc of [conifer, broad, shrub, rocks, tents, shelterMesh]) { sc.near.count = 0; sc.far.count = 0; }
+    // 足もとの登山道
+    detail = buildTrailDetail(t, px, pz, density, inNear, surf ?? ((x, z) => heightAt(t, x, z)));
+    detailMesh.geometry.dispose();
+    detailMesh.geometry = detail.geo;
+    fillDeco(decoLog, detail.logs);
+    fillDeco(decoStake, detail.stakes);
+    fillDeco(decoStone, detail.stones);
+    fillDeco(decoRoot, detail.roots);
+    fillDeco(decoSasa, detail.sasa);
+    fillDeco(decoGrass, detail.grass);
+    fillDeco(decoFlower, detail.flowers);
+    for (const sc of [conifer, coniferTrunk, broad, birch, birchCrown, shrub, rocks, tents, shelterMesh]) { sc.near.count = 0; sc.far.count = 0; }
     const { nx, cell } = t;
     const season = t.season.id;
     const winter = season === 'winter';
@@ -291,7 +414,18 @@ export function createProps(): Props {
       const hgt = tr.h;
       const rot = r1 * 40;
       const snowy = t.snow[i] > 0.3 && winter;
-      if (tr.broad) {
+      if (tr.broad && tr.y > 1750) {
+        // ダケカンバ（亜高山の白い幹の木）。秋は黄葉、冬は葉がない
+        col.copy(srgb(226, 222, 212)).multiplyScalar(0.9 + 0.15 * hash2(gx, gz, 7));
+        if (snowy) col.lerp(srgb(240, 242, 246), 0.3);
+        put(birch, near, x, y, z, rot, hgt * 0.8, hgt, hgt * 0.8, col);
+        if (!winter) {
+          if (season === 'autumn') col.copy(hash2(gx, gz, 5) < 0.7 ? srgb(222, 176, 52) : srgb(196, 120, 44));
+          else if (season === 'spring') col.copy(y < 2000 ? srgb(150, 186, 90) : srgb(138, 124, 104));
+          else col.copy(srgb(104, 140, 62)).multiplyScalar(0.85 + 0.3 * hash2(gx, gz, 6));
+          put(birchCrown, near, x, y, z, rot, hgt * 0.8, hgt, hgt * 0.8, col);
+        }
+      } else if (tr.broad) {
         if (season === 'autumn') {
           const pick = hash2(gx, gz, 5);
           col.copy(pick < 0.3 ? srgb(196, 70, 36) : pick < 0.65 ? srgb(222, 150, 40) : pick < 0.85 ? srgb(206, 188, 70) : srgb(110, 130, 60));
@@ -301,9 +435,12 @@ export function createProps(): Props {
         else col.copy(srgb(88, 128, 56)).multiplyScalar(0.85 + 0.3 * hash2(gx, gz, 6));
         put(broad, near, x, y, z, rot, hgt * 0.75, hgt * (winter ? 0.8 : 1), hgt * 0.75, col);
       } else {
-        col.copy(srgb(60, 94, 56)).multiplyScalar(0.8 + 0.35 * hash2(gx, gz, 6));
+        // 高いところほど黒っぽい青緑（オオシラビソ）
+        col.copy(y > 1900 ? srgb(44, 78, 58) : srgb(56, 90, 54)).multiplyScalar(0.8 + 0.35 * hash2(gx, gz, 6));
         if (snowy) col.lerp(srgb(220, 226, 236), 0.55);
         put(conifer, near, x, y, z, rot, hgt * 0.55, hgt, hgt * 0.55, col);
+        col.copy(srgb(104, 92, 80)).multiplyScalar(0.8 + 0.3 * hash2(gx, gz, 8));
+        put(coniferTrunk, near, x, y, z, rot, hgt * 0.55, hgt, hgt * 0.55, col);
       }
     }
     // ハイマツ・岩（320 m 以内、4 m 間隔）
@@ -351,20 +488,33 @@ export function createProps(): Props {
         if (sl > 0.9) continue;
         if (t.huts.some((hb) => Math.hypot(hb.x - x, hb.z - z) < hb.hd + 3)) continue;
         const near = inNear(x, z, 2);
-        put(tents, near, x, (near ? heightAt(t, x, z) : heightBase(t, x, z)) - 0.05, z, ang, 1, 1, 1, TENT_COL[k % TENT_COL.length]);
+        const ty = (near ? heightAt(t, x, z) : heightBase(t, x, z)) - 0.05;
+        put(tents, near, x, ty, z, ang, 1, 1, 1, TENT_COL[k % TENT_COL.length]);
+        // 稜線のテント場：風上に石を積んだ風よけ
+        if (p.y > 2300 && hash2(a, 5, 23) < 0.6) {
+          for (let r = 0; r < 7; r++) {
+            const aa = ang + Math.PI + (r - 3) * 0.32;
+            const sx = x + Math.cos(aa) * 1.55, sz = z + Math.sin(aa) * 1.55;
+            const sy = (near ? heightAt(t, sx, sz) : heightBase(t, sx, sz));
+            const sz2 = 0.35 + 0.2 * hash2(a, r, 24);
+            col.copy(srgb(132, 126, 118)).multiplyScalar(0.85 + 0.3 * hash2(a, r, 25));
+            put(rocks, near, sx, sy + sz2 * 0.2, sz, r * 1.3, sz2 * 1.3, sz2, sz2, col);
+            if (r % 2 === 0) put(rocks, near, sx, sy + sz2 * 0.75, sz, r * 2.1, sz2 * 1.1, sz2 * 0.8, sz2 * 0.9, col);
+          }
+        }
         k++;
       }
     }
-    for (const sc of [conifer, broad, shrub, rocks, tents, shelterMesh]) {
+    for (const sc of [conifer, coniferTrunk, broad, birch, birchCrown, shrub, rocks, tents, shelterMesh]) {
       sc.near.instanceMatrix.needsUpdate = true; sc.far.instanceMatrix.needsUpdate = true;
       if (sc.near.instanceColor) sc.near.instanceColor.needsUpdate = true;
       if (sc.far.instanceColor) sc.far.instanceColor.needsUpdate = true;
     }
-    buildTrailRibbon(t, inNear);
+    buildTrailRibbon(t, px, pz, inNear);
   }
 
   // ---- 登山道の帯
-  function buildTrailRibbon(t: Terrain, inNear: (x: number, z: number, m?: number) => boolean) {
+  function buildTrailRibbon(t: Terrain, px: number, pz: number, inNear: (x: number, z: number, m?: number) => boolean) {
     const pos: number[] = [], nor: number[] = [], cols: number[] = [], idx: number[] = [];
     const chain: number[] = [];
     const cPath = srgb(150, 128, 98), cRoad = srgb(140, 136, 128), cRock = srgb(130, 118, 104), cSnow = srgb(220, 222, 228);
@@ -397,19 +547,28 @@ export function createProps(): Props {
       const width = tr.kind === 'path' ? 0.55 : 1.5;
       const c0 = tr.kind === 'path' ? cPath : cRoad;
       const flush = () => { addStrip(seg, width, c0, 0.05); seg = []; };
+      // 近くの登山道は trail.ts で細かく作る（同じ条件の区間はここでは描かない）
+      const det = (i: number) => {
+        if (tr.kind !== 'path' || i < 0 || i + 1 >= tr.pts.length) return false;
+        const a = tr.pts[i], b = tr.pts[i + 1];
+        return Math.min(Math.hypot(a.x - px, a.z - pz), Math.hypot(b.x - px, b.z - pz)) < DETAIL_R && inNear(a.x, a.z, 3) && inNear(b.x, b.z, 3);
+      };
       for (let i = 0; i < tr.pts.length; i++) {
         const p = tr.pts[i];
         if (!inNear(p.x, p.z, 3)) { flush(); continue; }
-        // 2.5 m ごとに細かく
+        const dPrev = det(i - 1), dNext = det(i);
         const nxp = tr.pts[i + 1];
+        if (p.chain && nxp?.chain && inNear(nxp.x, nxp.z, 3)) {
+          chain.push(p.x + 0.7, heightAt(t, p.x + 0.7, p.z) + 0.8, p.z, nxp.x + 0.7, heightAt(t, nxp.x + 0.7, nxp.z) + 0.8, nxp.z);
+        }
+        if (dPrev && dNext) { flush(); continue; }
+        // 2.5 m ごとに細かく
         seg.push({ x: p.x, z: p.z, chain: p.chain });
+        if (dNext) { flush(); continue; }
         if (nxp && inNear(nxp.x, nxp.z, 3)) {
           const d = Math.hypot(nxp.x - p.x, nxp.z - p.z);
           const n = Math.floor(d / 2.5);
           for (let k = 1; k < n; k++) seg.push({ x: p.x + ((nxp.x - p.x) * k) / n, z: p.z + ((nxp.z - p.z) * k) / n, chain: p.chain });
-        }
-        if (p.chain && nxp?.chain && inNear(nxp.x, nxp.z, 3)) {
-          chain.push(p.x + 0.7, heightAt(t, p.x + 0.7, p.z) + 0.8, p.z, nxp.x + 0.7, heightAt(t, nxp.x + 0.7, nxp.z) + 0.8, nxp.z);
         }
       }
       flush();
@@ -433,6 +592,7 @@ export function createProps(): Props {
     for (const h of hutMeshes) {
       const near = inNear(h.hb.x, h.hb.z, Math.max(h.hb.hw, h.hb.hd) + 2);
       h.mesh.layers.set(near ? LAYER_NEAR : LAYER_FAR);
+      for (const c of h.mesh.children) c.layers.set(near ? LAYER_NEAR : LAYER_FAR);
     }
     // 落石
     let n = 0;
@@ -494,6 +654,6 @@ export function createProps(): Props {
     update,
     setNight(k) { glow.value = k; },
     setDensity(k) { if (k !== density) { density = k; lastCenter.set(-1e9, -1e9); } },
-    groundY: () => null,
+    groundY: (x, z) => detail?.groundY(x, z) ?? null,
   };
 }

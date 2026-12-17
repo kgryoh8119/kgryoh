@@ -45,8 +45,9 @@ export function treeAt(t: Terrain, gx: number, gz: number): Tree | null {
   const h = tall * (0.65 + 0.6 * hash2(gx, gz, 4));
   const broad = t.veg[i] === V.BROAD && !(y > 2300);
   // 形（props.ts の木の形に合わせる）：針葉樹は円錐の重なり、広葉樹は丸い塊
-  const canopyR = broad ? 0.36 * h : 0.2 * h;
-  const canopyY = broad ? 0.3 * h : 0.17 * h;
+  const birch = broad && y > 1750;
+  const canopyR = birch ? 0.2 * h : broad ? 0.36 * h : 0.17 * h;
+  const canopyY = birch ? 0.45 * h : broad ? 0.3 * h : 0.22 * h;
   // 登山道に枝がかからないように（人の背の高さより下に枝がある木は、とくに離す）
   if (t.trailDist[i] < 30) {
     const need = (canopyY < 2.6 ? canopyR : canopyR * 0.6) + 1.3;
