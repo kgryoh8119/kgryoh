@@ -13,6 +13,7 @@ import type { FitnessId, Fitness } from '../sim/body.ts';
 import { PLAY_MODES, type PlayMode } from '../sim/state.ts';
 import { WEATHER, type WeatherKind } from '../sim/weather.ts';
 import { placeByName, type Terrain, type Place } from '../sim/terrain.ts';
+import { routeHelmetLevel } from '../sim/zones.ts';
 import { courseLock, levelOf, levelTitle, CUSTOM_LEVEL, type CareerSave } from '../sim/career.ts';
 import {
   WEARS, COLORS, WEAPON_SHOP, SLOT_LABEL, fitPack, packByLiters, selKgAdj, unlockReason, wearDef, type Locker, type Sel, type Slot,
@@ -190,7 +191,12 @@ export function createPlanUi(opts: {
 
   function resetPacking() {
     // 季節と泊まり方のおすすめに、コースの長さ（水を足せない区間）に合わせた水と行動食
-    const r = recommendForRoute(routeOf(planStops(plan)), SEASONS[plan.season], plan.stay, plan.nights);
+    const rt = routeOf(planStops(plan));
+    const r = recommendForRoute(rt, SEASONS[plan.season], plan.stay, plan.nights);
+    // ヘルメットは岩場（必携・推奨の区間）を通るときだけ入れる
+    const course = plan.course !== 'custom' ? courseById(plan.course) : undefined;
+    const helm = course ? !!course.helmet : !!(terrain && rt && routeHelmetLevel(terrain, rt.pts));
+    if (helm) r.packing.helmet = 1; else delete r.packing.helmet;
     // 持っていない害獣対策の道具は入れない
     for (const id of WEAPONS) if (id !== 'bell' && !owned().includes(id)) delete r.packing[id];
     plan.packing = r.packing;
@@ -366,10 +372,19 @@ export function createPlanUi(opts: {
     box.innerHTML = `<h3>${SLOT_LABEL[slot]}</h3>`;
     const kinds = document.createElement('div');
     kinds.className = 'kinds';
+    // ヘルメットは「持っていかない」も選べる（荷物から外す）
+    const noHelm = slot === 'helmet' && !plan.packing.helmet;
+    if (slot === 'helmet') {
+      const b = document.createElement('button');
+      b.className = `kind${noHelm ? ' on' : ''}`;
+      b.innerHTML = '<b>持っていかない</b><small>岩場のない道なら</small>';
+      b.addEventListener('click', () => { plan.packing.helmet = 0; packTouched = true; opts.commit(); renderPack(); });
+      kinds.appendChild(b);
+    }
     for (const w of WEARS.filter((x) => x.slot === slot)) {
       const have = owned().includes(w.id);
       const b = document.createElement('button');
-      b.className = `kind${sel[key] === w.id ? ' on' : ''}${have ? '' : ' lock'}`;
+      b.className = `kind${sel[key] === w.id && !noHelm ? ' on' : ''}${have ? '' : ' lock'}`;
       const spec = w.liters ? `${w.kg} kg` : w.protect ? `${w.kg} kg・守り ${Math.round((1 - w.protect) * 100)}%` : w.clo ? `暖かさ +${w.clo}` : '';
       b.innerHTML = `<b>${esc(w.liters ? `${w.liters} L` : w.name)}</b><small>${have ? esc(spec || w.note) : `店で ${yen(w.price)}`}</small>`;
       b.title = `${w.name}：${w.note}`;
@@ -377,13 +392,14 @@ export function createPlanUi(opts: {
       else b.addEventListener('click', () => {
         sel[key] = w.id;
         if (slot === 'pack') { plan.pack = w.liters!; packTouched = true; }
+        if (slot === 'helmet' && !plan.packing.helmet) { plan.packing.helmet = 1; packTouched = true; }
         opts.commit();
         renderPack();
       });
       kinds.appendChild(b);
     }
     box.appendChild(kinds);
-    if (!(key === 'hat' && sel.hat === 'hatnone') && !(key === 'wear' && sel.wear === 'wearnone')) {
+    if (!(key === 'hat' && sel.hat === 'hatnone') && !(key === 'wear' && sel.wear === 'wearnone') && !noHelm) {
       box.appendChild(swatches(sel[colorKey] as number, (h) => { (sel[colorKey] as number) = h; }));
     }
     return box;

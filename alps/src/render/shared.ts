@@ -29,6 +29,8 @@ export const U = {
   uGlow: { value: 0 },
   /** カメラが追っている人の頭の位置（間にある木を透かす） */
   uTarget: { value: new THREE.Vector3(0, -1e6, 0) },
+  /** カメラのすぐそばの木を透かす半径（m）。自分の目で見ているときは小さく（歩くたびに網目がちらつかないように） */
+  uCamFade: { value: 4.5 },
 };
 
 /** 空の色（線形の HDR。最後にトーンマップされる） */
@@ -110,7 +112,7 @@ uniform float uFogLight;
 ${o.hole ? 'uniform vec4 uHole;' : ''}
 ${o.keep ? 'uniform vec4 uKeep;' : ''}
 ${o.glow ? 'uniform float uGlowAmt; varying float vGlow;' : ''}
-${o.fade ? 'uniform vec3 uTarget;' : ''}
+${o.fade ? 'uniform vec3 uTarget; uniform float uCamFade;' : ''}
 ${SKY_GLSL}
 float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
@@ -124,7 +126,7 @@ ${o.fade ? `{
   float dd = length(vW - (cameraPosition + ab * tt));
   // カメラと人を結ぶ線のまわり、とカメラのすぐそばを透かす
   float k = smoothstep(3.4, 1.6, dd) * smoothstep(0.97, 0.8, tt);
-  k = max(k, smoothstep(4.5, 2.0, length(vW - cameraPosition)));
+  k = max(k, smoothstep(uCamFade, uCamFade * 0.45, length(vW - cameraPosition)));
   // 4×4 の細かい網目で抜いて、半透明のように見せる（縞にならないように）
   ivec2 q = ivec2(mod(floor(gl_FragCoord.xy), 4.0));
   int bi = q.x + q.y * 4;

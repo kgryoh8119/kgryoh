@@ -123,6 +123,8 @@ export interface Props {
   setNight(k: number): void;
   /** 木などの量（0.5〜1）。スマホでは少なめ */
   setDensity(k: number): void;
+  /** 登山道の上なら、描いている道の面の高さ（段を含む）。道の外なら null */
+  groundY(x: number, z: number): number | null;
   lastCenter: THREE.Vector2;
 }
 
@@ -492,5 +494,6 @@ export function createProps(): Props {
     update,
     setNight(k) { glow.value = k; },
     setDensity(k) { if (k !== density) { density = k; lastCenter.set(-1e9, -1e9); } },
+    groundY: () => null,
   };
 }

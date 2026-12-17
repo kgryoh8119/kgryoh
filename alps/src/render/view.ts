@@ -18,7 +18,7 @@ import { createPrecip } from './fx.ts';
 import { createLabels } from './labels.ts';
 import { createSigns } from './signs.ts';
 import {
-  initPeople, startPeople, loadModel, modelReady, createPerson, createAnimal, peopleReady, CHARA_MODEL, HIKER_MODELS, RUNNER_MODELS, GUIDE_MODELS, STAFF_MODELS, OWN_HAT,
+  initPeople, startPeople, setPeopleGround, loadModel, modelReady, createPerson, createAnimal, peopleReady, CHARA_MODEL, HIKER_MODELS, RUNNER_MODELS, GUIDE_MODELS, STAFF_MODELS, OWN_HAT,
   outfitKey, type Person, type Outfit, type AnimalView, type Pose,
 } from './people.ts';
 
@@ -98,6 +98,8 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
   const ground = createGround();
   const sky = createSky();
   const props = createProps();
+  // 人の足は、描いている地面（登山道の段の上なら段）に合わせる
+  setPeopleGround((x, z) => props.groundY(x, z) ?? ground.surfaceY(x, z));
   const precip = createPrecip();
   const labels = createLabels(labelsEl);
   const signs = createSigns();
@@ -259,6 +261,8 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
   function syncPeople(s: GameState, dt: number) {
     if (!peopleReady()) return;
     const anim = Math.min(dt * Math.min(s.timeScale, 3), 0.25);
+    // 動きの時間に入れていない早送りの分（歩く動きだけ、この分だけ速める）
+    const fast = s.timeScale / Math.min(s.timeScale, 3);
     const p = s.player;
     const winter = s.season.id === 'winter';
     const night = s.light < 0.3;
@@ -284,8 +288,11 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
             : p.mode === 'down' || p.mode === 'dead' ? p.mode : p.mode === 'slide' ? 'slide' : 'walk';
       const pose: Pose = {
         x: p.x, y: p.y, z: p.z, heading: p.heading, speed: p.moving ? p.speed : 0, grade: p.grade, fatigue: p.fatigue, breath: p.breath,
-        state: st, lamp: p.lampOn, jacket, puffy: p.wearDown, shiny: p.wearRain, splint: p.fracture === 2, limp: p.fracture > 0 || charaById(p.charaId).injury === 2,
+        state: st, lamp: p.lampOn, jacket, puffy: p.wearDown, shiny: p.wearRain, cover: p.wearRain ? s.look.rainColor : undefined, splint: p.fracture === 2, limp: p.fracture > 0 || charaById(p.charaId).injury === 2,
+        fast,
       };
+      // 自分の目で見ているとき（景色・撮影の景色）は自分の体を描かない（帽子のつばや髪が目の前を横切ってちらつく）
+      me.root.visible = cam.mode !== 'look';
       // ゴールに着いたら喜ぶ
       if (p.mode === 'goal' && lastMode !== 'goal') me.emote('cheer');
       lastMode = p.mode;
@@ -316,7 +323,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       pm.update({
         x: m.x, y: m.y, z: m.z, heading: m.heading, speed: m.moving ? Math.max(v, m.speed) : 0, grade: p.grade, fatigue: m.fatigue, breath: m.breath,
         state: p.mode === 'rest' || p.mode === 'treat' ? 'sit' : p.mode === 'bivouac' ? (night ? 'sleep' : 'sit') : 'walk', lamp: p.lampOn,
-        puffy: winter, shiny: s.weather.now.rain > 0.3,
+        puffy: winter, shiny: s.weather.now.rain > 0.3, cover: s.weather.now.rain > 0.3 ? m.color : undefined, fast,
       }, anim, time);
       pm.root.visible = ground.inNear(m.x, m.z, 2);
     }
@@ -344,7 +351,8 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       pn.update({
         x: n.x, y: n.y, z: n.z, heading: n.heading, speed: n.wait > 0 ? 0 : v, grade: 0, fatigue: (n.look % 50), breath: 0,
         state: n.wait > 0 ? 'wait' : 'walk', lamp: night && n.kind !== 'staff',
-        jacket: rain ? OUTFIT_COLORS[(n.look >> 3) % OUTFIT_COLORS.length] : undefined, shiny: rain, puffy: winter && n.kind !== 'staff',
+        jacket: rain ? OUTFIT_COLORS[(n.look >> 3) % OUTFIT_COLORS.length] : undefined, shiny: rain, puffy: winter && n.kind !== 'staff', fast,
+        cover: rain ? OUTFIT_COLORS[(n.look >> 3) % OUTFIT_COLORS.length] : undefined,
       }, anim, time);
     }
     // 動物
@@ -539,6 +547,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     renderer.toneMappingExposure = 1.12 + 0.85 * (1 - day);
     U.uTarget.value.copy(target);
     if (cam.mode === 'look' || !s || cine || photo) U.uTarget.value.y = -1e6;
+    U.uCamFade.value = cam.mode === 'look' ? 1.3 : 4.5;
     // 雷の光
     if (s && s.weather.kind === 'thunder' && Math.random() < dt * 0.12) flash = 0.18;
     flash = Math.max(0, flash - dt);

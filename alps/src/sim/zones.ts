@@ -68,3 +68,15 @@ export function zoneAt(t: Terrain, x: number, z: number): ZoneDef | null {
 
 /** 難所を越えた：両端の地点に立った */
 export const zonePassed = (z: ZoneDef, touched: Set<string>) => touched.has(z.from) && touched.has(z.to);
+
+/** ルートが通るヘルメットの区間のいちばん高い段階（2 必携・1 推奨・0 なし） */
+export function routeHelmetLevel(t: Terrain, pts: { node: number }[]): 0 | 1 | 2 {
+  const m = zoneMap(t);
+  let lv: 0 | 1 | 2 = 0;
+  for (const q of pts) {
+    const v = m[q.node];
+    if (v && ZONES[v - 1].level > lv) lv = ZONES[v - 1].level;
+    if (lv === 2) break;
+  }
+  return lv;
+}

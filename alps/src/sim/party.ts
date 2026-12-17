@@ -6,6 +6,7 @@ import { FITNESS, pandolf, tobler, TUNE, type FitnessId } from './body.ts';
 import { freshBody, stepBody } from './physio.ts';
 import { has } from './gear.ts';
 import { say } from './log.ts';
+import { incidentBusy, markIncident } from './incident.ts';
 import type { GameState, Member, Npc, Animal } from './state.ts';
 
 // ---------------------------------------------------------------- 仲間
@@ -125,13 +126,14 @@ export function stepNpcs(s: GameState, dt: number) {
     n.speechT -= dt;
     if (n.speechT <= 0) n.speech = null;
     // 近づいてきたら道を譲る（下ってくる人が譲るのがマナー）
-    const k = Math.min(n.path.length - 2, Math.max(0, Math.floor(n.s / 1)));
-    void k;
     const ahead = pointAt(n, n.s + n.dir * 2);
     const goingDown = ahead.y < n.y - 0.2;
     const approaching = (ahead.x - n.x) * (p.x - n.x) + (ahead.z - n.z) * (p.z - n.z) > 0;
-    if (dP < 7 && approaching && goingDown && n.aside < 1) { n.aside = Math.min(1.4, n.aside + dt * 1.2); n.wait = Math.max(n.wait, 2); }
-    else if (dP > 6) n.aside = Math.max(0, n.aside - dt * 0.8);
+    if (dP < 7 && approaching && goingDown) n.wait = Math.max(n.wait, n.aside > 0.8 ? 0 : 2);
+    // 自分やほかの登山者と重ならないように、道の脇へ寄る（追い越すとき・すれ違うとき・立ち止まっているとき）
+    const aside = asideTarget(s, n, i, goingDown && approaching && dP < 7);
+    const sp = aside !== 0 ? 1.6 : 0.7;
+    n.aside += clamp(aside - n.aside, -sp * dt, sp * dt);
     if (dP < 4.5 && !n.greeted) {
       n.greeted = true;
       const text = n.kind === 'staff' ? 'こんにちは。小屋はもうすぐですよ' : n.kind === 'runner' ? 'こんにちは！ 失礼します！' : pick(s.rng, goingDown ? GREET_DOWN : GREET_UP);
@@ -158,6 +160,41 @@ export function stepNpcs(s: GameState, dt: number) {
     n.y = heightAt(t, n.x, n.z);
     if (n.s < 0 || n.s > n.len || dP > 1600) s.npcs.splice(i, 1);
   }
+}
+
+/** 脇へ寄る量（道の中心から右が正、m）。近くにだれもいなければ 0 */
+function asideTarget(s: GameState, n: Npc, ni: number, yield_: boolean): number {
+  const q = pointAt(n, n.s), q2 = pointAt(n, n.s + n.dir);
+  let tx = q2.x - q.x, tz = q2.z - q.z;
+  const tl = Math.hypot(tx, tz) || 1;
+  tx /= tl; tz /= tl;
+  // 道の右向き（n.x = q.x - tz * aside, n.z = q.z + tx * aside）
+  const rx = -tz, rz = tx;
+  const GAP = 1.15;
+  let want = yield_ ? 1.1 : 0, near = Infinity;
+  const avoid = (x: number, z: number) => {
+    const dx = x - q.x, dz = z - q.z;
+    const along = dx * tx + dz * tz, lat = dx * rx + dz * rz;
+    // 前後 3.5 m 以内で、横に GAP より近いとき
+    if (Math.abs(along) > 3.5 || Math.abs(lat) > 3) return;
+    const d = Math.hypot(along, lat);
+    if (d >= near) return;
+    near = d;
+    // いま相手のどちら側にいるかで、そのまま相手から GAP 離れた側へ（相手をまたいで反対へは行かない）。
+    // ちょうど重なっているときは、相手が寄っていないほうへ（真ん中なら右）
+    const side = n.aside > lat + 0.05 ? 1 : n.aside < lat - 0.05 ? -1 : lat > 0.05 ? -1 : 1;
+    want = clamp(side > 0 ? Math.max(n.aside, lat + GAP) : Math.min(n.aside, lat - GAP), -1.6, 1.6);
+  };
+  avoid(s.player.x, s.player.z);
+  for (const m of s.party) avoid(m.x, m.z);
+  // ほかの登山者：反対向きの人とだけ（同じ向きのグループは前後に並んで歩く）。番号の大きいほうがよける
+  for (let k = 0; k < s.npcs.length; k++) {
+    const o = s.npcs[k];
+    if (k === ni || o.dir === n.dir || o.id < n.id) continue;
+    if (Math.abs(o.x - n.x) > 4 || Math.abs(o.z - n.z) > 4) continue;
+    avoid(o.x, o.z);
+  }
+  return want;
 }
 
 function pointAt(n: Npc, sPos: number): { x: number; z: number; y: number } {
@@ -325,7 +362,8 @@ export function stepAnimals(s: GameState, dt: number) {
   const per = dt / 3600;
   const bell = has(s.gear, 'bell');
   const wild = p.fit.animalMul ?? 1;
-  if (s.animals.length < 4) {
+  // ほかのできごとの最中・すぐあとは、新しい動物を出さない（出会いの演出が重ならないように）
+  if (s.animals.length < 4 && !incidentBusy(s)) {
     const fogBoost = s.weather.kind === 'fog' || s.weather.kind === 'cloudy' ? 2 : 1;
     const noSnow = g.surf !== S.SNOW && s.season.id !== 'winter';
     if (p.y > 2350 && (g.surf === S.HAIMATSU || g.surf === S.MEADOW || g.surf === S.SCREE || g.surf === S.TRAIL) && chance(s.rng, per * 0.5 * fogBoost * dayF)) spawnAnimal(s, 'raicho');
@@ -363,7 +401,7 @@ export function stepAnimals(s: GameState, dt: number) {
     } else if (a.kind === 'bear' || a.kind === 'inoshishi') {
       // クマ・イノシシ：近くで驚かせると、近づいてきて突進することがある
       const backing = p.moving && (p.x - a.x) * ux + (p.z - a.z) * uz > 0 && p.careful;
-      if (a.state === 'idle' && a.seen && d < (bell ? 16 : 26) && chance(s.rng, dt * (bell ? 0.02 : 0.06) * wild * (backing ? 0.4 : 1))) {
+      if (a.state === 'idle' && a.seen && !incidentBusy(s) && d < (bell ? 16 : 26) && chance(s.rng, dt * (bell ? 0.02 : 0.06) * wild * (backing ? 0.4 : 1))) {
         a.state = 'approach'; a.stateT = 0;
         say(s, `${ANIMAL_NAME[a.kind]}がこちらに近づいてくる！ 「撃退」で追い払う`, 'danger', 2.5);
       }
@@ -371,6 +409,7 @@ export function stepAnimals(s: GameState, dt: number) {
         a.vx = ux * 1.4; a.vz = uz * 1.4;
         if (d < 13 && chance(s.rng, dt * 0.5)) {
           a.state = 'charge'; a.stateT = 0;
+          markIncident(s);
           s.events.push({ type: 'animal', id: a.id, kind: a.kind, what: 'charge' });
           say(s, `${ANIMAL_NAME[a.kind]}が突進してきた！`, 'danger', 2);
         } else if (a.stateT > 20 || (backing && a.stateT > 8)) { a.state = 'flee'; a.stateT = 0; say(s, `${ANIMAL_NAME[a.kind]}は離れていった`, 'good', 1.5); }

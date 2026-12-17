@@ -152,6 +152,8 @@ export function createHints(): Hints {
         return;
       }
       if (saved.off) return;
+      // 地震・転倒・できごとのすぐあとは、新しいヒントを出さない（画面が混み合わないように）
+      if (s.quake || s.player.mode === 'down' || s.calm > 0) return;
       if (gap > 0) { gap -= dt; return; }
       for (const h of HINTS) if (h.when && want(h.id) && h.when(s, tripT)) queue.push(h.id);
       // 出す順は、条件がそろった順（同時なら一覧の順）

@@ -482,10 +482,11 @@ export interface PackOpts {
 
 /** ザックの外にかけたヘルメット（丸い面を後ろへ） */
 function hungHelmet(kit: Kit, color: number, x: number, y: number, z: number) {
-  const g = new THREE.SphereGeometry(0.128, 18, 9, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.9, 1, 1.12);
+  // 実物の大きさ（幅 21 cm・長さ 26 cm ほど）。ザックの外に、頭の側を外に向けてかける
+  const g = new THREE.SphereGeometry(0.112, 18, 9, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.92, 0.9, 1.14);
   kit.add('Spine2', 'hard', tf(g, [x, y, z], [-Math.PI / 2, 0, 0]), (p) => (Math.abs(p.z - z) < 0.012 ? 0x26282b : color));
   // かけるひも（カラビナ）
-  kit.add('Spine2', 'hard', tf(new THREE.TorusGeometry(0.018, 0.004, 5, 12), [x, y + 0.13, z + 0.03], [0, Math.PI / 2, 0]), 0x9aa0a6);
+  kit.add('Spine2', 'hard', tf(new THREE.TorusGeometry(0.016, 0.0035, 5, 12), [x, y + 0.115, z + 0.02], [0, Math.PI / 2, 0]), 0x9aa0a6);
 }
 
 /** 腰・胸の害獣対策の道具（胴の基準の座標） */
@@ -748,6 +749,54 @@ function addBabyCarrier(kit: Kit, base: THREE.Color, zf: number) {
     kit.add('Spine2', 'fab', tf(new THREE.CapsuleGeometry(0.024, 0.08, 3, 8), [s * 0.16, 1.24, bz + 0.07], [0.6, 0, s * 0.9]), 0xf2b8c8);
     kit.add('Spine2', 'skin', tf(new THREE.SphereGeometry(0.02, 8, 6), [s * 0.2, 1.2, bz + 0.1]), 0xf2cdb0);
   }
+}
+
+// ---------------------------------------------------------------- 雨具（フードとザックカバー）
+
+/** 雨具のフード（基準の頭の座標）。かぶり物の内側・髪の外側に入り、顔の前だけあける */
+export function addHood(kit: Kit) {
+  const prev = kit.xf;
+  const c = V(0, 1.652, -0.008);
+  const r = V(0.117, 0.15, 0.153);
+  // 下のふち：おでこ（前）から、あご・首（横と後ろ）へ下がる
+  const rim = (at: number) => 1.738 - 0.215 * sm(0.62, 1.4, at);
+  kit.add('Head', 'fab', capGeometry(c, r, rim, 36, 12, (th, ph, v) => 0.006 * v * v), 0xffffff);
+  // 顔のまわりの縁（ドローコード）
+  const ring: THREE.Vector3[] = [];
+  for (let i = 0; i <= 24; i++) {
+    const th = -1.45 + (i / 24) * 2.9;
+    const y = rim(Math.abs(th));
+    const ph = Math.acos(Math.max(-1, Math.min(1, (y - c.y) / r.y)));
+    ring.push(V(c.x + Math.sin(ph) * Math.sin(th) * (r.x + 0.006), y, c.z + Math.sin(ph) * Math.cos(th) * (r.z + 0.006)));
+  }
+  kit.add('Head', 'fab', new THREE.TubeGeometry(new THREE.CatmullRomCurve3(ring), 24, 0.006, 5, false), 0xffffff);
+  kit.xf = prev;
+}
+
+/** ザックカバー：ザックを上からすっぽり包む（背中の側はあける）。日帰りの小さなベストには付けない */
+export function addPackCover(kit: Kit, fit: Fit, liters: number, baby: boolean) {
+  if (baby || liters <= 20) return;
+  const prev = kit.xf;
+  kit.xf = fit.torso;
+  const zf = -0.152;
+  const L = liters;
+  const t = Math.min(1, Math.max(0, (L - 25) / 40));
+  const h = 0.46 + 0.3 * t, w = 0.29 + 0.05 * t, d = 0.17 + 0.1 * t;
+  const y0 = L < 35 ? 1.06 : 0.99;
+  const cz = zf - d / 2;
+  const bulge = 0.025 + 0.02 * t;
+  const top = L >= 35 ? 0.06 : 0.025;
+  const ch = h + top + 0.03;
+  const g = packBody(w + 0.045, ch, d + 0.05, bulge + 0.012, 0, y0 - 0.03 + ch / 2, cz - 0.012);
+  const p = g.attributes.position;
+  // 背中の側はザックの中に引っこめる（見えない）。ふちは少し絞る
+  for (let i = 0; i < p.count; i++) {
+    const z = p.getZ(i);
+    if (z > zf - 0.03) p.setZ(i, zf - 0.03 - (z - (zf - 0.03)) * 0.15);
+  }
+  g.computeVertexNormals();
+  kit.add('Spine2', 'fab', g, 0xffffff);
+  kit.xf = prev;
 }
 
 // ---------------------------------------------------------------- ギプス

@@ -4,7 +4,7 @@
 // ・その外側の山並み（250 m・1 km 格子、±170 km）。地球の丸みで遠い山は沈む
 import * as THREE from 'three';
 import { clamp, smoothstep } from '../sim/noise.ts';
-import { S, V, F, heightBase, detailAt, type Terrain } from '../sim/terrain.ts';
+import { S, V, F, heightAt, heightBase, detailAt, type Terrain } from '../sim/terrain.ts';
 import type { RingData } from '../sim/data.ts';
 
 export interface Rings { near: RingData; mid: RingData; far: RingData }
@@ -112,6 +112,8 @@ export interface Ground {
   holeCore: { value: THREE.Vector4 };
   /** 近景の四角の範囲（木などを近景・遠景に分ける） */
   inNear(x: number, z: number, m?: number): boolean;
+  /** 描いている足もとの地面の高さ（3 m 格子の三角形の上。人の足を地面に合わせる） */
+  surfaceY(x: number, z: number): number;
   setTerrain(t: Terrain): void;
   /** 毎フレーム：区画の細かさを選び、足もとを付け替える */
   update(camPos: THREE.Vector3, px: number, pz: number, force?: boolean): boolean;
@@ -434,6 +436,18 @@ export function createGround(): Ground {
     nearCenter,
     holeCore,
     inNear: (x, z, m = 0) => Math.abs(x - nearCenter.x) < NEAR_H - m && Math.abs(z - nearCenter.y) < NEAR_H - m,
+    surfaceY(x, z) {
+      // 足もとの三角形をそのまま補間する（細かな凹凸の関数とは、格子のあいだで数十 cm ずれることがある）
+      const N = NEAR_N + 1;
+      const fx = (x - (nearCenter.x - NEAR_H)) / NEAR_CELL, fz = (z - (nearCenter.y - NEAR_H)) / NEAR_CELL;
+      if (!nearMesh || !t || fx < 0 || fz < 0 || fx >= NEAR_N || fz >= NEAR_N) return t ? heightAt(t, x, z) : 0;
+      const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
+      const p = nearMesh.geometry.attributes.position.array as Float32Array;
+      const ya = p[(j * N + i) * 3 + 1], yb = p[(j * N + i + 1) * 3 + 1], yc = p[((j + 1) * N + i) * 3 + 1], yd = p[((j + 1) * N + i + 1) * 3 + 1];
+      // 三角形の分け方は buildNear と同じ（対角線の向きを交互に）
+      if ((i + j) & 1) return u + v < 1 ? ya + (yb - ya) * u + (yc - ya) * v : yd + (yc - yd) * (1 - u) + (yb - yd) * (1 - v);
+      return v > u ? ya + (yd - yc) * u + (yc - ya) * v : ya + (yb - ya) * u + (yd - yb) * v;
+    },
     setTerrain(nt) {
       setTerrain(nt);
       if (lastRings) setRings(lastRings);

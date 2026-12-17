@@ -314,6 +314,8 @@ export interface GameState {
   /** 着いた地点（id）。次の目的地を決めるのに使う */
   visited: Set<string>;
   quake: Quake | null;
+  /** 大きなできごとのあとの静かな時間（現実の秒）。0 になるまで次のできごとを起こさない（incident.ts） */
+  calm: number;
   rocks: Rock[];
   collapses: Collapse[];
   /** 崩落後に提案する迂回ルート（なければ null） */

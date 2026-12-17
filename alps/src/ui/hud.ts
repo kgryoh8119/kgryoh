@@ -510,17 +510,40 @@ export function createHud(o: HudOpts): Hud {
     $('mOk').addEventListener('click', () => modal.classList.add('hidden'));
   }
 
-  function banner(text: string, level: string, dur: number) {
+  // お知らせの帯：続けて来たら順番に出す（どれも 1.6 秒は読めるように）。急ぎのもの（危険）は割り込む
+  const RANK: Record<string, number> = { danger: 3, warn: 2, good: 1, info: 0 };
+  const bannerQ: { text: string; level: string; dur: number }[] = [];
+  let bannerShown = 0, bannerLevel = '', bannerText = '';
+  const BANNER_MIN = 1.6;
+  function showBanner(text: string, level: string, dur: number) {
     const b = $('banner');
     b.textContent = text;
     b.className = `on ${level}`;
     bannerT = dur;
+    bannerShown = 0;
+    bannerLevel = level;
+    bannerText = text;
+  }
+  function banner(text: string, level: string, dur: number) {
+    if (bannerT > 0 && bannerText === text) { bannerT = Math.max(bannerT, dur); return; }
+    if (bannerQ.some((q) => q.text === text)) return;
+    if (bannerT > 0 && bannerShown < BANNER_MIN) {
+      if ((RANK[level] ?? 0) > (RANK[bannerLevel] ?? 0)) {
+        // 割り込む。出ていたほうは、あとでもう一度
+        if (bannerT > 0.8) bannerQ.unshift({ text: bannerText, level: bannerLevel, dur: Math.max(BANNER_MIN, bannerT) });
+        showBanner(text, level, dur);
+      } else if (bannerQ.length < 3) bannerQ.push({ text, level, dur });
+      else if ((RANK[level] ?? 0) > 0) { bannerQ.pop(); bannerQ.push({ text, level, dur }); }
+      return;
+    }
+    showBanner(text, level, dur);
   }
 
   const api: Hud = {
     show(on) { hud.classList.toggle('hidden', !on); if (!on) closeSheet(); },
     reset(s) {
       state = s;
+      bannerQ.length = 0;
       closeSheet();
       modal.classList.add('hidden');
       $('qte').classList.add('hidden');
@@ -615,8 +638,8 @@ export function createHud(o: HudOpts): Hud {
       hb.classList.toggle('on', p.helmetOn);
       hb.classList.toggle('glow', !!s.zone && !p.helmetOn);
       hb.classList.toggle('need', s.zone?.level === 2 && !p.helmetOn);
-      const hk = p.helmetOn ? 'helmet' : s.look.hat;
-      hb.innerHTML = `<b>${hk === 'helmet' ? '🪖' : hk === 'knit' ? '🧶' : hk === 'brim' || hk === 'tophat' ? '🎩' : hk === 'none' ? '🙂' : '🧢'}</b><small>${p.helmetOn ? 'ヘルメット' : hk === 'none' ? 'かぶる' : '帽子'}</small>`;
+      // ボタンには「押すと何が起きるか」を書く
+      hb.innerHTML = `<b>🪖</b><small>${p.helmetOn ? '脱ぐ' : 'かぶる'}</small>`;
       hb.title = p.helmetOn ? 'ヘルメットを脱ぐ' : 'ヘルメットをかぶる';
       // 動物が近い：追い払う道具を出す
       const th = p.mode === 'walk' || p.mode === 'rest' ? threatNear(s, 45) : null;
@@ -664,7 +687,14 @@ export function createHud(o: HudOpts): Hud {
       const vg = Math.max(vignT, p.hp < 30 ? (30 - p.hp) / 40 : 0);
       ($('vignette') as HTMLElement).style.opacity = String(clamp(vg, 0, 0.9));
       bannerT -= dt;
-      if (bannerT <= 0) $('banner').classList.remove('on');
+      bannerShown += dt;
+      // 待っているお知らせがあれば、いまのものは短めに切り上げて次へ
+      if (bannerQ.length && bannerShown >= BANNER_MIN && bannerT > 0.6) bannerT = Math.min(bannerT, 0.6);
+      if (bannerT <= 0) {
+        const nx = bannerQ.shift();
+        if (nx) showBanner(nx.text, nx.level, Math.max(BANNER_MIN, nx.dur * (bannerQ.length ? 0.7 : 1)));
+        else { $('banner').classList.remove('on'); bannerText = ''; }
+      }
       // 開いている板の数字を更新
       sheetT -= dt;
       if (sheetKind && sheetT <= 0 && sheetKind !== 'map' && sheetKind !== 'menu' && sheetKind !== 'guide') {

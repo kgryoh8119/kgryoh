@@ -11,6 +11,7 @@ import { has } from './gear.ts';
 import { say } from './log.ts';
 import { triggerSlip } from './hazards.ts';
 import type { GameState, Quake, Rock } from './state.ts';
+import { markIncident } from './incident.ts';
 
 const G = 9.81;
 const ROCK_DENSITY = 2600;
@@ -83,6 +84,7 @@ export function quakeStep(s: GameState, dt: number) {
     q.collapsed = true;
     say(s, '揺れがおさまった', 'info');
     s.quake = null;
+    markIncident(s);
   }
 }
 
@@ -258,6 +260,7 @@ function applyRockHit(s: GameState, dmg: number, head: boolean, helmet: boolean,
   p.hp -= dmg;
   p.mental -= 6 + dmg * 0.2;
   s.stats.rockHits++;
+  markIncident(s);
   s.events.push({ type: 'hit', dmg, head });
   const size = r.r < 0.12 ? 'こぶし大' : r.r < 0.25 ? '頭ほど' : '大きな';
   const where = head ? (helmet ? '頭（ヘルメットが守った）' : '頭') : '体';

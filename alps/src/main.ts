@@ -49,7 +49,7 @@ const tut = createTutorial({
   act: (a) => queued.push(a),
   sheet: () => hud.sheet(),
   closeSheet: () => hud.closeSheet(),
-  busy: () => view.cineActive() || photoOn || document.body.classList.contains('reel'),
+  busy: () => view.cineActive() || photoOn || document.body.classList.contains('reel') || !!state?.quake || state?.player.mode === 'down',
   onDone: (completed) => {
     if (completed) hints.markSeen(['walk', 'vitals', 'scale', 'map', 'hut', 'helmet', 'drink', 'eat', 'photo', 'slide']);
     updateTut();
@@ -230,6 +230,7 @@ function start(p: Plan, tutorial = false) {
   screen(null);
   $('aLook').classList.remove('on');
   highlights.length = 0;
+  cineQueue.length = 0;
   seenKinds.clear();
   closePhoto();
   const s0 = state;
@@ -272,12 +273,43 @@ function cineUi(on: boolean, title = '', sub = '') {
 }
 $('cineSkip').addEventListener('click', () => view.skipCine());
 
+type PlayOpts = { dur?: number; target?: { x: number; y: number; z: number }; shot?: string; stamp?: string; onEnd?: () => void };
+/** 演出の順番待ち（ほかの演出・撮影・滑落の最中に来たもの）。古くなったら流さずに写真だけ残す */
+const cineQueue: { kind: Parameters<typeof view.cinema>[0]; title: string; sub: string; o: PlayOpts; at: number }[] = [];
+let cineGap = 0;
+/** いま演出を始めてよいか（ほかの演出・撮影・滑落や転倒・地震・お知らせの板の最中は待つ） */
+function cineFree(s: GameState) {
+  const p = s.player;
+  return !view.cineActive() && !photoOn && !document.body.classList.contains('reel') && !hud.modalOpen()
+    && p.mode !== 'slide' && p.mode !== 'down' && !s.quake && cineGap <= 0;
+}
+function pumpCine(s: GameState, dt: number) {
+  if (view.cineActive()) { cineGap = 0.8; return; }
+  cineGap = Math.max(0, cineGap - dt);
+  if (!cineQueue.length || !cineFree(s)) return;
+  const c = cineQueue.shift()!;
+  // 20 秒以上待ったものは、演出は流さずにハイライトの写真だけ
+  if (performance.now() - c.at > 20000) {
+    if (c.o.shot) pendingShots.push({ caption: c.o.shot, stamp: c.o.stamp });
+    c.o.onEnd?.();
+    return;
+  }
+  play(c.kind, s, c.title, c.sub, c.o);
+}
+
 /** 演出のカメラを流す。shot があれば途中でハイライトを撮る */
-function play(kind: Parameters<typeof view.cinema>[0], s: GameState, title: string, sub: string,
-  o: { dur?: number; target?: { x: number; y: number; z: number }; shot?: string; stamp?: string; onEnd?: () => void } = {}) {
-  if (fxMode === 'off' || view.cineActive() || photoOn) {
+function play(kind: Parameters<typeof view.cinema>[0], s: GameState, title: string, sub: string, o: PlayOpts = {}) {
+  if (fxMode === 'off') {
     if (o.shot) pendingShots.push({ caption: o.shot, stamp: o.stamp });
     o.onEnd?.();
+    return;
+  }
+  // ほかの演出などの最中なら、順番を待つ（下山の演出は先頭に）
+  if (!cineFree(s)) {
+    const item = { kind, title, sub, o, at: performance.now() };
+    if (kind === 'goal') cineQueue.unshift(item);
+    else if (cineQueue.length < 2) cineQueue.push(item);
+    else { if (o.shot) pendingShots.push({ caption: o.shot, stamp: o.stamp }); o.onEnd?.(); }
     return;
   }
   hud.closeSheet();
@@ -620,6 +652,7 @@ function frame(now: number) {
       }
     }
     s.events.length = 0;
+    pumpCine(s, dt);
     if (!isEnded(s)) tut.update(s, paused ? 0 : dt);
     sound.update(s, dt, paused || view.cineActive() || tut.holds());
     hud.update(s, dt);

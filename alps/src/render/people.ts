@@ -12,7 +12,7 @@ import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { clamp, smoothstep } from '../sim/noise.ts';
 import { LAYER_NEAR, patchMaterial } from './shared.ts';
 import {
-  addHeadwear, addLamp, addPack, buildKit, castGeometry, gearMaterial, Kit, makeFit, poleGeometry, POLE_LEN, rimParams,
+  addHeadwear, addHood, addLamp, addPack, addPackCover, buildKit, castGeometry, gearMaterial, Kit, makeFit, poleGeometry, POLE_LEN, rimParams,
   type Fit, type HeadKind,
 } from './gear.ts';
 import { fetchBytes } from '../sim/data.ts';
@@ -81,10 +81,14 @@ export interface Pose {
   puffy?: boolean;
   /** 雨具を着ている（つやが出る・ズボンも雨具） */
   shiny?: boolean;
+  /** 雨具のフードとザックカバー（色）。なければ出さない */
+  cover?: number;
   /** 添え木（骨折の手当て済み） */
   splint?: boolean;
   /** 足を引きずる（骨折） */
   limp?: boolean;
+  /** 早送りの倍率のうち、動きの時間（dt）に入っていない分。歩く動きだけこの分だけ速めて、足が地面の上を滑らないようにする */
+  fast?: number;
 }
 
 export type Emote = 'cheer' | 'drink' | 'wave' | 'bow';
@@ -125,6 +129,9 @@ loader.register((parser) => {
   return { name: 'img-texture' };
 });
 let base = '';
+/** 足もとの高さ（描いている地面・登山道の段）。足を地面に合わせるのに使う */
+let groundFn: ((x: number, z: number) => number) | null = null;
+export function setPeopleGround(fn: ((x: number, z: number) => number) | null) { groundFn = fn; }
 let anims: THREE.AnimationClip[] | null = null;
 let animsLoading: Promise<void> | null = null;
 const templates = new Map<string, Template>();
@@ -397,6 +404,10 @@ export function createPerson(o: Outfit): Person {
   ownMats.push(lens);
   let gearMeshes: THREE.Mesh[] = [];
   let lampMeshes: THREE.Mesh[] = [];
+  // 雨具のフードとザックカバー（雨のときだけ見せる。色は毎回変えられる）
+  let coverMeshes: THREE.Mesh[] = [];
+  const coverMat = patchMaterial(new THREE.MeshStandardMaterial({ color: 0x2a5fb0, roughness: 0.4, side: THREE.DoubleSide }), { key: 'g-cover' }) as THREE.MeshStandardMaterial;
+  ownMats.push(coverMat);
   // ギプス（手当て済みの骨折でも出す）。いるときに作る
   let cast: THREE.Mesh | null = null;
   function showCast(on: boolean) {
@@ -421,7 +432,7 @@ export function createPerson(o: Outfit): Person {
 
   function setOutfit(no: Outfit) {
     api.outfit = no;
-    for (const m of [...gearMeshes, ...lampMeshes]) { m.parent?.remove(m); m.geometry.dispose(); }
+    for (const m of [...gearMeshes, ...lampMeshes, ...coverMeshes]) { m.parent?.remove(m); m.geometry.dispose(); }
     // かぶり物と、ザック
     const kit = new Kit();
     kit.xf = tpl.fit.head;
@@ -433,7 +444,13 @@ export function createPerson(o: Outfit): Person {
     lk.xf = tpl.fit.head;
     addLamp(lk, lamp, 0x2a2c30);
     lampMeshes = buildKit(lk, bones, bindInv, lens);
-    for (const m of [...gearMeshes, ...lampMeshes]) m.layers.set(LAYER_NEAR);
+    const ck = new Kit();
+    ck.xf = tpl.fit.head;
+    addHood(ck);
+    addPackCover(ck, tpl.fit, no.packL, !!no.baby);
+    coverMeshes = buildKit(ck, bones, bindInv, lens);
+    for (const m of coverMeshes) { m.material = coverMat; m.visible = false; }
+    for (const m of [...gearMeshes, ...lampMeshes, ...coverMeshes]) m.layers.set(LAYER_NEAR);
     poles.forEach((p) => { p.visible = no.poles; p.geometry = poleGeometry(no.poleColor); });
     u.uShape.value.y = no.belly ? 1 : 0;
     const rim = rimParams(no.head);
@@ -515,6 +532,64 @@ export function createPerson(o: Outfit): Person {
       p.quaternion.setFromUnitVectors(DOWN, v4);
       p.scale.set(1, Math.max(0.5, len / POLE_LEN), 1);
     }
+  }
+
+  // ---- 足を地面に合わせる
+  // 動きは平らな地面の上で作ってあるので、坂や段では片足が浮き、片足がめりこむ。
+  // 低いほうの足に合わせて体を下げ（上げ）、もう一方の足は膝を曲げて持ち上げる（2 本の骨の IK）
+  let offY = 0, offInit = false;
+  const qA = new THREE.Quaternion(), qB = new THREE.Quaternion(), qP = new THREE.Quaternion();
+  const vH = new THREE.Vector3(), vK = new THREE.Vector3(), vA = new THREE.Vector3(), vT = new THREE.Vector3(), vN = new THREE.Vector3(), vU = new THREE.Vector3(), vV = new THREE.Vector3();
+  /** 骨を世界の向きで回す（子の骨もついてくる） */
+  function rotateWorld(b: THREE.Object3D, R: THREE.Quaternion) {
+    b.parent!.getWorldQuaternion(qP);
+    const inv = qP.clone().invert();
+    b.quaternion.premultiply(inv.multiply(R).multiply(qP));
+    b.updateMatrixWorld(true);
+  }
+  /** 片足を raise（m）だけ持ち上げる。足の裏の向きは変えない */
+  function liftFoot(side: 'Left' | 'Right', raise: number) {
+    const up = bones[`${side}UpLeg`], kn = bones[`${side}Leg`], ft = bones[`${side}Foot`];
+    if (!up || !kn || !ft || raise < 0.004) return;
+    up.getWorldPosition(vH); kn.getWorldPosition(vK); ft.getWorldPosition(vA);
+    ft.getWorldQuaternion(qA);
+    vT.copy(vA); vT.y += raise;
+    const a = vH.distanceTo(vK), b = vK.distanceTo(vA);
+    const c = clamp(vH.distanceTo(vT), Math.abs(a - b) + 1e-3, a + b - 1e-3);
+    vU.copy(vH).sub(vK); vV.copy(vA).sub(vK);
+    const cur = vU.angleTo(vV);
+    const want = Math.acos(clamp((a * a + b * b - c * c) / (2 * a * b), -1, 1));
+    vN.crossVectors(vU, vV);
+    // 脚がまっすぐ伸びきっているときは、膝が前に出る向きに曲げる
+    if (vN.lengthSq() < 1e-8) vN.set(-1, 0, 0).applyQuaternion(root.quaternion);
+    qB.setFromAxisAngle(vN.normalize(), want - cur);
+    rotateWorld(kn, qB);
+    ft.getWorldPosition(vA);
+    qB.setFromUnitVectors(vU.copy(vA).sub(vH).normalize(), vV.copy(vT).sub(vH).normalize());
+    rotateWorld(up, qB);
+    ft.parent!.getWorldQuaternion(qP);
+    ft.quaternion.copy(qP.invert().multiply(qA));
+    ft.updateMatrixWorld(true);
+  }
+  function plant(p: Pose, dt: number, feet: boolean) {
+    if (!groundFn) return;
+    let want: number, dl = 0, dr = 0;
+    if (feet && bones.LeftFoot && bones.RightFoot) {
+      root.updateMatrixWorld(true);
+      bones.LeftFoot.getWorldPosition(vA);
+      dl = groundFn(vA.x, vA.z) - p.y;
+      bones.RightFoot.getWorldPosition(vA);
+      dr = groundFn(vA.x, vA.z) - p.y;
+      want = Math.min(dl, dr);
+    } else want = groundFn(p.x, p.z) - p.y;
+    want = clamp(want, -0.5, 0.5);
+    offY = offInit ? offY + (want - offY) * Math.min(1, dt * 14) : want;
+    offInit = true;
+    root.position.y = p.y + offY;
+    if (!feet) return;
+    root.updateMatrixWorld(true);
+    liftFoot('Left', clamp(dl - offY, 0, 0.5));
+    liftFoot('Right', clamp(dr - offY, 0, 0.5));
   }
 
   /** 状態と速さから、土台の動きを選ぶ */
@@ -606,7 +681,12 @@ export function createPerson(o: Outfit): Person {
         }
         cur = want;
       }
-      if (LOCO[cur]) act(cur)!.timeScale = clamp(p.speed / LOCO[cur], 0.5, 1.8);
+      if (LOCO[cur]) {
+        // 早送りのときは足の運びも速める。ただし 1 コマで 3 割の歩幅より先へは進めない（それ以上はコマ落ちで足がばらばらに見える）
+        const a = act(cur)!;
+        const k = clamp(p.speed / LOCO[cur], 0.5, 1.8) * Math.max(1, p.fast ?? 1);
+        a.timeScale = dt > 0 ? Math.min(k, (0.3 * a.getClip().duration) / dt) : k;
+      }
       const kf = Math.min(1, dt * 6);
       // 1 回きりの動きの重み
       let full = 0, upper = 0;
@@ -642,11 +722,15 @@ export function createPerson(o: Outfit): Person {
         qa.setFromAxisAngle(ax, Math.sin(time * (5 + br * 4)) * 0.035 * br);
         bones.Spine2.quaternion.multiply(qa);
       }
+      // 足を地面に合わせる（坂・段・でこぼこ）。座る・倒れているときは体ごと地面の高さに合わせるだけ
+      plant(p, dt, (moving || st === 'walk' || st === 'careful' || st === 'gasp' || st === 'wait') && full < 0.5 && !lying(st));
       // 着ている物
       if (p.jacket !== undefined) setJacket(p.jacket); else setJacket(api.outfit.jacket);
       u.uShape.value.x = p.puffy ? 1 : 0;
       u.uShape.value.w = p.shiny ? 1 : 0;
       u.uPants.value.w = p.shiny ? 1 : 0;
+      for (const m of coverMeshes) m.visible = p.cover !== undefined;
+      if (p.cover !== undefined) coverMat.color.setHex(p.cover);
       showCast(!!(api.outfit.cast || p.splint));
       // ヘッドランプ
       for (const m of lampMeshes) m.visible = p.lamp;
@@ -657,7 +741,7 @@ export function createPerson(o: Outfit): Person {
       mixer.stopAllAction();
       mixer.uncacheRoot(body);
       poleGroup.parent?.remove(poleGroup);
-      for (const m of [...gearMeshes, ...lampMeshes]) m.geometry.dispose();
+      for (const m of [...gearMeshes, ...lampMeshes, ...coverMeshes]) m.geometry.dispose();
       cast?.geometry.dispose();
       for (const m of ownMats) m.dispose();
     },

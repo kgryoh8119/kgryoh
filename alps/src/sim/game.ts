@@ -10,6 +10,7 @@ import { treesNear } from './trees.ts';
 import { makeWeather, stepWeather, plannedKind, airTemp, windAt, forceWeather, WEATHER, WEATHER_ORDER, type WeatherKind } from './weather.ts';
 import { TUNE, walkSpeed, pandolf, windChill, hypothermiaLabel, FITNESS, PACE, BASAL_W, type FitnessId, type Fitness } from './body.ts';
 import { freshBody, stepBody, capacityOf, bodyNotes, thirstPct } from './physio.ts';
+import { incidentBusy, markIncident, stepCalm } from './incident.ts';
 import { slipRate, triggerSlip, forceFall, slideStep, endSlide, pressArrest, startDrill } from './hazards.ts';
 import { startQuake, quakeStep, rocksStep, shakeAmp, blockedByCollapse } from './rockfall.ts';
 import { makeParty, stepParty, stepNpcs, stepAnimals, memberMetW } from './party.ts';
@@ -129,6 +130,7 @@ export function newGame(o: NewGameOptions): GameState {
     nextId: 1,
     hazardLevel: o.hazard ?? 1,
     autoQuake: false,
+    calm: 0,
     nextQuakeAt: 0,
     stats: {
       slips: 0, slides: 0, rockHits: 0, dist: 0, up: 0, down: 0, maxAlt: player.y, minHp: 100,
@@ -209,11 +211,12 @@ function substep(s: GameState, input: Input, dt: number) {
   stepWeather(s.weather, s.hours, dt);
   if (s.player.fit.skills?.includes('forecast')) readSky(s);
 
-  // ハプニング（地震）
-  if (s.autoQuake && !s.quake && s.t >= s.nextQuakeAt) {
+  // ハプニング（地震）。ほかのできごとの最中や、そのすぐあとには起こさない
+  stepCalm(s, dt);
+  if (s.autoQuake && !s.quake && s.t >= s.nextQuakeAt && !incidentBusy(s)) {
     startQuake(s);
     s.nextQuakeAt = s.t + range(s.rng, 240, 480);
-  } else if (!s.quake && s.hazardLevel > 0 && s.rng() < (dt / 3600) * 0.015 * s.hazardLevel) startQuake(s);
+  } else if (!incidentBusy(s) && s.hazardLevel > 0 && s.rng() < (dt / 3600) * 0.015 * s.hazardLevel) startQuake(s);
 
   const g = groundAt(t, p.x, p.z);
   const exposure = exposureAt(t, p.x, p.z);
@@ -258,8 +261,11 @@ function substep(s: GameState, input: Input, dt: number) {
       icyNoCrampons: g.snow > 0.12 && s.season.icy && !has(s.gear, 'crampons'), poles: has(s.gear, 'poles'),
       level: s.hazardLevel === 0 ? 0.15 : s.hazardLevel,
     });
-    if (s.rng() < 1 - Math.exp(-rate * dt)) {
+    // ほかのできごとの最中・すぐあとは滑らない（地震の揺れで足をとられるのは、地震の最中でもよい）
+    const free = !incidentBusy(s) || (!!s.quake && s.calm <= 0);
+    if (free && s.rng() < 1 - Math.exp(-rate * dt)) {
       triggerSlip(s, shake > 0.1 ? '揺れで足をとられた' : p.fatigue > 80 ? '疲れて足がもつれた' : dark > 0.5 ? '暗くて足を踏み外した' : '足を滑らせた');
+      markIncident(s);
     }
   }
 
@@ -757,7 +763,8 @@ function thunder(s: GameState, dt: number, exposure: number) {
       a.thunderMsg = s.t;
       say(s, '雷鳴が近い！ 稜線や山頂から離れ、くぼ地で姿勢を低く', 'danger', 3);
     }
-    if (s.rng() < dt * 2e-5 * exposure * (p.mode === 'rest' || p.careful ? 0.3 : 1)) {
+    if (!incidentBusy(s) && s.rng() < dt * 2e-5 * exposure * (p.mode === 'rest' || p.careful ? 0.3 : 1)) {
+      markIncident(s);
       p.hp -= 55;
       p.mental -= 30;
       s.events.push({ type: 'hit', dmg: 55, head: true });
