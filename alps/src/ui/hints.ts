@@ -161,7 +161,12 @@ export function createHints(): Hints {
       else if (e.type === 'animal' && e.what === 'seen' && e.kind !== 'raicho' && want('animal')) queue.push('animal');
     },
     screen(id) {
-      if (id === 'end' && want('career')) { gap = 0; show('career', true); }
+      if (id === 'end' && want('career')) {
+        gap = 0;
+        show('career', true);
+        // 山の外では毎フレームの処理がないので、時間で消す
+        setTimeout(() => { if (shown === 'career') hide(); }, 20000);
+      }
     },
     // 出発してすぐは景色を見てもらい、最初は「歩き方」から
     start() { tripT = 0; queue.length = 0; sliding = false; if (shown) hide(); gap = 1.5; },

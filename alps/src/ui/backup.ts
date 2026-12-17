@@ -61,12 +61,46 @@ export function applyCode(data: Record<string, string>): boolean {
   }
 }
 
-/** ファイルとして保存する（できない環境では false） */
-export function downloadCode(code: string): boolean {
+// claude.ai のアーティファクトの中では、ページから直接ファイルを落とせないので、見る人の確認を通す保存（downloads）を使う
+type Downloads = { save(r: { filename: string; data: string }): Promise<{ status: string }> };
+type ClaudeRt = { use?: (name: string) => Promise<unknown> };
+const rt = () => (globalThis as unknown as { claude?: ClaudeRt }).claude;
+let dlP: Promise<Downloads | null> | null = null;
+let dlNs: Downloads | null | undefined;
+
+/** 保存のしくみを先に用意しておく（ボタンを押したときにすぐ保存できるように） */
+export function prepareDownload() {
+  if (dlP) return;
+  const c = rt();
+  dlP = (async () => {
+    if (!c?.use) return null;
+    try { return ((await c.use('downloads')) as Downloads | null) ?? null; } catch { return null; }
+  })();
+  void dlP.then((n) => { dlNs = n; });
+}
+
+const fileName = () => {
+  const d = new Date();
+  return `alps-save-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.txt`;
+};
+
+/** ファイルとして保存する */
+export async function downloadCode(code: string): Promise<'saved' | 'declined' | 'failed'> {
+  const name = fileName(), data = code + '\n';
+  if (rt()?.use) {
+    prepareDownload();
+    const ns = dlNs !== undefined ? dlNs : await dlP;
+    if (!ns) return 'failed';
+    try {
+      await ns.save({ filename: name, data });
+      return 'saved';
+    } catch (e) {
+      return (e as { code?: string })?.code === 'declined' ? 'declined' : 'failed';
+    }
+  }
+  // ふつうのページ：リンクから落とす
   try {
-    const d = new Date();
-    const name = `alps-save-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.txt`;
-    const url = URL.createObjectURL(new Blob([code + '\n'], { type: 'text/plain' }));
+    const url = URL.createObjectURL(new Blob([data], { type: 'text/plain' }));
     const a = document.createElement('a');
     a.href = url;
     a.download = name;
@@ -74,8 +108,8 @@ export function downloadCode(code: string): boolean {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 4000);
-    return true;
+    return 'saved';
   } catch {
-    return false;
+    return 'failed';
   }
 }

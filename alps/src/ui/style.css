@@ -587,3 +587,7 @@ body.endOn #hud, body.endOn #photoUi { display: none; }
 .dataBox .file { display: inline-flex; align-items: center; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--line); cursor: pointer; font-size: 14px; }
 .dataBox .file input { display: none; }
 .dataBox .msgOut, .dataBox .msgIn { min-height: 1em; color: #ffd27a; }
+.dataBox .ask { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; padding: 10px; border-radius: 12px;
+  background: rgba(120, 80, 0, 0.35); border: 1px solid rgba(255, 180, 60, 0.6); }
+.dataBox .ask b, .dataBox .ask small { flex: 1 0 100%; }
+.album .del.sure { width: auto; padding: 0 8px; background: rgba(170, 30, 30, 0.95); }

@@ -8,7 +8,7 @@ import { ITEMS } from '../sim/gear.ts';
 import { WEARS, WEAPON_SHOP, SLOT_LABEL, COLORS, unlockReason, type Locker, type Slot } from '../sim/wardrobe.ts';
 import { loadAlbum, removePhoto, albumMax, type Photo } from './album.ts';
 import { stars } from './plan.ts';
-import { exportCode, readCode, applyCode, downloadCode, describe } from './backup.ts';
+import { exportCode, readCode, applyCode, downloadCode, prepareDownload, describe } from './backup.ts';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const yen = (n: number) => `${Math.round(n).toLocaleString()} 円`;
@@ -41,6 +41,7 @@ export function createBookUi(o: {
   /** 記録の書き出し・読み込み */
   function renderData() {
     const code = exportCode();
+    prepareDownload();
     const box = document.createElement('div');
     box.className = 'dataBox';
     box.innerHTML = `<h2>書き出す</h2>
@@ -58,20 +59,37 @@ export function createBookUi(o: {
     out.value = code;
     out.addEventListener('focus', () => out.select());
     const msgOut = box.querySelector('.msgOut') as HTMLElement, msgIn = box.querySelector('.msgIn') as HTMLElement;
-    box.querySelector('.dl')!.addEventListener('click', () => {
-      msgOut.textContent = downloadCode(code) ? 'ファイルを保存しました（保存できないときは、コードをコピーしてメモなどに貼ってください）' : 'この画面ではファイルに保存できません。コードをコピーしてください';
+    box.querySelector('.dl')!.addEventListener('click', async () => {
+      const r = await downloadCode(code);
+      msgOut.textContent = r === 'saved' ? 'ファイルを保存しました（見つからないときは、コードをコピーしてメモなどに貼ってください）'
+        : r === 'declined' ? '保存をやめました' : 'この画面ではファイルに保存できません。コードをコピーしてください';
     });
     box.querySelector('.cp')!.addEventListener('click', async () => {
       try { await navigator.clipboard.writeText(code); msgOut.textContent = 'コピーしました。メモやメールに貼って取っておけます'; }
       catch { out.focus(); out.select(); msgOut.textContent = 'コードを選びました。長押し（または Ctrl+C）でコピーしてください'; }
     });
+    // 確かめてから読み込む（ブラウザの確認の窓は、埋め込まれた画面では出ないことがあるので、画面の中で聞く）
     const load = (text: string) => {
       const r = readCode(text);
       if (!r.ok) { msgIn.textContent = `⚠ ${r.why}`; return; }
-      if (!confirm(`この記録を読み込みますか？\n${describe(r.save)}\n\n今の記録は置き換わります。`)) return;
-      if (!applyCode(r.data)) { msgIn.textContent = '⚠ この端末には保存できませんでした'; return; }
-      msgIn.textContent = '読み込みました。もう一度起動します…';
-      setTimeout(() => location.reload(), 600);
+      msgIn.textContent = '';
+      const ask = document.createElement('div');
+      ask.className = 'ask';
+      ask.innerHTML = `<b>この記録を読み込みますか？</b><small></small><small>今の記録は置き換わります。</small>`;
+      (ask.querySelector('small') as HTMLElement).textContent = describe(r.save);
+      const yes = document.createElement('button'), no = document.createElement('button');
+      yes.className = 'primary';
+      yes.textContent = '置き換えて読み込む';
+      no.textContent = 'やめる';
+      yes.addEventListener('click', () => {
+        if (!applyCode(r.data)) { msgIn.textContent = '⚠ この端末には保存できませんでした'; ask.remove(); return; }
+        ask.remove();
+        msgIn.textContent = '読み込みました。もう一度起動します…';
+        setTimeout(() => location.reload(), 600);
+      });
+      no.addEventListener('click', () => ask.remove());
+      ask.append(yes, no);
+      msgIn.after(ask);
     };
     box.querySelector('.ld')!.addEventListener('click', () => load((box.querySelector('.paste') as HTMLTextAreaElement).value));
     box.querySelector('input[type=file]')!.addEventListener('change', async (ev) => {
@@ -189,7 +207,13 @@ export function createBookUi(o: {
         del.className = 'del';
         del.textContent = '✕';
         del.setAttribute('aria-label', '消す');
-        del.addEventListener('click', () => { if (confirm('この写真を消しますか？')) { removePhoto(p.id); renderBook(); } });
+        // 1 回目で「消す？」、もう一度押すと消える
+        del.addEventListener('click', () => {
+          if (del.classList.contains('sure')) { removePhoto(p.id); renderBook(); return; }
+          del.classList.add('sure');
+          del.textContent = '消す？';
+          setTimeout(() => { del.classList.remove('sure'); del.textContent = '✕'; }, 3000);
+        });
         f.appendChild(del);
         g.appendChild(f);
       }

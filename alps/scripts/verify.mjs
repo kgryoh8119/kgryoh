@@ -134,6 +134,14 @@ async function phone(name, width, height) {
   await wait(400);
   await shot('10-data');
   console.log(name, '書き出しコードの長さ', await page.evaluate(() => document.querySelector('.dataBox .code').value.length));
+  // 書き出したコードを貼って読み込む（確かめのボタン → 起動し直し → 記録がそのまま）
+  const before = await page.evaluate(() => localStorage.getItem('alps-save-v1'));
+  await page.evaluate(() => { const c = document.querySelector('.dataBox .code').value; document.querySelector('.dataBox .paste').value = c; document.querySelector('.dataBox .ld').click(); });
+  await wait(300);
+  await shot('11-import');
+  await page.evaluate(() => document.querySelector('.dataBox .ask .primary').click());
+  await page.waitForFunction(() => !document.getElementById('title').classList.contains('hidden'), null, { timeout: 120000 });
+  console.log(name, '読み込んだ記録が同じ', (await page.evaluate(() => localStorage.getItem('alps-save-v1'))) === before);
   await ctx.close();
 }
 
