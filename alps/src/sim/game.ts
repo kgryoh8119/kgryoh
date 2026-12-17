@@ -18,11 +18,14 @@ import { SEASONS, dayOfYear, sunPosition, daylight, type SeasonId } from './seas
 import { hutOpen, clinicOpen, PARK_RULE, type HutInfo } from './huts.ts';
 import { say, clockText } from './log.ts';
 import { ENDED, type GameState, type Player, type PlayMode, type SleepReport, type Body } from './state.ts';
+import { zoneAt } from './zones.ts';
+import { cosmeticOf, defaultSel, type Cosmetic } from './wardrobe.ts';
+import { repel } from './party.ts';
 
 export type Action =
   | 'quake' | 'slip' | 'arrest' | 'aid' | 'bivouac' | 'rescue' | 'weather' | 'autoquake'
   | 'down' | 'rain' | 'careful' | 'lamp' | 'pace' | 'rest' | 'auto' | 'eat' | 'drink' | 'cook' | 'battery'
-  | 'stay:lodge' | 'stay:tent' | 'stay:bivy' | 'stay:winter'
+  | 'stay:lodge' | 'stay:tent' | 'stay:bivy' | 'stay:winter' | 'helmet' | 'photo' | `repel:${string}`
   | 'buy:water' | 'buy:snack' | 'buy:meal' | 'charge' | 'bath' | 'clinic' | 'toilet' | 'continue'
   | `warp:${string}` | `scale:${number}` | `goal:${string}`;
 
@@ -58,6 +61,13 @@ export interface NewGameOptions {
   timeScale?: number;
   /** すれ違う人・動物を出さない（テスト用） */
   quiet?: boolean;
+  /** コース（mountains.ts の id）と目指す山頂 */
+  course?: string | null;
+  targets?: string[];
+  /** 身につけている物の見た目 */
+  look?: Cosmetic;
+  /** 種類で変わる持ち物の重さの差（kg） */
+  kgAdj?: number;
 }
 
 export function newGame(o: NewGameOptions): GameState {
@@ -78,7 +88,7 @@ export function newGame(o: NewGameOptions): GameState {
   const player: Player = {
     ...freshBody(fit.bodyKg ?? TUNE.bodyKg),
     x: start.x, z: start.z, y: heightAt(terrain, start.x, start.z), heading: 0,
-    mode: 'walk', modeT: 0, pace: 'normal', careful: false, wearDown: false, wearRain: false, lampOn: false,
+    mode: 'walk', modeT: 0, pace: 'normal', careful: false, wearDown: false, wearRain: false, helmetOn: false, lampOn: false,
     fracture: o.chara?.injury ?? 0, bleeding: 0, lost: false, wet: 0, slide: null,
     speed: 0, grade: 0, moving: false, blocked: null, hypo: null, gasp: 0,
     phone: 100, money: o.money ?? 40000, fit, fitId,
@@ -87,7 +97,7 @@ export function newGame(o: NewGameOptions): GameState {
   };
   const s: GameState = {
     terrain,
-    gear: makeLoadout(o.packing ?? rec.packing, o.pack ?? rec.pack),
+    gear: makeLoadout(o.packing ?? rec.packing, o.pack ?? rec.pack, { kgAdj: (o.kgAdj ?? 0) - (fit.camKgMinus && o.packing?.camera ? fit.camKgMinus : 0), lampMul: fit.lampMul }),
     player,
     party: makeParty(Math.max(0, (o.partySize ?? 1) - 1)),
     npcs: [],
@@ -123,7 +133,13 @@ export function newGame(o: NewGameOptions): GameState {
     stats: {
       slips: 0, slides: 0, rockHits: 0, dist: 0, up: 0, down: 0, maxAlt: player.y, minHp: 100,
       summits: [], nights: [], spent: 0, greeted: 0, animals: [],
+      walkT: 0, maxKg: 0, zoneT: 0, helmetBad: 0, zones: [], repelled: [], disturbed: 0, photos: 0, sunrise: null,
     },
+    touched: new Set(),
+    courseId: o.course ?? null,
+    targets: o.targets ?? [],
+    look: o.look ?? cosmeticOf(defaultSel({ pack: 0x2d6b3c, hat: 0x2b2f38, head: 'cap', jacket: 0x2f6fd0 }, [])),
+    zone: null,
     near: null,
     atHut: null,
     checkedIn: null,
@@ -137,7 +153,8 @@ export function newGame(o: NewGameOptions): GameState {
   s.party.forEach((m, k) => { m.x = player.x - (k + 1) * 2; m.z = player.z; m.y = heightAt(terrain, m.x, m.z); });
   s.visited.add(stops[0].id);
   const goal = stops[stops.length - 1];
-  say(s, `${stops[0].name}から出発（${season.label}）。${route ? `目的地は${goal.name}（${(route.length / 1000).toFixed(1)} km）` : '自由に歩く'}`, 'info');
+  const aim = s.targets.length ? `${s.targets.join('・')}を目指し、` : '';
+  say(s, `${stops[0].name}から出発（${season.label}）。${route ? `${aim}${goal.kind === 'trailhead' ? `下山口は${goal.name}` : `目的地は${goal.name}`}（${(route.length / 1000).toFixed(1)} km）` : '自由に歩く'}`, 'info');
   if (s.light < 0.3) say(s, `${startHour % 24 < 12 ? 'まだ暗い' : '日が暮れて暗い'}。ヘッドランプをつけて歩こう`, 'info');
   if (!has(s.gear, 'water')) say(s, '水を持っていない！ 小屋で買えるまでのどが渇く', 'warn');
   return s;
@@ -233,7 +250,8 @@ function substep(s: GameState, input: Input, dt: number) {
   if (p.mode === 'walk' || p.mode === 'bivouac' || p.mode === 'rest') {
     const wind = windAt(s.weather, exposure, s.t) * (p.mode === 'bivouac' ? 0.15 : 1);
     const dark = lampLight(s) < 0.4 ? (p.lampOn && s.gear.lampHours > 0 ? 0.2 : 1) * (1 - s.light) : 0;
-    const rate = (p.fit.slipMul ?? 1) * slipRate({
+    const rocky = g.surf === S.ROCK || g.surf === S.SCREE;
+    const rate = (p.fit.slipMul ?? 1) * (rocky ? p.fit.rockSlipMul ?? 1 : 1) * (dark > 0.3 ? p.fit.nightSlipMul ?? 1 : 1) * slipRate({
       surf: g.surf, slope, tired: Math.max(p.breath, p.fatigue) / 100, packKg: kg, wind, exposure,
       wet: s.weather.now.rain > 0.3, moving: p.moving, hurry: p.pace === 'fast', careful: p.careful || p.mode !== 'walk',
       shake, fracture: p.fracture, mental: p.mental, dark,
@@ -257,6 +275,10 @@ function substep(s: GameState, input: Input, dt: number) {
 
   s.stats.maxAlt = Math.max(s.stats.maxAlt, p.y);
   s.stats.minHp = Math.min(s.stats.minHp, p.hp);
+  if (p.moving) s.stats.walkT += dt;
+  s.stats.maxKg = Math.max(s.stats.maxKg, carriedKg(s));
+  // ヘルメット必携の区間にいた時間・かぶっていなかった時間
+  if (s.zone?.level === 2) { s.stats.zoneT += dt; if (!p.helmetOn) s.stats.helmetBad += dt; }
   s.env.signal = signalAt(t, p.x, p.z);
   s.env.surfName = SURFACES[g.surf].name + (g.snow > 0.12 && g.onTrail ? '（雪の登山道）' : '');
   s.env.slopeDeg = Math.atan(slope) * 57.3;
@@ -396,7 +418,8 @@ function physiology(s: GameState, dt: number, kg: number, exposure: number) {
   let wind = windAt(s.weather, exposure, s.t);
   let rain = s.weather.now.rain + s.weather.now.snowfall * 0.3;
   const winter = s.season.id === 'winter' || s.season.id === 'spring';
-  let clo = 0.7 + (winter && has(s.gear, 'winterwear') ? 0.9 : 0) + (p.wearDown ? 1.1 * (p.fit.downMul ?? 1) : 0) + (p.wearRain ? 0.25 : 0);
+  let clo = 0.7 + s.look.wearClo + (winter && has(s.gear, 'winterwear') ? 0.9 : 0) + (p.wearDown ? 1.1 * (p.fit.downMul ?? 1) : 0) + (p.wearRain ? 0.25 : 0);
+  wind *= s.look.wearWind;
   if (p.wearRain || (winter && has(s.gear, 'winterwear'))) wind *= 0.6;
   if (p.wearRain) rain *= 0.08;
   if (p.mode === 'bivouac') {
@@ -604,16 +627,41 @@ function checkPlace(s: GameState) {
   let hut: string | null = null;
   for (const pl of t.places) {
     const d = Math.hypot(pl.x - p.x, pl.z - p.z);
-    if (d > 60) continue;
+    if (d > 90) continue;
     if (d < 30) s.near = pl.name;
+    if (d < 45) s.touched.add(pl.name);
     if ((pl.kind === 'hut' || pl.kind === 'shelter' || pl.kind === 'tentsite' || pl.kind === 'trailhead') && d < 32) hut = pl.id;
-    if (pl.kind === 'peak' && d < 22 && Math.abs(pl.y - p.y) < 25 && !s.stats.summits.includes(pl.name)) {
-      s.stats.summits.push(pl.name);
-      p.mental = Math.min(100, p.mental + 15);
-      s.events.push({ type: 'summit', name: pl.name, y: Math.round(pl.y) });
-      say(s, `${pl.name}（${Math.round(pl.y)} m）の山頂に立った！`, 'good', 3);
+    if (pl.kind === 'peak') {
+      // 山頂：登山道でいちばん近い点に立つ（なければ地図の山頂の点）
+      const top = pl.top ?? pl;
+      const dt2 = Math.hypot(top.x - p.x, top.z - p.z);
+      if (dt2 < 10 && Math.abs(top.y - p.y) < 20) {
+        s.touched.add(pl.name);
+        if (!s.stats.summits.includes(pl.name)) {
+          s.stats.summits.push(pl.name);
+          p.mental = Math.min(100, p.mental + 15);
+          s.events.push({ type: 'summit', name: pl.name, y: Math.round(pl.y) });
+          const left = s.targets.filter((n) => !s.stats.summits.includes(n));
+          const goal = s.route?.stops[s.route.stops.length - 1];
+          const next = s.targets.includes(pl.name)
+            ? left.length ? `次は${left[0]}` : goal?.kind === 'trailhead' ? `目標の山頂はすべて登った。${goal.name}まで無事に下りよう` : ''
+            : '';
+          say(s, `${pl.name}（${Math.round(pl.y)} m）の山頂に立った！${next ? ` ${next}` : ''}`, 'good', 3);
+        }
+        // 山頂で日の出を迎える（ご来光）
+        if (!s.stats.sunrise && s.sun.elev > -0.8 && s.sun.elev < 4 && s.light > 0.05) {
+          const was = (s as GameState & { sunPrev?: number }).sunPrev ?? 99;
+          if (was <= 0.6 || s.sun.elev < 1.2) {
+            s.stats.sunrise = pl.name;
+            p.mental = Math.min(100, p.mental + 20);
+            s.events.push({ type: 'sunrise', peak: pl.name });
+            say(s, `${pl.name}でご来光！ 雲の向こうから太陽が昇る`, 'good', 3);
+          }
+        }
+      }
     }
   }
+  (s as GameState & { sunPrev?: number }).sunPrev = s.sun.elev;
   if (hut !== s.atHut) {
     s.atHut = hut;
     if (hut) {
@@ -622,6 +670,7 @@ function checkPlace(s: GameState) {
         s.visited.add(hut);
         s.events.push({ type: 'arrive', placeId: hut });
         say(s, `${pl.name}に着いた（${clockText(s.clock)}）`, 'good', 2);
+        if (pl.headNote && s.route && s.routeIdx > 3) say(s, pl.headNote, 'info', 1.5);
       }
       // 自動歩行は小屋で止まる（泊まるか、先へ進むか決める）
       if (s.auto && s.route && pl.kind !== 'trailhead') {
@@ -630,13 +679,54 @@ function checkPlace(s: GameState) {
       }
     }
   }
+  checkZone(s);
   if (s.route) {
     s.routeIdx = advanceProgress(s.route, p.x, p.z, s.routeIdx);
     const goal = s.route.stops[s.route.stops.length - 1];
     if (!s.freeRoam && s.routeIdx >= s.route.pts.length - 3 && Math.hypot(goal.x - p.x, goal.z - p.z) < 30) {
-      end(s, 'goal', `${goal.name}に到着！ ${s.route.stops[0].name}からの山行 成功`);
+      if (goal.kind === 'trailhead') {
+        // ゴールは下山口。目標の山頂に全部立っていれば完登、そうでなければ撤退（無事に下りた）
+        const missed = s.targets.filter((n) => !s.stats.summits.includes(n));
+        const text = !s.targets.length ? `${goal.name}に下山！ 無事に歩き終えた`
+          : !missed.length ? `${goal.name}に下山！ ${s.targets.join('・')}に登って無事に下りた（完登）`
+            : `${goal.name}に下山（撤退）。${missed.join('・')}はまた今度。無事に下りるのがいちばん大事`;
+        end(s, 'goal', text);
+      } else {
+        s.freeRoam = true;
+        s.auto = false;
+        say(s, `${goal.name}に着いた。ゴールは下山口。地図で次の目的地か下山口を選ぼう`, 'info', 2.5);
+      }
     }
   }
+}
+
+/** ヘルメットの区間に入った・出た */
+function checkZone(s: GameState) {
+  const p = s.player;
+  const z = zoneAt(s.terrain, p.x, p.z);
+  const cur = s.zone;
+  if ((z?.name ?? null) === (cur?.name ?? null)) return;
+  if (cur) s.events.push({ type: 'zone', name: cur.name, level: cur.level, enter: false });
+  s.zone = z ? { name: z.name, level: z.level } : null;
+  if (!z) return;
+  s.events.push({ type: 'zone', name: z.name, level: z.level, enter: true });
+  const first = !s.stats.zones.includes(z.name);
+  if (first) s.stats.zones.push(z.name);
+  const have = has(s.gear, 'helmet');
+  // 同じ区間に入り直したとき（往復の帰りなど）は、必携でかぶっていないときだけ知らせる
+  if (!first && (p.helmetOn || z.level < 2)) return;
+  if (p.helmetOn) say(s, `${z.name}：${z.level === 2 ? 'ヘルメット必携の区間' : 'ヘルメット推奨の区間'}。準備よし`, 'info', 2);
+  else if (have && s.auto && z.level === 2) { setHelmet(s, true); say(s, `${z.name}：ヘルメット必携の区間。ヘルメットをかぶった`, 'info', 2); }
+  else if (have) say(s, `${z.name}：${z.level === 2 ? 'ヘルメット必携！' : 'ヘルメット推奨'}。🪖ボタンでかぶろう`, z.level === 2 ? 'warn' : 'info', 2.5);
+  else say(s, `${z.name}：${z.level === 2 ? 'ヘルメット必携の区間なのに、ヘルメットがない。落石に十分注意' : 'ヘルメット推奨の区間（持っていない）'}`, z.level === 2 ? 'danger' : 'warn', 2.5);
+}
+
+function setHelmet(s: GameState, on: boolean) {
+  const p = s.player;
+  if (on && !has(s.gear, 'helmet')) { say(s, 'ヘルメットを持っていない', 'warn'); return; }
+  if (p.helmetOn === on) return;
+  p.helmetOn = on;
+  s.events.push({ type: 'helmet', on });
 }
 
 function thunder(s: GameState, dt: number, exposure: number) {
@@ -708,7 +798,9 @@ export function monthDay(s: GameState): [number, number] {
 
 const people = (s: GameState) => 1 + s.party.length;
 /** 小屋の料金（自分の分は主人公の種類で割り引き。仲間はふつう） */
-const hutPrice = (s: GameState, base: number) => Math.round(base * ((s.player.fit.priceMul ?? 1) + s.party.length));
+const hutPrice = (s: GameState, base: number) => Math.round(base * ((s.player.fit.priceMul ?? 1) + s.party.length) * (s.player.fit.hutMul ?? 1));
+/** 小屋で買う水・食べ物（歩荷さんのコネで安い） */
+const buyPrice = (s: GameState, yen: number) => Math.round(yen * (s.player.fit.buyMul ?? 1));
 
 /** 背負っている重さ（kg）：ザックと中身（良い道具なら軽い）・赤ちゃん */
 export function carriedKg(s: GameState): number {
@@ -743,6 +835,14 @@ function doAction(s: GameState, a: Action) {
   if (a.startsWith('warp:')) { warp(s, a.slice(5)); return; }
   if (a.startsWith('goal:')) { setGoal(s, a.slice(5)); return; }
   if (a === 'arrest') return; // 滑落中の処理で扱う
+  if (a === 'helmet') {
+    if (!has(s.gear, 'helmet')) { say(s, 'ヘルメットを持っていない', 'warn'); return; }
+    setHelmet(s, !p.helmetOn);
+    say(s, p.helmetOn ? 'ヘルメットをかぶった' : `ヘルメットを脱いで${s.look.hat === 'none' ? 'ザックにかけた' : '帽子にかぶり替えた'}`, 'info');
+    return;
+  }
+  if (a === 'photo') { s.stats.photos++; s.events.push({ type: 'photo' }); return; }
+  if (a.startsWith('repel:')) { repel(s, a.slice(6)); return; }
   if (p.mode === 'slide') return;
   if (a === 'slip') {
     if (p.mode !== 'walk' && p.mode !== 'bivouac' && p.mode !== 'rest') return;
@@ -822,7 +922,7 @@ function doAction(s: GameState, a: Action) {
     if (p.phone <= 3) { say(s, 'スマートフォンの電池がない', 'warn'); return; }
     const sig = signalAt(s.terrain, p.x, p.z);
     if (sig < 0.4) { say(s, `圏外（電波 ${Math.round(sig * 100)}%）。見晴らしのよい尾根へ登れば入るかも`, 'warn', 2); return; }
-    s.rescue = { eta: range(s.rng, 3600, 6000), waitingMsg: false };
+    s.rescue = { eta: range(s.rng, 3600, 6000) * (p.fit.rescueMul ?? 1), waitingMsg: false };
     p.phone -= 3;
     say(s, '110 番（山岳救助）につながった。ヘリが向かう。その場で待て（約 1〜2 時間）', 'good', 3);
     return;
@@ -839,17 +939,17 @@ function doAction(s: GameState, a: Action) {
       const need = Math.max(0, s.gear.bottleL - s.gear.n.water);
       if (need < 0.1) { say(s, '水筒はいっぱい', 'info'); return; }
       const L = Math.ceil(need * 2) / 2;
-      if (h.water > 0 && !pay(s, Math.round(h.water * L * people(s)), '水')) return;
+      if (h.water > 0 && !pay(s, buyPrice(s, h.water * L * people(s)), '水')) return;
       s.gear.n.water = s.gear.bottleL;
       p.thirst = Math.max(0, p.thirst - 0.4);
-      say(s, h.water > 0 ? `水を ${L.toFixed(1)} L 買った（${Math.round(h.water * L * people(s)).toLocaleString()} 円）` : `水場で水をくんだ（${L.toFixed(1)} L・無料）`, 'good');
+      say(s, h.water > 0 ? `水を ${L.toFixed(1)} L 買った（${buyPrice(s, h.water * L * people(s)).toLocaleString()} 円）` : `水場で水をくんだ（${L.toFixed(1)} L・無料）`, 'good');
       return;
     }
     if (a === 'buy:snack') {
       if (!h.shop) { say(s, '売店がない', 'warn'); return; }
-      if (!pay(s, 600, '行動食')) return;
+      if (!pay(s, buyPrice(s, 600), '行動食')) return;
       s.gear.n.snack += 2;
-      say(s, '売店で行動食を 2 個買った（600 円）', 'good');
+      say(s, `売店で行動食を 2 個買った（${buyPrice(s, 600)} 円）`, 'good');
       return;
     }
     if (a === 'buy:meal') {

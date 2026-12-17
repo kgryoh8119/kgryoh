@@ -10,11 +10,21 @@ import { spawnNpc, spawnAnimal } from './sim/party.ts';
 import type { GameState } from './sim/state.ts';
 import { createView, type TitleScene } from './render/view.ts';
 import { createHud } from './ui/hud.ts';
-import { createPlanUi, defaultPlan, planStops, type Plan } from './ui/plan.ts';
+import { createPlanUi, defaultPlan, planStops, planTargets, type Plan } from './ui/plan.ts';
 import { createControls } from './ui/input.ts';
 import { createCharaUi } from './ui/chara.ts';
-import { charaSave, effectiveFitness, rewardFor, applyReward, charaById } from './sim/chara.ts';
-import { COURSES } from './sim/route.ts';
+import { createBookUi } from './ui/book.ts';
+import { savePhoto, type Photo } from './ui/album.ts';
+import type { FxMode } from './ui/hud.ts';
+import { clockText } from './sim/log.ts';
+import { dateText } from './sim/season.ts';
+import { peakDef } from './sim/mountains.ts';
+import { ANIMAL_NAME } from './sim/party.ts';
+import type { GameEvent } from './sim/state.ts';
+import { charaSave, effectiveFitness, rewardFor, applyReward, charaById, careerOf, lockerOf, type CharaDef } from './sim/chara.ts';
+import { courseById, courseLevel } from './sim/mountains.ts';
+import { settleCareer, medalDef, specialDef, connDef, levelTitle, type TripSummary } from './sim/career.ts';
+import { selFor, cosmeticOf, selKgAdj } from './sim/wardrobe.ts';
 
 const $ = (id: string) => document.getElementById(id)!;
 const canvas = $('c') as HTMLCanvasElement;
@@ -25,10 +35,13 @@ let world: Terrain | null = null;
 let state: GameState | null = null;
 let lastPlan: Plan | null = null;
 const queued: Action[] = [];
+let fxMode: FxMode = (() => { try { return (localStorage.getItem('alps-fx') as FxMode) || 'on'; } catch { return 'on'; } })();
+/** 演出・撮影・ハイライトのあいだは山の時間を止める */
+let paused = false;
 
 // ---------------------------------------------------------------- 画面の切り替え
 
-const SCREENS = ['loading', 'title', 'chara', 'plan', 'pack', 'end'];
+const SCREENS = ['loading', 'title', 'chara', 'plan', 'pack', 'book', 'shop', 'end'];
 function screen(id: string | null) {
   if (id === 'chara') charaUi.show();
   for (const s of SCREENS) $(s).classList.toggle('hidden', s !== id);
@@ -48,17 +61,61 @@ const hud = createHud({
   labels: (on) => view.setLabels(on),
   quit: () => toTitle(),
   getQuality: () => view.quality,
+  photo: () => openPhoto(),
+  fx: () => fxMode,
+  setFx: (m) => { fxMode = m; try { localStorage.setItem('alps-fx', m); } catch { /* 保存できない */ } },
 });
 
 const charaUi = createCharaUi({ onGo: () => planUi.showPlan() });
-/** 選んでいる主人公（成長・道具を入れた体） */
+const career = () => careerOf(charaUi.save());
+const locker = () => lockerOf(charaUi.save());
+const selOf = (c: CharaDef) => selFor(locker(), c.id, c.look);
+/** 選んでいる主人公（成長・道具・特殊スキル・コネを入れた体） */
 function who() {
   const c = charaUi.current();
   const cs = charaSave(charaUi.save(), c);
-  const fit = effectiveFitness(c, cs);
-  return { c, cs, fit, icon: c.icon, name: c.name, note: `${c.sex}・${c.age} 歳・${c.weightKg} kg・所持金 ${cs.money.toLocaleString()} 円`.replace(/^/, '') };
+  const fit = effectiveFitness(c, cs, career());
+  return { c, cs, fit, charaId: c.id, icon: c.icon, name: c.name, note: `${c.sex}・${c.age} 歳・${c.weightKg} kg・所持金 ${cs.money.toLocaleString()} 円` };
 }
-const planUi = createPlanUi({ onGo: (p) => start(p), onScreen: (id) => screen(id), who });
+const planUi = createPlanUi({
+  onGo: (p) => start(p), onScreen: (id) => screen(id), who, career, locker,
+  sel: () => selOf(charaUi.current()),
+  commit: () => charaUi.commit(),
+  onShop: () => book.showShop(() => planUi.showPack()),
+  onBook: () => { bookBack = () => planUi.showPlan(); book.showBook(); },
+});
+let bookBack = () => screen('title');
+const book = createBookUi({
+  career, locker, commit: () => charaUi.commit(), onScreen: (id) => screen(id),
+  wallet: () => {
+    const c = charaUi.current(), cs = charaSave(charaUi.save(), c);
+    return { name: c.name, icon: c.icon, money: cs.money, spend: (n) => { if (cs.money < n) return false; cs.money -= n; return true; } };
+  },
+  viewPhoto: (p, list) => showPhoto(p, list),
+});
+$('bookBack').addEventListener('click', () => bookBack());
+$('tBook').addEventListener('click', () => { bookBack = () => screen('title'); book.showBook('level'); });
+$('tShop').addEventListener('click', () => book.showShop(() => screen('title')));
+$('endBook').addEventListener('click', () => { bookBack = () => screen('end'); book.showBook('level'); });
+
+// ---- 写真を大きく見る
+let pvList: Photo[] = [], pvIdx = 0, pvBack = 'title';
+function showPhoto(p: Photo, list: Photo[]) {
+  pvList = list;
+  pvIdx = Math.max(0, list.indexOf(p));
+  pvBack = SCREENS.find((id) => !$(id).classList.contains('hidden')) ?? 'title';
+  drawPhoto();
+  $('photoView').classList.remove('hidden');
+}
+function drawPhoto() {
+  const p = pvList[pvIdx];
+  if (!p) return;
+  ($('pvImg') as HTMLImageElement).src = p.src;
+  $('pvCap').innerHTML = `${p.caption.replace(/[<>&]/g, '')}<small>${p.when.replace(/[<>&]/g, '')}（${pvIdx + 1} / ${pvList.length}）</small>`;
+}
+$('pvPrev').addEventListener('click', () => { pvIdx = (pvIdx + pvList.length - 1) % pvList.length; drawPhoto(); });
+$('pvNext').addEventListener('click', () => { pvIdx = (pvIdx + 1) % pvList.length; drawPhoto(); });
+$('pvClose').addEventListener('click', () => { $('photoView').classList.add('hidden'); void pvBack; });
 $('tPlan').addEventListener('click', () => screen('chara'));
 $('tQuick').addEventListener('click', () => start(defaultPlan()));
 const updateQuick = () => { $('tQuick').textContent = `すぐに歩く（${charaUi.current().icon} ${charaUi.current().name}・燕岳・夏・日帰り）`; };
@@ -67,13 +124,14 @@ updateQuick();
 const controls = createControls(canvas, view.cam, (code) => {
   if (!state) return;
   const KEYS: Record<string, Action> = {
-    Space: 'arrest', KeyR: 'rest', KeyE: 'eat', KeyQ: 'drink', KeyP: 'pace', KeyC: 'careful', KeyL: 'lamp', KeyG: 'down', KeyT: 'auto',
+    Space: 'arrest', KeyR: 'rest', KeyE: 'eat', KeyQ: 'drink', KeyP: 'pace', KeyC: 'careful', KeyL: 'lamp', KeyG: 'down', KeyT: 'auto', KeyK: 'helmet',
   };
   if (KEYS[code]) queued.push(KEYS[code]);
   if (code === 'KeyM') hud.sheetOpen() ? hud.closeSheet() : hud.openSheet('map');
   if (code === 'KeyI') hud.sheetOpen() ? hud.closeSheet() : hud.openSheet('gear');
   if (code === 'KeyH') hud.sheetOpen() ? hud.closeSheet() : hud.openSheet('hut');
   if (code === 'KeyV') $('aLook').click();
+  if (code === 'KeyB' && !$('aPhoto').classList.contains('hidden')) $('aPhoto').click();
   if (code === 'Escape') hud.closeSheet();
 });
 
@@ -85,11 +143,13 @@ function start(p: Plan) {
   // 崩落で地形が変わるので、毎回まっさらな写しから始める
   const t = cloneTerrain(world);
   const w = who();
+  const sel = selOf(w.c);
   state = newGame({
     terrain: t, season: p.season, play: p.play, fitness: p.fitness, packing: p.packing, pack: p.pack, partySize: p.party,
     stops: planStops(p), startHour: p.startHour, weather: p.weather === 'auto' ? undefined : p.weather, hazard: p.hazard,
     seed: Math.floor(Math.random() * 1e6),
     chara: { id: w.c.id, name: w.c.name, fit: w.fit, injury: w.c.injury }, money: w.cs.money,
+    course: p.course === 'custom' ? null : p.course, targets: planTargets(p, world), look: cosmeticOf(sel), kgAdj: selKgAdj(sel, !!p.packing.helmet),
   });
   rewarded = false;
   state.events.length = 0;
@@ -105,9 +165,198 @@ function start(p: Plan) {
   hud.show(true);
   screen(null);
   $('aLook').classList.remove('on');
+  highlights.length = 0;
+  seenKinds.clear();
+  closePhoto();
+  const s0 = state;
+  const c = courseById(p.course);
+  const first = s0.route?.stops[0]?.name ?? '';
+  // 出発：空から主人公へ降りてくる
+  setTimeout(() => {
+    if (state !== s0) return;
+    play('depart', s0, c ? c.name.replace(/（.*/, '') : first, `${first}から出発${s0.targets.length ? `・目指すは${s0.targets.join('・')}` : ''}`, { dur: 5, shot: `${first}を出発` });
+  }, 400);
+}
+
+// ---------------------------------------------------------------- 演出・ハイライト
+
+const highlights: Photo[] = [];
+const seenKinds = new Set<string>();
+const pendingShots: { caption: string; stamp?: string }[] = [];
+
+function whenText(s: GameState) { return `${dateText(s.season, s.day)} ${clockText(s.clock)}`; }
+
+/** 道中のハイライト（その山行のあいだだけ持つ小さな写真） */
+function takeHighlight(s: GameState, caption: string) {
+  const src = view.snap({ maxW: 720, q: 0.72 });
+  highlights.push({ id: `h${Date.now()}${highlights.length}`, src, caption, when: whenText(s), kind: 'highlight', course: s.courseId ?? undefined });
+  if (highlights.length > 24) highlights.splice(1, 1);
+}
+
+function cineUi(on: boolean, title = '', sub = '') {
+  const c = $('cine');
+  document.body.classList.toggle('cinema', on);
+  if (on) {
+    $('cineTitle').textContent = title;
+    $('cineSub').textContent = sub;
+    c.classList.remove('hidden');
+    requestAnimationFrame(() => c.classList.add('on'));
+  } else {
+    c.classList.remove('on');
+    setTimeout(() => { if (!c.classList.contains('on')) c.classList.add('hidden'); }, 600);
+  }
+}
+$('cineSkip').addEventListener('click', () => view.skipCine());
+
+/** 演出のカメラを流す。shot があれば途中でハイライトを撮る */
+function play(kind: Parameters<typeof view.cinema>[0], s: GameState, title: string, sub: string,
+  o: { dur?: number; target?: { x: number; y: number; z: number }; shot?: string; stamp?: string; onEnd?: () => void } = {}) {
+  if (fxMode === 'off' || view.cineActive() || photoOn) {
+    if (o.shot) pendingShots.push({ caption: o.shot, stamp: o.stamp });
+    o.onEnd?.();
+    return;
+  }
+  hud.closeSheet();
+  cineUi(true, title, sub);
+  view.cinema(kind, s, {
+    dur: (o.dur ?? 6) * (fxMode === 'short' ? 0.55 : 1), target: o.target,
+    onMid: () => { if (o.shot) pendingShots.push({ caption: o.shot, stamp: o.stamp }); },
+    onEnd: () => { cineUi(false); o.onEnd?.(); },
+  });
+}
+
+/** 山の中のできごとから、演出とハイライトを決める */
+function director(e: GameEvent, s: GameState) {
+  const p = s.player;
+  if (e.type === 'summit') {
+    const alt = peakDef(e.name)?.alt ?? e.y;
+    const target = s.targets.includes(e.name);
+    play('summit', s, e.name, `${alt.toLocaleString()} m 登頂${target ? '' : '（寄り道）'}`, {
+      dur: 7, shot: `${e.name} 山頂（${alt.toLocaleString()} m）`, stamp: `${e.name} ${alt.toLocaleString()}m`,
+      onEnd: () => { if (fxMode !== 'off' && highlights.length >= 3) setTimeout(() => playReel(highlights.slice(-8), `${e.name}までの道のり`, 1.9), 250); },
+    });
+  } else if (e.type === 'sunrise') {
+    play('sunrise', s, 'ご来光', `${e.peak}の山頂から`, { dur: 7, shot: `${e.peak}のご来光`, stamp: `${e.peak} ご来光` });
+  } else if (e.type === 'animal' && e.what === 'seen' && !seenKinds.has(e.kind)) {
+    seenKinds.add(e.kind);
+    const a = s.animals.find((q) => q.id === e.id);
+    if (!a) return;
+    const name = ANIMAL_NAME[e.kind];
+    if (e.kind === 'bear' || e.kind === 'inoshishi') {
+      play('bear', s, name, '目を離さず、ゆっくり距離をとる。追い払う道具を手に', { dur: 3, target: a, shot: `${name}に出会った` });
+    } else {
+      const sub = e.kind === 'raicho' ? '国の特別天然記念物。静かに見守ろう' : e.kind === 'kamoshika' ? '国の特別天然記念物' : e.kind === 'shika' ? '高山植物を食べてしまう。増えすぎが問題に' : '食べ物をねらう。休憩中は気をつけて';
+      play('animal', s, name, sub, { dur: 4.5, target: a, shot: `${name}に出会った` });
+    }
+  } else if (e.type === 'animal' && e.what === 'repelled') {
+    pendingShots.push({ caption: `${ANIMAL_NAME[e.kind]}を追い払った` });
+  } else if (e.type === 'zone' && e.enter && e.level === 2 && !seenKinds.has(`z:${e.name}`)) {
+    seenKinds.add(`z:${e.name}`);
+    play('zone', s, e.name, p.helmetOn ? 'ヘルメット必携の難所。三点支持で慎重に' : 'ヘルメット必携の難所！ 🪖をかぶろう', { dur: 4.5, shot: `${e.name}へ` });
+  } else if (e.type === 'arrive') {
+    const pl = s.terrain.places.find((q) => q.id === e.placeId);
+    if (pl && pl.kind !== 'trailhead') pendingShots.push({ caption: `${pl.name}に到着` });
+  }
+}
+
+// ---------------------------------------------------------------- 撮影モード
+
+let photoOn = false;
+let poseI = 0;
+function openPhoto() {
+  const s = state;
+  if (!s || photoOn || view.cineActive()) return;
+  photoOn = true;
+  paused = true;
+  hud.closeSheet();
+  document.body.classList.add('photo');
+  $('photoUi').classList.remove('hidden');
+  setPhotoMode('self');
+  const pl = s.near ? s.terrain.places.find((q) => q.name === s.near) : null;
+  $('photoWhere').textContent = pl?.kind === 'peak' ? `${pl.name} 山頂（${(peakDef(pl.name)?.alt ?? Math.round(pl.y)).toLocaleString()} m）` : pl ? pl.name : `標高 ${Math.round(s.player.y).toLocaleString()} m`;
+}
+function setPhotoMode(m: 'self' | 'view') {
+  if (!state) return;
+  view.photoCam(m, state);
+  $('phSelf').classList.toggle('on', m === 'self');
+  $('phView').classList.toggle('on', m === 'view');
+  $('phPose').classList.toggle('hidden', m !== 'self');
+}
+function closePhoto() {
+  if (!photoOn) return;
+  photoOn = false;
+  paused = false;
+  document.body.classList.remove('photo');
+  $('photoUi').classList.add('hidden');
+  view.photoCam(null);
+}
+$('phSelf').addEventListener('click', () => setPhotoMode('self'));
+$('phView').addEventListener('click', () => setPhotoMode('view'));
+$('phPose').addEventListener('click', () => { const k = (['cheer', 'wave', 'bow'] as const)[poseI++ % 3]; view.pose(k); });
+$('phIn').addEventListener('click', () => { view.cam.dist = Math.max(2.2, view.cam.dist * 0.8); });
+$('phOut').addEventListener('click', () => { view.cam.dist = Math.min(80, view.cam.dist * 1.25); });
+$('phClose').addEventListener('click', () => closePhoto());
+$('phShot').addEventListener('click', () => {
+  const s = state;
+  if (!s) return;
+  const where = $('photoWhere').textContent ?? '';
+  const pl = s.near ? s.terrain.places.find((q) => q.name === s.near) : null;
+  const stamp = pl?.kind === 'peak' ? `${pl.name} ${(peakDef(pl.name)?.alt ?? Math.round(pl.y)).toLocaleString()}m` : where;
+  $('photoUi').classList.add('hidden');
+  const src = view.snap({ stamp: `${stamp}  ${dateText(s.season, s.day)}` });
+  $('photoUi').classList.remove('hidden');
+  const f = $('flash');
+  f.classList.add('snap');
+  requestAnimationFrame(() => requestAnimationFrame(() => f.classList.remove('snap')));
+  const ph: Photo = { id: `p${Date.now()}`, src, caption: where, when: whenText(s), kind: 'photo', course: s.courseId ?? undefined };
+  const ok = savePhoto(ph);
+  highlights.push({ ...ph, src: view.snap({ maxW: 720, q: 0.72 }), kind: 'highlight' });
+  queued.push('photo');
+  const t = $('photoToast');
+  t.textContent = ok ? '📔 アルバムに保存しました' : '保存できませんでした（ブラウザの空きがない）';
+  t.classList.add('on');
+  setTimeout(() => t.classList.remove('on'), 1600);
+});
+
+// ---------------------------------------------------------------- ハイライトの再生
+
+let reelTimer = 0;
+function playReel(list: Photo[], title: string, sec = 2.2, onEnd?: () => void) {
+  if (!list.length) { onEnd?.(); return; }
+  paused = true;
+  document.body.classList.add('reel');
+  const r = $('reel');
+  r.classList.remove('hidden');
+  $('reelTitle').textContent = title;
+  const imgs = [$('reelA') as HTMLImageElement, $('reelB') as HTMLImageElement];
+  let i = 0;
+  const show = () => {
+    const ph = list[i];
+    const img = imgs[i % 2], other = imgs[(i + 1) % 2];
+    img.src = ph.src;
+    img.classList.remove('on');
+    void img.offsetWidth;
+    img.classList.add('on');
+    other.classList.remove('on');
+    $('reelCap').innerHTML = `${ph.caption.replace(/[<>&]/g, '')}<small>${ph.when.replace(/[<>&]/g, '')}</small>`;
+  };
+  const close = () => {
+    clearInterval(reelTimer);
+    r.classList.add('hidden');
+    document.body.classList.remove('reel');
+    for (const im of imgs) im.classList.remove('on');
+    paused = photoOn;
+    onEnd?.();
+  };
+  show();
+  clearInterval(reelTimer);
+  reelTimer = window.setInterval(() => { i++; if (i >= list.length) close(); else show(); }, sec * 1000);
+  $('reelSkip').onclick = close;
 }
 
 function toTitle() {
+  closePhoto();
+  if (view.cineActive()) view.skipCine();
   state = null;
   hud.show(false);
   screen('title');
@@ -115,6 +364,35 @@ function toTitle() {
 }
 
 let rewarded = false;
+let careerHtml = '';
+
+/** 登山家の記録に入れる（経験値・勲章・スキル・コネ・解放） */
+function settleTrip(s: GameState, courseId: string | null): string {
+  const p = s.player, st = s.stats;
+  const missed = s.targets.filter((n) => !st.summits.includes(n));
+  const outcome = p.mode === 'dead' ? 'dead' : p.mode === 'rescued' ? 'rescued' : missed.length ? 'retreat' : 'full';
+  const trip: TripSummary = {
+    courseId, outcome, summits: st.summits, season: s.season.id, play: s.play, nights: st.nights,
+    walkHours: st.walkT / 3600, ct: s.route ? s.route.hours : null, endClock: s.clock, days: s.day + 1,
+    slips: st.slips, slides: st.slides, rockHits: st.rockHits, maxKg: st.maxKg, zoneT: st.zoneT, helmetBad: st.helmetBad, zones: st.zones,
+    animals: st.animals, repelled: st.repelled, disturbed: st.disturbed, greeted: st.greeted, photos: st.photos, sunrise: st.sunrise,
+    charaId: p.charaId, hazard: s.hazardLevel, party: s.party.length + 1,
+  };
+  const cr = career();
+  const r = settleCareer(cr, trip);
+  const esc = (x: string) => x.replace(/[<>&]/g, '');
+  const got = [
+    ...r.medals.map((id) => `${medalDef(id).icon} 勲章「${medalDef(id).name}」`),
+    ...r.skills.map((id) => `${specialDef(id).icon} スキル「${specialDef(id).name}」`),
+    ...r.conns.map((id) => `${connDef(id).icon} コネ「${connDef(id).name}」`),
+    ...r.newPeaks.map((n) => `⛰ 初登頂：${n}`),
+    ...r.courses.map((c) => `🔓 コース「${c.name.replace(/（.*/, '')}」`),
+  ];
+  return `<div><span class="big">+${r.xp.toLocaleString()} XP</span>${r.levelAfter > r.levelBefore ? `<span class="lvup">Lv ${r.levelAfter}！</span>` : ''}</div>`
+    + `<div>登山家レベル ${r.levelAfter}・${esc(levelTitle(r.levelAfter))}</div>`
+    + (r.lines.length ? `<div class="note">${r.lines.map(esc).join('<br>')}</div>` : '')
+    + (got.length ? `<div class="got">${got.map((g) => `<span>${esc(g)}</span>`).join('')}</div>` : '');
+}
 /** 山を下りたら（成功・救助）ごほうびを記録に入れる */
 function settle(s: GameState): string {
   if (rewarded || !lastPlan) return '';
@@ -124,8 +402,9 @@ function settle(s: GameState): string {
   const sv = charaUi.save();
   const c = charaById(p.charaId);
   const cs = charaSave(sv, c);
-  const course = COURSES.find((x) => x.id === lastPlan!.course);
-  const level = course?.level ?? (s.stats.up > 1400 ? '中級' : '初級');
+  const course = courseById(lastPlan.course) ?? null;
+  const level = course ? courseLevel(course) : s.stats.up > 1400 ? '中級' : '初級';
+  careerHtml = settleTrip(s, course?.id ?? null);
   let left = p.money;
   const lines: string[] = [];
   if (p.mode === 'rescued') {
@@ -137,6 +416,7 @@ function settle(s: GameState): string {
     cs.money = left;
     cs.trips++;
     charaUi.commit();
+    careerHtml = '';
     return '<b>ごほうびなし</b>（遭難）。体力・天気・装備を見直して、もう一度。';
   }
   const r = rewardFor({ level, season: s.season.id, nights: s.stats.nights.length, summits: s.stats.summits.length, rescued: p.mode === 'rescued', hazard: s.hazardLevel });
@@ -149,10 +429,13 @@ function settle(s: GameState): string {
 
 function showEnd(s: GameState) {
   const p = s.player;
+  careerHtml = '';
   const rw = settle(s);
   $('endReward').innerHTML = rw;
+  $('endCareer').innerHTML = careerHtml;
   $('endGrow').classList.toggle('hidden', !rw || p.mode === 'dead');
-  const title: Record<string, string> = { goal: '🎉 山行成功', rescued: '🚁 救助・生還', dead: '遭難…' };
+  const full = !s.targets.some((n) => !s.stats.summits.includes(n));
+  const title: Record<string, string> = { goal: full ? '🎉 完登・下山' : '🚩 撤退・無事に下山', rescued: '🚁 救助・生還', dead: '遭難…' };
   $('endTitle').textContent = title[p.mode] ?? '';
   $('endText').textContent = s.log[s.log.length - 1]?.text ?? '';
   const st = s.stats;
@@ -172,6 +455,23 @@ function showEnd(s: GameState) {
   ];
   $('endStats').innerHTML = rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('');
   $('endWalk').classList.toggle('hidden', p.mode !== 'goal');
+  const strip = $('endReel');
+  strip.innerHTML = '';
+  strip.classList.toggle('hidden', !highlights.length);
+  if (highlights.length) {
+    const list = highlights.slice();
+    const play1 = document.createElement('button');
+    play1.className = 'endReelBtn';
+    play1.innerHTML = `<b>▶</b><span>ハイライト<br>${list.length} 枚</span>`;
+    play1.addEventListener('click', () => playReel(list, '山行のハイライト', 2.4));
+    strip.appendChild(play1);
+    for (const ph of list) {
+      const f = document.createElement('figure');
+      f.innerHTML = `<img src="${ph.src}" alt=""><figcaption>${ph.caption.replace(/[<>&]/g, '')}</figcaption>`;
+      f.querySelector('img')!.addEventListener('click', () => showPhoto(ph, list));
+      strip.appendChild(f);
+    }
+  }
   screen('end');
 }
 $('endRetry').addEventListener('click', () => lastPlan && start(lastPlan));
@@ -219,14 +519,27 @@ function frame(now: number) {
   if (fpsT > 1) { fps = fpsN / fpsT; fpsT = 0; fpsN = 0; }
   const s = state;
   if (s) {
-    const input = readInput();
-    // 板やお知らせを開いているときは歩かない
-    if (hud.modalOpen()) { input.mx = 0; input.mz = 0; }
-    step(s, input, dt);
+    // 演出・撮影のあいだは山の時間を止める（押したボタンは止まっているあいだも取っておく）
+    if (!paused && !view.cineActive()) {
+      const input = readInput();
+      // 板やお知らせを開いているときは歩かない
+      if (hud.modalOpen()) { input.mx = 0; input.mz = 0; }
+      step(s, input, dt);
+    }
     for (const e of s.events) {
       hud.event(e, s);
       view.event(e, s);
-      if (e.type === 'end') endTimer = 2;
+      director(e, s);
+      if (e.type === 'end') {
+        if (e.mode === 'goal' && fxMode !== 'off') {
+          const g = s.route?.stops[s.route.stops.length - 1]?.name ?? '';
+          const full = !s.targets.some((n) => !s.stats.summits.includes(n));
+          endTimer = 0;
+          play('goal', s, `${g.replace(/（.*/, '')}に下山`, full ? '完登。おつかれさまでした' : '撤退。無事に下りるのがいちばん', {
+            dur: 6, shot: `${g}に下山`, onEnd: () => { endTimer = 0.6; },
+          });
+        } else endTimer = 2;
+      }
     }
     s.events.length = 0;
     hud.update(s, dt);
@@ -235,6 +548,11 @@ function frame(now: number) {
       if (endTimer <= 0 && isEnded(s)) showEnd(s);
     }
     view.render(s, dt);
+    // 演出の途中で撮るハイライト（描いた直後に撮る）
+    while (pendingShots.length) {
+      const sh = pendingShots.shift()!;
+      takeHighlight(s, sh.caption);
+    }
   } else if (world && title) {
     view.render(null, dt, title);
   }
@@ -292,5 +610,13 @@ boot().catch((e) => {
     return k;
   },
   spawnNpc: () => state && spawnNpc(state, { ahead: 25, toward: true }),
-  spawnAnimal: (kind: 'raicho' | 'kamoshika' | 'bear' | 'saru') => state && spawnAnimal(state, kind),
+  spawnAnimal: (kind: 'raicho' | 'kamoshika' | 'bear' | 'saru' | 'inoshishi' | 'shika') => state && spawnAnimal(state, kind),
+  book: (t?: string) => book.showBook(t),
+  play: (k: Parameters<typeof view.cinema>[0]) => state && play(k, state, 'テスト', '演出の確認', { shot: 'テスト' }),
+  reel: () => playReel(highlights, 'ハイライト'),
+  highlights,
+  photo: () => openPhoto(),
+  shop: () => book.showShop(() => screen('title')),
+  career,
+  locker,
 };

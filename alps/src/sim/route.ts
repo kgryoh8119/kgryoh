@@ -1,6 +1,6 @@
 // 登山道の経路探索（ダイクストラ法）とコースタイム、おすすめのコース
 import { tobler } from './body.ts';
-import { nearestTrail, placeByName, type Place, type Terrain } from './terrain.ts';
+import { nearestTrail, type Place, type Terrain } from './terrain.ts';
 
 export interface RoutePt {
   x: number;
@@ -193,8 +193,13 @@ export function advanceProgress(r: Route, x: number, z: number, idx: number): nu
   while (i < n - 1 && Math.hypot(P[i + 1].x - x, P[i + 1].z - z) < 2.5) i++;
   if (i >= n - 1) return n - 1;
   const here = segDist(r, i, x, z);
+  // 往復（ピストン）では同じ道を戻るので、帰り道の点が近くに来る。
+  // 歩いた分（今の点からの直線距離）より道のりがずっと先の点には飛ばない
+  const i0 = i, s0 = P[i0].s, reach = Math.hypot(P[i0].x - x, P[i0].z - z);
+  const ok = (j: number, slack: number) => P[j].s - s0 <= reach * 1.6 + slack;
   let best = { j: i, d: here - 0.75 };
   for (let j = i + 1; j < Math.min(n - 1, i + 24); j++) {
+    if (!ok(j, 8)) break;
     const d = segDist(r, j, x, z);
     if (d < best.d) best = { j, d };
   }
@@ -203,6 +208,7 @@ export function advanceProgress(r: Route, x: number, z: number, idx: number): nu
     // 大きく外れた：前方 600 m の中で近い点を探す
     let far = { j: i, d: here };
     for (let j = i; j < Math.min(n - 1, i + 120); j++) {
+      if (!ok(j, 60)) break;
       const d = segDist(r, j, x, z);
       if (d < far.d) far = { j, d };
     }
@@ -215,47 +221,3 @@ export const hm = (h: number) => {
   const m = Math.round(h * 60);
   return m >= 60 ? `${Math.floor(m / 60)}時間${m % 60 ? `${m % 60}分` : ''}` : `${m}分`;
 };
-
-// ---------------------------------------------------------------- おすすめのコース
-
-export interface Course {
-  id: string;
-  name: string;
-  /** 立ち寄る地点の名前 */
-  stops: string[];
-  level: '初級' | '中級' | '上級';
-  plan: string;
-  note: string;
-}
-
-export const COURSES: Course[] = [
-  {
-    id: 'enzan', name: '燕岳（中房温泉から往復）', level: '初級', plan: '日帰り〜1泊',
-    stops: ['中房温泉（燕岳登山口）', '合戦小屋', '燕山荘', '燕岳'],
-    note: '北アルプス三大急登の合戦尾根を登り、白い花崗岩の燕岳へ。燕山荘から槍ヶ岳がよく見える',
-  },
-  {
-    id: 'yarisawa', name: '槍沢ルート（上高地→槍ヶ岳）', level: '中級', plan: '1泊2日',
-    stops: ['上高地バスターミナル', '明神', '徳沢園', '横尾山荘', '槍沢ロッジ', '槍ヶ岳山荘', '槍ヶ岳'],
-    note: '梓川沿いの平らな道から槍沢を詰め、最後は穂先の岩場とハシゴ。夏も雪渓が残る',
-  },
-  {
-    id: 'omote', name: '表銀座（中房温泉→燕山荘→東鎌尾根→槍ヶ岳）', level: '中級', plan: '2泊3日',
-    stops: ['中房温泉（燕岳登山口）', '燕山荘', '大天荘', 'ヒュッテ西岳', 'ヒュッテ大槍', '槍ヶ岳山荘'],
-    note: '槍ヶ岳を正面に見ながら稜線を歩く人気の縦走路。東鎌尾根はハシゴが続く',
-  },
-  {
-    id: 'kiretto', name: '大キレット（槍ヶ岳山荘→南岳→北穂高岳）', level: '上級', plan: '1日（槍ヶ岳山荘泊の翌日）',
-    stops: ['槍ヶ岳山荘', '中岳', '南岳小屋', '大切戸', '北穂高小屋'],
-    note: '長谷川ピーク・飛騨泣きなど、落ちれば助からない岩場の連続。ヘルメット必携',
-  },
-  {
-    id: 'karasawa', name: '涸沢・北穂高岳（上高地→涸沢→北穂高岳）', level: '中級', plan: '1泊2日',
-    stops: ['上高地バスターミナル', '徳沢園', '横尾山荘', '涸沢ヒュッテ', '北穂高小屋'],
-    note: '屏風岩を見ながら涸沢カールへ。秋は紅葉の名所',
-  },
-];
-
-export function courseStops(t: Terrain, c: Course): Place[] {
-  return c.stops.map((n) => placeByName(t, n)).filter((p): p is Place => !!p);
-}

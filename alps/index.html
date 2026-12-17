@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
     <meta name="theme-color" content="#0d1420" />
     <title>北アルプス縦走サバイバル（試作）</title>
-    <meta name="claude:search" content="北アルプス（燕岳・槍ヶ岳・大キレット・穂高・上高地）を国土地理院の地形データで再現した 3D 登山シミュレーター。季節（夏山・秋の紅葉・残雪期・冬山）とコース・人数・装備を選び、ザックの重さや疲労で息切れしながら登る。山小屋の宿泊・テント泊・野宿、水や食事、充電・風呂、朝晩の暗さとヘッドランプ、雲海や遠くの富士山などの絶景、すれ違う登山者、ライチョウやクマ、落石・滑落・遭難救助。スマートフォン対応。" />
+    <meta name="claude:search" content="北アルプス（燕岳・槍ヶ岳・大キレット・ジャンダルム・穂高・西穂・鷲羽岳・上高地）を国土地理院の地形データで再現した 3D 登山シミュレーター。ピストン・縦走・周回の 15 コースを、山頂ではなく下山口をゴールに歩く。季節（夏山・秋の紅葉・残雪期・冬山）と人数・装備を選び、ザックの重さや疲労で息切れしながら登る。登山家レベル・勲章・特殊スキル・コネで行ける山や買える装備が増える。ザック・帽子・ヘルメット・ウェアの種類と色を選んで着替え、ヘルメット必携の区間ではかぶり分ける。クマ撃退スプレー・爆竹・ホイッスル・鉈・猟銃で害獣を追い払う。山頂で標柱と記念撮影、登頂やご来光の演出映像、山行のハイライトのスライドショーとアルバム。山小屋の宿泊・テント泊・野宿、水や食事、朝晩の暗さとヘッドランプ、雲海や遠くの富士山などの絶景、すれ違う登山者、ライチョウ、落石・滑落・遭難救助。スマートフォン対応。" />
     <link rel="stylesheet" href="./src/ui/style.css" />
   </head>
   <body>
@@ -58,7 +58,13 @@
         <button id="aHut" data-sheet="hut" class="hidden glow"><b>🏠</b><small>小屋</small></button>
         <button id="aPace" data-a="pace"><b>🚶</b><small>ふつう</small></button>
         <button id="aLook"><b>👀</b><small>景色</small></button>
+        <button id="aHelmet" data-a="helmet" class="hidden"><b>🧢</b><small>帽子</small></button>
+        <button id="aPhoto"><b>📷</b><small>撮る</small></button>
       </div>
+      <section id="repel" class="hidden">
+        <div id="repelTitle"></div>
+        <div id="repelBtns"></div>
+      </section>
 
       <section id="qte" class="hidden">
         <div id="qteTitle">滑落！</div>
@@ -68,6 +74,34 @@
       </section>
     </div>
 
+    <!-- 演出（上下の黒い帯と題） -->
+    <div id="cine" class="hidden">
+      <div class="bar top"></div>
+      <div class="bar bot"><div id="cineTitle"></div><div id="cineSub"></div></div>
+      <button id="cineSkip">スキップ ▸▸</button>
+    </div>
+    <!-- 撮影 -->
+    <div id="photoUi" class="hidden">
+      <div class="thirds"><i></i><i></i><i></i><i></i></div>
+      <div id="photoTop">📷 <span id="photoWhere"></span></div>
+      <div id="photoToast"></div>
+      <div id="photoBtns">
+        <button id="phSelf">🤳<small>自分を撮る</small></button>
+        <button id="phView">🏞<small>景色</small></button>
+        <button id="phPose">🙌<small>ポーズ</small></button>
+        <button id="phShot" class="shutter" aria-label="撮る"></button>
+        <button id="phIn">＋<small>寄る</small></button>
+        <button id="phOut">−<small>引く</small></button>
+        <button id="phClose">✕<small>閉じる</small></button>
+      </div>
+    </div>
+    <!-- ハイライト -->
+    <div id="reel" class="hidden">
+      <img id="reelA" alt="" /><img id="reelB" alt="" />
+      <div id="reelTitle"></div>
+      <div id="reelCap"></div>
+      <button id="reelSkip">閉じる</button>
+    </div>
     <!-- 下から出る板（持ち物・小屋・地図・記録・メニュー） -->
     <div id="sheetBack" class="hidden"></div>
     <section id="sheet" class="hidden">
@@ -96,6 +130,7 @@
         <div class="col">
           <button id="tPlan" class="primary">山行を計画する</button>
           <button id="tQuick">すぐに歩く（燕岳・夏・日帰り）</button>
+          <div class="row2"><button id="tBook">📔 登山手帳</button><button id="tShop">🏪 山道具店</button></div>
         </div>
         <p class="rotHint">📱↻ 横向きにすると景色が広く見えます（縦向きのままでも遊べます）</p>
         <p class="fine">地形：国土地理院の標高・地図データを加工。山小屋の設備は公式情報などをもとにしたゲーム上の再現です。</p>
@@ -132,16 +167,42 @@
       </div>
     </section>
 
+    <!-- 登山手帳 -->
+    <section id="book" class="screen hidden">
+      <div class="page">
+        <header class="pageHead"><button class="back" id="bookBack">‹</button><h1>登山手帳</h1></header>
+        <nav id="bookTabs" class="tabs"></nav>
+        <div id="bookBody"></div>
+      </div>
+    </section>
+    <!-- 山道具店 -->
+    <section id="shop" class="screen hidden">
+      <div class="page">
+        <header class="pageHead"><button class="back" id="shopBack">‹</button><h1>山道具店</h1></header>
+        <div id="shopBody"></div>
+      </div>
+    </section>
+    <!-- 写真を大きく見る・ハイライト -->
+    <section id="photoView" class="screen hidden">
+      <div class="pv">
+        <img id="pvImg" alt="" />
+        <div id="pvCap"></div>
+        <div class="pvBtns"><button id="pvPrev">‹</button><button id="pvClose">閉じる</button><button id="pvNext">›</button></div>
+      </div>
+    </section>
     <!-- 結果 -->
     <section id="end" class="screen hidden">
       <div class="card">
         <h1 id="endTitle"></h1>
         <p id="endText"></p>
+        <div id="endReel" class="reelStrip hidden"></div>
+        <div id="endCareer"></div>
         <div id="endReward"></div>
         <table id="endStats"></table>
         <div class="col">
           <button id="endWalk" class="hidden">このまま歩き続ける</button>
           <button id="endGrow" class="primary hidden">ごほうびで育てる・道具を買う</button>
+          <button id="endBook">📔 登山手帳を見る</button>
           <button id="endRetry">同じ計画でもう一度</button>
           <button id="endPlan">計画からやり直す</button>
         </div>

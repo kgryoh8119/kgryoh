@@ -5,9 +5,14 @@ export type ItemId =
   | 'water' | 'snack' | 'meal' | 'stove'
   | 'down' | 'rain' | 'winterwear' | 'helmet' | 'axe' | 'crampons' | 'wakan' | 'poles'
   | 'tsuelt' | 'tent' | 'sleeping' | 'sleepingWinter'
-  | 'bell' | 'firstaid' | 'lamp' | 'phone' | 'battery' | 'map' | 'camera';
+  | 'bell' | 'firstaid' | 'lamp' | 'phone' | 'battery' | 'map' | 'camera'
+  | 'whistle' | 'firecracker' | 'spray' | 'nata' | 'rifle';
 
-export type ItemCat = '食料・水' | '服装' | '安全' | '冬・雪' | '泊まり' | '小物';
+export type ItemCat = '食料・水' | '服装' | '安全' | '冬・雪' | '泊まり' | '害獣対策' | '小物';
+export const ITEM_CATS: ItemCat[] = ['食料・水', '服装', '安全', '冬・雪', '泊まり', '害獣対策', '小物'];
+
+/** 害獣対策の持ち物（ロッカーにあるものだけ持っていける。熊鈴は最初から持っている） */
+export const WEAPONS: ItemId[] = ['bell', 'whistle', 'firecracker', 'spray', 'nata', 'rifle'];
 
 export interface ItemDef {
   id: ItemId;
@@ -41,7 +46,12 @@ export const ITEMS: ItemDef[] = [
   { id: 'tent', name: 'テント（1〜2人用）', cat: '泊まり', kg: 1.5, liters: 6, note: 'テント場で泊まれる（1 人 1 泊 約 2,000 円）' },
   { id: 'sleeping', name: '寝袋・マット（3シーズン）', cat: '泊まり', kg: 0.9, liters: 8, note: '快適温度 約 3℃。テント泊・野宿に' },
   { id: 'sleepingWinter', name: '冬用寝袋・マット', cat: '泊まり', kg: 1.9, liters: 14, note: '快適温度 約 -15℃。冬のテント泊に' },
-  { id: 'bell', name: '熊鈴', cat: '安全', kg: 0.05, liters: 0, note: '樹林帯でクマに人の存在を知らせ、出会いにくくする' },
+  { id: 'bell', name: '熊鈴', cat: '害獣対策', kg: 0.05, liters: 0, note: '樹林帯でクマに人の存在を知らせ、出会いにくくする' },
+  { id: 'whistle', name: 'ホイッスル', cat: '害獣対策', kg: 0.02, liters: 0, note: '鋭い音でサル・シカを追い払う。クマには効きにくい。遭難の合図にも' },
+  { id: 'firecracker', name: '爆竹', cat: '害獣対策', kg: 0.05, liters: 0.05, unit: '個', max: 6, step: 1, note: '大きな音で動物を追い払う（1 回 1 個）。乾いた日は火の始末に注意' },
+  { id: 'spray', name: 'クマ撃退スプレー', cat: '害獣対策', kg: 0.33, liters: 0.4, note: 'トウガラシの成分の霧（届くのは 5 m ほど・2 回分）。クマにいちばん効く' },
+  { id: 'nata', name: '鉈（なた）', cat: '害獣対策', kg: 0.6, liters: 0, note: '最後の手段。追い払えることもあるが、けがをしやすい' },
+  { id: 'rifle', name: '猟銃（威嚇用）', cat: '害獣対策', kg: 3.4, liters: 0, note: '空に向けて撃って追い払う（猟友会のコネで許可を得た設定）。重い' },
   { id: 'firstaid', name: 'ファーストエイドキット', cat: '安全', kg: 0.35, liters: 1, note: '止血・骨折の固定（2 回分）' },
   { id: 'lamp', name: 'ヘッドランプ（予備電池つき）', cat: '安全', kg: 0.12, liters: 0.3, note: '暗い朝・夜に歩ける。ないと足もとが見えない' },
   { id: 'phone', name: 'スマートフォン', cat: '小物', kg: 0.2, liters: 0.2, note: '地図・GPS・緊急地震速報・救助要請（電波が要る）。寒いと電池が早く減る' },
@@ -57,11 +67,14 @@ export interface PackDef {
   kg: number;
   label: string;
 }
-/** ザックの大きさ */
+/** ザックの大きさ（種類は wardrobe.ts。ロッカーにあるものだけ選べる） */
 export const PACKS: PackDef[] = [
+  { liters: 20, kg: 0.6, label: '20 L（日帰りの軽装）' },
   { liters: 30, kg: 1.0, label: '30 L（日帰り・小屋泊）' },
+  { liters: 40, kg: 0.75, label: '40 L（軽量・小屋泊の縦走）' },
   { liters: 45, kg: 1.5, label: '45 L（小屋泊・軽いテント泊）' },
   { liters: 60, kg: 2.1, label: '60 L（テント泊・冬山）' },
+  { liters: 80, kg: 2.7, label: '80 L（長い縦走・冬のテント泊）' },
 ];
 
 export const PACK_LIMIT = { recommendKg: 12, maxKg: 25 } as const;
@@ -83,18 +96,26 @@ export interface Loadout {
   batteryLeft: number;
   /** ヘッドランプの電池の残り（時間） */
   lampHours: number;
+  /** クマ撃退スプレー・猟銃の残り */
+  sprayLeft: number;
+  shotsLeft: number;
+  /** 種類で変わる重さの差（kg。軽量ヘルメット・軽いカメラなど） */
+  kgAdj: number;
 }
 
-export function makeLoadout(p: Packing, packLiters = 45): Loadout {
+export function makeLoadout(p: Packing, packLiters = 45, o: { kgAdj?: number; lampMul?: number } = {}): Loadout {
   const n = Object.fromEntries(ITEMS.map((i) => [i.id, p[i.id] ?? 0])) as Record<ItemId, number>;
   return {
-    pack: PACKS.find((q) => q.liters === packLiters) ?? PACKS[1],
+    pack: PACKS.find((q) => q.liters === packLiters) ?? PACKS[3],
     n,
     bottleL: Math.max(1, n.water),
     firstAidLeft: n.firstaid ? 2 : 0,
     gasLeft: n.stove ? 8 : 0,
     batteryLeft: n.battery ? 200 : 0,
-    lampHours: n.lamp ? 14 : 0,
+    lampHours: n.lamp ? 14 * (o.lampMul ?? 1) : 0,
+    sprayLeft: n.spray ? 2 : 0,
+    shotsLeft: n.rifle ? 5 : 0,
+    kgAdj: o.kgAdj ?? 0,
   };
 }
 
@@ -107,10 +128,10 @@ function sumOf(p: Packing | Record<ItemId, number>, key: 'kg' | 'liters') {
 }
 
 export function packKg(l: Loadout): number {
-  return l.pack.kg + sumOf(l.n, 'kg');
+  return Math.max(0, l.pack.kg + sumOf(l.n, 'kg') + l.kgAdj);
 }
 
-export const packingKg = (p: Packing, packLiters: number) => (PACKS.find((q) => q.liters === packLiters)?.kg ?? 1.5) + sumOf(p, 'kg');
+export const packingKg = (p: Packing, packLiters: number, kgAdj = 0) => Math.max(0, (PACKS.find((q) => q.liters === packLiters)?.kg ?? 1.5) + sumOf(p, 'kg') + kgAdj);
 export const packingLiters = (p: Packing) => sumOf(p, 'liters');
 
 /** 背負う人に合わせた上限（kg） */

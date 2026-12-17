@@ -140,7 +140,7 @@ export function stepNpcs(s: GameState, dt: number) {
       s.stats.greeted++;
       s.events.push({ type: 'speech', who: 'npc', id: n.id, text });
       say(s, `すれ違った登山者「${text}」`, 'info');
-      p.mental = Math.min(100, p.mental + 1.5);
+      p.mental = Math.min(100, p.mental + 1.5 * (p.fit.greetMul ?? 1));
     }
     if (n.wait > 0) n.wait -= dt;
     else {
@@ -210,46 +210,203 @@ export function spawnNpc(s: GameState, opts: { ahead?: number; toward?: boolean 
 
 // ---------------------------------------------------------------- 動物
 
-export const ANIMAL_NAME: Record<Animal['kind'], string> = { raicho: 'ライチョウ', kamoshika: 'ニホンカモシカ', bear: 'ツキノワグマ', saru: 'ニホンザル' };
+export const ANIMAL_NAME: Record<Animal['kind'], string> = {
+  raicho: 'ライチョウ', kamoshika: 'ニホンカモシカ', bear: 'ツキノワグマ', saru: 'ニホンザル', inoshishi: 'イノシシ', shika: 'ニホンジカ',
+};
+/** 追い払った記録に使う短い名前 */
+export const ANIMAL_SHORT: Record<Animal['kind'], string> = { raicho: 'ライチョウ', kamoshika: 'カモシカ', bear: 'クマ', saru: 'サル', inoshishi: 'イノシシ', shika: 'シカ' };
+/** 国の特別天然記念物（追い払う相手ではない） */
+export const PROTECTED: Animal['kind'][] = ['raicho', 'kamoshika'];
+/** 人に向かってくることがある動物 */
+export const THREAT: Animal['kind'][] = ['bear', 'inoshishi', 'saru'];
+
+/** 害獣対策の道具：届く距離（m）と、動物ごとの追い払える見込み */
+export interface WeaponDef { id: string; name: string; range: number; vs: Partial<Record<Animal['kind'], number>>; hurt?: number }
+export const WEAPON_DEFS: WeaponDef[] = [
+  { id: 'spray', name: 'クマ撃退スプレー', range: 6, vs: { bear: 0.93, inoshishi: 0.85, saru: 0.9, shika: 0.9 } },
+  { id: 'rifle', name: '威嚇射撃', range: 80, vs: { bear: 0.9, inoshishi: 0.9, saru: 0.97, shika: 0.98 } },
+  { id: 'firecracker', name: '爆竹', range: 30, vs: { bear: 0.45, inoshishi: 0.6, saru: 0.92, shika: 0.95 } },
+  { id: 'whistle', name: 'ホイッスル', range: 40, vs: { bear: 0.15, inoshishi: 0.3, saru: 0.75, shika: 0.85 } },
+  { id: 'nata', name: '鉈を構える', range: 3, vs: { bear: 0.5, inoshishi: 0.55, saru: 0.7, shika: 0.8 }, hurt: 0.45 },
+  { id: 'poles', name: 'ストックを振り上げる', range: 8, vs: { bear: 0.25, inoshishi: 0.3, saru: 0.65, shika: 0.75 } },
+  { id: 'shout', name: '大声を出す', range: 30, vs: { bear: 0.12, inoshishi: 0.2, saru: 0.5, shika: 0.6 } },
+];
+
+/** 今使える道具（残りのあるもの） */
+export function weaponsReady(s: GameState): WeaponDef[] {
+  const g = s.gear;
+  return WEAPON_DEFS.filter((w) => {
+    if (w.id === 'spray') return g.sprayLeft > 0;
+    if (w.id === 'rifle') return has(g, 'rifle') && g.shotsLeft > 0;
+    if (w.id === 'firecracker') return g.n.firecracker > 0;
+    if (w.id === 'whistle' || w.id === 'nata') return has(g, w.id as 'whistle' | 'nata');
+    if (w.id === 'poles') return has(g, 'poles') || has(g, 'axe');
+    return true;
+  });
+}
+
+/** いちばん近くで向かってくる動物 */
+export function threatNear(s: GameState, r = 40): Animal | null {
+  const p = s.player;
+  let best: Animal | null = null, bd = r;
+  for (const a of s.animals) {
+    if (!THREAT.includes(a.kind) || a.state === 'flee') continue;
+    const d = Math.hypot(a.x - p.x, a.z - p.z);
+    if (d < bd) { bd = d; best = a; }
+  }
+  return best;
+}
+
+/** 道具を使って動物を追い払う。id が空なら、いちばん効きそうなものを使う */
+export function repel(s: GameState, id: string) {
+  const p = s.player;
+  const ready = weaponsReady(s);
+  const target = threatNear(s, 90) ?? s.animals.filter((a) => a.kind === 'shika' && a.state !== 'flee').sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0] ?? null;
+  const d = target ? Math.hypot(target.x - p.x, target.z - p.z) : Infinity;
+  let w = ready.find((q) => q.id === id);
+  if (!w) {
+    // 届く中で、いちばん効くもの（同じなら軽い方＝リストの後ろを避ける）
+    const cand = ready.filter((q) => d <= q.range);
+    w = (target ? cand.sort((a, b) => (b.vs[target.kind] ?? 0) - (a.vs[target.kind] ?? 0))[0] : null) ?? ready[ready.length - 1];
+  }
+  const g = s.gear;
+  if (w.id === 'spray') g.sprayLeft--;
+  if (w.id === 'rifle') g.shotsLeft--;
+  if (w.id === 'firecracker') g.n.firecracker--;
+  // 保護されている動物を驚かせた
+  const prot = s.animals.filter((a) => PROTECTED.includes(a.kind) && Math.hypot(a.x - p.x, a.z - p.z) < 35);
+  if (!target) {
+    s.events.push({ type: 'repel', weapon: w.id, ok: false, targetId: null });
+    if (prot.length && w.id !== 'shout') {
+      s.stats.disturbed++;
+      for (const a of prot) { a.state = 'flee'; a.stateT = 0; }
+      say(s, `${w.name}：特別天然記念物の${ANIMAL_NAME[prot[0].kind]}を驚かせてしまった。そっと見守ろう`, 'warn', 2.5);
+    } else say(s, `${w.name}：近くに追い払う相手はいない`, 'info');
+    return;
+  }
+  const inRange = d <= w.range;
+  const chanceOk = (w.vs[target.kind] ?? 0.3) + (p.fit.repelBonus ?? 0) - (target.state === 'charge' && w.id !== 'spray' && w.id !== 'rifle' ? 0.15 : 0);
+  const ok = inRange && s.rng() < chanceOk;
+  s.events.push({ type: 'repel', weapon: w.id, ok, targetId: target.id });
+  const nm = ANIMAL_NAME[target.kind];
+  if (!inRange) {
+    say(s, `${w.name}：${nm}まで ${Math.round(d)} m。届かない（${w.range} m まで）`, 'warn', 2);
+    return;
+  }
+  if (ok) {
+    target.state = 'flee';
+    target.stateT = 0;
+    target.life = Math.min(target.life, target.t + 25);
+    const short = ANIMAL_SHORT[target.kind];
+    if (!s.stats.repelled.includes(short)) s.stats.repelled.push(short);
+    s.events.push({ type: 'animal', id: target.id, kind: target.kind, what: 'repelled' });
+    p.mental = Math.min(100, p.mental + 10);
+    say(s, `${w.name}！ ${nm}は${target.kind === 'saru' ? '群れごと' : ''}逃げていった`, 'good', 2.5);
+  } else {
+    if (w.hurt && s.rng() < w.hurt && target.kind !== 'shika') {
+      p.hp -= 12;
+      p.bleeding = Math.max(p.bleeding, 0.02);
+      s.events.push({ type: 'hit', dmg: 12, head: false });
+      say(s, `${w.name}：もみ合いになって腕を引っかかれた（出血）。${nm}は離れた`, 'danger', 2.5);
+      target.state = 'flee';
+      target.stateT = 0;
+      return;
+    }
+    say(s, `${w.name}：${nm}はひるまない！`, 'warn', 2);
+    if (target.kind !== 'shika' && target.state !== 'charge' && d < 25) { target.state = 'charge'; target.stateT = 0; s.events.push({ type: 'animal', id: target.id, kind: target.kind, what: 'charge' }); }
+  }
+  if (prot.length && w.id !== 'shout' && w.id !== 'spray') s.stats.disturbed++;
+}
 
 export function stepAnimals(s: GameState, dt: number) {
   const p = s.player, t = s.terrain;
   const g = groundAt(t, p.x, p.z);
   const dayF = s.light > 0.3 ? 1 : 0.3;
   const per = dt / 3600;
-  if (s.animals.length < 3) {
+  const bell = has(s.gear, 'bell');
+  const wild = p.fit.animalMul ?? 1;
+  if (s.animals.length < 4) {
     const fogBoost = s.weather.kind === 'fog' || s.weather.kind === 'cloudy' ? 2 : 1;
+    const noSnow = g.surf !== S.SNOW && s.season.id !== 'winter';
     if (p.y > 2350 && (g.surf === S.HAIMATSU || g.surf === S.MEADOW || g.surf === S.SCREE || g.surf === S.TRAIL) && chance(s.rng, per * 0.5 * fogBoost * dayF)) spawnAnimal(s, 'raicho');
     else if (p.y > 1500 && p.y < 2700 && chance(s.rng, per * 0.12 * dayF)) spawnAnimal(s, 'kamoshika');
-    else if (p.y < 2200 && g.surf !== S.SNOW && s.season.id !== 'winter' && chance(s.rng, per * 0.05 * (has(s.gear, 'bell') ? 0.25 : 1) * s.hazardLevel)) spawnAnimal(s, 'bear');
+    else if (p.y < 2200 && noSnow && chance(s.rng, per * 0.05 * (bell ? 0.25 : 1) * s.hazardLevel)) spawnAnimal(s, 'bear');
     else if (p.y < 1700 && p.z > 14500 && chance(s.rng, per * 0.5 * dayF)) spawnAnimal(s, 'saru');
+    else if (p.y < 1800 && noSnow && g.surf === S.FOREST && chance(s.rng, per * 0.04 * s.hazardLevel)) spawnAnimal(s, 'inoshishi');
+    else if (p.y > 1500 && p.y < 2600 && noSnow && chance(s.rng, per * 0.15 * dayF)) spawnAnimal(s, 'shika');
   }
   for (let i = s.animals.length - 1; i >= 0; i--) {
     const a = s.animals[i];
     a.t += dt;
+    a.stateT += dt;
     const d = Math.hypot(a.x - p.x, a.z - p.z);
-    if (!a.seen && d < 45) {
+    const ux = (p.x - a.x) / (d || 1), uz = (p.z - a.z) / (d || 1);
+    const notice = p.fit.skills?.includes('bearwise') ? 80 : 45;
+    if (!a.seen && d < notice) {
       a.seen = true;
       const first = !s.stats.animals.includes(ANIMAL_NAME[a.kind]);
       if (first) s.stats.animals.push(ANIMAL_NAME[a.kind]);
-      if (!first && a.kind !== 'bear') { if (chance(s.rng, 0.3)) say(s, `また${ANIMAL_NAME[a.kind]}に会えた`, 'info'); }
+      s.events.push({ type: 'animal', id: a.id, kind: a.kind, what: 'seen' });
+      if (!first && !THREAT.includes(a.kind)) { if (chance(s.rng, 0.3)) say(s, `また${ANIMAL_NAME[a.kind]}に会えた`, 'info'); }
       else if (a.kind === 'raicho') { say(s, 'ライチョウだ！ ハイマツの近くをゆっくり歩いている（国の特別天然記念物）', 'good', 2.5); p.mental = Math.min(100, p.mental + 6); }
-      else if (a.kind === 'kamoshika') { say(s, 'ニホンカモシカがこちらをじっと見ている', 'good', 2); p.mental = Math.min(100, p.mental + 4); }
-      else if (a.kind === 'saru') say(s, 'ニホンザルの群れ。食べ物を見せないように', 'info', 2);
-      else { say(s, 'ツキノワグマだ！ 背中を見せず、ゆっくり後ずさりして離れよう', 'danger', 3.5); p.mental -= 15; }
+      else if (a.kind === 'kamoshika') { say(s, 'ニホンカモシカがこちらをじっと見ている（特別天然記念物）', 'good', 2); p.mental = Math.min(100, p.mental + 4); }
+      else if (a.kind === 'shika') say(s, 'ニホンジカ。高山の花を食べてしまう。増えすぎが問題になっている', 'info', 2);
+      else if (a.kind === 'saru') say(s, 'ニホンザルの群れ。食べ物を見せないように。ホイッスルや爆竹で追い払える', 'warn', 2.5);
+      else if (a.kind === 'inoshishi') { say(s, 'イノシシだ！ 刺激しないように。向かってきたら追い払う', 'danger', 2.5); p.mental -= 6; }
+      else { say(s, 'ツキノワグマだ！ 背中を見せず、ゆっくり後ずさり。近づいてきたら撃退スプレー', 'danger', 3.5); p.mental -= 15; }
     }
-    // クマ：近すぎて、鈴もなく、驚かせると襲ってくることがある
-    if (a.kind === 'bear' && d < 10 && a.life > 0 && chance(s.rng, dt * (has(s.gear, 'bell') ? 0.002 : 0.012))) {
-      p.hp -= 22;
-      p.bleeding = Math.max(p.bleeding, 0.03);
-      p.mental -= 20;
-      s.events.push({ type: 'hit', dmg: 22, head: false });
-      say(s, 'クマに襲われた！ 腕をかまれた（出血）', 'danger', 3);
-      a.life = 0;
+    if (a.state === 'flee') {
+      // 人から離れて走り去る
+      const sp = a.kind === 'raicho' ? 1.2 : a.kind === 'saru' ? 4 : 5;
+      a.vx = -ux * sp; a.vz = -uz * sp;
+      if (a.stateT > 12) a.life = Math.min(a.life, a.t);
+    } else if (a.kind === 'bear' || a.kind === 'inoshishi') {
+      // クマ・イノシシ：近くで驚かせると、近づいてきて突進することがある
+      const backing = p.moving && (p.x - a.x) * ux + (p.z - a.z) * uz > 0 && p.careful;
+      if (a.state === 'idle' && a.seen && d < (bell ? 16 : 26) && chance(s.rng, dt * (bell ? 0.02 : 0.06) * wild * (backing ? 0.4 : 1))) {
+        a.state = 'approach'; a.stateT = 0;
+        say(s, `${ANIMAL_NAME[a.kind]}がこちらに近づいてくる！ 「撃退」で追い払う`, 'danger', 2.5);
+      }
+      if (a.state === 'approach') {
+        a.vx = ux * 1.4; a.vz = uz * 1.4;
+        if (d < 13 && chance(s.rng, dt * 0.5)) {
+          a.state = 'charge'; a.stateT = 0;
+          s.events.push({ type: 'animal', id: a.id, kind: a.kind, what: 'charge' });
+          say(s, `${ANIMAL_NAME[a.kind]}が突進してきた！`, 'danger', 2);
+        } else if (a.stateT > 20 || (backing && a.stateT > 8)) { a.state = 'flee'; a.stateT = 0; say(s, `${ANIMAL_NAME[a.kind]}は離れていった`, 'good', 1.5); }
+      } else if (a.state === 'charge') {
+        a.vx = ux * 6; a.vz = uz * 6;
+        if (d < 2.2) {
+          // 突進の半分は手前で止まる（威嚇）。残りは襲いかかる
+          if (chance(s.rng, 0.5 * wild + (bell ? 0 : 0.1))) {
+            const dmg = a.kind === 'bear' ? 22 : 12;
+            p.hp -= dmg;
+            p.bleeding = Math.max(p.bleeding, a.kind === 'bear' ? 0.03 : 0.015);
+            p.mental -= 20;
+            s.events.push({ type: 'hit', dmg, head: false });
+            s.events.push({ type: 'animal', id: a.id, kind: a.kind, what: 'attack' });
+            say(s, a.kind === 'bear' ? 'クマに襲われた！ 腕をかまれた（出血）' : 'イノシシの牙が足に当たった（出血）', 'danger', 3);
+          } else say(s, `${ANIMAL_NAME[a.kind]}は目の前で止まり、引き返していった（威嚇の突進）`, 'warn', 2.5);
+          a.state = 'flee'; a.stateT = 0;
+        }
+      } else if (a.kind === 'bear' && a.t > 25) { a.vx = -ux * 1.2; a.vz = -uz * 1.2; }
+      else if (chance(s.rng, dt * 0.2)) { const ang = s.rng() * Math.PI * 2; a.vx = Math.sin(ang) * 0.5; a.vz = Math.cos(ang) * 0.5; }
+    } else if (a.kind === 'saru') {
+      // サル：休んでいたり食べていたりすると、食べ物をねらって近づく
+      const tempt = (p.mode === 'rest' || !p.moving) && s.gear.n.snack > 0;
+      if (a.state === 'idle' && tempt && d < 30 && chance(s.rng, dt * 0.05)) { a.state = 'approach'; a.stateT = 0; say(s, 'サルが食べ物をねらって近づいてくる！', 'warn', 2); }
+      if (a.state === 'approach') {
+        a.vx = ux * 2.2; a.vz = uz * 2.2;
+        if (d < 1.8) {
+          if (s.gear.n.snack > 0) { s.gear.n.snack--; say(s, 'サルに行動食を 1 個取られた！', 'danger', 2.5); }
+          s.events.push({ type: 'animal', id: a.id, kind: a.kind, what: 'steal' });
+          a.state = 'flee'; a.stateT = 0;
+        } else if (a.stateT > 25) a.state = 'idle';
+      } else if (chance(s.rng, dt * 0.2)) { const ang = s.rng() * Math.PI * 2; a.vx = Math.sin(ang) * 0.6; a.vz = Math.cos(ang) * 0.6; }
+    } else if (chance(s.rng, dt * 0.2)) {
+      const ang = s.rng() * Math.PI * 2, sp = a.kind === 'raicho' ? 0.25 : 0.5;
+      a.vx = Math.sin(ang) * sp; a.vz = Math.cos(ang) * sp;
     }
-    // 動き：ゆっくり歩き回る。クマは人から離れていく
-    if (a.kind === 'bear' && a.t > 8) { const ux = (a.x - p.x) / (d || 1), uz = (a.z - p.z) / (d || 1); a.vx = ux * 1.6; a.vz = uz * 1.6; }
-    else if (chance(s.rng, dt * 0.2)) { const ang = s.rng() * Math.PI * 2, sp = a.kind === 'raicho' ? 0.25 : 0.5; a.vx = Math.sin(ang) * sp; a.vz = Math.cos(ang) * sp; }
     a.x += a.vx * dt; a.z += a.vz * dt;
     a.y = heightAt(t, a.x, a.z);
     if (Math.hypot(a.vx, a.vz) > 0.01) a.heading = Math.atan2(a.vx, a.vz);
@@ -259,13 +416,13 @@ export function stepAnimals(s: GameState, dt: number) {
 
 export function spawnAnimal(s: GameState, kind: Animal['kind']) {
   const p = s.player;
-  const ang = s.rng() * Math.PI * 2, d = kind === 'bear' ? range(s.rng, 18, 30) : range(s.rng, 10, 28);
+  const ang = s.rng() * Math.PI * 2, d = kind === 'bear' || kind === 'inoshishi' ? range(s.rng, 18, 30) : range(s.rng, 10, 28);
   const x = p.x + Math.sin(ang) * d, z = p.z + Math.cos(ang) * d;
-  const n = kind === 'saru' ? 4 : kind === 'raicho' && chance(s.rng, 0.4) ? 2 : 1;
+  const n = kind === 'saru' ? 4 : kind === 'shika' ? (chance(s.rng, 0.5) ? 3 : 1) : kind === 'raicho' && chance(s.rng, 0.4) ? 2 : 1;
   for (let k = 0; k < n; k++) {
     s.animals.push({
       id: s.nextId++, kind, x: x + k * 1.5, z: z + k * 1.1, y: heightAt(s.terrain, x, z), heading: s.rng() * 6.28, vx: 0, vz: 0, t: 0,
-      life: kind === 'bear' ? 60 : range(s.rng, 150, 360), seen: false,
+      life: kind === 'bear' || kind === 'inoshishi' ? 70 : range(s.rng, 150, 360), seen: false, state: 'idle', stateT: 0,
     });
   }
 }

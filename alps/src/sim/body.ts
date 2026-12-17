@@ -133,7 +133,26 @@ export interface Fitness {
   poleDown?: number;
   /** ザックの重さを減らす（kg） */
   packMinus?: number;
+  // ---- 特殊スキル・コネ（career.ts）で変わるところ
+  /** 小屋の宿泊料金・小屋で買う物の値段 */
+  hutMul?: number;
+  buyMul?: number;
+  /** 救助が来るまでの時間 */
+  rescueMul?: number;
+  /** 岩場・暗いところでの滑りやすさ */
+  rockSlipMul?: number;
+  nightSlipMul?: number;
+  /** ヘッドランプの電池のもち */
+  lampMul?: number;
+  /** 動物に襲われやすさ・撃退の決まりやすさ */
+  animalMul?: number;
+  repelBonus?: number;
+  /** 写真の経験値・カメラを軽く・あいさつの元気 */
+  photoMul?: number;
+  camKgMinus?: number;
+  greetMul?: number;
   skills?: string[];
+  conns?: string[];
 }
 
 export const FITNESS: Record<FitnessId, Fitness> = {

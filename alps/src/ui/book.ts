@@ -1,0 +1,216 @@
+// 登山手帳（登山家レベル・勲章・特殊スキル・コネ・登った山・コース・アルバム）と山道具店（身につける物・害獣対策）
+import {
+  MEDALS, SPECIALS, CONNS, levelOf, levelTitle, skillSlots, toggleSkill, courseLock, xpStep, type CareerSave,
+} from '../sim/career.ts';
+import { PEAKS, COURSES } from '../sim/mountains.ts';
+import { hm } from '../sim/route.ts';
+import { ITEMS } from '../sim/gear.ts';
+import { WEARS, WEAPON_SHOP, SLOT_LABEL, COLORS, unlockReason, type Locker, type Slot } from '../sim/wardrobe.ts';
+import { loadAlbum, removePhoto, type Photo } from './album.ts';
+import { stars } from './plan.ts';
+
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+const yen = (n: number) => `${Math.round(n).toLocaleString()} 円`;
+
+export interface BookUi {
+  showBook(tab?: string): void;
+  showShop(back: () => void): void;
+}
+
+export function createBookUi(o: {
+  career: () => CareerSave;
+  locker: () => Locker;
+  /** 今の主人公のお財布 */
+  wallet: () => { name: string; icon: string; money: number; spend: (n: number) => boolean };
+  commit: () => void;
+  onScreen: (id: string) => void;
+  /** 写真を大きく見る */
+  viewPhoto: (p: Photo, list: Photo[]) => void;
+}): BookUi {
+  const bookBody = document.getElementById('bookBody')!;
+  const shopBody = document.getElementById('shopBody')!;
+  const bookTabs = document.getElementById('bookTabs')!;
+  let tab = 'level';
+  let shopBack: () => void = () => o.onScreen('title');
+  document.getElementById('shopBack')!.addEventListener('click', () => shopBack());
+  let shopTab: Slot | 'weapon' = 'pack';
+
+  const TABS: [string, string][] = [['level', 'レベル'], ['medal', '勲章'], ['skill', 'スキル'], ['conn', 'コネ'], ['peak', '山'], ['course', 'コース'], ['album', 'アルバム']];
+
+  function renderBook() {
+    const cr = o.career();
+    const lv = levelOf(cr.xp);
+    bookTabs.innerHTML = '';
+    for (const [id, label] of TABS) {
+      const b = document.createElement('button');
+      b.textContent = label;
+      b.className = tab === id ? 'on' : '';
+      b.addEventListener('click', () => { tab = id; renderBook(); });
+      bookTabs.appendChild(b);
+    }
+    bookBody.innerHTML = '';
+    const add = (html: string) => bookBody.insertAdjacentHTML('beforeend', html);
+    if (tab === 'level') {
+      const slots = skillSlots(lv.level);
+      add(`<div class="lvCard"><div class="lvNum">Lv <b>${lv.level}</b></div><div class="lvT"><b>${esc(levelTitle(lv.level))}</b>
+        <div class="xp"><span style="width:${(lv.into / lv.need) * 100}%"></span></div>
+        <small>経験値 ${cr.xp.toLocaleString()} XP・次のレベルまで ${lv.need - lv.into} XP・特殊スキルの枠 ${slots}</small></div></div>`);
+      const rows: [string, string][] = [
+        ['山行', `${cr.trips} 回`], ['歩いた距離', `${(cr.dist / 1000).toFixed(1)} km`], ['登った高さ', `${Math.round(cr.up).toLocaleString()} m`],
+        ['登った山', `${Object.keys(cr.climbed).length} 座（のべ ${Object.values(cr.climbed).reduce((a, b) => a + b, 0)} 回）`],
+        ['泊まった小屋', `${cr.huts.length} 軒・${cr.hutNights} 泊`], ['勲章', `${Object.keys(cr.medals).length} / ${MEDALS.length}`],
+        ['写真', `${cr.photos} 枚`], ['あいさつ', `${cr.greeted} 回`],
+      ];
+      add(`<table class="kvt">${rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('')}</table>`);
+      add(`<p class="note">経験値は、山頂に立つ・コースを歩き通す・泊まる・写真を撮る・勲章をもらうと入ります。初めての山とコースは多め。季節が厳しいほど多く（冬は 1.8 倍）、「疲れない」「早送り」の遊び方では少なめ。レベルが上がると、新しいコース・特殊スキルの枠・店の品物が増えます。</p>`);
+      const next = [2, 3, 4, 5, 6, 8, 10, 12, 14, 15, 18, 20].filter((L) => L > lv.level).slice(0, 4);
+      if (next.length) {
+        const acc = lv.need - lv.into;
+        const at = (L: number) => { let x = acc; for (let k = lv.level + 1; k < L; k++) x += xpStep(k); return x; };
+        add(`<h3 class="sub">これから</h3><ul class="plain">${next.map((L) => {
+          const what = [
+            ...COURSES.filter((c) => c.unlock.level === L).map((c) => `コース「${c.name.replace(/（.*/, '')}」`),
+            ...SPECIALS.filter((s) => s.level === L).map((s) => `スキル「${s.name}」`),
+            ...(skillSlots(L) > skillSlots(L - 1) ? ['スキルの枠 +1'] : []),
+            ...WEARS.filter((w) => w.unlock?.level === L).map((w) => `店に「${w.name}」`),
+            ...COLORS.filter((c) => c.unlock?.level === L).map((c) => `${c.name}の色`),
+            ...(L === 3 ? ['自分で決めるコース'] : []),
+            ...(L === 10 ? ['コネ「山岳ガイド協会」'] : []),
+          ];
+          return what.length ? `<li><b>Lv ${L}</b>（あと ${at(L).toLocaleString()} XP）：${esc(what.join('・'))}</li>` : '';
+        }).join('')}</ul>`);
+      }
+    } else if (tab === 'medal') {
+      add(`<div class="medals">${MEDALS.map((m) => {
+        const got = !!cr.medals[m.id];
+        return `<div class="medal${got ? ' got' : ''}"><span class="ic">${m.icon}</span><b>${esc(m.name)}</b><small>${esc(m.how)}</small><small class="xpv">${got ? '✓ もらった・' : ''}+${m.xp} XP</small></div>`;
+      }).join('')}</div>`);
+    } else if (tab === 'skill') {
+      const slots = skillSlots(lv.level);
+      add(`<p class="note">特殊スキルは、レベルや勲章で覚えます。つけられるのは枠の数まで（いま ${cr.equip.length} / ${slots}）。Lv 2・6・12・20 で枠が増えます。</p>`);
+      const g = document.createElement('div');
+      g.className = 'skillsList';
+      for (const s of SPECIALS) {
+        const learned = cr.skills.includes(s.id);
+        const on = cr.equip.includes(s.id);
+        const how = s.level ? `登山家レベル ${s.level}` : `勲章「${MEDALS.find((m) => m.id === s.medal)?.name}」`;
+        const row = document.createElement('div');
+        row.className = `skill${learned ? '' : ' lock'}${on ? ' on' : ''}`;
+        row.innerHTML = `<span class="ic">${s.icon}</span><div><b>${esc(s.name)}</b><small>${esc(s.note)}</small>${learned ? '' : `<small class="lock">🔒 ${esc(how)}で覚える</small>`}</div>`;
+        if (learned) {
+          const b = document.createElement('button');
+          b.textContent = on ? 'はずす' : 'つける';
+          b.disabled = !on && cr.equip.length >= slots;
+          b.addEventListener('click', () => { toggleSkill(cr, s.id); o.commit(); renderBook(); });
+          row.appendChild(b);
+        }
+        g.appendChild(row);
+      }
+      bookBody.appendChild(g);
+    } else if (tab === 'conn') {
+      add(`<p class="note">山で出会った人とのつながり。持っているだけで効きます。</p><div class="skillsList">${CONNS.map((c) => {
+        const have = cr.conns.includes(c.id);
+        return `<div class="skill${have ? ' on' : ' lock'}"><span class="ic">${c.icon}</span><div><b>${esc(c.name)}</b><small>${esc(c.perk)}</small>${have ? '' : `<small class="lock">🔒 ${esc(c.how)}</small>`}</div></div>`;
+      }).join('')}</div>`);
+    } else if (tab === 'peak') {
+      const hyaku = PEAKS.filter((p) => p.rank === '百名山');
+      add(`<p class="note">登った山 ${Object.keys(cr.climbed).length} / ${PEAKS.length}・日本百名山 ${hyaku.filter((p) => cr.climbed[p.name]).length} / ${hyaku.length}</p>`);
+      const areas = [...new Set(PEAKS.map((p) => p.area))];
+      for (const a of areas) {
+        add(`<h3 class="sub">${esc(a)}</h3><div class="peaks">${PEAKS.filter((p) => p.area === a).sort((x, y) => y.alt - x.alt).map((p) => {
+          const n = cr.climbed[p.name] ?? 0;
+          return `<div class="peak${n ? ' got' : ''}"><b>${n ? '⛰' : '▵'} ${esc(p.name)}</b><span>${p.alt.toLocaleString()} m${p.rank ? `<i class="rank">${p.rank}</i>` : ''}</span><small>${n ? `${n} 回` : esc(p.note)}</small></div>`;
+        }).join('')}</div>`);
+      }
+    } else if (tab === 'course') {
+      add(`<div class="opts wide">${COURSES.map((c) => {
+        const r = cr.courses[c.id];
+        const lock = courseLock(cr, c);
+        return `<div class="opt${lock ? ' locked' : ''}"><b>${esc(c.name)}</b><span class="badges"><span class="lv">${stars(c.stars)}</span><span class="kind">${c.kind}</span></span>
+          <small>${lock ? `🔒 ${esc(lock)}` : r ? `${r.full ? `✓ 完登 ${r.full} 回` : '完登まだ'}${r.retreat ? `・撤退 ${r.retreat} 回` : ''}${r.best ? `・最短 ${hm(r.best)}` : ''}` : 'まだ歩いていない'}</small></div>`;
+      }).join('')}</div>`);
+    } else if (tab === 'album') {
+      const list = loadAlbum().slice().reverse();
+      if (!list.length) add('<p class="note">まだ写真がありません。山の中で 📷 ボタンを押すと撮れます（山頂では山頂標柱と一緒に）。</p>');
+      const g = document.createElement('div');
+      g.className = 'album';
+      for (const p of list) {
+        const f = document.createElement('figure');
+        f.innerHTML = `<img src="${p.src}" alt="${esc(p.caption)}"><figcaption>${esc(p.caption)}<small>${esc(p.when)}</small></figcaption>`;
+        f.querySelector('img')!.addEventListener('click', () => o.viewPhoto(p, list));
+        const del = document.createElement('button');
+        del.className = 'del';
+        del.textContent = '✕';
+        del.setAttribute('aria-label', '消す');
+        del.addEventListener('click', () => { if (confirm('この写真を消しますか？')) { removePhoto(p.id); renderBook(); } });
+        f.appendChild(del);
+        g.appendChild(f);
+      }
+      bookBody.appendChild(g);
+    }
+  }
+
+  // ---------------------------------------------------------------- 山道具店
+
+  function price(id: string, base: number) {
+    return id === 'spray' && o.career().conns.includes('hunter') ? Math.round(base / 2) : base;
+  }
+
+  function renderShop() {
+    const cr = o.career();
+    const L = levelOf(cr.xp).level;
+    const lk = o.locker();
+    const w = o.wallet();
+    shopBody.innerHTML = '';
+    const head = document.createElement('div');
+    head.className = 'wallet';
+    head.innerHTML = `<span>${w.icon} ${esc(w.name)}の所持金 <b>${yen(w.money)}</b></span><span>買った物はみんなで使えます</span>`;
+    shopBody.appendChild(head);
+    const tabs = document.createElement('div');
+    tabs.className = 'tabs';
+    const TAB: [Slot | 'weapon', string][] = [['pack', 'ザック'], ['hat', '帽子'], ['helmet', 'ヘルメット'], ['wear', 'ウェア'], ['weapon', '害獣対策']];
+    for (const [id, label] of TAB) {
+      const b = document.createElement('button');
+      b.textContent = label;
+      b.className = shopTab === id ? 'on' : '';
+      b.addEventListener('click', () => { shopTab = id; renderShop(); });
+      tabs.appendChild(b);
+    }
+    shopBody.appendChild(tabs);
+    const list = document.createElement('div');
+    list.className = 'grow shop';
+    const items: { id: string; name: string; note: string; price: number; lock: string | null }[] = shopTab === 'weapon'
+      ? WEAPON_SHOP.map((s) => {
+        const it = ITEMS.find((i) => i.id === s.id)!;
+        return { id: s.id, name: it.name, note: `${it.note}（${it.kg < 1 ? `${Math.round(it.kg * 1000)} g` : `${it.kg} kg`}）`, price: price(s.id, s.price), lock: unlockReason(s.unlock, L, cr.medals, cr.conns) };
+      })
+      : WEARS.filter((x) => x.slot === shopTab).map((x) => ({
+        id: x.id, name: x.name, price: x.price, lock: unlockReason(x.unlock, L, cr.medals, cr.conns),
+        note: [x.note, x.liters ? `${x.kg} kg` : '', x.protect ? `${x.kg} kg・頭への落石ダメージ ${Math.round(x.protect * 100)}%` : '', x.clo ? `暖かさ +${x.clo}・風 ${Math.round((x.wind ?? 1) * 100)}%` : ''].filter(Boolean).join('・'),
+      }));
+    for (const it of items) {
+      const own = lk.owned.includes(it.id);
+      const l = document.createElement('div');
+      l.innerHTML = `${esc(it.name)}<small>${esc(it.note)}${it.price ? `・${yen(it.price)}` : ''}${it.lock && !own ? `<br>🔒 ${esc(it.lock === '勲章が要る' ? `勲章「${MEDALS.find((m) => m.id === WEARS.find((x) => x.id === it.id)?.unlock?.medal)?.name ?? ''}」が要る` : it.lock === 'コネが要る' ? 'コネ「猟友会」が要る' : it.lock)}` : ''}</small>`;
+      const b = document.createElement('button');
+      b.textContent = own ? '持っている' : it.lock ? 'まだ買えない' : '買う';
+      b.disabled = own || !!it.lock || w.money < it.price;
+      b.addEventListener('click', () => {
+        if (!w.spend(it.price)) return;
+        lk.owned.push(it.id);
+        o.commit();
+        renderShop();
+      });
+      list.append(l, b);
+    }
+    shopBody.appendChild(list);
+    shopBody.insertAdjacentHTML('beforeend', `<p class="note">${shopTab === 'weapon'
+      ? '買った物は、パッキングの「害獣対策」で持っていけます。山で動物が近づくと「追い払う」ボタンが出ます。ライチョウ・カモシカは保護されている動物なので、道具を使うと記録に残ります。'
+      : '色はパッキングの画面でいつでも変えられます（シルバー・ゴールドはレベルで解放）。'}</p>`);
+  }
+
+  return {
+    showBook(t) { if (t) tab = t; renderBook(); o.onScreen('book'); },
+    showShop(back) { shopBack = back; renderShop(); o.onScreen('shop'); },
+  };
+}

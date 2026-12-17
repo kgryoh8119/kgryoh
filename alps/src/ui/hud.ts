@@ -14,6 +14,7 @@ import { reliefImage } from '../sim/mapimage.ts';
 import { PLAY_MODES, type GameState, type GameEvent, type PlayMode, type SleepReport } from '../sim/state.ts';
 import type { Terrain, Place } from '../sim/terrain.ts';
 import type { Quality } from '../render/view.ts';
+import { threatNear, weaponsReady, ANIMAL_NAME } from '../sim/party.ts';
 
 const $ = (id: string) => document.getElementById(id)!;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -26,7 +27,14 @@ export interface HudOpts {
   labels(on: boolean): void;
   quit(): void;
   getQuality(): Quality;
+  /** 写真を撮る（撮影モード） */
+  photo(): void;
+  /** 演出（映画のようなカメラ・ハイライト）の長さ */
+  fx(): FxMode;
+  setFx(m: FxMode): void;
 }
+
+export type FxMode = 'on' | 'short' | 'off';
 
 export interface Hud {
   show(on: boolean): void;
@@ -68,6 +76,8 @@ export function createHud(o: HudOpts): Hud {
     b.addEventListener('click', () => openSheet(b.dataset.sheet as SheetKind));
   }
   $('aLook').addEventListener('click', () => { o.look(); });
+  $('aPhoto').addEventListener('click', () => o.photo());
+  let repelKey = '';
   $('btnMenu').addEventListener('click', () => openSheet('menu'));
   $('btnScale').addEventListener('click', () => {
     if (!state) return;
@@ -307,6 +317,16 @@ export function createHud(o: HudOpts): Hud {
           if (best) { o.act(`goal:${best.id}`); refreshSoon(); }
         };
       });
+      // 下山口（ゴール）
+      const heads = document.createElement('div');
+      heads.className = 'placeList';
+      const goalId = s.route?.stops[s.route.stops.length - 1]?.id;
+      for (const { q, d } of s.terrain.places.filter((q) => q.kind === 'trailhead').map((q) => ({ q, d: Math.hypot(q.x - p.x, q.z - p.z) })).sort((a, b) => a.d - b.d)) {
+        const b = document.createElement('button');
+        b.innerHTML = `<span>🚏 ${esc(q.name)}${q.id === goalId ? ' <small>（今の下山口）</small>' : ''}</span><small>直線 ${(d / 1000).toFixed(1)} km・ここへ下りる</small>`;
+        b.addEventListener('click', () => { o.act(`goal:${q.id}`); refreshSoon(); });
+        heads.appendChild(b);
+      }
       // 目的地の候補
       const list = document.createElement('div');
       list.className = 'placeList';
@@ -322,7 +342,7 @@ export function createHud(o: HudOpts): Hud {
         list.appendChild(b);
       }
       const r = s.route;
-      sheetBody.append(sec('', r ? `<p class="note">いまのルート：${esc(r.stops.map((q) => q.name).join(' → '))}（${(r.length / 1000).toFixed(1)} km・↑${Math.round(r.up)} m ↓${Math.round(r.down)} m・コースタイム約${hm(r.hours)}）。地図の地点をタップすると目的地にできる。</p>` : ''), sec('近くの地点', list));
+      sheetBody.append(sec('', r ? `<p class="note">いまのルート：${esc(r.stops.map((q) => q.name).join(' → '))}（${(r.length / 1000).toFixed(1)} km・↑${Math.round(r.up)} m ↓${Math.round(r.down)} m・コースタイム約${hm(r.hours)}）。地図の地点をタップすると目的地にできる。</p>` : ''), sec('近くの地点', list), sec('下山口へ（ゴール）', heads));
     } else if (sheetKind === 'log') {
       sheetTitle.textContent = 'できごとの記録';
       const d = document.createElement('div');
@@ -358,8 +378,18 @@ export function createHud(o: HudOpts): Hud {
         b.addEventListener('click', () => { o.quality(k); renderSheet(s); });
         q.appendChild(b);
       }
+      const fx = document.createElement('div');
+      fx.className = 'seg';
+      for (const [k, l] of [['on', 'たっぷり'], ['short', '短く'], ['off', 'なし']] as [FxMode, string][]) {
+        const b = document.createElement('button');
+        b.textContent = l;
+        if (o.fx() === k) b.classList.add('on');
+        b.addEventListener('click', () => { o.setFx(k); renderSheet(s); });
+        fx.appendChild(b);
+      }
       sheetBody.append(
         sec('時間の早さ（ゲーム内の 1 秒が何秒か）', scale, `<p class="note">事故・地震・クマが近いときは自動で ×1 になる。</p>`),
+        sec('演出（登頂・ご来光・動物・難所のカメラとハイライト）', fx),
         sec('遊び方', play, `<p class="note">${esc(PLAY_MODES[s.play].note)}</p>`),
         sec('画質', q),
         sec('', grid('grid2',
@@ -495,6 +525,7 @@ export function createHud(o: HudOpts): Hud {
       if (s.light < 0.3 && !p.lampOn) chips.push(['暗い', 'w']);
       if (p.wet > 0.4) chips.push(['濡れ', 'w']);
       if (s.rescue) chips.push([`救助まで約${Math.ceil(s.rescue.eta / 60)}分`, 'i']);
+      if (s.zone) chips.unshift([`${s.zone.name}${s.zone.level === 2 ? '（🪖必携）' : '（🪖推奨）'}`, s.zone.level === 2 && !p.helmetOn ? '' : 'i']);
       $('chips').innerHTML = chips.slice(0, 4).map(([t, c]) => `<span class="${c}">${esc(t)}</span>`).join('');
       // 地図
       miniT -= dt;
@@ -534,6 +565,41 @@ export function createHud(o: HudOpts): Hud {
       ($('aEat') as HTMLButtonElement).disabled = s.gear.n.snack <= 0 && s.gear.n.meal <= 0;
       ($('aDrink') as HTMLButtonElement).disabled = s.gear.n.water <= 0;
       $('aHut').classList.toggle('hidden', !s.atHut);
+      // ヘルメットと帽子のかぶり替え（必携の区間でかぶっていないと光る）
+      const hb = $('aHelmet');
+      hb.classList.toggle('hidden', !has(s.gear, 'helmet'));
+      hb.classList.toggle('on', p.helmetOn);
+      hb.classList.toggle('glow', !!s.zone && !p.helmetOn);
+      hb.classList.toggle('need', s.zone?.level === 2 && !p.helmetOn);
+      const hk = p.helmetOn ? 'helmet' : s.look.hat;
+      hb.innerHTML = `<b>${hk === 'helmet' ? '🪖' : hk === 'knit' ? '🧶' : hk === 'brim' || hk === 'tophat' ? '🎩' : hk === 'none' ? '🙂' : '🧢'}</b><small>${p.helmetOn ? 'ヘルメット' : hk === 'none' ? 'かぶる' : '帽子'}</small>`;
+      hb.title = p.helmetOn ? 'ヘルメットを脱ぐ' : 'ヘルメットをかぶる';
+      // 動物が近い：追い払う道具を出す
+      const th = p.mode === 'walk' || p.mode === 'rest' ? threatNear(s, 45) : null;
+      const rp = $('repel');
+      rp.classList.toggle('hidden', !th);
+      if (th) {
+        const d = Math.hypot(th.x - p.x, th.z - p.z);
+        const ws = weaponsReady(s);
+        const key = `${th.id}|${th.state}|${ws.map((w) => w.id).join(',')}|${s.gear.sprayLeft}|${s.gear.n.firecracker}|${s.gear.shotsLeft}`;
+        $('repelTitle').innerHTML = `${th.kind === 'bear' ? '🐻' : th.kind === 'inoshishi' ? '🐗' : '🐒'} ${esc(ANIMAL_NAME[th.kind])}が${th.state === 'charge' ? '突進してくる！' : th.state === 'approach' ? '近づいてくる' : 'いる'}<small>${Math.round(d)} m</small>`;
+        rp.classList.toggle('danger', th.state === 'charge');
+        if (key !== repelKey) {
+          repelKey = key;
+          const btns = $('repelBtns');
+          btns.innerHTML = '';
+          const icon: Record<string, string> = { spray: '🧯', rifle: '🔫', firecracker: '🧨', whistle: '📯', nata: '🔪', poles: '🦯', shout: '📣' };
+          for (const w of ws) {
+            const b = document.createElement('button');
+            const left = w.id === 'spray' ? `残り${s.gear.sprayLeft}` : w.id === 'firecracker' ? `残り${s.gear.n.firecracker}` : w.id === 'rifle' ? `残り${s.gear.shotsLeft}` : '';
+            const far = d > w.range;
+            b.className = far ? 'far' : '';
+            b.innerHTML = `<b>${icon[w.id] ?? '❗'}</b><span>${esc(w.name)}</span><small>${far ? `届かない（${w.range} m）` : left || `${w.range} m まで`}</small>`;
+            b.addEventListener('click', () => o.act(`repel:${w.id}`));
+            btns.appendChild(b);
+          }
+        }
+      } else repelKey = '';
       // できごと
       const last = s.log.slice(-2);
       $('ticker').innerHTML = last.map((l) => `<div class="${l.level}">${esc(l.text)}</div>`).join('');

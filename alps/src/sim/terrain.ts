@@ -78,6 +78,10 @@ export interface Place {
   hut?: HutInfo;
   /** テント場（小屋の名前） */
   tentOf?: string;
+  /** 下山口の説明（データの範囲の端に置いた登山口・ロープウェイの駅） */
+  headNote?: string;
+  /** 山頂：登山道でいちばん近い点（ここに立てば登頂） */
+  top?: { x: number; z: number; y: number };
 }
 
 /** 落石から身を守れる大岩（岩陰） */
@@ -370,6 +374,17 @@ const KINDS: Record<string, PlaceKind> = {
   bridge: 'bridge', landmark: 'landmark', rock: 'rock', ridge: 'ridge',
 };
 
+/**
+ * 下山口。一ノ沢・三股・新穂高温泉は本当の登山口が地形データの範囲の少し外にあるので、登山道が範囲の端から出るところに置く。
+ * 西穂高口駅は新穂高ロープウェイの山頂駅（ここからロープウェイで下る）
+ */
+const EDGE_HEADS: { name: string; x: number; z: number; note: string }[] = [
+  { name: '一ノ沢登山口', x: 15480, z: 9860, note: '常念岳の東の登山口。この先は沢沿いを下ってヒエ平の駐車場へ（ゲームではここが下山口）' },
+  { name: '三股登山口', x: 15590, z: 16290, note: '蝶ヶ岳・常念岳の東の登山口。この先はまめうち平から三股の駐車場へ（ゲームではここが下山口）' },
+  { name: '新穂高温泉', x: 60, z: 12680, note: '岐阜県側の登山口。この先は左俣林道を下って新穂高のバス停へ（ゲームではここが下山口）' },
+  { name: '西穂高口駅（新穂高ロープウェイ）', x: 1047, z: 17257, note: '標高 2,156 m のロープウェイの駅。ここからゴンドラで新穂高温泉へ下る' },
+];
+
 /** テント場の場所（小屋から離れているもの。名前は地図の地名） */
 const TENT_AREAS: Record<string, string> = { 槍沢ロッジ: 'ババ平', 横尾山荘: '横尾', 徳沢園: '徳沢' };
 
@@ -394,6 +409,17 @@ function buildPlaces(t: Terrain, raw: RawPlace[]) {
     const place: Place = { id, name, kind, kana: r.kana, x: r.x, z: r.z, y: heightBase(t, r.x, r.z) };
     if (kind === 'hut') place.hut = hutInfo(name);
     t.places.push(place);
+  }
+  // 山頂に立てる場所（登山道の上）
+  for (const p of t.places) {
+    if (p.kind !== 'peak') continue;
+    const hit = nearestTrail(t, p.x, p.z);
+    if (hit.dist < 80) p.top = { x: hit.pt.x, z: hit.pt.z, y: hit.pt.y };
+  }
+  // 下山口：データの範囲の外へ続く登山道の口と、ロープウェイの駅
+  for (const h of EDGE_HEADS) {
+    const at = nearestTrail(t, h.x, h.z).pt;
+    t.places.push({ id: h.name, name: h.name, kind: 'trailhead', kana: '', x: at.x, z: at.z, y: at.y, headNote: h.note });
   }
   // テント場（小屋とは別の場所にあるもの）
   for (const p of t.places.slice()) {

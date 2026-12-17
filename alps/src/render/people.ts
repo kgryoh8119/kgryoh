@@ -51,7 +51,15 @@ export interface Outfit {
   belly?: boolean;
   /** 右脚のギプス */
   cast?: boolean;
+  /** かぶっていないヘルメットをザックにかける（色） */
+  helmetOnPack?: number;
+  /** 腰・胸に見える害獣対策の道具 */
+  extras?: string[];
+  poleColor?: number;
 }
+
+/** 見た目が同じかどうか（作り直すか決める） */
+export const outfitKey = (o: Outfit) => JSON.stringify(o);
 
 /** 1 人分の見た目の状態（毎フレーム渡す） */
 export interface Pose {
@@ -393,7 +401,7 @@ export function createPerson(o: Outfit): Person {
     const kit = new Kit();
     kit.xf = tpl.fit.head;
     const lamp = addHeadwear(kit, no.head, no.hat);
-    addPack(kit, tpl.fit, { liters: no.packL, color: no.pack, axe: no.axe, mat: !!no.mat, baby: !!no.baby, belly: !!no.belly });
+    addPack(kit, tpl.fit, { liters: no.packL, color: no.pack, axe: no.axe, mat: !!no.mat, baby: !!no.baby, belly: !!no.belly, helmet: no.helmetOnPack, extras: no.extras });
     gearMeshes = buildKit(kit, bones, bindInv, lens);
     // ヘッドランプ（つけているときだけ見せる）
     const lk = new Kit();
@@ -401,7 +409,7 @@ export function createPerson(o: Outfit): Person {
     addLamp(lk, lamp, 0x2a2c30);
     lampMeshes = buildKit(lk, bones, bindInv, lens);
     for (const m of [...gearMeshes, ...lampMeshes]) m.layers.set(LAYER_NEAR);
-    poles.forEach((p) => { p.visible = no.poles; });
+    poles.forEach((p) => { p.visible = no.poles; p.geometry = poleGeometry(no.poleColor); });
     u.uShape.value.y = no.belly ? 1 : 0;
     const rim = rimParams(no.head);
     u.uRim.value.set(rim?.[0] ?? 0, rim?.[1] ?? 0, rim?.[2] ?? 0, rim ? 1 : 0);
@@ -643,6 +651,7 @@ export interface AnimalView {
 
 export function createAnimal(kind: Animal['kind']): AnimalView {
   const root = new THREE.Group();
+  root.rotation.order = 'YXZ';
   const legs: THREE.Mesh[] = [];
   const mat = (c: number) => gm(c);
   let bodyMat: THREE.MeshLambertMaterial | null = null;
@@ -659,34 +668,119 @@ export function createAnimal(kind: Animal['kind']): AnimalView {
     tail.position.set(0, 0.2, -0.24);
     root.add(b, h, comb, tail);
   } else {
-    const spec = kind === 'bear'
-      ? { c: 0x1a1816, L: 1.3, W: 0.55, H: 0.6, leg: 0.42, head: 0.24 }
-      : kind === 'kamoshika'
-        ? { c: 0x5a564f, L: 1.1, W: 0.38, H: 0.5, leg: 0.6, head: 0.17 }
-        : { c: 0x7a5a40, L: 0.55, W: 0.25, H: 0.3, leg: 0.3, head: 0.12 };
-    const m = mat(spec.c);
-    const b = new THREE.Mesh(new THREE.BoxGeometry(spec.W, spec.H, spec.L), m);
-    b.position.y = spec.leg + spec.H / 2;
-    const h = new THREE.Mesh(new THREE.BoxGeometry(spec.head * 1.4, spec.head * 1.4, spec.head * 1.8), m);
-    h.position.set(0, spec.leg + spec.H * 0.95, spec.L / 2 + spec.head * 0.6);
-    root.add(b, h);
+    // 四つ足：丸い胴・頭・鼻先・耳・脚（種類ごとに形と色を変える）
+    const S: Record<string, { c: number; c2: number; L: number; W: number; H: number; leg: number; head: number; snout: number; ear: number }> = {
+      bear: { c: 0x1a1816, c2: 0x3a2e26, L: 1.25, W: 0.6, H: 0.62, leg: 0.38, head: 0.26, snout: 0.12, ear: 0.07 },
+      kamoshika: { c: 0x5a564f, c2: 0xb8b0a0, L: 1.05, W: 0.4, H: 0.5, leg: 0.58, head: 0.19, snout: 0.1, ear: 0.08 },
+      inoshishi: { c: 0x4a3a2e, c2: 0x2a201a, L: 1.15, W: 0.46, H: 0.56, leg: 0.3, head: 0.22, snout: 0.2, ear: 0.07 },
+      shika: { c: 0x8a5a36, c2: 0xf0ebe0, L: 1.05, W: 0.32, H: 0.44, leg: 0.74, head: 0.15, snout: 0.12, ear: 0.09 },
+      saru: { c: 0x8a6a50, c2: 0xd88a80, L: 0.5, W: 0.3, H: 0.34, leg: 0.3, head: 0.13, snout: 0.04, ear: 0.03 },
+    };
+    const spec = S[kind] ?? S.saru;
+    const m = mat(spec.c), m2 = mat(spec.c2), dark = mat(0x151312);
+    const by = spec.leg + spec.H / 2;
+    const b = new THREE.Mesh(new THREE.SphereGeometry(0.5, 16, 12).scale(spec.W, spec.H, spec.L), m);
+    b.position.y = by;
+    root.add(b);
+    // 首と頭
+    const hy = spec.leg + spec.H * (kind === 'shika' ? 1.25 : kind === 'inoshishi' ? 0.55 : 0.9);
+    const hz = spec.L / 2 + spec.head * (kind === 'shika' ? 0.3 : 0.45);
+    if (kind === 'shika' || kind === 'kamoshika') {
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(spec.head * 0.45, spec.head * 0.6, (hy - by) * 1.1, 8), m);
+      neck.position.set(0, (hy + by) / 2, spec.L / 2 - 0.05);
+      neck.rotation.x = 0.5;
+      root.add(neck);
+    }
+    const head = new THREE.Mesh(new THREE.SphereGeometry(spec.head, 12, 10).scale(0.9, 0.85, 1.1), kind === 'saru' ? m2 : m);
+    head.position.set(0, hy, hz);
+    root.add(head);
+    if (spec.snout > 0.05) {
+      const sn = new THREE.Mesh(new THREE.CylinderGeometry(spec.head * (kind === 'inoshishi' ? 0.42 : 0.32), spec.head * 0.5, spec.snout, 10), kind === 'bear' ? m2 : m);
+      sn.rotation.x = Math.PI / 2 + (kind === 'inoshishi' ? 0.25 : 0.1);
+      sn.position.set(0, hy - spec.head * 0.25, hz + spec.head * 0.8 + spec.snout / 2 - 0.03);
+      root.add(sn);
+      const nose = new THREE.Mesh(new THREE.SphereGeometry(spec.head * (kind === 'inoshishi' ? 0.36 : 0.18), 8, 6).scale(1, 0.8, 0.5), kind === 'inoshishi' ? mat(0x6a4a3a) : dark);
+      nose.position.set(0, hy - spec.head * 0.32, hz + spec.head * 0.8 + spec.snout - 0.02);
+      root.add(nose);
+    }
+    for (const sx of [-1, 1]) {
+      const ear = new THREE.Mesh(new THREE.ConeGeometry(spec.ear * 0.6, spec.ear * (kind === 'shika' ? 1.8 : 1.2), 6), m);
+      ear.position.set(sx * spec.head * 0.6, hy + spec.head * 0.75, hz - spec.head * 0.2);
+      ear.rotation.z = -sx * (kind === 'shika' ? 0.9 : 0.35);
+      root.add(ear);
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(Math.max(0.012, spec.head * 0.1), 6, 5), dark);
+      eye.position.set(sx * spec.head * 0.42, hy + spec.head * 0.2, hz + spec.head * 0.75);
+      root.add(eye);
+    }
     if (kind === 'kamoshika') {
-      for (const s of [-1, 1]) {
-        const horn = new THREE.Mesh(new THREE.ConeGeometry(0.02, 0.12, 4), mat(0x1a1a1a));
-        horn.position.set(s * 0.06, spec.leg + spec.H * 0.95 + 0.17, spec.L / 2 + 0.08);
+      for (const sx of [-1, 1]) {
+        const horn = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.13, 5), mat(0x1a1a1a));
+        horn.position.set(sx * 0.05, hy + spec.head + 0.04, hz - 0.03);
+        horn.rotation.x = -0.4;
         root.add(horn);
       }
+      // ほおの白いひげ
+      const beard = new THREE.Mesh(new THREE.SphereGeometry(spec.head * 0.55, 8, 6).scale(1, 0.9, 0.6), m2);
+      beard.position.set(0, hy - spec.head * 0.6, hz + 0.02);
+      root.add(beard);
+    }
+    if (kind === 'shika') {
+      // 角（オス）と、白いおしり
+      const am = mat(0xcab89a);
+      for (const sx of [-1, 1]) {
+        const main = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.02, 0.34, 5), am);
+        main.position.set(sx * 0.07, hy + spec.head + 0.15, hz - 0.06);
+        main.rotation.set(-0.35, 0, -sx * 0.35);
+        root.add(main);
+        for (const k of [0.4, 0.75]) {
+          const tine = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.013, 0.13, 4), am);
+          tine.position.set(sx * (0.07 + 0.1 * k * 0.6), hy + spec.head + 0.04 + 0.3 * k, hz - 0.06 + 0.05);
+          tine.rotation.set(0.5, 0, -sx * 0.2);
+          root.add(tine);
+        }
+      }
+      const rump = new THREE.Mesh(new THREE.SphereGeometry(spec.W * 0.42, 10, 8).scale(1, 1.1, 0.5), m2);
+      rump.position.set(0, by + spec.H * 0.1, -spec.L / 2 + 0.03);
+      root.add(rump);
+    }
+    if (kind === 'inoshishi') {
+      // 牙と、背中のたてがみ
+      for (const sx of [-1, 1]) {
+        const tusk = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.07, 5), mat(0xf2ead8));
+        tusk.position.set(sx * spec.head * 0.42, hy - spec.head * 0.28, hz + spec.head * 0.9);
+        tusk.rotation.set(-0.6, 0, sx * 0.5);
+        root.add(tusk);
+      }
+      const mane = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.09, spec.L * 0.75), m2);
+      mane.position.set(0, spec.leg + spec.H * 0.98, 0.05);
+      root.add(mane);
     }
     if (kind === 'bear') {
-      const moon = new THREE.Mesh(new THREE.BoxGeometry(spec.W * 0.7, 0.07, 0.02), mat(0xe8e4d8));
-      moon.position.set(0, spec.leg + spec.H * 0.75, spec.L / 2 + 0.01);
+      // 胸の白い三日月
+      const moon = new THREE.Mesh(new THREE.TorusGeometry(spec.W * 0.26, 0.035, 5, 14, Math.PI), mat(0xe8e4d8));
+      moon.rotation.set(0.2, 0, Math.PI);
+      moon.position.set(0, spec.leg + spec.H * 0.72, spec.L / 2 - 0.08);
       root.add(moon);
     }
+    if (kind === 'saru') {
+      const tail = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.12, 5), m);
+      tail.position.set(0, by + 0.08, -spec.L / 2 - 0.03);
+      tail.rotation.x = -1.2;
+      root.add(tail);
+      const hair = new THREE.Mesh(new THREE.SphereGeometry(spec.head * 1.08, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), m);
+      hair.position.copy(head.position).add(new THREE.Vector3(0, 0.01, -0.02));
+      root.add(hair);
+    }
+    const tailOf = kind === 'bear' || kind === 'saru' ? null : new THREE.Mesh(new THREE.ConeGeometry(0.025, kind === 'inoshishi' ? 0.18 : 0.1, 5), kind === 'shika' ? m2 : m);
+    if (tailOf) { tailOf.position.set(0, by + spec.H * 0.25, -spec.L / 2 - 0.04); tailOf.rotation.x = -2.4; root.add(tailOf); }
     for (const [sx, sz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) {
-      const l = new THREE.Mesh(new THREE.BoxGeometry(spec.W * 0.25, spec.leg, spec.W * 0.25).translate(0, -spec.leg / 2, 0), m);
-      l.position.set(sx * spec.W * 0.32, spec.leg, sz * spec.L * 0.36);
+      const lw = spec.W * (kind === 'shika' || kind === 'kamoshika' ? 0.16 : 0.24);
+      const l = new THREE.Mesh(new THREE.CylinderGeometry(lw * 0.55, lw * 0.75, spec.leg + spec.H * 0.25, 7).translate(0, -(spec.leg + spec.H * 0.25) / 2, 0), m);
+      l.position.set(sx * spec.W * 0.3, spec.leg + spec.H * 0.25, sz * spec.L * 0.3);
       legs.push(l);
       root.add(l);
+      const hoof = new THREE.Mesh(new THREE.CylinderGeometry(lw * 0.55, lw * 0.6, 0.04, 6).translate(0, -spec.leg - spec.H * 0.25 + 0.02, 0), dark);
+      l.add(hoof);
     }
   }
   root.traverse((c) => { c.layers.set(LAYER_NEAR); (c as THREE.Mesh).castShadow = true; });
@@ -698,6 +792,8 @@ export function createAnimal(kind: Animal['kind']): AnimalView {
       d = Math.atan2(Math.sin(d), Math.cos(d));
       root.rotation.y += d * Math.min(1, dt * 6);
       const sp = Math.hypot(a.vx, a.vz);
+      // 突進は低く前のめり、警戒は頭を上げる
+      root.rotation.x = a.state === 'charge' ? 0.12 : 0;
       legs.forEach((l, i) => { l.rotation.x = Math.sin(time * (4 + sp * 3) + (i % 2 ? Math.PI : 0) + (i > 1 ? Math.PI / 2 : 0)) * Math.min(0.6, sp * 0.4); });
       if (kind === 'raicho') {
         bodyMat!.color.setHex(winter ? 0xf2f2f2 : 0x8a7a66);

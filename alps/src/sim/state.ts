@@ -6,6 +6,7 @@ import type { Rng } from './rng.ts';
 import type { SeasonDef } from './season.ts';
 import type { Fitness, FitnessId, Pace } from './body.ts';
 import type { Route } from './route.ts';
+import type { Cosmetic } from './wardrobe.ts';
 
 export type Mode =
   | 'walk'
@@ -101,6 +102,8 @@ export interface Player extends Body {
   careful: boolean;
   wearDown: boolean;
   wearRain: boolean;
+  /** ヘルメットをかぶっている（かぶっていないときは帽子） */
+  helmetOn: boolean;
   lampOn: boolean;
   /** 0 なし / 1 骨折（未処置）/ 2 固定済み */
   fracture: 0 | 1 | 2;
@@ -179,9 +182,11 @@ export interface Npc {
 }
 
 /** 動物 */
+export type AnimalKind = 'raicho' | 'kamoshika' | 'bear' | 'saru' | 'inoshishi' | 'shika';
+
 export interface Animal {
   id: number;
-  kind: 'raicho' | 'kamoshika' | 'bear' | 'saru';
+  kind: AnimalKind;
   x: number;
   z: number;
   y: number;
@@ -191,6 +196,9 @@ export interface Animal {
   t: number;
   life: number;
   seen: boolean;
+  /** うろつく・近づく・突進・逃げる */
+  state: 'idle' | 'approach' | 'charge' | 'flee';
+  stateT: number;
 }
 
 export interface Rock {
@@ -267,6 +275,16 @@ export type GameEvent =
   | { type: 'speech'; who: 'npc' | 'member' | 'me'; id: number; text: string }
   /** 水を飲む・食べる（見た目の動きのため） */
   | { type: 'act'; what: 'drink' | 'eat' }
+  /** ヘルメットの区間に入った・出た（level 2 必携・1 推奨） */
+  | { type: 'zone'; name: string; level: 1 | 2; enter: boolean }
+  | { type: 'helmet'; on: boolean }
+  /** 山頂で日の出 */
+  | { type: 'sunrise'; peak: string }
+  /** 動物：見つけた・突進してきた・追い払った・襲われた */
+  | { type: 'animal'; id: number; kind: AnimalKind; what: 'seen' | 'charge' | 'repelled' | 'attack' | 'steal' }
+  /** 害獣対策の道具を使った */
+  | { type: 'repel'; weapon: string; ok: boolean; targetId: number | null }
+  | { type: 'photo' }
   | { type: 'sleep'; report: SleepReport }
   | { type: 'end'; mode: Mode };
 
@@ -323,7 +341,23 @@ export interface GameState {
   stats: {
     slips: number; slides: number; rockHits: number; dist: number; up: number; down: number; maxAlt: number; minHp: number;
     summits: string[]; nights: { where: string; style: StayStyle }[]; spent: number; greeted: number; animals: string[];
+    /** 歩いていた時間（秒）・背負った最大の重さ */
+    walkT: number; maxKg: number;
+    /** ヘルメット必携の区間にいた秒数・かぶらずにいた秒数・入った難所 */
+    zoneT: number; helmetBad: number; zones: string[];
+    repelled: string[]; disturbed: number; photos: number;
+    /** ご来光を見た山頂 */
+    sunrise: string | null;
   };
+  /** 通った地点の名前（難所を越えたかの判定） */
+  touched: Set<string>;
+  /** コース（mountains.ts の id）と目指す山頂 */
+  courseId: string | null;
+  targets: string[];
+  /** 身につけている物の見た目 */
+  look: Cosmetic;
+  /** 今いるヘルメットの区間 */
+  zone: { name: string; level: 1 | 2 } | null;
   /** 今いる地点の名前 */
   near: string | null;
   /** 今いる小屋（place の id） */

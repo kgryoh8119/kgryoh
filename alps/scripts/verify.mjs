@@ -43,6 +43,8 @@ async function phone(name, width, height) {
     };
   });
 
+  // 演出（映像のインサート）は別に確かめるので、ここでは切っておく
+  await page.addInitScript(() => localStorage.setItem('alps-fx', 'off'));
   await page.goto(url);
   await page.waitForFunction(() => !document.getElementById('title').classList.contains('hidden'), null, { timeout: 120000 });
   await wait(2500);

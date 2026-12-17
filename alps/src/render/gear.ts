@@ -474,6 +474,50 @@ export interface PackOpts {
   mat: boolean;
   baby: boolean;
   belly: boolean;
+  /** かぶっていないヘルメットをザックにかける（色） */
+  helmet?: number;
+  /** 害獣対策の道具（腰・胸・ザックの横に見える物） */
+  extras?: string[];
+}
+
+/** ザックの外にかけたヘルメット（丸い面を後ろへ） */
+function hungHelmet(kit: Kit, color: number, x: number, y: number, z: number) {
+  const g = new THREE.SphereGeometry(0.128, 18, 9, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.9, 1, 1.12);
+  kit.add('Spine2', 'hard', tf(g, [x, y, z], [-Math.PI / 2, 0, 0]), (p) => (Math.abs(p.z - z) < 0.012 ? 0x26282b : color));
+  // かけるひも（カラビナ）
+  kit.add('Spine2', 'hard', tf(new THREE.TorusGeometry(0.018, 0.004, 5, 12), [x, y + 0.13, z + 0.03], [0, Math.PI / 2, 0]), 0x9aa0a6);
+}
+
+/** 腰・胸の害獣対策の道具（胴の基準の座標） */
+function addExtras(kit: Kit, fit: Fit, extras: string[], packW: number, packTop: number, packZ: number) {
+  const prev = kit.xf;
+  kit.xf = fit.torso;
+  if (extras.includes('spray')) {
+    // クマ撃退スプレー：左の腰のホルスター
+    kit.add('Hips', 'fab', tf(new RoundedBoxGeometry(0.068, 0.15, 0.06, 2, 0.015), [0.175, 1.0, 0.03], [0, 0, 0.12]), 0x1c1d20);
+    kit.add('Hips', 'hard', tf(new THREE.CylinderGeometry(0.027, 0.027, 0.07, 12), [0.18, 1.105, 0.03], [0, 0, 0.12]), 0xe86a1a);
+    kit.add('Hips', 'hard', tf(new THREE.BoxGeometry(0.03, 0.02, 0.04), [0.183, 1.15, 0.03], [0, 0, 0.12]), 0x111111);
+  }
+  if (extras.includes('nata')) {
+    // 鉈：右の腰の木の鞘
+    kit.add('Hips', 'hard', tf(new RoundedBoxGeometry(0.06, 0.26, 0.022, 2, 0.008), [-0.185, 0.93, -0.03], [0, 0, -0.18]), 0x6a4426);
+    kit.add('Hips', 'hard', tf(new THREE.CylinderGeometry(0.016, 0.018, 0.12, 8), [-0.165, 1.11, -0.03], [0, 0, -0.18]), 0x2a1a10);
+  }
+  if (extras.includes('whistle')) {
+    kit.add('Spine2', 'hard', tf(new RoundedBoxGeometry(0.045, 0.016, 0.016, 2, 0.006), [0.11, 1.36, 0.12]), 0xf05a1a);
+  }
+  if (extras.includes('bell')) {
+    // 熊鈴：腰ベルトの左後ろ
+    kit.add('Hips', 'hard', tf(new THREE.SphereGeometry(0.02, 10, 8), [0.16, 0.95, -0.1]), 0xd4af37);
+    kit.add('Hips', 'hard', tf(new THREE.TorusGeometry(0.008, 0.002, 4, 8), [0.16, 0.975, -0.1]), 0x8a7a40);
+  }
+  if (extras.includes('rifle') && packW > 0) {
+    // 猟銃：ザックの左横に縛る（銃口は上）
+    const x = packW / 2 + 0.05, zc = packZ;
+    kit.add('Spine2', 'hard', tf(new THREE.CylinderGeometry(0.011, 0.012, 0.62, 8), [x, packTop - 0.05, zc], [0.12, 0, 0]), 0x1c1d20);
+    kit.add('Spine2', 'hard', tf(new RoundedBoxGeometry(0.045, 0.36, 0.08, 2, 0.015), [x, packTop - 0.52, zc - 0.03], [0.12, 0, 0]), 0x5a3a22);
+  }
+  kit.xf = prev;
 }
 
 const strapCache = new Map<string, { pts: THREE.Vector3[]; nrm: THREE.Vector3[] }>();
@@ -540,7 +584,10 @@ function packBody(w: number, h: number, d: number, bulge: number, cx: number, cy
 }
 
 export function addPack(kit: Kit, fit: Fit, o: PackOpts) {
-  if (o.liters <= 0 && !o.baby) return;
+  if (o.liters <= 0 && !o.baby) {
+    if (o.extras?.length) addExtras(kit, fit, o.extras, 0, 0, 0);
+    return;
+  }
   kit.xf = null;
   const base = new THREE.Color(o.color);
   const dark = new THREE.Color(0x2a2c30);
@@ -584,6 +631,9 @@ export function addPack(kit: Kit, fit: Fit, o: PackOpts) {
       kit.add('Spine2', 'hard', tf(fl, [at.x, at.y, at.z + 0.04]), 0xd6e4ec);
       kit.add('Spine2', 'hard', tf(new THREE.CylinderGeometry(0.009, 0.011, 0.03, 8), [at.x, at.y + 0.075, at.z + 0.04]), 0x202428);
     }
+    kit.xf = fit.torso;
+    if (o.helmet !== undefined) hungHelmet(kit, o.helmet, 0, 1.28, zf - 0.17);
+    if (o.extras?.length) addExtras(kit, fit, o.extras, 0.25, 1.46, zf - 0.04);
     return;
   }
   // 腰ベルト（横はクッション、前は細いベルトとバックル）
@@ -602,6 +652,7 @@ export function addPack(kit: Kit, fit: Fit, o: PackOpts) {
   kit.add('Spine', 'fab', tf(new RoundedBoxGeometry(0.22, 0.15, 0.06, 2, 0.02), [0, 1.11, -0.125]), dark);
   if (o.baby) {
     addBabyCarrier(kit, base, zf);
+    if (o.extras?.length) addExtras(kit, fit, o.extras.filter((e) => e !== 'rifle'), 0, 0, 0);
     return;
   }
   const L = o.liters;
@@ -665,6 +716,9 @@ export function addPack(kit: Kit, fit: Fit, o: PackOpts) {
     pick.computeVertexNormals();
     kit.add('Spine2', 'hard', tf(pick, [x + 0.02, y0 + 0.06, pz]), 0xa8acb0);
   }
+  // かぶっていないヘルメット：前のポケットの上にかける
+  if (o.helmet !== undefined) hungHelmet(kit, o.helmet, 0, y0 + h * 0.62, outer(0.62) - 0.06);
+  if (o.extras?.length) addExtras(kit, fit, o.extras, w, y0 + h, cz);
   // マット（テント泊・野宿）：ザックの下に横向き
   if (o.mat) {
     const mg = new THREE.CylinderGeometry(0.065, 0.065, w + 0.14, 16, 12);
@@ -734,22 +788,24 @@ export function castGeometry(fit: Fit) {
 
 // ---------------------------------------------------------------- ストック
 
-let poleGeo: THREE.BufferGeometry | null = null;
+const poleGeos = new Map<number, THREE.BufferGeometry>();
 /** ストック 1 本（握りの上が原点、-Y へ 1.1 m） */
-export function poleGeometry() {
-  if (poleGeo) return poleGeo;
+export function poleGeometry(color = 0x3f6f9f) {
+  const hit = poleGeos.get(color);
+  if (hit) return hit;
   const parts: THREE.BufferGeometry[] = [];
   const add = (g: THREE.BufferGeometry, c: number) => parts.push(prep(g, c));
   add(tf(new THREE.CylinderGeometry(0.0165, 0.014, 0.13, 10), [0, -0.065, 0]), 0x1c1d20);
   add(tf(new THREE.CylinderGeometry(0.013, 0.0165, 0.018, 10), [0, -0.005, 0]), 0x30333a);
   add(tf(new THREE.TorusGeometry(0.03, 0.0035, 4, 12), [0, -0.035, 0.0], [0, Math.PI / 2, 0], [1, 1.6, 1]), 0x202024);
-  add(tf(new THREE.CylinderGeometry(0.0095, 0.0095, 0.47, 8), [0, -0.365, 0]), 0x3f6f9f);
+  add(tf(new THREE.CylinderGeometry(0.0095, 0.0095, 0.47, 8), [0, -0.365, 0]), color);
   add(tf(new THREE.CylinderGeometry(0.013, 0.013, 0.03, 8), [0, -0.6, 0]), 0x18191b);
   add(tf(new THREE.CylinderGeometry(0.0075, 0.0075, 0.46, 8), [0, -0.845, 0]), 0xb4b8bc);
   add(tf(new THREE.CylinderGeometry(0.03, 0.03, 0.006, 12), [0, -1.04, 0]), 0x18191b);
   add(tf(new THREE.ConeGeometry(0.0065, 0.035, 6), [0, -1.085, 0], [Math.PI, 0, 0]), 0x303236);
-  poleGeo = mergeGeometries(parts, false)!;
-  return poleGeo;
+  const g = mergeGeometries(parts, false)!;
+  poleGeos.set(color, g);
+  return g;
 }
 export const POLE_LEN = 1.1;
 

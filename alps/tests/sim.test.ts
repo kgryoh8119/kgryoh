@@ -8,7 +8,12 @@ import { tobler, walkSpeed, pandolf, thermalStep, FITNESS } from '../src/sim/bod
 import { slipRate, qteWindow, startSlide, slideStep, pressArrest, type SlipFactors } from '../src/sim/hazards.ts';
 import { rockDamage, startQuake, spawnRock, pickSources } from '../src/sim/rockfall.ts';
 import { packCheck, packLimitFor, recommendPacking } from '../src/sim/gear.ts';
-import { planRoute, courseStops, COURSES } from '../src/sim/route.ts';
+import { planRoute } from '../src/sim/route.ts';
+import { COURSES, courseStops } from '../src/sim/mountains.ts';
+import { emptyCareer, settleCareer, levelOf, courseLock, toggleSkill, skillSlots, type TripSummary } from '../src/sim/career.ts';
+import { zoneAt } from '../src/sim/zones.ts';
+import { emptyLocker, selFor, fitPack, selKgAdj, cosmeticOf, unlockReason } from '../src/sim/wardrobe.ts';
+import { spawnAnimal, threatNear } from '../src/sim/party.ts';
 import { HUTS, hutOpen } from '../src/sim/huts.ts';
 import { S } from '../src/sim/terrain.ts';
 import { treesNear } from '../src/sim/trees.ts';
@@ -50,14 +55,35 @@ describe('地形（国土地理院の標高・地図データ）', () => {
     expect(place(base, '北穂高小屋').y).toBeGreaterThan(3000);
   });
 
-  it('どのコースも地点がそろっていて、登山道でつながる', () => {
+  it('どのコースも地点がそろっていて、登山道でつながり、下山口で終わる', () => {
     for (const c of COURSES) {
       const st = courseStops(base, c);
       expect(st.length, c.name).toBe(c.stops.length);
       const r = planRoute(base, st);
       expect(r, c.name).not.toBeNull();
       expect(r!.pts.length).toBeGreaterThan(10);
+      expect(st[0].kind, c.name).toBe('trailhead');
+      expect(st[st.length - 1].kind, c.name).toBe('trailhead');
+      // 目指す山頂は、ルートの上で立てる
+      for (const n of c.summits) {
+        const top = place(base, n).top!;
+        expect(top, n).toBeTruthy();
+        expect(Math.min(...r!.pts.map((q) => Math.hypot(q.x - top.x, q.z - top.z))), `${c.name} ${n}`).toBeLessThan(10);
+      }
     }
+  });
+
+  it('ヘルメットの区間：大キレットと槍の穂先は必携、ザイテングラートは推奨', () => {
+    const at = (a: string, b: string, f = 0.5) => {
+      const r = planRoute(base, [place(base, a), place(base, b)])!;
+      const q = r.pts[Math.floor(r.pts.length * f)];
+      return zoneAt(base, q.x, q.z);
+    };
+    expect(at('南岳小屋', '北穂高小屋')?.name).toBe('大キレット');
+    expect(at('南岳小屋', '北穂高小屋')?.level).toBe(2);
+    expect(at('槍ヶ岳山荘', '槍ヶ岳', 0.6)?.level).toBe(2);
+    expect(at('涸沢ヒュッテ', '穂高岳山荘')?.level).toBe(1);
+    expect(at('上高地バスターミナル', '明神')).toBeNull();
   });
 
   it('ルートの上は道として扱われ、大キレットには鎖場がある', () => {
@@ -242,8 +268,11 @@ describe('地震と落石', () => {
   it('落石が頭に当たると体力が減り、ヘルメットがあると減り方が小さい', () => {
     const hit = (helmet: boolean) => {
       const rec = recommendPacking('summer', 'hut', 1);
-      const s = game({ stops: KIRETTO, packing: { ...rec.packing, helmet: helmet ? 1 : 0 }, pack: rec.pack });
+      const s = game({ stops: KIRETTO, packing: { ...rec.packing, helmet: 1 }, pack: rec.pack });
       const p = s.player;
+      // 持っているだけでは守れない。かぶっているときだけ
+      if (helmet) step(s, { ...idle, actions: ['helmet'] }, 0.05);
+      expect(p.helmetOn).toBe(helmet);
       const r = spawnRock(s, p.x, p.z, 0.2)!;
       Object.assign(r, { x: p.x, z: p.z, y: p.y + 2.6, vx: 0, vy: -9, vz: 0 });
       run(s, 0.5);
@@ -287,17 +316,19 @@ describe('山小屋', () => {
 });
 
 describe('歩き通す', () => {
-  it('自動で歩くと、中房温泉から燕山荘まで着く', () => {
+  it('自動で歩くと、中房温泉から燕山荘まで着く（小屋はゴールではない）', () => {
     const s = game({ stops: ['中房温泉（燕岳登山口）', '合戦小屋', '燕山荘'], startHour: 5 });
     s.timeScale = 30;
-    for (let i = 0; i < 20 * 60 * 30 && s.player.mode !== 'goal' && s.player.mode !== 'dead'; i++) {
+    for (let i = 0; i < 20 * 60 * 30 && !s.freeRoam && s.player.mode !== 'dead'; i++) {
       const actions: Input['actions'] = [];
       if (!s.auto && s.player.mode === 'walk') actions.push('auto');
       if (s.player.mode === 'rest' && s.player.fatigue < 20) actions.push('rest');
       step(s, { ...idle, actions }, 1 / 30);
       s.events.length = 0;
     }
-    expect(s.player.mode).toBe('goal');
+    expect(s.freeRoam).toBe(true);
+    expect(s.player.mode).toBe('walk');
+    expect(s.touched.has('燕山荘')).toBe(true);
     expect(s.stats.up).toBeGreaterThan(1000);
     // コースタイムは 4 時間ほど（休憩なし）
     expect(s.hours - 5).toBeGreaterThan(3.5);
@@ -333,5 +364,152 @@ describe('木', () => {
     run(s, 6, { ...idle, mx: tree!.x - p.x, mz: 0 });
     expect(x0 - p.x).toBeGreaterThan(1.2);
     expect(Math.hypot(p.x - tree!.x, p.z - tree!.z)).toBeGreaterThan(tree!.hitR - 0.05);
+  });
+});
+
+const walkAuto = (s: GameState, maxSec: number) => {
+  s.timeScale = 30;
+  for (let i = 0; i < maxSec * 30 && s.player.mode !== 'goal' && s.player.mode !== 'dead'; i++) {
+    const actions: Input['actions'] = [];
+    if (!s.auto && s.player.mode === 'walk') actions.push('auto');
+    if (s.player.mode === 'rest' && s.player.fatigue < 20) actions.push('rest');
+    step(s, { ...idle, actions }, 1 / 30);
+    s.events.length = 0;
+  }
+};
+
+describe('ゴールは下山口', () => {
+  it('下山口に着くと山行が終わる。目指す山頂に立っていなければ撤退', () => {
+    const s = game({ stops: ['明神', '上高地バスターミナル'], targets: ['燕岳'], startHour: 8 });
+    walkAuto(s, 3 * 3600);
+    expect(s.player.mode).toBe('goal');
+    expect(s.log[s.log.length - 1].text).toContain('撤退');
+  });
+
+  it('山頂に立ってから下山口に着くと完登', () => {
+    const s = game({ stops: ['西穂山荘', '西穂独標', '西穂山荘', '西穂高口駅（新穂高ロープウェイ）'], targets: ['西穂独標'], startHour: 8 });
+    walkAuto(s, 6 * 3600);
+    expect(s.stats.summits).toContain('西穂独標');
+    expect(s.player.mode).toBe('goal');
+    expect(s.log[s.log.length - 1].text).toContain('完登');
+  });
+});
+
+describe('害獣対策', () => {
+  it('クマ撃退スプレーで、近づいてきたクマを追い払える', () => {
+    const rec = recommendPacking('summer', 'hut', 1);
+    const s = game({ stops: ['徳沢園'], packing: { ...rec.packing, spray: 1 }, pack: rec.pack });
+    spawnAnimal(s, 'bear');
+    const b = s.animals[0];
+    b.x = s.player.x + 4; b.z = s.player.z; b.state = 'approach'; b.seen = true;
+    expect(threatNear(s)).toBe(b);
+    let ok = false;
+    for (let k = 0; k < 2 && !ok; k++) {
+      step(s, { ...idle, actions: ['repel:spray'] }, 0.05);
+      ok = (b.state as string) === 'flee';
+      b.x = s.player.x + 4; b.z = s.player.z;
+    }
+    expect(s.gear.sprayLeft).toBeLessThan(2);
+    // 2 回のうちどちらかは決まる（93%）
+    expect(ok || s.stats.repelled.length === 0).toBe(true);
+  });
+
+  it('保護されている動物に道具を使うと記録に残る', () => {
+    const rec = recommendPacking('summer', 'hut', 1);
+    const s = game({ stops: ['燕山荘'], packing: { ...rec.packing, whistle: 1 }, pack: rec.pack });
+    spawnAnimal(s, 'raicho');
+    const r = s.animals[0];
+    r.x = s.player.x + 5; r.z = s.player.z;
+    step(s, { ...idle, actions: ['repel:whistle'] }, 0.05);
+    expect(s.stats.disturbed).toBe(1);
+  });
+});
+
+describe('登山家の記録', () => {
+  const trip = (o: Partial<TripSummary>): TripSummary => ({
+    courseId: 'enzan', outcome: 'full', summits: ['燕岳'], season: 'summer', play: 'real', nights: [{ where: '燕山荘', style: 'hut' }],
+    walkHours: 8, ct: 8.9, endClock: 13, days: 2, slips: 0, slides: 0, rockHits: 0, maxKg: 9, zoneT: 0, helmetBad: 0, zones: [],
+    animals: [], repelled: [], disturbed: 0, greeted: 3, photos: 0, sunrise: null, charaId: 'salaryman', hazard: 1, party: 1, ...o,
+  });
+
+  it('燕岳を完登すると経験値・初登頂の勲章・山の記録が入り、レベルが上がる', () => {
+    const cr = emptyCareer();
+    const r = settleCareer(cr, trip({}));
+    expect(r.xp).toBeGreaterThan(300);
+    expect(r.medals).toContain('first');
+    expect(r.medals).toContain('early');
+    expect(cr.climbed['燕岳']).toBe(1);
+    expect(r.levelAfter).toBeGreaterThan(1);
+    // 2 回目は少ない
+    const r2 = settleCareer(cr, trip({}));
+    expect(r2.xp).toBeLessThan(r.xp);
+  });
+
+  it('撤退でも無事に下りれば記録になり、勲章「撤退の勇気」', () => {
+    const cr = emptyCareer();
+    const r = settleCareer(cr, trip({ outcome: 'retreat', summits: [] }));
+    expect(r.medals).toContain('retreat');
+    expect(cr.courses.enzan.retreat).toBe(1);
+  });
+
+  it('コースはレベルと先に下りたコースで解放される', () => {
+    const cr = emptyCareer();
+    const yari = COURSES.find((c) => c.id === 'yarisawa')!;
+    expect(courseLock(cr, yari)).toContain('レベル');
+    cr.xp = 5000;
+    expect(courseLock(cr, yari)).toContain('燕岳');
+    cr.courses.enzan = { full: 1, retreat: 0 };
+    expect(courseLock(cr, yari)).toBeNull();
+    expect(courseLock(emptyCareer(), COURSES.find((c) => c.id === 'enzan')!)).toBeNull();
+  });
+
+  it('特殊スキルは枠の数だけつけられる', () => {
+    const cr = emptyCareer();
+    cr.xp = 2000;
+    const L = levelOf(cr.xp).level;
+    expect(skillSlots(L)).toBeGreaterThan(0);
+    cr.skills = ['navi', 'forecast', 'cook', 'survival', 'veteran'];
+    let n = 0;
+    for (const id of cr.skills) if (toggleSkill(cr, id)) n++;
+    expect(n).toBe(skillSlots(L));
+    expect(cr.equip.length).toBe(skillSlots(L));
+  });
+});
+
+describe('装備の種類・色・サイズ', () => {
+  const look = { pack: 0x8a3b2b, hat: 0x3a5f8a, head: 'knit' as const, jacket: 0x2c5f8d };
+
+  it('はじめは無料の物を身につけ、手放した物は無料の物に戻る', () => {
+    const lk = emptyLocker();
+    expect(selFor(lk, 'b', look).hat).toBe('cap'); // ニット帽は買うまで持っていない
+    lk.owned.push('knit');
+    const s = selFor(lk, 'a', look);
+    expect(s.hat).toBe('knit');
+    expect(lk.owned).toContain(s.pack);
+    s.hat = 'tophat';
+    expect(selFor(lk, 'a', look).hat).not.toBe('tophat');
+  });
+
+  it('ザックは足りる大きさのうちいちばん小さい物、足りなければいちばん大きい物', () => {
+    expect(fitPack(['pack30', 'pack45', 'pack60'], 40)).toBe(45);
+    expect(fitPack(['pack30', 'pack45'], 70)).toBe(45);
+  });
+
+  it('ヘルメットの重さの差と守りの強さが見た目の情報に乗る', () => {
+    const lk = emptyLocker();
+    const s = selFor(lk, 'a', look);
+    expect(selKgAdj(s, false)).toBe(0);
+    const c = cosmeticOf(s);
+    expect(c.hat).toBe('cap');
+    expect(c.helmetProtect).toBeGreaterThan(0);
+    expect(c.helmetProtect).toBeLessThan(1);
+  });
+
+  it('解放の条件はレベル・勲章・コネの順に理由を返す', () => {
+    expect(unlockReason(undefined, 1, {}, [])).toBeNull();
+    expect(unlockReason({ level: 5 }, 1, {}, [])).toContain('レベル');
+    expect(unlockReason({ medal: 'first' }, 9, {}, [])).toContain('勲章');
+    expect(unlockReason({ medal: 'first' }, 9, { first: 1 }, [])).toBeNull();
+    expect(unlockReason({ conn: 'hunter' }, 9, {}, ['hunter'])).toBeNull();
   });
 });

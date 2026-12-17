@@ -1,16 +1,27 @@
-// 山行の計画（季節・コース・人数・体力・泊まり方・出発時刻・遊び方）と、パッキング（何をいくつ持つか）
+// 山行の計画（季節・コース・人数・泊まり方・出発時刻・遊び方）と、パッキング（身につける物・何をいくつ持つか）。
+// コースはいつも登山口から始まり、下山口で終わる。山頂は途中の目標
 import { SEASONS, SEASON_ORDER, type SeasonId } from '../sim/season.ts';
-import { COURSES, planRoute, hm, courseStops } from '../sim/route.ts';
-import { ITEMS, PACKS, STAY_LABEL, packCheck, packLimitFor, packingKg, packingLiters, recommendPacking, type Packing, type StayStyle, type ItemCat } from '../sim/gear.ts';
+import { planRoute, hm } from '../sim/route.ts';
+import { COURSES, courseById, courseLevel, peakDef, type Course } from '../sim/mountains.ts';
+import {
+  ITEMS, ITEM_CATS, WEAPONS, STAY_LABEL, packCheck, packLimitFor, packingKg, packingLiters, recommendPacking,
+  type Packing, type StayStyle, type ItemId,
+} from '../sim/gear.ts';
 import type { FitnessId, Fitness } from '../sim/body.ts';
 import { PLAY_MODES, type PlayMode } from '../sim/state.ts';
 import { WEATHER, type WeatherKind } from '../sim/weather.ts';
 import { placeByName, type Terrain, type Place } from '../sim/terrain.ts';
+import { courseLock, levelOf, levelTitle, CUSTOM_LEVEL, type CareerSave } from '../sim/career.ts';
+import {
+  WEARS, COLORS, WEAPON_SHOP, SLOT_LABEL, fitPack, packByLiters, selKgAdj, unlockReason, wearDef, type Locker, type Sel, type Slot,
+} from '../sim/wardrobe.ts';
 
 export interface Plan {
   season: SeasonId;
   course: string;
+  /** 自分で決めるコース：登山口・目指す所（山頂・小屋）・下山口 */
   from: string;
+  via: string;
   to: string;
   party: number;
   fitness: FitnessId;
@@ -24,30 +35,34 @@ export interface Plan {
   pack: number;
 }
 
-const COURSE_DEFAULT: Record<string, { stay: StayStyle; nights: number; start: number }> = {
-  enzan: { stay: 'day', nights: 0, start: 5.5 },
-  yarisawa: { stay: 'hut', nights: 1, start: 6 },
-  omote: { stay: 'hut', nights: 2, start: 5.5 },
-  kiretto: { stay: 'hut', nights: 0, start: 5.5 },
-  karasawa: { stay: 'hut', nights: 1, start: 6 },
-  custom: { stay: 'hut', nights: 1, start: 6 },
-};
+const NAKA = '中房温泉（燕岳登山口）';
 
 export function defaultPlan(): Plan {
   const rec = recommendPacking('summer', 'day', 0);
   return {
-    season: 'summer', course: 'enzan', from: '中房温泉（燕岳登山口）', to: '燕岳', party: 1, fitness: 'normal', stay: 'day', nights: 0,
-    startHour: 5.5, play: 'real', weather: 'auto', hazard: 1, packing: rec.packing, pack: rec.pack,
+    season: 'summer', course: 'enzan', from: NAKA, via: '燕岳', to: NAKA, party: 1, fitness: 'normal', stay: 'day', nights: 0,
+    startHour: 5, play: 'real', weather: 'auto', hazard: 1, packing: rec.packing, pack: rec.pack,
   };
 }
 
 export function planStops(p: Plan): string[] {
-  if (p.course === 'custom') return [p.from, p.to];
-  return COURSES.find((c) => c.id === p.course)?.stops ?? ['槍ヶ岳山荘'];
+  if (p.course === 'custom') return p.via ? [p.from, p.via, p.to] : [p.from, p.to];
+  return (courseById(p.course) ?? courseById('enzan')!).stops;
+}
+
+/** 目指す山頂（ここに立って下山口まで下りると完登） */
+export function planTargets(p: Plan, t?: Terrain | null): string[] {
+  if (p.course !== 'custom') return courseById(p.course)?.summits ?? [];
+  const v = p.via && t ? placeByName(t, p.via) : null;
+  return v?.kind === 'peak' || (!t && p.via && peakDef(p.via)) ? [p.via] : [];
 }
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const hhmm = (h: number) => `${Math.floor(h)}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
+const yen = (n: number) => `${Math.round(n).toLocaleString()} 円`;
+const short = (n: string) => n.replace(/（.*?）/g, '');
+const hex = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
+export const stars = (n: number) => '★'.repeat(n) + '☆'.repeat(5 - n);
 
 export interface PlanUi {
   plan: Plan;
@@ -57,9 +72,19 @@ export interface PlanUi {
 }
 
 /** 計画の画面に出す主人公 */
-export interface Who { icon: string; name: string; note: string; fit: Fitness }
+export interface Who { icon: string; name: string; note: string; fit: Fitness; charaId: string }
 
-export function createPlanUi(opts: { onGo: (p: Plan) => void; onScreen: (id: string) => void; who: () => Who }): PlanUi {
+export function createPlanUi(opts: {
+  onGo: (p: Plan) => void;
+  onScreen: (id: string) => void;
+  who: () => Who;
+  career: () => CareerSave;
+  locker: () => Locker;
+  sel: () => Sel;
+  commit: () => void;
+  onShop: () => void;
+  onBook: () => void;
+}): PlanUi {
   let plan = defaultPlan();
   let terrain: Terrain | null = null;
   let packTouched = false;
@@ -74,7 +99,7 @@ export function createPlanUi(opts: { onGo: (p: Plan) => void; onScreen: (id: str
     let r = routeCache.get(key);
     if (r === undefined) {
       const pl = stops.map((n) => placeByName(terrain!, n)).filter((q): q is Place => !!q);
-      const rt = pl.length >= 2 ? planRoute(terrain, pl) : null;
+      const rt = pl.length >= 2 && pl.length === stops.length ? planRoute(terrain, pl) : null;
       r = rt ? `${(rt.length / 1000).toFixed(1)} km・登り ${Math.round(rt.up)} m・下り ${Math.round(rt.down)} m・コースタイム 約${hm(rt.hours)}` : '道が見つからない';
       routeCache.set(key, r);
     }
@@ -105,11 +130,12 @@ export function createPlanUi(opts: { onGo: (p: Plan) => void; onScreen: (id: str
     return s;
   }
 
-  function opt(html: string, on: boolean, click: () => void) {
+  function opt(html: string, on: boolean, click: (() => void) | null, cls = '') {
     const b = document.createElement('button');
-    b.className = `opt${on ? ' on' : ''}`;
+    b.className = `opt${on ? ' on' : ''}${cls ? ` ${cls}` : ''}`;
     b.innerHTML = html;
-    b.addEventListener('click', () => { click(); render(); });
+    if (click) b.addEventListener('click', () => { click(); render(); });
+    else b.disabled = true;
     return b;
   }
 
@@ -120,25 +146,71 @@ export function createPlanUi(opts: { onGo: (p: Plan) => void; onScreen: (id: str
     return g;
   }
 
+  const owned = () => opts.locker().owned;
+
   function resetPacking() {
     const r = recommendPacking(plan.season, plan.stay, plan.nights);
+    // 持っていない害獣対策の道具は入れない
+    for (const id of WEAPONS) if (id !== 'bell' && !owned().includes(id)) delete r.packing[id];
     plan.packing = r.packing;
-    plan.pack = r.pack;
+    plan.pack = fitPack(owned(), r.pack);
+    const sel = opts.sel();
+    sel.pack = packByLiters(plan.pack)?.id ?? sel.pack;
     packTouched = false;
   }
 
-  function placeOptions(kinds: string[], sel: string) {
+  function placeOptions(kinds: string[], sel: string, empty?: string) {
     if (!terrain) return '';
     const seen = new Set<string>();
-    return terrain.places
+    const list = terrain.places
       .filter((p) => kinds.includes(p.kind) && !seen.has(p.name) && seen.add(p.name))
-      .sort((a, b) => a.name.localeCompare(b.name, 'ja'))
-      .map((p) => `<option value="${esc(p.name)}"${p.name === sel ? ' selected' : ''}>${esc(p.name)}${p.kind === 'peak' ? `（${Math.round(p.y)} m）` : ''}</option>`)
-      .join('');
+      .sort((a, b) => (a.kind === b.kind ? a.name.localeCompare(b.name, 'ja') : a.kind === 'peak' ? -1 : 1));
+    return (empty !== undefined ? `<option value=""${!sel ? ' selected' : ''}>${esc(empty)}</option>` : '')
+      + list.map((p) => `<option value="${esc(p.name)}"${p.name === sel ? ' selected' : ''}>${p.kind === 'peak' ? '⛰ ' : p.kind === 'trailhead' ? '🚏 ' : '🏠 '}${esc(p.name)}${p.kind === 'peak' ? `（${peakDef(p.name)?.alt ?? Math.round(p.y)} m）` : ''}</option>`).join('');
+  }
+
+  function courseCard(c: Course, lock: string | null) {
+    const cr = opts.career();
+    const rec = cr.courses[c.id];
+    const first = c.stops[0], last = c.stops[c.stops.length - 1];
+    const mid = c.summits.length ? c.summits.map(short).join('・') : short(c.stops[Math.floor(c.stops.length / 2)]);
+    const way = `${short(first)} → ${mid} → ${short(last)}`;
+    const badges = `<span class="lv ${courseLevel(c)}">${stars(c.stars)}</span><span class="kind">${c.kind}</span>${c.helmet ? `<span class="helm ${c.helmet}">🪖${c.helmet === 'required' ? '必携' : '推奨'}</span>` : ''}`;
+    const mark = rec ? `<small class="done">${rec.full ? `✓ 完登 ${rec.full} 回` : ''}${rec.retreat ? `${rec.full ? '・' : ''}撤退 ${rec.retreat} 回` : ''}${rec.best ? `・最短 ${hm(rec.best)}` : ''}</small>` : '';
+    const sel = plan.course === c.id;
+    const html = `<b>${esc(c.name)}</b><span class="badges">${badges}</span>`
+      + `<small>${esc(way)}・${esc(c.plan)}</small>`
+      + (lock ? `<small class="lock">🔒 ${esc(lock)}</small>` : `${sel ? `<small>${esc(routeSummary(c.stops))}</small><small>${esc(c.note)}</small>` : ''}${mark}`);
+    return opt(html, sel, lock ? null : () => {
+      plan.course = c.id;
+      plan.stay = c.stay; plan.nights = c.nights; plan.startHour = c.start;
+      if (!packTouched) resetPacking();
+    }, lock ? 'locked' : '');
   }
 
   function render() {
     body.innerHTML = '';
+    const cr = opts.career();
+    const lv = levelOf(cr.xp);
+    // 主人公と登山家レベル
+    {
+      const w = opts.who();
+      const pill = document.createElement('div');
+      pill.className = 'who-pill';
+      pill.innerHTML = `<span class="ic">${w.icon}</span><div><b>${esc(w.name)}</b>${esc(w.note)}</div>`;
+      const ch = document.createElement('button');
+      ch.textContent = '変える';
+      ch.addEventListener('click', () => opts.onScreen('chara'));
+      pill.appendChild(ch);
+      const car = document.createElement('div');
+      car.className = 'who-pill career';
+      car.innerHTML = `<span class="ic">🏅</span><div><b>登山家レベル ${lv.level}・${esc(levelTitle(lv.level))}</b><div class="xp"><span style="width:${(lv.into / lv.need) * 100}%"></span></div><small>次のレベルまで ${lv.need - lv.into} XP・勲章 ${Object.keys(cr.medals).length}・登った山 ${Object.keys(cr.climbed).length}</small></div>`;
+      const bk = document.createElement('button');
+      bk.textContent = '手帳';
+      bk.addEventListener('click', () => opts.onBook());
+      car.appendChild(bk);
+      body.appendChild(section('主人公', pill, car));
+    }
     // 季節
     body.appendChild(section('季節',
       grid(false, ...SEASON_ORDER.map((id) => {
@@ -149,54 +221,42 @@ export function createPlanUi(opts: { onGo: (p: Plan) => void; onScreen: (id: str
           if (!packTouched) resetPacking();
         });
       }))));
-    // コース
-    const courseCards = COURSES.map((c) => opt(
-      `<b>${esc(c.name)}<span class="lv ${c.level}">${c.level}</span></b><small>${esc(c.plan)}・${esc(routeSummary(c.stops))}</small><small>${esc(c.note)}</small>`,
-      plan.course === c.id,
-      () => {
-        plan.course = c.id;
-        const d = COURSE_DEFAULT[c.id];
-        plan.stay = d.stay; plan.nights = d.nights; plan.startHour = d.start;
-        if (!packTouched) resetPacking();
-      },
-    ));
-    courseCards.push(opt('<b>自分で決める</b><small>出発地と目的地を選ぶ（登山口・小屋・山頂）</small>', plan.course === 'custom', () => {
-      plan.course = 'custom';
-    }));
-    const courseSec = section('コース', grid(true, ...courseCards));
+    // コース（解放されたもの → まだのもの）
+    if (plan.course !== 'custom' && (!courseById(plan.course) || courseLock(cr, courseById(plan.course)!))) plan.course = 'enzan';
+    const open = COURSES.filter((c) => !courseLock(cr, c));
+    const shut = COURSES.filter((c) => courseLock(cr, c));
+    const cards = open.map((c) => courseCard(c, null));
+    const customLock = lv.level < CUSTOM_LEVEL ? `登山家レベル ${CUSTOM_LEVEL} で解放` : null;
+    if (plan.course === 'custom' && customLock) plan.course = 'enzan';
+    cards.push(opt(`<b>自分で決める</b><small>登山口・目指す山（小屋）・下山口を選ぶ。縦走もピストンも</small>${customLock ? `<small class="lock">🔒 ${customLock}</small>` : ''}`,
+      plan.course === 'custom', customLock ? null : () => { plan.course = 'custom'; }, customLock ? 'locked' : ''));
+    for (const c of shut) cards.push(courseCard(c, courseLock(cr, c)));
+    const courseSec = section(`コース（${open.length} / ${COURSES.length} 解放）`, grid(true, ...cards));
+    courseSec.insertAdjacentHTML('beforeend', '<p class="note">ゴールは下山口（登山口・ロープウェイの駅）。目指す山頂に立ってから無事に下りると「完登」、途中で引き返しても無事に下りれば「撤退」として記録に残ります。</p>');
     if (plan.course === 'custom') {
       const box = document.createElement('div');
       box.className = 'sum';
-      box.innerHTML = `<div class="grid2">
-        <label>出発<select id="pFrom">${placeOptions(['trailhead', 'hut', 'tentsite'], plan.from)}</select></label>
-        <label>目的地<select id="pTo">${placeOptions(['peak', 'hut', 'trailhead', 'col', 'tentsite'], plan.to)}</select></label>
-      </div><p class="note">${esc(routeSummary([plan.from, plan.to]))}</p>`;
-      box.querySelector('#pFrom')!.addEventListener('change', (e) => { plan.from = (e.target as HTMLSelectElement).value; render(); });
-      box.querySelector('#pTo')!.addEventListener('change', (e) => { plan.to = (e.target as HTMLSelectElement).value; render(); });
+      const tg = planTargets(plan, terrain);
+      box.innerHTML = `<div class="grid3">
+        <label>登山口<select id="pFrom">${placeOptions(['trailhead'], plan.from)}</select></label>
+        <label>目指す所<select id="pVia">${placeOptions(['peak', 'hut', 'tentsite'], plan.via, '（なし：下山口へ歩く）')}</select></label>
+        <label>下山口<select id="pTo">${placeOptions(['trailhead'], plan.to)}</select></label>
+      </div><p class="note">${plan.from === plan.to ? 'ピストン（同じ道を戻る）' : '縦走（別の下山口へ）'}${tg.length ? `・目標 ${esc(tg.join('・'))}` : ''}<br>${esc(routeSummary(planStops(plan)))}</p>`;
+      const bind = (id: string, k: 'from' | 'via' | 'to') => box.querySelector(id)!.addEventListener('change', (e) => { plan[k] = (e.target as HTMLSelectElement).value; render(); });
+      bind('#pFrom', 'from'); bind('#pVia', 'via'); bind('#pTo', 'to');
       courseSec.appendChild(box);
     }
-    if (plan.season === 'winter' && (plan.course === 'yarisawa' || plan.course === 'karasawa')) {
+    if (plan.season === 'winter' && planStops(plan)[0].startsWith('上高地')) {
       courseSec.insertAdjacentHTML('beforeend', '<p class="note">冬は上高地へのバスが運休（釜トンネルから歩く）。ゲームでは上高地から出発します。</p>');
     }
     body.appendChild(courseSec);
-    // 人数・体力
+    // 人数
     body.appendChild(section('人数', seg('party', [[1, 'ソロ'], [2, '2人'], [3, '3人'], [4, '4人']], plan.party, (v) => { plan.party = v; }),
       '<p class="note">仲間は後ろをついて歩き、いちばん遅い人に合わせて進む。疲れると「ちょっと休もう」と声をかけてくる。</p>'));
-    {
-      const w = opts.who();
-      const pill = document.createElement('div');
-      pill.className = 'who-pill';
-      pill.innerHTML = `<span class="ic">${w.icon}</span><div><b>${esc(w.name)}</b>${esc(w.note)}</div>`;
-      const ch = document.createElement('button');
-      ch.textContent = '変える';
-      ch.addEventListener('click', () => opts.onScreen('chara'));
-      pill.appendChild(ch);
-      body.prepend(section('主人公', pill));
-    }
     // 泊まり方
     body.appendChild(section('泊まり方の予定',
       seg('stay', (Object.keys(STAY_LABEL) as StayStyle[]).map((k) => [k, STAY_LABEL[k]]), plan.stay, (v) => { plan.stay = v; if (v === 'day') plan.nights = 0; else if (plan.nights === 0) plan.nights = 1; if (!packTouched) resetPacking(); }),
-      plan.stay === 'day' ? '' : seg('nights', [[1, '1泊'], [2, '2泊'], [3, '3泊']], plan.nights, (v) => { plan.nights = v; if (!packTouched) resetPacking(); }),
+      plan.stay === 'day' ? '' : seg('nights', [[1, '1泊'], [2, '2泊'], [3, '3泊'], [4, '4泊']], plan.nights, (v) => { plan.nights = v; if (!packTouched) resetPacking(); }),
       `<p class="note">${plan.stay === 'hut' ? '山小屋に着いたら「小屋」ボタンから宿泊の手続き。夕食・朝食つき、布団で眠れる。' : plan.stay === 'tent' ? 'テント場で受付してテントを張る。寝袋・マット・食料・バーナーが必要で荷物が重くなる。' : plan.stay === 'bivy' ? '国立公園では決められたテント場以外でのキャンプは禁止。ツェルトでの野宿は緊急時だけ。' : '暗くなる前に下山するか、小屋で休む。'}</p>`));
     // 出発時刻
     const startSel = document.createElement('select');
@@ -207,7 +267,7 @@ export function createPlanUi(opts: { onGo: (p: Plan) => void; onScreen: (id: str
     // 遊び方・天気・ハプニング
     body.appendChild(section('遊び方',
       seg('play', (Object.keys(PLAY_MODES) as PlayMode[]).map((k) => [k, PLAY_MODES[k].label]), plan.play, (v) => { plan.play = v; }),
-      `<p class="note">${esc(PLAY_MODES[plan.play].note)}</p>`));
+      `<p class="note">${esc(PLAY_MODES[plan.play].note)}${plan.play !== 'real' ? '（もらえる経験値は少なめ）' : ''}</p>`));
     const wx = document.createElement('select');
     wx.innerHTML = `<option value="auto">季節の天気（予報どおりに変わる）</option>` + (Object.keys(WEATHER) as WeatherKind[]).map((k) => `<option value="${k}"${plan.weather === k ? ' selected' : ''}>最初から${WEATHER[k].label}</option>`).join('');
     wx.value = plan.weather;
@@ -216,31 +276,115 @@ export function createPlanUi(opts: { onGo: (p: Plan) => void; onScreen: (id: str
     body.appendChild(section('ハプニング（地震・落石・クマなど）', seg('hz', [[0, 'なし'], [1, 'ふつう'], [2, '多い']], plan.hazard, (v) => { plan.hazard = v as 0 | 1 | 2; })));
   }
 
+  // ---- 身につける物（種類・色・大きさ）
+  function swatches(cur: number, on: (hex: number) => void) {
+    const cr = opts.career();
+    const L = levelOf(cr.xp).level;
+    const row = document.createElement('div');
+    row.className = 'swatches';
+    // 主人公のもとの色（色の一覧にないとき）
+    const list = COLORS.some((c) => c.hex === cur) ? COLORS : [{ name: 'もとの色', hex: cur }, ...COLORS];
+    for (const c of list) {
+      const lock = unlockReason(c.unlock, L, cr.medals, cr.conns);
+      const b = document.createElement('button');
+      b.className = `sw${c.hex === cur ? ' on' : ''}${lock ? ' lock' : ''}`;
+      b.style.background = hex(c.hex);
+      b.title = lock ? `${c.name}（${lock}）` : c.name;
+      b.setAttribute('aria-label', b.title);
+      if (lock) b.disabled = true;
+      else b.addEventListener('click', () => { on(c.hex); opts.commit(); renderPack(); });
+      row.appendChild(b);
+    }
+    return row;
+  }
+
+  function wearRow(slot: Slot, sel: Sel, key: 'pack' | 'hat' | 'helmet' | 'wear', colorKey: keyof Sel) {
+    const box = document.createElement('div');
+    box.className = 'wearRow';
+    box.innerHTML = `<h3>${SLOT_LABEL[slot]}</h3>`;
+    const kinds = document.createElement('div');
+    kinds.className = 'kinds';
+    for (const w of WEARS.filter((x) => x.slot === slot)) {
+      const have = owned().includes(w.id);
+      const b = document.createElement('button');
+      b.className = `kind${sel[key] === w.id ? ' on' : ''}${have ? '' : ' lock'}`;
+      const spec = w.liters ? `${w.kg} kg` : w.protect ? `${w.kg} kg・守り ${Math.round((1 - w.protect) * 100)}%` : w.clo ? `暖かさ +${w.clo}` : '';
+      b.innerHTML = `<b>${esc(w.liters ? `${w.liters} L` : w.name)}</b><small>${have ? esc(spec || w.note) : `店で ${yen(w.price)}`}</small>`;
+      b.title = `${w.name}：${w.note}`;
+      if (!have) b.addEventListener('click', () => opts.onShop());
+      else b.addEventListener('click', () => {
+        sel[key] = w.id;
+        if (slot === 'pack') { plan.pack = w.liters!; packTouched = true; }
+        opts.commit();
+        renderPack();
+      });
+      kinds.appendChild(b);
+    }
+    box.appendChild(kinds);
+    if (!(key === 'hat' && sel.hat === 'hatnone') && !(key === 'wear' && sel.wear === 'wearnone')) {
+      box.appendChild(swatches(sel[colorKey] as number, (h) => { (sel[colorKey] as number) = h; }));
+    }
+    return box;
+  }
+
+  function colorRow(label: string, sel: Sel, colorKey: 'rainColor' | 'downColor' | 'poleColor') {
+    const box = document.createElement('div');
+    box.className = 'wearRow';
+    box.innerHTML = `<h3>${label}の色</h3>`;
+    box.appendChild(swatches(sel[colorKey], (h) => { sel[colorKey] = h; }));
+    return box;
+  }
+
   // ---- パッキング
   function renderPack() {
+    const keep = packBody.scrollTop;
     packBody.innerHTML = '';
+    const sel = opts.sel();
+    plan.pack = wearDef(sel.pack)?.liters ?? plan.pack;
     const top = document.createElement('div');
     top.className = 'planSec';
-    top.innerHTML = '<h2>ザックの大きさ</h2>';
-    top.appendChild(seg('pack', PACKS.map((p) => [p.liters, `${p.liters} L`] as [number, string]), plan.pack, (v) => { plan.pack = v; packTouched = true; }));
+    top.innerHTML = '<h2>身につける物（見た目が変わる）</h2>';
+    top.append(
+      wearRow('pack', sel, 'pack', 'packColor'),
+      wearRow('hat', sel, 'hat', 'hatColor'),
+      wearRow('helmet', sel, 'helmet', 'helmetColor'),
+      wearRow('wear', sel, 'wear', 'wearColor'),
+      colorRow('レインウェア', sel, 'rainColor'),
+      colorRow('ダウン', sel, 'downColor'),
+      colorRow('ストック', sel, 'poleColor'),
+    );
+    top.insertAdjacentHTML('beforeend', '<p class="note">ヘルメットは下の持ち物で「ヘルメット」を入れたときに持っていきます。山の中では 🪖 ボタンで帽子とかぶり替え（必携・推奨の区間に入ると知らせます）。</p>');
+    const row = document.createElement('div');
+    row.className = 'btnRow';
+    const shop = document.createElement('button');
+    shop.textContent = '🏪 山道具店へ（種類・色を増やす）';
+    shop.addEventListener('click', () => opts.onShop());
     const reset = document.createElement('button');
-    reset.textContent = `おすすめに戻す（${SEASONS[plan.season].label.replace(/（.*/, '')}・${STAY_LABEL[plan.stay]}${plan.nights ? `${plan.nights}泊` : ''}）`;
-    reset.style.marginTop = '8px';
-    reset.addEventListener('click', () => { resetPacking(); renderPack(); });
-    top.appendChild(reset);
+    reset.textContent = `持ち物をおすすめに戻す（${SEASONS[plan.season].label.replace(/（.*/, '')}・${STAY_LABEL[plan.stay]}${plan.nights ? `${plan.nights}泊` : ''}）`;
+    reset.addEventListener('click', () => { resetPacking(); opts.commit(); renderPack(); });
+    row.append(shop, reset);
+    top.appendChild(row);
     packBody.appendChild(top);
-    const cats: ItemCat[] = ['食料・水', '服装', '安全', '冬・雪', '泊まり', '小物'];
-    for (const cat of cats) {
+    for (const cat of ITEM_CATS) {
       const sec = document.createElement('div');
       sec.className = 'planSec';
       sec.innerHTML = `<h2>${cat}</h2>`;
       for (const it of ITEMS.filter((i) => i.cat === cat)) {
         const n = plan.packing[it.id] ?? 0;
+        const weapon = (WEAPONS as ItemId[]).includes(it.id) && it.id !== 'bell';
+        const have = !weapon || owned().includes(it.id);
         const row = document.createElement('div');
-        row.className = 'item';
+        row.className = `item${have ? '' : ' lock'}`;
         const kg = it.kg * (n || (it.unit ? it.step ?? 1 : 1));
+        const shopIt = WEAPON_SHOP.find((w) => w.id === it.id);
         row.innerHTML = `<div class="nm"><b>${esc(it.name)}</b><small>${esc(it.note)}</small></div><span class="wt">${kg < 1 ? `${Math.round(kg * 1000)} g` : `${kg.toFixed(1)} kg`}</span>`;
-        if (it.unit) {
+        if (!have) {
+          const b = document.createElement('button');
+          b.className = 'buy';
+          b.textContent = shopIt ? `店で ${yen(shopIt.price)}` : '店へ';
+          b.addEventListener('click', () => opts.onShop());
+          row.appendChild(b);
+        } else if (it.unit) {
           const st = document.createElement('div');
           st.className = 'step';
           const minus = document.createElement('button'), plus = document.createElement('button'), v = document.createElement('span');
@@ -262,18 +406,25 @@ export function createPlanUi(opts: { onGo: (p: Plan) => void; onScreen: (id: str
       }
       packBody.appendChild(sec);
     }
+    packBody.scrollTop = keep;
     renderMeter();
+  }
+
+  /** 実際に背負う重さ（良い道具なら軽く、赤ちゃんの分は足す） */
+  function carriedKg(f: Fitness) {
+    const adj = selKgAdj(opts.sel(), !!plan.packing.helmet) - (f.camKgMinus && plan.packing.camera ? f.camKgMinus : 0);
+    return Math.max(0, packingKg(plan.packing, plan.pack, adj) - (f.packMinus ?? 0)) * (f.gearKgMul ?? 1) + (f.extraKg ?? 0);
   }
 
   function renderMeter() {
     const f = opts.who().fit;
     const lim = packLimitFor(f.maxPackKg);
-    // 実際に背負う重さ：良い道具なら軽く、赤ちゃんの分は足す
-    const kg = Math.max(0, packingKg(plan.packing, plan.pack) - (f.packMinus ?? 0)) * (f.gearKgMul ?? 1) + (f.extraKg ?? 0);
+    const kg = carriedKg(f);
     const L = packingLiters(plan.packing);
     const chk = packCheck(plan.packing, plan.pack, lim, kg);
     const warns: string[] = [];
     const p = plan.packing;
+    const course = plan.course === 'custom' ? null : courseById(plan.course);
     if ((plan.season === 'spring' || plan.season === 'winter') && !(p.crampons && p.axe)) warns.push('雪の斜面にアイゼン・ピッケルがない');
     if (plan.season === 'winter' && !p.winterwear) warns.push('冬用アウターがないと凍える');
     if (!p.lamp) warns.push('ヘッドランプがない（暗くなると歩けない）');
@@ -281,7 +432,7 @@ export function createPlanUi(opts: { onGo: (p: Plan) => void; onScreen: (id: str
     if ((p.water ?? 0) < 1) warns.push('水が少ない');
     if (plan.stay === 'tent' && !p.tent) warns.push('テント泊なのにテントがない');
     if ((plan.stay === 'tent' || plan.stay === 'bivy') && !(p.sleeping || p.sleepingWinter)) warns.push('寝袋がない');
-    if (plan.course === 'kiretto' && !p.helmet) warns.push('大キレットはヘルメット必携');
+    if (course?.helmet === 'required' && !p.helmet) warns.push('ヘルメット必携の区間がある');
     if (f.extraKg) warns.push(`赤ちゃんの分 ${f.extraKg} kg を含む`);
     const kgPct = Math.min(100, (kg / lim.maxKg) * 100), lPct = Math.min(100, (L / plan.pack) * 100);
     const kgCol = kg > lim.maxKg ? 'var(--bad)' : kg > lim.recommendKg ? 'var(--warn)' : 'var(--good)';
@@ -293,7 +444,11 @@ export function createPlanUi(opts: { onGo: (p: Plan) => void; onScreen: (id: str
   }
 
   document.getElementById('toPack')!.addEventListener('click', () => { renderPack(); opts.onScreen('pack'); });
-  document.getElementById('goBtn')!.addEventListener('click', () => opts.onGo(structuredClone(plan)));
+  document.getElementById('goBtn')!.addEventListener('click', () => {
+    // 持っていない害獣対策の道具は持っていけない
+    for (const id of WEAPONS) if (id !== 'bell' && !owned().includes(id)) delete plan.packing[id];
+    opts.onGo(structuredClone(plan));
+  });
 
   return {
     get plan() { return plan; },
@@ -303,5 +458,3 @@ export function createPlanUi(opts: { onGo: (p: Plan) => void; onScreen: (id: str
     setTerrain(t) { terrain = t; routeCache.clear(); },
   };
 }
-
-export { courseStops };

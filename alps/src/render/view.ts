@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { clamp, smoothstep } from '../sim/noise.ts';
 import { heightAt, heightBase, inField, type Terrain } from '../sim/terrain.ts';
-import { has, packKg } from '../sim/gear.ts';
+import { has, packKg, WEAPONS } from '../sim/gear.ts';
 import { shakeAmp } from '../sim/rockfall.ts';
 import type { Rings } from './ground.ts';
 import type { GameState, GameEvent } from '../sim/state.ts';
@@ -16,9 +16,10 @@ import { createSky } from './sky.ts';
 import { createProps } from './props.ts';
 import { createPrecip } from './fx.ts';
 import { createLabels } from './labels.ts';
+import { createSigns } from './signs.ts';
 import {
   initPeople, loadModel, modelReady, createPerson, createAnimal, peopleReady, CHARA_MODEL, HIKER_MODELS, RUNNER_MODELS, GUIDE_MODELS, STAFF_MODELS, OWN_HAT,
-  type Person, type Outfit, type AnimalView, type Pose,
+  outfitKey, type Person, type Outfit, type AnimalView, type Pose,
 } from './people.ts';
 
 export type Quality = 'low' | 'mid' | 'high';
@@ -32,6 +33,8 @@ export interface CamState {
   /** 手で回した直後は自動で回り込まない（秒） */
   manual: number;
 }
+
+export type CineKind = 'summit' | 'depart' | 'goal' | 'sunrise' | 'animal' | 'bear' | 'zone';
 
 export interface TitleScene {
   x: number;
@@ -54,6 +57,16 @@ export interface View {
   event(e: GameEvent, s: GameState): void;
   /** 人の見た目を作り直す（確認用） */
   resetPeople(): void;
+  /** 演出のカメラ（kind ごとの動き）。target は動物などの位置 */
+  cinema(kind: CineKind, s: GameState, o?: { target?: { x: number; y: number; z: number }; dur?: number; onMid?: () => void; onEnd?: () => void }): void;
+  cineActive(): boolean;
+  skipCine(): void;
+  /** 今の画面を写真にする（JPEG の data URL）。stamp は写真の下に入れる文字 */
+  snap(o?: { maxW?: number; q?: number; stamp?: string }): string;
+  /** 主人公にポーズをとらせる */
+  pose(k: 'cheer' | 'wave' | 'bow' | 'drink'): void;
+  /** 撮影モード（自分を前から撮る・景色だけ） */
+  photoCam(mode: 'self' | 'view' | null, s?: GameState): void;
   setQuality(q: Quality): void;
   quality: Quality;
   setLabels(on: boolean): void;
@@ -85,7 +98,44 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
   const props = createProps();
   const precip = createPrecip();
   const labels = createLabels(labelsEl);
-  scene.add(ground.group, sky.group, props.group, precip.group);
+  const signs = createSigns();
+  scene.add(ground.group, sky.group, props.group, precip.group, signs.group);
+  // 追い払うときの煙・光
+  const puffs: { m: THREE.Mesh; t: number; life: number; v: THREE.Vector3; grow: number }[] = [];
+  const puffGeo = new THREE.SphereGeometry(0.5, 10, 8);
+  const flashLight = new THREE.PointLight(0xffd080, 0, 30, 2);
+  flashLight.layers.enableAll();
+  scene.add(flashLight);
+  function puff(at: THREE.Vector3, color: number, n: number, speed: number, life: number, dir?: THREE.Vector3) {
+    for (let i = 0; i < n; i++) {
+      const m = new THREE.Mesh(puffGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.7, depthWrite: false }));
+      m.layers.set(LAYER_NEAR);
+      m.position.copy(at);
+      m.scale.setScalar(0.15);
+      const v = new THREE.Vector3((Math.random() - 0.5) * speed, Math.random() * speed * 0.5, (Math.random() - 0.5) * speed);
+      if (dir) v.addScaledVector(dir, speed * (1 + Math.random()));
+      scene.add(m);
+      puffs.push({ m, t: 0, life: life * (0.7 + Math.random() * 0.6), v, grow: 0.5 + Math.random() * 0.7 });
+    }
+  }
+  function stepPuffs(dt: number) {
+    for (let i = puffs.length - 1; i >= 0; i--) {
+      const p = puffs[i];
+      p.t += dt;
+      const u = p.t / p.life;
+      p.m.position.addScaledVector(p.v, dt);
+      p.v.multiplyScalar(Math.max(0, 1 - dt * 1.5));
+      p.m.scale.setScalar(0.15 + u * p.grow);
+      (p.m.material as THREE.MeshBasicMaterial).opacity = 0.45 * (1 - u) * Math.min(1, p.t * 8);
+      if (u >= 1) { scene.remove(p.m); (p.m.material as THREE.Material).dispose(); puffs.splice(i, 1); }
+    }
+    flashLight.intensity = Math.max(0, flashLight.intensity - dt * 400);
+  }
+
+  // ---- 演出のカメラ
+  interface Cine { kind: CineKind; t: number; dur: number; at: THREE.Vector3; yaw: number; tg: THREE.Vector3; sun: THREE.Vector3; mid: boolean; onMid?: () => void; onEnd?: () => void }
+  let cine: Cine | null = null;
+  let photo: 'self' | 'view' | null = null;
 
   // ヘッドランプ
   const lamp = new THREE.SpotLight(0xfff2dc, 0, 70, 0.5, 0.55, 2);
@@ -134,21 +184,31 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     if (rings) labels.setTerrain(t, rings.mid, rings.far);
   }
 
+  /** 主人公の見た目：選んだ物（色・大きさ）と、かぶっているもの（ヘルメットか帽子か） */
   function outfitFor(s: GameState): Outfit {
-    const g = s.gear;
+    const g = s.gear, p = s.player, lk = s.look;
     const winter = s.season.id === 'winter';
-    const ch = charaById(s.player.charaId);
-    const lk = ch.look;
+    const ch = charaById(p.charaId);
     const model = CHARA_MODEL[ch.id] ?? 'Josh';
-    const helmet = has(g, 'helmet') || lk.head === 'helmet';
-    const head: Outfit['head'] = OWN_HAT.has(model) ? 'none' : helmet ? 'helmet' : winter && lk.head !== 'tophat' ? 'knit' : lk.head;
+    const helmet = has(g, 'helmet');
+    const on = helmet && p.helmetOn;
+    let head: Outfit['head'] = on ? 'helmet' : lk.hat;
+    // 冬に帽子なしは寒いので、ニット帽をかぶる
+    if (!on && winter && head === 'none') head = 'knit';
+    if (!on && OWN_HAT.has(model)) head = 'none';
     return {
-      model, pack: lk.pack,
-      hat: head === 'helmet' ? (lk.head === 'helmet' ? lk.hat : 0xf2c200) : head === 'knit' && lk.head !== 'knit' ? 0x2a3a6a : lk.hat,
+      model, pack: lk.packColor,
+      hat: on ? lk.helmetColor : head === 'knit' && lk.hat !== 'knit' ? 0x2a3a6a : lk.hatColor,
       head, packL: g.pack.liters, poles: has(g, 'poles'), axe: has(g, 'axe'), mat: has(g, 'tent'),
       baby: ch.skills.includes('baby'), belly: ch.skills.includes('gentle'), cast: ch.injury === 2,
+      jacket: lk.wear !== 'wearnone' ? lk.wearColor : undefined,
+      helmetOnPack: helmet && !on ? lk.helmetColor : undefined,
+      extras: WEAPONS.filter((w) => has(g, w)),
+      poleColor: lk.poleColor,
     };
   }
+  let meKey = '';
+  const memberKey = new Map<number, string>();
 
   /** すれ違う人・仲間の見た目（番号から決める）。avoid は使わないモデル */
   function randomOutfit(look: number, winter: boolean, avoid = ''): Outfit {
@@ -200,8 +260,11 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     const p = s.player;
     const winter = s.season.id === 'winter';
     const night = s.light < 0.3;
+    const myOutfit = outfitFor(s);
+    if (me && outfitKey(myOutfit) !== meKey) { meKey = outfitKey(myOutfit); me.setOutfit(myOutfit); }
     if (!me) {
-      me = make(outfitFor(s));
+      me = make(myOutfit);
+      meKey = outfitKey(myOutfit);
       if (me) {
         const bs = bodyScale(charaById(p.charaId));
         // 体格はモデルの形にもう出ているので、横幅の差は半分だけ
@@ -212,7 +275,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       }
     }
     if (me) {
-      const jacket = p.wearRain ? 0x2a5fb0 : p.wearDown ? 0xe07020 : undefined;
+      const jacket = p.wearRain ? s.look.rainColor : p.wearDown ? s.look.downColor : undefined;
       const st = p.mode === 'walk' ? (p.gasp > 0 ? 'gasp' : p.careful ? 'careful' : 'walk')
         : p.mode === 'rest' || p.mode === 'treat' ? 'sit'
           : p.mode === 'bivouac' ? (night ? 'sleep' : 'sit')
@@ -230,11 +293,20 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     // 仲間
     for (const m of s.party) {
       let pm = members.get(m.id);
+      // 仲間も、主人公がヘルメットをかぶるとかぶる
+      const base = randomOutfit(m.id * 7 + 3, winter, me?.outfit.model);
+      const helm = has(s.gear, 'helmet');
+      const mo: Outfit = {
+        ...base, jacket: m.color, head: helm && p.helmetOn ? 'helmet' : base.head === 'helmet' ? 'cap' : base.head,
+        hat: helm && p.helmetOn ? [0xf2f2f2, 0xe8c020, 0xd03030][m.id % 3] : base.hat, helmetOnPack: helm && !p.helmetOn ? [0xf2f2f2, 0xe8c020, 0xd03030][m.id % 3] : undefined,
+        packL: 40, poles: true, axe: winter,
+      };
+      if (pm && memberKey.get(m.id) !== outfitKey(mo)) { pm.setOutfit(mo); memberKey.set(m.id, outfitKey(mo)); }
       if (!pm) {
-        const base = randomOutfit(m.id * 7 + 3, winter, me?.outfit.model);
-        const made = make({ ...base, jacket: m.color, head: has(s.gear, 'helmet') ? 'helmet' : base.head, packL: 40, poles: true, axe: winter });
+        const made = make(mo);
         if (!made) continue;
         pm = made;
+        memberKey.set(m.id, outfitKey(mo));
         members.set(m.id, pm);
         scene.add(pm.root);
       }
@@ -292,17 +364,92 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
   function clearPeople() {
     for (const pm of [me, ...members.values(), ...npcs.values()]) if (pm) { scene.remove(pm.root); pm.dispose(); }
     me = null;
+    meKey = '';
+    memberKey.clear();
     members.clear(); npcs.clear(); lastPos.clear();
     for (const av of animals.values()) scene.remove(av.v.root);
     animals.clear();
     labels.clear();
+    signs.clear();
+    cine = null;
+    photo = null;
   }
 
   // ---- カメラ
   const tmp = new THREE.Vector3();
+  const cpos = new THREE.Vector3(), clook = new THREE.Vector3();
+  function cineCamera(c: Cine, dt: number) {
+    const t = terrain!;
+    c.t += dt;
+    const u = clamp(c.t / c.dur, 0, 1), e = u * u * (3 - 2 * u);
+    const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw);
+    const at = c.at;
+    if (c.kind === 'summit') {
+      // 背中から舞い上がり、山頂を回り込んで景色を見せる
+      const a = c.yaw + Math.PI + e * Math.PI * 1.15, r = 3.5 + e * 24, h = 1.0 + e * 10;
+      cpos.set(at.x + Math.sin(a) * r, at.y + h, at.z + Math.cos(a) * r);
+      clook.set(at.x, at.y + 1.3 - e * 0.5, at.z);
+    } else if (c.kind === 'depart') {
+      const r = 70 - e * 62, h = 45 - e * 42, a = c.yaw + Math.PI + 0.7 * (1 - e);
+      cpos.set(at.x + Math.sin(a) * r, at.y + h, at.z + Math.cos(a) * r);
+      clook.set(at.x + fx * 6 * (1 - e), at.y + 1.3, at.z + fz * 6 * (1 - e));
+    } else if (c.kind === 'goal') {
+      const r = 5 + e * 40, h = 1.6 + e * 22, a = c.yaw + 0.4 + e * 0.8;
+      cpos.set(at.x + Math.sin(a) * r, at.y + h, at.z + Math.cos(a) * r);
+      clook.set(at.x, at.y + 1.2, at.z);
+    } else if (c.kind === 'sunrise') {
+      // 太陽を背にした主人公の影絵
+      const sx = c.sun.x, sz = c.sun.z, l = Math.hypot(sx, sz) || 1;
+      const dx = sx / l, dz = sz / l;
+      const r = 6 - e * 2.5;
+      cpos.set(at.x - dx * r + dz * 1.5, at.y + 1.1 + e * 0.6, at.z - dz * r - dx * 1.5);
+      clook.set(at.x + dx * 60, at.y + 4 + e * 8, at.z + dz * 60);
+    } else if (c.kind === 'animal') {
+      const tg = c.tg, a = Math.atan2(tg.x - at.x, tg.z - at.z) + Math.PI / 2 + e * 0.8;
+      cpos.set(tg.x + Math.sin(a) * (3.2 - e), tg.y + 0.7, tg.z + Math.cos(a) * (3.2 - e));
+      clook.set(tg.x, tg.y + 0.35, tg.z);
+    } else if (c.kind === 'bear') {
+      // クマの肩ごしに主人公を見る
+      const tg = c.tg, dx = at.x - tg.x, dz = at.z - tg.z, l = Math.hypot(dx, dz) || 1;
+      cpos.set(tg.x - (dx / l) * 2.5 + (dz / l) * 1.2, tg.y + 1.3, tg.z - (dz / l) * 2.5 - (dx / l) * 1.2);
+      clook.set(at.x, at.y + 1.2, at.z);
+      shake = Math.max(shake, 0.4);
+    } else {
+      // 難所：横から稜線を見わたす
+      const sx = Math.cos(c.yaw), sz = -Math.sin(c.yaw);
+      cpos.set(at.x + sx * 38 + fx * (-14 + 28 * e), at.y + 16 - e * 4, at.z + sz * 38 + fz * (-14 + 28 * e));
+      clook.set(at.x + fx * 25, at.y, at.z + fz * 25);
+    }
+    if (inField(t, cpos.x, cpos.z)) {
+      const gy = (ground.inNear(cpos.x, cpos.z) ? heightAt(t, cpos.x, cpos.z) : heightBase(t, cpos.x, cpos.z)) + 0.7;
+      if (cpos.y < gy) cpos.y = gy;
+    }
+    farCam.position.copy(cpos);
+    farCam.up.set(0, 1, 0);
+    farCam.lookAt(clook);
+    if (!c.mid && u > 0.55) { c.mid = true; c.onMid?.(); }
+    if (u >= 1) endCine();
+  }
+  function endCine() {
+    const c = cine;
+    if (!c) return;
+    cine = null;
+    if (!c.mid) c.onMid?.();
+    c.onEnd?.();
+  }
   function placeCamera(s: GameState | null, dt: number, title?: TitleScene) {
     const t = terrain;
     if (!t) return;
+    if (cine && s) {
+      cineCamera(cine, dt);
+      if (shake > 0) farCam.position.addScalar((Math.random() - 0.5) * shake * 0.3);
+      farCam.updateMatrixWorld();
+      nearCam.position.copy(farCam.position);
+      nearCam.quaternion.copy(farCam.quaternion);
+      nearCam.updateMatrixWorld();
+      target.set(s.player.x, s.player.y + 1.45 * eyeK, s.player.z);
+      return;
+    }
     let px: number, py: number, pz: number;
     if (s) {
       px = s.player.x; py = s.player.y; pz = s.player.z;
@@ -355,7 +502,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     const t = s?.terrain ?? terrain;
     if (t && t !== terrain) setTerrain(t);
     if (!terrain) { renderer.clear(); return; }
-    if (s && cam.mode === 'follow' && cam.manual <= 0 && s.player.moving && s.player.mode === 'walk') {
+    if (s && !photo && cam.mode === 'follow' && cam.manual <= 0 && s.player.moving && s.player.mode === 'walk') {
       let d = s.player.heading - cam.yaw;
       d = Math.atan2(Math.sin(d), Math.cos(d));
       cam.yaw += d * Math.min(1, dt * (s.auto ? 1.1 : 0.7));
@@ -389,7 +536,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     props.setNight(smoothstep(0.55, 0.1, day));
     renderer.toneMappingExposure = 1.12 + 0.85 * (1 - day);
     U.uTarget.value.copy(target);
-    if (cam.mode === 'look' || !s) U.uTarget.value.y = -1e6;
+    if (cam.mode === 'look' || !s || cine || photo) U.uTarget.value.y = -1e6;
     // 雷の光
     if (s && s.weather.kind === 'thunder' && Math.random() < dt * 0.12) flash = 0.18;
     flash = Math.max(0, flash - dt);
@@ -405,6 +552,8 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     } else lamp.intensity = 0;
     if (s) {
       syncPeople(s, dt);
+      signs.update(s.terrain, s.player.x, s.player.z);
+      stepPuffs(dt);
       props.update(s, dt, ground.inNear);
       const ww = s.weather.now;
       precip.update(cp, time, { rain: ww.rain, snow: ww.snowfall, wind: s.env.wind, windDir: 0.7, day });
@@ -459,7 +608,71 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       // 山頂で喜ぶ・水を飲む
       if (e.type === 'summit') { me?.emote('cheer'); for (const m of members.values()) m.emote('cheer'); }
       if (e.type === 'act') me?.emote('drink');
-      void s;
+      if (e.type === 'repel' && me) {
+        // 道具を使う：スプレーの霧・爆竹の煙と光・銃声の光
+        const p = s.player;
+        const tg = e.targetId !== null ? s.animals.find((a) => a.id === e.targetId) : null;
+        const dir = new THREE.Vector3(tg ? tg.x - p.x : Math.sin(p.heading), 0, tg ? tg.z - p.z : Math.cos(p.heading)).normalize();
+        const at = new THREE.Vector3(p.x, p.y + 1.3, p.z).addScaledVector(dir, 0.6);
+        if (e.weapon === 'spray') puff(at, 0xe88a3a, 14, 3.5, 1.6, dir);
+        else if (e.weapon === 'firecracker') {
+          const g = new THREE.Vector3(p.x, p.y + 0.2, p.z).addScaledVector(dir, 4);
+          puff(g, 0xd8d0c8, 10, 1.5, 2.2);
+          flashLight.position.copy(g).add(new THREE.Vector3(0, 0.5, 0));
+          flashLight.intensity = 120;
+        } else if (e.weapon === 'rifle') {
+          const up = new THREE.Vector3(p.x, p.y + 2.2, p.z);
+          puff(up, 0xcfcac2, 5, 0.6, 1.4);
+          flashLight.position.copy(up);
+          flashLight.intensity = 260;
+          shake = Math.max(shake, 0.5);
+        }
+        me.emote(e.weapon === 'whistle' || e.weapon === 'shout' ? 'wave' : 'cheer');
+      }
+      if (e.type === 'animal' && e.what === 'repelled') {
+        const a = s.animals.find((q) => q.id === e.id);
+        if (a) puff(new THREE.Vector3(a.x, a.y + 0.3, a.z), 0xb8a888, 6, 1.2, 1.2);
+      }
+    },
+    cinema(kind, s, o = {}) {
+      const p = s.player;
+      const sd = sky.sun.position.clone().sub(sky.sun.target.position);
+      cine = {
+        kind, t: 0, dur: o.dur ?? 6, at: new THREE.Vector3(p.x, p.y, p.z), yaw: p.heading, mid: false,
+        tg: o.target ? new THREE.Vector3(o.target.x, o.target.y, o.target.z) : new THREE.Vector3(p.x, p.y, p.z), sun: sd, onMid: o.onMid, onEnd: o.onEnd,
+      };
+    },
+    cineActive: () => !!cine,
+    skipCine: () => endCine(),
+    snap(o = {}) {
+      // 描いた直後に読む（描画の外では中身が消えていることがある）
+      if (gameRef) render(gameRef, 0);
+      const src = renderer.domElement;
+      const maxW = o.maxW ?? 1280;
+      const k = Math.min(1, maxW / src.width);
+      const c = document.createElement('canvas');
+      c.width = Math.round(src.width * k);
+      c.height = Math.round(src.height * k);
+      const g = c.getContext('2d')!;
+      g.drawImage(src, 0, 0, c.width, c.height);
+      if (o.stamp) {
+        const fs = Math.max(14, Math.round(c.width / 34));
+        g.font = `bold ${fs}px system-ui, sans-serif`;
+        g.textBaseline = 'bottom';
+        g.textAlign = 'right';
+        g.fillStyle = 'rgba(0,0,0,0.45)';
+        g.fillText(o.stamp, c.width - fs * 0.8 + 2, c.height - fs * 0.6 + 2);
+        g.fillStyle = '#ffd28a';
+        g.fillText(o.stamp, c.width - fs * 0.8, c.height - fs * 0.6);
+      }
+      return c.toDataURL('image/jpeg', o.q ?? 0.85);
+    },
+    pose(k) { me?.emote(k); },
+    photoCam(mode, s) {
+      photo = mode;
+      if (!mode) { cam.mode = 'follow'; cam.dist = 9; cam.pitch = 0.3; return; }
+      if (mode === 'self' && s) { cam.mode = 'follow'; cam.yaw = s.player.heading + Math.PI; cam.dist = 4.2; cam.pitch = 0.12; cam.manual = 999; }
+      if (mode === 'view') { cam.mode = 'look'; cam.pitch = -0.05; if (s) cam.yaw = s.player.heading; }
     },
     setQuality(q) { quality = q; resize(); },
     setLabels(on) { labels.setVisible(on); },

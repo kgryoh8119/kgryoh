@@ -1,0 +1,70 @@
+// ヘルメットの区間：必携（岩場の難所）と推奨（クサリ・ハシゴ・落石の多い道）。
+// 2 つの地点のあいだの登山道を経路探索でなぞり、その点に印をつける
+import { nearestTrail, placeByName, type Terrain } from './terrain.ts';
+import { planRoute } from './route.ts';
+
+export interface ZoneDef {
+  name: string;
+  /** 2 必携・1 推奨 */
+  level: 1 | 2;
+  from: string;
+  to: string;
+  via?: string[];
+}
+
+export const ZONES: ZoneDef[] = [
+  { name: '槍の穂先', level: 2, from: '槍ヶ岳山荘', to: '槍ヶ岳' },
+  { name: '大キレット', level: 2, from: '南岳小屋', to: '北穂高小屋', via: ['大切戸'] },
+  { name: '北穂〜涸沢岳', level: 2, from: '北穂高小屋', to: '穂高岳山荘', via: ['涸沢岳'] },
+  { name: '奥穂高岳の岩場', level: 2, from: '穂高岳山荘', to: '奥穂高岳' },
+  { name: '吊尾根', level: 2, from: '奥穂高岳', to: '前穂高岳' },
+  { name: 'ジャンダルム', level: 2, from: '西穂高岳', to: '奥穂高岳', via: ['ジャンダルム'] },
+  { name: '西穂の岩稜', level: 2, from: '西穂独標', to: '西穂高岳' },
+  { name: '西穂独標', level: 1, from: '西穂山荘', to: '西穂独標' },
+  { name: '東鎌尾根', level: 1, from: 'ヒュッテ西岳', to: '槍ヶ岳山荘', via: ['ヒュッテ大槍'] },
+  { name: '西鎌尾根', level: 1, from: '樅沢岳', to: '槍ヶ岳山荘' },
+  { name: 'ザイテングラート', level: 1, from: '涸沢ヒュッテ', to: '穂高岳山荘' },
+  { name: '北穂高岳 南稜', level: 1, from: '涸沢ヒュッテ', to: '北穂高小屋' },
+  { name: '重太郎新道', level: 1, from: '前穂高岳', to: '岳沢小屋' },
+  { name: '槍〜南岳の稜線', level: 1, from: '槍ヶ岳山荘', to: '南岳小屋' },
+];
+
+const cache = new WeakMap<object, Int16Array>();
+
+/** 経路網の点ごとの区間の番号（+1。0 なら区間の外） */
+export function zoneMap(t: Terrain): Int16Array {
+  let m = cache.get(t.graph);
+  if (m) return m;
+  m = new Int16Array(t.graph.n);
+  // 必携の区間を先に印をつけ、推奨は空いているところだけ
+  const order = ZONES.map((z, i) => ({ z, i })).sort((a, b) => b.z.level - a.z.level);
+  for (const { z, i } of order) {
+    const names = [z.from, ...(z.via ?? []), z.to];
+    const pl = names.map((n) => placeByName(t, n));
+    if (pl.some((p) => !p)) continue;
+    const r = planRoute(t, pl as NonNullable<(typeof pl)[number]>[]);
+    if (!r) continue;
+    // 小屋の前は区間に入れない（かぶる準備をする場所）
+    const a = r.pts[0], b = r.pts[r.pts.length - 1];
+    for (const q of r.pts) {
+      if (m[q.node]) continue;
+      const da = Math.hypot(q.x - a.x, q.z - a.z), db = Math.hypot(q.x - b.x, q.z - b.z);
+      if (da < 25 || db < 12) continue;
+      m[q.node] = i + 1;
+    }
+  }
+  cache.set(t.graph, m);
+  return m;
+}
+
+/** 今いる場所の区間（登山道から 30 m 以上外れていれば、なし） */
+export function zoneAt(t: Terrain, x: number, z: number): ZoneDef | null {
+  const hit = nearestTrail(t, x, z);
+  if (hit.dist > 30) return null;
+  const k = hit.trail.node0 + hit.index;
+  const v = zoneMap(t)[k];
+  return v ? ZONES[v - 1] : null;
+}
+
+/** 難所を越えた：両端の地点に立った */
+export const zonePassed = (z: ZoneDef, touched: Set<string>) => touched.has(z.from) && touched.has(z.to);

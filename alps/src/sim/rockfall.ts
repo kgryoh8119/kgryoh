@@ -158,10 +158,10 @@ export function playerBody(s: GameState) {
 }
 
 /** 石が人に当たったときのダメージ（体力）。頭ならヘルメットで大きく減る */
-export function rockDamage(mass: number, relSpeed: number, head: boolean, helmet: boolean): number {
+export function rockDamage(mass: number, relSpeed: number, head: boolean, helmet: boolean, protect = 0.35): number {
   const E = 0.5 * mass * relSpeed * relSpeed;
   let dmg = 0.75 * Math.sqrt(E);
-  if (head) dmg *= helmet ? 1.6 * 0.35 : 1.6;
+  if (head) dmg *= helmet ? 1.6 * protect : 1.6;
   return dmg;
 }
 
@@ -169,7 +169,9 @@ export function rocksStep(s: GameState, dt: number) {
   const t = s.terrain;
   const sub = 4, h = dt / sub;
   const body = playerBody(s);
-  const helmet = has(s.gear, 'helmet');
+  // 持っているだけでは守れない。かぶっているときだけ
+  const helmet = s.player.helmetOn && has(s.gear, 'helmet');
+  const protect = s.look?.helmetProtect ?? 0.35;
   if (!s.rocks.length) return;
   const shelters = sheltersNear(t, s.player.x, s.player.z, 500);
   const huts = hutsNear(t, s.player.x, s.player.z, 500);
@@ -225,7 +227,7 @@ export function rocksStep(s: GameState, dt: number) {
         if (d < r.r + body.r && sp > 1.5) {
           r.hit = true;
           const head = cy - s.player.y > body.height - 0.45;
-          const dmg = rockDamage(r.mass, sp, head, helmet);
+          const dmg = rockDamage(r.mass, sp, head, helmet, protect);
           applyRockHit(s, dmg, head, helmet, r);
           r.vx *= -0.25; r.vz *= -0.25; r.vy = Math.abs(r.vy) * 0.3;
         } else if (!r.nearMiss && d < 3 && sp > 6) {

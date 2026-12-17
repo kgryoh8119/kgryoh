@@ -2,6 +2,8 @@
 // 数字はゲームとしての目安。性別・年齢・体重・身長・暮らしぶりを掛け合わせて、体の強さや得意なことを決める
 import { clamp } from './noise.ts';
 import type { Fitness } from './body.ts';
+import { applyCareer, careerFromOld, type CareerSave } from './career.ts';
+import { emptyLocker, type Locker } from './wardrobe.ts';
 
 export type Skill =
   | 'cook' // 料理がうまい：ごはんの元気が多い
@@ -213,9 +215,23 @@ export interface SaveData {
   /** コースごとのクリア回数 */
   courses: Record<string, number>;
   last?: string;
+  /** 登山家の記録（レベル・勲章・スキル・コネ・登った山）。主人公を替えても引き継ぐ */
+  career?: CareerSave;
+  /** 身につける物・害獣対策の持ち物（みんなで使う） */
+  locker?: Locker;
 }
 
 export const emptySave = (): SaveData => ({ v: 1, charas: {}, clears: 0, courses: {} });
+
+export function careerOf(sv: SaveData): CareerSave {
+  if (!sv.career) sv.career = careerFromOld(sv.clears, sv.courses);
+  return sv.career;
+}
+
+export function lockerOf(sv: SaveData): Locker {
+  if (!sv.locker) sv.locker = emptyLocker();
+  return sv.locker;
+}
 
 export function charaSave(sv: SaveData, c: CharaDef): CharaSave {
   let cs = sv.charas[c.id];
@@ -225,8 +241,8 @@ export function charaSave(sv: SaveData, c: CharaDef): CharaSave {
 
 export const unlocked = (sv: SaveData, c: CharaDef) => (c.unlockClears ?? 0) <= sv.clears;
 
-/** 成長と装備を入れた体の数字 */
-export function effectiveFitness(c: CharaDef, cs: CharaSave | null): Fitness {
+/** 成長と装備（と、登山家の特殊スキル・コネ）を入れた体の数字 */
+export function effectiveFitness(c: CharaDef, cs: CharaSave | null, cr: CareerSave | null = null): Fitness {
   const f: Fitness = { ...c.fit };
   const up = cs?.up ?? {};
   const L = (k: UpgradeId) => clamp(up[k] ?? 0, 0, UPGRADE_MAX);
@@ -243,8 +259,8 @@ export function effectiveFitness(c: CharaDef, cs: CharaSave | null): Fitness {
   if (owned.has('battery')) f.phoneMul = 0.5;
   if (owned.has('carbon')) f.poleDown = 0.88;
   if (owned.has('ulpack')) f.packMinus = 0.6;
-  f.skills = c.skills;
-  return f;
+  f.skills = [...c.skills];
+  return applyCareer(f, cr);
 }
 
 /** 山を下りたときのごほうび */
