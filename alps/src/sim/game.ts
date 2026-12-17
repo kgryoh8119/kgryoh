@@ -1,6 +1,6 @@
 // ゲームの進行：入力を受けて進める（描画・DOM には依存しない）。時間はゲーム内の秒で、早送りできる
 import { clamp } from './noise.ts';
-import { mulberry32, range } from './rng.ts';
+import { mulberry32, range, pick } from './rng.ts';
 import {
   heightAt, heightBase, gradAt, groundAt, signalAt, trailDistAt, exposureAt, inField, sheltersNear, hutsNear, insideHut, hutLocal, nearestTrail,
   applySeason, placeByName, SURFACES, S, type Terrain, type Place,
@@ -356,6 +356,11 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
   // 雪目で見えにくい・冬に手袋がなく手がかじかむ（鎖やピッケルをうまく使えない）
   if ((p.snowEye ?? 0) > 80) v *= 0.8;
   if (s.season.id === 'winter' && !has(s.gear, 'gloves') && (here.chain || here.snow > 0.12)) v *= 0.85;
+  // キャラの得意・不得意：ゴリラは鎖場・ハシゴが大得意、大きな体はきゅうくつ、トレランは平らな所と下りを走る、クマは四つ足で急な所に強い
+  const sk = p.fit.skills ?? [];
+  if (here.chain || ahead.chain) v *= sk.includes('gorilla') ? 1.7 : sk.includes('giant') ? 0.75 : sk.includes('bear') ? 1.3 : 1;
+  if (sk.includes('ultra') && g > -0.4 && g < 0.1 && !p.careful) v *= input.hurry ? 2 : 1.6;
+  if (sk.includes('bear') && Math.abs(g) > 0.3) v *= 1.25;
   // 雪：冬は深い新雪（ラッセル）、残雪期は硬い雪（アイゼンが要る）
   if (here.snow > 0.12) {
     if (s.season.id === 'winter') {
@@ -442,6 +447,10 @@ function physiology(s: GameState, dt: number, kg: number, exposure: number) {
   const winter = s.season.id === 'winter' || s.season.id === 'spring';
   let clo = 0.7 + s.look.wearClo + (winter && has(s.gear, 'winterwear') ? 0.9 : 0) + (p.wearDown ? 1.1 * (p.fit.downMul ?? 1) : 0) + (p.wearRain ? 0.25 : 0);
   wind *= s.look.wearWind;
+  // 裸族：ふんどしだけ（鍛えた肌の寒さへの強さは coldMul）。雨と風はじかに当たる。クマ・ゴリラは毛皮
+  const naked = !!p.fit.skills?.includes('naked'), fur = !!p.fit.skills?.some((k) => k === 'bear' || k === 'gorilla');
+  if (naked) { clo = 0.25; wind *= 1.3; rain *= 1.5; }
+  if (fur) { clo = Math.max(clo, p.fit.skills?.includes('bear') ? 2.2 : 1.2); }
   if (p.wearRain || (winter && has(s.gear, 'winterwear'))) wind *= 0.6;
   // 冬の小物：手袋・目出し帽・冬靴・ニット帽
   const g = s.gear;
@@ -575,7 +584,8 @@ function autoCare(s: GameState, feel: number) {
     if (p.thirst > 0.45 && s.t - c.drink > 900 && s.gear.n.water >= 0.2) { c.drink = s.t; drink(s, 0.25, true); }
     if (p.energy < 900 && p.gut < 120 && s.t - c.eat > 2400 && s.gear.n.snack > 0) { c.eat = s.t; eat(s, true); }
   }
-  if (s.t - c.dress > 300) {
+  // 裸族・クマ・ゴリラは服を着ない
+  if (s.t - c.dress > 300 && !p.fit.skills?.some((k) => k === 'naked' || k === 'bear' || k === 'gorilla')) {
     c.dress = s.t;
     if (has(s.gear, 'rain') && !p.wearRain && s.weather.now.rain > 0.3) { p.wearRain = true; say(s, '雨が降ってきた。レインウェアを着た', 'info'); }
     else if (has(s.gear, 'rain') && p.wearRain && s.weather.now.rain < 0.05 && p.core > 37.4 && p.moving) { p.wearRain = false; say(s, '雨がやんだ。レインウェアを脱いだ', 'info'); }
@@ -655,7 +665,7 @@ function checkPlace(s: GameState) {
   const p = s.player, t = s.terrain;
   if (p.mode === 'slide') return;
   const td = trailDistAt(t, p.x, p.z);
-  if (!p.lost && td > (p.fit.skills?.includes('navi') ? 90 : 40)) {
+  if (!p.lost && td > (p.fit.skills?.includes('navi') ? 90 : p.fit.skills?.includes('gorilla') ? 25 : 40)) {
     p.lost = true;
     say(s, '道迷い：登山道から大きく外れた（遭難モード）', 'danger', 3);
   } else if (p.lost && td < 6) {
@@ -690,6 +700,13 @@ function checkPlace(s: GameState) {
             ? left.length ? `次は${left[0]}` : goal?.kind === 'trailhead' ? `目標の山頂はすべて登った。${goal.name}まで無事に下りよう` : ''
             : '';
           say(s, `${pl.name}（${Math.round(pl.y)} m）の山頂に立った！${next ? ` ${next}` : ''}`, 'good', 3);
+          if (p.fit.skills?.includes('stream')) {
+            // 配信の投げ銭：高い山ほど多い
+            const tip = Math.round((1500 + Math.max(0, pl.y - 2000) * 4 + s.rng() * 3000) / 100) * 100;
+            p.money += tip;
+            p.mental = Math.min(100, p.mental + 8);
+            say(s, `配信に投げ銭が届いた！ +${tip.toLocaleString()} 円「${pick(s.rng, ['絶景ありがとう！', '山頂おめでとう！', '景色やばい', '気をつけて下りてね'])}」`, 'good', 2);
+          }
         }
         // 山頂で日の出を迎える（ご来光）
         if (!s.stats.sunrise && s.sun.elev > -0.8 && s.sun.elev < 4 && s.light > 0.05) {
@@ -713,6 +730,12 @@ function checkPlace(s: GameState) {
         s.visited.add(hut);
         s.events.push({ type: 'arrive', placeId: hut });
         say(s, `${pl.name}に着いた（${clockText(s.clock)}）`, 'good', 2);
+        // 歩荷：営業中の小屋に荷を届けると運び賃
+        const hi = pl.kind === 'hut' ? hutAt(s) : null;
+        if (p.fit.skills?.includes('porter') && hi?.hut?.shop && hi.open) {
+          p.money += 8000;
+          say(s, `${pl.name}に荷を届けた（ビールと食料）。運び賃 +8,000 円`, 'good', 2);
+        }
         if (pl.headNote && s.route && s.routeIdx > 3) say(s, pl.headNote, 'info', 1.5);
       }
       // 自動歩行は小屋で止まる（泊まるか、先へ進むか決める）
@@ -895,7 +918,16 @@ function doAction(s: GameState, a: Action) {
     say(s, p.helmetOn ? 'ヘルメットをかぶった' : `ヘルメットを脱いで${s.look.hat === 'none' ? 'ザックにかけた' : '帽子にかぶり替えた'}`, 'info');
     return;
   }
-  if (a === 'photo') { s.stats.photos++; s.events.push({ type: 'photo' }); return; }
+  if (a === 'photo') {
+    s.stats.photos++;
+    s.events.push({ type: 'photo' });
+    if (p.fit.skills?.includes('stream') && s.t - ((s as GameState & { cheerAt?: number }).cheerAt ?? -1e9) > 600) {
+      (s as GameState & { cheerAt?: number }).cheerAt = s.t;
+      p.mental = Math.min(100, p.mental + 4);
+      say(s, `配信のコメント「${pick(s.rng, ['きれい！', 'がんばれー！', 'その山どこ？', '行ってみたい', '888888'])}」`, 'info', 1.5);
+    }
+    return;
+  }
   if (a.startsWith('repel:')) { repel(s, a.slice(6)); return; }
   if (p.mode === 'slide') return;
   if (a === 'drill') { startDrill(s); return; }
@@ -921,6 +953,10 @@ function doAction(s: GameState, a: Action) {
     if (!has(s.gear, 'lamp')) { say(s, 'ヘッドランプを持っていない', 'warn'); return; }
     p.lampOn = !p.lampOn;
     say(s, p.lampOn ? 'ヘッドランプをつけた' : 'ヘッドランプを消した', 'info');
+    return;
+  }
+  if ((a === 'down' || a === 'rain') && p.fit.skills?.some((k) => k === 'naked' || k === 'bear' || k === 'gorilla')) {
+    say(s, p.fit.skills?.includes('naked') ? '服は着ない主義だ（ふんどし一丁で行く）' : '毛皮があるので服は着ない', 'info');
     return;
   }
   if (a === 'down') {
@@ -993,6 +1029,7 @@ function doAction(s: GameState, a: Action) {
   if (a === 'buy:water' || a === 'buy:snack' || a === 'buy:meal' || a === 'buy:beer' || a === 'charge' || a === 'bath' || a === 'clinic' || a === 'toilet') {
     if (!here || !here.hut) { say(s, '小屋のそばでないとできない', 'warn'); return; }
     const h = here.hut;
+    if (p.fit.skills?.includes('bear') && here.hut) { say(s, '「クマだ！」小屋は大騒ぎ。売店も使えない（クマは山の水と木の実で）', 'warn', 2); return; }
     if (!here.open) { say(s, `${h.name}は営業期間外（閉まっている）`, 'warn'); return; }
     if (a === 'buy:water') {
       if (h.water === null) { say(s, 'ここでは水を売っていない', 'warn'); return; }
@@ -1015,7 +1052,7 @@ function doAction(s: GameState, a: Action) {
     if (a === 'buy:beer') {
       // 小屋の前のベンチで缶ビール（子どもはジュース）。気分は上がるが、体の水は減り、高い所では高山病が出やすくなる
       if (!h.shop) { say(s, '売店がない', 'warn'); return; }
-      const kid = p.charaId === 'kid';
+      const kid = !!p.fit.skills?.includes('kid') || p.charaId === 'magician';
       const price = buyPrice(s, kid ? 500 : 900);
       if (!pay(s, price, kid ? 'ジュース' : 'ビール')) return;
       p.mental = Math.min(100, p.mental + (kid ? 6 : 10));
@@ -1108,6 +1145,7 @@ function stay(s: GameState, kind: 'lodge' | 'tent' | 'bivy' | 'winter') {
   let clo = 1.2 + (p.wearDown ? 1.1 * (p.fit.downMul ?? 1) : 0);
   let quality = 0.85;
   let dinner = 0, breakfast = 0;
+  if (p.fit.skills?.includes('bear') && (kind === 'lodge' || kind === 'winter' || kind === 'tent')) { say(s, 'クマは小屋にもテント場にも泊まれない（その場で寝る＝ビバーク）', 'warn', 2); return; }
   if (kind === 'lodge') {
     if (!h || here!.place.kind === 'tentsite') { say(s, '小屋のそばでないと泊まれない', 'warn'); return; }
     if (!here!.open) { say(s, `${h.name}は営業期間外${h.winterRoom ? '（冬期小屋なら使える）' : ''}`, 'warn'); return; }

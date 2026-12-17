@@ -450,7 +450,7 @@ export function buildTrailDetail(
   const pads: { x: number; z: number; y: number }[] = [];
   for (const h of t.helipads) {
     if (Math.hypot(h.x - px, h.z - pz) > DETAIL_R + 100 || !inNear(h.x, h.z, 10)) continue;
-    pads.push({ x: h.x, z: h.z, y: buildHelipad(sb, h.x, h.z, surf) });
+    pads.push({ x: h.x, z: h.z, y: buildHelipad(sb, h.x, h.z, surf, h.deck) });
   }
   const structGeo = sb.geometry();
   const waterGeo = buildRivers(t, px, pz, 420, inNear, surf);

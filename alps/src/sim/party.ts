@@ -134,14 +134,38 @@ export function stepNpcs(s: GameState, dt: number) {
     const aside = asideTarget(s, n, i, goingDown && approaching && dP < 7);
     const sp = aside !== 0 ? 1.6 : 0.7;
     n.aside += clamp(aside - n.aside, -sp * dt, sp * dt);
-    if (dP < 4.5 && !n.greeted) {
+    const sk = p.fit.skills ?? [];
+    if (sk.includes('bear') && dP < 14 && !n.greeted) {
+      // 主人公がクマ：登山者は叫んで引き返していく
       n.greeted = true;
-      const text = n.kind === 'staff' ? 'こんにちは。小屋はもうすぐですよ' : n.kind === 'runner' ? 'こんにちは！ 失礼します！' : pick(s.rng, goingDown ? GREET_DOWN : GREET_UP);
+      n.dir = -n.dir as 1 | -1;
+      n.v *= 1.6;
+      const text = pick(s.rng, ['クマだーっ！', 'ク、クマ！ 落ち着いて…', 'ひぃっ！']);
+      n.speech = text;
+      n.speechT = 4;
+      s.events.push({ type: 'speech', who: 'npc', id: n.id, text });
+      say(s, `登山者「${text}」（引き返していった）`, 'info');
+    } else if (dP < 4.5 && !n.greeted) {
+      n.greeted = true;
+      let text = n.kind === 'staff' ? 'こんにちは。小屋はもうすぐですよ' : n.kind === 'runner' ? 'こんにちは！ 失礼します！' : pick(s.rng, goingDown ? GREET_DOWN : GREET_UP);
+      let extra = '';
+      // 主人公によって、すれ違う人の反応が変わる
+      if (sk.includes('gorilla')) text = pick(s.rng, ['ゴ、ゴリラ…？ こんにちは…', 'えっ、ゴリラ！？', '（写真を撮られた）']);
+      else if (sk.includes('naked')) text = pick(s.rng, ['（二度見）…こ、こんにちは', 'さ、寒くないんですか！？', 'すごい筋肉ですね…']);
+      else if (sk.includes('giant')) text = pick(s.rng, ['Hello! …こんにちは！', '大きい！ どこから来たんですか？', 'こんにちは！ ナイスファイト！']);
+      else if (sk.includes('stream')) text = pick(s.rng, ['あっ、いつも動画見てます！', 'こんにちは！ 配信中ですか？', '（カメラに手を振った）']);
+      else if (sk.includes('porter')) text = pick(s.rng, ['すごい荷物！ おつかれさまです！', '歩荷さんだ、ありがとうございます！']);
+      else if (sk.includes('ultra')) text = pick(s.rng, ['速っ！ がんばって！', 'こんにちは！ 道を空けますね']);
+      else if (sk.includes('kid') && chance(s.rng, 0.5)) {
+        text = pick(s.rng, ['えらいね！ 飴あげる', '小さいのにすごいね！ チョコどうぞ', 'がんばってるね！ これ食べて']);
+        p.gut += 120;
+        extra = '（おやつをもらった）';
+      }
       n.speech = text;
       n.speechT = 4;
       s.stats.greeted++;
       s.events.push({ type: 'speech', who: 'npc', id: n.id, text });
-      say(s, `すれ違った登山者「${text}」`, 'info');
+      say(s, `すれ違った登山者「${text}」${extra}`, 'info');
       p.mental = Math.min(100, p.mental + 1.5 * (p.fit.greetMul ?? 1));
     }
     if (n.wait > 0) n.wait -= dt;
@@ -391,6 +415,7 @@ export function stepAnimals(s: GameState, dt: number) {
       else if (a.kind === 'shika') say(s, 'ニホンジカ。高山の花を食べてしまう。増えすぎが問題になっている', 'info', 2);
       else if (a.kind === 'saru') say(s, 'ニホンザルの群れ。食べ物を見せないように。ホイッスルや爆竹で追い払える', 'warn', 2.5);
       else if (a.kind === 'inoshishi') { say(s, 'イノシシだ！ 刺激しないように。向かってきたら追い払う', 'danger', 2.5); p.mental -= 6; }
+      else if (p.fit.skills?.includes('bear')) { say(s, 'ほかのツキノワグマがいる。においをかいで、お互いに知らんぷり', 'info', 2); a.state = 'flee'; a.stateT = 0; }
       else { say(s, 'ツキノワグマだ！ 背中を見せず、ゆっくり後ずさり。近づいてきたら撃退スプレー', 'danger', 3.5); p.mental -= 15; }
     }
     if (a.state === 'flee') {

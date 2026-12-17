@@ -572,6 +572,8 @@ export interface PackOpts {
   extras?: string[];
   /** ザックの上に巻いたロープ */
   rope?: boolean;
+  /** 歩荷の背負子（木の枠に、ビールの箱・段ボール・ガスボンベを高く積む） */
+  porter?: boolean;
 }
 
 /** ザックの外にかけたヘルメット（丸い面を後ろへ） */
@@ -745,6 +747,10 @@ export function addPack(kit: Kit, fit: Fit, o: PackOpts) {
   kit.xf = fit.torso;
   // 腰の当て物（背中のくぼみを埋める）
   kit.add('Spine', 'fab', tf(new RoundedBoxGeometry(0.22, 0.15, 0.06, 2, 0.02), [0, 1.11, -0.125]), dark);
+  if (o.porter) {
+    addPorterLoad(kit, zf);
+    return;
+  }
   if (o.baby) {
     addBabyCarrier(kit, base, zf);
     if (o.extras?.length) addExtras(kit, fit, o.extras.filter((e) => e !== 'rifle'), 0, 0, 0);
@@ -829,6 +835,83 @@ export function addPack(kit: Kit, fit: Fit, o: PackOpts) {
     kit.add('Spine2', 'fab', tf(mg, [0, y0 - 0.06, cz - 0.01], [0, 0, Math.PI / 2]), (p) => (Math.floor((p.x + 1) * 22) % 2 ? 0xe2b81c : 0xb8b4a8));
     for (const s of [-1, 1]) kit.add('Spine2', 'fab', tf(new THREE.TorusGeometry(0.068, 0.004, 4, 16), [s * w * 0.3, y0 - 0.06, cz - 0.01], [0, Math.PI / 2, 0]), dark);
   }
+}
+
+/** 歩荷の背負子：木の枠と、ひもで縛った荷（ビールの箱・段ボール・米袋・ガスボンベ）。基準の胴の座標 */
+function addPorterLoad(kit: Kit, zf: number) {
+  const wood = 0x8a6238, rope = 0xd8c8a0;
+  const x0 = 0.17, zb = zf - 0.02, y0 = 0.86, y1 = 2.05;
+  // 枠：縦の 2 本・横木・下の台
+  for (const s of [-1, 1]) kit.add('Spine2', 'hard', tf(new THREE.BoxGeometry(0.035, y1 - y0, 0.035), [s * x0, (y0 + y1) / 2, zb]), wood);
+  for (const y of [1.05, 1.35, 1.65, 1.95]) kit.add('Spine2', 'hard', tf(new THREE.BoxGeometry(x0 * 2 + 0.03, 0.03, 0.025), [0, y, zb]), wood);
+  kit.add('Spine2', 'hard', tf(new THREE.BoxGeometry(x0 * 2 + 0.06, 0.035, 0.36), [0, y0 + 0.02, zb - 0.17]), wood);
+  for (const s of [-1, 1]) kit.add('Spine2', 'hard', tf(new THREE.BoxGeometry(0.03, 0.03, 0.4), [s * x0, y0 + 0.2, zb - 0.16], [0.75, 0, 0]), wood);
+  // 荷：下からビールの箱 2 つ・段ボール・米袋、いちばん上にガスボンベ
+  const box = (w: number, h: number, d: number, y: number, c: (p: THREE.Vector3) => number, r = 0) =>
+    kit.add('Spine2', 'fab', tf(new RoundedBoxGeometry(w, h, d, 1, 0.01), [0, y + h / 2, zb - 0.03 - d / 2], [0, r, 0]), c);
+  let y = y0 + 0.04;
+  for (let i = 0; i < 2; i++) {
+    const h = 0.24;
+    const yb = y;
+    // 缶ビールの箱：金色に、横に青い帯
+    box(0.42, h, 0.3, y, (p) => (Math.abs(p.y - (yb + h * 0.55)) < 0.03 ? 0x1c3c8a : 0xd8b040), i * 0.04);
+    y += h + 0.005;
+  }
+  box(0.44, 0.3, 0.34, y, (p) => (Math.abs(p.x) < 0.02 ? 0x8a6a40 : 0xb08a58));
+  y += 0.305;
+  // 米袋（白くて丸い）
+  kit.add('Spine2', 'fab', tf(new THREE.CapsuleGeometry(0.11, 0.24, 4, 10), [0, y + 0.1, zb - 0.18], [0, 0, Math.PI / 2], [1, 0.9, 1.2]), (p) => (Math.abs(p.x) < 0.05 ? 0x3a7a3a : 0xf2f0ea));
+  y += 0.2;
+  // ガスボンベ（横に寝かせる）
+  kit.add('Spine2', 'hard', tf(new THREE.CapsuleGeometry(0.09, 0.26, 4, 12), [0, y + 0.09, zb - 0.16], [0, 0, Math.PI / 2]), (p) => (Math.abs(p.x) > 0.2 ? 0x707478 : 0xc8c8c4));
+  // 縛るひも
+  for (const yy of [y0 + 0.17, y0 + 0.62, y0 + 0.95, y - 0.05]) kit.add('Spine2', 'fab', tf(new THREE.BoxGeometry(0.47, 0.016, 0.4), [0, yy, zb - 0.2]), rope);
+  kit.add('Spine2', 'fab', tf(new THREE.BoxGeometry(0.02, y - y0, 0.39), [0.08, (y + y0) / 2, zb - 0.2]), rope);
+}
+
+/** 自撮り棒とスマートフォン（配信用）。右手で握り、指の先の向きへ伸ばす（元の姿勢は手のひらが下・指が外） */
+export function addSelfieStick(kit: Kit, fit: Fit) {
+  kit.xf = null;
+  const hand = fit.bone.RightHand, mid = fit.bone.RightHandMiddle1;
+  if (!hand) return;
+  const out = mid ? Math.sign(mid.x - hand.x) || -1 : -1;
+  const c = hand.clone().lerp(mid ?? hand, 0.7).add(V(0, -0.03, 0));
+  // 柄は前（親指の向き）と上へ斜めに 0.75 m。先にスマートフォン（画面は自分のほう）
+  const dir = V(out * 0.35, 0.35, 0.87).normalize();
+  const len = 0.75;
+  const mid2 = c.clone().addScaledVector(dir, len / 2);
+  const q = new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), dir);
+  const e = new THREE.Euler().setFromQuaternion(q);
+  kit.add('RightHand', 'hard', tf(new THREE.CylinderGeometry(0.008, 0.012, len, 8), [mid2.x, mid2.y, mid2.z], [e.x, e.y, e.z]), (p) => (p.distanceTo(c) < 0.12 ? 0x1a1a1a : 0x9aa0a6));
+  const tip = c.clone().addScaledVector(dir, len + 0.02);
+  kit.add('RightHand', 'hard', tf(new RoundedBoxGeometry(0.075, 0.15, 0.012, 2, 0.006), [tip.x, tip.y, tip.z], [e.x, e.y, e.z]), 0x1c1c22);
+  kit.add('RightHand', 'glow', tf(new THREE.CircleGeometry(0.008, 10), [tip.x, tip.y + 0.05, tip.z], [e.x, e.y, e.z]), 0xff3030);
+}
+
+/** ゴリラの頭：大きな頭と頭のてっぺんの盛り上がり、黒い顔・張り出した眉・低い鼻・小さな耳（基準の頭の座標。人の頭は描かずにこれをかぶせる） */
+export function addGorillaHead(kit: Kit, fit: Fit, fur: number) {
+  kit.xf = fit.head;
+  const furC = new THREE.Color(fur), face = 0x45403c, dark = 0x1c1816;
+  const furFn = (p: THREE.Vector3) => furC.clone().multiplyScalar(0.78 + 0.45 * hashf(p.x * 90, p.y * 90, p.z * 90));
+  const ell = (r: [number, number, number], c: [number, number, number], col: number | ((p: THREE.Vector3) => THREE.Color), seg = 18) =>
+    kit.add('Head', 'fab', tf(new THREE.SphereGeometry(1, seg, Math.round(seg * 0.7)), c, [0, 0, 0], r), col);
+  ell([0.122, 0.13, 0.13], [0, 1.69, -0.012], furFn, 22);
+  ell([0.05, 0.075, 0.105], [0, 1.79, -0.035], furFn);
+  ell([0.128, 0.095, 0.11], [0, 1.59, 0.012], furFn);
+  ell([0.15, 0.1, 0.13], [0, 1.49, -0.02], furFn);
+  // 顔（毛のない黒い皮膚）
+  ell([0.088, 0.1, 0.06], [0, 1.635, 0.083], face);
+  ell([0.085, 0.058, 0.062], [0, 1.585, 0.105], face);
+  kit.add('Head', 'fab', tf(new THREE.CapsuleGeometry(0.027, 0.12, 4, 10), [0, 1.706, 0.108], [0, 0, Math.PI / 2], [1, 1, 0.9]), 0x34302c);
+  ell([0.046, 0.03, 0.022], [0, 1.626, 0.146], dark, 12);
+  for (const sx of [-1, 1]) {
+    ell([0.009, 0.007, 0.006], [sx * 0.017, 1.617, 0.165], 0x050505, 8);
+    ell([0.0135, 0.0135, 0.0135], [sx * 0.037, 1.672, 0.118], 0x2a1608, 10);
+    ell([0.004, 0.004, 0.004], [sx * 0.033, 1.676, 0.13], 0xd0c8c0, 6);
+    ell([0.013, 0.024, 0.02], [sx * 0.123, 1.665, 0.0], face, 10);
+  }
+  kit.add('Head', 'fab', tf(new THREE.BoxGeometry(0.075, 0.005, 0.012), [0, 1.56, 0.162]), 0x0e0c0c);
+  kit.xf = null;
 }
 
 function addBabyCarrier(kit: Kit, base: THREE.Color, zf: number) {

@@ -133,10 +133,12 @@ export interface Helipad {
   x: number;
   z: number;
   y: number;
+  /** 急な斜面では、鉄骨の台の上に作る */
+  deck?: boolean;
 }
 
 /** 小屋の荷揚げ・救助で使うヘリポート（大きな小屋） */
-const HELI_HUTS = ['槍ヶ岳山荘', '穂高岳山荘', '涸沢ヒュッテ', '燕山荘', '北穂高小屋', '西穂山荘', '双六小屋', '常念小屋', '蝶ヶ岳ヒュッテ', '南岳小屋', '大天荘', '三俣山荘', '鏡平山荘', '槍沢ロッジ', '岳沢小屋', '合戦小屋'];
+const HELI_HUTS = ['槍ヶ岳山荘', '穂高岳山荘', '涸沢ヒュッテ', '燕山荘', '北穂高小屋', '西穂山荘', '双六小屋', '常念小屋', '蝶ヶ岳ヒュッテ', '南岳小屋', '大天荘', '三俣山荘', '鏡平山荘', '槍沢ロッジ', '岳沢小屋'];
 
 const near = (p: TrailPt, x: number, z: number, r: number) => (p.x - x) ** 2 + (p.z - z) ** 2 < r * r;
 
@@ -345,11 +347,11 @@ function findHelipads(t: Terrain): Helipad[] {
     const hp = placeByName(t, name);
     if (!hp) continue;
     const box = t.huts.find((h) => h.placeId === hp.id);
-    // 小屋から 25〜70 m の、平らで道から少し離れた所
+    // 小屋から 25〜110 m の、平らで道から少し離れた所（斜面だと石積みの土台が高い壁になるので、できるだけ平らな所）
     let best: { x: number; z: number; y: number; c: number } | null = null;
-    for (let r = 25; r <= 70; r += 9) {
-      for (let k = 0; k < 16; k++) {
-        const ang = (k / 16) * Math.PI * 2;
+    for (let r = 25; r <= 110; r += 7) {
+      for (let k = 0; k < 24; k++) {
+        const ang = (k / 24) * Math.PI * 2;
         const x = hp.x + Math.sin(ang) * r, z = hp.z + Math.cos(ang) * r;
         if (x < 30 || z < 30 || x > t.width - 30 || z > t.depth - 30) continue;
         let lo = Infinity, hi = -Infinity;
@@ -360,11 +362,12 @@ function findHelipads(t: Terrain): Helipad[] {
         const td = t.trailDist[cellIndex(t, x, z)];
         if (td < 9) continue;
         if (box && Math.hypot(box.x - x, box.z - z) < Math.max(box.hd, box.hw) * 1.4 + 10) continue;
-        const c = hi - lo + r * 0.02;
+        const c = hi - lo + r * 0.012;
         if (!best || c < best.c) best = { x, z, y: (lo + hi) / 2, c };
       }
     }
-    if (best && best.c < 6) out.push({ hut: name, x: best.x, z: best.z, y: best.y });
+    if (best && best.c < 3.2) out.push({ hut: name, x: best.x, z: best.z, y: best.y });
+    else if (best && best.c < 12) out.push({ hut: name, x: best.x, z: best.z, y: best.y, deck: true });
   }
   return out;
 }

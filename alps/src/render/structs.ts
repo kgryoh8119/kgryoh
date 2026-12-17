@@ -456,8 +456,47 @@ export function buildBench(g: GeoBuf, x: number, y: number, z: number, yaw: numb
 
 const PAD = C(150, 148, 142), PAD_W = C(236, 236, 232), PAD_Y = C(232, 200, 60), STONE = C(128, 122, 114);
 
-/** ヘリポート：砂利をならした丸い場所に白い円と H */
-export function buildHelipad(g: GeoBuf, x: number, z: number, surf: (x: number, z: number) => number) {
+/** 急な斜面のヘリポート：鉄骨の脚と梁の上に、四角い鉄の床 */
+function helipadDeck(g: GeoBuf, x: number, z: number, surf: (x: number, z: number) => number) {
+  const H = 7.2;
+  let y = -Infinity;
+  for (const [ox, oz] of [[0, 0], [H, H], [-H, H], [H, -H], [-H, -H], [H, 0], [-H, 0], [0, H], [0, -H]]) y = Math.max(y, surf(x + ox, z + oz));
+  y += 0.6;
+  // 床（鉄の格子）と縁
+  g.box([x, y - 0.12, z], [1, 0, 0], [0, 1, 0], H, 0.12, H, PAD, 0.9);
+  for (const s of [-1, 1]) {
+    g.box([x + s * H, y - 0.25, z], [0, 0, 1], [0, 1, 0], H, 0.2, 0.1, STEEL_D);
+    g.box([x, y - 0.25, z + s * H], [1, 0, 0], [0, 1, 0], H, 0.2, 0.1, STEEL_D);
+  }
+  // 脚：3.6 m ごと。地面まで伸ばし、筋かいを入れる
+  for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) {
+    const px = x + i * 3.6, pz = z + j * 3.6, gy = surf(px, pz) - 0.3;
+    if (y - gy < 0.4) continue;
+    g.bar([px, gy, pz], [px, y - 0.3, pz], 0.09, STEEL_D);
+    if (i < 2 && y - gy > 1.5) g.bar([px, gy + 0.3, pz], [px + 3.6, y - 0.4, pz], 0.035, STEEL);
+    if (j < 2 && y - gy > 1.5) g.bar([px, gy + 0.3, pz], [px, y - 0.4, pz + 3.6], 0.035, STEEL);
+  }
+  for (let i = -2; i <= 2; i++) {
+    g.box([x + i * 3.6, y - 0.38, z], [0, 0, 1], [0, 1, 0], H, 0.12, 0.08, STEEL_D);
+    g.box([x, y - 0.38, z + i * 3.6], [1, 0, 0], [0, 1, 0], H, 0.12, 0.08, STEEL_D);
+  }
+  // 白い円の代わりに四角の縁取りと H
+  for (const s of [-1, 1]) {
+    g.box([x + s * (H - 0.5), y + 0.01, z], [0, 0, 1], [0, 1, 0], H - 0.5, 0.02, 0.15, PAD_W);
+    g.box([x, y + 0.01, z + s * (H - 0.5)], [1, 0, 0], [0, 1, 0], H - 0.5, 0.02, 0.15, PAD_W);
+  }
+  g.box([x - 1.2, y + 0.02, z], [0, 0, 1], [0, 1, 0], 1.8, 0.02, 0.25, PAD_W);
+  g.box([x + 1.2, y + 0.02, z], [0, 0, 1], [0, 1, 0], 1.8, 0.02, 0.25, PAD_W);
+  g.box([x, y + 0.02, z], [1, 0, 0], [0, 1, 0], 1.2, 0.02, 0.22, PAD_W);
+  const wx = x + H + 1.2, wz = z + 2, wy = surf(wx, wz);
+  g.bar([wx, wy - 0.2, wz], [wx, wy + 4, wz], 0.04, STEEL);
+  g.bar([wx, wy + 3.9, wz], [wx + 1.2, wy + 3.7, wz + 0.3], 0.12, PAD_Y, [0, 1, 0], 0.8);
+  return y;
+}
+
+/** ヘリポート：砂利をならした丸い場所に白い円と H（急な斜面では鉄骨の台） */
+export function buildHelipad(g: GeoBuf, x: number, z: number, surf: (x: number, z: number) => number, deck = false) {
+  if (deck) return helipadDeck(g, x, z, surf);
   const y0 = surf(x, z);
   let y = y0;
   for (let a = 0; a < 6; a++) y = Math.max(y, surf(x + Math.cos(a) * 6, z + Math.sin(a) * 6));

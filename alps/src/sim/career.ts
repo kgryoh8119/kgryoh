@@ -223,7 +223,7 @@ export function applyCareer(f: Fitness, cr: CareerSave | null): Fitness {
     if (id === 'ironlegs') { f.fatigueKJ *= 1.12; f.speedMul = (f.speedMul ?? 1) * 1.03; }
     if (id === 'rockwalk') f.rockSlipMul = 0.7;
     if (id === 'nightowl') { f.lampMul = 2; f.nightSlipMul = 0.8; }
-    if (id === 'bearwise') { f.animalMul = 0.4; f.repelBonus = 0.15; }
+    if (id === 'bearwise') { f.animalMul = Math.min(f.animalMul ?? 1, 0.4); f.repelBonus = 0.15; }
     if (id === 'charm') { f.hutMul = (f.hutMul ?? 1) * 0.9; f.greetMul = 2; }
     if (id === 'photographer') f.photoMul = 2;
     if (id === 'cook') f.foodMul = Math.max(f.foodMul ?? 1, 1.4);

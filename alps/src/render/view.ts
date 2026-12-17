@@ -18,7 +18,7 @@ import { createPrecip } from './fx.ts';
 import { createLabels } from './labels.ts';
 import { createSigns } from './signs.ts';
 import {
-  initPeople, startPeople, setPeopleGround, setPeopleFeat, loadModel, modelReady, createPerson, createAnimal, peopleReady, CHARA_MODEL, HIKER_MODELS, RUNNER_MODELS, GUIDE_MODELS, STAFF_MODELS, OWN_HAT,
+  initPeople, startPeople, setPeopleGround, setPeopleFeat, loadModel, modelReady, createPerson, createAnimal, peopleReady, CHARA_MODEL, HIKER_MODELS, RUNNER_MODELS, GUIDE_MODELS, STAFF_MODELS, OWN_HAT, BEAR_MODEL,
   outfitKey, type Person, type Outfit, type AnimalView, type Pose,
 } from './people.ts';
 
@@ -202,6 +202,16 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     const snowy = winter || s.season.id === 'spring';
     if (!on && ((winter && head === 'none') || (snowy && has(g, 'knit')))) head = 'knit';
     if (!on && OWN_HAT.has(model)) head = 'none';
+    // キャラごとの体と持ち物：裸族（ふんどし一丁）・ゴリラ（毛皮・頭）・トレラン（半袖と短パン）・配信者（自撮り棒）・歩荷（背負子）
+    const sk = ch.skills;
+    const special: Partial<Outfit> = sk.includes('naked') ? { body: 'naked', skin: ch.look.skin, jacket: undefined }
+      : sk.includes('gorilla') ? { body: 'gorilla', skin: 0x2e2a28, jacket: undefined, head: 'none', poles: false, eyes: undefined, balaclava: undefined, gloves: undefined, helmetOnPack: helmet ? lk.helmetColor : undefined }
+        : sk.includes('ultra') ? { body: 'sport', skin: ch.look.skin, packL: Math.min(g.pack.liters, 12) }
+          : sk.includes('giant') ? { jacket: lk.wear !== 'wearnone' ? lk.wearColor : ch.look.jacket }
+          : sk.includes('stream') ? { selfie: true, poles: false }
+            : sk.includes('porter') ? { porter: true, packL: 60 }
+              : sk.includes('bear') ? { jacket: undefined, poles: false, eyes: undefined, balaclava: undefined, gloves: undefined, boots: undefined, crampons: false, axeHand: false, camera: false }
+                : {};
     return {
       model, pack: lk.packColor,
       hat: on ? lk.helmetColor : head === 'knit' && lk.hat !== 'knit' ? 0x2a3a6a : lk.hatColor,
@@ -217,6 +227,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       balaclava: winter && has(g, 'balaclava') ? 0x1d2026 : undefined,
       gloves: snowy && has(g, 'gloves') ? 0x202226 : undefined,
       boots: snowy && has(g, 'boots') ? 0x2e3136 : undefined,
+      ...special,
     };
   }
   let meKey = '';
@@ -294,22 +305,24 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       meKey = outfitKey(myOutfit);
       if (me) {
         const bs = bodyScale(charaById(p.charaId));
-        // 体格はモデルの形にもう出ているので、横幅の差は半分だけ
+        // 体格はモデルの形にもう出ているので、横幅の差は半分だけ。クマは目の高さが低い
         const w = 1 + (bs.w - 1) * 0.5;
-        me.root.scale.set(w * bs.h, bs.h, w * bs.h);
-        eyeK = bs.h;
+        if (myOutfit.model === BEAR_MODEL) eyeK = 0.55;
+        else { me.root.scale.set(w * bs.h, bs.h, w * bs.h); eyeK = bs.h; }
         scene.add(me.root);
       }
     }
     if (me) {
-      const jacket = p.wearRain ? s.look.rainColor : p.wearDown ? s.look.downColor : undefined;
+      // 裸族・ゴリラ・クマは服を着ない
+      const bare = !!myOutfit.body && myOutfit.body !== 'sport' || myOutfit.model === BEAR_MODEL;
+      const jacket = bare ? undefined : p.wearRain ? s.look.rainColor : p.wearDown ? s.look.downColor : undefined;
       const st = p.mode === 'walk' ? (p.gasp > 0 ? 'gasp' : p.careful ? 'careful' : 'walk')
         : p.mode === 'rest' || p.mode === 'treat' ? 'sit'
           : p.mode === 'bivouac' ? (night ? 'sleep' : 'sit')
             : p.mode === 'down' || p.mode === 'dead' ? p.mode : p.mode === 'slide' ? 'slide' : 'walk';
       const pose: Pose = {
         x: p.x, y: p.y, z: p.z, heading: p.heading, speed: p.moving ? p.speed : 0, grade: p.grade, fatigue: p.fatigue, breath: p.breath,
-        state: st, lamp: p.lampOn, jacket, puffy: p.wearDown, shiny: p.wearRain, cover: p.wearRain ? s.look.rainColor : undefined, splint: p.fracture === 2, limp: p.fracture > 0 || charaById(p.charaId).injury === 2,
+        state: st, lamp: p.lampOn, jacket, puffy: !bare && p.wearDown, shiny: !bare && p.wearRain, cover: p.wearRain ? s.look.rainColor : undefined, splint: p.fracture === 2, limp: p.fracture > 0 || charaById(p.charaId).injury === 2,
         fast, snow: snowUnder(s, p.x, p.z),
       };
       // 自分の目で見ているとき（景色・撮影の景色）は自分の体を描かない（帽子のつばや髪が目の前を横切ってちらつく）

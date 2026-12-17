@@ -153,7 +153,20 @@ describe('主人公', () => {
     const res = applyReward(sv, c, 'enzan', r, true, 30000);
     expect(sv.clears).toBe(1);
     expect(res.unlockedNow.map((u) => u.id)).toContain('injured');
-    expect(CHARAS.filter((x) => unlocked(sv, x)).length).toBe(9);
+    expect(res.unlockedNow.map((u) => u.id)).toContain('kid');
+    expect(CHARAS.filter((x) => unlocked(sv, x)).length).toBe(10);
+  });
+
+  it('下山を重ねると変わったキャラも使えるようになり、10 回でクマまで全員そろう', () => {
+    const sv = emptySave();
+    const order: string[] = [];
+    for (let i = 0; i < 10; i++) {
+      sv.clears = i + 1;
+      for (const c of CHARAS) if ((c.unlockClears ?? 0) === sv.clears) order.push(c.id);
+    }
+    expect(order).toEqual(expect.arrayContaining(['kid', 'youtuber', 'ultra', 'giant', 'naked', 'porter', 'gorilla', 'bear']));
+    expect(order.indexOf('bear')).toBe(order.length - 1);
+    expect(CHARAS.every((c) => unlocked(sv, c))).toBe(true);
   });
 
   it('ごほうびは難しいコース・冬・泊まりで増え、救助されると減る', () => {

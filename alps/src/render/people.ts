@@ -13,10 +13,11 @@ import { clamp, smoothstep } from '../sim/noise.ts';
 import { LAYER_NEAR, patchMaterial } from './shared.ts';
 import {
   addHeadwear, addHood, addLamp, addPack, addPackCover, buildKit, castGeometry, gearMaterial, Kit, makeFit, poleGeometry, POLE_LEN, rimParams,
-  addEyewear, addCrampons, addIceAxe, addCamera,
+  addEyewear, addCrampons, addIceAxe, addCamera, addSelfieStick, addGorillaHead,
   type Fit, type HeadKind,
 } from './gear.ts';
 import { fetchBytes } from '../sim/data.ts';
+import { BearRig, type BearMode } from './bear.ts';
 import type { Animal } from '../sim/state.ts';
 
 // ---------------------------------------------------------------- 誰がどのキャラか
@@ -25,7 +26,10 @@ import type { Animal } from '../sim/state.ts';
 export const CHARA_MODEL: Record<string, string> = {
   salaryman: 'Josh', cook: 'Steve', runner: 'Sophie', lifter: 'Pete', scientist: 'Aj', rich: 'Joe',
   granny: 'Sporty_Granny', magician: 'Ty', injured: 'Remy', papa: 'Brian', guide: 'Kate',
+  kid: 'Timmy', youtuber: 'Michelle', ultra: 'Bryce', giant: 'Brute', naked: 'Brute', porter: 'Peasant_Man', gorilla: 'Brute', bear: 'bear',
 };
+/** クマは読み込むモデルではなく、形を組み立てる（bear.ts） */
+export const BEAR_MODEL = 'bear';
 /** すれ違う人・仲間 */
 export const HIKER_MODELS = ['Megan', 'Bryce', 'Adam', 'Leonard', 'David', 'Elizabeth', 'Jody', 'Shannon'];
 export const RUNNER_MODELS = ['Jody', 'Shannon'];
@@ -68,6 +72,13 @@ export interface Outfit {
   balaclava?: number;
   gloves?: number;
   boots?: number;
+  /** 体の塗り方：裸族（ふんどし一丁）・ゴリラ（毛と頭）・半袖と短パン。skin はそのときの肌・毛の色 */
+  body?: 'naked' | 'gorilla' | 'sport';
+  skin?: number;
+  /** 自撮り棒（配信） */
+  selfie?: boolean;
+  /** 歩荷の背負子 */
+  porter?: boolean;
 }
 
 /** 見た目が同じかどうか（作り直すか決める） */
@@ -169,7 +180,7 @@ export function initPeople(dir: string): Promise<void> {
 export function startPeople() { kick?.(); kick = null; }
 
 export const peopleReady = () => !!anims;
-export const modelReady = (name: string) => templates.has(name);
+export const modelReady = (name: string) => name === BEAR_MODEL || templates.has(name);
 
 // 読み込みの順番：自分と仲間（急ぎ）を先に。すれ違う人（あとで）は、急ぎがないときに 1 人ずつ
 const waiting: string[] = [];
@@ -191,6 +202,7 @@ function pump() {
 
 /** キャラのモデルを読み込み始める（読み込み済み・読み込み中なら何もしない）。later なら急ぎのあとで */
 export function loadModel(name: string, later = false): Promise<void> {
+  if (name === BEAR_MODEL) return Promise.resolve();
   const p = pending.get(name);
   if (p) return p;
   if (later) {
@@ -228,6 +240,17 @@ function makeTemplate(name: string, g: GLTF): Template {
     bind.set(geo, B);
     const pos = geo.attributes.position;
     const part = geo.getAttribute('_part') ?? new THREE.BufferAttribute(new Uint8Array(pos.count), 1);
+    // 手に持っている武器（Brute の大きな斧）は消す：右手の骨についた「その他」の部分
+    if (name === 'Brute' && geo.index) {
+      const si = geo.getAttribute('skinIndex'), rh = sk.bones.findIndex((b) => b.name === 'RightHand');
+      const src = geo.index, keep: number[] = [];
+      for (let i = 0; i + 2 < src.count; i += 3) {
+        const a = src.getX(i);
+        if (part.getX(a) === 6 && si && si.getX(a) === rh) continue;
+        keep.push(a, src.getX(i + 1), src.getX(i + 2));
+      }
+      geo.setIndex(keep);
+    }
     geo.deleteAttribute('_part');
     geo.setAttribute('aPart', part);
     const idx = geo.index;
@@ -334,6 +357,9 @@ interface PersonUniforms {
   /** 目出し帽・手袋・冬靴の色（w が 1 のとき塗る） */
   uFace: { value: THREE.Vector4 };
   uHands: { value: THREE.Vector4 };
+  /** 体の塗り方（x：0 ふつう・1 裸族・2 ゴリラ・3 半袖と短パン、y：半袖の切れ目 |x|、z：短パンの裾の高さ）と、肌・毛の色 */
+  uBody: { value: THREE.Vector4 };
+  uSkin: { value: THREE.Vector4 };
   uShoes: { value: THREE.Vector4 };
 }
 
@@ -352,6 +378,7 @@ uniform mat4 uBindInv;
 uniform vec4 uLm;
 uniform vec4 uShape;
 varying vec3 vBP;
+varying vec3 vBN;
 varying float vPart;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 {
@@ -359,6 +386,7 @@ varying float vPart;`)
   vec3 bp = (uBind * vec4(transformed, 1.0)).xyz;
   vPart = aPart;
   vBP = bp;
+  vBN = normalize(mat3(uBind) * normal);
   if (uShape.x + uShape.y > 0.0) {
     vec3 bn = normalize(mat3(uBind) * normal);
     float reg = smoothstep(uLm.x - 0.03, uLm.x + 0.03, bp.y) * (1.0 - smoothstep(uLm.y - 0.04, uLm.y + 0.01, bp.y))
@@ -385,7 +413,10 @@ uniform mat4 uHeadInv;
 uniform vec4 uFace;
 uniform vec4 uHands;
 uniform vec4 uShoes;
+uniform vec4 uBody;
+uniform vec4 uSkin;
 varying vec3 vBP;
+varying vec3 vBN;
 varying float vPart;`)
       .replace('#include <map_fragment>', `
 // 帽子・ヘルメットの中に入る髪は描かない（はみ出さないように）
@@ -395,6 +426,8 @@ if (uRim.w > 0.5 && vPart > 3.5 && vPart < 4.5) {
   float t = clamp((at - uRim.z) / (2.6 - uRim.z), 0.0, 1.0);
   if (q.y > uRim.x - uRim.y * t * t * (3.0 - 2.0 * t) - 0.006) discard;
 }
+// ゴリラ：人の頭は描かない（ゴリラの頭をかぶせる）
+if (uBody.x > 1.5 && uBody.x < 2.5 && vBP.y > uLm.y + 0.03 && abs(vBP.x) < 0.25) discard;
 #include <map_fragment>
 float jReg = 0.0;
 {
@@ -414,6 +447,32 @@ float jReg = 0.0;
   if (uHands.w > 0.5 && vPart < 0.5 && abs(vBP.x) > uLm.z - 0.05 && vBP.y > uLm.x) diffuseColor.rgb = uHands.rgb * (0.85 + 0.3 * sqrt(lum));
   // 冬靴
   if (uShoes.w > 0.5 && vPart > 2.5 && vPart < 3.5) diffuseColor.rgb = mix(uShoes.rgb * sh, vec3(0.85, 0.35, 0.08), step(0.035, vBP.y) * step(vBP.y, 0.05));
+  // 裸族：服を肌の色にして、腰にふんどし（白い帯と前の垂れ・後ろは細く）
+  float hy = uLm.x + 0.07;
+  if (uBody.x > 0.5 && uBody.x < 1.5) {
+    if (vPart > 0.5 && vPart < 2.5) diffuseColor.rgb = uSkin.rgb * (0.9 + 0.2 * lum);
+    bool band = vBP.y > hy - 0.03 && vBP.y < hy + 0.02 && abs(vBP.x) < 0.24;
+    bool apron = vBP.y > hy - 0.3 && vBP.y < hy && abs(vBP.x) < 0.06 + 0.02 * smoothstep(hy - 0.12, hy, vBP.y) && vBP.z > 0.04 && vBN.z > 0.3;
+    bool back = vBP.y > hy - 0.16 && vBP.y < hy && abs(vBP.x) < 0.025 && vBP.z < 0.0;
+    if ((band || apron || back) && vPart < 3.5) diffuseColor.rgb = vec3(0.93, 0.92, 0.88) * (0.85 + 0.15 * vBN.y + 0.1 * vBN.z);
+    jReg = 0.0;
+  }
+  // ゴリラ：全身の毛（細かいむら）。背中は銀色（シルバーバック）、手のひらと足の裏は黒い皮膚
+  if (uBody.x > 1.5 && uBody.x < 2.5 && vPart < 4.5) {
+    vec3 hp = floor(vBP * 160.0);
+    float n = fract(sin(dot(hp, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+    vec3 fur = uSkin.rgb;
+    float silver = smoothstep(-0.02, -0.08, vBP.z) * step(hy + 0.02, vBP.y) * step(vBP.y, uLm.y - 0.06) * step(abs(vBP.x), 0.2);
+    fur = mix(fur, vec3(0.52, 0.52, 0.5), silver * 0.8);
+    diffuseColor.rgb = fur * (0.72 + 0.5 * n);
+    if (abs(vBP.x) > uLm.z - 0.02 && vBN.y < -0.4) diffuseColor.rgb = vec3(0.13, 0.12, 0.12);
+    jReg = 0.0;
+  }
+  // 半袖と短パン：肘から先と膝から下は肌
+  if (uBody.x > 2.5) {
+    if (vPart > 0.5 && vPart < 1.5 && abs(vBP.x) > uBody.y) diffuseColor.rgb = uSkin.rgb * (0.9 + 0.2 * lum);
+    if (vPart > 1.5 && vPart < 2.5 && vBP.y < uBody.z) diffuseColor.rgb = uSkin.rgb * (0.9 + 0.2 * lum);
+  }
   // 目出し帽：首から上の肌と髪を覆い、目のまわりだけあける
   if (uFace.w > 0.5 && (vPart < 0.5 || (vPart > 3.5 && vPart < 4.5))) {
     vec3 q = (uHeadInv * vec4(vBP, 1.0)).xyz;
@@ -450,6 +509,7 @@ const castCache = new Map<Template, THREE.BufferGeometry | null>();
 const tmpC = new THREE.Color();
 
 export function createPerson(o: Outfit): Person {
+  if (o.model === BEAR_MODEL) return createBearPerson(o);
   const t0 = templates.get(o.model);
   if (!t0) throw new Error(`人物のモデル ${o.model} がまだ読み込まれていない`);
   const tpl: Template = t0;
@@ -466,6 +526,8 @@ export function createPerson(o: Outfit): Person {
     uFace: { value: new THREE.Vector4() },
     uHands: { value: new THREE.Vector4() },
     uShoes: { value: new THREE.Vector4() },
+    uBody: { value: new THREE.Vector4() },
+    uSkin: { value: new THREE.Vector4() },
   };
   const ownMats: THREE.Material[] = [];
   body.traverse((c) => {
@@ -542,8 +604,10 @@ export function createPerson(o: Outfit): Person {
     kit.xf = tpl.fit.head;
     const lamp = addHeadwear(kit, no.head, no.hat);
     if (no.eyes) addEyewear(kit, no.eyes, no.head === 'helmet');
-    addPack(kit, tpl.fit, { liters: no.packL, color: no.pack, axe: no.axe && !no.axeHand, mat: !!no.mat, baby: !!no.baby, belly: !!no.belly, helmet: no.helmetOnPack, extras: no.extras, rope: no.rope });
+    addPack(kit, tpl.fit, { liters: no.packL, color: no.pack, axe: no.axe && !no.axeHand, mat: !!no.mat, baby: !!no.baby, belly: !!no.belly, helmet: no.helmetOnPack, extras: no.extras, rope: no.rope, porter: no.porter });
     if (no.camera) addCamera(kit, tpl.fit);
+    if (no.selfie) addSelfieStick(kit, tpl.fit);
+    if (no.body === 'gorilla') addGorillaHead(kit, tpl.fit, no.skin ?? 0x1e1c1c);
     gearMeshes = buildKit(kit, bones, bindInv, lens);
     const sk = new Kit();
     if (no.crampons) addCrampons(sk, tpl.fit);
@@ -565,6 +629,10 @@ export function createPerson(o: Outfit): Person {
     col(no.balaclava, u.uFace.value);
     col(no.gloves, u.uHands.value);
     col(no.boots, u.uShoes.value);
+    col(no.skin, u.uSkin.value);
+    // 半袖の切れ目（肩と手首の間の 4 割）・短パンの裾（腰と足首の間の 4 割）
+    const lm = tpl.lm;
+    u.uBody.value.set(no.body === 'naked' ? 1 : no.body === 'gorilla' ? 2 : no.body === 'sport' ? 3 : 0, (tpl.fit.bone.LeftArm ? Math.abs(tpl.fit.bone.LeftArm.x) : 0.2) * 0.6 + lm.z * 0.4, lm.x - (lm.x - lm.w) * 0.4, 0);
     poles.forEach((p) => { p.visible = no.poles; p.geometry = poleGeometry(no.poleColor); });
     u.uShape.value.y = no.belly ? 1 : 0;
     const rim = rimParams(no.head);
@@ -581,10 +649,12 @@ export function createPerson(o: Outfit): Person {
   // ---- 動き
   const mixer = new THREE.AnimationMixer(body);
   const acts = new Map<string, THREE.AnimationAction>();
+  // ゴリラは前かがみの重い歩き方。喜ぶときは吠える
+  const remap: Record<string, string> = o.body === 'gorilla' ? { walk: 'mwalk' } : {};
   const act = (n: string) => {
     let a = acts.get(n);
     if (!a) {
-      const c = tpl.clips.get(n);
+      const c = tpl.clips.get(remap[n] ?? n);
       if (!c) return null;
       a = mixer.clipAction(c);
       acts.set(n, a);
@@ -785,6 +855,7 @@ export function createPerson(o: Outfit): Person {
       const reps = k === 'wave' ? 4 : 1;
       const speed = k === 'drink' ? 1.6 : 1;
       if (lastMoving) playShot(`${k}U`, { upper: true, reps, speed });
+      else if (k === 'cheer' && api.outfit.body === 'gorilla') playShot('roar', { from: 0.5 });
       else playShot(k, { reps, speed });
     },
     headWorld(out) { return (bones.Head ?? root).getWorldPosition(out); },
@@ -857,6 +928,19 @@ export function createPerson(o: Outfit): Person {
       }
       if (shot) shot.a.setEffectiveWeight(shot.upper ? upper * 12 : full);
       mixer.update(dt);
+      // ゴリラ：長くて太い腕
+      if (api.outfit.body === 'gorilla') for (const b of [bones.LeftArm, bones.RightArm]) b?.scale.setScalar(1.18);
+      // 配信中：右腕を前に出して、自撮り棒のスマートフォンを顔の前に掲げる（立っている・歩いているとき）
+      if (api.outfit.selfie && !climbing && full < 0.3 && (st === 'walk' || st === 'careful' || st === 'wait' || st === 'gasp') && bones.RightArm && bones.RightForeArm && bones.RightHand) {
+        root.updateMatrixWorld(true);
+        const aim = (b: THREE.Bone, c: THREE.Bone, dir: THREE.Vector3) => {
+          b.getWorldPosition(v1); c.getWorldPosition(v2);
+          qB.setFromUnitVectors(v3.copy(v2).sub(v1).normalize(), dir.applyQuaternion(root.quaternion).normalize());
+          rotateWorld(b, qB);
+        };
+        aim(bones.RightArm, bones.RightForeArm, v4.set(-0.35, -0.75, 0.55));
+        aim(bones.RightForeArm, bones.RightHand, v4.set(-0.05, 0.35, 0.95));
+      }
       // ---- 動きに重ねる
       // ゆるい坂の前傾（登り）・後傾（下り）。急な坂は動きそのものが変わる
       if (moving && (cur === 'walk' || cur === 'tired' || cur === 'careful' || cur === 'limp') && bones.Spine) {
@@ -919,6 +1003,62 @@ export function createPerson(o: Outfit): Person {
   return api;
 }
 
+// ---------------------------------------------------------------- 主人公のクマ
+
+/** 主人公がクマ：四つ足で歩き、休むと座り、寝るときは腹ばい。喜ぶと立ち上がって吠え、ベンチではビールを飲む */
+function createBearPerson(o: Outfit): Person {
+  const rig = new BearRig(1);
+  const root = rig.root;
+  let shot: { mode: BearMode; t: number } | null = null;
+  let lastState = 'walk';
+  const groundAtRig = (x: number, z: number, y: number) => (groundFn ? groundFn(x, z) : y);
+  const api: Person = {
+    root,
+    outfit: o,
+    setOutfit(no) {
+      api.outfit = no;
+      rig.setPack(no.packL > 0 ? no.pack : null, no.packL);
+      root.traverse((c) => c.layers.set(LAYER_NEAR));
+    },
+    update(p, dt) {
+      const st = p.state;
+      const moving = p.speed > 0.08 && (st === 'walk' || st === 'careful' || st === 'gasp');
+      if (st !== lastState && (st === 'down' || st === 'dead' || st === 'slide')) shot = null;
+      lastState = st;
+      let mode: BearMode = moving ? 'walk' : st === 'sit' ? 'sit' : st === 'sleep' ? 'lie' : st === 'down' || st === 'dead' || st === 'slide' ? 'down' : 'stand';
+      if (shot) {
+        shot.t -= dt;
+        if (shot.t <= 0 || (moving && shot.mode !== 'beer')) shot = null;
+        else if (!moving) mode = shot.mode;
+      }
+      // 向きと高さ（坂は前後の地面の高さから）
+      let d = p.heading - root.rotation.y;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      root.rotation.y += d * Math.min(1, dt * 6);
+      const fx = Math.sin(root.rotation.y) * 0.5, fz = Math.cos(root.rotation.y) * 0.5;
+      const gF = groundAtRig(p.x + fx, p.z + fz, p.y), gB = groundAtRig(p.x - fx, p.z - fz, p.y);
+      const grade = Math.max(-1.5, Math.min(1.5, (gF - gB) / 1));
+      root.position.set(p.x, Math.min(gF, gB) + Math.abs(gF - gB) * 0.15, p.z);
+      // 早送りでは足の運びも速める
+      rig.update({ mode, speed: moving ? p.speed * Math.max(1, p.fast ?? 1) : 0, grade }, dt);
+      rig.setLamp(p.lamp);
+      rig.setCover(p.cover);
+    },
+    nod() { rig.nod(); },
+    emote(k) {
+      if (lastState === 'sleep' || lastState === 'down' || lastState === 'dead' || lastState === 'slide') return;
+      if (k === 'beer') shot = { mode: 'beer', t: 14 };
+      else if (k === 'cheer') shot = { mode: 'rear', t: 3 };
+      else if (k === 'wave') shot = { mode: 'wave', t: 2.5 };
+      else rig.nod();
+    },
+    headWorld(out) { return rig.head.getWorldPosition(out); },
+    dispose() { root.traverse((c) => { const m = c as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); }); },
+  };
+  api.setOutfit(o);
+  return api;
+}
+
 // ---------------------------------------------------------------- 動物（簡単な形）
 
 export interface AnimalView {
@@ -926,7 +1066,36 @@ export interface AnimalView {
   update(a: Animal, dt: number, time: number, winter: boolean): void;
 }
 
+/** 野生のクマ：うろつく・近づく・突進する。突進が手前で止まる（威嚇）と、立ち上がって吠えてから去る */
+function createBearAnimal(): AnimalView {
+  const rig = new BearRig(1);
+  rig.root.traverse((c) => c.layers.set(LAYER_NEAR));
+  let last: Animal['state'] = 'idle', rearT = 0, py = NaN, px = 0, pz = 0, grade = 0;
+  return {
+    root: rig.root,
+    update(a, dt) {
+      if (last === 'charge' && a.state === 'flee') rearT = 2.2;
+      if (last === 'idle' && a.state === 'approach') rearT = 1.2;
+      last = a.state;
+      rearT -= dt;
+      const sp = Math.hypot(a.vx, a.vz);
+      // 坂（動いた向きの高さの差）
+      const dd = Math.hypot(a.x - px, a.z - pz);
+      if (Number.isFinite(py) && dd > 0.05) grade += ((a.y - py) / dd - grade) * 0.2;
+      if (!Number.isFinite(py) || dd > 0.05) { py = a.y; px = a.x; pz = a.z; }
+      const root = rig.root;
+      root.position.set(a.x, a.y, a.z);
+      let d = a.heading - root.rotation.y;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      root.rotation.y += d * Math.min(1, dt * 6);
+      const rear = rearT > 0;
+      rig.update({ mode: rear ? 'rear' : sp > 0.1 ? 'walk' : 'stand', speed: rear ? 0 : sp, grade }, dt);
+    },
+  };
+}
+
 export function createAnimal(kind: Animal['kind']): AnimalView {
+  if (kind === 'bear') return createBearAnimal();
   const root = new THREE.Group();
   root.rotation.order = 'YXZ';
   const legs: THREE.Mesh[] = [];
@@ -947,7 +1116,6 @@ export function createAnimal(kind: Animal['kind']): AnimalView {
   } else {
     // 四つ足：丸い胴・頭・鼻先・耳・脚（種類ごとに形と色を変える）
     const S: Record<string, { c: number; c2: number; L: number; W: number; H: number; leg: number; head: number; snout: number; ear: number }> = {
-      bear: { c: 0x1a1816, c2: 0x3a2e26, L: 1.25, W: 0.6, H: 0.62, leg: 0.38, head: 0.26, snout: 0.12, ear: 0.07 },
       kamoshika: { c: 0x5a564f, c2: 0xb8b0a0, L: 1.05, W: 0.4, H: 0.5, leg: 0.58, head: 0.19, snout: 0.1, ear: 0.08 },
       inoshishi: { c: 0x4a3a2e, c2: 0x2a201a, L: 1.15, W: 0.46, H: 0.56, leg: 0.3, head: 0.22, snout: 0.2, ear: 0.07 },
       shika: { c: 0x8a5a36, c2: 0xf0ebe0, L: 1.05, W: 0.32, H: 0.44, leg: 0.74, head: 0.15, snout: 0.12, ear: 0.09 },
@@ -972,7 +1140,7 @@ export function createAnimal(kind: Animal['kind']): AnimalView {
     head.position.set(0, hy, hz);
     root.add(head);
     if (spec.snout > 0.05) {
-      const sn = new THREE.Mesh(new THREE.CylinderGeometry(spec.head * (kind === 'inoshishi' ? 0.42 : 0.32), spec.head * 0.5, spec.snout, 10), kind === 'bear' ? m2 : m);
+      const sn = new THREE.Mesh(new THREE.CylinderGeometry(spec.head * (kind === 'inoshishi' ? 0.42 : 0.32), spec.head * 0.5, spec.snout, 10), m);
       sn.rotation.x = Math.PI / 2 + (kind === 'inoshishi' ? 0.25 : 0.1);
       sn.position.set(0, hy - spec.head * 0.25, hz + spec.head * 0.8 + spec.snout / 2 - 0.03);
       root.add(sn);
@@ -1032,13 +1200,6 @@ export function createAnimal(kind: Animal['kind']): AnimalView {
       mane.position.set(0, spec.leg + spec.H * 0.98, 0.05);
       root.add(mane);
     }
-    if (kind === 'bear') {
-      // 胸の白い三日月
-      const moon = new THREE.Mesh(new THREE.TorusGeometry(spec.W * 0.26, 0.035, 5, 14, Math.PI), mat(0xe8e4d8));
-      moon.rotation.set(0.2, 0, Math.PI);
-      moon.position.set(0, spec.leg + spec.H * 0.72, spec.L / 2 - 0.08);
-      root.add(moon);
-    }
     if (kind === 'saru') {
       const tail = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.12, 5), m);
       tail.position.set(0, by + 0.08, -spec.L / 2 - 0.03);
@@ -1048,7 +1209,7 @@ export function createAnimal(kind: Animal['kind']): AnimalView {
       hair.position.copy(head.position).add(new THREE.Vector3(0, 0.01, -0.02));
       root.add(hair);
     }
-    const tailOf = kind === 'bear' || kind === 'saru' ? null : new THREE.Mesh(new THREE.ConeGeometry(0.025, kind === 'inoshishi' ? 0.18 : 0.1, 5), kind === 'shika' ? m2 : m);
+    const tailOf = kind === 'saru' ? null : new THREE.Mesh(new THREE.ConeGeometry(0.025, kind === 'inoshishi' ? 0.18 : 0.1, 5), kind === 'shika' ? m2 : m);
     if (tailOf) { tailOf.position.set(0, by + spec.H * 0.25, -spec.L / 2 - 0.04); tailOf.rotation.x = -2.4; root.add(tailOf); }
     for (const [sx, sz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) {
       const lw = spec.W * (kind === 'shika' || kind === 'kamoshika' ? 0.16 : 0.24);

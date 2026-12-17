@@ -14,7 +14,15 @@ export type Skill =
   | 'magic' // 手品：すれ違う人や仲間を元気にする
   | 'rich' // お金持ち：軽くて良い道具
   | 'baby' // 赤ちゃんを背負っている
-  | 'gentle'; // 急いではいけない（妊娠中など）
+  | 'gentle' // 急いではいけない（妊娠中など）
+  | 'kid' // 小さな子：すれ違う人がおやつをくれる。ビールでなくジュース
+  | 'stream' // 配信者：山頂と写真で投げ銭（お金）と応援（元気）
+  | 'ultra' // トレラン：平らな所と下りは走る
+  | 'giant' // 大きな体：ハシゴ・鎖場がきゅうくつ
+  | 'naked' // 服を着ない：雨と風はじかにこたえる。すれ違う人が二度見する
+  | 'porter' // 歩荷：小屋に荷を届けて運び賃
+  | 'gorilla' // ゴリラ：岩場・鎖・ハシゴが大得意。地図は読めない
+  | 'bear'; // クマ：四つ足。小屋は使えない。ほかのクマに襲われない
 
 export const SKILL_LABEL: Record<Skill, string> = {
   cook: '料理上手（ごはんの元気 1.4 倍）',
@@ -26,6 +34,14 @@ export const SKILL_LABEL: Record<Skill, string> = {
   rich: '良い道具（持ち物が 2 割軽い）',
   baby: '赤ちゃんを背負う（+9 kg・ご機嫌に左右される）',
   gentle: '急げない（息が上がらないペースに抑える）',
+  kid: '小 1（すれ違う人がおやつをくれる・ジュースを飲む）',
+  stream: '配信中（山頂と写真で投げ銭と応援コメント）',
+  ultra: '走って登る（平らな所と下りを走る・荷物は少しだけ）',
+  giant: '大きな体（たくさん背負えて寒さに強いが、ハシゴ・鎖場はきゅうくつ）',
+  naked: 'ふんどし一丁（鍛えた肌で寒さに強いが、雨と風はじかにこたえる）',
+  porter: '歩荷（小屋に荷を届けると運び賃）',
+  gorilla: 'ゴリラ（岩場・鎖・ハシゴは大得意・地図は読めない）',
+  bear: 'クマ（四つ足で速い・小屋は使えない・クマに襲われない）',
 };
 
 /** かぶり物：なし・ヘルメット・ニット帽・キャップ・つば広の帽子・シルクハット・手ぬぐい */
@@ -64,7 +80,7 @@ export interface CharaDef {
   catch: string;
   desc: string;
   icon: string;
-  sex: '男性' | '女性';
+  sex: '男性' | '女性' | 'オス';
   age: number;
   heightCm: number;
   weightKg: number;
@@ -171,6 +187,70 @@ export const CHARAS: CharaDef[] = [
     fit: F('ガイド（ゆっくり）', 900, 220, 64, 182, { bodyKg: 62, loadMul: 1.4, maxPackKg: 8, altMul: 1.3, mentalMul: 0.8 }),
     skills: ['navi', 'forecast', 'veteran', 'gentle'], unlockClears: 3,
     look: { jacket: 0x40a0c0, accent: 0x1a3a50, pants: 0x404858, pack: 0x2a6a8a, hat: 0xf0f0f0, head: 'helmet', skin: 0xe8c4a0, hair: 'long', hairColor: 0x2a1810, boots: 0x5a5048 },
+  },
+  {
+    id: 'kid', name: '小学 1 年生', icon: '🎒', catch: '黄色い帽子で、はじめての山',
+    desc: '力も体力もいちばん小さく、荷物は少ししか持てない。でもすぐ元気になり、すれ違う人がおやつをくれる。小屋は子ども料金、ビールの代わりにジュース',
+    sex: '男性', age: 7, heightCm: 122, weightKg: 23, money: 3000,
+    fit: F('小学 1 年生', 400, 115, 86, 210, { bodyKg: 23, speedMul: 0.82, loadMul: 1.8, maxPackKg: 5, coldMul: 1.4, mentalMul: 0.5, priceMul: 0.5, restMul: 1.8, greetMul: 3 }),
+    skills: ['kid'], unlockClears: 1,
+    look: { jacket: 0x3aa0e0, accent: 0x1a4a80, pants: 0x30384a, pack: 0xc0182a, hat: 0xf6d21c, head: 'cap', skin: 0xf2d0b0, hair: 'short', hairColor: 0x1a120c, boots: 0xe0e0e0 },
+  },
+  {
+    id: 'youtuber', name: '登山系 YouTuber', icon: '📹', catch: '自撮り棒で生配信しながら登る',
+    desc: '体力はふつう。山頂に立つと投げ銭が入り、写真を撮ると応援のコメントで元気が出る。あいさつも得意',
+    sex: '女性', age: 26, heightCm: 162, weightKg: 52, money: 20000,
+    fit: F('ふつう', 880, 175, 66, 190, { bodyKg: 52, mentalMul: 0.85, greetMul: 2, photoMul: 2 }),
+    skills: ['stream'], unlockClears: 2,
+    look: { jacket: 0xff4f9a, accent: 0x2a2a34, pants: 0x2a2a34, pack: 0xf2f2f2, hat: 0xffffff, head: 'cap', skin: 0xf0cca8, hair: 'long', hairColor: 0x6a3a20, glasses: 2, boots: 0xf0f0f0 },
+  },
+  {
+    id: 'ultra', name: 'トレランのガチ勢', icon: '⚡', catch: '1 日で槍・穂高をつなぐ男',
+    desc: '心肺も脚も最強クラスで、平らな所と下りは走る。そのかわり荷物はベストに入るだけ。寒さに弱いので天気の急変に注意',
+    sex: '男性', age: 31, heightCm: 170, weightKg: 58, money: 15000,
+    fit: F('トレラン（ガチ勢）', 1200, 310, 42, 192, { bodyKg: 58, speedMul: 1.3, loadMul: 1.6, maxPackKg: 7, coldMul: 1.3, slipMul: 0.85 }),
+    skills: ['ultra'], unlockClears: 3,
+    look: { jacket: 0x20c060, accent: 0x111111, pants: 0x111111, pack: 0x111111, hat: 0x111111, head: 'cap', skin: 0xd8a880, hair: 'buzz', hairColor: 0x15110d, glasses: 2, boots: 0xf05020, shorts: true, shortSleeve: true },
+  },
+  {
+    id: 'giant', name: 'でかい外国人ハイカー', icon: '🗻', catch: '身長 198 cm。北アルプスが大好き',
+    desc: '大きな体で荷物をたくさん背負え、寒さにも強い。でもハシゴや鎖場はきゅうくつで遅く、小屋の布団は足がはみ出る',
+    sex: '男性', age: 35, heightCm: 198, weightKg: 115, money: 60000,
+    fit: F('大きくて強い', 1300, 235, 58, 182, { bodyKg: 115, loadMul: 0.6, maxPackKg: 45, coldMul: 0.7, slipMul: 1.1 }),
+    skills: ['giant'], unlockClears: 4,
+    look: { jacket: 0xd03030, accent: 0x202020, pants: 0x4a5a3a, pack: 0x404a58, hat: 0x2a2a2a, head: 'cap', skin: 0xf0c8a8, hair: 'short', hairColor: 0xc89040, beard: 2, boots: 0x5a4030 },
+  },
+  {
+    id: 'naked', name: 'ふんどし一丁の裸族', icon: '🩲', catch: '服は着ない主義。鍛えた肌が自慢',
+    desc: '寒さには異常に強く、気持ちも折れない。ただし雨と風はじかに体にこたえる。すれ違う人はみんな二度見する（雨具とダウンは着ずに持つだけ）',
+    sex: '男性', age: 45, heightCm: 172, weightKg: 70, money: 20000,
+    fit: F('鍛えている', 1050, 220, 55, 180, { bodyKg: 70, coldMul: 0.55, mentalMul: 0.6 }),
+    skills: ['naked'], unlockClears: 5,
+    look: { jacket: 0xf2f0ea, accent: 0xf2f0ea, pants: 0xf2f0ea, pack: 0x8a6a40, hat: 0xf2f0ea, head: 'towel', skin: 0x8a5a42, hair: 'buzz', hairColor: 0x15110d, boots: 0x2a2a2a, muscle: 1 },
+  },
+  {
+    id: 'porter', name: '伝説の歩荷（超人）', icon: '🦾', catch: '背中に 80 kg、それでも速い',
+    desc: '小屋に荷を揚げて 30 年。とんでもなく重い荷物でも平気で、足どりも確か。途中の小屋に荷を届けると運び賃がもらえる',
+    sex: '男性', age: 52, heightCm: 176, weightKg: 78, money: 30000,
+    fit: F('伝説の歩荷', 1450, 380, 48, 178, { bodyKg: 78, extraKg: 60, loadMul: 0.3, maxPackKg: 100, slipMul: 0.6, altMul: 0.6, coldMul: 0.8, restMul: 1.4 }),
+    skills: ['porter', 'veteran'], unlockClears: 6,
+    look: { jacket: 0x6a7a8a, accent: 0x303840, pants: 0x3a3a34, pack: 0x8a6a40, hat: 0xf2f0ea, head: 'towel', skin: 0xb88060, hair: 'buzz', hairColor: 0x3a3836, boots: 0x2a2a2a, muscle: 0.8 },
+  },
+  {
+    id: 'gorilla', name: 'ゴリラ', icon: '🦍', catch: '森の賢者、北アルプスへ',
+    desc: '怪力で、岩場・鎖・ハシゴは大の得意。重い荷物も平気。ただし地図は読めず、寒さは苦手。すれ違う人はびっくりする',
+    sex: 'オス', age: 20, heightCm: 172, weightKg: 160, money: 10000,
+    fit: F('ゴリラ', 2000, 300, 52, 170, { bodyKg: 160, loadMul: 0.35, maxPackKg: 60, coldMul: 1.25, slipMul: 0.6, rockSlipMul: 0.4, mentalMul: 0.8 }),
+    skills: ['gorilla'], unlockClears: 8,
+    look: { jacket: 0x1c1a1a, accent: 0x1c1a1a, pants: 0x1c1a1a, pack: 0xe0b020, hat: 0x1c1a1a, head: 'none', skin: 0x3a3634, hair: 'bald', hairColor: 0x1c1a1a, boots: 0x2a2626, muscle: 1 },
+  },
+  {
+    id: 'bear', name: 'ツキノワグマ', icon: '🐻', catch: '山はもともと自分の家',
+    desc: '四つ足で急な坂もぐんぐん登り、寒さにも強い。ほかのクマには襲われない。ただし小屋は使えず（大騒ぎになる）、すれ違う人は逃げていく',
+    sex: 'オス', age: 8, heightCm: 140, weightKg: 100, money: 0,
+    fit: F('クマ', 1600, 320, 50, 190, { bodyKg: 100, speedMul: 1.3, loadMul: 0.5, maxPackKg: 25, coldMul: 0.5, slipMul: 0.5, foodMul: 1.5, animalMul: 0 }),
+    skills: ['bear', 'survival'], unlockClears: 10,
+    look: { jacket: 0x1a1816, accent: 0x1a1816, pants: 0x1a1816, pack: 0x3a6a3a, hat: 0x1a1816, head: 'none', skin: 0x1a1816, hair: 'bald', hairColor: 0x1a1816, boots: 0x1a1816 },
   },
 ];
 
