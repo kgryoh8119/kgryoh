@@ -181,8 +181,12 @@ export function qteWindow(s: GameState): number {
   const base = sl.qte.tool === 'axe' ? (soft ? 0.3 : 0.24) : 0.15 * info.grab;
   const speed = Math.hypot(sl.vx, sl.vz);
   const fresh = 1 - Math.max(p.breath, p.fatigue) / 100;
-  const w = base * (0.55 + 0.45 * fresh) * (0.55 + 0.45 * p.mental / 100) / (1 + speed / 11) * (p.fracture === 1 ? 0.75 : 1);
-  return clamp(w, 0.035, 0.5);
+  // ロープで仲間と結び合っていれば、仲間が止めてくれる（止めやすい）
+  const rope = has(s.gear, 'rope') && s.party.length > 0 ? 1.6 : 1;
+  // 冬に手袋がないと、ピッケルも岩もうまくつかめない
+  const bare = s.season.id === 'winter' && !has(s.gear, 'gloves') ? 0.8 : 1;
+  const w = base * rope * bare * (0.55 + 0.45 * fresh) * (0.55 + 0.45 * p.mental / 100) / (1 + speed / 11) * (p.fracture === 1 ? 0.75 : 1);
+  return clamp(w, 0.035, rope > 1 ? 0.6 : 0.5);
 }
 
 /** SPACE を押した */

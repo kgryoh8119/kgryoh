@@ -410,6 +410,98 @@ export function addHeadwear(kit: Kit, kind: HeadKind, color: number) {
   return lamp;
 }
 
+/** サングラス・ゴーグル（基準の頭の座標）。ゴーグルの帯はヘルメットの上にもかける */
+export function addEyewear(kit: Kit, kind: 'sun' | 'goggles', overHelmet: boolean) {
+  if (kind === 'sun') {
+    const frame = 0x1a1a1c;
+    for (const s of [-1, 1]) {
+      const lens = new RoundedBoxGeometry(0.046, 0.03, 0.006, 2, 0.008);
+      kit.add('Head', 'hard', tf(lens, [s * 0.034, 1.659, 0.131], [0.08, s * 0.28, 0]), 0x23262e);
+      // つる（耳まで）
+      kit.add('Head', 'hard', tf(new THREE.BoxGeometry(0.004, 0.005, 0.11), [s * 0.071, 1.664, 0.072], [0, s * 0.18, 0]), frame);
+    }
+    kit.add('Head', 'hard', tf(new THREE.BoxGeometry(0.02, 0.005, 0.005), [0, 1.668, 0.139]), frame);
+    return;
+  }
+  // ゴーグル：顔の前に回り込む大きなレンズと枠、頭の後ろへ回るゴムの帯
+  const seg = 18, pos: number[] = [], idx: number[] = [];
+  const ry = 1.66, hh = 0.03;
+  for (let u = 0; u <= seg; u++) {
+    const th = -0.95 + (1.9 * u) / seg;
+    const x = Math.sin(th) * 0.104, z = 0.012 + Math.cos(th) * 0.135;
+    pos.push(x, ry - hh, z, x, ry + hh, z);
+  }
+  for (let u = 0; u < seg; u++) { const a = u * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+  const lens = new THREE.BufferGeometry();
+  lens.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  lens.setIndex(idx);
+  lens.computeVertexNormals();
+  kit.add('Head', 'hard', lens, (p) => (p.y > ry + 0.012 ? 0xe07a20 : p.y < ry - 0.012 ? 0x8a4ab8 : 0xd0582c));
+  // 枠（上下のふち）
+  for (const dy of [-hh, hh]) {
+    const pts: THREE.Vector3[] = [];
+    for (let u = 0; u <= 12; u++) { const th = -1.0 + (2.0 * u) / 12; pts.push(V(Math.sin(th) * 0.106, ry + dy, 0.012 + Math.cos(th) * 0.137)); }
+    kit.add('Head', 'fab', new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.006, 5, false), 0x1c1d20);
+  }
+  const strap = overHelmet ? bandGeometry(1.7, 0.123, 0.156, -0.002, 0.034, 0.03) : bandGeometry(1.672, 0.103, 0.14, 0.0035, 0.034, 0.02);
+  kit.add('Head', 'fab', strap, (p) => (p.z > 0.06 ? 0x1c1d20 : 0x2a2c30));
+}
+
+/** アイゼン（12 本爪）：靴の底の枠と、下と前に出る爪。元の姿勢の足の座標で作る */
+export function addCrampons(kit: Kit, fit: Fit) {
+  kit.xf = null;
+  for (const side of ['Left', 'Right'] as const) {
+    const ankle = fit.bone[`${side}Foot`], toe = fit.bone[`${side}ToeBase`] ?? fit.bone[`${side}Foot`]?.clone().add(V(0, -0.06, 0.12));
+    if (!ankle || !toe) continue;
+    const heelZ = ankle.z - 0.07, toeZ = toe.z + 0.075, x = (ankle.x + toe.x) / 2, y = 0.012;
+    const L = toeZ - heelZ;
+    // 枠（前と後ろの板、つなぐ棒）
+    kit.add(`${side}Foot`, 'hard', tf(new THREE.BoxGeometry(0.085, 0.006, L * 0.38), [x, y, heelZ + L * 0.19]), 0x9ea4aa);
+    kit.add(`${side}Foot`, 'hard', tf(new THREE.BoxGeometry(0.09, 0.006, L * 0.45), [x, y, toeZ - L * 0.225]), 0x9ea4aa);
+    kit.add(`${side}Foot`, 'hard', tf(new THREE.BoxGeometry(0.012, 0.006, L * 0.3), [x, y + 0.002, heelZ + L * 0.5]), 0x9ea4aa);
+    // ひも（足首に回す赤いベルト）
+    kit.add(`${side}Foot`, 'fab', tf(new THREE.TorusGeometry(0.06, 0.007, 4, 14), [ankle.x, ankle.y - 0.02, ankle.z + 0.005], [Math.PI / 2, 0, 0], [0.8, 1, 1.1]), 0xc02828);
+    // 下向きの爪 10 本と、前向きの爪 2 本
+    const spikes: [number, number][] = [[-0.035, 0.05], [0.035, 0.05], [-0.035, 0.2], [0.035, 0.2], [-0.04, 0.55], [0.04, 0.55], [-0.04, 0.72], [0.04, 0.72], [-0.038, 0.87], [0.038, 0.87]];
+    for (const [ox, f] of spikes) kit.add(`${side}Foot`, 'hard', tf(new THREE.ConeGeometry(0.007, 0.035, 4), [x + ox, y - 0.02, heelZ + L * f], [Math.PI, 0, 0]), 0xb8bec4);
+    for (const ox of [-0.018, 0.018]) kit.add(`${side}Foot`, 'hard', tf(new THREE.ConeGeometry(0.007, 0.04, 4), [x + ox, y - 0.002, toeZ + 0.016], [Math.PI / 2, 0, 0]), 0xb8bec4);
+  }
+}
+
+/** 手に持つピッケル：頭を手のひらで握り、柄は腕の先（下）へ。元の姿勢は手のひらが下・指が外 */
+export function addIceAxe(kit: Kit, fit: Fit) {
+  kit.xf = null;
+  const hand = fit.bone.RightHand, mid = fit.bone.RightHandMiddle1;
+  if (!hand) return;
+  const out = mid ? Math.sign(mid.x - hand.x) || -1 : -1;
+  const c = hand.clone().lerp(mid ?? hand, 0.7).add(V(0, -0.03, 0));
+  // 柄（指の先の向きへ 0.6 m）
+  kit.add('RightHand', 'hard', tf(new THREE.CylinderGeometry(0.013, 0.012, 0.6, 8), [c.x + out * 0.3, c.y, c.z], [0, 0, Math.PI / 2]), (p) => (Math.abs(p.x - c.x) > 0.45 ? 0x1c1e22 : 0x2a5aa8));
+  kit.add('RightHand', 'hard', tf(new THREE.ConeGeometry(0.012, 0.05, 6), [c.x + out * 0.625, c.y, c.z], [0, 0, -out * Math.PI / 2]), 0x9aa0a6);
+  // 頭：前へピック、後ろへブレード（手のひらの中）
+  const pick = new THREE.BoxGeometry(0.022, 0.016, 0.28);
+  const pp = pick.attributes.position;
+  for (let i = 0; i < pp.count; i++) { const zz = pp.getZ(i); pp.setY(i, pp.getY(i) - 0.5 * zz * zz * (zz > 0 ? 1 : 0.15)); }
+  pick.computeVertexNormals();
+  kit.add('RightHand', 'hard', tf(pick, [c.x, c.y, c.z + 0.03]), 0xa8acb0);
+}
+
+/** 胸に下げた一眼カメラ（基準の胴の座標） */
+export function addCamera(kit: Kit, fit: Fit) {
+  kit.xf = fit.torso;
+  const z = 0.135, y = 1.24;
+  kit.add('Spine2', 'hard', tf(new RoundedBoxGeometry(0.13, 0.09, 0.07, 2, 0.012), [0, y, z + 0.02]), 0x1a1b1e);
+  kit.add('Spine2', 'hard', tf(new THREE.CylinderGeometry(0.034, 0.036, 0.08, 14), [0.01, y - 0.005, z + 0.09], [Math.PI / 2, 0, 0]), 0x26282c);
+  kit.add('Spine2', 'hard', tf(new THREE.CircleGeometry(0.026, 14), [0.01, y - 0.005, z + 0.131]), 0x3a4a70);
+  kit.add('Spine2', 'hard', tf(new RoundedBoxGeometry(0.05, 0.03, 0.04, 2, 0.006), [0, y + 0.055, z + 0.01]), 0x1a1b1e);
+  // 首にかけたストラップ
+  for (const s of [-1, 1]) {
+    const curve = new THREE.CatmullRomCurve3([V(s * 0.06, y + 0.03, z + 0.03), V(s * 0.09, 1.36, 0.1), V(s * 0.085, 1.47, 0.04), V(s * 0.06, 1.52, -0.02)]);
+    kit.add('Spine2', 'fab', new THREE.TubeGeometry(curve, 10, 0.006, 4, false), 0x202020);
+  }
+  kit.xf = null;
+}
+
 /** ヘッドランプ：帯と本体（レンズは光るので別にする） */
 export function addLamp(kit: Kit, lamp: ReturnType<typeof addHeadwear>, band: number) {
   kit.add('Head', 'fab', bandGeometry(lamp.cy, lamp.rx + 0.003, lamp.rz + 0.003, lamp.cz, 0.02, lamp.tilt), band);
@@ -478,6 +570,8 @@ export interface PackOpts {
   helmet?: number;
   /** 害獣対策の道具（腰・胸・ザックの横に見える物） */
   extras?: string[];
+  /** ザックの上に巻いたロープ */
+  rope?: boolean;
 }
 
 /** ザックの外にかけたヘルメット（丸い面を後ろへ） */
@@ -705,6 +799,15 @@ export function addPack(kit: Kit, fit: Fit, o: PackOpts) {
   }
   // 持ち手
   kit.add('Spine2', 'fab', tf(new THREE.TorusGeometry(0.02, 0.005, 5, 10, Math.PI), [0, y0 + h + (L >= 35 ? 0.03 : 0.005), zf - 0.02]), dark);
+  // ロープ：輪にまとめて雨蓋の上に縛る
+  if (o.rope) {
+    const ry = y0 + h + (L >= 35 ? 0.05 : 0.025);
+    for (let i = 0; i < 4; i++) {
+      const rr = w * 0.36 + (i % 2) * 0.012;
+      kit.add('Spine2', 'fab', tf(new THREE.TorusGeometry(rr, 0.011, 6, 24), [((i % 3) - 1) * 0.008, ry + i * 0.014, cz + (i % 2 ? 0.006 : -0.004)], [Math.PI / 2, 0, (i - 1.5) * 0.05], [1, 0.72, 1]), (p) => (Math.floor((Math.atan2(p.z - cz, p.x) + 4) * 9) % 3 === 0 ? 0xf0f0e8 : 0xc8282c));
+    }
+    kit.add('Spine2', 'fab', tf(new THREE.BoxGeometry(0.02, 0.07, w * 0.8), [0, ry + 0.02, cz]), dark);
+  }
   // ピッケル（頭を下にして、ザックの外側に縛る）
   if (o.axe) {
     const pz = outer(0.45) - 0.022;

@@ -136,6 +136,8 @@ export interface Player extends Body {
   charaName: string;
   /** 赤ちゃんのご機嫌 0〜100（赤ちゃんを背負っているとき） */
   baby?: number;
+  /** 雪目（雪の照り返しで目を傷める）0〜100。サングラス・ゴーグルで防ぐ */
+  snowEye?: number;
 }
 
 /** 仲間 */

@@ -483,6 +483,13 @@ export function createPlanUi(opts: {
       case 'axe': return '雪の斜面で滑ったときに止める（必須）';
       case 'crampons': return '凍った雪で滑らないように（必須）';
       case 'wakan': return '深い雪で沈みにくい';
+      case 'gloves': return '冬は素手だと数分で指がかじかむ（必須）';
+      case 'goggles': return '吹雪で前が見えるように・雪目を防ぐ';
+      case 'balaclava': return '稜線の強風から顔を守る';
+      case 'knit': return '頭を冷やさない';
+      case 'boots': return '足先の凍傷を防ぎ、アイゼンをしっかり付ける';
+      case 'sunglasses': return snow ? '雪の照り返しで目を傷めないように' : '稜線の強い日差しに';
+      case 'rope': return '仲間と結んで、急な雪や岩で滑落を止める';
       case 'poles': return '下りで膝を守り、疲れを減らす';
       case 'tsuelt': return plan.stay === 'bivy' ? '野宿で風雨をしのぐ' : 'もしものビバーク（動けなくなったとき）に';
       case 'tent': return 'テント場で泊まる';

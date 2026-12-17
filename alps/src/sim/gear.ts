@@ -4,6 +4,7 @@ import type { SeasonId } from './season.ts';
 export type ItemId =
   | 'water' | 'snack' | 'meal' | 'stove'
   | 'down' | 'rain' | 'winterwear' | 'helmet' | 'axe' | 'crampons' | 'wakan' | 'poles'
+  | 'rope' | 'gloves' | 'goggles' | 'balaclava' | 'knit' | 'boots' | 'sunglasses'
   | 'tsuelt' | 'tent' | 'sleeping' | 'sleepingWinter'
   | 'bell' | 'firstaid' | 'lamp' | 'phone' | 'battery' | 'map' | 'camera'
   | 'whistle' | 'firecracker' | 'spray' | 'nata' | 'rifle';
@@ -36,7 +37,13 @@ export const ITEMS: ItemDef[] = [
   { id: 'stove', name: 'バーナー・ガス・コッヘル', cat: '食料・水', kg: 0.5, liters: 1.5, note: '温かい食事と飲み物。冬は雪を溶かして水を作れる' },
   { id: 'down', name: '防寒着（ダウン）', cat: '服装', kg: 0.35, liters: 4, note: '休憩・小屋・朝晩の冷え込みに。着ると冷えにくい' },
   { id: 'rain', name: 'レインウェア上下', cat: '服装', kg: 0.5, liters: 2, note: '雨で濡れない・風を防ぐ。濡れると体温が奪われる' },
-  { id: 'winterwear', name: '冬用アウター・手袋・ゴーグル', cat: '冬・雪', kg: 1.3, liters: 4, note: '冬山の強風と寒さに耐える（冬は必須）' },
+  { id: 'winterwear', name: '冬用アウター（ハードシェル上下）', cat: '冬・雪', kg: 1.1, liters: 3.5, note: '冬山の強風と寒さに耐える（冬は必須）' },
+  { id: 'gloves', name: '冬用グローブ（予備つき）', cat: '冬・雪', kg: 0.25, liters: 0.5, note: '指の凍傷を防ぐ。ないと冬は手がかじかみ、ピッケルやアイゼンの扱いも遅くなる' },
+  { id: 'goggles', name: 'ゴーグル', cat: '冬・雪', kg: 0.15, liters: 0.4, note: '吹雪の中でも前が見える。雪の照り返しで目を傷める「雪目」も防ぐ' },
+  { id: 'balaclava', name: 'バラクラバ（目出し帽）', cat: '冬・雪', kg: 0.08, liters: 0.2, note: '顔と首を覆って、強風での顔の凍傷を防ぐ' },
+  { id: 'knit', name: 'ニット帽', cat: '冬・雪', kg: 0.06, liters: 0.2, note: '頭から逃げる熱を防ぐ。冬と朝晩の稜線で暖かい' },
+  { id: 'boots', name: '冬靴（保温材入りの登山靴）', cat: '冬・雪', kg: 0.6, liters: 0, note: '足先が冷えにくく、12 本爪のアイゼンがしっかり付く。夏の靴は冬には冷たい（重さは夏靴との差）' },
+  { id: 'rope', name: 'ロープ（30 m）・ハーネス', cat: '冬・雪', kg: 2.2, liters: 3, note: '仲間と結び合って、雪の急斜面や岩場で滑落を止める。1 人では使えない' },
   { id: 'helmet', name: 'ヘルメット', cat: '安全', kg: 0.35, liters: 0, note: '頭への落石ダメージを大きく減らす（大キレット・槍の穂先では必携）' },
   { id: 'axe', name: 'ピッケル', cat: '冬・雪', kg: 0.5, liters: 0, note: '雪の斜面の滑落停止に。残雪期・冬は必須' },
   { id: 'crampons', name: 'アイゼン（12本爪）', cat: '冬・雪', kg: 0.9, liters: 1.5, note: '凍った雪の上で滑りにくくなる（残雪期・冬は必須）' },
@@ -58,6 +65,7 @@ export const ITEMS: ItemDef[] = [
   { id: 'battery', name: 'モバイルバッテリー', cat: '小物', kg: 0.2, liters: 0.2, note: 'スマートフォンを 2 回ほど満充電できる' },
   { id: 'map', name: '地図・コンパス', cat: '小物', kg: 0.1, liters: 0.2, note: '電池がなくても道がわかる（地図画面に道を表示）' },
   { id: 'camera', name: '一眼カメラ・三脚', cat: '小物', kg: 1.9, liters: 4, note: '絶景を撮れるが、ただ重い' },
+  { id: 'sunglasses', name: 'サングラス', cat: '小物', kg: 0.03, liters: 0.1, note: '強い日差しと雪の照り返しから目を守る（残雪の晴れた日は特に）' },
 ];
 
 export const itemDef = (id: ItemId) => ITEMS.find((i) => i.id === id)!;
@@ -172,8 +180,9 @@ export function recommendPacking(season: SeasonId, stay: StayStyle, nights: numb
   if (stay === 'bivy') { p.tsuelt = 1; p.sleeping = 1; }
   else p.tsuelt = 1;
   if (nights > 0) p.battery = 1;
-  if (season === 'spring' || season === 'winter') { p.axe = 1; p.crampons = 1; p.winterwear = 1; }
-  if (season === 'winter') { p.wakan = 1; p.water = 1; p.stove = 1; p.meal = Math.max(p.meal ?? 0, nights * 2 + 1); }
+  p.sunglasses = 1;
+  if (season === 'spring' || season === 'winter') { p.axe = 1; p.crampons = 1; p.winterwear = 1; p.gloves = 1; p.boots = 1; }
+  if (season === 'winter') { p.wakan = 1; p.water = 1; p.stove = 1; p.meal = Math.max(p.meal ?? 0, nights * 2 + 1); p.goggles = 1; p.balaclava = 1; p.knit = 1; }
   const pack = stay === 'tent' || season === 'winter' ? 60 : stay === 'day' ? 30 : 45;
   return { packing: p, pack };
 }

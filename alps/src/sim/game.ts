@@ -353,6 +353,9 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
   if (g < -TUNE.maxDown * lim) { p.blocked = '崖だ。ここからは下れない'; p.speed = 0; return; }
   const info = SURFACES[here.surf];
   let v = walkSpeed(g) * info.speed * (p.fit.speedMul ?? 1);
+  // 雪目で見えにくい・冬に手袋がなく手がかじかむ（鎖やピッケルをうまく使えない）
+  if ((p.snowEye ?? 0) > 80) v *= 0.8;
+  if (s.season.id === 'winter' && !has(s.gear, 'gloves') && (here.chain || here.snow > 0.12)) v *= 0.85;
   // 雪：冬は深い新雪（ラッセル）、残雪期は硬い雪（アイゼンが要る）
   if (here.snow > 0.12) {
     if (s.season.id === 'winter') {
@@ -440,6 +443,21 @@ function physiology(s: GameState, dt: number, kg: number, exposure: number) {
   let clo = 0.7 + s.look.wearClo + (winter && has(s.gear, 'winterwear') ? 0.9 : 0) + (p.wearDown ? 1.1 * (p.fit.downMul ?? 1) : 0) + (p.wearRain ? 0.25 : 0);
   wind *= s.look.wearWind;
   if (p.wearRain || (winter && has(s.gear, 'winterwear'))) wind *= 0.6;
+  // 冬の小物：手袋・目出し帽・冬靴・ニット帽
+  const g = s.gear;
+  if (winter) clo += (has(g, 'gloves') ? 0.12 : 0) + (has(g, 'balaclava') ? 0.08 : 0) + (has(g, 'boots') ? 0.12 : 0);
+  if (has(g, 'knit') && (winter || air < 6)) clo += 0.08;
+  if (winter && (has(g, 'balaclava') || has(g, 'goggles'))) wind *= 0.9;
+  // 雪目：晴れた日の雪の照り返し。サングラスかゴーグルで防ぐ。夜や小屋の中では治っていく
+  {
+    const glare = groundAt(s.terrain, p.x, p.z).snow > 0.15 && s.light > 0.6 && (s.weather.kind === 'clear' || s.weather.kind === 'cloudy');
+    const prot = has(g, 'sunglasses') || has(g, 'goggles');
+    const e0 = p.snowEye ?? 0;
+    const e = clamp(e0 + (glare && !prot ? (s.weather.kind === 'clear' ? 30 : 12) : -8) * (dt / 3600), 0, 100);
+    p.snowEye = e;
+    if (e0 < 50 && e >= 50) say(s, '目がしみる…雪の照り返しで「雪目」になりかけている。サングラスかゴーグルがあれば…', 'warn', 2);
+    if (e0 < 90 && e >= 90) say(s, '雪目で目が痛くてよく見えない。足どりが遅くなる', 'danger', 2);
+  }
   if (p.wearRain) rain *= 0.08;
   if (p.mode === 'bivouac') {
     const shelter = has(s.gear, 'tsuelt') || has(s.gear, 'tent');

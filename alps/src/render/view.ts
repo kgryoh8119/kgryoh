@@ -198,8 +198,9 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     const helmet = has(g, 'helmet');
     const on = helmet && p.helmetOn;
     let head: Outfit['head'] = on ? 'helmet' : lk.hat;
-    // 冬に帽子なしは寒いので、ニット帽をかぶる
-    if (!on && winter && head === 'none') head = 'knit';
+    // 冬に帽子なしは寒いので、ニット帽をかぶる。ニット帽を持っていれば冬と残雪期はかぶる
+    const snowy = winter || s.season.id === 'spring';
+    if (!on && ((winter && head === 'none') || (snowy && has(g, 'knit')))) head = 'knit';
     if (!on && OWN_HAT.has(model)) head = 'none';
     return {
       model, pack: lk.packColor,
@@ -210,6 +211,12 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       helmetOnPack: helmet && !on ? lk.helmetColor : undefined,
       extras: WEAPONS.filter((w) => has(g, w)),
       poleColor: lk.poleColor,
+      crampons: has(g, 'crampons'), axeHand: snowy && has(g, 'axe'), rope: has(g, 'rope'), camera: has(g, 'camera'),
+      // 冬はゴーグル、明るいときはサングラス（夜はかけない）
+      eyes: winter && has(g, 'goggles') ? 'goggles' as const : has(g, 'sunglasses') && s.light > 0.45 ? 'sun' as const : snowy && has(g, 'goggles') && s.light > 0.45 ? 'goggles' as const : undefined,
+      balaclava: winter && has(g, 'balaclava') ? 0x1d2026 : undefined,
+      gloves: snowy && has(g, 'gloves') ? 0x202226 : undefined,
+      boots: snowy && has(g, 'boots') ? 0x2e3136 : undefined,
     };
   }
   let meKey = '';
@@ -229,7 +236,17 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       pack: OUTFIT_COLORS[(look >> 2) % OUTFIT_COLORS.length],
       hat: head === 'helmet' ? [0xf2f2f2, 0xe8c020, 0xd03030][Math.floor(h(7) * 3)] : OUTFIT_COLORS[(look >> 4) % OUTFIT_COLORS.length],
       head, packL: 30 + ((look >> 1) % 3) * 12, poles: (look >> 6) % 3 !== 0, axe: winter, mat: h(16) < 0.2,
+      // 冬山の人は、アイゼン・ピッケル・手袋・冬靴・ゴーグル（目出し帽の人も）
+      ...(winter ? {
+        crampons: true, axeHand: true, gloves: 0x202226, boots: 0x2e3136,
+        eyes: h(9) < 0.6 ? 'goggles' as const : 'sun' as const, balaclava: h(10) < 0.4 ? 0x1d2026 : undefined, rope: h(11) < 0.15,
+      } : { eyes: h(9) < 0.25 ? 'sun' as const : undefined }),
     };
+  }
+  /** 足もとが雪（アイゼンを付ける） */
+  function snowUnder(s: GameState, x: number, z: number) {
+    const t = s.terrain;
+    return t.snow[Math.min(t.nz - 1, Math.max(0, Math.round(z / t.cell))) * t.nx + Math.min(t.nx - 1, Math.max(0, Math.round(x / t.cell)))] > 0.12;
   }
 
   function npcOutfit(look: number, kind: string, winter: boolean): Outfit {
@@ -293,7 +310,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       const pose: Pose = {
         x: p.x, y: p.y, z: p.z, heading: p.heading, speed: p.moving ? p.speed : 0, grade: p.grade, fatigue: p.fatigue, breath: p.breath,
         state: st, lamp: p.lampOn, jacket, puffy: p.wearDown, shiny: p.wearRain, cover: p.wearRain ? s.look.rainColor : undefined, splint: p.fracture === 2, limp: p.fracture > 0 || charaById(p.charaId).injury === 2,
-        fast,
+        fast, snow: snowUnder(s, p.x, p.z),
       };
       // 自分の目で見ているとき（景色・撮影の景色）は自分の体を描かない（帽子のつばや髪が目の前を横切ってちらつく）
       me.root.visible = cam.mode !== 'look';
@@ -327,7 +344,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       pm.update({
         x: m.x, y: m.y, z: m.z, heading: m.heading, speed: m.moving ? Math.max(v, m.speed) : 0, grade: p.grade, fatigue: m.fatigue, breath: m.breath,
         state: p.mode === 'rest' || p.mode === 'treat' ? 'sit' : p.mode === 'bivouac' ? (night ? 'sleep' : 'sit') : 'walk', lamp: p.lampOn,
-        puffy: winter, shiny: s.weather.now.rain > 0.3, cover: s.weather.now.rain > 0.3 ? m.color : undefined, fast,
+        puffy: winter, shiny: s.weather.now.rain > 0.3, cover: s.weather.now.rain > 0.3 ? m.color : undefined, fast, snow: snowUnder(s, m.x, m.z),
       }, anim, time);
       pm.root.visible = ground.inNear(m.x, m.z, 2);
     }
@@ -356,7 +373,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
         x: n.x, y: n.y, z: n.z, heading: n.heading, speed: n.wait > 0 ? 0 : v, grade: gradeOf(`n${n.id}`), fatigue: (n.look % 50), breath: 0,
         state: n.wait > 0 ? 'wait' : 'walk', lamp: night && n.kind !== 'staff',
         jacket: rain ? OUTFIT_COLORS[(n.look >> 3) % OUTFIT_COLORS.length] : undefined, shiny: rain, puffy: winter && n.kind !== 'staff', fast,
-        cover: rain ? OUTFIT_COLORS[(n.look >> 3) % OUTFIT_COLORS.length] : undefined,
+        cover: rain ? OUTFIT_COLORS[(n.look >> 3) % OUTFIT_COLORS.length] : undefined, snow: snowUnder(s, n.x, n.z),
       }, anim, time);
     }
     // 動物

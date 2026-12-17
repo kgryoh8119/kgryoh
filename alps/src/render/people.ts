@@ -13,6 +13,7 @@ import { clamp, smoothstep } from '../sim/noise.ts';
 import { LAYER_NEAR, patchMaterial } from './shared.ts';
 import {
   addHeadwear, addHood, addLamp, addPack, addPackCover, buildKit, castGeometry, gearMaterial, Kit, makeFit, poleGeometry, POLE_LEN, rimParams,
+  addEyewear, addCrampons, addIceAxe, addCamera,
   type Fit, type HeadKind,
 } from './gear.ts';
 import { fetchBytes } from '../sim/data.ts';
@@ -56,6 +57,17 @@ export interface Outfit {
   /** 腰・胸に見える害獣対策の道具 */
   extras?: string[];
   poleColor?: number;
+  /** 雪山の道具：アイゼン（雪の上でだけ見せる）・手に持つピッケル（雪の上で）・ザックのロープ・胸のカメラ */
+  crampons?: boolean;
+  axeHand?: boolean;
+  rope?: boolean;
+  camera?: boolean;
+  /** サングラス・ゴーグル */
+  eyes?: 'sun' | 'goggles';
+  /** 目出し帽・手袋・冬靴の色 */
+  balaclava?: number;
+  gloves?: number;
+  boots?: number;
 }
 
 /** 見た目が同じかどうか（作り直すか決める） */
@@ -89,6 +101,8 @@ export interface Pose {
   limp?: boolean;
   /** 早送りの倍率のうち、動きの時間（dt）に入っていない分。歩く動きだけこの分だけ速めて、足が地面の上を滑らないようにする */
   fast?: number;
+  /** 雪の上：アイゼンを付け、ピッケルを手に持つ */
+  snow?: boolean;
 }
 
 export type Emote = 'cheer' | 'drink' | 'wave' | 'bow' | 'beer';
@@ -317,6 +331,10 @@ interface PersonUniforms {
   uRim: { value: THREE.Vector4 };
   /** 元の姿勢 → 基準の頭の座標 */
   uHeadInv: { value: THREE.Matrix4 };
+  /** 目出し帽・手袋・冬靴の色（w が 1 のとき塗る） */
+  uFace: { value: THREE.Vector4 };
+  uHands: { value: THREE.Vector4 };
+  uShoes: { value: THREE.Vector4 };
 }
 
 function personMaterial(src: THREE.Material, u: PersonUniforms, bind: THREE.Matrix4) {
@@ -364,6 +382,9 @@ uniform vec4 uPants;
 uniform vec4 uShape;
 uniform vec4 uRim;
 uniform mat4 uHeadInv;
+uniform vec4 uFace;
+uniform vec4 uHands;
+uniform vec4 uShoes;
 varying vec3 vBP;
 varying float vPart;`)
       .replace('#include <map_fragment>', `
@@ -389,6 +410,16 @@ float jReg = 0.0;
   if (vPart > 2.5 && vPart < 5.5) leg = 0.0;
   diffuseColor.rgb = mix(diffuseColor.rgb, uPants.rgb * sh, leg * uPants.a);
   jReg = max(jReg, leg * uPants.a);
+  // 手袋：手首から先の肌
+  if (uHands.w > 0.5 && vPart < 0.5 && abs(vBP.x) > uLm.z - 0.05 && vBP.y > uLm.x) diffuseColor.rgb = uHands.rgb * (0.85 + 0.3 * sqrt(lum));
+  // 冬靴
+  if (uShoes.w > 0.5 && vPart > 2.5 && vPart < 3.5) diffuseColor.rgb = mix(uShoes.rgb * sh, vec3(0.85, 0.35, 0.08), step(0.035, vBP.y) * step(vBP.y, 0.05));
+  // 目出し帽：首から上の肌と髪を覆い、目のまわりだけあける
+  if (uFace.w > 0.5 && (vPart < 0.5 || (vPart > 3.5 && vPart < 4.5))) {
+    vec3 q = (uHeadInv * vec4(vBP, 1.0)).xyz;
+    bool eye = q.y > 1.632 && q.y < 1.69 && q.z > 0.05 && abs(q.x) < 0.07;
+    if (q.y > 1.47 && abs(vBP.x) < uLm.z - 0.2 && !eye) diffuseColor.rgb = uFace.rgb * (0.8 + 0.4 * sqrt(lum));
+  }
 }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
 roughnessFactor = mix(roughnessFactor, 0.3, jReg * uShape.w);`);
@@ -432,6 +463,9 @@ export function createPerson(o: Outfit): Person {
     uShape: { value: new THREE.Vector4(0, 0, tpl.fit.bone.Hips.y + 0.12, 0) },
     uRim: { value: new THREE.Vector4() },
     uHeadInv: { value: tpl.fit.head.clone().invert() },
+    uFace: { value: new THREE.Vector4() },
+    uHands: { value: new THREE.Vector4() },
+    uShoes: { value: new THREE.Vector4() },
   };
   const ownMats: THREE.Material[] = [];
   body.traverse((c) => {
@@ -474,6 +508,8 @@ export function createPerson(o: Outfit): Person {
   let lampMeshes: THREE.Mesh[] = [];
   // 雨具のフードとザックカバー（雨のときだけ見せる。色は毎回変えられる）
   let coverMeshes: THREE.Mesh[] = [];
+  // 雪の上でだけ見せる物（アイゼン・手に持つピッケル）
+  let snowMeshes: THREE.Mesh[] = [];
   const coverMat = patchMaterial(new THREE.MeshStandardMaterial({ color: 0x2a5fb0, roughness: 0.4, side: THREE.DoubleSide }), { key: 'g-cover' }) as THREE.MeshStandardMaterial;
   ownMats.push(coverMat);
   // ギプス（手当て済みの骨折でも出す）。いるときに作る
@@ -500,13 +536,19 @@ export function createPerson(o: Outfit): Person {
 
   function setOutfit(no: Outfit) {
     api.outfit = no;
-    for (const m of [...gearMeshes, ...lampMeshes, ...coverMeshes]) { m.parent?.remove(m); m.geometry.dispose(); }
+    for (const m of [...gearMeshes, ...lampMeshes, ...coverMeshes, ...snowMeshes]) { m.parent?.remove(m); m.geometry.dispose(); }
     // かぶり物と、ザック
     const kit = new Kit();
     kit.xf = tpl.fit.head;
     const lamp = addHeadwear(kit, no.head, no.hat);
-    addPack(kit, tpl.fit, { liters: no.packL, color: no.pack, axe: no.axe, mat: !!no.mat, baby: !!no.baby, belly: !!no.belly, helmet: no.helmetOnPack, extras: no.extras });
+    if (no.eyes) addEyewear(kit, no.eyes, no.head === 'helmet');
+    addPack(kit, tpl.fit, { liters: no.packL, color: no.pack, axe: no.axe && !no.axeHand, mat: !!no.mat, baby: !!no.baby, belly: !!no.belly, helmet: no.helmetOnPack, extras: no.extras, rope: no.rope });
+    if (no.camera) addCamera(kit, tpl.fit);
     gearMeshes = buildKit(kit, bones, bindInv, lens);
+    const sk = new Kit();
+    if (no.crampons) addCrampons(sk, tpl.fit);
+    if (no.axeHand) addIceAxe(sk, tpl.fit);
+    snowMeshes = buildKit(sk, bones, bindInv, lens);
     // ヘッドランプ（つけているときだけ見せる）
     const lk = new Kit();
     lk.xf = tpl.fit.head;
@@ -518,7 +560,11 @@ export function createPerson(o: Outfit): Person {
     addPackCover(ck, tpl.fit, no.packL, !!no.baby);
     coverMeshes = buildKit(ck, bones, bindInv, lens);
     for (const m of coverMeshes) { m.material = coverMat; m.visible = false; }
-    for (const m of [...gearMeshes, ...lampMeshes, ...coverMeshes]) m.layers.set(LAYER_NEAR);
+    for (const m of [...gearMeshes, ...lampMeshes, ...coverMeshes, ...snowMeshes]) m.layers.set(LAYER_NEAR);
+    const col = (c: number | undefined, v: THREE.Vector4) => { if (c === undefined) v.w = 0; else { tmpC.setHex(c); v.set(tmpC.r, tmpC.g, tmpC.b, 1); } };
+    col(no.balaclava, u.uFace.value);
+    col(no.gloves, u.uHands.value);
+    col(no.boots, u.uShoes.value);
     poles.forEach((p) => { p.visible = no.poles; p.geometry = poleGeometry(no.poleColor); });
     u.uShape.value.y = no.belly ? 1 : 0;
     const rim = rimParams(no.head);
@@ -851,6 +897,7 @@ export function createPerson(o: Outfit): Person {
       u.uShape.value.w = p.shiny ? 1 : 0;
       u.uPants.value.w = p.shiny ? 1 : 0;
       for (const m of coverMeshes) m.visible = p.cover !== undefined;
+      for (const m of snowMeshes) m.visible = !!p.snow;
       if (p.cover !== undefined) coverMat.color.setHex(p.cover);
       showCast(!!(api.outfit.cast || p.splint));
       // ヘッドランプ
@@ -862,7 +909,7 @@ export function createPerson(o: Outfit): Person {
       mixer.stopAllAction();
       mixer.uncacheRoot(body);
       poleGroup.parent?.remove(poleGroup);
-      for (const m of [...gearMeshes, ...lampMeshes, ...coverMeshes]) m.geometry.dispose();
+      for (const m of [...gearMeshes, ...lampMeshes, ...coverMeshes, ...snowMeshes]) m.geometry.dispose();
       cast?.geometry.dispose();
       for (const m of ownMats) m.dispose();
     },
