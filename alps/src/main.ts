@@ -559,7 +559,7 @@ function readInput(): Input {
   const [fx, fz] = view.forward();
   // 画面の右 = 前を時計回りに 90°（x 東・z 南）
   const rx = -fz, rz = fx;
-  // チュートリアルの救助の練習中は、どこから押しても（ボタン・キー）「救助を呼ぶ」を本当には呼ばない練習にする
+  // チュートリアルの救助の練習中は、どこから押しても（ボタン・キー）「救助を呼ぶ」をヘリの来ない練習（rescueDrill）にする
   const actions = queued.splice(0).map((a): Action => (a === 'rescue' && tut.practiceRescue() ? 'rescueDrill' : a));
   return { mx: fx * f + rx * r, mz: fz * f + rz * r, hurry, actions };
 }

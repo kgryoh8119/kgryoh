@@ -384,7 +384,7 @@ describe('遭難と救助', () => {
     expect(ended(day, 'rescued')).toBe(true);
   });
 
-  it('救助の練習（チュートリアル）は、呼べるかどうかだけ確かめて、本当には呼ばない', () => {
+  it('救助の練習（チュートリアル）は、呼べるかどうかだけ確かめて、ヘリは来ない（山行も終わらない）', () => {
     const s = game({ stops: MARU });
     const drill = () => {
       s.events.length = 0;

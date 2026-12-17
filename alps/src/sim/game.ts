@@ -947,10 +947,10 @@ function doAction(s: GameState, a: Action) {
     return;
   }
   if (a === 'rescueDrill') {
-    // チュートリアルの練習：本当には呼ばず、いまの場所で呼べるかだけを確かめる
+    // チュートリアルの練習：ヘリは来させず（s.rescue を立てない）、いまの場所で呼べるかだけを確かめる
     const why = rescueBlock(s);
     s.events.push({ type: 'rescueDrill', ok: !why, why: why ?? '' });
-    say(s, why ? `（練習）${why}` : '（練習）110 番（山岳救助）につながる場所です。本番なら、ヘリが 1〜2 時間で向かってきます', why ? 'warn' : 'good', 3);
+    say(s, why ? `（練習）${why}` : '（練習）ここなら救助につながります。練習なのでヘリは来ません', why ? 'warn' : 'good', 3);
     return;
   }
   if (a === 'rescue') {
@@ -959,7 +959,7 @@ function doAction(s: GameState, a: Action) {
     if (why) { say(s, why, 'warn', 2); return; }
     s.rescue = { eta: range(s.rng, 3600, 6000) * (p.fit.rescueMul ?? 1), waitingMsg: false };
     p.phone -= 3;
-    say(s, '110 番（山岳救助）につながった。ヘリが向かう。その場で待て（約 1〜2 時間）', 'good', 3);
+    say(s, '救助につながった。ヘリが向かう。その場で待て（約 1〜2 時間）', 'good', 3);
     return;
   }
   // ---- 小屋・テント場

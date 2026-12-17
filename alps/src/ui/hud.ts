@@ -289,7 +289,7 @@ export function createHud(o: HudOpts): Hud {
         btn('スマホを充電', 'モバイルバッテリー', 'battery', false, !has(g, 'battery')),
         btn('応急処置', '止血・骨折の固定（2 分）', 'aid', false, !has(g, 'firstaid')),
         btn(p.mode === 'bivouac' ? 'ビバークをやめる' : 'ビバーク', 'ツェルトで風雨をしのぐ', 'bivouac', p.mode === 'bivouac'),
-        btn('救助を呼ぶ', '電波が必要（110 番）', 'rescue', !!s.rescue),
+        btn('救助を呼ぶ', 'ヘリで下山（電波が必要）', 'rescue', !!s.rescue),
         btn('ここで野宿', '緊急時だけ（国立公園）', 'stay:bivy'),
       )));
     } else if (sheetKind === 'hut') {
