@@ -46,8 +46,7 @@ const sound = createSound();
 const hints = createHints();
 // チュートリアル（photoOn・view は下で決まるので、関数で後から読む）
 const tut = createTutorial({
-  // チュートリアルの救助の練習中は、「救助を呼ぶ」を本当には呼ばない練習にする
-  act: (a) => queued.push(a === 'rescue' && tut.practiceRescue() ? 'rescueDrill' : a),
+  act: (a) => queued.push(a),
   sheet: () => hud.sheet(),
   closeSheet: () => hud.closeSheet(),
   busy: () => view.cineActive() || photoOn || document.body.classList.contains('reel'),
@@ -560,7 +559,8 @@ function readInput(): Input {
   const [fx, fz] = view.forward();
   // 画面の右 = 前を時計回りに 90°（x 東・z 南）
   const rx = -fz, rz = fx;
-  const actions = queued.splice(0);
+  // チュートリアルの救助の練習中は、どこから押しても（ボタン・キー）「救助を呼ぶ」を本当には呼ばない練習にする
+  const actions = queued.splice(0).map((a): Action => (a === 'rescue' && tut.practiceRescue() ? 'rescueDrill' : a));
   return { mx: fx * f + rx * r, mz: fz * f + rz * r, hurry, actions };
 }
 

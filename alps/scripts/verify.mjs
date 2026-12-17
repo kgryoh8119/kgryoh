@@ -216,7 +216,8 @@ async function tutorial(name, width, height, device) {
   await wait(800);
   console.log(name, '締めのカード', await page.evaluate(() => { const c = document.getElementById('coach'); return c.classList.contains('hidden') ? '出ていない' : c.querySelector('.cTitle').textContent; }));
   console.log(name, '記録', await page.evaluate(() => localStorage.getItem('alps-tutorial')), '練習の滑落の回数（0 のはず）', await page.evaluate(() => window.__alps.state.stats.slides),
-    '本当の救助（呼ばれていないはず）', await page.evaluate(() => !!window.__alps.state.rescue));
+    '本当の救助（呼ばれていないはず）', await page.evaluate(() => !!window.__alps.state.rescue),
+    '救助の練習の知らせ（true のはず）', await page.evaluate(() => window.__alps.state.log.some((l) => l.text.startsWith('（練習）') && !l.text.includes('足を滑らせた'))));
   await shot('T-end');
   await ctx.close();
 }
