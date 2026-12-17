@@ -10,7 +10,7 @@ import { treesNear } from './trees.ts';
 import { makeWeather, stepWeather, plannedKind, airTemp, windAt, forceWeather, WEATHER, WEATHER_ORDER, type WeatherKind } from './weather.ts';
 import { TUNE, walkSpeed, pandolf, windChill, hypothermiaLabel, FITNESS, PACE, BASAL_W, type FitnessId, type Fitness } from './body.ts';
 import { freshBody, stepBody, capacityOf, bodyNotes, thirstPct } from './physio.ts';
-import { slipRate, triggerSlip, forceFall, slideStep, endSlide, pressArrest } from './hazards.ts';
+import { slipRate, triggerSlip, forceFall, slideStep, endSlide, pressArrest, startDrill } from './hazards.ts';
 import { startQuake, quakeStep, rocksStep, shakeAmp, blockedByCollapse } from './rockfall.ts';
 import { makeParty, stepParty, stepNpcs, stepAnimals, memberMetW } from './party.ts';
 import { planRoute, progressOn, advanceProgress, type Route } from './route.ts';
@@ -23,7 +23,7 @@ import { cosmeticOf, defaultSel, type Cosmetic } from './wardrobe.ts';
 import { repel } from './party.ts';
 
 export type Action =
-  | 'quake' | 'slip' | 'arrest' | 'aid' | 'bivouac' | 'rescue' | 'weather' | 'autoquake'
+  | 'quake' | 'slip' | 'drill' | 'arrest' | 'aid' | 'bivouac' | 'rescue' | 'weather' | 'autoquake'
   | 'down' | 'rain' | 'careful' | 'lamp' | 'pace' | 'rest' | 'auto' | 'eat' | 'drink' | 'cook' | 'battery'
   | 'stay:lodge' | 'stay:tent' | 'stay:bivy' | 'stay:winter' | 'helmet' | 'photo' | `repel:${string}`
   | 'buy:water' | 'buy:snack' | 'buy:meal' | 'charge' | 'bath' | 'clinic' | 'toilet' | 'continue'
@@ -863,6 +863,7 @@ function doAction(s: GameState, a: Action) {
   if (a === 'photo') { s.stats.photos++; s.events.push({ type: 'photo' }); return; }
   if (a.startsWith('repel:')) { repel(s, a.slice(6)); return; }
   if (p.mode === 'slide') return;
+  if (a === 'drill') { startDrill(s); return; }
   if (a === 'slip') {
     if (p.mode !== 'walk' && p.mode !== 'bivouac' && p.mode !== 'rest') return;
     forceFall(s, '（テスト）足を踏み外した');

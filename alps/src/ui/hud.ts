@@ -51,10 +51,12 @@ export interface Hud {
   openSheet(kind: SheetKind): void;
   closeSheet(): void;
   sheetOpen(): boolean;
+  /** 開いている板の種類 */
+  sheet(): SheetKind | null;
   modalOpen(): boolean;
 }
 
-type SheetKind = 'gear' | 'hut' | 'map' | 'log' | 'menu';
+export type SheetKind = 'gear' | 'hut' | 'map' | 'log' | 'menu';
 
 const FAC_LABEL: Record<Facility, [string, string]> = {
   lodge: ['🛏', '宿泊（1 泊 2 食）'], tent: ['⛺', 'テント場'], water: ['💧', '水'], shop: ['🛒', '売店'], meal: ['🍛', '食堂・軽食'],
@@ -667,6 +669,7 @@ export function createHud(o: HudOpts): Hud {
     openSheet,
     closeSheet,
     sheetOpen: () => !!sheetKind,
+    sheet: () => sheetKind,
     modalOpen: () => !modal.classList.contains('hidden'),
   };
   return api;

@@ -91,8 +91,17 @@ export function createPlanUi(opts: {
   const body = document.getElementById('planBody')!;
   const packBody = document.getElementById('packBody')!;
   const packTabs = document.getElementById('packTabs')!;
-  /** パッキング画面のタブ：荷物（持ち物の一覧）・見た目（身につける物と色） */
-  let packTab: 'gear' | 'look' = 'gear';
+  /**
+   * パッキング画面のタブ：おまかせ（おすすめの持ち物とその理由）・自分で選ぶ（持ち物の一覧・詳しい人向け）・見た目。
+   * 標準はおまかせ。自分で選ぶを使った人には、次からもそれを開く
+   */
+  let packTab: 'auto' | 'gear' | 'look' = (() => { try { return localStorage.getItem('alps-packtab') === 'gear' ? 'gear' : 'auto'; } catch { return 'auto'; } })();
+  const setPackTab = (k: 'auto' | 'gear' | 'look') => {
+    packTab = k;
+    if (k !== 'look') { try { localStorage.setItem('alps-packtab', k); } catch { /* 保存できない */ } }
+  };
+  /** 計画の「くわしい設定」を開いているか（詳しい人向け） */
+  let planPro = (() => { try { return localStorage.getItem('alps-planpro') === '1'; } catch { return false; } })();
   const meter = document.getElementById('packMeter')!;
   const routeCache = new Map<string, string>();
 
@@ -191,8 +200,15 @@ export function createPlanUi(opts: {
     }, lock ? 'locked' : '');
   }
 
+  /** 計画の画面の「出発する」の下に、どの持ち物で出るかを書く */
+  function goLabel() {
+    const pg = document.getElementById('planGo');
+    if (pg) pg.innerHTML = packTouched ? '出発する<small>自分で選んだ持ち物</small>' : '出発する<small>おまかせの持ち物</small>';
+  }
+
   function render() {
     body.innerHTML = '';
+    goLabel();
     const cr = opts.career();
     const lv = levelOf(cr.xp);
     // 主人公と登山家レベル
@@ -253,11 +269,22 @@ export function createPlanUi(opts: {
       courseSec.insertAdjacentHTML('beforeend', '<p class="note">冬は上高地へのバスが運休（釜トンネルから歩く）。ゲームでは上高地から出発します。</p>');
     }
     body.appendChild(courseSec);
+    // ここから下は「くわしい設定」（標準はコースのおすすめのまま。詳しい人は開いて変える）
+    const pro = document.createElement('details');
+    pro.className = 'planPro';
+    pro.open = planPro;
+    const st = STAY_LABEL[plan.stay] + (plan.nights ? ` ${plan.nights}泊` : '');
+    pro.innerHTML = `<summary><b>⚙ くわしい設定</b><small>人数・泊まり方・出発時刻・遊び方・天気・ハプニング（詳しい人向け）</small>
+      <span class="now">${plan.party === 1 ? 'ソロ' : `${plan.party}人`}・${esc(st)}・${hhmm(plan.startHour)} 出発・${esc(PLAY_MODES[plan.play].label)}・天気${plan.weather === 'auto' ? 'は季節どおり' : `：${esc(WEATHER[plan.weather].label)}`}・ハプニング${['なし', 'ふつう', '多い'][plan.hazard]}</span></summary>`;
+    pro.addEventListener('toggle', () => { planPro = pro.open; try { localStorage.setItem('alps-planpro', planPro ? '1' : '0'); } catch { /* 保存できない */ } });
+    const body2 = document.createElement('div');
+    pro.appendChild(body2);
+    body.appendChild(pro);
     // 人数
-    body.appendChild(section('人数', seg('party', [[1, 'ソロ'], [2, '2人'], [3, '3人'], [4, '4人']], plan.party, (v) => { plan.party = v; }),
+    body2.appendChild(section('人数', seg('party', [[1, 'ソロ'], [2, '2人'], [3, '3人'], [4, '4人']], plan.party, (v) => { plan.party = v; }),
       '<p class="note">仲間は後ろをついて歩き、いちばん遅い人に合わせて進む。疲れると「ちょっと休もう」と声をかけてくる。</p>'));
     // 泊まり方
-    body.appendChild(section('泊まり方の予定',
+    body2.appendChild(section('泊まり方の予定',
       seg('stay', (Object.keys(STAY_LABEL) as StayStyle[]).map((k) => [k, STAY_LABEL[k]]), plan.stay, (v) => { plan.stay = v; if (v === 'day') plan.nights = 0; else if (plan.nights === 0) plan.nights = 1; if (!packTouched) resetPacking(); }),
       plan.stay === 'day' ? '' : seg('nights', [[1, '1泊'], [2, '2泊'], [3, '3泊'], [4, '4泊']], plan.nights, (v) => { plan.nights = v; if (!packTouched) resetPacking(); }),
       `<p class="note">${plan.stay === 'hut' ? '山小屋に着いたら「小屋」ボタンから宿泊の手続き。夕食・朝食つき、布団で眠れる。' : plan.stay === 'tent' ? 'テント場で受付してテントを張る。寝袋・マット・食料・バーナーが必要で荷物が重くなる。' : plan.stay === 'bivy' ? '国立公園では決められたテント場以外でのキャンプは禁止。ツェルトでの野宿は緊急時だけ。' : '暗くなる前に下山するか、小屋で休む。'}</p>`));
@@ -266,17 +293,17 @@ export function createPlanUi(opts: {
     for (let h = 3; h <= 10; h += 0.5) startSel.insertAdjacentHTML('beforeend', `<option value="${h}"${h === plan.startHour ? ' selected' : ''}>${hhmm(h)}</option>`);
     startSel.addEventListener('change', () => { plan.startHour = Number(startSel.value); render(); });
     const se = SEASONS[plan.season];
-    body.appendChild(section('出発時刻', startSel, `<p class="note">${se.month}/${se.day} の日の出は 4〜7 時ごろ（季節で変わる）。暗いうちはヘッドランプが必要。山では「早出・早着」が基本。</p>`));
+    body2.appendChild(section('出発時刻', startSel, `<p class="note">${se.month}/${se.day} の日の出は 4〜7 時ごろ（季節で変わる）。暗いうちはヘッドランプが必要。山では「早出・早着」が基本。</p>`));
     // 遊び方・天気・ハプニング
-    body.appendChild(section('遊び方',
+    body2.appendChild(section('遊び方',
       seg('play', (Object.keys(PLAY_MODES) as PlayMode[]).map((k) => [k, PLAY_MODES[k].label]), plan.play, (v) => { plan.play = v; }),
       `<p class="note">${esc(PLAY_MODES[plan.play].note)}${plan.play !== 'real' ? '（もらえる経験値は少なめ）' : ''}</p>`));
     const wx = document.createElement('select');
     wx.innerHTML = `<option value="auto">季節の天気（予報どおりに変わる）</option>` + (Object.keys(WEATHER) as WeatherKind[]).map((k) => `<option value="${k}"${plan.weather === k ? ' selected' : ''}>最初から${WEATHER[k].label}</option>`).join('');
     wx.value = plan.weather;
     wx.addEventListener('change', () => { plan.weather = wx.value as WeatherKind | 'auto'; });
-    body.appendChild(section('天気', wx));
-    body.appendChild(section('ハプニング（地震・落石・クマなど）', seg('hz', [[0, 'なし'], [1, 'ふつう'], [2, '多い']], plan.hazard, (v) => { plan.hazard = v as 0 | 1 | 2; })));
+    body2.appendChild(section('天気', wx));
+    body2.appendChild(section('ハプニング（地震・落石・クマなど）', seg('hz', [[0, 'なし'], [1, 'ふつう'], [2, '多い']], plan.hazard, (v) => { plan.hazard = v as 0 | 1 | 2; })));
   }
 
   // ---- 身につける物（種類・色・大きさ）
@@ -345,17 +372,19 @@ export function createPlanUi(opts: {
     const sel = opts.sel();
     plan.pack = wearDef(sel.pack)?.liters ?? plan.pack;
     packTabs.innerHTML = '';
-    for (const [k, l] of [['gear', '🎒 荷物'], ['look', '👕 見た目']] as const) {
+    for (const [k, l] of [['auto', '✅ おまかせ'], ['gear', '🧰 自分で選ぶ'], ['look', '👕 見た目']] as const) {
       const b = document.createElement('button');
       b.textContent = l;
       b.className = packTab === k ? 'on' : '';
-      b.addEventListener('click', () => { if (packTab !== k) { packTab = k; packBody.scrollTop = 0; renderPack(); packBody.scrollTop = 0; } });
+      b.addEventListener('click', () => { if (packTab !== k) { setPackTab(k); packBody.scrollTop = 0; renderPack(); packBody.scrollTop = 0; } });
       packTabs.appendChild(b);
     }
-    if (packTab === 'gear') renderGear();
+    if (packTab === 'auto') renderAuto();
+    else if (packTab === 'gear') renderGear();
     else renderLook(sel);
     if (packTab === 'gear') packBody.scrollTop = keep;
     renderMeter();
+    goLabel();
   }
 
   function renderLook(sel: Sel) {
@@ -379,6 +408,72 @@ export function createPlanUi(opts: {
     row.className = 'btnRow';
     row.appendChild(shop);
     top.appendChild(row);
+    packBody.appendChild(top);
+  }
+
+  /** おすすめに入れた理由（短く） */
+  function whyOf(id: ItemId, course: Course | null): string {
+    const winter = plan.season === 'winter', snow = winter || plan.season === 'spring';
+    const night = plan.stay !== 'day';
+    switch (id) {
+      case 'water': return winter ? '冬は凍りにくい量だけ。雪を溶かして作る' : plan.season === 'summer' ? '夏は汗が多い。小屋で買い足せる' : '1 時間に 0.3〜0.5 L が目安。小屋で買い足せる';
+      case 'snack': return '1 時間に 1 個くらい。少し多めに';
+      case 'meal': return '夕食と朝食。お湯で戻す';
+      case 'stove': return winter ? '雪を溶かして水を作る・温かい食事' : '山ごはんと温かい飲み物に';
+      case 'down': return '休憩・山頂・朝晩は夏でも冷える';
+      case 'rain': return '山の天気は変わりやすい。風よけにも（必ず持つ）';
+      case 'winterwear': return '冬山の強い風と寒さに（必須）';
+      case 'helmet': return course?.helmet === 'required' ? 'このコースには必携の区間がある' : course?.helmet === 'recommended' ? 'このコースの岩場であると安心' : '落石に備えて。岩場でかぶる';
+      case 'axe': return '雪の斜面で滑ったときに止める（必須）';
+      case 'crampons': return '凍った雪で滑らないように（必須）';
+      case 'wakan': return '深い雪で沈みにくい';
+      case 'poles': return '下りで膝を守り、疲れを減らす';
+      case 'tsuelt': return plan.stay === 'bivy' ? '野宿で風雨をしのぐ' : 'もしものビバーク（動けなくなったとき）に';
+      case 'tent': return 'テント場で泊まる';
+      case 'sleeping': case 'sleepingWinter': return night ? '夜の寒さをしのぐ' : '';
+      case 'battery': return '泊まりの山行でスマートフォンを充電';
+      case 'bell': return '樹林帯でクマに出会いにくくする';
+      case 'firstaid': return 'けがの止血・骨折の固定に（必ず持つ）';
+      case 'lamp': return snow ? '冬は日が短い。日帰りでも必ず持つ' : '遅くなったとき・早出に。日帰りでも必ず持つ';
+      case 'phone': return '地図・地震速報・救助を呼ぶ';
+      case 'map': return '電池が切れても道がわかる';
+      default: return ITEMS.find((i) => i.id === id)?.note ?? '';
+    }
+  }
+
+  function renderAuto() {
+    const course = plan.course === 'custom' ? null : courseById(plan.course) ?? null;
+    const what = `${SEASONS[plan.season].label.replace(/（.*/, '')}・${STAY_LABEL[plan.stay]}${plan.nights ? ` ${plan.nights}泊` : ''}${course ? `・${short(course.name)}` : ''}`;
+    const top = document.createElement('div');
+    top.className = 'planSec autoPack';
+    top.innerHTML = packTouched
+      ? `<div class="autoHead"><b>🧰 いまは自分で選んだ荷物です</b><p>おすすめに戻すと、<b>${esc(what)}</b>に合った持ち物に入れ直します。</p></div>`
+      : `<div class="autoHead"><b>✅ おまかせの持ち物</b><p><b>${esc(what)}</b>に合わせて、山に慣れた人がすすめる物を入れてあります。<br>はじめてなら、このまま出発して大丈夫です。</p></div>`;
+    if (packTouched) {
+      const reset = document.createElement('button');
+      reset.className = 'primary';
+      reset.textContent = '✅ おすすめに戻す';
+      reset.addEventListener('click', () => { resetPacking(); opts.commit(); renderPack(); });
+      top.appendChild(reset);
+    }
+    const list = document.createElement('div');
+    list.className = 'autoList';
+    for (const cat of ITEM_CATS) {
+      for (const it of ITEMS.filter((i) => i.cat === cat)) {
+        const n = plan.packing[it.id] ?? 0;
+        if (!n) continue;
+        const row = document.createElement('div');
+        row.className = 'autoItem';
+        row.innerHTML = `<b>${esc(it.name)}</b>${it.unit ? `<span class="amt">${n}${esc(it.unit)}</span>` : ''}<small>${esc(whyOf(it.id, course))}</small>`;
+        list.appendChild(row);
+      }
+    }
+    top.appendChild(list);
+    const pro = document.createElement('button');
+    pro.className = 'toPro';
+    pro.innerHTML = '🧰 自分で細かく選ぶ<small>数や種類を変える・道具を足す（詳しい人向け）</small>';
+    pro.addEventListener('click', () => { setPackTab('gear'); packBody.scrollTop = 0; renderPack(); });
+    top.appendChild(pro);
     packBody.appendChild(top);
   }
 
@@ -484,12 +579,23 @@ export function createPlanUi(opts: {
     (document.getElementById('goBtn') as HTMLButtonElement).disabled = !chk.ok;
   }
 
-  document.getElementById('toPack')!.addEventListener('click', () => { renderPack(); opts.onScreen('pack'); });
-  document.getElementById('goBtn')!.addEventListener('click', () => {
+  function go() {
     // 持っていない害獣対策の道具は持っていけない
     for (const id of WEAPONS) if (id !== 'bell' && !owned().includes(id)) delete plan.packing[id];
     opts.onGo(structuredClone(plan));
+  }
+  /** 重さ・容量が背負える範囲か */
+  function packOk() {
+    const f = opts.who().fit;
+    return packCheck(plan.packing, plan.pack, packLimitFor(f.maxPackKg), carriedKg(f)).ok;
+  }
+  document.getElementById('toPack')!.addEventListener('click', () => { renderPack(); opts.onScreen('pack'); });
+  // 計画の画面から、そのまま出発（おまかせの持ち物）。背負えないときはパッキングの画面へ
+  document.getElementById('planGo')!.addEventListener('click', () => {
+    if (packOk()) go();
+    else { renderPack(); opts.onScreen('pack'); }
   });
+  document.getElementById('goBtn')!.addEventListener('click', () => go());
 
   return {
     get plan() { return plan; },

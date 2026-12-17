@@ -103,6 +103,43 @@ export function forceFall(s: GameState, cause: string) {
   p.slide!.vz = dz * 3.5;
 }
 
+/** 滑落停止の練習：ゆっくり滑り出し、けがはしない。止めるか 10 秒たつと元の場所に戻る */
+export function startDrill(s: GameState) {
+  const p = s.player;
+  if (p.mode !== 'walk' && p.mode !== 'bivouac' && p.mode !== 'rest') return;
+  const [gx, gz] = gradAt(s.terrain, p.x, p.z);
+  const g = Math.hypot(gx, gz);
+  const dx = g > 1e-3 ? -gx / g : Math.sin(p.heading), dz = g > 1e-3 ? -gz / g : Math.cos(p.heading);
+  const tool: Qte['tool'] = has(s.gear, 'axe') ? 'axe' : 'hand';
+  p.mode = 'slide';
+  p.modeT = 0;
+  s.auto = false;
+  p.slide = {
+    vx: dx * 1.4, vz: dz * 1.4, dist: 0, roughDist: 0, maxSpeed: 0, startY: p.y, arrest: 0, impacts: 0, lastSlopeDeg: 0,
+    qte: { ...makeQte(s, tool), width: 0.24 }, t: 0,
+    drill: { x: p.x, y: p.y, z: p.z, hp: p.hp, mental: p.mental, dx, dz },
+  };
+  say(s, '（練習）わざと足を滑らせた：針が緑の幅に入ったら「止める」！', 'warn', 2.5);
+}
+
+function drillStep(s: GameState, dt: number): boolean {
+  const p = s.player, t = s.terrain, sl = p.slide!, d = sl.drill!, q = sl.qte;
+  sl.t += dt;
+  q.width = 0.24;
+  q.cooldown = Math.max(0, q.cooldown - dt);
+  q.needle += q.dir * 1.25 * dt;
+  if (q.needle > 1) { q.needle = 2 - q.needle; q.dir = -1; }
+  if (q.needle < 0) { q.needle = -q.needle; q.dir = 1; }
+  // ゆっくり 5 m ほど滑る（止めようとすると、すぐ止まる）
+  const v = sl.arrest > 0 ? 0 : sl.dist < 5 ? 1.4 : 0.3;
+  if (sl.arrest > 0) sl.arrest -= dt;
+  const nx = clamp(p.x + d.dx * v * dt, 2, t.width - 2), nz = clamp(p.z + d.dz * v * dt, 2, t.depth - 2);
+  sl.dist += Math.hypot(nx - p.x, nz - p.z);
+  p.x = nx; p.z = nz; p.y = heightAt(t, nx, nz);
+  p.speed = v;
+  return (q.last === 'ok' && sl.arrest < 1.0) || sl.t > 10;
+}
+
 export function startSlide(s: GameState, cause: string) {
   const p = s.player;
   const [gx, gz] = gradAt(s.terrain, p.x, p.z);
@@ -175,6 +212,7 @@ export function pressArrest(s: GameState): 'ok' | 'miss' | 'wait' | 'none' {
 export function slideStep(s: GameState, dt: number): boolean {
   const p = s.player, t = s.terrain;
   const sl = p.slide!;
+  if (sl.drill) return drillStep(s, dt);
   sl.t += dt;
   // QTE の針
   const q = sl.qte;
@@ -247,6 +285,19 @@ export function slideStep(s: GameState, dt: number): boolean {
 export function endSlide(s: GameState) {
   const p = s.player, sl = p.slide!;
   p.slide = null;
+  if (sl.drill) {
+    // 練習：滑り出した所へ戻り、体力も元のまま
+    const d = sl.drill;
+    p.x = d.x; p.y = d.y; p.z = d.z;
+    p.hp = Math.max(p.hp, d.hp);
+    p.mental = Math.max(p.mental, d.mental);
+    p.mode = 'walk';
+    p.modeT = 0;
+    p.speed = 0;
+    s.events.push({ type: 'drill', ok: sl.qte.last === 'ok', tries: sl.qte.tries });
+    say(s, sl.qte.last === 'ok' ? '（練習）止められた！ 本番では、滑り出したらすぐ「止める」' : '（練習）止められなかった。本番なら、もっと速く滑っていく', sl.qte.last === 'ok' ? 'good' : 'warn', 3);
+    return;
+  }
   p.mode = 'down';
   p.modeT = 1.6;
   const drop = sl.startY - p.y;

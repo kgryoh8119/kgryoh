@@ -93,6 +93,8 @@ export interface Hints {
   setOn(v: boolean): void;
   /** もう一度最初から */
   reset(): void;
+  /** チュートリアルで教えたものは、もう出さない */
+  markSeen(ids: string[]): void;
 }
 
 export function createHints(): Hints {
@@ -174,5 +176,6 @@ export function createHints(): Hints {
     on: () => !saved.off,
     setOn(v) { saved.off = !v; save(); if (!v && shown) hide(); },
     reset() { seen.clear(); saved.off = false; save(); },
+    markSeen(ids) { for (const id of ids) seen.add(id); save(); },
   };
 }

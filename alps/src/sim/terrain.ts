@@ -389,6 +389,14 @@ const EDGE_HEADS: { name: string; x: number; z: number; note: string; noteIn?: s
   { name: '西穂高口駅（新穂高ロープウェイ）', x: 1047, z: 17257, note: '標高 2,156 m のロープウェイの駅。ここからゴンドラで新穂高温泉へ下る' },
 ];
 
+/**
+ * 地図の注記にない山頂（座標は EDGE_HEADS と同じく ORIGIN から）。
+ * 西穂丸山は西穂山荘から独標へ向かう尾根の最初の高まり（2,452 m）。地形の高さの山から位置を決めた
+ */
+const EXTRA_PEAKS: { name: string; kana: string; x: number; z: number }[] = [
+  { name: '西穂丸山', kana: 'にしほまるやま', x: 2465, z: 17276 },
+];
+
 /** テント場の場所（小屋から離れているもの。名前は地図の地名） */
 const TENT_AREAS: Record<string, string> = { 槍沢ロッジ: 'ババ平', 横尾山荘: '横尾', 徳沢園: '徳沢' };
 
@@ -415,6 +423,12 @@ function buildPlaces(t: Terrain, raw: RawPlace[]) {
     const place: Place = { id, name, kind, kana: r.kana, x: r.x, z: r.z, y: heightBase(t, r.x, r.z) };
     if (kind === 'hut') place.hut = hutInfo(name);
     t.places.push(place);
+  }
+  for (const e of EXTRA_PEAKS) {
+    if (t.places.some((q) => q.name === e.name)) continue;
+    const x = e.x + ox, z = e.z + oz;
+    if (x < 0 || z < 0 || x > t.width || z > t.depth) continue;
+    t.places.push({ id: e.name, name: e.name, kind: 'peak', kana: e.kana, x, z, y: heightBase(t, x, z) });
   }
   // 山頂に立てる場所（登山道の上）
   for (const p of t.places) {

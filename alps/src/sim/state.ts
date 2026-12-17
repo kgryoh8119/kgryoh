@@ -61,6 +61,8 @@ export interface Slide {
   lastSlopeDeg: number;
   qte: Qte;
   t: number;
+  /** 練習（チュートリアル）：けがをせず、終わったら滑り出した所へ戻る */
+  drill?: { x: number; y: number; z: number; hp: number; mental: number; dx: number; dz: number };
 }
 
 /** 体の状態（プレイヤーと仲間で共通） */
@@ -285,6 +287,7 @@ export type GameEvent =
   /** 害獣対策の道具を使った */
   | { type: 'repel'; weapon: string; ok: boolean; targetId: number | null }
   | { type: 'photo' }
+  | { type: 'drill'; ok: boolean; tries: number }
   | { type: 'sleep'; report: SleepReport }
   | { type: 'end'; mode: Mode };
 

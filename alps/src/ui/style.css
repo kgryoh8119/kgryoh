@@ -591,3 +591,90 @@ body.endOn #hud, body.endOn #photoUi { display: none; }
   background: rgba(120, 80, 0, 0.35); border: 1px solid rgba(255, 180, 60, 0.6); }
 .dataBox .ask b, .dataBox .ask small { flex: 1 0 100%; }
 .album .del.sure { width: auto; padding: 0 8px; background: rgba(170, 30, 30, 0.95); }
+
+/* ---------- おまかせの持ち物・くわしい設定 */
+.pageFoot.two { flex-direction: row; }
+.pageFoot.two button { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 10px 8px; font-size: 15px; }
+.pageFoot.two button small { font-size: 11px; font-weight: 400; opacity: 0.85; }
+.pageFoot.two .primary { flex: 1.3; }
+.autoHead { padding: 12px 14px; border-radius: 14px; background: rgba(60, 140, 90, 0.18); border: 1px solid rgba(120, 220, 150, 0.35); margin-bottom: 10px; }
+.autoHead b { font-size: 15px; }
+.autoHead p { margin: 6px 0 0; font-size: 13px; line-height: 1.6; color: #dfe8f1; }
+.autoPack > .primary { width: 100%; padding: 12px; margin-bottom: 10px; }
+.autoList { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px; }
+.autoItem { padding: 8px 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.07); }
+.autoItem b { font-size: 13.5px; }
+.autoItem .amt { margin-left: 6px; font-size: 12.5px; color: #ffd27a; font-weight: 700; }
+.autoItem small { display: block; font-size: 11.5px; color: var(--sub); line-height: 1.4; margin-top: 2px; }
+.toPro { width: 100%; margin-top: 14px; padding: 12px; display: flex; flex-direction: column; gap: 3px; align-items: center; }
+.toPro small { font-size: 11.5px; color: var(--sub); }
+.planPro { margin: 4px 0 18px; border: 1px solid var(--line); border-radius: 14px; background: rgba(255, 255, 255, 0.03); }
+.planPro > summary { list-style: none; cursor: pointer; padding: 12px 14px; display: flex; flex-direction: column; gap: 3px; }
+.planPro > summary::-webkit-details-marker { display: none; }
+.planPro > summary b::after { content: ' ▾'; color: var(--sub); }
+.planPro[open] > summary b::after { content: ' ▴'; }
+.planPro > summary small { font-size: 11.5px; color: var(--sub); }
+.planPro > summary .now { font-size: 12.5px; color: #ffd27a; }
+.planPro > div { padding: 0 14px 4px; }
+
+/* ---------- チュートリアル */
+.row3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.row3 button { padding: 12px 4px; font-size: 13.5px; }
+.tutBox { margin: 14px auto 0; padding: 12px 14px; border-radius: 14px; text-align: left; background: rgba(14, 34, 54, 0.88);
+  border: 1px solid rgba(120, 200, 255, 0.55); box-shadow: 0 6px 22px rgba(0, 0, 0, 0.4); }
+.tutBox.hidden { display: none; }
+.tutBox > b { font-size: 15.5px; color: #ffd27a; }
+.tutBox p { margin: 6px 0 10px; font-size: 13px; line-height: 1.6; }
+.titleBox .tutBox button { padding: 12px 8px; font-size: 14.5px; }
+.tutBox .row2 { grid-template-columns: 2fr 1fr; }
+
+#coach { position: fixed; z-index: 45; left: 50%; transform: translateX(-50%); top: calc(var(--st) + 96px); width: min(calc(100vw - 300px), 440px);
+  max-height: calc(100vh - var(--st) - var(--sb) - 110px); overflow-y: auto; padding: 10px 14px 12px; border-radius: 14px;
+  background: rgba(12, 28, 44, 0.96); border: 1px solid rgba(120, 200, 255, 0.6); box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5); color: #eef3f8;
+  animation: coachIn 0.3s ease-out; }
+#coach.hidden { display: none; }
+#coach.pos-mid { top: 50%; transform: translate(-50%, -50%); animation: none; }
+#coach.pos-end { top: auto; bottom: calc(var(--sb) + 14px); z-index: 60; width: min(calc(100vw - 24px), 520px); }
+#coach .cHead { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 11.5px; color: #9fc6e6; }
+#coach .cQuit { background: transparent; border: 0; padding: 2px 0; color: #aebccb; font-size: 12px; text-decoration: underline; }
+#coach .cTitle { display: block; margin: 4px 0; font-size: 15.5px; color: #ffd27a; }
+#coach .cText { margin: 0; font-size: 13.5px; line-height: 1.6; }
+#coach .cText b { color: #fff; }
+#coach .cFoot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; }
+#coach .cDo { font-size: 12.5px; color: #8fe3a8; }
+#coach .cBtns { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-left: auto; }
+#coach .cBtns button { padding: 7px 18px; border-radius: 16px; font-size: 13.5px; }
+#coach .cBtns .cAlt { background: transparent; border: 0; padding: 7px 4px; color: #aebccb; text-decoration: underline; }
+#coach .hidden { display: none; }
+/* 画面の上の帯は、枠を内側に描く（外側だと画面からはみ出す） */
+#top.hintAt { outline-offset: -3px; }
+/* 背が足りないときは上から並べてスクロール（真ん中寄せのまま上が切れないように） */
+#title { overflow-y: auto; align-items: flex-start; }
+#title > .titleBox { margin: auto 0; }
+@media (orientation: landscape) and (max-height: 520px) {
+  .titleBox { padding-bottom: calc(var(--sb) + 10px); }
+  .titleBox h1 { font-size: 28px; }
+  .titleBox h1 span { font-size: 22px; }
+  .titleBox .lead { margin-top: 6px; font-size: 13px; line-height: 1.5; }
+  .titleBox button { padding: 12px; }
+  .titleBox .col { gap: 8px; margin-top: 10px; }
+  /* 横画面では「はじめての方へ」を 1 行にまとめる */
+  .tutBox { display: flex; align-items: center; gap: 12px; padding: 8px 10px; margin-top: 8px; }
+  .tutBox p { display: none; }
+  .tutBox > b { white-space: nowrap; font-size: 14px; }
+  .tutBox .row2 { flex: 1; }
+  .titleBox .tutBox button { padding: 9px 8px; font-size: 13.5px; }
+}
+@keyframes coachIn { from { opacity: 0; transform: translate(-50%, -8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@media (orientation: landscape) and (max-height: 520px) {
+  #coach { top: calc(var(--st) + 88px); padding: 8px 12px 10px; }
+  #coach .cText { font-size: 12.5px; line-height: 1.5; }
+  #coach .cTitle { font-size: 14.5px; margin: 2px 0; }
+  #coach .cFoot { margin-top: 5px; }
+  #coach .cBtns button { padding: 6px 16px; }
+}
+@media (orientation: portrait) and (max-width: 600px) {
+  #coach { left: calc(var(--sl) + 8px); right: calc(var(--sr) + 8px); width: auto; transform: none; top: calc(var(--st) + 168px); animation: none; }
+  #coach.pos-mid { top: 34%; transform: none; }
+  #coach.pos-end { top: auto; left: calc(var(--sl) + 8px); right: calc(var(--sr) + 8px); width: auto; }
+}

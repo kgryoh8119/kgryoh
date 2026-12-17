@@ -18,6 +18,7 @@ import { savePhoto, initAlbum, type Photo } from './ui/album.ts';
 import type { FxMode } from './ui/hud.ts';
 import { createSound } from './ui/sound.ts';
 import { createHints } from './ui/hints.ts';
+import { createTutorial, TUTORIAL_COURSE } from './ui/tutorial.ts';
 import { clockText } from './sim/log.ts';
 import { dateText } from './sim/season.ts';
 import { peakDef } from './sim/mountains.ts';
@@ -42,6 +43,17 @@ let fxMode: FxMode = (() => { try { return (localStorage.getItem('alps-fx') as F
 let paused = false;
 const sound = createSound();
 const hints = createHints();
+// チュートリアル（photoOn・view は下で決まるので、関数で後から読む）
+const tut = createTutorial({
+  act: (a) => queued.push(a),
+  sheet: () => hud.sheet(),
+  closeSheet: () => hud.closeSheet(),
+  busy: () => view.cineActive() || photoOn || document.body.classList.contains('reel'),
+  onDone: (completed) => {
+    if (completed) hints.markSeen(['walk', 'vitals', 'scale', 'map', 'hut', 'helmet', 'drink', 'eat', 'photo', 'slide']);
+    updateTut();
+  },
+});
 // ボタンを押した音（画面のどのボタンでも）
 document.addEventListener('click', (ev) => { if ((ev.target as HTMLElement | null)?.closest?.('button')) sound.click(); }, true);
 
@@ -129,6 +141,21 @@ $('pvPrev').addEventListener('click', () => { pvIdx = (pvIdx + pvList.length - 1
 $('pvNext').addEventListener('click', () => { pvIdx = (pvIdx + 1) % pvList.length; drawPhoto(); });
 $('pvClose').addEventListener('click', () => { $('photoView').classList.add('hidden'); void pvBack; });
 $('tPlan').addEventListener('click', () => screen('chara'));
+$('tTut').addEventListener('click', () => startTutorial());
+$('tutGo').addEventListener('click', () => startTutorial());
+$('tutSkip').addEventListener('click', () => { tut.markSkipped(); updateTut(); });
+/** はじめて開いたときだけ、タイトルに「はじめての方へ」を出す */
+function updateTut() {
+  const first = !tut.seen() && !career().trips;
+  $('tutBox').classList.toggle('hidden', !first);
+}
+function startTutorial() {
+  const rec = defaultPlan();
+  start({
+    ...rec, course: TUTORIAL_COURSE, from: '西穂高口駅（新穂高ロープウェイ）', via: '西穂丸山', to: '西穂高口駅（新穂高ロープウェイ）',
+    season: 'summer', stay: 'day', nights: 0, party: 1, startHour: 9, play: 'real', weather: 'clear', hazard: 0,
+  }, true);
+}
 $('tQuick').addEventListener('click', () => start(defaultPlan()));
 const updateQuick = () => { $('tQuick').textContent = `すぐに歩く（${charaUi.current().icon} ${charaUi.current().name}・燕岳・夏・日帰り）`; };
 updateQuick();
@@ -149,9 +176,10 @@ const controls = createControls(canvas, view.cam, (code) => {
 
 // ---------------------------------------------------------------- 開始・終了
 
-function start(p: Plan) {
+function start(p: Plan, tutorial = false) {
   if (!world) return;
   lastPlan = p;
+  if (tutorial) tut.begin(); else tut.stop();
   // 崩落で地形が変わるので、毎回まっさらな写しから始める
   const t = cloneTerrain(world);
   const w = who();
@@ -373,10 +401,12 @@ function playReel(list: Photo[], title: string, sec = 2.2, onEnd?: () => void) {
 function toTitle() {
   closePhoto();
   hints.hide();
+  tut.stop();
   if (view.cineActive()) view.skipCine();
   state = null;
   hud.show(false);
   screen('title');
+  updateTut();
   if (world) view.setTerrain(world);
 }
 
@@ -447,7 +477,8 @@ function settle(s: GameState): string {
 function showEnd(s: GameState) {
   const p = s.player;
   hints.hide();
-  setTimeout(() => hints.screen('end'), 1500);
+  if (tut.active()) tut.finish(p.mode);
+  else setTimeout(() => hints.screen('end'), 1500);
   careerHtml = '';
   const rw = settle(s);
   $('endReward').innerHTML = rw;
@@ -543,12 +574,12 @@ function frame(now: number) {
       const input = readInput();
       // 板やお知らせを開いているときは歩かない
       if (hud.modalOpen()) { input.mx = 0; input.mz = 0; }
-      step(s, input, dt);
-      if (!isEnded(s)) hints.update(s, dt);
+      if (!tut.holds()) step(s, input, dt);
+      if (!isEnded(s) && !tut.active()) hints.update(s, dt);
     }
     for (const e of s.events) {
       sound.event(e, s);
-      hints.event(e);
+      if (tut.active()) tut.event(e); else hints.event(e);
       hud.event(e, s);
       view.event(e, s);
       director(e, s);
@@ -564,7 +595,8 @@ function frame(now: number) {
       }
     }
     s.events.length = 0;
-    sound.update(s, dt, paused || view.cineActive());
+    if (!isEnded(s)) tut.update(s, paused ? 0 : dt);
+    sound.update(s, dt, paused || view.cineActive() || tut.holds());
     hud.update(s, dt);
     if (endTimer > 0) {
       endTimer -= dt;
@@ -605,6 +637,7 @@ async function boot() {
   title = titleScene(world);
   bar.style.width = '100%';
   screen('title');
+  updateTut();
   // 自分のモデルは、タイトルを見ているあいだに読み込んでおく（すれ違う人は山の中で 1 人ずつ）
   view.preload([charaUi.current().id]);
   requestAnimationFrame(frame);
@@ -623,6 +656,7 @@ boot().catch((e) => {
   view,
   hud,
   get fps() { return fps; },
+  tut: () => ({ step: tut.step(), shown: !$('coach').classList.contains('hidden') }),
   start: (p?: Partial<Plan>) => start({ ...defaultPlan(), ...p }),
   plan: () => planUi.showPlan(),
   act: (a: Action) => queued.push(a),

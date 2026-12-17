@@ -62,8 +62,11 @@ async function phone(name, width, height) {
   await page.click('#toPack');
   await wait(500);
   await shot('3-pack');
-  // パッキングの「見た目」のタブ
+  // パッキングの「自分で選ぶ」「見た目」のタブ
   await page.click('#packTabs button:nth-child(2)');
+  await wait(400);
+  await shot('3a-gear');
+  await page.click('#packTabs button:nth-child(3)');
   await wait(400);
   await shot('3b-look');
   await page.click('#packTabs button:nth-child(1)');
@@ -145,8 +148,86 @@ async function phone(name, width, height) {
   await ctx.close();
 }
 
-await phone('land', 844, 390);
-await phone('port', 390, 844);
+// チュートリアル：タイトルの「はじめての方へ」から始め、手順を順に操作して、結果の画面まで
+async function tutorial(name, width, height) {
+  const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
+  const page = await ctx.newPage();
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(`${name}: ${m.text()}`); });
+  page.on('pageerror', (e) => errors.push(`${name}: ${e}`));
+  const wait = (ms) => page.waitForTimeout(ms);
+  const shot = (n) => page.screenshot({ path: `${out}/${name}-${n}.png` });
+  await page.addInitScript(() => localStorage.setItem('alps-fx', 'off'));
+  await page.goto(url);
+  await page.waitForFunction(() => !document.getElementById('title').classList.contains('hidden'), null, { timeout: 120000 });
+  await wait(1500);
+  console.log(name, 'はじめての方へ', await page.evaluate(() => !document.getElementById('tutBox').classList.contains('hidden')));
+  await shot('T0-title');
+  await page.click('#tutGo');
+  await page.waitForFunction(() => window.__alps.state, null, { timeout: 60000 });
+  const SHOTS = ['welcome', 'top', 'vitals', 'map', 'walk', 'auto', 'scale', 'drink', 'gearInfo', 'hut', 'photo', 'watch', 'drill', 'hut2'];
+  const seen = [], shotDone = new Set();
+  const t0 = Date.now();
+  let warped = '';
+  while (Date.now() - t0 < 240000) {
+    const t = await page.evaluate(() => window.__alps.tut());
+    if (!t.step) break;
+    if (seen[seen.length - 1] !== t.step) seen.push(t.step);
+    if (t.shown && SHOTS.includes(t.step) && !shotDone.has(t.step)) {
+      shotDone.add(t.step);
+      await wait(400);
+      await shot(`T-${String(seen.length).padStart(2, '0')}-${t.step}`);
+    }
+    const click = (sel) => page.evaluate((q) => document.querySelector(q)?.click(), sel);
+    const act = (a) => page.evaluate((x) => window.__alps.act(x), a);
+    if (t.step === 'walk') { await page.evaluate(() => window.__alps.stick(1, 0)); await wait(800); await page.evaluate(() => window.__alps.stick(0, 0)); }
+    else if (!t.shown && !t.step.startsWith('to') && t.step !== 'drilling') { await wait(200); continue; }
+    else if (['auto', 'go2', 'back', 'hut2'].includes(t.step)) await click('#aAuto');
+    else if (t.step === 'scale') await click('#btnScale');
+    else if (t.step === 'drink') await click('#aDrink');
+    else if (t.step === 'eat') await click('#aEat');
+    else if (t.step === 'gear') await click('#aGear');
+    else if (t.step === 'hut') await click('#aHut');
+    else if (t.step === 'helmet') await click('#aHelmet');
+    else if (t.step === 'photo') {
+      await click('#aPhoto'); await wait(800); await click('#phShot'); await wait(1200); await click('#phClose');
+    } else if (t.step === 'toHut' && warped !== 'hut') { warped = 'hut'; await act('warp:西穂山荘'); }
+    else if (t.step === 'toTop' && warped !== 'top') { warped = 'top'; await act('warp:西穂丸山'); }
+    else if (t.step === 'toHut2' && warped !== 'hut2') { warped = 'hut2'; await act('warp:西穂山荘'); }
+    else if (t.step === 'drilling') {
+      const st = await page.evaluate(() => {
+        const p = window.__alps.state.player, sl = p.slide;
+        if (p.mode !== 'slide' || !sl) return p.mode;
+        const q = sl.qte;
+        if (q.cooldown <= 0 && sl.arrest <= 0 && Math.abs(q.needle - q.center) < q.width * 0.35) window.__alps.act('arrest');
+        return 'slide';
+      });
+      if (st === 'slide' && !seen.includes('drill-shot')) { seen.push('drill-shot'); await shot('T-drill-slide'); }
+      await wait(25);
+      continue;
+    } else if (t.step === 'toEnd') {
+      await page.evaluate(() => { const s = window.__alps.state; s.player.mode = 'goal'; s.events.push({ type: 'end', mode: 'goal' }); });
+      await page.waitForFunction(() => !document.getElementById('end').classList.contains('hidden'), null, { timeout: 30000 });
+      break;
+    } else if (t.shown) await click('#coach .cNext');
+    await wait(300);
+  }
+  console.log(name, 'チュートリアルの手順', seen.join(' → '));
+  await wait(800);
+  console.log(name, '締めのカード', await page.evaluate(() => { const c = document.getElementById('coach'); return c.classList.contains('hidden') ? '出ていない' : c.querySelector('.cTitle').textContent; }));
+  console.log(name, '記録', await page.evaluate(() => localStorage.getItem('alps-tutorial')), '練習の滑落の回数（0 のはず）', await page.evaluate(() => window.__alps.state.stats.slides));
+  await shot('T-end');
+  await ctx.close();
+}
+
+// ONLY=tut でチュートリアルだけ、ONLY=main でいつもの流れだけ
+if (process.env.ONLY !== 'main') {
+  await tutorial('tland', 844, 390);
+  await tutorial('tport', 390, 844);
+}
+if (process.env.ONLY !== 'tut') {
+  await phone('land', 844, 390);
+  await phone('port', 390, 844);
+}
 
 console.log(errors.length ? `コンソールのエラー ${errors.length} 件:\n${errors.join('\n')}` : 'コンソールのエラーなし');
 await browser.close();

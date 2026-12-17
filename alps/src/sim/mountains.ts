@@ -34,6 +34,7 @@ export const PEAKS: PeakDef[] = [
   { name: 'ジャンダルム', alt: 3163, area: '槍・穂高', note: '奥穂と西穂のあいだの岩の衛兵。一般登山道で最難関' },
   { name: '西穂高岳', alt: 2909, area: '西穂', note: '独標から先は岩稜の連続' },
   { name: '西穂独標', alt: 2701, area: '西穂', note: 'ロープウェイから日帰りできる岩の頂' },
+  { name: '西穂丸山', alt: 2452, area: '西穂', note: '西穂山荘から 30 分ほどの、なだらかな丸い頂。笠ヶ岳や焼岳が見える' },
   { name: '樅沢岳', alt: 2755, area: '裏銀座', note: '双六小屋の上。西鎌尾根の入り口' },
   { name: '弓折岳', alt: 2592, area: '裏銀座', note: '鏡平から稜線に出たところ' },
   { name: '鷲羽岳', alt: 2924, rank: '百名山', area: '裏銀座', note: '黒部川の源流。鷲羽池を抱く' },
@@ -78,6 +79,12 @@ const SHIN = '新穂高温泉';
 const NISHI = '西穂高口駅（新穂高ロープウェイ）';
 
 export const COURSES: Course[] = [
+  {
+    id: 'maruyama', name: '西穂丸山（ロープウェイから往復）', kind: 'ピストン', stars: 1, area: '西穂',
+    stops: [NISHI, '西穂山荘', '西穂丸山', '西穂山荘', NISHI], summits: ['西穂丸山'],
+    stay: 'day', nights: 0, start: 9, plan: '日帰り（往復 2 時間ほど）',
+    note: 'チュートリアルのコース。ロープウェイの駅から樹林を登って西穂山荘へ、その先のなだらかな丸い頂まで', unlock: { level: 1 },
+  },
   {
     id: 'kamikochi', name: '上高地・徳沢（上高地から往復）', kind: 'ピストン', stars: 1, area: '上高地',
     stops: [KAMI, '明神', '徳沢園', '明神', KAMI], summits: [],

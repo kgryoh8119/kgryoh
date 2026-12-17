@@ -270,6 +270,30 @@ describe('滑落', () => {
     expect(s.stats.slides).toBe(1);
     expect(s.player.hp).toBeLessThan(100);
   });
+
+  it('チュートリアルの練習の滑落は、けがをせず、記録に残らず、元の場所に戻る', () => {
+    for (const stopIt of [true, false]) {
+      const s = game({ stops: ['西穂高口駅（新穂高ロープウェイ）', '西穂山荘', '西穂丸山', '西穂山荘', '西穂高口駅（新穂高ロープウェイ）'] });
+      const p = s.player, x0 = p.x, z0 = p.z, hp0 = p.hp;
+      let ev: { ok: boolean } | null = null;
+      step(s, { ...idle, actions: ['drill'] }, 0.05);
+      expect(p.mode).toBe('slide');
+      for (let i = 0; i < 400 && p.mode === 'slide'; i++) {
+        const q = p.slide!.qte;
+        const press = stopIt && Math.abs(q.needle - q.center) < q.width / 4;
+        step(s, { ...idle, actions: press ? ['arrest'] : [] }, 0.05);
+        for (const e of s.events) if (e.type === 'drill') ev = e;
+        s.events.length = 0;
+      }
+      expect(p.mode).toBe('walk');
+      expect(ev?.ok).toBe(stopIt);
+      expect(Math.hypot(p.x - x0, p.z - z0)).toBeLessThan(0.01);
+      expect(p.hp).toBeGreaterThanOrEqual(hp0 - 0.5);
+      expect(p.fracture).toBe(0);
+      expect(p.bleeding).toBe(0);
+      expect(s.stats.slides + s.stats.slips).toBe(0);
+    }
+  });
 });
 
 describe('地震と落石', () => {

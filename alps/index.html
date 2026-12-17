@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
     <meta name="theme-color" content="#0d1420" />
     <title>北アルプス縦走サバイバル（試作）</title>
-    <meta name="claude:search" content="北アルプス（燕岳・槍ヶ岳・大キレット・ジャンダルム・穂高・西穂・双六岳・鷲羽岳・新穂高温泉・上高地）を国土地理院の地形データで再現した 3D 登山シミュレーター。ピストン・縦走・周回の 15 コースを、山頂ではなく下山口をゴールに歩く。季節（夏山・秋の紅葉・残雪期・冬山）と人数・装備を選び、ザックの重さや疲労で息切れしながら登る。登山家レベル・勲章・特殊スキル・コネで行ける山や買える装備が増える。ザック・帽子・ヘルメット・ウェアの種類と色を選んで着替え、ヘルメット必携の区間ではかぶり分ける。クマ撃退スプレー・爆竹・ホイッスル・鉈・猟銃で害獣を追い払う。山頂で標柱と記念撮影、登頂やご来光の演出映像、山行のハイライトのスライドショーとアルバム。風・雨・足音・熊鈴・小鳥・雷の音、はじめての人へのヒント、記録の書き出し・読み込みで別の端末へ引き継ぎ。山小屋の宿泊・テント泊・野宿、水や食事、朝晩の暗さとヘッドランプ、雲海や遠くの富士山などの絶景、すれ違う登山者、ライチョウ、落石・滑落・遭難救助。スマートフォン対応。" />
+    <meta name="claude:search" content="北アルプス（燕岳・槍ヶ岳・大キレット・ジャンダルム・穂高・西穂・双六岳・鷲羽岳・新穂高温泉・上高地）を国土地理院の地形データで再現した 3D 登山シミュレーター。はじめての人は西穂丸山を往復するチュートリアルで、画面の見方・操作・道具の使い方・山で気をつけることを歩きながら覚えられる（とばしてもよい）。ピストン・縦走・周回の 16 コースを、山頂ではなく下山口をゴールに歩く。持ち物はおまかせのおすすめセットが標準で、詳しい人は 1 つずつ自分で選べる。季節（夏山・秋の紅葉・残雪期・冬山）と人数・装備を選び、ザックの重さや疲労で息切れしながら登る。登山家レベル・勲章・特殊スキル・コネで行ける山や買える装備が増える。ザック・帽子・ヘルメット・ウェアの種類と色を選んで着替え、ヘルメット必携の区間ではかぶり分ける。クマ撃退スプレー・爆竹・ホイッスル・鉈・猟銃で害獣を追い払う。山頂で標柱と記念撮影、登頂やご来光の演出映像、山行のハイライトのスライドショーとアルバム。風・雨・足音・熊鈴・小鳥・雷の音、はじめての人へのヒント、記録の書き出し・読み込みで別の端末へ引き継ぎ。山小屋の宿泊・テント泊・野宿、水や食事、朝晩の暗さとヘッドランプ、雲海や遠くの富士山などの絶景、すれ違う登山者、ライチョウ、落石・滑落・遭難救助。スマートフォン対応。" />
     <link rel="stylesheet" href="./src/ui/style.css" />
   </head>
   <body>
@@ -127,10 +127,15 @@
       <div class="titleBox">
         <h1>北アルプス<br /><span>縦走サバイバル</span></h1>
         <p class="lead">燕岳・槍ヶ岳・大キレット・穂高。本物の地形で、季節と装備を選んで山を歩く。</p>
+        <div id="tutBox" class="tutBox hidden">
+          <b>🎓 はじめての方へ</b>
+          <p>短いコース（西穂丸山の往復・10 分ほど）を歩きながら、画面の見方・操作・道具の使い方・山で気をつけることを説明します。</p>
+          <div class="row2"><button id="tutGo" class="primary">チュートリアルをはじめる</button><button id="tutSkip">とばす</button></div>
+        </div>
         <div class="col">
           <button id="tPlan" class="primary">山行を計画する</button>
           <button id="tQuick">すぐに歩く（燕岳・夏・日帰り）</button>
-          <div class="row2"><button id="tBook">📔 登山手帳</button><button id="tShop">🏪 山道具店</button></div>
+          <div class="row3"><button id="tTut" title="チュートリアル">🎓 遊び方</button><button id="tBook">📔 登山手帳</button><button id="tShop">🏪 山道具店</button></div>
         </div>
         <p class="rotHint">📱↻ 横向きにすると景色が広く見えます（縦向きのままでも遊べます）</p>
         <p class="fine">地形：国土地理院の標高・地図データを加工。山小屋の設備は公式情報などをもとにしたゲーム上の再現です。</p>
@@ -151,7 +156,7 @@
       <div class="page">
         <header class="pageHead"><button class="back" data-go="chara">‹</button><h1>山行の計画</h1></header>
         <div id="planBody"></div>
-        <footer class="pageFoot"><button id="toPack" class="primary">次へ：パッキング</button></footer>
+        <footer class="pageFoot two"><button id="toPack">🎒 持ち物を見る<small>おまかせ・自分で選ぶ・見た目</small></button><button id="planGo" class="primary">出発する</button></footer>
       </div>
     </section>
 
