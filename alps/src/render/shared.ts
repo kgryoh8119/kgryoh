@@ -75,6 +75,8 @@ export interface PatchOpts {
   glow?: { value: number };
   /** カメラと人の間にある部分を透かす（木など） */
   fade?: boolean;
+  /** 透かす範囲の大きさ（1 が木。岩は小さく） */
+  fadeR?: number;
   key: string;
 }
 
@@ -125,8 +127,9 @@ ${o.fade ? `{
   float tt = clamp(dot(vW - cameraPosition, ab) / max(dot(ab, ab), 1e-3), 0.0, 1.0);
   float dd = length(vW - (cameraPosition + ab * tt));
   // カメラと人を結ぶ線のまわり、とカメラのすぐそばを透かす
-  float k = smoothstep(3.4, 1.6, dd) * smoothstep(0.97, 0.8, tt);
-  k = max(k, smoothstep(uCamFade, uCamFade * 0.45, length(vW - cameraPosition)));
+  float fr = ${(o.fadeR ?? 1).toFixed(3)};
+  float k = smoothstep(3.4 * fr, 1.6 * fr, dd) * smoothstep(0.97, 0.8, tt);
+  k = max(k, smoothstep(uCamFade * fr, uCamFade * fr * 0.45, length(vW - cameraPosition)));
   // 4×4 の細かい網目で抜いて、半透明のように見せる（縞にならないように）
   ivec2 q = ivec2(mod(floor(gl_FragCoord.xy), 4.0));
   int bi = q.x + q.y * 4;

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { clamp, smoothstep } from '../sim/noise.ts';
-import { S, V, heightAt, heightBase, type Terrain, type HutBox } from '../sim/terrain.ts';
+import { S, V, heightAt, heightBase, insideHut, type Terrain, type HutBox } from '../sim/terrain.ts';
 import type { GameState } from '../sim/state.ts';
 import { LAYER_FAR, LAYER_NEAR, patchMaterial, srgb } from './shared.ts';
 
@@ -363,12 +363,18 @@ export function createProps(): Props {
       mesh.receiveShadow = true;
       mesh.layers.set(LAYER_FAR);
       // 名前の看板
-      if (hb.name) {
+      if (hb.name && b.board) {
         const plane = new THREE.Mesh(new THREE.PlaneGeometry(b.board.w, b.board.h), patchMaterial(new THREE.MeshLambertMaterial({ map: boardTexture(hb.name) }), { key: 'hut-board' }));
         plane.position.set(b.board.x, b.board.y, b.board.z);
         plane.rotation.y = b.board.ry;
         plane.layers.set(LAYER_FAR);
         mesh.add(plane);
+      }
+      // 透ける所（入口の風よけの波板）
+      if (b.clear) {
+        const cm = new THREE.Mesh(b.clear, patchMaterial(new THREE.MeshLambertMaterial({ color: 0xe4ecf0, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide }), { key: 'hut-clear' }));
+        cm.layers.set(LAYER_FAR);
+        mesh.add(cm);
       }
       group.add(mesh);
       return { mesh, hb };
@@ -502,7 +508,7 @@ export function createProps(): Props {
         if (t.trailDist[cellAt(x, z)] < 2) continue;
         const sl = Math.abs(heightBase(t, x + 1, z) - heightBase(t, x - 1, z)) + Math.abs(heightBase(t, x, z + 1) - heightBase(t, x, z - 1));
         if (sl > 0.9) continue;
-        if (t.huts.some((hb) => Math.hypot(hb.x - x, hb.z - z) < hb.hd + 3)) continue;
+        if (t.huts.some((hb) => insideHut(hb, x, z, hb.annex ? 2.5 : 11))) continue;
         const near = inNear(x, z, 2);
         const ty = (near ? heightAt(t, x, z) : heightBase(t, x, z)) - 0.05;
         put(tents, near, x, ty, z, ang, 1, 1, 1, TENT_COL[k % TENT_COL.length]);

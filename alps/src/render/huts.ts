@@ -16,6 +16,10 @@ interface Style {
   roof: THREE.Color;
   /** 低い側の石垣を高く積む */
   stone: boolean;
+  /** 正面は石畳の広場（デッキの代わり）と、入口の透明な波板の風よけ */
+  plaza?: boolean;
+  /** 別棟の一部を焦げ茶の板張りにする */
+  brown?: THREE.Color;
 }
 
 const C = (r: number, g: number, b: number) => new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
@@ -27,7 +31,8 @@ const WOOD = C(132, 100, 70);
 const KNOWN: Record<string, Partial<Style>> = {
   '燕山荘': { kind: 'chalet', wall: C(78, 52, 36), roof: C(150, 42, 36) },
   '合戦小屋': { kind: 'board', wall: C(44, 36, 30), roof: C(48, 104, 74) },
-  '槍ヶ岳山荘': { kind: 'siding', wall: C(122, 42, 38), roof: C(156, 46, 40), stone: true },
+  // サーモンがかった赤の塗り壁にアルミの窓、えんじの屋根。焦げ茶の板張りの棟もある
+  '槍ヶ岳山荘': { kind: 'siding', wall: C(178, 110, 98), roof: C(150, 40, 36), trim: C(198, 200, 202), stone: true, plaza: true, brown: C(84, 60, 46) },
   '穂高岳山荘': { kind: 'siding', wall: C(112, 56, 42), roof: C(146, 52, 42), stone: true },
   '北穂高小屋': { kind: 'board', wall: C(92, 64, 44), roof: C(140, 48, 40), stone: true },
   '南岳小屋': { kind: 'siding', wall: C(118, 48, 40), roof: C(150, 50, 42), stone: true },
@@ -41,9 +46,11 @@ function styleOf(hb: HutBox, winter: boolean): Style {
   const st: Style = {
     kind: k.kind ?? (h < 0.4 ? 'board' : h < 0.75 ? 'siding' : 'chalet'),
     wall: k.wall ?? walls[Math.floor(h * 97) % 4],
-    trim: WHITE,
+    trim: k.trim ?? WHITE,
     roof: k.roof ?? roofs[hb.roof % 4],
     stone: k.stone ?? hb.yTop - hb.y > 2,
+    plaza: k.plaza,
+    brown: k.brown,
   };
   if (winter) st.roof = C(232, 236, 244);
   return st;
@@ -86,8 +93,10 @@ const masonry = (base: THREE.Color) => (_x: number, _y: number, _z: number, tri:
 
 export interface HutBuild {
   geo: THREE.BufferGeometry;
-  /** 名前の看板を貼る場所（小屋の座標） */
-  board: { x: number; y: number; z: number; ry: number; w: number; h: number };
+  /** 名前の看板を貼る場所（小屋の座標）。別棟にはない */
+  board?: { x: number; y: number; z: number; ry: number; w: number; h: number };
+  /** 透ける所（入口の風よけの波板） */
+  clear?: THREE.BufferGeometry;
 }
 
 /** 1 軒の小屋（小屋の座標。x は横＝登山道の側、z は長い向き） */
@@ -211,21 +220,69 @@ export function hutGeometry(hb: HutBox, t: Terrain): HutBuild {
     return rise;
   }
 
+  // ---- 別棟・物置（本館のまわり）
+  if (hb.annex) {
+    const shed = hb.annex === 2;
+    // 槍ヶ岳山荘は塗り壁の棟と焦げ茶の板張りの棟が混じる。物置は板張り
+    if (st.brown && (shed || hash2(Math.round(hb.x), Math.round(hb.z), 5) < 0.45)) { st.wall = st.brown; st.kind = 'board'; }
+    else if (shed) { st.wall = C(92, 66, 48); st.kind = 'board'; }
+    const nF = shed ? 1 : hb.height >= 7 ? 2 : 1;
+    const hA = shed ? 2.3 : nF * 2.7 + 0.4;
+    const Fa = shed ? hb.y + Math.min(0.8, slope * 0.4) + 0.15 : F;
+    P.box(W + 0.4, Fa - baseBot, L + 0.4, 0, (Fa + baseBot) / 2, 0, masonry(stoneC), 0, 0,
+      [Math.max(1, Math.round(W / 0.55)), Math.max(1, Math.round((Fa - baseBot) / 0.38)), Math.max(1, Math.round(L / 0.55))]);
+    walls(W, hA, L, Fa, 0);
+    if (shed) {
+      P.box(0.08, 1.9, 0.9, f * (W / 2 + 0.04), Fa + 0.95, -L * 0.2, DOOR);
+      P.box(0.08, 0.5, 0.6, f * (W / 2 + 0.05), Fa + 1.6, L * 0.25, GLASS, 0.6);
+    } else {
+      windowsOn(W, L, Fa, 0, nF);
+      P.box(0.1, 2.1, 1.1, f * (W / 2 + 0.05), Fa + 1.05, 0, DOOR);
+    }
+    roof(W, L, Fa + hA, 0, shed ? 0.4 : 0.32, 'z');
+    return { geo: P.merge() };
+  }
+
   // ---- 本館
   walls(W, wallH, Lm, F, zc);
   windowsOn(W, Lm, F, zc, floors);
   const pitch = st.kind === 'chalet' ? 0.95 : st.kind === 'siding' ? 0.32 : 0.62;
   const rise = roof(W, Lm, F + wallH, zc, pitch, 'z');
-  // 正面の扉と、ひさし・石段
+  // 正面の扉と、ひさし・石段（広場のある小屋は、入口に透明な波板の風よけ）
+  const EN = st.plaza ? 2.1 : 0;
+  const Q = new Parts();
   {
     const dz = zc;
     P.box(0.1, 2.1, 1.3, f * (W / 2 + 0.05), F + 1.05, dz, DOOR);
     P.box(0.12, 2.25, 0.1, f * (W / 2 + 0.07), F + 1.12, dz - 0.7, st.trim);
     P.box(0.12, 2.25, 0.1, f * (W / 2 + 0.07), F + 1.12, dz + 0.7, st.trim);
-    P.box(1.3, 0.12, 2.2, f * (W / 2 + 0.6), F + 2.3, dz, st.roof, 0, 0, [1, 1, 1], -f * 0.25);
-    const gy = gAt(f * (W / 2 + 1.5), dz);
+    if (!st.plaza) P.box(1.3, 0.12, 2.2, f * (W / 2 + 0.6), F + 2.3, dz, st.roof, 0, 0, [1, 1, 1], -f * 0.25);
+    else {
+      const xe = f * (W / 2 + EN / 2), xo = f * (W / 2 + EN), HD = 1.7, HE = 2.5;
+      const ALU = C(196, 200, 204);
+      // 床（石）
+      P.box(EN, F - baseBot, HD * 2, xe, (F + baseBot) / 2, dz, masonry(stoneC));
+      // アルミの柱と枠
+      for (const sz of [-1, 1]) {
+        P.box(0.07, HE, 0.07, xo, F + HE / 2, dz + sz * HD, ALU);
+        P.box(0.07, HE, 0.07, f * (W / 2 + 0.06), F + HE / 2, dz + sz * HD, ALU);
+        P.box(0.06, HE, 0.06, xo, F + HE / 2, dz + sz * 0.55, ALU);
+        P.box(EN, 0.07, 0.07, xe, F + HE, dz + sz * HD, ALU);
+        P.box(EN, 0.06, 0.06, xe, F + 1.0, dz + sz * HD, ALU);
+      }
+      P.box(0.07, 0.07, HD * 2, xo, F + HE, dz, ALU);
+      P.box(0.06, 0.06, HD * 2, xo, F + 2.05, dz, ALU);
+      // 波板（透明）：面と、細い山を何本も重ねて波に見せる
+      Q.box(0.02, HE - 0.05, HD * 2, xo, F + HE / 2, dz, WHITE);
+      for (const sz of [-1, 1]) Q.box(EN, HE - 0.05, 0.02, xe, F + HE / 2, dz + sz * HD, WHITE);
+      Q.box(EN + 0.2, 0.02, HD * 2 + 0.2, f * (W / 2 + EN / 2 + 0.05), F + HE + 0.08, dz, WHITE, 0, 0, [1, 1, 1], -f * 0.1);
+      for (let k = -HD + 0.06; k < HD; k += 0.13) Q.box(0.025, HE - 0.1, 0.035, xo + f * 0.02, F + HE / 2, dz + k, WHITE);
+      for (const sz of [-1, 1]) for (let k = 0.06; k < EN; k += 0.13) Q.box(0.035, HE - 0.1, 0.025, f * (W / 2 + k), F + HE / 2, dz + sz * (HD + 0.02), WHITE);
+      for (let k = -HD; k < HD; k += 0.13) Q.box(EN + 0.2, 0.025, 0.035, f * (W / 2 + EN / 2 + 0.05), F + HE + 0.1, dz + k, WHITE, 0, 0, [1, 1, 1], -f * 0.1);
+    }
+    const gy = gAt(f * (W / 2 + EN + 1.5), dz);
     for (let k = 0; F - k * 0.22 > gy + 0.05 && k < 12; k++) {
-      P.box(1.6, 0.22, 1.6, f * (W / 2 + 0.75 + k * 0.32), F - 0.11 - k * 0.22, dz, masonry(stoneC));
+      P.box(1.6, 0.22, 1.6, f * (W / 2 + EN + 0.75 + k * 0.32), F - 0.11 - k * 0.22, dz, masonry(stoneC));
     }
   }
   // 煙突（ストーブの煙突）
@@ -258,7 +315,34 @@ export function hutGeometry(hb: HutBox, t: Terrain): HutBuild {
   // ---- 正面のデッキ（ベンチとテーブル）。扉の横から端まで
   const deckD = 2.0, deckL = Math.min(Lm / 2 - 1.1, 8);
   const benchC = C(150, 120, 86);
-  if (deckL >= 2.2) {
+  if (st.plaza) {
+    // 石畳の広場（板石を地面に合わせて敷く。入口の風よけの所は空ける）と、木のテーブル
+    const T = 1.25, PD = 9.5;
+    const v0 = zc - Lm / 2 - 1.5, v1 = zc + Lm / 2 + 1.5;
+    const flag = C(158, 152, 142), flagB = C(168, 156, 136);
+    for (let u = W / 2 + 0.3 + T / 2; u < W / 2 + 0.3 + PD; u += T) {
+      for (let v = v0 + T / 2; v < v1; v += T) {
+        if (u < W / 2 + EN + 0.4 && Math.abs(v - zc) < 1.9) continue;
+        const h1 = hash2(Math.round(u * 8), Math.round(v * 8), 51), h2 = hash2(Math.round(u * 8), Math.round(v * 8), 52);
+        const x = f * u, z = v;
+        const gy = gAt(x, z);
+        const c = (h2 < 0.3 ? flagB : flag).clone().multiplyScalar(0.8 + 0.3 * h1);
+        P.box(T - 0.07, 0.18, T - 0.07, x, gy + 0.02, z, c, 0, (h1 - 0.5) * 0.06);
+      }
+    }
+    for (const k of [4.2, 8.4, -5.6]) {
+      const tx = f * (W / 2 + 1.5), tz = zc + k;
+      if (Math.abs(k) > Lm / 2 + 1) continue;
+      const gy = gAt(tx, tz) + 0.1;
+      P.box(0.8, 0.07, 1.8, tx, gy + 0.72, tz, benchC);
+      for (const s of [-1, 1]) {
+        P.box(0.08, 0.72, 0.08, tx, gy + 0.36, tz + s * 0.7, benchC);
+        P.box(0.3, 0.06, 1.8, tx + s * 0.68, gy + 0.43, tz, benchC);
+        P.box(0.07, 0.43, 0.07, tx + s * 0.68, gy + 0.21, tz - 0.7, benchC);
+        P.box(0.07, 0.43, 0.07, tx + s * 0.68, gy + 0.21, tz + 0.7, benchC);
+      }
+    }
+  } else if (deckL >= 2.2) {
     const dzc = zc + 0.95 + deckL / 2;
     const dx0 = f * (W / 2 + 0.25 + deckD / 2);
     const gd = Math.max(gAt(dx0, dzc - deckL / 2), gAt(dx0, dzc + deckL / 2), gAt(f * (W / 2 + 0.25 + deckD), dzc));
@@ -289,7 +373,7 @@ export function hutGeometry(hb: HutBox, t: Terrain): HutBuild {
     for (const s of [-1, 1]) P.box(0.06, 0.42, 0.06, bx, gy + 0.21, bz + s * 0.65, benchC);
   }
   // 水のドラム缶（青い樽と蛇口）。正面の端
-  {
+  if (!st.plaza) {
     const z = zc + f * 0 + (Lm / 2 - 0.6) * -1;
     const x = f * (W / 2 + 0.45);
     const gy = gAt(x, z);
@@ -301,10 +385,15 @@ export function hutGeometry(hb: HutBox, t: Terrain): HutBuild {
     }
   }
   // 看板の板（名前は別の面に描く）
-  const bw = Math.min(Lm * 0.6, floors > 1 ? 5.5 : 3.6), bh = floors > 1 ? 0.9 : 0.6;
-  const by = F + wallH - 0.05;
+  // 広場のある小屋は、入口の風よけのすぐ上に
+  const bw = st.plaza ? 3.6 : Math.min(Lm * 0.6, floors > 1 ? 5.5 : 3.6), bh = st.plaza ? 0.72 : floors > 1 ? 0.9 : 0.6;
+  const by = st.plaza ? F + 2.75 + bh : F + wallH - 0.05;
   P.box(0.1, bh + 0.12, bw + 0.12, f * (W / 2 + 0.12), by - bh / 2, zc, C(40, 30, 24));
-  return { geo: P.merge(), board: { x: f * (W / 2 + 0.18), y: by - bh / 2, z: zc, ry: f > 0 ? Math.PI / 2 : -Math.PI / 2, w: bw, h: bh } };
+  return {
+    geo: P.merge(),
+    board: { x: f * (W / 2 + 0.18), y: by - bh / 2, z: zc, ry: f > 0 ? Math.PI / 2 : -Math.PI / 2, w: bw, h: bh },
+    clear: Q.list.length ? Q.merge() : undefined,
+  };
 }
 
 /** 小屋の名前の看板（焦げ茶の板に白い字） */

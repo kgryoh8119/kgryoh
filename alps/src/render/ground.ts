@@ -24,7 +24,7 @@ const C = (r: number, g: number, b: number): RGB => { const c = srgb(r, g, b); r
 function palette(season: SeasonId) {
   const base = {
     conifer: C(48, 76, 44), broad: C(76, 112, 50), haimatsu: C(60, 94, 50), sasa: C(96, 126, 58), meadow: C(128, 142, 88),
-    scree: C(150, 143, 132), rock: C(118, 111, 104), cliff: C(92, 88, 86), gravel: C(186, 181, 170), water: C(62, 104, 116),
+    scree: C(150, 143, 132), rock: C(118, 111, 104), cliff: C(100, 96, 93), gravel: C(186, 181, 170), water: C(62, 104, 116),
     snow: C(236, 240, 248), road: C(150, 148, 142), trail: C(160, 138, 104), field: C(112, 124, 84), town: C(128, 126, 116),
   };
   if (season === 'autumn') {
@@ -67,6 +67,11 @@ function cellColor(t: Terrain, pal: Pal, i: number, slope: number, out: number[]
   else c = pal.meadow;
   const k = 0.9 + r * 0.2;
   out[0] = c[0] * k; out[1] = c[1] * k; out[2] = c[2] * k;
+  // 岩：格子ごとに少し茶色・紫がかった灰色に振る（一色の岩壁にしない）
+  if (g === S.ROCK) {
+    const q = hash(i + 7919);
+    if (q < 0.3) { out[0] *= 1.08; out[1] *= 1.0; out[2] *= 0.92; } else if (q > 0.8) { out[0] *= 1.02; out[1] *= 0.96; out[2] *= 1.03; }
+  }
   // 雪（急な岩壁には少なめ）
   const sn = t.snow[i];
   if (sn > 0.04) {
@@ -302,6 +307,11 @@ export function createGround(): Ground {
       col[o] = acc[0] + (pal.rock[0] - acc[0]) * rk;
       col[o + 1] = acc[1] + (pal.rock[1] - acc[1]) * rk;
       col[o + 2] = acc[2] + (pal.rock[2] - acc[2]) * rk;
+      // 岩壁のまだら（明るい面・暗い割れ目）
+      if (sl > 0.8) {
+        const m = 1 + smoothstep(0.8, 1.3, sl) * (0.34 * tt.noiseA(pos[o] / 4.3, pos[o + 2] / 4.3) + 0.14 * tt.noiseB(pos[o] / 1.7, pos[o + 2] / 1.7));
+        col[o] *= m; col[o + 1] *= m; col[o + 2] *= m;
+      }
     }
     g.attributes.position.needsUpdate = true;
     g.attributes.normal.needsUpdate = true;

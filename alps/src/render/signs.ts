@@ -50,10 +50,143 @@ const benchMark = new THREE.MeshLambertMaterial({ color: 0xd6d2c8 });
 const shrineMat = new THREE.MeshLambertMaterial({ color: 0x5a4030 });
 const roofMat = new THREE.MeshLambertMaterial({ color: 0x6a6e72 });
 const boardMat = new THREE.MeshLambertMaterial({ color: 0x3a2a1e });
-/** 頂上に祠がある山 */
-const SHRINE = new Set(['槍ヶ岳', '奥穂高岳']);
+/** 頂上に祠がある山（槍ヶ岳は別に作る） */
+const SHRINE = new Set(['奥穂高岳']);
+
+/**
+ * 槍ヶ岳の頂上の祠の場所：登山道が登り着いた点から、登ってきた向きにまっすぐ 2.4 m 先
+ * （頂上の岩を並べるときも、ここは空ける）
+ */
+export function shrineSpot(t: Terrain, pl: Place): { x: number; z: number; yaw: number } | null {
+  if (pl.name !== '槍ヶ岳') return null;
+  const top = pl.top ?? pl;
+  const hit = nearestTrail(t, top.x, top.z);
+  const P = hit.trail.pts;
+  const a = P[Math.max(0, hit.index - 2)], b = P[Math.min(P.length - 1, hit.index + 2)];
+  const low = a.y < b.y ? a : b;
+  let dx = top.x - low.x, dz = top.z - low.z;
+  const l = Math.hypot(dx, dz) || 1;
+  dx /= l; dz /= l;
+  // 祠の正面は登ってくる人のほう
+  return { x: top.x + dx * 2.4, z: top.z + dz * 2.4, yaw: Math.atan2(-dx, -dz) };
+}
+
+/** 風雨で白っぽくなった木 */
+const oldWood = new THREE.MeshLambertMaterial({ color: 0xa8a294 });
+const oldWoodD = new THREE.MeshLambertMaterial({ color: 0x6e685e });
+const shrineDark = new THREE.MeshLambertMaterial({ color: 0x2c2620 });
+
+/** 板の字（canvas）：背景色・字の行（色・大きさ・字） */
+function boardTex(w: number, h: number, bg: string, lines: { text: string; color: string; size: number; y: number; x?: number; font?: string }[]): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const g = c.getContext('2d')!;
+  g.fillStyle = bg;
+  g.fillRect(0, 0, w, h);
+  // 木目
+  g.globalAlpha = 0.16;
+  for (let i = 0; i < 18; i++) { g.fillStyle = i % 2 ? '#6a5a44' : '#ffffff'; g.fillRect(0, (i * 29) % h, w, 1 + (i % 3)); }
+  g.globalAlpha = 1;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  for (const L of lines) {
+    g.fillStyle = L.color;
+    g.font = L.font ?? `bold ${L.size}px "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif`;
+    g.fillText(L.text, L.x ?? w / 2, L.y);
+  }
+  const tx = new THREE.CanvasTexture(c);
+  tx.colorSpace = THREE.SRGBColorSpace;
+  tx.anisotropy = 4;
+  return tx;
+}
+
+/** 槍ヶ岳の頂上：岩の上の小さな木の祠（正面の下に「槍ヶ岳」の板）と、立てかけた「奉納 槍ヶ岳 3180m」の板 */
+function makeYariSummit(pl: Place, t: Terrain): THREE.Group {
+  const g = new THREE.Group();
+  const sp = shrineSpot(t, pl)!;
+  g.position.set(sp.x, heightAt(t, sp.x, sp.z), sp.z);
+  g.rotation.y = sp.yaw;
+  const box = (w: number, h: number, d: number, x: number, y: number, z: number, m: THREE.Material, rz = 0, rx = 0) => {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+    b.position.set(x, y, z);
+    b.rotation.set(rx, 0, rz);
+    g.add(b);
+    return b;
+  };
+  // 台：丸太を井桁に組んで石で押さえる
+  for (let k = 0; k < 3; k++) {
+    for (const s of [-1, 1]) {
+      const lg = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, k % 2 ? 0.95 : 0.8, 7), oldWood);
+      if (k % 2) { lg.rotation.z = Math.PI / 2; lg.position.set(0, 0.07 + k * 0.12, s * 0.32); } else { lg.rotation.x = Math.PI / 2; lg.position.set(s * 0.36, 0.07 + k * 0.12, 0); }
+      g.add(lg);
+    }
+  }
+  for (let i = 0; i < 6; i++) {
+    const st = new THREE.Mesh(new THREE.DodecahedronGeometry(0.16 + (i % 3) * 0.05, 0), stoneMat);
+    st.position.set(Math.cos(i * 1.1) * 0.55, 0.08, Math.sin(i * 1.1) * 0.5);
+    st.rotation.set(i, i * 2, 0);
+    g.add(st);
+  }
+  const y0 = 0.36;
+  // 床板と、正面の下の「槍ヶ岳」の板
+  box(0.86, 0.06, 0.7, 0, y0, 0, oldWood);
+  const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.2), new THREE.MeshLambertMaterial({
+    map: boardTex(310, 100, '#6a5c4c', [{ text: '槍ヶ岳', color: '#ece6da', size: 74, y: 54 }]),
+  }));
+  plate.position.set(0, y0 - 0.12, 0.36);
+  g.add(plate);
+  box(0.66, 0.22, 0.03, 0, y0 - 0.12, 0.345, oldWoodD);
+  // 柱と壁（正面は格子の扉）
+  const bodyH = 0.62, bw = 0.66, bd = 0.5;
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(0.06, bodyH, 0.06, sx * bw / 2, y0 + bodyH / 2, sz * bd / 2, oldWood);
+  box(0.03, bodyH, bd, -bw / 2, y0 + bodyH / 2, 0, oldWood);
+  box(0.03, bodyH, bd, bw / 2, y0 + bodyH / 2, 0, oldWood);
+  box(bw, bodyH, 0.03, 0, y0 + bodyH / 2, -bd / 2, oldWood);
+  box(bw - 0.06, bodyH - 0.06, 0.02, 0, y0 + bodyH / 2, bd / 2 - 0.02, shrineDark);
+  for (let k = -2; k <= 2; k++) box(0.025, bodyH - 0.08, 0.03, k * 0.12, y0 + bodyH / 2, bd / 2 + 0.005, oldWood);
+  for (const yy of [0.18, 0.44]) box(bw - 0.06, 0.025, 0.03, 0, y0 + yy, bd / 2 + 0.006, oldWood);
+  // 屋根：板を重ねた切妻（前後に長く張り出す）
+  const top = y0 + bodyH, rise = 0.26, half = bw / 2 + 0.16, len = bd + 0.42;
+  const a = Math.atan2(rise, half);
+  for (const s of [-1, 1]) {
+    for (let k = 0; k < 5; k++) {
+      const r = box(Math.hypot(half, rise) + 0.02, 0.035, len / 5 + 0.01, s * half / 2, top + rise / 2 + 0.02, -len / 2 + (k + 0.5) * (len / 5), k % 2 ? oldWood : oldWoodD, -s * a);
+      r.position.y += (k % 2) * 0.006;
+    }
+  }
+  box(0.08, 0.06, len + 0.04, 0, top + rise + 0.04, 0, oldWoodD);
+  // 妻の三角
+  for (const sz of [-1, 1]) {
+    const tri = new THREE.BufferGeometry();
+    const z = sz * bd / 2;
+    tri.setAttribute('position', new THREE.Float32BufferAttribute([-bw / 2, top, z, bw / 2, top, z, 0, top + rise, z], 3));
+    tri.computeVertexNormals();
+    const m = new THREE.Mesh(tri, new THREE.MeshLambertMaterial({ color: 0xa8a294, side: THREE.DoubleSide }));
+    g.add(m);
+  }
+  // 奉納の板（白っぽい板に赤い「奉納」、彫った「槍ヶ岳」、標高）：祠の横に立てかける
+  {
+    const tex = boardTex(512, 170, '#cfc8ba', [
+      { text: '奉　納', color: '#c0281c', size: 34, y: 30 },
+      { text: '槍ヶ岳', color: '#f6f2ea', size: 96, y: 108 },
+      { text: '3180m', color: '#2a2420', size: 24, y: 70, x: 440, font: 'bold 24px system-ui, sans-serif' },
+    ]);
+    const bdM = new THREE.MeshLambertMaterial({ map: tex });
+    const brd = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.29, 0.03), [oldWood, oldWood, oldWood, oldWood, bdM, oldWood]);
+    brd.position.set(bw / 2 + 0.42, 0.3, 0.18);
+    brd.rotation.set(-0.32, -0.35, 0.05);
+    g.add(brd);
+  }
+  // 三角点（白っぽい石の角柱）
+  const bm = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, 0.18).translate(0, 0.08, 0), benchMark);
+  bm.position.set(-0.9, heightAt(t, sp.x - 0.9, sp.z) - g.position.y, 0.9);
+  g.add(bm);
+  g.traverse((c) => { c.layers.set(LAYER_NEAR); (c as THREE.Mesh).castShadow = true; });
+  return g;
+}
 
 function makeSign(pl: Place, t: Terrain): THREE.Group {
+  if (pl.name === '槍ヶ岳') return makeYariSummit(pl, t);
   const g = new THREE.Group();
   const top = pl.top ?? pl;
   // 道の真ん中をふさがないよう、山頂の点から少しずらす
@@ -126,31 +259,45 @@ function armTexture(text: string): THREE.CanvasTexture {
 
 const shortName = (n: string) => n.replace(/（.*?）/g, '');
 
-/** 小屋の前の道標：登山道を両方へたどり、最初に出会う山頂・小屋・登山口の名前を書く */
+/** 小屋の前の道標：近くを通る登山道をそれぞれ両方へたどり、最初に出会う山頂・小屋・登山口の名前と道のりを書く
+ *  （すぐ近くの山頂は「〇〇頂上 0.2km」） */
 function makeGuidepost(hb: HutBox, t: Terrain): THREE.Group | null {
   const hit = nearestTrail(t, hb.x, hb.z);
-  const tr = hit.trail, pts = tr.pts;
+  const p0 = hit.pt;
   const cands = t.places.filter((p) => (p.kind === 'peak' || p.kind === 'hut' || p.kind === 'trailhead' || p.kind === 'col') && p.name !== hb.name);
-  const arms: { name: string; dx: number; dz: number }[] = [];
-  for (const dir of [-1, 1]) {
-    let found: string | null = null;
-    let acc = 0;
-    for (let i = hit.index + dir; i >= 0 && i < pts.length && acc < 9000; i += dir) {
-      acc += Math.hypot(pts[i].x - pts[i - dir].x, pts[i].z - pts[i - dir].z);
-      if (acc < 80) continue;
-      const q = pts[i];
-      const pl = cands.find((p) => Math.hypot(p.x - q.x, p.z - q.z) < 45);
-      if (pl) { found = shortName(pl.name); break; }
+  const arms: { name: string; km: number; dx: number; dz: number }[] = [];
+  for (const T of t.trails) {
+    const pts = T.pts;
+    let bi = -1, bd = 30;
+    for (let i = 0; i < pts.length; i++) {
+      const d = Math.hypot(pts[i].x - p0.x, pts[i].z - p0.z);
+      if (d < bd) { bd = d; bi = i; }
     }
-    if (!found) continue;
-    const a = pts[hit.index], b = pts[Math.max(0, Math.min(pts.length - 1, hit.index + dir * 4))];
-    const l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
-    arms.push({ name: found, dx: (b.x - a.x) / l, dz: (b.z - a.z) / l });
+    if (bi < 0) continue;
+    for (const dir of [-1, 1]) {
+      let found: Place | null = null;
+      let acc = bd;
+      for (let i = bi + dir; i >= 0 && i < pts.length && acc < 12000; i += dir) {
+        acc += Math.hypot(pts[i].x - pts[i - dir].x, pts[i].z - pts[i - dir].z);
+        if (acc < 80) continue;
+        const q = pts[i];
+        const pl = cands.find((p) => Math.hypot((p.top ?? p).x - q.x, (p.top ?? p).z - q.z) < 45);
+        if (pl) { found = pl; break; }
+      }
+      if (!found) continue;
+      const a = pts[bi], b = pts[Math.max(0, Math.min(pts.length - 1, bi + dir * 4))];
+      const l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+      const name = shortName(found.name) + (found.kind === 'peak' && acc < 1500 ? '頂上' : '');
+      const old = arms.findIndex((q) => q.name === name);
+      if (old >= 0) { if (arms[old].km <= acc / 1000) continue; arms.splice(old, 1); }
+      arms.push({ name, km: acc / 1000, dx: (b.x - a.x) / l, dz: (b.z - a.z) / l });
+    }
   }
+  arms.sort((p, q) => p.km - q.km);
+  arms.length = Math.min(arms.length, 4);
   if (!arms.length) return null;
   const g = new THREE.Group();
   // 道のはし（小屋の側）に立てる
-  const p0 = hit.pt;
   let nx = hb.x - p0.x, nz = hb.z - p0.z;
   const nl = Math.hypot(nx, nz) || 1;
   nx /= nl; nz /= nl;
@@ -163,7 +310,7 @@ function makeGuidepost(hb: HutBox, t: Terrain): THREE.Group | null {
     arm.position.y = 1.75 - k * 0.3;
     // 板の向き：x を行き先へ
     arm.rotation.y = Math.atan2(-a.dz, a.dx);
-    const tex = armTexture(`${a.name} 方面`);
+    const tex = armTexture(`${a.name} ${a.km.toFixed(1)}km`);
     const mat = new THREE.MeshLambertMaterial({ map: tex });
     const L = 1.15, H = 0.2;
     const board = new THREE.Mesh(new THREE.BoxGeometry(L, H, 0.035).translate(L / 2 + 0.05, 0, 0), boardMat);
@@ -198,7 +345,8 @@ export function createSigns(): Signs {
       const m = c as THREE.Mesh;
       if (m.isMesh && m.geometry !== postGeo && m.geometry !== capGeo) m.geometry.dispose();
       const mm = m.material as THREE.MeshLambertMaterial | undefined;
-      if (mm && ![postMat, stoneMat, benchMark, shrineMat, roofMat, boardMat].includes(mm)) { mm.map?.dispose(); mm.dispose(); }
+      const mats = Array.isArray(m.material) ? m.material as THREE.MeshLambertMaterial[] : mm ? [mm] : [];
+      for (const q of mats) if (![postMat, stoneMat, benchMark, shrineMat, roofMat, boardMat, oldWood, oldWoodD, shrineDark].includes(q)) { q.map?.dispose(); q.dispose(); }
     });
     live.delete(k);
   }
@@ -214,6 +362,7 @@ export function createSigns(): Signs {
         else if (d > 650 && live.has(pl.id)) drop(pl.id);
       }
       for (const hb of t.huts) {
+        if (hb.annex) continue;
         const k = `hut:${hb.placeId}`;
         const d = Math.hypot(hb.x - x, hb.z - z);
         if (d < 350 && !live.has(k)) { const g = makeGuidepost(hb, t) ?? new THREE.Group(); live.set(k, g); group.add(g); }

@@ -6,6 +6,7 @@ import { mulberry32, range } from './rng.ts';
 import type { CoreData, CoreJson, RawPlace, LineKind } from './data.ts';
 import { SEASONS, type SeasonDef, type SeasonId } from './season.ts';
 import { hutInfo, type HutInfo } from './huts.ts';
+import { levelPads, sculptSpires, type SpireInfo } from './spire.ts';
 
 /** 地物の印（core.bin の flags） */
 export const F = { ROCK: 1, CLIFF: 2, EARTH: 4, WATER: 8, SNOWFIELD: 16, GRAVEL: 32 } as const;
@@ -111,6 +112,8 @@ export interface HutBox {
   /** 向き（ラジアン。箱の長辺が sin/cos の向き） */
   rot: number;
   roof: number;
+  /** 本館のほかの棟（1：別棟、2：小さな物置・トイレ）。看板・道標・デッキは付けない */
+  annex?: 1 | 2;
 }
 
 export interface Crater {
@@ -165,6 +168,8 @@ export interface Terrain {
   benches: Bench[];
   /** 小屋のヘリポート */
   helipads: Helipad[];
+  /** 彫り直した岩峰（槍ヶ岳の穂先） */
+  spires: SpireInfo[];
   places: Place[];
   shelters: Shelter[];
   shelterIndex: Map<number, number[]>;
@@ -188,6 +193,9 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
   const N = nx * nz;
   const h = new Float32Array(N);
   for (let i = 0; i < N; i++) h[i] = core.h10[i] / 10;
+  // 槍ヶ岳の穂先：格子でならされた頂上を、実際の急な岩の三角錐に
+  const spires = sculptSpires(h, nx, nz, cell, J.places, J.lines.path);
+  levelPads(h, nx, nz, cell, J.places);
   const { lines: _l, places: _p, ...meta } = J;
   const t: Terrain = {
     meta, nx, nz, cell, width: (nx - 1) * cell, depth: (nz - 1) * cell,
@@ -197,7 +205,7 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
     trails: [], trailIndex: new Map(),
     graph: { n: 0, x: new Float32Array(0), z: new Float32Array(0), y: new Float32Array(0), trail: new Uint16Array(0), pt: new Uint32Array(0), links: new Map() },
     rivers: J.lines.river,
-    bridges: [], benches: [], helipads: [],
+    bridges: [], benches: [], helipads: [], spires,
     places: [], shelters: [], shelterIndex: new Map(), huts: [], craters: [],
     season: SEASONS[seasonId],
     noiseA: makeNoise2(31), noiseB: makeNoise2(77),
@@ -212,6 +220,8 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
   placeHuts(t);
   // ハシゴ・クサリ・階段・木道・橋（道の通りやすさに効くので、経路網より先に）
   applyFeatures(t);
+  // 大きな小屋のまわりの別棟（ヘリポートが決まってから、それを避けて）
+  placeAnnexes(t);
   buildGraph(t);
   computeSignal(t);
   placeShelters(t);
@@ -433,6 +443,9 @@ function buildPlaces(t: Terrain, raw: RawPlace[]) {
     }
     const id = n > 0 ? `${name}#${n}` : name;
     const place: Place = { id, name, kind, kana: r.kana, x: r.x, z: r.z, y: heightBase(t, r.x, r.z) };
+    // 彫り直した岩峰：地名の位置を、彫った頂上（登山道の登り着く所）にそろえる
+    const sp = kind === 'peak' ? t.spires.find((q) => q.name === name) : undefined;
+    if (sp && n === 0) { place.x = sp.x; place.z = sp.z; place.y = heightBase(t, sp.x, sp.z); }
     if (kind === 'hut') place.hut = hutInfo(name);
     t.places.push(place);
   }
@@ -598,6 +611,66 @@ function placeHuts(t: Terrain) {
       if (best) break;
     }
     if (best ?? fallback) t.huts.push((best ?? fallback)!);
+  }
+}
+
+/**
+ * 大きな小屋（槍ヶ岳山荘・燕山荘・涸沢ヒュッテ）は、本館のまわりに別棟と小さな物置が並ぶ。
+ * 本館と同じ向きで、道・ヘリポート・ほかの棟にかからず、あまり傾いていない所に置く
+ */
+function placeAnnexes(t: Terrain) {
+  for (const m of t.huts.filter((h) => !h.annex && h.hd >= 17)) {
+    const sn = Math.sin(m.rot), cs = Math.cos(m.rot);
+    const world = (u: number, v: number) => ({ x: m.x + u * cs + v * sn, z: m.z - u * sn + v * cs });
+    const hit = nearestTrail(t, m.x, m.z);
+    const f = hutLocal(m, hit.pt.x, hit.pt.z)[0] >= 0 ? 1 : -1;
+    const mine: HutBox[] = [m];
+    // [u, v, 半幅, 半長, 高さ, 種類]（u は正面（道の側）が +f）
+    const cands: [number, number, number, number, number, 1 | 2][] = [
+      [-f * (m.hw + 5.5), -m.hd * 0.45, 4, 6.5, 7, 1],
+      [-f * (m.hw + 5.5), m.hd * 0.45, 4, 6.5, 5.5, 1],
+      [-f * 1, -(m.hd + 7), 5, 5.5, 6, 1],
+      [-f * 1, m.hd + 7, 5, 5.5, 6, 1],
+      [-f * 2, -(m.hd + 19), 4, 4.5, 5, 1],
+      [-f * 2, m.hd + 19, 4, 4.5, 5, 1],
+      [-f * (m.hw + 6), -(m.hd + 8), 4, 5, 5.5, 1],
+      [-f * (m.hw + 6), m.hd + 8, 4, 5, 5.5, 1],
+      [f * (m.hw + 6), -(m.hd + 3), 1.7, 2.3, 3.2, 2],
+      [-f * (m.hw + 13), 0, 1.7, 2.3, 3.2, 2],
+      [f * (m.hw + 6), m.hd + 3, 1.7, 2.3, 3.2, 2],
+    ];
+    for (const [u0, v0, hw, hd, H, kind] of cands) {
+      let done = false;
+      for (const dv of [0, 3, -3, 6, -6]) {
+        for (const du of [0, -f * 2.5, f * 2.5]) {
+          const u = u0 + du, v = v0 + dv;
+          const c = world(u, v);
+          // 道にかからない
+          let ok = true;
+          for (const su of [-1, 0, 1]) for (const sv of [-1, -0.5, 0, 0.5, 1]) {
+            const p = world(u + su * (hw + 0.6), v + sv * (hd + 0.6));
+            if (trailDistAt(t, p.x, p.z) < 2.2) ok = false;
+          }
+          if (!ok) continue;
+          // ほかの棟（同じ向き）と重ならない
+          if (mine.some((o) => {
+            const [ou, ov] = hutLocal(m, o.x, o.z);
+            return Math.abs(ou - u) < o.hw + hw + 1.2 && Math.abs(ov - v) < o.hd + hd + 1.2;
+          })) continue;
+          if (t.huts.some((o) => o.placeId !== m.placeId && Math.hypot(o.x - c.x, o.z - c.z) < o.hd + hd + 4)) continue;
+          if (t.helipads.some((hp) => Math.hypot(hp.x - c.x, hp.z - c.z) < 10 + Math.hypot(hw, hd) * 0.8)) continue;
+          const ys = [-1, 1].flatMap((a) => [-1, 1].map((b) => { const p = world(u + a * hw, v + b * hd); return heightBase(t, p.x, p.z); }));
+          const y0 = Math.min(...ys), y1 = Math.max(...ys);
+          if (y1 - y0 > (kind === 2 ? 2.2 : 6)) continue;
+          const box: HutBox = { placeId: m.placeId, name: m.name, x: c.x, z: c.z, y: y0, yTop: y1, hw, hd, height: H, rot: m.rot, roof: m.roof, annex: kind };
+          mine.push(box);
+          t.huts.push(box);
+          done = true;
+          break;
+        }
+        if (done) break;
+      }
+    }
   }
 }
 

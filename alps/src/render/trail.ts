@@ -5,7 +5,7 @@
 // 段の高さは、足を地面に合わせるとき（groundY）にも使う
 import * as THREE from 'three';
 import { clamp } from '../sim/noise.ts';
-import { S, F, type Terrain } from '../sim/terrain.ts';
+import { S, F, hutsNear, insideHut, type Terrain } from '../sim/terrain.ts';
 import type { TrailFeat } from '../sim/features.ts';
 import { hash2 } from '../sim/trees.ts';
 import { GeoBuf, buildLadder, buildStairs, buildBoardwalk, buildRopeFence, buildChain, makeDeck, deckAt, buildBridge, buildRivers, buildBench, buildHelipad, type Deck, type RunArrays } from './structs.ts';
@@ -69,6 +69,7 @@ export function buildTrailDetail(
   const pos: number[] = [], cols: number[] = [], idx: number[] = [];
   const logs: DecoList = [], stakes: DecoList = [], stones: DecoList = [], roots: DecoList = [];
   const sasa: DecoList = [], grass: DecoList = [], flowers: DecoList = [];
+  const huts = hutsNear(t, px, pz, DETAIL_R + 60);
   const season = t.season.id;
   // 足の高さを引くための区切り（4 m 四方）
   const CELL = 4;
@@ -313,7 +314,12 @@ export function buildTrailDetail(
     const RA: RunArrays = { X, Z: Zs, H, walk, DX, DZ, S: SS };
     for (const [f, a, b] of ranges) {
       if (b - a < 2) continue;
-      if (f === 1) buildLadder(sb, RA, a, b, surf);
+      if (f === 1) {
+        // 槍の穂先のハシゴ：頂上から 60 m 以内は 2 本並べ、いちばん上のものには出口の枠
+        const hiY = Math.max(walk[a], walk[b]);
+        const sp = t.spires.find((q) => Math.hypot(q.x - X[a], q.z - Zs[a]) < 60);
+        buildLadder(sb, RA, a, b, surf, sp ? (sp.y - hiY < 12 ? 2 : 1) : 0);
+      }
       else if (f === 2) buildStairs(sb, RA, a, b, surf);
       else if (f === 3) buildBoardwalk(sb, RA, a, b, surf);
       else if (f === 5) buildRopeFence(sb, RA, a, b, surf);
@@ -404,6 +410,8 @@ export function buildTrailDetail(
           if (row === 1 && (density < 0.5 || rr(59) < 0.4)) continue;
           const o = side * (W * 1.2 + 0.1 + (row ? 0.8 + 1.4 * rr(60) : 0.45 * rr(60)));
           const gx = x + nx * o, gz = z + nz * o;
+          // 小屋の前の広場や建物のまわりには生やさない
+          if (huts.some((hb) => insideHut(hb, gx, gz, hb.annex ? 0.8 : 11))) continue;
           const gy = surf(gx, gz);
           const alt = gy;
           if (zn === Z.SNOW) continue;

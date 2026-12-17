@@ -17,6 +17,7 @@ import { createProps } from './props.ts';
 import { createPrecip } from './fx.ts';
 import { createLabels } from './labels.ts';
 import { createSigns } from './signs.ts';
+import { createCrags } from './crags.ts';
 import { createHeli, type HeliView } from './heli.ts';
 import { heliPose, FLY_IN, HARNESS, type Heli } from '../sim/heli.ts';
 import {
@@ -106,7 +107,8 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
   const precip = createPrecip();
   const labels = createLabels(labelsEl);
   const signs = createSigns();
-  scene.add(ground.group, sky.group, props.group, precip.group, signs.group);
+  const crags = createCrags();
+  scene.add(ground.group, sky.group, props.group, precip.group, signs.group, crags.group);
   // 追い払うときの煙・光
   const puffs: { m: THREE.Mesh; t: number; life: number; v: THREE.Vector3; grow: number }[] = [];
   const puffGeo = new THREE.SphereGeometry(0.5, 10, 8);
@@ -525,6 +527,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     animals.clear();
     labels.clear();
     signs.clear();
+    crags.clear();
     cine = null;
     photo = null;
   }
@@ -696,7 +699,10 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     const px = s ? s.player.x : title!.x, pz = s ? s.player.z : title!.z;
     // 地面・木
     const moved = ground.update(cp, px, pz);
-    if (moved || Math.hypot(px - props.lastCenter.x, pz - props.lastCenter.y) > 90) props.rebuild(terrain, px, pz, ground.inNear, ground.surfaceY);
+    if (moved || Math.hypot(px - props.lastCenter.x, pz - props.lastCenter.y) > 90) {
+      props.rebuild(terrain, px, pz, ground.inNear, ground.surfaceY);
+      crags.rebuild(terrain, px, pz, ground.inNear, ground.surfaceY);
+    }
     const nc = ground.nearCenter;
     sky.setNearRect(new THREE.Vector4(nc.x - NEAR_H, nc.y - NEAR_H, nc.x + NEAR_H, nc.y + NEAR_H));
     // 空と光
