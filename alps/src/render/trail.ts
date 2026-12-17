@@ -6,7 +6,9 @@
 import * as THREE from 'three';
 import { clamp } from '../sim/noise.ts';
 import { S, F, type Terrain } from '../sim/terrain.ts';
+import type { TrailFeat } from '../sim/features.ts';
 import { hash2 } from '../sim/trees.ts';
+import { GeoBuf, buildLadder, buildStairs, buildBoardwalk, buildRopeFence, buildChain, makeDeck, deckAt, buildBridge, buildRivers, buildBench, buildHelipad, type Deck, type RunArrays } from './structs.ts';
 
 /** 細かく作る範囲（プレイヤーからの距離 m）。これより遠くは平らな帯 */
 export const DETAIL_R = 200;
@@ -34,8 +36,14 @@ export interface TrailDetail {
   grass: DecoList;
   /** 高山の花 */
   flowers: DecoList;
-  /** 道の上なら面の高さ（段を含む）。外なら null */
+  /** ハシゴ・鎖・階段・木道・柵・橋・ベンチ・ヘリポート */
+  structGeo: THREE.BufferGeometry;
+  /** 川の水面 */
+  waterGeo: THREE.BufferGeometry;
+  /** 道の上なら面の高さ（段・ハシゴ・階段・木道・橋を含む）。外なら null */
   groundY(x: number, z: number): number | null;
+  /** (x, z) の道の設備（ハシゴ・橋など）。なければ null */
+  featAt(x: number, z: number): TrailFeat | 'bridge' | null;
 }
 
 const Z = { FOREST: 0, MEADOW: 1, HAIMATSU: 2, ROCK: 3, GRAVEL: 4, SNOW: 5 } as const;
@@ -64,7 +72,13 @@ export function buildTrailDetail(
   const season = t.season.id;
   // 足の高さを引くための区切り（4 m 四方）
   const CELL = 4;
-  const segs: number[] = []; // ax, az, ay, ah, bx, bz, by, bh, halfW
+  const segs: number[] = []; // ax, az, ay, ah, bx, bz, by, bh, halfW, 設備（0 なし、1 ハシゴ、2 階段、3 木道、4 橋）
+  const SEG = 10;
+  const FEAT_ID: Record<string, number> = { ladder: 1, stairs: 2, board: 3, bridge: 4 };
+  const FEAT_NAME = [null, 'ladder', 'stairs', 'board', 'bridge'] as const;
+  const sb = new GeoBuf();
+  // 近くの橋（床の高さは近景の地面から決める）
+  const decks: Deck[] = t.bridges.filter((b) => Math.hypot(b.x - px, b.z - pz) < DETAIL_R + 60 && inNear(b.x, b.z, b.len / 2 + 3)).map((b) => makeDeck(b, surf));
   const grid = new Map<number, number[]>();
   const key = (i: number, j: number) => (j + 4096) * 8192 + (i + 4096);
   const col = new THREE.Color();
@@ -88,19 +102,21 @@ export function buildTrailDetail(
     if (tr.kind !== 'path') continue;
     const P = tr.pts;
     // 範囲の中の区間ごとにつなぐ
-    let run: { x: number; z: number; chain: boolean }[] = [];
+    let run: RunPt[] = [];
     const flush = () => { if (run.length >= 2) buildRun(run, tr.id); run = []; };
     for (let i = 0; i + 1 < P.length; i++) {
       const a = P[i], b = P[i + 1];
       const near = Math.min(Math.hypot(a.x - px, a.z - pz), Math.hypot(b.x - px, b.z - pz)) < DETAIL_R && inNear(a.x, a.z, 3) && inNear(b.x, b.z, 3);
       if (!near) { flush(); continue; }
-      if (!run.length) run.push({ x: a.x, z: a.z, chain: a.chain });
-      run.push({ x: b.x, z: b.z, chain: a.chain && b.chain });
+      if (!run.length) run.push({ x: a.x, z: a.z, chain: !!a.chain, feat: undefined });
+      // 区間の設備：両端が同じ設備のときだけ
+      run.push({ x: b.x, z: b.z, chain: !!(a.chain && b.chain), feat: a.feat && a.feat === b.feat ? a.feat : undefined });
     }
     flush();
   }
 
-  function buildRun(pts: { x: number; z: number; chain: boolean }[], tid: string) {
+  type RunPt = { x: number; z: number; chain: boolean; feat: TrailFeat | undefined };
+  function buildRun(pts: RunPt[], tid: string) {
     // 0.2 m ごとに点を打つ
     const cum = [0];
     for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z));
@@ -108,6 +124,9 @@ export function buildTrailDetail(
     const n = Math.max(2, Math.ceil(total / DS) + 1);
     const X = new Float64Array(n), Zs = new Float64Array(n), H = new Float64Array(n), SS = new Float64Array(n);
     const chain = new Uint8Array(n);
+    // 0 なし、1 ハシゴ、2 階段、3 木道、4 橋、5 ロープ
+    const ft = new Uint8Array(n);
+    const deckOf: (Deck | null)[] = new Array(n).fill(null);
     let seg = 0;
     for (let k = 0; k < n; k++) {
       const s = Math.min(total, k * DS);
@@ -117,9 +136,19 @@ export function buildTrailDetail(
       X[k] = pts[seg].x + (pts[seg + 1].x - pts[seg].x) * u;
       Zs[k] = pts[seg].z + (pts[seg + 1].z - pts[seg].z) * u;
       chain[k] = pts[seg + 1].chain ? 1 : 0;
+      const f = pts[seg + 1].feat;
+      ft[k] = f === 'rope' ? 5 : f ? FEAT_ID[f] : 0;
       SS[k] = s;
       H[k] = surf(X[k], Zs[k]);
     }
+    // 橋の上の点
+    if (decks.length) for (let k = 0; k < n; k++) {
+      for (const d of decks) {
+        if (deckAt([d], X[k], Zs[k], 0.6) !== null) { deckOf[k] = d; ft[k] = 4; break; }
+      }
+    }
+    // 階段・木道・橋の下の地面は段にしない
+    const flatUnder = (k: number) => ft[k] === 2 || ft[k] === 3 || ft[k] === 4;
     // 道の場所を通しで決める（同じ所はいつも同じ形）
     const seed = Math.round(X[0] * 7 + Zs[0] * 13) ^ tid.length;
     const sAbs = (k: number) => Math.round(X[k] * 3) * 31 + Math.round(Zs[k] * 3);
@@ -143,6 +172,11 @@ export function buildTrailDetail(
       const G = Math.abs(H[b] - H[a]) / Math.max(DS, SS[b] - SS[a]);
       const zn = zones[k].zone;
       const rocky = chain[k] || zn === Z.ROCK;
+      if (flatUnder(k)) {
+        lvl[k + 1] = H[k + 1] + LIFT;
+        k++;
+        continue;
+      }
       if (G < 0.1 || zn === Z.SNOW) {
         // ゆるい所：地面に沿う（少しでこぼこ）
         const e = Math.min(n - 1, k + 5);
@@ -162,8 +196,53 @@ export function buildTrailDetail(
       k = j;
     }
 
+    // ---- 歩く面の高さ（設備の上はその高さ）
+    const walk = Float64Array.from(lvl);
+    const ranges: [number, number, number][] = []; // 設備, 始め, 終わり
+    for (let a = 0; a < n;) {
+      const f = ft[a];
+      let b = a;
+      while (b + 1 < n && ft[b + 1] === f) b++;
+      if (f) ranges.push([f, a, b]);
+      a = b + 1;
+    }
+    for (const [f, a, b] of ranges) {
+      if (b - a < 2) continue;
+      const span = SS[b] - SS[a] || 1;
+      if (f === 1) {
+        // ハシゴ：まっすぐな棒。途中で岩に埋まらないように持ち上げる（60 cm まで）
+        let lift = 0;
+        for (let q = a; q <= b; q++) lift = Math.max(lift, H[q] + 0.08 - (H[a] + (H[b] - H[a]) * (SS[q] - SS[a]) / span));
+        lift = Math.min(lift, 0.6);
+        for (let q = a; q <= b; q++) walk[q] = H[a] + (H[b] - H[a]) * (SS[q] - SS[a]) / span + lift + LIFT;
+      } else if (f === 2) {
+        // 木の階段：同じ高さの段（17 cm 前後）
+        const ya = lvl[a], yb = H[b] + LIFT;
+        const m = Math.max(1, Math.round(Math.abs(yb - ya) / 0.17));
+        let lift = 0;
+        const st = (q: number) => ya + (yb - ya) * Math.round(((SS[q] - SS[a]) / span) * m) / m;
+        for (let q = a; q <= b; q++) lift = Math.max(lift, H[q] + 0.02 - st(q));
+        lift = Math.min(lift, 0.3);
+        for (let q = a; q <= b; q++) walk[q] = st(q) + lift;
+      } else if (f === 3) {
+        // 木道：地面より 20 cm ほど上を、ならして
+        for (let q = a; q <= b; q++) {
+          let sum = 0, c = 0;
+          for (let r = Math.max(a, q - 6); r <= Math.min(b, q + 6); r++) { sum += H[r]; c++; }
+          walk[q] = Math.max(sum / c, H[q]) + 0.2;
+        }
+      } else if (f === 4) {
+        for (let q = a; q <= b; q++) {
+          const d = deckOf[q];
+          const y = d ? deckAt([d], X[q], Zs[q], 0.6) : null;
+          if (y !== null) walk[q] = y;
+        }
+      }
+    }
+
     // ---- 横の幅（ギザギザ）と頂点
     const W = 0.5;
+    const hw = new Float64Array(n);
     type PV = { k: number; y: number; c: THREE.Color; riser: boolean };
     const prof: PV[] = [];
     for (let q = 0; q < n; q++) {
@@ -185,6 +264,7 @@ export function buildTrailDetail(
       const rocky = chain[q] || zones[q].zone === Z.ROCK;
       const wl = W * (rocky ? 0.8 + 0.6 * n1(SS[q] * 1.6, seed + 1) : 0.72 + 0.5 * n1(SS[q] * 0.9, seed + 1));
       const wr = W * (rocky ? 0.8 + 0.6 * n1(SS[q] * 1.6, seed + 2) : 0.72 + 0.5 * n1(SS[q] * 0.9, seed + 2));
+      hw[q] = Math.max(wl, wr) + 0.05;
       const hc = H[q];
       const zn = zones[q].zone;
       const edgeC = EDGE[chain[q] ? Z.ROCK : zn];
@@ -205,30 +285,50 @@ export function buildTrailDetail(
         else col.copy(pv.c);
         cols.push(col.r, col.g, col.b);
       }
-      if (pi > 0) {
+      // 橋の上は道の面を張らない（川底へ下りる面ができないように）
+      if (pi > 0 && !(ft[q] === 4 && ft[prof[pi - 1].k] === 4)) {
         const b0 = v0 + (pi - 1) * nv, b1 = v0 + pi * nv;
         for (let s = 0; s < nv - 1; s++) idx.push(b0 + s, b0 + s + 1, b1 + s, b0 + s + 1, b1 + s + 1, b1 + s);
       }
-      // 足の高さを引く区切り（段差の縦の面は入れない）
-      if (pi > 0 && prof[pi - 1].k !== q) {
-        const pa = prof[pi - 1];
-        const si = segs.length / 9;
-        // 段差の上側（pv.y）で区切りを終える：同じ点の段差は次の区切りが持つ
-        segs.push(X[pa.k], Zs[pa.k], pa.y, H[pa.k], x, z, pv.riser ? pa.y : prof[pi].y, hc, Math.max(wl, wr) + 0.05);
-        const x0 = Math.floor((Math.min(X[pa.k], x) - 1.2) / CELL), x1 = Math.floor((Math.max(X[pa.k], x) + 1.2) / CELL);
-        const z0 = Math.floor((Math.min(Zs[pa.k], z) - 1.2) / CELL), z1 = Math.floor((Math.max(Zs[pa.k], z) + 1.2) / CELL);
-        for (let gj = z0; gj <= z1; gj++) for (let gi = x0; gi <= x1; gi++) {
-          const kk = key(gi, gj);
-          let l = grid.get(kk);
-          if (!l) grid.set(kk, (l = []));
-          l.push(si);
-        }
+    }
+    // 足の高さを引く区切り。段差は手前の点の高さで区切りを終え、次の区切りが上の高さから始める
+    for (let q = 1; q < n; q++) {
+      const fa = ft[q - 1], fb = ft[q];
+      const fid = fb && fb !== 5 ? fb : fa && fa !== 5 ? fa : 0;
+      const ya = walk[q - 1], yb = riser[q] && !fid ? walk[q - 1] : walk[q];
+      const si = segs.length / SEG;
+      segs.push(X[q - 1], Zs[q - 1], ya, H[q - 1], X[q], Zs[q], yb, H[q], Math.max(hw[q], fid === 4 ? (deckOf[q]?.br.w ?? 0) / 2 + 0.1 : 0), fid);
+      const x0 = Math.floor((Math.min(X[q - 1], X[q]) - 1.2) / CELL), x1 = Math.floor((Math.max(X[q - 1], X[q]) + 1.2) / CELL);
+      const z0 = Math.floor((Math.min(Zs[q - 1], Zs[q]) - 1.2) / CELL), z1 = Math.floor((Math.max(Zs[q - 1], Zs[q]) + 1.2) / CELL);
+      for (let gj = z0; gj <= z1; gj++) for (let gi = x0; gi <= x1; gi++) {
+        const kk = key(gi, gj);
+        let l = grid.get(kk);
+        if (!l) grid.set(kk, (l = []));
+        l.push(si);
       }
+    }
+    // ---- 設備の形
+    const RA: RunArrays = { X, Z: Zs, H, walk, DX, DZ, S: SS };
+    for (const [f, a, b] of ranges) {
+      if (b - a < 2) continue;
+      if (f === 1) buildLadder(sb, RA, a, b, surf);
+      else if (f === 2) buildStairs(sb, RA, a, b, surf);
+      else if (f === 3) buildBoardwalk(sb, RA, a, b, surf);
+      else if (f === 5) buildRopeFence(sb, RA, a, b, surf);
+    }
+    // 鎖（ハシゴの所は除く）
+    for (let a = 0; a < n;) {
+      if (!chain[a] || ft[a] === 1) { a++; continue; }
+      let b = a;
+      while (b + 1 < n && chain[b + 1] && ft[b + 1] !== 1) b++;
+      if (b - a >= 8) buildChain(sb, RA, a, b, surf, px, pz);
+      a = b + 1;
     }
 
     // ---- 飾り
     const dens = 0.45 + 0.55 * density;
     for (let q = 1; q < n; q++) {
+      if (ft[q] === 4) continue;
       const x = X[q], z = Zs[q];
       const dp = Math.hypot(x - px, z - pz);
       if (dp > DECO_R * (0.6 + 0.4 * density)) continue;
@@ -238,6 +338,9 @@ export function buildTrailDetail(
       const hA = (o: number) => surf(x + nx * o, z + nz * o);
       const rocky = chain[q] || zn === Z.ROCK;
       const r = (kk: number) => hash2(sAbs(q), seed, kk);
+      // 階段・木道・橋の上には石や根を置かない
+      if (flatUnder(q) && !(q % 2 === 0)) continue;
+      const onStruct = flatUnder(q);
       // 段差の飾り
       if (riser[q]) {
         const up = lvl[q] > lvl[q - 1];
@@ -272,20 +375,20 @@ export function buildTrailDetail(
       // 道の上の小石（岩場は大きめ）
       const pStone = (rocky ? 0.24 : zn === Z.FOREST ? 0.04 : zn === Z.SNOW ? 0 : 0.16) * dens;
       // 埋まった平たい岩（森林限界より上のゆるい道）
-      if (!riser[q] && (zn === Z.MEADOW || zn === Z.HAIMATSU || zn === Z.GRAVEL) && r(45) < 0.03 * dens) {
+      if (!onStruct && !riser[q] && (zn === Z.MEADOW || zn === Z.HAIMATSU || zn === Z.GRAVEL) && r(45) < 0.03 * dens) {
         const o = (r(46) - 0.5) * W * 1.2;
         const sz = 0.3 + 0.35 * r(47);
         col.copy(zn === Z.GRAVEL ? C(196, 190, 178) : C(128, 122, 114)).multiplyScalar(0.85 + 0.3 * r(48));
         deco(stones, x + nx * o, lvl[q] + (hA(o) - H[q]) - 0.02, z + nz * o, r(49) * 6, sz, 0.1, sz * (0.6 + 0.4 * r(56)), col);
       }
-      if (r(40) < pStone) {
+      if (!onStruct && r(40) < pStone) {
         const o = (r(41) - 0.5) * W * 1.6;
         const sz = rocky ? 0.12 + 0.3 * r(42) ** 2 : 0.05 + 0.12 * r(42) ** 2;
         col.copy(zn === Z.GRAVEL ? C(206, 200, 190) : C(140, 134, 126)).multiplyScalar(0.8 + 0.35 * r(43));
         deco(stones, x + nx * o, lvl[q] + (hA(o) - H[q]) - sz * 0.25, z + nz * o, r(44) * 6, sz, sz * 0.7, sz * 0.9, col);
       }
       // 木の根（森）
-      if (zn === Z.FOREST && !riser[q] && r(50) < 0.035 * dens) {
+      if (!onStruct && zn === Z.FOREST && !riser[q] && r(50) < 0.035 * dens) {
         const len = 0.5 + 0.8 * r(51);
         const rad = 0.022 + 0.025 * r(52);
         col.copy(C(92, 70, 50)).multiplyScalar(0.8 + 0.3 * r(53));
@@ -336,12 +439,29 @@ export function buildTrailDetail(
   geo.setIndex(idx);
   geo.computeVertexNormals();
 
+  // 橋・ベンチ・ヘリポート
+  for (const d of decks) buildBridge(sb, d, surf, stones);
+  for (const b of t.benches) {
+    if (Math.hypot(b.x - px, b.z - pz) > DECO_R || !inNear(b.x, b.z, 2)) continue;
+    buildBench(sb, b.x, surf(b.x, b.z), b.z, b.yaw);
+  }
+  const pads: { x: number; z: number; y: number }[] = [];
+  for (const h of t.helipads) {
+    if (Math.hypot(h.x - px, h.z - pz) > DETAIL_R + 100 || !inNear(h.x, h.z, 10)) continue;
+    pads.push({ x: h.x, z: h.z, y: buildHelipad(sb, h.x, h.z, surf) });
+  }
+  const structGeo = sb.geometry();
+  const waterGeo = buildRivers(t, px, pz, 420, inNear, surf);
+
   function groundY(x: number, z: number): number | null {
+    const dy = deckAt(decks, x, z);
+    if (dy !== null) return dy;
+    for (const p of pads) if ((x - p.x) ** 2 + (z - p.z) ** 2 < 36) return p.y;
     const l = grid.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
     if (!l) return null;
     let best = Infinity, by = 0;
     for (const si of l) {
-      const o = si * 9;
+      const o = si * SEG;
       const ax = segs[o], az = segs[o + 1], bx = segs[o + 4], bz = segs[o + 5];
       const dx = bx - ax, dz = bz - az;
       const L2 = dx * dx + dz * dz;
@@ -354,10 +474,31 @@ export function buildTrailDetail(
       best = d;
       const lv = segs[o + 2] + (segs[o + 6] - segs[o + 2]) * uc;
       const hc = segs[o + 3] + (segs[o + 7] - segs[o + 3]) * uc;
-      by = lv + surf(x, z) - hc;
+      // 設備の上は平ら（横の傾きを足さない）
+      by = segs[o + 9] ? lv : lv + surf(x, z) - hc;
     }
     return best < Infinity ? by : null;
   }
 
-  return { geo, logs, stakes, stones, roots, sasa, grass, flowers, groundY };
+  function featAt(x: number, z: number): TrailFeat | 'bridge' | null {
+    if (deckAt(decks, x, z, 0.5) !== null) return 'bridge';
+    const l = grid.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
+    if (!l) return null;
+    let best = Infinity, f = 0;
+    for (const si of l) {
+      const o = si * SEG;
+      const ax = segs[o], az = segs[o + 1], bx = segs[o + 4], bz = segs[o + 5];
+      const dx = bx - ax, dz = bz - az;
+      const L2 = dx * dx + dz * dz;
+      if (L2 < 1e-6) continue;
+      const uc = clamp(((x - ax) * dx + (z - az) * dz) / L2, 0, 1);
+      const d = Math.hypot(x - (ax + dx * uc), z - (az + dz * uc));
+      if (d > segs[o + 8] + 0.4 || d >= best) continue;
+      best = d;
+      f = segs[o + 9];
+    }
+    return FEAT_NAME[f] ?? null;
+  }
+
+  return { geo, logs, stakes, stones, roots, sasa, grass, flowers, structGeo, waterGeo, groundY, featAt };
 }

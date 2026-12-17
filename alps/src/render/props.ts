@@ -283,11 +283,21 @@ export function createProps(): Props {
   trailMesh.receiveShadow = true;
   trailMesh.frustumCulled = false;
   group.add(trailMesh);
-  const chainMat = new THREE.LineBasicMaterial({ color: 0x2a2a2a });
-  const chainMesh = new THREE.LineSegments(new THREE.BufferGeometry(), chainMat);
-  chainMesh.layers.set(LAYER_NEAR);
-  chainMesh.frustumCulled = false;
-  group.add(chainMesh);
+  // ハシゴ・鎖・階段・木道・柵・橋・ベンチ・ヘリポート（trail.ts が作る）
+  const structMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), { key: 'struct' });
+  const structMesh = new THREE.Mesh(new THREE.BufferGeometry(), structMat);
+  structMesh.layers.set(LAYER_NEAR);
+  structMesh.castShadow = true;
+  structMesh.receiveShadow = true;
+  structMesh.frustumCulled = false;
+  group.add(structMesh);
+  // 川の水面
+  const waterMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.86, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), { key: 'water' });
+  const waterMesh = new THREE.Mesh(new THREE.BufferGeometry(), waterMat);
+  waterMesh.layers.set(LAYER_NEAR);
+  waterMesh.frustumCulled = false;
+  waterMesh.renderOrder = 1;
+  group.add(waterMesh);
   const markGeo = new THREE.CircleGeometry(0.22, 10).rotateX(-Math.PI / 2);
   const markMat = new THREE.MeshBasicMaterial({ color: 0xffd23c, transparent: true, opacity: 0.85, depthWrite: false });
   const marks = new THREE.InstancedMesh(markGeo, markMat, 80);
@@ -383,6 +393,10 @@ export function createProps(): Props {
     detail = buildTrailDetail(t, px, pz, density, inNear, surf ?? ((x, z) => heightAt(t, x, z)));
     detailMesh.geometry.dispose();
     detailMesh.geometry = detail.geo;
+    structMesh.geometry.dispose();
+    structMesh.geometry = detail.structGeo;
+    waterMesh.geometry.dispose();
+    waterMesh.geometry = detail.waterGeo;
     fillDeco(decoLog, detail.logs);
     fillDeco(decoStake, detail.stakes);
     fillDeco(decoStone, detail.stones);
@@ -516,11 +530,12 @@ export function createProps(): Props {
   // ---- 登山道の帯
   function buildTrailRibbon(t: Terrain, px: number, pz: number, inNear: (x: number, z: number, m?: number) => boolean) {
     const pos: number[] = [], nor: number[] = [], cols: number[] = [], idx: number[] = [];
-    const chain: number[] = [];
     const cPath = srgb(150, 128, 98), cRoad = srgb(140, 136, 128), cRock = srgb(130, 118, 104), cSnow = srgb(220, 222, 228);
     const addStrip = (pts: { x: number; z: number; chain?: boolean }[], width: number, c0: THREE.Color, lift: number) => {
       if (pts.length < 2) return;
       const base = pos.length / 3;
+      // 橋の上は帯を張らない（橋の床がある）
+      const onBridge = pts.map((p) => !!detail && detail.featAt(p.x, p.z) === 'bridge');
       for (let i = 0; i < pts.length; i++) {
         const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
         let dx = b.x - a.x, dz = b.z - a.z;
@@ -536,7 +551,7 @@ export function createProps(): Props {
           nor.push(0, 1, 0);
           cols.push(c.r, c.g, c.b);
         }
-        if (i > 0) {
+        if (i > 0 && !(onBridge[i] && onBridge[i - 1])) {
           const k = base + i * 2;
           idx.push(k - 2, k - 1, k, k - 1, k + 1, k);
         }
@@ -558,9 +573,6 @@ export function createProps(): Props {
         if (!inNear(p.x, p.z, 3)) { flush(); continue; }
         const dPrev = det(i - 1), dNext = det(i);
         const nxp = tr.pts[i + 1];
-        if (p.chain && nxp?.chain && inNear(nxp.x, nxp.z, 3)) {
-          chain.push(p.x + 0.7, heightAt(t, p.x + 0.7, p.z) + 0.8, p.z, nxp.x + 0.7, heightAt(t, nxp.x + 0.7, nxp.z) + 0.8, nxp.z);
-        }
         if (dPrev && dNext) { flush(); continue; }
         // 2.5 m ごとに細かく
         seg.push({ x: p.x, z: p.z, chain: p.chain });
@@ -580,10 +592,6 @@ export function createProps(): Props {
     g.setIndex(idx);
     trailMesh.geometry.dispose();
     trailMesh.geometry = g;
-    const cg = new THREE.BufferGeometry();
-    cg.setAttribute('position', new THREE.Float32BufferAttribute(chain, 3));
-    chainMesh.geometry.dispose();
-    chainMesh.geometry = cg;
   }
 
   function update(s: GameState, _dt: number, inNear: (x: number, z: number, m?: number) => boolean) {
