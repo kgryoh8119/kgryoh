@@ -317,10 +317,9 @@ export function buildTrailDetail(
     for (const [f, a, b] of ranges) {
       if (b - a < 2) continue;
       if (f === 1) {
-        // 槍の穂先のハシゴ：頂上から 60 m 以内は 2 本並べ、いちばん上のものには出口の枠
-        const hiY = Math.max(walk[a], walk[b]);
+        // 尖った頂（槍の穂先）から 60 m 以内のハシゴは 2 本並べる（穂先の専用の道のハシゴは hosaki.ts）
         const sp = t.spires.find((q) => Math.hypot(q.x - X[a], q.z - Zs[a]) < 60);
-        buildLadder(sb, RA, a, b, surf, sp ? (sp.y - hiY < 12 ? 2 : 1) : 0);
+        buildLadder(sb, RA, a, b, surf, sp ? 1 : 0);
       }
       else if (f === 2) buildStairs(sb, RA, a, b, surf);
       else if (f === 3) buildBoardwalk(sb, RA, a, b, surf);

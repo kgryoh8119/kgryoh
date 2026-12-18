@@ -9,7 +9,7 @@ import { hash2 } from '../sim/trees.ts';
 const C = (r: number, g: number, b: number) => new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
 const STEEL = C(168, 170, 172), STEEL_D = C(74, 76, 80), RUST = C(132, 96, 70);
 /** 新しいアルミのハシゴ・錆びた鎖 */
-const ALU = C(204, 208, 212), RUST_C = C(110, 82, 64);
+const ALU = C(204, 208, 212);
 const WOOD = C(150, 118, 84), WOOD_OLD = C(138, 128, 112), WOOD_D = C(96, 74, 54);
 const ROPE_Y = C(236, 196, 40), ROPE_K = C(30, 28, 26);
 const CONCRETE = C(176, 174, 166), RAIL = C(196, 200, 204);
@@ -78,7 +78,7 @@ export interface RunArrays {
 const P = (R: RunArrays, k: number, y: number, side = 0): V3 => [R.X[k] - R.DZ[k] * side, y, R.Z[k] + R.DX[k] * side];
 
 /** ハシゴ（a〜b の点）：手すりを兼ねた 2 本の縦の棒と 30 cm ごとの横木、岩に留める金具。
- *  summit：槍の穂先のような頂上近く。1 なら登りと下りの 2 本を並べ、2 ならさらに上の出口に錆びた鉄の枠と鎖を付ける */
+ *  summit：槍の穂先のような頂上近く。1 なら登りと下りの 2 本を並べる */
 export function buildLadder(g: GeoBuf, R: RunArrays, a: number, b: number, surf: (x: number, z: number) => number, summit = 0) {
   const pa = P(R, a, R.walk[a]), pb = P(R, b, R.walk[b]);
   // 下の端から上の端へ
@@ -130,41 +130,6 @@ export function buildLadder(g: GeoBuf, R: RunArrays, a: number, b: number, surf:
   const lift = Math.min(0.8, (sd === 1 ? A : B).lift);
   const up: V3 = [0, lift, 0];
   one(add(add(p0, s, sd * 0.8), up), add(add(p1, s, sd * 0.8), up), true);
-  if (summit < 2) return;
-  // 上の出口：錆びた角パイプの門形の枠を 2 つ（1 m ほどの高さ）と、その間に垂れた鎖
-  const h: V3 = norm([u[0], 0, u[2]]);
-  const sh = cross([0, 1, 0], h);
-  const W = HW + 0.2;
-  let lastTops: V3[] | null = null;
-  for (let k = 0; k < 2; k++) {
-    const c = add(add(p1, h, 0.25 + k * 0.75), s, sd * 0.4);
-    const tops: V3[] = [];
-    for (const sx of [-1, 1]) {
-      const fx = add(c, sh, sx * (W + 0.4));
-      const gy = surf(fx[0], fx[2]);
-      const base: V3 = [fx[0], Math.min(gy, p1[1]) - 0.1, fx[2]];
-      const top: V3 = [fx[0], p1[1] + 1.05, fx[2]];
-      g.box([(base[0] + top[0]) / 2, (base[1] + top[1]) / 2, (base[2] + top[2]) / 2], [0, 1, 0], h, (top[1] - base[1]) / 2, 0.03, 0.03, RUST, 0.95);
-      tops.push(top);
-    }
-    g.box([(tops[0][0] + tops[1][0]) / 2, tops[0][1] + 0.03, (tops[0][2] + tops[1][2]) / 2], sh, [0, 1, 0], W + 0.43, 0.03, 0.03, RUST, 0.9);
-    if (lastTops) for (const q of [0, 1]) chainLinks(g, add(lastTops[q], [0, -0.15, 0]), add(tops[q], [0, -0.15, 0]), 0.14);
-    lastTops = tops;
-  }
-}
-
-/** 鎖の輪を a〜b に垂らして並べる（垂れ sag m） */
-function chainLinks(g: GeoBuf, a: V3, b: V3, sag: number) {
-  const n = Math.max(2, Math.round(len3(sub(b, a)) / 0.07));
-  let prev = a;
-  for (let i = 1; i <= n; i++) {
-    const f = i / n;
-    const p: V3 = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f - sag * 4 * f * (1 - f), a[2] + (b[2] - a[2]) * f];
-    const d = sub(p, prev);
-    const up: V3 = i % 2 ? [0, 1, 0] : cross(norm(d), [0, 1, 0]);
-    g.box([(p[0] + prev[0]) / 2, (p[1] + prev[1]) / 2, (p[2] + prev[2]) / 2], d, up, len3(d) * 0.62, 0.018, 0.007, RUST_C);
-    prev = p;
-  }
 }
 
 /** 木の階段：踏み板・蹴込み板・脚、片側に手すり */

@@ -1,10 +1,10 @@
-// 槍の穂先の設備：鉄のハシゴ・鎖・足場のピン・岩のペンキの印・山頂のハシゴの出口の鉄の枠
+// 槍の穂先の設備：鉄のハシゴ・鎖・足場のピン・岩のペンキの印・山頂のハシゴの出口（縦材が曲がった手すり）
 // ルート（sim/yari.ts）の点の並びから作る。地面は細かい格子（0.75 m）の面 surf に合わせる。
 // 寸法は調べた値：
 // ・ハシゴ：幅 45 cm、段は 30 cm ごと、傾き 75〜80 度。全体が錆びて赤茶色の鉄（銀色ではない）。縦材は平たい溝形鋼、
 //   段は角の鉄。継ぎ目は添え板と大きなボルト 4 本。継ぎ目から斜めの支柱で岩へ突っ張り、横の岩からワイヤーで引く。
 //   岩から数 cm〜10 cm あまり浮く。上の端は手すりとして伸びる。
-//   いちばん上（山頂の直下）は登り・下りの 2 本が並び、出口に錆びた角パイプの門形の枠とステンレスの太い鎖。
+//   いちばん上（山頂の直下）は登り・下りの 2 本が並ぶ。縦材がそのまま伸び、直角に 2 回曲がって手すりになり山頂の岩に刺さる。ステンレスの太い鎖。
 // ・鎖：太さ 16〜20 mm の輪。1.5〜2 m ごとの輪の付いたボルト（アンカー）に通し、少し垂れる
 // ・足場のピン：岩に打ったコの字の鉄の足場
 // ・ペンキの印：白い ○（道）・↑（登り）・×（行き止まり・入るな）
@@ -26,9 +26,10 @@ const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const C = (r: number, g: number, b: number) => new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
 /** 亜鉛めっきの鉄（くすんだ銀）・錆・鎖・白いペンキ */
 const GALV = C(162, 165, 163), RUST = C(126, 84, 56), RUST_D = C(92, 62, 44), CHAIN = C(104, 102, 98), PAINT = C(236, 234, 224);
-/** ハシゴの鉄（錆びた赤茶）・すれて明るい所・影の側・ワイヤー・ステンレスの鎖・出口の角パイプ・岩に残る古い金具 */
-const LAD = C(118, 76, 62), LAD_L = C(158, 122, 108), LAD_D = C(80, 52, 42), WIRE = C(150, 150, 146), STAIN = C(200, 202, 204);
-const FRAME = C(104, 62, 44), OLD = C(46, 42, 40);
+/** ハシゴの鉄（錆びた赤茶）・すれて明るい所・影の側・ワイヤー・ステンレスの鎖 */
+const LAD = C(118, 76, 62), LAD_L = C(158, 122, 108), LAD_D = C(80, 52, 42), WIRE = C(150, 150, 146), STAIN = C(176, 178, 180);
+/** 岩に残る古い金具 */
+const OLD = C(46, 42, 40);
 /** 縦材（溝形鋼）の幅の半分・奥行きの半分 */
 const RAIL_W = 0.035, RAIL_D = 0.02;
 const mixC = (a: THREE.Color, b: THREE.Color, k: number) => a.clone().lerp(b, clamp(k, 0, 1));
@@ -69,7 +70,9 @@ export function buildHosaki(g: GeoBuf, t: Terrain, surf: (x: number, z: number) 
   };
 
   // ---- ハシゴ
-  const ladders: { p0: V3; p1: V3; rid: string }[] = [];
+  /** 縦材の上の端：tp は 1 回目の角、bend は 2 回目の角、gy は脚が刺さる岩の高さ */
+  interface Lad { p0: V3; p1: V3; rid: string; rails: { sx: number; tp: V3; bend: V3; gy: number }[] }
+  const ladders: Lad[] = [];
   // ハシゴとハシゴの間の狭い足場（2.5 m 未満）：ここでは向き直らず、壁を向いたまま次のハシゴへ移る
   const ledges: Seg[] = [];
   {
@@ -96,7 +99,8 @@ export function buildHosaki(g: GeoBuf, t: Terrain, surf: (x: number, z: number) 
   function ladder(a: V3, b: V3, sd: number, rid: string) {
     const [p0, p1] = a[1] <= b[1] ? [a, b] : [b, a];
     const top = p1[1] > Y!.y - 1.5;
-    ladders.push({ p0, p1, rid });
+    const LD: Lad = { p0, p1, rid, rails: [] };
+    ladders.push(LD);
     const d = sub(p1, p0), L = len3(d), u = norm(d);
     const h = norm([u[0], 0, u[2]]);
     const s: V3 = [h[2], 0, -h[0]];
@@ -110,34 +114,41 @@ export function buildHosaki(g: GeoBuf, t: Terrain, surf: (x: number, z: number) 
     const o = add([0, 0, 0], into, shift);
     const tone = hash2(sd, 3, 91);
     const col = mixC(LAD, LAD_D, 0.15 + 0.35 * tone);
-    // 縦材：下は地面まで。上は手すりとして伸ばす（山頂の下りの出口は 1 m 伸ばして門の形に。ほかは 0.6 m 伸ばして上の岩棚へ曲げて留める）
-    const gate = top && rid === 'down';
-    const ext = gate ? 1.05 : 0.6;
-    const tops: V3[] = [];
+    // 縦材：下は地面まで。上はそのまま伸びて直角に 2 回曲がり、手すりになって上の岩に刺さる（写真から：縦材と別の枠はない。
+    // 2 本の縦材の間に横木もない）。山頂の出口は 1 m 立ち上がって山頂の側へ 0.8 m 水平に出てから山頂の岩へ下りる。
+    // ほかのハシゴは 0.6 m 立ち上がって 0.45 m 出て、上の岩棚へ下りる。
+    const ext = top ? 1.0 : 0.6;
+    const runs = top ? [0.8, 0.68, 0.56, 0.45] : [0.45];
     for (const sx of [-1, 1]) {
       const b0 = add(add(p0, o), s, sx * LADDER_HW);
       const gy = surf(b0[0], b0[2]);
       const foot: V3 = [b0[0], Math.min(b0[1], gy) - 0.06, b0[2]];
       const tp = add(add(add(p1, o), s, sx * LADDER_HW), u, ext);
-      g.bar(foot, tp, RAIL_W, col, n, RAIL_D / RAIL_W);
-      tops.push(tp);
-      if (!gate) {
-        const bend = add(tp, h, 0.45);
+      g.bar(foot, add(tp, u, RAIL_D), RAIL_W, col, n, RAIL_D / RAIL_W);
+      for (const H of runs) {
+        const bend = add(tp, h, H);
         const by = surf(bend[0], bend[2]);
-        if (bend[1] - by > 0.05 && bend[1] - by < 1.4) {
-          g.bar(add(tp, h, -0.02), bend, RAIL_W, col, [0, 1, 0], RAIL_D / RAIL_W);
-          g.bar(bend, [bend[0], by - 0.04, bend[2]], RAIL_W, col, h, RAIL_D / RAIL_W);
-          g.box([bend[0], by + 0.01, bend[2]], h, [0, 1, 0], 0.07, 0.012, 0.07, LAD_D);
-        }
+        const leg = bend[1] - by;
+        if (leg < (top ? 0.3 : 0.05) || leg > 1.4) continue;
+        // 1 回目の角から水平の手すり、2 回目の角から下へ脚。脚は岩に刺さり、根もとに鉄板と錆の染み
+        g.bar(add(tp, h, -RAIL_D), add(bend, h, RAIL_D), RAIL_W, col, [0, 1, 0], RAIL_D / RAIL_W);
+        g.bar([bend[0], bend[1] + RAIL_D, bend[2]], [bend[0], by - (top ? 0.12 : 0.04), bend[2]], RAIL_W, col, h, RAIL_D / RAIL_W);
+        if (top) {
+          const nn = normalAt(bend[0], bend[2]);
+          g.box([bend[0], by + 0.004, bend[2]], h, nn, 0.11, 0.003, 0.09, C(146, 104, 72));
+          g.box(add([bend[0], by + 0.006, bend[2]], h, 0.04), s, nn, 0.07, 0.003, 0.05, C(132, 88, 58));
+          g.box([bend[0], by + 0.01, bend[2]], h, [0, 1, 0], 0.06, 0.006, 0.06, LAD_D);
+        } else g.box([bend[0], by + 0.01, bend[2]], h, [0, 1, 0], 0.07, 0.012, 0.07, LAD_D);
+        LD.rails.push({ sx, tp, bend, gy: by });
+        break;
       }
       // 下の端の台座（岩に留めた鉄板）
       g.box([foot[0], gy + 0.01, foot[2]], h, [0, 1, 0], 0.08, 0.012, 0.07, LAD_D);
     }
-    if (gate) {
-      // 門の上の横木（角パイプ）と、出口の踏み板（錆びた鉄板）
-      g.bar(add(tops[0], s, -0.03), add(tops[1], s, 0.03), 0.03, col, [0, 1, 0]);
-      const st = add(add(p1, o), h, 0.12);
-      g.box([st[0], p1[1] + 0.01, st[2]], h, [0, 1, 0], 0.2, 0.008, LADDER_HW - RAIL_W, mixC(col, LAD_L, 0.25));
+    if (top) {
+      // 出口の踏み板（2 本の縦材の間に渡した錆びた鉄板）
+      const st = add(add(p1, o), h, 0.1);
+      g.box([st[0], p1[1] - 0.02, st[2]], h, [0, 1, 0], 0.22, 0.008, LADDER_HW - RAIL_W * 0.6, mixC(col, LAD_L, 0.25));
     }
     // 段：30 cm ごと。踏まれる所はすれて明るい
     const inner = LADDER_HW - RAIL_W * 0.6;
@@ -181,7 +192,7 @@ export function buildHosaki(g: GeoBuf, t: Terrain, surf: (x: number, z: number) 
       }
     };
     arm(0.06);
-    arm(gate ? 0.97 : 0.93);
+    arm(top ? 0.97 : 0.93);
     const strutF = joints.length ? joints.map((m) => m / L) : L > 2.5 ? [0.5] : [];
     for (const f of strutF) for (const sx of [-1, 1]) {
       const r = add(add(add(add(p0, o), d, f), s, sx * (LADDER_HW - 0.01)), n, -RAIL_D);
@@ -243,50 +254,80 @@ export function buildHosaki(g: GeoBuf, t: Terrain, surf: (x: number, z: number) 
     }
   }
 
-  // ---- 山頂の出口（写真から）：平らな花崗岩の板の上に、錆びた角パイプの門形の枠が 2 つ並ぶ。
-  //      下りのハシゴは縦材がそのまま 1 m 伸びて門になり、出口に踏み板。門の横木からステンレスの太い鎖が縁を垂れる。
-  //      登りのハシゴの出口には、岩にボルトで留めた独立の門形の枠（高さ 1.25 m・幅 0.7 m）と黒い鎖。近くの岩に大きな輪のボルト
+  // ---- 山頂の出口（写真から）：ハシゴの 2 本の縦材がそのまま上へ伸び、直角に 2 回曲がって手すりになり、山頂の岩に刺さる。
+  //      縦材と別の枠はなく、縦材の間に横木もない。出口の縦材の間に錆びた踏み板。
+  //      内側の縦材の手前の角（2 回目の角）にステンレスの太い鎖を巻いて山頂の岩場のボルトへ張る。手すりの上には錆びた平らな板と小さなフック。
+  //      外側の縦材の脚からは黒い鎖を山頂の岩場へ。外側の岩に大きな輪のボルト
   {
     const tops = ladders.filter((l) => l.p1[1] > Y.y - 1.5);
+    /** 山頂の岩に打った鎖の留め具（短い棒と輪） */
+    const anchor = (q: V3, side: V3): V3 => {
+      const ay = surf(q[0], q[2]);
+      const A: V3 = [q[0], ay + 0.06, q[2]];
+      g.bar([q[0], ay - 0.05, q[2]], A, 0.012, LAD_D);
+      ring(add(A, [0, 0.03, 0]), side, [0, 1, 0], 0.03, LAD_D);
+      return A;
+    };
     for (const l of tops) {
       const u = norm(sub(l.p1, l.p0));
       const h = norm([u[0], 0, u[2]]);
       const s: V3 = [h[2], 0, -h[0]];
-      if (l.rid === 'down') {
-        // 門の柱の上に巻いたステンレスの鎖を、山頂の岩場の側へ斜めに張って岩のボルトに留める（出入りの手がかり）
-        for (const sx of [-1, 1]) {
-          const post = add(add(add(l.p1, s, sx * LADDER_HW), u, 0.95), h, -0.02);
-          const aq = add(add(l.p1, h, 1.7), s, sx * 0.75);
-          const ay = surf(aq[0], aq[2]);
-          const A: V3 = [aq[0], ay + 0.06, aq[2]];
-          g.bar([aq[0], ay - 0.05, aq[2]], A, 0.012, LAD_D);
-          ring(add(A, [0, 0.03, 0]), h, [0, 1, 0], 0.03, LAD_D);
-          links(post, A, 0.18, sx > 0 ? STAIN : mixC(STAIN, C(120, 120, 118), 0.5), 1.5);
-        }
-        // 縁から下へも 1 本、ハシゴの横の岩に沿って垂らす
-        links(add(add(l.p1, s, LADDER_HW + 0.12), u, 0.5), add(add(l.p1, s, LADDER_HW + 0.4), u, -1.8), 0.15, C(70, 70, 72));
-        continue;
+      // 外側：もう 1 本のハシゴと反対の側
+      const other = tops.find((m) => m !== l);
+      const out = other && dot(sub(other.p1, l.p1), s) > 0 ? -1 : 1;
+      const inner = l.rails.find((r) => r.sx === -out), outer = l.rails.find((r) => r.sx === out);
+      if (inner) {
+        const c = inner.bend;
+        // 角に巻いた鎖（脚に 2 重に巻く）と、そこから山頂の岩場へ張った鎖
+        ring([c[0], c[1] - 0.06, c[2]], h, s, RAIL_W + 0.018, STAIN, 0.009);
+        ring(add([c[0], c[1] - 0.1, c[2]], h, 0.01), norm(add(h, [0, 0.35, 0])), s, RAIL_W + 0.022, STAIN, 0.009);
+        const A = anchor(add(add(c, h, 1.15), s, -out * 0.15), h);
+        ringChain(add([c[0], c[1] - 0.1, c[2]], h, RAIL_W + 0.03), A, 0.12, STAIN, 0.095, 0.056, 0.009);
+        // 手すりの上の錆びた平らな板と小さなフック（縦材の上の角の近く）
+        const pl = add(inner.tp, h, 0.2);
+        g.box([pl[0], pl[1] + RAIL_D + 0.005, pl[2]], h, [0, 1, 0], 0.14, 0.005, RAIL_W + 0.012, mixC(LAD, LAD_L, 0.35));
+        ring([pl[0] - h[0] * 0.12, pl[1] + RAIL_D + 0.03, pl[2] - h[2] * 0.12], h, [0, 1, 0], 0.02, LAD_D, 0.004);
       }
-      const base = add(l.p1, h, 0.35);
-      const pp: V3[] = [];
-      for (const sx of [-1, 1]) {
-        const q = add(base, s, sx * 0.35);
-        const gy = surf(q[0], q[2]);
-        const tp: V3 = [q[0], l.p1[1] + 1.25, q[2]];
-        g.box([q[0], (gy - 0.12 + tp[1]) / 2, q[2]], [0, 1, 0], h, (tp[1] - gy + 0.12) / 2, 0.028, 0.028, FRAME, 0.95);
-        g.box([q[0], gy + 0.008, q[2]], h, [0, 1, 0], 0.07, 0.008, 0.07, LAD_D);
-        pp.push(tp);
+      if (outer) {
+        // 脚の中ほどから黒い鎖を山頂の岩場へ（垂れて岩に載る）
+        const c = outer.bend;
+        const from: V3 = [c[0], outer.gy + (c[1] - outer.gy) * 0.45, c[2]];
+        const A = anchor(add(add(c, h, 1.4), s, out * 0.35), h);
+        ringChain(add(from, h, RAIL_D + 0.02), A, 0.3, C(48, 48, 50), 0.075, 0.044, 0.007);
       }
-      g.box([(pp[0][0] + pp[1][0]) / 2, pp[0][1] + 0.028, (pp[0][2] + pp[1][2]) / 2], s, [0, 1, 0], 0.378, 0.028, 0.028, FRAME, 0.9);
-      // 枠から黒い鎖を岩場の側へ張る
-      const aq = add(add(l.p1, h, 1.8), s, 0.7);
-      const ay = surf(aq[0], aq[2]);
-      links(add(pp[1], [0, -0.08, 0]), [aq[0], ay + 0.05, aq[2]], 0.25, C(52, 52, 54), 1.2);
-      // 近くの岩の大きな輪のボルト
-      const rq = add(add(l.p1, h, 0.9), s, -0.8);
+      // 外側の岩の大きな輪のボルト
+      const rq = add(add(l.p1, h, 0.9), s, out * 0.85);
       const ry = surf(rq[0], rq[2]);
       g.bar([rq[0], ry - 0.05, rq[2]], [rq[0], ry + 0.04, rq[2]], 0.012, LAD_D);
-      ring([rq[0], ry + 0.1, rq[2]], s, [0, 1, 0], 0.07, C(62, 58, 54), 0.01);
+      ring([rq[0], ry + 0.1, rq[2]], h, [0, 1, 0], 0.07, C(62, 58, 54), 0.01);
+      // 下りのハシゴ：縁から下へも 1 本、ハシゴの外側の岩に沿って垂らす
+      if (l.rid === 'down') links(add(add(l.p1, s, out * (LADDER_HW + 0.12)), u, 0.4), add(add(l.p1, s, out * (LADDER_HW + 0.4)), u, -1.8), 0.15, C(70, 70, 72));
+    }
+  }
+
+  /** 輪を 1 つずつ作る鎖（山頂の出口の太い鎖）：輪の長さ len・幅 wd・太さ t。となりの輪は 90 度ひねってつなぐ */
+  function ringChain(a: V3, b: V3, sag: number, color: THREE.Color, len: number, wd: number, t: number) {
+    const pitch = len - 2 * t;
+    const n = Math.max(2, Math.round(len3(sub(b, a)) / pitch));
+    const pts: V3[] = [];
+    for (let i = 0; i <= n; i++) {
+      const f = i / n;
+      const p: V3 = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f - sag * 4 * f * (1 - f), a[2] + (b[2] - a[2]) * f];
+      p[1] = Math.max(p[1], surf(p[0], p[2]) + t + 0.012);
+      pts.push(p);
+    }
+    const hl = len / 2 - t, hw = wd / 2 - t;
+    for (let i = 0; i < n; i++) {
+      const c: V3 = [(pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2, (pts[i][2] + pts[i + 1][2]) / 2];
+      const ax = norm(sub(pts[i + 1], pts[i]));
+      let side = cross(ax, [0, 1, 0]);
+      side = len3(side) < 1e-3 ? [1, 0, 0] : norm(side);
+      const e = i % 2 ? side : norm(cross(side, ax));
+      const nn = cross(ax, e);
+      for (const k of [-1, 1]) {
+        g.bar(add(add(c, ax, -hl), e, k * hw), add(add(c, ax, hl), e, k * hw), t, color, nn);
+        g.bar(add(add(c, ax, k * hl), e, -hw - t), add(add(c, ax, k * hl), e, hw + t), t, color, nn);
+      }
     }
   }
 
