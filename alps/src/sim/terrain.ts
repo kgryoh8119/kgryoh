@@ -7,7 +7,7 @@ import type { CoreData, CoreJson, RawPlace, LineKind } from './data.ts';
 import { SEASONS, type SeasonDef, type SeasonId } from './season.ts';
 import { hutInfo, type HutInfo } from './huts.ts';
 import { levelPads, sculptSpires, type SpireInfo } from './spire.ts';
-import { buildYari, patchHeight, patchWeight, type Patch, type Yari } from './yari.ts';
+import { buildYari, patchHeight, patchWeight, topDist, type Patch, type Yari } from './yari.ts';
 
 /** 地物の印（core.bin の flags） */
 export const F = { ROCK: 1, CLIFF: 2, EARTH: 4, WATER: 8, SNOWFIELD: 16, GRAVEL: 32 } as const;
@@ -499,6 +499,8 @@ function buildPlaces(t: Terrain, raw: RawPlace[]) {
     if (p.kind !== 'peak') continue;
     const hit = nearestTrail(t, p.x, p.z);
     if (hit.dist < 80) p.top = { x: hit.pt.x, z: hit.pt.z, y: hit.pt.y };
+    // 槍ヶ岳は穂先の岩場の上（地図の山頂の点は少し東にずれていて、いちばん近い道は穂先の途中になる）
+    if (t.yari && p.name === '槍ヶ岳') p.top = { x: t.yari.x, z: t.yari.z, y: t.yari.y };
   }
   // 下山口：データの範囲の外へ続く登山道の口と、ロープウェイの駅
   for (const h of EDGE_HEADS) {
@@ -856,7 +858,8 @@ export function heightAt(t: Terrain, x: number, z: number): number {
 
 /** なめらかな勾配（dh/dx, dh/dz）。細かな凹凸は含めない（崩落のくぼみは含める） */
 export function gradAt(t: Terrain, x: number, z: number): [number, number] {
-  const e = 3;
+  // 槍ヶ岳の山頂の岩場（幅 2.6 m）の上は細かく測る。±3 m で測ると両側の崖を拾い、平らな岩場が急斜面になってしまう
+  const e = t.yari && Math.abs(x - t.yari.x) < 8 && Math.abs(z - t.yari.z) < 8 && topDist(t.yari, x, z) < -0.15 ? 0.6 : 3;
   const hb = (px: number, pz: number) => heightBase(t, px, pz) + (t.craters.length ? craterAt(t, px, pz) : 0);
   return [(hb(x + e, z) - hb(x - e, z)) / (2 * e), (hb(x, z + e) - hb(x, z - e)) / (2 * e)];
 }
@@ -923,6 +926,8 @@ export interface Ground {
   chain: boolean;
   /** ハシゴの上（槍の穂先など） */
   ladder: boolean;
+  /** ハシゴの上か、その両端（取り付き・踊り場） */
+  nearLadder: boolean;
   /** 一方通行の道（槍の穂先の登り専用・下り専用）の上なら、進む向きと道の名前 */
   way: { dx: number; dz: number; name: string } | null;
   road: boolean;
@@ -945,13 +950,14 @@ export function groundAt(t: Terrain, x: number, z: number): Ground {
   else surf = surfaceAtGround(t, x, z);
   const P = hit?.trail.pts;
   const ladder = !!hit && hit.dist < 1.5 && P![hit.seg].feat === 'ladder' && P![Math.min(P!.length - 1, hit.seg + 1)].feat === 'ladder';
+  const nearLadder = !!hit && hit.dist < 1.5 && (P![hit.seg].feat === 'ladder' || P![Math.min(P!.length - 1, hit.seg + 1)].feat === 'ladder');
   let way: Ground['way'] = null;
   if (hit && hit.trail.oneway && hit.dist < 1.2 && hit.seg >= 2 && hit.seg <= P!.length - 4) {
     const a = P![hit.seg], b = P![hit.seg + 1];
     const l = Math.hypot(b.x - a.x, b.z - a.z);
     if (l > 1e-6) way = { dx: (b.x - a.x) / l, dz: (b.z - a.z) / l, name: hit.trail.name };
   }
-  return { surf, onTrail, chain: onTrail && hit!.pt.chain, ladder, way, road: onTrail && hit!.trail.kind !== 'path', snow, crater };
+  return { surf, onTrail, chain: onTrail && hit!.pt.chain, ladder, nearLadder, way, road: onTrail && hit!.trail.kind !== 'path', snow, crater };
 }
 
 /** 足もとの地表（道の上なら登山道・鎖場） */
@@ -993,11 +999,12 @@ export function sheltersNear(t: Terrain, x: number, z: number, r: number): Shelt
 }
 
 /** 範囲の端から m 以上内側にある、いちばん近い登山道の点（r m 以内） */
-export function nearestTrailInside(t: Terrain, x: number, z: number, r: number, m = 8): { x: number; z: number; y: number } | null {
+export function nearestTrailInside(t: Terrain, x: number, z: number, r: number, m = 8, y?: number): { x: number; z: number; y: number } | null {
   let best: { x: number; z: number; y: number } | null = null, bd = r;
   for (const tr of t.trails) for (const q of tr.pts) {
     if (q.x < m || q.z < m || q.x > t.width - m || q.z > t.depth - m) continue;
-    const d = Math.hypot(q.x - x, q.z - z);
+    // 高さ y を渡したときは高さの差も数える（ハシゴの上と下の踊り場を取り違えない）
+    const d = y === undefined ? Math.hypot(q.x - x, q.z - z) : Math.hypot(q.x - x, q.z - z, (q.y - y) * 1.5);
     if (d < bd) { bd = d; best = { x: q.x, z: q.z, y: q.y }; }
   }
   return best;

@@ -274,8 +274,11 @@ function substep(s: GameState, input: Input, dt: number) {
     const wind = windAt(s.weather, exposure, s.t) * (p.mode === 'bivouac' ? 0.15 : 1);
     const dark = lampLight(s) < 0.4 ? (p.lampOn && s.gear.lampHours > 0 ? 0.2 : 1) * (1 - s.light) : 0;
     const rocky = g.surf === S.ROCK || g.surf === S.SCREE;
+    // ハシゴの上とその両端の踊り場では、ハシゴや鎖をつかんでいる。±3 m で測る傾きはハシゴの高さを拾って
+    // 足場そのものより急になるので、45° までとして扱う
+    const slipSlope = g.nearLadder ? Math.min(slope, 1) : slope;
     const rate = (p.fit.slipMul ?? 1) * (rocky ? p.fit.rockSlipMul ?? 1 : 1) * (dark > 0.3 ? p.fit.nightSlipMul ?? 1 : 1) * slipRate({
-      surf: g.surf, slope, tired: Math.max(p.breath, p.fatigue) / 100, packKg: kg, wind, exposure,
+      surf: g.surf, slope: slipSlope, tired: Math.max(p.breath, p.fatigue) / 100, packKg: kg, wind, exposure,
       wet: s.weather.now.rain > 0.3, moving: p.moving, hurry: p.pace === 'fast', careful: p.careful || p.mode !== 'walk',
       shake, fracture: p.fracture, mental: p.mental, dark,
       icyNoCrampons: g.snow > 0.12 && s.season.icy && !has(s.gear, 'crampons'), poles: has(s.gear, 'poles'),
@@ -325,32 +328,52 @@ const lampLight = (s: GameState) => Math.max(s.light, 0.05);
 function autoDir(s: GameState): [number, number] | null {
   const r = s.route, p = s.player;
   if (!r) return null;
-  s.routeIdx = advanceProgress(r, p.x, p.z, s.routeIdx);
+  s.routeIdx = advanceProgress(r, p.x, p.z, s.routeIdx, p.y);
   const i0 = s.routeIdx;
   if (i0 >= r.pts.length - 1) return null;
   if (Math.hypot(r.pts[i0].x - p.x, r.pts[i0].z - p.z) > 18) return [r.pts[i0].x - p.x, r.pts[i0].z - p.z];
   // 道に沿って 4 m 以上、かつ今の位置から 3 m 以上離れた点をめざす（つづら折りで止まらない）
   // 3 m 以内まで来た点は「通った」ことにして進みも進める。こうしないと、ヘアピンの角の手前で
   // めざす点が角と角の先（背中側）とを行き来して、同じ所で足踏みしつづける
+  // ハシゴは水平にはほとんど進まずに高さだけ変わるので、4 m 先まで読むと上（下）の岩棚へ斜めに近道して
+  // 切り立った岩に出てしまう。ハシゴの向こうの端は、水平に近くても飛ばさず、まずそこをめざす
+  const P = r.pts;
+  // （ゆるい傾きで長く続くハシゴは、ふつうの急な道と同じに扱う）
+  const ladderEnd = (k: number) => {
+    if (k <= 0) return false;
+    const dy = Math.abs(P[k].y - P[k - 1].y);
+    return dy > 2.5 && dy > 2 * Math.hypot(P[k].x - P[k - 1].x, P[k].z - P[k - 1].z)
+      && groundAt(s.terrain, (P[k].x + P[k - 1].x) / 2, (P[k].z + P[k - 1].z) / 2).ladder;
+  };
   let i = i0, acc = 0;
-  while (i < r.pts.length - 1) {
-    const near = Math.hypot(r.pts[i].x - p.x, r.pts[i].z - p.z) < 3;
+  while (i < P.length - 1) {
+    const high = Math.abs(P[i].y - p.y) > 2.5 && ladderEnd(i);
+    const near = Math.hypot(P[i].x - p.x, P[i].z - p.z) < 3 && !high;
     if (near && i > s.routeIdx) s.routeIdx = i;
     if (acc >= 4 && !near) break;
-    acc += Math.hypot(r.pts[i + 1].x - r.pts[i].x, r.pts[i + 1].z - r.pts[i].z);
+    if (high) break;
+    acc += Math.hypot(P[i + 1].x - P[i].x, P[i + 1].z - P[i].z);
     i++;
   }
-  return [r.pts[i].x - p.x, r.pts[i].z - p.z];
+  // ハシゴの向こうの端をめざすときは、まずこちらの端に寄る。横から斜めに取り付くと切り立った岩に阻まれる
+  const b = P[i], a = P[i - 1];
+  if (a && Math.abs(b.y - p.y) > 2.5 && ladderEnd(i)) {
+    const lx = b.x - a.x, lz = b.z - a.z, L2 = lx * lx + lz * lz || 1;
+    const f = clamp(((p.x - a.x) * lx + (p.z - a.z) * lz) / L2, 0, 1);
+    const off = Math.hypot(a.x + lx * f - p.x, a.z + lz * f - p.z);
+    if (off > 0.3 && Math.hypot(a.x - p.x, a.z - p.z) > 0.25) return [a.x - p.x, a.z - p.z];
+  }
+  return [b.x - p.x, b.z - p.z];
 }
 
 function walk(s: GameState, input: Input, dt: number, kg: number) {
   const p = s.player, t = s.terrain;
-  let mx = input.mx, mz = input.mz;
+  let mx = input.mx, mz = input.mz, autoTo = 0;
   if (Math.hypot(mx, mz) > 0.3) {
     if (s.auto) { s.auto = false; say(s, '自動歩行をやめた（手で操作）', 'info'); }
   } else if (s.auto) {
     const d = autoDir(s);
-    if (d) { mx = d[0]; mz = d[1]; }
+    if (d) { mx = d[0]; mz = d[1]; autoTo = Math.hypot(mx, mz); }
     else { s.auto = false; mx = mz = 0; }
   }
   const len = Math.hypot(mx, mz);
@@ -370,15 +393,23 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
   }
   if (len < 0.1) { p.speed = 0; p.grade = 0; return; }
   const dx = mx / len, dz = mz / len;
-  const look = 2;
+  // 2 m 先の高さで急さを見る。自動歩行でめざす点（ハシゴの端など）がもっと近いときは、その点の先の岩壁を見ないように近くを見る
+  const look = autoTo ? clamp(autoTo, 0.6, 2) : 2;
   const hb = (x: number, z: number) => heightBase(t, x, z);
   const g = (hb(p.x + dx * look, p.z + dz * look) - hb(p.x, p.z)) / look;
   p.grade = g;
   p.heading = Math.atan2(dx, dz);
   const here = groundAt(t, p.x, p.z), ahead = groundAt(t, p.x + dx * look, p.z + dz * look);
   // 登山道（鎖場・ハシゴを含む）の上なら、手も使えばかなり急でも登り下りできる
-  // ハシゴは垂直に近い（75〜80 度）ので、2 m 先の高さの差がとても大きい
-  const lim = here.ladder || ahead.ladder ? 12 : here.chain || ahead.chain ? 3 : here.onTrail && ahead.onTrail ? 1.8 : 1;
+  // ハシゴは垂直に近い（75〜80 度）ので、2 m 先の高さの差がとても大きい。短いハシゴの端に立つと、
+  // 足もとも 2 m 先もハシゴの外になるので、すぐ前（50 cm 先）がハシゴかも見る
+  const step = !here.ladder && !ahead.ladder && (here.chain || ahead.chain) ? groundAt(t, p.x + dx * 0.5, p.z + dz * 0.5) : null;
+  let lim = here.ladder || ahead.ladder || step?.ladder ? 12 : here.chain || ahead.chain ? 3 : here.onTrail && ahead.onTrail ? 1.8 : 1;
+  // 道のすぐ外（滑り落ちて止まった所など）から道へ戻るときは、手も使ってよじ登れる
+  if (lim < 2 && !here.onTrail) {
+    const d0 = trailDistAt(t, p.x, p.z);
+    if (d0 < 8 && trailDistAt(t, p.x + dx * look, p.z + dz * look) < d0 - 0.5) lim = 2;
+  }
   // 槍の穂先は登り専用・下り専用の道に分かれている（すれ違えないので逆には進まない）
   if (here.way && dx * here.way.dx + dz * here.way.dz < -0.6) {
     const w = s as GameState & { wayWarned?: number };
@@ -727,7 +758,9 @@ function checkPlace(s: GameState) {
       // 山頂：登山道でいちばん近い点に立つ（なければ地図の山頂の点）
       const top = pl.top ?? pl;
       const dt2 = Math.hypot(top.x - p.x, top.z - p.z);
-      if (dt2 < 10 && Math.abs(top.y - p.y) < 20) {
+      // 切り立った穂先（槍ヶ岳）は、すぐ下の岩棚でも 10 m 以内に入るので、高さもほぼ同じ所まで登ってから
+      const steep = !!t.yari && Math.hypot(top.x - t.yari.x, top.z - t.yari.z) < 1;
+      if (dt2 < (steep ? 6 : 10) && Math.abs(top.y - p.y) < (steep ? 2.5 : 20)) {
         s.touched.add(pl.name);
         if (!s.stats.summits.includes(pl.name)) {
           s.stats.summits.push(pl.name);
@@ -786,7 +819,7 @@ function checkPlace(s: GameState) {
   }
   checkZone(s);
   if (s.route) {
-    s.routeIdx = advanceProgress(s.route, p.x, p.z, s.routeIdx);
+    s.routeIdx = advanceProgress(s.route, p.x, p.z, s.routeIdx, p.y);
     const goal = s.route.stops[s.route.stops.length - 1];
     if (!s.freeRoam && s.routeIdx >= s.route.pts.length - 3 && Math.hypot(goal.x - p.x, goal.z - p.z) < 30) {
       if (goal.kind === 'trailhead') {

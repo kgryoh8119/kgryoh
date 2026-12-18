@@ -200,10 +200,12 @@ function segDist(r: Route, j: number, x: number, z: number): number {
  * 経路の上の進みを更新する（後戻りしない）。次の点に着いたら進め、角を近道したときは前方の近い区間へ移る。
  * 行って戻る道でも、戻りの区間へ飛ばない
  */
-export function advanceProgress(r: Route, x: number, z: number, idx: number): number {
+export function advanceProgress(r: Route, x: number, z: number, idx: number, y?: number): number {
   const P = r.pts, n = P.length;
+  // ハシゴの上（下）の端のように高さが大きく違う点は、水平に近くても着いたことにしない
+  const level = (j: number) => y === undefined || Math.abs(P[j].y - y) < 6;
   let i = Math.max(0, Math.min(n - 1, idx));
-  while (i < n - 1 && Math.hypot(P[i + 1].x - x, P[i + 1].z - z) < 2.5) i++;
+  while (i < n - 1 && Math.hypot(P[i + 1].x - x, P[i + 1].z - z) < 2.5 && level(i + 1)) i++;
   if (i >= n - 1) return n - 1;
   const here = segDist(r, i, x, z);
   // 往復（ピストン）では同じ道を戻るので、帰り道の点が近くに来る。

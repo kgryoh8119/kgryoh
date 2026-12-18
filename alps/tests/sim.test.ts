@@ -497,18 +497,60 @@ describe('槍の穂先', () => {
     return out;
   };
   // 1 区間に 1 本ずつ。頂上直下は 2 段（その間に狭い足場）
-  it('頂上は 3180 m で、狭い岩場（畳 8〜12 枚ほど）', () => {
+  it('頂上は 3180 m で、南北に細長い狭い岩場', () => {
     const Y = base.yari!;
     expect(Math.abs(heightAt(base, Y.x, Y.z) - 3180)).toBeLessThan(1);
     let n = 0;
     for (let i = -80; i <= 80; i++) for (let j = -80; j <= 80; j++) if (topDist(Y, Y.x + i * 0.1, Y.z + j * 0.1) <= 0) n++;
     const m2 = n * 0.01;
-    expect(m2).toBeGreaterThan(12);
-    expect(m2).toBeLessThan(25);
+    expect(m2).toBeGreaterThan(15);
+    expect(m2).toBeLessThan(28);
     // 肩（山荘の裏）から 100 m ほど高い
     const hut = place(base, '槍ヶ岳山荘');
     expect(Y.y - hut.y).toBeGreaterThan(85);
     expect(Y.y - hut.y).toBeLessThan(115);
+  });
+
+  it('ハシゴの出口は岩場の南の端（西寄り）、祠はその対角の北の端（東寄り）', () => {
+    const Y = base.yari!;
+    // 局所の座標：u は南南東へ（岩場の長い向き）、r は山荘の側（西南西）へ
+    const loc = (x: number, z: number) => {
+      const dx = x - Y.x, dz = z - Y.z;
+      return { u: dx * Y.rx + dz * Y.rz, r: dx * Y.fx + dz * Y.fz };
+    };
+    const upTop = ladders(base, 'up').at(-1)!, dnTop = ladders(base, 'down')[0];
+    const ex = (upTop.b.x + dnTop.a.x) / 2, ez = (upTop.b.z + dnTop.a.z) / 2;
+    const e = loc(ex, ez), sh = loc(Y.shrine.x, Y.shrine.z);
+    expect(e.u).toBeGreaterThan(2);
+    expect(e.r).toBeGreaterThan(0.8);
+    expect(sh.u).toBeLessThan(-3);
+    expect(sh.r).toBeLessThan(-0.3);
+    // 祠は岩場の上、出口からほぼ真北に 8 m あまり
+    expect(topDist(Y, Y.shrine.x, Y.shrine.z)).toBeLessThan(-0.3);
+    const dist = Math.hypot(Y.shrine.x - ex, Y.shrine.z - ez);
+    expect(dist).toBeGreaterThan(7);
+    expect(dist).toBeLessThan(12);
+    const brg = ((Math.atan2(Y.shrine.x - ex, -(Y.shrine.z - ez)) * 180) / Math.PI + 360) % 360;
+    expect(brg > 330 || brg < 30).toBe(true);
+    // 上の段のハシゴは南南西へ下る（出口から山荘と大喰岳への稜線が見える向き）
+    const down = ((Math.atan2(upTop.a.x - upTop.b.x, -(upTop.a.z - upTop.b.z)) * 180) / Math.PI + 360) % 360;
+    expect(down).toBeGreaterThan(185);
+    expect(down).toBeLessThan(235);
+    // 祠の正面は出口の方を向く
+    const fx = Math.sin(Y.shrine.yaw), fz = Math.cos(Y.shrine.yaw);
+    expect((fx * (ex - Y.shrine.x) + fz * (ez - Y.shrine.z)) / dist).toBeGreaterThan(0.9);
+  });
+
+  it('登り専用・下り専用の道は、どちらも頂上の直下までヘルメット必携の区間', () => {
+    const Y = base.yari!;
+    for (const tr of base.trails.filter((q) => q.oneway)) {
+      for (const q of tr.pts) {
+        const d = Math.hypot(q.x - Y.x, q.z - Y.z);
+        // 山荘の前（取り付きの手前）と山頂の岩場の上は除く
+        if (d < 2 || d > 45) continue;
+        expect(zoneAt(base, q.x, q.z)?.name, `${tr.name} ${d.toFixed(1)} m`).toBe('槍の穂先');
+      }
+    }
   });
 
   it('登り専用・下り専用の道に分かれ、ハシゴは急（頂上直下は 2 段）', () => {

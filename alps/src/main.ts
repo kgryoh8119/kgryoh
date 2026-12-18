@@ -345,7 +345,7 @@ function ckStand() {
   const s = state, p = s.player, f = view.cam.focus;
   if (inField(s.terrain, f.x, f.z, 20)) {
     // 近くに登山道があれば、その上に立つ
-    const on = nearestTrailInside(s.terrain, f.x, f.z, 12);
+    const on = nearestTrailInside(s.terrain, f.x, f.z, 12, 8, heightAt(s.terrain, f.x, f.z));
     p.x = on ? on.x : f.x; p.z = on ? on.z : f.z; p.y = heightAt(s.terrain, p.x, p.z);
   }
   p.mode = 'walk'; p.lost = false;

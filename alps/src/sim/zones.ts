@@ -42,14 +42,18 @@ export function zoneMap(t: Terrain): Int16Array {
     const names = [z.from, ...(z.via ?? []), z.to];
     const pl = names.map((n) => placeByName(t, n));
     if (pl.some((p) => !p)) continue;
-    const r = planRoute(t, pl as NonNullable<(typeof pl)[number]>[]);
+    const ps = pl as NonNullable<(typeof pl)[number]>[];
+    const r = planRoute(t, ps);
     if (!r) continue;
-    // 小屋の前は区間に入れない（かぶる準備をする場所）
+    // 逆向きにもたどる（槍の穂先の下り専用の道のように、帰りは別の道になる所がある）
+    const back = planRoute(t, [...ps].reverse());
+    // 小屋の前は区間に入れない（かぶる準備をする場所）。山頂の側は、穂先のように頂上の直下まで岩場なので外さない
     const a = r.pts[0], b = r.pts[r.pts.length - 1];
-    for (const q of r.pts) {
+    const endHut = !!ps[ps.length - 1].hut;
+    for (const q of [...r.pts, ...(back?.pts ?? [])]) {
       if (m[q.node]) continue;
       const da = Math.hypot(q.x - a.x, q.z - a.z), db = Math.hypot(q.x - b.x, q.z - b.z);
-      if (da < 25 || db < 12) continue;
+      if (da < 25 || (endHut && db < 12)) continue;
       m[q.node] = i + 1;
     }
   }

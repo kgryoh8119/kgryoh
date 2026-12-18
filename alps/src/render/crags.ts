@@ -107,7 +107,7 @@ export function createCrags(): Crags {
     // 岩の層：西へ 40° ほど傾く面（割れ目は南から見て右上から左下へ）
     const dipAz = Math.PI, dip = 0.7;
     const trailClear = (x: number, z: number, half: number) => nearestTrail(t, x, z).dist > 1.3 + half;
-    // 槍ヶ岳を細かい地面で描いているとき：山頂の岩場は調べた形（く の字の細長い岩場）に合わせる
+    // 槍ヶ岳を細かい地面で描いているとき：山頂の岩場は調べた形（南北に細長い岩場）に合わせる
     const Y = near && sp.name === '槍ヶ岳' && t.yari && t.patch ? t.yari : null;
     // 穂先のルート（ハシゴ・鎖）の中心線からの横の距離
     const ysegs: number[] = [];
@@ -209,7 +209,7 @@ export function createCrags(): Crags {
     for (let gz = -9; gz <= 9; gz++) for (let gx = -9; gx <= 9; gx++) {
       const x = sp.x + (gx + hash2(gx, gz, 81) - 0.5) * SB, z = sp.z + (gz + hash2(gx, gz, 82) - 0.5) * SB;
       const r = Math.hypot(x - sp.x, z - sp.z);
-      if (Y ? r > 8 : r < 2.1 || r > 10.5) continue;
+      if (Y ? r > 9 : r < 2.1 || r > 10.5) continue;
       // 岩場のふちだけ（中は人が立つ。外の崖には積まない）
       if (Y) {
         const td = topDist(Y, x, z);
@@ -228,7 +228,8 @@ export function createCrags(): Crags {
       put(3 + (hash2(gx, gz, 89) < 0.5 ? 0 : 1), x, gy(x, z) + sz * 0.12, z, vs, vn, vd, sz * 1.3, sz, sz * 1.1, c);
     }
     // 頂上の真ん中：人が立つ平たい岩（薄いので道の上にも敷く）
-    for (let gz = -4; gz <= 4; gz++) for (let gx = -4; gx <= 4; gx++) {
+    const NF = Y ? 6 : 4;
+    for (let gz = -NF; gz <= NF; gz++) for (let gx = -NF; gx <= NF; gx++) {
       const x = sp.x + (gx + hash2(gx, gz, 91) - 0.5) * 0.95, z = sp.z + (gz + hash2(gx, gz, 92) - 0.5) * 0.95;
       const r = Math.hypot(x - sp.x, z - sp.z);
       if (Y ? topDist(Y, x, z) > 0.05 : r > 3.6) continue;

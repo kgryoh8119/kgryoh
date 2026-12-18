@@ -54,28 +54,42 @@ export function checkSpots(t: Terrain): Spot[] {
       add('1 本目のハシゴ（約 7 m）', [x, z, 3123], [lx, lz, 3117]);
     }
     {
-      const [x, z] = W(-45, 30), [lx, lz] = W(-4, 24);
-      add('西から：登り専用の道', [x, z, 3150], [lx, lz, 3146]);
+      const [x, z] = W(-45, 30), [lx, lz] = W(-3, 22);
+      add('北西から：登り専用の道', [x, z, 3150], [lx, lz, 3147]);
     }
     {
-      const [x, z] = W(45, 30), [lx, lz] = W(4, 24);
-      add('東から：下り専用の道', [x, z, 3150], [lx, lz, 3146]);
+      const [x, z] = W(45, 30), [lx, lz] = W(8, 20);
+      add('南から：下り専用の道', [x, z, 3152], [lx, lz, 3149]);
     }
     {
-      const [x, z] = W(-0.2, 8.5), [lx, lz] = W(0, 1.5);
-      add('頂上直下の 2 段のハシゴ（下から）', [x, z, 3164.5], [lx, lz, 3177]);
+      const [x, z] = W(14, 40), [lx, lz] = W(3, 10);
+      add('南の面：登りの横切りとハシゴ', [x, z, 3166], [lx, lz, 3160]);
+    }
+    // 山頂直下のハシゴ：岩場の南の端から南南西へ下る。L(a, b) は出口から a m 下る向き・b m 右（下から見上げて）
+    const E = Y.exit;
+    const L = (a: number, b: number) => W(E.u + E.du * a + E.dr * b, E.r + E.dr * a - E.du * b);
+    {
+      const [x, z] = L(8, 0), [lx, lz] = L(1.2, 0);
+      add('頂上直下の 2 段のハシゴ（下から）', [x, z, 3163], [lx, lz, 3175]);
     }
     {
-      const [x, z] = W(14, 6), [lx, lz] = W(0, 3);
-      add('2 段のハシゴを横から', [x, z, 3176], [lx, lz, 3172]);
+      const [x, z] = L(14, 6), [lx, lz] = L(1.5, 0);
+      add('2 段のハシゴを斜めから（南から）', [x, z, 3177], [lx, lz, 3173]);
     }
     {
-      const [x, z] = W(0.3, -0.6), [lx, lz] = W(0, 2.2);
-      add('頂上の出口から見下ろす', [x, z, 3181.7], [lx, lz, 3178.5], W(-1.5, 0.3));
+      const [x, z] = L(-1.3, 0), [lx, lz] = L(2.4, 0);
+      add('頂上の出口から見下ろす', [x, z, 3181.7], [lx, lz, 3170.5], W(-1.6, -0.3));
     }
     {
-      const [x, z] = W(4.5, 2.5);
-      add('山頂の岩場と祠', [x, z, 3182.6], [Y.shrine.x, Y.shrine.z, 3180.2], W(1.2, -0.6));
+      const [x, z] = L(1.5, 0);
+      add('山頂の岩場と祠（南の端の出口から）', [x, z, 3183.5], [Y.shrine.x, Y.shrine.z, 3180.2], W(0.8, 0.9));
+    }
+    // 真上から：北が上。ハシゴの出口（南の端）と祠（北の端）が対角に並ぶ
+    out.push({ group: G, name: '山頂の真上から（北が上）', focus: { x: Y.x, y: Y.y, z: Y.z }, yaw: Math.PI, pitch: 1.5, dist: 16, place: '槍ヶ岳', stand: { x: W(-1.6, -0.3)[0], z: W(-1.6, -0.3)[1] } });
+    {
+      const dx = Y.shrine.x - Y.x, dz = Y.shrine.z - Y.z, l = Math.hypot(dx, dz) || 1;
+      const x = Y.shrine.x + (dx / l) * 1.6, z = Y.shrine.z + (dz / l) * 1.6, [lx, lz] = L(0, 0);
+      add('祠の後ろから南の出口を見る', [x, z, 3182.2], [lx, lz, 3179.5], W(-2.5, -0.2));
     }
     {
       const [x, z] = W(-60, 140);

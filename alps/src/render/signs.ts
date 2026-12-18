@@ -175,8 +175,9 @@ function makeYariSummit(pl: Place, t: Terrain): THREE.Group {
     ]);
     const bdM = new THREE.MeshLambertMaterial({ map: tex });
     const brd = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.29, 0.03), [oldWood, oldWood, oldWood, oldWood, bdM, oldWood]);
-    brd.position.set(bw / 2 + 0.42, 0.3, 0.18);
-    brd.rotation.set(-0.32, -0.35, 0.05);
+    // 祠は岩場の北東の角にあるので、板は岩場の内側（祠の西）に置く
+    brd.position.set(-(bw / 2 + 0.42), 0.3, 0.18);
+    brd.rotation.set(-0.32, 0.35, -0.05);
     g.add(brd);
   }
   // 三角点（白っぽい石の角柱）
