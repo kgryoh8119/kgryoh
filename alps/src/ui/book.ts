@@ -319,9 +319,11 @@ export function createBookUi(o: {
     for (const it of items) {
       const own = lk.owned.includes(it.id);
       const l = document.createElement('div');
+      if (own) l.className = 'own';
       l.innerHTML = `${esc(it.name)}<small>${esc(it.note)}${it.price ? `・${yen(it.price)}` : ''}${it.lock && !own ? `<br>🔒 ${esc(it.lock === '勲章が要る' ? `勲章「${MEDALS.find((m) => m.id === WEARS.find((x) => x.id === it.id)?.unlock?.medal)?.name ?? ''}」が要る` : it.lock === 'コネが要る' ? 'コネ「猟友会」が要る' : it.lock)}` : ''}</small>`;
       const b = document.createElement('button');
-      b.textContent = own ? '持っている' : it.lock ? 'まだ買えない' : '買う';
+      b.textContent = own ? '✓ 持っている' : it.lock ? '🔒 まだ買えない' : w.money < it.price ? 'お金が足りない' : '買う';
+      b.className = own ? 'own' : it.lock ? 'lockd' : w.money < it.price ? '' : 'primary';
       b.disabled = own || !!it.lock || w.money < it.price;
       b.addEventListener('click', () => {
         if (!w.spend(it.price)) return;

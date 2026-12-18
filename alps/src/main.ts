@@ -36,6 +36,14 @@ const $ = (id: string) => document.getElementById(id)!;
 const canvas = $('c') as HTMLCanvasElement;
 const base = new URL('.', document.baseURI).href;
 const view = createView(canvas, $('labels'), `${base}models/people/`);
+/** 山の名前の表示（画面の上の「山名」ボタン・メニュー・N キー。端末に保存） */
+let labelsPref = (() => { try { return localStorage.getItem('alps-labels') !== 'off'; } catch { return true; } })();
+function setLabelsPref(on: boolean) {
+  labelsPref = on;
+  try { localStorage.setItem('alps-labels', on ? 'on' : 'off'); } catch { /* 保存できない */ }
+  view.setLabels(on);
+}
+view.setLabels(labelsPref);
 let data: AllData | null = null;
 let world: Terrain | null = null;
 let state: GameState | null = null;
@@ -83,7 +91,8 @@ const hud = createHud({
     $('aLook').classList.toggle('on', view.cam.mode === 'look');
   },
   quality: (q) => view.setQuality(q),
-  labels: (on) => view.setLabels(on),
+  labels: (on) => setLabelsPref(on),
+  labelsOn: () => labelsPref,
   quit: () => toTitle(),
   getQuality: () => view.quality,
   photo: () => openPhoto(),
@@ -195,6 +204,7 @@ const controls = createControls(canvas, view.cam, (code) => {
   if (code === 'KeyI') hud.sheetOpen() ? hud.closeSheet() : hud.openSheet('gear');
   if (code === 'KeyH') hud.sheetOpen() ? hud.closeSheet() : hud.openSheet('hut');
   if (code === 'KeyV') $('aLook').click();
+  if (code === 'KeyN') { setLabelsPref(!labelsPref); hud.labelsChanged(); }
   if (code === 'KeyB' && !$('aPhoto').classList.contains('hidden')) $('aPhoto').click();
   if (code === 'Escape') hud.closeSheet();
 });
@@ -250,7 +260,7 @@ function start(p: Plan, tutorial = false) {
 let check: { spot: Spot; season: SeasonId; hour: number; drone: boolean } | null = null;
 const ckSel: { season: SeasonId; hour: number } = { season: 'summer', hour: 9 };
 const ckHold = { up: false, down: false };
-let ckLabels = true;
+let ckLabels = labelsPref;
 let spots: Spot[] = [];
 function openCheck() {
   if (!world) return;
@@ -270,7 +280,7 @@ $('ckHour').addEventListener('click', () => {
   setHour(state, check.hour);
   ckTexts();
 });
-$('ckLabel').addEventListener('click', () => { ckLabels = !ckLabels; view.setLabels(ckLabels); ckTexts(); });
+$('ckLabel').addEventListener('click', () => { ckLabels = !ckLabels; setLabelsPref(ckLabels); ckTexts(); });
 $('ckStand').addEventListener('click', () => (check?.drone ? ckStand() : ckFly()));
 for (const [id, k] of [['ckUp', 'up'], ['ckDown', 'down']] as const) {
   const b = $(id);
@@ -320,8 +330,8 @@ function startCheck(sp: Spot, season: SeasonId, hour: number) {
   }
   check = { spot: sp, season, hour, drone: false };
   ckFlyTo(sp);
-  ckLabels = true;
-  view.setLabels(true);
+  ckLabels = labelsPref;
+  view.setLabels(ckLabels);
   screen(null);
   hud.show(true);
   document.body.classList.add('check');
@@ -369,7 +379,7 @@ function endCheck() {
   document.body.classList.remove('check', 'drone');
   $('checkUi').classList.add('hidden');
   view.cam.mode = 'follow';
-  view.setLabels(true);
+  view.setLabels(labelsPref);
 }
 /** 空から見ているあいだ：スティック・WASD で見る点を動かし、▲▼（E・Q）で上下。山の時間は止める */
 function droneStep(dt: number) {

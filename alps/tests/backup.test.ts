@@ -20,6 +20,7 @@ describe('記録の書き出し・読み込み', () => {
     sv.charas.salaryman = { money: 12345, points: 2, up: {}, owned: [], clears: 3, trips: 5 };
     mem.set('alps-save-v1', JSON.stringify(sv));
     mem.set('alps-sound', 'low');
+    mem.set('alps-labels', 'off');
     mem.set('alps-hints', JSON.stringify({ seen: ['walk', '山小屋'] }));
     const code = exportCode();
     expect(code.startsWith('ALPS-SAVE-1:')).toBe(true);
@@ -33,6 +34,8 @@ describe('記録の書き出し・読み込み', () => {
     expect(applyCode(r.data)).toBe(true);
     expect(JSON.parse(mem.get('alps-save-v1')!).clears).toBe(3);
     expect(mem.get('alps-sound')).toBe('low');
+    // 山の名前を隠す設定も引き継ぐ
+    expect(mem.get('alps-labels')).toBe('off');
     expect(JSON.parse(mem.get('alps-hints')!).seen).toContain('山小屋');
     // 書き出しになかった設定は消して、元の状態にそろえる
     expect(mem.has('alps-fx')).toBe(false);

@@ -29,6 +29,8 @@ export interface HudOpts {
   look(): void;
   quality(q: Quality): void;
   labels(on: boolean): void;
+  /** 山の名前を出しているか（保存した設定） */
+  labelsOn(): boolean;
   quit(): void;
   getQuality(): Quality;
   /** 写真を撮る（撮影モード） */
@@ -57,6 +59,8 @@ export interface Hud {
   /** 開いている板の種類 */
   sheet(): SheetKind | null;
   modalOpen(): boolean;
+  /** 山の名前の表示を切り替えたあと（キーなどで）ボタンの見た目を合わせる */
+  labelsChanged(): void;
 }
 
 export type SheetKind = 'gear' | 'hut' | 'map' | 'log' | 'menu' | 'guide';
@@ -77,7 +81,6 @@ export function createHud(o: HudOpts): Hud {
   let reliefT: Terrain | null = null;
   let miniT = 0, sheetT = 0, bannerT = 0, vignT = 0;
   let mapZoom = 1;
-  let labelsOn = true;
   const modal = $('modal'), modalCard = $('modalCard');
 
   // ---- ボタン
@@ -91,6 +94,16 @@ export function createHud(o: HudOpts): Hud {
   $('aPhoto').addEventListener('click', () => o.photo());
   let repelKey = '';
   $('btnMenu').addEventListener('click', () => openSheet('menu'));
+  // 山の名前：画面の上のボタンで、いつでも出す・隠す（設定は保存される）
+  const btnLabels = $('btnLabels');
+  function syncLabels() {
+    const on = o.labelsOn();
+    btnLabels.classList.toggle('on', on);
+    btnLabels.setAttribute('aria-pressed', String(on));
+    btnLabels.title = on ? '山の名前を隠す（N キー）' : '山の名前を出す（N キー）';
+  }
+  btnLabels.addEventListener('click', () => { o.labels(!o.labelsOn()); syncLabels(); if (sheetKind === 'menu' && state) renderSheet(state); });
+  syncLabels();
   $('btnScale').addEventListener('click', () => {
     if (!state) return;
     const i = TIME_SCALES.indexOf(state.timeScale as (typeof TIME_SCALES)[number]);
@@ -421,7 +434,7 @@ export function createHud(o: HudOpts): Hud {
         sec('遊び方', play, `<p class="note">${esc(PLAY_MODES[s.play].note)}</p>`),
         sec('画質', q),
         sec('', grid('grid2',
-          btn('山の名前', labelsOn ? '表示している' : '隠している', () => { labelsOn = !labelsOn; o.labels(labelsOn); renderSheet(s); }, labelsOn),
+          btn('山の名前', o.labelsOn() ? '表示している' : '隠している', () => { o.labels(!o.labelsOn()); syncLabels(); renderSheet(s); }, o.labelsOn()),
           btn('ヒント', o.hints() ? '出す' : '出さない', () => { o.setHints(!o.hints()); renderSheet(s); }, o.hints()),
           btn('遊び方のてびき', '画面・操作・もしものとき', () => openSheet('guide')),
           btn('できごとの記録', '', () => openSheet('log')),
@@ -542,7 +555,8 @@ export function createHud(o: HudOpts): Hud {
   }
 
   const api: Hud = {
-    show(on) { hud.classList.toggle('hidden', !on); if (!on) closeSheet(); },
+    show(on) { hud.classList.toggle('hidden', !on); if (!on) closeSheet(); else syncLabels(); },
+    labelsChanged() { syncLabels(); if (sheetKind === 'menu' && state) renderSheet(state); },
     reset(s) {
       state = s;
       bannerQ.length = 0;

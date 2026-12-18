@@ -4,7 +4,7 @@
 import type { SaveData } from '../sim/chara.ts';
 
 const PREFIX = 'ALPS-SAVE-1:';
-const KEYS = ['alps-save-v1', 'alps-fx', 'alps-sound', 'alps-hints', 'alps-tutorial'];
+const KEYS = ['alps-save-v1', 'alps-fx', 'alps-sound', 'alps-hints', 'alps-tutorial', 'alps-labels'];
 
 const b64 = (s: string) => {
   const u = new TextEncoder().encode(s);

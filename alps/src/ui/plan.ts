@@ -189,7 +189,8 @@ export function createPlanUi(opts: {
 
   const owned = () => opts.locker().owned;
 
-  function resetPacking() {
+  /** おすすめの持ち物（計画は変えない） */
+  function recommended(): { packing: Packing; pack: number } {
     // 季節と泊まり方のおすすめに、コースの長さ（水を足せない区間）に合わせた水と行動食
     const rt = routeOf(planStops(plan));
     const r = recommendForRoute(rt, SEASONS[plan.season], plan.stay, plan.nights);
@@ -199,8 +200,37 @@ export function createPlanUi(opts: {
     if (helm) r.packing.helmet = 1; else delete r.packing.helmet;
     // 持っていない害獣対策の道具は入れない
     for (const id of WEAPONS) if (id !== 'bell' && !owned().includes(id)) delete r.packing[id];
+    return { packing: r.packing, pack: fitPack(owned(), r.pack) };
+  }
+
+  /** パッキングの画面を開いたときの、身につける物（「いま」の装備）。見た目のタブで比べる */
+  let base: { sel: Sel; helm: boolean } | null = null;
+  const snapBase = () => { base = { sel: structuredClone(opts.sel()), helm: !!plan.packing.helmet }; };
+  type LookKey = 'pack' | 'hat' | 'helmet' | 'wear';
+  const LOOK_COLOR: Record<LookKey, keyof Sel> = { pack: 'packColor', hat: 'hatColor', helmet: 'helmetColor', wear: 'wearColor' };
+  /** その欄で身につけている物の id（ヘルメットを持っていかないときは 'none'） */
+  const lookId = (k: LookKey, sel: Sel, helm: boolean) => (k === 'helmet' && !helm ? 'none' : sel[k]);
+  /** いまと比べて：same＝そのまま、color＝色だけ変える、swap＝物を変える */
+  function lookChange(k: LookKey, sel: Sel): 'same' | 'color' | 'swap' {
+    if (!base) return 'same';
+    const a = lookId(k, base.sel, base.helm), b = lookId(k, sel, !!plan.packing.helmet);
+    if (a !== b) return 'swap';
+    if (a === 'none' || a === 'hatnone' || a === 'wearnone') return 'same';
+    return base.sel[LOOK_COLOR[k]] === sel[LOOK_COLOR[k]] ? 'same' : 'color';
+  }
+  const COLOR_ONLY: [keyof Sel, string][] = [['rainColor', 'レインウェア'], ['downColor', 'ダウン'], ['poleColor', 'ストック']];
+  /** いまと変わる所の数 */
+  function lookChanges(sel: Sel) {
+    let n = 0;
+    for (const k of ['pack', 'hat', 'helmet', 'wear'] as LookKey[]) if (lookChange(k, sel) !== 'same') n++;
+    if (base) for (const [ck] of COLOR_ONLY) if (base.sel[ck] !== sel[ck]) n++;
+    return n;
+  }
+
+  function resetPacking() {
+    const r = recommended();
     plan.packing = r.packing;
-    plan.pack = fitPack(owned(), r.pack);
+    plan.pack = r.pack;
     const sel = opts.sel();
     sel.pack = packByLiters(plan.pack)?.id ?? sel.pack;
     packTouched = false;
@@ -345,7 +375,7 @@ export function createPlanUi(opts: {
   }
 
   // ---- 身につける物（種類・色・大きさ）
-  function swatches(cur: number, on: (hex: number) => void) {
+  function swatches(cur: number, on: (hex: number) => void, was?: number) {
     const cr = opts.career();
     const L = levelOf(cr.xp).level;
     const row = document.createElement('div');
@@ -355,9 +385,9 @@ export function createPlanUi(opts: {
     for (const c of list) {
       const lock = unlockReason(c.unlock, L, cr.medals, cr.conns);
       const b = document.createElement('button');
-      b.className = `sw${c.hex === cur ? ' on' : ''}${lock ? ' lock' : ''}`;
+      b.className = `sw${c.hex === cur ? ' on' : ''}${lock ? ' lock' : ''}${was !== undefined && c.hex === was ? ' was' : ''}`;
       b.style.background = hex(c.hex);
-      b.title = lock ? `${c.name}（${lock}）` : c.name;
+      b.title = (lock ? `${c.name}（${lock}）` : c.name) + (was !== undefined && c.hex === was ? '・いまの色' : '');
       b.setAttribute('aria-label', b.title);
       if (lock) b.disabled = true;
       else b.addEventListener('click', () => { on(c.hex); opts.commit(); renderPack(); });
@@ -369,25 +399,29 @@ export function createPlanUi(opts: {
   function wearRow(slot: Slot, sel: Sel, key: 'pack' | 'hat' | 'helmet' | 'wear', colorKey: keyof Sel) {
     const box = document.createElement('div');
     box.className = 'wearRow';
-    box.innerHTML = `<h3>${SLOT_LABEL[slot]}</h3>`;
+    const chg = lookChange(key, sel);
+    box.innerHTML = `<h3>${SLOT_LABEL[slot]}${base ? `<span class="chg ${chg}">${chg === 'same' ? '＝ いまのまま' : chg === 'color' ? '色だけ変える' : '● 変える'}</span>` : ''}</h3>`;
+    const curId = base ? lookId(key, base.sel, base.helm) : '';
     const kinds = document.createElement('div');
     kinds.className = 'kinds';
     // ヘルメットは「持っていかない」も選べる（荷物から外す）
     const noHelm = slot === 'helmet' && !plan.packing.helmet;
     if (slot === 'helmet') {
       const b = document.createElement('button');
-      b.className = `kind${noHelm ? ' on' : ''}`;
-      b.innerHTML = '<b>持っていかない</b><small>岩場のない道なら</small>';
+      b.className = `kind${noHelm ? ' on' : ''}${curId === 'none' ? ' cur' : ''}`;
+      b.innerHTML = `${curId === 'none' ? '<em class="now">いま</em>' : ''}<b>持っていかない</b><small>岩場のない道なら</small>`;
       b.addEventListener('click', () => { plan.packing.helmet = 0; packTouched = true; opts.commit(); renderPack(); });
       kinds.appendChild(b);
     }
     for (const w of WEARS.filter((x) => x.slot === slot)) {
       const have = owned().includes(w.id);
       const b = document.createElement('button');
-      b.className = `kind${sel[key] === w.id && !noHelm ? ' on' : ''}${have ? '' : ' lock'}`;
+      const isCur = curId === w.id;
+      b.className = `kind${sel[key] === w.id && !noHelm ? ' on' : ''}${have ? ' have' : ' lock'}${isCur ? ' cur' : ''}`;
       const spec = w.liters ? `${w.kg} kg` : w.protect ? `${w.kg} kg・守り ${Math.round((1 - w.protect) * 100)}%` : w.clo ? `暖かさ +${w.clo}` : '';
-      b.innerHTML = `<b>${esc(w.liters ? `${w.liters} L` : w.name)}</b><small>${have ? esc(spec || w.note) : `店で ${yen(w.price)}`}</small>`;
-      b.title = `${w.name}：${w.note}`;
+      b.innerHTML = `${isCur ? '<em class="now">いま</em>' : ''}<i class="${have ? 'own' : 'lk'}" aria-hidden="true">${have ? '✓' : '🔒'}</i>`
+        + `<b>${esc(w.liters ? `${w.liters} L` : w.name)}</b><small>${have ? esc(spec || w.note) : `店で ${yen(w.price)}`}</small>`;
+      b.title = `${w.name}：${w.note}（${have ? '持っている' : '持っていない・店で買える'}${isCur ? '・いま使っている' : ''}）`;
       if (!have) b.addEventListener('click', () => opts.onShop());
       else b.addEventListener('click', () => {
         sel[key] = w.id;
@@ -400,7 +434,7 @@ export function createPlanUi(opts: {
     }
     box.appendChild(kinds);
     if (!(key === 'hat' && sel.hat === 'hatnone') && !(key === 'wear' && sel.wear === 'wearnone') && !noHelm) {
-      box.appendChild(swatches(sel[colorKey] as number, (h) => { (sel[colorKey] as number) = h; }));
+      box.appendChild(swatches(sel[colorKey] as number, (h) => { (sel[colorKey] as number) = h; }, base && curId === sel[key] ? base.sel[colorKey] as number : undefined));
     }
     return box;
   }
@@ -408,8 +442,9 @@ export function createPlanUi(opts: {
   function colorRow(label: string, sel: Sel, colorKey: 'rainColor' | 'downColor' | 'poleColor') {
     const box = document.createElement('div');
     box.className = 'wearRow';
-    box.innerHTML = `<h3>${label}の色</h3>`;
-    box.appendChild(swatches(sel[colorKey], (h) => { sel[colorKey] = h; }));
+    const same = !base || base.sel[colorKey] === sel[colorKey];
+    box.innerHTML = `<h3>${label}の色${base ? `<span class="chg ${same ? 'same' : 'color'}">${same ? '＝ いまのまま' : '色を変える'}</span>` : ''}</h3>`;
+    box.appendChild(swatches(sel[colorKey], (h) => { sel[colorKey] = h; }, base?.sel[colorKey]));
     return box;
   }
 
@@ -420,9 +455,11 @@ export function createPlanUi(opts: {
     const sel = opts.sel();
     plan.pack = wearDef(sel.pack)?.liters ?? plan.pack;
     packTabs.innerHTML = '';
+    const nChg = lookChanges(sel);
     for (const [k, l] of [['auto', '✅ おまかせ'], ['gear', '🧰 自分で選ぶ'], ['look', '👕 見た目']] as const) {
       const b = document.createElement('button');
       b.textContent = l;
+      if (k === 'look' && nChg) b.insertAdjacentHTML('beforeend', `<i class="cnt" title="いまの装備から変える所">${nChg}</i>`);
       b.className = packTab === k ? 'on' : '';
       b.addEventListener('click', () => { if (packTab !== k) { setPackTab(k); packBody.scrollTop = 0; renderPack(); packBody.scrollTop = 0; } });
       packTabs.appendChild(b);
@@ -431,6 +468,11 @@ export function createPlanUi(opts: {
     else if (packTab === 'gear') renderGear();
     else renderLook(sel);
     if (packTab === 'gear') packBody.scrollTop = keep;
+    // 種類の列：選んだ物（なければいまの物）が見えるように横へ寄せる
+    if (packTab === 'look') for (const row of Array.from(packBody.querySelectorAll<HTMLElement>('.kinds'))) {
+      const b = row.querySelector<HTMLElement>('.kind.on') ?? row.querySelector<HTMLElement>('.kind.cur');
+      if (b && (b.offsetLeft + b.offsetWidth > row.scrollLeft + row.clientWidth || b.offsetLeft < row.scrollLeft)) row.scrollLeft = Math.max(0, b.offsetLeft - 8);
+    }
     renderMeter();
     goLabel();
   }
@@ -439,6 +481,8 @@ export function createPlanUi(opts: {
     const top = document.createElement('div');
     top.className = 'planSec';
     top.innerHTML = '<h2>身につける物（見た目が変わる）</h2>';
+    top.appendChild(compareBox(sel));
+    top.insertAdjacentHTML('beforeend', '<p class="legend"><span><i class="own">✓</i>持っている</span><span><i class="lk">🔒</i>店で買える</span><span><em class="now">いま</em>いまの装備</span><span><b class="selb"></b>選んだ物</span></p>');
     top.append(
       wearRow('pack', sel, 'pack', 'packColor'),
       wearRow('hat', sel, 'hat', 'hatColor'),
@@ -457,6 +501,70 @@ export function createPlanUi(opts: {
     row.appendChild(shop);
     top.appendChild(row);
     packBody.appendChild(top);
+  }
+
+  /** いまの装備（パッキングを開いたとき）と、選んだ装備を並べて比べる。重さ・容量・守り・暖かさの差を ▲▼ で */
+  function compareBox(sel: Sel): HTMLElement {
+    const box = document.createElement('div');
+    box.className = 'cmp';
+    if (!base) return box;
+    const b0 = base;
+    const helm1 = !!plan.packing.helmet;
+    const sw = (h: number) => `<i class="dot" style="background:${hex(h)}"></i>`;
+    const num = (v: number, d: number) => (Math.round(Math.abs(v) * 10 ** d) / 10 ** d).toString();
+    /** 差：up が良いこと（goodUp）か悪いことか */
+    const delta = (label: string, v: number, unit: string, goodUp: boolean, d = 1) => {
+      if (Math.abs(v) < 0.5 * 10 ** -d) return '';
+      return `${label} <b class="${(v > 0) === goodUp ? 'good' : 'bad'}">${v > 0 ? '▲' : '▼'}${num(v, d)}${unit}</b>`;
+    };
+    const name = (k: LookKey, id: string) => {
+      if (id === 'none') return '持っていかない';
+      const w = wearDef(id);
+      return w ? (w.liters ? `${w.liters} L` : w.name) : id;
+    };
+    const showColor = (id: string) => id !== 'none' && id !== 'hatnone' && id !== 'wearnone';
+    let kg0 = 0, kg1 = 0;
+    const rows: string[] = [];
+    for (const k of ['pack', 'hat', 'helmet', 'wear'] as LookKey[]) {
+      const a = lookId(k, b0.sel, b0.helm), b = lookId(k, sel, helm1);
+      const wa = wearDef(a), wb = wearDef(b);
+      kg0 += wa?.kg ?? 0; kg1 += wb?.kg ?? 0;
+      const ch = lookChange(k, sel);
+      const ck = LOOK_COLOR[k];
+      const diffs = [
+        delta('重さ', (wb?.kg ?? 0) - (wa?.kg ?? 0), ' kg', false, 2),
+        k === 'pack' ? delta('容量', (wb?.liters ?? 0) - (wa?.liters ?? 0), ' L', true, 0) : '',
+        k === 'helmet' ? delta('守り', ((wb ? 1 - (wb.protect ?? 1) : 0) - (wa ? 1 - (wa.protect ?? 1) : 0)) * 100, '%', true, 0) : '',
+        k === 'wear' ? delta('暖かさ', (wb?.clo ?? 0) - (wa?.clo ?? 0), '', true, 2) : '',
+        k === 'wear' ? delta('風よけ', ((1 - (wb?.wind ?? 1)) - (1 - (wa?.wind ?? 1))) * 100, '%', true, 0) : '',
+      ].filter(Boolean);
+      const was = `${showColor(a) ? sw(b0.sel[ck] as number) : ''}${esc(name(k, a))}`;
+      const now = `${showColor(b) ? sw(sel[ck] as number) : ''}${esc(name(k, b))}`;
+      rows.push(`<div class="cmpRow ${ch}"><span class="lab">${SLOT_LABEL[k].replace(/（.*/, '')}</span><span class="was">${was}</span><span class="arr">${ch === 'same' ? '＝' : '→'}</span><span class="nw">${now}</span>`
+        + (ch === 'same' ? '' : `<span class="df">${ch === 'color' ? '色だけ変える' : diffs.join('・') || '見た目だけ変わる'}</span>`) + '</div>');
+    }
+    for (const [ck, label] of COLOR_ONLY) {
+      const same = b0.sel[ck] === sel[ck];
+      rows.push(`<div class="cmpRow ${same ? 'same' : 'color'}"><span class="lab">${label}</span><span class="was">${sw(b0.sel[ck] as number)}色</span><span class="arr">${same ? '＝' : '→'}</span><span class="nw">${sw(sel[ck] as number)}色</span>${same ? '' : '<span class="df">色だけ変える</span>'}</div>`);
+    }
+    const n = lookChanges(sel);
+    const dk = kg1 - kg0;
+    box.innerHTML = `<div class="cmpHead"><b>いまの装備と比べる</b><span>${n ? `${n} か所を変える` : 'いまの装備のまま'}${Math.abs(dk) >= 0.005 ? `・身につける物の重さ <b class="${dk > 0 ? 'bad' : 'good'}">${dk > 0 ? '▲' : '▼'}${num(dk, 2)} kg</b>` : ''}</span></div>`
+      + `<div class="cmpCols"><span></span><span>いま</span><span></span><span>選んだ物</span></div>` + rows.join('');
+    if (n) {
+      const back = document.createElement('button');
+      back.className = 'cmpBack';
+      back.textContent = '↩ いまの装備に戻す';
+      back.addEventListener('click', () => {
+        Object.assign(sel, structuredClone(b0.sel));
+        plan.packing.helmet = b0.helm ? 1 : 0;
+        plan.pack = wearDef(sel.pack)?.liters ?? plan.pack;
+        opts.commit();
+        renderPack();
+      });
+      box.appendChild(back);
+    }
+    return box;
   }
 
   /** おすすめに入れた理由（短く） */
@@ -565,6 +673,7 @@ export function createPlanUi(opts: {
     }
     top.appendChild(jump);
     packBody.appendChild(top);
+    const rec = recommended().packing;
     for (const cat of ITEM_CATS) {
       const sec = document.createElement('div');
       sec.className = 'planSec';
@@ -576,10 +685,14 @@ export function createPlanUi(opts: {
         const weapon = (WEAPONS as ItemId[]).includes(it.id) && it.id !== 'bell';
         const have = !weapon || owned().includes(it.id);
         const row = document.createElement('div');
-        row.className = `item${have ? '' : ' lock'}`;
+        const rn = rec[it.id] ?? 0;
+        const off = have && rn !== n;
+        row.className = `item${have ? '' : ' lock'}${off ? ' off' : ''}`;
         const kg = it.kg * (n || (it.unit ? it.step ?? 1 : 1));
         const shopIt = WEAPON_SHOP.find((w) => w.id === it.id);
-        row.innerHTML = `<div class="nm"><b>${esc(it.name)}</b><small>${esc(it.note)}</small></div><span class="wt">${kg < 1 ? `${Math.round(kg * 1000)} g` : `${kg.toFixed(1)} kg`}</span>`;
+        const tags = (weapon ? `<span class="tg ${have ? 'own' : 'lk'}">${have ? '✓ 持っている' : '🔒 持っていない'}</span>` : '')
+          + (off ? `<span class="tg rec">おすすめは${rn ? (it.unit ? ` ${rn}${esc(it.unit)}` : '「入れる」') : '「入れない」'}</span>` : '');
+        row.innerHTML = `<div class="nm"><b>${esc(it.name)}</b>${tags ? `<span class="tgs">${tags}</span>` : ''}<small>${esc(it.note)}</small></div><span class="wt">${kg < 1 ? `${Math.round(kg * 1000)} g` : `${kg.toFixed(1)} kg`}</span>`;
         if (!have) {
           const b = document.createElement('button');
           b.className = 'buy';
@@ -656,19 +769,19 @@ export function createPlanUi(opts: {
     const f = opts.who().fit;
     return packCheck(plan.packing, plan.pack, packLimitFor(f.maxPackKg), carriedKg(f)).ok;
   }
-  document.getElementById('toPack')!.addEventListener('click', () => { renderPack(); opts.onScreen('pack'); });
+  document.getElementById('toPack')!.addEventListener('click', () => { if (!base) snapBase(); renderPack(); opts.onScreen('pack'); });
   // 計画の画面から、そのまま出発（おまかせの持ち物）。背負えないときはパッキングの画面へ
   document.getElementById('planGo')!.addEventListener('click', () => {
     if (packOk()) go();
-    else { renderPack(); opts.onScreen('pack'); }
+    else { if (!base) snapBase(); renderPack(); opts.onScreen('pack'); }
   });
   document.getElementById('goBtn')!.addEventListener('click', () => go());
 
   return {
     get plan() { return plan; },
     set plan(p: Plan) { plan = p; },
-    showPlan() { render(); opts.onScreen('plan'); },
-    showPack() { renderPack(); opts.onScreen('pack'); },
+    showPlan() { snapBase(); render(); opts.onScreen('plan'); },
+    showPack() { if (!base) snapBase(); renderPack(); opts.onScreen('pack'); },
     setTerrain(t) { terrain = t; routeCache.clear(); if (!packTouched) resetPacking(); },
   };
 }
