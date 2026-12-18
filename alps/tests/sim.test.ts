@@ -23,6 +23,8 @@ import {
 import type { GameState } from '../src/sim/state.ts';
 import { heliPose, heliEnd, FLY_IN, WORK, LINE } from '../src/sim/heli.ts';
 import { topDist } from '../src/sim/yari.ts';
+import { checkSpots } from '../src/ui/check.ts';
+import { setHour } from '../src/sim/game.ts';
 
 const D = new URL('../public/data/', import.meta.url);
 let base: Terrain;
@@ -583,6 +585,36 @@ describe('槍の穂先', () => {
       if (s.log.some((e) => e.text.includes('手が離れた'))) fell++;
     }
     expect(fell).toBeGreaterThan(0);
+  });
+});
+
+describe('確認モード', () => {
+  it('場所の一覧：穂先の見どころ・山頂・小屋・登山口がそろい、どれも地図の中で、始める地点が見つかる', () => {
+    const sp = checkSpots(base);
+    const groups = new Set(sp.map((q) => q.group));
+    for (const g of ['槍の穂先', '山頂', '山小屋', '登山口・下山口']) expect(groups.has(g)).toBe(true);
+    expect(sp.filter((q) => q.group === '槍の穂先').length).toBeGreaterThanOrEqual(10);
+    for (const q of sp) {
+      expect(placeByName(base, q.place), q.name).toBeTruthy();
+      expect(q.focus.x).toBeGreaterThan(0);
+      expect(q.focus.z).toBeGreaterThan(0);
+      expect(q.focus.x).toBeLessThan(base.width);
+      expect(q.focus.z).toBeLessThan(base.depth);
+      expect(Number.isFinite(q.yaw + q.pitch + q.dist + q.focus.y)).toBe(true);
+    }
+    expect(sp.some((q) => q.group === '山頂' && q.name === '奥穂高岳')).toBe(true);
+  });
+
+  it('道から大きく離れても道迷いにならず、時刻を直接変えられる', () => {
+    const s = game({ stops: ['槍ヶ岳'] });
+    s.sandbox = true;
+    const p = s.player;
+    p.x += 120; p.z += 80; p.y = heightAt(s.terrain, p.x, p.z);
+    run(s, 5);
+    expect(p.lost).toBe(false);
+    setHour(s, 17);
+    expect(s.clock).toBe(17);
+    expect(s.sun.elev).toBeLessThan(25);
   });
 });
 

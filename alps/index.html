@@ -75,6 +75,19 @@
       </section>
     </div>
 
+    <!-- 確認モードのボタン -->
+    <div id="checkUi" class="hidden">
+      <div id="ckTop">
+        <button id="ckList" title="場所を選ぶ">📍 <span id="ckWhere"></span></button>
+        <button id="ckHour" title="時刻を変える">🕘 <span id="ckHourTxt"></span></button>
+        <button id="ckLabel" title="山の名前の表示">🏷 名前</button>
+        <button id="ckStand">🧍 ここに立つ</button>
+        <button id="ckEnd" class="icon" title="確認モードをおわる" aria-label="おわる">✕</button>
+      </div>
+      <div id="ckUpDown"><button id="ckUp" aria-label="上へ">▲</button><button id="ckDown" aria-label="下へ">▼</button></div>
+      <div id="ckHelp">なぞる：向きを変える ／ 2 本指・ホイール：寄る・引く ／ スティック・WASD：動く（Shift で速く） ／ ▲▼・E Q：上下</div>
+    </div>
+
     <!-- 演出（上下の黒い帯と題） -->
     <div id="cine" class="hidden">
       <div class="bar top"></div>
@@ -138,9 +151,18 @@
           <button id="tPlan" class="primary">山行を計画する</button>
           <button id="tQuick">すぐに歩く（燕岳・夏・日帰り）</button>
           <div class="row3"><button id="tTut" title="チュートリアル">🎓 遊び方</button><button id="tBook">📔 登山手帳</button><button id="tShop">🏪 山道具店</button></div>
+          <button id="tCheck">🔍 確認モード（山や場所を選んで見て回る）</button>
         </div>
         <p class="rotHint">📱↻ 横向きにすると景色が広く見えます（縦向きのままでも遊べます）</p>
         <p class="fine">地形：国土地理院の標高・地図データを加工。山小屋の設備は公式情報などをもとにしたゲーム上の再現です。</p>
+      </div>
+    </section>
+
+    <!-- 確認モード：場所を選ぶ -->
+    <section id="check" class="screen hidden">
+      <div class="page">
+        <header class="pageHead"><button class="back" id="ckBack">‹</button><h1>🔍 確認モード</h1></header>
+        <div id="checkBody"></div>
       </div>
     </section>
 

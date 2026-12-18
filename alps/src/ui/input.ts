@@ -78,7 +78,8 @@ export function createControls(canvas: HTMLCanvasElement, cam: CamState, onKey: 
   joy.addEventListener('pointerup', endStick);
   joy.addEventListener('pointercancel', endStick);
 
-  // ---- 視点（1 本指でなぞる・2 本指で寄る）
+  // ---- 視点（1 本指でなぞる・2 本指で寄る）。確認モード（free）は遠くまで引ける
+  const maxDist = () => (cam.mode === 'free' ? 2500 : 600);
   const ptrs = new Map<number, { x: number; y: number }>();
   let pinch = 0;
   canvas.addEventListener('pointerdown', (e) => {
@@ -96,13 +97,14 @@ export function createControls(canvas: HTMLCanvasElement, cam: CamState, onKey: 
       const dx = e.clientX - p.x, dy = e.clientY - p.y;
       const k = cam.mode === 'look' ? 0.0045 : 0.006;
       cam.yaw += dx * k * (cam.mode === 'look' ? 1 : -1);
-      cam.pitch = Math.max(cam.mode === 'look' ? -1.2 : -0.25, Math.min(cam.mode === 'look' ? 1.2 : 1.45, cam.pitch + dy * 0.005));
+      const lo = cam.mode === 'look' ? -1.2 : cam.mode === 'free' ? -1.2 : -0.25, hi = cam.mode === 'look' ? 1.2 : cam.mode === 'free' ? 1.5 : 1.45;
+      cam.pitch = Math.max(lo, Math.min(hi, cam.pitch + dy * 0.005));
       cam.manual = 2.5;
     } else if (ptrs.size === 2) {
       ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
       const [a, b] = [...ptrs.values()];
       const d = Math.hypot(a.x - b.x, a.y - b.y);
-      if (pinch > 0) cam.dist = Math.max(2.5, Math.min(600, cam.dist * (pinch / d)));
+      if (pinch > 0) cam.dist = Math.max(2.5, Math.min(maxDist(), cam.dist * (pinch / d)));
       pinch = d;
       return;
     }
@@ -113,7 +115,7 @@ export function createControls(canvas: HTMLCanvasElement, cam: CamState, onKey: 
   canvas.addEventListener('pointercancel', up);
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
-    cam.dist = Math.max(2.5, Math.min(600, cam.dist * Math.exp(e.deltaY * 0.0012)));
+    cam.dist = Math.max(2.5, Math.min(maxDist(), cam.dist * Math.exp(e.deltaY * 0.0012)));
   }, { passive: false });
 
   // ---- キーボード

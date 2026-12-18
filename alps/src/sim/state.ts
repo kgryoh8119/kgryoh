@@ -396,6 +396,8 @@ export interface GameState {
   env: { airC: number; feelC: number; wind: number; signal: number; surfName: string; slopeDeg: number; exposure: number; snow: number; capacityW: number };
   /** 目的地（ゴール）に着いたあとも歩き続ける */
   freeRoam: boolean;
+  /** 確認モード（場所を選んで見て回る）：道から離れても道迷いにならない */
+  sandbox?: boolean;
 }
 
 export type { Loadout, Terrain, Weather };

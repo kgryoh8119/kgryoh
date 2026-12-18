@@ -31,8 +31,10 @@ export interface CamState {
   yaw: number;
   pitch: number;
   dist: number;
-  /** 'follow' 後ろから追う / 'look' 景色を見る（自分の目の高さ） */
-  mode: 'follow' | 'look';
+  /** 'follow' 後ろから追う / 'look' 景色を見る（自分の目の高さ） / 'free' 確認モード：focus のまわりを空から自由に見る */
+  mode: 'follow' | 'look' | 'free';
+  /** 'free' のときに見る点（ワールド座標） */
+  focus: { x: number; y: number; z: number };
   /** 手で回した直後は自動で回り込まない（秒） */
   manual: number;
 }
@@ -151,7 +153,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
   lamp.layers.enableAll();
   scene.add(lamp, lamp.target);
 
-  const cam: CamState = { yaw: 0, pitch: 0.32, dist: 9, mode: 'follow', manual: 0 };
+  const cam: CamState = { yaw: 0, pitch: 0.32, dist: 9, mode: 'follow', manual: 0, focus: { x: 0, y: 0, z: 0 } };
   const target = new THREE.Vector3();
   let haveTarget = false;
   let terrain: Terrain | null = null;
@@ -604,7 +606,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
   function exposureCam(s: GameState | null, px: number, pz: number, dt: number) {
     const t = terrain!;
     let want = 0;
-    if (s && !cine && cam.mode !== 'look') {
+    if (s && !cine && cam.mode === 'follow') {
       const f = props.featAt(px, pz);
       if (f === 'ladder' || f === 'chain') {
         const [gx, gz] = gradAt(t, px, pz);
@@ -641,6 +643,27 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       nearCam.quaternion.copy(farCam.quaternion);
       nearCam.updateMatrixWorld();
       target.set(s.player.x, s.player.y + 1.45 * eyeK, s.player.z);
+      return;
+    }
+    if (cam.mode === 'free') {
+      // 確認モード：見る点のまわりを、なぞって回し・寄って・引いて見る（地面にはもぐらない）
+      exposureCam(null, 0, 0, dt);
+      const f = cam.focus;
+      target.set(f.x, f.y, f.z);
+      haveTarget = false;
+      const cp = Math.cos(cam.pitch), d = cam.dist;
+      const pos = farCam.position;
+      pos.set(f.x - Math.sin(cam.yaw) * d * cp, f.y + d * Math.sin(cam.pitch), f.z - Math.cos(cam.yaw) * d * cp);
+      if (inField(t, pos.x, pos.z)) {
+        const gy = (ground.inNear(pos.x, pos.z) ? Math.max(heightAt(t, pos.x, pos.z), ground.surfaceY(pos.x, pos.z)) : heightBase(t, pos.x, pos.z)) + 0.6;
+        if (pos.y < gy) pos.y = gy;
+      }
+      farCam.up.set(0, 1, 0);
+      farCam.lookAt(target);
+      farCam.updateMatrixWorld();
+      nearCam.position.copy(farCam.position);
+      nearCam.quaternion.copy(farCam.quaternion);
+      nearCam.updateMatrixWorld();
       return;
     }
     let px: number, py: number, pz: number;
@@ -729,7 +752,9 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     if (s) shake = Math.max(shake, shakeAmp(s.quake) * 0.9);
     placeCamera(s, dt, title);
     const cp = farCam.position;
-    const px = s ? s.player.x : title!.x, pz = s ? s.player.z : title!.z;
+    // 細かく描く範囲の中心：ふだんは自分、確認モードでは見ている点
+    const free = cam.mode === 'free' && !!s;
+    const px = free ? cam.focus.x : s ? s.player.x : title!.x, pz = free ? cam.focus.z : s ? s.player.z : title!.z;
     // 地面・木
     const moved = ground.update(cp, px, pz);
     if (moved || Math.hypot(px - props.lastCenter.x, pz - props.lastCenter.y) > 90) {
@@ -756,7 +781,8 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     props.setNight(smoothstep(0.55, 0.1, day));
     renderer.toneMappingExposure = 1.12 + 0.85 * (1 - day);
     U.uTarget.value.copy(target);
-    if (cam.mode === 'look' || !s || cine || photo) U.uTarget.value.y = -1e6;
+    // カメラと自分のあいだの岩を透かすのは、ふだんの追うカメラだけ（確認モード・決め打ちのカメラでは透かさない）
+    if (cam.mode !== 'follow' || !s || cine || photo || camOverride.pos) U.uTarget.value.y = -1e6;
     U.uCamFade.value = cam.mode === 'look' ? 1.3 : 4.5;
     // 雷の光
     if (s && s.weather.kind === 'thunder' && Math.random() < dt * 0.12) flash = 0.18;

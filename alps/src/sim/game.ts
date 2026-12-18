@@ -203,6 +203,15 @@ export function step(s: GameState, input: Input, dtReal: number) {
   }
 }
 
+/** 時刻を直接変える（確認モード）。日付はそのまま */
+export function setHour(s: GameState, hour: number) {
+  const h = ((hour % 24) + 24) % 24;
+  s.hours = Math.floor(s.hours / 24) * 24 + h;
+  s.clock = h;
+  s.sun = sunPosition(doyOf(s), s.clock);
+  s.light = daylight(s.sun.elev);
+}
+
 function advanceClock(s: GameState, dt: number) {
   s.t += dt;
   s.hours += dt / 3600;
@@ -695,7 +704,7 @@ function checkPlace(s: GameState) {
   const p = s.player, t = s.terrain;
   if (p.mode === 'slide') return;
   const td = trailDistAt(t, p.x, p.z);
-  if (!p.lost && td > (p.fit.skills?.includes('navi') ? 90 : p.fit.skills?.includes('gorilla') ? 25 : 40)) {
+  if (!s.sandbox && !p.lost && td > (p.fit.skills?.includes('navi') ? 90 : p.fit.skills?.includes('gorilla') ? 25 : 40)) {
     p.lost = true;
     say(s, '道迷い：登山道から大きく外れた（遭難モード）', 'danger', 3);
   } else if (p.lost && td < 6) {

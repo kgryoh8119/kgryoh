@@ -1,10 +1,12 @@
 // 起動：地形データを読み込み → タイトル（燕山荘からの朝の景色）→ 計画・パッキング → 山行。
 // 入力 → シミュレーション（src/sim）→ 描画（src/render）と表示（src/ui）
 import { fetchData, type AllData } from './sim/data.ts';
-import { buildTerrain, cloneTerrain, placeByName, type Terrain } from './sim/terrain.ts';
-import { newGame, step, isEnded, type Action, type Input } from './sim/game.ts';
+import { buildTerrain, cloneTerrain, placeByName, heightAt, inField, nearestTrailInside, type Terrain } from './sim/terrain.ts';
+import { newGame, step, isEnded, setHour, type Action, type Input } from './sim/game.ts';
 import { SEASONS, dayOfYear } from './sim/season.ts';
-import { STAY_LABEL } from './sim/gear.ts';
+import { STAY_LABEL, recommendPacking } from './sim/gear.ts';
+import { checkSpots, renderCheckList, hourText, CHECK_HOURS, type Spot } from './ui/check.ts';
+import type { SeasonId } from './sim/season.ts';
 import { pickSources, spawnRock, startQuake } from './sim/rockfall.ts';
 import { spawnNpc, spawnAnimal } from './sim/party.ts';
 import type { GameState } from './sim/state.ts';
@@ -62,7 +64,7 @@ document.addEventListener('click', (ev) => { if ((ev.target as HTMLElement | nul
 
 // ---------------------------------------------------------------- 画面の切り替え
 
-const SCREENS = ['loading', 'title', 'chara', 'plan', 'pack', 'book', 'shop', 'end'];
+const SCREENS = ['loading', 'title', 'chara', 'plan', 'pack', 'book', 'shop', 'end', 'check'];
 function screen(id: string | null) {
   if (id === 'chara') charaUi.show();
   for (const s of SCREENS) $(s).classList.toggle('hidden', s !== id);
@@ -184,7 +186,7 @@ const updateQuick = () => { $('tQuick').textContent = `すぐに歩く（${chara
 updateQuick();
 
 const controls = createControls(canvas, view.cam, (code) => {
-  if (!state) return;
+  if (!state || check?.drone) return;
   const KEYS: Record<string, Action> = {
     Space: 'arrest', KeyR: 'rest', KeyE: 'eat', KeyQ: 'drink', KeyP: 'pace', KeyC: 'careful', KeyL: 'lamp', KeyG: 'down', KeyT: 'auto', KeyK: 'helmet',
   };
@@ -241,6 +243,151 @@ function start(p: Plan, tutorial = false) {
     if (state !== s0) return;
     play('depart', s0, c ? c.name.replace(/（.*/, '') : first, `${first}から出発${s0.targets.length ? `・目指すは${s0.targets.join('・')}` : ''}`, { dur: 5, shot: `${first}を出発` });
   }, 400);
+}
+
+// ---------------------------------------------------------------- 確認モード（場所を選んで、空から自由に見て回る）
+
+let check: { spot: Spot; season: SeasonId; hour: number; drone: boolean } | null = null;
+const ckSel: { season: SeasonId; hour: number } = { season: 'summer', hour: 9 };
+const ckHold = { up: false, down: false };
+let ckLabels = true;
+let spots: Spot[] = [];
+function openCheck() {
+  if (!world) return;
+  if (!spots.length) spots = checkSpots(world);
+  if (check) { ckSel.season = check.season; ckSel.hour = check.hour; }
+  renderCheckList($('checkBody'), spots, ckSel, (sp, season, hour) => startCheck(sp, season, hour));
+  screen('check');
+}
+$('tCheck').addEventListener('click', () => openCheck());
+$('ckBack').addEventListener('click', () => (check && state ? screen(null) : screen('title')));
+$('ckList').addEventListener('click', () => openCheck());
+$('ckEnd').addEventListener('click', () => toTitle());
+$('ckHour').addEventListener('click', () => {
+  if (!state || !check) return;
+  const i = CHECK_HOURS.findIndex((h) => h > check!.hour + 0.01);
+  check.hour = CHECK_HOURS[i < 0 ? 0 : i];
+  setHour(state, check.hour);
+  ckTexts();
+});
+$('ckLabel').addEventListener('click', () => { ckLabels = !ckLabels; view.setLabels(ckLabels); ckTexts(); });
+$('ckStand').addEventListener('click', () => (check?.drone ? ckStand() : ckFly()));
+for (const [id, k] of [['ckUp', 'up'], ['ckDown', 'down']] as const) {
+  const b = $(id);
+  b.addEventListener('pointerdown', (e) => { ckHold[k] = true; b.setPointerCapture(e.pointerId); e.preventDefault(); });
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) b.addEventListener(ev, () => { ckHold[k] = false; });
+}
+function ckTexts() {
+  if (!check) return;
+  $('ckWhere').textContent = check.spot.name;
+  $('ckHourTxt').textContent = hourText(state?.clock ?? check.hour);
+  $('ckLabel').classList.toggle('on', ckLabels);
+  $('ckStand').textContent = check.drone ? '🧍 ここに立つ' : '🚁 空から見る';
+}
+
+/** 確認モードを始める（同じ季節なら作り直さずに、カメラだけ動かす） */
+function startCheck(sp: Spot, season: SeasonId, hour: number) {
+  if (!world) return;
+  const reuse = !!(check && state && state.season.id === season);
+  if (!reuse) {
+    tut.stop();
+    hints.hide();
+    if (view.cineActive()) view.skipCine();
+    closePhoto();
+    const w = who();
+    const sel = selOf(w.c);
+    const rec = recommendPacking(season, 'day', 0);
+    state = newGame({
+      terrain: cloneTerrain(world), season, play: 'nofatigue', fitness: 'normal', packing: rec.packing, pack: rec.pack, partySize: 1,
+      stops: [sp.place], startHour: hour, weather: 'clear', hazard: 0, quiet: true, seed: 3180,
+      chara: { id: w.c.id, name: w.c.name, fit: w.fit, injury: 0 }, money: w.cs.money,
+      course: null, targets: [], look: cosmeticOf(sel), kgAdj: selKgAdj(sel, !!rec.packing.helmet),
+    });
+    state.sandbox = true;
+    state.autoQuake = false;
+    state.freeRoam = true;
+    state.events.length = 0;
+    hud.reset(state);
+    highlights.length = 0;
+    cineQueue.length = 0;
+  }
+  const s = state!;
+  setHour(s, hour);
+  if (sp.stand) {
+    const p = s.player;
+    p.x = sp.stand.x; p.z = sp.stand.z; p.y = heightAt(s.terrain, p.x, p.z);
+    p.mode = 'walk'; p.moving = false; p.speed = 0;
+  }
+  check = { spot: sp, season, hour, drone: false };
+  ckFlyTo(sp);
+  ckLabels = true;
+  view.setLabels(true);
+  screen(null);
+  hud.show(true);
+  document.body.classList.add('check');
+  $('checkUi').classList.remove('hidden');
+  ckTexts();
+}
+function ckFlyTo(sp: { focus: { x: number; y: number; z: number }; yaw: number; pitch: number; dist: number }) {
+  if (!check) return;
+  const c = view.cam;
+  c.mode = 'free';
+  c.focus = { ...sp.focus };
+  c.yaw = sp.yaw; c.pitch = sp.pitch; c.dist = sp.dist;
+  check.drone = true;
+  document.body.classList.add('drone');
+  $('aLook').classList.remove('on');
+  hud.closeSheet();
+}
+/** 見ている点の真下に立って、ふつうに歩く */
+function ckStand() {
+  if (!state || !check) return;
+  const s = state, p = s.player, f = view.cam.focus;
+  if (inField(s.terrain, f.x, f.z, 20)) {
+    // 近くに登山道があれば、その上に立つ
+    const on = nearestTrailInside(s.terrain, f.x, f.z, 12);
+    p.x = on ? on.x : f.x; p.z = on ? on.z : f.z; p.y = heightAt(s.terrain, p.x, p.z);
+  }
+  p.mode = 'walk'; p.lost = false;
+  check.drone = false;
+  document.body.classList.remove('drone');
+  view.cam.mode = 'follow';
+  view.cam.dist = 9;
+  view.cam.pitch = 0.3;
+  ckTexts();
+}
+/** 自分のまわりを空から見る */
+function ckFly() {
+  if (!state || !check) return;
+  const p = state.player;
+  ckFlyTo({ focus: { x: p.x, y: p.y + 1.5, z: p.z }, yaw: view.cam.yaw, pitch: 0.45, dist: 30 });
+  ckTexts();
+}
+function endCheck() {
+  if (!check) return;
+  check = null;
+  document.body.classList.remove('check', 'drone');
+  $('checkUi').classList.add('hidden');
+  view.cam.mode = 'follow';
+  view.setLabels(true);
+}
+/** 空から見ているあいだ：スティック・WASD で見る点を動かし、▲▼（E・Q）で上下。山の時間は止める */
+function droneStep(dt: number) {
+  const s = state;
+  if (!s) return;
+  for (const a of queued.splice(0)) void a;
+  const t = s.terrain, c = view.cam, f = c.focus;
+  const { f: fw, r, hurry } = controls.move();
+  const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw);
+  const g0 = heightAt(t, f.x, f.z);
+  let agl = f.y - g0;
+  const sp = Math.min(400, Math.max(4, c.dist * 0.7)) * (hurry ? 3 : 1);
+  const nx = f.x + (fx * fw - fz * r) * sp * dt, nz = f.z + (fz * fw + fx * r) * sp * dt;
+  if (inField(t, nx, nz, 30)) { f.x = nx; f.z = nz; }
+  const vz = (ckHold.up || controls.held.has('KeyE') ? 1 : 0) - (ckHold.down || controls.held.has('KeyQ') ? 1 : 0);
+  agl += vz * Math.min(300, Math.max(2, c.dist * 0.5)) * dt * (hurry ? 3 : 1);
+  f.y = heightAt(t, f.x, f.z) + Math.max(0.3, agl);
+  $('ckHourTxt').textContent = hourText(s.clock);
 }
 
 // ---------------------------------------------------------------- 演出・ハイライト
@@ -454,6 +601,7 @@ function playReel(list: Photo[], title: string, sec = 2.2, onEnd?: () => void) {
 }
 
 function toTitle() {
+  endCheck();
   closePhoto();
   hints.hide();
   tut.stop();
@@ -497,7 +645,8 @@ function settleTrip(s: GameState, courseId: string | null): string {
 }
 /** 山を下りたら（成功・救助）ごほうびを記録に入れる */
 function settle(s: GameState): string {
-  if (rewarded || !lastPlan) return '';
+  // 確認モードは記録・ごほうびに入れない
+  if (rewarded || !lastPlan || s.sandbox) return '';
   const p = s.player;
   if (p.mode !== 'goal' && p.mode !== 'rescued' && p.mode !== 'dead') return '';
   rewarded = true;
@@ -626,13 +775,14 @@ function frame(now: number) {
   const s = state;
   if (s) {
     // 演出・撮影のあいだは山の時間を止める（押したボタンは止まっているあいだも取っておく）
-    if (!paused && !view.cineActive()) {
+    if (check?.drone) droneStep(dt);
+    else if (!paused && !view.cineActive()) {
       const input = readInput();
       // 板やお知らせを開いているときは歩かない
       if (hud.modalOpen()) { input.mx = 0; input.mz = 0; }
       // てびきを読んでいるあいだは、山の時間を止める
       if (!tut.holds() && hud.sheet() !== 'guide') step(s, input, dt);
-      if (!isEnded(s) && !tut.active()) hints.update(s, dt);
+      if (!isEnded(s) && !tut.active() && !check) hints.update(s, dt);
     }
     for (const e of s.events) {
       sound.event(e, s);
@@ -730,6 +880,16 @@ boot().catch((e) => {
   },
   spawnNpc: () => state && spawnNpc(state, { ahead: 25, toward: true }),
   quake: (I?: number) => state && startQuake(state, I),
+  /** 確認モード：名前（「槍の穂先/山頂の岩場と祠」や「山頂/奥穂高岳」）で場所を選ぶ。名前なしなら一覧を開く */
+  check: (name?: string, season: SeasonId = 'summer', hour = 9) => {
+    if (!name) { openCheck(); return true; }
+    if (!world) return false;
+    if (!spots.length) spots = checkSpots(world);
+    const sp = spots.find((q) => `${q.group}/${q.name}` === name || q.name === name);
+    if (sp) startCheck(sp, season, hour);
+    return !!sp;
+  },
+  spots: () => (world ? (spots.length ? spots : (spots = checkSpots(world))).map((q) => `${q.group}/${q.name}`) : []),
   spawnAnimal: (kind: 'raicho' | 'kamoshika' | 'bear' | 'saru' | 'inoshishi' | 'shika') => state && spawnAnimal(state, kind),
   book: (t?: string) => book.showBook(t),
   play: (k: Parameters<typeof view.cinema>[0]) => state && play(k, state, 'テスト', '演出の確認', { shot: 'テスト' }),
