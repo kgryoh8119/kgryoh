@@ -809,7 +809,8 @@ export function createPerson(o: Outfit): Person {
     if (f === 'ladder' && (g > 0.5 || uphill(p.x, p.z)[2] > 0.8)) return 'ladder';
     // ハシゴとハシゴの間の狭い足場：ハシゴから来たら、つかまったまま
     if (f === 'ledge' && climbing === 'ladder') return 'ladder';
-    if (f === 'chain' && g > (climbing ? 0.72 : 0.8)) return 'rock';
+    // 鎖場と、鎖のない岩場（槍の穂先のペンキの印をたどる所）の急な所は手足で登る
+    if ((f === 'chain' || f === 'rock') && g > (climbing ? 0.72 : 0.8)) return 'rock';
     return null;
   }
   let climbing: 'ladder' | 'rock' | null = null;

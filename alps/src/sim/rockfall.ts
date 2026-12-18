@@ -101,7 +101,7 @@ function clingStep(s: GameState, q: Quake, dt: number) {
   if (amp > 0.12 && onHold && (q.grip ?? 100) > 0) {
     if (q.grip === undefined) {
       q.grip = 100;
-      say(s, g.ladder ? 'ハシゴにしがみつく！ 揺れがおさまるまで耐えよう' : '鎖と岩にしがみつく！ 揺れがおさまるまで耐えよう', 'danger', 2);
+      say(s, g.ladder ? 'ハシゴにしがみつく！ 揺れがおさまるまで耐えよう' : g.surf === S.ROCK ? '岩にしがみつく！ 揺れがおさまるまで耐えよう' : '鎖と岩にしがみつく！ 揺れがおさまるまで耐えよう', 'danger', 2);
     }
     q.clinging = true;
     const sk = p.fit.skills ?? [];

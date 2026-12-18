@@ -608,7 +608,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     let want = 0;
     if (s && !cine && cam.mode === 'follow') {
       const f = props.featAt(px, pz);
-      if (f === 'ladder' || f === 'ledge' || f === 'chain') {
+      if (f === 'ladder' || f === 'ledge' || f === 'chain' || f === 'rock') {
         const [gx, gz] = gradAt(t, px, pz);
         const g = Math.hypot(gx, gz);
         if (g > 0.6) {

@@ -5,9 +5,10 @@
 //   段は角の鉄。継ぎ目は添え板と大きなボルト 4 本。継ぎ目から斜めの支柱で岩へ突っ張り、横の岩からワイヤーで引く。
 //   岩から数 cm〜10 cm あまり浮く。上の端は手すりとして伸びる。
 //   いちばん上（山頂の直下）は登り・下りの 2 本が並ぶ。縦材がそのまま伸び、直角に 2 回曲がって手すりになり山頂の岩に刺さる。ステンレスの太い鎖。
-// ・鎖：太さ 16〜20 mm の輪。1.5〜2 m ごとの輪の付いたボルト（アンカー）に通し、少し垂れる
-// ・足場のピン：岩に打ったコの字の鉄の足場
-// ・ペンキの印：白い ○（道）・↑（登り）・×（行き止まり・入るな）
+// ・鎖：錆びて赤茶色になった太さ 16〜20 mm の輪（写真から）。1.5〜2 m ごとの輪の付いたボルト（アンカー）で岩壁の手の高さに留め、
+//   少し垂れて岩に載る。鎖があるのは鎖場だけで、ほかの岩場（'rock'）は鎖なしでペンキの印をたどる
+// ・足場のピン：岩に打ったコの字の鉄の足場（6 本の鉄杭）
+// ・ペンキの印：白い ○（道）・矢印（進む向き。登りは ↑、下りは下り用の矢印）・×（ここから入るな）
 import * as THREE from 'three';
 import { clamp } from '../sim/noise.ts';
 import type { Terrain } from '../sim/terrain.ts';
@@ -25,7 +26,9 @@ const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 const C = (r: number, g: number, b: number) => new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
 /** 亜鉛めっきの鉄（くすんだ銀）・錆・鎖・白いペンキ */
-const GALV = C(162, 165, 163), RUST = C(126, 84, 56), RUST_D = C(92, 62, 44), CHAIN = C(104, 102, 98), PAINT = C(236, 234, 224);
+const GALV = C(162, 165, 163), RUST = C(126, 84, 56), RUST_D = C(92, 62, 44), PAINT = C(236, 234, 224);
+/** 道の鎖（錆びた赤茶の太い輪）：明るい錆・暗い錆 */
+const CHAIN_R = C(124, 72, 42), CHAIN_RD = C(82, 50, 32);
 /** ハシゴの鉄（錆びた赤茶）・すれて明るい所・影の側・ワイヤー・ステンレスの鎖 */
 const LAD = C(118, 76, 62), LAD_L = C(158, 122, 108), LAD_D = C(80, 52, 42), WIRE = C(150, 150, 146), STAIN = C(176, 178, 180);
 /** 岩に残る古い金具 */
@@ -41,8 +44,8 @@ export const RUNG = 0.3;
 export interface Hosaki {
   /** ハシゴの上なら足の高さ（ハシゴの線）。外なら null */
   groundY(x: number, z: number): number | null;
-  /** ハシゴ・鎖場（足場のピンを含む） */
-  featAt(x: number, z: number): 'ladder' | 'ledge' | 'chain' | null;
+  /** ハシゴ・鎖場（足場のピンを含む）・鎖のない岩場 */
+  featAt(x: number, z: number): 'ladder' | 'ledge' | 'chain' | 'rock' | null;
 }
 
 interface Seg { a: V3; b: V3; f: YFeat; rid: string }
@@ -373,20 +376,27 @@ export function buildHosaki(g: GeoBuf, t: Terrain, surf: (x: number, z: number) 
     const nA = Math.max(2, Math.round(total / 1.7) + 1);
     let side = 0;
     let prev: V3 | null = null;
-    const col = mixC(CHAIN, RUST, 0.25 + 0.2 * hash2(rid, 5, 93));
     for (let k = 0; k < nA; k++) {
       const q = at((total * k) / (nA - 1));
       const lx = q.dz, lz = -q.dx;
       const ry = surf(q.x, q.z);
-      // 岩壁の側（横に 0.8 m 行ったときに高い側）。ころころ変えない
-      const hl = surf(q.x + lx * 0.8, q.z + lz * 0.8) - ry, hr = surf(q.x - lx * 0.8, q.z - lz * 0.8) - ry;
-      const want = hl >= hr ? 1 : -1;
-      if (!side || (want !== side && Math.abs(hl - hr) > 0.35)) side = want;
-      const ax = q.x + lx * side * 0.5, az = q.z + lz * side * 0.5;
+      // 岩壁の側：横へ 0.6〜1.8 m のうち、道より手の高さ（0.95 m）まで上がる所が近い側。ころころ変えない
+      const wallAt = (sd: number) => {
+        for (let d = 0.6; d <= 1.8; d += 0.1) if (surf(q.x + lx * sd * d, q.z + lz * sd * d) >= ry + 0.95) return d;
+        return Infinity;
+      };
+      const dl = wallAt(1), dr = wallAt(-1);
+      const hl = surf(q.x + lx * 1.2, q.z + lz * 1.2) - ry, hr = surf(q.x - lx * 1.2, q.z - lz * 1.2) - ry;
+      const want = dl < Infinity || dr < Infinity ? (dl <= dr ? 1 : -1) : hl >= hr ? 1 : -1;
+      if (!side || (want !== side && (Math.abs(dl - dr) > 0.4 || Math.abs(hl - hr) > 0.35))) side = want;
+      const dw = side > 0 ? dl : dr;
+      // 壁があれば壁の面に、手の高さでボルトを打つ。なければ道のわき 0.5 m の岩に杭
+      const off = dw < Infinity ? dw - 0.06 : 0.5;
+      const ax = q.x + lx * side * off, az = q.z + lz * side * off;
       const gy = surf(ax, az);
-      const y = clamp(gy + 0.05, ry + 0.3, ry + 1.05);
+      const y = dw < Infinity ? ry + 0.95 : clamp(gy + 0.05, ry + 0.3, ry + 1.05);
       const A: V3 = [ax, y, az];
-      if (gy + 0.05 < ry + 0.3) {
+      if (dw === Infinity && gy + 0.05 < ry + 0.3) {
         // 壁がないところ：岩に打った鉄の杭に留める
         g.bar([ax, gy - 0.05, az], [ax, y + 0.04, az], 0.016, mixC(GALV, RUST, 0.5));
       } else {
@@ -402,7 +412,8 @@ export function buildHosaki(g: GeoBuf, t: Terrain, surf: (x: number, z: number) 
         const pa = add(add(A, e1, Math.cos(a0) * r - r), e2, Math.sin(a0) * r), pb = add(add(A, e1, Math.cos(a1) * r - r), e2, Math.sin(a1) * r);
         g.bar(pa, pb, 0.006, RUST_D, [q.dx, 0, q.dz]);
       }
-      if (prev) links(prev, A, 0.1 + 0.05 * hash2(k, rid, 94), col);
+      // 輪を 1 つずつ（長さ 8.5 cm・幅 5.2 cm・太さ 17 mm）。区間ごとに錆の濃さを少し変える
+      if (prev) ringChain(prev, A, 0.1 + 0.06 * hash2(k, rid, 94), mixC(CHAIN_R, CHAIN_RD, 0.2 + 0.55 * hash2(k, rid, 93)), 0.085, 0.052, 0.0085);
       prev = A;
     }
   }
@@ -463,25 +474,25 @@ export function buildHosaki(g: GeoBuf, t: Terrain, surf: (x: number, z: number) 
     }
   }
   for (const R of Y.routes) {
-    // 道に沿って 7 m ごとに ○（ハシゴの上は除く）。岩壁の側に少し寄せる
+    // 道に沿って印を描く（ハシゴの上は除く）。鎖のない岩場は 4.5 m ごと、鎖や鉄杭のある所は 9 m ごと。岩壁の側に少し寄せる。
+    // 急な所は 1 つおきに進む向きの矢印（登りは ↑、下りは下り用の矢印）、ほかは ○
     const P = R.pts;
-    let acc = 3.5;
+    let acc = 2.5, n = 0;
     for (let i = 1; i < P.length; i++) {
       const p = P[i - 1], q = P[i];
       const l = Math.hypot(q.x - p.x, q.z - p.z);
-      if (q.f === 'ladder' || l < 1e-3) { acc = Math.min(acc, 2); continue; }
+      if (q.f === 'ladder' || l < 1e-3) { acc = Math.min(acc, 1.5); continue; }
+      const gap = q.f === 'chain' || q.f === 'pins' ? 9 : 4.5;
       let s = 0;
       while (acc <= l - s) {
         s += acc;
-        acc = 7;
+        acc = gap;
         const f = s / l, x = p.x + (q.x - p.x) * f, z = p.z + (q.z - p.z) * f;
         const lx = (q.z - p.z) / l, lz = -(q.x - p.x) / l;
         const ry = surf(x, z);
         const sd = surf(x + lx * 0.6, z + lz * 0.6) - ry > surf(x - lx * 0.6, z - lz * 0.6) - ry ? 1 : -1;
-        // 登る向きに ↑、それ以外は ○
-        const steep = Math.abs(q.y - p.y) / l > 0.6;
-        const dir = R.id === 'up' ? 1 : -1;
-        paint(x + lx * sd * 0.32, z + lz * sd * 0.32, ((q.x - p.x) / l) * dir, ((q.z - p.z) / l) * dir, R.id === 'up' && steep && (i % 3 === 0) ? 'up' : 'o');
+        const steep = Math.abs(q.y - p.y) / l > 0.45;
+        paint(x + lx * sd * 0.32, z + lz * sd * 0.32, (q.x - p.x) / l, (q.z - p.z) / l, steep && n++ % 2 === 0 ? 'up' : 'o');
       }
       acc -= l - s;
     }
@@ -493,7 +504,7 @@ export function buildHosaki(g: GeoBuf, t: Terrain, surf: (x: number, z: number) 
     const a = along(up, 0, 0.55);
     paint(a.x, a.z, a.dx, a.dz, 'up', 2.2);
     const m = dn.length;
-    const b = along(dn, m - 2, 0.45);
+    const b = along(dn, m - 3, 0.5);
     paint(b.x, b.z, -b.dx, -b.dz, 'x', 2.2);
     // 山頂：登りのハシゴの出口に ×（ここから下りない）
     const li = up.findIndex((p, i) => i > 0 && p.f === 'ladder' && p.y > Y.y - 1);
@@ -535,12 +546,15 @@ export function buildHosaki(g: GeoBuf, t: Terrain, surf: (x: number, z: number) 
         if (d < 0.6 && u > -0.02 && u < 1.02 && level(x, z, l.p0[1], l.p1[1])) return 'ladder';
       }
       for (const s of ledges) if (hdist(x, z, s.a, s.b)[0] < 0.6 && level(x, z, s.a[1], s.b[1])) return 'ledge';
+      let rock = false;
       for (const s of segs) {
-        if ((s.f !== 'chain' && s.f !== 'pins') || hdist(x, z, s.a, s.b)[0] >= 1) continue;
+        if ((s.f !== 'chain' && s.f !== 'pins' && s.f !== 'rock') || hdist(x, z, s.a, s.b)[0] >= 1) continue;
         const [, u] = hdist(x, z, s.a, s.b), y = s.a[1] + (s.b[1] - s.a[1]) * clamp(u, 0, 1);
-        if (Math.abs(surf(x, z) - y) < 2) return 'chain';
+        if (Math.abs(surf(x, z) - y) >= 2) continue;
+        if (s.f !== 'rock') return 'chain';
+        rock = true;
       }
-      return null;
+      return rock ? 'rock' : null;
     },
   };
 }

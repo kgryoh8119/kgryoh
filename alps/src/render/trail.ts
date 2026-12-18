@@ -44,7 +44,7 @@ export interface TrailDetail {
   /** 道の上なら面の高さ（段・ハシゴ・階段・木道・橋を含む）。外なら null */
   groundY(x: number, z: number): number | null;
   /** (x, z) の道の設備（ハシゴ・橋・鎖場など）。なければ null */
-  featAt(x: number, z: number): TrailFeat | 'bridge' | 'chain' | 'ledge' | null;
+  featAt(x: number, z: number): TrailFeat | 'bridge' | 'chain' | 'ledge' | 'rock' | null;
 }
 
 const Z = { FOREST: 0, MEADOW: 1, HAIMATSU: 2, ROCK: 3, GRAVEL: 4, SNOW: 5 } as const;
@@ -496,7 +496,7 @@ export function buildTrailDetail(
     return best < Infinity ? by : null;
   }
 
-  function featAt(x: number, z: number): TrailFeat | 'bridge' | 'chain' | 'ledge' | null {
+  function featAt(x: number, z: number): TrailFeat | 'bridge' | 'chain' | 'ledge' | 'rock' | null {
     const hf = hosaki?.featAt(x, z);
     if (hf) return hf;
     if (deckAt(decks, x, z, 0.5) !== null) return 'bridge';

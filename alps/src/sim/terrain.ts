@@ -54,6 +54,8 @@ export interface TrailPt {
   /** 進む向きの勾配（tan、登りが正） */
   grade: number;
   chain: boolean;
+  /** 鎖のない岩場（槍の穂先の、ペンキの印をたどって手足で登る区間）。chain も立つ */
+  rock?: boolean;
   /** ハシゴ・木の階段・木道・ロープの柵（features.ts） */
   feat?: TrailFeat;
 }
@@ -328,7 +330,8 @@ function buildTrails(t: Terrain, lines: CoreJson['lines']) {
     const F = R.pts.map((q) => q.f);
     const at = (i: number) => {
       const fa = i > 0 ? F[i] : undefined, fl = i + 1 < F.length ? F[i + 1] : undefined;
-      return { chain: [fa, fl].some((f) => f && f !== 'walk'), feat: fa === 'ladder' || fl === 'ladder' ? 'ladder' as const : undefined };
+      const hard = [fa, fl].filter((f) => f && f !== 'walk');
+      return { chain: hard.length > 0, rock: hard.length > 0 && hard.every((f) => f === 'rock'), feat: fa === 'ladder' || fl === 'ladder' ? 'ladder' as const : undefined };
     };
     R.pts.forEach((q, i) => {
       if (i === 0) { pts.push({ x: q.x, z: q.z, y: 0, s: 0, grade: 0, ...at(0) }); return; }
@@ -340,7 +343,7 @@ function buildTrails(t: Terrain, lines: CoreJson['lines']) {
         const end = k === m;
         pts.push({
           x: a.x + ((q.x - a.x) * k) / m, z: a.z + ((q.z - a.z) * k) / m, y: 0, s, grade: 0,
-          ...(end ? at(i) : { chain: q.f !== 'walk', feat: undefined }),
+          ...(end ? at(i) : { chain: q.f !== 'walk', rock: q.f === 'rock', feat: undefined }),
         });
       }
     });
@@ -961,7 +964,7 @@ export function groundAt(t: Terrain, x: number, z: number): Ground {
   let surf: SurfaceId;
   if (crater) surf = S.SCREE;
   else if (snow > 0.12) surf = S.SNOW;
-  else if (onTrail) surf = hit!.trail.kind === 'path' ? (hit!.pt.chain ? S.CHAIN : S.TRAIL) : S.ROAD;
+  else if (onTrail) surf = hit!.trail.kind === 'path' ? (hit!.pt.chain ? (hit!.pt.rock ? S.ROCK : S.CHAIN) : S.TRAIL) : S.ROAD;
   else surf = surfaceAtGround(t, x, z);
   const P = hit?.trail.pts;
   const ladder = !!hit && hit.dist < 1.5 && P![hit.seg].feat === 'ladder' && P![Math.min(P!.length - 1, hit.seg + 1)].feat === 'ladder';
