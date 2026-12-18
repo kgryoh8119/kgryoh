@@ -93,6 +93,7 @@ export function createHud(o: HudOpts): Hud {
   $('aLook').addEventListener('click', () => { o.look(); });
   $('aPhoto').addEventListener('click', () => o.photo());
   let repelKey = '';
+  let tickerKey = '';
   $('btnMenu').addEventListener('click', () => openSheet('menu'));
   // 山の名前：画面の上のボタンで、いつでも出す・隠す（設定は保存される）
   const btnLabels = $('btnLabels');
@@ -686,7 +687,19 @@ export function createHud(o: HudOpts): Hud {
       } else repelKey = '';
       // できごと
       const last = s.log.slice(-2);
-      $('ticker').innerHTML = last.map((l) => `<div class="${l.level}">${esc(l.text)}</div>`).join('');
+      const tk = last.map((l) => l.level + l.text).join('\n');
+      if (tk !== tickerKey) {
+        // 2 つ並べて 3 行に収まらなければ、いちばん新しい 1 つだけにする（新しい知らせを途中で切らない）
+        tickerKey = tk;
+        const el = $('ticker');
+        const html = (ls: typeof last) => ls.map((l) => `<div class="${l.level}">${esc(l.text)}</div>`).join('');
+        el.classList.remove('long');
+        el.innerHTML = html(last);
+        if (last.length > 1 && el.scrollHeight > el.clientHeight + 1) el.innerHTML = html(last.slice(-1));
+        if (el.scrollHeight > el.clientHeight + 1) el.classList.add('long');
+        // 画面に出ていない間は測れないので、出てからもう一度
+        if (!el.clientHeight) tickerKey = '';
+      }
       // 滑落
       const q = $('qte');
       if (p.mode === 'slide' && p.slide) {

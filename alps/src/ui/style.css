@@ -125,7 +125,9 @@ button.pill { padding: 6px 10px; border-radius: 999px; font-size: 13px; font-wei
 
 #ticker { position: fixed; left: calc(var(--sl) + 150px); right: calc(var(--sr) + 150px); bottom: calc(var(--sb) + 10px);
   padding: 7px 12px; border-radius: 12px; background: var(--panel); font-size: 13px; line-height: 1.35; text-align: center;
-  max-height: 4.2em; overflow: hidden; cursor: pointer; }
+  max-height: calc(4.05em + 14px); overflow: hidden; cursor: pointer; }
+/* いちばん新しい知らせ 1 つでも 3 行に収まらないときは、切らずに広げる */
+#ticker.long { max-height: none; }
 #ticker:empty { display: none; }
 #ticker .warn { color: var(--warn); }
 #ticker .danger { color: #ff8a80; font-weight: 700; }
@@ -308,6 +310,19 @@ td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
   #joyBase { width: 104px; height: 104px; left: calc(var(--sl) + 14px); }
   #joy { width: 40vw; height: 40vh; }
   #ticker { left: calc(var(--sl) + 10px); right: calc(var(--sr) + 10px); bottom: calc(var(--sb) + 252px); font-size: 12.5px; }
+  /* 上の帯は幅が足りないので、天気は帯のすぐ下（体の状態と地図の間）に 2 行で出す */
+  #top { gap: 6px; }
+  #altBox { margin-right: auto; }
+  #btnLabels, #btnScale { padding: 5px 8px; font-size: 12px; }
+  #wxBox { position: fixed; top: calc(var(--st) + 56px); left: calc(var(--sl) + 134px); right: calc(var(--sr) + 112px); flex: none;
+    justify-content: center; padding: 4px 8px; border-radius: 12px; background: var(--panel); font-size: 11.5px; pointer-events: none; }
+  #wxIcon { font-size: 17px; }
+  #wxTxt { white-space: nowrap; text-overflow: ellipsis; }
+}
+/* とても幅の狭いスマホ：天気の札が細くなるので、絵を外して字を小さく */
+@media (orientation: portrait) and (max-width: 359px) {
+  #wxIcon { display: none; }
+  #wxBox { font-size: 10.5px; padding: 4px 6px; }
 }
 @media (min-width: 900px) and (pointer: fine) {
   #vitals { width: 170px; padding: 8px 10px; gap: 5px; }

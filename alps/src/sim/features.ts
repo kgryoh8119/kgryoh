@@ -171,6 +171,7 @@ export function applyFeatures(t: Terrain) {
  * 設備のつながりを整える：
  * ・ハシゴは 2 点（10 m）以上続く所だけ。長いものは 25 m ほどで区切り、間に 1 点の足場（クサリ）を入れる
  * ・階段・木道・ロープは 3 点以上続く所だけ（1 点だけぽつんとあるものは外す）
+ * ・階段は 8 点（40 m）ほどで区切り、間に 3 点（15 m）の土の道をはさむ（急な所が何百 m も続けて階段にならないように）
  */
 function tidyRuns(P: TrailPt[]) {
   let i = 0;
@@ -184,6 +185,12 @@ function tidyRuns(P: TrailPt[]) {
       if (n < 2) P[i].feat = undefined;
       else for (let k = i + 5; k < j; k += 6) P[k].feat = undefined;
     } else if (n < 3) for (let k = i; k <= j; k++) P[k].feat = undefined;
+    else if (f === 'stairs' && n > 8) {
+      for (let k = i; k <= j; k++) if ((k - i) % 11 >= 8) P[k].feat = undefined;
+      // 区切ったあとの端の 1〜2 点は外す
+      const tail = (j - i) % 11;
+      if (tail < 2) for (let k = j - tail; k <= j; k++) P[k].feat = undefined;
+    }
     i = j + 1;
   }
 }

@@ -219,14 +219,21 @@ export function buildTrailDetail(
         lift = Math.min(lift, 0.6);
         for (let q = a; q <= b; q++) walk[q] = H[a] + (H[b] - H[a]) * (SS[q] - SS[a]) / span + lift + LIFT;
       } else if (f === 2) {
-        // 木の階段：同じ高さの段（17 cm 前後）
-        const ya = lvl[a], yb = H[b] + LIFT;
-        const m = Math.max(1, Math.round(Math.abs(yb - ya) / 0.17));
-        let lift = 0;
-        const st = (q: number) => ya + (yb - ya) * Math.round(((SS[q] - SS[a]) / span) * m) / m;
-        for (let q = a; q <= b; q++) lift = Math.max(lift, H[q] + 0.02 - st(q));
-        lift = Math.min(lift, 0.3);
-        for (let q = a; q <= b; q++) walk[q] = st(q) + lift;
+        // 木の階段：地面に沿って段を刻む（段の高さ 17 cm 前後、踏み面は 30 cm〜1.2 m）。
+        // 始めと終わりを直線で結ぶと、へこんだ斜面の上で階段が何 m も宙に浮くので、
+        // 段ごとにその踏み面の下でいちばん高い地面に載せる（埋まらず、浮いても段の高さほど）
+        const RISE = 0.17, MIN_T = Math.round(0.3 / DS), MAX_T = Math.round(1.2 / DS);
+        walk[a] = lvl[a];
+        let k = a;
+        while (k < b) {
+          let j = k + 1;
+          while (j < b && (j - k < MIN_T || (Math.abs(H[j + 1] - H[k]) < RISE && j - k < MAX_T))) j++;
+          let L = -Infinity;
+          for (let q = k + 1; q <= j; q++) L = Math.max(L, H[q]);
+          L += LIFT;
+          for (let q = k + 1; q <= j; q++) walk[q] = L;
+          k = j;
+        }
       } else if (f === 3) {
         // 木道：地面より 20 cm ほど上を、ならして
         for (let q = a; q <= b; q++) {

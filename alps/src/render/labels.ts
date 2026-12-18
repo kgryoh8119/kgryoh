@@ -165,11 +165,12 @@ export function createLabels(host: HTMLElement): Labels {
         const d = Math.hypot(l.x - cp.x, l.z - cp.z);
         if (d < l.maxD && d < vis) { l.occluded = occluded(cp, l); l.checked = true; }
       }
-      // 画面の上の帯（時刻・天気・標高・ボタン）とタイトル画面の文字に札が重なって読めなくならないように、その場所には出さない
+      // 画面の上の帯（時刻・天気・標高・ボタン）・体の状態・地図・次の目的地とタイトル画面の文字に札が重なって
+      // 読めなくならないように、その場所には出さない
       if (now - keepT > 0.5 || now < keepT) {
         keepT = now;
         keep = [];
-        for (const el of Array.from(document.querySelectorAll('#top > *, #title:not(.hidden) .titleBox > *'))) {
+        for (const el of Array.from(document.querySelectorAll('#top > *, #vitals, #mini, #goal, #title:not(.hidden) .titleBox > *'))) {
           const r = el.getBoundingClientRect();
           if (r.width > 0 && r.height > 0) keep.push([r.left - 4, r.top - 4, r.right + 4, r.bottom + 4]);
         }
