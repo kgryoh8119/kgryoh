@@ -217,6 +217,11 @@ export function loadModel(name: string, later = false): Promise<void> {
   return begin(name);
 }
 
+/** 元のデータで体が後ろ（-z）を向いている動き：ほかの動きと同じ前向きに回してそろえる（ハシゴは、体の前がハシゴ側） */
+const TURN = new Set(['ladder']);
+const Y180 = new THREE.Quaternion(0, 1, 0, 0);
+const qTurn = new THREE.Quaternion();
+
 /** 腰の高さを下げる量（元の動きの単位）：ハシゴ・壁の動きは足が高い所にある */
 const HIPS_SHIFT: Record<string, number> = { ladder: 0.765, climbDown: 1.215 };
 
@@ -284,6 +289,11 @@ function makeTemplate(name: string, g: GLTF): Template {
         // ベンチに座って飲む動き：歩いて座るまでの前後の動きを消し、その場で座る
         const ex = c.name === 'beer' ? v[(n - 1) * 3] : 0, ez = c.name === 'beer' ? v[(n - 1) * 3 + 2] : 0;
         if (dy || ex || ez) for (let i = 0; i < n; i++) { v[i * 3] -= ex; v[i * 3 + 1] -= dy; v[i * 3 + 2] -= ez; }
+        if (TURN.has(c.name)) for (let i = 0; i < n; i++) { v[i * 3] = -v[i * 3]; v[i * 3 + 2] = -v[i * 3 + 2]; }
+        tracks.push(s);
+      } else if (t.name === 'Hips.quaternion' && TURN.has(c.name)) {
+        const s = t.clone();
+        for (let i = 0; i < s.values.length; i += 4) qTurn.fromArray(s.values, i).premultiply(Y180).toArray(s.values, i);
         tracks.push(s);
       } else tracks.push(t);
     }
@@ -781,17 +791,30 @@ export function createPerson(o: Outfit): Person {
     liftFoot('Right', clamp(dr - offY, 0, 0.5));
   }
 
+  /** 足もとの上り坂の向き（x・z）と傾き。ハシゴの上ではハシゴを登る向き */
+  function uphill(x: number, z: number): [number, number, number] {
+    if (!groundFn) return [0, 1, 0];
+    const e = 0.35;
+    const gx = (groundFn(x + e, z) - groundFn(x - e, z)) / (2 * e), gz = (groundFn(x, z + e) - groundFn(x, z - e)) / (2 * e);
+    return [gx, gz, Math.hypot(gx, gz)];
+  }
+
   /** 手足を使って登る：ハシゴの上、または鎖場や岩場の急な所 */
   function climbOf(p: Pose): 'ladder' | 'rock' | null {
     const st = p.state;
     if (st !== 'walk' && st !== 'careful' && st !== 'gasp' && st !== 'wait') return null;
     const f = featFn?.(p.x, p.z) ?? null;
     const g = Math.abs(p.grade);
-    if (f === 'ladder' && g > 0.5) return 'ladder';
+    // ハシゴの上では、止まっていてもハシゴにつかまっている（登り切った端の平らな所は除く）
+    if (f === 'ladder' && (g > 0.5 || uphill(p.x, p.z)[2] > 0.8)) return 'ladder';
+    // ハシゴとハシゴの間の狭い足場：ハシゴから来たら、つかまったまま
+    if (f === 'ledge' && climbing === 'ladder') return 'ladder';
     if (f === 'chain' && g > (climbing ? 0.72 : 0.8)) return 'rock';
     return null;
   }
   let climbing: 'ladder' | 'rock' | null = null;
+  /** 登っている面の傾き（ラジアン）。止まっている間や、ハシゴの間の足場では前の値を使う */
+  let climbTh = Math.PI / 2;
 
   /** 状態と速さから、土台の動きを選ぶ */
   function chooseBase(p: Pose, moving: boolean, dt: number) {
@@ -853,6 +876,8 @@ export function createPerson(o: Outfit): Person {
         return;
       }
       if (st === 'sit' || st === 'sleep' || st === 'down' || st === 'dead' || st === 'slide') return;
+      // ハシゴ・岩場では両手がふさがっている
+      if (climbing) return;
       if (k === 'bow') { if (lastMoving) api.nod(); else playShot('bow', { speed: 1.2 }); return; }
       const reps = k === 'wave' ? 4 : 1;
       const speed = k === 'drink' ? 1.6 : 1;
@@ -866,8 +891,13 @@ export function createPerson(o: Outfit): Person {
       const st = p.state;
       const moving = p.speed > 0.08 && (st === 'walk' || st === 'careful' || st === 'gasp');
       climbing = p.hang ? null : climbOf(p);
-      // 向きはなめらかに。下りのハシゴ・岩は、壁のほうを向いて後ろ向きに下りる
-      const face = climbing && p.grade < 0 ? p.heading + Math.PI : p.heading;
+      // 向きはなめらかに。ハシゴでは登りも下りもハシゴ（岩壁）のほうを向く。下りの岩は、壁のほうを向いて後ろ向きに下りる
+      let face = climbing && p.grade < 0 ? p.heading + Math.PI : p.heading;
+      if (climbing === 'ladder') {
+        // ハシゴの上は、登る向き（壁のほう）。間の足場では向きを変えない
+        const [ux, uz, us] = uphill(p.x, p.z);
+        face = us > 0.5 ? Math.atan2(ux, uz) : root.rotation.y;
+      }
       let d = face - root.rotation.y;
       d = Math.atan2(Math.sin(d), Math.cos(d));
       root.rotation.y += d * Math.min(1, dt * 8);
@@ -965,8 +995,10 @@ export function createPerson(o: Outfit): Person {
         bones.Spine2.quaternion.multiply(qa);
       }
       // 手足で登る：体を斜面と平行になるまで前に倒し、手がハシゴ・岩に届く所まで体を斜面から離す
-      const th = Math.atan(Math.abs(p.grade));
-      const tiltT = climbing ? (Math.PI / 2 - th) * (climbing === 'rock' ? 0.85 : 1) : 0;
+      // 体を倒す角度は、歩いた坂ではなく登っている面（ハシゴ・岩）の傾きから。止まっても倒れ込まない
+      if (climbing === 'ladder') { const us = uphill(p.x, p.z)[2]; if (us > 0.5) climbTh = Math.atan(us); }
+      else if (climbing === 'rock') { const g = Math.max(Math.abs(p.grade), uphill(p.x, p.z)[2]); if (g > 0.5) climbTh = Math.atan(g); }
+      const tiltT = climbing ? (Math.PI / 2 - climbTh) * (climbing === 'rock' ? 0.85 : 1) : 0;
       climbK += ((climbing ? 1 : 0) - climbK) * Math.min(1, dt * 5);
       root.rotation.x += (tiltT - root.rotation.x) * Math.min(1, dt * 5);
       if (climbK > 0.02) {

@@ -207,13 +207,17 @@ export function advanceProgress(r: Route, x: number, z: number, idx: number, y?:
   let i = Math.max(0, Math.min(n - 1, idx));
   while (i < n - 1 && Math.hypot(P[i + 1].x - x, P[i + 1].z - z) < 2.5 && level(i + 1)) i++;
   if (i >= n - 1) return n - 1;
+  // 山頂は、その点まで行ってから先へ進む（槍ヶ岳の頂上のように、ハシゴの出口のすぐ横を下りの道が通っていても、
+  // 近くの帰り道へ飛び移って山頂の岩場を踏まずに引き返さない）
+  let cap = n - 1;
+  r.stops.forEach((q, k) => { if (q.kind === 'peak' && r.stopIdx[k] > i && r.stopIdx[k] < cap) cap = r.stopIdx[k]; });
   const here = segDist(r, i, x, z);
   // 往復（ピストン）では同じ道を戻るので、帰り道の点が近くに来る。
   // 歩いた分（今の点からの直線距離）より道のりがずっと先の点には飛ばない
   const i0 = i, s0 = P[i0].s, reach = Math.hypot(P[i0].x - x, P[i0].z - z);
   const ok = (j: number, slack: number) => P[j].s - s0 <= reach * 1.6 + slack;
   let best = { j: i, d: here - 0.75 };
-  for (let j = i + 1; j < Math.min(n - 1, i + 24); j++) {
+  for (let j = i + 1; j < Math.min(n - 1, i + 24, cap); j++) {
     if (!ok(j, 8)) break;
     const d = segDist(r, j, x, z);
     if (d < best.d) best = { j, d };
@@ -222,7 +226,7 @@ export function advanceProgress(r: Route, x: number, z: number, idx: number, y?:
   if (here > 25) {
     // 大きく外れた：前方 600 m の中で近い点を探す
     let far = { j: i, d: here };
-    for (let j = i; j < Math.min(n - 1, i + 120); j++) {
+    for (let j = i; j < Math.min(n - 1, i + 120, cap); j++) {
       if (!ok(j, 60)) break;
       const d = segDist(r, j, x, z);
       if (d < far.d) far = { j, d };

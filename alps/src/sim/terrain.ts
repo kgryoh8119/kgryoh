@@ -894,14 +894,29 @@ export interface TrailHit {
   seg: number;
 }
 
-/** 近くの登山道（線分）までの正確な距離。16 m 以上離れていれば null */
-function nearTrailExact(t: Terrain, x: number, z: number): TrailHit | null {
+/** 穂先の道（登り専用・下り専用）の上とみなす高さの差（m）。ジグザグの道は上と下の段が近いので、高さもそろう段だけ。
+ * 自動歩行は角を少し内側へ切るので、道の中心線から 2 m ほど外れて岩棚の上の方を歩くこともある */
+export const WAY_DY = 2.6;
+
+/** 近くの登山道（線分）までの正確な距離。16 m 以上離れていれば null。
+ * level のときは、穂先の道は高さもそろう段だけを見る（足もとの判定用。道までの距離・道迷いは水平の距離のまま） */
+function nearTrailExact(t: Terrain, x: number, z: number, level = false): TrailHit | null {
   let best: TrailHit | null = null;
+  let y0 = NaN;
   forTrailPtsNear(t, x, z, 1, (ti, pi) => {
     const tr = t.trails[ti], p = tr.pts[pi], q = tr.pts[Math.min(tr.pts.length - 1, pi + 1)];
     const ex = q.x - p.x, ez = q.z - p.z, L2 = ex * ex + ez * ez;
     const u = L2 > 0 ? clamp(((x - p.x) * ex + (z - p.z) * ez) / L2, 0, 1) : 0;
     const d = Math.hypot(p.x + ex * u - x, p.z + ez * u - z);
+    // 穂先の道は、真上・真下の岩壁から見ると近くても、高さが違えば道の上ではない
+    if (level && tr.oneway && d < 16) {
+      if (y0 !== y0) y0 = heightBase(t, x, z);
+      const tol = WAY_DY + d * 0.3;
+      // ハシゴは岩の段（崖）にかかるので、下の端から上の端までの高さのどこでも
+      if (p.feat === 'ladder' && q.feat === 'ladder') {
+        if (y0 < Math.min(p.y, q.y) - tol || y0 > Math.max(p.y, q.y) + tol) return;
+      } else if (Math.abs(y0 - (p.y + (q.y - p.y) * u)) > tol) return;
+    }
     if (!best || d < best.dist) best = { trail: tr, index: u > 0.5 ? Math.min(tr.pts.length - 1, pi + 1) : pi, dist: d, pt: u > 0.5 ? q : p, seg: pi };
   });
   const b = best as TrailHit | null;
@@ -939,7 +954,7 @@ export interface Ground {
 
 /** 足もとの様子 */
 export function groundAt(t: Terrain, x: number, z: number): Ground {
-  const hit = nearTrailExact(t, x, z);
+  const hit = nearTrailExact(t, x, z, true);
   const onTrail = !!hit && hit.dist < 2.5;
   const snow = snowAt(t, x, z);
   const crater = t.craters.some((c) => Math.hypot(x - c.x, z - c.z) < c.r);
@@ -958,6 +973,17 @@ export function groundAt(t: Terrain, x: number, z: number): Ground {
     if (l > 1e-6) way = { dx: (b.x - a.x) / l, dz: (b.z - a.z) / l, name: hit.trail.name };
   }
   return { surf, onTrail, chain: onTrail && hit!.pt.chain, ladder, nearLadder, way, road: onTrail && hit!.trail.kind !== 'path', snow, crater };
+}
+
+/** 槍の穂先の岩壁：穂先のまわりの急な岩（3112 m より上。山頂の岩場は除く）。道（ペンキの印）を外れては登り下りできない */
+export function spireWallAt(t: Terrain, x: number, z: number): boolean {
+  const Y = t.yari;
+  if (!Y || Math.abs(x - Y.x) > 95 || Math.abs(z - Y.z) > 95) return false;
+  if (heightBase(t, x, z) < Y.y - 68 || topDist(Y, x, z) < 0) return false;
+  const e = 1.5;
+  const gx = (heightBase(t, x + e, z) - heightBase(t, x - e, z)) / (2 * e);
+  const gz = (heightBase(t, x, z + e) - heightBase(t, x, z - e)) / (2 * e);
+  return Math.hypot(gx, gz) > 0.75;
 }
 
 /** 足もとの地表（道の上なら登山道・鎖場） */

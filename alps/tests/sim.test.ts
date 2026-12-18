@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { decodeCore } from '../src/sim/data.ts';
-import { buildTerrain, cloneTerrain, groundAt, heightAt, placeByName, insideHut, sheltersNear, signalAt, trailDistAt, type Terrain } from '../src/sim/terrain.ts';
+import { buildTerrain, cloneTerrain, groundAt, heightAt, placeByName, insideHut, sheltersNear, signalAt, trailDistAt, spireWallAt, type Terrain } from '../src/sim/terrain.ts';
 import { newGame, step, carriedKg, NO_INPUT, type Input, type NewGameOptions } from '../src/sim/game.ts';
 import { tobler, walkSpeed, pandolf, thermalStep, FITNESS } from '../src/sim/body.ts';
 import { slipRate, qteWindow, startSlide, slideStep, pressArrest, type SlipFactors } from '../src/sim/hazards.ts';
@@ -585,6 +585,62 @@ describe('槍の穂先', () => {
     // コースタイムは往復 1 時間前後
     expect(r.hours).toBeGreaterThan(0.6);
     expect(r.hours).toBeLessThan(1.4);
+  });
+
+  it('道の上（中心から左右 0.7 m）は道と判定され、道の外の岩壁へは出られない', () => {
+    const t = base;
+    for (const tr of t.trails.filter((q) => q.oneway)) {
+      let miss = 0;
+      for (let i = 0; i + 1 < tr.pts.length; i++) {
+        const a = tr.pts[i], b = tr.pts[i + 1], L = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+        const nx = -(b.z - a.z) / L, nz = (b.x - a.x) / L;
+        for (let k = 0; k <= 4; k++) for (const off of [0, -0.7, 0.7]) {
+          if (!groundAt(t, a.x + (b.x - a.x) * k / 4 + nx * off, a.z + (b.z - a.z) * k / 4 + nz * off).onTrail) miss++;
+        }
+      }
+      expect(miss, tr.name).toBe(0);
+    }
+    // 道の上から 8 方向へ歩いてみる：道を外れて岩壁の上に出ることはない
+    const s = game({ stops: ['槍ヶ岳山荘', '槍ヶ岳'] });
+    const p = s.player;
+    let esc = 0, blocked = 0;
+    for (const tr of t.trails.filter((q) => q.oneway)) for (let i = 2; i < tr.pts.length - 2; i += 3) {
+      const a = tr.pts[i];
+      if (a.y < 3115) continue;
+      for (let k = 0; k < 8; k++) {
+        const ang = (k * Math.PI) / 4;
+        p.x = a.x; p.z = a.z; p.y = heightAt(t, a.x, a.z); p.mode = 'walk'; p.fatigue = 0; p.energy = 1500; p.lost = false;
+        for (let j = 0; j < 6; j++) {
+          step(s, { ...idle, mx: Math.sin(ang), mz: Math.cos(ang) }, 0.5);
+          if (p.blocked?.includes('岩壁')) blocked++;
+          if (p.mode !== 'walk') break;
+        }
+        if (p.mode === 'walk' && !groundAt(t, p.x, p.z).onTrail && spireWallAt(t, p.x, p.z)) esc++;
+      }
+    }
+    expect(esc).toBe(0);
+    expect(blocked).toBeGreaterThan(0);
+    // 止まった理由は画面に出る
+    expect(s.log.some((e) => e.text.includes('岩壁だ'))).toBe(true);
+  });
+
+  it('山頂に立ったと数えるのは、ハシゴを登りきって岩場の上に出てから', () => {
+    const s = game({ stops: ['槍ヶ岳山荘', '槍ヶ岳'] });
+    const [, l] = ladders(s.terrain, 'up').slice(-2);
+    const p = s.player;
+    // 最後のハシゴの上の方：まだ山頂ではない
+    p.x = l.a.x + (l.b.x - l.a.x) * 0.85; p.z = l.a.z + (l.b.z - l.a.z) * 0.85; p.y = l.a.y + (l.b.y - l.a.y) * 0.85;
+    run(s, 2);
+    expect(s.stats.summits).not.toContain('槍ヶ岳');
+    // ハシゴを上がりきった所（出口の鉄の枠の中）：まだ数えない
+    p.x = l.b.x + (l.b.x - l.a.x) * 0.15; p.z = l.b.z + (l.b.z - l.a.z) * 0.15; p.y = heightAt(s.terrain, p.x, p.z);
+    run(s, 2);
+    expect(s.stats.summits).not.toContain('槍ヶ岳');
+    // 岩場の上（三角点のあたり）
+    const Y = s.terrain.yari!;
+    p.x = Y.x; p.z = Y.z; p.y = heightAt(s.terrain, Y.x, Y.z);
+    run(s, 2);
+    expect(s.stats.summits).toContain('槍ヶ岳');
   });
 
   const onTopLadder = (o: { fatigue?: number; energy?: number } = {}) => {

@@ -157,6 +157,7 @@ export function createGround(): Ground {
   let fineKey = '';
   let fineOn = false;
   let fineStep = 1;
+  let fineGrid: { I: number[]; J: number[]; ci: Int32Array; cj: Int32Array; mi: number } | null = null;
 
   // ---- 区画
 
@@ -346,9 +347,22 @@ export function createGround(): Ground {
     const key = `${tt.rev}:${tt.season.id}:${fineStep}:${P.x0}:${P.z0}:${tt.craters.length}`;
     if (fineMesh && key === fineKey) return;
     fineKey = key;
-    const st = fineStep, m = Math.floor((P.n - 1) / st) + 1, cs = P.cell * st;
-    const pos = new Float32Array(m * m * 3), nor = new Float32Array(m * m * 3), col = new Float32Array(m * m * 3);
-    const hs = new Float32Array(m * m);
+    // 格子の点（細かい格子の番号）。粗く描くとき（fineStep 2）も、道（ハシゴ・鎖の岩棚）のまわりは細かい格子のまま描く。
+    // 1.5 m ごとにすると、幅 1 m ほどの岩棚や段の上を三角形が 1 m も覆って、人が岩に埋まって見える
+    const st = fineStep;
+    const lines = (lo: number, hi: number) => {
+      const out: number[] = [];
+      for (let q = 0; q < P.n; q++) if (st === 1 || q % 2 === 0 || (q >= lo && q <= hi) || q === P.n - 1) out.push(q);
+      return out;
+    };
+    let bx0 = Infinity, bx1 = -Infinity, bz0 = Infinity, bz1 = -Infinity;
+    for (const R of tt.yari?.routes ?? []) for (const q of R.pts) { bx0 = Math.min(bx0, q.x); bx1 = Math.max(bx1, q.x); bz0 = Math.min(bz0, q.z); bz1 = Math.max(bz1, q.z); }
+    const MG = 10, toI = (v: number, o: number) => clamp(Math.round((v - o) / P.cell), 2, P.n - 3);
+    const I = lines(toI(bx0 - MG, P.x0), toI(bx1 + MG, P.x0)), J = lines(toI(bz0 - MG, P.z0), toI(bz1 + MG, P.z0));
+    const mi = I.length, mj = J.length;
+    const X = I.map((q) => P.x0 + q * P.cell), Z = J.map((q) => P.z0 + q * P.cell);
+    const pos = new Float32Array(mi * mj * 3), nor = new Float32Array(mi * mj * 3), col = new Float32Array(mi * mj * 3);
+    const hs = new Float32Array(mi * mj);
     const yAt = (x: number, z: number, k: number) => {
       let y = P.h[k] + detailAt(tt, x, z);
       for (const c of tt.craters) {
@@ -357,24 +371,22 @@ export function createGround(): Ground {
       }
       return y;
     };
-    for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) {
-      const x = P.x0 + i * cs, z = P.z0 + j * cs;
-      hs[j * m + i] = yAt(x, z, j * st * P.n + i * st);
-    }
+    const yIdx = (pi: number, pj: number) => yAt(P.x0 + pi * P.cell, P.z0 + pj * P.cell, pj * P.n + pi);
+    for (let j = 0; j < mj; j++) for (let i = 0; i < mi; i++) hs[j * mi + i] = yIdx(I[i], J[j]);
     // ふち：3 m ごとの点のあいだはまっすぐ（足もとの格子の三角形の辺と同じ）
-    const per = Math.round(NEAR_CELL / cs);
-    const edge = (get: (q: number) => number, set: (q: number, v: number) => void) => {
-      for (let q = 0; q < m; q++) {
-        const r = q % per;
-        if (!r) continue;
-        const a = q - r, b = Math.min(m - 1, a + per);
-        set(q, get(a) + (get(b) - get(a)) * (r / per));
-      }
+    const per = Math.round(NEAR_CELL / P.cell);
+    const seg = (q: number, n: number): [number, number, number] => {
+      const r = q % per, a = q - r;
+      return [a, Math.min(n - 1, a + per), r / per];
     };
-    edge((q) => hs[q], (q, v) => { hs[q] = v; });
-    edge((q) => hs[(m - 1) * m + q], (q, v) => { hs[(m - 1) * m + q] = v; });
-    edge((q) => hs[q * m], (q, v) => { hs[q * m] = v; });
-    edge((q) => hs[q * m + m - 1], (q, v) => { hs[q * m + m - 1] = v; });
+    for (let i = 0; i < mi; i++) for (const [j, pj] of [[0, J[0]], [mj - 1, J[mj - 1]]]) {
+      const [a, b, f] = seg(I[i], P.n);
+      if (f) hs[j * mi + i] = yIdx(a, pj) + (yIdx(b, pj) - yIdx(a, pj)) * f;
+    }
+    for (let j = 0; j < mj; j++) for (const [i, pi] of [[0, I[0]], [mi - 1, I[mi - 1]]]) {
+      const [a, b, f] = seg(J[j], P.n);
+      if (f) hs[j * mi + i] = yIdx(pi, a) + (yIdx(pi, b) - yIdx(pi, a)) * f;
+    }
     // 道（穂先のルート）の中心線
     const segs: number[] = [];
     for (const R of tt.yari?.routes ?? []) for (let k = 0; k + 1 < R.pts.length; k++) segs.push(R.pts[k].x, R.pts[k].z, R.pts[k + 1].x, R.pts[k + 1].z);
@@ -390,13 +402,12 @@ export function createGround(): Ground {
     const { nx, cell } = tt;
     const tmp = [0, 0, 0], acc = [0, 0, 0];
     const winter = tt.season.id === 'winter' || tt.season.id === 'spring';
-    for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) {
-      const k = j * m + i, o = k * 3;
-      const x = P.x0 + i * cs, z = P.z0 + j * cs, y = hs[k];
+    for (let j = 0; j < mj; j++) for (let i = 0; i < mi; i++) {
+      const k = j * mi + i, o = k * 3;
+      const x = X[i], z = Z[j], y = hs[k];
       pos[o] = x; pos[o + 1] = y; pos[o + 2] = z;
-      const hl = hs[j * m + Math.max(0, i - 1)], hr = hs[j * m + Math.min(m - 1, i + 1)];
-      const hu = hs[Math.max(0, j - 1) * m + i], hd = hs[Math.min(m - 1, j + 1) * m + i];
-      const gx = (hr - hl) / ((Math.min(m - 1, i + 1) - Math.max(0, i - 1)) * cs), gz = (hd - hu) / ((Math.min(m - 1, j + 1) - Math.max(0, j - 1)) * cs);
+      const il = Math.max(0, i - 1), ir = Math.min(mi - 1, i + 1), ju = Math.max(0, j - 1), jd = Math.min(mj - 1, j + 1);
+      const gx = (hs[j * mi + ir] - hs[j * mi + il]) / (X[ir] - X[il]), gz = (hs[jd * mi + i] - hs[ju * mi + i]) / (Z[jd] - Z[ju]);
       const nl = Math.hypot(gx, 1, gz);
       nor[o] = -gx / nl; nor[o + 1] = 1 / nl; nor[o + 2] = -gz / nl;
       // 足もとの地面と同じ色（15 m 格子の 4 つを混ぜる）
@@ -447,16 +458,22 @@ export function createGround(): Ground {
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    const idx = new Uint32Array((m - 1) * (m - 1) * 6);
+    const idx = new Uint32Array((mi - 1) * (mj - 1) * 6);
     let q = 0;
-    for (let j = 0; j < m - 1; j++) for (let i = 0; i < m - 1; i++) {
-      const a = j * m + i, b = a + 1, c = a + m, d = c + 1;
-      if ((i + j) & 1) { idx[q++] = a; idx[q++] = c; idx[q++] = b; idx[q++] = b; idx[q++] = c; idx[q++] = d; }
+    for (let j = 0; j < mj - 1; j++) for (let i = 0; i < mi - 1; i++) {
+      const a = j * mi + i, b = a + 1, c = a + mi, d = c + 1;
+      if ((I[i] + J[j]) & 1) { idx[q++] = a; idx[q++] = c; idx[q++] = b; idx[q++] = b; idx[q++] = c; idx[q++] = d; }
       else { idx[q++] = a; idx[q++] = c; idx[q++] = d; idx[q++] = a; idx[q++] = d; idx[q++] = b; }
     }
     g.setIndex(new THREE.BufferAttribute(idx, 1));
     g.computeBoundingSphere();
-    (fineMesh as THREE.Mesh & { userData: { m: number; cs: number } }).userData = { m, cs };
+    // 足もとの高さを三角形から求めるための表：細かい格子の番号 → 描いている格子の番号
+    const look = (L: number[]) => {
+      const a = new Int32Array(P.n);
+      for (let k = 0, q2 = 0; k < P.n; k++) { while (q2 + 1 < L.length - 1 && L[q2 + 1] <= k) q2++; a[k] = q2; }
+      return a;
+    };
+    fineGrid = { I, J, ci: look(I), cj: look(J), mi };
   }
 
   // ---- 遠景の山並み
@@ -585,15 +602,15 @@ export function createGround(): Ground {
     inNear: (x, z, m = 0) => Math.abs(x - nearCenter.x) < NEAR_H - m && Math.abs(z - nearCenter.y) < NEAR_H - m,
     surfaceY(x, z) {
       // 槍の穂先の細かい地面
-      if (fineOn && fineMesh && t?.patch) {
-        const P = t.patch;
-        const { m, cs } = fineMesh.userData as { m: number; cs: number };
-        const fx = (x - P.x0) / cs, fz = (z - P.z0) / cs;
-        if (fx >= 0 && fz >= 0 && fx < m - 1 && fz < m - 1) {
-          const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
+      if (fineOn && fineMesh && fineGrid && t?.patch) {
+        const P = t.patch, F = fineGrid, m = F.mi;
+        const px = (x - P.x0) / P.cell, pz = (z - P.z0) / P.cell;
+        if (px >= 0 && pz >= 0 && px < P.n - 1 && pz < P.n - 1) {
+          const i = F.ci[Math.floor(px)], j = F.cj[Math.floor(pz)];
+          const u = (px - F.I[i]) / (F.I[i + 1] - F.I[i]), v = (pz - F.J[j]) / (F.J[j + 1] - F.J[j]);
           const p = fineMesh.geometry.attributes.position.array as Float32Array;
           const ya = p[(j * m + i) * 3 + 1], yb = p[(j * m + i + 1) * 3 + 1], yc = p[((j + 1) * m + i) * 3 + 1], yd = p[((j + 1) * m + i + 1) * 3 + 1];
-          if ((i + j) & 1) return u + v < 1 ? ya + (yb - ya) * u + (yc - ya) * v : yd + (yc - yd) * (1 - u) + (yb - yd) * (1 - v);
+          if ((F.I[i] + F.J[j]) & 1) return u + v < 1 ? ya + (yb - ya) * u + (yc - ya) * v : yd + (yc - yd) * (1 - u) + (yb - yd) * (1 - v);
           return v > u ? ya + (yd - yc) * u + (yc - ya) * v : ya + (yb - ya) * u + (yd - yb) * v;
         }
       }

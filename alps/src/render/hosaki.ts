@@ -35,7 +35,7 @@ export interface Hosaki {
   /** ハシゴの上なら足の高さ（ハシゴの線）。外なら null */
   groundY(x: number, z: number): number | null;
   /** ハシゴ・鎖場（足場のピンを含む） */
-  featAt(x: number, z: number): 'ladder' | 'chain' | null;
+  featAt(x: number, z: number): 'ladder' | 'ledge' | 'chain' | null;
 }
 
 interface Seg { a: V3; b: V3; f: YFeat }
@@ -64,6 +64,22 @@ export function buildHosaki(g: GeoBuf, t: Terrain, surf: (x: number, z: number) 
 
   // ---- ハシゴ
   const ladders: { p0: V3; p1: V3 }[] = [];
+  // ハシゴとハシゴの間の狭い足場（2.5 m 未満）：ここでは向き直らず、壁を向いたまま次のハシゴへ移る
+  const ledges: Seg[] = [];
+  {
+    let k = 0;
+    for (const R of Y.routes) {
+      const n = R.pts.length - 1;
+      for (let i = 0; i < n; i++) {
+        if (segs[k + i].f === 'ladder') continue;
+        let j = i, len = 0;
+        while (j < n && segs[k + j].f !== 'ladder') { len += Math.hypot(segs[k + j].b[0] - segs[k + j].a[0], segs[k + j].b[2] - segs[k + j].a[2]); j++; }
+        if (i > 0 && j < n && len < 2.5) for (let m = i; m < j; m++) ledges.push(segs[k + m]);
+        i = j - 1;
+      }
+      k += n;
+    }
+  }
   let seed = 0;
   for (const s of segs) if (s.f === 'ladder') ladder(s.a, s.b, ++seed);
 
@@ -359,13 +375,18 @@ export function buildHosaki(g: GeoBuf, t: Terrain, surf: (x: number, z: number) 
   const x0 = Math.min(...segs.map((s) => Math.min(s.a[0], s.b[0]))) - 2, x1 = Math.max(...segs.map((s) => Math.max(s.a[0], s.b[0]))) + 2;
   const z0 = Math.min(...segs.map((s) => Math.min(s.a[2], s.b[2]))) - 2, z1 = Math.max(...segs.map((s) => Math.max(s.a[2], s.b[2]))) + 2;
   const inBox = (x: number, z: number) => x > x0 && x < x1 && z > z0 && z < z1;
+  // 上や下の段のハシゴ・鎖（真上から見ると近い）を拾わない：足もとの地面がその高さの範囲にあるときだけ
+  const level = (x: number, z: number, ya: number, yb: number) => {
+    const y = surf(x, z);
+    return y > Math.min(ya, yb) - 1.8 && y < Math.max(ya, yb) + 1.8;
+  };
   return {
     groundY(x, z) {
       if (!inBox(x, z)) return null;
       let best = 0.55, y: number | null = null;
       for (const l of ladders) {
         const [d, u] = hdist(x, z, l.p0, l.p1);
-        if (d < best && u > -0.05 && u < 1.05) { best = d; y = l.p0[1] + (l.p1[1] - l.p0[1]) * clamp(u, 0, 1); }
+        if (d < best && u > -0.05 && u < 1.05 && level(x, z, l.p0[1], l.p1[1])) { best = d; y = l.p0[1] + (l.p1[1] - l.p0[1]) * clamp(u, 0, 1); }
       }
       return y;
     },
@@ -373,9 +394,14 @@ export function buildHosaki(g: GeoBuf, t: Terrain, surf: (x: number, z: number) 
       if (!inBox(x, z)) return null;
       for (const l of ladders) {
         const [d, u] = hdist(x, z, l.p0, l.p1);
-        if (d < 0.6 && u > -0.02 && u < 1.02) return 'ladder';
+        if (d < 0.6 && u > -0.02 && u < 1.02 && level(x, z, l.p0[1], l.p1[1])) return 'ladder';
       }
-      for (const s of segs) if ((s.f === 'chain' || s.f === 'pins') && hdist(x, z, s.a, s.b)[0] < 1) return 'chain';
+      for (const s of ledges) if (hdist(x, z, s.a, s.b)[0] < 0.6 && level(x, z, s.a[1], s.b[1])) return 'ledge';
+      for (const s of segs) {
+        if ((s.f !== 'chain' && s.f !== 'pins') || hdist(x, z, s.a, s.b)[0] >= 1) continue;
+        const [, u] = hdist(x, z, s.a, s.b), y = s.a[1] + (s.b[1] - s.a[1]) * clamp(u, 0, 1);
+        if (Math.abs(surf(x, z) - y) < 2) return 'chain';
+      }
       return null;
     },
   };

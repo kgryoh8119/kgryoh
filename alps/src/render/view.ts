@@ -608,7 +608,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     let want = 0;
     if (s && !cine && cam.mode === 'follow') {
       const f = props.featAt(px, pz);
-      if (f === 'ladder' || f === 'chain') {
+      if (f === 'ladder' || f === 'ledge' || f === 'chain') {
         const [gx, gz] = gradAt(t, px, pz);
         const g = Math.hypot(gx, gz);
         if (g > 0.6) {
@@ -698,9 +698,20 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
         pos.y += Math.sin(time * 1.3 + 1) * 0.04 * expo;
       }
       // 地面にめりこまない
+      const gAt = (x: number, z: number) => (ground.inNear(x, z) ? Math.max(heightAt(t, x, z), ground.surfaceY(x, z)) : heightBase(t, x, z));
       if (inField(t, pos.x, pos.z)) {
-        const gy = (ground.inNear(pos.x, pos.z) ? heightAt(t, pos.x, pos.z) : heightBase(t, pos.x, pos.z)) + 0.9;
+        const gy = gAt(pos.x, pos.z) + 0.9;
         if (pos.y < gy) pos.y = gy;
+        // 自分とのあいだに岩（切り立った岩壁）があれば、見えるところまでカメラを上げる
+        for (let it = 0; it < 8; it++) {
+          let hit = false;
+          for (let k = 2; k < 12; k++) {
+            const f = k / 12, qx = target.x + (pos.x - target.x) * f, qz = target.z + (pos.z - target.z) * f;
+            if (target.y + (pos.y - target.y) * f < gAt(qx, qz) + 0.35) { hit = true; break; }
+          }
+          if (!hit) break;
+          pos.y += 1.2;
+        }
       }
       farCam.lookAt(target.x, target.y + Math.min(2, d * 0.04), target.z);
       // 救助ヘリが来るとき：少し離れて、自分とヘリの両方が入るように見上げる
@@ -743,7 +754,13 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     if (t && t !== terrain) setTerrain(t);
     if (!terrain) { renderer.clear(); return; }
     if (s && !photo && cam.mode === 'follow' && cam.manual <= 0 && s.player.moving && s.player.mode === 'walk') {
-      let d = s.player.heading - cam.yaw;
+      // ハシゴ・鎖場を下りるときは、後ろ（岩壁の中）からではなく谷の側から、壁に向かう自分を見る
+      let want = s.player.heading;
+      if (expo > 0.2) {
+        const ux = -expoDir.x, uz = -expoDir.y;
+        if (Math.sin(want) * ux + Math.cos(want) * uz < -0.2) want = Math.atan2(ux, uz);
+      }
+      let d = want - cam.yaw;
       d = Math.atan2(Math.sin(d), Math.cos(d));
       cam.yaw += d * Math.min(1, dt * (s.auto ? 1.1 : 0.7));
     }

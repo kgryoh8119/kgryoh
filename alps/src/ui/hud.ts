@@ -594,7 +594,8 @@ export function createHud(o: HudOpts): Hud {
       const r = s.route;
       let goal = '';
       if (r && !s.freeRoam) {
-        const k = r.stopIdx.findIndex((ix) => ix > s.routeIdx + 2);
+        // まだ立っていない山頂は、すぐ先（ハシゴの上など点が細かい所）でも次の目的地にする
+        const k = r.stopIdx.findIndex((ix, i) => ix > s.routeIdx + 2 || (ix >= s.routeIdx && r.stops[i].kind === 'peak' && !s.stats.summits.includes(r.stops[i].name)));
         if (k >= 0) {
           const stop = r.stops[k];
           const rem = r.pts[r.stopIdx[k]].s - r.pts[Math.min(s.routeIdx, r.pts.length - 1)].s;

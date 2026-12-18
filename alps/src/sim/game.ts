@@ -3,7 +3,7 @@ import { stepHelis, makeHeli, flyable, hoisting, heliCap, FLY_IN, PLAYER_LIFTED 
 import { clamp } from './noise.ts';
 import { mulberry32, range, pick } from './rng.ts';
 import {
-  heightAt, heightBase, gradAt, groundAt, signalAt, trailDistAt, exposureAt, inField, sheltersNear, hutsNear, insideHut, hutLocal, nearestTrail,
+  heightAt, heightBase, gradAt, groundAt, spireWallAt, signalAt, trailDistAt, exposureAt, inField, sheltersNear, hutsNear, insideHut, hutLocal, nearestTrail,
   applySeason, placeByName, SURFACES, S, type Terrain, type Place,
 } from './terrain.ts';
 import { makeLoadout, packKg, has, sleepRating, recommendPacking, type Packing, type StayStyle } from './gear.ts';
@@ -21,6 +21,7 @@ import { hutOpen, clinicOpen, PARK_RULE, type HutInfo } from './huts.ts';
 import { say, clockText } from './log.ts';
 import { ENDED, type GameState, type Player, type PlayMode, type SleepReport, type Body } from './state.ts';
 import { zoneAt } from './zones.ts';
+import { topDist } from './yari.ts';
 import { cosmeticOf, defaultSel, type Cosmetic } from './wardrobe.ts';
 import { repel } from './party.ts';
 
@@ -364,11 +365,16 @@ function autoDir(s: GameState): [number, number] | null {
     return dy > 2.5 && dy > 2 * Math.hypot(P[k].x - P[k - 1].x, P[k].z - P[k - 1].z)
       && groundAt(s.terrain, (P[k].x + P[k - 1].x) / 2, (P[k].z + P[k - 1].z) / 2).ladder;
   };
+  // 山頂は、その点まで行ってから先へ（槍ヶ岳の頂上は狭く、下りの道がハシゴの出口のすぐ横へ戻ってくるので、
+  // 先の点を「近い」として山頂を踏まずに引き返さない）
+  let cap = P.length - 1;
+  r.stops.forEach((q, k) => { if (q.kind === 'peak' && r.stopIdx[k] >= i0 && r.stopIdx[k] < cap) cap = r.stopIdx[k]; });
   let i = i0, acc = 0;
   while (i < P.length - 1) {
     const high = Math.abs(P[i].y - p.y) > 2.5 && ladderEnd(i);
     const near = Math.hypot(P[i].x - p.x, P[i].z - p.z) < 3 && !high;
     if (near && i > s.routeIdx) s.routeIdx = i;
+    if (i >= cap && !near) break;
     if (acc >= 4 && !near) break;
     if (high) break;
     acc += Math.hypot(P[i + 1].x - P[i].x, P[i + 1].z - P[i].z);
@@ -425,12 +431,15 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
   const step = !here.ladder && !ahead.ladder && (here.chain || ahead.chain) ? groundAt(t, p.x + dx * 0.5, p.z + dz * 0.5) : null;
   let lim = here.ladder || ahead.ladder || step?.ladder ? 12 : here.chain || ahead.chain ? 3 : here.onTrail && ahead.onTrail ? 1.8 : 1;
   // 道のすぐ外（滑り落ちて止まった所など）から道へ戻るときは、手も使ってよじ登れる
-  if (lim < 2 && !here.onTrail) {
+  let back = false;
+  if (!here.onTrail) {
     const d0 = trailDistAt(t, p.x, p.z);
-    if (d0 < 8 && trailDistAt(t, p.x + dx * look, p.z + dz * look) < d0 - 0.5) lim = 2;
+    back = d0 < 8 && trailDistAt(t, p.x + dx * look, p.z + dz * look) < d0 - 0.5;
+    if (back && lim < 2) lim = 2;
   }
   // 槍の穂先は登り専用・下り専用の道に分かれている（すれ違えないので逆には進まない）
-  if (here.way && dx * here.way.dx + dz * here.way.dz < -0.6) {
+  // 山頂の岩場の上は、どちらの道でもない（向きの注意は出さない）
+  if (here.way && dx * here.way.dx + dz * here.way.dz < -0.6 && !(t.yari && topDist(t.yari, p.x, p.z) < 0.5)) {
     const w = s as GameState & { wayWarned?: number };
     if (s.t - (w.wayWarned ?? -1e9) > 40) {
       w.wayWarned = s.t;
@@ -512,6 +521,14 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
     nx = hbx.x + u2 * cs + v2 * sn;
     nz = hbx.z - u2 * sn + v2 * cs;
     if (insideHut(hbx, nx, nz, 0.4) || Math.hypot(nx - p.x, nz - p.z) < 1e-3) { nx = p.x; nz = p.z; p.blocked = '山小屋の壁'; }
+  }
+  // 槍の穂先：道（ペンキの印）の外は切り立った岩壁。道を外れては登り下りできない（滑り落ちたあとは、道へ戻る向きだけ）
+  if (t.yari && !back && spireWallAt(t, nx, nz) && !groundAt(t, nx, nz).onTrail) {
+    p.blocked = '岩壁だ。ペンキの印の道を外れては進めない'; p.speed = 0;
+    // 自分で歩いているときは、止まった理由を知らせる（何度も出さない）
+    const w = s as GameState & { wallWarned?: number };
+    if (!s.auto && s.t - (w.wallWarned ?? -1e9) > 12) { w.wallWarned = s.t; say(s, `${p.blocked}（○の印をたどろう）`, 'warn', 2.5); }
+    return;
   }
   const moved = Math.hypot(nx - p.x, nz - p.z);
   const ny = heightAt(t, nx, nz);
@@ -778,8 +795,12 @@ function checkPlace(s: GameState) {
       const top = pl.top ?? pl;
       const dt2 = Math.hypot(top.x - p.x, top.z - p.z);
       // 切り立った穂先（槍ヶ岳）は、すぐ下の岩棚でも 10 m 以内に入るので、高さもほぼ同じ所まで登ってから
+      // ハシゴの途中では数えない（ハシゴを登りきって、山頂の岩場に立ってから）
       const steep = !!t.yari && Math.hypot(top.x - t.yari.x, top.z - t.yari.z) < 1;
-      if (dt2 < (steep ? 6 : 10) && Math.abs(top.y - p.y) < (steep ? 2.5 : 20)) {
+      const onTop = steep
+        ? dt2 < 6 && Math.abs(top.y - p.y) < 1.6 && topDist(t.yari!, p.x, p.z) < 0.6 && !groundAt(t, p.x, p.z).nearLadder
+        : dt2 < 10 && Math.abs(top.y - p.y) < 20;
+      if (onTop) {
         s.touched.add(pl.name);
         if (!s.stats.summits.includes(pl.name)) {
           s.stats.summits.push(pl.name);
