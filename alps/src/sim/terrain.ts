@@ -861,8 +861,8 @@ export function heightAt(t: Terrain, x: number, z: number): number {
 
 /** なめらかな勾配（dh/dx, dh/dz）。細かな凹凸は含めない（崩落のくぼみは含める） */
 export function gradAt(t: Terrain, x: number, z: number): [number, number] {
-  // 槍ヶ岳の山頂の岩場（幅 2.6 m）の上は細かく測る。±3 m で測ると両側の崖を拾い、平らな岩場が急斜面になってしまう
-  const e = t.yari && Math.abs(x - t.yari.x) < 8 && Math.abs(z - t.yari.z) < 8 && topDist(t.yari, x, z) < -0.15 ? 0.6 : 3;
+  // 槍ヶ岳の山頂の岩場（幅 4.4 m）の上は細かく測る。±3 m で測ると両側の崖を拾い、平らな岩場が急斜面になってしまう
+  const e = t.yari && Math.abs(x - t.yari.x) < 12 && Math.abs(z - t.yari.z) < 12 && topDist(t.yari, x, z) < -0.15 ? 0.6 : 3;
   const hb = (px: number, pz: number) => heightBase(t, px, pz) + (t.craters.length ? craterAt(t, px, pz) : 0);
   return [(hb(x + e, z) - hb(x - e, z)) / (2 * e), (hb(x, z + e) - hb(x, z - e)) / (2 * e)];
 }
@@ -958,7 +958,12 @@ export interface Ground {
 /** 足もとの様子 */
 export function groundAt(t: Terrain, x: number, z: number): Ground {
   const hit = nearTrailExact(t, x, z, true);
-  const onTrail = !!hit && hit.dist < 2.5;
+  // 槍の穂先の道（登り専用・下り専用）は、岩壁につけたペンキの印の幅だけ。ハシゴは幅 45 cm なので、
+  // 中心から 0.75 m まで（2 本のハシゴの間の急な岩は、どちらの道でもない）
+  const way = !!hit && !!hit.trail.oneway;
+  const P0 = hit?.trail.pts;
+  const onLadderSeg = !!hit && P0![hit.seg].feat === 'ladder' && P0![Math.min(P0!.length - 1, hit.seg + 1)].feat === 'ladder';
+  const onTrail = !!hit && hit.dist < (way ? (onLadderSeg ? 0.75 : 1.3) : 2.5);
   const snow = snowAt(t, x, z);
   const crater = t.craters.some((c) => Math.hypot(x - c.x, z - c.z) < c.r);
   let surf: SurfaceId;
@@ -967,15 +972,15 @@ export function groundAt(t: Terrain, x: number, z: number): Ground {
   else if (onTrail) surf = hit!.trail.kind === 'path' ? (hit!.pt.chain ? (hit!.pt.rock ? S.ROCK : S.CHAIN) : S.TRAIL) : S.ROAD;
   else surf = surfaceAtGround(t, x, z);
   const P = hit?.trail.pts;
-  const ladder = !!hit && hit.dist < 1.5 && P![hit.seg].feat === 'ladder' && P![Math.min(P!.length - 1, hit.seg + 1)].feat === 'ladder';
+  const ladder = !!hit && hit.dist < (way ? 0.75 : 1.5) && onLadderSeg;
   const nearLadder = !!hit && hit.dist < 1.5 && (P![hit.seg].feat === 'ladder' || P![Math.min(P!.length - 1, hit.seg + 1)].feat === 'ladder');
-  let way: Ground['way'] = null;
+  let wayDir: Ground['way'] = null;
   if (hit && hit.trail.oneway && hit.dist < 1.2 && hit.seg >= 2 && hit.seg <= P!.length - 4) {
     const a = P![hit.seg], b = P![hit.seg + 1];
     const l = Math.hypot(b.x - a.x, b.z - a.z);
-    if (l > 1e-6) way = { dx: (b.x - a.x) / l, dz: (b.z - a.z) / l, name: hit.trail.name };
+    if (l > 1e-6) wayDir = { dx: (b.x - a.x) / l, dz: (b.z - a.z) / l, name: hit.trail.name };
   }
-  return { surf, onTrail, chain: onTrail && hit!.pt.chain, ladder, nearLadder, way, road: onTrail && hit!.trail.kind !== 'path', snow, crater };
+  return { surf, onTrail, chain: onTrail && hit!.pt.chain, ladder, nearLadder, way: wayDir, road: onTrail && hit!.trail.kind !== 'path', snow, crater };
 }
 
 /** 槍の穂先の岩壁：穂先のまわりの急な岩（3112 m より上。山頂の岩場は除く）。道（ペンキの印）を外れては登り下りできない */

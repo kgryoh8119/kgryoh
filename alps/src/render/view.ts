@@ -756,13 +756,22 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     if (s && !photo && cam.mode === 'follow' && cam.manual <= 0 && s.player.moving && s.player.mode === 'walk') {
       // ハシゴ・鎖場を下りるときは、後ろ（岩壁の中）からではなく谷の側から、壁に向かう自分を見る
       let want = s.player.heading;
+      let pinned = false;
       if (expo > 0.2) {
         const ux = -expoDir.x, uz = -expoDir.y;
-        if (Math.sin(want) * ux + Math.cos(want) * uz < -0.2) want = Math.atan2(ux, uz);
+        if (Math.sin(want) * ux + Math.cos(want) * uz < -0.2) { want = Math.atan2(ux, uz); pinned = true; }
       }
       let d = want - cam.yaw;
       d = Math.atan2(Math.sin(d), Math.cos(d));
-      cam.yaw += d * Math.min(1, dt * (s.auto ? 1.1 : 0.7));
+      // 自分で歩くとき（スティック・方向キー）は、カメラは回さない。入力は画面の向きが基準なので、
+      // 歩く向きをカメラが追うと「横を押す→カメラが回る→さらに横へ」とぐるぐる回ってしまう。
+      // ほぼまっすぐ前（±25° 以内）に歩いているときだけ、道の曲がりに合わせてゆっくり後ろへ回り込む。
+      let rate = s.auto ? 1.1 : 0;
+      if (!s.auto) {
+        const c = Math.cos(d), c0 = Math.cos(0.44);
+        rate = pinned ? 0.7 : c > c0 ? 0.45 * (c - c0) / (1 - c0) : 0;
+      }
+      cam.yaw += d * Math.min(1, dt * rate);
     }
     cam.manual = Math.max(0, cam.manual - dt);
     shake = Math.max(0, shake - dt * 2.5);

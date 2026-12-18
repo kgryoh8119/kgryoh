@@ -51,17 +51,28 @@
 
       <div id="joy"><div id="joyBase"><div id="joyKnob"></div></div></div>
 
+      <!-- 右下：大きな「自動で歩く」と「行動」の輪。いま要る物（小屋・水・食べ物・休憩・ヘルメットなど）だけがまわりに出る -->
       <div id="acts">
         <button id="aAuto" class="big" data-a="auto"><b>▶</b><small>自動で歩く</small></button>
-        <button id="aRest" data-a="rest"><b>🪑</b><small>休憩</small></button>
-        <button id="aEat" data-a="eat"><b>🍙</b><small>食べる</small></button>
-        <button id="aDrink" data-a="drink"><b>💧</b><small>飲む</small></button>
-        <button id="aGear" data-sheet="gear"><b>🎒</b><small>持ち物</small></button>
+        <button id="aRing" aria-label="行動のメニュー（休憩・食べる・飲む・持ち物など）" aria-haspopup="menu" aria-expanded="false"><b>◎</b><small>行動</small></button>
         <button id="aHut" data-sheet="hut" class="hidden glow"><b>🏠</b><small>小屋</small></button>
-        <button id="aPace" data-a="pace"><b>🚶</b><small>ふつう</small></button>
-        <button id="aLook"><b>👀</b><small>景色</small></button>
-        <button id="aHelmet" data-a="helmet" class="hidden"><b>🧢</b><small>帽子</small></button>
-        <button id="aPhoto"><b>📷</b><small>撮る</small></button>
+        <button id="qk0" class="qk hidden"></button>
+        <button id="qk1" class="qk hidden"></button>
+        <button id="qk2" class="qk hidden"></button>
+      </div>
+      <!-- 行動の輪：押して開いて選ぶか、押したまま払った向きで選ぶ -->
+      <div id="ring" class="hidden">
+        <div id="ringWheel" role="menu">
+          <div id="ringHub"><b id="ringName">行動</b><small id="ringTip"></small></div>
+          <button id="aDrink" data-a="drink" data-name="水を飲む" role="menuitem"><b>💧</b><small>飲む</small></button>
+          <button id="aEat" data-a="eat" data-name="行動食を食べる" role="menuitem"><b>🍙</b><small>食べる</small></button>
+          <button id="aRest" data-a="rest" data-name="休憩する" role="menuitem"><b>🪑</b><small>休憩</small></button>
+          <button id="aPace" data-a="pace" data-name="歩く速さを変える" role="menuitem"><b>🚶</b><small>ふつう</small></button>
+          <button id="aGear" data-sheet="gear" data-name="持ち物・道具" role="menuitem"><b>🎒</b><small>持ち物</small></button>
+          <button id="aLook" data-name="景色を見る" role="menuitem"><b>👀</b><small>景色</small></button>
+          <button id="aPhoto" data-name="写真を撮る" role="menuitem"><b>📷</b><small>撮る</small></button>
+          <button id="aHelmet" data-a="helmet" class="hidden" role="menuitem"><b>🧢</b><small>帽子</small></button>
+        </div>
       </div>
       <section id="repel" class="hidden">
         <div id="repelTitle"></div>

@@ -203,7 +203,16 @@ function segDist(r: Route, j: number, x: number, z: number): number {
 export function advanceProgress(r: Route, x: number, z: number, idx: number, y?: number): number {
   const P = r.pts, n = P.length;
   // ハシゴの上（下）の端のように高さが大きく違う点は、水平に近くても着いたことにしない
-  const level = (j: number) => y === undefined || Math.abs(P[j].y - y) < 6;
+  // ハシゴ（水平の 2 倍より大きく、2.5 m より高く上下する区間）の向こうの端は、高さが 2.5 m 以上違えば通ったことにしない
+  // （短いハシゴの上に立つと、下の端もその先の点も 2.5 m 以内に入るので、ハシゴを下りる前に先へ進んでしまう）
+  const level = (j: number) => {
+    if (y === undefined) return true;
+    const dy = Math.abs(P[j].y - y);
+    if (dy >= 6) return false;
+    if (dy <= 2.5 || j === 0) return true;
+    const sy = Math.abs(P[j].y - P[j - 1].y);
+    return !(sy > 2.5 && sy > 2 * Math.hypot(P[j].x - P[j - 1].x, P[j].z - P[j - 1].z));
+  };
   let i = Math.max(0, Math.min(n - 1, idx));
   while (i < n - 1 && Math.hypot(P[i + 1].x - x, P[i + 1].z - z) < 2.5 && level(i + 1)) i++;
   if (i >= n - 1) return n - 1;

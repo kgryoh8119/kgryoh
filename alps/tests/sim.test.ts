@@ -497,14 +497,30 @@ describe('槍の穂先', () => {
     return out;
   };
   // 1 区間に 1 本ずつ。頂上直下は 2 段（その間に狭い足場）
-  it('頂上は 3180 m で、南北に細長い狭い岩場', () => {
+  // 山頂で撮った動画（人の背丈と比べる）と国土地理院の 5 m 標高から：長さ 13 m・幅 4.4 m ほど、およそ 55 m²
+  it('頂上は 3180 m で、南北に細長い岩場（長さ 13 m・幅 4.4 m ほど）', () => {
     const Y = base.yari!;
     expect(Math.abs(heightAt(base, Y.x, Y.z) - 3180)).toBeLessThan(1);
     let n = 0;
-    for (let i = -80; i <= 80; i++) for (let j = -80; j <= 80; j++) if (topDist(Y, Y.x + i * 0.1, Y.z + j * 0.1) <= 0) n++;
+    let uMin = Infinity, uMax = -Infinity, rMin = Infinity, rMax = -Infinity;
+    for (let i = -120; i <= 120; i++) for (let j = -120; j <= 120; j++) {
+      const x = Y.x + i * 0.1, z = Y.z + j * 0.1;
+      if (topDist(Y, x, z) > 0) continue;
+      n++;
+      const u = (x - Y.x) * Y.rx + (z - Y.z) * Y.rz, r = (x - Y.x) * Y.fx + (z - Y.z) * Y.fz;
+      uMin = Math.min(uMin, u); uMax = Math.max(uMax, u); rMin = Math.min(rMin, r); rMax = Math.max(rMax, r);
+    }
     const m2 = n * 0.01;
-    expect(m2).toBeGreaterThan(15);
-    expect(m2).toBeLessThan(28);
+    expect(m2).toBeGreaterThan(45);
+    expect(m2).toBeLessThan(70);
+    expect(uMax - uMin).toBeGreaterThan(11.5);
+    expect(uMax - uMin).toBeLessThan(15);
+    expect(rMax - rMin).toBeLessThan(7);
+    // 人（1.7 m）が 10 人ほど散らばれる：祠はハシゴの出口から 10 m あまり
+    const ex = Y.x + Y.rx * Y.exit.u + Y.fx * Y.exit.r, ez = Y.z + Y.rz * Y.exit.u + Y.fz * Y.exit.r;
+    const ds = Math.hypot(Y.shrine.x - ex, Y.shrine.z - ez);
+    expect(ds).toBeGreaterThan(9.5);
+    expect(ds).toBeLessThan(14);
     // 肩（山荘の裏）から 100 m ほど高い
     const hut = place(base, '槍ヶ岳山荘');
     expect(Y.y - hut.y).toBeGreaterThan(85);
@@ -599,6 +615,20 @@ describe('槍の穂先', () => {
         }
       }
       expect(miss, tr.name).toBe(0);
+    }
+    // 山頂直下の登りと下りのハシゴの間（上の段は 2 m、下の段は 3〜4 m 離れる）の急な岩は、どちらの道でもない
+    const Y = t.yari!;
+    const lads = (id: string) => {
+      const R = Y.routes.find((q) => q.id === id)!;
+      return R.pts.flatMap((b, i) => (i > 0 && b.f === 'ladder' && Math.max(b.y, R.pts[i - 1].y) > 3168 ? [[R.pts[i - 1], b]] : []));
+    };
+    const [uLo, uHi] = lads('up'), [dHi, dLo] = lads('down');
+    for (const [A, B, gap] of [[uHi, dHi, 1.8], [uLo, dLo, 3]] as const) {
+      const ca = { x: (A[0].x + A[1].x) / 2, z: (A[0].z + A[1].z) / 2 }, cb = { x: (B[0].x + B[1].x) / 2, z: (B[0].z + B[1].z) / 2 };
+      expect(Math.hypot(ca.x - cb.x, ca.z - cb.z)).toBeGreaterThan(gap);
+      const mx = (ca.x + cb.x) / 2, mz = (ca.z + cb.z) / 2;
+      expect(groundAt(t, mx, mz).onTrail).toBe(false);
+      expect(groundAt(t, mx, mz).ladder).toBe(false);
     }
     // 道の上から 8 方向へ歩いてみる：道を外れて岩壁の上に出ることはない
     const s = game({ stops: ['槍ヶ岳山荘', '槍ヶ岳'] });

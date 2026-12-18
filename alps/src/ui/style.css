@@ -123,7 +123,7 @@ button.pill { padding: 6px 10px; border-radius: 999px; font-size: 13px; font-wei
 #party .pm .track { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.15); margin-top: 2px; overflow: hidden; }
 #party .pm .track span { display: block; height: 100%; background: var(--good); }
 
-#ticker { position: fixed; left: calc(var(--sl) + 150px); right: calc(var(--sr) + 150px); bottom: calc(var(--sb) + 10px);
+#ticker { position: fixed; left: calc(var(--sl) + 150px); right: calc(var(--sr) + 190px); bottom: calc(var(--sb) + 10px);
   padding: 7px 12px; border-radius: 12px; background: var(--panel); font-size: 13px; line-height: 1.35; text-align: center;
   max-height: calc(4.05em + 14px); overflow: hidden; cursor: pointer; }
 /* いちばん新しい知らせ 1 つでも 3 行に収まらないときは、切らずに広げる */
@@ -149,18 +149,51 @@ body.qteOn #banner { visibility: hidden; }
   background: rgba(255, 255, 255, 0.55); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35); }
 #joy.active #joyBase { background: rgba(255, 255, 255, 0.16); }
 
-/* ---------- 行動ボタン */
-#acts { position: fixed; right: calc(var(--sr) + 10px); bottom: calc(var(--sb) + 12px); display: grid; grid-template-columns: repeat(2, 58px); gap: 8px; }
-#acts button { width: 58px; height: 58px; padding: 0; border-radius: 50%; background: var(--panel); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+/* ---------- 行動ボタン：右下に大きな「自動で歩く」、その左に「行動」の輪、上にいま要る物（多くて 3 つ）
+   大きなボタンの中心から、左に「行動」、上・左上・その先に弧を描くように並べる */
+#acts { position: fixed; right: calc(var(--sr) + 10px); bottom: calc(var(--sb) + 12px); width: 214px; height: 186px; pointer-events: none;
+  --B: 78px; --S: 56px; --g: 96px; }
+#acts button, #ringWheel button { width: var(--S); height: var(--S); padding: 0; border-radius: 50%; background: var(--panel); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
   display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; }
-#acts button b { font-size: 20px; }
-#acts button small { font-size: 9.5px; margin-top: 3px; color: #dbe4ee; white-space: nowrap; }
-#acts button.big { grid-column: span 2; width: auto; border-radius: 29px; flex-direction: row; gap: 8px; background: rgba(240, 139, 28, 0.85); color: #1a1206; }
-#acts button.big small { font-size: 13px; color: #1a1206; font-weight: 700; margin: 0; }
-#acts button.big.on { background: rgba(89, 211, 138, 0.9); }
-#acts button.on { border-color: var(--acc); background: rgba(255, 180, 60, 0.35); }
+#acts button { position: absolute; pointer-events: auto; }
+#acts button b, #ringWheel button b { font-size: 20px; }
+#acts button small, #ringWheel button small { font-size: 9.5px; margin-top: 3px; color: #dbe4ee; white-space: nowrap; }
+#acts #aAuto { right: 0; bottom: 0; width: var(--B); height: var(--B); background: rgba(240, 139, 28, 0.88); color: #1a1206; border-width: 2px; }
+#acts #aAuto b { font-size: 26px; }
+#acts #aAuto small { font-size: 10.5px; color: #1a1206; font-weight: 800; margin-top: 4px; }
+#acts #aAuto.on { background: rgba(89, 211, 138, 0.92); }
+#acts #aRing { right: calc(var(--B) / 2 + var(--g) - var(--S) / 2); bottom: calc(var(--B) / 2 - var(--S) / 2); }
+#acts #aRing b { font-size: 22px; color: #ffd27a; }
+#acts #aRing.on { background: rgba(255, 180, 60, 0.45); }
+#acts .s0 { right: calc(var(--B) / 2 - var(--S) / 2); bottom: calc(var(--B) / 2 + var(--g) - var(--S) / 2); }
+#acts .s1 { right: calc(var(--B) / 2 + var(--g) * 0.73 - var(--S) / 2); bottom: calc(var(--B) / 2 + var(--g) * 0.73 - var(--S) / 2); }
+#acts .s2 { right: calc(var(--B) / 2 + var(--g) * 1.4 - var(--S) / 2); bottom: calc(var(--B) / 2 + var(--g) * 1.15 - var(--S) / 2); }
+#acts .qk:not(.hidden) { animation: qkIn 0.22s ease-out; }
+#acts .qk.glow:not(.hidden) { animation: qkIn 0.22s ease-out, glow 1.6s 0.22s infinite; }
+@keyframes qkIn { from { transform: scale(0.4); opacity: 0; } }
+#acts button.on, #ringWheel button.on { border-color: var(--acc); background: rgba(255, 180, 60, 0.35); }
 #acts button.glow { animation: glow 1.6s infinite; }
 @keyframes glow { 50% { box-shadow: 0 0 0 4px rgba(255, 196, 80, 0.55); } }
+
+/* 行動の輪 */
+#ring { position: fixed; inset: 0; z-index: 30; background: rgba(6, 10, 16, 0.32); touch-action: none; }
+#ringWheel { position: absolute; width: 0; height: 0; --R: 100px; }
+#ringWheel::before { content: ''; position: absolute; left: calc(-1 * var(--R) - 40px); top: calc(-1 * var(--R) - 40px);
+  width: calc(2 * var(--R) + 80px); height: calc(2 * var(--R) + 80px); border-radius: 50%;
+  background: radial-gradient(circle, rgba(16, 22, 30, 0.55) 0 30%, rgba(16, 22, 30, 0.78) 31% 100%); border: 1px solid rgba(255, 255, 255, 0.16);
+  transform: scale(0.55); opacity: 0; transition: transform 0.16s ease-out, opacity 0.16s; }
+#ring.shown #ringWheel::before { transform: none; opacity: 1; }
+#ringHub { position: absolute; left: -54px; top: -54px; width: 108px; height: 108px; border-radius: 50%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; text-align: center; gap: 4px; pointer-events: none; }
+#ringHub b { font-size: 12.5px; line-height: 1.25; max-width: 104px; }
+#ringHub small { font-size: 10px; color: #ffd27a; min-height: 1em; }
+#ringWheel button { position: absolute; left: calc(var(--S, 56px) / -2); top: calc(var(--S, 56px) / -2); --S: 56px;
+  transform: translate(0, 0) scale(0.5); opacity: 0; transition: transform 0.16s ease-out, opacity 0.16s, background 0.1s; }
+#ring.shown #ringWheel button { transform: translate(var(--tx), var(--ty)) scale(var(--sc, 1)); opacity: 1; }
+#ringWheel button.pick { --sc: 1.2; background: rgba(255, 180, 60, 0.6); border-color: #ffd27a; }
+#ringWheel button.pick small { color: #fff; }
+#ringWheel button:disabled { opacity: 0.4 !important; }
+#ringWheel button.need, #acts button.need { background: rgba(255, 90, 78, 0.6); }
 
 /* ---------- 滑落の操作 */
 #qte { position: fixed; left: 50%; bottom: calc(var(--sb) + 24%); transform: translateX(-50%); width: min(90vw, 440px); padding: 14px; border-radius: 16px;
@@ -292,9 +325,7 @@ td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
   #mini { width: 78px; height: 78px; top: calc(var(--st) + 46px); }
   #party { top: calc(var(--st) + 130px); }
   #goal { top: calc(var(--st) + 46px); }
-  #acts { grid-template-columns: repeat(4, 50px); gap: 6px; }
-  #acts button { width: 50px; height: 50px; }
-  #acts button.big { grid-column: span 2; }
+  #acts { --B: 66px; --S: 48px; --g: 80px; width: 180px; height: 156px; }
   #joyBase { width: 100px; height: 100px; }
   #ticker { left: calc(var(--sl) + 140px); right: calc(var(--sr) + 240px); }
   #sheet { max-height: 92vh; }
@@ -304,12 +335,11 @@ td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
   #goal { top: calc(var(--st) + 168px); left: calc(var(--sl) + 10px); right: calc(var(--sr) + 10px); transform: none; max-width: none;
     width: max-content; margin: 0 auto; white-space: normal; font-size: 11.5px; border-radius: 12px; text-align: center; }
   #party { top: calc(var(--st) + 214px); }
-  #acts { grid-template-columns: repeat(4, 52px); gap: 6px; right: calc(var(--sr) + 8px); }
-  #acts button { width: 52px; height: 52px; }
+  #acts { --B: 72px; --S: 52px; --g: 88px; right: calc(var(--sr) + 8px); width: 196px; height: 172px; }
   #acts button small { font-size: 9px; }
   #joyBase { width: 104px; height: 104px; left: calc(var(--sl) + 14px); }
   #joy { width: 40vw; height: 40vh; }
-  #ticker { left: calc(var(--sl) + 10px); right: calc(var(--sr) + 10px); bottom: calc(var(--sb) + 252px); font-size: 12.5px; }
+  #ticker { left: calc(var(--sl) + 10px); right: calc(var(--sr) + 10px); bottom: calc(var(--sb) + 190px); font-size: 12.5px; }
   /* 上の帯は幅が足りないので、天気は帯のすぐ下（体の状態と地図の間）に 2 行で出す */
   #top { gap: 6px; }
   #altBox { margin-right: auto; }

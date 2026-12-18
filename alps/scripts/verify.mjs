@@ -88,11 +88,28 @@ async function phone(name, width, height) {
   await shot('5-walk');
 
   // 持ち物と体の板
+  // 右下の「行動」の輪：押して開き、項目を押す
+  await page.click('#aRing');
+  await wait(400);
+  await shot('6a-ring');
   await page.click('#aGear');
   await wait(600);
   await shot('6-gear');
   await page.keyboard.press('KeyI');
   await wait(300);
+  // 「行動」を押したまま上へ払って離す → いちばん上の「飲む」が決まり、輪は閉じる
+  {
+    const b = await page.locator('#aRing').boundingBox();
+    const cx = b.x + b.width / 2, cy = b.y + b.height / 2;
+    await page.mouse.move(cx, cy);
+    await page.mouse.down();
+    await page.mouse.move(cx + 3, cy - 70, { steps: 6 });
+    await page.mouse.up();
+    await wait(400);
+    const r = await page.evaluate(() => ({ open: !document.querySelector('#ring').classList.contains('hidden'), log: window.__alps.state.log.slice(-2).map((l) => l.text) }));
+    console.log(name, '払って選ぶ', JSON.stringify(r));
+    if (r.open) throw new Error('払ったあと輪が閉じない');
+  }
 
   // 地震と落石
   await page.evaluate(() => { window.__alps.act('quake'); });

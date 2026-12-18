@@ -345,6 +345,23 @@ function substep(s: GameState, input: Input, dt: number) {
 const lampLight = (s: GameState) => Math.max(s.light, 0.05);
 
 /** 自動で歩くときの向き（経路を数 m 先までたどった点へ） */
+/**
+ * 自分のルートの、いま歩いているあたり（少し前から先 60 点まで）までの水平の距離。
+ * 次の山頂より先（槍ヶ岳なら下り専用の道）は数えない
+ */
+function routeDistNear(s: GameState, x: number, z: number): number {
+  const r = s.route!, P = r.pts;
+  let end = Math.min(P.length - 1, s.routeIdx + 60);
+  r.stops.forEach((q, k) => { if (q.kind === 'peak' && r.stopIdx[k] >= s.routeIdx && r.stopIdx[k] < end) end = r.stopIdx[k]; });
+  let d = Infinity;
+  for (let i = Math.max(0, s.routeIdx - 8); i < end; i++) {
+    const a = P[i], b = P[i + 1], ex = b.x - a.x, ez = b.z - a.z, L2 = ex * ex + ez * ez;
+    const u = L2 > 0 ? clamp(((x - a.x) * ex + (z - a.z) * ez) / L2, 0, 1) : 0;
+    d = Math.min(d, Math.hypot(a.x + ex * u - x, a.z + ez * u - z));
+  }
+  return d;
+}
+
 function autoDir(s: GameState): [number, number] | null {
   const r = s.route, p = s.player;
   if (!r) return null;
@@ -369,6 +386,45 @@ function autoDir(s: GameState): [number, number] | null {
   // 先の点を「近い」として山頂を踏まずに引き返さない）
   let cap = P.length - 1;
   r.stops.forEach((q, k) => { if (q.kind === 'peak' && r.stopIdx[k] >= i0 && r.stopIdx[k] < cap) cap = r.stopIdx[k]; });
+  // 槍の穂先は、道（ペンキの印）から 1.3 m より外は岩壁。4 m 先をめざすと、つづら折りの角を切って岩壁に出るので、
+  // 道の上でいちばん近い所から、道に沿って 1.6 m 先をめざす。ハシゴの向こうの端と山頂では、いったんそこをめざす
+  const Y = s.terrain.yari;
+  if (Y && Math.abs(p.x - Y.x) < 110 && Math.abs(p.z - Y.z) < 110) {
+    let lim = cap;
+    if (lim <= i0) {
+      if (Math.hypot(P[lim].x - p.x, P[lim].z - p.z) >= 3) return [P[lim].x - p.x, P[lim].z - p.z];
+      lim = P.length - 1;
+      r.stops.forEach((q, k) => { if (q.kind === 'peak' && r.stopIdx[k] > i0 && r.stopIdx[k] < lim) lim = r.stopIdx[k]; });
+    }
+    // 道の上のいちばん近い所（ハシゴは上下に重なるので、高さの違いも距離に入れる）
+    let bk = i0, bf = 0, bd = Infinity;
+    for (let k = Math.max(0, i0 - 1); k < Math.min(lim, i0 + 10); k++) {
+      const a = P[k], b = P[k + 1], ex = b.x - a.x, ez = b.z - a.z, L2 = ex * ex + ez * ez;
+      const f = L2 > 0 ? clamp(((p.x - a.x) * ex + (p.z - a.z) * ez) / L2, 0, 1) : 0;
+      const d = Math.hypot(a.x + ex * f - p.x, a.z + ez * f - p.z, a.y + (b.y - a.y) * f - p.y);
+      if (d < bd) { bd = d; bk = k; bf = f; }
+    }
+    if (bk > s.routeIdx) s.routeIdx = bk;
+    let k = bk, f = bf, rem = 1.6;
+    for (;;) {
+      const a = P[k], b = P[k + 1], L = Math.hypot(b.x - a.x, b.z - a.z), left = L * (1 - f);
+      const ladderFar = Math.abs(b.y - p.y) > 2.5 && ladderEnd(k + 1);
+      if (left > rem && L > 0) {
+        const g = f + rem / L;
+        return [a.x + (b.x - a.x) * g - p.x, a.z + (b.z - a.z) * g - p.z];
+      }
+      if (ladderFar) {
+        // ハシゴの向こうの端をめざすときは、まずこちらの端に寄る（横から斜めに取り付くと切り立った岩に阻まれる）
+        const lx = b.x - a.x, lz = b.z - a.z, L2 = lx * lx + lz * lz || 1;
+        const t2 = clamp(((p.x - a.x) * lx + (p.z - a.z) * lz) / L2, 0, 1);
+        const off = Math.hypot(a.x + lx * t2 - p.x, a.z + lz * t2 - p.z);
+        if (off > 0.3 && Math.hypot(a.x - p.x, a.z - p.z) > 0.25) return [a.x - p.x, a.z - p.z];
+        return [b.x - p.x, b.z - p.z];
+      }
+      if (k + 1 >= lim || k + 1 >= P.length - 1) return [b.x - p.x, b.z - p.z];
+      rem -= left; k++; f = 0;
+    }
+  }
   let i = i0, acc = 0;
   while (i < P.length - 1) {
     const high = Math.abs(P[i].y - p.y) > 2.5 && ladderEnd(i);
@@ -436,6 +492,14 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
     const d0 = trailDistAt(t, p.x, p.z);
     back = d0 < 8 && trailDistAt(t, p.x + dx * look, p.z + dz * look) < d0 - 0.5;
     if (back && lim < 2) lim = 2;
+  }
+  // 槍の穂先で滑り落ちて、自分のルートの脇（となりの道との間の岩など）に止まったとき：
+  // 自分のルートへ近づく向きなら、岩をよじ登って戻れる（遠ざかる向き・となりの道へ渡る向きは岩壁で止まる）
+  let rejoin = false;
+  if (t.yari && s.route && Math.abs(p.x - t.yari.x) < 110 && Math.abs(p.z - t.yari.z) < 110) {
+    const d0 = routeDistNear(s, p.x, p.z), d1 = routeDistNear(s, p.x + dx * 0.5, p.z + dz * 0.5);
+    rejoin = d0 > 0.6 && d0 < 8 && d1 < d0 - 0.1;
+    if (rejoin && lim < 2) lim = 2;
   }
   // 槍の穂先は登り専用・下り専用の道に分かれている（すれ違えないので逆には進まない）
   // 山頂の岩場の上は、どちらの道でもない（向きの注意は出さない）
@@ -523,7 +587,7 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
     if (insideHut(hbx, nx, nz, 0.4) || Math.hypot(nx - p.x, nz - p.z) < 1e-3) { nx = p.x; nz = p.z; p.blocked = '山小屋の壁'; }
   }
   // 槍の穂先：道（ペンキの印）の外は切り立った岩壁。道を外れては登り下りできない（滑り落ちたあとは、道へ戻る向きだけ）
-  if (t.yari && !back && spireWallAt(t, nx, nz) && !groundAt(t, nx, nz).onTrail) {
+  if (t.yari && !back && !rejoin && spireWallAt(t, nx, nz) && !groundAt(t, nx, nz).onTrail) {
     p.blocked = '岩壁だ。ペンキの印の道を外れては進めない'; p.speed = 0;
     // 自分で歩いているときは、止まった理由を知らせる（何度も出さない）
     const w = s as GameState & { wallWarned?: number };

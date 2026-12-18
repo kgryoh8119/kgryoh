@@ -104,7 +104,7 @@ export function checkSpots(t: Terrain): Spot[] {
       add('山頂の岩場と祠（南の端の出口から）', [x, z, 3183.5], [Y.shrine.x, Y.shrine.z, 3180.2], W(0.8, 0.9));
     }
     // 真上から：北が上。ハシゴの出口（南の端）と祠（北の端）が対角に並ぶ
-    out.push({ group: G, name: '山頂の真上から（北が上）', focus: { x: Y.x, y: Y.y, z: Y.z }, yaw: Math.PI, pitch: 1.5, dist: 16, place: '槍ヶ岳', stand: { x: W(-1.6, -0.3)[0], z: W(-1.6, -0.3)[1] } });
+    out.push({ group: G, name: '山頂の真上から（北が上）', focus: { x: Y.x, y: Y.y, z: Y.z }, yaw: Math.PI, pitch: 1.5, dist: 24, place: '槍ヶ岳', stand: { x: W(-1.6, -0.3)[0], z: W(-1.6, -0.3)[1] } });
     {
       const dx = Y.shrine.x - Y.x, dz = Y.shrine.z - Y.z, l = Math.hypot(dx, dz) || 1;
       const x = Y.shrine.x + (dx / l) * 1.6, z = Y.shrine.z + (dz / l) * 1.6, [lx, lz] = L(0, 0);

@@ -17,6 +17,7 @@ import type { Quality } from '../render/view.ts';
 import { threatNear, weaponsReady, ANIMAL_NAME } from '../sim/party.ts';
 import type { SoundMode } from './sound.ts';
 import { guideHtml } from './guide.ts';
+import { createRing } from './ring.ts';
 
 const touchUi = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 
@@ -84,11 +85,55 @@ export function createHud(o: HudOpts): Hud {
   const modal = $('modal'), modalCard = $('modalCard');
 
   // ---- ボタン
-  for (const b of Array.from(document.querySelectorAll<HTMLButtonElement>('#acts button[data-a]'))) {
+  for (const b of Array.from(document.querySelectorAll<HTMLButtonElement>('#acts button[data-a], #ringWheel button[data-a]'))) {
     b.addEventListener('click', () => { o.act(b.dataset.a as Action); refreshSoon(); });
   }
-  for (const b of Array.from(document.querySelectorAll<HTMLButtonElement>('#acts button[data-sheet]'))) {
+  for (const b of Array.from(document.querySelectorAll<HTMLButtonElement>('#acts button[data-sheet], #ringWheel button[data-sheet]'))) {
     b.addEventListener('click', () => openSheet(b.dataset.sheet as SheetKind));
+  }
+  // 行動の輪と、大きなボタンのまわりに出す「いま要る物」の枠（輪の中のボタンの写し。押すと元のボタンを押す）
+  const ring = createRing();
+  const quick = [0, 1, 2].map((i) => $(`qk${i}`) as HTMLButtonElement);
+  for (const q of quick) q.addEventListener('click', () => { const src = q.dataset.for && $(q.dataset.for); if (src) (src as HTMLButtonElement).click(); });
+  let quickT = 0, summitT = -1e9, clockT = 0;
+  const QUICK_CLS = ['on', 'glow', 'need', 'hintAt'];
+  /** いま要る物を選ぶ（多くて 3 つ。小屋は別に出る） */
+  function quickPick(s: GameState): string[] {
+    const p = s.player;
+    const want: string[] = [];
+    const add = (id: string) => { const b = $(id); if (!b.classList.contains('hidden') && !want.includes(id)) want.push(id); };
+    // チュートリアル・ヒントが指している物
+    for (const b of Array.from(document.querySelectorAll<HTMLElement>('#ringWheel button.hintAt'))) add(b.id);
+    if (!$('aHelmet').classList.contains('hidden') && !!s.zone && !p.helmetOn) add('aHelmet');
+    if (p.mode === 'rest') add('aRest');
+    if ($('aLook').classList.contains('on')) add('aLook');
+    if (thirstPct(p) > 1.4 && s.gear.n.water > 0) add('aDrink');
+    if (p.energy < ENERGY_MAX * 0.42 && s.gear.n.snack + s.gear.n.meal > 0) add('aEat');
+    if (p.mode === 'walk' && (p.fatigue > 72 || p.breath > 88)) add('aRest');
+    if (clockT - summitT < 150) add('aPhoto');
+    return want;
+  }
+  function layoutQuick(s: GameState) {
+    const hut = $('aHut');
+    const slots: HTMLElement[] = [];
+    if (!hut.classList.contains('hidden')) slots.push(hut);
+    const ids = quickPick(s).slice(0, 3 - slots.length);
+    quick.forEach((q, i) => {
+      const id = ids[i];
+      q.classList.toggle('hidden', !id);
+      if (!id) { delete q.dataset.for; return; }
+      const src = $(id) as HTMLButtonElement;
+      q.dataset.for = id;
+      if (q.innerHTML !== src.innerHTML) q.innerHTML = src.innerHTML;
+      for (const c of QUICK_CLS) q.classList.toggle(c, src.classList.contains(c));
+      q.disabled = src.disabled;
+      q.title = src.dataset.name || src.title || '';
+      slots.push(q);
+    });
+    for (const el of [hut, ...quick]) for (const k of [0, 1, 2]) el.classList.toggle(`s${k}`, slots[k] === el);
+    // 輪の中にチュートリアル・ヒントの指す物があって、前に出しきれないときは「行動」を光らせる
+    const hidden = Array.from(document.querySelectorAll<HTMLElement>('#ringWheel button.hintAt')).some((b) => !quick.some((q) => q.dataset.for === b.id && !q.classList.contains('hidden')));
+    $('aRing').classList.toggle('hintAt', hidden && !ring.isOpen());
   }
   $('aLook').addEventListener('click', () => { o.look(); });
   $('aPhoto').addEventListener('click', () => o.photo());
@@ -556,10 +601,12 @@ export function createHud(o: HudOpts): Hud {
   }
 
   const api: Hud = {
-    show(on) { hud.classList.toggle('hidden', !on); if (!on) closeSheet(); else syncLabels(); },
+    show(on) { hud.classList.toggle('hidden', !on); if (!on) { closeSheet(); ring.close(); } else syncLabels(); },
     labelsChanged() { syncLabels(); if (sheetKind === 'menu' && state) renderSheet(state); },
     reset(s) {
       state = s;
+      ring.close();
+      summitT = -1e9;
       bannerQ.length = 0;
       closeSheet();
       modal.classList.add('hidden');
@@ -659,6 +706,11 @@ export function createHud(o: HudOpts): Hud {
       // ボタンには「押すと何が起きるか」を書く
       hb.innerHTML = `<b>🪖</b><small>${p.helmetOn ? '脱ぐ' : 'かぶる'}</small>`;
       hb.title = p.helmetOn ? 'ヘルメットを脱ぐ' : 'ヘルメットをかぶる';
+      hb.dataset.name = hb.title;
+      // 大きなボタンのまわりの「いま要る物」（0.25 秒ごと）
+      clockT += dt;
+      quickT += dt;
+      if (quickT > 0.25) { quickT = 0; layoutQuick(s); }
       // 動物が近い：追い払う道具を出す
       const th = p.mode === 'walk' || p.mode === 'rest' ? threatNear(s, 45) : null;
       const rp = $('repel');
@@ -744,6 +796,7 @@ export function createHud(o: HudOpts): Hud {
         closeSheet();
         sleepModal(e.report);
       } else if (e.type === 'summit') {
+        summitT = clockT;
         banner(`${e.name} 山頂（${Math.round(e.y)} m）`, 'good', 3.5);
       } else if (e.type === 'arrive') {
         const pl = s.terrain.places.find((q) => q.id === e.placeId);

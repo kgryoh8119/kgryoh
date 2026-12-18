@@ -206,16 +206,20 @@ export function createCrags(): Crags {
     const SB = 1.25;
     const pl = t.places.find((p) => p.kind === 'peak' && p.name === sp.name);
     const shr = pl ? shrineSpot(t, pl) : null;
-    for (let gz = -9; gz <= 9; gz++) for (let gx = -9; gx <= 9; gx++) {
+    const NB = Y ? 11 : 9;
+    for (let gz = -NB; gz <= NB; gz++) for (let gx = -NB; gx <= NB; gx++) {
       const x = sp.x + (gx + hash2(gx, gz, 81) - 0.5) * SB, z = sp.z + (gz + hash2(gx, gz, 82) - 0.5) * SB;
       const r = Math.hypot(x - sp.x, z - sp.z);
-      if (Y ? r > 9 : r < 2.1 || r > 10.5) continue;
-      // 岩場のふちだけ（中は人が立つ。外の崖には積まない）
+      if (Y ? r > 13 : r < 2.1 || r > 10.5) continue;
+      // 岩場のふちと、ふちの内側に低い岩（まん中の人が歩く所はあける。外の崖には積まない）
+      let inner = false;
       if (Y) {
         const td = topDist(Y, x, z);
-        if (td < -0.3 || td > 1.4 || gy(x, z) < Y.y - 2.5) continue;
+        if (td < -1.1 || td > 1.4 || gy(x, z) < Y.y - 2.5) continue;
+        inner = td < -0.3;
+        if (inner && hash2(gx, gz, 80) < 0.45) continue;
       }
-      const sz = Y ? 0.35 + 0.45 * hash2(gx, gz, 83) : 0.45 + (0.35 + 0.6 * hash2(gx, gz, 83)) * Math.min(1, r / 6);
+      const sz = Y ? (inner ? 0.3 + 0.3 * hash2(gx, gz, 83) : 0.35 + 0.45 * hash2(gx, gz, 83)) : 0.45 + (0.35 + 0.6 * hash2(gx, gz, 83)) * Math.min(1, r / 6);
       if (!trailClear(x, z, sz * 0.2 - 0.5)) continue;
       // 祠と奉納の板のまわりも空ける
       if (shr && Math.hypot(x - shr.x, z - shr.z) < 1.3 + sz * 0.5) continue;
@@ -225,10 +229,12 @@ export function createCrags(): Crags {
       vs.crossVectors(vn, vd).normalize();
       const c = col.copy(SUMMIT[Math.floor(hash2(gx, gz, 87) * SUMMIT.length)]).multiplyScalar(0.85 + 0.25 * hash2(gx, gz, 88));
       if (winter) c.lerp(srgb(232, 236, 244), 0.5);
-      put(3 + (hash2(gx, gz, 89) < 0.5 ? 0 : 1), x, gy(x, z) + sz * 0.12, z, vs, vn, vd, sz * 1.3, sz, sz * 1.1, c);
+      // 内側の岩は低く（人の足が埋まらないよう、くるぶしほどの高さまで）
+      if (inner) put(3 + (hash2(gx, gz, 89) < 0.5 ? 0 : 1), x, gy(x, z) - 0.02, z, vs, vn, vd, sz * 1.5, sz * 0.4, sz * 1.2, c);
+      else put(3 + (hash2(gx, gz, 89) < 0.5 ? 0 : 1), x, gy(x, z) + sz * 0.12, z, vs, vn, vd, sz * 1.3, sz, sz * 1.1, c);
     }
     // 頂上の真ん中：人が立つ平たい岩（薄いので道の上にも敷く）
-    const NF = Y ? 6 : 4;
+    const NF = Y ? 10 : 4;
     for (let gz = -NF; gz <= NF; gz++) for (let gx = -NF; gx <= NF; gx++) {
       const x = sp.x + (gx + hash2(gx, gz, 91) - 0.5) * 0.95, z = sp.z + (gz + hash2(gx, gz, 92) - 0.5) * 0.95;
       const r = Math.hypot(x - sp.x, z - sp.z);

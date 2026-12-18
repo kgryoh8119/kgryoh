@@ -93,6 +93,18 @@ export function buildHosaki(g: GeoBuf, t: Terrain, surf: (x: number, z: number) 
     }
   }
   let seed = 0;
+  const ladSegs = segs.filter((q) => q.f === 'ladder');
+  // ほかのハシゴまでの距離（となりのハシゴの側へワイヤーを張ると、2 本のワイヤーが間で交差してしまう）
+  const otherLadder = (pt: V3, a: V3, b: V3) => {
+    let m = Infinity;
+    for (const q of ladSegs) {
+      if ((q.a === a && q.b === b) || (q.a === b && q.b === a)) continue;
+      const e = sub(q.b, q.a), L2 = e[0] * e[0] + e[1] * e[1] + e[2] * e[2] || 1;
+      const f = clamp(((pt[0] - q.a[0]) * e[0] + (pt[1] - q.a[1]) * e[1] + (pt[2] - q.a[2]) * e[2]) / L2, 0, 1);
+      m = Math.min(m, len3(sub(add(q.a, e, f), pt)));
+    }
+    return m;
+  };
   for (const s of segs) if (s.f === 'ladder') ladder(s.a, s.b, ++seed, s.rid);
 
   // 槍の穂先のハシゴ（写真から）：錆びて赤茶色になった鉄。縦材は正面 7 cm・奥行き 4 cm の溝形鋼、
@@ -221,8 +233,11 @@ export function buildHosaki(g: GeoBuf, t: Terrain, surf: (x: number, z: number) 
     // ワイヤー：横の岩のアイボルトから、ハシゴの縦材へ斜めに張る（長いハシゴは 2 本）
     const wf = L > 6 ? [0.33, 0.72] : L > 3 ? [0.55] : [];
     wf.forEach((f, i) => {
-      const sx = (sd + i) % 2 ? 1 : -1;
-      const r = add(add(add(p0, o), d, f), s, sx * (LADDER_HW + RAIL_W));
+      let sx = (sd + i) % 2 ? 1 : -1;
+      const mid = add(add(p0, o), d, f);
+      const crowd = (k: number) => otherLadder(add(mid, s, k * 1.2), a, b);
+      if (crowd(sx) < 2.2 && crowd(-sx) > crowd(sx)) sx = -sx;
+      const r = add(mid, s, sx * (LADDER_HW + RAIL_W));
       for (const [out, upk] of [[1.7, 0.7], [1.2, 0.4], [0.9, 0.1]]) {
         const side = add(add(r, s, sx * out), u, upk);
         const k2 = rockDist(side, into, -0.7, 1.4);
