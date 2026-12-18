@@ -8,6 +8,7 @@ import { clamp } from '../sim/noise.ts';
 import { S, F, hutsNear, insideHut, type Terrain } from '../sim/terrain.ts';
 import type { TrailFeat } from '../sim/features.ts';
 import { hash2 } from '../sim/trees.ts';
+import { buildHosaki } from './hosaki.ts';
 import { GeoBuf, buildLadder, buildStairs, buildBoardwalk, buildRopeFence, buildChain, makeDeck, deckAt, buildBridge, buildRivers, buildBench, buildHelipad, type Deck, type RunArrays } from './structs.ts';
 
 /** 細かく作る範囲（プレイヤーからの距離 m）。これより遠くは平らな帯 */
@@ -100,7 +101,8 @@ export function buildTrailDetail(
   };
 
   for (const tr of t.trails) {
-    if (tr.kind !== 'path') continue;
+    // 槍の穂先の登り・下り専用の道は hosaki.ts で作る
+    if (tr.kind !== 'path' || tr.oneway) continue;
     const P = tr.pts;
     // 範囲の中の区間ごとにつなぐ
     let run: RunPt[] = [];
@@ -460,10 +462,15 @@ export function buildTrailDetail(
     if (Math.hypot(h.x - px, h.z - pz) > DETAIL_R + 100 || !inNear(h.x, h.z, 10)) continue;
     pads.push({ x: h.x, z: h.z, y: buildHelipad(sb, h.x, h.z, surf, h.deck) });
   }
+  // 槍の穂先（細かい地面を描いているときだけ）
+  const YP = t.patch;
+  const hosaki = YP && t.yari && Math.hypot(t.yari.x - px, t.yari.z - pz) < DETAIL_R + 250 && inNear(YP.x0, YP.z0, 6) && inNear(YP.x1, YP.z1, 6) ? buildHosaki(sb, t, surf) : null;
   const structGeo = sb.geometry();
   const waterGeo = buildRivers(t, px, pz, 420, inNear, surf);
 
   function groundY(x: number, z: number): number | null {
+    const hy = hosaki?.groundY(x, z);
+    if (hy != null) return hy;
     const dy = deckAt(decks, x, z);
     if (dy !== null) return dy;
     for (const p of pads) if ((x - p.x) ** 2 + (z - p.z) ** 2 < 36) return p.y;
@@ -491,6 +498,8 @@ export function buildTrailDetail(
   }
 
   function featAt(x: number, z: number): TrailFeat | 'bridge' | 'chain' | null {
+    const hf = hosaki?.featAt(x, z);
+    if (hf) return hf;
     if (deckAt(decks, x, z, 0.5) !== null) return 'bridge';
     const l = grid.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
     if (!l) return null;

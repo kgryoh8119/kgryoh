@@ -5,6 +5,7 @@
 // 登山道の上には置かない（ハシゴ・クサリの道は岩の間を通る）
 import * as THREE from 'three';
 import { gradAt, nearestTrail, type Terrain } from '../sim/terrain.ts';
+import { topDist } from '../sim/yari.ts';
 import type { SpireInfo } from '../sim/spire.ts';
 import { hash2 } from '../sim/trees.ts';
 import { LAYER_FAR, LAYER_NEAR, patchMaterial, srgb } from './shared.ts';
@@ -106,16 +107,34 @@ export function createCrags(): Crags {
     // 岩の層：西へ 40° ほど傾く面（割れ目は南から見て右上から左下へ）
     const dipAz = Math.PI, dip = 0.7;
     const trailClear = (x: number, z: number, half: number) => nearestTrail(t, x, z).dist > 1.3 + half;
+    // 槍ヶ岳を細かい地面で描いているとき：山頂の岩場は調べた形（く の字の細長い岩場）に合わせる
+    const Y = near && sp.name === '槍ヶ岳' && t.yari && t.patch ? t.yari : null;
+    // 穂先のルート（ハシゴ・鎖）の中心線からの横の距離
+    const ysegs: number[] = [];
+    if (Y) for (const R of Y.routes) for (let i = 0; i + 1 < R.pts.length; i++) ysegs.push(R.pts[i].x, R.pts[i].z, R.pts[i + 1].x, R.pts[i + 1].z);
+    const routeD = (x: number, z: number) => {
+      let best = Infinity;
+      for (let q = 0; q < ysegs.length; q += 4) {
+        const ax = ysegs[q], az = ysegs[q + 1], ex = ysegs[q + 2] - ax, ez = ysegs[q + 3] - az, l2 = ex * ex + ez * ez;
+        const u = l2 > 1e-9 ? Math.min(1, Math.max(0, ((x - ax) * ex + (z - az) * ez) / l2)) : 0;
+        best = Math.min(best, Math.hypot(ax + ex * u - x, az + ez * u - z));
+      }
+      return best;
+    };
     for (let gz = -Math.ceil(R / SP); gz <= Math.ceil(R / SP); gz++) for (let gx = -Math.ceil(R / SP); gx <= Math.ceil(R / SP); gx++) {
       const hx = hash2(gx + seed, gz, 61), hz = hash2(gx, gz + seed, 62);
       const x = sp.x + (gx + hx - 0.5) * SP, z = sp.z + (gz + hz - 0.5) * SP;
       const r = Math.hypot(x - sp.x, z - sp.z);
-      if (r > R || r < 8) continue;
+      // 槍ヶ岳（細かい地面）は頂上の岩場のすぐ下の岩壁にも岩を付ける（のっぺりした柱にしない）
+      if (r > R || r < (Y ? 2 : 8)) continue;
+      if (Y && topDist(Y, x, z) < 0.9) continue;
       const [gxs, gzs] = gradAt(t, x, z);
       const sl = Math.hypot(gxs, gzs);
       // 急な所ほどびっしり。ゆるい裾は少し
       const h1 = hash2(gx, gz, 63 + seed);
       if (sl < 0.5 || h1 > (sl - 0.4) * 1.5) continue;
+      // 槍ヶ岳を細かい地面で描いているときは、岩の層の段が地面にあるので、塊は少なく小さく（瓦礫の山にしない）
+      if (Y && h1 > (r < 12 ? 0.75 : 0.3)) continue;
       const g0 = gy(x, z);
       // 岩の段（層の縁）：高さ 4.5 m ごとの帯に、等高線に沿った長い岩を並べる
       const band = ((g0 + 2.2 * t.noiseA(x / 23, z / 23)) / 4.5) % 1;
@@ -125,7 +144,7 @@ export function createCrags(): Crags {
       const W = ledge ? 1.6 + 1.6 * hash2(gx, gz, 65) : 1.2 + 2.6 * hash2(gx, gz, 65);
       const T = (ledge ? 1.4 + 1.2 * hash2(gx, gz, 66) : 0.8 + 1.7 * hash2(gx, gz, 66)) * Math.min(1, 0.4 + sl / 2);
       // 道のすぐそば（6 m）は小さな岩だけ（登るときのカメラが岩に埋まらないように）
-      const td = nearestTrail(t, x, z).dist;
+      const td = Y ? Math.min(nearestTrail(t, x, z).dist, routeD(x, z)) : nearestTrail(t, x, z).dist;
       const nearK = Math.min(1, Math.max(0.4, (td - 1.3) / 5));
       if (td < 1.3 + Math.max(L, W) * 0.4 * nearK) continue;
       // 面の向き
@@ -152,7 +171,36 @@ export function createCrags(): Crags {
       const y = g0 + T * nearK * (kind === 0 ? 0.05 : kind === 2 ? 0.1 : -0.15);
       const c = col.copy(ROCK[Math.floor(hash2(gx, gz, 69) * ROCK.length)]).multiplyScalar(0.82 + 0.3 * hash2(gx, gz, 70));
       if (winter && sl < 1.3) c.lerp(srgb(228, 232, 240), 0.35);
-      put(Math.floor(hash2(gx, gz, 71) * 3), x, y, z, vs, vn, vd, L * nearK, T * nearK, W * nearK, c);
+      const ys = Y ? 0.6 : 1;
+      put(Math.floor(hash2(gx, gz, 71) * 3), x, y - (Y ? T * nearK * 0.2 : 0), z, vs, vn, vd, L * nearK * ys, T * nearK * ys, W * nearK * ys, c);
+    }
+    // 槍ヶ岳の頂上直下の岩壁：壁に張りつく割れた岩の板（細かく並べて、のっぺりした柱にしない）。ハシゴ・鎖の道は空ける
+    if (Y) {
+      const SC = 0.45, RR = 16;
+      for (let gz = -Math.ceil(RR / SC); gz <= Math.ceil(RR / SC); gz++) for (let gx = -Math.ceil(RR / SC); gx <= Math.ceil(RR / SC); gx++) {
+        const h0 = hash2(gx + 17, gz, 131);
+        if (h0 > 0.42) continue;
+        const x = sp.x + (gx + hash2(gx, gz, 132) - 0.5) * SC, z = sp.z + (gz + hash2(gx, gz, 133) - 0.5) * SC;
+        if (Math.hypot(x - sp.x, z - sp.z) > RR || topDist(Y, x, z) < 0.35) continue;
+        const e = 0.35;
+        const gxs = (gy(x + e, z) - gy(x - e, z)) / (2 * e), gzs = (gy(x, z + e) - gy(x, z - e)) / (2 * e);
+        const sl = Math.hypot(gxs, gzs);
+        const y0 = gy(x, z);
+        if (sl < 1.3 || y0 < 3148) continue;
+        const L = 0.7 + 1.1 * hash2(gx, gz, 134), W = 0.5 + 0.8 * hash2(gx, gz, 135), T = 0.25 + 0.35 * hash2(gx, gz, 136);
+        if (routeD(x, z) < 0.75 + Math.max(L, W) * 0.45) continue;
+        // 壁の外向き：水平に近い向き（急な壁なので）＋少し上
+        vn.set(-gxs, 1, -gzs).normalize();
+        vn.lerp(new THREE.Vector3(0, 1, 0), 0.15 * hash2(gx, gz, 137)).normalize();
+        // 板の長い向きは水平（層の向き）から少し傾ける
+        vs.set(-gzs, 0, gxs).normalize().applyAxisAngle(vn, (hash2(gx, gz, 138) - 0.5) * 0.8);
+        vd.crossVectors(vs, vn).normalize();
+        vs.crossVectors(vn, vd).normalize();
+        const c = col.copy(ROCK[Math.floor(hash2(gx, gz, 139) * ROCK.length)]).multiplyScalar(0.85 + 0.3 * hash2(gx, gz, 140));
+        if (winter) c.lerp(srgb(228, 232, 240), 0.25);
+        // 壁の面から少し外へ出す（半分は壁に埋まる）
+        put(Math.floor(hash2(gx, gz, 141) * 3), x + vn.x * T * 0.1, y0 + vn.y * T * 0.1, z + vn.z * T * 0.1, vs, vn, vd, L, T, W, c);
+      }
     }
     // 頂上：角ばった大きな岩が積み重なる（真ん中と登山道は空ける）
     const SB = 1.25;
@@ -161,8 +209,13 @@ export function createCrags(): Crags {
     for (let gz = -9; gz <= 9; gz++) for (let gx = -9; gx <= 9; gx++) {
       const x = sp.x + (gx + hash2(gx, gz, 81) - 0.5) * SB, z = sp.z + (gz + hash2(gx, gz, 82) - 0.5) * SB;
       const r = Math.hypot(x - sp.x, z - sp.z);
-      if (r < 2.1 || r > 10.5) continue;
-      const sz = 0.45 + (0.35 + 0.6 * hash2(gx, gz, 83)) * Math.min(1, r / 6);
+      if (Y ? r > 8 : r < 2.1 || r > 10.5) continue;
+      // 岩場のふちだけ（中は人が立つ。外の崖には積まない）
+      if (Y) {
+        const td = topDist(Y, x, z);
+        if (td < -0.3 || td > 1.4 || gy(x, z) < Y.y - 2.5) continue;
+      }
+      const sz = Y ? 0.35 + 0.45 * hash2(gx, gz, 83) : 0.45 + (0.35 + 0.6 * hash2(gx, gz, 83)) * Math.min(1, r / 6);
       if (!trailClear(x, z, sz * 0.2 - 0.5)) continue;
       // 祠と奉納の板のまわりも空ける
       if (shr && Math.hypot(x - shr.x, z - shr.z) < 1.3 + sz * 0.5) continue;
@@ -178,7 +231,7 @@ export function createCrags(): Crags {
     for (let gz = -4; gz <= 4; gz++) for (let gx = -4; gx <= 4; gx++) {
       const x = sp.x + (gx + hash2(gx, gz, 91) - 0.5) * 0.95, z = sp.z + (gz + hash2(gx, gz, 92) - 0.5) * 0.95;
       const r = Math.hypot(x - sp.x, z - sp.z);
-      if (r > 3.6) continue;
+      if (Y ? topDist(Y, x, z) > 0.05 : r > 3.6) continue;
       if (shr && Math.hypot(x - shr.x, z - shr.z) < 1.2) continue;
       const sz = 0.7 + 0.5 * hash2(gx, gz, 93);
       vs.set(1, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), hash2(gx, gz, 94) * 6.28);

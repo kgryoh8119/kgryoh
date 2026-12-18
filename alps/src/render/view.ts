@@ -2,7 +2,7 @@
 // 遠景（空・山並み）と近景（足もと・人）を別のカメラで 2 回描く（遠い山と足もとの両方をにじまずに描くため）
 import * as THREE from 'three';
 import { clamp, smoothstep } from '../sim/noise.ts';
-import { heightAt, heightBase, inField, type Terrain } from '../sim/terrain.ts';
+import { gradAt, heightAt, heightBase, inField, type Terrain } from '../sim/terrain.ts';
 import { has, packKg, WEAPONS } from '../sim/gear.ts';
 import { shakeAmp } from '../sim/rockfall.ts';
 import type { Rings } from './ground.ts';
@@ -179,6 +179,9 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
   const ready = initPeople(peopleDir).then(() => undefined).catch((e) => { console.warn('人物の動きを読み込めない', e); });
   let lastMode = '';
   let lastWave = -99;
+  // 高度感のカメラ（exposureCam）の強さと向き。resize() より前に宣言しておく
+  let expo = 0, baseFov = 55;
+  const expoDir = new THREE.Vector2();
 
   function resize() {
     const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight;
@@ -189,7 +192,8 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     renderer.setSize(w, h, false);
     // 縦長の画面では上下を広く（横の見える幅が狭くなりすぎないように）
     const fov = w / h < 1 ? 50 + 22 * Math.min(1, (1 - w / h) * 1.8) : 55;
-    for (const c of [farCam, nearCam]) { c.aspect = w / h; c.fov = fov; c.updateProjectionMatrix(); }
+    baseFov = fov;
+    for (const c of [farCam, nearCam]) { c.aspect = w / h; c.fov = fov + 9 * expo; c.updateProjectionMatrix(); }
   }
   resize();
 
@@ -596,6 +600,26 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
   }
   /** 確認用：カメラの位置と見る所を決め打ちにする（自動テストの撮影） */
   const camOverride: { pos: THREE.Vector3 | null; look: THREE.Vector3 } = { pos: null, look: new THREE.Vector3() };
+  // ハシゴ・鎖場の高度感：足もとが切れ落ちている所では、画角を少し広げ、カメラを谷の側へ出して下が見えるようにする
+  function exposureCam(s: GameState | null, px: number, pz: number, dt: number) {
+    const t = terrain!;
+    let want = 0;
+    if (s && !cine && cam.mode !== 'look') {
+      const f = props.featAt(px, pz);
+      if (f === 'ladder' || f === 'chain') {
+        const [gx, gz] = gradAt(t, px, pz);
+        const g = Math.hypot(gx, gz);
+        if (g > 0.6) {
+          want = clamp((g - 0.6) / 1.1, 0, 1);
+          expoDir.lerp(new THREE.Vector2(-gx / g, -gz / g), Math.min(1, dt * 1.5));
+        }
+      }
+    }
+    expo += (want - expo) * Math.min(1, dt * 1.2);
+    const fov = baseFov + 9 * expo;
+    if (Math.abs(farCam.fov - fov) > 0.05) for (const c of [farCam, nearCam]) { c.fov = fov; c.updateProjectionMatrix(); }
+  }
+
   function placeCamera(s: GameState | null, dt: number, title?: TitleScene) {
     const t = terrain;
     if (!t) return;
@@ -627,6 +651,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       px = title.x; pz = title.z; py = heightAt(t, px, pz);
       cam.yaw += dt * 0.025;
     } else return;
+    exposureCam(s, px, pz, dt);
     const eye = (cam.mode === 'look' ? 1.62 : 1.45) * eyeK;
     tmp.set(px, py + eye, pz);
     if (!haveTarget || tmp.distanceTo(target) > 40) { target.copy(tmp); haveTarget = true; }
@@ -641,6 +666,14 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     } else {
       const d = cam.dist;
       pos.set(target.x - fx * d * Math.cos(cam.pitch), target.y + d * Math.sin(cam.pitch), target.z - fz * d * Math.cos(cam.pitch));
+      if (expo > 0.01) {
+        // 谷の側へ出て少し下から：岩壁と足もとの高さが入るように。風で少しゆらぐ
+        pos.x += expoDir.x * 2.6 * expo;
+        pos.z += expoDir.y * 2.6 * expo;
+        pos.y -= 0.9 * expo;
+        pos.x += Math.sin(time * 0.9) * 0.06 * expo;
+        pos.y += Math.sin(time * 1.3 + 1) * 0.04 * expo;
+      }
       // 地面にめりこまない
       if (inField(t, pos.x, pos.z)) {
         const gy = (ground.inNear(pos.x, pos.z) ? heightAt(t, pos.x, pos.z) : heightBase(t, pos.x, pos.z)) + 0.9;

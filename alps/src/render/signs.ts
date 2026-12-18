@@ -59,6 +59,8 @@ const SHRINE = new Set(['奥穂高岳']);
  */
 export function shrineSpot(t: Terrain, pl: Place): { x: number; z: number; yaw: number } | null {
   if (pl.name !== '槍ヶ岳') return null;
+  // 穂先を作り直した地形では、山頂の岩場の北の端
+  if (t.yari) return { ...t.yari.shrine };
   const top = pl.top ?? pl;
   const hit = nearestTrail(t, top.x, top.z);
   const P = hit.trail.pts;

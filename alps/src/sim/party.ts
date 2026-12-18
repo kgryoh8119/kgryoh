@@ -237,23 +237,62 @@ function pointAt(n: Npc, sPos: number): { x: number; z: number; y: number } {
   return { x: a.x + (b.x - a.x) * u, z: a.z + (b.z - a.z) * u, y: a.y + (b.y - a.y) * u };
 }
 
+/** 槍の穂先の登り専用・下り専用の道：経路を逆向きに歩く人には、そこをもう一方の道に差し替える。
+ *  道の途中で切れているなど差し替えられないときは null */
+function onewaySwap(t: GameState['terrain'], path: { x: number; z: number; y: number }[]): { x: number; z: number; y: number }[] | null {
+  if (!t.trails.some((tr) => tr.oneway)) return path;
+  const tag = path.map((q) => {
+    const h = nearestTrail(t, q.x, q.z);
+    if (h.dist > 0.5 || !h.trail.oneway) return null;
+    // 両端（分かれ目・山頂）は、どちらの道とも決めない
+    const P = h.trail.pts, e0 = P[0], e1 = P[P.length - 1];
+    return Math.hypot(q.x - e0.x, q.z - e0.z) < 1.5 || Math.hypot(q.x - e1.x, q.z - e1.z) < 1.5 ? null : h.trail;
+  });
+  const out: { x: number; z: number; y: number }[] = [];
+  for (let k = 0; k < path.length;) {
+    const tr = tag[k];
+    if (!tr) { out.push(path[k]); k++; continue; }
+    let e = k;
+    while (e + 1 < path.length && tag[e + 1] === tr) e++;
+    const other = t.trails.find((o) => o.oneway && o !== tr);
+    const P = tr.pts;
+    const full = Math.hypot(path[k].x - P[0].x, path[k].z - P[0].z) < 4 && Math.hypot(path[e].x - P[P.length - 1].x, path[e].z - P[P.length - 1].z) < 4;
+    if (!other || !full) return null;
+    for (let j = other.pts.length - 1; j >= 0; j--) out.push({ x: other.pts[j].x, z: other.pts[j].z, y: other.pts[j].y });
+    k = e + 1;
+  }
+  return out;
+}
+
 export function spawnNpc(s: GameState, opts: { ahead?: number; toward?: boolean } = {}) {
   const ar = pathAround(s);
   if (!ar) return;
   const { pts, i } = ar;
   // 前後 1.5 km だけ切り出す
   const a = Math.max(0, i - 300), b = Math.min(pts.length - 1, i + 300);
-  const path = pts.slice(a, b + 1).map((q) => ({ x: q.x, z: q.z, y: q.y }));
+  let path = pts.slice(a, b + 1).map((q) => ({ x: q.x, z: q.z, y: q.y }));
   if (path.length < 10) return;
+  const toward = opts.toward ?? chance(s.rng, 0.75);
+  const off = opts.ahead ?? (chance(s.rng, 0.8) ? range(s.rng, 220, 650) : -range(s.rng, 150, 400));
+  // 前から来る人はこちらへ向かい、後ろから来る人は追い越していく
+  const dir: 1 | -1 = off > 0 ? (toward ? -1 : 1) : 1;
+  // 逆向きに歩く人は、穂先では反対側の専用の道を通る
+  if (dir < 0) {
+    const sw = onewaySwap(s.terrain, path);
+    if (!sw) return;
+    path = sw;
+  }
   const cum = new Float32Array(path.length);
   for (let k = 1; k < path.length; k++) cum[k] = cum[k - 1] + Math.hypot(path[k].x - path[k - 1].x, path[k].z - path[k - 1].z);
   const len = cum[cum.length - 1];
-  const here = cum[i - a];
-  const toward = opts.toward ?? chance(s.rng, 0.75);
-  const off = opts.ahead ?? (chance(s.rng, 0.8) ? range(s.rng, 220, 650) : -range(s.rng, 150, 400));
+  // 自分にいちばん近い点
+  let hi = 0, hd = Infinity;
+  for (let k = 0; k < path.length; k++) {
+    const d = Math.hypot(path[k].x - s.player.x, path[k].z - s.player.z);
+    if (d < hd) { hd = d; hi = k; }
+  }
+  const here = cum[hi];
   const s0 = clamp(here + off, 5, len - 5);
-  // 前から来る人はこちらへ向かい、後ろから来る人は追い越していく
-  const dir: 1 | -1 = off > 0 ? (toward ? -1 : 1) : 1;
   const kind: Npc['kind'] = chance(s.rng, 0.06) ? 'runner' : chance(s.rng, 0.08) ? 'guide' : 'hiker';
   const size = kind === 'runner' ? 1 : chance(s.rng, 0.35) ? 2 + Math.floor(s.rng() * 3) : 1;
   const v = kind === 'runner' ? range(s.rng, 1.8, 2.6) : range(s.rng, 0.75, 1.15);

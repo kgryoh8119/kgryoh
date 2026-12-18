@@ -26,9 +26,7 @@ interface Spot {
 /** どこに何があるか（実際の登山道の様子から） */
 export const SPOTS: Spot[] = [
   // ---- クサリとハシゴ
-  // 槍ヶ岳の穂先：槍ヶ岳山荘から岩とクサリ、山頂の直下は長いハシゴが続く
-  { at: '槍ヶ岳', r: 240, y: [3090, 3185], kind: 'chain', g: 0.25 },
-  { at: '槍ヶ岳', r: 140, y: [3112, 3176], kind: 'ladder', g: 0.85 },
+  // 槍ヶ岳の穂先は yari.ts（調べた位置にハシゴ・鎖・足場を置く）
   // 奥穂高岳：穂高岳山荘のすぐ上にハシゴとクサリ
   { at: '穂高岳山荘', r: 330, y: [2986, 3060], kind: 'chain', g: 0.4 },
   { at: '穂高岳山荘', r: 170, y: [2990, 3025], kind: 'ladder', g: 0.75 },
@@ -149,6 +147,7 @@ export function applyFeatures(t: Terrain) {
   const spots = SPOTS.map((s) => ({ s, p: placeByName(t, s.at), not: (s.not ?? []).map(([n, r]) => ({ p: placeByName(t, n), r })).filter((q) => !!q.p) }))
     .filter((q) => !!q.p);
   for (const tr of paths) {
+    if (tr.oneway) continue;
     for (const p of tr.pts) {
       const g = Math.abs(p.grade);
       for (const { s, p: at, not } of spots) {

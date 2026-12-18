@@ -2,7 +2,7 @@
 import { clamp } from './noise.ts';
 import { range, chance } from './rng.ts';
 import {
-  gradAt, heightAt, normalAt, slopeAt, inField, nearestTrail, digCrater, surfaceAt, signalAt, sheltersNear, hutsNear, hutLocal, trailDistAt, S,
+  gradAt, heightAt, normalAt, slopeAt, inField, nearestTrail, digCrater, surfaceAt, signalAt, sheltersNear, hutsNear, hutLocal, trailDistAt, groundAt, S,
   type Trail,
 } from './terrain.ts';
 import { findPath, chaikin, resample } from './pathfind.ts';
@@ -79,12 +79,70 @@ export function quakeStep(s: GameState, dt: number) {
       }
     }
   }
+  clingStep(s, q, dt);
   if (u > q.dur) {
+    if (q.grip !== undefined && q.grip > 0) say(s, '揺れがおさまった。手足を一つずつ確かめて、ゆっくり動き出そう', 'info');
+    q.clinging = false;
     if (!q.collapsed && q.intensity >= 5.0) collapseAhead(s);
     q.collapsed = true;
     say(s, '揺れがおさまった', 'info');
     s.quake = null;
     markIncident(s);
+  }
+}
+
+/** ハシゴ・鎖場の途中で揺れたら、しがみついて耐える。握力（スタミナ）が尽きると手が離れて落ちる。
+ *  槍の穂先では、上の岩場から小石がぱらぱら落ちてくる */
+function clingStep(s: GameState, q: Quake, dt: number) {
+  const p = s.player, t = s.terrain;
+  const amp = shakeAmp(q);
+  const g = groundAt(t, p.x, p.z);
+  const onHold = p.mode === 'walk' && (g.ladder || g.chain);
+  if (amp > 0.12 && onHold && (q.grip ?? 100) > 0) {
+    if (q.grip === undefined) {
+      q.grip = 100;
+      say(s, g.ladder ? 'ハシゴにしがみつく！ 揺れがおさまるまで耐えよう' : '鎖と岩にしがみつく！ 揺れがおさまるまで耐えよう', 'danger', 2);
+    }
+    q.clinging = true;
+    const sk = p.fit.skills ?? [];
+    // 疲れ・シャリバテ・冬の素手は早く尽きる。慎重に（三点で）しがみつくと長くもつ
+    const k = (3.4 + 3.2 * (p.fatigue / 100) + (p.energy < 200 ? 1.5 : 0))
+      * (p.careful ? 0.75 : 1)
+      * (sk.includes('gorilla') ? 0.35 : sk.includes('bear') ? 0.6 : sk.includes('kid') ? 1.2 : 1)
+      * (s.season.id === 'winter' && !has(s.gear, 'gloves') ? 1.4 : 1);
+    const before = q.grip;
+    q.grip = Math.max(0, q.grip - amp * k * dt);
+    p.breath = Math.min(100, p.breath + amp * 2.5 * dt);
+    if (before >= 40 && q.grip < 40) say(s, '腕がしびれてきた… もう少し！', 'warn');
+    if (before >= 15 && q.grip < 15) say(s, 'もう限界…！', 'danger');
+    if (q.grip <= 0) {
+      q.grip = -1;
+      q.clinging = false;
+      triggerSlip(s, '揺れに耐えきれず手が離れた');
+      markIncident(s);
+    }
+  } else {
+    q.clinging = false;
+    if (q.grip !== undefined && q.grip > 0) q.grip = Math.min(100, q.grip + 5 * dt);
+  }
+  // 穂先：上から小石
+  const Y = t.yari;
+  if (Y && amp > 0.15 && Math.hypot(p.x - Y.x, p.z - Y.z) < 90 && p.y > 3095) {
+    q.pebT = (q.pebT ?? 0) - dt;
+    if (q.pebT <= 0) {
+      q.pebT = range(s.rng, 0.45, 1.1) / amp;
+      const [gx, gz] = gradAt(t, p.x, p.z);
+      const gl = Math.hypot(gx, gz) || 1;
+      for (let i = 0; i < 6; i++) {
+        // 頂上直下でも落ちてくるように、すぐ上（2 m 先）から探す
+        const d = range(s.rng, 2, 18), side = range(s.rng, -2.5, 2.5);
+        const x = p.x + (gx / gl) * d - (gz / gl) * side, z = p.z + (gz / gl) * d + (gx / gl) * side;
+        if (heightAt(t, x, z) < p.y + 1.5) continue;
+        spawnRock(s, x, z, range(s.rng, 0.025, 0.08), 0.8);
+        if (!q.pebSaid) { q.pebSaid = true; say(s, '上から小石がぱらぱら落ちてくる！ ヘルメットが頼り', 'warn'); }
+        break;
+      }
+    }
   }
 }
 

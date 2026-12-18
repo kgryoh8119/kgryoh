@@ -71,6 +71,8 @@ export interface PatchOpts {
   keep?: { value: THREE.Vector4 };
   /** 地表の細かなまだら模様 */
   detail?: boolean;
+  /** 岩壁：横に走る層の縞（高さで変わる）も足す */
+  rock?: boolean;
   /** 窓の明かりなど（属性 aGlow） */
   glow?: { value: number };
   /** カメラと人の間にある部分を透かす（木など） */
@@ -143,6 +145,9 @@ ${o.detail ? `{
   float n = vnoise(vW.xz * 0.9) * 0.55 + vnoise(vW.xz * 0.21) * 0.45;
   float m = vnoise(vW.xz * 0.035);
   diffuseColor.rgb *= mix(1.0, 0.80 + 0.40 * n, k) * (0.92 + 0.16 * m);
+${o.rock ? `  float s1 = vnoise(vec2((vW.x + vW.z) * 0.16, vW.y * 1.6));
+  float s2 = vnoise(vec2((vW.x - vW.z) * 0.8, vW.y * 0.8));
+  diffuseColor.rgb *= mix(1.0, 0.8 + 0.28 * s1 + 0.14 * s2, k);` : ''}
 }` : ''}`)
       .replace('#include <opaque_fragment>', `
 ${o.glow ? '// 窓：昼は暗いガラス、夜は暖かい明かり\noutgoingLight = mix(outgoingLight, vec3(1.0, 0.76, 0.42) * 1.7, clamp(vGlow * uGlowAmt, 0.0, 1.0));' : ''}

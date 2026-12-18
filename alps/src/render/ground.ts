@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { clamp, smoothstep } from '../sim/noise.ts';
 import { S, V, F, heightAt, heightBase, detailAt, type Terrain } from '../sim/terrain.ts';
+import { patchWeight } from '../sim/yari.ts';
 import type { RingData } from '../sim/data.ts';
 
 export interface Rings { near: RingData; mid: RingData; far: RingData }
@@ -137,7 +138,11 @@ export function createGround(): Ground {
   const holeMid = { value: new THREE.Vector4() };
   const holeFar = { value: new THREE.Vector4() };
   const coreMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: 'core', curv: true, hole: holeCore, detail: true });
-  const nearMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: 'near', detail: true });
+  // 槍の穂先の細かい地面（0.75 m 格子）を描いている間は、足もとの 3 m 格子をその範囲だけ抜く
+  const holeFine = { value: new THREE.Vector4(1, 1, 0, 0) };
+  const nearMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: 'near', detail: true, hole: holeFine });
+  // 割れた岩の面がわかるよう、面ごとに陰をつける
+  const fineMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), { key: 'fine', detail: true, rock: true });
   const ringMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: 'ring', curv: true, hole: holeRing, detail: true });
   const midMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: 'mid', curv: true, hole: holeMid });
   const farMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: 'far', curv: true, hole: holeFar });
@@ -148,6 +153,10 @@ export function createGround(): Ground {
   const nearCenter = new THREE.Vector2(-1e9, -1e9);
   let nearMesh: THREE.Mesh | null = null;
   let nearRev = -1;
+  let fineMesh: THREE.Mesh | null = null;
+  let fineKey = '';
+  let fineOn = false;
+  let fineStep = 1;
 
   // ---- 区画
 
@@ -320,6 +329,134 @@ export function createGround(): Ground {
     const m = 2;
     holeCore.value.set(cx - NEAR_H + m, cz - NEAR_H + m, cx + NEAR_H - m, cz + NEAR_H - m);
     nearRev = tt.rev;
+    // 槍の穂先：細かい格子がまるごと足もとの四角に入るときだけ、細かい地面で描く
+    const P = tt.patch;
+    const inN = (x: number, z: number) => Math.abs(x - cx) < NEAR_H - 6 && Math.abs(z - cz) < NEAR_H - 6;
+    fineOn = !!P && inN(P.x0, P.z0) && inN(P.x1, P.z1);
+    if (fineOn) {
+      buildFine(tt);
+      holeFine.value.set(P!.x0, P!.z0, P!.x1, P!.z1);
+    } else holeFine.value.set(1, 1, 0, 0);
+    if (fineMesh) fineMesh.visible = fineOn;
+  }
+
+  /** 槍の穂先の細かい地面。ふちは足もとの 3 m 格子の辺にぴったり合わせる */
+  function buildFine(tt: Terrain) {
+    const P = tt.patch!;
+    const key = `${tt.rev}:${tt.season.id}:${fineStep}:${P.x0}:${P.z0}:${tt.craters.length}`;
+    if (fineMesh && key === fineKey) return;
+    fineKey = key;
+    const st = fineStep, m = Math.floor((P.n - 1) / st) + 1, cs = P.cell * st;
+    const pos = new Float32Array(m * m * 3), nor = new Float32Array(m * m * 3), col = new Float32Array(m * m * 3);
+    const hs = new Float32Array(m * m);
+    const yAt = (x: number, z: number, k: number) => {
+      let y = P.h[k] + detailAt(tt, x, z);
+      for (const c of tt.craters) {
+        const dx = x - c.x, dz = z - c.z, q = dx * dx + dz * dz;
+        if (q < c.r * c.r) y -= c.depth * (1 - q / (c.r * c.r));
+      }
+      return y;
+    };
+    for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) {
+      const x = P.x0 + i * cs, z = P.z0 + j * cs;
+      hs[j * m + i] = yAt(x, z, j * st * P.n + i * st);
+    }
+    // ふち：3 m ごとの点のあいだはまっすぐ（足もとの格子の三角形の辺と同じ）
+    const per = Math.round(NEAR_CELL / cs);
+    const edge = (get: (q: number) => number, set: (q: number, v: number) => void) => {
+      for (let q = 0; q < m; q++) {
+        const r = q % per;
+        if (!r) continue;
+        const a = q - r, b = Math.min(m - 1, a + per);
+        set(q, get(a) + (get(b) - get(a)) * (r / per));
+      }
+    };
+    edge((q) => hs[q], (q, v) => { hs[q] = v; });
+    edge((q) => hs[(m - 1) * m + q], (q, v) => { hs[(m - 1) * m + q] = v; });
+    edge((q) => hs[q * m], (q, v) => { hs[q * m] = v; });
+    edge((q) => hs[q * m + m - 1], (q, v) => { hs[q * m + m - 1] = v; });
+    // 道（穂先のルート）の中心線
+    const segs: number[] = [];
+    for (const R of tt.yari?.routes ?? []) for (let k = 0; k + 1 < R.pts.length; k++) segs.push(R.pts[k].x, R.pts[k].z, R.pts[k + 1].x, R.pts[k + 1].z);
+    const routeD = (x: number, z: number) => {
+      let best = 9;
+      for (let q = 0; q < segs.length; q += 4) {
+        const ax = segs[q], az = segs[q + 1], ex = segs[q + 2] - ax, ez = segs[q + 3] - az, l2 = ex * ex + ez * ez;
+        const u = l2 > 1e-9 ? clamp(((x - ax) * ex + (z - az) * ez) / l2, 0, 1) : 0;
+        best = Math.min(best, Math.hypot(ax + ex * u - x, az + ez * u - z));
+      }
+      return best;
+    };
+    const { nx, cell } = tt;
+    const tmp = [0, 0, 0], acc = [0, 0, 0];
+    const winter = tt.season.id === 'winter' || tt.season.id === 'spring';
+    for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) {
+      const k = j * m + i, o = k * 3;
+      const x = P.x0 + i * cs, z = P.z0 + j * cs, y = hs[k];
+      pos[o] = x; pos[o + 1] = y; pos[o + 2] = z;
+      const hl = hs[j * m + Math.max(0, i - 1)], hr = hs[j * m + Math.min(m - 1, i + 1)];
+      const hu = hs[Math.max(0, j - 1) * m + i], hd = hs[Math.min(m - 1, j + 1) * m + i];
+      const gx = (hr - hl) / ((Math.min(m - 1, i + 1) - Math.max(0, i - 1)) * cs), gz = (hd - hu) / ((Math.min(m - 1, j + 1) - Math.max(0, j - 1)) * cs);
+      const nl = Math.hypot(gx, 1, gz);
+      nor[o] = -gx / nl; nor[o + 1] = 1 / nl; nor[o + 2] = -gz / nl;
+      // 足もとの地面と同じ色（15 m 格子の 4 つを混ぜる）
+      const fx = clamp(x / cell, 0, tt.nx - 1.001), fz = clamp(z / cell, 0, tt.nz - 1.001);
+      const ix = Math.floor(fx), iz = Math.floor(fz), u = fx - ix, v = fz - iz;
+      acc[0] = acc[1] = acc[2] = 0;
+      const ww = [(1 - u) * (1 - v), u * (1 - v), (1 - u) * v, u * v];
+      const ks = [iz * nx + ix, iz * nx + ix + 1, (iz + 1) * nx + ix, (iz + 1) * nx + ix + 1];
+      const sl = Math.hypot(gx, gz);
+      for (let q = 0; q < 4; q++) {
+        cellColor(tt, pal, ks[q], sl, tmp);
+        acc[0] += tmp[0] * ww[q]; acc[1] += tmp[1] * ww[q]; acc[2] += tmp[2] * ww[q];
+      }
+      const rk = smoothstep(0.9, 1.5, sl) * 0.6;
+      let r = acc[0] + (pal.rock[0] - acc[0]) * rk, g = acc[1] + (pal.rock[1] - acc[1]) * rk, b = acc[2] + (pal.rock[2] - acc[2]) * rk;
+      // 穂先の岩：灰色の岩肌。層の縁（急な段）は暗く、棚は明るく、ところどころ茶・黄緑（地衣類）がかる。
+      // 道（踏まれて白っぽい）・頂上の岩場は明るい
+      const w = patchWeight(P, x, z) * smoothstep(3092, 3104, y);
+      if (w > 0) {
+        const n1 = tt.noiseA(x / 2.3, z / 2.3), n2 = tt.noiseB(x / 7.1, z / 7.1);
+        const steep = smoothstep(0.8, 2.6, sl);
+        // 棚（ゆるい所）は明るく、段の縁（急な所）は暗い。山頂の岩場は白っぽい
+        let br = 0.9 + 0.22 * n1 + 0.1 * n2 - 0.2 * steep + 0.18 * (1 - smoothstep(0.3, 1.0, sl)) + 0.25 * smoothstep(3174, 3179.5, y);
+        const rd = routeD(x, z);
+        br += 0.2 * (1 - smoothstep(0.35, 1.1, rd));
+        const tint = 0.5 + 0.5 * tt.noiseA(x / 11 + 30, z / 11);
+        let cr = 0.25 + 0.035 * tint, cg = 0.243 + 0.02 * tint, cb = 0.232 + 0.008 * (1 - tint);
+        if (n2 > 0.45) { cg += 0.012; cb -= 0.01; }
+        cr *= br; cg *= br; cb *= br;
+        // 冬・春は棚と平らな所に雪
+        if (winter) {
+          const sn = smoothstep(1.4, 0.5, sl) * smoothstep(0.02, 0.2, tt.snow[iz * nx + ix]);
+          cr += (pal.snow[0] - cr) * sn; cg += (pal.snow[1] - cg) * sn; cb += (pal.snow[2] - cb) * sn;
+        }
+        r += (cr - r) * w; g += (cg - g) * w; b += (cb - b) * w;
+      }
+      col[o] = r; col[o + 1] = g; col[o + 2] = b;
+    }
+    if (!fineMesh) {
+      const geo = new THREE.BufferGeometry();
+      fineMesh = new THREE.Mesh(geo, fineMat);
+      fineMesh.layers.set(LAYER_NEAR);
+      fineMesh.receiveShadow = true;
+      fineMesh.frustumCulled = false;
+      group.add(fineMesh);
+    }
+    const g = fineMesh.geometry;
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    const idx = new Uint32Array((m - 1) * (m - 1) * 6);
+    let q = 0;
+    for (let j = 0; j < m - 1; j++) for (let i = 0; i < m - 1; i++) {
+      const a = j * m + i, b = a + 1, c = a + m, d = c + 1;
+      if ((i + j) & 1) { idx[q++] = a; idx[q++] = c; idx[q++] = b; idx[q++] = b; idx[q++] = c; idx[q++] = d; }
+      else { idx[q++] = a; idx[q++] = c; idx[q++] = d; idx[q++] = a; idx[q++] = d; idx[q++] = b; }
+    }
+    g.setIndex(new THREE.BufferAttribute(idx, 1));
+    g.computeBoundingSphere();
+    (fineMesh as THREE.Mesh & { userData: { m: number; cs: number } }).userData = { m, cs };
   }
 
   // ---- 遠景の山並み
@@ -447,6 +584,19 @@ export function createGround(): Ground {
     holeCore,
     inNear: (x, z, m = 0) => Math.abs(x - nearCenter.x) < NEAR_H - m && Math.abs(z - nearCenter.y) < NEAR_H - m,
     surfaceY(x, z) {
+      // 槍の穂先の細かい地面
+      if (fineOn && fineMesh && t?.patch) {
+        const P = t.patch;
+        const { m, cs } = fineMesh.userData as { m: number; cs: number };
+        const fx = (x - P.x0) / cs, fz = (z - P.z0) / cs;
+        if (fx >= 0 && fz >= 0 && fx < m - 1 && fz < m - 1) {
+          const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
+          const p = fineMesh.geometry.attributes.position.array as Float32Array;
+          const ya = p[(j * m + i) * 3 + 1], yb = p[(j * m + i + 1) * 3 + 1], yc = p[((j + 1) * m + i) * 3 + 1], yd = p[((j + 1) * m + i + 1) * 3 + 1];
+          if ((i + j) & 1) return u + v < 1 ? ya + (yb - ya) * u + (yc - ya) * v : yd + (yc - yd) * (1 - u) + (yb - yd) * (1 - v);
+          return v > u ? ya + (yd - yc) * u + (yc - ya) * v : ya + (yb - ya) * u + (yd - yb) * v;
+        }
+      }
       // 足もとの三角形をそのまま補間する（細かな凹凸の関数とは、格子のあいだで数十 cm ずれることがある）
       const N = NEAR_N + 1;
       const fx = (x - (nearCenter.x - NEAR_H)) / NEAR_CELL, fz = (z - (nearCenter.y - NEAR_H)) / NEAR_CELL;
@@ -467,6 +617,8 @@ export function createGround(): Ground {
     setDetail(k) {
       if (k === lodK) return;
       lodK = k;
+      fineStep = k < 0.9 ? 2 : 1;
+      nearRev = -1;
       if (lastRings) setRings(lastRings);
     },
     setRings,
@@ -474,6 +626,7 @@ export function createGround(): Ground {
       for (const ch of chunks) for (const g of ch.cache.values()) g.dispose();
       for (const m of rings) m.geometry.dispose();
       nearMesh?.geometry.dispose();
+      fineMesh?.geometry.dispose();
     },
   };
 }

@@ -243,6 +243,13 @@ export interface Quake {
   ambient: number;
   spawnT: number;
   collapsed: boolean;
+  /** ハシゴ・鎖場でしがみついているときの握力の残り（0〜100）。手が離れたら -1 */
+  grip?: number;
+  /** いましがみついている（歩けない） */
+  clinging?: boolean;
+  /** 穂先で上から落ちてくる小石の間隔 */
+  pebT?: number;
+  pebSaid?: boolean;
 }
 
 export interface Collapse {

@@ -5,7 +5,7 @@ import { buildTerrain, cloneTerrain, placeByName, type Terrain } from './sim/ter
 import { newGame, step, isEnded, type Action, type Input } from './sim/game.ts';
 import { SEASONS, dayOfYear } from './sim/season.ts';
 import { STAY_LABEL } from './sim/gear.ts';
-import { pickSources, spawnRock } from './sim/rockfall.ts';
+import { pickSources, spawnRock, startQuake } from './sim/rockfall.ts';
 import { spawnNpc, spawnAnimal } from './sim/party.ts';
 import type { GameState } from './sim/state.ts';
 import { createView, type TitleScene } from './render/view.ts';
@@ -729,6 +729,7 @@ boot().catch((e) => {
     return k;
   },
   spawnNpc: () => state && spawnNpc(state, { ahead: 25, toward: true }),
+  quake: (I?: number) => state && startQuake(state, I),
   spawnAnimal: (kind: 'raicho' | 'kamoshika' | 'bear' | 'saru' | 'inoshishi' | 'shika') => state && spawnAnimal(state, kind),
   book: (t?: string) => book.showBook(t),
   play: (k: Parameters<typeof view.cinema>[0]) => state && play(k, state, 'テスト', '演出の確認', { shot: 'テスト' }),

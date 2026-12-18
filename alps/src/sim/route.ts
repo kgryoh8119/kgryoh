@@ -98,7 +98,9 @@ function edgeCost(t: Terrain, a: number, b: number): number {
   const dist = Math.hypot(g.x[b] - g.x[a], g.z[b] - g.z[a]);
   const tr = t.trails[g.trail[b]];
   const p = tr.pts[g.pt[b]];
-  return edgeSeconds(Math.max(dist, 0.5), g.y[b] - g.y[a], p.chain, tr.kind !== 'path');
+  const sec = edgeSeconds(Math.max(dist, 0.5), g.y[b] - g.y[a], p.chain, tr.kind !== 'path');
+  // 一方通行（槍の穂先の登り専用・下り専用）を逆に通るのは、ほかに道がないときだけ
+  return tr.oneway && g.trail[a] === g.trail[b] && g.pt[b] < g.pt[a] ? sec * 40 + 600 : sec;
 }
 
 /** 地形データの範囲の外（歩けない）を通る道は、ほかに道がないときだけ使う */

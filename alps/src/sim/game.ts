@@ -273,7 +273,8 @@ function substep(s: GameState, input: Input, dt: number) {
       level: s.hazardLevel === 0 ? 0.15 : s.hazardLevel,
     });
     // ほかのできごとの最中・すぐあとは滑らない（地震の揺れで足をとられるのは、地震の最中でもよい）
-    const free = !incidentBusy(s) || (!!s.quake && s.calm <= 0);
+    // ハシゴ・鎖にしがみついている間は、滑るかわりに握力で耐える（rockfall.ts）
+    const free = (!incidentBusy(s) || (!!s.quake && s.calm <= 0)) && !s.quake?.clinging;
     if (free && s.rng() < 1 - Math.exp(-rate * dt)) {
       triggerSlip(s, shake > 0.1 ? '揺れで足をとられた' : p.fatigue > 80 ? '疲れて足がもつれた' : dark > 0.5 ? '暗くて足を踏み外した' : '足を滑らせた');
       markIncident(s);
@@ -345,6 +346,13 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
   }
   const len = Math.hypot(mx, mz);
   p.metabolicW = BASAL_W * 1.25;
+  // 揺れている間はハシゴ・鎖にしがみついて動けない
+  if (s.quake?.clinging) {
+    p.speed = 0;
+    p.blocked = 'しがみついて揺れに耐えている';
+    p.metabolicW = BASAL_W * 3;
+    return;
+  }
   if (p.gasp > 0) {
     p.gasp -= dt;
     p.speed = 0;
@@ -360,7 +368,17 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
   p.heading = Math.atan2(dx, dz);
   const here = groundAt(t, p.x, p.z), ahead = groundAt(t, p.x + dx * look, p.z + dz * look);
   // 登山道（鎖場・ハシゴを含む）の上なら、手も使えばかなり急でも登り下りできる
-  const lim = here.chain || ahead.chain ? 3 : here.onTrail && ahead.onTrail ? 1.8 : 1;
+  // ハシゴは垂直に近い（75〜80 度）ので、2 m 先の高さの差がとても大きい
+  const lim = here.ladder || ahead.ladder ? 12 : here.chain || ahead.chain ? 3 : here.onTrail && ahead.onTrail ? 1.8 : 1;
+  // 槍の穂先は登り専用・下り専用の道に分かれている（すれ違えないので逆には進まない）
+  if (here.way && dx * here.way.dx + dz * here.way.dz < -0.6) {
+    const w = s as GameState & { wayWarned?: number };
+    if (s.t - (w.wayWarned ?? -1e9) > 40) {
+      w.wayWarned = s.t;
+      const upOnly = here.way.name.includes('登り');
+      say(s, upOnly ? 'ここは登り専用の道。下りは隣の「下り専用」の道を使おう' : 'ここは下り専用の道。登りは隣の「登り専用」の道を使おう', 'warn');
+    }
+  }
   if (g > TUNE.maxUp * lim) { p.blocked = '急すぎて登れない'; p.speed = 0; return; }
   if (g < -TUNE.maxDown * lim) { p.blocked = '崖だ。ここからは下れない'; p.speed = 0; return; }
   const info = SURFACES[here.surf];

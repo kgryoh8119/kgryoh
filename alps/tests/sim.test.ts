@@ -22,6 +22,7 @@ import {
 } from '../src/sim/chara.ts';
 import type { GameState } from '../src/sim/state.ts';
 import { heliPose, heliEnd, FLY_IN, WORK, LINE } from '../src/sim/heli.ts';
+import { topDist } from '../src/sim/yari.ts';
 
 const D = new URL('../public/data/', import.meta.url);
 let base: Terrain;
@@ -479,6 +480,109 @@ describe('地震と落石', () => {
     run(s, 40);
     expect(s.quake).toBeNull();
     expect(s.rocks.length + s.collapses.length).toBeGreaterThan(0);
+  });
+});
+
+describe('槍の穂先', () => {
+  const ladders = (t: Terrain, id: 'up' | 'down') => {
+    const R = t.yari!.routes.find((r) => r.id === id)!;
+    const out: { a: (typeof R.pts)[number]; b: (typeof R.pts)[number]; deg: number }[] = [];
+    for (let i = 1; i < R.pts.length; i++) {
+      const a = R.pts[i - 1], b = R.pts[i];
+      if (b.f !== 'ladder') continue;
+      out.push({ a, b, deg: (Math.atan2(Math.abs(b.y - a.y), Math.hypot(b.x - a.x, b.z - a.z)) * 180) / Math.PI });
+    }
+    return out;
+  };
+  // 1 区間に 1 本ずつ。頂上直下は 2 段（その間に狭い足場）
+  it('頂上は 3180 m で、狭い岩場（畳 8〜12 枚ほど）', () => {
+    const Y = base.yari!;
+    expect(Math.abs(heightAt(base, Y.x, Y.z) - 3180)).toBeLessThan(1);
+    let n = 0;
+    for (let i = -80; i <= 80; i++) for (let j = -80; j <= 80; j++) if (topDist(Y, Y.x + i * 0.1, Y.z + j * 0.1) <= 0) n++;
+    const m2 = n * 0.01;
+    expect(m2).toBeGreaterThan(12);
+    expect(m2).toBeLessThan(25);
+    // 肩（山荘の裏）から 100 m ほど高い
+    const hut = place(base, '槍ヶ岳山荘');
+    expect(Y.y - hut.y).toBeGreaterThan(85);
+    expect(Y.y - hut.y).toBeLessThan(115);
+  });
+
+  it('登り専用・下り専用の道に分かれ、ハシゴは急（頂上直下は 2 段）', () => {
+    const ow = base.trails.filter((tr) => tr.oneway);
+    expect(ow.length).toBe(2);
+    for (const id of ['up', 'down'] as const) {
+      const L = ladders(base, id);
+      expect(L.length).toBeGreaterThanOrEqual(2);
+      for (const l of L) {
+        expect(l.deg).toBeGreaterThan(55);
+        expect(l.deg).toBeLessThan(86);
+        expect(groundAt(base, (l.a.x + l.b.x) / 2, (l.a.z + l.b.z) / 2).ladder).toBe(true);
+      }
+    }
+    const up = ladders(base, 'up');
+    const [s1, s2] = up.slice(-2);
+    expect(s2.b.y).toBeGreaterThan(base.yari!.y - 1.5);
+    expect(s1.deg).toBeGreaterThan(72);
+    expect(s2.deg).toBeGreaterThan(72);
+    // 2 段のハシゴはずれていて、間に足場がある
+    expect(Math.hypot(s2.a.x - s1.b.x, s2.a.z - s1.b.z)).toBeGreaterThan(0.3);
+  });
+
+  it('山荘 → 山頂 → 山荘は、登りと下りで別の道を通る', () => {
+    const hut = place(base, '槍ヶ岳山荘'), top = place(base, '槍ヶ岳');
+    const r = planRoute(base, [hut, top, hut])!;
+    const ids = r.pts.map((q) => base.trails[base.graph.trail[q.node]].id);
+    const iu = ids.indexOf('yup'), id = ids.indexOf('ydown');
+    expect(iu).toBeGreaterThanOrEqual(0);
+    expect(id).toBeGreaterThan(iu);
+    expect(ids.lastIndexOf('yup')).toBeLessThan(id);
+    // コースタイムは往復 1 時間前後
+    expect(r.hours).toBeGreaterThan(0.6);
+    expect(r.hours).toBeLessThan(1.4);
+  });
+
+  const onTopLadder = (o: { fatigue?: number; energy?: number } = {}) => {
+    const s = game({ stops: ['槍ヶ岳山荘', '槍ヶ岳'] });
+    const [, l] = ladders(s.terrain, 'up').slice(-2);
+    const p = s.player;
+    p.x = l.a.x + (l.b.x - l.a.x) * 0.4; p.z = l.a.z + (l.b.z - l.a.z) * 0.4; p.y = l.a.y + (l.b.y - l.a.y) * 0.4;
+    if (o.fatigue !== undefined) p.fatigue = o.fatigue;
+    if (o.energy !== undefined) p.energy = o.energy;
+    const d = Math.hypot(l.b.x - l.a.x, l.b.z - l.a.z) || 1;
+    return { s, up: { ...idle, mx: (l.b.x - l.a.x) / d, mz: (l.b.z - l.a.z) / d } as Input };
+  };
+  it('ハシゴの途中で大きな地震：しがみついて耐え、揺れがおさまったら動ける', () => {
+    const { s, up } = onTopLadder();
+    startQuake(s, 6.4);
+    let clung = false, x0 = 0, z0 = 0;
+    for (let i = 0; i < 60 / 0.05 && s.quake; i++) {
+      step(s, up, 0.05);
+      if (s.quake?.clinging) {
+        // しがみついている間は、進もうとしても動かない
+        if (!clung) { x0 = s.player.x; z0 = s.player.z; }
+        clung = true;
+        expect(Math.hypot(s.player.x - x0, s.player.z - z0)).toBeLessThan(0.05);
+      }
+    }
+    expect(clung).toBe(true);
+    const text = s.log.map((e) => e.text).join('\n');
+    expect(text).toContain('ハシゴにしがみつく');
+    expect(text).toContain('上から小石');
+    expect(text).toContain('手足を一つずつ確かめて');
+    expect(s.player.mode).toBe('walk');
+  });
+
+  it('ヘトヘトでシャリバテだと、握力が尽きて手が離れることがある', () => {
+    let fell = 0;
+    for (let k = 0; k < 4; k++) {
+      const { s } = onTopLadder({ fatigue: 100, energy: 0 });
+      startQuake(s, 6.6);
+      run(s, 45);
+      if (s.log.some((e) => e.text.includes('手が離れた'))) fell++;
+    }
+    expect(fell).toBeGreaterThan(0);
   });
 });
 
