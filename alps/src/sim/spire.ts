@@ -1,7 +1,8 @@
-// 槍ヶ岳の穂先：15 m 格子の標高データでは、頂上が丸い小山になってしまう（細かな岩峰がならされる）。
-// 実際の姿（槍ヶ岳山荘のある肩から、急な岩の三角錐が 80 m ほど突き上がり、西に小さな岩峰が並ぶ）に彫り直す。
-// 山頂の高さは変えない。頂上のまわりを削り、肩へ下るガレの斜面につなぐ。
+// 岩峰の頂：15 m 格子の標高データ（DEM10B）では、頂上が丸い小山になってしまう（細かな岩峰がならされる）。
+// 槍ヶ岳は、穂先のまわりだけ国土地理院の 5 m 間隔の標高（DEM5A。yari-dem5.ts）に置きかえ、山頂を地理院地図の標高点（3180 m）に合わせる。
+// 5 m 間隔でもならされる小槍（西の岩峰）は、データのふくらみの上に細い岩の頂を立てる。
 // 地形を作る最初に 1 回だけ。道の高さ・勾配（ハシゴやクサリの場所）もこの地形から決まるので、歩く高さと見た目は一致する。
+import { YARI_DEM5, YARI_DEM5_B64, YARI_TOP } from './yari-dem5.ts';
 
 interface SubPeak {
   /** 主峰から見た向き（ラジアン。0 が +x＝東、+π/2 が +z＝南） */
@@ -13,6 +14,8 @@ interface SubPeak {
   /** 頂の平らな所の半径・斜面の勾配（tan） */
   r0: number;
   slope: number;
+  /** DEM5A を使うとき：データの頂に足す高さ（5 m 間隔でならされた分） */
+  lift: number;
 }
 
 interface SpireDef {
@@ -31,13 +34,16 @@ interface SpireDef {
   /** この半径（m）まで手を入れ、外側の 30 m でもとの地形に戻す */
   R: number;
   sub: SubPeak[];
+  /** 国土地理院の 5 m 間隔の標高（DEM5A）に置きかえる（槍ヶ岳）。円錐に彫る値は使わない */
+  dem5?: boolean;
 }
 
 const SPIRES: SpireDef[] = [
   {
-    at: '槍ヶ岳', plateau: 6, slope: 1.6, stretchZ: 1.25, baseDrop: 68, apron: 0.36, R: 120,
-    // 小槍：穂先の西の岩峰（山荘の広場から見上げると、穂先の左に並ぶ）
-    sub: [{ ang: Math.PI * 1.08, dist: 46, drop: 40, r0: 2.5, slope: 2.1 }],
+    at: '槍ヶ岳', plateau: 6, slope: 1.6, stretchZ: 1.25, baseDrop: 68, apron: 0.36, R: 120, dem5: true,
+    // 小槍：穂先の西の岩峰（山荘の広場から見上げると、穂先の左に並ぶ）。DEM5A では山頂の西 52 m に 3138 m の小さな頂があり、
+    // 穂先との間は 3127〜3132 m の切れ込み。細い岩の塔なので 5 m 間隔ではならされる。データの頂に 4 m 足し、67° の岩の塔にする
+    sub: [{ ang: Math.PI * 1.04, dist: 52, drop: 40, r0: 1.6, slope: 2.4, lift: 4 }],
   },
 ];
 
@@ -45,6 +51,45 @@ const smooth = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
+
+let dem5: Float32Array | null = null;
+function dem5Grid(): Float32Array {
+  if (dem5) return dem5;
+  const bin = atob(YARI_DEM5_B64);
+  const dv = new DataView(new ArrayBuffer(bin.length));
+  for (let i = 0; i < bin.length; i++) dv.setUint8(i, bin.charCodeAt(i));
+  const n = YARI_DEM5.n;
+  dem5 = new Float32Array(n * n);
+  for (let k = 0; k < n * n; k++) dem5[k] = 3000 + dv.getInt16(k * 2, true) / 10;
+  return dem5;
+}
+
+/** 槍の穂先のまわりの DEM5A の高さ（2.5 m 格子を三次補間）。範囲の外は null */
+export function yariDem5(x: number, z: number): number | null {
+  const { x0, z0, step, n } = YARI_DEM5;
+  const fx = (x - x0) / step, fz = (z - z0) / step;
+  if (!(fx >= 1 && fz >= 1 && fx < n - 2 && fz < n - 2)) return null;
+  const g = dem5Grid();
+  const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
+  // Catmull-Rom
+  const w = (t: number): [number, number, number, number] => [
+    ((-t + 2) * t - 1) * t / 2, ((3 * t - 5) * t * t + 2) / 2, ((-3 * t + 4) * t + 1) * t / 2, (t - 1) * t * t / 2];
+  const wu = w(u), wv = w(v);
+  let y = 0;
+  for (let b = 0; b < 4; b++) {
+    const row = (j - 1 + b) * n + i - 1;
+    y += wv[b] * (wu[0] * g[row] + wu[1] * g[row + 1] + wu[2] * g[row + 2] + wu[3] * g[row + 3]);
+  }
+  return y;
+}
+
+/** DEM5A をどれだけ効かせるか（範囲の中ほど 1、端の 20 m で 0 へ） */
+export function yariDem5Weight(x: number, z: number): number {
+  const { x0, z0, step, n } = YARI_DEM5;
+  const L = (n - 1) * step;
+  const d = Math.min(x - x0, x0 + L - x, z - z0, z0 + L - z) - step * 2;
+  return d <= 0 ? 0 : d >= 20 ? 1 : smooth(0, 20, d);
+}
 
 /** 点 (x,z) から折れ線の集まりまでのいちばん近い距離 */
 function distToLines(lines: [number, number][][], x: number, z: number, maxR: number): number {
@@ -65,8 +110,8 @@ export interface SpireInfo {
   x: number;
   z: number;
   y: number;
-  /** 西の岩峰などの頂 */
-  subs: { x: number; z: number; y: number }[];
+  /** 西の岩峰などの頂（r0：頂の丸みの半径、slope：まわりの岩の勾配） */
+  subs: { x: number; z: number; y: number; r0: number; slope: number }[];
 }
 
 /**
@@ -90,6 +135,7 @@ export function sculptSpires(h: Float32Array, nx: number, nz: number, cell: numb
       if (y > H0) { H0 = y; ti = iz * nx + ix; }
     }
     if (ti < 0) continue;
+    if (sp.dem5) { out.push(sculptDem5(h, nx, nz, cell, sp)); continue; }
     // 頂上の中心は、登山道が登り着く所（地名や格子の点とは十数 m ずれることがある）。道がなければ格子の点
     let cx = (ti % nx) * cell, cz = Math.floor(ti / nx) * cell, best = -Infinity;
     const bil = (x: number, z: number) => {
@@ -140,9 +186,53 @@ export function sculptSpires(h: Float32Array, nx: number, nz: number, cell: numb
       }
       h[i] = y0 + (y - y0) * w;
     }
-    out.push({ name: sp.at, x: cx, z: cz, y: H0, subs: subs.map((s) => ({ x: s.x, z: s.z, y: s.y })) });
+    out.push({ name: sp.at, x: cx, z: cz, y: H0, subs: subs.map((s) => ({ x: s.x, z: s.z, y: s.y, r0: s.r0, slope: s.slope })) });
   }
   return out;
+}
+
+/**
+ * DEM5A に置きかえる（槍ヶ岳）。山頂は地理院地図の標高点。15 m 格子の点の高さを DEM5A の値にする（範囲の端でもとに戻す）。
+ * 西の岩峰（小槍）は、DEM5A の小さな頂に、ならされた分を足した細い岩の塔を立てる（主峰でもデータの最高点は標高点より 2.4 m 低い）
+ */
+function sculptDem5(h: Float32Array, nx: number, nz: number, cell: number, sp: SpireDef): SpireInfo {
+  const cx = YARI_TOP.x, cz = YARI_TOP.z, H0 = YARI_TOP.y;
+  const subs: { x: number; z: number; y: number; r0: number; slope: number; R: number }[] = [];
+  for (const sb of sp.sub) {
+    // 決めた位置から 15 m 以内で、まわり 5 m のどこよりも高い所（尾根の斜面の途中ではなく、本当の頂）のいちばん高いもの
+    const ox = cx + Math.cos(sb.ang) * sb.dist, oz = cz + Math.sin(sb.ang) * sb.dist;
+    let bx = 0, bz = 0, by = -Infinity;
+    for (let dz = -15; dz <= 15; dz += 0.5) for (let dx = -15; dx <= 15; dx += 0.5) {
+      if (Math.hypot(dx, dz) > 15) continue;
+      const x = ox + dx, z = oz + dz, y = yariDem5(x, z);
+      if (y === null || y <= by) continue;
+      let top = true;
+      for (let a = 0; a < 16 && top; a++) {
+        const q = yariDem5(x + Math.cos(a * Math.PI / 8) * 5, z + Math.sin(a * Math.PI / 8) * 5);
+        if (q !== null && q >= y) top = false;
+      }
+      if (top) { bx = x; bz = z; by = y; }
+    }
+    if (!Number.isFinite(by)) continue;
+    subs.push({ x: bx, z: bz, y: by + sb.lift, r0: sb.r0, slope: sb.slope, R: sb.r0 + 14 / sb.slope });
+  }
+  const { x0, z0, step, n } = YARI_DEM5;
+  const L = (n - 1) * step;
+  for (let iz = Math.max(0, Math.floor(z0 / cell)); iz <= Math.min(nz - 1, Math.ceil((z0 + L) / cell)); iz++) {
+    for (let ix = Math.max(0, Math.floor(x0 / cell)); ix <= Math.min(nx - 1, Math.ceil((x0 + L) / cell)); ix++) {
+      const x = ix * cell, z = iz * cell;
+      const w = yariDem5Weight(x, z), y5 = yariDem5(x, z);
+      if (w <= 0 || y5 === null) continue;
+      const i = iz * nx + ix;
+      let y = y5;
+      for (const s of subs) {
+        const d = Math.hypot(x - s.x, z - s.z);
+        if (d < s.R) y = Math.max(y, d < s.r0 ? s.y - 0.8 * (d / s.r0) ** 2 : s.y - 0.8 - s.slope * (d - s.r0));
+      }
+      h[i] += (y - h[i]) * w;
+    }
+  }
+  return { name: sp.at, x: cx, z: cz, y: H0, subs: subs.map((s) => ({ x: s.x, z: s.z, y: s.y, r0: s.r0, slope: s.slope })) };
 }
 
 /** 稜線の上の大きな小屋は、石垣を積んでならした平らな敷地に建つ。小屋のまわりの格子をその高さにならす */

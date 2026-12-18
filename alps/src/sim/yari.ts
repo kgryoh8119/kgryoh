@@ -1,7 +1,7 @@
 // 槍ヶ岳の穂先を、調べた寸法で細かく作る（地形・登り専用と下り専用の道・ハシゴ・鎖・足場・ペンキの印）
 //
 // 調べたこと（登山記録・山小屋の案内・動画・写真・国土地理院の 5 m 標高から）
-// ・肩（槍ヶ岳山荘 3080 m）の裏から山頂（3180 m）まで高さ 100 m。岩の取り付きは 3100 m 前後
+// ・肩（槍ヶ岳山荘 3080 m）の裏から山頂（3180 m）まで高さ 100 m。岩の取り付き（最初の鎖）は 3130 m ほど（国土地理院の 5 m 標高）
 // ・登りは山荘から見て左（西〜北西の面）、下りは右（南の面）の専用ルート
 // ・登り：岩の段と最初の鎖 → 1 本目のハシゴ（24 段・約 7 m）→ 狭い岩棚を鎖で横切る → 小さなハシゴ（5 段）
 //   → 鉄の足場（6 本）→ 鎖とスラブ（いちばんの難所）→ 右へ横切って山頂の南の面へ回り込む
@@ -15,7 +15,7 @@
 // 15 m 格子の地形では岩の段もハシゴの壁も表せないので、穂先のまわり 150 m 四方だけ 0.75 m の格子で持つ。
 // 歩く高さ（heightBase）と描く地面（ground.ts）はこの格子を使うので、足もととハシゴの位置がそろう
 import type { Noise2 } from './noise.ts';
-import type { SpireInfo } from './spire.ts';
+import { yariDem5, yariDem5Weight, type SpireInfo } from './spire.ts';
 
 /** 区間の設備：歩く・鎖・ハシゴ・鉄の足場 */
 export type YFeat = 'walk' | 'chain' | 'ladder' | 'pins';
@@ -41,41 +41,46 @@ const LO: [number, number] = [TOP[0][0] + LD[0] * (TOP_W + 0.42), TOP[0][1] + LD
 /** 出口からの位置（a：下る向きへ、b：下から見上げて右へ）のルートの点 */
 const at = (a: number, b: number, y: number, f: YFeat): YNode => ({ u: LO[0] + LD[0] * a + LD[1] * b, r: LO[1] + LD[1] * a - LD[0] * b, y, f });
 
+// ルートの点の高さは、国土地理院の 5 m 間隔の標高（DEM5A）の地面に沿わせる（ずれは多くて ±3 m。ハシゴの所だけ、
+// 5 m 間隔でならされた崖を戻すため、下の端をデータより低く・上の端を高くする）。
+// 局所の座標の山頂は地理院地図の標高点。取り付きから山頂へ、DEM5A では 3113 m（r 67）→ 3130 m（r 53）→ 3140 m（r 45）
+// → 3153 m（r 26）→ 3165 m（r 11）→ 3177.6 m（山頂。データではならされて 3180 m に届かない）
+
 /** 登り専用（山荘から見て左：西〜北西の面） */
 const UP: YNode[] = [
   { u: 0, r: 67, y: N, f: 'walk' },
   { u: -3, r: 63, y: N, f: 'walk' },
   { u: -7, r: 58, y: N, f: 'walk' },
   // 岩の段と最初の鎖
-  { u: -9, r: 53, y: 3110, f: 'chain' },
-  { u: -6, r: 49, y: 3113.5, f: 'chain' },
-  { u: -4.5, r: 47.6, y: 3114, f: 'chain' },
+  { u: -9, r: 53, y: 3129.5, f: 'chain' },
+  { u: -6, r: 49, y: 3134.5, f: 'chain' },
+  { u: -4.5, r: 47.6, y: 3135, f: 'chain' },
   // 1 本目のハシゴ：24 段・約 7 m（75°）
-  { u: -4.5, r: 45.72, y: 3121, f: 'ladder' },
-  { u: -5.5, r: 45.0, y: 3121.3, f: 'walk' },
+  { u: -4.5, r: 45.72, y: 3142, f: 'ladder' },
+  { u: -5.5, r: 45.0, y: 3142.2, f: 'walk' },
   // 狭い岩棚を鎖で左へ（足もとは飛騨沢側へ切れ落ちる）
-  { u: -11, r: 41, y: 3125, f: 'chain' },
-  { u: -13, r: 37.5, y: 3128.5, f: 'chain' },
+  { u: -9, r: 41.5, y: 3142.8, f: 'chain' },
+  { u: -10, r: 38, y: 3143.4, f: 'chain' },
   // 折り返して右へ：カニのヨコバイのような横向きの岩棚
-  { u: -9, r: 34.5, y: 3131, f: 'chain' },
-  { u: -4, r: 32, y: 3133.5, f: 'chain' },
-  { u: -2.5, r: 30, y: 3135.5, f: 'chain' },
+  { u: -8, r: 34.5, y: 3145, f: 'chain' },
+  { u: -4, r: 32, y: 3148.5, f: 'chain' },
+  { u: -2.5, r: 30, y: 3150.3, f: 'chain' },
   // また左へ
-  { u: -5, r: 27.5, y: 3138, f: 'chain' },
-  { u: -8, r: 26.2, y: 3139.5, f: 'chain' },
+  { u: -5, r: 27.5, y: 3152.2, f: 'chain' },
+  { u: -7.5, r: 26.2, y: 3152.6, f: 'chain' },
   // 小さなハシゴ：5 段
-  { u: -8.2, r: 25.65, y: 3141, f: 'ladder' },
-  { u: -8.6, r: 25.2, y: 3141.1, f: 'walk' },
+  { u: -7.7, r: 25.65, y: 3154.1, f: 'ladder' },
+  { u: -8.1, r: 25.2, y: 3154.2, f: 'walk' },
   // 鉄の足場（6 本）
-  { u: -10, r: 23, y: 3143.5, f: 'pins' },
+  { u: -8.5, r: 22.8, y: 3156.6, f: 'pins' },
   // 鎖とスラブ（いちばんの難所）
-  { u: -9, r: 20.5, y: 3147, f: 'chain' },
+  { u: -8, r: 20.2, y: 3159, f: 'chain' },
   // 右へ横切って山頂の南の面へ回り込む岩棚（壁に向いて横へ進む。足もとは切れ落ちる）
-  { u: -5.5, r: 17.8, y: 3150.5, f: 'chain' },
-  { u: -1.5, r: 15.6, y: 3153.7, f: 'chain' },
-  { u: 2.2, r: 13.4, y: 3156.7, f: 'chain' },
-  { u: 4.6, r: 10.9, y: 3159.4, f: 'chain' },
-  { u: 5.9, r: 8.3, y: 3161.8, f: 'chain' },
+  { u: -5.5, r: 17.8, y: 3160.8, f: 'chain' },
+  { u: -1.5, r: 15.6, y: 3162.4, f: 'chain' },
+  { u: 2.2, r: 13.4, y: 3163.6, f: 'chain' },
+  { u: 4.6, r: 10.9, y: 3164.5, f: 'chain' },
+  { u: 5.9, r: 8.3, y: 3165.2, f: 'chain' },
   // 山頂の南の面：2 段のハシゴの下の踊り場（下りの踊り場と並ぶ）
   at(3.64, -1.2, 3166, 'chain'),
   // 下の段：17 段・約 5 m（78°）
@@ -100,23 +105,23 @@ const DOWN: YNode[] = [
   at(2.6, 1.3, 3170.9, 'walk'),
   // 下の段
   at(3.64, 1.3, 3166, 'ladder'),
-  // 南の面を鎖で下り、回り込んで取り付きの方へ
-  { u: 10.2, r: 5.6, y: 3161.2, f: 'chain' },
-  { u: 12.6, r: 8.6, y: 3157, f: 'chain' },
-  { u: 14.2, r: 12.6, y: 3152.8, f: 'chain' },
-  { u: 13.4, r: 16.8, y: 3149.7, f: 'chain' },
-  { u: 10.6, r: 19.8, y: 3148, f: 'chain' },
-  { u: 7.2, r: 21.6, y: 3146.3, f: 'chain' },
+  // 南の面を鎖で下る（山荘から見て右の、少し低い面）
+  { u: 10.2, r: 5.6, y: 3163.5, f: 'chain' },
+  { u: 12.4, r: 8.4, y: 3160, f: 'chain' },
+  { u: 13.8, r: 12, y: 3156, f: 'chain' },
+  { u: 14.4, r: 15.5, y: 3151.6, f: 'chain' },
+  { u: 14.2, r: 17.6, y: 3150.8, f: 'chain' },
   // 19 段のハシゴ（約 5.7 m、75°）
-  { u: 7.2, r: 23.13, y: 3140.6, f: 'ladder' },
-  { u: 7.6, r: 23.6, y: 3140.5, f: 'walk' },
-  { u: 10, r: 26.5, y: 3137.5, f: 'chain' },
-  { u: 13, r: 30, y: 3134, f: 'chain' },
-  { u: 14, r: 34, y: 3130, f: 'chain' },
-  { u: 12, r: 38.5, y: 3125.5, f: 'chain' },
-  { u: 9, r: 43, y: 3120.5, f: 'chain' },
-  { u: 6.5, r: 48, y: 3115, f: 'chain' },
-  { u: 5, r: 53, y: 3110.5, f: 'chain' },
+  { u: 14.2, r: 19.1, y: 3145.1, f: 'ladder' },
+  { u: 14.6, r: 19.6, y: 3145, f: 'walk' },
+  { u: 15.5, r: 23, y: 3141, f: 'chain' },
+  { u: 15.5, r: 27, y: 3137.6, f: 'chain' },
+  { u: 15.5, r: 31, y: 3135.8, f: 'chain' },
+  { u: 16, r: 35, y: 3134.5, f: 'chain' },
+  { u: 14, r: 39.5, y: 3132.5, f: 'chain' },
+  { u: 11.5, r: 44, y: 3130.5, f: 'chain' },
+  { u: 7.5, r: 48.5, y: 3128.5, f: 'chain' },
+  { u: 5.5, r: 53, y: 3123.5, f: 'chain' },
   { u: 4, r: 58, y: N, f: 'walk' },
   { u: 3, r: 63, y: N, f: 'walk' },
   { u: 0, r: 67, y: N, f: 'walk' },
@@ -216,12 +221,14 @@ export function buildYari(spires: SpireInfo[], base: (x: number, z: number) => n
   const sp = spires.find((s) => s.name === '槍ヶ岳');
   if (!sp) return null;
   const sx = sp.x, sz = sp.z;
-  // 山頂に着く地図の道（肩から一直線に登る）。山頂から外へ向けて並べる
-  let li = -1, line: [number, number][] = [];
+  // 山頂に着く地図の道（肩から一直線に登る）。山頂から外へ向けて並べる。
+  // 地図の道の終わりは、山頂（地理院地図の標高点）から 10 m ほどずれているので、20 m 以内でいちばん近いもの
+  let li = -1, line: [number, number][] = [], ld = 20;
   paths.forEach((L, i) => {
-    if (li >= 0 || L.length < 2) return;
-    if (Math.hypot(L[0][0] - sx, L[0][1] - sz) < 3) { li = i; line = L.slice(); }
-    else if (Math.hypot(L[L.length - 1][0] - sx, L[L.length - 1][1] - sz) < 3) { li = i; line = L.slice().reverse(); }
+    if (L.length < 2) return;
+    const a = Math.hypot(L[0][0] - sx, L[0][1] - sz), b = Math.hypot(L[L.length - 1][0] - sx, L[L.length - 1][1] - sz);
+    if (a < ld) { ld = a; li = i; line = L.slice(); }
+    if (b < ld) { ld = b; li = i; line = L.slice().reverse(); }
   });
   if (li < 0) return null;
   let far = line[line.length - 1];
@@ -271,32 +278,30 @@ export function buildYari(spires: SpireInfo[], base: (x: number, z: number) => n
   const P: Patch = { x0, z0, x1: x0 + SIZE, z1: z0 + SIZE, cell: CELL, n, h: new Float32Array(n * n), edge: EDGE };
   const B = new Float32Array(n * n);
   const H = P.h;
-  // 1. 山頂の塔：岩場のふちから、山荘の側（南〜西）は 14 m をほぼ垂直に、その下は 48° の岩の斜面。裏（北・東）はもっと切れ落ちる。
-  //    もとの地形（15 m 格子を彫り直した 58° の円錐）より高くはしないので、40 m ほど外でもとの形に戻る。
-  //    小槍（西の岩峰）は削らずに残す
-  const face = (d: number) => (d <= 0 ? SUMMIT_Y : d < 3.4 ? SUMMIT_Y - 14 * (d / 3.4) ** 0.9 : SUMMIT_Y - 14 - 1.1 * (d - 3.4));
-  const back = (d: number) => (d <= 0 ? SUMMIT_Y : d < 2.5 ? SUMMIT_Y - 17 * (d / 2.5) ** 0.8 : SUMMIT_Y - 17 - 1.1 * (d - 2.5));
+  // 1. 地形は国土地理院の 5 m 間隔の標高（DEM5A）をそのまま使う（穂先の太さ・南北に長い頂・北の尾根・小槍のふくらみ）。
+  //    5 m 間隔では山頂がならされて 3177.6 m になるので、山頂の岩場（3180 m）とふちの岩壁だけを上に足す（データより低くはしない）。
+  //    小槍（西の岩峰）も、ならされたふくらみの上に細い頂を立てる
+  const cap = (d: number) => (d <= 0 ? SUMMIT_Y : d < 1.5 ? SUMMIT_Y - 6 * (d / 1.5) ** 0.85 : SUMMIT_Y - 6 - 2.4 * (d - 1.5));
   const subY = (x: number, z: number) => {
     let y = -Infinity;
     for (const s of sp.subs) {
       const d = Math.hypot(x - s.x, z - s.z);
-      y = Math.max(y, d < 2.5 ? s.y - 0.8 * (d / 2.5) ** 2 : s.y - 0.8 - 2.1 * (d - 2.5));
+      y = Math.max(y, d < s.r0 ? s.y - 0.8 * (d / s.r0) ** 2 : s.y - 0.8 - s.slope * (d - s.r0));
     }
     return y;
+  };
+  const ground = (x: number, z: number, b: number) => {
+    const y5 = yariDem5(x, z);
+    return y5 === null ? b : b + (y5 - b) * yariDem5Weight(x, z);
   };
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const x = x0 + i * CELL, z = z0 + j * CELL, k = j * n + i;
     const b = base(x, z);
     B[k] = b;
-    const [u, r] = local(x, z);
     const d0 = tdist(x, z);
     // 岩壁は平らな柱にせず、縦に走る岩のひだ（出っ張り・溝）をつける
     const d = d0 + (0.6 * noiseA(x / 2.1, z / 2.1) + 0.3 * noiseB(x / 0.8 + 7, z / 0.8)) * sm(0.3, 2.2, d0);
-    const ca = r / Math.max(1e-3, Math.hypot(u, r));
-    const wf = sm(-0.3, 0.35, ca);
-    const ty = back(d) + (face(d) - back(d)) * wf;
-    // 穂先の裾（50〜65 m 外）から先は、もとの地形（山荘の裏の肩）のまま。斜面をそのまま延ばすと肩をえぐってしまう
-    H[k] = Math.max(Math.min(b, Math.max(ty, subY(x, z))), b - 80 * (1 - sm(46, 66, d)));
+    H[k] = Math.max(ground(x, z, b), cap(d), subY(x, z));
   }
   // 2. 岩の段（層の縁）と割れた岩のでこぼこ。層は山荘から見て右上がりに少し傾く
   const tmp = Float32Array.from(H);

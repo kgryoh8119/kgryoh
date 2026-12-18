@@ -276,7 +276,15 @@ function substep(s: GameState, input: Input, dt: number) {
     const rocky = g.surf === S.ROCK || g.surf === S.SCREE;
     // ハシゴの上とその両端の踊り場では、ハシゴや鎖をつかんでいる。±3 m で測る傾きはハシゴの高さを拾って
     // 足場そのものより急になるので、45° までとして扱う
-    const slipSlope = g.nearLadder ? Math.min(slope, 1) : slope;
+    // 穂先の岩棚（登り専用・下り専用の道の上）では、足場は道に沿って傾いた岩棚で、鎖をつかんでいる。
+    // ±3 m で測ると横の岩壁まで拾うので、道に沿った傾きを ±0.75 m で測り、横の傾きは足場の分（31° まで）として扱う
+    let slipSlope = g.nearLadder ? Math.min(slope, 1) : slope;
+    if (g.way && !g.nearLadder) {
+      const e = 0.75, w = g.way;
+      const along = (heightBase(t, p.x + w.dx * e, p.z + w.dz * e) - heightBase(t, p.x - w.dx * e, p.z - w.dz * e)) / (2 * e);
+      const cross = -gx * w.dz + gz * w.dx;
+      slipSlope = Math.min(slope, Math.hypot(along, Math.min(Math.abs(cross), 0.6)));
+    }
     const rate = (p.fit.slipMul ?? 1) * (rocky ? p.fit.rockSlipMul ?? 1 : 1) * (dark > 0.3 ? p.fit.nightSlipMul ?? 1 : 1) * slipRate({
       surf: g.surf, slope: slipSlope, tired: Math.max(p.breath, p.fatigue) / 100, packKg: kg, wind, exposure,
       wet: s.weather.now.rain > 0.3, moving: p.moving, hurry: p.pace === 'fast', careful: p.careful || p.mode !== 'walk',
@@ -288,7 +296,18 @@ function substep(s: GameState, input: Input, dt: number) {
     // ハシゴ・鎖にしがみついている間は、滑るかわりに握力で耐える（rockfall.ts）
     const free = (!incidentBusy(s) || (!!s.quake && s.calm <= 0)) && !s.quake?.clinging;
     if (free && s.rng() < 1 - Math.exp(-rate * dt)) {
-      triggerSlip(s, shake > 0.1 ? '揺れで足をとられた' : p.fatigue > 80 ? '疲れて足がもつれた' : dark > 0.5 ? '暗くて足を踏み外した' : '足を滑らせた');
+      // ハシゴの上では、足を踏み外しても手で段をつかんでいる（三点支持）。疲れ・シャリバテ・冬の素手・急ぎ足だと手も離れる
+      const sk = p.fit.skills ?? [];
+      const hold = g.ladder && p.mode === 'walk' && shake <= 0.1 && s.rng() < clamp((p.careful ? 0.97 : 0.9)
+        - 0.5 * Math.max(0, (p.fatigue - 60) / 40) - (p.energy < 200 ? 0.2 : 0) - (p.pace === 'fast' ? 0.15 : 0)
+        - (s.season.id === 'winter' && !has(s.gear, 'gloves') ? 0.25 : 0) + (sk.includes('gorilla') ? 0.1 : 0), 0, 0.99);
+      if (hold) {
+        p.mental = Math.max(0, p.mental - 6);
+        p.breath = Math.min(100, p.breath + 15);
+        say(s, 'ハシゴで足を踏み外した！ 段をつかんで耐えた。三点支持で一歩ずつ', 'warn', 2);
+      } else {
+        triggerSlip(s, shake > 0.1 ? '揺れで足をとられた' : g.ladder ? 'ハシゴで足を踏み外し、手が離れた' : p.fatigue > 80 ? '疲れて足がもつれた' : dark > 0.5 ? '暗くて足を踏み外した' : '足を滑らせた');
+      }
       markIncident(s);
     }
   }

@@ -33,8 +33,9 @@ export function checkSpots(t: Terrain): Spot[] {
     const W = (u: number, r: number): [number, number] => [Y.x + Y.fx * r + Y.rx * u, Y.z + Y.fz * r + Y.rz * u];
     const g = (x: number, z: number) => heightAt(t, x, z);
     const G = '槍の穂先';
+    // 見る位置は地面より 2 m 以上の上（岩の中に入らない）
     const add = (name: string, from: [number, number, number], look: [number, number, number], stand?: [number, number]) =>
-      out.push({ group: G, name, ...aim(from, look), place: '槍ヶ岳', stand: stand && { x: stand[0], z: stand[1] } });
+      out.push({ group: G, name, ...aim([from[0], from[1], Math.max(from[2], g(from[0], from[1]) + 2)], look), place: '槍ヶ岳', stand: stand && { x: stand[0], z: stand[1] } });
     const hut = placeByName(t, '槍ヶ岳山荘');
     if (hut) {
       const dx = Y.x - hut.x, dz = Y.z - hut.z, l = Math.hypot(dx, dz) || 1;
@@ -51,19 +52,19 @@ export function checkSpots(t: Terrain): Spot[] {
     }
     {
       const [x, z] = W(-22, 58), [lx, lz] = W(-4.5, 46.6);
-      add('1 本目のハシゴ（約 7 m）', [x, z, 3123], [lx, lz, 3117]);
+      add('1 本目のハシゴ（約 7 m）', [x, z, 3141], [lx, lz, 3138.5]);
     }
     {
-      const [x, z] = W(-45, 30), [lx, lz] = W(-3, 22);
-      add('北西から：登り専用の道', [x, z, 3150], [lx, lz, 3147]);
+      const [x, z] = W(-45, 30), [lx, lz] = W(-5, 24);
+      add('北西から：登り専用の道', [x, z, 3158], [lx, lz, 3153]);
     }
     {
-      const [x, z] = W(45, 30), [lx, lz] = W(8, 20);
-      add('南から：下り専用の道', [x, z, 3152], [lx, lz, 3149]);
+      const [x, z] = W(48, 30), [lx, lz] = W(13, 20);
+      add('南から：下り専用の道', [x, z, 3152], [lx, lz, 3147]);
     }
     {
       const [x, z] = W(14, 40), [lx, lz] = W(3, 10);
-      add('南の面：登りの横切りとハシゴ', [x, z, 3166], [lx, lz, 3160]);
+      add('南の面：登りの横切りとハシゴ', [x, z, 3170], [lx, lz, 3164]);
     }
     // 山頂直下のハシゴ：岩場の南の端から南南西へ下る。L(a, b) は出口から a m 下る向き・b m 右（下から見上げて）
     const E = Y.exit;
