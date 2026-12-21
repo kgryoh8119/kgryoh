@@ -26,7 +26,7 @@ describe('地形データの詰め方（heightcode.ts）', () => {
   });
 
   it('いまの地形データは詰めた形で、読むと線も標高もそろっている', () => {
-    const D = new URL('../public/data/', import.meta.url);
+    const D = new URL('../public/data/alps/', import.meta.url);
     const json = JSON.parse(readFileSync(new URL('core.json', D), 'utf8'));
     expect(json.enc).toBe('pz1');
     expect(json.lineKinds).toEqual(['path', 'track', 'road', 'river']);

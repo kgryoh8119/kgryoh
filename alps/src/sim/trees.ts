@@ -55,8 +55,10 @@ export function treeAt(t: Terrain, gx: number, gz: number): Tree | null {
   // 水の色がかかる所（川原・池のふち）には立てない。木の格子点そのものは森でも、となりの格子点が水面だと、地面は水色に塗られて木が水に立って見える
   if (waterShade(t, x, z) > 0.35) return null;
   const y = heightBase(t, x, z);
-  const tall = 15 - 11 * smoothstep(1700, 2450, y);
-  const broad = t.veg[i] === V.BROAD && !(y > 2300);
+  const alps = t.region.id === 'alps', yv = y + t.region.vegShift;
+  // 森林限界に近いほど低い木。練習の山は、限界のすぐ下（300 m ほど）だけで低くなる（推定）
+  const tall = 15 - 11 * smoothstep(alps ? 1700 : 2050, 2450, yv);
+  const broad = t.veg[i] === V.BROAD && !(yv > 2300);
   const kind = treeKind(t, x, z, y, broad, gx, gz, i);
   const h = (kind === 'willow' ? 1.25 : kind === 'larch' ? 1.15 : 1) * tall * (0.65 + 0.6 * hash2(gx, gz, 4)) * (hash2(gx, gz, 9) < 0.12 ? 0.4 : 1);
   // 形（props.ts の木の形に合わせる）
@@ -85,6 +87,9 @@ const CANOPY: Record<TreeKind, [number, number]> = {
  * - 針葉樹：1,900 m までの低い所にカラマツを 1/4 ほど混ぜる。コメツガは急な所・岩の多い所と、高い所で増える。残りはシラビソ・オオシラビソ
  */
 export function treeKind(t: Terrain, x: number, z: number, y: number, broad: boolean, gx: number, gz: number, i: number): TreeKind {
+  // 練習の山：広葉樹はブナ・ミズナラ・コナラなど（谷川岳の森林限界の近くだけダケカンバ）。低い山の針葉樹はスギ・ヒノキの植林で、
+  // とがった円錐の形（fir）を使う。ケショウヤナギ・カラマツ・コメツガは生えていない
+  if (t.region && t.region.id !== 'alps') return broad ? (y + t.region.vegShift > 2150 + 100 * hash2(gx, gz, 32) ? 'birch' : 'beech') : 'fir';
   const r = hash2(gx, gz, 31);
   if (broad) {
     if (y > 1650 + 150 * hash2(gx, gz, 32)) return 'birch';

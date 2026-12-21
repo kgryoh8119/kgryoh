@@ -1,7 +1,8 @@
 // 国土地理院のタイルから、ゲームで使う地形データを作る
-//   node scripts/build-data.mjs
+//   node scripts/build-data.mjs <山域> [--rings]   山域は src/sim/regions.ts の id（alps・takao・tanzawa・tanigawa）
+//   タイルの置き場所は環境変数 GSI_CACHE で変えられる（標準は .cache/gsi）
 // 出典：国土地理院（標高タイル DEM10B、地理院地図Vector 提供実験のベクトルタイル）
-// 出力（public/data/）
+// 出力（public/data/<山域>/）
 //   core.bin   遊ぶ範囲の高さ（15 m 間隔、Uint16 の 0.1 m 単位。src/sim/heightcode.ts で差に詰める）、地物の印（Uint8）、植生（Uint8）
 //   core.json  範囲・地点（小屋・山・登山口…）。登山道・林道・車道・川の線は core.bin の最後に詰めて入れる
 //   near.bin   遊ぶ範囲のすぐ外 ±13 km の高さ（100 m 間隔、Int16 の m。海は -1。同じく差に詰める）
@@ -15,13 +16,17 @@ import { PNG } from 'pngjs';
 import { VectorTile } from '@mapbox/vector-tile';
 import Pbf from 'pbf';
 
-const CACHE = '.cache/gsi';
-const OUT = 'public/data';
+import { REGIONS } from '../src/sim/regions.ts';
+
+const CACHE = process.env.GSI_CACHE ?? '.cache/gsi';
+const id = process.argv.slice(2).find((a) => !a.startsWith('--'));
+const CORE = REGIONS.find((r) => r.id === id);
+if (!CORE) { console.error(`山域を指定する：${REGIONS.map((r) => r.id).join(' ')}`); process.exit(1); }
+const OUT = `public/data/${CORE.id}`;
 mkdirSync(CACHE, { recursive: true });
 mkdirSync(OUT, { recursive: true });
 
-// 遊ぶ範囲（西・東の経度、北・南の緯度）。中房温泉・北燕岳・燕岳〜槍ヶ岳〜穂高〜上高地、西は新穂高温泉・双六岳・三俣蓮華岳まで
-const CORE = { lonW: 137.5625, lonE: 137.7675, latN: 36.4235, latS: 36.24, cell: 15 };
+// 遊ぶ範囲は regions.ts の表
 const LAT0 = (CORE.latN + CORE.latS) / 2;
 const M_LAT = 110950; // 1 度あたりの m（北緯 36° 付近）
 const M_LON = 111320 * Math.cos((LAT0 * Math.PI) / 180);
@@ -93,8 +98,8 @@ function demMosaic(t) {
 
 const RINGS_ONLY = process.argv.includes('--rings');
 const pad = 0.01;
-console.log('DEM z14 …');
-const demT = await fetchTiles('dem_png', 14, CORE.lonW - pad, CORE.latS - pad, CORE.lonE + pad, CORE.latN + pad);
+console.log(`${CORE.name}：${CORE.dem.kind} z${CORE.dem.z} …`);
+const demT = await fetchTiles(CORE.dem.kind, CORE.dem.z, CORE.lonW - pad, CORE.latS - pad, CORE.lonE + pad, CORE.latN + pad);
 const dem = demMosaic(demT);
 const width = (CORE.lonE - CORE.lonW) * M_LON, depth = (CORE.latN - CORE.latS) * M_LAT;
 const nx = Math.floor(width / CORE.cell) + 1, nz = Math.floor(depth / CORE.cell) + 1;
@@ -346,8 +351,8 @@ const veg = new Uint8Array(nx * nz);
 
 // ---------------------------------------------------------------- 地点
 
-// 地図に名前が出ない主な山（緯度・経度は概略。近くの最高点へ寄せる）
-const EXTRA = [
+// 地図に名前が出ない主な山（緯度・経度は概略。近くの最高点へ寄せる）。練習の山のものは src/sim/practice.ts
+const EXTRA = CORE.id !== 'alps' ? [] : [
   { name: '燕岳', cat: 312, lat: 36.4003, lon: 137.7125 },
   { name: '大天井岳', cat: 312, lat: 36.3597, lon: 137.6869 },
   { name: '常念岳', cat: 312, lat: 36.3253, lon: 137.7272 },
@@ -424,6 +429,7 @@ console.log('地点', places.length, Object.entries(places.reduce((a, p) => ((a[
 
 const LINE_KINDS = ['path', 'track', 'road', 'river'];
 const core = {
+  ...(CORE.id === 'alps' ? {} : { region: CORE.id }),
   source: '国土地理院（標高タイル DEM10B・地理院地図Vector 提供実験）を加工',
   lonW: CORE.lonW, lonE: CORE.lonE, latN: CORE.latN, latS: CORE.latS, lat0: LAT0, mLat: M_LAT, mLon: M_LON,
   nx, nz, cell: CORE.cell, width, depth, flagBits: FLAG, vegCodes: VEG,

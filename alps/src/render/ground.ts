@@ -52,14 +52,19 @@ function cellColor(t: Terrain, pal: Pal, i: number, slope: number, out: number[]
   const g = t.ground[i], v = t.veg[i], y = t.h[i], f = t.flags[i];
   let c: RGB;
   const r = hash(i);
-  if (g === S.WATER) c = pal.water;
+  // 低い山の谷川は幅が数 m。15 m の格子の色だと大きな川に見えるので、細い流れは岸の草の色を混ぜる
+  if (g === S.WATER && t.region.id !== 'alps') {
+    let n = 0;
+    for (const d of [-t.nx - 1, -t.nx, -t.nx + 1, -1, 1, t.nx - 1, t.nx, t.nx + 1]) if (t.ground[i + d] === S.WATER) n++;
+    c = n >= 5 ? pal.water : mix3(pal.water, pal.meadow, 0.7);
+  } else if (g === S.WATER) c = pal.water;
   else if (f & F.GRAVEL) c = pal.gravel;
   else if (g === S.ROCK) c = (f & F.CLIFF) || slope > 1.4 ? pal.cliff : pal.rock;
   else if (g === S.SCREE) c = pal.scree;
   else if (g === S.FOREST) {
     if (v === V.BROAD) {
       // 紅葉は標高 1500〜2400 m ごろ。低いところはまだ緑が残る
-      const k = t.season.id === 'autumn' ? smoothstep(1250, 1650, y) : t.season.id === 'spring' ? 1 - smoothstep(1500, 1800, y) : 0.5;
+      const k = t.season.id === 'autumn' ? smoothstep(1250, 1650, y) : t.season.id === 'spring' ? 1 - smoothstep(1500, 1800, y + t.region.vegShift * 0.6) : 0.5;
       const b2 = r > 0.55 ? pal.broad2 : pal.broad;
       c = t.season.id === 'autumn' || t.season.id === 'spring' ? mix3(pal.conifer, b2, k * 0.85 + 0.1) : mix3(pal.broad, pal.broad2, r);
       // 秋：紅葉の色は木（props.ts）が持つ。地面は落ち葉と下草の色にとどめ、格子ごとにむらを付ける
@@ -506,6 +511,8 @@ export function createGround(): Ground {
     const se = t?.season.id ?? 'summer';
     const snowline = t ? t.season.snowline : Infinity;
     const P = pal;
+    // 植生の境目の高さ（森林限界の低い山域ではずらす）。練習の山は町の近くの低い山なので、700 m より下でも斜面は森にする
+    const shift = t?.region.vegShift ?? 0, low = !!t && t.region.id !== 'alps';
     const hAt = (i: number, j: number) => {
       const v = r.h[clamp(j, 0, n - 1) * n + clamp(i, 0, n - 1)];
       return v < 0 ? -2 : v;
@@ -518,11 +525,14 @@ export function createGround(): Ground {
       nor[o] = -gx / nl; nor[o + 1] = 1 / nl; nor[o + 2] = -gz / nl;
       const sl = Math.hypot(gx, gz) * (r.cell > 500 ? 2.2 : r.cell > 200 ? 1.4 : 1.1);
       let c: RGB;
+      const yv = y + shift;
       if (y < 0) c = C(54, 84, 112);
+      else if (low && y < 1600 && yv < 2450) c = mix3(mix3(P.town, P.field, hash(j * n + i + 7)), mix3(P.broad, P.conifer, 0.4), smoothstep(0.06, 0.2, sl));
       else if (y < 700) c = mix3(P.town, P.field, hash(j * n + i + 7));
       else if (y < 1600) c = mix3(P.field, P.broad, smoothstep(700, 1000, y));
-      else if (y < 2450) c = se === 'autumn' && y < 2300 ? mix3(P.conifer, P.broad, 0.45) : P.conifer;
-      else c = mix3(P.haimatsu, P.scree, smoothstep(2450, 2900, y));
+      else if (yv < 2450) c = se === 'autumn' && y < 2300 ? mix3(P.conifer, P.broad, 0.45) : P.conifer;
+      else if (low && t!.region.above === 'sasa' && y < 2300) c = P.sasa;
+      else c = mix3(P.haimatsu, P.scree, smoothstep(2450, 2900, yv));
       if (sl > 0.9) c = mix3(c, P.rock, smoothstep(0.9, 1.6, sl));
       let snowK = 0;
       if (y > snowline) snowK = smoothstep(snowline, snowline + 300, y) * (sl > 1.3 ? 0.4 : 1);

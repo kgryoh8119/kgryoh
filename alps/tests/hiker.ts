@@ -10,7 +10,8 @@ import { hutOpen } from '../src/sim/huts.ts';
 import { has } from '../src/sim/gear.ts';
 import { edgeSeconds, planRoute } from '../src/sim/route.ts';
 import { recommendForRoute } from '../src/sim/supply.ts';
-import { SEASONS } from '../src/sim/season.ts';
+import { standardFor } from '../src/sim/stdtime.ts';
+import { seasonOf } from '../src/sim/regions.ts';
 import { placeByName } from '../src/sim/terrain.ts';
 import { seasonPlan, type Course } from '../src/sim/mountains.ts';
 import type { SeasonId } from '../src/sim/season.ts';
@@ -35,7 +36,8 @@ export function startHike(t: Terrain, c: Course, o: { seed?: number; season?: Se
   const stops = c.stops.map((n) => placeByName(t, n)).filter((q) => !!q);
   // 季節の行程（冬は冬用の行程：泊数を増やし、明るくなってから出る）
   const sp = seasonPlan(c, season);
-  const { packing, pack } = recommendForRoute(stops.length === c.stops.length ? planRoute(t, stops) : null, SEASONS[season], sp.stay, sp.nights);
+  const rt = stops.length === c.stops.length ? planRoute(t, stops) : null;
+  const { packing, pack } = recommendForRoute(rt && standardFor(rt, t.region.id), { ...seasonOf(t.region, season), id: t.region.gear?.[season] ?? season }, sp.stay, sp.nights);
   const s = newGame({
     terrain: cloneTerrain(t), quiet: true, weather: 'clear', season, seed: o.seed ?? 7,
     stops: c.stops, startHour: sp.start, course: c.id, targets: c.summits, packing, pack, money: 300000,

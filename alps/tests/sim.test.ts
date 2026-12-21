@@ -26,7 +26,7 @@ import { topDist } from '../src/sim/yari.ts';
 import { checkSpots } from '../src/ui/check.ts';
 import { setHour } from '../src/sim/game.ts';
 
-const D = new URL('../public/data/', import.meta.url);
+const D = new URL('../public/data/alps/', import.meta.url);
 let base: Terrain;
 beforeAll(() => {
   const core = decodeCore(JSON.parse(readFileSync(new URL('core.json', D), 'utf8')), new Uint8Array(readFileSync(new URL('core.bin.gz', D))));

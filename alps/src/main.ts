@@ -1,6 +1,6 @@
 // 起動：地形データを読み込み → タイトル（燕山荘からの朝の景色）→ 計画・パッキング → 山行。
 // 入力 → シミュレーション（src/sim）→ 描画（src/render）と表示（src/ui）
-import { fetchData, type AllData } from './sim/data.ts';
+import { fetchData } from './sim/data.ts';
 import { buildTerrain, cloneTerrain, placeByName, heightAt, inField, nearestTrailInside, type Terrain } from './sim/terrain.ts';
 import { newGame, step, isEnded, setHour, type Action, type Input } from './sim/game.ts';
 import { SEASONS, dayOfYear } from './sim/season.ts';
@@ -12,7 +12,8 @@ import { spawnNpc, spawnAnimal } from './sim/party.ts';
 import type { GameState } from './sim/state.ts';
 import { createView, type TitleScene } from './render/view.ts';
 import { createHud } from './ui/hud.ts';
-import { createPlanUi, defaultPlan, planStops, planTargets, type Plan } from './ui/plan.ts';
+import { createPlanUi, defaultPlan, planRegion, planStops, planTargets, type Plan } from './ui/plan.ts';
+import { REGIONS, regionById, type RegionId } from './sim/regions.ts';
 import { createControls } from './ui/input.ts';
 import { createCharaUi } from './ui/chara.ts';
 import { createBookUi } from './ui/book.ts';
@@ -28,7 +29,7 @@ import { peakDef } from './sim/mountains.ts';
 import { ANIMAL_NAME } from './sim/party.ts';
 import type { GameEvent } from './sim/state.ts';
 import { charaSave, effectiveFitness, rewardFor, rescueBill, applyReward, charaById, careerOf, lockerOf, type CharaDef } from './sim/chara.ts';
-import { courseById, courseLevel } from './sim/mountains.ts';
+import { courseById, courseLevel, coursesOf } from './sim/mountains.ts';
 import { settleCareer, medalDef, specialDef, connDef, levelTitle, type TripSummary } from './sim/career.ts';
 import { selFor, cosmeticOf, selKgAdj } from './sim/wardrobe.ts';
 
@@ -44,7 +45,6 @@ function setLabelsPref(on: boolean) {
   view.setLabels(on);
 }
 view.setLabels(labelsPref);
-let data: AllData | null = null;
 let world: Terrain | null = null;
 let state: GameState | null = null;
 let lastPlan: Plan | null = null;
@@ -121,6 +121,7 @@ const planUi = createPlanUi({
   commit: () => charaUi.commit(),
   onShop: () => book.showShop(() => planUi.showPack()),
   onBook: () => { bookBack = () => planUi.showPlan(); book.showBook(); },
+  onRegion: (id) => useRegion(id),
 });
 let bookBack = () => screen('title');
 // ---- 記録をアカウントに保存（別の端末で続ける）。別の端末の新しい記録があれば、タイトルで聞く
@@ -213,6 +214,9 @@ const controls = createControls(canvas, view.cam, (code) => {
 
 function start(p: Plan, tutorial = false) {
   if (!world) return;
+  // ほかの山域の地形を開いているとき（練習の山のあとの「すぐに歩く」など）は、読み込んでから始める
+  const rid = planRegion(p);
+  if (world.region.id !== rid) { void withRegion(rid, () => start(p, tutorial)); return; }
   lastPlan = p;
   if (tutorial) tut.begin(); else tut.stop();
   // 崩落で地形が変わるので、毎回まっさらな写しから始める
@@ -267,6 +271,13 @@ function openCheck() {
   if (!spots.length) spots = checkSpots(world);
   if (check) { ckSel.season = check.season; ckSel.hour = check.hour; }
   renderCheckList($('checkBody'), spots, ckSel, (sp, season, hour) => startCheck(sp, season, hour));
+  // 山域を変える（地形を読み直して、一覧を作り直す）
+  const sel = document.createElement('select');
+  for (const r of REGIONS.filter((q) => coursesOf(q.id).length)) sel.add(new Option(r.name, r.id, false, r.id === world.region.id));
+  sel.addEventListener('change', () => { if (check) toTitle(); void withRegion(sel.value as RegionId, () => openCheck()); });
+  const lab = document.createElement('label');
+  lab.append('山域 ', sel);
+  $('checkBody').querySelector('.ckOpts')?.prepend(lab);
   screen('check');
 }
 $('tCheck').addEventListener('click', () => openCheck());
@@ -765,6 +776,15 @@ addEventListener('orientationchange', () => setTimeout(() => view.resize(), 300)
 
 let title: TitleScene | null = null;
 function titleScene(t: Terrain): TitleScene {
+  if (t.region.id !== 'alps') {
+    // 練習の山：主な山頂を、空から（谷に雲海は出さない）
+    const pk = t.places.find((p) => p.kind === 'peak' && peakDef(p.name)) ?? t.places[0];
+    view.cam.mode = 'follow';
+    view.cam.yaw = 0.5;
+    view.cam.pitch = 0.25;
+    view.cam.dist = 90;
+    return { x: pk.x, z: pk.z, hour: 7, doy: dayOfYear(8, 5), weather: 'clear', sea: false };
+  }
   const hut = placeByName(t, '燕山荘')!;
   const yari = placeByName(t, '槍ヶ岳')!;
   // 小屋の上から槍ヶ岳の方を見下ろす（雲海の朝）
@@ -838,24 +858,52 @@ function frame(now: number) {
 
 // ---------------------------------------------------------------- 読み込み
 
+/** 山域の地形を読み込んで、世界を入れ替える（同時に頼まれたら順番に。最後に頼まれたものが残る） */
+let regionJob: Promise<void> = Promise.resolve();
+function useRegion(id: RegionId, onProgress?: (msg: string) => void): Promise<void> {
+  const job = regionJob.catch(() => { /* 前の失敗は引きずらない */ }).then(async () => {
+    if (world?.region.id === id) return;
+    const d = await fetchData(`${base}data/${id}/`, onProgress);
+    onProgress?.('地形を組み立て中…');
+    await new Promise((r) => setTimeout(r, 30));
+    const t0 = performance.now();
+    const w = buildTerrain(d.core, 'summer');
+    console.info(`terrain ${id} ${(performance.now() - t0).toFixed(0)} ms`);
+    world = w;
+    spots = [];
+    view.setWorld(w, d);
+    planUi.setTerrain(w);
+    title = titleScene(w);
+  });
+  regionJob = job;
+  return job;
+}
+/** 読み込みの画面を出して山域を入れ替え、できたら then へ。失敗したらタイトルへ戻す */
+async function withRegion(id: RegionId, then: () => void) {
+  const bar = $('loadBar') as HTMLElement;
+  let n = 0;
+  bar.style.width = '0%';
+  $('loadMsg').textContent = `${regionById(id).name}の地形を読み込み中…`;
+  screen('loading');
+  try {
+    await useRegion(id, (msg) => { $('loadMsg').textContent = msg; bar.style.width = `${Math.min(90, (++n / 6) * 90)}%`; });
+    then();
+  } catch (e) {
+    console.error(e);
+    toTitle();
+    alert(`${regionById(id).name}の地形を読み込めませんでした。通信を確かめて、もう一度お試しください。`);
+  }
+}
+
 async function boot() {
   const bar = $('loadBar') as HTMLElement;
   void initAlbum();
   let n = 0;
-  data = await fetchData(`${base}data/`, (msg) => {
+  // はじめは北アルプスだけ。練習の山は選んだときに読む
+  await useRegion('alps', (msg) => {
     $('loadMsg').textContent = msg;
-    bar.style.width = `${Math.min(90, (++n / 5) * 90)}%`;
+    bar.style.width = `${Math.min(90, (++n / 6) * 90)}%`;
   });
-  await new Promise((r) => setTimeout(r, 30));
-  const t0 = performance.now();
-  world = buildTerrain(data.core, 'summer');
-  console.info(`terrain ${(performance.now() - t0).toFixed(0)} ms`);
-  $('loadMsg').textContent = '景色を準備中…';
-  bar.style.width = '95%';
-  view.setWorld(world, data);
-  planUi.setTerrain(world);
-  // 人の動き（anims）は地形のあとに読み始め、タイトルはそれを待たずに出す
-  title = titleScene(world);
   bar.style.width = '100%';
   screen('title');
   updateTut();
@@ -883,6 +931,8 @@ boot().catch((e) => {
   act: (a: Action) => queued.push(a),
   stick: (f: number, r: number) => controls.setStick(f, r),
   hold: (code: string, on = true) => (on ? controls.held.add(code) : controls.held.delete(code)),
+  /** 山域を入れ替える */
+  region: (id: RegionId) => useRegion(id),
   setTitle: (o: Partial<TitleScene>) => { if (title) Object.assign(title, o); },
   seasons: SEASONS,
   dropRocks: (n = 5, r = 0.3) => {

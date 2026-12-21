@@ -4,7 +4,9 @@ import { applyFeatures, type Bench, type Bridge, type Helipad, type TrailFeat } 
 import { clamp, lerp, smoothstep, makeNoise2, type Noise2 } from './noise.ts';
 import { mulberry32, range } from './rng.ts';
 import type { CoreData, CoreJson, RawPlace, LineKind } from './data.ts';
-import { SEASONS, type SeasonDef, type SeasonId } from './season.ts';
+import type { SeasonDef, SeasonId } from './season.ts';
+import { regionById, seasonOf, type RegionDef } from './regions.ts';
+import { addPracticePlaces, practiceLinks } from './regionplaces.ts';
 import { hutInfo, type HutInfo } from './huts.ts';
 import { levelPads, sculptSpires, type SpireInfo } from './spire.ts';
 import { buildYari, patchHeight, patchWeight, topDist, type Patch, type Yari } from './yari.ts';
@@ -151,6 +153,8 @@ export interface Graph {
 }
 
 export interface Terrain {
+  /** 山域（regions.ts） */
+  region: RegionDef;
   meta: Omit<CoreJson, 'lines' | 'places'>;
   nx: number;
   nz: number;
@@ -208,16 +212,18 @@ const bucketKey = (bx: number, bz: number) => bx + bz * 8192;
 
 export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Terrain {
   const J = core.json;
+  const region = regionById(J.region), alps = region.id === 'alps';
   const { nx, nz, cell } = J;
   const N = nx * nz;
   const h = new Float32Array(N);
   for (let i = 0; i < N; i++) h[i] = core.h10[i] / 10;
   // 槍ヶ岳の穂先：格子でならされた頂上を、実際の急な岩の三角錐に
-  const spires = sculptSpires(h, nx, nz, cell, J.places, J.lines.path);
-  levelPads(h, nx, nz, cell, J.places);
+  // （槍ヶ岳・北アルプスの小屋の名前で働くので、ほかの山域では通さない）
+  const spires = alps ? sculptSpires(h, nx, nz, cell, J.places, J.lines.path) : [];
+  if (alps) levelPads(h, nx, nz, cell, J.places);
   const { lines: _l, places: _p, ...meta } = J;
   const t: Terrain = {
-    meta, nx, nz, cell, width: (nx - 1) * cell, depth: (nz - 1) * cell,
+    region, meta, nx, nz, cell, width: (nx - 1) * cell, depth: (nz - 1) * cell,
     h, flags: core.flags, veg: core.veg,
     ground: new Uint8Array(N), snow: new Float32Array(N), exposure: new Uint8Array(N), signal: new Uint8Array(N), rough: new Uint8Array(N),
     trailDist: new Float32Array(N),
@@ -226,19 +232,20 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
     rivers: J.lines.river,
     bridges: [], benches: [], helipads: [], spires, patch: null, yari: null,
     places: [], shelters: [], shelterIndex: new Map(), huts: [], craters: [],
-    season: SEASONS[seasonId],
+    season: seasonOf(region, seasonId),
     noiseA: makeNoise2(31), noiseB: makeNoise2(77),
     rev: 0,
   };
   classifyGround(t);
   computeExposure(t);
   // 槍ヶ岳の穂先：細かい格子と、登り専用・下り専用のルート（地図の道は分岐までにする）
-  const ya = buildYari(spires, (x, z) => heightBase(t, x, z), J.lines.path, t.noiseA, t.noiseB);
+  const ya = !alps ? null : buildYari(spires, (x, z) => heightBase(t, x, z), J.lines.path, t.noiseA, t.noiseB);
   if (ya) { t.patch = ya.patch; t.yari = ya.yari; }
-  buildTrails(t, ya ? { ...J.lines, path: ya.paths } : J.lines);
+  buildTrails(t, ya ? { ...J.lines, path: ya.paths } : alps ? J.lines : { ...J.lines, path: [...J.lines.path, ...practiceLinks(t)] });
   computeTrailDist(t);
   computeRough(t);
-  buildPlaces(t, J.places);
+  if (alps) buildPlaces(t, J.places);
+  else { addPracticePlaces(t, J.places); nameTrails(t); }
   placeHuts(t);
   // ハシゴ・クサリ・階段・木道・橋（道の通りやすさに効くので、経路網より先に）
   applyFeatures(t);
@@ -264,20 +271,24 @@ function cellSlope(t: Terrain, ix: number, iz: number): [number, number] {
 
 function classifyGround(t: Terrain) {
   const { nx, nz, h, flags, veg, ground } = t;
+  // 森林限界の低い山では、北アルプスの標高に直して見る。その上はハイマツ帯か、ササの草原
+  const shift = t.region.vegShift, HIGH: SurfaceId = t.region.above === 'sasa' ? S.MEADOW : S.HAIMATSU;
+  const town = t.region.townY ?? -Infinity;
   for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) {
     const i = iz * nx + ix;
     const [gx, gz] = cellSlope(t, ix, iz);
-    const sl = Math.hypot(gx, gz), y = h[i], f = flags[i], v = veg[i];
+    const sl = Math.hypot(gx, gz), y = h[i] + shift, f = flags[i], v = veg[i];
     let g: SurfaceId;
     if (f & F.WATER) g = S.WATER;
     else if (f & (F.ROCK | F.CLIFF) || sl > 1.25) g = S.ROCK;
     else if (f & (F.GRAVEL | F.EARTH)) g = S.SCREE;
     // 植生記号は近くの記号を広げたものなので、森林限界（2450 m 前後）より上はハイマツ帯にする
-    else if (v === V.CONIFER || v === V.BROAD) g = y > 2420 + ((ix * 7 + iz * 13) % 9) * 10 ? (sl > 0.8 ? S.SCREE : S.HAIMATSU) : S.FOREST;
+    else if (h[i] < town && sl < 0.12) g = S.MEADOW;
+    else if (v === V.CONIFER || v === V.BROAD) g = y > 2420 + ((ix * 7 + iz * 13) % 9) * 10 ? (sl > 0.8 ? S.SCREE : HIGH) : S.FOREST;
     else if (v === V.HAIMATSU) g = sl > 0.95 ? S.SCREE : S.HAIMATSU;
     else if (v === V.WASTE) g = sl > 0.6 || y > 2850 ? S.SCREE : S.MEADOW;
     else if (v === V.SASA) g = S.MEADOW;
-    else g = y < 2350 ? S.FOREST : y < 2750 ? S.HAIMATSU : S.SCREE;
+    else g = y < 2350 ? S.FOREST : y < 2750 ? HIGH : S.SCREE;
     ground[i] = g;
   }
 }
@@ -285,6 +296,7 @@ function classifyGround(t: Terrain) {
 /** 地形の凸凹の大きさ（周りより高い尾根ほど風が強い） */
 function computeExposure(t: Terrain) {
   const { nx, nz, h, ground, exposure } = t;
+  const shift = t.region.vegShift;
   const W = nx + 1;
   const sat = new Float64Array(W * (nz + 1));
   for (let iz = 0; iz < nz; iz++) {
@@ -302,7 +314,7 @@ function computeExposure(t: Terrain) {
   for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) {
     const i = iz * nx + ix;
     const big = h[i] - mean(ix, iz, 20), small = h[i] - mean(ix, iz, 4);
-    let e = 0.42 + big / 160 + small / 45 + smoothstep(2300, 3050, h[i]) * 0.18;
+    let e = 0.42 + big / 160 + small / 45 + smoothstep(2300, 3050, h[i] + shift) * 0.18;
     if (ground[i] === S.FOREST) e *= 0.45;
     exposure[i] = Math.round(clamp(e, 0, 1) * 255);
   }
@@ -476,7 +488,7 @@ const EDGE_HEADS: { name: string; x: number; z: number; note: string; noteIn?: s
 ];
 
 /** 実物の登山口の点（緯度・経度）にいちばん近い登山道の点。歩く道（path）を先に探す。範囲の外なら null */
-function headAtLatLon(t: Terrain, lat: number, lon: number): { x: number; z: number; y: number } | null {
+export function headAtLatLon(t: Terrain, lat: number, lon: number): { x: number; z: number; y: number } | null {
   const x = (lon - t.meta.lonW) * t.meta.mLon, z = (t.meta.latN - lat) * t.meta.mLat;
   if (!inField(t, x, z, 30)) return null;
   for (const [kinds, r] of [[['path'], 80], [['path', 'track', 'road'], 300]] as const) {
@@ -584,6 +596,10 @@ function buildPlaces(t: Terrain, raw: RawPlace[]) {
       x: at ? at.x : p.x, z: at ? at.z : p.z, y: at ? at.y : p.y, tentOf: p.name,
     });
   }
+  nameTrails(t);
+}
+
+function nameTrails(t: Terrain) {
   for (const tr of t.trails) if (!tr.oneway) tr.name = trailName(t, tr);
 }
 
@@ -657,17 +673,18 @@ function buildGraph(t: Terrain) {
   t.graph = g;
 }
 
-/** 電波：高い尾根・安曇野（東）を向いた斜面・電波のある小屋と登山口のまわり */
+/** 電波：高い尾根・町の側（北アルプスは安曇野＝東）を向いた斜面・電波のある小屋と登山口のまわり */
 function computeSignal(t: Terrain) {
   const { nx, nz, h, cell, exposure, signal } = t;
+  const [y0, y1] = t.region.signalY, [sx, sz] = t.region.signalDir;
   const spots = t.places.filter((p) => p.hut?.signal || p.kind === 'trailhead').map((p) => ({ x: p.x, z: p.z, r: p.kind === 'trailhead' ? 700 : 160 }));
   for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) {
     const i = iz * nx + ix;
     const [gx, gz] = cellSlope(t, ix, iz);
     const g = Math.hypot(gx, gz) || 1;
     const e = exposure[i] / 255;
-    let s = smoothstep(2250, 2950, h[i]) * (0.45 + 0.55 * e);
-    s = Math.max(s, clamp(-gx / g, 0, 1) * smoothstep(1900, 2700, h[i]) * 0.55 * (0.5 + e));
+    let s = smoothstep(y0, y1, h[i]) * (0.45 + 0.55 * e);
+    s = Math.max(s, clamp((-gx * sx - gz * sz) / g, 0, 1) * smoothstep(y0 - 350, y1 - 250, h[i]) * 0.55 * (0.5 + e));
     const x = ix * cell, z = iz * cell;
     for (const p of spots) {
       const d = Math.hypot(p.x - x, p.z - z);
@@ -939,7 +956,7 @@ function placeShelters(t: Terrain) {
 
 /** 季節の積雪を計算する（冬は全面、残雪期は高い所と北向き・沢、夏は雪渓だけ） */
 export function applySeason(t: Terrain, id: SeasonId) {
-  const se = SEASONS[id];
+  const se = seasonOf(t.region, id);
   t.season = se;
   const { nx, nz, h, flags, snow, exposure } = t;
   for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) {

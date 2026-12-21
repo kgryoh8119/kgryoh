@@ -1,0 +1,310 @@
+// 練習の山（高尾・陣馬、丹沢、谷川岳）の中身：山頂・小屋・登山口・峠・コース・難所と設備。
+// 調べた結果と出典は data/sources/regions/<山域>.json（台帳）。ここはその中からゲームで使うものだけを書く。
+// 座標は緯度・経度で持ち、地形を作るときに登山道の上へ寄せる（regionplaces.ts）
+import type { Course, PeakDef } from './mountains.ts';
+import type { HutInfo } from './huts.ts';
+import type { Spot } from './features.ts';
+import type { ZoneDef } from './zones.ts';
+import type { PlaceKind } from './terrain.ts';
+import type { RegionId } from './regions.ts';
+
+/** 根拠の確かさ。verified：公式・地図で確かめた、estimated：記録からの推定 */
+export type Sure = 'verified' | 'estimated';
+
+export interface At {
+  lat: number;
+  lon: number;
+  sure: Sure;
+}
+
+export interface PracticeRegion {
+  id: Exclude<RegionId, 'alps'>;
+  /** 山頂。map は地図の注記の名前（違うとき）。open は木のない広場・草地の半径（m、推定） */
+  peaks: (PeakDef & At & { kana?: string; map?: string; open?: number })[];
+  /** 小屋・茶屋（避難小屋は shelter） */
+  huts: (HutInfo & At & { kind?: 'hut' | 'shelter'; map?: string })[];
+  /** 登山口・下山口（駅・バス停） */
+  heads: (At & { name: string; note: string })[];
+  /** 峠・分かれ道など、コースや道標で使う地点 */
+  points: (At & { name: string; kind: PlaceKind; map?: string })[];
+  /** 地理院の地図の道が途中で切れている所をつなぐ線（緯度・経度）。OpenStreetMap の道の形から */
+  links?: { note: string; sure: Sure; pts: [number, number][] }[];
+  /** 階段・木道・鎖の区間（両端の緯度・経度と長さ m）。台帳の features から */
+  segs?: { kind: 'stairs' | 'board' | 'rope' | 'chain'; a: [number, number]; b: [number, number]; len: number; sure: Sure }[];
+  /** 地点のまわりの勾配で決める設備（features.ts と同じ決め方。区間の資料がない所。推定） */
+  spots: Spot[];
+  /** ヘルメットの区間 */
+  zones: ZoneDef[];
+  courses: Course[];
+}
+
+/** 茶屋（休憩だけ）。値段・営業日は確かめられていないので目安（推定） */
+const chaya = (name: string, lat: number, lon: number, sure: Sure, note: string, o: Partial<HutInfo> = {}): PracticeRegion['huts'][number] => ({
+  name, lat, lon, sure, water: 200, shop: true, meal: 800, signal: true, open: [1, 1, 12, 31], restOnly: true, verified: [], note, ...o,
+});
+
+// ---------------------------------------------------------------- 高尾・陣馬
+
+const TAKAOGUCHI = '高尾山口駅', WADA = '和田峠', JINBASHITA = '陣馬高原下バス停', KOBOTOKE = '小仏バス停';
+
+const TAKAO: PracticeRegion = {
+  id: 'takao',
+  peaks: [
+    { name: '高尾山', alt: 599, area: '高尾・陣馬', note: '東京の西のはしの、一年中にぎわう山。薬王院の参道と自然研究路がある', kana: 'たかおさん', lat: 35.62523, lon: 139.24369, sure: 'verified', open: 45 },
+    { name: '小仏城山', alt: 670, area: '高尾・陣馬', note: '高尾山と景信山のあいだ。広い山頂に茶屋がある', kana: 'こぼとけしろやま', map: '城山', lat: 35.62987, lon: 139.22117, sure: 'verified', open: 40 },
+    { name: '景信山', alt: 727, area: '高尾・陣馬', note: '小仏峠の北。関東平野がよく見え、茶屋がある', kana: 'かげのぶやま', lat: 35.64601, lon: 139.21589, sure: 'verified', open: 40 },
+    { name: '陣馬山', alt: 855, area: '高尾・陣馬', note: '白い馬の像が立つ草原の山頂（854.8 m）。富士山がよく見える', kana: 'じんばさん', lat: 35.65217, lon: 139.16651, sure: 'verified', open: 85 },
+  ],
+  huts: [
+    chaya('やまびこ茶屋', 35.62551, 139.24385, 'verified', '高尾山の山頂の茶屋。食べ物と飲み物がある'),
+    chaya('権現茶屋', 35.62749, 139.25032, 'verified', '薬王院の山門の近くの茶屋'),
+    chaya('城山茶屋', 35.62988, 139.22101, 'verified', '小仏城山の山頂の茶屋。平日や天気の悪い日は休むことがある'),
+    chaya('景信山の茶屋', 35.64597, 139.21587, 'estimated', '景信山の山頂の茶屋。平日は休むことがある'),
+    chaya('明王峠の茶屋', 35.64496, 139.18424, 'estimated', '明王峠の茶屋。開くのは休日が中心', { water: null, shop: false, meal: undefined }),
+    chaya('清水茶屋', 35.65210, 139.16633, 'estimated', '陣馬山の山頂の茶屋（位置は山頂の広場の茶屋の点から推定）'),
+  ],
+  heads: [
+    { name: TAKAOGUCHI, lat: 35.63226, lon: 139.26997, sure: 'verified', note: '高尾山口駅。駅の前に食堂や売店がある' },
+    { name: WADA, lat: 35.65768, lon: 139.16845, sure: 'verified', note: '和田峠。車で来られる峠で、バスは通っていない。陣馬高原下のバス停までは車道を下る' },
+    { name: JINBASHITA, lat: 35.66354, lon: 139.18932, sure: 'verified', note: '陣馬高原下バス停。高尾駅へのバスは本数が少ない' },
+    { name: KOBOTOKE, lat: 35.63972, lon: 139.23206, sure: 'verified', note: '小仏バス停。縦走の途中で下りるときに使える' },
+  ],
+  points: [
+    { name: '高尾山駅', kind: 'landmark', lat: 35.63109, lon: 139.25609, sure: 'verified' },
+    { name: '琵琶滝', kind: 'fall', lat: 35.62889, lon: 139.25924, sure: 'verified' },
+    { name: '大山橋', kind: 'bridge', lat: 35.62281, lon: 139.25099, sure: 'verified' },
+    { name: '稲荷山', kind: 'landmark', lat: 35.62748, lon: 139.25815, sure: 'verified' },
+    { name: '一丁平', kind: 'area', lat: 35.62610, lon: 139.22778, sure: 'verified' },
+    { name: '小仏峠', kind: 'col', lat: 35.63569, lon: 139.21667, sure: 'verified' },
+    { name: '明王峠', kind: 'col', lat: 35.64498, lon: 139.18416, sure: 'verified' },
+  ],
+  // 薬王院の境内の石段（地理院の地図では、本堂の前後で道が切れている）
+  links: [{ note: '薬王院の石段（OSM way 641458432・55946307）', sure: 'verified', pts: [[35.6265, 139.25017], [35.6263, 139.25006], [35.62635, 139.24999], [35.62646, 139.24982], [35.62651, 139.24977]] }],
+  // 稲荷山コース・高尾山〜もみじ台の階段（OSM の steps）
+  segs: [
+    { kind: 'stairs', a: [35.62989, 139.25757], b: [35.63007, 139.25723], len: 36, sure: 'verified' }, // 階段
+    { kind: 'stairs', a: [35.62888, 139.25186], b: [35.62846, 139.25176], len: 48, sure: 'verified' }, // 階段
+    { kind: 'stairs', a: [35.63092, 139.26702], b: [35.63077, 139.26689], len: 21, sure: 'verified' }, // 稲荷山線歩道
+    { kind: 'stairs', a: [35.63068, 139.26767], b: [35.62998, 139.26743], len: 81, sure: 'verified' }, // 稲荷山線歩道
+    { kind: 'stairs', a: [35.62909, 139.26620], b: [35.62898, 139.26523], len: 88, sure: 'verified' }, // 稲荷山線歩道
+    { kind: 'stairs', a: [35.62752, 139.26105], b: [35.62724, 139.26046], len: 62, sure: 'verified' }, // 稲荷山線歩道
+    { kind: 'stairs', a: [35.62727, 139.26020], b: [35.62744, 139.25948], len: 68, sure: 'verified' }, // 稲荷山線歩道
+    { kind: 'stairs', a: [35.62698, 139.25745], b: [35.62625, 139.25721], len: 84, sure: 'verified' }, // 稲荷山線歩道
+    { kind: 'stairs', a: [35.62620, 139.25718], b: [35.62593, 139.25708], len: 32, sure: 'verified' }, // 階段
+    { kind: 'stairs', a: [35.62357, 139.25286], b: [35.62269, 139.25248], len: 104, sure: 'verified' }, // 稲荷山線歩道
+    { kind: 'stairs', a: [35.62161, 139.25056], b: [35.62147, 139.25035], len: 25, sure: 'verified' }, // 稲荷山線歩道
+    { kind: 'stairs', a: [35.62144, 139.24993], b: [35.62127, 139.24923], len: 66, sure: 'verified' }, // 稲荷山線歩道
+    { kind: 'stairs', a: [35.62125, 139.24914], b: [35.62124, 139.24891], len: 21, sure: 'verified' }, // 稲荷山線歩道
+    { kind: 'stairs', a: [35.62136, 139.24835], b: [35.62167, 139.24742], len: 91, sure: 'verified' }, // 稲荷山線歩道
+    { kind: 'stairs', a: [35.62186, 139.24669], b: [35.62315, 139.24367], len: 308, sure: 'verified' }, // 稲荷山線歩道
+    { kind: 'stairs', a: [35.62356, 139.24364], b: [35.62460, 139.24329], len: 119, sure: 'verified' }, // 階段
+    { kind: 'stairs', a: [35.62597, 139.23532], b: [35.62577, 139.23621], len: 84, sure: 'verified' }, // 階段
+    { kind: 'stairs', a: [35.62576, 139.23779], b: [35.62495, 139.23936], len: 169, sure: 'verified' }, // 階段
+    { kind: 'stairs', a: [35.62481, 139.24077], b: [35.62465, 139.24143], len: 62, sure: 'verified' }, // 階段
+    { kind: 'stairs', a: [35.62468, 139.24169], b: [35.62487, 139.24266], len: 89, sure: 'verified' }, // 階段
+  ],
+  // 奥高尾の階段・木道（指示書の「階段」から。細かい位置は勾配で決めた推定）
+  spots: [
+    { at: '一丁平', r: 700, y: [530, 670], kind: 'stairs', g: 0.2 },
+    { at: '一丁平', r: 700, y: [530, 670], kind: 'board', gMax: 0.06 },
+    { at: '小仏峠', r: 500, y: [550, 670], kind: 'stairs', g: 0.28 },
+    { at: '陣馬山', r: 650, y: [695, 850], kind: 'stairs', g: 0.22 },
+  ],
+  zones: [],
+  courses: [
+    {
+      id: 'takao1', name: '高尾山（1号路から往復）', kind: 'ピストン', stars: 1, area: '高尾・陣馬',
+      stops: [TAKAOGUCHI, '高尾山駅', '権現茶屋', '高尾山', '権現茶屋', '高尾山駅', TAKAOGUCHI], summits: ['高尾山'],
+      stay: 'day', nights: 0, start: 9, plan: '日帰り',
+      note: '薬王院の参道を通る、ほとんどが舗装された道。はじめの登りがいちばん急', unlock: { level: 1 },
+      purpose: 'はじめての人向け。歩き方・ペース・水と食べ物のとり方',
+      std: { min: 180, km: 7.6, src: '1号路 3.8 km・上り 100 分・下り 80 分' },
+    },
+    {
+      id: 'takao6', name: '高尾山（6号路を登り稲荷山コースを下る）', kind: '周回', stars: 1, area: '高尾・陣馬',
+      stops: [TAKAOGUCHI, '琵琶滝', '大山橋', '高尾山', '稲荷山', TAKAOGUCHI], summits: ['高尾山'],
+      stay: 'day', nights: 0, start: 9, plan: '日帰り',
+      note: '沢ぞいの 6号路を登り、尾根の稲荷山コースを下る。ぬれた岩と木の根、長い下りの階段がある', unlock: { level: 1 },
+      purpose: 'ぬれた岩や木の根の歩き方と、下りのひざのいたわり方',
+    },
+    {
+      id: 'jinba', name: '陣馬山（和田峠から往復）', kind: 'ピストン', stars: 1, area: '高尾・陣馬',
+      stops: [WADA, '陣馬山', WADA], summits: ['陣馬山'],
+      stay: 'day', nights: 0, start: 10, plan: '日帰り（短い）',
+      note: '和田峠から階段の道を登って、白い馬の像の山頂へ。標高差は約 160 m', unlock: { level: 1 },
+      purpose: 'いちばん短い山歩き。階段の上り下りに慣れる',
+    },
+    {
+      id: 'jinbatakao', name: '陣馬山〜高尾山の縦走', kind: '縦走', stars: 2, area: '高尾・陣馬',
+      stops: [JINBASHITA, '陣馬山', '明王峠', '景信山', '小仏峠', '小仏城山', '高尾山', '権現茶屋', '高尾山駅', TAKAOGUCHI], summits: ['陣馬山', '景信山', '小仏城山', '高尾山'],
+      stay: 'day', nights: 0, start: 7, plan: '日帰り（長い）',
+      note: 'なだらかな尾根を東へ。途中の小仏峠から小仏バス停へ下りられる。山頂を通らない巻き道が何本もある', unlock: { level: 1 },
+      purpose: '長めの縦走。巻き道と、途中で下りる（エスケープ）判断',
+      std: { min: 430, km: 18.5, src: '高尾山口〜陣馬高原下 約 18.5 km・標準 7 時間 10 分（逆向きの記録）' },
+    },
+  ],
+};
+
+// ---------------------------------------------------------------- 丹沢
+
+const OKURA = '大倉バス停';
+
+const TANZAWA: PracticeRegion = {
+  id: 'tanzawa',
+  peaks: [
+    { name: '塔ノ岳', alt: 1491, area: '丹沢', note: '表丹沢の中心の山。広い山頂から富士山と相模湾が見える', kana: 'とうのだけ', lat: 35.45407, lon: 139.16332, sure: 'verified', open: 45 },
+    { name: '鍋割山', alt: 1272, area: '丹沢', note: '鍋焼きうどんで知られる鍋割山荘が立つ、草地の山頂', kana: 'なべわりやま', lat: 35.44385, lon: 139.14153, sure: 'verified', open: 45 },
+    { name: '丹沢山', alt: 1567, rank: '百名山', area: '丹沢', note: '丹沢の山なみの中央。山頂にみやま山荘がある', kana: 'たんざわさん', lat: 35.47436, lon: 139.16269, sure: 'verified', open: 25 },
+  ],
+  huts: [
+    chaya('見晴茶屋', 35.41982, 139.16198, 'verified', '大倉尾根の下の茶屋。相模湾が見える。開くのは休日が中心'),
+    chaya('駒止茶屋', 35.42839, 139.16564, 'verified', '長い階段の上の茶屋。開くのは休日が中心'),
+    chaya('堀山の家', 35.43627, 139.16235, 'verified', '尾根の途中の小屋。休んでいることが多い', { water: null, shop: false, meal: undefined }),
+    chaya('花立山荘', 35.44571, 139.16246, 'verified', '急な階段を登り切った所の山荘。かき氷やおしるこで一息つける'),
+    { name: '尊仏山荘', lat: 35.45447, lon: 139.16335, sure: 'verified', lodge: 9000, cap: 150, water: 300, shop: true, meal: 1000, signal: true, open: [1, 1, 12, 31], verified: [], note: '塔ノ岳の山頂の山小屋。通年営業（料金はゲームの目安）' },
+    { name: 'みやま山荘', lat: 35.47449, lon: 139.16313, sure: 'verified', lodge: 9500, cap: 40, water: 300, shop: true, meal: 1000, signal: true, open: [1, 1, 12, 31], verified: [], note: '丹沢山の山頂の山小屋（料金・定員はゲームの目安）。予約制' },
+    chaya('鍋割山荘', 35.44392, 139.14161, 'verified', '名物は鍋焼きうどん。混む日は売り切れることがある', { meal: 1500 }),
+  ],
+  heads: [
+    { name: OKURA, lat: 35.40469, lon: 139.16909, sure: 'verified', note: '大倉バス停。渋沢駅へのバスが出ている。戸川公園のとなりで、水場とトイレがある' },
+  ],
+  points: [
+    { name: '西山林道の終点', kind: 'landmark', lat: 35.42469, lon: 139.15749, sure: 'estimated' },
+    // 二俣・後沢乗越・金冷シは地図に名前の注記がない。位置は地理院の道の交わる点（確か）で、名前との対応は推定
+    { name: '二俣', kind: 'area', lat: 35.42664, lon: 139.15506, sure: 'estimated' },
+    // 栗ノ木洞・鍋割山・二俣からの道が集まる鞍部（地理院の道の交わる点、標高 806 m）
+    { name: '後沢乗越', kind: 'col', lat: 35.43085, lon: 139.14368, sure: 'estimated' },
+    { name: '金冷シ', kind: 'col', lat: 35.44983, lon: 139.16092, sure: 'estimated' },
+  ],
+  // 丹沢山の山頂の広場（地理院の地図では、山頂の道とみやま山荘の前の道が切れている）
+  links: [{ note: '丹沢山の山頂〜みやま山荘', sure: 'estimated', pts: [[35.47436, 139.16269], [35.47468, 139.16307]] }],
+  // 大倉尾根の階段と木道（台帳の区間。細かい位置は推定）
+  segs: [
+    { kind: 'stairs', a: [35.40848, 139.16467], b: [35.41298, 139.16167], len: 570, sure: 'estimated' }, // 階段（登山口〜観音茶屋）
+    { kind: 'stairs', a: [35.41431, 139.16224], b: [35.41904, 139.16212], len: 526, sure: 'estimated' }, // 階段（観音茶屋〜見晴茶屋）
+    { kind: 'stairs', a: [35.42023, 139.16234], b: [35.42816, 139.16604], len: 943, sure: 'estimated' }, // 階段（見晴茶屋〜駒止茶屋、長い登り）
+    { kind: 'stairs', a: [35.42925, 139.16495], b: [35.43583, 139.16320], len: 749, sure: 'estimated' }, // 階段（駒止茶屋〜堀山の家）
+    { kind: 'board', a: [35.43659, 139.16237], b: [35.43852, 139.16266], len: 217, sure: 'estimated' }, // 木道（堀山の家の上）
+    { kind: 'stairs', a: [35.43986, 139.16331], b: [35.44524, 139.16270], len: 601, sure: 'estimated' }, // 階段（天神尾根分岐〜花立山荘）
+    { kind: 'stairs', a: [35.44602, 139.16256], b: [35.44920, 139.16161], len: 363, sure: 'estimated' }, // 階段（花立山荘〜金冷シ）
+    { kind: 'stairs', a: [35.45171, 139.16191], b: [35.45420, 139.16317], len: 300, sure: 'estimated' }, // 階段（金冷シ〜塔ノ岳）
+    { kind: 'board', a: [35.44994, 139.16102], b: [35.45148, 139.16178], len: 183, sure: 'estimated' }, // 木道（金冷シの先）
+  ],
+  spots: [
+    { at: '丹沢山', r: 1700, y: [1430, 1566], kind: 'board', gMax: 0.05 },
+    { at: '丹沢山', r: 1700, y: [1430, 1566], kind: 'stairs', g: 0.32 },
+    { at: '鍋割山', r: 1500, y: [1215, 1340], kind: 'board', gMax: 0.04 },
+  ],
+  zones: [],
+  courses: [
+    {
+      id: 'okura', name: '塔ノ岳（大倉尾根の往復）', kind: 'ピストン', stars: 2, area: '丹沢',
+      stops: [OKURA, '見晴茶屋', '駒止茶屋', '堀山の家', '花立山荘', '金冷シ', '塔ノ岳', '金冷シ', '花立山荘', '堀山の家', '駒止茶屋', '見晴茶屋', OKURA], summits: ['塔ノ岳'],
+      stay: 'day', nights: 0, start: 7, plan: '日帰り（長い）',
+      note: '階段が延々と続き「バカ尾根」とも呼ばれる。標高差は約 1,200 m', unlock: { level: 1 },
+      purpose: '長い階段と大きな標高差。体力のペース配分と、下りのひざ',
+      std: { min: 500, km: 13.28, src: 'YAMA HACK 塔ノ岳 大倉尾根：往復 13.28 km・約 8 時間 20 分（登りの区間の時間も同じ記事）', legs: [85, 65, 30, 75, 25, 30] },
+    },
+    {
+      id: 'nabewari', name: '鍋割山（ボッカの水を運ぶ）', kind: 'ピストン', stars: 2, area: '丹沢',
+      stops: [OKURA, '西山林道の終点', '二俣', '後沢乗越', '鍋割山', '後沢乗越', '二俣', '西山林道の終点', OKURA], summits: ['鍋割山'],
+      stay: 'day', nights: 0, start: 7, plan: '日帰り',
+      note: '長い林道のあと、沢を渡って杉の急登へ。後沢乗越から先は両側が切れ落ちた所がある。林道の終点で、小屋へ届ける水を 4 kg 背負う', unlock: { level: 1 },
+      purpose: '沢の渡り方と、荷物を足して歩く練習（ボッカの水で重さとバランス）',
+      bokka: { from: '西山林道の終点', to: '鍋割山', kg: 4 },
+      std: { min: 375, km: 16.63, src: 'YAMA HACK 鍋割山：二俣・後沢乗越経由 16.63 km・6 時間 15 分' },
+    },
+    {
+      id: 'nabetou', name: '鍋割山〜塔ノ岳の周回', kind: '周回', stars: 3, area: '丹沢',
+      stops: [OKURA, '西山林道の終点', '二俣', '後沢乗越', '鍋割山', '金冷シ', '塔ノ岳', '花立山荘', '堀山の家', '駒止茶屋', '見晴茶屋', OKURA], summits: ['鍋割山', '塔ノ岳'],
+      stay: 'day', nights: 0, start: 6, plan: '日帰り（長い）',
+      note: '鍋割山からブナ林の鍋割山稜を通って塔ノ岳へ。帰りは長い階段の大倉尾根', unlock: { level: 1 },
+      purpose: '長い 1 日の時間と水の管理。疲れたあとの階段の下り',
+      std: { min: 445, km: 17.66, src: 'YAMA HACK 鍋割山：周回 17.66 km・7 時間 25 分' },
+    },
+    {
+      id: 'tanzawasan', name: '丹沢山（塔ノ岳から縦走して往復）', kind: 'ピストン', stars: 3, area: '丹沢',
+      stops: [OKURA, '見晴茶屋', '堀山の家', '花立山荘', '塔ノ岳', '丹沢山', 'みやま山荘', '塔ノ岳', '花立山荘', '堀山の家', '見晴茶屋', OKURA], summits: ['塔ノ岳', '丹沢山'],
+      stay: 'hut', nights: 1, start: 7, plan: '1泊2日：みやま山荘',
+      note: '塔ノ岳から先は、アップダウンのある静かな稜線。山頂のみやま山荘に泊まる', unlock: { level: 1 },
+      purpose: 'はじめての山小屋泊。2 日間歩くペースと荷物',
+    },
+  ],
+};
+
+// ---------------------------------------------------------------- 谷川岳
+
+const TENJIN = '天神平駅（谷川岳ロープウェイ）', DOAIGUCHI = '土合口駅（谷川岳ロープウェイ）', NISHIKURO = '西黒尾根登山口';
+
+const TANIGAWA: PracticeRegion = {
+  id: 'tanigawa',
+  peaks: [
+    { name: 'トマの耳', alt: 1963, rank: '百名山', area: '谷川岳', note: '谷川岳の南の頂。2 つの頂が耳のように並ぶ', kana: 'とまのみみ', map: 'トマノ耳', lat: 36.83440, lon: 138.93021, sure: 'verified' },
+    { name: 'オキの耳', alt: 1977, rank: '百名山', area: '谷川岳', note: '谷川岳の北の頂で、いちばん高い所。東は一ノ倉沢の岩壁に切れ落ちる', kana: 'おきのみみ', map: 'オキノ耳', lat: 36.83711, lon: 138.93018, sure: 'verified' },
+    { name: '一ノ倉岳', alt: 1974, area: '谷川岳', note: '一ノ倉沢の上の、ササの広がる丸い山頂', kana: 'いちのくらだけ', lat: 36.84711, lon: 138.92437, sure: 'verified' },
+  ],
+  huts: [
+    { name: '谷川岳肩ノ小屋', map: '肩ノ小屋', lat: 36.83304, lon: 138.92971, sure: 'verified', lodge: 8000, cap: 40, water: 400, shop: true, meal: 1000, signal: true, open: [4, 29, 11, 5], verified: [], note: 'トマの耳のすぐ下の小屋。冬は閉まる（料金・定員・営業日はゲームの目安）' },
+    { name: '熊穴沢避難小屋', kind: 'shelter', lat: 36.82325, lon: 138.93605, sure: 'verified', water: null, shop: false, signal: false, open: [1, 1, 12, 31], restOnly: true, verified: [], note: '天神尾根の無人の避難小屋。積雪の時期は雪に埋まる' },
+  ],
+  heads: [
+    { name: TENJIN, lat: 36.81811, lon: 138.94911, sure: 'verified', note: 'ロープウェイの山頂駅（1,319 m）。最終の便の時刻に気をつける' },
+    { name: DOAIGUCHI, lat: 36.83636, lon: 138.96190, sure: 'verified', note: 'ロープウェイの山麓駅。すぐ上に登山指導センターがある' },
+    { name: NISHIKURO, lat: 36.83666, lon: 138.96051, sure: 'verified', note: '西黒尾根の登り口。登山指導センターの少し上' },
+  ],
+  points: [
+    { name: '天狗の留まり場', kind: 'rock', lat: 36.82898, lon: 138.93155, sure: 'estimated' },
+    { name: '西黒尾根の分かれ', kind: 'landmark', lat: 36.83295, lon: 138.93100, sure: 'verified' },
+    { name: 'マチガ沢側の道の分かれ', kind: 'landmark', lat: 36.83145, lon: 138.94092, sure: 'estimated' },
+    // 東尾根と一ノ倉尾根のあいだで、地理院の地図の車道が終わる所（標高 879 m）
+    { name: '一ノ倉沢出合', kind: 'landmark', lat: 36.84748, lon: 138.94279, sure: 'verified' },
+  ],
+  // 天神尾根の鎖場（台帳の区間。細かい位置は推定）
+  segs: [
+    { kind: 'chain', a: [36.82468, 138.93467], b: [36.82561, 138.93412], len: 114, sure: 'estimated' }, // 鎖場（熊穴沢避難小屋の先）
+    { kind: 'chain', a: [36.82758, 138.93330], b: [36.82847, 138.93212], len: 143, sure: 'estimated' }, // 鎖場（天狗の留まり場の手前）
+    { kind: 'chain', a: [36.82955, 138.93103], b: [36.83038, 138.93062], len: 100, sure: 'estimated' }, // 鎖場（天狗の留まり場の先）
+    { kind: 'chain', a: [36.83160, 138.93056], b: [36.83246, 138.93026], len: 100, sure: 'estimated' }, // 鎖場（肩ノ小屋の下）
+  ],
+  spots: [
+    // 熊穴沢避難小屋までは、木道と階段の多い道
+    { at: '熊穴沢避難小屋', r: 1300, y: [1310, 1475], kind: 'board', gMax: 0.12 },
+    { at: '熊穴沢避難小屋', r: 1300, y: [1310, 1475], kind: 'stairs', g: 0.3 },
+    // 肩ノ小屋の下のササの斜面の階段
+    { at: '谷川岳肩ノ小屋', r: 420, y: [1800, 1905], kind: 'stairs', g: 0.3 },
+    // 西黒尾根：ラクダの背からガレ沢のコルの上の、急な岩の尾根
+    { at: 'マチガ沢側の道の分かれ', r: 330, y: [1440, 1680], kind: 'chain', g: 0.45 },
+  ],
+  zones: [
+    { name: '天神尾根の鎖場', level: 1, from: '熊穴沢避難小屋', to: '谷川岳肩ノ小屋' },
+    { name: '西黒尾根の岩場', level: 1, from: 'マチガ沢側の道の分かれ', to: '西黒尾根の分かれ' },
+  ],
+  courses: [
+    {
+      id: 'tenjin', name: '谷川岳（天神尾根の往復）', kind: 'ピストン', stars: 3, area: '谷川岳', helmet: 'recommended',
+      stops: [TENJIN, '熊穴沢避難小屋', '谷川岳肩ノ小屋', 'トマの耳', 'オキの耳', 'トマの耳', '谷川岳肩ノ小屋', '熊穴沢避難小屋', TENJIN], summits: ['トマの耳', 'オキの耳'],
+      stay: 'day', nights: 0, start: 8.5, plan: '日帰り',
+      note: 'ロープウェイで 1,319 m まで上がり、鎖場と岩の道を登る。下りは肩ノ小屋の上で、西黒尾根へ入り込まないように', unlock: { level: 1 },
+      purpose: '鎖場・岩場の歩き方と、天気の急変。5 月は残雪の歩き方',
+      std: { min: 146, km: 3.42, to: 'オキの耳', legs: [45, 83, 10, 8], src: 'YAMA HACK 谷川岳 天神尾根：往復 6.84 km、天神平→熊穴沢 45 分→肩ノ小屋 83 分→両耳 18 分' },
+    },
+    {
+      id: 'nishikuro', name: '谷川岳（西黒尾根を登り天神平へ）', kind: '縦走', stars: 4, area: '谷川岳', helmet: 'recommended',
+      stops: [NISHIKURO, 'マチガ沢側の道の分かれ', 'トマの耳', 'オキの耳', 'トマの耳', '谷川岳肩ノ小屋', '熊穴沢避難小屋', TENJIN], summits: ['トマの耳', 'オキの耳'],
+      stay: 'day', nights: 0, start: 6, plan: '日帰り（長い）',
+      note: '標高差 1,100 m あまりの急な尾根。樹林を抜けると鎖場と、ぬれると滑る岩が続く', unlock: { level: 1 },
+      purpose: '急登と長い岩場。天神尾根に慣れてから',
+    },
+    {
+      id: 'ichinokura', name: '一ノ倉沢出合（土合口から往復）', kind: 'ピストン', stars: 1, area: '谷川岳',
+      stops: [DOAIGUCHI, '一ノ倉沢出合', DOAIGUCHI], summits: [],
+      stay: 'day', nights: 0, start: 9, plan: '日帰り（車道の散歩）',
+      note: '昔の国道を歩いて、高さ約 1,000 m の岩壁の下へ。岩壁では多くの人が亡くなっている。登らずに、見上げて引き返す', unlock: { level: 1 },
+      purpose: '岩壁を見上げて、なぜ危ないか（落石・雪崩・天気の急変）を知る',
+    },
+  ],
+};
+
+export const PRACTICE: PracticeRegion[] = [TAKAO, TANZAWA, TANIGAWA];
+
+export const practiceOf = (id: RegionId): PracticeRegion | undefined => PRACTICE.find((r) => r.id === id);

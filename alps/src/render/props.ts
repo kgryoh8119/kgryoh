@@ -345,7 +345,7 @@ export function createProps(): Props {
 
   const C = (r: number, g: number, b: number) => srgb(r, g, b);
   /** 1 本の木を置く。種類と季節で形と色を変える */
-  function putTree(kind: TreeKind, sc: (k: TreeShape) => Scatter, hi: boolean, near: boolean, x: number, y: number, z: number, rot: number, w: number, h: number, jit: number, tilt: number, snowy: boolean, season: string, gx: number, gz: number) {
+  function putTree(kind: TreeKind, sc: (k: TreeShape) => Scatter, hi: boolean, near: boolean, x: number, y: number, z: number, rot: number, w: number, h: number, jit: number, tilt: number, snowy: boolean, season: string, gx: number, gz: number, late = 0) {
     const winter = season === 'winter', autumn = season === 'autumn', spring = season === 'spring';
     const P = (k: TreeShape, sx: number, sy: number) => put(sc(k), hi || near, x, y, z, rot, sx, sy, sx, col);
     switch (kind) {
@@ -362,7 +362,7 @@ export function createProps(): Props {
       }
       case 'larch': {
         // カラマツ：春は明るい新緑（高い所はまだ芽吹き前）、秋は金色、冬は葉を落とす
-        if (winter || (spring && y > 1750)) {
+        if (winter || (spring && y + late > 1750)) {
           col.copy(C(124, 106, 92)).multiplyScalar(jit);
           if (snowy) col.lerp(C(200, 204, 212), 0.2);
           P('larchBare', w, h);
@@ -384,7 +384,7 @@ export function createProps(): Props {
       }
       case 'beech': {
         // ブナ・ミズナラ・ハルニレ・カエデ類。秋は黄・茶・赤が混ざる。冬と、高い所の春先は葉がない
-        if (winter || (spring && y > 1600)) {
+        if (winter || (spring && y + late > 1600)) {
           col.copy(C(126, 114, 104)).multiplyScalar(jit);
           if (snowy) col.lerp(C(210, 214, 222), 0.2);
           P('beechBare', w * 0.8, h * 0.95);
@@ -407,7 +407,7 @@ export function createProps(): Props {
         col.copy(C(226, 222, 212)).multiplyScalar(0.9 + 0.15 * tilt);
         if (snowy) col.lerp(C(240, 242, 246), 0.3);
         P('birchT', w * 0.8, h);
-        if (winter || (spring && y > 2000)) return;
+        if (winter || (spring && y + late > 2000)) return;
         if (autumn) col.copy(hash2(gx, gz, 5) < 0.7 ? C(222, 176, 52) : C(196, 120, 44));
         else if (spring) col.copy(C(150, 186, 90));
         else col.copy(C(104, 140, 62));
@@ -534,7 +534,8 @@ export function createProps(): Props {
       const w = hgt * (0.85 + 0.3 * hash2(gx, gz, 21));
       const jit = 0.82 + 0.33 * hash2(gx, gz, 6);
       const tilt = hash2(gx, gz, 22);
-      putTree(tr.kind, sc, hi, near, x, y, z, rot, w, hgt, jit, tilt, snowy, season, gx, gz);
+      // 春の芽吹きは雪の多い山ほど遅い（低い標高でもまだ葉がない）
+      putTree(tr.kind, sc, hi, near, x, y, z, rot, w, hgt, jit, tilt, snowy, season, gx, gz, season === 'spring' ? t.region.vegShift * 0.6 : 0);
     }
     // 森の地面（足もとのまわり）
     buildFloor(t, px, pz, inNear, season);

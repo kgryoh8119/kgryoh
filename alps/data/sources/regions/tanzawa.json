@@ -389,7 +389,7 @@
    "note": "大倉尾根の下の方、観音茶屋の近く。OSM の ele なし。",
    "kind": "hut",
    "footprint": {
-    "longM": 8.0,
+    "longM": 8,
     "shortM": 5.1,
     "longAxisBearingDeg": 60,
     "source": "OSM の建物外形から計算",
@@ -465,32 +465,32 @@
   {
    "id": "futamata",
    "name": "二俣",
-   "lat": 35.42715,
-   "lon": 139.1538,
-   "ele": 518,
-   "eleSource": "国土地理院 DEM5A（座標から読み取り）",
+   "lat": 35.426638,
+   "lon": 139.155064,
+   "ele": 542,
+   "eleSource": "国土地理院 DEM10B（ゲームの地形）",
    "sure": "estimated",
    "sources": [
+    "https://cyberjapandata.gsi.go.jp/xyz/experimental_bvmap/ (登山道の線・注記)",
     "https://yamahack.com/",
-    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
-    "https://www.openstreetmap.org/ (位置・道)"
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)"
    ],
-   "note": "指示書の二俣。OSM に名前の点が無いため、西山林道終点から先の沢の合流点付近を推定。標高は DEM。"
+   "note": "地理院の地図で、小丸尾根の道と林道が分かれる点。地名の注記はなく、名前との対応は推定。"
   },
   {
    "id": "ushirozawa_norikoshi",
    "name": "後沢乗越",
-   "lat": 35.43681,
-   "lon": 139.14138,
-   "ele": 1067,
-   "eleSource": "国土地理院 DEM5A（座標から読み取り）",
+   "lat": 35.430848,
+   "lon": 139.14368,
+   "ele": 806,
+   "eleSource": "国土地理院 DEM10B（ゲームの地形）",
    "sure": "estimated",
    "sources": [
+    "https://cyberjapandata.gsi.go.jp/xyz/experimental_bvmap/ (登山道の線・注記)",
     "https://yamahack.com/",
-    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
-    "https://www.openstreetmap.org/ (位置・道)"
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)"
    ],
-   "note": "鍋割山への道が鍋割山稜に乗る所。位置は道の標高の変わり目からの推定。標高は DEM。"
+   "note": "地理院の地図で、栗ノ木洞・鍋割山・四十八瀬川の道が交わる尾根の鞍部。地名の注記はなく、名前との対応は推定。"
   },
   {
    "id": "tenjin_bunki",
@@ -510,18 +510,18 @@
   {
    "id": "kanahiyashi",
    "name": "金冷シ",
-   "lat": 35.4499,
-   "lon": 139.161,
-   "ele": 1371,
-   "eleSource": "国土地理院 DEM5A（座標から読み取り）",
+   "lat": 35.449829,
+   "lon": 139.160922,
+   "ele": 1369,
+   "eleSource": "国土地理院 DEM10B（ゲームの地形）",
    "sure": "estimated",
    "sources": [
+    "https://cyberjapandata.gsi.go.jp/xyz/experimental_bvmap/ (登山道の線・注記)",
     "https://yamahack.com/",
     "https://www.openstreetmap.org/node/2272229481",
-    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
-    "https://www.openstreetmap.org/ (位置・道)"
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)"
    ],
-   "note": "花立山荘と塔ノ岳の間の鞍部。大倉尾根と鍋割山稜が合流する。位置は道の標高の最も低い所から推定。"
+   "note": "地理院の地図で、大倉尾根と鍋割山稜の道が交わる点。地名の注記はなく、名前との対応は推定。"
   }
  ],
  "courses": [
@@ -788,111 +788,161 @@
   },
   {
    "id": "nabewari",
-   "name": "鍋割山（大倉から二俣・後沢乗越経由）",
+   "name": "鍋割山（ボッカの水を運ぶ）",
    "purpose": "渡渉（丸太橋）と、荷物を足して歩く練習（ボッカの水）。杉の急登とザレた稜線の足運び。",
    "points": [
-    "okura",
-    "nishiyama_end",
-    "futamata",
-    "ushirozawa_norikoshi",
-    "nabewarisan"
+    "大倉バス停",
+    "西山林道の終点",
+    "二俣",
+    "後沢乗越",
+    "鍋割山",
+    "後沢乗越",
+    "二俣",
+    "西山林道の終点",
+    "大倉バス停"
    ],
    "pointCoords": [
     {
-     "ref": "okura",
-     "lat": 35.404692,
-     "lon": 139.169089
+     "ref": "大倉バス停",
+     "lat": 35.404654,
+     "lon": 139.169014
     },
     {
-     "ref": "nishiyama_end",
+     "ref": "西山林道の終点",
      "lat": 35.424689,
-     "lon": 139.157486
+     "lon": 139.157494
     },
     {
-     "ref": "futamata",
-     "lat": 35.42715,
-     "lon": 139.1538
+     "ref": "二俣",
+     "lat": 35.426638,
+     "lon": 139.155064
     },
     {
-     "ref": "ushirozawa_norikoshi",
-     "lat": 35.43681,
-     "lon": 139.14138
+     "ref": "後沢乗越",
+     "lat": 35.430848,
+     "lon": 139.14368
     },
     {
-     "ref": "nabewarisan",
-     "lat": 35.443853,
-     "lon": 139.141529
+     "ref": "鍋割山",
+     "lat": 35.44385,
+     "lon": 139.141475
+    },
+    {
+     "ref": "後沢乗越",
+     "lat": 35.430848,
+     "lon": 139.14368
+    },
+    {
+     "ref": "二俣",
+     "lat": 35.426638,
+     "lon": 139.155064
+    },
+    {
+     "ref": "西山林道の終点",
+     "lat": 35.424689,
+     "lon": 139.157494
+    },
+    {
+     "ref": "大倉バス停",
+     "lat": 35.404654,
+     "lon": 139.169014
     }
    ],
    "sections": [
     {
-     "from": "okura",
-     "to": "nishiyama_end",
-     "minutes": 90,
+     "from": "大倉バス停",
+     "to": "西山林道の終点",
+     "minutes": 83,
      "minutesSure": "estimated",
-     "minutesBasis": "式による推定",
-     "distanceM": 4623,
-     "ascentM": 268,
-     "descentM": 58,
-     "ways": [
-      "service",
-      "residential",
-      "unclassified",
-      "track",
-      "西山林道",
-      "水無堀山林道"
-     ],
+     "minutesBasis": "合計を公表の時間に合わせ、距離と傾きの割合で分けた推定",
+     "distanceM": 4610,
+     "ascentM": 394,
+     "descentM": 181,
      "sure": "verified"
     },
     {
-     "from": "nishiyama_end",
-     "to": "futamata",
-     "minutes": 15,
+     "from": "西山林道の終点",
+     "to": "二俣",
+     "minutes": 10,
      "minutesSure": "estimated",
-     "minutesBasis": "式による推定",
-     "distanceM": 718,
+     "minutesBasis": "合計を公表の時間に合わせ、距離と傾きの割合で分けた推定",
+     "distanceM": 552,
      "ascentM": 55,
-     "descentM": 13,
-     "ways": [
-      "track"
-     ],
+     "descentM": 14,
      "sure": "verified"
     },
     {
-     "from": "futamata",
-     "to": "ushirozawa_norikoshi",
-     "minutes": 100,
+     "from": "二俣",
+     "to": "後沢乗越",
+     "minutes": 48,
      "minutesSure": "estimated",
-     "minutesBasis": "式による推定",
-     "distanceM": 2269,
-     "ascentM": 519,
-     "descentM": 1,
-     "ways": [
-      "track",
-      "path"
-     ],
+     "minutesBasis": "合計を公表の時間に合わせ、距離と傾きの割合で分けた推定",
+     "distanceM": 1633,
+     "ascentM": 304,
+     "descentM": 40,
      "sure": "verified"
     },
     {
-     "from": "ushirozawa_norikoshi",
-     "to": "nabewarisan",
-     "minutes": 40,
+     "from": "後沢乗越",
+     "to": "鍋割山",
+     "minutes": 67,
      "minutesSure": "estimated",
-     "minutesBasis": "式による推定",
-     "distanceM": 871,
-     "ascentM": 211,
-     "descentM": 1,
-     "ways": [
-      "path"
-     ],
+     "minutesBasis": "合計を公表の時間に合わせ、距離と傾きの割合で分けた推定",
+     "distanceM": 1581,
+     "ascentM": 476,
+     "descentM": 10,
+     "sure": "verified"
+    },
+    {
+     "from": "鍋割山",
+     "to": "後沢乗越",
+     "minutes": 48,
+     "minutesSure": "estimated",
+     "minutesBasis": "合計を公表の時間に合わせ、距離と傾きの割合で分けた推定",
+     "distanceM": 1581,
+     "ascentM": 10,
+     "descentM": 476,
+     "sure": "verified"
+    },
+    {
+     "from": "後沢乗越",
+     "to": "二俣",
+     "minutes": 38,
+     "minutesSure": "estimated",
+     "minutesBasis": "合計を公表の時間に合わせ、距離と傾きの割合で分けた推定",
+     "distanceM": 1633,
+     "ascentM": 40,
+     "descentM": 304,
+     "sure": "verified"
+    },
+    {
+     "from": "二俣",
+     "to": "西山林道の終点",
+     "minutes": 8,
+     "minutesSure": "estimated",
+     "minutesBasis": "合計を公表の時間に合わせ、距離と傾きの割合で分けた推定",
+     "distanceM": 552,
+     "ascentM": 14,
+     "descentM": 55,
+     "sure": "verified"
+    },
+    {
+     "from": "西山林道の終点",
+     "to": "大倉バス停",
+     "minutes": 74,
+     "minutesSure": "estimated",
+     "minutesBasis": "合計を公表の時間に合わせ、距離と傾きの割合で分けた推定",
+     "distanceM": 4610,
+     "ascentM": 181,
+     "descentM": 394,
      "sure": "verified"
     }
    ],
    "totals": {
-    "minutes": 245,
-    "distanceM": 8482,
-    "ascentM": 1053,
-    "descentM": 73
+    "minutes": 376,
+    "distanceM": 16752,
+    "ascentM": 1474,
+    "descentM": 1474
    },
    "sure": "estimated",
    "sources": [
@@ -900,131 +950,216 @@
     "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
     "https://www.openstreetmap.org/ (位置・道)"
    ],
-   "note": "指示書：大倉から二俣・後沢乗越経由で 16.63 km（往復）・累積の上り 1,490 m・6 時間 15 分（YAMA HACK の記載、原典未再確認）。体力★3・技術★2。 時間は mins 指定のない区間は「距離 11 分/km＋登り 0.14 分/m＋下り 0.07 分/m」の式による推定（休憩なし）。距離・累積標高は OSM の道と国土地理院 DEM5A から計算。"
+   "note": "YAMA HACK 鍋割山：二俣・後沢乗越経由 16.63 km・6 時間 15 分。距離・累積標高は国土地理院の登山道の線と標高（ゲームの地形）から計算。"
   },
   {
    "id": "nabewari_loop",
-   "name": "鍋割山稜から塔ノ岳（周回の後半）",
+   "name": "鍋割山〜塔ノ岳の周回",
    "purpose": "ブナ林の稜線を歩いて金冷シで大倉尾根に合流し、塔ノ岳から長い階段を下る。",
    "points": [
-    "nabewarisan",
-    "kanahiyashi",
-    "tonodake",
-    "tenjin_bunki",
-    "okura_ridge_start",
-    "okura"
+    "大倉バス停",
+    "西山林道の終点",
+    "二俣",
+    "後沢乗越",
+    "鍋割山",
+    "金冷シ",
+    "塔ノ岳",
+    "花立山荘",
+    "堀山の家",
+    "駒止茶屋",
+    "見晴茶屋",
+    "大倉バス停"
    ],
    "pointCoords": [
     {
-     "ref": "nabewarisan",
-     "lat": 35.443853,
-     "lon": 139.141529
+     "ref": "大倉バス停",
+     "lat": 35.404654,
+     "lon": 139.169014
     },
     {
-     "ref": "kanahiyashi",
-     "lat": 35.4499,
-     "lon": 139.161
+     "ref": "西山林道の終点",
+     "lat": 35.424689,
+     "lon": 139.157494
     },
     {
-     "ref": "tonodake",
+     "ref": "二俣",
+     "lat": 35.426638,
+     "lon": 139.155064
+    },
+    {
+     "ref": "後沢乗越",
+     "lat": 35.430848,
+     "lon": 139.14368
+    },
+    {
+     "ref": "鍋割山",
+     "lat": 35.44385,
+     "lon": 139.141475
+    },
+    {
+     "ref": "金冷シ",
+     "lat": 35.449829,
+     "lon": 139.160922
+    },
+    {
+     "ref": "塔ノ岳",
      "lat": 35.45407,
-     "lon": 139.163317
+     "lon": 139.163375
     },
     {
-     "ref": "tenjin_bunki",
-     "lat": 35.439863,
-     "lon": 139.163311
+     "ref": "花立山荘",
+     "lat": 35.445739,
+     "lon": 139.162583
     },
     {
-     "ref": "okura_ridge_start",
-     "lat": 35.406923,
-     "lon": 139.165425
+     "ref": "堀山の家",
+     "lat": 35.436416,
+     "lon": 139.162402
     },
     {
-     "ref": "okura",
-     "lat": 35.404692,
-     "lon": 139.169089
+     "ref": "駒止茶屋",
+     "lat": 35.428467,
+     "lon": 139.165724
+    },
+    {
+     "ref": "見晴茶屋",
+     "lat": 35.419795,
+     "lon": 139.162043
+    },
+    {
+     "ref": "大倉バス停",
+     "lat": 35.404654,
+     "lon": 139.169014
     }
    ],
    "sections": [
     {
-     "from": "nabewarisan",
-     "to": "kanahiyashi",
-     "minutes": 65,
+     "from": "大倉バス停",
+     "to": "西山林道の終点",
+     "minutes": 89,
      "minutesSure": "estimated",
-     "minutesBasis": "式による推定",
-     "distanceM": 2215,
-     "ascentM": 214,
-     "descentM": 117,
-     "ways": [
-      "path",
-      "大倉尾根"
-     ],
+     "minutesBasis": "合計を公表の時間に合わせ、距離と傾きの割合で分けた推定",
+     "distanceM": 4610,
+     "ascentM": 394,
+     "descentM": 181,
      "sure": "verified"
     },
     {
-     "from": "kanahiyashi",
-     "to": "tonodake",
-     "minutes": 25,
-     "minutesSure": "estimated",
-     "minutesBasis": "式による推定",
-     "distanceM": 578,
-     "ascentM": 119,
-     "descentM": 1,
-     "ways": [
-      "大倉尾根"
-     ],
-     "sure": "verified"
-    },
-    {
-     "from": "tonodake",
-     "to": "tenjin_bunki",
-     "minutes": 50,
-     "minutesSure": "estimated",
-     "minutesBasis": "式による推定",
-     "distanceM": 1795,
-     "ascentM": 16,
-     "descentM": 395,
-     "ways": [
-      "大倉尾根"
-     ],
-     "sure": "verified"
-    },
-    {
-     "from": "tenjin_bunki",
-     "to": "okura_ridge_start",
-     "minutes": 110,
-     "minutesSure": "estimated",
-     "minutesBasis": "式による推定",
-     "distanceM": 4335,
-     "ascentM": 26,
-     "descentM": 802,
-     "ways": [
-      "大倉尾根",
-      "path",
-      "大倉尾根"
-     ],
-     "sure": "verified"
-    },
-    {
-     "from": "okura_ridge_start",
-     "to": "okura",
+     "from": "西山林道の終点",
+     "to": "二俣",
      "minutes": 10,
      "minutesSure": "estimated",
-     "minutesBasis": "式による推定",
-     "distanceM": 518,
+     "minutesBasis": "合計を公表の時間に合わせ、距離と傾きの割合で分けた推定",
+     "distanceM": 552,
+     "ascentM": 55,
+     "descentM": 14,
+     "sure": "verified"
+    },
+    {
+     "from": "二俣",
+     "to": "後沢乗越",
+     "minutes": 52,
+     "minutesSure": "estimated",
+     "minutesBasis": "合計を公表の時間に合わせ、距離と傾きの割合で分けた推定",
+     "distanceM": 1633,
+     "ascentM": 304,
+     "descentM": 40,
+     "sure": "verified"
+    },
+    {
+     "from": "後沢乗越",
+     "to": "鍋割山",
+     "minutes": 71,
+     "minutesSure": "estimated",
+     "minutesBasis": "合計を公表の時間に合わせ、距離と傾きの割合で分けた推定",
+     "distanceM": 1581,
+     "ascentM": 476,
+     "descentM": 10,
+     "sure": "verified"
+    },
+    {
+     "from": "鍋割山",
+     "to": "金冷シ",
+     "minutes": 55,
+     "minutesSure": "estimated",
+     "minutesBasis": "合計を公表の時間に合わせ、距離と傾きの割合で分けた推定",
+     "distanceM": 2196,
+     "ascentM": 221,
+     "descentM": 124,
+     "sure": "verified"
+    },
+    {
+     "from": "金冷シ",
+     "to": "塔ノ岳",
+     "minutes": 18,
+     "minutesSure": "estimated",
+     "minutesBasis": "合計を公表の時間に合わせ、距離と傾きの割合で分けた推定",
+     "distanceM": 576,
+     "ascentM": 120,
+     "descentM": 1,
+     "sure": "verified"
+    },
+    {
+     "from": "塔ノ岳",
+     "to": "花立山荘",
+     "minutes": 25,
+     "minutesSure": "estimated",
+     "minutesBasis": "合計を公表の時間に合わせ、距離と傾きの割合で分けた推定",
+     "distanceM": 1091,
+     "ascentM": 20,
+     "descentM": 205,
+     "sure": "verified"
+    },
+    {
+     "from": "花立山荘",
+     "to": "堀山の家",
+     "minutes": 36,
+     "minutesSure": "estimated",
+     "minutesBasis": "合計を公表の時間に合わせ、距離と傾きの割合で分けた推定",
+     "distanceM": 1098,
      "ascentM": 0,
-     "descentM": 34,
-     "ways": [],
-     "sure": "estimated",
-     "note": "OSM の道がつながらないため直線距離×1.25 で推定（舗装路の短い区間）"
+     "descentM": 344,
+     "sure": "verified"
+    },
+    {
+     "from": "堀山の家",
+     "to": "駒止茶屋",
+     "minutes": 19,
+     "minutesSure": "estimated",
+     "minutesBasis": "合計を公表の時間に合わせ、距離と傾きの割合で分けた推定",
+     "distanceM": 1000,
+     "ascentM": 29,
+     "descentM": 98,
+     "sure": "verified"
+    },
+    {
+     "from": "駒止茶屋",
+     "to": "見晴茶屋",
+     "minutes": 29,
+     "minutesSure": "estimated",
+     "minutesBasis": "合計を公表の時間に合わせ、距離と傾きの割合で分けた推定",
+     "distanceM": 1142,
+     "ascentM": 1,
+     "descentM": 279,
+     "sure": "verified"
+    },
+    {
+     "from": "見晴茶屋",
+     "to": "大倉バス停",
+     "minutes": 42,
+     "minutesSure": "estimated",
+     "minutesBasis": "合計を公表の時間に合わせ、距離と傾きの割合で分けた推定",
+     "distanceM": 2307,
+     "ascentM": 18,
+     "descentM": 344,
+     "sure": "verified"
     }
    ],
    "totals": {
-    "minutes": 260,
-    "distanceM": 9441,
-    "ascentM": 375,
-    "descentM": 1349
+    "minutes": 446,
+    "distanceM": 17786,
+    "ascentM": 1638,
+    "descentM": 1640
    },
    "sure": "estimated",
    "sources": [
@@ -1032,7 +1167,7 @@
     "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
     "https://www.openstreetmap.org/ (位置・道)"
    ],
-   "note": "指示書：鍋割山稜→金冷シ→塔ノ岳→大倉尾根で 17.66 km・累積 1,590 m・7 時間 25 分（周回、YAMA HACK の記載）。 時間は mins 指定のない区間は「距離 11 分/km＋登り 0.14 分/m＋下り 0.07 分/m」の式による推定（休憩なし）。距離・累積標高は OSM の道と国土地理院 DEM5A から計算。"
+   "note": "YAMA HACK 鍋割山：周回 17.66 km・7 時間 25 分。距離・累積標高は国土地理院の登山道の線と標高（ゲームの地形）から計算。"
   }
  ],
  "hazards": [

@@ -53,7 +53,7 @@
    "lat": 36.847113,
    "lon": 138.924367,
    "ele": 1974,
-   "eleDemM": 1974.0,
+   "eleDemM": 1974,
    "eleSource": "公表値または OSM の ele タグ",
    "osm": "n:3261275206",
    "sure": "verified",
@@ -250,17 +250,17 @@
   {
    "id": "ichinokura_deai",
    "name": "一ノ倉沢出合",
-   "lat": 36.8587,
-   "lon": 138.9437,
-   "ele": 806,
-   "eleSource": "国土地理院 DEM5A（座標から読み取り）",
-   "sure": "estimated",
+   "lat": 36.847483,
+   "lon": 138.942788,
+   "ele": 879,
+   "eleSource": "国土地理院 DEM10B（ゲームの地形）",
+   "sure": "verified",
    "sources": [
+    "https://cyberjapandata.gsi.go.jp/xyz/experimental_bvmap/ (登山道の線・注記)",
     "https://yamahack.com/",
-    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
-    "https://www.openstreetmap.org/ (位置・道)"
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)"
    ],
-   "note": "一ノ倉沢の出口。座標は地理院地図の等高線・沢の位置から推定で、±500 m ほどの誤差がありうる（要確認）。標高は DEM。"
+   "note": "地理院の標準地図の注記「一ノ倉沢」のわきで、車道（旧国道）が沢を渡る所。"
   },
   {
    "id": "tengu_tomari",
@@ -590,48 +590,64 @@
     "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
     "https://www.openstreetmap.org/ (位置・道)"
    ],
-   "note": "OSM の名前の無い道を巌剛新道と推定したため、コース全体が推定。 時間は mins 指定のない区間は「距離 11 分/km＋登り 0.14 分/m＋下り 0.07 分/m」の式による推定（休憩なし）。距離・累積標高は OSM の道と国土地理院 DEM5A から計算。"
+   "note": "道の名前を確かめられないため、ゲームのコースにはしない。OSM の名前の無い道を巌剛新道と推定したため、コース全体が推定。 時間は mins 指定のない区間は「距離 11 分/km＋登り 0.14 分/m＋下り 0.07 分/m」の式による推定（休憩なし）。距離・累積標高は OSM の道と国土地理院 DEM5A から計算。",
+   "playable": false
   },
   {
    "id": "ichinokura",
-   "name": "一ノ倉沢出合への道",
+   "name": "一ノ倉沢出合（土合口から往復）",
    "purpose": "なぜここが危ないのか（天候急変・道迷い）を学ぶ。出合までは舗装路ではなく旧道の歩き。",
    "points": [
-    "doai_guchi",
-    "ichinokura_deai"
+    "土合口駅（谷川岳ロープウェイ）",
+    "一ノ倉沢出合",
+    "土合口駅（谷川岳ロープウェイ）"
    ],
    "pointCoords": [
     {
-     "ref": "doai_guchi",
-     "lat": 36.836358,
-     "lon": 138.961899
+     "ref": "土合口駅（谷川岳ロープウェイ）",
+     "lat": 36.836235,
+     "lon": 138.962084
     },
     {
-     "ref": "ichinokura_deai",
-     "lat": 36.8587,
-     "lon": 138.9437
+     "ref": "一ノ倉沢出合",
+     "lat": 36.847483,
+     "lon": 138.942788
+    },
+    {
+     "ref": "土合口駅（谷川岳ロープウェイ）",
+     "lat": 36.836235,
+     "lon": 138.962084
     }
    ],
    "sections": [
     {
-     "from": "doai_guchi",
-     "to": "ichinokura_deai",
-     "minutes": 80,
+     "from": "土合口駅（谷川岳ロープウェイ）",
+     "to": "一ノ倉沢出合",
+     "minutes": 65,
      "minutesSure": "estimated",
-     "minutesBasis": "式による推定",
-     "distanceM": 3707,
-     "ascentM": 210,
-     "descentM": 150,
-     "ways": [],
-     "sure": "estimated",
-     "note": "OSM の道がつながらないため直線距離×1.25 で推定（舗装路の短い区間）"
+     "minutesBasis": "距離と傾きからの推定",
+     "distanceM": 3545,
+     "ascentM": 197,
+     "descentM": 54,
+     "sure": "verified"
+    },
+    {
+     "from": "一ノ倉沢出合",
+     "to": "土合口駅（谷川岳ロープウェイ）",
+     "minutes": 58,
+     "minutesSure": "estimated",
+     "minutesBasis": "距離と傾きからの推定",
+     "distanceM": 3545,
+     "ascentM": 54,
+     "descentM": 197,
+     "sure": "verified"
     }
    ],
    "totals": {
-    "minutes": 80,
-    "distanceM": 3707,
-    "ascentM": 210,
-    "descentM": 150
+    "minutes": 123,
+    "distanceM": 7090,
+    "ascentM": 251,
+    "descentM": 251
    },
    "sure": "estimated",
    "sources": [
@@ -639,7 +655,7 @@
     "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
     "https://www.openstreetmap.org/ (位置・道)"
    ],
-   "note": "出合の位置が推定のため、距離・時間は参考値。 時間は mins 指定のない区間は「距離 11 分/km＋登り 0.14 分/m＋下り 0.07 分/m」の式による推定（休憩なし）。距離・累積標高は OSM の道と国土地理院 DEM5A から計算。"
+   "note": "距離・累積標高は国土地理院の登山道の線と標高（ゲームの地形）から計算。"
   }
  ],
  "hazards": [
@@ -721,15 +737,15 @@
   {
    "id": "tg_ichinokura",
    "name": "一ノ倉沢の岩壁",
-   "lat": 36.8587,
-   "lon": 138.9437,
+   "lat": 36.847483,
+   "lon": 138.942788,
    "sure": "estimated",
    "sources": [
     "https://bunshun.jp/",
     "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
     "https://www.openstreetmap.org/ (位置・道)"
    ],
-   "note": "指示書：高さ・幅とも約 1,000 m の岩壁。慰霊碑の名前は八百数十人（文春オンラインの記載、原典未再確認）。なぜ危ないかを学ぶ場所。出合の位置は推定。",
+   "note": "指示書：高さ・幅とも約 1,000 m の岩壁。慰霊碑の名前は八百数十人（文春オンラインの記載、原典未再確認）。なぜ危ないかを学ぶ場所。位置は出合の点。",
    "kind": "cliff",
    "severity": "high"
   }

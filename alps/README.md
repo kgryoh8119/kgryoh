@@ -19,8 +19,8 @@ npm run verify     # ビルドして、ブラウザ（Playwright）でスマホ�
                    # （チュートリアルを最後まで操作する流れと、いつもの流れ。ONLY=tut／ONLY=main で片方だけ。
                    #   IPHONE=1 で iPhone 13 の画面・タッチをまねた流れも足す。ONLY=iphone でそれだけ）
 node scripts/pack-artifact.mjs        # claude.ai のアーティファクト用に、地形データ・人物モデルを base64 の .txt にして dist-artifact/ へ
-node scripts/build-data.mjs           # 国土地理院のタイルから地形データ（public/data）を作り直す
-node scripts/build-data.mjs --rings   # 遠景だけ作り直す
+node scripts/build-data.mjs alps      # 国土地理院のタイルから、その山域の地形データ（public/data/<山域>）を作り直す（alps・takao・tanzawa・tanigawa）
+node scripts/build-data.mjs alps --rings   # 遠景だけ作り直す
 node scripts/yari-dem5.mjs            # 槍の穂先のまわりの 5 m 間隔の標高（DEM5A）を src/sim/yari-dem5.ts に書き出す
 ```
 
@@ -393,6 +393,8 @@ Safari 向けには、ダブルタップやピンチでの拡大を止める・�
   `scripts/build-data.mjs` で加工したもの（出典：国土地理院）。遊ぶ範囲（燕岳〜槍ヶ岳〜穂高、西は新穂高温泉・双六岳・三俣蓮華岳まで、約 18.4 × 20.4 km）は 15 m 間隔、
   そのまわりは 100 m・250 m・1 km 間隔で、富士山・南アルプス・日本海側まで遠景として描く。
   OpenStreetMap（Overpass API）は作業した環境から届かなかったため使っていない
+- **練習の山（高尾・陣馬、丹沢、谷川岳）**：地形・道は北アルプスと同じく国土地理院のデータ。山・小屋・コースの表は `src/sim/practice.ts`、範囲・天気・植生の違いは `src/sim/regions.ts`。
+  茶屋・登山口などの一部の位置と、地理院の地図で切れている道は OpenStreetMap（© OpenStreetMap contributors、ODbL）から。茶屋の値段・営業日、階段や木道の細かい位置、山頂の広場の大きさ、天気と動物の出やすさは推定
 - **山小屋の設備・営業期間・料金**：各小屋の公式サイトや長野県・環境省・山の情報サイトで確かめたもの（`src/sim/huts.ts` の `verified`）と、
   ゲーム上の設定が混ざっている。料金は目安。実際に登るときは、必ず各小屋の最新の公式情報を確認すること
 - **人物と動き**：Adobe の [Mixamo](https://www.mixamo.com/) のキャラクター 24 人と動き 29 種（Mixamo の利用条件で、ゲームに入れて配ることが認められている）。
@@ -514,7 +516,7 @@ alps/
     cloud.ts              記録をアカウントに保存して、別の端末で続ける（claude.ai の db）
     guide.ts              遊び方のてびき（登山手帳と山の中のメニュー）
     profile.ts            計画画面の高低図と区間ごとのコースタイム
-  public/data/            地形データ（国土地理院のタイルから作ったもの）
+  public/data/<山域>/     地形データ（国土地理院のタイルから作ったもの。山域の表は src/sim/regions.ts。選んだ山域だけ読み込む）
   public/models/people/   人物のキャラ（24 人）と動き（anims.glb）。Mixamo から変換したもの
   tests/sim.test.ts       自動テスト（体・地形・ルート・事故・装備・登山家レベルなど）
   tests/courses.test.ts   全 16 コースを、自動の登山者（tests/hiker.ts）に計画どおり歩かせる通しテスト

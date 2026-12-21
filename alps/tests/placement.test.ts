@@ -9,7 +9,7 @@ import { tentSpots, HELI_TENT_CLEAR } from '../src/sim/tents.ts';
 import { southAxis } from '../src/sim/features.ts';
 import { treesNear } from '../src/sim/trees.ts';
 
-const D = new URL('../public/data/', import.meta.url);
+const D = new URL('../public/data/alps/', import.meta.url);
 let t: Terrain;
 beforeAll(() => {
   const core = decodeCore(JSON.parse(readFileSync(new URL('core.json', D), 'utf8')), new Uint8Array(readFileSync(new URL('core.bin.gz', D))));

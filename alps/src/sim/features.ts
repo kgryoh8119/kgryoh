@@ -3,11 +3,12 @@
 // その中で勾配が条件に合う所に置く（ハシゴはいちばん急な所、木道は平らな所）。
 import { clamp } from './noise.ts';
 import { F, placeByName, waterNear, type Terrain, type TrailPt } from './terrain.ts';
+import { practiceOf } from './practice.ts';
 
 /** 道の点ごとの設備（クサリは TrailPt.chain） */
 export type TrailFeat = 'ladder' | 'stairs' | 'board' | 'rope';
 
-interface Spot {
+export interface Spot {
   /** 目印の地点（山・小屋・コルの名前） */
   at: string;
   /** 目印からの水平の距離（m） */
@@ -160,10 +161,22 @@ const near = (p: TrailPt, x: number, z: number, r: number) => (p.x - x) ** 2 + (
 export function applyFeatures(t: Terrain) {
   const paths = t.trails.filter((tr) => tr.kind === 'path');
   // 目印の地点を引いておく
-  const spots = SPOTS.map((s) => ({ s, p: placeByName(t, s.at), not: (s.not ?? []).map(([n, r]) => ({ p: placeByName(t, n), r })).filter((q) => !!q.p) }))
+  // 練習の山は practice.ts の表。北アルプスの表は名前で働くので、同じ地名があっても使わない
+  const alps = t.region.id === 'alps';
+  const spots = (alps ? SPOTS : practiceOf(t.region.id)?.spots ?? []).map((s) => ({ s, p: placeByName(t, s.at), not: (s.not ?? []).map(([n, r]) => ({ p: placeByName(t, n), r })).filter((q) => !!q.p) }))
     .filter((q) => !!q.p);
+  // 練習の山：始点と終点（緯度・経度）と長さで決めた区間。道の上の点のうち、両端からの距離の和が長さと同じくらいのもの
+  const ll = ([lat, lon]: [number, number]) => ({ x: (lon - t.meta.lonW) * t.meta.mLon, z: (t.meta.latN - lat) * t.meta.mLat });
+  const segs = (practiceOf(t.region.id)?.segs ?? []).map((s) => ({ s, a: ll(s.a), b: ll(s.b) }));
   for (const tr of paths) {
     if (tr.oneway) continue;
+    for (const { s, a, b } of segs) for (const p of tr.pts) {
+      if (Math.hypot(p.x - a.x, p.z - a.z) + Math.hypot(p.x - b.x, p.z - b.z) > s.len + 10) continue;
+      // 推定の長い区間は、階段は急な所・木道はゆるい所だけ
+      if (s.sure === 'estimated' && (s.kind === 'stairs' ? Math.abs(p.grade) < 0.16 : s.kind === 'board' && Math.abs(p.grade) > 0.16)) continue;
+      if (s.kind === 'chain') p.chain = true;
+      else p.feat = s.kind;
+    }
     for (const p of tr.pts) {
       const g = Math.abs(p.grade);
       for (const { s, p: at, not } of spots) {
@@ -179,8 +192,8 @@ export function applyFeatures(t: Terrain) {
     tidyRuns(tr.pts);
   }
   t.bridges = findBridges(t);
-  t.benches = findBenches(t);
-  t.helipads = findHelipads(t);
+  t.benches = alps ? findBenches(t) : [];
+  t.helipads = alps ? findHelipads(t) : [];
 }
 
 /**
@@ -230,7 +243,7 @@ function findBridges(t: Terrain): Bridge[] {
       }
     }
   }
-  const named = NAMED_BRIDGES.map((n) => ({ n, p: placeByName(t, n.at) })).filter((q) => !!q.p);
+  const named = (t.region.id === 'alps' ? NAMED_BRIDGES : []).map((n) => ({ n, p: placeByName(t, n.at) })).filter((q) => !!q.p);
   const out: Bridge[] = [];
   for (const tr of t.trails) {
     const P = tr.pts;

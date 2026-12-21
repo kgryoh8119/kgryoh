@@ -2,6 +2,7 @@
 // 2 つの地点のあいだの登山道を経路探索でなぞり、その点に印をつける
 import { nearestTrail, placeByName, type Terrain } from './terrain.ts';
 import { planRoute } from './route.ts';
+import { practiceOf } from './practice.ts';
 
 export interface ZoneDef {
   name: string;
@@ -29,6 +30,9 @@ export const ZONES: ZoneDef[] = [
   { name: '槍〜南岳の稜線', level: 1, from: '槍ヶ岳山荘', to: '南岳小屋' },
 ];
 
+/** その山域の区間の表（練習の山は practice.ts） */
+const zonesOf = (t: Terrain): ZoneDef[] => (t.region.id === 'alps' ? ZONES : practiceOf(t.region.id)?.zones ?? []);
+
 const cache = new WeakMap<object, Int16Array>();
 
 /** 経路網の点ごとの区間の番号（+1。0 なら区間の外） */
@@ -37,7 +41,7 @@ export function zoneMap(t: Terrain): Int16Array {
   if (m) return m;
   m = new Int16Array(t.graph.n);
   // 必携の区間を先に印をつけ、推奨は空いているところだけ
-  const order = ZONES.map((z, i) => ({ z, i })).sort((a, b) => b.z.level - a.z.level);
+  const order = zonesOf(t).map((z, i) => ({ z, i })).sort((a, b) => b.z.level - a.z.level);
   for (const { z, i } of order) {
     const names = [z.from, ...(z.via ?? []), z.to];
     const pl = names.map((n) => placeByName(t, n));
@@ -67,7 +71,7 @@ export function zoneAt(t: Terrain, x: number, z: number): ZoneDef | null {
   if (hit.dist > 30) return null;
   const k = hit.trail.node0 + hit.index;
   const v = zoneMap(t)[k];
-  return v ? ZONES[v - 1] : null;
+  return v ? zonesOf(t)[v - 1] : null;
 }
 
 /** 難所を越えた：両端の地点に立った */
@@ -75,11 +79,11 @@ export const zonePassed = (z: ZoneDef, touched: Set<string>) => touched.has(z.fr
 
 /** ルートが通るヘルメットの区間のいちばん高い段階（2 必携・1 推奨・0 なし） */
 export function routeHelmetLevel(t: Terrain, pts: { node: number }[]): 0 | 1 | 2 {
-  const m = zoneMap(t);
+  const m = zoneMap(t), Z = zonesOf(t);
   let lv: 0 | 1 | 2 = 0;
   for (const q of pts) {
     const v = m[q.node];
-    if (v && ZONES[v - 1].level > lv) lv = ZONES[v - 1].level;
+    if (v && Z[v - 1].level > lv) lv = Z[v - 1].level;
     if (lv === 2) break;
   }
   return lv;
