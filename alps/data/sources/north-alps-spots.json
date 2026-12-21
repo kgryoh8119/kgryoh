@@ -1,0 +1,10474 @@
+{
+ "region": "north-alps",
+ "name": "北アルプス（槍・穂高・常念・燕・西穂）",
+ "bbox": {
+  "lonW": 137.5625,
+  "lonE": 137.7675,
+  "latS": 36.24,
+  "latN": 36.4235
+ },
+ "huts": [
+  {
+   "id": "osm-n1281064587",
+   "name": "涸沢ヒュッテ",
+   "kind": "alpine_hut",
+   "lat": 36.293944,
+   "lon": 137.663367,
+   "ele": 2301,
+   "eleOsm": "2310",
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/1281064587"
+   ]
+  },
+  {
+   "id": "osm-n1281064657",
+   "name": "涸沢小屋",
+   "kind": "alpine_hut",
+   "lat": 36.295557,
+   "lon": 137.660582,
+   "ele": 2343,
+   "eleOsm": "2350",
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/1281064657"
+   ]
+  },
+  {
+   "id": "osm-n1845028378",
+   "name": "ヒュッテ大槍",
+   "kind": "alpine_hut",
+   "lat": 36.338033,
+   "lon": 137.655149,
+   "ele": 2874,
+   "eleOsm": null,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/1845028378"
+   ]
+  },
+  {
+   "id": "osm-n1845028379",
+   "name": "ヒュッテ西岳",
+   "kind": "alpine_hut",
+   "lat": 36.335699,
+   "lon": 137.679985,
+   "ele": 2680,
+   "eleOsm": null,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/1845028379"
+   ]
+  },
+  {
+   "id": "osm-n1845028380",
+   "name": "合戦小屋",
+   "kind": "alpine_hut",
+   "lat": 36.393563,
+   "lon": 137.726906,
+   "ele": 2380,
+   "eleOsm": null,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/1845028380"
+   ]
+  },
+  {
+   "id": "osm-n1845028385",
+   "name": "赤沢岩小屋",
+   "kind": "shelter",
+   "lat": 36.32156,
+   "lon": 137.6783,
+   "ele": 1947,
+   "eleOsm": null,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/1845028385"
+   ]
+  },
+  {
+   "id": "osm-n1845028386",
+   "name": "殺生ヒュッテ",
+   "kind": "alpine_hut",
+   "lat": 36.338639,
+   "lon": 137.650732,
+   "ele": 2862,
+   "eleOsm": null,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/1845028386"
+   ]
+  },
+  {
+   "id": "osm-n1905528565",
+   "name": "北穂高小屋",
+   "kind": "alpine_hut",
+   "lat": 36.303711,
+   "lon": 137.652774,
+   "ele": 3092,
+   "eleOsm": null,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/1905528565"
+   ]
+  },
+  {
+   "id": "osm-n1905529398",
+   "name": "南岳小屋",
+   "kind": "alpine_hut",
+   "lat": 36.316791,
+   "lon": 137.650476,
+   "ele": 2974,
+   "eleOsm": null,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/1905529398"
+   ]
+  },
+  {
+   "id": "osm-n1905531190",
+   "name": "槍平小屋",
+   "kind": "alpine_hut",
+   "lat": 36.323218,
+   "lon": 137.629909,
+   "ele": 1985,
+   "eleOsm": null,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/1905531190"
+   ]
+  },
+  {
+   "id": "osm-n1905535173",
+   "name": "穂高平小屋",
+   "kind": "alpine_hut",
+   "lat": 36.29115,
+   "lon": 137.593002,
+   "ele": 1348,
+   "eleOsm": null,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/1905535173"
+   ]
+  },
+  {
+   "id": "osm-n1910978564",
+   "name": "白出小屋",
+   "kind": "wilderness_hut",
+   "lat": 36.299165,
+   "lon": 137.612171,
+   "ele": 1541,
+   "eleOsm": null,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/1910978564"
+   ]
+  },
+  {
+   "id": "osm-n1910978652",
+   "name": "滝谷避難小屋",
+   "kind": "wilderness_hut",
+   "lat": 36.311758,
+   "lon": 137.631346,
+   "ele": 1758,
+   "eleOsm": null,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/1910978652"
+   ]
+  },
+  {
+   "id": "osm-n2030074980",
+   "name": "燕山荘",
+   "kind": "alpine_hut",
+   "lat": 36.399462,
+   "lon": 137.715275,
+   "ele": 2705,
+   "eleOsm": null,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/2030074980"
+   ]
+  },
+  {
+   "id": "osm-n2483164386",
+   "name": "槍沢ロッヂ",
+   "kind": "alpine_hut",
+   "lat": 36.318255,
+   "lon": 137.683539,
+   "ele": 1824,
+   "eleOsm": "1820",
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/2483164386"
+   ]
+  },
+  {
+   "id": "osm-n2483169136",
+   "name": "播隆窟",
+   "kind": "shelter",
+   "lat": 36.335728,
+   "lon": 137.652738,
+   "ele": 2700,
+   "eleOsm": null,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/2483169136"
+   ]
+  },
+  {
+   "id": "osm-n4934419422",
+   "name": "（名称なし）",
+   "kind": "shelter",
+   "lat": 36.310325,
+   "lon": 137.629994,
+   "ele": 1738,
+   "eleOsm": null,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/4934419422"
+   ]
+  },
+  {
+   "id": "osm-n5643992032",
+   "name": "雲ノ平山荘",
+   "kind": "alpine_hut",
+   "lat": 36.420609,
+   "lon": 137.576538,
+   "ele": 2552,
+   "eleOsm": null,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/5643992032"
+   ]
+  },
+  {
+   "id": "osm-n5907755190",
+   "name": "（名称なし）",
+   "kind": "shelter",
+   "lat": 36.323035,
+   "lon": 137.738342,
+   "ele": 2648,
+   "eleOsm": null,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/5907755190"
+   ]
+  },
+  {
+   "id": "osm-n6813833555",
+   "name": "（名称なし）",
+   "kind": "shelter",
+   "lat": 36.393665,
+   "lon": 137.745849,
+   "ele": 1477,
+   "eleOsm": null,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/6813833555"
+   ]
+  },
+  {
+   "id": "osm-n8762780891",
+   "name": "水晶小屋",
+   "kind": "alpine_hut",
+   "lat": 36.419622,
+   "lon": 137.608453,
+   "ele": 2900,
+   "eleOsm": null,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/8762780891"
+   ]
+  },
+  {
+   "id": "osm-n13963910973",
+   "name": "（名称なし）",
+   "kind": "shelter",
+   "lat": 36.245077,
+   "lon": 137.625993,
+   "ele": 1498,
+   "eleOsm": null,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/13963910973"
+   ]
+  },
+  {
+   "id": "osm-w377837329",
+   "name": "わさび平小屋",
+   "kind": "alpine_hut",
+   "lat": 36.310613,
+   "lon": 137.595557,
+   "ele": 1404,
+   "eleOsm": null,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/377837329"
+   ]
+  },
+  {
+   "id": "osm-w379084063",
+   "name": "鏡平山荘",
+   "kind": "alpine_hut",
+   "lat": 36.345834,
+   "lon": 137.603835,
+   "ele": 2281,
+   "eleOsm": null,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/379084063"
+   ]
+  },
+  {
+   "id": "osm-w527596134",
+   "name": "槍ヶ岳山荘",
+   "kind": "alpine_hut",
+   "lat": 36.341031,
+   "lon": 137.645654,
+   "ele": 3083,
+   "eleOsm": "3080",
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/527596134"
+   ]
+  },
+  {
+   "id": "osm-w527596138",
+   "name": "双六小屋",
+   "kind": "alpine_hut",
+   "lat": 36.369568,
+   "lon": 137.601586,
+   "ele": 2548,
+   "eleOsm": null,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/527596138"
+   ]
+  },
+  {
+   "id": "osm-w633888807",
+   "name": "岳沢小屋",
+   "kind": "alpine_hut",
+   "lat": 36.276528,
+   "lon": 137.647173,
+   "ele": 2164,
+   "eleOsm": "2170",
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/633888807"
+   ]
+  },
+  {
+   "id": "osm-w720855984",
+   "name": "常念小屋",
+   "kind": "alpine_hut",
+   "lat": 36.333307,
+   "lon": 137.726838,
+   "ele": 2447,
+   "eleOsm": null,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/720855984"
+   ]
+  },
+  {
+   "id": "osm-w720873264",
+   "name": "横尾避難小屋",
+   "kind": "shelter",
+   "lat": 36.292956,
+   "lon": 137.698819,
+   "ele": 1617,
+   "eleOsm": null,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/720873264"
+   ]
+  },
+  {
+   "id": "osm-w720922482",
+   "name": "嘉門次小屋",
+   "kind": "alpine_hut",
+   "lat": 36.252784,
+   "lon": 137.664408,
+   "ele": 1526,
+   "eleOsm": null,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/720922482"
+   ]
+  },
+  {
+   "id": "osm-w720922483",
+   "name": "山のひだや",
+   "kind": "alpine_hut",
+   "lat": 36.25308,
+   "lon": 137.665327,
+   "ele": 1526,
+   "eleOsm": null,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/720922483"
+   ]
+  },
+  {
+   "id": "osm-w722849844",
+   "name": "大天荘",
+   "kind": "alpine_hut",
+   "lat": 36.363775,
+   "lon": 137.703016,
+   "ele": 2875,
+   "eleOsm": null,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/722849844"
+   ]
+  },
+  {
+   "id": "osm-w727062921",
+   "name": "（名称なし）",
+   "kind": "shelter",
+   "lat": 36.393755,
+   "lon": 137.745977,
+   "ele": 1475,
+   "eleOsm": null,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/727062921"
+   ]
+  },
+  {
+   "id": "osm-w727208774",
+   "name": "横尾山荘",
+   "kind": "alpine_hut",
+   "lat": 36.293361,
+   "lon": 137.699285,
+   "ele": 1618,
+   "eleOsm": "1620",
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/727208774"
+   ]
+  },
+  {
+   "id": "osm-w727241505",
+   "name": "穂高岳山荘",
+   "kind": "alpine_hut",
+   "lat": 36.293613,
+   "lon": 137.647586,
+   "ele": 2985,
+   "eleOsm": "2983",
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/727241505"
+   ]
+  },
+  {
+   "id": "osm-w730852318",
+   "name": "大天井ヒュッテ",
+   "kind": "alpine_hut",
+   "lat": 36.36291,
+   "lon": 137.695603,
+   "ele": 2644,
+   "eleOsm": null,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/730852318"
+   ]
+  },
+  {
+   "id": "osm-w924335312",
+   "name": "三俣山荘",
+   "kind": "alpine_hut",
+   "lat": 36.39526,
+   "lon": 137.596769,
+   "ele": 2546,
+   "eleOsm": null,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/924335312"
+   ]
+  },
+  {
+   "id": "osm-w924340226",
+   "name": "黒部五郎小舎",
+   "kind": "alpine_hut",
+   "lat": 36.389632,
+   "lon": 137.565716,
+   "ele": 2342,
+   "eleOsm": null,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/924340226"
+   ]
+  },
+  {
+   "id": "osm-w924340227",
+   "name": "（名称なし）",
+   "kind": "alpine_hut",
+   "lat": 36.389796,
+   "lon": 137.565599,
+   "ele": 2343,
+   "eleOsm": null,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/924340227"
+   ]
+  },
+  {
+   "id": "osm-w939542295",
+   "name": "大滝小屋",
+   "kind": "alpine_hut",
+   "lat": 36.273693,
+   "lon": 137.742416,
+   "ele": 2606,
+   "eleOsm": null,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/939542295"
+   ]
+  },
+  {
+   "id": "osm-w941607519",
+   "name": "蝶ヶ岳ヒュッテ",
+   "kind": "alpine_hut",
+   "lat": 36.288913,
+   "lon": 137.725246,
+   "ele": 2653,
+   "eleOsm": null,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/941607519"
+   ]
+  },
+  {
+   "id": "osm-w945723240",
+   "name": "晴嵐荘",
+   "kind": "alpine_hut",
+   "lat": 36.397362,
+   "lon": 137.680375,
+   "ele": 1417,
+   "eleOsm": "1534",
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/945723240"
+   ],
+   "note": "OSM の ele タグ（1534 m）が DEM と 30 m 以上ずれるため DEM の値を採用",
+   "eleOsmDiffers": true
+  },
+  {
+   "id": "osm-w1315949576",
+   "name": "西穂山荘",
+   "kind": "alpine_hut",
+   "lat": 36.265414,
+   "lon": 137.617612,
+   "ele": 2366,
+   "eleOsm": null,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/1315949576"
+   ]
+  }
+ ],
+ "helipads": [
+  {
+   "id": "osm-n2364858371",
+   "name": "（名称なし）",
+   "lat": 36.27623,
+   "lon": 137.646624,
+   "ele": 2164,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/2364858371"
+   ]
+  },
+  {
+   "id": "osm-n12147508540",
+   "name": "（名称なし）",
+   "lat": 36.387555,
+   "lon": 137.750768,
+   "ele": 1379,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/12147508540"
+   ]
+  },
+  {
+   "id": "osm-w848413958",
+   "name": "鍋平防災ヘリポート",
+   "lat": 36.268966,
+   "lon": 137.576186,
+   "ele": 1192,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/848413958"
+   ]
+  },
+  {
+   "id": "osm-w1315949572",
+   "name": "（名称なし）",
+   "lat": 36.244666,
+   "lon": 137.620374,
+   "ele": 1537,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/1315949572"
+   ]
+  }
+ ],
+ "guideposts": [
+  {
+   "id": "osm-n1954467701",
+   "name": "有明山登山口",
+   "lat": 36.387761,
+   "lon": 137.750696,
+   "ele": 1380,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/1954467701"
+   ]
+  },
+  {
+   "id": "osm-n1954467705",
+   "name": "有明山登山口",
+   "lat": 36.389773,
+   "lon": 137.748435,
+   "ele": 1397,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/1954467705"
+   ]
+  },
+  {
+   "id": "osm-n2483159337",
+   "name": "明神登山口",
+   "lat": 36.249895,
+   "lon": 137.670204,
+   "ele": 1535,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/2483159337"
+   ]
+  },
+  {
+   "id": "osm-n2483164384",
+   "name": "一の俣",
+   "lat": 36.314641,
+   "lon": 137.698502,
+   "ele": 1707,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/2483164384"
+   ]
+  },
+  {
+   "id": "osm-n2483164385",
+   "name": "二の俣",
+   "lat": 36.316164,
+   "lon": 137.695097,
+   "ele": 1708,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/2483164385"
+   ]
+  },
+  {
+   "id": "osm-n2483169133",
+   "name": "槍沢大曲り",
+   "lat": 36.330545,
+   "lon": 137.670526,
+   "ele": 2088,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/2483169133"
+   ]
+  },
+  {
+   "id": "osm-n2483169134",
+   "name": "坊主岩屋下",
+   "lat": 36.335501,
+   "lon": 137.653475,
+   "ele": 2669,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/2483169134"
+   ]
+  },
+  {
+   "id": "osm-n2483169135",
+   "name": "天狗原分岐",
+   "lat": 36.332675,
+   "lon": 137.659566,
+   "ele": 2380,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/2483169135"
+   ]
+  },
+  {
+   "id": "osm-n2483169137",
+   "name": "殺生分岐",
+   "lat": 36.338532,
+   "lon": 137.64957,
+   "ele": 2861,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/2483169137"
+   ]
+  },
+  {
+   "id": "osm-n2483184173",
+   "name": "（名称なし）",
+   "lat": 36.339043,
+   "lon": 137.635405,
+   "ele": 2543,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/2483184173"
+   ]
+  },
+  {
+   "id": "osm-n3787513782",
+   "name": "（名称なし）",
+   "lat": 36.317318,
+   "lon": 137.57778,
+   "ele": 2453,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/3787513782"
+   ]
+  },
+  {
+   "id": "osm-n3787513837",
+   "name": "標高約1,450M",
+   "lat": 36.307576,
+   "lon": 137.587729,
+   "ele": 1480,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/3787513837"
+   ]
+  },
+  {
+   "id": "osm-n3787513838",
+   "name": "標高約1,700M",
+   "lat": 36.310151,
+   "lon": 137.585528,
+   "ele": 1746,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/3787513838"
+   ]
+  },
+  {
+   "id": "osm-n3787513839",
+   "name": "標高約1,800M",
+   "lat": 36.311059,
+   "lon": 137.584522,
+   "ele": 1851,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/3787513839"
+   ]
+  },
+  {
+   "id": "osm-n3787513840",
+   "name": "標高約1,920M",
+   "lat": 36.311684,
+   "lon": 137.582583,
+   "ele": 1945,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/3787513840"
+   ]
+  },
+  {
+   "id": "osm-n3787513841",
+   "name": "標高約2,100M",
+   "lat": 36.313506,
+   "lon": 137.581087,
+   "ele": 2103,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/3787513841"
+   ]
+  },
+  {
+   "id": "osm-n3787676293",
+   "name": "標高約2,750M",
+   "lat": 36.32605,
+   "lon": 137.573657,
+   "ele": 2777,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/3787676293"
+   ]
+  },
+  {
+   "id": "osm-n3824507266",
+   "name": "シシウドヶ原",
+   "lat": 36.341456,
+   "lon": 137.594742,
+   "ele": 2089,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/3824507266"
+   ]
+  },
+  {
+   "id": "osm-n3824508871",
+   "name": "弓折中段",
+   "lat": 36.346907,
+   "lon": 137.598668,
+   "ele": 2420,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/3824508871"
+   ]
+  },
+  {
+   "id": "osm-n3824508872",
+   "name": "弓折乗越",
+   "lat": 36.351159,
+   "lon": 137.597297,
+   "ele": 2553,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/3824508872"
+   ]
+  },
+  {
+   "id": "osm-n3824508873",
+   "name": "弓折岳分岐",
+   "lat": 36.35121,
+   "lon": 137.597233,
+   "ele": 2556,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/3824508873"
+   ]
+  },
+  {
+   "id": "osm-n3826440772",
+   "name": "イタドリヶ原",
+   "lat": 36.337044,
+   "lon": 137.594736,
+   "ele": 1908,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/3826440772"
+   ]
+  },
+  {
+   "id": "osm-n3826440773",
+   "name": "秩父沢",
+   "lat": 36.330021,
+   "lon": 137.593439,
+   "ele": 1724,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/3826440773"
+   ]
+  },
+  {
+   "id": "osm-n4438921122",
+   "name": "（名称なし）",
+   "lat": 36.341449,
+   "lon": 137.646119,
+   "ele": 3080,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/4438921122"
+   ]
+  },
+  {
+   "id": "osm-n4439847661",
+   "name": "ババ平キャンプ場",
+   "lat": 36.323491,
+   "lon": 137.675692,
+   "ele": 2000,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/4439847661"
+   ]
+  },
+  {
+   "id": "osm-n4439856563",
+   "name": "槍沢ロッヂ",
+   "lat": 36.318241,
+   "lon": 137.683338,
+   "ele": 1824,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/4439856563"
+   ]
+  },
+  {
+   "id": "osm-n4440180585",
+   "name": "（名称なし）",
+   "lat": 36.246451,
+   "lon": 137.636043,
+   "ele": 1502,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/4440180585"
+   ]
+  },
+  {
+   "id": "osm-n4440180588",
+   "name": "（名称なし）",
+   "lat": 36.246961,
+   "lon": 137.636484,
+   "ele": 1502,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/4440180588"
+   ]
+  },
+  {
+   "id": "osm-n4440181189",
+   "name": "（名称なし）",
+   "lat": 36.2481,
+   "lon": 137.637331,
+   "ele": 1503,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/4440181189"
+   ]
+  },
+  {
+   "id": "osm-n4440181190",
+   "name": "（名称なし）",
+   "lat": 36.248761,
+   "lon": 137.638137,
+   "ele": 1504,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/4440181190"
+   ]
+  },
+  {
+   "id": "osm-n4440181191",
+   "name": "（名称なし）",
+   "lat": 36.273645,
+   "lon": 137.689329,
+   "ele": 1578,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/4440181191"
+   ]
+  },
+  {
+   "id": "osm-n4440389382",
+   "name": "（名称なし）",
+   "lat": 36.249915,
+   "lon": 137.670203,
+   "ele": 1534,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/4440389382"
+   ]
+  },
+  {
+   "id": "osm-n4440389383",
+   "name": "（名称なし）",
+   "lat": 36.252271,
+   "lon": 137.665088,
+   "ele": 1527,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/4440389383"
+   ]
+  },
+  {
+   "id": "osm-n4440389602",
+   "name": "（名称なし）",
+   "lat": 36.265577,
+   "lon": 137.690276,
+   "ele": 1560,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/4440389602"
+   ]
+  },
+  {
+   "id": "osm-n4440389603",
+   "name": "（名称なし）",
+   "lat": 36.267391,
+   "lon": 137.689381,
+   "ele": 1563,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/4440389603"
+   ]
+  },
+  {
+   "id": "osm-n4440389604",
+   "name": "（名称なし）",
+   "lat": 36.272983,
+   "lon": 137.690629,
+   "ele": 1576,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/4440389604"
+   ]
+  },
+  {
+   "id": "osm-n4440389605",
+   "name": "（名称なし）",
+   "lat": 36.280341,
+   "lon": 137.692653,
+   "ele": 1591,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/4440389605"
+   ]
+  },
+  {
+   "id": "osm-n4440389615",
+   "name": "（名称なし）",
+   "lat": 36.29344,
+   "lon": 137.698892,
+   "ele": 1618,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/4440389615"
+   ]
+  },
+  {
+   "id": "osm-n4440389616",
+   "name": "（名称なし）",
+   "lat": 36.293853,
+   "lon": 137.699115,
+   "ele": 1618,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/4440389616"
+   ]
+  },
+  {
+   "id": "osm-n4440389669",
+   "name": "（名称なし）",
+   "lat": 36.337794,
+   "lon": 137.650325,
+   "ele": 2818,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/4440389669"
+   ]
+  },
+  {
+   "id": "osm-n4440389670",
+   "name": "（名称なし）",
+   "lat": 36.341092,
+   "lon": 137.645901,
+   "ele": 3081,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/4440389670"
+   ]
+  },
+  {
+   "id": "osm-n4440389674",
+   "name": "槍ヶ岳分岐",
+   "lat": 36.341216,
+   "lon": 137.6465,
+   "ele": 3064,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/4440389674"
+   ]
+  },
+  {
+   "id": "osm-n4440389675",
+   "name": "槍見河原",
+   "lat": 36.310671,
+   "lon": 137.700673,
+   "ele": 1674,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/4440389675"
+   ]
+  },
+  {
+   "id": "osm-n6813728726",
+   "name": "（名称なし）",
+   "lat": 36.29485,
+   "lon": 137.664268,
+   "ele": 2240,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/6813728726"
+   ]
+  },
+  {
+   "id": "osm-n6815096459",
+   "name": "（名称なし）",
+   "lat": 36.293631,
+   "lon": 137.663621,
+   "ele": 2287,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/6815096459"
+   ]
+  },
+  {
+   "id": "osm-n6815380843",
+   "name": "（名称なし）",
+   "lat": 36.293896,
+   "lon": 137.647417,
+   "ele": 2986,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/6815380843"
+   ]
+  },
+  {
+   "id": "osm-n6815380845",
+   "name": "（名称なし）",
+   "lat": 36.293803,
+   "lon": 137.6478,
+   "ele": 2985,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/6815380845"
+   ]
+  },
+  {
+   "id": "osm-n6815380881",
+   "name": "（名称なし）",
+   "lat": 36.295373,
+   "lon": 137.66041,
+   "ele": 2345,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/6815380881"
+   ]
+  },
+  {
+   "id": "osm-n6815430704",
+   "name": "（名称なし）",
+   "lat": 36.294186,
+   "lon": 137.662755,
+   "ele": 2298,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/6815430704"
+   ]
+  },
+  {
+   "id": "osm-n6815430705",
+   "name": "（名称なし）",
+   "lat": 36.293821,
+   "lon": 137.663452,
+   "ele": 2298,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/6815430705"
+   ]
+  },
+  {
+   "id": "osm-n6815430706",
+   "name": "（名称なし）",
+   "lat": 36.252638,
+   "lon": 137.666181,
+   "ele": 1529,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/6815430706"
+   ]
+  },
+  {
+   "id": "osm-n6815430708",
+   "name": "（名称なし）",
+   "lat": 36.249823,
+   "lon": 137.667202,
+   "ele": 1528,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/6815430708"
+   ]
+  },
+  {
+   "id": "osm-n6815430709",
+   "name": "（名称なし）",
+   "lat": 36.252621,
+   "lon": 137.666143,
+   "ele": 1529,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/6815430709"
+   ]
+  },
+  {
+   "id": "osm-n6815430713",
+   "name": "（名称なし）",
+   "lat": 36.246501,
+   "lon": 137.635256,
+   "ele": 1502,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/6815430713"
+   ]
+  }
+ ],
+ "sacScaleWays": [
+  {
+   "id": "osm-w34926855",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": "wood",
+   "lengthM": 52,
+   "start": {
+    "lat": 36.2534227,
+    "lon": 137.6635777,
+    "ele": 1524
+   },
+   "end": {
+    "lat": 36.2538445,
+    "lon": 137.6634608,
+    "ele": 1524
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/34926855"
+   ]
+  },
+  {
+   "id": "osm-w112764665",
+   "name": "自然探勝路",
+   "sacScale": "hiking",
+   "surface": "wood",
+   "lengthM": 14,
+   "start": {
+    "lat": 36.2546935,
+    "lon": 137.6382125,
+    "ele": 1507
+   },
+   "end": {
+    "lat": 36.2546408,
+    "lon": 137.6383603,
+    "ele": 1506
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/112764665"
+   ]
+  },
+  {
+   "id": "osm-w112764667",
+   "name": "横尾大橋",
+   "sacScale": "hiking",
+   "surface": null,
+   "lengthM": 65,
+   "start": {
+    "lat": 36.2937954,
+    "lon": 137.6979481,
+    "ele": 1618
+   },
+   "end": {
+    "lat": 36.2934871,
+    "lon": 137.6985643,
+    "ele": 1618
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/112764667"
+   ]
+  },
+  {
+   "id": "osm-w124513220",
+   "name": null,
+   "sacScale": "demanding_alpine_hiking",
+   "surface": "rock",
+   "lengthM": 338,
+   "start": {
+    "lat": 36.2833136,
+    "lon": 137.6363431,
+    "ele": 2900
+   },
+   "end": {
+    "lat": 36.2813509,
+    "lon": 137.6336696,
+    "ele": 2891
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/124513220"
+   ]
+  },
+  {
+   "id": "osm-w124515514",
+   "name": null,
+   "sacScale": "alpine_hiking",
+   "surface": null,
+   "lengthM": 2033,
+   "start": {
+    "lat": 36.3187455,
+    "lon": 137.645339,
+    "ele": 2715
+   },
+   "end": {
+    "lat": 36.323088,
+    "lon": 137.6298917,
+    "ele": 1984
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/124515514"
+   ]
+  },
+  {
+   "id": "osm-w124515554",
+   "name": "笠新道",
+   "sacScale": "alpine_hiking;demanding_mountain_hiking",
+   "surface": null,
+   "lengthM": 4941,
+   "start": {
+    "lat": 36.3065758,
+    "lon": 137.5890328,
+    "ele": 1369
+   },
+   "end": {
+    "lat": 36.3260466,
+    "lon": 137.5736522,
+    "ele": 2777
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/124515554"
+   ]
+  },
+  {
+   "id": "osm-w146366018",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": null,
+   "lengthM": 22,
+   "start": {
+    "lat": 36.4009867,
+    "lon": 137.6815004,
+    "ele": 1406
+   },
+   "end": {
+    "lat": 36.4011787,
+    "lon": 137.6815449,
+    "ele": 1405
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/146366018"
+   ]
+  },
+  {
+   "id": "osm-w146366019",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": null,
+   "lengthM": 24,
+   "start": {
+    "lat": 36.3974846,
+    "lon": 137.6814085,
+    "ele": 1409
+   },
+   "end": {
+    "lat": 36.3974689,
+    "lon": 137.6816792,
+    "ele": 1416
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/146366019"
+   ]
+  },
+  {
+   "id": "osm-w146366090",
+   "name": null,
+   "sacScale": "demanding_alpine_hiking",
+   "surface": "rock",
+   "lengthM": 166,
+   "start": {
+    "lat": 36.3416171,
+    "lon": 137.6466674,
+    "ele": 3093
+   },
+   "end": {
+    "lat": 36.3419949,
+    "lon": 137.6476022,
+    "ele": 3175
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/146366090"
+   ]
+  },
+  {
+   "id": "osm-w150718085",
+   "name": null,
+   "sacScale": "demanding_alpine_hiking",
+   "surface": null,
+   "lengthM": 1388,
+   "start": {
+    "lat": 36.2936411,
+    "lon": 137.663633,
+    "ele": 2287
+   },
+   "end": {
+    "lat": 36.295577,
+    "lon": 137.6765916,
+    "ele": 2418
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/150718085"
+   ]
+  },
+  {
+   "id": "osm-w150718088",
+   "name": null,
+   "sacScale": "alpine_hiking",
+   "surface": null,
+   "lengthM": 279,
+   "start": {
+    "lat": 36.2811343,
+    "lon": 137.6581228,
+    "ele": 2918
+   },
+   "end": {
+    "lat": 36.2819541,
+    "lon": 137.6605698,
+    "ele": 3090
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/150718088"
+   ]
+  },
+  {
+   "id": "osm-w150718121",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": null,
+   "lengthM": 24,
+   "start": {
+    "lat": 36.3144251,
+    "lon": 137.6986769,
+    "ele": 1705
+   },
+   "end": {
+    "lat": 36.3146039,
+    "lon": 137.6985264,
+    "ele": 1706
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/150718121"
+   ]
+  },
+  {
+   "id": "osm-w150718133",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": null,
+   "lengthM": 19,
+   "start": {
+    "lat": 36.3160398,
+    "lon": 137.6953741,
+    "ele": 1706
+   },
+   "end": {
+    "lat": 36.3161187,
+    "lon": 137.6951826,
+    "ele": 1708
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/150718133"
+   ]
+  },
+  {
+   "id": "osm-w150718195",
+   "name": "奥上高地自然探勝路",
+   "sacScale": "hiking",
+   "surface": null,
+   "lengthM": 15,
+   "start": {
+    "lat": 36.2499487,
+    "lon": 137.6698419,
+    "ele": 1534
+   },
+   "end": {
+    "lat": 36.2499283,
+    "lon": 137.6700121,
+    "ele": 1533
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/150718195"
+   ]
+  },
+  {
+   "id": "osm-w150718256",
+   "name": null,
+   "sacScale": "alpine_hiking",
+   "surface": null,
+   "lengthM": 538,
+   "start": {
+    "lat": 36.3412007,
+    "lon": 137.6464944,
+    "ele": 3063
+   },
+   "end": {
+    "lat": 36.3395636,
+    "lon": 137.6514754,
+    "ele": 2935
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/150718256"
+   ]
+  },
+  {
+   "id": "osm-w150718438",
+   "name": null,
+   "sacScale": "demanding_alpine_hiking",
+   "surface": null,
+   "lengthM": 653,
+   "start": {
+    "lat": 36.295577,
+    "lon": 137.6765916,
+    "ele": 2418
+   },
+   "end": {
+    "lat": 36.299698,
+    "lon": 137.677941,
+    "ele": 2564
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/150718438"
+   ]
+  },
+  {
+   "id": "osm-w150718496",
+   "name": null,
+   "sacScale": "alpine_hiking",
+   "surface": "rock",
+   "lengthM": 2863,
+   "start": {
+    "lat": 36.25552,
+    "lon": 137.63877,
+    "ele": 1508
+   },
+   "end": {
+    "lat": 36.2762751,
+    "lon": 137.6472737,
+    "ele": 2155
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/150718496"
+   ]
+  },
+  {
+   "id": "osm-w150718544",
+   "name": null,
+   "sacScale": "demanding_alpine_hiking",
+   "surface": "rock",
+   "lengthM": 151,
+   "start": {
+    "lat": 36.3419533,
+    "lon": 137.6476389,
+    "ele": 3174
+   },
+   "end": {
+    "lat": 36.3416171,
+    "lon": 137.6466674,
+    "ele": 3093
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/150718544"
+   ]
+  },
+  {
+   "id": "osm-w180127420",
+   "name": null,
+   "sacScale": "demanding_alpine_hiking",
+   "surface": null,
+   "lengthM": 1302,
+   "start": {
+    "lat": 36.2762751,
+    "lon": 137.6472737,
+    "ele": 2155
+   },
+   "end": {
+    "lat": 36.2845007,
+    "lon": 137.6376575,
+    "ele": 2840
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/180127420"
+   ]
+  },
+  {
+   "id": "osm-w432825714",
+   "name": "奥上高地自然探勝路",
+   "sacScale": "hiking",
+   "surface": null,
+   "lengthM": 14,
+   "start": {
+    "lat": 36.2626588,
+    "lon": 137.6872266,
+    "ele": 1556
+   },
+   "end": {
+    "lat": 36.2627626,
+    "lon": 137.6873224,
+    "ele": 1556
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/432825714"
+   ]
+  },
+  {
+   "id": "osm-w432850608",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": null,
+   "lengthM": 16,
+   "start": {
+    "lat": 36.396228,
+    "lon": 137.6806,
+    "ele": 1418
+   },
+   "end": {
+    "lat": 36.3962,
+    "lon": 137.680426,
+    "ele": 1417
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/432850608"
+   ]
+  },
+  {
+   "id": "osm-w446651564",
+   "name": null,
+   "sacScale": "demanding_alpine_hiking",
+   "surface": "rock",
+   "lengthM": 6,
+   "start": {
+    "lat": 36.3419949,
+    "lon": 137.6476022,
+    "ele": 3175
+   },
+   "end": {
+    "lat": 36.3419533,
+    "lon": 137.6476389,
+    "ele": 3174
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/446651564"
+   ]
+  },
+  {
+   "id": "osm-w446743592",
+   "name": null,
+   "sacScale": "alpine_hiking",
+   "surface": null,
+   "lengthM": 2108,
+   "start": {
+    "lat": 36.3326622,
+    "lon": 137.6595689,
+    "ele": 2379
+   },
+   "end": {
+    "lat": 36.3226854,
+    "lon": 137.6523013,
+    "ele": 2979
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/446743592"
+   ]
+  },
+  {
+   "id": "osm-w446757239",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": null,
+   "lengthM": 8,
+   "start": {
+    "lat": 36.265892,
+    "lon": 137.6902508,
+    "ele": 1559
+   },
+   "end": {
+    "lat": 36.2659584,
+    "lon": 137.6902045,
+    "ele": 1559
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/446757239"
+   ]
+  },
+  {
+   "id": "osm-w446813571",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": "wood",
+   "lengthM": 29,
+   "start": {
+    "lat": 36.253633,
+    "lon": 137.6636273,
+    "ele": 1524
+   },
+   "end": {
+    "lat": 36.2534353,
+    "lon": 137.6638378,
+    "ele": 1525
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/446813571"
+   ]
+  },
+  {
+   "id": "osm-w624202659",
+   "name": null,
+   "sacScale": "demanding_alpine_hiking",
+   "surface": "rock",
+   "lengthM": 500,
+   "start": {
+    "lat": 36.2813509,
+    "lon": 137.6336696,
+    "ele": 2891
+   },
+   "end": {
+    "lat": 36.2788519,
+    "lon": 137.6292051,
+    "ele": 2887
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/624202659"
+   ]
+  },
+  {
+   "id": "osm-w624202665",
+   "name": null,
+   "sacScale": "demanding_alpine_hiking",
+   "surface": "rock",
+   "lengthM": 404,
+   "start": {
+    "lat": 36.2891767,
+    "lon": 137.6476367,
+    "ele": 3180
+   },
+   "end": {
+    "lat": 36.287733,
+    "lon": 137.6436791,
+    "ele": 3151
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/624202665"
+   ]
+  },
+  {
+   "id": "osm-w624202667",
+   "name": null,
+   "sacScale": "demanding_alpine_hiking",
+   "surface": "rock",
+   "lengthM": 212,
+   "start": {
+    "lat": 36.2833136,
+    "lon": 137.6363431,
+    "ele": 2900
+   },
+   "end": {
+    "lat": 36.2845007,
+    "lon": 137.6376575,
+    "ele": 2840
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/624202667"
+   ]
+  },
+  {
+   "id": "osm-w624202671",
+   "name": null,
+   "sacScale": "demanding_alpine_hiking",
+   "surface": "rock",
+   "lengthM": 672,
+   "start": {
+    "lat": 36.287733,
+    "lon": 137.6436791,
+    "ele": 3151
+   },
+   "end": {
+    "lat": 36.2845007,
+    "lon": 137.6376575,
+    "ele": 2840
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/624202671"
+   ]
+  },
+  {
+   "id": "osm-w624202675",
+   "name": "吊尾根",
+   "sacScale": "alpine_hiking",
+   "surface": null,
+   "lengthM": 1438,
+   "start": {
+    "lat": 36.2891767,
+    "lon": 137.6476367,
+    "ele": 3180
+   },
+   "end": {
+    "lat": 36.2811343,
+    "lon": 137.6581228,
+    "ele": 2918
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/624202675"
+   ]
+  },
+  {
+   "id": "osm-w624202680",
+   "name": null,
+   "sacScale": "alpine_hiking",
+   "surface": null,
+   "lengthM": 454,
+   "start": {
+    "lat": 36.2891767,
+    "lon": 137.6476367,
+    "ele": 3180
+   },
+   "end": {
+    "lat": 36.29285,
+    "lon": 137.6477267,
+    "ele": 3041
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/624202680"
+   ]
+  },
+  {
+   "id": "osm-w624202686",
+   "name": null,
+   "sacScale": "demanding_alpine_hiking",
+   "surface": null,
+   "lengthM": 1780,
+   "start": {
+    "lat": 36.31684,
+    "lon": 137.6507802,
+    "ele": 2977
+   },
+   "end": {
+    "lat": 36.3036767,
+    "lon": 137.6528207,
+    "ele": 3092
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/624202686"
+   ]
+  },
+  {
+   "id": "osm-w624203545",
+   "name": null,
+   "sacScale": "demanding_alpine_hiking",
+   "surface": null,
+   "lengthM": 1018,
+   "start": {
+    "lat": 36.2821354,
+    "lon": 137.6780918,
+    "ele": 1872
+   },
+   "end": {
+    "lat": 36.2796726,
+    "lon": 137.6700291,
+    "ele": 2478
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/624203545"
+   ]
+  },
+  {
+   "id": "osm-w625706462",
+   "name": "重太郎新道",
+   "sacScale": "alpine_hiking",
+   "surface": null,
+   "lengthM": 1631,
+   "start": {
+    "lat": 36.2811343,
+    "lon": 137.6581228,
+    "ele": 2918
+   },
+   "end": {
+    "lat": 36.2762751,
+    "lon": 137.6472737,
+    "ele": 2155
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/625706462"
+   ]
+  },
+  {
+   "id": "osm-w625706463",
+   "name": "パノラマコース",
+   "sacScale": "demanding_alpine_hiking",
+   "surface": null,
+   "lengthM": 1916,
+   "start": {
+    "lat": 36.2821354,
+    "lon": 137.6780918,
+    "ele": 1872
+   },
+   "end": {
+    "lat": 36.295577,
+    "lon": 137.6765916,
+    "ele": 2418
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/625706463"
+   ]
+  },
+  {
+   "id": "osm-w712454833",
+   "name": null,
+   "sacScale": "alpine_hiking",
+   "surface": null,
+   "lengthM": 775,
+   "start": {
+    "lat": 36.31684,
+    "lon": 137.6507802,
+    "ele": 2977
+   },
+   "end": {
+    "lat": 36.3187455,
+    "lon": 137.645339,
+    "ele": 2715
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/712454833"
+   ]
+  },
+  {
+   "id": "osm-w720873263",
+   "name": null,
+   "sacScale": "demanding_alpine_hiking",
+   "surface": null,
+   "lengthM": 1251,
+   "start": {
+    "lat": 36.2782524,
+    "lon": 137.6900935,
+    "ele": 1594
+   },
+   "end": {
+    "lat": 36.2821354,
+    "lon": 137.6780918,
+    "ele": 1872
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/720873263"
+   ]
+  },
+  {
+   "id": "osm-w721590733",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": "wood",
+   "lengthM": 3,
+   "start": {
+    "lat": 36.2506879,
+    "lon": 137.6434632,
+    "ele": 1509
+   },
+   "end": {
+    "lat": 36.2506977,
+    "lon": 137.6434947,
+    "ele": 1508
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/721590733"
+   ]
+  },
+  {
+   "id": "osm-w727208769",
+   "name": "奥上高地自然探勝路",
+   "sacScale": "hiking",
+   "surface": null,
+   "lengthM": 8,
+   "start": {
+    "lat": 36.2924698,
+    "lon": 137.6980527,
+    "ele": 1615
+   },
+   "end": {
+    "lat": 36.2925325,
+    "lon": 137.6981011,
+    "ele": 1616
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/727208769"
+   ]
+  },
+  {
+   "id": "osm-w727208771",
+   "name": null,
+   "sacScale": "alpine_hiking",
+   "surface": null,
+   "lengthM": 110,
+   "start": {
+    "lat": 36.29285,
+    "lon": 137.6477267,
+    "ele": 3041
+   },
+   "end": {
+    "lat": 36.2938047,
+    "lon": 137.6477931,
+    "ele": 2986
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/727208771"
+   ]
+  },
+  {
+   "id": "osm-w729450167",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": null,
+   "lengthM": 3,
+   "start": {
+    "lat": 36.293808,
+    "lon": 137.6979234,
+    "ele": 1619
+   },
+   "end": {
+    "lat": 36.2937954,
+    "lon": 137.6979481,
+    "ele": 1618
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/729450167"
+   ]
+  },
+  {
+   "id": "osm-w1160095935",
+   "name": null,
+   "sacScale": "alpine_hiking",
+   "surface": null,
+   "lengthM": 2938,
+   "start": {
+    "lat": 36.3230397,
+    "lon": 137.7381095,
+    "ele": 2661
+   },
+   "end": {
+    "lat": 36.3246531,
+    "lon": 137.7674399,
+    "ele": 1950
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/1160095935"
+   ]
+  },
+  {
+   "id": "osm-w1213752956",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": "wood",
+   "lengthM": 43,
+   "start": {
+    "lat": 36.2531698,
+    "lon": 137.6628286,
+    "ele": 1524
+   },
+   "end": {
+    "lat": 36.2532915,
+    "lon": 137.6623845,
+    "ele": 1524
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/1213752956"
+   ]
+  },
+  {
+   "id": "osm-w1532151187",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": "wood",
+   "lengthM": 13,
+   "start": {
+    "lat": 36.2530969,
+    "lon": 137.6645164,
+    "ele": 1525
+   },
+   "end": {
+    "lat": 36.2530002,
+    "lon": 137.664604,
+    "ele": 1525
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/1532151187"
+   ]
+  },
+  {
+   "id": "osm-w34926851",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": "compacted",
+   "lengthM": 69,
+   "start": {
+    "lat": 36.2465893,
+    "lon": 137.6351751,
+    "ele": 1502
+   },
+   "end": {
+    "lat": 36.2471792,
+    "lon": 137.6350976,
+    "ele": 1502
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/34926851"
+   ]
+  },
+  {
+   "id": "osm-w34926854",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": "compacted",
+   "lengthM": 35,
+   "start": {
+    "lat": 36.2533038,
+    "lon": 137.664222,
+    "ele": 1525
+   },
+   "end": {
+    "lat": 36.2533956,
+    "lon": 137.6639167,
+    "ele": 1525
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/34926854"
+   ]
+  },
+  {
+   "id": "osm-w118424103",
+   "name": null,
+   "sacScale": "mountain_hiking",
+   "surface": null,
+   "lengthM": 274,
+   "start": {
+    "lat": 36.3909066,
+    "lon": 137.5924213,
+    "ele": 2684
+   },
+   "end": {
+    "lat": 36.3896012,
+    "lon": 137.5901645,
+    "ele": 2739
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/118424103"
+   ]
+  },
+  {
+   "id": "osm-w118424119",
+   "name": null,
+   "sacScale": "mountain_hiking",
+   "surface": null,
+   "lengthM": 296,
+   "start": {
+    "lat": 36.3896012,
+    "lon": 137.5901645,
+    "ele": 2739
+   },
+   "end": {
+    "lat": 36.3909066,
+    "lon": 137.5924213,
+    "ele": 2684
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/118424119"
+   ]
+  },
+  {
+   "id": "osm-w118424261",
+   "name": null,
+   "sacScale": "demanding_mountain_hiking",
+   "surface": null,
+   "lengthM": 356,
+   "start": {
+    "lat": 36.396892,
+    "lon": 137.5983363,
+    "ele": 2535
+   },
+   "end": {
+    "lat": 36.39494,
+    "lon": 137.595844,
+    "ele": 2547
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/118424261"
+   ]
+  },
+  {
+   "id": "osm-w118424621",
+   "name": null,
+   "sacScale": "mountain_hiking",
+   "surface": null,
+   "lengthM": 75,
+   "start": {
+    "lat": 36.4210211,
+    "lon": 137.5775163,
+    "ele": 2541
+   },
+   "end": {
+    "lat": 36.4206885,
+    "lon": 137.5781584,
+    "ele": 2543
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/118424621"
+   ]
+  },
+  {
+   "id": "osm-w118424627",
+   "name": null,
+   "sacScale": "demanding_mountain_hiking",
+   "surface": null,
+   "lengthM": 910,
+   "start": {
+    "lat": 36.4030209,
+    "lon": 137.6052238,
+    "ele": 2923
+   },
+   "end": {
+    "lat": 36.397273,
+    "lon": 137.598739,
+    "ele": 2544
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/118424627"
+   ]
+  },
+  {
+   "id": "osm-w118424659",
+   "name": null,
+   "sacScale": "demanding_mountain_hiking",
+   "surface": null,
+   "lengthM": 1268,
+   "start": {
+    "lat": 36.4190408,
+    "lon": 137.5838668,
+    "ele": 2587
+   },
+   "end": {
+    "lat": 36.414074,
+    "lon": 137.588201,
+    "ele": 2681
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/118424659"
+   ]
+  },
+  {
+   "id": "osm-w118424760",
+   "name": null,
+   "sacScale": "mountain_hiking",
+   "surface": null,
+   "lengthM": 1553,
+   "start": {
+    "lat": 36.394625,
+    "lon": 137.595148,
+    "ele": 2555
+   },
+   "end": {
+    "lat": 36.3916168,
+    "lon": 137.5800168,
+    "ele": 2673
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/118424760"
+   ]
+  },
+  {
+   "id": "osm-w118424846",
+   "name": null,
+   "sacScale": "demanding_mountain_hiking",
+   "surface": null,
+   "lengthM": 73,
+   "start": {
+    "lat": 36.394625,
+    "lon": 137.595148,
+    "ele": 2555
+   },
+   "end": {
+    "lat": 36.39494,
+    "lon": 137.595844,
+    "ele": 2547
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/118424846"
+   ]
+  },
+  {
+   "id": "osm-w118424908",
+   "name": null,
+   "sacScale": "demanding_mountain_hiking",
+   "surface": null,
+   "lengthM": 593,
+   "start": {
+    "lat": 36.4195377,
+    "lon": 137.6085154,
+    "ele": 2901
+   },
+   "end": {
+    "lat": 36.423387,
+    "lon": 137.604467,
+    "ele": 2914
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/118424908"
+   ]
+  },
+  {
+   "id": "osm-w118424996",
+   "name": null,
+   "sacScale": "mountain_hiking",
+   "surface": null,
+   "lengthM": 125,
+   "start": {
+    "lat": 36.4206247,
+    "lon": 137.5767762,
+    "ele": 2551
+   },
+   "end": {
+    "lat": 36.4206885,
+    "lon": 137.5781584,
+    "ele": 2543
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/118424996"
+   ]
+  },
+  {
+   "id": "osm-w124499596",
+   "name": null,
+   "sacScale": "demanding_mountain_hiking",
+   "surface": null,
+   "lengthM": 374,
+   "start": {
+    "lat": 36.335827,
+    "lon": 137.645841,
+    "ele": 3098
+   },
+   "end": {
+    "lat": 36.3389874,
+    "lon": 137.6456778,
+    "ele": 3010
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/124499596"
+   ]
+  },
+  {
+   "id": "osm-w124505486",
+   "name": null,
+   "sacScale": "demanding_mountain_hiking",
+   "surface": null,
+   "lengthM": 210,
+   "start": {
+    "lat": 36.3277041,
+    "lon": 137.5745285,
+    "ele": 2778
+   },
+   "end": {
+    "lat": 36.3260466,
+    "lon": 137.5736522,
+    "ele": 2777
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/124505486"
+   ]
+  },
+  {
+   "id": "osm-w124505497",
+   "name": null,
+   "sacScale": "demanding_mountain_hiking",
+   "surface": "ground",
+   "lengthM": 814,
+   "start": {
+    "lat": 36.2725306,
+    "lon": 137.6263638,
+    "ele": 2693
+   },
+   "end": {
+    "lat": 36.2677708,
+    "lon": 137.6209085,
+    "ele": 2453
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/124505497"
+   ]
+  },
+  {
+   "id": "osm-w124506114",
+   "name": null,
+   "sacScale": "demanding_mountain_hiking",
+   "surface": "rock",
+   "lengthM": 700,
+   "start": {
+    "lat": 36.329878,
+    "lon": 137.6466497,
+    "ele": 3083
+   },
+   "end": {
+    "lat": 36.335827,
+    "lon": 137.645841,
+    "ele": 3098
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/124506114"
+   ]
+  },
+  {
+   "id": "osm-w124506205",
+   "name": null,
+   "sacScale": "demanding_mountain_hiking",
+   "surface": null,
+   "lengthM": 1045,
+   "start": {
+    "lat": 36.3424055,
+    "lon": 137.635992,
+    "ele": 2722
+   },
+   "end": {
+    "lat": 36.3414325,
+    "lon": 137.646126,
+    "ele": 3080
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/124506205"
+   ]
+  },
+  {
+   "id": "osm-w124506244",
+   "name": null,
+   "sacScale": "demanding_mountain_hiking",
+   "surface": null,
+   "lengthM": 284,
+   "start": {
+    "lat": 36.3389874,
+    "lon": 137.6456778,
+    "ele": 3010
+   },
+   "end": {
+    "lat": 36.3408143,
+    "lon": 137.6457848,
+    "ele": 3078
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/124506244"
+   ]
+  },
+  {
+   "id": "osm-w124510077",
+   "name": null,
+   "sacScale": "demanding_mountain_hiking",
+   "surface": "rock",
+   "lengthM": 476,
+   "start": {
+    "lat": 36.3225009,
+    "lon": 137.6521612,
+    "ele": 2976
+   },
+   "end": {
+    "lat": 36.3190557,
+    "lon": 137.6507263,
+    "ele": 3032
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/124510077"
+   ]
+  },
+  {
+   "id": "osm-w124512601",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": null,
+   "lengthM": 2323,
+   "start": {
+    "lat": 36.3122313,
+    "lon": 137.6318264,
+    "ele": 1762
+   },
+   "end": {
+    "lat": 36.2996222,
+    "lon": 137.6136308,
+    "ele": 1547
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/124512601"
+   ]
+  },
+  {
+   "id": "osm-w124512721",
+   "name": null,
+   "sacScale": "demanding_mountain_hiking",
+   "surface": null,
+   "lengthM": 1220,
+   "start": {
+    "lat": 36.3412482,
+    "lon": 137.6349101,
+    "ele": 2612
+   },
+   "end": {
+    "lat": 36.335508,
+    "lon": 137.624221,
+    "ele": 2389
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/124512721"
+   ]
+  },
+  {
+   "id": "osm-w124512897",
+   "name": null,
+   "sacScale": "demanding_mountain_hiking",
+   "surface": null,
+   "lengthM": 2200,
+   "start": {
+    "lat": 36.3235871,
+    "lon": 137.6297759,
+    "ele": 1987
+   },
+   "end": {
+    "lat": 36.3390518,
+    "lon": 137.6354428,
+    "ele": 2544
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/124512897"
+   ]
+  },
+  {
+   "id": "osm-w124515224",
+   "name": null,
+   "sacScale": "demanding_mountain_hiking",
+   "surface": "ground",
+   "lengthM": 815,
+   "start": {
+    "lat": 36.2788519,
+    "lon": 137.6292051,
+    "ele": 2887
+   },
+   "end": {
+    "lat": 36.2725306,
+    "lon": 137.6263638,
+    "ele": 2693
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/124515224"
+   ]
+  },
+  {
+   "id": "osm-w124515959",
+   "name": null,
+   "sacScale": "demanding_mountain_hiking",
+   "surface": "rock",
+   "lengthM": 1095,
+   "start": {
+    "lat": 36.3228283,
+    "lon": 137.6519756,
+    "ele": 2975
+   },
+   "end": {
+    "lat": 36.329878,
+    "lon": 137.6466497,
+    "ele": 3083
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/124515959"
+   ]
+  },
+  {
+   "id": "osm-w124518790",
+   "name": null,
+   "sacScale": "demanding_mountain_hiking",
+   "surface": null,
+   "lengthM": 1448,
+   "start": {
+    "lat": 36.2400191,
+    "lon": 137.5894971,
+    "ele": 1929
+   },
+   "end": {
+    "lat": 36.2480885,
+    "lon": 137.5838162,
+    "ele": 1421
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/124518790"
+   ]
+  },
+  {
+   "id": "osm-w124519465",
+   "name": null,
+   "sacScale": "demanding_mountain_hiking",
+   "surface": null,
+   "lengthM": 614,
+   "start": {
+    "lat": 36.2715033,
+    "lon": 137.562557,
+    "ele": 1164
+   },
+   "end": {
+    "lat": 36.266757,
+    "lon": 137.5641566,
+    "ele": 984
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/124519465"
+   ]
+  },
+  {
+   "id": "osm-w146357793",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": null,
+   "lengthM": 27,
+   "start": {
+    "lat": 36.421638,
+    "lon": 137.683185,
+    "ele": 1337
+   },
+   "end": {
+    "lat": 36.421418,
+    "lon": 137.683323,
+    "ele": 1336
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/146357793"
+   ]
+  },
+  {
+   "id": "osm-w146361891",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": null,
+   "lengthM": 1587,
+   "start": {
+    "lat": 36.4143925,
+    "lon": 137.681013,
+    "ele": 1365
+   },
+   "end": {
+    "lat": 36.4011787,
+    "lon": 137.6815449,
+    "ele": 1405
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/146361891"
+   ]
+  },
+  {
+   "id": "osm-w146366010",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": null,
+   "lengthM": 411,
+   "start": {
+    "lat": 36.4009867,
+    "lon": 137.6815004,
+    "ele": 1406
+   },
+   "end": {
+    "lat": 36.3974583,
+    "lon": 137.6818579,
+    "ele": 1434
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/146366010"
+   ]
+  },
+  {
+   "id": "osm-w146366011",
+   "name": "竹村新道",
+   "sacScale": "demanding_mountain_hiking",
+   "surface": null,
+   "lengthM": 546,
+   "start": {
+    "lat": 36.3989732,
+    "lon": 137.6764248,
+    "ele": 1639
+   },
+   "end": {
+    "lat": 36.3973418,
+    "lon": 137.6804837,
+    "ele": 1416
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/146366011"
+   ]
+  },
+  {
+   "id": "osm-w146366015",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": null,
+   "lengthM": 16,
+   "start": {
+    "lat": 36.3974689,
+    "lon": 137.6816792,
+    "ele": 1416
+   },
+   "end": {
+    "lat": 36.3974583,
+    "lon": 137.6818579,
+    "ele": 1434
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/146366015"
+   ]
+  },
+  {
+   "id": "osm-w146366025",
+   "name": null,
+   "sacScale": "mountain_hiking",
+   "surface": null,
+   "lengthM": 713,
+   "start": {
+    "lat": 36.3916168,
+    "lon": 137.5800168,
+    "ele": 2673
+   },
+   "end": {
+    "lat": 36.3895974,
+    "lon": 137.5872172,
+    "ele": 2840
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/146366025"
+   ]
+  },
+  {
+   "id": "osm-w146366026",
+   "name": "竹村新道",
+   "sacScale": "demanding_mountain_hiking",
+   "surface": null,
+   "lengthM": 1341,
+   "start": {
+    "lat": 36.4139826,
+    "lon": 137.6415151,
+    "ele": 2703
+   },
+   "end": {
+    "lat": 36.423253,
+    "lon": 137.633645,
+    "ele": 2782
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/146366026"
+   ]
+  },
+  {
+   "id": "osm-w146366054",
+   "name": "竹村新道",
+   "sacScale": "demanding_mountain_hiking",
+   "surface": null,
+   "lengthM": 2194,
+   "start": {
+    "lat": 36.4104513,
+    "lon": 137.6608747,
+    "ele": 2376
+   },
+   "end": {
+    "lat": 36.3989732,
+    "lon": 137.6764248,
+    "ele": 1639
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/146366054"
+   ]
+  },
+  {
+   "id": "osm-w146366083",
+   "name": null,
+   "sacScale": "mountain_hiking",
+   "surface": null,
+   "lengthM": 507,
+   "start": {
+    "lat": 36.3909066,
+    "lon": 137.5924213,
+    "ele": 2684
+   },
+   "end": {
+    "lat": 36.394625,
+    "lon": 137.595148,
+    "ele": 2555
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/146366083"
+   ]
+  },
+  {
+   "id": "osm-w146366085",
+   "name": null,
+   "sacScale": "mountain_hiking",
+   "surface": null,
+   "lengthM": 114,
+   "start": {
+    "lat": 36.3896012,
+    "lon": 137.5901645,
+    "ele": 2739
+   },
+   "end": {
+    "lat": 36.3888796,
+    "lon": 137.5892671,
+    "ele": 2750
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/146366085"
+   ]
+  },
+  {
+   "id": "osm-w150718036",
+   "name": "奥上高地自然探勝路",
+   "sacScale": "hiking",
+   "surface": null,
+   "lengthM": 2390,
+   "start": {
+    "lat": 36.2499257,
+    "lon": 137.6701807,
+    "ele": 1534
+   },
+   "end": {
+    "lat": 36.2626588,
+    "lon": 137.6872266,
+    "ele": 1556
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/150718036"
+   ]
+  },
+  {
+   "id": "osm-w150718043",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": "rock",
+   "lengthM": 82,
+   "start": {
+    "lat": 36.2534227,
+    "lon": 137.6635777,
+    "ele": 1524
+   },
+   "end": {
+    "lat": 36.2531698,
+    "lon": 137.6628286,
+    "ele": 1524
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/150718043"
+   ]
+  },
+  {
+   "id": "osm-w150718047",
+   "name": "奥上高地自然探勝路",
+   "sacScale": "hiking",
+   "surface": "compacted",
+   "lengthM": 224,
+   "start": {
+    "lat": 36.2498633,
+    "lon": 137.6671872,
+    "ele": 1527
+   },
+   "end": {
+    "lat": 36.2501115,
+    "lon": 137.6695772,
+    "ele": 1532
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/150718047"
+   ]
+  },
+  {
+   "id": "osm-w150718069",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": "compacted",
+   "lengthM": 85,
+   "start": {
+    "lat": 36.2534227,
+    "lon": 137.6635777,
+    "ele": 1524
+   },
+   "end": {
+    "lat": 36.2532158,
+    "lon": 137.6644446,
+    "ele": 1525
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/150718069"
+   ]
+  },
+  {
+   "id": "osm-w150718081",
+   "name": "奥上高地自然探勝路",
+   "sacScale": "hiking",
+   "surface": null,
+   "lengthM": 301,
+   "start": {
+    "lat": 36.2634278,
+    "lon": 137.6886104,
+    "ele": 1559
+   },
+   "end": {
+    "lat": 36.2656987,
+    "lon": 137.6902147,
+    "ele": 1560
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/150718081"
+   ]
+  },
+  {
+   "id": "osm-w150718091",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": null,
+   "lengthM": 353,
+   "start": {
+    "lat": 36.3146039,
+    "lon": 137.6985264,
+    "ele": 1706
+   },
+   "end": {
+    "lat": 36.3160398,
+    "lon": 137.6953741,
+    "ele": 1706
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/150718091"
+   ]
+  },
+  {
+   "id": "osm-w150718096",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": null,
+   "lengthM": 467,
+   "start": {
+    "lat": 36.3106779,
+    "lon": 137.7006441,
+    "ele": 1674
+   },
+   "end": {
+    "lat": 36.3144251,
+    "lon": 137.6986769,
+    "ele": 1705
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/150718096"
+   ]
+  },
+  {
+   "id": "osm-w150718142",
+   "name": "奥上高地自然探勝路",
+   "sacScale": "hiking",
+   "surface": null,
+   "lengthM": 15,
+   "start": {
+    "lat": 36.2499257,
+    "lon": 137.6701807,
+    "ele": 1534
+   },
+   "end": {
+    "lat": 36.2499283,
+    "lon": 137.6700121,
+    "ele": 1533
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/150718142"
+   ]
+  },
+  {
+   "id": "osm-w150718208",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": null,
+   "lengthM": 179,
+   "start": {
+    "lat": 36.2936411,
+    "lon": 137.663633,
+    "ele": 2287
+   },
+   "end": {
+    "lat": 36.2948436,
+    "lon": 137.6642934,
+    "ele": 2239
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/150718208"
+   ]
+  },
+  {
+   "id": "osm-w150718218",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": null,
+   "lengthM": 2810,
+   "start": {
+    "lat": 36.3074016,
+    "lon": 137.6779303,
+    "ele": 1786
+   },
+   "end": {
+    "lat": 36.293808,
+    "lon": 137.6979234,
+    "ele": 1619
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/150718218"
+   ]
+  },
+  {
+   "id": "osm-w150718264",
+   "name": "奥上高地自然探勝路",
+   "sacScale": "hiking",
+   "surface": null,
+   "lengthM": 2642,
+   "start": {
+    "lat": 36.2729413,
+    "lon": 137.6906276,
+    "ele": 1577
+   },
+   "end": {
+    "lat": 36.2924698,
+    "lon": 137.6980527,
+    "ele": 1615
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/150718264"
+   ]
+  },
+  {
+   "id": "osm-w150718389",
+   "name": null,
+   "sacScale": "demanding_mountain_hiking",
+   "surface": null,
+   "lengthM": 2618,
+   "start": {
+    "lat": 36.2938359,
+    "lon": 137.6990989,
+    "ele": 1618
+   },
+   "end": {
+    "lat": 36.2958856,
+    "lon": 137.721001,
+    "ele": 2624
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/150718389"
+   ]
+  },
+  {
+   "id": "osm-w150718390",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": null,
+   "lengthM": 2014,
+   "start": {
+    "lat": 36.2938359,
+    "lon": 137.6990989,
+    "ele": 1618
+   },
+   "end": {
+    "lat": 36.3106779,
+    "lon": 137.7006441,
+    "ele": 1674
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/150718390"
+   ]
+  },
+  {
+   "id": "osm-w150718403",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": "compacted",
+   "lengthM": 1124,
+   "start": {
+    "lat": 36.2516096,
+    "lon": 137.6522823,
+    "ele": 1527
+   },
+   "end": {
+    "lat": 36.2500001,
+    "lon": 137.6638231,
+    "ele": 1531
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/150718403"
+   ]
+  },
+  {
+   "id": "osm-w150718428",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": null,
+   "lengthM": 104,
+   "start": {
+    "lat": 36.2945965,
+    "lon": 137.6622701,
+    "ele": 2299
+   },
+   "end": {
+    "lat": 36.2938786,
+    "lon": 137.6629975,
+    "ele": 2304
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/150718428"
+   ]
+  },
+  {
+   "id": "osm-w150718431",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": null,
+   "lengthM": 2,
+   "start": {
+    "lat": 36.2937286,
+    "lon": 137.6632974,
+    "ele": 2303
+   },
+   "end": {
+    "lat": 36.293711,
+    "lon": 137.6632813,
+    "ele": 2303
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/150718431"
+   ]
+  },
+  {
+   "id": "osm-w150718439",
+   "name": null,
+   "sacScale": "demanding_mountain_hiking",
+   "surface": null,
+   "lengthM": 865,
+   "start": {
+    "lat": 36.3368671,
+    "lon": 137.6701762,
+    "ele": 2474
+   },
+   "end": {
+    "lat": 36.3305195,
+    "lon": 137.6705406,
+    "ele": 2087
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/150718439"
+   ]
+  },
+  {
+   "id": "osm-w150718455",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": null,
+   "lengthM": 1205,
+   "start": {
+    "lat": 36.3182441,
+    "lon": 137.6833574,
+    "ele": 1824
+   },
+   "end": {
+    "lat": 36.3161187,
+    "lon": 137.6951826,
+    "ele": 1708
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/150718455"
+   ]
+  },
+  {
+   "id": "osm-w150718492",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": null,
+   "lengthM": 110,
+   "start": {
+    "lat": 36.2632889,
+    "lon": 137.6887106,
+    "ele": 1560
+   },
+   "end": {
+    "lat": 36.2638087,
+    "lon": 137.6896957,
+    "ele": 1562
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/150718492"
+   ]
+  },
+  {
+   "id": "osm-w150718510",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": null,
+   "lengthM": 639,
+   "start": {
+    "lat": 36.3216138,
+    "lon": 137.6783409,
+    "ele": 1950
+   },
+   "end": {
+    "lat": 36.3182441,
+    "lon": 137.6833574,
+    "ele": 1824
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/150718510"
+   ]
+  },
+  {
+   "id": "osm-w150718514",
+   "name": null,
+   "sacScale": "demanding_mountain_hiking",
+   "surface": null,
+   "lengthM": 693,
+   "start": {
+    "lat": 36.338511,
+    "lon": 137.6495729,
+    "ele": 2860
+   },
+   "end": {
+    "lat": 36.3412007,
+    "lon": 137.6464944,
+    "ele": 3063
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/150718514"
+   ]
+  },
+  {
+   "id": "osm-w150718522",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": null,
+   "lengthM": 181,
+   "start": {
+    "lat": 36.2659584,
+    "lon": 137.6902045,
+    "ele": 1559
+   },
+   "end": {
+    "lat": 36.2673647,
+    "lon": 137.689411,
+    "ele": 1563
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/150718522"
+   ]
+  },
+  {
+   "id": "osm-w150718545",
+   "name": null,
+   "sacScale": "demanding_mountain_hiking",
+   "surface": null,
+   "lengthM": 44,
+   "start": {
+    "lat": 36.3410809,
+    "lon": 137.6459061,
+    "ele": 3080
+   },
+   "end": {
+    "lat": 36.3414325,
+    "lon": 137.646126,
+    "ele": 3080
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/150718545"
+   ]
+  },
+  {
+   "id": "osm-w150718574",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": null,
+   "lengthM": 34,
+   "start": {
+    "lat": 36.2938786,
+    "lon": 137.6629975,
+    "ele": 2304
+   },
+   "end": {
+    "lat": 36.2937286,
+    "lon": 137.6632974,
+    "ele": 2303
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/150718574"
+   ]
+  },
+  {
+   "id": "osm-w150718592",
+   "name": null,
+   "sacScale": "demanding_mountain_hiking",
+   "surface": null,
+   "lengthM": 3698,
+   "start": {
+    "lat": 36.2634962,
+    "lon": 137.6168591,
+    "ele": 2301
+   },
+   "end": {
+    "lat": 36.2400697,
+    "lon": 137.5952934,
+    "ele": 2192
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/150718592"
+   ]
+  },
+  {
+   "id": "osm-w153262650",
+   "name": "裏参道",
+   "sacScale": "demanding_mountain_hiking",
+   "surface": null,
+   "lengthM": 1785,
+   "start": {
+    "lat": 36.393427,
+    "lon": 137.7671355,
+    "ele": 2170
+   },
+   "end": {
+    "lat": 36.3904299,
+    "lon": 137.7507851,
+    "ele": 1499
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/153262650"
+   ]
+  },
+  {
+   "id": "osm-w379343617",
+   "name": "小池新道",
+   "sacScale": "mountain_hiking",
+   "surface": "earth",
+   "lengthM": 145,
+   "start": {
+    "lat": 36.3203553,
+    "lon": 137.5972534,
+    "ele": 1480
+   },
+   "end": {
+    "lat": 36.3213582,
+    "lon": 137.5965093,
+    "ele": 1481
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/379343617"
+   ]
+  },
+  {
+   "id": "osm-w432825715",
+   "name": "奥上高地自然探勝路",
+   "sacScale": "hiking",
+   "surface": null,
+   "lengthM": 119,
+   "start": {
+    "lat": 36.2627626,
+    "lon": 137.6873224,
+    "ele": 1556
+   },
+   "end": {
+    "lat": 36.2631649,
+    "lon": 137.6884675,
+    "ele": 1559
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/432825715"
+   ]
+  },
+  {
+   "id": "osm-w432850609",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": null,
+   "lengthM": 164,
+   "start": {
+    "lat": 36.3962,
+    "lon": 137.680426,
+    "ele": 1417
+   },
+   "end": {
+    "lat": 36.395881,
+    "lon": 137.678662,
+    "ele": 1422
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/432850609"
+   ]
+  },
+  {
+   "id": "osm-w432850610",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": null,
+   "lengthM": 85,
+   "start": {
+    "lat": 36.3973418,
+    "lon": 137.6804837,
+    "ele": 1416
+   },
+   "end": {
+    "lat": 36.3974846,
+    "lon": 137.6814085,
+    "ele": 1409
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/432850610"
+   ]
+  },
+  {
+   "id": "osm-w446651561",
+   "name": null,
+   "sacScale": "demanding_mountain_hiking",
+   "surface": "rock",
+   "lengthM": 7,
+   "start": {
+    "lat": 36.3419802,
+    "lon": 137.6476305,
+    "ele": 3177
+   },
+   "end": {
+    "lat": 36.3420387,
+    "lon": 137.6476519,
+    "ele": 3178
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/446651561"
+   ]
+  },
+  {
+   "id": "osm-w446651562",
+   "name": null,
+   "sacScale": "demanding_mountain_hiking",
+   "surface": null,
+   "lengthM": 18,
+   "start": {
+    "lat": 36.3408143,
+    "lon": 137.6457848,
+    "ele": 3078
+   },
+   "end": {
+    "lat": 36.340969,
+    "lon": 137.6458506,
+    "ele": 3080
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/446651562"
+   ]
+  },
+  {
+   "id": "osm-w446651563",
+   "name": null,
+   "sacScale": "demanding_mountain_hiking",
+   "surface": null,
+   "lengthM": 13,
+   "start": {
+    "lat": 36.340969,
+    "lon": 137.6458506,
+    "ele": 3080
+   },
+   "end": {
+    "lat": 36.3410809,
+    "lon": 137.6459061,
+    "ele": 3080
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/446651563"
+   ]
+  },
+  {
+   "id": "osm-w446651565",
+   "name": null,
+   "sacScale": "demanding_mountain_hiking",
+   "surface": null,
+   "lengthM": 56,
+   "start": {
+    "lat": 36.3416171,
+    "lon": 137.6466674,
+    "ele": 3093
+   },
+   "end": {
+    "lat": 36.3414325,
+    "lon": 137.646126,
+    "ele": 3080
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/446651565"
+   ]
+  },
+  {
+   "id": "osm-w446745580",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": null,
+   "lengthM": 35,
+   "start": {
+    "lat": 36.3182441,
+    "lon": 137.6833574,
+    "ele": 1824
+   },
+   "end": {
+    "lat": 36.3181777,
+    "lon": 137.6837357,
+    "ele": 1823
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/446745580"
+   ]
+  },
+  {
+   "id": "osm-w446746694",
+   "name": "林間ルート",
+   "sacScale": "hiking",
+   "surface": "compacted",
+   "lengthM": 71,
+   "start": {
+    "lat": 36.2469711,
+    "lon": 137.6366023,
+    "ele": 1502
+   },
+   "end": {
+    "lat": 36.2465486,
+    "lon": 137.6360854,
+    "ele": 1502
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/446746694"
+   ]
+  },
+  {
+   "id": "osm-w446754126",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": "compacted",
+   "lengthM": 250,
+   "start": {
+    "lat": 36.250346,
+    "lon": 137.6396202,
+    "ele": 1506
+   },
+   "end": {
+    "lat": 36.2509914,
+    "lon": 137.6419801,
+    "ele": 1508
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/446754126"
+   ]
+  },
+  {
+   "id": "osm-w446757234",
+   "name": "奥上高地自然探勝路",
+   "sacScale": "hiking",
+   "surface": null,
+   "lengthM": 656,
+   "start": {
+    "lat": 36.2673647,
+    "lon": 137.689411,
+    "ele": 1563
+   },
+   "end": {
+    "lat": 36.2729413,
+    "lon": 137.6906276,
+    "ele": 1577
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/446757234"
+   ]
+  },
+  {
+   "id": "osm-w446757235",
+   "name": "奥上高地自然探勝路",
+   "sacScale": "hiking",
+   "surface": "unpaved",
+   "lengthM": 32,
+   "start": {
+    "lat": 36.2631649,
+    "lon": 137.6884675,
+    "ele": 1559
+   },
+   "end": {
+    "lat": 36.2634278,
+    "lon": 137.6886104,
+    "ele": 1559
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/446757235"
+   ]
+  },
+  {
+   "id": "osm-w446757236",
+   "name": "奥上高地自然探勝路",
+   "sacScale": "hiking",
+   "surface": null,
+   "lengthM": 53,
+   "start": {
+    "lat": 36.2934001,
+    "lon": 137.698877,
+    "ele": 1618
+   },
+   "end": {
+    "lat": 36.2938359,
+    "lon": 137.6990989,
+    "ele": 1618
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/446757236"
+   ]
+  },
+  {
+   "id": "osm-w446757238",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": null,
+   "lengthM": 26,
+   "start": {
+    "lat": 36.2631649,
+    "lon": 137.6884675,
+    "ele": 1559
+   },
+   "end": {
+    "lat": 36.2632889,
+    "lon": 137.6887106,
+    "ele": 1560
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/446757238"
+   ]
+  },
+  {
+   "id": "osm-w446757240",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": null,
+   "lengthM": 23,
+   "start": {
+    "lat": 36.2934583,
+    "lon": 137.6986289,
+    "ele": 1620
+   },
+   "end": {
+    "lat": 36.2934001,
+    "lon": 137.698877,
+    "ele": 1618
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/446757240"
+   ]
+  },
+  {
+   "id": "osm-w446757241",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": null,
+   "lengthM": 24,
+   "start": {
+    "lat": 36.2656987,
+    "lon": 137.6902147,
+    "ele": 1560
+   },
+   "end": {
+    "lat": 36.265892,
+    "lon": 137.6902508,
+    "ele": 1559
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/446757241"
+   ]
+  },
+  {
+   "id": "osm-w446757242",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": null,
+   "lengthM": 18,
+   "start": {
+    "lat": 36.2632889,
+    "lon": 137.6887106,
+    "ele": 1560
+   },
+   "end": {
+    "lat": 36.2634278,
+    "lon": 137.6886104,
+    "ele": 1559
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/446757242"
+   ]
+  },
+  {
+   "id": "osm-w446813574",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": "compacted",
+   "lengthM": 15,
+   "start": {
+    "lat": 36.2532158,
+    "lon": 137.6644446,
+    "ele": 1525
+   },
+   "end": {
+    "lat": 36.2530969,
+    "lon": 137.6645164,
+    "ele": 1525
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/446813574"
+   ]
+  },
+  {
+   "id": "osm-w446839505",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": null,
+   "lengthM": 1313,
+   "start": {
+    "lat": 36.3305195,
+    "lon": 137.6705406,
+    "ele": 2087
+   },
+   "end": {
+    "lat": 36.3216138,
+    "lon": 137.6783409,
+    "ele": 1950
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/446839505"
+   ]
+  },
+  {
+   "id": "osm-w558287865",
+   "name": null,
+   "sacScale": "demanding_mountain_hiking",
+   "surface": null,
+   "lengthM": 59,
+   "start": {
+    "lat": 36.4139826,
+    "lon": 137.6415151,
+    "ele": 2703
+   },
+   "end": {
+    "lat": 36.4134916,
+    "lon": 137.6417291,
+    "ele": 2711
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/558287865"
+   ]
+  },
+  {
+   "id": "osm-w624202693",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": null,
+   "lengthM": 47,
+   "start": {
+    "lat": 36.2937286,
+    "lon": 137.6632974,
+    "ele": 2303
+   },
+   "end": {
+    "lat": 36.2936411,
+    "lon": 137.663633,
+    "ele": 2287
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/624202693"
+   ]
+  },
+  {
+   "id": "osm-w624236446",
+   "name": null,
+   "sacScale": "demanding_mountain_hiking",
+   "surface": null,
+   "lengthM": 452,
+   "start": {
+    "lat": 36.414074,
+    "lon": 137.588201,
+    "ele": 2681
+   },
+   "end": {
+    "lat": 36.4112112,
+    "lon": 137.5911641,
+    "ele": 2821
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/624236446"
+   ]
+  },
+  {
+   "id": "osm-w624236448",
+   "name": null,
+   "sacScale": "demanding_mountain_hiking",
+   "surface": null,
+   "lengthM": 1865,
+   "start": {
+    "lat": 36.414074,
+    "lon": 137.588201,
+    "ele": 2681
+   },
+   "end": {
+    "lat": 36.4022773,
+    "lon": 137.5937149,
+    "ele": 2389
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/624236448"
+   ]
+  },
+  {
+   "id": "osm-w624236450",
+   "name": "竹村新道",
+   "sacScale": "demanding_mountain_hiking",
+   "surface": null,
+   "lengthM": 969,
+   "start": {
+    "lat": 36.4104513,
+    "lon": 137.6608747,
+    "ele": 2376
+   },
+   "end": {
+    "lat": 36.4134507,
+    "lon": 137.6514803,
+    "ele": 2405
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/624236450"
+   ]
+  },
+  {
+   "id": "osm-w626432988",
+   "name": null,
+   "sacScale": "demanding_mountain_hiking",
+   "surface": "rock",
+   "lengthM": 253,
+   "start": {
+    "lat": 36.3190557,
+    "lon": 137.6507263,
+    "ele": 3032
+   },
+   "end": {
+    "lat": 36.31684,
+    "lon": 137.6507802,
+    "ele": 2977
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/626432988"
+   ]
+  },
+  {
+   "id": "osm-w626432991",
+   "name": null,
+   "sacScale": "demanding_mountain_hiking",
+   "surface": "rock",
+   "lengthM": 40,
+   "start": {
+    "lat": 36.3228283,
+    "lon": 137.6519756,
+    "ele": 2975
+   },
+   "end": {
+    "lat": 36.3225009,
+    "lon": 137.6521612,
+    "ele": 2976
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/626432991"
+   ]
+  },
+  {
+   "id": "osm-w633930777",
+   "name": null,
+   "sacScale": "demanding_mountain_hiking",
+   "surface": "earth",
+   "lengthM": 949,
+   "start": {
+    "lat": 36.2681817,
+    "lon": 137.6019104,
+    "ele": 2148
+   },
+   "end": {
+    "lat": 36.2679477,
+    "lon": 137.6110852,
+    "ele": 2147
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/633930777"
+   ]
+  },
+  {
+   "id": "osm-w633930779",
+   "name": null,
+   "sacScale": "demanding_mountain_hiking",
+   "surface": "earth",
+   "lengthM": 894,
+   "start": {
+    "lat": 36.2679477,
+    "lon": 137.6110852,
+    "ele": 2147
+   },
+   "end": {
+    "lat": 36.2655727,
+    "lon": 137.6179079,
+    "ele": 2370
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/633930779"
+   ]
+  },
+  {
+   "id": "osm-w648598731",
+   "name": null,
+   "sacScale": "demanding_mountain_hiking",
+   "surface": null,
+   "lengthM": 774,
+   "start": {
+    "lat": 36.2480885,
+    "lon": 137.5838162,
+    "ele": 1421
+   },
+   "end": {
+    "lat": 36.2528545,
+    "lon": 137.5798268,
+    "ele": 1240
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/648598731"
+   ]
+  },
+  {
+   "id": "osm-w697546555",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": "paving_stones",
+   "lengthM": 49,
+   "start": {
+    "lat": 36.2462865,
+    "lon": 137.6354272,
+    "ele": 1502
+   },
+   "end": {
+    "lat": 36.2465893,
+    "lon": 137.6351751,
+    "ele": 1502
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/697546555"
+   ]
+  },
+  {
+   "id": "osm-w706982373",
+   "name": null,
+   "sacScale": "demanding_mountain_hiking",
+   "surface": null,
+   "lengthM": 389,
+   "start": {
+    "lat": 36.3904299,
+    "lon": 137.7507851,
+    "ele": 1499
+   },
+   "end": {
+    "lat": 36.3895074,
+    "lon": 137.7482893,
+    "ele": 1392
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/706982373"
+   ]
+  },
+  {
+   "id": "osm-w712454831",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": null,
+   "lengthM": 1385,
+   "start": {
+    "lat": 36.323025,
+    "lon": 137.6297504,
+    "ele": 1984
+   },
+   "end": {
+    "lat": 36.3122313,
+    "lon": 137.6318264,
+    "ele": 1762
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/712454831"
+   ]
+  },
+  {
+   "id": "osm-w712617996",
+   "name": null,
+   "sacScale": "mountain_hiking",
+   "surface": null,
+   "lengthM": 1665,
+   "start": {
+    "lat": 36.4210211,
+    "lon": 137.5775163,
+    "ele": 2541
+   },
+   "end": {
+    "lat": 36.4206252,
+    "lon": 137.5625516,
+    "ele": 2474
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/712617996"
+   ]
+  },
+  {
+   "id": "osm-w718125691",
+   "name": null,
+   "sacScale": "demanding_mountain_hiking",
+   "surface": null,
+   "lengthM": 59,
+   "start": {
+    "lat": 36.3412007,
+    "lon": 137.6464944,
+    "ele": 3063
+   },
+   "end": {
+    "lat": 36.3410809,
+    "lon": 137.6459061,
+    "ele": 3080
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/718125691"
+   ]
+  },
+  {
+   "id": "osm-w720899108",
+   "name": null,
+   "sacScale": "demanding_mountain_hiking",
+   "surface": "earth",
+   "lengthM": 432,
+   "start": {
+    "lat": 36.2655727,
+    "lon": 137.6179079,
+    "ele": 2370
+   },
+   "end": {
+    "lat": 36.2677708,
+    "lon": 137.6209085,
+    "ele": 2453
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/720899108"
+   ]
+  },
+  {
+   "id": "osm-w720922475",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": null,
+   "lengthM": 85,
+   "start": {
+    "lat": 36.2637201,
+    "lon": 137.689646,
+    "ele": 1562
+   },
+   "end": {
+    "lat": 36.2640077,
+    "lon": 137.6887713,
+    "ele": 1559
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/720922475"
+   ]
+  },
+  {
+   "id": "osm-w720922479",
+   "name": "奥上高地自然探勝路",
+   "sacScale": "hiking",
+   "surface": null,
+   "lengthM": 30,
+   "start": {
+    "lat": 36.2501115,
+    "lon": 137.6695772,
+    "ele": 1532
+   },
+   "end": {
+    "lat": 36.2499487,
+    "lon": 137.6698419,
+    "ele": 1534
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/720922479"
+   ]
+  },
+  {
+   "id": "osm-w721590734",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": "compacted",
+   "lengthM": 136,
+   "start": {
+    "lat": 36.2509086,
+    "lon": 137.6420242,
+    "ele": 1508
+   },
+   "end": {
+    "lat": 36.2506879,
+    "lon": 137.6434632,
+    "ele": 1509
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/721590734"
+   ]
+  },
+  {
+   "id": "osm-w721875449",
+   "name": null,
+   "sacScale": "demanding_mountain_hiking",
+   "surface": null,
+   "lengthM": 3184,
+   "start": {
+    "lat": 36.3208198,
+    "lon": 137.5996472,
+    "ele": 1505
+   },
+   "end": {
+    "lat": 36.3261959,
+    "lon": 137.6218243,
+    "ele": 2335
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/721875449"
+   ]
+  },
+  {
+   "id": "osm-w721875450",
+   "name": null,
+   "sacScale": "demanding_mountain_hiking",
+   "surface": null,
+   "lengthM": 2077,
+   "start": {
+    "lat": 36.335508,
+    "lon": 137.624221,
+    "ele": 2389
+   },
+   "end": {
+    "lat": 36.3236432,
+    "lon": 137.6297423,
+    "ele": 1987
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/721875450"
+   ]
+  },
+  {
+   "id": "osm-w722311189",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": "compacted",
+   "lengthM": 815,
+   "start": {
+    "lat": 36.2506977,
+    "lon": 137.6434947,
+    "ele": 1508
+   },
+   "end": {
+    "lat": 36.2516096,
+    "lon": 137.6522823,
+    "ele": 1527
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/722311189"
+   ]
+  },
+  {
+   "id": "osm-w722311191",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": "compacted",
+   "lengthM": 334,
+   "start": {
+    "lat": 36.2500001,
+    "lon": 137.6638231,
+    "ele": 1531
+   },
+   "end": {
+    "lat": 36.2498633,
+    "lon": 137.6671872,
+    "ele": 1527
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/722311191"
+   ]
+  },
+  {
+   "id": "osm-w722658116",
+   "name": null,
+   "sacScale": "demanding_mountain_hiking",
+   "surface": null,
+   "lengthM": 451,
+   "start": {
+    "lat": 36.3904299,
+    "lon": 137.7507851,
+    "ele": 1499
+   },
+   "end": {
+    "lat": 36.388031,
+    "lon": 137.749912,
+    "ele": 1379
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/722658116"
+   ]
+  },
+  {
+   "id": "osm-w722873285",
+   "name": null,
+   "sacScale": "demanding_mountain_hiking",
+   "surface": "earth",
+   "lengthM": 2338,
+   "start": {
+    "lat": 36.351176,
+    "lon": 137.5972336,
+    "ele": 2555
+   },
+   "end": {
+    "lat": 36.3696787,
+    "lon": 137.6017836,
+    "ele": 2547
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/722873285"
+   ]
+  },
+  {
+   "id": "osm-w727208770",
+   "name": "奥上高地自然探勝路",
+   "sacScale": "hiking",
+   "surface": null,
+   "lengthM": 126,
+   "start": {
+    "lat": 36.2925325,
+    "lon": 137.6981011,
+    "ele": 1616
+   },
+   "end": {
+    "lat": 36.2934001,
+    "lon": 137.698877,
+    "ele": 1618
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/727208770"
+   ]
+  },
+  {
+   "id": "osm-w727208773",
+   "name": null,
+   "sacScale": "mountain_hiking",
+   "surface": null,
+   "lengthM": 364,
+   "start": {
+    "lat": 36.2964934,
+    "lon": 137.6674179,
+    "ele": 2148
+   },
+   "end": {
+    "lat": 36.2982883,
+    "lon": 137.6706393,
+    "ele": 2075
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/727208773"
+   ]
+  },
+  {
+   "id": "osm-w729450169",
+   "name": null,
+   "sacScale": "mountain_hiking",
+   "surface": null,
+   "lengthM": 557,
+   "start": {
+    "lat": 36.2984018,
+    "lon": 137.6707104,
+    "ele": 2072
+   },
+   "end": {
+    "lat": 36.3030752,
+    "lon": 137.671393,
+    "ele": 2000
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/729450169"
+   ]
+  },
+  {
+   "id": "osm-w729450172",
+   "name": null,
+   "sacScale": "mountain_hiking",
+   "surface": null,
+   "lengthM": 352,
+   "start": {
+    "lat": 36.2948436,
+    "lon": 137.6642934,
+    "ele": 2239
+   },
+   "end": {
+    "lat": 36.2964934,
+    "lon": 137.6674179,
+    "ele": 2148
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/729450172"
+   ]
+  },
+  {
+   "id": "osm-w776478432",
+   "name": null,
+   "sacScale": "mountain_hiking",
+   "surface": null,
+   "lengthM": 1640,
+   "start": {
+    "lat": 36.3916168,
+    "lon": 137.5800168,
+    "ele": 2673
+   },
+   "end": {
+    "lat": 36.3895135,
+    "lon": 137.5657145,
+    "ele": 2342
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/776478432"
+   ]
+  },
+  {
+   "id": "osm-w776526665",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": null,
+   "lengthM": 226,
+   "start": {
+    "lat": 36.42348,
+    "lon": 137.683177,
+    "ele": 1336
+   },
+   "end": {
+    "lat": 36.421638,
+    "lon": 137.683185,
+    "ele": 1337
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/776526665"
+   ]
+  },
+  {
+   "id": "osm-w776526666",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": null,
+   "lengthM": 874,
+   "start": {
+    "lat": 36.421418,
+    "lon": 137.683323,
+    "ele": 1336
+   },
+   "end": {
+    "lat": 36.4143925,
+    "lon": 137.681013,
+    "ele": 1365
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/776526666"
+   ]
+  },
+  {
+   "id": "osm-w776526669",
+   "name": null,
+   "sacScale": "hiking",
+   "surface": null,
+   "lengthM": 191,
+   "start": {
+    "lat": 36.3974583,
+    "lon": 137.6818579,
+    "ele": 1434
+   },
+   "end": {
+    "lat": 36.396228,
+    "lon": 137.6806,
+    "ele": 1418
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/776526669"
+   ]
+  },
+  {
+   "id": "osm-w776526670",
+   "name": "竹村新道",
+   "sacScale": "demanding_mountain_hiking",
+   "surface": null,
+   "lengthM": 933,
+   "start": {
+    "lat": 36.4134507,
+    "lon": 137.6514803,
+    "ele": 2405
+   },
+   "end": {
+    "lat": 36.4139826,
+    "lon": 137.6415151,
+    "ele": 2703
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/776526670"
+   ]
+  },
+  {
+   "id": "osm-w926244223",
+   "name": "小池新道",
+   "sacScale": "mountain_hiking",
+   "surface": "earth",
+   "lengthM": 119,
+   "start": {
+    "lat": 36.3213876,
+    "lon": 137.5965263,
+    "ele": 1481
+   },
+   "end": {
+    "lat": 36.3223494,
+    "lon": 137.5968548,
+    "ele": 1488
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/926244223"
+   ]
+  },
+  {
+   "id": "osm-w1213766345",
+   "name": "林間ルート",
+   "sacScale": "hiking",
+   "surface": "paving_stones",
+   "lengthM": 68,
+   "start": {
+    "lat": 36.2465486,
+    "lon": 137.6360854,
+    "ele": 1502
+   },
+   "end": {
+    "lat": 36.2462865,
+    "lon": 137.6354272,
+    "ele": 1502
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/1213766345"
+   ]
+  }
+ ],
+ "bridges": [
+  {
+   "id": "osm-w112764667",
+   "name": "横尾大橋",
+   "surface": null,
+   "lengthM": 65,
+   "start": {
+    "lat": 36.2937954,
+    "lon": 137.6979481
+   },
+   "end": {
+    "lat": 36.2934871,
+    "lon": 137.6985643
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/112764667"
+   ]
+  },
+  {
+   "id": "osm-w124501125",
+   "name": "かじか橋",
+   "surface": null,
+   "lengthM": 52,
+   "start": {
+    "lat": 36.2777811,
+    "lon": 137.5715597
+   },
+   "end": {
+    "lat": 36.2777327,
+    "lon": 137.5721389
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/124501125"
+   ]
+  },
+  {
+   "id": "osm-w124504703",
+   "name": null,
+   "surface": null,
+   "lengthM": 21,
+   "start": {
+    "lat": 36.3021619,
+    "lon": 137.5836193
+   },
+   "end": {
+    "lat": 36.3019953,
+    "lon": 137.583499
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/124504703"
+   ]
+  },
+  {
+   "id": "osm-w124505453",
+   "name": null,
+   "surface": null,
+   "lengthM": 36,
+   "start": {
+    "lat": 36.3327399,
+    "lon": 137.6073067
+   },
+   "end": {
+    "lat": 36.3324677,
+    "lon": 137.6070918
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/124505453"
+   ]
+  },
+  {
+   "id": "osm-w124507091",
+   "name": "右俣林道",
+   "surface": null,
+   "lengthM": 43,
+   "start": {
+    "lat": 36.2970285,
+    "lon": 137.6098128
+   },
+   "end": {
+    "lat": 36.2966462,
+    "lon": 137.609765
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/124507091"
+   ]
+  },
+  {
+   "id": "osm-w124507204",
+   "name": null,
+   "surface": null,
+   "lengthM": 21,
+   "start": {
+    "lat": 36.2577195,
+    "lon": 137.5724819
+   },
+   "end": {
+    "lat": 36.2575335,
+    "lon": 137.5724229
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/124507204"
+   ]
+  },
+  {
+   "id": "osm-w124508799",
+   "name": null,
+   "surface": null,
+   "lengthM": 38,
+   "start": {
+    "lat": 36.287455,
+    "lon": 137.582543
+   },
+   "end": {
+    "lat": 36.2871682,
+    "lon": 137.5823129
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/124508799"
+   ]
+  },
+  {
+   "id": "osm-w124509198",
+   "name": "右俣林道",
+   "surface": null,
+   "lengthM": 22,
+   "start": {
+    "lat": 36.2931822,
+    "lon": 137.6029136
+   },
+   "end": {
+    "lat": 36.2930854,
+    "lon": 137.6026945
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/124509198"
+   ]
+  },
+  {
+   "id": "osm-w146366018",
+   "name": null,
+   "surface": null,
+   "lengthM": 22,
+   "start": {
+    "lat": 36.4009867,
+    "lon": 137.6815004
+   },
+   "end": {
+    "lat": 36.4011787,
+    "lon": 137.6815449
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/146366018"
+   ]
+  },
+  {
+   "id": "osm-w146366019",
+   "name": null,
+   "surface": null,
+   "lengthM": 24,
+   "start": {
+    "lat": 36.3974846,
+    "lon": 137.6814085
+   },
+   "end": {
+    "lat": 36.3974689,
+    "lon": 137.6816792
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/146366019"
+   ]
+  },
+  {
+   "id": "osm-w150718102",
+   "name": "河童橋",
+   "surface": "wood",
+   "lengthM": 28,
+   "start": {
+    "lat": 36.2489105,
+    "lon": 137.6377053
+   },
+   "end": {
+    "lat": 36.2487767,
+    "lon": 137.637968
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/150718102"
+   ]
+  },
+  {
+   "id": "osm-w150718105",
+   "name": null,
+   "surface": null,
+   "lengthM": 11,
+   "start": {
+    "lat": 36.2563473,
+    "lon": 137.6433416
+   },
+   "end": {
+    "lat": 36.2563996,
+    "lon": 137.6434421
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/150718105"
+   ]
+  },
+  {
+   "id": "osm-w150718107",
+   "name": "新村橋",
+   "surface": null,
+   "lengthM": 85,
+   "start": {
+    "lat": 36.2734918,
+    "lon": 137.6896778
+   },
+   "end": {
+    "lat": 36.2730475,
+    "lon": 137.6904458
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/150718107"
+   ]
+  },
+  {
+   "id": "osm-w150718111",
+   "name": "本谷橋",
+   "surface": null,
+   "lengthM": 19,
+   "start": {
+    "lat": 36.3074016,
+    "lon": 137.6779303
+   },
+   "end": {
+    "lat": 36.3072432,
+    "lon": 137.6778478
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/150718111"
+   ]
+  },
+  {
+   "id": "osm-w150718115",
+   "name": null,
+   "surface": null,
+   "lengthM": 18,
+   "start": {
+    "lat": 36.2530007,
+    "lon": 137.6613842
+   },
+   "end": {
+    "lat": 36.2529385,
+    "lon": 137.661568
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/150718115"
+   ]
+  },
+  {
+   "id": "osm-w150718120",
+   "name": null,
+   "surface": null,
+   "lengthM": 18,
+   "start": {
+    "lat": 36.252989,
+    "lon": 137.6605277
+   },
+   "end": {
+    "lat": 36.2530101,
+    "lon": 137.6607229
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/150718120"
+   ]
+  },
+  {
+   "id": "osm-w150718121",
+   "name": null,
+   "surface": null,
+   "lengthM": 24,
+   "start": {
+    "lat": 36.3144251,
+    "lon": 137.6986769
+   },
+   "end": {
+    "lat": 36.3146039,
+    "lon": 137.6985264
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/150718121"
+   ]
+  },
+  {
+   "id": "osm-w150718132",
+   "name": null,
+   "surface": null,
+   "lengthM": 8,
+   "start": {
+    "lat": 36.2535583,
+    "lon": 137.6368455
+   },
+   "end": {
+    "lat": 36.2536273,
+    "lon": 137.6368689
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/150718132"
+   ]
+  },
+  {
+   "id": "osm-w150718133",
+   "name": null,
+   "surface": null,
+   "lengthM": 19,
+   "start": {
+    "lat": 36.3160398,
+    "lon": 137.6953741
+   },
+   "end": {
+    "lat": 36.3161187,
+    "lon": 137.6951826
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/150718133"
+   ]
+  },
+  {
+   "id": "osm-w150718148",
+   "name": null,
+   "surface": "wood",
+   "lengthM": 14,
+   "start": {
+    "lat": 36.2522354,
+    "lon": 137.6598517
+   },
+   "end": {
+    "lat": 36.2521606,
+    "lon": 137.6599809
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/150718148"
+   ]
+  },
+  {
+   "id": "osm-w150718152",
+   "name": null,
+   "surface": null,
+   "lengthM": 7,
+   "start": {
+    "lat": 36.2560204,
+    "lon": 137.6427779
+   },
+   "end": {
+    "lat": 36.2560498,
+    "lon": 137.6428424
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/150718152"
+   ]
+  },
+  {
+   "id": "osm-w150718153",
+   "name": null,
+   "surface": null,
+   "lengthM": 8,
+   "start": {
+    "lat": 36.2555127,
+    "lon": 137.6387333
+   },
+   "end": {
+    "lat": 36.2555056,
+    "lon": 137.6386477
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/150718153"
+   ]
+  },
+  {
+   "id": "osm-w150718195",
+   "name": "奥上高地自然探勝路",
+   "surface": null,
+   "lengthM": 15,
+   "start": {
+    "lat": 36.2499487,
+    "lon": 137.6698419
+   },
+   "end": {
+    "lat": 36.2499283,
+    "lon": 137.6700121
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/150718195"
+   ]
+  },
+  {
+   "id": "osm-w150718315",
+   "name": null,
+   "surface": null,
+   "lengthM": 45,
+   "start": {
+    "lat": 36.2700582,
+    "lon": 137.6885547
+   },
+   "end": {
+    "lat": 36.2698555,
+    "lon": 137.6889879
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/150718315"
+   ]
+  },
+  {
+   "id": "osm-w150718327",
+   "name": null,
+   "surface": null,
+   "lengthM": 12,
+   "start": {
+    "lat": 36.261361,
+    "lon": 137.6792752
+   },
+   "end": {
+    "lat": 36.2614335,
+    "lon": 137.6793799
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/150718327"
+   ]
+  },
+  {
+   "id": "osm-w150718336",
+   "name": "明神橋",
+   "surface": "wood",
+   "lengthM": 54,
+   "start": {
+    "lat": 36.2521456,
+    "lon": 137.6664198
+   },
+   "end": {
+    "lat": 36.2526023,
+    "lon": 137.6661997
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/150718336"
+   ]
+  },
+  {
+   "id": "osm-w377837348",
+   "name": "小池新道",
+   "surface": null,
+   "lengthM": 5,
+   "start": {
+    "lat": 36.3301193,
+    "lon": 137.5935238
+   },
+   "end": {
+    "lat": 36.3301421,
+    "lon": 137.5935705
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/377837348"
+   ]
+  },
+  {
+   "id": "osm-w377858714",
+   "name": null,
+   "surface": null,
+   "lengthM": 42,
+   "start": {
+    "lat": 36.2859762,
+    "lon": 137.5742777
+   },
+   "end": {
+    "lat": 36.2857915,
+    "lon": 137.5746878
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/377858714"
+   ]
+  },
+  {
+   "id": "osm-w377858715",
+   "name": null,
+   "surface": null,
+   "lengthM": 20,
+   "start": {
+    "lat": 36.2977315,
+    "lon": 137.5776334
+   },
+   "end": {
+    "lat": 36.2979083,
+    "lon": 137.5775904
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/377858715"
+   ]
+  },
+  {
+   "id": "osm-w379084056",
+   "name": "小池新道",
+   "surface": "wood",
+   "lengthM": 18,
+   "start": {
+    "lat": 36.343255,
+    "lon": 137.6004336
+   },
+   "end": {
+    "lat": 36.343388,
+    "lon": 137.6005549
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/379084056"
+   ]
+  },
+  {
+   "id": "osm-w379084057",
+   "name": "小池新道",
+   "surface": "wood",
+   "lengthM": 19,
+   "start": {
+    "lat": 36.3429278,
+    "lon": 137.6002127
+   },
+   "end": {
+    "lat": 36.3430722,
+    "lon": 137.6002963
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/379084057"
+   ]
+  },
+  {
+   "id": "osm-w379084058",
+   "name": "小池新道",
+   "surface": "wood",
+   "lengthM": 14,
+   "start": {
+    "lat": 36.3469616,
+    "lon": 137.6037765
+   },
+   "end": {
+    "lat": 36.3470782,
+    "lon": 137.6037556
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/379084058"
+   ]
+  },
+  {
+   "id": "osm-w379084062",
+   "name": "小池新道",
+   "surface": "wood",
+   "lengthM": 52,
+   "start": {
+    "lat": 36.3460905,
+    "lon": 137.6039857
+   },
+   "end": {
+    "lat": 36.3464936,
+    "lon": 137.6040824
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/379084062"
+   ]
+  },
+  {
+   "id": "osm-w379343618",
+   "name": "小池新道",
+   "surface": null,
+   "lengthM": 4,
+   "start": {
+    "lat": 36.3213582,
+    "lon": 137.5965093
+   },
+   "end": {
+    "lat": 36.3213876,
+    "lon": 137.5965263
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/379343618"
+   ]
+  },
+  {
+   "id": "osm-w432825714",
+   "name": "奥上高地自然探勝路",
+   "surface": null,
+   "lengthM": 14,
+   "start": {
+    "lat": 36.2626588,
+    "lon": 137.6872266
+   },
+   "end": {
+    "lat": 36.2627626,
+    "lon": 137.6873224
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/432825714"
+   ]
+  },
+  {
+   "id": "osm-w432850608",
+   "name": null,
+   "surface": null,
+   "lengthM": 16,
+   "start": {
+    "lat": 36.396228,
+    "lon": 137.6806
+   },
+   "end": {
+    "lat": 36.3962,
+    "lon": 137.680426
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/432850608"
+   ]
+  },
+  {
+   "id": "osm-w446746691",
+   "name": "清水橋",
+   "surface": "concrete",
+   "lengthM": 15,
+   "start": {
+    "lat": 36.2494216,
+    "lon": 137.6388741
+   },
+   "end": {
+    "lat": 36.2493232,
+    "lon": 137.6387662
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/446746691"
+   ]
+  },
+  {
+   "id": "osm-w446757239",
+   "name": null,
+   "surface": null,
+   "lengthM": 8,
+   "start": {
+    "lat": 36.265892,
+    "lon": 137.6902508
+   },
+   "end": {
+    "lat": 36.2659584,
+    "lon": 137.6902045
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/446757239"
+   ]
+  },
+  {
+   "id": "osm-w591934837",
+   "name": "自然探勝路",
+   "surface": "wood",
+   "lengthM": 9,
+   "start": {
+    "lat": 36.2553089,
+    "lon": 137.6387636
+   },
+   "end": {
+    "lat": 36.2553105,
+    "lon": 137.6386675
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/591934837"
+   ]
+  },
+  {
+   "id": "osm-w624202650",
+   "name": null,
+   "surface": null,
+   "lengthM": 6,
+   "start": {
+    "lat": 36.2931032,
+    "lon": 137.6264285
+   },
+   "end": {
+    "lat": 36.2930812,
+    "lon": 137.6263676
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/624202650"
+   ]
+  },
+  {
+   "id": "osm-w624202697",
+   "name": null,
+   "surface": null,
+   "lengthM": 16,
+   "start": {
+    "lat": 36.2809462,
+    "lon": 137.6911153
+   },
+   "end": {
+    "lat": 36.2809883,
+    "lon": 137.6912896
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/624202697"
+   ]
+  },
+  {
+   "id": "osm-w625713068",
+   "name": null,
+   "surface": null,
+   "lengthM": 4,
+   "start": {
+    "lat": 36.3034529,
+    "lon": 137.7567417
+   },
+   "end": {
+    "lat": 36.3034503,
+    "lon": 137.7567838
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/625713068"
+   ]
+  },
+  {
+   "id": "osm-w625719474",
+   "name": null,
+   "surface": null,
+   "lengthM": 17,
+   "start": {
+    "lat": 36.3027337,
+    "lon": 137.7525982
+   },
+   "end": {
+    "lat": 36.3025846,
+    "lon": 137.7525741
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/625719474"
+   ]
+  },
+  {
+   "id": "osm-w633875768",
+   "name": null,
+   "surface": "compacted",
+   "lengthM": 10,
+   "start": {
+    "lat": 36.2523199,
+    "lon": 137.664493
+   },
+   "end": {
+    "lat": 36.2523232,
+    "lon": 137.6643763
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/633875768"
+   ]
+  },
+  {
+   "id": "osm-w633875774",
+   "name": "自然探勝路",
+   "surface": "wood",
+   "lengthM": 6,
+   "start": {
+    "lat": 36.2533792,
+    "lon": 137.6372109
+   },
+   "end": {
+    "lat": 36.253343,
+    "lon": 137.6371674
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/633875774"
+   ]
+  },
+  {
+   "id": "osm-w633875779",
+   "name": "自然探勝路",
+   "surface": "wood",
+   "lengthM": 7,
+   "start": {
+    "lat": 36.2531592,
+    "lon": 137.6369829
+   },
+   "end": {
+    "lat": 36.2531256,
+    "lon": 137.6369172
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/633875779"
+   ]
+  },
+  {
+   "id": "osm-w633888811",
+   "name": "自然研究路",
+   "surface": "wood",
+   "lengthM": 4,
+   "start": {
+    "lat": 36.252019,
+    "lon": 137.6641013
+   },
+   "end": {
+    "lat": 36.2520279,
+    "lon": 137.6640532
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/633888811"
+   ]
+  },
+  {
+   "id": "osm-w697546560",
+   "name": "自然探勝路",
+   "surface": "wood",
+   "lengthM": 4,
+   "start": {
+    "lat": 36.2552604,
+    "lon": 137.6424432
+   },
+   "end": {
+    "lat": 36.2552615,
+    "lon": 137.6423937
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/697546560"
+   ]
+  },
+  {
+   "id": "osm-w697546563",
+   "name": null,
+   "surface": "wood",
+   "lengthM": 9,
+   "start": {
+    "lat": 36.243158,
+    "lon": 137.62417
+   },
+   "end": {
+    "lat": 36.24308,
+    "lon": 137.6241907
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/697546563"
+   ]
+  },
+  {
+   "id": "osm-w697546567",
+   "name": "自然研究路",
+   "surface": "wood",
+   "lengthM": 16,
+   "start": {
+    "lat": 36.2523173,
+    "lon": 137.6599279
+   },
+   "end": {
+    "lat": 36.2523399,
+    "lon": 137.6600989
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/697546567"
+   ]
+  },
+  {
+   "id": "osm-w697546569",
+   "name": "自然探勝路",
+   "surface": "wood",
+   "lengthM": 4,
+   "start": {
+    "lat": 36.255839,
+    "lon": 137.643895
+   },
+   "end": {
+    "lat": 36.2558039,
+    "lon": 137.6438722
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/697546569"
+   ]
+  },
+  {
+   "id": "osm-w697546571",
+   "name": "自然探勝路",
+   "surface": "wood",
+   "lengthM": 7,
+   "start": {
+    "lat": 36.2557152,
+    "lon": 137.6437593
+   },
+   "end": {
+    "lat": 36.2556958,
+    "lon": 137.6436881
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/697546571"
+   ]
+  },
+  {
+   "id": "osm-w715673272",
+   "name": null,
+   "surface": null,
+   "lengthM": 10,
+   "start": {
+    "lat": 36.4009993,
+    "lon": 137.7420947
+   },
+   "end": {
+    "lat": 36.4009125,
+    "lon": 137.7420922
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/715673272"
+   ]
+  },
+  {
+   "id": "osm-w720899075",
+   "name": null,
+   "surface": null,
+   "lengthM": 8,
+   "start": {
+    "lat": 36.2444906,
+    "lon": 137.6244879
+   },
+   "end": {
+    "lat": 36.2444289,
+    "lon": 137.6244436
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/720899075"
+   ]
+  },
+  {
+   "id": "osm-w721144729",
+   "name": null,
+   "surface": null,
+   "lengthM": 6,
+   "start": {
+    "lat": 36.2523951,
+    "lon": 137.5795146
+   },
+   "end": {
+    "lat": 36.2523518,
+    "lon": 137.5794797
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/721144729"
+   ]
+  },
+  {
+   "id": "osm-w721590733",
+   "name": null,
+   "surface": "wood",
+   "lengthM": 3,
+   "start": {
+    "lat": 36.2506879,
+    "lon": 137.6434632
+   },
+   "end": {
+    "lat": 36.2506977,
+    "lon": 137.6434947
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/721590733"
+   ]
+  },
+  {
+   "id": "osm-w721590736",
+   "name": null,
+   "surface": "wood",
+   "lengthM": 5,
+   "start": {
+    "lat": 36.251073,
+    "lon": 137.6419993
+   },
+   "end": {
+    "lat": 36.2511162,
+    "lon": 137.6420134
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/721590736"
+   ]
+  },
+  {
+   "id": "osm-w721590738",
+   "name": null,
+   "surface": "concrete",
+   "lengthM": 6,
+   "start": {
+    "lat": 36.2513277,
+    "lon": 137.6409486
+   },
+   "end": {
+    "lat": 36.2513833,
+    "lon": 137.6409506
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/721590738"
+   ]
+  },
+  {
+   "id": "osm-w721590742",
+   "name": null,
+   "surface": null,
+   "lengthM": 7,
+   "start": {
+    "lat": 36.2506241,
+    "lon": 137.6395726
+   },
+   "end": {
+    "lat": 36.2506814,
+    "lon": 137.6395485
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/721590742"
+   ]
+  },
+  {
+   "id": "osm-w727062919",
+   "name": null,
+   "surface": null,
+   "lengthM": 4,
+   "start": {
+    "lat": 36.3938353,
+    "lon": 137.7464861
+   },
+   "end": {
+    "lat": 36.3938008,
+    "lon": 137.7464875
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/727062919"
+   ]
+  },
+  {
+   "id": "osm-w727172565",
+   "name": null,
+   "surface": null,
+   "lengthM": 4,
+   "start": {
+    "lat": 36.3684746,
+    "lon": 137.7639507
+   },
+   "end": {
+    "lat": 36.3684549,
+    "lon": 137.76391
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/727172565"
+   ]
+  },
+  {
+   "id": "osm-w727208769",
+   "name": "奥上高地自然探勝路",
+   "surface": null,
+   "lengthM": 8,
+   "start": {
+    "lat": 36.2924698,
+    "lon": 137.6980527
+   },
+   "end": {
+    "lat": 36.2925325,
+    "lon": 137.6981011
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/727208769"
+   ]
+  },
+  {
+   "id": "osm-w926244224",
+   "name": "小池新道",
+   "surface": null,
+   "lengthM": 5,
+   "start": {
+    "lat": 36.3223494,
+    "lon": 137.5968548
+   },
+   "end": {
+    "lat": 36.3223898,
+    "lon": 137.5968309
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/926244224"
+   ]
+  },
+  {
+   "id": "osm-w926248243",
+   "name": null,
+   "surface": null,
+   "lengthM": 8,
+   "start": {
+    "lat": 36.2450303,
+    "lon": 137.6334988
+   },
+   "end": {
+    "lat": 36.2450974,
+    "lon": 137.6335202
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/926248243"
+   ]
+  },
+  {
+   "id": "osm-w929751528",
+   "name": null,
+   "surface": null,
+   "lengthM": 7,
+   "start": {
+    "lat": 36.3235275,
+    "lon": 137.6298092
+   },
+   "end": {
+    "lat": 36.3235871,
+    "lon": 137.6297759
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/929751528"
+   ]
+  },
+  {
+   "id": "osm-w929751529",
+   "name": null,
+   "surface": null,
+   "lengthM": 7,
+   "start": {
+    "lat": 36.3230647,
+    "lon": 137.6298171
+   },
+   "end": {
+    "lat": 36.323025,
+    "lon": 137.6297504
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/929751529"
+   ]
+  },
+  {
+   "id": "osm-w1213757227",
+   "name": "自然探勝路",
+   "surface": "wood",
+   "lengthM": 57,
+   "start": {
+    "lat": 36.2548841,
+    "lon": 137.6474612
+   },
+   "end": {
+    "lat": 36.2549944,
+    "lon": 137.6468441
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/1213757227"
+   ]
+  },
+  {
+   "id": "osm-w1443452801",
+   "name": null,
+   "surface": null,
+   "lengthM": 14,
+   "start": {
+    "lat": 36.2505412,
+    "lon": 137.6384039
+   },
+   "end": {
+    "lat": 36.2504343,
+    "lon": 137.6384836
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/1443452801"
+   ]
+  },
+  {
+   "id": "osm-w1532151187",
+   "name": null,
+   "surface": "wood",
+   "lengthM": 13,
+   "start": {
+    "lat": 36.2530969,
+    "lon": 137.6645164
+   },
+   "end": {
+    "lat": 36.2530002,
+    "lon": 137.664604
+   },
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/1532151187"
+   ]
+  }
+ ],
+ "peaksAndSaddles": [
+  {
+   "id": "osm-n165028676",
+   "name": "奥穂高岳",
+   "natural": "peak",
+   "lat": 36.289206,
+   "lon": 137.647981,
+   "ele": 3190,
+   "eleOsm": "3190",
+   "eleDemM": 3181.7,
+   "sure": "verified",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/165028676"
+   ]
+  },
+  {
+   "id": "osm-n165047112",
+   "name": "前穂高岳",
+   "natural": "peak",
+   "lat": 36.281983,
+   "lon": 137.660584,
+   "ele": 3090,
+   "eleOsm": "3090",
+   "eleDemM": 3090.0,
+   "sure": "verified",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/165047112"
+   ]
+  },
+  {
+   "id": "osm-n582994395",
+   "name": "槍ヶ岳",
+   "natural": "peak",
+   "lat": 36.34198,
+   "lon": 137.647629,
+   "ele": 3180,
+   "eleOsm": "3180",
+   "eleDemM": 3176.6,
+   "sure": "verified",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/582994395"
+   ]
+  },
+  {
+   "id": "osm-n1332040844",
+   "name": "岩苔乗越",
+   "natural": "saddle",
+   "lat": 36.412271,
+   "lon": 137.601446,
+   "ele": 2731,
+   "eleOsm": null,
+   "eleDemM": 2730.6,
+   "sure": "estimated",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/1332040844"
+   ]
+  },
+  {
+   "id": "osm-n1385692609",
+   "name": "白出のコル",
+   "natural": "saddle",
+   "lat": 36.293805,
+   "lon": 137.647793,
+   "ele": 2986,
+   "eleOsm": null,
+   "eleDemM": 2985.5,
+   "sure": "estimated",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/1385692609"
+   ]
+  },
+  {
+   "id": "osm-n1385731843",
+   "name": "千丈乗越",
+   "natural": "saddle",
+   "lat": 36.342405,
+   "lon": 137.635992,
+   "ele": 2722,
+   "eleOsm": null,
+   "eleDemM": 2722.1,
+   "sure": "estimated",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/1385731843"
+   ]
+  },
+  {
+   "id": "osm-n1385732694",
+   "name": "大ノマ乗越",
+   "natural": "saddle",
+   "lat": 36.347588,
+   "lon": 137.591279,
+   "ele": 2458,
+   "eleOsm": null,
+   "eleDemM": 2458.3,
+   "sure": "estimated",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/1385732694"
+   ]
+  },
+  {
+   "id": "osm-n1596319442",
+   "name": "水俣乗越",
+   "natural": "saddle",
+   "lat": 36.336867,
+   "lon": 137.670176,
+   "ele": 2474,
+   "eleOsm": null,
+   "eleDemM": 2473.6,
+   "sure": "estimated",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/1596319442"
+   ]
+  },
+  {
+   "id": "osm-n1636036368",
+   "name": "常念乗越",
+   "natural": "saddle",
+   "lat": 36.33341,
+   "lon": 137.727518,
+   "ele": 2457,
+   "eleOsm": null,
+   "eleDemM": 2456.8,
+   "sure": "estimated",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/1636036368"
+   ]
+  },
+  {
+   "id": "osm-n1659668314",
+   "name": "東沢乗越",
+   "natural": "saddle",
+   "lat": 36.421689,
+   "lon": 137.722582,
+   "ele": 2253,
+   "eleOsm": "2253",
+   "eleDemM": 2249.9,
+   "sure": "verified",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/1659668314"
+   ]
+  },
+  {
+   "id": "osm-n1845028382",
+   "name": "大天井岳",
+   "natural": "peak",
+   "lat": 36.364993,
+   "lon": 137.701123,
+   "ele": 2922,
+   "eleOsm": "2922.1",
+   "eleDemM": 2920.6,
+   "sure": "verified",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/1845028382"
+   ]
+  },
+  {
+   "id": "osm-n1851334989",
+   "name": "大喰岳",
+   "natural": "peak",
+   "lat": 36.335812,
+   "lon": 137.646056,
+   "ele": 3101,
+   "eleOsm": "3101",
+   "eleDemM": 3097.9,
+   "sure": "verified",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/1851334989"
+   ]
+  },
+  {
+   "id": "osm-n1851336908",
+   "name": "中岳",
+   "natural": "peak",
+   "lat": 36.329817,
+   "lon": 137.646683,
+   "ele": 3084,
+   "eleOsm": "3084",
+   "eleDemM": 3082.8,
+   "sure": "verified",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/1851336908"
+   ]
+  },
+  {
+   "id": "osm-n1851358192",
+   "name": "南岳",
+   "natural": "peak",
+   "lat": 36.319056,
+   "lon": 137.650752,
+   "ele": 3033,
+   "eleOsm": "3032.68",
+   "eleDemM": 3031.9,
+   "sure": "verified",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/1851358192"
+   ]
+  },
+  {
+   "id": "osm-n1905551361",
+   "name": "涸沢岳",
+   "natural": "peak",
+   "lat": 36.296584,
+   "lon": 137.646706,
+   "ele": 3103,
+   "eleOsm": "3103.3",
+   "eleDemM": 3100.3,
+   "sure": "verified",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/1905551361"
+   ]
+  },
+  {
+   "id": "osm-n1905561845",
+   "name": "北穂高岳",
+   "natural": "peak",
+   "lat": 36.302468,
+   "lon": 137.652048,
+   "ele": 3106,
+   "eleOsm": "3106",
+   "eleDemM": 3097.1,
+   "sure": "verified",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/1905561845"
+   ]
+  },
+  {
+   "id": "osm-n1909957478",
+   "name": "西穂独標",
+   "natural": "peak",
+   "lat": 36.272535,
+   "lon": 137.626394,
+   "ele": 2674,
+   "eleOsm": "2674",
+   "eleDemM": 2692.7,
+   "sure": "estimated",
+   "note": "OSM の ele と DEM が 15 m 以上ずれる（峰の先端の細さのため）",
+   "sources": [
+    "https://www.openstreetmap.org/node/1909957478"
+   ]
+  },
+  {
+   "id": "osm-n1909973385",
+   "name": "間ノ岳",
+   "natural": "peak",
+   "lat": 36.281394,
+   "lon": 137.633718,
+   "ele": 2907,
+   "eleOsm": "2907",
+   "eleDemM": 2888.8,
+   "sure": "estimated",
+   "note": "OSM の ele と DEM が 15 m 以上ずれる（峰の先端の細さのため）",
+   "sources": [
+    "https://www.openstreetmap.org/node/1909973385"
+   ]
+  },
+  {
+   "id": "osm-n1910974263",
+   "name": "ジャンダルム",
+   "natural": "peak",
+   "lat": 36.287693,
+   "lon": 137.643683,
+   "ele": 3163,
+   "eleOsm": "3163",
+   "eleDemM": 3144.7,
+   "sure": "estimated",
+   "note": "OSM の ele と DEM が 15 m 以上ずれる（峰の先端の細さのため）",
+   "sources": [
+    "https://www.openstreetmap.org/node/1910974263"
+   ]
+  },
+  {
+   "id": "osm-n1954346340",
+   "name": "燕岳",
+   "natural": "peak",
+   "lat": 36.406859,
+   "lon": 137.712772,
+   "ele": 2763,
+   "eleOsm": "2762.9",
+   "eleDemM": 2760.3,
+   "sure": "verified",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/1954346340"
+   ]
+  },
+  {
+   "id": "osm-n1954353628",
+   "name": "常念岳",
+   "natural": "peak",
+   "lat": 36.325534,
+   "lon": 137.727598,
+   "ele": 2857,
+   "eleOsm": "2857",
+   "eleDemM": 2849.7,
+   "sure": "verified",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/1954353628"
+   ]
+  },
+  {
+   "id": "osm-n3268398651",
+   "name": "三俣蓮華岳",
+   "natural": "peak",
+   "lat": 36.39002,
+   "lon": 137.587729,
+   "ele": 2841,
+   "eleOsm": "2841.4",
+   "eleDemM": 2840.1,
+   "sure": "verified",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/3268398651"
+   ]
+  },
+  {
+   "id": "osm-n3268400984",
+   "name": "祖父岳",
+   "natural": "peak",
+   "lat": 36.411182,
+   "lon": 137.591162,
+   "ele": 2825,
+   "eleOsm": "2825",
+   "eleDemM": 2821.3,
+   "sure": "verified",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/3268400984"
+   ]
+  },
+  {
+   "id": "osm-n3268400999",
+   "name": "鷲羽岳",
+   "natural": "peak",
+   "lat": 36.403024,
+   "lon": 137.605245,
+   "ele": 2924,
+   "eleOsm": "2924.4",
+   "eleDemM": 2923.4,
+   "sure": "verified",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/3268400999"
+   ]
+  },
+  {
+   "id": "osm-n3787676292",
+   "name": "抜戸岳",
+   "natural": "peak",
+   "lat": 36.327659,
+   "lon": 137.575159,
+   "ele": 2813,
+   "eleOsm": "2812.9",
+   "eleDemM": 2811.3,
+   "sure": "verified",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/3787676292"
+   ]
+  },
+  {
+   "id": "osm-n3812403647",
+   "name": "大ノマ岳",
+   "natural": "peak",
+   "lat": 36.344349,
+   "lon": 137.585347,
+   "ele": 2662,
+   "eleOsm": "2662",
+   "eleDemM": 2664.3,
+   "sure": "verified",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/3812403647"
+   ]
+  },
+  {
+   "id": "osm-n3824508868",
+   "name": "弓折乗越",
+   "natural": "saddle",
+   "lat": 36.351176,
+   "lon": 137.597234,
+   "ele": 2555,
+   "eleOsm": null,
+   "eleDemM": 2555.2,
+   "sure": "estimated",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/3824508868"
+   ]
+  },
+  {
+   "id": "osm-n3828661209",
+   "name": "弓折岳",
+   "natural": "peak",
+   "lat": 36.34952,
+   "lon": 137.596524,
+   "ele": 2592,
+   "eleOsm": "2592",
+   "eleDemM": 2590.9,
+   "sure": "verified",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/3828661209"
+   ]
+  },
+  {
+   "id": "osm-n4409159489",
+   "name": "双六岳",
+   "natural": "peak",
+   "lat": 36.371883,
+   "lon": 137.587121,
+   "ele": 2860,
+   "eleOsm": "2860.4",
+   "eleDemM": 2859.4,
+   "sure": "verified",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/4409159489"
+   ]
+  },
+  {
+   "id": "osm-n4409159589",
+   "name": "赤岳",
+   "natural": "peak",
+   "lat": 36.369758,
+   "lon": 137.632853,
+   "ele": 2411,
+   "eleOsm": null,
+   "eleDemM": 2410.9,
+   "sure": "estimated",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/4409159589"
+   ]
+  },
+  {
+   "id": "osm-n5368226953",
+   "name": "樅沢岳",
+   "natural": "peak",
+   "lat": 36.366572,
+   "lon": 137.607861,
+   "ele": 2755,
+   "eleOsm": "2755",
+   "eleDemM": 2751.5,
+   "sure": "verified",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/5368226953"
+   ]
+  },
+  {
+   "id": "osm-n5368227789",
+   "name": "硫黄岳",
+   "natural": "peak",
+   "lat": 36.380637,
+   "lon": 137.650613,
+   "ele": 2554,
+   "eleOsm": "2554",
+   "eleDemM": 2549.5,
+   "sure": "verified",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/5368227789"
+   ]
+  },
+  {
+   "id": "osm-n5368236971",
+   "name": "東天井岳",
+   "natural": "peak",
+   "lat": 36.353414,
+   "lon": 137.715558,
+   "ele": 2814,
+   "eleOsm": "2814",
+   "eleDemM": 2810.8,
+   "sure": "verified",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/5368236971"
+   ]
+  },
+  {
+   "id": "osm-n5368253454",
+   "name": "蝶ヶ岳",
+   "natural": "peak",
+   "lat": 36.287428,
+   "lon": 137.726063,
+   "ele": 2677,
+   "eleOsm": "2677",
+   "eleDemM": 2670.3,
+   "sure": "verified",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/5368253454"
+   ]
+  },
+  {
+   "id": "osm-n5368253455",
+   "name": "横通岳",
+   "natural": "peak",
+   "lat": 36.342639,
+   "lon": 137.726987,
+   "ele": 2767,
+   "eleOsm": "2767.1",
+   "eleDemM": 2766.2,
+   "sure": "verified",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/5368253455"
+   ]
+  },
+  {
+   "id": "osm-n5368253606",
+   "name": "大滝山",
+   "natural": "peak",
+   "lat": 36.274115,
+   "lon": 137.743245,
+   "ele": 2616,
+   "eleOsm": "2616",
+   "eleDemM": 2615.5,
+   "sure": "verified",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/5368253606"
+   ]
+  },
+  {
+   "id": "osm-n5368256868",
+   "name": "西岳",
+   "natural": "peak",
+   "lat": 36.337236,
+   "lon": 137.67958,
+   "ele": 2758,
+   "eleOsm": "2758",
+   "eleDemM": 2756.5,
+   "sure": "verified",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/5368256868"
+   ]
+  },
+  {
+   "id": "osm-n5368256869",
+   "name": "赤岩岳",
+   "natural": "peak",
+   "lat": 36.343347,
+   "lon": 137.684053,
+   "ele": 2769,
+   "eleOsm": "2768.9",
+   "eleDemM": 2766.9,
+   "sure": "verified",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/5368256869"
+   ]
+  },
+  {
+   "id": "osm-n5368258425",
+   "name": "赤沢山",
+   "natural": "peak",
+   "lat": 36.329207,
+   "lon": 137.679757,
+   "ele": 2670,
+   "eleOsm": "2670",
+   "eleDemM": 2669.9,
+   "sure": "verified",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/5368258425"
+   ]
+  },
+  {
+   "id": "osm-n5383393618",
+   "name": "南真砂岳",
+   "natural": "peak",
+   "lat": 36.413478,
+   "lon": 137.641734,
+   "ele": 2713,
+   "eleOsm": "2713",
+   "eleDemM": 2711.2,
+   "sure": "verified",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/5383393618"
+   ]
+  },
+  {
+   "id": "osm-n5894339238",
+   "name": "西穂高岳",
+   "natural": "peak",
+   "lat": 36.279015,
+   "lon": 137.629053,
+   "ele": 2909,
+   "eleOsm": "2909",
+   "eleDemM": 2903.6,
+   "sure": "verified",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/5894339238"
+   ]
+  },
+  {
+   "id": "osm-n5894346471",
+   "name": "明神岳",
+   "natural": "peak",
+   "lat": 36.274689,
+   "lon": 137.660272,
+   "ele": 2931,
+   "eleOsm": "2931",
+   "eleDemM": 2920.6,
+   "sure": "verified",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/5894346471"
+   ]
+  },
+  {
+   "id": "osm-n5894707200",
+   "name": "奥丸山",
+   "natural": "peak",
+   "lat": 36.324124,
+   "lon": 137.619314,
+   "ele": 2440,
+   "eleOsm": "2440",
+   "eleDemM": 2438.4,
+   "sure": "verified",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/5894707200"
+   ]
+  },
+  {
+   "id": "osm-n5907703906",
+   "name": "前常念岳",
+   "natural": "peak",
+   "lat": 36.32304,
+   "lon": 137.73811,
+   "ele": 2662,
+   "eleOsm": "2661.9",
+   "eleDemM": 2660.8,
+   "sure": "verified",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/5907703906"
+   ]
+  },
+  {
+   "id": "osm-n6775259003",
+   "name": "割谷山",
+   "natural": "peak",
+   "lat": 36.245858,
+   "lon": 137.600724,
+   "ele": 2224,
+   "eleOsm": "2224",
+   "eleDemM": 2222.2,
+   "sure": "verified",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/6775259003"
+   ]
+  },
+  {
+   "id": "osm-n6780406948",
+   "name": "蝶槍",
+   "natural": "peak",
+   "lat": 36.300084,
+   "lon": 137.721953,
+   "ele": 2666,
+   "eleOsm": null,
+   "eleDemM": 2665.7,
+   "sure": "estimated",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/6780406948"
+   ]
+  },
+  {
+   "id": "osm-n6780615617",
+   "name": "硫黄乗越",
+   "natural": "saddle",
+   "lat": 36.364749,
+   "lon": 137.618724,
+   "ele": 2603,
+   "eleOsm": null,
+   "eleDemM": 2603.0,
+   "sure": "estimated",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/6780615617"
+   ]
+  },
+  {
+   "id": "osm-n7245273022",
+   "name": "湯俣岳",
+   "natural": "peak",
+   "lat": 36.41052,
+   "lon": 137.66091,
+   "ele": 2379,
+   "eleOsm": "2378.8",
+   "eleDemM": 2376.9,
+   "sure": "verified",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/7245273022"
+   ]
+  },
+  {
+   "id": "osm-n8579047191",
+   "name": "ワリモ岳",
+   "natural": "peak",
+   "lat": 36.408293,
+   "lon": 137.60383,
+   "ele": 2888,
+   "eleOsm": "2888",
+   "eleDemM": 2886.1,
+   "sure": "verified",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/8579047191"
+   ]
+  },
+  {
+   "id": "osm-n8608527114",
+   "name": "独標",
+   "natural": "peak",
+   "lat": 36.353341,
+   "lon": 137.655513,
+   "ele": 2899,
+   "eleOsm": "2899",
+   "eleDemM": 2895.2,
+   "sure": "verified",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/8608527114"
+   ]
+  },
+  {
+   "id": "osm-n8608527116",
+   "name": "牛首山",
+   "natural": "peak",
+   "lat": 36.365891,
+   "lon": 137.686065,
+   "ele": 2550,
+   "eleOsm": null,
+   "eleDemM": 2549.5,
+   "sure": "estimated",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/8608527116"
+   ]
+  },
+  {
+   "id": "osm-n8622214459",
+   "name": "中崎山",
+   "natural": "peak",
+   "lat": 36.298268,
+   "lon": 137.587686,
+   "ele": 1744,
+   "eleOsm": "1744.1",
+   "eleDemM": 1743.6,
+   "sure": "verified",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/8622214459"
+   ]
+  },
+  {
+   "id": "osm-n8622214474",
+   "name": "茶臼ノ頭",
+   "natural": "peak",
+   "lat": 36.276565,
+   "lon": 137.670514,
+   "ele": 2535,
+   "eleOsm": "2535",
+   "eleDemM": 2530.2,
+   "sure": "verified",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/8622214474"
+   ]
+  },
+  {
+   "id": "osm-n8622214476",
+   "name": "長七ノ頭",
+   "natural": "peak",
+   "lat": 36.268865,
+   "lon": 137.668519,
+   "ele": 2320,
+   "eleOsm": "2320",
+   "eleDemM": 2315.5,
+   "sure": "verified",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/8622214476"
+   ]
+  },
+  {
+   "id": "osm-n8636777551",
+   "name": "双六南峰",
+   "natural": "peak",
+   "lat": 36.36656,
+   "lon": 137.584149,
+   "ele": 2819,
+   "eleOsm": "2819",
+   "eleDemM": 2817.5,
+   "sure": "verified",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/8636777551"
+   ]
+  },
+  {
+   "id": "osm-n8677560335",
+   "name": "東餓鬼岳",
+   "natural": "peak",
+   "lat": 36.419448,
+   "lon": 137.739943,
+   "ele": 2490,
+   "eleOsm": "2490.4",
+   "eleDemM": 2489.9,
+   "sure": "verified",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/8677560335"
+   ]
+  },
+  {
+   "id": "osm-n8677560336",
+   "name": "清水岳",
+   "natural": "peak",
+   "lat": 36.41071,
+   "lon": 137.753853,
+   "ele": 2245,
+   "eleOsm": "2245",
+   "eleDemM": 2242.6,
+   "sure": "verified",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/8677560336"
+   ]
+  },
+  {
+   "id": "osm-n8678200844",
+   "name": "下丸山",
+   "natural": "peak",
+   "lat": 36.324254,
+   "lon": 137.604534,
+   "ele": 1852,
+   "eleOsm": "1852",
+   "eleDemM": 1850.0,
+   "sure": "verified",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/8678200844"
+   ]
+  },
+  {
+   "id": "osm-n8678200845",
+   "name": "長塀山",
+   "natural": "peak",
+   "lat": 36.278975,
+   "lon": 137.716111,
+   "ele": 2565,
+   "eleOsm": "2565.1",
+   "eleDemM": 2564.3,
+   "sure": "verified",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/8678200845"
+   ]
+  },
+  {
+   "id": "osm-n8703175829",
+   "name": "中山",
+   "natural": "peak",
+   "lat": 36.325289,
+   "lon": 137.704624,
+   "ele": 2492,
+   "eleOsm": "2492.1",
+   "eleDemM": 2492.0,
+   "sure": "verified",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/8703175829"
+   ]
+  },
+  {
+   "id": "osm-n8755761841",
+   "name": "蒲田富士",
+   "natural": "peak",
+   "lat": 36.299344,
+   "lon": 137.635824,
+   "ele": 2742,
+   "eleOsm": "2742",
+   "eleDemM": 2735.8,
+   "sure": "verified",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/8755761841"
+   ]
+  },
+  {
+   "id": "osm-n10547815472",
+   "name": "小槍",
+   "natural": "peak",
+   "lat": 36.343074,
+   "lon": 137.646105,
+   "ele": 3030,
+   "eleOsm": "3030",
+   "eleDemM": 2999.7,
+   "sure": "estimated",
+   "note": "OSM の 3,030 m と DEM の約 3,000 m が 30 m ずれる（細い岩峰で DEM が表せない）。OSM の値を採用。",
+   "sources": [
+    "https://www.openstreetmap.org/node/10547815472"
+   ]
+  },
+  {
+   "id": "osm-n10698712315",
+   "name": "屏風の頭",
+   "natural": "peak",
+   "lat": 36.299455,
+   "lon": 137.678196,
+   "ele": 2575,
+   "eleOsm": "2574.7",
+   "eleDemM": 2575.2,
+   "sure": "verified",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/10698712315"
+   ]
+  },
+  {
+   "id": "osm-n10713510934",
+   "name": "屏風の耳",
+   "natural": "peak",
+   "lat": 36.29768,
+   "lon": 137.67773,
+   "ele": 2566,
+   "eleOsm": "2565.6",
+   "eleDemM": 2563.6,
+   "sure": "verified",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/10713510934"
+   ]
+  },
+  {
+   "id": "osm-n10781534710",
+   "name": "ｖ",
+   "natural": "peak",
+   "lat": 36.284107,
+   "lon": 137.662408,
+   "ele": 2964,
+   "eleOsm": null,
+   "eleDemM": 2963.6,
+   "sure": "estimated",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/10781534710"
+   ]
+  },
+  {
+   "id": "osm-n10781534934",
+   "name": "Ⅲ",
+   "natural": "peak",
+   "lat": 36.283279,
+   "lon": 137.660974,
+   "ele": 3030,
+   "eleOsm": null,
+   "eleDemM": 3030.2,
+   "sure": "estimated",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/10781534934"
+   ]
+  },
+  {
+   "id": "osm-n13403992512",
+   "name": "Ⅳ",
+   "natural": "peak",
+   "lat": 36.283682,
+   "lon": 137.661328,
+   "ele": 2955,
+   "eleOsm": null,
+   "eleDemM": 2955.1,
+   "sure": "estimated",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/13403992512"
+   ]
+  },
+  {
+   "id": "osm-n13403992535",
+   "name": "Ⅱ",
+   "natural": "peak",
+   "lat": 36.282824,
+   "lon": 137.660491,
+   "ele": 3062,
+   "eleOsm": null,
+   "eleDemM": 3062.4,
+   "sure": "estimated",
+   "note": "",
+   "sources": [
+    "https://www.openstreetmap.org/node/13403992535"
+   ]
+  }
+ ],
+ "spots": [
+  {
+   "id": "dk_ladder_s",
+   "kind": "ladder",
+   "name": "南岳からの長いハシゴ下り",
+   "route": "daikiretto",
+   "start": {
+    "lat": 36.316353,
+    "lon": 137.650369,
+    "ele": 2988
+   },
+   "end": {
+    "lat": 36.314712,
+    "lon": 137.649672,
+    "ele": 2871
+   },
+   "distAlongRouteM": [
+    100,
+    330
+   ],
+   "lengthM": 230,
+   "basis": "DEM と区間の並び（大キレット南岳側）",
+   "sure": "estimated",
+   "note": "OSM にこの区間の ladder / safety_rope / assisted_trail の記載が無い（この範囲で 0 件）ため、位置・長さはルートの標高の形（国土地理院 DEM）と、一般に知られた区間の並びからの推定。現地・出典での確認が要る。",
+   "eleRange": [
+    2871,
+    2988
+   ]
+  },
+  {
+   "id": "dk_chain_s",
+   "kind": "chain",
+   "name": "最低コルへの鎖・岩場下り",
+   "route": "daikiretto",
+   "start": {
+    "lat": 36.314712,
+    "lon": 137.649672,
+    "ele": 2871
+   },
+   "end": {
+    "lat": 36.310771,
+    "lon": 137.649327,
+    "ele": 2744
+   },
+   "distAlongRouteM": [
+    330,
+    789
+   ],
+   "lengthM": 459,
+   "basis": "同上",
+   "sure": "estimated",
+   "note": "OSM にこの区間の ladder / safety_rope / assisted_trail の記載が無い（この範囲で 0 件）ため、位置・長さはルートの標高の形（国土地理院 DEM）と、一般に知られた区間の並びからの推定。現地・出典での確認が要る。",
+   "eleRange": [
+    2750,
+    2871
+   ]
+  },
+  {
+   "id": "dk_col",
+   "kind": "exposed",
+   "name": "大キレット最低コル（両側が切れ落ちる）",
+   "route": "daikiretto",
+   "start": {
+    "lat": 36.311117,
+    "lon": 137.649447,
+    "ele": 2757
+   },
+   "end": {
+    "lat": 36.31042,
+    "lon": 137.649245,
+    "ele": 2756
+   },
+   "distAlongRouteM": [
+    749,
+    829
+   ],
+   "lengthM": 80,
+   "basis": "DEM（ルート上の最も低い所、標高約 2,743 m）",
+   "sure": "estimated",
+   "note": "標高は DEM、位置はルートの最低点。OSM にこの区間の ladder / safety_rope / assisted_trail の記載が無い（この範囲で 0 件）ため、位置・長さはルートの標高の形（国土地理院 DEM）と、一般に知られた区間の並びからの推定。現地・出典での確認が要る。",
+   "eleRange": [
+    2744,
+    2757
+   ]
+  },
+  {
+   "id": "dk_hasegawa",
+   "kind": "chain",
+   "name": "長谷川ピーク（鎖・ハシゴ）",
+   "route": "daikiretto",
+   "start": {
+    "lat": 36.308708,
+    "lon": 137.648854,
+    "ele": 2790
+   },
+   "end": {
+    "lat": 36.307789,
+    "lon": 137.649575,
+    "ele": 2822
+   },
+   "distAlongRouteM": [
+    1034,
+    1164
+   ],
+   "lengthM": 130,
+   "basis": "DEM（ルートの局所最高点 約 2,836 m。公表値 2,841 m は未再確認）",
+   "sure": "estimated",
+   "note": "OSM にこの区間の ladder / safety_rope / assisted_trail の記載が無い（この範囲で 0 件）ため、位置・長さはルートの標高の形（国土地理院 DEM）と、一般に知られた区間の並びからの推定。現地・出典での確認が要る。",
+   "eleRange": [
+    2795,
+    2837
+   ]
+  },
+  {
+   "id": "dk_hida",
+   "kind": "chain",
+   "name": "飛騨泣き（鎖・岩場）",
+   "route": "daikiretto",
+   "start": {
+    "lat": 36.307789,
+    "lon": 137.649575,
+    "ele": 2822
+   },
+   "end": {
+    "lat": 36.307039,
+    "lon": 137.650331,
+    "ele": 2799
+   },
+   "distAlongRouteM": [
+    1164,
+    1274
+   ],
+   "lengthM": 110,
+   "basis": "区間の並び（長谷川ピークと A 沢のコルの間と推定）",
+   "sure": "estimated",
+   "note": "OSM にこの区間の ladder / safety_rope / assisted_trail の記載が無い（この範囲で 0 件）ため、位置・長さはルートの標高の形（国土地理院 DEM）と、一般に知られた区間の並びからの推定。現地・出典での確認が要る。",
+   "eleRange": [
+    2796,
+    2819
+   ]
+  },
+  {
+   "id": "dk_kitaho_s",
+   "kind": "ladder",
+   "name": "北穂南峰への取りつき（ハシゴ）",
+   "route": "daikiretto",
+   "start": {
+    "lat": 36.307195,
+    "lon": 137.650112,
+    "ele": 2802
+   },
+   "end": {
+    "lat": 36.306087,
+    "lon": 137.650983,
+    "ele": 2909
+   },
+   "distAlongRouteM": [
+    1247,
+    1397
+   ],
+   "lengthM": 150,
+   "basis": "区間の並び",
+   "sure": "estimated",
+   "note": "OSM にこの区間の ladder / safety_rope / assisted_trail の記載が無い（この範囲で 0 件）ため、位置・長さはルートの標高の形（国土地理院 DEM）と、一般に知られた区間の並びからの推定。現地・出典での確認が要る。",
+   "eleRange": [
+    2796,
+    2910
+   ]
+  },
+  {
+   "id": "dk_kitaho_c",
+   "kind": "chain",
+   "name": "北穂南峰への登り（鎖）",
+   "route": "daikiretto",
+   "start": {
+    "lat": 36.306087,
+    "lon": 137.650983,
+    "ele": 2909
+   },
+   "end": {
+    "lat": 36.304692,
+    "lon": 137.653263,
+    "ele": 2996
+   },
+   "distAlongRouteM": [
+    1397,
+    1667
+   ],
+   "lengthM": 270,
+   "basis": "区間の並び",
+   "sure": "estimated",
+   "note": "OSM にこの区間の ladder / safety_rope / assisted_trail の記載が無い（この範囲で 0 件）ため、位置・長さはルートの標高の形（国土地理院 DEM）と、一般に知られた区間の並びからの推定。現地・出典での確認が要る。",
+   "eleRange": [
+    2909,
+    3000
+   ]
+  },
+  {
+   "id": "ok_ladder",
+   "kind": "ladder",
+   "name": "穂高岳山荘のすぐ上のハシゴ",
+   "route": "okuho_saiho",
+   "start": {
+    "lat": 36.293613,
+    "lon": 137.647586,
+    "ele": 2985
+   },
+   "end": {
+    "lat": 36.292582,
+    "lon": 137.647767,
+    "ele": 3061
+   },
+   "distAlongRouteM": [
+    0,
+    130
+   ],
+   "lengthM": 130,
+   "basis": "区間の並び（山荘直上）",
+   "sure": "estimated",
+   "note": "OSM にこの区間の ladder / safety_rope / assisted_trail の記載が無い（この範囲で 0 件）ため、位置・長さはルートの標高の形（国土地理院 DEM）と、一般に知られた区間の並びからの推定。現地・出典での確認が要る。",
+   "eleRange": [
+    2985,
+    3061
+   ]
+  },
+  {
+   "id": "ok_chain",
+   "kind": "chain",
+   "name": "奥穂高岳への岩場の鎖",
+   "route": "okuho_saiho",
+   "start": {
+    "lat": 36.292582,
+    "lon": 137.647767,
+    "ele": 3061
+   },
+   "end": {
+    "lat": 36.290196,
+    "lon": 137.64766,
+    "ele": 3151
+   },
+   "distAlongRouteM": [
+    130,
+    420
+   ],
+   "lengthM": 290,
+   "basis": "区間の並び",
+   "sure": "estimated",
+   "note": "OSM にこの区間の ladder / safety_rope / assisted_trail の記載が無い（この範囲で 0 件）ため、位置・長さはルートの標高の形（国土地理院 DEM）と、一般に知られた区間の並びからの推定。現地・出典での確認が要る。",
+   "eleRange": [
+    3061,
+    3153
+   ]
+  },
+  {
+   "id": "ok_umanose",
+   "kind": "exposed",
+   "name": "馬の背（両側が切れ落ちる）",
+   "route": "okuho_saiho",
+   "start": {
+    "lat": 36.289192,
+    "lon": 137.648041,
+    "ele": 3181
+   },
+   "end": {
+    "lat": 36.288591,
+    "lon": 137.646539,
+    "ele": 3149
+   },
+   "distAlongRouteM": [
+    607,
+    767
+   ],
+   "lengthM": 160,
+   "basis": "区間の並び（奥穂高岳のすぐ先）",
+   "sure": "estimated",
+   "note": "OSM にこの区間の ladder / safety_rope / assisted_trail の記載が無い（この範囲で 0 件）ため、位置・長さはルートの標高の形（国土地理院 DEM）と、一般に知られた区間の並びからの推定。現地・出典での確認が要る。",
+   "eleRange": [
+    3145,
+    3181
+   ]
+  },
+  {
+   "id": "ok_robanomimi",
+   "kind": "chain",
+   "name": "ロバの耳の岩場",
+   "route": "okuho_saiho",
+   "start": {
+    "lat": 36.2885,
+    "lon": 137.646349,
+    "ele": 3129
+   },
+   "end": {
+    "lat": 36.287994,
+    "lon": 137.645074,
+    "ele": 3079
+   },
+   "distAlongRouteM": [
+    787,
+    917
+   ],
+   "lengthM": 130,
+   "basis": "区間の並び",
+   "sure": "estimated",
+   "note": "OSM にこの区間の ladder / safety_rope / assisted_trail の記載が無い（この範囲で 0 件）ため、位置・長さはルートの標高の形（国土地理院 DEM）と、一般に知られた区間の並びからの推定。現地・出典での確認が要る。",
+   "eleRange": [
+    3082,
+    3144
+   ]
+  },
+  {
+   "id": "ok_jand",
+   "kind": "chain",
+   "name": "ジャンダルム直下の登り",
+   "route": "okuho_saiho",
+   "start": {
+    "lat": 36.28787,
+    "lon": 137.644796,
+    "ele": 3114
+   },
+   "end": {
+    "lat": 36.287732,
+    "lon": 137.643813,
+    "ele": 3143
+   },
+   "distAlongRouteM": [
+    945,
+    1035
+   ],
+   "lengthM": 90,
+   "basis": "区間の並び",
+   "sure": "estimated",
+   "note": "OSM にこの区間の ladder / safety_rope / assisted_trail の記載が無い（この範囲で 0 件）ため、位置・長さはルートの標高の形（国土地理院 DEM）と、一般に知られた区間の並びからの推定。現地・出典での確認が要る。",
+   "eleRange": [
+    3120,
+    3148
+   ]
+  },
+  {
+   "id": "ok_jand_n",
+   "kind": "chain",
+   "name": "ジャンダルムから天狗のコルへの下り",
+   "route": "okuho_saiho",
+   "start": {
+    "lat": 36.287732,
+    "lon": 137.643813,
+    "ele": 3143
+   },
+   "end": {
+    "lat": 36.285271,
+    "lon": 137.639412,
+    "ele": 2927
+   },
+   "distAlongRouteM": [
+    1035,
+    1535
+   ],
+   "lengthM": 500,
+   "basis": "区間の並び",
+   "sure": "estimated",
+   "note": "OSM にこの区間の ladder / safety_rope / assisted_trail の記載が無い（この範囲で 0 件）ため、位置・長さはルートの標高の形（国土地理院 DEM）と、一般に知られた区間の並びからの推定。現地・出典での確認が要る。",
+   "eleRange": [
+    2932,
+    3151
+   ]
+  },
+  {
+   "id": "ok_gyakuso",
+   "kind": "chain",
+   "name": "天狗ノ頭の逆層スラブ",
+   "route": "okuho_saiho",
+   "start": {
+    "lat": 36.284203,
+    "lon": 137.637452,
+    "ele": 2856
+   },
+   "end": {
+    "lat": 36.283334,
+    "lon": 137.636604,
+    "ele": 2898
+   },
+   "distAlongRouteM": [
+    1757,
+    1907
+   ],
+   "lengthM": 150,
+   "basis": "区間の並び（天狗のコルと天狗ノ頭の間）",
+   "sure": "estimated",
+   "note": "OSM にこの区間の ladder / safety_rope / assisted_trail の記載が無い（この範囲で 0 件）ため、位置・長さはルートの標高の形（国土地理院 DEM）と、一般に知られた区間の並びからの推定。現地・出典での確認が要る。",
+   "eleRange": [
+    2849,
+    2897
+   ]
+  },
+  {
+   "id": "ok_nishiho",
+   "kind": "chain",
+   "name": "天狗ノ頭〜間ノ岳〜西穂高岳の岩稜",
+   "route": "okuho_saiho",
+   "start": {
+    "lat": 36.283334,
+    "lon": 137.636604,
+    "ele": 2898
+   },
+   "end": {
+    "lat": 36.278923,
+    "lon": 137.629306,
+    "ele": 2891
+   },
+   "distAlongRouteM": [
+    1907,
+    2756
+   ],
+   "lengthM": 849,
+   "basis": "区間の並び",
+   "sure": "estimated",
+   "note": "OSM にこの区間の ladder / safety_rope / assisted_trail の記載が無い（この範囲で 0 件）ため、位置・長さはルートの標高の形（国土地理院 DEM）と、一般に知られた区間の並びからの推定。現地・出典での確認が要る。",
+   "eleRange": [
+    2820,
+    2900
+   ]
+  },
+  {
+   "id": "ok_dokuhyo",
+   "kind": "chain",
+   "name": "西穂独標の頂上手前の岩場",
+   "route": "okuho_saiho",
+   "start": {
+    "lat": 36.27391,
+    "lon": 137.626495,
+    "ele": 2721
+   },
+   "end": {
+    "lat": 36.272631,
+    "lon": 137.626329,
+    "ele": 2701
+   },
+   "distAlongRouteM": [
+    3421,
+    3571
+   ],
+   "lengthM": 150,
+   "basis": "区間の並び",
+   "sure": "estimated",
+   "note": "OSM にこの区間の ladder / safety_rope / assisted_trail の記載が無い（この範囲で 0 件）ため、位置・長さはルートの標高の形（国土地理院 DEM）と、一般に知られた区間の並びからの推定。現地・出典での確認が要る。",
+   "eleRange": [
+    2678,
+    2714
+   ]
+  },
+  {
+   "id": "kh_chain1",
+   "kind": "chain",
+   "name": "北穂高小屋から涸沢槍へ（岩場の鎖）",
+   "route": "kitaho_hotaka",
+   "start": {
+    "lat": 36.302595,
+    "lon": 137.652224,
+    "ele": 3087
+   },
+   "end": {
+    "lat": 36.299148,
+    "lon": 137.648077,
+    "ele": 2954
+   },
+   "distAlongRouteM": [
+    150,
+    745
+   ],
+   "lengthM": 595,
+   "basis": "区間の並び",
+   "sure": "estimated",
+   "note": "OSM にこの区間の ladder / safety_rope / assisted_trail の記載が無い（この範囲で 0 件）ため、位置・長さはルートの標高の形（国土地理院 DEM）と、一般に知られた区間の並びからの推定。現地・出典での確認が要る。",
+   "eleRange": [
+    2954,
+    3093
+   ]
+  },
+  {
+   "id": "kh_chain2",
+   "kind": "chain",
+   "name": "涸沢槍〜涸沢岳の登り",
+   "route": "kitaho_hotaka",
+   "start": {
+    "lat": 36.299148,
+    "lon": 137.648077,
+    "ele": 2954
+   },
+   "end": {
+    "lat": 36.296581,
+    "lon": 137.646781,
+    "ele": 3092
+   },
+   "distAlongRouteM": [
+    745,
+    1070
+   ],
+   "lengthM": 325,
+   "basis": "区間の並び",
+   "sure": "estimated",
+   "note": "OSM にこの区間の ladder / safety_rope / assisted_trail の記載が無い（この範囲で 0 件）ため、位置・長さはルートの標高の形（国土地理院 DEM）と、一般に知られた区間の並びからの推定。現地・出典での確認が要る。",
+   "eleRange": [
+    2953,
+    3073
+   ]
+  },
+  {
+   "id": "kh_ladder",
+   "kind": "ladder",
+   "name": "涸沢岳から穂高岳山荘への下り（ハシゴ・鎖）",
+   "route": "kitaho_hotaka",
+   "start": {
+    "lat": 36.296581,
+    "lon": 137.646781,
+    "ele": 3092
+   },
+   "end": {
+    "lat": 36.29363,
+    "lon": 137.647783,
+    "ele": 2983
+   },
+   "distAlongRouteM": [
+    1070,
+    1461
+   ],
+   "lengthM": 391,
+   "basis": "区間の並び（山荘のすぐ上にハシゴ）",
+   "sure": "estimated",
+   "note": "OSM にこの区間の ladder / safety_rope / assisted_trail の記載が無い（この範囲で 0 件）ため、位置・長さはルートの標高の形（国土地理院 DEM）と、一般に知られた区間の並びからの推定。現地・出典での確認が要る。",
+   "eleRange": [
+    2983,
+    3104
+   ]
+  },
+  {
+   "id": "hg_ladder",
+   "kind": "ladder",
+   "name": "東鎌尾根のハシゴの続く所",
+   "route": "higashigama",
+   "start": {
+    "lat": 36.337925,
+    "lon": 137.657397,
+    "ele": 2804
+   },
+   "end": {
+    "lat": 36.337447,
+    "lon": 137.664689,
+    "ele": 2583
+   },
+   "distAlongRouteM": [
+    300,
+    1100
+   ],
+   "lengthM": 800,
+   "basis": "DEM の斜度と区間の並び（ヒュッテ大槍〜水俣乗越はハシゴが続くと言われる）",
+   "sure": "estimated",
+   "note": "OSM にこの区間の ladder / safety_rope / assisted_trail の記載が無い（この範囲で 0 件）ため、位置・長さはルートの標高の形（国土地理院 DEM）と、一般に知られた区間の並びからの推定。現地・出典での確認が要る。",
+   "eleRange": [
+    2583,
+    2804
+   ]
+  },
+  {
+   "id": "hg_chain",
+   "kind": "chain",
+   "name": "東鎌尾根の鎖",
+   "route": "higashigama",
+   "start": {
+    "lat": 36.337746,
+    "lon": 137.667187,
+    "ele": 2539
+   },
+   "end": {
+    "lat": 36.336892,
+    "lon": 137.670093,
+    "ele": 2477
+   },
+   "distAlongRouteM": [
+    1383,
+    1683
+   ],
+   "lengthM": 300,
+   "basis": "同上",
+   "sure": "estimated",
+   "note": "OSM にこの区間の ladder / safety_rope / assisted_trail の記載が無い（この範囲で 0 件）ため、位置・長さはルートの標高の形（国土地理院 DEM）と、一般に知られた区間の並びからの推定。現地・出典での確認が要る。",
+   "eleRange": [
+    2478,
+    2541
+   ]
+  },
+  {
+   "id": "jt_ladder",
+   "kind": "ladder",
+   "name": "重太郎新道のハシゴの続く所",
+   "route": "juutaro",
+   "start": {
+    "lat": 36.277761,
+    "lon": 137.65232,
+    "ele": 2424
+   },
+   "end": {
+    "lat": 36.279681,
+    "lon": 137.656209,
+    "ele": 2742
+   },
+   "distAlongRouteM": [
+    700,
+    1250
+   ],
+   "lengthM": 550,
+   "basis": "DEM の斜度・標高帯と区間の並び",
+   "sure": "estimated",
+   "note": "OSM にこの区間の ladder / safety_rope / assisted_trail の記載が無い（この範囲で 0 件）ため、位置・長さはルートの標高の形（国土地理院 DEM）と、一般に知られた区間の並びからの推定。現地・出典での確認が要る。",
+   "eleRange": [
+    2424,
+    2742
+   ]
+  },
+  {
+   "id": "jt_chain",
+   "kind": "chain",
+   "name": "重太郎新道の鎖",
+   "route": "juutaro",
+   "start": {
+    "lat": 36.279681,
+    "lon": 137.656209,
+    "ele": 2742
+   },
+   "end": {
+    "lat": 36.281699,
+    "lon": 137.659667,
+    "ele": 3028
+   },
+   "distAlongRouteM": [
+    1250,
+    1800
+   ],
+   "lengthM": 550,
+   "basis": "同上",
+   "sure": "estimated",
+   "note": "OSM にこの区間の ladder / safety_rope / assisted_trail の記載が無い（この範囲で 0 件）ため、位置・長さはルートの標高の形（国土地理院 DEM）と、一般に知られた区間の並びからの推定。現地・出典での確認が要る。",
+   "eleRange": [
+    2742,
+    3028
+   ]
+  },
+  {
+   "id": "to_chain",
+   "kind": "chain",
+   "name": "吊尾根の岩稜（紀美子平から奥穂へ）",
+   "route": "tsurione",
+   "start": {
+    "lat": 36.281296,
+    "lon": 137.658411,
+    "ele": 2944
+   },
+   "end": {
+    "lat": 36.283108,
+    "lon": 137.657062,
+    "ele": 2920
+   },
+   "distAlongRouteM": [
+    250,
+    550
+   ],
+   "lengthM": 300,
+   "basis": "区間の並び",
+   "sure": "estimated",
+   "note": "OSM にこの区間の ladder / safety_rope / assisted_trail の記載が無い（この範囲で 0 件）ため、位置・長さはルートの標高の形（国土地理院 DEM）と、一般に知られた区間の並びからの推定。現地・出典での確認が要る。",
+   "eleRange": [
+    2902,
+    2944
+   ]
+  },
+  {
+   "id": "st_chain",
+   "kind": "chain",
+   "name": "ザイテングラートの岩尾根",
+   "route": "seiten",
+   "start": {
+    "lat": 36.295167,
+    "lon": 137.653634,
+    "ele": 2625
+   },
+   "end": {
+    "lat": 36.294304,
+    "lon": 137.649855,
+    "ele": 2873
+   },
+   "distAlongRouteM": [
+    800,
+    1300
+   ],
+   "lengthM": 500,
+   "basis": "区間の並び",
+   "sure": "estimated",
+   "note": "OSM にこの区間の ladder / safety_rope / assisted_trail の記載が無い（この範囲で 0 件）ため、位置・長さはルートの標高の形（国土地理院 DEM）と、一般に知られた区間の並びからの推定。現地・出典での確認が要る。",
+   "eleRange": [
+    2625,
+    2873
+   ]
+  },
+  {
+   "id": "ks_ladder",
+   "kind": "ladder",
+   "name": "北穂南稜の取りつき（ハシゴ）",
+   "route": "kitaho_south",
+   "start": {
+    "lat": 36.300579,
+    "lon": 137.654187,
+    "ele": 2940
+   },
+   "end": {
+    "lat": 36.301382,
+    "lon": 137.653053,
+    "ele": 3031
+   },
+   "distAlongRouteM": [
+    1514,
+    1664
+   ],
+   "lengthM": 150,
+   "basis": "区間の並び",
+   "sure": "estimated",
+   "note": "OSM にこの区間の ladder / safety_rope / assisted_trail の記載が無い（この範囲で 0 件）ため、位置・長さはルートの標高の形（国土地理院 DEM）と、一般に知られた区間の並びからの推定。現地・出典での確認が要る。",
+   "eleRange": [
+    2945,
+    3029
+   ]
+  },
+  {
+   "id": "ks_chain",
+   "kind": "chain",
+   "name": "北穂南稜の鎖",
+   "route": "kitaho_south",
+   "start": {
+    "lat": 36.301382,
+    "lon": 137.653053,
+    "ele": 3031
+   },
+   "end": {
+    "lat": 36.303488,
+    "lon": 137.652659,
+    "ele": 3102
+   },
+   "distAlongRouteM": [
+    1664,
+    1944
+   ],
+   "lengthM": 280,
+   "basis": "区間の並び",
+   "sure": "estimated",
+   "note": "OSM にこの区間の ladder / safety_rope / assisted_trail の記載が無い（この範囲で 0 件）ため、位置・長さはルートの標高の形（国土地理院 DEM）と、一般に知られた区間の並びからの推定。現地・出典での確認が要る。",
+   "eleRange": [
+    3033,
+    3101
+   ]
+  },
+  {
+   "id": "nd_stairs",
+   "kind": "stairs",
+   "name": "西穂山荘からの樹林の木の階段",
+   "route": "nishiho_dokuhyo",
+   "start": {
+    "lat": 36.265414,
+    "lon": 137.617612,
+    "ele": 2366
+   },
+   "end": {
+    "lat": 36.266539,
+    "lon": 137.620206,
+    "ele": 2436
+   },
+   "distAlongRouteM": [
+    0,
+    300
+   ],
+   "lengthM": 300,
+   "basis": "区間の並び",
+   "sure": "estimated",
+   "note": "OSM にこの区間の ladder / safety_rope / assisted_trail の記載が無い（この範囲で 0 件）ため、位置・長さはルートの標高の形（国土地理院 DEM）と、一般に知られた区間の並びからの推定。現地・出典での確認が要る。",
+   "eleRange": [
+    2366,
+    2436
+   ]
+  },
+  {
+   "id": "nd_chain",
+   "kind": "chain",
+   "name": "独標の頂上手前の岩場",
+   "route": "nishiho_dokuhyo",
+   "start": {
+    "lat": 36.271434,
+    "lon": 137.625447,
+    "ele": 2646
+   },
+   "end": {
+    "lat": 36.272452,
+    "lon": 137.626221,
+    "ele": 2682
+   },
+   "distAlongRouteM": [
+    1122,
+    1272
+   ],
+   "lengthM": 150,
+   "basis": "区間の並び",
+   "sure": "estimated",
+   "note": "OSM にこの区間の ladder / safety_rope / assisted_trail の記載が無い（この範囲で 0 件）ため、位置・長さはルートの標高の形（国土地理院 DEM）と、一般に知られた区間の並びからの推定。現地・出典での確認が要る。",
+   "eleRange": [
+    2647,
+    2680
+   ]
+  },
+  {
+   "id": "jn_rock",
+   "kind": "steep",
+   "name": "常念岳への岩とガレの急登",
+   "route": "jonen",
+   "start": {
+    "lat": 36.32938,
+    "lon": 137.727034,
+    "ele": 2666
+   },
+   "end": {
+    "lat": 36.325598,
+    "lon": 137.727551,
+    "ele": 2856
+   },
+   "distAlongRouteM": [
+    662,
+    1162
+   ],
+   "lengthM": 500,
+   "basis": "DEM の斜度",
+   "sure": "estimated",
+   "note": "ガレの急な登り（鎖・ハシゴではない）。OSM にこの区間の ladder / safety_rope / assisted_trail の記載が無い（この範囲で 0 件）ため、位置・長さはルートの標高の形（国土地理院 DEM）と、一般に知られた区間の並びからの推定。現地・出典での確認が要る。",
+   "eleRange": [
+    2669,
+    2855
+   ]
+  },
+  {
+   "id": "tb_rope",
+   "kind": "rope",
+   "name": "燕岳の高山植物を守るロープ柵",
+   "route": "tsubame",
+   "start": {
+    "lat": 36.400256,
+    "lon": 137.715107,
+    "ele": 2694
+   },
+   "end": {
+    "lat": 36.406545,
+    "lon": 137.712913,
+    "ele": 2756
+   },
+   "distAlongRouteM": [
+    100,
+    900
+   ],
+   "lengthM": 800,
+   "basis": "区間の並び",
+   "sure": "estimated",
+   "note": "緩い稜線の両側のロープ。OSM にこの区間の ladder / safety_rope / assisted_trail の記載が無い（この範囲で 0 件）ため、位置・長さはルートの標高の形（国土地理院 DEM）と、一般に知られた区間の並びからの推定。現地・出典での確認が要る。",
+   "eleRange": [
+    2664,
+    2756
+   ]
+  },
+  {
+   "id": "gs_stairs",
+   "kind": "stairs",
+   "name": "合戦尾根の木の階段",
+   "route": "gassen",
+   "start": {
+    "lat": 36.394541,
+    "lon": 137.726025,
+    "ele": 2432
+   },
+   "end": {
+    "lat": 36.399549,
+    "lon": 137.715769,
+    "ele": 2678
+   },
+   "distAlongRouteM": [
+    200,
+    1500
+   ],
+   "lengthM": 1300,
+   "basis": "区間の並び（燕山荘の下は木の階段が続く）",
+   "sure": "estimated",
+   "note": "OSM にこの区間の ladder / safety_rope / assisted_trail の記載が無い（この範囲で 0 件）ため、位置・長さはルートの標高の形（国土地理院 DEM）と、一般に知られた区間の並びからの推定。現地・出典での確認が要る。",
+   "eleRange": [
+    2432,
+    2678
+   ]
+  },
+  {
+   "id": "dj_rope",
+   "kind": "rope",
+   "name": "大天井岳の稜線のロープ柵",
+   "route": "daitenjo",
+   "start": {
+    "lat": 36.363775,
+    "lon": 137.703016,
+    "ele": 2875
+   },
+   "end": {
+    "lat": 36.365005,
+    "lon": 137.70118,
+    "ele": 2919
+   },
+   "distAlongRouteM": [
+    0,
+    235
+   ],
+   "lengthM": 235,
+   "basis": "区間の並び",
+   "sure": "estimated",
+   "note": "OSM にこの区間の ladder / safety_rope / assisted_trail の記載が無い（この範囲で 0 件）ため、位置・長さはルートの標高の形（国土地理院 DEM）と、一般に知られた区間の並びからの推定。現地・出典での確認が要る。",
+   "eleRange": [
+    2875,
+    2919
+   ]
+  }
+ ],
+ "routes": [
+  {
+   "id": "daikiretto",
+   "name": "大キレット（南岳小屋〜北穂高小屋）",
+   "waypointsDistM": {
+    "minamidake_hut": 0,
+    "saitei_col": 789,
+    "hasegawa_peak": 1104,
+    "A_col": 1247,
+    "kitaho_hut": 1793
+   },
+   "lengthM": 1808,
+   "ascentM": 398,
+   "descentM": 282,
+   "polyline": [
+    [
+     36.316791,
+     137.650476,
+     2974
+    ],
+    [
+     36.316734,
+     137.650747,
+     2977
+    ],
+    [
+     36.316436,
+     137.650388,
+     2989
+    ],
+    [
+     36.31613,
+     137.650072,
+     2980
+    ],
+    [
+     36.315881,
+     137.649731,
+     2946
+    ],
+    [
+     36.315518,
+     137.649602,
+     2914
+    ],
+    [
+     36.315071,
+     137.649654,
+     2895
+    ],
+    [
+     36.314623,
+     137.649677,
+     2860
+    ],
+    [
+     36.31419,
+     137.649547,
+     2817
+    ],
+    [
+     36.313777,
+     137.649346,
+     2784
+    ],
+    [
+     36.313343,
+     137.649214,
+     2780
+    ],
+    [
+     36.312894,
+     137.649237,
+     2767
+    ],
+    [
+     36.312477,
+     137.649063,
+     2762
+    ],
+    [
+     36.312033,
+     137.649138,
+     2764
+    ],
+    [
+     36.311628,
+     137.649375,
+     2760
+    ],
+    [
+     36.311198,
+     137.649469,
+     2758
+    ],
+    [
+     36.310764,
+     137.649324,
+     2744
+    ],
+    [
+     36.310323,
+     137.649231,
+     2763
+    ],
+    [
+     36.309908,
+     137.649037,
+     2773
+    ],
+    [
+     36.309494,
+     137.648831,
+     2761
+    ],
+    [
+     36.309069,
+     137.648696,
+     2768
+    ],
+    [
+     36.308668,
+     137.648902,
+     2795
+    ],
+    [
+     36.308291,
+     137.649175,
+     2822
+    ],
+    [
+     36.30792,
+     137.649366,
+     2828
+    ],
+    [
+     36.307618,
+     137.649775,
+     2802
+    ],
+    [
+     36.307234,
+     137.650045,
+     2804
+    ],
+    [
+     36.306927,
+     137.650445,
+     2810
+    ],
+    [
+     36.306505,
+     137.650621,
+     2867
+    ],
+    [
+     36.306125,
+     137.650915,
+     2906
+    ],
+    [
+     36.305953,
+     137.651423,
+     2914
+    ],
+    [
+     36.305752,
+     137.651904,
+     2964
+    ],
+    [
+     36.305437,
+     137.652254,
+     2978
+    ],
+    [
+     36.305073,
+     137.652572,
+     2991
+    ],
+    [
+     36.304858,
+     137.653038,
+     2996
+    ],
+    [
+     36.304506,
+     137.653248,
+     3014
+    ],
+    [
+     36.304204,
+     137.652936,
+     3055
+    ],
+    [
+     36.303795,
+     137.652857,
+     3090
+    ]
+   ],
+   "polylineNote": "[lat, lon, ele(m)]、50 m ごと。OSM の道を最短でつないだもの。標高は DEM",
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/"
+   ]
+  },
+  {
+   "id": "okuho_saiho",
+   "name": "奥穂高岳〜ジャンダルム〜西穂高岳〜西穂山荘",
+   "waypointsDistM": {
+    "hotaka_sanso": 0,
+    "okuho": 587,
+    "jandarme": 1035,
+    "tengu_col": 1687,
+    "tengu_atama": 1907,
+    "mano": 2256,
+    "nishiho": 2756,
+    "dokuhyo": 3571,
+    "nishiho_sanso": 4843
+   },
+   "lengthM": 4855,
+   "ascentM": 488,
+   "descentM": 1105,
+   "polyline": [
+    [
+     36.293613,
+     137.647586,
+     2985
+    ],
+    [
+     36.293364,
+     137.647819,
+     2990
+    ],
+    [
+     36.29293,
+     137.647688,
+     3034
+    ],
+    [
+     36.292494,
+     137.647784,
+     3067
+    ],
+    [
+     36.292102,
+     137.647942,
+     3093
+    ],
+    [
+     36.291698,
+     137.64789,
+     3108
+    ],
+    [
+     36.291269,
+     137.647828,
+     3119
+    ],
+    [
+     36.290843,
+     137.647861,
+     3130
+    ],
+    [
+     36.290416,
+     137.647829,
+     3148
+    ],
+    [
+     36.29006,
+     137.647516,
+     3154
+    ],
+    [
+     36.289711,
+     137.647405,
+     3169
+    ],
+    [
+     36.289297,
+     137.647581,
+     3175
+    ],
+    [
+     36.289192,
+     137.648035,
+     3182
+    ],
+    [
+     36.289178,
+     137.647668,
+     3180
+    ],
+    [
+     36.288912,
+     137.647269,
+     3157
+    ],
+    [
+     36.288644,
+     137.646828,
+     3145
+    ],
+    [
+     36.288483,
+     137.646317,
+     3126
+    ],
+    [
+     36.288304,
+     137.645817,
+     3138
+    ],
+    [
+     36.288139,
+     137.64531,
+     3114
+    ],
+    [
+     36.28789,
+     137.644847,
+     3106
+    ],
+    [
+     36.287779,
+     137.64431,
+     3132
+    ],
+    [
+     36.287732,
+     137.643758,
+     3144
+    ],
+    [
+     36.287459,
+     137.643344,
+     3144
+    ],
+    [
+     36.287098,
+     137.643038,
+     3127
+    ],
+    [
+     36.286816,
+     137.642609,
+     3106
+    ],
+    [
+     36.286591,
+     137.642128,
+     3100
+    ],
+    [
+     36.286283,
+     137.641723,
+     3067
+    ],
+    [
+     36.285933,
+     137.641379,
+     3036
+    ],
+    [
+     36.285676,
+     137.640926,
+     3021
+    ],
+    [
+     36.285458,
+     137.640442,
+     3000
+    ],
+    [
+     36.285351,
+     137.639904,
+     2963
+    ],
+    [
+     36.285267,
+     137.639358,
+     2921
+    ],
+    [
+     36.28518,
+     137.638811,
+     2905
+    ],
+    [
+     36.284948,
+     137.638333,
+     2875
+    ],
+    [
+     36.284678,
+     137.637889,
+     2842
+    ],
+    [
+     36.284336,
+     137.637536,
+     2854
+    ],
+    [
+     36.283912,
+     137.637452,
+     2883
+    ],
+    [
+     36.283572,
+     137.637276,
+     2886
+    ],
+    [
+     36.283385,
+     137.636778,
+     2896
+    ],
+    [
+     36.28328,
+     137.636244,
+     2896
+    ],
+    [
+     36.282923,
+     137.635933,
+     2872
+    ],
+    [
+     36.282683,
+     137.63548,
+     2838
+    ],
+    [
+     36.28227,
+     137.635277,
+     2849
+    ],
+    [
+     36.281979,
+     137.634856,
+     2855
+    ],
+    [
+     36.281728,
+     137.634397,
+     2856
+    ],
+    [
+     36.281515,
+     137.633909,
+     2880
+    ],
+    [
+     36.281238,
+     137.633471,
+     2889
+    ],
+    [
+     36.281007,
+     137.632993,
+     2853
+    ],
+    [
+     36.280718,
+     137.632569,
+     2828
+    ],
+    [
+     36.28044,
+     137.63214,
+     2839
+    ],
+    [
+     36.28017,
+     137.6317,
+     2865
+    ],
+    [
+     36.279808,
+     137.631379,
+     2867
+    ],
+    [
+     36.279476,
+     137.631002,
+     2844
+    ],
+    [
+     36.279285,
+     137.6305,
+     2867
+    ],
+    [
+     36.279172,
+     137.62996,
+     2899
+    ],
+    [
+     36.279013,
+     137.629445,
+     2888
+    ],
+    [
+     36.278735,
+     137.629008,
+     2885
+    ],
+    [
+     36.278394,
+     137.628659,
+     2859
+    ],
+    [
+     36.277975,
+     137.628458,
+     2848
+    ],
+    [
+     36.277544,
+     137.628327,
+     2825
+    ],
+    [
+     36.2771,
+     137.628245,
+     2826
+    ],
+    [
+     36.276686,
+     137.628031,
+     2823
+    ],
+    [
+     36.276442,
+     137.627617,
+     2795
+    ],
+    [
+     36.276218,
+     137.62716,
+     2777
+    ],
+    [
+     36.275809,
+     137.626932,
+     2762
+    ],
+    [
+     36.27538,
+     137.626879,
+     2766
+    ],
+    [
+     36.27496,
+     137.62687,
+     2765
+    ],
+    [
+     36.274577,
+     137.62668,
+     2762
+    ],
+    [
+     36.274172,
+     137.62648,
+     2716
+    ],
+    [
+     36.273762,
+     137.626388,
+     2706
+    ],
+    [
+     36.273331,
+     137.626458,
+     2685
+    ],
+    [
+     36.272891,
+     137.626382,
+     2681
+    ],
+    [
+     36.272488,
+     137.626316,
+     2688
+    ],
+    [
+     36.272153,
+     137.626099,
+     2671
+    ],
+    [
+     36.271782,
+     137.625817,
+     2662
+    ],
+    [
+     36.271522,
+     137.625448,
+     2648
+    ],
+    [
+     36.27117,
+     137.625184,
+     2638
+    ],
+    [
+     36.27092,
+     137.624725,
+     2615
+    ],
+    [
+     36.27077,
+     137.624243,
+     2597
+    ],
+    [
+     36.27068,
+     137.623707,
+     2582
+    ],
+    [
+     36.270396,
+     137.623387,
+     2564
+    ],
+    [
+     36.270033,
+     137.623184,
+     2543
+    ],
+    [
+     36.269675,
+     137.622965,
+     2519
+    ],
+    [
+     36.269377,
+     137.62264,
+     2497
+    ],
+    [
+     36.269016,
+     137.622438,
+     2478
+    ],
+    [
+     36.268693,
+     137.622074,
+     2465
+    ],
+    [
+     36.268409,
+     137.621739,
+     2455
+    ],
+    [
+     36.268076,
+     137.621404,
+     2446
+    ],
+    [
+     36.267796,
+     137.620983,
+     2451
+    ],
+    [
+     36.267391,
+     137.620914,
+     2449
+    ],
+    [
+     36.266968,
+     137.620838,
+     2447
+    ],
+    [
+     36.266611,
+     137.620542,
+     2440
+    ],
+    [
+     36.266476,
+     137.620022,
+     2434
+    ],
+    [
+     36.266452,
+     137.619479,
+     2430
+    ],
+    [
+     36.266227,
+     137.619066,
+     2420
+    ],
+    [
+     36.266069,
+     137.61858,
+     2408
+    ],
+    [
+     36.265879,
+     137.618092,
+     2385
+    ],
+    [
+     36.265477,
+     137.617924,
+     2368
+    ]
+   ],
+   "polylineNote": "[lat, lon, ele(m)]、50 m ごと。OSM の道を最短でつないだもの。標高は DEM",
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/"
+   ]
+  },
+  {
+   "id": "kitaho_hotaka",
+   "name": "北穂高小屋〜涸沢岳〜穂高岳山荘",
+   "waypointsDistM": {
+    "kitaho_hut": 0,
+    "karasawa_yari": 745,
+    "karasawadake": 1070,
+    "hotaka_sanso": 1461
+   },
+   "lengthM": 1463,
+   "ascentM": 172,
+   "descentM": 282,
+   "polyline": [
+    [
+     36.303711,
+     137.652774,
+     3092
+    ],
+    [
+     36.303442,
+     137.652677,
+     3100
+    ],
+    [
+     36.303112,
+     137.652383,
+     3074
+    ],
+    [
+     36.302685,
+     137.652226,
+     3083
+    ],
+    [
+     36.302236,
+     137.652204,
+     3073
+    ],
+    [
+     36.30216,
+     137.65169,
+     3093
+    ],
+    [
+     36.301936,
+     137.651217,
+     3064
+    ],
+    [
+     36.301697,
+     137.650778,
+     3058
+    ],
+    [
+     36.301464,
+     137.650331,
+     3048
+    ],
+    [
+     36.301196,
+     137.649899,
+     3036
+    ],
+    [
+     36.300838,
+     137.649589,
+     3023
+    ],
+    [
+     36.300568,
+     137.649145,
+     3010
+    ],
+    [
+     36.300268,
+     137.648741,
+     3000
+    ],
+    [
+     36.299901,
+     137.648476,
+     2976
+    ],
+    [
+     36.299475,
+     137.6485,
+     2966
+    ],
+    [
+     36.299191,
+     137.648099,
+     2954
+    ],
+    [
+     36.298751,
+     137.648012,
+     2967
+    ],
+    [
+     36.298305,
+     137.647985,
+     2968
+    ],
+    [
+     36.298,
+     137.647588,
+     2978
+    ],
+    [
+     36.297575,
+     137.647486,
+     3033
+    ],
+    [
+     36.297192,
+     137.647248,
+     3032
+    ],
+    [
+     36.296804,
+     137.646971,
+     3062
+    ],
+    [
+     36.296414,
+     137.646703,
+     3090
+    ],
+    [
+     36.295986,
+     137.646835,
+     3104
+    ],
+    [
+     36.295584,
+     137.647083,
+     3082
+    ],
+    [
+     36.295203,
+     137.647379,
+     3065
+    ],
+    [
+     36.294807,
+     137.647593,
+     3050
+    ],
+    [
+     36.294469,
+     137.647561,
+     3026
+    ],
+    [
+     36.294161,
+     137.647768,
+     2998
+    ],
+    [
+     36.293812,
+     137.647788,
+     2986
+    ]
+   ],
+   "polylineNote": "[lat, lon, ele(m)]、50 m ごと。OSM の道を最短でつないだもの。標高は DEM",
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/"
+   ]
+  },
+  {
+   "id": "higashigama",
+   "name": "東鎌尾根（ヒュッテ大槍〜水俣乗越〜ヒュッテ西岳）",
+   "waypointsDistM": {
+    "hutte_ootsuri": 0,
+    "mizumata": 1683,
+    "hutte_nishidake": 2774
+   },
+   "lengthM": 2782,
+   "ascentM": 281,
+   "descentM": 473,
+   "polyline": [
+    [
+     36.338033,
+     137.655149,
+     2874
+    ],
+    [
+     36.338152,
+     137.655541,
+     2878
+    ],
+    [
+     36.338304,
+     137.655802,
+     2860
+    ],
+    [
+     36.338174,
+     137.656239,
+     2850
+    ],
+    [
+     36.338367,
+     137.656404,
+     2832
+    ],
+    [
+     36.338188,
+     137.65691,
+     2818
+    ],
+    [
+     36.337968,
+     137.657314,
+     2806
+    ],
+    [
+     36.337841,
+     137.657691,
+     2787
+    ],
+    [
+     36.337663,
+     137.658159,
+     2771
+    ],
+    [
+     36.337694,
+     137.658659,
+     2763
+    ],
+    [
+     36.33776,
+     137.659056,
+     2736
+    ],
+    [
+     36.337669,
+     137.659578,
+     2721
+    ],
+    [
+     36.33763,
+     137.660131,
+     2713
+    ],
+    [
+     36.33755,
+     137.660658,
+     2700
+    ],
+    [
+     36.337588,
+     137.661184,
+     2687
+    ],
+    [
+     36.337536,
+     137.661729,
+     2687
+    ],
+    [
+     36.337497,
+     137.662259,
+     2680
+    ],
+    [
+     36.337733,
+     137.662578,
+     2649
+    ],
+    [
+     36.338006,
+     137.66284,
+     2622
+    ],
+    [
+     36.338092,
+     137.663368,
+     2612
+    ],
+    [
+     36.338049,
+     137.663853,
+     2608
+    ],
+    [
+     36.337836,
+     137.664275,
+     2597
+    ],
+    [
+     36.337532,
+     137.664663,
+     2586
+    ],
+    [
+     36.33718,
+     137.664952,
+     2594
+    ],
+    [
+     36.337248,
+     137.665454,
+     2577
+    ],
+    [
+     36.337384,
+     137.665974,
+     2561
+    ],
+    [
+     36.337621,
+     137.666254,
+     2538
+    ],
+    [
+     36.337771,
+     137.666747,
+     2534
+    ],
+    [
+     36.337744,
+     137.667264,
+     2541
+    ],
+    [
+     36.337657,
+     137.667746,
+     2535
+    ],
+    [
+     36.337431,
+     137.668186,
+     2525
+    ],
+    [
+     36.337197,
+     137.66865,
+     2519
+    ],
+    [
+     36.337073,
+     137.669153,
+     2514
+    ],
+    [
+     36.337067,
+     137.669694,
+     2489
+    ],
+    [
+     36.336869,
+     137.670159,
+     2474
+    ],
+    [
+     36.336913,
+     137.670552,
+     2498
+    ],
+    [
+     36.337164,
+     137.671014,
+     2508
+    ],
+    [
+     36.337171,
+     137.671549,
+     2535
+    ],
+    [
+     36.337164,
+     137.671997,
+     2543
+    ],
+    [
+     36.337328,
+     137.672505,
+     2539
+    ],
+    [
+     36.337609,
+     137.672851,
+     2541
+    ],
+    [
+     36.337847,
+     137.673204,
+     2532
+    ],
+    [
+     36.337766,
+     137.673678,
+     2520
+    ],
+    [
+     36.337498,
+     137.674119,
+     2505
+    ],
+    [
+     36.337508,
+     137.674667,
+     2495
+    ],
+    [
+     36.337306,
+     137.675154,
+     2489
+    ],
+    [
+     36.337306,
+     137.675686,
+     2494
+    ],
+    [
+     36.337088,
+     137.67609,
+     2516
+    ],
+    [
+     36.33711,
+     137.676644,
+     2536
+    ],
+    [
+     36.337064,
+     137.677176,
+     2566
+    ],
+    [
+     36.336758,
+     137.677491,
+     2600
+    ],
+    [
+     36.336481,
+     137.677814,
+     2631
+    ],
+    [
+     36.336489,
+     137.678364,
+     2653
+    ],
+    [
+     36.336498,
+     137.678789,
+     2672
+    ],
+    [
+     36.336286,
+     137.679223,
+     2667
+    ],
+    [
+     36.336077,
+     137.679682,
+     2680
+    ],
+    [
+     36.335789,
+     137.679977,
+     2683
+    ]
+   ],
+   "polylineNote": "[lat, lon, ele(m)]、50 m ごと。OSM の道を最短でつないだもの。標高は DEM",
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/"
+   ]
+  },
+  {
+   "id": "juutaro",
+   "name": "重太郎新道（岳沢小屋〜前穂高岳）",
+   "waypointsDistM": {
+    "dakesawa_hut": 0,
+    "maeho": 1880
+   },
+   "lengthM": 1899,
+   "ascentM": 920,
+   "descentM": 0,
+   "polyline": [
+    [
+     36.276528,
+     137.647173,
+     2164
+    ],
+    [
+     36.276542,
+     137.647618,
+     2172
+    ],
+    [
+     36.276609,
+     137.648144,
+     2178
+    ],
+    [
+     36.276905,
+     137.648508,
+     2197
+    ],
+    [
+     36.277111,
+     137.648854,
+     2210
+    ],
+    [
+     36.277298,
+     137.649351,
+     2228
+    ],
+    [
+     36.277356,
+     137.649697,
+     2246
+    ],
+    [
+     36.277372,
+     137.649992,
+     2261
+    ],
+    [
+     36.277491,
+     137.650252,
+     2276
+    ],
+    [
+     36.277506,
+     137.650601,
+     2295
+    ],
+    [
+     36.277627,
+     137.650832,
+     2313
+    ],
+    [
+     36.277506,
+     137.651154,
+     2331
+    ],
+    [
+     36.277529,
+     137.651545,
+     2353
+    ],
+    [
+     36.277708,
+     137.651864,
+     2385
+    ],
+    [
+     36.277711,
+     137.652262,
+     2416
+    ],
+    [
+     36.278017,
+     137.652384,
+     2447
+    ],
+    [
+     36.278329,
+     137.652653,
+     2486
+    ],
+    [
+     36.278416,
+     137.653142,
+     2507
+    ],
+    [
+     36.278247,
+     137.653641,
+     2521
+    ],
+    [
+     36.278313,
+     137.654014,
+     2558
+    ],
+    [
+     36.27846,
+     137.654477,
+     2602
+    ],
+    [
+     36.278699,
+     137.654679,
+     2636
+    ],
+    [
+     36.279081,
+     137.654716,
+     2675
+    ],
+    [
+     36.279283,
+     137.655157,
+     2698
+    ],
+    [
+     36.279431,
+     137.655663,
+     2710
+    ],
+    [
+     36.279656,
+     137.656102,
+     2736
+    ],
+    [
+     36.279658,
+     137.656573,
+     2766
+    ],
+    [
+     36.280013,
+     137.656757,
+     2791
+    ],
+    [
+     36.280405,
+     137.656535,
+     2810
+    ],
+    [
+     36.28059,
+     137.656768,
+     2833
+    ],
+    [
+     36.280517,
+     137.657303,
+     2851
+    ],
+    [
+     36.280729,
+     137.65772,
+     2873
+    ],
+    [
+     36.280942,
+     137.658095,
+     2908
+    ],
+    [
+     36.281247,
+     137.658292,
+     2933
+    ],
+    [
+     36.281589,
+     137.658579,
+     2957
+    ],
+    [
+     36.281631,
+     137.65905,
+     2992
+    ],
+    [
+     36.281675,
+     137.65956,
+     3023
+    ],
+    [
+     36.281876,
+     137.660007,
+     3053
+    ],
+    [
+     36.281874,
+     137.660535,
+     3085
+    ]
+   ],
+   "polylineNote": "[lat, lon, ele(m)]、50 m ごと。OSM の道を最短でつないだもの。標高は DEM",
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/"
+   ]
+  },
+  {
+   "id": "tsurione",
+   "name": "吊尾根（前穂高岳〜奥穂高岳）",
+   "waypointsDistM": {
+    "maeho": 0,
+    "okuho": 1673
+   },
+   "lengthM": 1677,
+   "ascentM": 291,
+   "descentM": 199,
+   "polyline": [
+    [
+     36.281983,
+     137.660584,
+     3090
+    ],
+    [
+     36.281885,
+     137.66025,
+     3066
+    ],
+    [
+     36.281716,
+     137.659808,
+     3033
+    ],
+    [
+     36.281706,
+     137.659282,
+     3006
+    ],
+    [
+     36.281588,
+     137.658762,
+     2971
+    ],
+    [
+     36.281364,
+     137.658484,
+     2953
+    ],
+    [
+     36.281199,
+     137.6581,
+     2918
+    ],
+    [
+     36.281638,
+     137.658034,
+     2910
+    ],
+    [
+     36.282025,
+     137.657966,
+     2914
+    ],
+    [
+     36.282442,
+     137.657868,
+     2918
+    ],
+    [
+     36.282738,
+     137.657505,
+     2914
+    ],
+    [
+     36.283037,
+     137.65711,
+     2916
+    ],
+    [
+     36.283364,
+     137.656817,
+     2916
+    ],
+    [
+     36.283631,
+     137.656407,
+     2926
+    ],
+    [
+     36.284012,
+     137.656198,
+     2911
+    ],
+    [
+     36.284259,
+     137.655738,
+     2913
+    ],
+    [
+     36.284546,
+     137.655339,
+     2941
+    ],
+    [
+     36.284811,
+     137.654963,
+     2942
+    ],
+    [
+     36.285088,
+     137.65455,
+     2950
+    ],
+    [
+     36.285408,
+     137.654197,
+     2953
+    ],
+    [
+     36.285585,
+     137.65371,
+     2957
+    ],
+    [
+     36.285804,
+     137.653243,
+     2975
+    ],
+    [
+     36.285982,
+     137.652756,
+     2993
+    ],
+    [
+     36.286344,
+     137.65254,
+     3011
+    ],
+    [
+     36.286685,
+     137.652271,
+     3023
+    ],
+    [
+     36.286847,
+     137.651783,
+     3038
+    ],
+    [
+     36.287242,
+     137.651524,
+     3050
+    ],
+    [
+     36.287488,
+     137.651061,
+     3064
+    ],
+    [
+     36.287824,
+     137.6507,
+     3089
+    ],
+    [
+     36.288011,
+     137.650207,
+     3099
+    ],
+    [
+     36.288255,
+     137.649744,
+     3144
+    ],
+    [
+     36.288521,
+     137.649297,
+     3150
+    ],
+    [
+     36.288839,
+     137.648907,
+     3159
+    ],
+    [
+     36.289161,
+     137.648528,
+     3181
+    ]
+   ],
+   "polylineNote": "[lat, lon, ele(m)]、50 m ごと。OSM の道を最短でつないだもの。標高は DEM",
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/"
+   ]
+  },
+  {
+   "id": "seiten",
+   "name": "ザイテングラート（涸沢小屋〜穂高岳山荘）",
+   "waypointsDistM": {
+    "karasawa_goya": 0,
+    "hotaka_sanso": 1559
+   },
+   "lengthM": 1553,
+   "ascentM": 641,
+   "descentM": 1,
+   "polyline": [
+    [
+     36.295557,
+     137.660582,
+     2343
+    ],
+    [
+     36.295375,
+     137.660347,
+     2348
+    ],
+    [
+     36.295162,
+     137.659877,
+     2360
+    ],
+    [
+     36.295003,
+     137.659487,
+     2382
+    ],
+    [
+     36.29499,
+     137.658994,
+     2401
+    ],
+    [
+     36.295036,
+     137.658492,
+     2425
+    ],
+    [
+     36.29506,
+     137.657962,
+     2446
+    ],
+    [
+     36.295165,
+     137.657473,
+     2466
+    ],
+    [
+     36.295518,
+     137.657179,
+     2487
+    ],
+    [
+     36.295845,
+     137.65681,
+     2502
+    ],
+    [
+     36.296049,
+     137.656396,
+     2518
+    ],
+    [
+     36.296237,
+     137.655962,
+     2537
+    ],
+    [
+     36.296237,
+     137.655413,
+     2552
+    ],
+    [
+     36.29611,
+     137.654893,
+     2571
+    ],
+    [
+     36.295906,
+     137.654433,
+     2588
+    ],
+    [
+     36.2956,
+     137.65403,
+     2605
+    ],
+    [
+     36.295244,
+     137.65369,
+     2622
+    ],
+    [
+     36.294885,
+     137.653361,
+     2642
+    ],
+    [
+     36.294545,
+     137.653002,
+     2658
+    ],
+    [
+     36.294225,
+     137.652915,
+     2671
+    ],
+    [
+     36.294138,
+     137.652553,
+     2692
+    ],
+    [
+     36.29432,
+     137.652206,
+     2724
+    ],
+    [
+     36.294335,
+     137.65168,
+     2759
+    ],
+    [
+     36.294496,
+     137.651175,
+     2778
+    ],
+    [
+     36.294464,
+     137.650781,
+     2810
+    ],
+    [
+     36.294284,
+     137.650328,
+     2843
+    ],
+    [
+     36.294365,
+     137.649934,
+     2868
+    ],
+    [
+     36.294129,
+     137.64958,
+     2893
+    ],
+    [
+     36.294074,
+     137.64911,
+     2921
+    ],
+    [
+     36.294071,
+     137.648655,
+     2952
+    ],
+    [
+     36.294023,
+     137.648126,
+     2975
+    ],
+    [
+     36.293727,
+     137.64778,
+     2984
+    ]
+   ],
+   "polylineNote": "[lat, lon, ele(m)]、50 m ごと。OSM の道を最短でつないだもの。標高は DEM",
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/"
+   ]
+  },
+  {
+   "id": "kitaho_south",
+   "name": "涸沢ヒュッテ〜北穂高小屋（北穂沢）",
+   "waypointsDistM": {
+    "karasawa_hutte": 0,
+    "kitaho_hut": 1964
+   },
+   "lengthM": 1977,
+   "ascentM": 808,
+   "descentM": 12,
+   "polyline": [
+    [
+     36.293944,
+     137.663367,
+     2301
+    ],
+    [
+     36.293833,
+     137.663187,
+     2304
+    ],
+    [
+     36.294125,
+     137.662822,
+     2297
+    ],
+    [
+     36.294465,
+     137.662464,
+     2298
+    ],
+    [
+     36.294792,
+     137.662088,
+     2301
+    ],
+    [
+     36.295166,
+     137.661785,
+     2308
+    ],
+    [
+     36.295506,
+     137.661421,
+     2319
+    ],
+    [
+     36.295733,
+     137.660947,
+     2334
+    ],
+    [
+     36.296125,
+     137.660951,
+     2350
+    ],
+    [
+     36.296558,
+     137.660837,
+     2368
+    ],
+    [
+     36.296978,
+     137.660646,
+     2390
+    ],
+    [
+     36.297392,
+     137.660435,
+     2416
+    ],
+    [
+     36.297759,
+     137.660139,
+     2441
+    ],
+    [
+     36.298043,
+     137.659843,
+     2468
+    ],
+    [
+     36.298322,
+     137.659608,
+     2489
+    ],
+    [
+     36.298473,
+     137.659102,
+     2514
+    ],
+    [
+     36.298845,
+     137.658911,
+     2543
+    ],
+    [
+     36.299191,
+     137.658775,
+     2574
+    ],
+    [
+     36.299281,
+     137.658313,
+     2594
+    ],
+    [
+     36.299544,
+     137.658108,
+     2621
+    ],
+    [
+     36.29952,
+     137.657579,
+     2639
+    ],
+    [
+     36.299818,
+     137.657327,
+     2666
+    ],
+    [
+     36.29984,
+     137.656798,
+     2692
+    ],
+    [
+     36.299541,
+     137.656462,
+     2711
+    ],
+    [
+     36.29962,
+     137.656046,
+     2738
+    ],
+    [
+     36.299257,
+     137.655741,
+     2774
+    ],
+    [
+     36.299477,
+     137.655393,
+     2801
+    ],
+    [
+     36.299601,
+     137.655093,
+     2827
+    ],
+    [
+     36.299875,
+     137.654873,
+     2862
+    ],
+    [
+     36.300123,
+     137.654638,
+     2896
+    ],
+    [
+     36.300453,
+     137.654406,
+     2923
+    ],
+    [
+     36.300767,
+     137.65403,
+     2962
+    ],
+    [
+     36.301142,
+     137.653813,
+     2991
+    ],
+    [
+     36.301305,
+     137.6533,
+     3020
+    ],
+    [
+     36.301525,
+     137.652829,
+     3038
+    ],
+    [
+     36.301836,
+     137.652428,
+     3055
+    ],
+    [
+     36.302246,
+     137.652203,
+     3074
+    ],
+    [
+     36.302695,
+     137.652226,
+     3082
+    ],
+    [
+     36.303122,
+     137.652388,
+     3074
+    ],
+    [
+     36.303452,
+     137.652677,
+     3101
+    ]
+   ],
+   "polylineNote": "[lat, lon, ele(m)]、50 m ごと。OSM の道を最短でつないだもの。標高は DEM",
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/"
+   ]
+  },
+  {
+   "id": "nishiho_dokuhyo",
+   "name": "西穂山荘〜西穂独標",
+   "waypointsDistM": {
+    "nishiho_sanso": 0,
+    "dokuhyo": 1272
+   },
+   "lengthM": 1289,
+   "ascentM": 324,
+   "descentM": 4,
+   "polyline": [
+    [
+     36.265414,
+     137.617612,
+     2366
+    ],
+    [
+     36.265548,
+     137.617912,
+     2370
+    ],
+    [
+     36.265919,
+     137.618163,
+     2390
+    ],
+    [
+     36.266087,
+     137.618664,
+     2412
+    ],
+    [
+     36.266291,
+     137.619107,
+     2420
+    ],
+    [
+     36.266424,
+     137.619561,
+     2431
+    ],
+    [
+     36.266504,
+     137.620103,
+     2435
+    ],
+    [
+     36.266657,
+     137.620609,
+     2440
+    ],
+    [
+     36.267038,
+     137.620857,
+     2447
+    ],
+    [
+     36.267463,
+     137.620922,
+     2449
+    ],
+    [
+     36.267829,
+     137.621061,
+     2450
+    ],
+    [
+     36.268136,
+     137.621452,
+     2446
+    ],
+    [
+     36.26848,
+     137.621748,
+     2457
+    ],
+    [
+     36.268741,
+     137.622137,
+     2466
+    ],
+    [
+     36.269078,
+     137.622475,
+     2482
+    ],
+    [
+     36.269383,
+     137.622725,
+     2500
+    ],
+    [
+     36.269727,
+     137.623024,
+     2523
+    ],
+    [
+     36.270103,
+     137.623195,
+     2547
+    ],
+    [
+     36.270461,
+     137.623414,
+     2567
+    ],
+    [
+     36.270682,
+     137.623796,
+     2585
+    ],
+    [
+     36.270752,
+     137.624323,
+     2599
+    ],
+    [
+     36.270972,
+     137.624787,
+     2620
+    ],
+    [
+     36.271205,
+     137.625261,
+     2640
+    ],
+    [
+     36.271594,
+     137.625445,
+     2650
+    ],
+    [
+     36.271829,
+     137.625884,
+     2663
+    ],
+    [
+     36.272216,
+     137.626134,
+     2671
+    ],
+    [
+     36.272531,
+     137.626364,
+     2693
+    ]
+   ],
+   "polylineNote": "[lat, lon, ele(m)]、50 m ごと。OSM の道を最短でつないだもの。標高は DEM",
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/"
+   ]
+  },
+  {
+   "id": "jonen",
+   "name": "常念小屋〜常念岳",
+   "waypointsDistM": {
+    "jonen_hut": 0,
+    "jonendake": 1162
+   },
+   "lengthM": 1165,
+   "ascentM": 407,
+   "descentM": 0,
+   "polyline": [
+    [
+     36.333307,
+     137.726838,
+     2447
+    ],
+    [
+     36.333304,
+     137.72727,
+     2454
+    ],
+    [
+     36.332963,
+     137.727475,
+     2462
+    ],
+    [
+     36.332536,
+     137.72744,
+     2473
+    ],
+    [
+     36.332137,
+     137.72731,
+     2484
+    ],
+    [
+     36.331755,
+     137.727095,
+     2501
+    ],
+    [
+     36.331346,
+     137.726892,
+     2521
+    ],
+    [
+     36.33104,
+     137.727012,
+     2543
+    ],
+    [
+     36.330725,
+     137.727229,
+     2564
+    ],
+    [
+     36.33048,
+     137.727114,
+     2581
+    ],
+    [
+     36.330205,
+     137.726993,
+     2603
+    ],
+    [
+     36.329945,
+     137.726936,
+     2622
+    ],
+    [
+     36.329641,
+     137.72668,
+     2638
+    ],
+    [
+     36.329462,
+     137.726906,
+     2657
+    ],
+    [
+     36.329181,
+     137.727032,
+     2680
+    ],
+    [
+     36.328776,
+     137.727,
+     2704
+    ],
+    [
+     36.328493,
+     137.727352,
+     2734
+    ],
+    [
+     36.32811,
+     137.727578,
+     2751
+    ],
+    [
+     36.327698,
+     137.727721,
+     2765
+    ],
+    [
+     36.327333,
+     137.728009,
+     2780
+    ],
+    [
+     36.326901,
+     137.728125,
+     2791
+    ],
+    [
+     36.326481,
+     137.728163,
+     2806
+    ],
+    [
+     36.326071,
+     137.727952,
+     2827
+    ],
+    [
+     36.325675,
+     137.727776,
+     2848
+    ]
+   ],
+   "polylineNote": "[lat, lon, ele(m)]、50 m ごと。OSM の道を最短でつないだもの。標高は DEM",
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/"
+   ]
+  },
+  {
+   "id": "tsubame",
+   "name": "燕山荘〜燕岳",
+   "waypointsDistM": {
+    "tsubame_sanso": 0,
+    "tsubamedake": 943
+   },
+   "lengthM": 937,
+   "ascentM": 98,
+   "descentM": 42,
+   "polyline": [
+    [
+     36.399462,
+     137.715275,
+     2705
+    ],
+    [
+     36.39973,
+     137.715218,
+     2702
+    ],
+    [
+     36.400168,
+     137.715092,
+     2695
+    ],
+    [
+     36.400605,
+     137.715083,
+     2686
+    ],
+    [
+     36.40103,
+     137.714902,
+     2683
+    ],
+    [
+     36.401458,
+     137.714736,
+     2677
+    ],
+    [
+     36.401802,
+     137.71438,
+     2672
+    ],
+    [
+     36.402238,
+     137.714296,
+     2670
+    ],
+    [
+     36.402655,
+     137.714095,
+     2664
+    ],
+    [
+     36.402911,
+     137.713722,
+     2667
+    ],
+    [
+     36.403329,
+     137.713579,
+     2669
+    ],
+    [
+     36.403757,
+     137.7135,
+     2672
+    ],
+    [
+     36.40415,
+     137.713412,
+     2685
+    ],
+    [
+     36.404519,
+     137.713196,
+     2692
+    ],
+    [
+     36.404957,
+     137.713234,
+     2701
+    ],
+    [
+     36.405399,
+     137.713202,
+     2705
+    ],
+    [
+     36.405789,
+     137.712934,
+     2715
+    ],
+    [
+     36.406167,
+     137.712707,
+     2731
+    ],
+    [
+     36.406464,
+     137.712961,
+     2747
+    ],
+    [
+     36.406844,
+     137.712737,
+     2761
+    ]
+   ],
+   "polylineNote": "[lat, lon, ele(m)]、50 m ごと。OSM の道を最短でつないだもの。標高は DEM",
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/"
+   ]
+  },
+  {
+   "id": "gassen",
+   "name": "合戦小屋〜燕山荘（合戦尾根の上部）",
+   "waypointsDistM": {
+    "gassen_goya": 0,
+    "tsubame_sanso": 1626
+   },
+   "lengthM": 1633,
+   "ascentM": 324,
+   "descentM": 0,
+   "polyline": [
+    [
+     36.393563,
+     137.726906,
+     2380
+    ],
+    [
+     36.393684,
+     137.726893,
+     2381
+    ],
+    [
+     36.393935,
+     137.72645,
+     2394
+    ],
+    [
+     36.394249,
+     137.726305,
+     2412
+    ],
+    [
+     36.394528,
+     137.726131,
+     2429
+    ],
+    [
+     36.394608,
+     137.725641,
+     2442
+    ],
+    [
+     36.394791,
+     137.72569,
+     2451
+    ],
+    [
+     36.394865,
+     137.725382,
+     2462
+    ],
+    [
+     36.395156,
+     137.725687,
+     2472
+    ],
+    [
+     36.395377,
+     137.725436,
+     2487
+    ],
+    [
+     36.395473,
+     137.724894,
+     2494
+    ],
+    [
+     36.395672,
+     137.7244,
+     2502
+    ],
+    [
+     36.395838,
+     137.723898,
+     2511
+    ],
+    [
+     36.395968,
+     137.72338,
+     2517
+    ],
+    [
+     36.395991,
+     137.722897,
+     2532
+    ],
+    [
+     36.39612,
+     137.722508,
+     2551
+    ],
+    [
+     36.396271,
+     137.721987,
+     2562
+    ],
+    [
+     36.396432,
+     137.721482,
+     2564
+    ],
+    [
+     36.396624,
+     137.720978,
+     2570
+    ],
+    [
+     36.396837,
+     137.720493,
+     2580
+    ],
+    [
+     36.397035,
+     137.720004,
+     2586
+    ],
+    [
+     36.397212,
+     137.719492,
+     2594
+    ],
+    [
+     36.397343,
+     137.719064,
+     2614
+    ],
+    [
+     36.397554,
+     137.718613,
+     2624
+    ],
+    [
+     36.397807,
+     137.718161,
+     2630
+    ],
+    [
+     36.39804,
+     137.717701,
+     2636
+    ],
+    [
+     36.398227,
+     137.71724,
+     2641
+    ],
+    [
+     36.398435,
+     137.716745,
+     2646
+    ],
+    [
+     36.39874,
+     137.716355,
+     2656
+    ],
+    [
+     36.399113,
+     137.716077,
+     2663
+    ],
+    [
+     36.399472,
+     137.715756,
+     2677
+    ],
+    [
+     36.399838,
+     137.715504,
+     2687
+    ],
+    [
+     36.399701,
+     137.71523,
+     2702
+    ],
+    [
+     36.399374,
+     137.715372,
+     2704
+    ]
+   ],
+   "polylineNote": "[lat, lon, ele(m)]、50 m ごと。OSM の道を最短でつないだもの。標高は DEM",
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/"
+   ]
+  },
+  {
+   "id": "daitenjo",
+   "name": "大天荘〜大天井岳",
+   "waypointsDistM": {
+    "daitensou": 0,
+    "daitenjo": 235
+   },
+   "lengthM": 232,
+   "ascentM": 44,
+   "descentM": 0,
+   "polyline": [
+    [
+     36.363775,
+     137.703016,
+     2875
+    ],
+    [
+     36.364083,
+     137.702822,
+     2878
+    ],
+    [
+     36.364288,
+     137.702374,
+     2891
+    ],
+    [
+     36.364561,
+     137.701982,
+     2904
+    ],
+    [
+     36.364788,
+     137.701544,
+     2914
+    ],
+    [
+     36.365005,
+     137.70118,
+     2919
+    ]
+   ],
+   "polylineNote": "[lat, lon, ele(m)]、50 m ごと。OSM の道を最短でつないだもの。標高は DEM",
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/"
+   ]
+  }
+ ],
+ "sourcesNote": {
+  "osm": "Overpass API（overpass.kumi.systems）で取得。取得日 2026-12-21。overpass-api.de は許可されたホストになかった。",
+  "dem": "国土地理院 数値標高モデル DEM5A（無い所は DEM10B）。標高 API の cyberjapandata2 は許可されなかったため、同じ元データのタイル（cyberjapandata.gsi.go.jp/xyz/dem5a）を読み取った。",
+  "gap": "この範囲の OSM に ladder / safety_rope / assisted_trail の記載は 0 件、sac_scale の付いた道は 162 本。鎖・ハシゴ・ロープの正確な位置は OSM からは取れず、spots の sure=estimated は推定。",
+  "webBlocked": "ウィキペディア・登山サイト等は許可されたホストでなく、読めなかった。"
+ },
+ "license": {
+  "osm": "OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright)",
+  "note": "このファイルの座標・道・名称・属性は OpenStreetMap のデータを基にした派生データベース（ODbL）。再配布・改変では同じ ODbL を保ち、出典（© OpenStreetMap contributors）を明記する。標高は国土地理院の数値標高モデルを読み取った値（出典：国土地理院）。spots の推定位置は著者の推定で、OSM のデータではない。"
+ },
+ "generated": "2026-12-21"
+}
