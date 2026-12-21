@@ -4,7 +4,7 @@ import { SEASONS, SEASON_ORDER, type SeasonId } from '../sim/season.ts';
 import { planRoute, hm, type Route } from '../sim/route.ts';
 import { recommendForRoute, supplyNeed, type SupplyNeed } from '../sim/supply.ts';
 import { profileEl } from './profile.ts';
-import { COURSES, courseById, courseLevel, peakDef, type Course } from '../sim/mountains.ts';
+import { COURSES, courseById, courseLevel, peakDef, seasonPlan, type Course } from '../sim/mountains.ts';
 import {
   ITEMS, ITEM_CATS, WEAPONS, STAY_LABEL, packCheck, packLimitFor, packingKg, packingLiters, recommendPacking,
   type Packing, type StayStyle, type ItemId,
@@ -246,6 +246,12 @@ export function createPlanUi(opts: {
       + list.map((p) => `<option value="${esc(p.name)}"${p.name === sel ? ' selected' : ''}>${p.kind === 'peak' ? '⛰ ' : p.kind === 'trailhead' ? '🚏 ' : '🏠 '}${esc(p.name)}${p.kind === 'peak' ? `（${peakDef(p.name)?.alt ?? Math.round(p.y)} m）` : ''}</option>`).join('');
   }
 
+  /** コースの行程（泊まり方・泊数・出発時刻）を計画に入れる。冬は冬用の行程 */
+  function applyCoursePlan(c: Course) {
+    const sp = seasonPlan(c, plan.season);
+    plan.stay = sp.stay; plan.nights = sp.nights; plan.startHour = sp.start;
+  }
+
   function courseCard(c: Course, lock: string | null) {
     const cr = opts.career();
     const rec = cr.courses[c.id];
@@ -255,12 +261,14 @@ export function createPlanUi(opts: {
     const badges = `<span class="lv ${courseLevel(c)}">${stars(c.stars)}</span><span class="kind">${c.kind}</span>${c.helmet ? `<span class="helm ${c.helmet}">🪖${c.helmet === 'required' ? '必携' : '推奨'}</span>` : ''}`;
     const mark = rec ? `<small class="done">${rec.full ? `✓ 完登 ${rec.full} 回` : ''}${rec.retreat ? `${rec.full ? '・' : ''}撤退 ${rec.retreat} 回` : ''}${rec.best ? `・最短 ${hm(rec.best)}` : ''}</small>` : '';
     const sel = plan.course === c.id;
+    const sp = seasonPlan(c, plan.season);
     const html = `<b>${esc(c.name)}</b><span class="badges">${badges}</span>`
-      + `<small>${esc(way)}・${esc(c.plan)}</small>`
+      + `<small>${esc(way)}・${esc(sp.plan)}</small>`
+      + (sp.hard ? `<small class="lock">❄ 冬は上級者向け：${esc(sp.hard)}</small>` : '')
       + (lock ? `<small class="lock">🔒 ${esc(lock)}</small>` : `${sel ? `<small>${esc(routeSummary(c.stops))}</small><small>${esc(c.note)}</small>` : ''}${mark}`);
     return opt(html, sel, lock ? null : () => {
       plan.course = c.id;
-      plan.stay = c.stay; plan.nights = c.nights; plan.startHour = c.start;
+      applyCoursePlan(c);
       if (!packTouched) resetPacking();
     }, lock ? 'locked' : '');
   }
@@ -302,6 +310,9 @@ export function createPlanUi(opts: {
         const note = id === 'summer' ? '花と雪渓。混雑・夕立に注意' : id === 'autumn' ? '紅葉。朝晩は氷点下も' : id === 'spring' ? '雪が多く残る。ピッケル・アイゼン必須' : '上級者向け。吹雪・深い雪・営業小屋なし';
         return opt(`<b>${esc(se.label)}</b><small>${se.month}/${se.day}〜・${note}</small>`, plan.season === id, () => {
           plan.season = id;
+          // 季節を変えたら、選んでいるコースの行程もその季節のものにする（冬は冬用の行程）
+          const c = courseById(plan.course);
+          if (c) applyCoursePlan(c);
           if (!packTouched) resetPacking();
         });
       }))));

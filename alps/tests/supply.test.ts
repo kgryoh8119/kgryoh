@@ -3,7 +3,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { decodeCore } from '../src/sim/data.ts';
 import { buildTerrain, placeByName, type Terrain } from '../src/sim/terrain.ts';
-import { COURSES, courseById } from '../src/sim/mountains.ts';
+import { COURSES, courseById, seasonPlan } from '../src/sim/mountains.ts';
 import { planRoute, type Route } from '../src/sim/route.ts';
 import { SEASONS } from '../src/sim/season.ts';
 import { supplyNeed, recommendForRoute } from '../src/sim/supply.ts';
@@ -74,5 +74,35 @@ describe('水と行動食の目安', () => {
     expect(r.packing.rain).toBe(1);
     const none = recommendForRoute(null, SEASONS.summer, 'day', 0);
     expect(none.packing).toEqual(recommendPacking('summer', 'day', 0).packing);
+  });
+});
+
+describe('冬の行程と持ち物', () => {
+  it('すべてのコースに冬の行程があり、明るくなってから出て、泊数は夏以上', () => {
+    for (const c of COURSES) {
+      const w = seasonPlan(c, 'winter');
+      expect(c.winter, c.id).toBeTruthy();
+      expect(w.start, c.id).toBeGreaterThanOrEqual(7);
+      expect(w.nights, c.id).toBeGreaterThanOrEqual(c.nights);
+      expect(w.turnBack, c.id).toBeLessThan(15);
+      expect(seasonPlan(c, 'summer').nights).toBe(c.nights);
+    }
+  });
+
+  it('冬の槍沢：小屋が休みなので、おまかせに冬用の寝袋・テント・自炊の食事が入る', () => {
+    const w = seasonPlan(courseById('yarisawa')!, 'winter');
+    const r = recommendForRoute(routeOf('yarisawa'), SEASONS.winter, 'hut', w.nights);
+    expect(r.need?.closed?.length).toBeGreaterThan(0);
+    expect(r.packing.sleepingWinter).toBe(1);
+    expect(r.packing.tent).toBe(1);
+    expect(r.packing.stove).toBe(1);
+    expect(r.packing.meal).toBeGreaterThanOrEqual(w.nights * 2 + 1);
+  });
+
+  it('夏の小屋泊は、小屋が開いているので寝袋もテントも足さない', () => {
+    const r = recommendForRoute(routeOf('yarisawa'), SEASONS.summer, 'hut', 2);
+    expect(r.need?.closed).toBeUndefined();
+    expect(r.packing.tent ?? 0).toBe(0);
+    expect(r.packing.sleeping ?? 0).toBe(0);
   });
 });

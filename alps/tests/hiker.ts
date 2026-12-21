@@ -12,7 +12,7 @@ import { edgeSeconds, planRoute } from '../src/sim/route.ts';
 import { recommendForRoute } from '../src/sim/supply.ts';
 import { SEASONS } from '../src/sim/season.ts';
 import { placeByName } from '../src/sim/terrain.ts';
-import type { Course } from '../src/sim/mountains.ts';
+import { seasonPlan, type Course } from '../src/sim/mountains.ts';
 import type { SeasonId } from '../src/sim/season.ts';
 import type { GameState } from '../src/sim/state.ts';
 
@@ -33,10 +33,12 @@ export function startHike(t: Terrain, c: Course, o: { seed?: number; season?: Se
   const season = o.season ?? 'summer';
   // ゲームの「おまかせ」と同じ持ち物（水と行動食はコースの長さに合わせる）
   const stops = c.stops.map((n) => placeByName(t, n)).filter((q) => !!q);
-  const { packing, pack } = recommendForRoute(stops.length === c.stops.length ? planRoute(t, stops) : null, SEASONS[season], c.stay, c.nights);
+  // 季節の行程（冬は冬用の行程：泊数を増やし、明るくなってから出る）
+  const sp = seasonPlan(c, season);
+  const { packing, pack } = recommendForRoute(stops.length === c.stops.length ? planRoute(t, stops) : null, SEASONS[season], sp.stay, sp.nights);
   const s = newGame({
     terrain: cloneTerrain(t), quiet: true, weather: 'clear', season, seed: o.seed ?? 7,
-    stops: c.stops, startHour: c.start, course: c.id, targets: c.summits, packing, pack, money: 300000,
+    stops: c.stops, startHour: sp.start, course: c.id, targets: c.summits, packing, pack, money: 300000,
   });
   s.autoQuake = false;
   s.timeScale = 30;
@@ -49,7 +51,7 @@ export function hike(t: Terrain, c: Course, o: { seed?: number; season?: SeasonI
   const p = s.player;
   const notes: string[] = [];
   let walkSec = 0, nlog = 0, lastHalf = -1;
-  const maxSteps = (o.maxDays ?? c.nights + 3) * 86400;
+  const maxSteps = (o.maxDays ?? seasonPlan(c, o.season ?? 'summer').nights + 3) * 86400;
   for (let i = 0; i < maxSteps && p.mode !== 'goal' && p.mode !== 'dead' && p.mode !== 'rescued'; i++) {
     step(s, { ...NO_INPUT, actions: hikerActions(s, c) }, 1 / 30);
     if (p.moving) walkSec++;
@@ -121,8 +123,12 @@ function canSleepAt(s: GameState, q: { kind: string; hut?: import('../src/sim/hu
 /** この小屋に泊まるべきか：次に泊まれる所（か下山口）まで、明るいうちに着けない */
 function shouldStay(s: GameState, c: Course): boolean {
   if (!sleepHow(s)) return false;
-  if (s.stats.nights.length >= c.nights + 1) return false;
-  if (s.clock >= 15) return true;
+  // 冬は日が短く雪で遅い：15 時半までに着くか、歩く時間を 1.45 倍に見て決める
+  // （通しで測った冬の歩きは夏の約 1.6 倍。夏の見積もりの 1.3 倍の休憩こみで、mountains.ts の冬の行程の 1.7 倍とほぼ同じ）
+  const winter = s.season.id === 'winter';
+  const nights = seasonPlan(c, s.season.id).nights;
+  if (s.stats.nights.length >= nights + 1) return false;
+  if (s.clock >= (winter ? 14 : 15)) return true;
   const here = hutAt(s)!;
   const r = s.route!;
   const k = r.stops.findIndex((q, n) => (q.id === here.place.id || q.name === here.place.tentOf) && r.stopIdx[n] >= s.routeIdx - 40);
@@ -131,8 +137,10 @@ function shouldStay(s: GameState, c: Course): boolean {
     const q = r.stops[n];
     if (!canSleepAt(s, q)) continue;
     // 疲れているほど遅くなる。休憩も入れて 1.3 倍
-    const h = routeHours(s, s.routeIdx, r.stopIdx[n]) * 1.3 * (1 + s.player.fatigue / 150);
-    return s.clock + h > 16.5;
+    const h = routeHours(s, s.routeIdx, r.stopIdx[n]) * 1.3 * (winter ? 1.45 : 1) * (1 + s.player.fatigue / 150);
+    // 冬の朝（10 時前、ここで泊まった朝）は、その日の行程を歩き出す（見積もりが長くても、朝のうちに泊まり直すと同じ所で何日も足止めになる）
+    if (winter && s.clock < 10 && s.stats.nights.length >= s.day && s.day > 0) return false;
+    return s.clock + h > (winter ? 15.5 : 16.5);
   }
   return false;
 }
@@ -151,6 +159,8 @@ export function hikerActions(s: GameState, c: Course): Action[] {
     if (here?.open && here.hut && here.hut.water !== null && s.gear.n.water < s.gear.bottleL - 0.3) a.push('buy:water');
     if (shouldStay(s, c)) { a.push(sleepHow(s)!); return a; }
   }
+  // 冬は朝、明るくなるまで小屋・テント場で待つ（日の出は 7 時ごろ。暗い中の凍った道で滑っていた）
+  if (s.season.id === 'winter' && s.atHut && s.clock < 12 && s.light < 0.3 && !p.moving) return a;
   // 水がなくなったら、雪があればバーナーで溶かす
   if (p.mode === 'walk' && s.gear.n.water < 0.1 && s.env.snow > 0.1 && has(s.gear, 'stove') && s.gear.gasLeft > 0) { a.push('cook'); return a; }
   // ヘルメットの区間（岩場）と、ひどく疲れたときは慎重に歩く。ヘルメットの区間ではかぶる

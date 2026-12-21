@@ -24,6 +24,7 @@ import { zoneAt } from './zones.ts';
 import { topDist } from './yari.ts';
 import { cosmeticOf, defaultSel, type Cosmetic } from './wardrobe.ts';
 import { repel } from './party.ts';
+import { courseById } from './mountains.ts';
 
 export type Action =
   | 'quake' | 'slip' | 'drill' | 'rescueDrill' | 'arrest' | 'aid' | 'bivouac' | 'rescue' | 'weather' | 'autoquake'
@@ -165,7 +166,24 @@ export function newGame(o: NewGameOptions): GameState {
   say(s, `${stops[0].name}から出発。季節は${season.label}。${route ? `${aim}${goal.kind === 'trailhead' ? `下山口は${goal.name}` : `目的地は${goal.name}`}（${(route.length / 1000).toFixed(1)} km）` : '自由に歩く'}`, 'info');
   if (s.light < 0.3) say(s, `${startHour % 24 < 12 ? 'まだ暗い' : '日が暮れて暗い'}。ヘッドランプをつけて歩こう`, 'info');
   if (!has(s.gear, 'water')) say(s, '水を持っていない！ 小屋で買えるまでのどが渇く', 'warn');
+  // 冬の行程：その日の泊まる所に着いていなければ引き返す時刻
+  const turnBack = seasonId === 'winter' ? courseById(o.course ?? '')?.winter?.turnBack : undefined;
+  if (turnBack !== undefined) {
+    (s as TurnBackState).turnBack = { at: turnBack, warned: -1 };
+    say(s, `冬は日が短い。${turnBack}時までにその日の泊まる所に着けなければ、引き返そう`, 'info');
+  }
   return s;
+}
+
+type TurnBackState = GameState & { turnBack?: { at: number; warned: number } };
+
+/** 冬の行程の「引き返す時刻」を過ぎても、泊まれる所の外を歩いていたら 1 日 1 回だけ知らせる */
+function checkTurnBack(s: GameState) {
+  const tb = (s as TurnBackState).turnBack;
+  if (!tb || tb.warned === s.day || s.clock < tb.at || s.clock > 20) return;
+  if (s.player.mode !== 'walk' || s.atHut) return;
+  tb.warned = s.day;
+  say(s, `引き返す時刻（${tb.at}時）を過ぎた。今日の泊まる所まで遠ければ、引き返すか近くの小屋・テント場に泊まろう`, 'warn', 2);
 }
 
 const doyOf = (s: GameState) => dayOfYear(s.season.month, s.season.day) + s.day;
@@ -187,6 +205,7 @@ export function step(s: GameState, input: Input, dtReal: number) {
   s.realT += dtReal;
   for (const a of input.actions) doAction(s, a);
   if (ENDED.includes(p.mode)) return;
+  checkTurnBack(s);
   const reason = urgentReason(s);
   s.slowReason = reason;
   // ヘリが近くで降りてくる・吊り上げているときは、早送りを弱めて見せる
@@ -1452,17 +1471,18 @@ function stay(s: GameState, kind: 'lodge' | 'tent' | 'bivy' | 'winter') {
   s.events.push({ type: 'sleep', report });
 }
 
-/** 夕方〜朝まで（起きる時刻は 4:30）。睡眠の質で疲れの戻りが変わる */
+/** 夕方〜朝まで（起きる時刻は 4:30、冬は 6:30）。睡眠の質で疲れの戻りが変わる */
 function sleepUntil(s: GameState, o: {
   style: StayStyle; where: string; feelC: (air: number, wind: number) => number; clo: number; quality: number;
   dinner: number; breakfast: number; notes: string[];
 }): SleepReport {
   const p = s.player;
   const from = s.hours;
-  const wake = 4.5;
+  // 冬は日の出が 7 時ごろ。4:30 に起きると、暗い外で 2 時間以上待つか、凍った道を暗いうちに歩くことになっていた
+  const wake = s.season.id === 'winter' ? 6.5 : 4.5;
   let target = Math.floor(s.hours / 24) * 24 + wake;
   if (target - s.hours < 6) target += 24;
-  const sleepAt = target - 8.5; // 20:00
+  const sleepAt = target - (wake + 4); // 20:00
   let minTemp = Infinity, qSum = 0, qN = 0, woke = false;
   const bathed = (s as GameState & { bathed?: boolean }).bathed;
   if (bathed) o.quality = Math.min(1, o.quality + 0.06);

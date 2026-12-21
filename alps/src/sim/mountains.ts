@@ -61,6 +61,12 @@ export interface Course {
   nights: number;
   start: number;
   plan: string;
+  /**
+   * 冬の行程。冬は日が短く（12 月末の日の出 7 時・日の入り 16 時半ごろ）、雪で夏の 1.7 倍ほどかかり、小屋はほとんど休み。
+   * 明るくなってから出て、15 時までに泊まる所（テント場・冬期小屋・年末年始に開く小屋）に着くように泊数を増やした。
+   * turnBack はその日の泊まる所に着いていなければ引き返す時刻。hard は途中に泊まれる所がなく、それでも 1 日が長くなる区間（冬は上級者向けと示す）
+   */
+  winter?: { stay: StayStyle; nights: number; start: number; turnBack: number; plan: string; hard?: string };
   note: string;
   /** ヘルメット必携の区間がある・あった方がいい */
   helmet?: 'required' | 'recommended';
@@ -83,60 +89,70 @@ export const COURSES: Course[] = [
     id: 'maruyama', name: '西穂丸山（ロープウェイから往復）', kind: 'ピストン', stars: 1, area: '西穂',
     stops: [NISHI, '西穂山荘', '西穂丸山', '西穂山荘', NISHI], summits: ['西穂丸山'],
     stay: 'day', nights: 0, start: 9, plan: '日帰り（往復 2 時間ほど）',
+    winter: { stay: 'day', nights: 0, start: 7, turnBack: 13, plan: '冬も日帰り（明るいうちに往復）' },
     note: 'チュートリアルのコース。ロープウェイの駅から樹林を登って西穂山荘へ、その先のなだらかな丸い頂まで', unlock: { level: 1 },
   },
   {
     id: 'kamikochi', name: '上高地・徳沢（上高地から往復）', kind: 'ピストン', stars: 1, area: '上高地',
     stops: [KAMI, '明神', '徳澤園', '明神', KAMI], summits: [],
     stay: 'day', nights: 0, start: 7, plan: '日帰り',
+    winter: { stay: 'day', nights: 0, start: 7, turnBack: 13, plan: '冬も日帰り（明るいうちに往復）' },
     note: '梓川沿いの平らな道。穂高を見上げながら歩く練習。山頂はない', unlock: { level: 1 },
   },
   {
     id: 'enzan', name: '燕岳（中房温泉から往復）', kind: 'ピストン', stars: 2, area: '常念山脈',
     stops: [NAKA, '合戦小屋', '燕山荘', '燕岳', '燕山荘', '合戦小屋', NAKA], summits: ['燕岳'],
     stay: 'hut', nights: 1, start: 5.5, plan: '1泊2日（健脚なら日帰り）',
+    winter: { stay: 'hut', nights: 1, start: 7, turnBack: 13, plan: '1泊2日：燕山荘' },
     note: '北アルプス三大急登の合戦尾根を登り、白い花崗岩の燕岳へ。燕山荘から槍ヶ岳がよく見える', unlock: { level: 1 },
   },
   {
     id: 'nishiho', name: '西穂独標（ロープウェイから往復）', kind: 'ピストン', stars: 2, area: '西穂', helmet: 'recommended',
     stops: [NISHI, '西穂山荘', '西穂独標', '西穂山荘', NISHI], summits: ['西穂独標'],
     stay: 'day', nights: 0, start: 8, plan: '日帰り',
+    winter: { stay: 'day', nights: 0, start: 7, turnBack: 13, plan: '冬も日帰り（明るいうちに往復）' },
     note: 'ロープウェイで標高 2,156 m まで。独標の手前は岩場で、ヘルメットがあると安心', unlock: { level: 1 },
   },
   {
     id: 'chogatake', name: '蝶ヶ岳（上高地→長塀尾根→三股）', kind: '縦走', stars: 2, area: '常念山脈',
     stops: [KAMI, '徳澤園', '長塀山', '蝶ヶ岳', '蝶ヶ岳ヒュッテ', MITA], summits: ['蝶ヶ岳'],
     stay: 'hut', nights: 1, start: 6, plan: '1泊2日',
+    winter: { stay: 'tent', nights: 2, start: 7, turnBack: 13, plan: '2泊3日：徳澤園→蝶ヶ岳ヒュッテ（テント・冬期小屋に泊まる）' },
     note: '徳沢から樹林の長塀尾根を登ると、目の前に穂高・槍の大パノラマ。東の三股へ下る', unlock: { level: 2 },
   },
   {
     id: 'jonen', name: '常念岳（一ノ沢から往復）', kind: 'ピストン', stars: 3, area: '常念山脈',
     stops: [ICHI, '常念小屋', '常念岳', '常念小屋', ICHI], summits: ['常念岳'],
     stay: 'hut', nights: 1, start: 5.5, plan: '1泊2日',
+    winter: { stay: 'tent', nights: 1, start: 7, turnBack: 13, plan: '1泊2日：常念小屋（テント・冬期小屋に泊まる）' },
     note: '沢沿いを常念乗越へ。山頂までは大きな岩の積み重なった急な登り', unlock: { level: 3 },
   },
   {
     id: 'karasawa', name: '涸沢・北穂高岳（上高地から往復）', kind: 'ピストン', stars: 3, area: '槍・穂高', helmet: 'recommended',
     stops: [KAMI, '徳澤園', '横尾山荘', '涸沢ヒュッテ', '北穂高小屋', '北穂高岳', '北穂高小屋', '涸沢ヒュッテ', '横尾山荘', KAMI], summits: ['北穂高岳'],
     stay: 'hut', nights: 2, start: 6, plan: '2泊3日',
+    winter: { stay: 'tent', nights: 4, start: 7, turnBack: 13, plan: '4泊5日：横尾山荘→涸沢ヒュッテ→北穂高小屋→涸沢ヒュッテ（テント・冬期小屋に泊まる）' },
     note: '屏風岩を見ながら涸沢カールへ。秋は紅葉の名所。北穂の南稜はクサリ場', unlock: { level: 4 },
   },
   {
     id: 'yarisawa', name: '槍ヶ岳（槍沢から往復）', kind: 'ピストン', stars: 3, area: '槍・穂高', helmet: 'required',
     stops: [KAMI, '明神', '徳澤園', '横尾山荘', '槍沢ロッヂ', '槍ヶ岳山荘', '槍ヶ岳', '槍ヶ岳山荘', '槍沢ロッヂ', '横尾山荘', KAMI], summits: ['槍ヶ岳'],
     stay: 'hut', nights: 2, start: 6, plan: '2泊3日',
+    winter: { stay: 'tent', nights: 3, start: 7, turnBack: 13, plan: '3泊4日：槍沢ロッヂ→槍ヶ岳山荘→槍沢ロッヂ（テント・冬期小屋に泊まる）' },
     note: '梓川沿いの平らな道から槍沢を詰め、最後は穂先の岩場とハシゴ。夏も雪渓が残る', unlock: { level: 4, courses: ['enzan'] },
   },
   {
     id: 'panorama', name: 'パノラマ銀座（燕岳→大天井岳→常念岳→一ノ沢）', kind: '縦走', stars: 3, area: '常念山脈',
     stops: [NAKA, '合戦小屋', '燕山荘', '燕岳', '燕山荘', '大天荘', '大天井岳', '常念小屋', '常念岳', '常念小屋', ICHI], summits: ['燕岳', '大天井岳', '常念岳'],
     stay: 'hut', nights: 2, start: 5.5, plan: '2泊3日',
+    winter: { stay: 'tent', nights: 3, start: 7, turnBack: 13, plan: '3泊4日：燕山荘→大天荘→常念小屋（テント・冬期小屋に泊まる）' },
     note: '槍・穂高を横に見ながら常念山脈の稜線を南へ。ライチョウに会いやすい', unlock: { level: 5, courses: ['enzan'] },
   },
   {
     id: 'okuho', name: '奥穂高岳・前穂高岳（涸沢→吊尾根→岳沢）', kind: '周回', stars: 4, area: '槍・穂高', helmet: 'required',
     stops: [KAMI, '徳澤園', '横尾山荘', '涸沢ヒュッテ', '穂高岳山荘', '奥穂高岳', '前穂高岳', '岳沢小屋', KAMI], summits: ['奥穂高岳', '前穂高岳'],
     stay: 'hut', nights: 2, start: 6, plan: '2泊3日',
+    winter: { stay: 'tent', nights: 4, start: 7, turnBack: 13, plan: '4泊5日：横尾山荘→涸沢ヒュッテ→穂高岳山荘→岳沢小屋（テント・冬期小屋に泊まる）', hard: '穂高岳山荘から岳沢小屋まで泊まれる所がなく、冬は 1 日が長い（見積もり約 13.3 時間）' },
     note: 'ザイテングラートから日本 3 位の奥穂へ。吊尾根で前穂を越え、重太郎新道を岳沢へ下る', unlock: { level: 6, courses: ['karasawa'] },
   },
   {
@@ -144,18 +160,21 @@ export const COURSES: Course[] = [
     stops: [NAKA, '合戦小屋', '燕山荘', '燕岳', '燕山荘', '大天荘', 'ヒュッテ西岳', 'ヒュッテ大槍', '槍ヶ岳山荘', '槍ヶ岳', '槍ヶ岳山荘', '槍沢ロッヂ', '横尾山荘', KAMI],
     summits: ['燕岳', '槍ヶ岳'],
     stay: 'hut', nights: 3, start: 5.5, plan: '3泊4日',
+    winter: { stay: 'tent', nights: 5, start: 7, turnBack: 13, plan: '5泊6日：燕山荘→大天荘→ヒュッテ西岳→槍ヶ岳山荘→槍沢ロッヂ（テント・冬期小屋に泊まる）' },
     note: '槍ヶ岳を正面に見ながら稜線を歩く人気の縦走路。東鎌尾根はハシゴが続く', unlock: { level: 7, courses: ['yarisawa'] },
   },
   {
     id: 'nishikama', name: '西鎌尾根（新穂高→双六→槍ヶ岳→上高地）', kind: '縦走', stars: 4, area: '裏銀座', helmet: 'required',
     stops: [SHIN, 'ワサビ平小屋', '鏡平山荘', '双六小屋', '樅沢岳', '槍ヶ岳山荘', '槍ヶ岳', '槍ヶ岳山荘', '槍沢ロッヂ', '横尾山荘', KAMI], summits: ['樅沢岳', '槍ヶ岳'],
     stay: 'hut', nights: 2, start: 5.5, plan: '2泊3日',
+    winter: { stay: 'tent', nights: 4, start: 7, turnBack: 13, plan: '4泊5日：ワサビ平小屋→双六小屋→槍ヶ岳山荘→槍沢ロッヂ（テント・冬期小屋に泊まる）' },
     note: '鏡平の池に映る槍・穂高。双六から西鎌尾根を槍へ。岐阜から長野へ山を越える', unlock: { level: 8, courses: ['yarisawa'] },
   },
   {
     id: 'washiba', name: '鷲羽岳（新穂高→双六→三俣→往復）', kind: 'ピストン', stars: 4, area: '裏銀座',
     stops: [SHIN, 'ワサビ平小屋', '鏡平山荘', '双六小屋', '三俣山荘', '鷲羽岳', '三俣山荘', '双六小屋', '鏡平山荘', SHIN], summits: ['鷲羽岳'],
     stay: 'hut', nights: 2, start: 5.5, plan: '2泊3日',
+    winter: { stay: 'tent', nights: 4, start: 7, turnBack: 13, plan: '4泊5日：ワサビ平小屋→双六小屋→三俣山荘→双六小屋（テント・冬期小屋に泊まる）' },
     note: '北アルプスの最奥。黒部川の源流に立つ百名山。長い道のり', unlock: { level: 8 },
   },
   {
@@ -163,6 +182,7 @@ export const COURSES: Course[] = [
     stops: [KAMI, '徳澤園', '横尾山荘', '槍沢ロッヂ', '槍ヶ岳山荘', '槍ヶ岳', '槍ヶ岳山荘', '中岳', '南岳小屋', '大切戸', '北穂高小屋', '北穂高岳', '北穂高小屋', '涸沢ヒュッテ', '横尾山荘', KAMI],
     summits: ['槍ヶ岳', '南岳', '北穂高岳'],
     stay: 'hut', nights: 3, start: 6, plan: '3泊4日',
+    winter: { stay: 'tent', nights: 5, start: 7, turnBack: 13, plan: '5泊6日：槍沢ロッヂ→槍ヶ岳山荘→南岳小屋→北穂高小屋→涸沢ヒュッテ（テント・冬期小屋に泊まる）' },
     note: '長谷川ピーク・飛騨泣きなど、落ちれば助からない岩場の連続。ヘルメット必携', unlock: { level: 10, courses: ['yarisawa', 'karasawa'] },
   },
   {
@@ -170,6 +190,7 @@ export const COURSES: Course[] = [
     stops: [NISHI, '西穂山荘', '西穂独標', '西穂高岳', 'ジャンダルム', '奥穂高岳', '穂高岳山荘', '涸沢ヒュッテ', '横尾山荘', KAMI],
     summits: ['西穂高岳', 'ジャンダルム', '奥穂高岳'],
     stay: 'hut', nights: 2, start: 5, plan: '2泊3日',
+    winter: { stay: 'tent', nights: 3, start: 7, turnBack: 13, plan: '3泊4日：西穂山荘→穂高岳山荘→涸沢ヒュッテ（テント・冬期小屋に泊まる）', hard: '西穂山荘から穂高岳山荘まで泊まれる所がなく、冬は 1 日が長い（見積もり約 14.9 時間）' },
     note: '一般登山道で日本一むずかしいと言われる岩稜。逆層スラブ・馬の背。引き返せる場所も少ない', unlock: { level: 14, courses: ['okuho', 'nishiho'] },
   },
   {
@@ -177,11 +198,18 @@ export const COURSES: Course[] = [
     stops: [KAMI, '徳澤園', '横尾山荘', '槍沢ロッヂ', '槍ヶ岳山荘', '槍ヶ岳', '槍ヶ岳山荘', '南岳小屋', '大切戸', '北穂高小屋', '北穂高岳', '涸沢岳', '穂高岳山荘', '奥穂高岳', '前穂高岳', '岳沢小屋', KAMI],
     summits: ['槍ヶ岳', '南岳', '北穂高岳', '涸沢岳', '奥穂高岳', '前穂高岳'],
     stay: 'hut', nights: 4, start: 5.5, plan: '4泊5日',
+    winter: { stay: 'tent', nights: 6, start: 7, turnBack: 13, plan: '6泊7日：槍沢ロッヂ→槍ヶ岳山荘→南岳小屋→北穂高小屋→穂高岳山荘→岳沢小屋（テント・冬期小屋に泊まる）', hard: '穂高岳山荘から岳沢小屋まで泊まれる所がなく、冬は 1 日が長い（見積もり約 13.3 時間）' },
     note: '日本の岩稜の頂点を一筆書き。3,000 m 峰を 6 つ越える', unlock: { level: 18, courses: ['kiretto', 'okuho'] },
   },
 ];
 
 export const courseById = (id: string) => COURSES.find((c) => c.id === id);
+
+/** その季節の行程（泊まり方・泊数・出発時刻）。冬は冬用の行程があればそれ */
+export function seasonPlan(c: Course, season: string): { stay: StayStyle; nights: number; start: number; plan: string; turnBack?: number; hard?: string } {
+  if (season === 'winter' && c.winter) return { ...c.winter };
+  return { stay: c.stay, nights: c.nights, start: c.start, plan: c.plan };
+}
 
 export function courseStops(t: Terrain, c: Course): Place[] {
   return c.stops.map((n) => placeByName(t, n)).filter((p): p is Place => !!p);
