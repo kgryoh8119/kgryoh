@@ -39,3 +39,26 @@ describe('滑落のあと道へ戻れる（大キレット、乱数の種を変�
   }
 });
 
+
+describe('冬の行程で歩き通す（冬・晴れ・おまかせの持ち物）', () => {
+  // 冬の大キレット・槍穂の完全縦走は「冬は上級者向け」（凍った岩稜で滑落が重なる）。倒れることもあるので、結果は記録だけ
+  const MAY_FAIL = ['kiretto', 'yariho'];
+  // 冬は滑落の運の幅が大きいので、2 つの種のどちらかで完登できればよい
+  const SEEDS = [7, 8];
+  for (const c of COURSES) {
+    it(c.name, () => {
+      const rs = [];
+      for (const seed of SEEDS) {
+        const r = hike(base, c, { seed, season: 'winter' });
+        rs.push(r);
+        if (r.outcome === '完登') break;
+      }
+      console.log(JSON.stringify(rs.map((r) => [r.outcome, r.nights.length, r.slides])));
+      if (MAY_FAIL.includes(c.id)) {
+        expect(c.winter?.hard, '上級者向けの理由が出る').toBeTruthy();
+        return;
+      }
+      expect(rs.some((r) => r.outcome === '完登'), JSON.stringify(rs)).toBe(true);
+    }, 600_000);
+  }
+});

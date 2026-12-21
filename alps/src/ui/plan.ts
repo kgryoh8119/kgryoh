@@ -751,6 +751,9 @@ export function createPlanUi(opts: {
     const course = plan.course === 'custom' ? null : courseById(plan.course);
     if ((plan.season === 'spring' || plan.season === 'winter') && !(p.crampons && p.axe)) warns.push('雪の斜面にアイゼン・ピッケルがない');
     if (plan.season === 'winter' && !p.winterwear) warns.push('冬用アウターがないと凍える');
+    // 冬は上級者向けのコース（選べるが、おまかせでは勧めない）
+    const hard = course ? seasonPlan(course, plan.season).hard : undefined;
+    if (hard) warns.push(`冬は上級者向けのコース：${hard}`);
     if (!p.lamp) warns.push('ヘッドランプがない（暗くなると歩けない）');
     if (!p.rain) warns.push('レインウェアがない');
     const need = curNeed();
