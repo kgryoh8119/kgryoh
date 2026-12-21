@@ -40,7 +40,9 @@ interface Step {
   silent?: boolean;
 }
 
-const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+// 指で操作する端末か（hints.ts と同じ判定。(pointer: coarse) が立たない環境もある）
+const touch = typeof matchMedia !== 'undefined' && (matchMedia('(pointer: coarse)').matches
+  || (matchMedia('(hover: none)').matches && typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0));
 
 export interface Tutorial {
   active(): boolean;

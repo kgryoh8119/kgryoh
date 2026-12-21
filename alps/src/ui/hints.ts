@@ -16,7 +16,10 @@ interface HintDef {
   when?: (s: GameState, t: number) => boolean;
 }
 
-const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+// 指で操作する端末か。(pointer: coarse) が立たない環境（一部の WebView など）もあるので、マウスのない画面（hover: none）で
+// 指を使えるものも含める（スマホでヒントが「WASD・Space」と言っていた。指示書 18-9）
+const touch = typeof matchMedia !== 'undefined' && (matchMedia('(pointer: coarse)').matches
+  || (matchMedia('(hover: none)').matches && typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0));
 
 const HINTS: HintDef[] = [
   {
@@ -122,6 +125,18 @@ export function createHints(): Hints {
   card.querySelector('.hOk')!.addEventListener('click', hide);
   card.querySelector('.hOff')!.addEventListener('click', () => { saved.off = true; save(); hide(); queue.length = 0; });
 
+  /**
+   * 縦向きのスマホでは、カードを「次の目的地まで」の案内（#goal）のすぐ下に置く（同じ高さに重なって案内を隠していた。指示書 18-9）
+   */
+  function placeCard() {
+    card.style.top = '';
+    if (card.classList.contains('out') || !matchMedia('(orientation: portrait) and (max-width: 600px)').matches) return;
+    const g = document.getElementById('goal');
+    if (!g || g.classList.contains('hidden')) return;
+    const r = g.getBoundingClientRect();
+    if (r.height > 0 && r.bottom > 0) card.style.top = `${Math.round(r.bottom + 8)}px`;
+  }
+
   function show(id: string, out = false) {
     const h = HINTS.find((q) => q.id === id);
     if (!h) return;
@@ -134,6 +149,7 @@ export function createHints(): Hints {
     (card.querySelector('.hText') as HTMLElement).innerHTML = h.text;
     card.classList.toggle('out', out);
     card.classList.remove('hidden');
+    placeCard();
     glowOff();
     if (h.at) document.getElementById(h.at)?.classList.add('hintAt');
   }

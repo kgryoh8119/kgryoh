@@ -880,3 +880,20 @@ body.endOn #checkUi, body.cinema #checkUi { display: none; }
 .grow.shop > div.own { box-shadow: inset 3px 0 0 #3fae5a; padding-left: 8px; }
 .grow.shop button.own { background: rgba(63, 174, 90, 0.28); border-color: #3fae5a; color: #c8f5d4; opacity: 1; font-weight: 700; }
 .grow.shop button.lockd { border-style: dashed; }
+
+/* 横向きのスマホ（高さ 520 px まで）：計画・パッキングの画面は、出発のボタンを右の列に寄せて、中身を縦いっぱいに見せる
+   （見出しと下のボタンが場所を取り、中身が 1〜2 行しか見えなかった。指示書 18-9） */
+@media (orientation: landscape) and (max-height: 520px) {
+  #plan .page, #pack .page { width: min(100vw, 980px); display: grid; grid-template-columns: minmax(0, 1fr) 210px; grid-template-rows: auto auto minmax(0, 1fr); }
+  #plan .pageHead, #pack .pageHead { grid-column: 1 / -1; padding: calc(var(--st) + 4px) calc(var(--sr) + 12px) 4px calc(var(--sl) + 12px); }
+  #plan .pageHead h1, #pack .pageHead h1 { font-size: 16px; }
+  #plan .pageHead .back, #pack .pageHead .back { width: 32px; height: 32px; font-size: 19px; }
+  #planBody { grid-column: 1; grid-row: 2 / 4; min-height: 0; padding-left: calc(var(--sl) + 14px); }
+  #packTabs { grid-column: 1; grid-row: 2; padding: 5px 12px 5px calc(var(--sl) + 12px); }
+  #packBody { grid-column: 1; grid-row: 3; min-height: 0; padding-left: calc(var(--sl) + 14px); }
+  #plan .pageFoot, #pack .pageFoot { grid-column: 2; grid-row: 2 / 4; justify-content: flex-end; border-top: 0; border-left: 1px solid var(--line);
+    padding: 8px calc(var(--sr) + 10px) calc(var(--sb) + 8px) 10px; }
+  #plan .pageFoot.two { flex-direction: column; }
+  #plan .pageFoot.two button { flex: 0 0 auto; padding: 10px 8px; }
+  #pack .pageFoot .primary, #plan .pageFoot .primary { padding: 12px; }
+}
