@@ -1,7 +1,8 @@
 // 歩くときの体の高さ・カメラの持ち上げ・早送りの足の運び（render/motion.ts）
 // 体の上下・カメラの跳ね・足の浮き沈みを見張る
 import { describe, it, expect } from 'vitest';
-import { bodyOffset, cameraLift, ease, MAX_STEP_FAST } from '../src/render/motion.ts';
+import { bodyOffset, cameraLift, downhillGait, ease, MAX_STEP_FAST } from '../src/render/motion.ts';
+import { deckFits, stairPlan } from '../src/render/huts.ts';
 
 /** 足の下の地面の低いほう（左右の足を運ぶたびに入れ替わる）：坂で 0 と -0.2 を交互に */
 const footLow = (t: number, cadence: number) => (Math.floor(t * cadence * 2) % 2 === 0 ? 0 : -0.2);
@@ -64,5 +65,52 @@ describe('カメラの持ち上げ', () => {
   it('追いつき方はフレームの速さによらない（1 秒後の位置が 5 コマ/秒と 60 コマ/秒でほぼ同じ）', () => {
     const run = (fps: number) => { let x = 0; for (let i = 0; i < fps; i++) x += (1 - x) * ease(10, 1 / fps); return x; };
     expect(Math.abs(run(5) - run(60))).toBeLessThan(1e-6);
+  });
+});
+
+
+describe('坂を下りる歩き方', () => {
+  it('緩い坂はふつうの歩き。急になるほど歩幅を詰め、膝を曲げる', () => {
+    expect(downhillGait(-0.1)).toEqual({ k: 0, stride: 1, crouch: 0 });
+    const m = downhillGait(-0.45), s = downhillGait(-0.8);
+    expect(m.stride).toBeLessThan(1);
+    expect(s.stride).toBeCloseTo(0.7, 5);
+    expect(s.crouch).toBeCloseTo(0.08, 5);
+    expect(m.crouch).toBeGreaterThan(0);
+    expect(m.crouch).toBeLessThan(s.crouch);
+  });
+  it('登り坂では変わらない', () => {
+    expect(downhillGait(0.6).k).toBe(0);
+  });
+});
+
+describe('小屋の入口の石段とデッキ', () => {
+  // 小屋の座標：x が正面（f=1）、z が長い向き。床 2.7 m、地面は正面へ 0.3 の下り
+  const g = (lx: number) => -0.3 * Math.max(0, lx - 3.5);
+  it('道が正面 3.5 m 先を通るなら、石段は壁に沿って横へ下ろし、道にかからない', () => {
+    const trailD = (lx: number) => Math.abs(lx - 7.0);
+    const st = stairPlan(1, 7, 0, 0, 2.7, (lx) => g(lx), (lx) => trailD(lx));
+    expect(st.length).toBeGreaterThan(5);
+    for (const s of st) expect(trailD(s.x + s.sx / 2)).toBeGreaterThanOrEqual(1);
+    // 横向き（z に並ぶ）
+    expect(Math.abs(st[st.length - 1].z)).toBeGreaterThan(2);
+    // 段は地面まで積む（下の端が地面より下）
+    for (const s of st) expect(s.bot).toBeLessThanOrEqual(g(s.x) - 0.2);
+    // いちばん下の段は地面の近く
+    const last = st[st.length - 1];
+    expect(last.top - g(last.x)).toBeLessThan(0.3);
+  });
+  it('道が遠ければ、まっすぐ正面へ下ろす', () => {
+    const st = stairPlan(1, 7, 0, 0, 1.0, (lx) => g(lx), () => 30);
+    expect(st.length).toBeGreaterThan(0);
+    for (const s of st) expect(s.z).toBe(0);
+  });
+  it('どの向きも道にかかるなら、段は作らない', () => {
+    expect(stairPlan(1, 7, 0, 0, 2.7, (lx) => g(lx), () => 0.5)).toEqual([]);
+  });
+  it('急な斜面や道にかかる所にはデッキを置かない', () => {
+    expect(deckFits(1, 7, 2, 6, 3, () => 0, () => 10)).toBe(true);
+    expect(deckFits(1, 7, 2, 6, 3, (lx) => -1.2 * (lx - 3.5), () => 10)).toBe(false);
+    expect(deckFits(1, 7, 2, 6, 3, () => 0, (lx) => Math.abs(lx - 5))).toBe(false);
   });
 });

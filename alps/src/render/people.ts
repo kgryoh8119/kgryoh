@@ -5,7 +5,7 @@
 // 山頂で喜ぶ・水を飲む・手を振る・おじぎ・うなずき、を上に重ねる。
 // 雨具・ダウンを着たときは上着の色を変えてふくらませる。ザック・帽子・ヘッドランプ・ギプスは gear.ts で作って骨にくっつけ、
 // ストックは手と地面を毎フレーム結ぶ
-import { bodyOffset, MAX_STEP_FAST } from './motion.ts';
+import { bodyOffset, downhillGait, MAX_STEP_FAST } from './motion.ts';
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -501,7 +501,7 @@ roughnessFactor = mix(roughnessFactor, 0.3, jReg * uShape.w);`);
 
 // ---------------------------------------------------------------- 人
 
-const BONES = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'LeftHand', 'RightHand', 'LeftHandMiddle1', 'RightHandMiddle1', 'LeftUpLeg', 'RightUpLeg', 'LeftLeg', 'RightLeg', 'LeftFoot', 'RightFoot', 'LeftArm', 'RightArm', 'LeftForeArm', 'RightForeArm'] as const;
+const BONES = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'LeftHand', 'RightHand', 'LeftHandMiddle1', 'RightHandMiddle1', 'LeftUpLeg', 'RightUpLeg', 'LeftLeg', 'RightLeg', 'LeftFoot', 'RightFoot', 'LeftToeBase', 'RightToeBase', 'LeftArm', 'RightArm', 'LeftForeArm', 'RightForeArm'] as const;
 type BoneName = (typeof BONES)[number];
 
 /** 歩く動きの、元の速さ（足が地面を後ろへ送る速さ m/s） */
@@ -769,8 +769,27 @@ export function createPerson(o: Outfit): Person {
     ft.quaternion.copy(qP.invert().multiply(qA));
     ft.updateMatrixWorld(true);
   }
+  /**
+   * 足の裏を地面の傾きに合わせる。足首からつま先の向きの地面の傾きだけ、足を前後に傾ける（下り坂ではつま先が下がる）。
+   * 地面に近い足ほど強く（上げている足はそのまま）。傾けなかったころは、下り坂でつま先が地面から 7 cm ほど浮いていた
+   */
+  function alignFoot(side: 'Left' | 'Right') {
+    const ft = bones[`${side}Foot`], toe = bones[`${side}ToeBase`];
+    if (!ft || !toe || !groundFn) return;
+    ft.getWorldPosition(vA); toe.getWorldPosition(vT);
+    const dx = vT.x - vA.x, dz = vT.z - vA.z, d = Math.hypot(dx, dz);
+    if (d < 0.03) return;
+    const gH = groundFn(vA.x, vA.z), gT = groundFn(vT.x, vT.z);
+    const w = 1 - smoothstep(0.14, 0.3, vA.y - gH);
+    const ang = clamp(Math.atan2(gT - gH, d), -0.6, 0.6) * w;
+    if (Math.abs(ang) < 0.01) return;
+    qB.setFromAxisAngle(vN.set(-dz / d, 0, dx / d), ang);
+    rotateWorld(ft, qB);
+  }
   /** 足が地面に着いているときの、足首の骨の高さ（体の基準から）。平らな所を歩く・立つあいだに覚える */
   let ankle0 = Infinity;
+  /** 坂を下りるときに体を下げている量（m） */
+  let crouch = 0;
   function plant(p: Pose, dt: number, feet: boolean) {
     if (!groundFn) return;
     let want: number, dl = 0, dr = 0, hl = 0, hr = 0;
@@ -791,7 +810,7 @@ export function createPerson(o: Outfit): Person {
       else if (cur === 'walk' || cur === 'idle') ankle0 += (lo - ankle0) * Math.min(1, dt * 2);
       // 両足とも、歩くときの足の上がり（3 cm）より高く上がっている分だけ、体を下げる（平らな歩きでは今までどおり）
       hl = hr = Math.max(0, Math.min(yl, yr) - ankle0 - 0.03);
-      want = Math.min(dl, dr) - hl;
+      want = Math.min(dl, dr) - hl - crouch;
     } else want = groundFn(p.x, p.z) - p.y;
     // 橋の上は川底の地面からずっと上になる
     const lim = featFn?.(p.x, p.z) === 'bridge' ? 4 : 0.5;
@@ -803,6 +822,24 @@ export function createPerson(o: Outfit): Person {
     root.updateMatrixWorld(true);
     liftFoot('Left', clamp(dl - offY - hl, 0, 0.5));
     liftFoot('Right', clamp(dr - offY - hr, 0, 0.5));
+    alignFoot('Left');
+    alignFoot('Right');
+    // 坂を下りる歩き方で両足とも地面から離れているとき（体の高さが足の運びに追いつかないコマ）は、近いほうの足が着くまで体を下げる。
+    // つま先は地面の高さ、足首は地面から 7 cm を「着いている」とする（平らな所の歩きで測った高さ）
+    if (lim < 1 && p.speed > 0.05 && cur === 'walk' && downhillGait(p.grade).k > 0) {
+      const gap = Math.min(footGap('Left'), footGap('Right'));
+      if (gap > 0.015) {
+        root.position.y -= Math.min(gap, 0.15);
+        root.updateMatrixWorld(true);
+      }
+    }
+  }
+  /** 足が地面からどれだけ離れているか（つま先と、足首から 7 cm 下の低いほう） */
+  function footGap(side: 'Left' | 'Right'): number {
+    const ft = bones[`${side}Foot`], toe = bones[`${side}ToeBase`];
+    if (!ft || !toe || !groundFn) return 0;
+    ft.getWorldPosition(vA); toe.getWorldPosition(vT);
+    return Math.min(vT.y - groundFn(vT.x, vT.z), vA.y - 0.07 - groundFn(vA.x, vA.z));
   }
 
   /** 足もとの上り坂の向き（x・z）と傾き。ハシゴの上ではハシゴを登る向き */
@@ -847,7 +884,8 @@ export function createPerson(o: Outfit): Person {
       // 急な坂は、階段を上り下りする動き（切り替えに少し幅を持たせる）
       const up = cur === 'up' ? 0.26 : 0.32, dn = cur === 'down' ? -0.26 : -0.32;
       if (p.grade > up) return 'up';
-      if (p.grade < dn) return 'down';
+      // 急な下り：本物の階段の上だけ段を下りる動き。ふつうの坂は、坂を下りる歩き方（歩く動き＋歩幅を詰めて膝を曲げる。downhillGait）
+      if (p.grade < dn) return featFn?.(p.x, p.z) === 'stairs' ? 'down' : 'walk';
       if (st === 'gasp' || p.fatigue > 72) return 'tired';
       return 'walk';
     }
@@ -944,7 +982,9 @@ export function createPerson(o: Outfit): Person {
       if (LOCO[cur]) {
         // 早送りのときは足の運びも速める。ただし 1 コマで 3 割の歩幅より先へは進めない（それ以上はコマ落ちで足がばらばらに見える）
         const a = act(cur)!;
-        const k = clamp(p.speed / LOCO[cur], 0.5, 1.8) * Math.min(Math.max(1, p.fast ?? 1), MAX_STEP_FAST);
+        // 坂を下りる歩き方は歩幅が短いので、同じ速さでも足の運びは速い
+        const stride = cur === 'walk' && moving && !climbing ? downhillGait(p.grade).stride : 1;
+        const k = clamp(p.speed / (LOCO[cur] * stride), 0.5, 1.8) * Math.min(Math.max(1, p.fast ?? 1), MAX_STEP_FAST);
         a.timeScale = dt > 0 ? Math.min(k, (0.3 * a.getClip().duration) / dt) : k;
       } else if (CLIMB[cur]) {
         // 登る動き：止まっていれば手足も止める。ハシゴを下りるときは登る動きを逆に回す
@@ -1027,6 +1067,8 @@ export function createPerson(o: Outfit): Person {
         offInit = true;
       }
       // 足を地面に合わせる（坂・段・でこぼこ）。座る・倒れているときは体ごと地面の高さに合わせるだけ
+      // 坂を下りる歩き方：膝を曲げて体を少し下げる（足は plant で地面に着ける）
+      crouch += ((cur === 'walk' && moving && !climbing ? downhillGait(p.grade).crouch : 0) - crouch) * Math.min(1, dt * 4);
       if (climbK < 0.5 && !p.hang) plant(p, dt, (moving || st === 'walk' || st === 'careful' || st === 'gasp' || st === 'wait') && full < 0.5 && !lying(st));
       else if (p.hang) { offY = 0; offInit = false; }
       // 缶ビールとベンチ

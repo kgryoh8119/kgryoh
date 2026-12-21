@@ -101,6 +101,59 @@ export interface HutBuild {
   clear?: THREE.BufferGeometry;
 }
 
+export interface StairStep { x: number; z: number; sx: number; sz: number; top: number; bot: number }
+
+/**
+ * 正面の扉から地面へ下りる石段（小屋の座標）。段の高さ 0.22 m・奥行き 0.32 m。
+ * 正面へまっすぐ／壁に沿って +z・−z の 3 通りを考え、登山道（1 m 以内）にかからず地面まで届くものを選ぶ。
+ * まっすぐを先に、だめなら段の少ない横向き。どれもだめなら段なし（扉の前の低い踊り場だけ）
+ */
+export function stairPlan(f: number, W: number, EN: number, dz: number, F: number, g: (lx: number, lz: number) => number, trailD: (lx: number, lz: number) => number): StairStep[] {
+  const RISE = 0.22, RUN = 0.32, WID = 1.4, MAX = 16;
+  const x0 = f * (W / 2 + EN);
+  const tryDir = (dir: 'out' | 'pz' | 'nz'): StairStep[] | null => {
+    const out: StairStep[] = [];
+    // 扉の前の踊り場（横向きのときだけ。まっすぐのときは 1 段目がその役）
+    if (dir !== 'out') {
+      const lx = x0 + f * WID / 2, gl = g(lx, dz);
+      if (F - gl > 0.08) out.push({ x: lx, z: dz, sx: WID, sz: WID, top: F, bot: Math.min(gl, F) - 0.3 });
+    }
+    for (let k = 0; k < MAX; k++) {
+      const top = F - (k + 1) * RISE;
+      const lx = dir === 'out' ? x0 + f * (0.25 + (k + 0.5) * RUN) : x0 + f * WID / 2;
+      const lz = dir === 'out' ? dz : dz + (dir === 'pz' ? 1 : -1) * (WID / 2 + (k + 0.5) * RUN);
+      const gy = g(lx, lz);
+      if (top <= gy + 0.05) return out;
+      // 段の両端と中ほどが道から 1 m 以上離れていること
+      const ex = dir === 'out' ? 0 : f * WID / 2, ez = dir === 'out' ? WID / 2 : 0;
+      const far = dir === 'out' ? f * RUN / 2 : 0, farz = dir === 'out' ? 0 : (dir === 'pz' ? 1 : -1) * RUN / 2;
+      if (Math.min(trailD(lx + ex + far, lz + ez + farz), trailD(lx - ex + far, lz - ez + farz), trailD(lx + far, lz + farz)) < 1) return null;
+      out.push(dir === 'out' ? { x: lx, z: lz, sx: RUN + 0.02, sz: WID, top, bot: gy - 0.3 } : { x: lx, z: lz, sx: WID, sz: RUN + 0.02, top, bot: gy - 0.3 });
+    }
+    return null;
+  };
+  // 扉の前がほぼ地面と同じ高さなら段はいらない
+  if (F - g(x0 + f * 0.8, dz) <= 0.08) return [];
+  const a = tryDir('out');
+  if (a) return a;
+  const b = tryDir('pz'), c = tryDir('nz');
+  if (b && c) return b.length <= c.length ? b : c;
+  return b ?? c ?? [];
+}
+
+/** 正面のデッキを置けるか：デッキの下の地面の高低差が 1.6 m まで（それより急だと高い脚の上になる）で、登山道にかからない */
+export function deckFits(f: number, W: number, deckD: number, deckL: number, dzc: number, g: (lx: number, lz: number) => number, trailD: (lx: number, lz: number) => number): boolean {
+  const xs = [f * (W / 2 + 0.25), f * (W / 2 + 0.25 + deckD / 2), f * (W / 2 + 0.25 + deckD)];
+  const zs = [dzc - deckL / 2, dzc, dzc + deckL / 2];
+  let lo = Infinity, hi = -Infinity;
+  for (const x of xs) for (const z of zs) {
+    const y = g(x, z);
+    lo = Math.min(lo, y); hi = Math.max(hi, y);
+    if (trailD(x, z) < 1.2) return false;
+  }
+  return hi - lo <= 1.6;
+}
+
 /** 1 軒の小屋（小屋の座標。x は横＝登山道の側、z は長い向き） */
 export function hutGeometry(hb: HutBox, t: Terrain): HutBuild {
   const winter = t.season.id === 'winter';
@@ -282,10 +335,10 @@ export function hutGeometry(hb: HutBox, t: Terrain): HutBuild {
       for (const sz of [-1, 1]) for (let k = 0.06; k < EN; k += 0.13) Q.box(0.035, HE - 0.1, 0.025, f * (W / 2 + k), F + HE / 2, dz + sz * (HD + 0.02), WHITE);
       for (let k = -HD; k < HD; k += 0.13) Q.box(EN + 0.2, 0.025, 0.035, f * (W / 2 + EN / 2 + 0.05), F + HE + 0.1, dz + k, WHITE, 0, 0, [1, 1, 1], -f * 0.1);
     }
-    const gy = gAt(f * (W / 2 + EN + 1.5), dz);
-    for (let k = 0; F - k * 0.22 > gy + 0.05 && k < 12; k++) {
-      P.box(1.6, 0.22, 1.6, f * (W / 2 + EN + 0.75 + k * 0.32), F - 0.11 - k * 0.22, dz, masonry(stoneC));
-    }
+    // 石段：扉の前から地面まで、1 段ずつ地面まで積む（宙に浮かない）。
+    // 正面へまっすぐ下ろすと登山道にかかる所（合戦小屋）は、壁に沿って横へ下ろす。どの向きも道にかかるなら、段は作らない
+    const steps = stairPlan(f, W, EN, dz, F, gAt, (lx, lz) => { const w = world(lx, lz); return trailDistAt(t, w.x, w.z); });
+    for (const st2 of steps) P.box(st2.sx, st2.top - st2.bot, st2.sz, st2.x, (st2.top + st2.bot) / 2, st2.z, masonry(stoneC));
   }
   // 煙突（ストーブの煙突）
   P.add(new THREE.CylinderGeometry(0.12, 0.12, 1.6, 8).translate(-f * W * 0.22, F + wallH + rise * 0.55 + 0.4, zc + Lm * 0.25), C(60, 60, 64));
@@ -344,7 +397,7 @@ export function hutGeometry(hb: HutBox, t: Terrain): HutBuild {
         P.box(0.07, 0.43, 0.07, tx + s * 0.68, gy + 0.21, tz + 0.7, benchC);
       }
     }
-  } else if (deckL >= 2.2) {
+  } else if (deckL >= 2.2 && deckFits(f, W, deckD, deckL, zc + 0.95 + deckL / 2, gAt, (lx, lz) => { const w = world(lx, lz); return trailDistAt(t, w.x, w.z); })) {
     const dzc = zc + 0.95 + deckL / 2;
     const dx0 = f * (W / 2 + 0.25 + deckD / 2);
     const gd = Math.max(gAt(dx0, dzc - deckL / 2), gAt(dx0, dzc + deckL / 2), gAt(f * (W / 2 + 0.25 + deckD), dzc));

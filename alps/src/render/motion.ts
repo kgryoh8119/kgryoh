@@ -24,3 +24,13 @@ export const MAX_STEP_FAST = 1.4;
 export function cameraLift(prev: number, need: number, dt: number): number {
   return prev + (need - prev) * ease(need > prev ? 8 : 1.5, dt);
 }
+
+/**
+ * 急な下り坂の歩き方（段のない坂）。歩く動きをもとに、歩幅を詰め（足の運びを速く）、膝を曲げて体を少し下げる。
+ * 段を下りる動き（'down'）は、足を段の高さへ上げるので、段のない坂では両足が浮いて見えた（10 倍速で 10 cm ほど）。
+ * k：0（勾配 −0.2 より緩い）〜 1（−0.6 より急）。stride：歩幅の割合。crouch：体を下げる量（m）
+ */
+export function downhillGait(grade: number): { k: number; stride: number; crouch: number } {
+  const k = Math.min(1, Math.max(0, (-grade - 0.2) / 0.4));
+  return { k, stride: 1 - 0.3 * k, crouch: 0.08 * k };
+}
