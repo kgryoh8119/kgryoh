@@ -1,0 +1,2324 @@
+{
+ "region": "takao",
+ "name": "高尾・陣馬",
+ "bbox": {
+  "lonW": 139.12,
+  "lonE": 139.285,
+  "latS": 35.6,
+  "latN": 35.68
+ },
+ "peaks": [
+  {
+   "id": "takaosan",
+   "name": "高尾山",
+   "kana": "たかおさん",
+   "lat": 35.625227,
+   "lon": 139.243688,
+   "ele": 599,
+   "eleDemM": 598.3,
+   "eleSource": "公表値または OSM の ele タグ",
+   "osm": "n:675449030",
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/675449030",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "山頂の公表標高 599 m（OSM と一致）。山頂は薬王院の奥、大見晴園地の東側。"
+  },
+  {
+   "id": "kobotoke_shiroyama",
+   "name": "小仏城山",
+   "kana": "こぼとけしろやま",
+   "lat": 35.629869,
+   "lon": 139.22117,
+   "ele": 670,
+   "eleDemM": 670.0,
+   "eleSource": "公表値または OSM の ele タグ",
+   "osm": "n:824017753",
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/824017753",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM の ele=670.3。山頂に城山茶屋・春美茶屋と広場。"
+  },
+  {
+   "id": "kagenobu",
+   "name": "景信山",
+   "kana": "かげのぶやま",
+   "lat": 35.646009,
+   "lon": 139.215893,
+   "ele": 727,
+   "eleDemM": 725.9,
+   "eleSource": "公表値または OSM の ele タグ",
+   "osm": "n:1816157339",
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/1816157339",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM の ele=727.1。山頂に茶屋が並ぶ（OSM に名称付きの茶屋なし）。"
+  },
+  {
+   "id": "jinba",
+   "name": "陣馬山",
+   "kana": "じんばさん",
+   "lat": 35.652169,
+   "lon": 139.166513,
+   "ele": 855,
+   "eleDemM": 854.7,
+   "eleSource": "公表値または OSM の ele タグ",
+   "osm": "n:1727671797",
+   "sure": "verified",
+   "sources": [
+    "https://yamahack.com/",
+    "https://www.openstreetmap.org/node/1727671797",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "公表標高 854.8 m（指示書）。OSM は 857 m だが差は DEM の範囲内。山頂に白馬の像。"
+  },
+  {
+   "id": "kobotoke_toge",
+   "name": "小仏峠",
+   "kana": "こぼとけとうげ",
+   "lat": 35.635691,
+   "lon": 139.216672,
+   "ele": 548,
+   "eleDemM": 547.9,
+   "eleSource": "公表値または OSM の ele タグ",
+   "osm": "n:823977030",
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/823977030",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM の ele=548。現地の標柱は 560 m と書かれている（OSM 注記より）。峠なので junction としても使う。"
+  },
+  {
+   "id": "myoo_toge",
+   "name": "明王峠",
+   "kana": "みょうおうとうげ",
+   "lat": 35.644984,
+   "lon": 139.184156,
+   "ele": 739,
+   "eleDemM": 738.9,
+   "eleSource": "公表値または OSM の ele タグ",
+   "osm": "n:1654517399",
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/1654517399",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM の ele=738.9。矢の音山頂と呼ぶ標識もある。"
+  }
+ ],
+ "huts": [
+  {
+   "id": "juichome_chaya",
+   "name": "十一丁目茶屋",
+   "lat": 35.630234,
+   "lon": 139.255423,
+   "ele": 478,
+   "eleSource": "国土地理院 DEM5A（座標から読み取り）",
+   "osm": "w:180186254",
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/180186254",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "1号路。ケーブルカー山上駅の先の茶屋。",
+   "kind": "teahouse",
+   "footprint": {
+    "longM": 20.8,
+    "shortM": 7.2,
+    "longAxisBearingDeg": 64,
+    "source": "OSM の建物外形から計算",
+    "sure": "estimated"
+   },
+   "building": {
+    "levels": 1,
+    "roof": "茶",
+    "wall": "木",
+    "sure": "estimated",
+    "note": "階数・色は OSM や公表資料からは確定できず推定。写真での確認が要る"
+   },
+   "entrance": {
+    "side": "北西",
+    "sure": "estimated",
+    "note": "最も近い道（8 m）の側を入口側と推定"
+   }
+  },
+  {
+   "id": "gongen_chaya",
+   "name": "権現茶屋",
+   "lat": 35.627489,
+   "lon": 139.250321,
+   "ele": 514,
+   "eleSource": "国土地理院 DEM5A（座標から読み取り）",
+   "osm": "w:180186082",
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/180186082",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "薬王院の仁王門前付近の茶屋。",
+   "kind": "teahouse",
+   "footprint": {
+    "longM": 13.2,
+    "shortM": 8.5,
+    "longAxisBearingDeg": 61,
+    "source": "OSM の建物外形から計算",
+    "sure": "estimated"
+   },
+   "building": {
+    "levels": 1,
+    "roof": "茶",
+    "wall": "木",
+    "sure": "estimated",
+    "note": "階数・色は OSM や公表資料からは確定できず推定。写真での確認が要る"
+   },
+   "entrance": {
+    "side": "北西",
+    "sure": "estimated",
+    "note": "最も近い道（10 m）の側を入口側と推定"
+   }
+  },
+  {
+   "id": "yamabiko_chaya",
+   "name": "やまびこ茶屋",
+   "lat": 35.625513,
+   "lon": 139.243854,
+   "ele": 592,
+   "eleSource": "国土地理院 DEM5A（座標から読み取り）",
+   "osm": "w:180186133",
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/180186133",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "高尾山頂の茶屋。",
+   "kind": "teahouse",
+   "footprint": {
+    "longM": 20.0,
+    "shortM": 9.8,
+    "longAxisBearingDeg": 100,
+    "source": "OSM の建物外形から計算",
+    "sure": "estimated"
+   },
+   "building": {
+    "levels": 1,
+    "roof": "茶",
+    "wall": "木",
+    "sure": "estimated",
+    "note": "階数・色は OSM や公表資料からは確定できず推定。写真での確認が要る"
+   },
+   "entrance": {
+    "side": "南西",
+    "sure": "estimated",
+    "note": "最も近い道（7 m）の側を入口側と推定"
+   }
+  },
+  {
+   "id": "yakuoin_izuna",
+   "name": "薬王院 飯縄権現堂",
+   "lat": 35.626218,
+   "lon": 139.249806,
+   "ele": 543,
+   "eleSource": "国土地理院 DEM5A（座標から読み取り）",
+   "osm": "w:180186056",
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/180186056",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "薬王院の本堂群の一つ。営業のある建物ではなく神社仏閣。ゲームでは目印。",
+   "kind": "temple",
+   "footprint": {
+    "longM": 25.9,
+    "shortM": 15.5,
+    "longAxisBearingDeg": 159,
+    "source": "OSM の建物外形から計算",
+    "sure": "estimated"
+   },
+   "building": {
+    "levels": 1,
+    "roof": "灰",
+    "wall": "朱",
+    "sure": "estimated",
+    "note": "階数・色は OSM や公表資料からは確定できず推定。写真での確認が要る"
+   },
+   "entrance": {
+    "side": "南西",
+    "sure": "estimated",
+    "note": "最も近い道（13 m）の側を入口側と推定"
+   }
+  },
+  {
+   "id": "shiroyama_chaya",
+   "name": "城山茶屋",
+   "lat": 35.629877,
+   "lon": 139.221011,
+   "ele": 670,
+   "eleSource": "国土地理院 DEM5A（座標から読み取り）",
+   "osm": "w:1364008440",
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/1364008440",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "小仏城山山頂の茶屋。OSM の建物は shed。",
+   "kind": "teahouse",
+   "footprint": {
+    "longM": 7.3,
+    "shortM": 5.6,
+    "longAxisBearingDeg": 168,
+    "source": "OSM の建物外形から計算",
+    "sure": "verified"
+   },
+   "building": {
+    "levels": 1,
+    "roof": "茶",
+    "wall": "木",
+    "sure": "estimated",
+    "note": "階数・色は OSM や公表資料からは確定できず推定。写真での確認が要る"
+   },
+   "entrance": {
+    "side": "北西",
+    "sure": "estimated",
+    "note": "最も近い道（12 m）の側を入口側と推定"
+   }
+  },
+  {
+   "id": "haruomi_chaya",
+   "name": "春美茶屋",
+   "lat": 35.629944,
+   "lon": 139.221053,
+   "ele": 670,
+   "eleSource": "国土地理院 DEM5A（座標から読み取り）",
+   "osm": "n:6438465344",
+   "sure": "estimated",
+   "sources": [
+    "https://www.openstreetmap.org/node/6438465344",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "小仏城山の茶屋。位置は点のみで外形なし。",
+   "kind": "teahouse",
+   "footprint": {
+    "longM": 8,
+    "shortM": 5,
+    "sure": "estimated",
+    "source": "推定"
+   },
+   "building": {
+    "levels": 1,
+    "roof": "茶",
+    "wall": "木",
+    "sure": "estimated",
+    "note": "階数・色は OSM や公表資料からは確定できず推定。写真での確認が要る"
+   },
+   "entrance": {
+    "side": "北西",
+    "sure": "estimated",
+    "note": "最も近い道（11 m）の側を入口側と推定"
+   }
+  },
+  {
+   "id": "kagenobu_chaya",
+   "name": "景信山の茶屋（山頂北側）",
+   "lat": 35.645965,
+   "lon": 139.21587,
+   "ele": 725,
+   "eleSource": "国土地理院 DEM5A（座標から読み取り）",
+   "osm": "w:969690181",
+   "sure": "estimated",
+   "sources": [
+    "https://www.openstreetmap.org/way/969690181",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM では景信山山頂の建物。名称は OSM に無く、茶屋かどうかは推定。",
+   "kind": "teahouse",
+   "footprint": {
+    "longM": 16.9,
+    "shortM": 10.3,
+    "longAxisBearingDeg": 149,
+    "source": "OSM の建物外形から計算",
+    "sure": "verified"
+   },
+   "building": {
+    "levels": 1,
+    "roof": "茶",
+    "wall": "木",
+    "sure": "estimated",
+    "note": "階数・色は OSM や公表資料からは確定できず推定。写真での確認が要る"
+   },
+   "entrance": {
+    "side": "北西",
+    "sure": "estimated",
+    "note": "最も近い道（11 m）の側を入口側と推定"
+   }
+  },
+  {
+   "id": "myoo_chaya",
+   "name": "明王峠茶屋",
+   "lat": 35.644959,
+   "lon": 139.184244,
+   "ele": 739,
+   "eleSource": "国土地理院 DEM5A（座標から読み取り）",
+   "osm": "n:1740118407",
+   "sure": "estimated",
+   "sources": [
+    "https://www.openstreetmap.org/node/1740118407",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "明王峠の茶屋。位置は点のみ。",
+   "kind": "teahouse",
+   "footprint": {
+    "longM": 8,
+    "shortM": 5,
+    "sure": "estimated",
+    "source": "推定"
+   },
+   "building": {
+    "levels": 1,
+    "roof": "茶",
+    "wall": "木",
+    "sure": "estimated",
+    "note": "階数・色は OSM や公表資料からは確定できず推定。写真での確認が要る"
+   },
+   "entrance": {
+    "side": "西",
+    "sure": "estimated",
+    "note": "最も近い道（8 m）の側を入口側と推定"
+   }
+  },
+  {
+   "id": "jinba_chaya_a",
+   "name": "陣馬山頂の茶屋（東）",
+   "lat": 35.652099,
+   "lon": 139.16633,
+   "ele": 852,
+   "eleSource": "国土地理院 DEM5A（座標から読み取り）",
+   "osm": "n:1740121728",
+   "sure": "estimated",
+   "sources": [
+    "https://www.openstreetmap.org/node/1740121728",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "指示書の清水茶屋・信玄茶屋・富士見茶屋のうちどれかは OSM から特定できない。位置は山頂広場の茶屋の点。",
+   "kind": "teahouse",
+   "footprint": {
+    "longM": 10,
+    "shortM": 6,
+    "sure": "estimated",
+    "source": "推定"
+   },
+   "building": {
+    "levels": 1,
+    "roof": "茶",
+    "wall": "木",
+    "sure": "estimated",
+    "note": "階数・色は OSM や公表資料からは確定できず推定。写真での確認が要る"
+   },
+   "entrance": {
+    "side": "北東",
+    "sure": "estimated",
+    "note": "最も近い道（16 m）の側を入口側と推定"
+   }
+  },
+  {
+   "id": "jinba_chaya_b",
+   "name": "陣馬山頂の茶屋（西）",
+   "lat": 35.652127,
+   "lon": 139.165949,
+   "ele": 844,
+   "eleSource": "国土地理院 DEM5A（座標から読み取り）",
+   "osm": "n:2091803779",
+   "sure": "estimated",
+   "sources": [
+    "https://www.openstreetmap.org/node/2091803779",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "同上。",
+   "kind": "teahouse",
+   "footprint": {
+    "longM": 10,
+    "shortM": 6,
+    "sure": "estimated",
+    "source": "推定"
+   },
+   "building": {
+    "levels": 1,
+    "roof": "茶",
+    "wall": "木",
+    "sure": "estimated",
+    "note": "階数・色は OSM や公表資料からは確定できず推定。写真での確認が要る"
+   },
+   "entrance": {
+    "side": "南東",
+    "sure": "estimated",
+    "note": "最も近い道（14 m）の側を入口側と推定"
+   }
+  },
+  {
+   "id": "shimizu_chaya",
+   "name": "清水茶屋",
+   "lat": 35.652763,
+   "lon": 139.150174,
+   "ele": 354,
+   "eleSource": "国土地理院 DEM5A（座標から読み取り）",
+   "osm": "n:4412708258",
+   "sure": "estimated",
+   "sources": [
+    "https://yamahack.com/",
+    "https://www.openstreetmap.org/node/4412708258",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "和田バス停側の茶屋（新ハイキングコースではなく、和田側）。",
+   "kind": "teahouse",
+   "footprint": {
+    "longM": 10,
+    "shortM": 6,
+    "sure": "estimated",
+    "source": "推定"
+   },
+   "building": {
+    "levels": 1,
+    "roof": "茶",
+    "wall": "木",
+    "sure": "estimated",
+    "note": "階数・色は OSM や公表資料からは確定できず推定。写真での確認が要る"
+   },
+   "entrance": {
+    "side": "南",
+    "sure": "estimated",
+    "note": "最も近い道（48 m）の側を入口側と推定"
+   }
+  },
+  {
+   "id": "wada_chaya",
+   "name": "和田峠茶屋",
+   "lat": 35.657556,
+   "lon": 139.168511,
+   "ele": 688,
+   "eleSource": "国土地理院 DEM5A（座標から読み取り）",
+   "osm": "n:2418286944",
+   "sure": "estimated",
+   "sources": [
+    "https://www.openstreetmap.org/node/2418286944",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "和田峠の茶屋・トイレ。",
+   "kind": "teahouse",
+   "footprint": {
+    "longM": 8,
+    "shortM": 5,
+    "sure": "estimated",
+    "source": "推定"
+   },
+   "building": {
+    "levels": 1,
+    "roof": "茶",
+    "wall": "木",
+    "sure": "estimated",
+    "note": "階数・色は OSM や公表資料からは確定できず推定。写真での確認が要る"
+   },
+   "entrance": {
+    "side": "東",
+    "sure": "estimated",
+    "note": "最も近い道（12 m）の側を入口側と推定"
+   }
+  }
+ ],
+ "trailheads": [
+  {
+   "id": "takaosanguchi",
+   "name": "高尾山口駅",
+   "lat": 35.632261,
+   "lon": 139.26997,
+   "ele": 190,
+   "eleSource": "国土地理院 DEM5A（座標から読み取り）",
+   "osm": "w:180390778",
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/180390778",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "京王高尾線の終点。1号路・6号路・稲荷山は清滝駅側へ徒歩数分。標高は DEM。"
+  },
+  {
+   "id": "kiyotaki_st",
+   "name": "清滝駅（ケーブルカー山麓駅）",
+   "lat": 35.631103,
+   "lon": 139.266899,
+   "ele": 201,
+   "eleSource": "国土地理院 DEM5A（座標から読み取り）",
+   "osm": "n:675449217",
+   "sure": "estimated",
+   "sources": [
+    "https://www.openstreetmap.org/node/675449217",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "ケーブルカー山麓駅。OSM に標高なし。リフト山麓駅（224 m）の近く。"
+  },
+  {
+   "id": "cable_upper_st",
+   "name": "高尾山駅（ケーブルカー山上駅）",
+   "lat": 35.631094,
+   "lon": 139.256094,
+   "ele": 472,
+   "eleSource": "国土地理院 DEM5A（座標から読み取り）",
+   "osm": "n:676637945",
+   "sure": "estimated",
+   "sources": [
+    "https://www.openstreetmap.org/node/676637945",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "ケーブルカーの山上駅。十一丁目茶屋の近く。標高は DEM。"
+  },
+  {
+   "id": "lift_lower",
+   "name": "リフト山麓駅",
+   "lat": 35.631552,
+   "lon": 139.266792,
+   "ele": 224,
+   "eleDemM": 220.8,
+   "eleSource": "公表値または OSM の ele タグ",
+   "osm": "n:943241129",
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/943241129",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM の ele=224。エコーリフト（2人乗り）。"
+  },
+  {
+   "id": "lift_upper",
+   "name": "リフト山上駅",
+   "lat": 35.632475,
+   "lon": 139.257688,
+   "ele": 462,
+   "eleDemM": 462.9,
+   "eleSource": "公表値または OSM の ele タグ",
+   "osm": "n:943241128",
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/943241128",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM の ele=462。指示書の山上駅 462 m と一致。"
+  },
+  {
+   "id": "jinba_kogen_shita",
+   "name": "陣馬高原下バス停",
+   "lat": 35.663542,
+   "lon": 139.189315,
+   "ele": 328,
+   "eleSource": "国土地理院 DEM5A（座標から読み取り）",
+   "osm": "n:1740057298",
+   "sure": "estimated",
+   "sources": [
+    "https://yamahack.com/",
+    "https://www.openstreetmap.org/node/1740057298",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "新ハイキングコースの起点。トイレ・案内板あり。"
+  },
+  {
+   "id": "kobotoke_bus",
+   "name": "小仏バス停",
+   "lat": 35.639722,
+   "lon": 139.232059,
+   "ele": 285,
+   "eleSource": "国土地理院 DEM5A（座標から読み取り）",
+   "osm": "n:1924934811",
+   "sure": "estimated",
+   "sources": [
+    "https://www.openstreetmap.org/node/1924934811",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "小仏峠への登山口。"
+  },
+  {
+   "id": "wada_bus",
+   "name": "和田バス停",
+   "lat": 35.651202,
+   "lon": 139.148769,
+   "ele": 349,
+   "eleSource": "国土地理院 DEM5A（座標から読み取り）",
+   "osm": "n:3127023013",
+   "sure": "estimated",
+   "sources": [
+    "https://www.openstreetmap.org/node/3127023013",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "清水茶屋の近く。"
+  }
+ ],
+ "junctions": [
+  {
+   "id": "wada_toge",
+   "name": "和田峠",
+   "kana": "わだとうげ",
+   "lat": 35.657684,
+   "lon": 139.168453,
+   "ele": 690,
+   "eleDemM": 687.2,
+   "eleSource": "公表値または OSM の ele タグ",
+   "osm": "n:3106638985",
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/3106638985",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM の ele=690（出典は地理院地図の等高線）。陣馬山への登山口。峠に和田峠茶屋。"
+  },
+  {
+   "id": "ootarumi_toge",
+   "name": "大垂水峠",
+   "lat": 35.620746,
+   "lon": 139.227794,
+   "ele": 390,
+   "eleDemM": 389.2,
+   "eleSource": "公表値または OSM の ele タグ",
+   "osm": "n:290431470",
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/290431470",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "国道20号の峠。縦走の途中ではなく脇の参考点。"
+  }
+ ],
+ "courses": [
+  {
+   "id": "route1",
+   "name": "1号路（表参道）",
+   "purpose": "はじめての人向け。舗装路の長い登りで、歩き方・ペース・水と食べ物を覚える。",
+   "points": [
+    "takaosanguchi",
+    "kiyotaki_st",
+    "cable_upper_st",
+    "juichome_chaya",
+    "gongen_chaya",
+    "takaosan"
+   ],
+   "pointCoords": [
+    {
+     "ref": "takaosanguchi",
+     "lat": 35.632261,
+     "lon": 139.26997
+    },
+    {
+     "ref": "kiyotaki_st",
+     "lat": 35.631103,
+     "lon": 139.266899
+    },
+    {
+     "ref": "cable_upper_st",
+     "lat": 35.631094,
+     "lon": 139.256094
+    },
+    {
+     "ref": "juichome_chaya",
+     "lat": 35.630234,
+     "lon": 139.255423
+    },
+    {
+     "ref": "gongen_chaya",
+     "lat": 35.627489,
+     "lon": 139.250321
+    },
+    {
+     "ref": "takaosan",
+     "lat": 35.625227,
+     "lon": 139.243688
+    }
+   ],
+   "sections": [
+    {
+     "from": "takaosanguchi",
+     "to": "kiyotaki_st",
+     "minutes": 5,
+     "minutesSure": "estimated",
+     "minutesBasis": "式による推定",
+     "distanceM": 347,
+     "ascentM": 11,
+     "descentM": 0,
+     "ways": [
+      "footway",
+      "service",
+      "高尾山線",
+      "unclassified",
+      "footway"
+     ],
+     "sure": "verified"
+    },
+    {
+     "from": "kiyotaki_st",
+     "to": "cable_upper_st",
+     "minutes": 55,
+     "minutesSure": "estimated",
+     "minutesBasis": "式による推定",
+     "distanceM": 1647,
+     "ascentM": 278,
+     "descentM": 4,
+     "ways": [
+      "footway",
+      "unclassified",
+      "妙音橋",
+      "service",
+      "footway",
+      "steps",
+      "path",
+      "steps",
+      "path",
+      "steps",
+      "path",
+      "steps"
+     ],
+     "sure": "verified"
+    },
+    {
+     "from": "cable_upper_st",
+     "to": "juichome_chaya",
+     "minutes": 0,
+     "minutesSure": "estimated",
+     "minutesBasis": "式による推定",
+     "distanceM": 107,
+     "ascentM": 4,
+     "descentM": 0,
+     "ways": [
+      "footway"
+     ],
+     "sure": "verified"
+    },
+    {
+     "from": "juichome_chaya",
+     "to": "gongen_chaya",
+     "minutes": 15,
+     "minutesSure": "estimated",
+     "minutesBasis": "式による推定",
+     "distanceM": 622,
+     "ascentM": 43,
+     "descentM": 3,
+     "ways": [
+      "高尾山線",
+      "footway",
+      "steps",
+      "男坂",
+      "service"
+     ],
+     "sure": "verified"
+    },
+    {
+     "from": "gongen_chaya",
+     "to": "takaosan",
+     "minutes": 20,
+     "minutesSure": "estimated",
+     "minutesBasis": "式による推定",
+     "distanceM": 771,
+     "ascentM": 79,
+     "descentM": 0,
+     "ways": [
+      "service",
+      "path",
+      "footway",
+      "steps",
+      "pedestrian"
+     ],
+     "sure": "verified"
+    }
+   ],
+   "totals": {
+    "minutes": 95,
+    "distanceM": 3495,
+    "ascentM": 414,
+    "descentM": 7
+   },
+   "sure": "estimated",
+   "sources": [
+    "https://www.keio.co.jp/",
+    "https://www.openstreetmap.org/way/27219610",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "京王電鉄の資料では 1号路 3.8 km・上り約 100 分（指示書の記載、公式本文は未再確認）。 時間は mins 指定のない区間は「距離 11 分/km＋登り 0.14 分/m＋下り 0.07 分/m」の式による推定（休憩なし）。距離・累積標高は OSM の道と国土地理院 DEM5A から計算。"
+  },
+  {
+   "id": "route6",
+   "name": "6号路（沢沿い）",
+   "purpose": "沢沿いの道で水の音と湿った岩・木の根の歩き方、飛び石や橋の渡り方を練習する。",
+   "points": [
+    "takaosanguchi",
+    "kiyotaki_st",
+    "n:3016155203",
+    "n:9177911691",
+    "takaosan"
+   ],
+   "pointCoords": [
+    {
+     "ref": "takaosanguchi",
+     "lat": 35.632261,
+     "lon": 139.26997
+    },
+    {
+     "ref": "kiyotaki_st",
+     "lat": 35.631103,
+     "lon": 139.266899
+    },
+    {
+     "ref": "n:3016155203",
+     "lat": 35.630632,
+     "lon": 139.262384
+    },
+    {
+     "ref": "n:9177911691",
+     "lat": 35.624241,
+     "lon": 139.244637
+    },
+    {
+     "ref": "takaosan",
+     "lat": 35.625227,
+     "lon": 139.243688
+    }
+   ],
+   "sections": [
+    {
+     "from": "takaosanguchi",
+     "to": "kiyotaki_st",
+     "minutes": 5,
+     "minutesSure": "estimated",
+     "minutesBasis": "式による推定",
+     "distanceM": 347,
+     "ascentM": 11,
+     "descentM": 0,
+     "ways": [
+      "footway",
+      "service",
+      "高尾山線",
+      "unclassified",
+      "footway"
+     ],
+     "sure": "verified"
+    },
+    {
+     "from": "kiyotaki_st",
+     "to": "n:3016155203",
+     "minutes": 10,
+     "minutesSure": "estimated",
+     "minutesBasis": "式による推定",
+     "distanceM": 473,
+     "ascentM": 26,
+     "descentM": 0,
+     "ways": [
+      "footway",
+      "unclassified"
+     ],
+     "sure": "verified"
+    },
+    {
+     "from": "n:3016155203",
+     "to": "n:9177911691",
+     "minutes": 80,
+     "minutesSure": "estimated",
+     "minutesBasis": "式による推定",
+     "distanceM": 2527,
+     "ascentM": 360,
+     "descentM": 22,
+     "ways": [
+      "unclassified",
+      "妙音橋",
+      "service",
+      "footway",
+      "steps",
+      "path",
+      "steps",
+      "path",
+      "steps",
+      "path",
+      "steps",
+      "path"
+     ],
+     "sure": "verified"
+    },
+    {
+     "from": "n:9177911691",
+     "to": "takaosan",
+     "minutes": 10,
+     "minutesSure": "estimated",
+     "minutesBasis": "式による推定",
+     "distanceM": 280,
+     "ascentM": 33,
+     "descentM": 0,
+     "ways": [
+      "path",
+      "service",
+      "footway",
+      "steps",
+      "pedestrian"
+     ],
+     "sure": "verified"
+    }
+   ],
+   "totals": {
+    "minutes": 105,
+    "distanceM": 3627,
+    "ascentM": 429,
+    "descentM": 22
+   },
+   "sure": "estimated",
+   "sources": [
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "指示書の記載：6号路 3.3 km・上り約 90 分（公式本文は未再確認）。 時間は mins 指定のない区間は「距離 11 分/km＋登り 0.14 分/m＋下り 0.07 分/m」の式による推定（休憩なし）。距離・累積標高は OSM の道と国土地理院 DEM5A から計算。"
+  },
+  {
+   "id": "inari",
+   "name": "稲荷山コース（尾根）",
+   "purpose": "尾根の階段と木の根の登り。長い登りでのペース配分と、下りのひざの使い方。",
+   "points": [
+    "takaosanguchi",
+    "kiyotaki_st",
+    "n:9195611533",
+    "n:9195611530",
+    "n:9195611528",
+    "n:9195611527",
+    "n:9195611524",
+    "takaosan"
+   ],
+   "pointCoords": [
+    {
+     "ref": "takaosanguchi",
+     "lat": 35.632261,
+     "lon": 139.26997
+    },
+    {
+     "ref": "kiyotaki_st",
+     "lat": 35.631103,
+     "lon": 139.266899
+    },
+    {
+     "ref": "n:9195611533",
+     "lat": 35.629202,
+     "lon": 139.263471
+    },
+    {
+     "ref": "n:9195611530",
+     "lat": 35.627484,
+     "lon": 139.258152
+    },
+    {
+     "ref": "n:9195611528",
+     "lat": 35.625901,
+     "lon": 139.25706
+    },
+    {
+     "ref": "n:9195611527",
+     "lat": 35.625531,
+     "lon": 139.255064
+    },
+    {
+     "ref": "n:9195611524",
+     "lat": 35.623418,
+     "lon": 139.243626
+    },
+    {
+     "ref": "takaosan",
+     "lat": 35.625227,
+     "lon": 139.243688
+    }
+   ],
+   "sections": [
+    {
+     "from": "takaosanguchi",
+     "to": "kiyotaki_st",
+     "minutes": 5,
+     "minutesSure": "estimated",
+     "minutesBasis": "式による推定",
+     "distanceM": 347,
+     "ascentM": 11,
+     "descentM": 0,
+     "ways": [
+      "footway",
+      "service",
+      "高尾山線",
+      "unclassified",
+      "footway"
+     ],
+     "sure": "verified"
+    },
+    {
+     "from": "kiyotaki_st",
+     "to": "n:9195611533",
+     "minutes": 25,
+     "minutesSure": "estimated",
+     "minutesBasis": "式による推定",
+     "distanceM": 709,
+     "ascentM": 130,
+     "descentM": 0,
+     "ways": [
+      "footway",
+      "unclassified",
+      "稲荷山コース",
+      "稲荷山線歩道"
+     ],
+     "sure": "verified"
+    },
+    {
+     "from": "n:9195611533",
+     "to": "n:9195611530",
+     "minutes": 15,
+     "minutesSure": "estimated",
+     "minutesBasis": "式による推定",
+     "distanceM": 572,
+     "ascentM": 53,
+     "descentM": 11,
+     "ways": [
+      "稲荷山線歩道"
+     ],
+     "sure": "verified"
+    },
+    {
+     "from": "n:9195611530",
+     "to": "n:9195611528",
+     "minutes": 5,
+     "minutesSure": "estimated",
+     "minutesBasis": "式による推定",
+     "distanceM": 209,
+     "ascentM": 33,
+     "descentM": 5,
+     "ways": [
+      "稲荷山線歩道",
+      "path",
+      "steps"
+     ],
+     "sure": "verified"
+    },
+    {
+     "from": "n:9195611528",
+     "to": "n:9195611527",
+     "minutes": 5,
+     "minutesSure": "estimated",
+     "minutesBasis": "式による推定",
+     "distanceM": 209,
+     "ascentM": 8,
+     "descentM": 8,
+     "ways": [
+      "稲荷山線歩道"
+     ],
+     "sure": "verified"
+    },
+    {
+     "from": "n:9195611527",
+     "to": "n:9195611524",
+     "minutes": 35,
+     "minutesSure": "estimated",
+     "minutesBasis": "式による推定",
+     "distanceM": 1460,
+     "ascentM": 147,
+     "descentM": 7,
+     "ways": [
+      "稲荷山線歩道",
+      "path",
+      "稲荷山線歩道"
+     ],
+     "sure": "verified"
+    },
+    {
+     "from": "n:9195611524",
+     "to": "takaosan",
+     "minutes": 10,
+     "minutesSure": "estimated",
+     "minutesBasis": "式による推定",
+     "distanceM": 234,
+     "ascentM": 50,
+     "descentM": 0,
+     "ways": [
+      "稲荷山線歩道",
+      "steps",
+      "footway",
+      "pedestrian",
+      "footway",
+      "pedestrian"
+     ],
+     "sure": "verified"
+    }
+   ],
+   "totals": {
+    "minutes": 100,
+    "distanceM": 3740,
+    "ascentM": 432,
+    "descentM": 31
+   },
+   "sure": "estimated",
+   "sources": [
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "指示書の記載：稲荷山コース 3.1 km・上り約 90 分（公式本文は未再確認）。 時間は mins 指定のない区間は「距離 11 分/km＋登り 0.14 分/m＋下り 0.07 分/m」の式による推定（休憩なし）。距離・累積標高は OSM の道と国土地理院 DEM5A から計算。"
+  },
+  {
+   "id": "wada_jinba",
+   "name": "和田峠から陣馬山",
+   "purpose": "短い階段の登り。子ども連れでも歩ける近道で、登りの一歩ずつのペースを覚える。",
+   "points": [
+    "wada_toge",
+    "jinba"
+   ],
+   "pointCoords": [
+    {
+     "ref": "wada_toge",
+     "lat": 35.657684,
+     "lon": 139.168453
+    },
+    {
+     "ref": "jinba",
+     "lat": 35.652169,
+     "lon": 139.166513
+    }
+   ],
+   "sections": [
+    {
+     "from": "wada_toge",
+     "to": "jinba",
+     "minutes": 30,
+     "minutesSure": "estimated",
+     "minutesBasis": "指示書・出典の記載値（原典ページは未再確認）",
+     "distanceM": 704,
+     "ascentM": 166,
+     "descentM": 1,
+     "ways": [
+      "林道陣馬線",
+      "path"
+     ],
+     "sure": "verified"
+    }
+   ],
+   "totals": {
+    "minutes": 30,
+    "distanceM": 704,
+    "ascentM": 166,
+    "descentM": 1
+   },
+   "sure": "estimated",
+   "sources": [
+    "https://yamahack.com/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "指示書：和田峠から約 30 分、0.7 km、標高差 150 m、階段（YAMA HACK の記載）。 時間は mins 指定のない区間は「距離 11 分/km＋登り 0.14 分/m＋下り 0.07 分/m」の式による推定（休憩なし）。距離・累積標高は OSM の道と国土地理院 DEM5A から計算。"
+  },
+  {
+   "id": "jinba_shin",
+   "name": "陣馬高原下から陣馬山（新ハイキングコース）",
+   "purpose": "舗装路から登山道へ変わる所で、木の根で転びやすい道の足運びを練習する。",
+   "points": [
+    "jinba_kogen_shita",
+    "jinba"
+   ],
+   "pointCoords": [
+    {
+     "ref": "jinba_kogen_shita",
+     "lat": 35.663542,
+     "lon": 139.189315
+    },
+    {
+     "ref": "jinba",
+     "lat": 35.652169,
+     "lon": 139.166513
+    }
+   ],
+   "sections": [
+    {
+     "from": "jinba_kogen_shita",
+     "to": "jinba",
+     "minutes": 85,
+     "minutesSure": "estimated",
+     "minutesBasis": "指示書・出典の記載値（原典ページは未再確認）",
+     "distanceM": 4927,
+     "ascentM": 569,
+     "descentM": 44,
+     "ways": [
+      "unclassified",
+      "明王林道",
+      "中の沢作業道",
+      "path"
+     ],
+     "sure": "verified"
+    }
+   ],
+   "totals": {
+    "minutes": 85,
+    "distanceM": 4927,
+    "ascentM": 569,
+    "descentM": 44
+   },
+   "sure": "estimated",
+   "sources": [
+    "https://yamahack.com/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "指示書：舗装路 20〜30 分＋登山道約 1 時間。木の根で転びやすい所が多い。 時間は mins 指定のない区間は「距離 11 分/km＋登り 0.14 分/m＋下り 0.07 分/m」の式による推定（休憩なし）。距離・累積標高は OSM の道と国土地理院 DEM5A から計算。"
+  },
+  {
+   "id": "jinba_takao",
+   "name": "陣馬山から高尾山（縦走）",
+   "purpose": "長めの縦走。巻き道とエスケープ（和田峠・景信山・小仏峠・大垂水峠）の判断と、水・行動食の配分。",
+   "points": [
+    "jinba",
+    "myoo_toge",
+    "kagenobu",
+    "kobotoke_toge",
+    "kobotoke_shiroyama",
+    "takaosan"
+   ],
+   "pointCoords": [
+    {
+     "ref": "jinba",
+     "lat": 35.652169,
+     "lon": 139.166513
+    },
+    {
+     "ref": "myoo_toge",
+     "lat": 35.644984,
+     "lon": 139.184156
+    },
+    {
+     "ref": "kagenobu",
+     "lat": 35.646009,
+     "lon": 139.215893
+    },
+    {
+     "ref": "kobotoke_toge",
+     "lat": 35.635691,
+     "lon": 139.216672
+    },
+    {
+     "ref": "kobotoke_shiroyama",
+     "lat": 35.629869,
+     "lon": 139.22117
+    },
+    {
+     "ref": "takaosan",
+     "lat": 35.625227,
+     "lon": 139.243688
+    }
+   ],
+   "sections": [
+    {
+     "from": "jinba",
+     "to": "myoo_toge",
+     "minutes": 40,
+     "minutesSure": "estimated",
+     "minutesBasis": "式による推定",
+     "distanceM": 2072,
+     "ascentM": 38,
+     "descentM": 153,
+     "ways": [
+      "path"
+     ],
+     "sure": "verified"
+    },
+    {
+     "from": "myoo_toge",
+     "to": "kagenobu",
+     "minutes": 75,
+     "minutesSure": "estimated",
+     "minutesBasis": "式による推定",
+     "distanceM": 3694,
+     "ascentM": 154,
+     "descentM": 168,
+     "ways": [
+      "path"
+     ],
+     "sure": "verified"
+    },
+    {
+     "from": "kagenobu",
+     "to": "kobotoke_toge",
+     "minutes": 30,
+     "minutesSure": "estimated",
+     "minutesBasis": "式による推定",
+     "distanceM": 1396,
+     "ascentM": 18,
+     "descentM": 196,
+     "ways": [
+      "path",
+      "浅川相模湖線"
+     ],
+     "sure": "verified"
+    },
+    {
+     "from": "kobotoke_toge",
+     "to": "kobotoke_shiroyama",
+     "minutes": 25,
+     "minutesSure": "estimated",
+     "minutesBasis": "式による推定",
+     "distanceM": 884,
+     "ascentM": 122,
+     "descentM": 0,
+     "ways": [
+      "浅川相模湖線",
+      "path"
+     ],
+     "sure": "verified"
+    },
+    {
+     "from": "kobotoke_shiroyama",
+     "to": "takaosan",
+     "minutes": 60,
+     "minutesSure": "estimated",
+     "minutesBasis": "式による推定",
+     "distanceM": 2377,
+     "ascentM": 132,
+     "descentM": 202,
+     "ways": [
+      "path",
+      "steps",
+      "path",
+      "steps",
+      "path",
+      "steps",
+      "path",
+      "steps",
+      "footway",
+      "steps",
+      "footway",
+      "pedestrian"
+     ],
+     "sure": "verified"
+    }
+   ],
+   "totals": {
+    "minutes": 230,
+    "distanceM": 10422,
+    "ascentM": 464,
+    "descentM": 720
+   },
+   "sure": "estimated",
+   "sources": [
+    "https://yamahack.com/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "指示書：14.47 km・約 7 時間（記事内の数字が食い違うので、距離は OSM の道から計算した値を使う）。 時間は mins 指定のない区間は「距離 11 分/km＋登り 0.14 分/m＋下り 0.07 分/m」の式による推定（休憩なし）。距離・累積標高は OSM の道と国土地理院 DEM5A から計算。"
+  }
+ ],
+ "hazards": [
+  {
+   "id": "tk_roots",
+   "name": "木の根（新ハイキングコース）",
+   "lat": 35.647878,
+   "lon": 139.176486,
+   "sure": "estimated",
+   "sources": [
+    "https://yamahack.com/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "舗装路を過ぎた登山道の区間。木の根で転びやすいと指示書にある（YAMA HACK の記載）。位置は区間内の推定。",
+   "kind": "roots",
+   "severity": "low"
+  },
+  {
+   "id": "tk_leech",
+   "name": "ヤマビル（夏）",
+   "lat": 35.640982,
+   "lon": 139.215056,
+   "sure": "estimated",
+   "sources": [
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "暖かい季節のヤマビル。高尾・陣馬では湿った北向きの山道に出ることがある。位置は区間内の推定。",
+   "kind": "leech",
+   "severity": "low"
+  },
+  {
+   "id": "tk_ice",
+   "name": "冬の凍結（北斜面）",
+   "lat": 35.626174,
+   "lon": 139.232186,
+   "sure": "estimated",
+   "sources": [
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "冬は北斜面の土の道と階段が朝夕凍る。位置は区間内の推定。",
+   "kind": "ice",
+   "severity": "mid"
+  },
+  {
+   "id": "tk_knee",
+   "name": "下りのひざ（稲荷山コースの階段）",
+   "lat": 35.625817,
+   "lon": 139.256016,
+   "sure": "estimated",
+   "sources": [
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "急な階段の下りが続く。ひざにくる。位置は区間内の推定。",
+   "kind": "knee",
+   "severity": "low"
+  },
+  {
+   "id": "tk_stream",
+   "name": "沢の飛び石・橋（6号路）",
+   "lat": 35.629627,
+   "lon": 139.257691,
+   "sure": "estimated",
+   "sources": [
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "6号路は沢沿い。雨のあとは岩と木の橋が滑る。位置は区間内の推定。",
+   "kind": "wet",
+   "severity": "low"
+  }
+ ],
+ "features": [
+  {
+   "id": "tk_stairs_1352515469",
+   "kind": "stairs",
+   "name": "階段",
+   "start": {
+    "lat": 35.629766,
+    "lon": 139.258876,
+    "ele": 348
+   },
+   "end": {
+    "lat": 35.629721,
+    "lon": 139.258759,
+    "ele": 352
+   },
+   "lengthM": 12,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/1352515469",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM の道の属性（highway/bridge/surface）から。長さは始点と終点の直線距離。道そのものの長さは pathLengthM。",
+   "course": "route1",
+   "pathLengthM": 14,
+   "stepCount": 14,
+   "handrail": "no"
+  },
+  {
+   "id": "tk_stairs_1352515473",
+   "kind": "stairs",
+   "name": "階段",
+   "start": {
+    "lat": 35.629603,
+    "lon": 139.25761,
+    "ele": 400
+   },
+   "end": {
+    "lat": 35.629626,
+    "lon": 139.257533,
+    "ele": 402
+   },
+   "lengthM": 7,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/1352515473",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM の道の属性（highway/bridge/surface）から。長さは始点と終点の直線距離。道そのものの長さは pathLengthM。",
+   "course": "route1",
+   "pathLengthM": 7,
+   "stepCount": 6,
+   "handrail": "no"
+  },
+  {
+   "id": "tk_stairs_1352515475",
+   "kind": "stairs",
+   "name": "階段",
+   "start": {
+    "lat": 35.629886,
+    "lon": 139.257567,
+    "ele": 418
+   },
+   "end": {
+    "lat": 35.630065,
+    "lon": 139.25723,
+    "ele": 431
+   },
+   "lengthM": 36,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/1352515475",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM の道の属性（highway/bridge/surface）から。長さは始点と終点の直線距離。道そのものの長さは pathLengthM。",
+   "course": "route1",
+   "pathLengthM": 39,
+   "stepCount": 54,
+   "handrail": "no"
+  },
+  {
+   "id": "tk_stairs_1352515477",
+   "kind": "stairs",
+   "name": "階段",
+   "start": {
+    "lat": 35.630188,
+    "lon": 139.256477,
+    "ele": 451
+   },
+   "end": {
+    "lat": 35.630238,
+    "lon": 139.256396,
+    "ele": 456
+   },
+   "lengthM": 9,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/1352515477",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM の道の属性（highway/bridge/surface）から。長さは始点と終点の直線距離。道そのものの長さは pathLengthM。",
+   "course": "route1",
+   "pathLengthM": 9,
+   "stepCount": 16,
+   "handrail": "no"
+  },
+  {
+   "id": "tk_stairs_55946308",
+   "kind": "stairs",
+   "name": "階段",
+   "start": {
+    "lat": 35.63036,
+    "lon": 139.255635,
+    "ele": 478
+   },
+   "end": {
+    "lat": 35.630315,
+    "lon": 139.255787,
+    "ele": 474
+   },
+   "lengthM": 15,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/55946308",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM の道の属性（highway/bridge/surface）から。長さは始点と終点の直線距離。道そのものの長さは pathLengthM。",
+   "course": "route1",
+   "pathLengthM": 16
+  },
+  {
+   "id": "tk_stairs_81058835",
+   "kind": "stairs",
+   "name": "階段",
+   "start": {
+    "lat": 35.628882,
+    "lon": 139.251863,
+    "ele": 491
+   },
+   "end": {
+    "lat": 35.628459,
+    "lon": 139.251757,
+    "ele": 507
+   },
+   "lengthM": 48,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/81058835",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM の道の属性（highway/bridge/surface）から。長さは始点と終点の直線距離。道そのものの長さは pathLengthM。",
+   "course": "route1",
+   "pathLengthM": 48,
+   "stepCount": 108,
+   "handrail": "yes",
+   "surface": "paving_stones"
+  },
+  {
+   "id": "tk_stairs_1352515510",
+   "kind": "stairs",
+   "name": "階段",
+   "start": {
+    "lat": 35.625455,
+    "lon": 139.243818,
+    "ele": 594
+   },
+   "end": {
+    "lat": 35.625341,
+    "lon": 139.243819,
+    "ele": 598
+   },
+   "lengthM": 13,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/1352515510",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM の道の属性（highway/bridge/surface）から。長さは始点と終点の直線距離。道そのものの長さは pathLengthM。",
+   "course": "route1",
+   "pathLengthM": 13
+  },
+  {
+   "id": "tk_bridge_80914377",
+   "kind": "bridge",
+   "name": "稲荷山コース",
+   "start": {
+    "lat": 35.631022,
+    "lon": 139.26699,
+    "ele": 201
+   },
+   "end": {
+    "lat": 35.630955,
+    "lon": 139.267007,
+    "ele": 201
+   },
+   "lengthM": 8,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/80914377",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM の道の属性（highway/bridge/surface）から。長さは始点と終点の直線距離。道そのものの長さは pathLengthM。",
+   "course": "inari",
+   "pathLengthM": 8,
+   "surface": "concrete"
+  },
+  {
+   "id": "tk_stairs_1350892718",
+   "kind": "stairs",
+   "name": "稲荷山線歩道",
+   "start": {
+    "lat": 35.630921,
+    "lon": 139.267023,
+    "ele": 204
+   },
+   "end": {
+    "lat": 35.630768,
+    "lon": 139.266888,
+    "ele": 211
+   },
+   "lengthM": 21,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/1350892718",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM の道の属性（highway/bridge/surface）から。長さは始点と終点の直線距離。道そのものの長さは pathLengthM。",
+   "course": "inari",
+   "pathLengthM": 23,
+   "surface": "dirt"
+  },
+  {
+   "id": "tk_stairs_1350892720",
+   "kind": "stairs",
+   "name": "稲荷山線歩道",
+   "start": {
+    "lat": 35.630682,
+    "lon": 139.267674,
+    "ele": 228
+   },
+   "end": {
+    "lat": 35.629978,
+    "lon": 139.267433,
+    "ele": 253
+   },
+   "lengthM": 81,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/1350892720",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM の道の属性（highway/bridge/surface）から。長さは始点と終点の直線距離。道そのものの長さは pathLengthM。",
+   "course": "inari",
+   "pathLengthM": 91,
+   "surface": "dirt"
+  },
+  {
+   "id": "tk_stairs_1350892716",
+   "kind": "stairs",
+   "name": "稲荷山線歩道",
+   "start": {
+    "lat": 35.629088,
+    "lon": 139.266196,
+    "ele": 278
+   },
+   "end": {
+    "lat": 35.628983,
+    "lon": 139.265232,
+    "ele": 304
+   },
+   "lengthM": 88,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/1350892716",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM の道の属性（highway/bridge/surface）から。長さは始点と終点の直線距離。道そのものの長さは pathLengthM。",
+   "course": "inari",
+   "pathLengthM": 93,
+   "surface": "dirt"
+  },
+  {
+   "id": "tk_stairs_1350892714",
+   "kind": "stairs",
+   "name": "稲荷山線歩道",
+   "start": {
+    "lat": 35.627522,
+    "lon": 139.261046,
+    "ele": 346
+   },
+   "end": {
+    "lat": 35.62724,
+    "lon": 139.260459,
+    "ele": 360
+   },
+   "lengthM": 62,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/1350892714",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM の道の属性（highway/bridge/surface）から。長さは始点と終点の直線距離。道そのものの長さは pathLengthM。",
+   "course": "inari",
+   "pathLengthM": 62,
+   "surface": "dirt"
+  },
+  {
+   "id": "tk_stairs_1350892712",
+   "kind": "stairs",
+   "name": "稲荷山線歩道",
+   "start": {
+    "lat": 35.627274,
+    "lon": 139.260199,
+    "ele": 362
+   },
+   "end": {
+    "lat": 35.627442,
+    "lon": 139.259476,
+    "ele": 376
+   },
+   "lengthM": 68,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/1350892712",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM の道の属性（highway/bridge/surface）から。長さは始点と終点の直線距離。道そのものの長さは pathLengthM。",
+   "course": "inari",
+   "pathLengthM": 69,
+   "surface": "dirt"
+  },
+  {
+   "id": "tk_stairs_1350892710",
+   "kind": "stairs",
+   "name": "稲荷山線歩道",
+   "start": {
+    "lat": 35.626981,
+    "lon": 139.257453,
+    "ele": 370
+   },
+   "end": {
+    "lat": 35.626252,
+    "lon": 139.257207,
+    "ele": 395
+   },
+   "lengthM": 84,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/1350892710",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM の道の属性（highway/bridge/surface）から。長さは始点と終点の直線距離。道そのものの長さは pathLengthM。",
+   "course": "inari",
+   "pathLengthM": 92,
+   "surface": "dirt"
+  },
+  {
+   "id": "tk_stairs_80914381",
+   "kind": "stairs",
+   "name": "階段",
+   "start": {
+    "lat": 35.626205,
+    "lon": 139.257179,
+    "ele": 397
+   },
+   "end": {
+    "lat": 35.62593,
+    "lon": 139.257081,
+    "ele": 408
+   },
+   "lengthM": 32,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/80914381",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM の道の属性（highway/bridge/surface）から。長さは始点と終点の直線距離。道そのものの長さは pathLengthM。",
+   "course": "inari",
+   "pathLengthM": 32,
+   "surface": "ground"
+  },
+  {
+   "id": "tk_stairs_1350892708",
+   "kind": "stairs",
+   "name": "稲荷山線歩道",
+   "start": {
+    "lat": 35.623573,
+    "lon": 139.252856,
+    "ele": 423
+   },
+   "end": {
+    "lat": 35.62269,
+    "lon": 139.252479,
+    "ele": 450
+   },
+   "lengthM": 104,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/1350892708",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM の道の属性（highway/bridge/surface）から。長さは始点と終点の直線距離。道そのものの長さは pathLengthM。",
+   "course": "inari",
+   "pathLengthM": 104,
+   "surface": "ground"
+  },
+  {
+   "id": "tk_stairs_1350892706",
+   "kind": "stairs",
+   "name": "稲荷山線歩道",
+   "start": {
+    "lat": 35.621606,
+    "lon": 139.250565,
+    "ele": 461
+   },
+   "end": {
+    "lat": 35.621466,
+    "lon": 139.250345,
+    "ele": 464
+   },
+   "lengthM": 25,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/1350892706",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM の道の属性（highway/bridge/surface）から。長さは始点と終点の直線距離。道そのものの長さは pathLengthM。",
+   "course": "inari",
+   "pathLengthM": 25,
+   "surface": "ground"
+  },
+  {
+   "id": "tk_stairs_1350892703",
+   "kind": "stairs",
+   "name": "稲荷山線歩道",
+   "start": {
+    "lat": 35.621437,
+    "lon": 139.249933,
+    "ele": 466
+   },
+   "end": {
+    "lat": 35.621265,
+    "lon": 139.249235,
+    "ele": 482
+   },
+   "lengthM": 66,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/1350892703",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM の道の属性（highway/bridge/surface）から。長さは始点と終点の直線距離。道そのものの長さは pathLengthM。",
+   "course": "inari",
+   "pathLengthM": 66,
+   "surface": "ground"
+  },
+  {
+   "id": "tk_stairs_1350892702",
+   "kind": "stairs",
+   "name": "稲荷山線歩道",
+   "start": {
+    "lat": 35.621253,
+    "lon": 139.249142,
+    "ele": 484
+   },
+   "end": {
+    "lat": 35.621244,
+    "lon": 139.248906,
+    "ele": 488
+   },
+   "lengthM": 21,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/1350892702",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM の道の属性（highway/bridge/surface）から。長さは始点と終点の直線距離。道そのものの長さは pathLengthM。",
+   "course": "inari",
+   "pathLengthM": 22,
+   "surface": "ground"
+  },
+  {
+   "id": "tk_stairs_1350892700",
+   "kind": "stairs",
+   "name": "稲荷山線歩道",
+   "start": {
+    "lat": 35.621358,
+    "lon": 139.248352,
+    "ele": 487
+   },
+   "end": {
+    "lat": 35.621666,
+    "lon": 139.247423,
+    "ele": 488
+   },
+   "lengthM": 91,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/1350892700",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM の道の属性（highway/bridge/surface）から。長さは始点と終点の直線距離。道そのものの長さは pathLengthM。",
+   "course": "inari",
+   "pathLengthM": 92,
+   "surface": "ground"
+  },
+  {
+   "id": "tk_bridge_180244776",
+   "kind": "bridge",
+   "name": "橋",
+   "start": {
+    "lat": 35.621666,
+    "lon": 139.247423,
+    "ele": 488
+   },
+   "end": {
+    "lat": 35.621737,
+    "lon": 139.247282,
+    "ele": 486
+   },
+   "lengthM": 15,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/180244776",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM の道の属性（highway/bridge/surface）から。長さは始点と終点の直線距離。道そのものの長さは pathLengthM。",
+   "course": "inari",
+   "pathLengthM": 15,
+   "surface": "ground"
+  },
+  {
+   "id": "tk_stairs_180244777",
+   "kind": "stairs",
+   "name": "稲荷山線歩道",
+   "start": {
+    "lat": 35.621859,
+    "lon": 139.246685,
+    "ele": 486
+   },
+   "end": {
+    "lat": 35.623151,
+    "lon": 139.243666,
+    "ele": 545
+   },
+   "lengthM": 308,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/180244777",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM の道の属性（highway/bridge/surface）から。長さは始点と終点の直線距離。道そのものの長さは pathLengthM。",
+   "course": "inari",
+   "pathLengthM": 436,
+   "surface": "ground"
+  },
+  {
+   "id": "tk_stairs_80914380",
+   "kind": "stairs",
+   "name": "階段",
+   "start": {
+    "lat": 35.623565,
+    "lon": 139.243638,
+    "ele": 549
+   },
+   "end": {
+    "lat": 35.624598,
+    "lon": 139.243294,
+    "ele": 594
+   },
+   "lengthM": 119,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/80914380",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM の道の属性（highway/bridge/surface）から。長さは始点と終点の直線距離。道そのものの長さは pathLengthM。",
+   "course": "inari",
+   "pathLengthM": 123,
+   "stepCount": 281,
+   "handrail": "no",
+   "surface": "ground"
+  },
+  {
+   "id": "tk_bridge_256044438",
+   "kind": "bridge",
+   "name": "中の沢作業道",
+   "start": {
+    "lat": 35.653004,
+    "lon": 139.185019,
+    "ele": 429
+   },
+   "end": {
+    "lat": 35.652971,
+    "lon": 139.185124,
+    "ele": 429
+   },
+   "lengthM": 10,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/256044438",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM の道の属性（highway/bridge/surface）から。長さは始点と終点の直線距離。道そのものの長さは pathLengthM。",
+   "course": "jinba_shin",
+   "pathLengthM": 10,
+   "surface": "concrete"
+  },
+  {
+   "id": "tk_stairs_1360303281",
+   "kind": "stairs",
+   "name": "階段",
+   "start": {
+    "lat": 35.62597,
+    "lon": 139.235315,
+    "ele": 476
+   },
+   "end": {
+    "lat": 35.62577,
+    "lon": 139.236215,
+    "ele": 492
+   },
+   "lengthM": 84,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/1360303281",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM の道の属性（highway/bridge/surface）から。長さは始点と終点の直線距離。道そのものの長さは pathLengthM。",
+   "course": "jinba_takao",
+   "pathLengthM": 86
+  },
+  {
+   "id": "tk_stairs_1360303280",
+   "kind": "stairs",
+   "name": "階段",
+   "start": {
+    "lat": 35.625764,
+    "lon": 139.237787,
+    "ele": 508
+   },
+   "end": {
+    "lat": 35.62495,
+    "lon": 139.239363,
+    "ele": 556
+   },
+   "lengthM": 169,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/1360303280",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM の道の属性（highway/bridge/surface）から。長さは始点と終点の直線距離。道そのものの長さは pathLengthM。",
+   "course": "jinba_takao",
+   "pathLengthM": 181
+  },
+  {
+   "id": "tk_stairs_1360303278",
+   "kind": "stairs",
+   "name": "階段",
+   "start": {
+    "lat": 35.624807,
+    "lon": 139.240772,
+    "ele": 562
+   },
+   "end": {
+    "lat": 35.624647,
+    "lon": 139.24143,
+    "ele": 551
+   },
+   "lengthM": 62,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/1360303278",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM の道の属性（highway/bridge/surface）から。長さは始点と終点の直線距離。道そのものの長さは pathLengthM。",
+   "course": "jinba_takao",
+   "pathLengthM": 69,
+   "stepCount": 56,
+   "handrail": "no"
+  },
+  {
+   "id": "tk_stairs_96580922",
+   "kind": "stairs",
+   "name": "階段",
+   "start": {
+    "lat": 35.624679,
+    "lon": 139.241693,
+    "ele": 550
+   },
+   "end": {
+    "lat": 35.624866,
+    "lon": 139.242655,
+    "ele": 586
+   },
+   "lengthM": 89,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/96580922",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM の道の属性（highway/bridge/surface）から。長さは始点と終点の直線距離。道そのものの長さは pathLengthM。",
+   "course": "jinba_takao",
+   "pathLengthM": 113,
+   "stepCount": 213,
+   "handrail": "no"
+  },
+  {
+   "id": "tk_stairs_1352515458",
+   "kind": "stairs",
+   "name": "階段",
+   "start": {
+    "lat": 35.624739,
+    "lon": 139.242951,
+    "ele": 590
+   },
+   "end": {
+    "lat": 35.624699,
+    "lon": 139.243078,
+    "ele": 592
+   },
+   "lengthM": 12,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/1352515458",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM の道の属性（highway/bridge/surface）から。長さは始点と終点の直線距離。道そのものの長さは pathLengthM。",
+   "course": "jinba_takao",
+   "pathLengthM": 12,
+   "stepCount": 25
+  },
+  {
+   "id": "tk_cable",
+   "kind": "cablecar",
+   "name": "高尾山ケーブルカー（清滝〜高尾山）",
+   "start": {
+    "lat": 35.631103,
+    "lon": 139.266899,
+    "ele": 201
+   },
+   "end": {
+    "lat": 35.631094,
+    "lon": 139.256094,
+    "ele": 472
+   },
+   "lengthM": 977,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/53560969",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "路線は OSM（railway=funicular）。日本一の急勾配とされるが、勾配の数値は公式で未確認。距離は直線距離で約 1 km。"
+  },
+  {
+   "id": "tk_lift",
+   "kind": "lift",
+   "name": "高尾山エコーリフト",
+   "start": {
+    "lat": 35.631552,
+    "lon": 139.266792,
+    "ele": 221
+   },
+   "end": {
+    "lat": 35.632475,
+    "lon": 139.257688,
+    "ele": 463
+   },
+   "lengthM": 829,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/80912453",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM（aerialway=chair_lift、2人乗り）。指示書の記載は 872 m・約 12 分（公式未再確認）。"
+  }
+ ],
+ "license": {
+  "osm": "OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright)",
+  "note": "このファイルの座標・道・建物外形は OpenStreetMap のデータを基にした派生データベース（ODbL）。再配布・改変時は同じ ODbL で出典を明記すること。標高は国土地理院の数値標高モデルを読み取った値（出典：国土地理院）。"
+ },
+ "sourceTiles": "https://cyberjapandata.gsi.go.jp/xyz/dem5a/15/{x}/{y}.txt (国土地理院 基盤地図情報 数値標高モデル 5m、無い所は dem 10m)",
+ "generated": "2026-12-21"
+}
