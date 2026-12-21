@@ -153,6 +153,9 @@ export interface Fitness {
   greetMul?: number;
   skills?: string[];
   conns?: string[];
+  /** 登山家レベルと、これまでに歩いた経験（m）。コース外の技術値のもと（offcourse.ts） */
+  climbLevel?: number;
+  exp?: Partial<Record<'walk' | 'rock' | 'snow' | 'navi' | 'balance', number>>;
 }
 
 export const FITNESS: Record<FitnessId, Fitness> = {

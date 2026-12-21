@@ -5,6 +5,7 @@ import { S, SURFACES, gradAt, heightAt, surfaceAt, trailDistAt, inField, type Su
 import { has } from './gear.ts';
 import { say } from './log.ts';
 import type { GameState, Qte, Slide } from './state.ts';
+import { breakBone, offLanding } from './offcourse.ts';
 
 const G = 9.81;
 const DEG = 57.2958;
@@ -185,7 +186,8 @@ export function qteWindow(s: GameState): number {
   const rope = has(s.gear, 'rope') && s.party.length > 0 ? 1.6 : 1;
   // 冬に手袋がないと、ピッケルも岩もうまくつかめない
   const bare = s.season.id === 'winter' && !has(s.gear, 'gloves') ? 0.8 : 1;
-  const w = base * rope * bare * (0.55 + 0.45 * fresh) * (0.55 + 0.45 * p.mental / 100) / (1 + speed / 11) * (p.fracture === 1 ? 0.75 : 1);
+  const w = base * rope * bare * (0.55 + 0.45 * fresh) * (0.55 + 0.45 * p.mental / 100) / (1 + speed / 11) * (p.fracture === 1 ? (p.broken === 'arm' ? 0.6 : 0.75) : 1)
+    * (sl.avalanche ? 0.35 : 1); // 雪崩に流されている間は、ほとんど止められない
   return clamp(w, 0.035, rope > 1 ? 0.6 : 0.5);
 }
 
@@ -308,8 +310,9 @@ export function endSlide(s: GameState) {
   const fractureP = clamp((sl.maxSpeed - 9) / 14, 0, 0.85) + 0.15 * sl.impacts;
   const bleedP = clamp(sl.roughDist / 45 + sl.impacts * 0.2, 0, 0.85);
   const hurt: string[] = [];
-  if (p.fracture === 0 && chance(s.rng, fractureP)) { p.fracture = 1; hurt.push('足を骨折'); }
+  if (p.fracture === 0 && chance(s.rng, fractureP)) { p.fracture = 1; hurt.push(breakBone(s)); }
   if (p.bleeding < 0.03 && chance(s.rng, bleedP)) { p.bleeding = 0.045; hurt.push('出血'); }
+  hurt.push(...offLanding(s, sl));
   p.mental -= 8 + Math.min(25, sl.dist / 5);
   const td = trailDistAt(s.terrain, p.x, p.z);
   say(s, `滑落が止まった：${sl.dist.toFixed(0)}m 滑り、${Math.max(0, drop).toFixed(0)}m 落ちた${hurt.length ? '。' + hurt.join('・') + '！' : ''}`, hurt.length ? 'danger' : 'warn', 3);
