@@ -36,6 +36,8 @@ const KNOWN: Record<string, Partial<Style>> = {
   '穂高岳山荘': { kind: 'siding', wall: C(112, 56, 42), roof: C(146, 52, 42), stone: true },
   '北穂高小屋': { kind: 'board', wall: C(92, 64, 44), roof: C(140, 48, 40), stone: true },
   '南岳小屋': { kind: 'siding', wall: C(118, 48, 40), roof: C(150, 50, 42), stone: true },
+  // 上高地バスターミナルのまわりの建物（想定）：焦げ茶の板張りに濃い緑の屋根、石垣は低く
+  '上高地バスターミナル': { kind: 'board', wall: C(92, 70, 52), roof: C(58, 78, 62), trim: C(214, 206, 190), stone: false },
 };
 
 function styleOf(hb: HutBox, winter: boolean): Style {

@@ -127,6 +127,8 @@ export interface HutBox {
   roof: number;
   /** 本館のほかの棟（1：別棟、2：小さな物置・トイレ）。看板・道標・デッキは付けない */
   annex?: 1 | 2;
+  /** 小屋以外の建物（上高地バスターミナルのまわりの施設など）の種類。表示はしない（確かめる・テスト用） */
+  label?: string;
 }
 
 export interface Crater {
@@ -242,6 +244,8 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
   applyFeatures(t);
   // 大きな小屋のまわりの別棟（ヘリポートが決まってから、それを避けて）
   placeAnnexes(t);
+  // 上高地バスターミナルのまわりの建物（外観だけ）
+  placeFacilities(t);
   // 表にあるテント場（槍ヶ岳山荘）を、小屋の建物とヘリポートが決まってから実物の側へ
   placeTentSites(t);
   buildGraph(t);
@@ -843,6 +847,55 @@ function placeAnnexes(t: Terrain) {
         if (done) break;
       }
     }
+  }
+}
+
+/**
+ * 小屋ではない建物（外観だけ。中には入れない）。上高地バスターミナルのまわりには、インフォメーションセンター・観光センター・
+ * 郵便局・トイレなどが並ぶ（長野県の上高地マップ）。形・大きさ・並びは想定で、建物の形のデータ（地理院の building 層）が
+ * 取れたら置き換える（指示書 17-1）。ロゴや看板の文字は写さず、名前の板は最初の棟（バスターミナル）だけ
+ */
+const FACILITIES: { at: string; label: string; L: number; W: number; H: number; annex?: 1 | 2 }[] = [
+  { at: '上高地バスターミナル', label: 'バスターミナルの待合所', L: 30, W: 12, H: 5 },
+  { at: '上高地バスターミナル', label: '観光センター', L: 24, W: 11, H: 7, annex: 1 },
+  { at: '上高地バスターミナル', label: 'インフォメーションセンター', L: 16, W: 9, H: 5, annex: 1 },
+  { at: '上高地バスターミナル', label: '郵便局', L: 10, W: 7, H: 5, annex: 1 },
+  { at: '上高地バスターミナル', label: 'トイレ', L: 9, W: 6, H: 4, annex: 2 },
+];
+
+function placeFacilities(t: Terrain) {
+  for (const f of FACILITIES) {
+    const p = t.places.find((q) => q.name === f.at);
+    if (!p) continue;
+    let best: HutBox | null = null, bestScore = Infinity;
+    for (let r = 14; r <= 110; r += 6) for (let k = 0; k < 20; k++) {
+      const a = (k / 20) * Math.PI * 2 + r * 0.05;
+      const cx = p.x + Math.sin(a) * r, cz = p.z + Math.cos(a) * r;
+      if (!inField(t, cx, cz, 40)) continue;
+      // 向きはいちばん近い道に合わせる
+      const hit = nearestTrail(t, cx, cz);
+      const tr = hit.trail, i = hit.index;
+      const pa = tr.pts[Math.max(0, i - 2)], pb = tr.pts[Math.min(tr.pts.length - 1, i + 2)];
+      const rot = Math.atan2(pb.x - pa.x, pb.z - pa.z);
+      const box: HutBox = { placeId: p.id, name: p.name, x: cx, z: cz, y: 0, yTop: 0, floor: 0, hw: f.W / 2, hd: f.L / 2, height: f.H, rot, roof: 1, annex: f.annex, label: f.label };
+      const cs = Math.cos(rot), sn = Math.sin(rot);
+      let ok = true, y0 = Infinity, y1 = -Infinity;
+      for (const su of [-1, -0.5, 0, 0.5, 1]) for (const sv of [-1, -0.5, 0, 0.5, 1]) {
+        const lx = su * (box.hw + 1.2), lz = sv * (box.hd + 1.2);
+        const x = cx + lx * cs + lz * sn, z = cz - lx * sn + lz * cs;
+        if (trailDistAt(t, x, z) < 2.4) ok = false;
+        const y = heightBase(t, x, z);
+        y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+      }
+      if (!ok || y1 - y0 > 2.5) continue;
+      if (hutWaterFrac(t, box) > 0) continue;
+      if (t.huts.some((o) => Math.hypot(o.x - cx, o.z - cz) < Math.hypot(o.hw, o.hd) + Math.hypot(box.hw, box.hd) + 3)) continue;
+      const score = r + (y1 - y0) * 6;
+      if (score < bestScore) { bestScore = score; box.y = y0; box.yTop = y1; best = box; }
+    }
+    if (!best) continue;
+    setHutFloor(t, best, false);
+    t.huts.push(best);
   }
 }
 
