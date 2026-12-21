@@ -11,6 +11,17 @@ export const hash2 = (x: number, z: number, k = 0) => {
   return (h >>> 0) / 4294967296;
 };
 
+/**
+ * 木の種類。標高と場所で決める（出典は URGENT_FIXES.md の 7 回目）
+ * - fir：シラビソ・オオシラビソ（亜高山帯の針葉樹林の主役。細い円錐）
+ * - hemlock：コメツガ（岩の上・急な所に多い。枝が横に張り、てっぺんが丸い）
+ * - larch：カラマツ（山地帯〜亜高山帯の下部。落葉する針葉樹。秋は金色、冬は裸）
+ * - willow：ケショウヤナギ（梓川の河原の木。細長い樹形）
+ * - beech：ブナ・ミズナラ・ハルニレなど山地帯の広葉樹
+ * - birch：ダケカンバ（亜高山帯の白い幹の木）
+ */
+export type TreeKind = 'fir' | 'hemlock' | 'larch' | 'willow' | 'beech' | 'birch';
+
 export interface Tree {
   gx: number;
   gz: number;
@@ -23,6 +34,7 @@ export interface Tree {
   /** 高さ（m） */
   h: number;
   broad: boolean;
+  kind: TreeKind;
   /** 枝の広がりの半径（m） */
   canopyR: number;
   /** 枝のいちばん下の高さ（m） */
@@ -44,12 +56,12 @@ export function treeAt(t: Terrain, gx: number, gz: number): Tree | null {
   if (waterShade(t, x, z) > 0.35) return null;
   const y = heightBase(t, x, z);
   const tall = 15 - 11 * smoothstep(1700, 2450, y);
-  const h = tall * (0.65 + 0.6 * hash2(gx, gz, 4));
   const broad = t.veg[i] === V.BROAD && !(y > 2300);
-  // 形（props.ts の木の形に合わせる）：針葉樹は円錐の重なり、広葉樹は丸い塊
-  const birch = broad && y > 1750;
-  const canopyR = birch ? 0.2 * h : broad ? 0.36 * h : 0.17 * h;
-  const canopyY = birch ? 0.45 * h : broad ? 0.3 * h : 0.22 * h;
+  const kind = treeKind(t, x, z, y, broad, gx, gz, i);
+  const h = (kind === 'willow' ? 1.25 : kind === 'larch' ? 1.15 : 1) * tall * (0.65 + 0.6 * hash2(gx, gz, 4)) * (hash2(gx, gz, 9) < 0.12 ? 0.4 : 1);
+  // 形（props.ts の木の形に合わせる）
+  const C = CANOPY[kind];
+  const canopyR = C[0] * h, canopyY = C[1] * h;
   // 小屋の建物に枝がかからないように（ワサビ平小屋・徳沢ロッヂが木に隠れていた）。小屋は道のそばにしかないので、道から遠い木は見ない
   if (t.trailDist[i] < 80 && t.huts.some((hb) => insideHut(hb, x, z, canopyR + 1.5))) return null;
   // 登山道に枝がかからないように（人の背の高さより下に枝がある木は、とくに離す）
@@ -59,7 +71,49 @@ export function treeAt(t: Terrain, gx: number, gz: number): Tree | null {
   }
   const trunkR = broad ? 0.05 * h : 0.04 * h;
   const hitR = Math.max(trunkR, canopyY < 1.6 ? canopyR * 0.55 : 0) + 0.3;
-  return { gx, gz, x, z, y, r1, h, broad, canopyR, canopyY, hitR };
+  return { gx, gz, x, z, y, r1, h, broad, kind, canopyR, canopyY, hitR };
+}
+
+/** 枝の広がりの半径と、いちばん下の枝の高さ（木の高さに対する割合） */
+const CANOPY: Record<TreeKind, [number, number]> = {
+  fir: [0.17, 0.22], hemlock: [0.21, 0.24], larch: [0.17, 0.28], willow: [0.19, 0.38], beech: [0.36, 0.3], birch: [0.2, 0.45],
+};
+
+/**
+ * 木の種類を決める。
+ * - 広葉樹：亜高山帯（1,650〜1,800 m より上）はダケカンバ、山地帯で川のそば（1,700 m まで）はケショウヤナギ、ほかはブナ・ミズナラなど
+ * - 針葉樹：1,900 m までの低い所にカラマツを 1/4 ほど混ぜる。コメツガは急な所・岩の多い所と、高い所で増える。残りはシラビソ・オオシラビソ
+ */
+export function treeKind(t: Terrain, x: number, z: number, y: number, broad: boolean, gx: number, gz: number, i: number): TreeKind {
+  const r = hash2(gx, gz, 31);
+  if (broad) {
+    if (y > 1650 + 150 * hash2(gx, gz, 32)) return 'birch';
+    if (y < 1700 && r < 0.55 && nearWater(t, x, z, 2)) return 'willow';
+    return 'beech';
+  }
+  const larch = 0.25 * (1 - smoothstep(1550, 1900, y));
+  if (r < larch) return 'larch';
+  const sl = slopeAt(t, i);
+  const hem = 0.15 + 0.25 * smoothstep(1900, 2400, y) + 0.35 * smoothstep(0.45, 0.9, sl);
+  return r < larch + hem * (1 - larch) ? 'hemlock' : 'fir';
+}
+
+/** 地面の傾き（高さの差 / 距離） */
+function slopeAt(t: Terrain, i: number): number {
+  const ix = i % t.nx, iz = (i - ix) / t.nx;
+  if (ix < 1 || iz < 1 || ix >= t.nx - 1 || iz >= t.nz - 1) return 0;
+  return Math.hypot(t.h[i + 1] - t.h[i - 1], t.h[i + t.nx] - t.h[i - t.nx]) / (2 * t.cell);
+}
+
+/** (x, z) のまわり k 格子（15 m 格子）に水面があるか */
+export function nearWater(t: Terrain, x: number, z: number, k: number): boolean {
+  const ix = Math.round(x / t.cell), iz = Math.round(z / t.cell);
+  for (let dz = -k; dz <= k; dz++) for (let dx = -k; dx <= k; dx++) {
+    const jx = ix + dx, jz = iz + dz;
+    if (jx < 0 || jz < 0 || jx >= t.nx || jz >= t.nz) continue;
+    if ((t.flags[jz * t.nx + jx] & F.WATER) !== 0) return true;
+  }
+  return false;
 }
 
 /** (x, z) の地面に水の色がかかる強さ（0〜1）。15 m 格子の水面の印を、画面の塗りと同じように 4 点でなめらかにつなぐ */

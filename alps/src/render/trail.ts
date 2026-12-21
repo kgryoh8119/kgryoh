@@ -404,7 +404,7 @@ export function buildTrailDetail(
         deco(stones, x + nx * o, lvl[q] + (hA(o) - H[q]) - sz * 0.25, z + nz * o, r(44) * 6, sz, sz * 0.7, sz * 0.9, col);
       }
       // 木の根（森）
-      if (!onStruct && zn === Z.FOREST && !riser[q] && r(50) < 0.035 * dens) {
+      if (!onStruct && zn === Z.FOREST && !riser[q] && r(50) < 0.07 * dens) {
         const len = 0.5 + 0.8 * r(51);
         const rad = 0.022 + 0.025 * r(52);
         col.copy(C(92, 70, 50)).multiplyScalar(0.8 + 0.3 * r(53));

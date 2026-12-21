@@ -93,6 +93,8 @@ function cellColor(t: Terrain, pal: Pal, i: number, slope: number, out: number[]
 
 /** 秋の林の地面（落ち葉と下草） */
 const AUTUMN_FLOOR: RGB = C(98, 96, 60);
+/** 森の地面（苔・落ち葉・土）の色。足もとの四角で木の下に混ぜる */
+const FLOOR: Record<string, RGB> = { summer: C(58, 70, 40), spring: C(72, 76, 48), autumn: C(104, 82, 52), winter: C(88, 80, 68) };
 
 const mix3 = (a: RGB, b: RGB, k: number): RGB => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 
@@ -317,6 +319,18 @@ export function createGround(): Ground {
       for (let q = 0; q < 4; q++) {
         cellColor(tt, pal, ks[q], sl, tmp);
         acc[0] += tmp[0] * ww[q]; acc[1] += tmp[1] * ww[q]; acc[2] += tmp[2] * ww[q];
+      }
+      // 森の中の地面：木の下は暗い苔と落ち葉の色（上から見た樹冠の色のままだと、歩くと明るい芝生に見えた）。
+      // 遠い地面（樹冠の色）とつながるよう、足もとの四角の外側へ向かって薄める
+      let fw = 0;
+      for (let q = 0; q < 4; q++) if (tt.ground[ks[q]] === S.FOREST && tt.snow[ks[q]] < 0.3) fw += ww[q];
+      if (fw > 0) {
+        const dc = Math.max(Math.abs(pos[o] - cx), Math.abs(pos[o + 2] - cz));
+        const mott = 0.5 + 0.5 * tt.noiseA(pos[o] / 6.1, pos[o + 2] / 6.1);
+        const kf = fw * (0.62 + 0.3 * mott) * (1 - smoothstep(NEAR_H * 0.45, NEAR_H * 0.9, dc));
+        const fc = FLOOR[tt.season.id] ?? FLOOR.summer;
+        const lit = 0.85 + 0.3 * (0.5 + 0.5 * tt.noiseB(pos[o] / 2.3, pos[o + 2] / 2.3));
+        acc[0] += (fc[0] * lit - acc[0]) * kf; acc[1] += (fc[1] * lit - acc[1]) * kf; acc[2] += (fc[2] * lit - acc[2]) * kf;
       }
       // 急なところは岩が出る
       const rk = smoothstep(0.9, 1.5, sl) * 0.6;
