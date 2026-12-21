@@ -12,6 +12,7 @@ import { beechGeo, birchCrownGeo, birchTrunkGeo, blob, colored, firGeo, hemlockG
 import { tentSpots } from '../sim/tents.ts';
 import { buildTrailDetail, DETAIL_R, type DecoList, type TrailDetail } from './trail.ts';
 import { boardTexture, hutGeometry } from './huts.ts';
+import { flowerGeos } from './flora.ts';
 
 function withGlow(g: THREE.BufferGeometry, v: number) {
   const n = g.attributes.position.count;
@@ -208,10 +209,10 @@ export function createProps(): Props {
   const decoRoot = makeScatter(logGeo, 2000, 'root');
   const decoSasa = makeScatter(sasaGeo(), 9000, 'sasa', false, true);
   const decoGrass = makeScatter(grassGeo(), 9000, 'grass', false, true);
-  const decoFlower = makeScatter(colored(new THREE.OctahedronGeometry(1, 0), srgb(255, 255, 255)), 6000, 'flower');
-  const decos = [decoLog, decoStake, decoStone, decoRoot, decoSasa, decoGrass, decoFlower];
+  const decoFlowers = flowerGeos().map((g, i) => makeScatter(g, 2500, `flower${i}`));
+  const decos = [decoLog, decoStake, decoStone, decoRoot, decoSasa, decoGrass, ...decoFlowers];
   for (const d of decos) group.add(d.near);
-  for (const d of [decoSasa, decoGrass]) (d.near.material as THREE.Material).side = THREE.DoubleSide;
+  for (const d of [decoSasa, decoGrass, ...decoFlowers]) (d.near.material as THREE.Material).side = THREE.DoubleSide;
   // 森の地面（足もとのまわりだけ）：ササの群れ・シダや下草・倒木・苔むした石
   const floorSasa = makeScatter(sasaGeo(), 6000, 'f-sasa', false, true);
   const floorFern = makeScatter(fernGeo(), 6000, 'f-fern', false, true);
@@ -502,7 +503,7 @@ export function createProps(): Props {
     fillDeco(decoRoot, detail.roots);
     fillDeco(decoSasa, detail.sasa);
     fillDeco(decoGrass, detail.grass);
-    fillDeco(decoFlower, detail.flowers);
+    decoFlowers.forEach((d, i) => fillDeco(d, detail!.flowers[i]));
     for (const sc of [...treeScatters, ...floors, shrub, rocks, tents, shelterMesh]) { sc.near.count = 0; sc.far.count = 0; }
     const { nx, cell } = t;
     const season = t.season.id;

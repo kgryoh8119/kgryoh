@@ -1,6 +1,7 @@
 // 仲間（パーティ）・すれ違う登山者・動物
 import { clamp } from './noise.ts';
 import { range, chance, pick } from './rng.ts';
+import { rollSize, speciesById, raichoWeight, monthOfDoy, gameDoy } from './zukan.ts';
 import { heightAt, groundAt, nearestTrail, S, type Terrain } from './terrain.ts';
 import { FITNESS, pandolf, tobler, TUNE, type FitnessId } from './body.ts';
 import { freshBody, stepBody } from './physio.ts';
@@ -418,6 +419,60 @@ export function repel(s: GameState, id: string) {
   if (prot.length && w.id !== 'shout' && w.id !== 'spray') s.stats.disturbed++;
 }
 
+/**
+ * ライチョウの出やすさ（1 時間あたり）。ハイマツ帯・岩場・砂れきの標高 2,200 m 以上（冬は 1,900 m から）。
+ * 曇り・霧・小雨の日に多く、晴れた日はハイマツや岩のそばだけ。荒れた天気ではほとんど出ない。
+ * （出方の根拠：環境省・バードリサーチ。倍率は推定）
+ */
+export function raichoRate(s: GameState, surf: number, y: number): number {
+  const winter = s.season.id === 'winter';
+  if (y < (winter ? 1900 : 2200)) return 0;
+  const cover = surf === S.HAIMATSU || surf === S.ROCK || surf === S.SCREE;
+  if (!(cover || surf === S.MEADOW || surf === S.TRAIL)) return 0;
+  const w = s.weather.kind;
+  const wk = w === 'cloudy' || w === 'fog' ? 2.2 : w === 'rain' || w === 'snow' ? 1.6 : w === 'clear' ? (cover ? 0.7 : 0.25) : 0.2;
+  return 0.5 * wk;
+}
+
+/** ライチョウの動き：歩く・ついばむ・警戒・うずくまる・低く飛ぶ・滑空。人が近づくと、警戒 → うずくまる → 飛んで逃げる */
+function stepRaicho(s: GameState, a: Animal, dt: number, d: number, ux: number, uz: number) {
+  const p = s.player;
+  a.modeT = (a.modeT ?? 0) - dt;
+  const mode = a.mode ?? 'peck';
+  if (a.state === 'flee') {
+    // 飛び立って、低く飛び、滑空して降りる
+    const T = a.stateT;
+    if (T < 3.2) { a.mode = 'fly'; a.air = 0.25 + 1.1 * Math.sin(Math.PI * Math.min(1, T / 4.5)); }
+    else if (T < 4.8) { a.mode = 'glide'; a.air = Math.max(0, 1.1 * (1 - (T - 3.2) / 1.6)) * 0.8; }
+    else { a.mode = 'walk'; a.air = 0; }
+    const sp = a.mode === 'walk' ? 0.9 : 6.5;
+    a.vx = -ux * sp; a.vz = -uz * sp;
+    return;
+  }
+  a.air = 0;
+  // 近づきすぎると逃げる
+  if (d < 4 && (p.moving || d < 2.5)) {
+    a.state = 'flee'; a.stateT = 0; a.mode = 'fly'; a.vx = 0; a.vz = 0;
+    return;
+  }
+  // 近づくと、まず首を伸ばして警戒し、じっとうずくまる（ヒナがいると特に）
+  if (d < 12 && mode !== 'alert' && mode !== 'crouch' && a.modeT <= 0 || d < 7 && mode === 'peck') {
+    a.mode = d < 8 && chance(s.rng, 0.5) ? 'crouch' : 'alert';
+    a.modeT = 4 + s.rng() * 4;
+    a.vx = 0; a.vz = 0;
+    a.heading = Math.atan2(ux, uz);
+    return;
+  }
+  if (a.modeT > 0 && (mode === 'alert' || mode === 'crouch')) { a.vx = 0; a.vz = 0; a.heading = Math.atan2(ux, uz); return; }
+  if (a.modeT > 0) return;
+  // 次の動き：ついばむ（いちばん多い）・歩く・首を上げて見回す・うずくまる
+  const r = s.rng();
+  if (d > 14 && r < 0.62) { a.mode = 'peck'; a.modeT = 4 + s.rng() * 6; const ang = a.heading + (s.rng() - 0.5) * 1.2; a.vx = Math.sin(ang) * 0.1; a.vz = Math.cos(ang) * 0.1; }
+  else if (r < 0.8) { a.mode = 'walk'; a.modeT = 3 + s.rng() * 5; const ang = s.rng() * Math.PI * 2; const sp = 0.3 + s.rng() * 0.2; a.vx = Math.sin(ang) * sp; a.vz = Math.cos(ang) * sp; }
+  else if (r < 0.92) { a.mode = 'alert'; a.modeT = 2 + s.rng() * 3; a.vx = 0; a.vz = 0; }
+  else { a.mode = 'crouch'; a.modeT = 6 + s.rng() * 8; a.vx = 0; a.vz = 0; }
+}
+
 export function stepAnimals(s: GameState, dt: number) {
   const p = s.player, t = s.terrain;
   const g = groundAt(t, p.x, p.z);
@@ -429,7 +484,7 @@ export function stepAnimals(s: GameState, dt: number) {
   if (s.animals.length < 4 && !incidentBusy(s)) {
     const fogBoost = s.weather.kind === 'fog' || s.weather.kind === 'cloudy' ? 2 : 1;
     const noSnow = g.surf !== S.SNOW && s.season.id !== 'winter';
-    if (p.y > 2350 && (g.surf === S.HAIMATSU || g.surf === S.MEADOW || g.surf === S.SCREE || g.surf === S.TRAIL) && chance(s.rng, per * 0.5 * fogBoost * dayF)) spawnAnimal(s, 'raicho');
+    if (chance(s.rng, per * raichoRate(s, g.surf, p.y) * dayF)) spawnAnimal(s, 'raicho');
     else if (p.y > 1500 && p.y < 2700 && chance(s.rng, per * 0.12 * dayF)) spawnAnimal(s, 'kamoshika');
     else if (p.y < 2200 && noSnow && chance(s.rng, per * 0.05 * (bell ? 0.25 : 1) * s.hazardLevel)) spawnAnimal(s, 'bear');
     else if (p.y < 1700 && p.z > 14500 && chance(s.rng, per * 0.5 * dayF)) spawnAnimal(s, 'saru');
@@ -460,8 +515,8 @@ export function stepAnimals(s: GameState, dt: number) {
     }
     if (a.state === 'flee') {
       // 人から離れて走り去る
-      const sp = a.kind === 'raicho' ? 1.2 : a.kind === 'saru' ? 4 : 5;
-      a.vx = -ux * sp; a.vz = -uz * sp;
+      if (a.kind === 'raicho') stepRaicho(s, a, dt, d, ux, uz);
+      else { const sp = a.kind === 'saru' ? 4 : 5; a.vx = -ux * sp; a.vz = -uz * sp; }
       if (a.stateT > 12) a.life = Math.min(a.life, a.t);
     } else if (a.kind === 'bear' || a.kind === 'inoshishi') {
       // クマ・イノシシ：近くで驚かせると、近づいてきて突進することがある
@@ -509,8 +564,10 @@ export function stepAnimals(s: GameState, dt: number) {
           a.state = 'flee'; a.stateT = 0;
         } else if (a.stateT > 25) a.state = 'idle';
       } else if (chance(s.rng, dt * 0.2)) { const ang = s.rng() * Math.PI * 2; a.vx = Math.sin(ang) * 0.6; a.vz = Math.cos(ang) * 0.6; }
+    } else if (a.kind === 'raicho') {
+      stepRaicho(s, a, dt, d, ux, uz);
     } else if (chance(s.rng, dt * 0.2)) {
-      const ang = s.rng() * Math.PI * 2, sp = a.kind === 'raicho' ? 0.25 : 0.5;
+      const ang = s.rng() * Math.PI * 2, sp = 0.5;
       a.vx = Math.sin(ang) * sp; a.vz = Math.cos(ang) * sp;
     }
     a.x += a.vx * dt; a.z += a.vz * dt;
@@ -520,17 +577,34 @@ export function stepAnimals(s: GameState, dt: number) {
   }
 }
 
+const SIZE_OF: Record<Animal['kind'], string> = { raicho: 'raicho', kamoshika: 'kamoshika', bear: 'tsukinowa', saru: 'saru', inoshishi: 'inoshishi', shika: 'shika' };
+
 export function spawnAnimal(s: GameState, kind: Animal['kind']) {
   const p = s.player;
-  const ang = s.rng() * Math.PI * 2, d = kind === 'bear' || kind === 'inoshishi' ? range(s.rng, 18, 30) : range(s.rng, 10, 28);
+  const raicho = kind === 'raicho';
+  const ang = s.rng() * Math.PI * 2, d = kind === 'bear' || kind === 'inoshishi' ? range(s.rng, 18, 30) : raicho ? range(s.rng, 14, 30) : range(s.rng, 10, 28);
   const x = p.x + Math.sin(ang) * d, z = p.z + Math.cos(ang) * d;
-  const n = kind === 'saru' ? 4 : kind === 'shika' ? (chance(s.rng, 0.5) ? 3 : 1) : kind === 'raicho' && chance(s.rng, 0.4) ? 2 : 1;
+  // ライチョウの群れ：7〜8 月はメスがヒナ（2〜4 羽）を連れる。5〜6 月はつがい。9〜10 月は小さな群れ。冬（11〜4 月）は 2〜4 羽の群れ
+  const month = monthOfDoy(gameDoy(s));
+  let n = kind === 'saru' ? 4 : kind === 'shika' ? (chance(s.rng, 0.5) ? 3 : 1) : 1;
+  let brood = 0;
+  if (raicho) {
+    if (month === 7 || month === 8) { n = 1; if (chance(s.rng, 0.7)) brood = 2 + Math.floor(s.rng() * 3); }
+    else if (month === 5 || month === 6) n = chance(s.rng, 0.6) ? 2 : 1;
+    else if (month === 9 || month === 10) n = 1 + Math.floor(s.rng() * 3);
+    else n = 2 + Math.floor(s.rng() * 3);
+  }
+  const spec = speciesById(SIZE_OF[kind])?.size;
   for (let k = 0; k < n; k++) {
+    const sex: 'm' | 'f' | undefined = raicho ? (brood || (month >= 7 && month <= 8 && chance(s.rng, 0.5)) ? 'f' : k === 0 && month >= 5 && month <= 6 ? 'm' : chance(s.rng, 0.5) ? 'm' : 'f') : undefined;
+    const size = spec ? rollSize(spec, s.rng) : undefined;
     s.animals.push({
       id: s.nextId++, kind, x: x + k * 1.5, z: z + k * 1.1, y: heightAt(s.terrain, x, z), heading: s.rng() * 6.28, vx: 0, vz: 0, t: 0,
       life: kind === 'bear' || kind === 'inoshishi' ? 70 : range(s.rng, 150, 360), seen: false, state: 'idle', stateT: 0,
       // 3 割ほどは子連れ（初夏〜夏。子グマは 1〜2 頭）
       ...(kind === 'bear' && s.season.id !== 'winter' && chance(s.rng, 0.3) ? { cubs: chance(s.rng, 0.5) ? 2 : 1 } : {}),
+      ...(size !== undefined ? { size } : {}),
+      ...(raicho ? { sex, mode: 'peck' as const, modeT: s.rng() * 4, air: 0, weight: raichoWeight(size ?? 36.9, s.rng), ...(brood ? { brood } : {}) } : {}),
     });
   }
 }

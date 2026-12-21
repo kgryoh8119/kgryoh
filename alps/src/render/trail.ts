@@ -8,6 +8,7 @@ import { clamp } from '../sim/noise.ts';
 import { S, F, hutsNear, insideHut, type Terrain } from '../sim/terrain.ts';
 import type { TrailFeat } from '../sim/features.ts';
 import { hash2 } from '../sim/trees.ts';
+import { FLOWER_SHAPES, flowerPick, habitatAt } from '../sim/zukan.ts';
 import { buildHosaki } from './hosaki.ts';
 import { GeoBuf, buildLadder, buildStairs, buildBoardwalk, buildRopeFence, buildChain, makeDeck, deckAt, buildBridge, buildRivers, buildBench, buildHelipad, type Deck, type RunArrays } from './structs.ts';
 
@@ -35,8 +36,8 @@ export interface TrailDetail {
   sasa: DecoList;
   /** 道ばたの草 */
   grass: DecoList;
-  /** 高山の花 */
-  flowers: DecoList;
+  /** 高山の花（形ごと。sim/zukan.ts の FLOWER_SHAPES の順） */
+  flowers: DecoList[];
   /** ハシゴ・鎖・階段・木道・柵・橋・ベンチ・ヘリポート */
   structGeo: THREE.BufferGeometry;
   /** 川の水面 */
@@ -69,7 +70,7 @@ export function buildTrailDetail(
 ): TrailDetail {
   const pos: number[] = [], cols: number[] = [], idx: number[] = [];
   const logs: DecoList = [], stakes: DecoList = [], stones: DecoList = [], roots: DecoList = [];
-  const sasa: DecoList = [], grass: DecoList = [], flowers: DecoList = [];
+  const sasa: DecoList = [], grass: DecoList = [], flowers: DecoList[] = FLOWER_SHAPES.map(() => []);
   const huts = hutsNear(t, px, pz, DETAIL_R + 60);
   const season = t.season.id;
   // 足の高さを引くための区切り（4 m 四方）
@@ -435,13 +436,21 @@ export function buildTrailDetail(
               const h = (0.2 + 0.25 * rr(68)) * (zn === Z.MEADOW ? 1.3 : 1);
               col.copy(season === 'autumn' ? C(150, 112, 60) : C(96, 124, 62)).multiplyScalar(0.8 + 0.35 * rr(69));
               deco(grass, gx, gy - 0.02, gz, rr(70) * 6, h, h, h, col);
-              // 夏の高山の花（白：ハクサンイチゲ・チングルマ、黄：ミヤマキンバイ、紫：ハクサンフウロ、白い砂礫にはコマクサ）
-              if (season === 'summer' && alt > 2200 && rr(71) < 0.55) {
-                const pick = rr(72);
-                const fc = zn === Z.GRAVEL && pick < 0.6 ? C(232, 120, 170) : pick < 0.4 ? C(244, 244, 236) : pick < 0.7 ? C(240, 206, 40) : C(176, 120, 200);
-                for (let f = 0; f < 3; f++) {
-                  const fx = gx + (rr(73 + f) - 0.5) * 0.35, fz = gz + (rr(76 + f) - 0.5) * 0.35;
-                  deco(flowers, fx, gy + h * (0.6 + 0.4 * rr(79 + f)), fz, 0, 0.035, 0.03, 0.035, fc);
+              // 高山の花：種ごとに、形・色・草丈・咲く月・標高・場所（砂れき・草原・湿地・岩場）で出し分ける（sim/zukan.ts の SPECIES）。咲く月を外れた花は咲かせない
+              if (alt > 1500 && rr(71) < 0.55) {
+                const sp = flowerPick(habitatAt(t, gx, gz), alt, t.season.month, rr(72));
+                const fl = sp?.flower;
+                if (sp && fl) {
+                  const si = FLOWER_SHAPES.indexOf(fl.shape);
+                  const fc = C(fl.color[0], fl.color[1], fl.color[2]);
+                  const n = fl.shape === 'spike' ? 1 : fl.shape === 'cluster' ? 2 : 3;
+                  for (let f = 0; f < n; f++) {
+                    const fx = gx + (rr(73 + f) - 0.5) * 0.35, fz = gz + (rr(76 + f) - 0.5) * 0.35;
+                    const k = 0.8 + 0.4 * rr(79 + f);
+                    if (fl.shape === 'spike') deco(flowers[si], fx, gy, fz, rr(82) * 6, fl.size * k, fl.height * k, fl.size * k, fc);
+                    else if (fl.shape === 'bell') deco(flowers[si], fx, gy + fl.height * k * 0.9, fz, rr(82 + f) * 6, fl.size * k, fl.size * k, fl.size * k, fc);
+                    else deco(flowers[si], fx, gy + fl.height * (0.7 + 0.3 * rr(79 + f)), fz, rr(82 + f) * 6, fl.size * k, fl.size * k, fl.size * k, fc);
+                  }
                 }
               }
             }

@@ -434,11 +434,11 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       seen.add(a.id);
       let av = animals.get(a.id);
       if (!av) {
-        av = { v: createAnimal(a.kind), kind: a.kind };
+        av = { v: createAnimal(a.kind, a), kind: a.kind };
         animals.set(a.id, av);
         scene.add(av.v.root);
       }
-      av.v.update(a, anim, time, winter || s.season.id === 'spring');
+      av.v.update(a, anim, time, winter || s.season.id === 'spring', dayOfYear(s.season.month, s.season.day) + s.day);
     }
     for (const [id, av] of animals) if (!seen.has(id)) { scene.remove(av.v.root); animals.delete(id); }
   }

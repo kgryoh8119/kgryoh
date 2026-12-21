@@ -206,6 +206,16 @@ export interface Animal {
   stateT: number;
   /** 子グマの数（子連れの母グマは子を守ろうとして気が立っている） */
   cubs?: number;
+  /** 個体の大きさ（図鑑の記録。ライチョウ・けものは体長、鳥は全長 cm）。sim/zukan.ts の rollSize で決める */
+  size?: number;
+  /** ライチョウの体重（g） */
+  weight?: number;
+  /** ライチョウ：オス・メス、いまの動き（歩く・ついばむ・警戒・うずくまる・低く飛ぶ・滑空）、飛んでいる高さ（m）、連れているヒナの数 */
+  sex?: 'm' | 'f';
+  mode?: 'walk' | 'peck' | 'alert' | 'crouch' | 'fly' | 'glide';
+  modeT?: number;
+  air?: number;
+  brood?: number;
 }
 
 export interface Rock {
