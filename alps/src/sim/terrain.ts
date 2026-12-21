@@ -6,7 +6,7 @@ import { mulberry32, range } from './rng.ts';
 import type { CoreData, CoreJson, RawPlace, LineKind } from './data.ts';
 import type { SeasonDef, SeasonId } from './season.ts';
 import { regionById, seasonOf, type RegionDef } from './regions.ts';
-import { addPracticePlaces } from './regionplaces.ts';
+import { addPracticePlaces, practiceLinks } from './regionplaces.ts';
 import { hutInfo, type HutInfo } from './huts.ts';
 import { levelPads, sculptSpires, type SpireInfo } from './spire.ts';
 import { buildYari, patchHeight, patchWeight, topDist, type Patch, type Yari } from './yari.ts';
@@ -241,7 +241,7 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
   // 槍ヶ岳の穂先：細かい格子と、登り専用・下り専用のルート（地図の道は分岐までにする）
   const ya = !alps ? null : buildYari(spires, (x, z) => heightBase(t, x, z), J.lines.path, t.noiseA, t.noiseB);
   if (ya) { t.patch = ya.patch; t.yari = ya.yari; }
-  buildTrails(t, ya ? { ...J.lines, path: ya.paths } : J.lines);
+  buildTrails(t, ya ? { ...J.lines, path: ya.paths } : alps ? J.lines : { ...J.lines, path: [...J.lines.path, ...practiceLinks(t)] });
   computeTrailDist(t);
   computeRough(t);
   if (alps) buildPlaces(t, J.places);
@@ -273,6 +273,7 @@ function classifyGround(t: Terrain) {
   const { nx, nz, h, flags, veg, ground } = t;
   // 森林限界の低い山では、北アルプスの標高に直して見る。その上はハイマツ帯か、ササの草原
   const shift = t.region.vegShift, HIGH: SurfaceId = t.region.above === 'sasa' ? S.MEADOW : S.HAIMATSU;
+  const town = t.region.townY ?? -Infinity;
   for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) {
     const i = iz * nx + ix;
     const [gx, gz] = cellSlope(t, ix, iz);
@@ -282,6 +283,7 @@ function classifyGround(t: Terrain) {
     else if (f & (F.ROCK | F.CLIFF) || sl > 1.25) g = S.ROCK;
     else if (f & (F.GRAVEL | F.EARTH)) g = S.SCREE;
     // 植生記号は近くの記号を広げたものなので、森林限界（2450 m 前後）より上はハイマツ帯にする
+    else if (h[i] < town && sl < 0.12) g = S.MEADOW;
     else if (v === V.CONIFER || v === V.BROAD) g = y > 2420 + ((ix * 7 + iz * 13) % 9) * 10 ? (sl > 0.8 ? S.SCREE : HIGH) : S.FOREST;
     else if (v === V.HAIMATSU) g = sl > 0.95 ? S.SCREE : S.HAIMATSU;
     else if (v === V.WASTE) g = sl > 0.6 || y > 2850 ? S.SCREE : S.MEADOW;

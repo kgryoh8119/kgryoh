@@ -2,6 +2,8 @@
 // 公式サイトや山の情報サイトで確かめられたものは verified に入れ、それ以外は「ゲーム上の設定」として扱う。
 // 料金はすべて目安。実際の営業期間・料金・予約の要否は各小屋の公式情報で確認すること。
 
+import { PRACTICE } from './practice.ts';
+
 export type Facility = 'lodge' | 'tent' | 'water' | 'shop' | 'meal' | 'charge' | 'bath' | 'clinic' | 'winterRoom' | 'signal' | 'cafe';
 
 export interface HutInfo {
@@ -107,7 +109,7 @@ export const HUTS: HutInfo[] = [
 ];
 
 const byName = new Map(HUTS.map((h) => [h.name, h]));
-export const hutInfo = (name: string): HutInfo | undefined => byName.get(name);
+export const hutInfo = (name: string): HutInfo | undefined => byName.get(name) ?? PRACTICE.flatMap((r) => r.huts).find((h) => h.name === name);
 
 const md = (m: number, d: number) => m * 100 + d;
 

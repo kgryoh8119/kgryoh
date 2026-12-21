@@ -29,6 +29,8 @@ export interface RegionDef {
   vegShift: number;
   /** 森林限界より上：ハイマツ（北アルプス）か、ササの草原（谷川岳） */
   above: 'haimatsu' | 'sasa';
+  /** この高さ（m）より下のゆるい所は、町と畑で森ではない（地図の植生は町の中まで広がって入るため。推定） */
+  townY?: number;
   /** 携帯電話の電波：尾根で届き始める高さと、よく届く高さ（m） */
   signalY: [number, number];
   /** 町の側（電波が届く向き。x 東・z 南の単位ベクトル） */
@@ -68,7 +70,7 @@ export const REGIONS: RegionDef[] = [
   {
     id: 'takao', name: '高尾・陣馬（練習の山）', note: 'はじめての山歩きに。高尾山口から小仏城山・景信山を通って陣馬山・和田峠まで。東京と神奈川の境の低い山',
     lonW: 139.148, lonE: 139.285, latN: 35.676, latS: 35.606, cell: 15, dem: { kind: 'dem_png', z: 14 },
-    sun: { lat: 35.64, lon: 139.21 }, vegShift: 0, above: 'haimatsu', signalY: [150, 450], signalDir: [1, 0], ridgeY: 550,
+    sun: { lat: 35.64, lon: 139.21 }, vegShift: 0, townY: 340, above: 'haimatsu', signalY: [150, 450], signalDir: [1, 0], ridgeY: 550,
     parkRule: '明治の森高尾国定公園と都立・県立の自然公園では、決められた場所以外でテントは張れない（命を守るための緊急のビバークを除く）',
     fauna: { inoshishi: 0.02, saru: 0.03, bear: 0.002 },
     season: {
@@ -82,7 +84,7 @@ export const REGIONS: RegionDef[] = [
   {
     id: 'tanzawa', name: '丹沢（練習の山）', note: '長い階段の大倉尾根で塔ノ岳へ。鍋割山・丹沢山まで。体力とペース配分の練習に',
     lonW: 139.115, lonE: 139.235, latN: 35.492, latS: 35.383, cell: 15, dem: { kind: 'dem_png', z: 14 },
-    sun: { lat: 35.44, lon: 139.17 }, vegShift: 0, above: 'haimatsu', signalY: [500, 1100], signalDir: [0, 1], ridgeY: 1100,
+    sun: { lat: 35.44, lon: 139.17 }, vegShift: 0, townY: 330, above: 'haimatsu', signalY: [500, 1100], signalDir: [0, 1], ridgeY: 1100,
     parkRule: '丹沢大山国定公園では、決められたキャンプ場以外でテントは張れない（命を守るための緊急のビバークを除く）',
     fauna: { shika: 0.45, inoshishi: 0.03, saru: 0.05, bear: 0.02, kamoshika: 0.03 },
     season: {

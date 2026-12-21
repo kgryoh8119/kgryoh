@@ -52,7 +52,12 @@ function cellColor(t: Terrain, pal: Pal, i: number, slope: number, out: number[]
   const g = t.ground[i], v = t.veg[i], y = t.h[i], f = t.flags[i];
   let c: RGB;
   const r = hash(i);
-  if (g === S.WATER) c = pal.water;
+  // 低い山の谷川は幅が数 m。15 m の格子の色だと大きな川に見えるので、細い流れは岸の草の色を混ぜる
+  if (g === S.WATER && t.region.id !== 'alps') {
+    let n = 0;
+    for (const d of [-t.nx - 1, -t.nx, -t.nx + 1, -1, 1, t.nx - 1, t.nx, t.nx + 1]) if (t.ground[i + d] === S.WATER) n++;
+    c = n >= 5 ? pal.water : mix3(pal.water, pal.meadow, 0.7);
+  } else if (g === S.WATER) c = pal.water;
   else if (f & F.GRAVEL) c = pal.gravel;
   else if (g === S.ROCK) c = (f & F.CLIFF) || slope > 1.4 ? pal.cliff : pal.rock;
   else if (g === S.SCREE) c = pal.scree;

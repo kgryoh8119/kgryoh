@@ -78,6 +78,8 @@ export interface Course {
   area: string;
   /** 練習の山のコース：何の練習になるか */
   purpose?: string;
+  /** 練習の山のコース：公表されている標準の時間（分、休憩なし）・距離（km）。テストでゲームのコースタイムと比べる */
+  std?: { min: number; km?: number; src: string };
 }
 
 export const courseLevel = (c: Course): CourseLevel => (c.stars <= 2 ? '初級' : c.stars === 3 ? '中級' : '上級');
