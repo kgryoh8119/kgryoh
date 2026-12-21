@@ -34,3 +34,33 @@ export function downhillGait(grade: number): { k: number; stride: number; crouch
   const k = Math.min(1, Math.max(0, (-grade - 0.2) / 0.4));
   return { k, stride: 1 - 0.3 * k, crouch: 0.08 * k };
 }
+
+/** カメラがよける箱（小屋）。小屋の座標で x が横（hw）、z が長い向き（hd） */
+export interface CamBox { x: number; z: number; rot: number; hw: number; hd: number; y0: number; y1: number }
+
+/**
+ * 頭（a）からカメラ（b）へ引いた線が、最初に箱へ入る所（0〜1。入らなければ 1）。
+ * 箱は横に m だけ広げて見る（ひさし・石段・カメラの近くの面）
+ */
+export function boxHit(ax: number, ay: number, az: number, bx: number, by: number, bz: number, boxes: readonly CamBox[], m = 0.6): number {
+  let best = 1;
+  for (const h of boxes) {
+    const s = Math.sin(h.rot), c = Math.cos(h.rot);
+    const ux0 = (ax - h.x) * c - (az - h.z) * s, uz0 = (ax - h.x) * s + (az - h.z) * c;
+    const ux1 = (bx - h.x) * c - (bz - h.z) * s, uz1 = (bx - h.x) * s + (bz - h.z) * c;
+    let t0 = 0, t1 = best;
+    const slab = (p0: number, p1: number, lo: number, hi: number) => {
+      const d = p1 - p0;
+      if (Math.abs(d) < 1e-9) return p0 >= lo && p0 <= hi;
+      let ta = (lo - p0) / d, tb = (hi - p0) / d;
+      if (ta > tb) [ta, tb] = [tb, ta];
+      t0 = Math.max(t0, ta); t1 = Math.min(t1, tb);
+      return t0 <= t1;
+    };
+    if (!slab(ux0, ux1, -h.hw - m, h.hw + m)) continue;
+    if (!slab(uz0, uz1, -h.hd - m, h.hd + m)) continue;
+    if (!slab(ay, by, h.y0, h.y1 + m)) continue;
+    if (t0 < best) best = t0;
+  }
+  return best;
+}

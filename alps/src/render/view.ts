@@ -1,6 +1,6 @@
 // 3D の描画のまとめ役：地面・空・木・小屋・人・動物・雨雪・山の名前を置き、
 // 遠景（空・山並み）と近景（足もと・人）を別のカメラで 2 回描く（遠い山と足もとの両方をにじまずに描くため）
-import { ease, cameraLift } from './motion.ts';
+import { boxHit, cameraLift, ease, type CamBox } from './motion.ts';
 import * as THREE from 'three';
 import { clamp, smoothstep } from '../sim/noise.ts';
 import { gradAt, heightAt, heightBase, inField, type Terrain } from '../sim/terrain.ts';
@@ -85,6 +85,16 @@ export interface View {
 
 const OUTFIT_COLORS = [0xc8322b, 0x2f6fb5, 0x3d8a4a, 0xe08a1e, 0x7a3fa0, 0x2a2f38, 0xd8c24a, 0x1f8f8f, 0xb84a78, 0x5a6b7a];
 
+/** (x, z) から r m 以内の小屋を、カメラがよける箱にする。高さは石垣の下から屋根の上まで */
+function hutBoxesNear(t: Terrain, x: number, z: number, r: number): CamBox[] {
+  const out: CamBox[] = [];
+  for (const h of t.huts) {
+    if (Math.abs(h.x - x) > r + h.hd || Math.abs(h.z - z) > r + h.hd) continue;
+    out.push({ x: h.x, z: h.z, rot: h.rot, hw: h.hw, hd: h.hd, y0: h.y - 1.2, y1: h.floor + h.height + 0.5 * h.hw });
+  }
+  return out;
+}
+
 export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peopleDir: string): View {
   const mobile = matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 700;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !mobile, powerPreference: 'high-performance', stencil: false });
@@ -159,6 +169,8 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
   let haveTarget = false;
   /** 岩を越えて見るためにカメラを上げている量（なめらかに追う） */
   let camLift = 0;
+  /** 小屋をよけてカメラを寄せている割合（1 はふつうの距離） */
+  let camArm = 1;
   let terrain: Terrain | null = null;
   let rings: Rings | null = null;
   let quality: Quality = mobile ? 'mid' : 'high';
@@ -720,7 +732,32 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
         camLift = cameraLift(camLift, need, dt);
         pos.y += camLift;
         if (pos.y < gy) pos.y = gy;
-      } else camLift = 0;
+        // 小屋：頭とカメラのあいだに小屋があれば、小屋の手前までカメラを寄せる（中に入ったり、壁しか見えなくなったりしない）。
+        // 小屋がすぐ後ろ（2 m 以内）で寄せきれないときは、屋根の上から見下ろす。寄せるのはすぐ、離れるのはゆっくり
+        const boxes = hutBoxesNear(t, target.x, target.z, d + 25);
+        let arm = 1;
+        if (boxes.length) {
+          const len = target.distanceTo(pos);
+          const f = boxHit(target.x, target.y, target.z, pos.x, pos.y, pos.z, boxes);
+          if (f < 1) {
+            if (f * len >= 2) arm = Math.max(0.12, (f * len - 0.5) / len);
+            else {
+              // 屋根の上へ：線が箱の上を通るまで上げる
+              let up = 0;
+              while (up < 14 && boxHit(target.x, target.y, target.z, pos.x, pos.y + up, pos.z, boxes) < 1) up += 0.5;
+              pos.y += up;
+            }
+          }
+        }
+        camArm = arm < camArm ? arm : camArm + (arm - camArm) * ease(2.5, dt);
+        if (camArm < 0.999) {
+          pos.x = target.x + (pos.x - target.x) * camArm;
+          pos.y = target.y + (pos.y - target.y) * camArm;
+          pos.z = target.z + (pos.z - target.z) * camArm;
+          const g2 = gAt(pos.x, pos.z) + 0.5;
+          if (pos.y < g2) pos.y = g2;
+        }
+      } else { camLift = 0; camArm = 1; }
       farCam.lookAt(target.x, target.y + Math.min(2, d * 0.04), target.z);
       // 救助ヘリが来るとき：少し離れて、自分とヘリの両方が入るように見上げる
       if (heliFocus && cam.manual <= 0) {

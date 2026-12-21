@@ -1,7 +1,7 @@
 // 歩くときの体の高さ・カメラの持ち上げ・早送りの足の運び（render/motion.ts）
 // 体の上下・カメラの跳ね・足の浮き沈みを見張る
 import { describe, it, expect } from 'vitest';
-import { bodyOffset, cameraLift, downhillGait, ease, MAX_STEP_FAST } from '../src/render/motion.ts';
+import { bodyOffset, boxHit, cameraLift, downhillGait, ease, MAX_STEP_FAST } from '../src/render/motion.ts';
 import { deckFits, stairPlan } from '../src/render/huts.ts';
 
 /** 足の下の地面の低いほう（左右の足を運ぶたびに入れ替わる）：坂で 0 と -0.2 を交互に */
@@ -112,5 +112,24 @@ describe('小屋の入口の石段とデッキ', () => {
     expect(deckFits(1, 7, 2, 6, 3, () => 0, () => 10)).toBe(true);
     expect(deckFits(1, 7, 2, 6, 3, (lx) => -1.2 * (lx - 3.5), () => 10)).toBe(false);
     expect(deckFits(1, 7, 2, 6, 3, () => 0, (lx) => Math.abs(lx - 5))).toBe(false);
+  });
+});
+
+describe('カメラが小屋をよける', () => {
+  // 原点の小屋：横 ±3.5 m、長さ ±5.5 m、高さ 0〜6 m
+  const hut = { x: 0, z: 0, rot: 0, hw: 3.5, hd: 5.5, y0: 0, y1: 6 };
+  it('頭とカメラのあいだに小屋があれば、手前の壁の所で止まる', () => {
+    // 頭は小屋の 8 m 手前、カメラは小屋の向こう
+    const f = boxHit(-12, 1.5, 0, 6, 4, 0, [hut], 0);
+    expect(f * 18).toBeCloseTo(8.5, 1);
+  });
+  it('小屋の上を通る線や、横を通る線はさえぎらない', () => {
+    expect(boxHit(-12, 9, 0, 6, 10, 0, [hut])).toBe(1);
+    expect(boxHit(-12, 1.5, 9, 6, 4, 9, [hut])).toBe(1);
+  });
+  it('向きのついた小屋でも、小屋の座標で調べる', () => {
+    const rot = { ...hut, rot: Math.PI / 2 }; // 長い向きが x に、幅が z に
+    expect(boxHit(-12, 1.5, 4.5, 12, 1.5, 4.5, [hut], 0)).toBeLessThan(1);
+    expect(boxHit(-12, 1.5, 4.5, 12, 1.5, 4.5, [rot], 0)).toBe(1);
   });
 });
