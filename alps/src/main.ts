@@ -302,7 +302,8 @@ function startCheck(sp: Spot, season: SeasonId, hour: number) {
   if (!reuse) {
     tut.stop();
     hints.hide();
-    if (view.cineActive()) view.skipCine();
+    cineQueue.length = 0;
+  if (view.cineActive()) view.skipCine();
     closePhoto();
     const w = who();
     const sel = selOf(w.c);
@@ -691,6 +692,8 @@ function settle(s: GameState): string {
 function showEnd(s: GameState) {
   const p = s.player;
   hints.hide();
+  // 演出（出発の場面など）の途中で終わったときは、演出を閉じてから結果を出す（黒い帯と題字が結果の上に残っていた）
+  if (view.cineActive()) view.skipCine();
   if (tut.active()) tut.finish(p.mode);
   else setTimeout(() => hints.screen('end'), 1500);
   careerHtml = '';

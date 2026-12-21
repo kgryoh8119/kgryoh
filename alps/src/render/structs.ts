@@ -450,11 +450,12 @@ export function buildRivers(t: Terrain, px: number, pz: number, R: number, inNea
       for (let k = 0; k < n; k++) {
         const x = ax + (bx - ax) * (k / n), z = az + (bz - az) * (k / n);
         if (Math.hypot(x - px, z - pz) > R || !inNear(x, z, 4)) { flush(); continue; }
-        // 川幅：水面の印が続く長さ。なければ沢（1.2〜2 m）
+        // 川幅：水面の印が続く長さ（10 m まで）。なければ沢（1.2〜2 m）。
+        // 広い川原は地面の水色の塗りに任せ、帯は流れの筋だけにする（幅 30 m の帯は川原の凸凹から切れ端になってのぞいていた）
         let w = 0;
         for (let o = -15; o <= 15; o += 1.5) if (wet(x - dz * o, z + dx * o)) w += 1.5;
         if (w < 3 && snowAt(x, z) > 0.3) { flush(); continue; }
-        w = w >= 3 ? Math.min(w, 30) : 1.2 + 0.8 * hash2(Math.round(x / 50), Math.round(z / 50), 2);
+        w = w >= 3 ? Math.min(w, 10) : 1.2 + 0.8 * hash2(Math.round(x / 50), Math.round(z / 50), 2);
         // 水面は帯の中でいちばん低い地面に合わせる。中心の高さのままだと、川の線が土手や中州に乗った所で、帯の端が宙に浮く
         const y = Math.min(surf(x, z), surf(x - dz * w / 2, z + dx * w / 2), surf(x + dz * w / 2, z - dx * w / 2)) + 0.1;
         let prev = strip[strip.length - 1];

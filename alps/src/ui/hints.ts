@@ -133,6 +133,13 @@ export function createHints(): Hints {
    */
   function placeCard() {
     card.style.top = '';
+    card.style.bottom = '';
+    // 終わりの画面は、下に「同じ計画でもう一度」などのボタンが並ぶ。カードは上に出して、ボタンを隠さない
+    if (card.classList.contains('out') && !document.getElementById('end')?.classList.contains('hidden')) {
+      card.style.top = 'calc(var(--st) + 12px)';
+      card.style.bottom = 'auto';
+      return;
+    }
     if (card.classList.contains('out') || !matchMedia('(orientation: portrait) and (max-width: 600px)').matches) return;
     const g = document.getElementById('goal');
     if (!g || g.classList.contains('hidden')) return;

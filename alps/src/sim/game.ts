@@ -162,7 +162,7 @@ export function newGame(o: NewGameOptions): GameState {
   s.visited.add(stops[0].id);
   const goal = stops[stops.length - 1];
   const aim = s.targets.length ? `${s.targets.join('・')}を目指し、` : '';
-  say(s, `${stops[0].name}から出発（${season.label}）。${route ? `${aim}${goal.kind === 'trailhead' ? `下山口は${goal.name}` : `目的地は${goal.name}`}（${(route.length / 1000).toFixed(1)} km）` : '自由に歩く'}`, 'info');
+  say(s, `${stops[0].name}から出発。季節は${season.label}。${route ? `${aim}${goal.kind === 'trailhead' ? `下山口は${goal.name}` : `目的地は${goal.name}`}（${(route.length / 1000).toFixed(1)} km）` : '自由に歩く'}`, 'info');
   if (s.light < 0.3) say(s, `${startHour % 24 < 12 ? 'まだ暗い' : '日が暮れて暗い'}。ヘッドランプをつけて歩こう`, 'info');
   if (!has(s.gear, 'water')) say(s, '水を持っていない！ 小屋で買えるまでのどが渇く', 'warn');
   return s;
@@ -1431,15 +1431,23 @@ function stay(s: GameState, kind: 'lodge' | 'tent' | 'bivy' | 'winter') {
     where = '野宿（ビバーク）';
     notes.push(shelter ? 'ツェルトの中で、岩の上に横になった' : '何もなく、岩陰で膝を抱えて夜を明かした');
   }
-  if (style !== 'hut') {
-    // 自分で夕食を作る
-    if (g.n.meal > 0 && has(g, 'stove') && g.gasLeft > 0) { g.n.meal--; g.gasLeft--; dinner = 550 * (p.fit.foodMul ?? 1); notes.push(p.fit.foodMul && p.fit.foodMul > 1 ? '腕をふるった山ごはんで夕食' : '山ごはんで夕食'); }
+  // 冬期小屋は管理人がいない（食事は出ない）ので、テントや野宿と同じく自炊する
+  const selfCook = style !== 'hut' || kind === 'winter';
+  if (selfCook) {
+    // 自分で夕食を作る。雪があれば、ついでに雪を溶かして水を満たす（料理と同じ）
+    if (g.n.meal > 0 && has(g, 'stove') && g.gasLeft > 0) {
+      g.n.meal--; g.gasLeft--; dinner = 550 * (p.fit.foodMul ?? 1); notes.push(p.fit.foodMul && p.fit.foodMul > 1 ? '腕をふるった山ごはんで夕食' : '山ごはんで夕食');
+      if (s.env.snow > 0.1 && g.n.water < g.bottleL) { g.n.water = g.bottleL; notes.push('雪を溶かして水を作った'); }
+    }
     else if (g.n.snack > 0) { const k = Math.min(2, g.n.snack); g.n.snack -= k; dinner = 240 * k; notes.push('夕食は行動食だけ'); }
     else notes.push('食べるものがない');
   }
   const report = sleepUntil(s, { style, where, feelC, clo, quality, dinner, breakfast, notes });
-  if (style !== 'hut' && g.n.meal > 0 && has(g, 'stove') && g.gasLeft > 0) { g.n.meal--; g.gasLeft--; p.gut += 550 * (p.fit.foodMul ?? 1); report.notes.push('朝は山ごはん'); }
-  else if (style !== 'hut' && g.n.snack > 0) { g.n.snack--; p.gut += 240; }
+  if (selfCook && g.n.meal > 0 && has(g, 'stove') && g.gasLeft > 0) {
+    g.n.meal--; g.gasLeft--; p.gut += 550 * (p.fit.foodMul ?? 1); report.notes.push('朝は山ごはん');
+    if (s.env.snow > 0.1 && g.n.water < g.bottleL) g.n.water = g.bottleL;
+  }
+  else if (selfCook && g.n.snack > 0) { g.n.snack--; p.gut += 240; }
   s.stats.nights.push({ where, style });
   s.events.push({ type: 'sleep', report });
 }

@@ -1,6 +1,7 @@
 // 確認モード：山・小屋・登山口・槍の穂先の見どころを一覧から選んで、空から自由に見て回る
 import type { Terrain, Place } from '../sim/terrain.ts';
 import { heightAt, placeByName } from '../sim/terrain.ts';
+import { treesNear } from '../sim/trees.ts';
 import { SEASONS, type SeasonId } from '../sim/season.ts';
 
 export interface Spot {
@@ -118,10 +119,26 @@ export function checkSpots(t: Terrain): Spot[] {
   }
   // 山頂・小屋・登山口（地名の一覧から）
   const sw = Math.PI * 0.85;
+  // 見る点からカメラまでの線が、地面と木に当たらないか（カメラが斜面にめり込む・木の陰で小屋が見えない、を避ける）
+  const clear = (f: { x: number; y: number; z: number }, yaw: number, pitch: number, dist: number) => {
+    const cx = -Math.sin(yaw) * Math.cos(pitch), cz = -Math.cos(yaw) * Math.cos(pitch), cy = Math.sin(pitch);
+    for (let k = 0.12; k <= 1.001; k += 0.04) {
+      const x = f.x + cx * dist * k, z = f.z + cz * dist * k, y = f.y + cy * dist * k;
+      if (y < heightAt(t, x, z) + 3) return false;
+      if (treesNear(t, x, z, 4).some((tr) => tr.y + tr.h > y - 1)) return false;
+    }
+    return true;
+  };
   const fromPlaces = (group: string, ps: Place[], dist: number, pitch: number, up: number) => {
     for (const p of ps) {
       const top = p.top ?? { x: p.x, z: p.z, y: p.y };
-      out.push({ group, name: p.name, focus: { x: p.x, y: p.y + up, z: p.z }, yaw: sw, pitch, dist, place: p.name, stand: p.kind === 'peak' ? { x: top.x, z: top.z } : undefined });
+      const focus = { x: p.x, y: p.y + up, z: p.z };
+      // いつもの向き（南南西から）で見えなければ、向きを回し、見下ろす角度を上げ、近づく
+      let yaw = sw, pi = pitch, d = dist;
+      find: for (const pp of [pitch, pitch + 0.2, pitch + 0.45, 0.95]) for (const dd of [dist, dist * 0.7]) for (const k of [0, 1, -1, 2, -2, 3, -3, 4]) {
+        if (clear(focus, sw + (k * Math.PI) / 4, pp, dd)) { yaw = sw + (k * Math.PI) / 4; pi = pp; d = dd; break find; }
+      }
+      out.push({ group, name: p.name, focus, yaw, pitch: pi, dist: d, place: p.name, stand: p.kind === 'peak' ? { x: top.x, z: top.z } : undefined });
     }
   };
   const named = (k: Place['kind']) => t.places.filter((p) => p.kind === k);

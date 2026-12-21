@@ -48,7 +48,7 @@ export const ITEMS: ItemDef[] = [
   { id: 'axe', name: 'ピッケル', cat: '冬・雪', kg: 0.5, liters: 0, note: '雪の斜面の滑落停止に。残雪期・冬は必須' },
   { id: 'crampons', name: 'アイゼン（12本爪）', cat: '冬・雪', kg: 0.9, liters: 1.5, note: '凍った雪の上で滑りにくくなる（残雪期・冬は必須）' },
   { id: 'wakan', name: 'ワカン（スノーシュー）', cat: '冬・雪', kg: 1.4, liters: 0, note: '深い雪で沈みにくく、ラッセルが楽になる' },
-  { id: 'poles', name: 'トレッキングポール', cat: '安全', kg: 0.45, liters: 0, note: '下りの膝の負担と疲れを減らし、ふらつきにくい' },
+  { id: 'poles', name: 'ストック', cat: '安全', kg: 0.45, liters: 0, note: '下りの膝の負担と疲れを減らし、ふらつきにくい' },
   { id: 'tsuelt', name: 'ツェルト', cat: '泊まり', kg: 0.3, liters: 1, note: '非常用の簡易テント。ビバーク（野宿）で風雨をしのぐ' },
   { id: 'tent', name: 'テント（1〜2人用）', cat: '泊まり', kg: 1.5, liters: 6, note: 'テント場で泊まれる（1 人 1 泊 約 2,000 円）' },
   { id: 'sleeping', name: '寝袋・マット（3シーズン）', cat: '泊まり', kg: 0.9, liters: 8, note: '快適温度 約 3℃。テント泊・野宿に' },

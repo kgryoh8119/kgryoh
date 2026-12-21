@@ -837,7 +837,7 @@ describe('ゴールは下山口', () => {
 describe('害獣対策', () => {
   it('クマ撃退スプレーで、近づいてきたクマを追い払える', () => {
     const rec = recommendPacking('summer', 'hut', 1);
-    const s = game({ stops: ['徳沢園'], packing: { ...rec.packing, spray: 1 }, pack: rec.pack });
+    const s = game({ stops: ['徳澤園'], packing: { ...rec.packing, spray: 1 }, pack: rec.pack });
     spawnAnimal(s, 'bear');
     const b = s.animals[0];
     b.x = s.player.x + 4; b.z = s.player.z; b.state = 'approach'; b.seen = true;

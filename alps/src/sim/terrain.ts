@@ -502,7 +502,9 @@ const EXTRA_PEAKS: { name: string; kana: string; x: number; z: number }[] = [
 ];
 
 /** テント場の場所（小屋から離れているもの。名前は地図の地名） */
-const TENT_AREAS: Record<string, string> = { 槍沢ロッジ: 'ババ平', 横尾山荘: '横尾', 徳沢園: '徳沢' };
+const TENT_AREAS: Record<string, string> = { 槍沢ロッヂ: 'ババ平', 横尾山荘: '横尾', 徳澤園: '徳沢' };
+
+const OFFICIAL_NAME: Record<string, string> = { 槍沢ロッジ: '槍沢ロッヂ', 徳沢園: '徳澤園' };
 
 function buildPlaces(t: Terrain, raw: RawPlace[]) {
   const used = new Map<string, number>();
@@ -512,7 +514,13 @@ function buildPlaces(t: Terrain, raw: RawPlace[]) {
     let kind = KINDS[r.kind];
     if (!kind) continue;
     let name = r.name;
+    // 小屋の名前は小屋の公式の書き方にそろえる（地図の注記は「ロッジ」「沢」）
+    name = OFFICIAL_NAME[name] ?? name;
+    // 地図の注記の「穂高岳」は山々の総称（北穂と涸沢岳のあいだに置かれている）。一つの山頂としては扱わない
+    if (kind === 'peak' && name === '穂高岳') kind = 'area';
     if (kind === 'hut' && /岩小屋/.test(name)) kind = 'iwagoya';
+    // 黒部五郎小舎は地図の注記では「建物（目印）」の扱い。営業小屋として建物を置き、泊まれるようにする
+    if (kind === 'landmark' && name === '黒部五郎小舎') kind = 'hut';
     if (kind === 'landmark' && name === 'インフォメーションセンター') { kind = 'trailhead'; name = '上高地バスターミナル'; }
     if (kind === 'trailhead' && name === '中房温泉') name = '中房温泉（燕岳登山口）';
     if (kind === 'shelter' && name === '避難小屋') name = r.x - ox > 12000 ? '前常念岳避難小屋' : '横尾避難小屋';
@@ -736,7 +744,7 @@ const STONE_HUTS = new Set(['槍ヶ岳山荘', '穂高岳山荘', '北穂高小�
 
 /**
  * 小屋を道の脇に建てる。建物は水平で、床は床の中のいちばん高い地面に合わせ、低い側を石垣で受ける。
- * 池や川の水面にかかる所には建てない（大滝山荘・鏡平山荘・徳沢園・蝶ヶ岳ヒュッテが水の上に建っていた）
+ * 池や川の水面にかかる所には建てない（大滝山荘・鏡平山荘・徳澤園・蝶ヶ岳ヒュッテが水の上に建っていた）
  */
 function placeHuts(t: Terrain) {
   for (const p of t.places) {

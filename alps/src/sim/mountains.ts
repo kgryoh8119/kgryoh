@@ -87,7 +87,7 @@ export const COURSES: Course[] = [
   },
   {
     id: 'kamikochi', name: '上高地・徳沢（上高地から往復）', kind: 'ピストン', stars: 1, area: '上高地',
-    stops: [KAMI, '明神', '徳沢園', '明神', KAMI], summits: [],
+    stops: [KAMI, '明神', '徳澤園', '明神', KAMI], summits: [],
     stay: 'day', nights: 0, start: 7, plan: '日帰り',
     note: '梓川沿いの平らな道。穂高を見上げながら歩く練習。山頂はない', unlock: { level: 1 },
   },
@@ -105,7 +105,7 @@ export const COURSES: Course[] = [
   },
   {
     id: 'chogatake', name: '蝶ヶ岳（上高地→長塀尾根→三股）', kind: '縦走', stars: 2, area: '常念山脈',
-    stops: [KAMI, '徳沢園', '長塀山', '蝶ヶ岳', '蝶ヶ岳ヒュッテ', MITA], summits: ['蝶ヶ岳'],
+    stops: [KAMI, '徳澤園', '長塀山', '蝶ヶ岳', '蝶ヶ岳ヒュッテ', MITA], summits: ['蝶ヶ岳'],
     stay: 'hut', nights: 1, start: 6, plan: '1泊2日',
     note: '徳沢から樹林の長塀尾根を登ると、目の前に穂高・槍の大パノラマ。東の三股へ下る', unlock: { level: 2 },
   },
@@ -117,13 +117,13 @@ export const COURSES: Course[] = [
   },
   {
     id: 'karasawa', name: '涸沢・北穂高岳（上高地から往復）', kind: 'ピストン', stars: 3, area: '槍・穂高', helmet: 'recommended',
-    stops: [KAMI, '徳沢園', '横尾山荘', '涸沢ヒュッテ', '北穂高小屋', '北穂高岳', '北穂高小屋', '涸沢ヒュッテ', '横尾山荘', KAMI], summits: ['北穂高岳'],
+    stops: [KAMI, '徳澤園', '横尾山荘', '涸沢ヒュッテ', '北穂高小屋', '北穂高岳', '北穂高小屋', '涸沢ヒュッテ', '横尾山荘', KAMI], summits: ['北穂高岳'],
     stay: 'hut', nights: 2, start: 6, plan: '2泊3日',
     note: '屏風岩を見ながら涸沢カールへ。秋は紅葉の名所。北穂の南稜はクサリ場', unlock: { level: 4 },
   },
   {
     id: 'yarisawa', name: '槍ヶ岳（槍沢から往復）', kind: 'ピストン', stars: 3, area: '槍・穂高', helmet: 'required',
-    stops: [KAMI, '明神', '徳沢園', '横尾山荘', '槍沢ロッジ', '槍ヶ岳山荘', '槍ヶ岳', '槍ヶ岳山荘', '槍沢ロッジ', '横尾山荘', KAMI], summits: ['槍ヶ岳'],
+    stops: [KAMI, '明神', '徳澤園', '横尾山荘', '槍沢ロッヂ', '槍ヶ岳山荘', '槍ヶ岳', '槍ヶ岳山荘', '槍沢ロッヂ', '横尾山荘', KAMI], summits: ['槍ヶ岳'],
     stay: 'hut', nights: 2, start: 6, plan: '2泊3日',
     note: '梓川沿いの平らな道から槍沢を詰め、最後は穂先の岩場とハシゴ。夏も雪渓が残る', unlock: { level: 4, courses: ['enzan'] },
   },
@@ -135,20 +135,20 @@ export const COURSES: Course[] = [
   },
   {
     id: 'okuho', name: '奥穂高岳・前穂高岳（涸沢→吊尾根→岳沢）', kind: '周回', stars: 4, area: '槍・穂高', helmet: 'required',
-    stops: [KAMI, '徳沢園', '横尾山荘', '涸沢ヒュッテ', '穂高岳山荘', '奥穂高岳', '前穂高岳', '岳沢小屋', KAMI], summits: ['奥穂高岳', '前穂高岳'],
+    stops: [KAMI, '徳澤園', '横尾山荘', '涸沢ヒュッテ', '穂高岳山荘', '奥穂高岳', '前穂高岳', '岳沢小屋', KAMI], summits: ['奥穂高岳', '前穂高岳'],
     stay: 'hut', nights: 2, start: 6, plan: '2泊3日',
     note: 'ザイテングラートから日本 3 位の奥穂へ。吊尾根で前穂を越え、重太郎新道を岳沢へ下る', unlock: { level: 6, courses: ['karasawa'] },
   },
   {
     id: 'omote', name: '表銀座（燕岳→東鎌尾根→槍ヶ岳→上高地）', kind: '縦走', stars: 4, area: '表銀座', helmet: 'required',
-    stops: [NAKA, '合戦小屋', '燕山荘', '燕岳', '燕山荘', '大天荘', 'ヒュッテ西岳', 'ヒュッテ大槍', '槍ヶ岳山荘', '槍ヶ岳', '槍ヶ岳山荘', '槍沢ロッジ', '横尾山荘', KAMI],
+    stops: [NAKA, '合戦小屋', '燕山荘', '燕岳', '燕山荘', '大天荘', 'ヒュッテ西岳', 'ヒュッテ大槍', '槍ヶ岳山荘', '槍ヶ岳', '槍ヶ岳山荘', '槍沢ロッヂ', '横尾山荘', KAMI],
     summits: ['燕岳', '槍ヶ岳'],
     stay: 'hut', nights: 3, start: 5.5, plan: '3泊4日',
     note: '槍ヶ岳を正面に見ながら稜線を歩く人気の縦走路。東鎌尾根はハシゴが続く', unlock: { level: 7, courses: ['yarisawa'] },
   },
   {
     id: 'nishikama', name: '西鎌尾根（新穂高→双六→槍ヶ岳→上高地）', kind: '縦走', stars: 4, area: '裏銀座', helmet: 'required',
-    stops: [SHIN, 'ワサビ平小屋', '鏡平山荘', '双六小屋', '樅沢岳', '槍ヶ岳山荘', '槍ヶ岳', '槍ヶ岳山荘', '槍沢ロッジ', '横尾山荘', KAMI], summits: ['樅沢岳', '槍ヶ岳'],
+    stops: [SHIN, 'ワサビ平小屋', '鏡平山荘', '双六小屋', '樅沢岳', '槍ヶ岳山荘', '槍ヶ岳', '槍ヶ岳山荘', '槍沢ロッヂ', '横尾山荘', KAMI], summits: ['樅沢岳', '槍ヶ岳'],
     stay: 'hut', nights: 2, start: 5.5, plan: '2泊3日',
     note: '鏡平の池に映る槍・穂高。双六から西鎌尾根を槍へ。岐阜から長野へ山を越える', unlock: { level: 8, courses: ['yarisawa'] },
   },
@@ -160,7 +160,7 @@ export const COURSES: Course[] = [
   },
   {
     id: 'kiretto', name: '大キレット（槍ヶ岳→南岳→北穂高岳→涸沢）', kind: '周回', stars: 5, area: '槍・穂高', helmet: 'required',
-    stops: [KAMI, '徳沢園', '横尾山荘', '槍沢ロッジ', '槍ヶ岳山荘', '槍ヶ岳', '槍ヶ岳山荘', '中岳', '南岳小屋', '大切戸', '北穂高小屋', '北穂高岳', '北穂高小屋', '涸沢ヒュッテ', '横尾山荘', KAMI],
+    stops: [KAMI, '徳澤園', '横尾山荘', '槍沢ロッヂ', '槍ヶ岳山荘', '槍ヶ岳', '槍ヶ岳山荘', '中岳', '南岳小屋', '大切戸', '北穂高小屋', '北穂高岳', '北穂高小屋', '涸沢ヒュッテ', '横尾山荘', KAMI],
     summits: ['槍ヶ岳', '南岳', '北穂高岳'],
     stay: 'hut', nights: 3, start: 6, plan: '3泊4日',
     note: '長谷川ピーク・飛騨泣きなど、落ちれば助からない岩場の連続。ヘルメット必携', unlock: { level: 10, courses: ['yarisawa', 'karasawa'] },
@@ -174,7 +174,7 @@ export const COURSES: Course[] = [
   },
   {
     id: 'yariho', name: '槍・穂高 完全縦走（上高地→槍→大キレット→奥穂→前穂→岳沢）', kind: '周回', stars: 5, area: '槍・穂高', helmet: 'required',
-    stops: [KAMI, '徳沢園', '横尾山荘', '槍沢ロッジ', '槍ヶ岳山荘', '槍ヶ岳', '槍ヶ岳山荘', '南岳小屋', '大切戸', '北穂高小屋', '北穂高岳', '涸沢岳', '穂高岳山荘', '奥穂高岳', '前穂高岳', '岳沢小屋', KAMI],
+    stops: [KAMI, '徳澤園', '横尾山荘', '槍沢ロッヂ', '槍ヶ岳山荘', '槍ヶ岳', '槍ヶ岳山荘', '南岳小屋', '大切戸', '北穂高小屋', '北穂高岳', '涸沢岳', '穂高岳山荘', '奥穂高岳', '前穂高岳', '岳沢小屋', KAMI],
     summits: ['槍ヶ岳', '南岳', '北穂高岳', '涸沢岳', '奥穂高岳', '前穂高岳'],
     stay: 'hut', nights: 4, start: 5.5, plan: '4泊5日',
     note: '日本の岩稜の頂点を一筆書き。3,000 m 峰を 6 つ越える', unlock: { level: 18, courses: ['kiretto', 'okuho'] },

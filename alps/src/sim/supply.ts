@@ -29,6 +29,8 @@ export interface SupplyNeed {
   refill: string[];
   /** 冬にバーナーがあって、雪を溶かして水を作れる */
   melt: boolean;
+  /** 小屋泊の計画で、途中の小屋のうちこの時期に休んでいるもの */
+  closed?: string[];
 }
 
 const up05 = (v: number) => Math.ceil(v * 2 - 1e-6) / 2;
@@ -64,7 +66,22 @@ export function supplyNeed(r: Route, season: SeasonDef, nights: number, stove = 
 export function recommendForRoute(r: Route | null, season: SeasonDef, stay: StayStyle, nights: number): { packing: Packing; pack: number; need: SupplyNeed | null } {
   const rec = recommendPacking(season.id, stay, nights);
   if (!r) return { ...rec, need: null };
+  // 小屋泊のつもりでも、途中の小屋が休み（冬など）なら食事も布団もない。
+  // 冬期小屋があれば寝袋、なければテントも持ち、食事はバーナーで自炊する（雪の季節は雪を溶かして水も作る）
+  const closed = stay === 'hut' && nights > 0
+    ? r.stops.slice(1, -1).filter((q) => q.hut?.lodge && q.kind !== 'tentsite' && !hutOpen(q.hut, season.month, season.day))
+    : [];
+  if (closed.length) {
+    const pk = rec.packing;
+    pk[season.id === 'winter' ? 'sleepingWinter' : 'sleeping'] = 1;
+    pk.stove = 1;
+    pk.meal = Math.max(pk.meal ?? 0, nights * 2 + 1);
+    pk.battery = 1;
+    if (closed.some((q) => !q.hut!.winterRoom)) pk.tent = 1;
+    rec.pack = 60;
+  }
   const need = supplyNeed(r, season, nights, !!rec.packing.stove);
+  if (closed.length) need.closed = closed.map((q) => q.name);
   rec.packing.water = need.waterL;
   rec.packing.snack = need.snack;
   return { ...rec, need };

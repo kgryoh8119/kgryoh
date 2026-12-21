@@ -79,11 +79,11 @@ export const HUTS: HutInfo[] = [
   { name: '涸沢小屋', lodge: 16000, cap: 300, tent: { price: 2000, where: '涸沢テント場' }, water: 0, shop: true, meal: 1200, signal: true, open: [4, 27, 11, 3], verified: ['lodge'] },
   { name: '涸沢ヒュッテ', lodge: 16000, cap: 400, tent: { price: 2000, where: '涸沢テント場' }, water: 0, shop: true, meal: 1200, signal: true, cafe: '売店（おでん・ビール）', open: [4, 27, 11, 3], verified: ['lodge'] },
   {
-    name: '槍沢ロッジ', lodge: 15000, cap: 200, tent: { price: 2000, where: 'ババ平テント場' }, water: 0, shop: true, meal: 1100,
+    name: '槍沢ロッヂ', lodge: 15000, cap: 200, tent: { price: 2000, where: 'ババ平テント場' }, water: 0, shop: true, meal: 1100,
     bath: '15:00〜17:00（石けん・シャンプーは使えない）', signal: false, open: [4, 27, 11, 3], verified: ['lodge', 'bath'],
   },
   { name: '横尾山荘', lodge: 15000, cap: 250, tent: { price: 2000, where: '横尾キャンプ場' }, water: 0, shop: true, meal: 1100, bath: '夕方', signal: false, open: [4, 27, 11, 3], verified: ['lodge'] },
-  { name: '徳沢園', lodge: 16000, cap: 120, tent: { price: 2000, where: '徳沢キャンプ場' }, water: 0, shop: true, meal: 1200, bath: '夕方', signal: false, cafe: 'ソフトクリーム', open: [4, 27, 11, 3], verified: ['lodge'] },
+  { name: '徳澤園', lodge: 16000, cap: 120, tent: { price: 2000, where: '徳沢キャンプ場' }, water: 0, shop: true, meal: 1200, bath: '夕方', signal: false, cafe: 'ソフトクリーム', open: [4, 27, 11, 3], verified: ['lodge'] },
   { name: '徳沢ロッヂ', lodge: 16000, cap: 80, water: 0, shop: true, meal: 1200, bath: '夕方', signal: false, open: [4, 27, 11, 3], verified: ['lodge'] },
   { name: '常念小屋', lodge: 15500, cap: 200, tent: { price: 2000 }, water: RIDGE_WATER, shop: true, meal: 1200, signal: true, open: [4, 27, 11, 3], verified: ['lodge'] },
   { name: '蝶ヶ岳ヒュッテ', lodge: 15500, cap: 200, tent: { price: 2000 }, water: RIDGE_WATER, shop: true, meal: 1200, signal: true, open: [4, 27, 11, 3], verified: ['lodge'] },
@@ -94,6 +94,15 @@ export const HUTS: HutInfo[] = [
   { name: '三俣山荘', lodge: 15500, cap: 100, tent: { price: 2000 }, water: 0, shop: true, meal: 1200, signal: false, open: [7, 1, 10, 15], verified: [] },
   { name: '鏡平山荘', lodge: 15500, cap: 100, water: 0, shop: true, meal: 1200, signal: false, open: [7, 1, 10, 15], verified: [] },
   { name: '槍平小屋', lodge: 15000, cap: 100, tent: { price: 2000 }, water: 0, shop: true, meal: 1100, signal: false, open: [7, 1, 10, 15], verified: [] },
+  // 以下 5 軒は営業期間・料金とも、確かめられていないゲーム上の設定（目安）
+  { name: '黒部五郎小舎', lodge: 15500, cap: 100, tent: { price: 2000 }, water: 0, shop: true, meal: 1200, signal: false, open: [7, 1, 10, 10], verified: [] },
+  { name: '雲ノ平山荘', lodge: 16000, cap: 70, water: RIDGE_WATER, shop: true, meal: 1200, signal: false, open: [7, 1, 9, 30], verified: [], note: '雨水を使う高原の小屋（ゲーム上の設定）' },
+  { name: '水晶小屋', lodge: 15500, cap: 30, water: RIDGE_WATER, shop: true, signal: false, open: [7, 1, 9, 30], verified: [], note: '小さな稜線の小屋。水は貴重（ゲーム上の設定）' },
+  { name: '晴嵐荘', lodge: 13000, cap: 50, water: 0, shop: true, bath: '湯俣温泉の内湯', signal: false, open: [7, 1, 10, 15], verified: [] },
+  {
+    name: '湯俣山荘', water: 0, shop: false, signal: false, open: [7, 1, 10, 15], restOnly: true, verified: [],
+    note: '長く休業していると言われる建物。ゲームでは泊まれない（営業していれば要見直し）',
+  },
   { name: 'ワサビ平小屋', lodge: 14000, cap: 100, tent: { price: 2000 }, water: 0, shop: true, signal: false, open: [7, 1, 10, 20], verified: [] },
 ];
 
