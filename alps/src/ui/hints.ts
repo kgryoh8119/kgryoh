@@ -63,6 +63,11 @@ const HINTS: HintDef[] = [
     when: (s) => !!s.zone,
   },
   {
+    id: 'offcourse', icon: '⛰', title: 'コース外', at: 'offc',
+    text: '登山道を外れました。下の札に<b>むずかしさ（A〜E）と足りないもの</b>が出ます。急なほど滑落しやすく、高山植物も傷めます。登山道に戻りましょう。',
+    when: (s) => !!s.off.view && !s.off.fell,
+  },
+  {
     id: 'drink', icon: '💧', title: 'のどが渇いた', at: 'aDrink',
     text: '水分が減っています。<b>「💧 飲む」</b>で水を飲もう。足りなくなったら水場や小屋で補給（小屋の水は有料のことが多い）。',
     when: (s) => thirstPct(s.player) > 1.4 && s.gear.n.water > 0,

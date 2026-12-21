@@ -197,7 +197,7 @@ updateQuick();
 const controls = createControls(canvas, view.cam, (code) => {
   if (!state || check?.drone) return;
   const KEYS: Record<string, Action> = {
-    Space: 'arrest', KeyR: 'rest', KeyE: 'eat', KeyQ: 'drink', KeyP: 'pace', KeyC: 'careful', KeyL: 'lamp', KeyG: 'down', KeyT: 'auto', KeyK: 'helmet',
+    Space: 'arrest', KeyR: 'rest', KeyE: 'eat', KeyQ: 'drink', KeyP: 'pace', KeyC: 'careful', KeyL: 'lamp', KeyG: 'down', KeyT: 'auto', KeyK: 'helmet', KeyY: 'offgo',
   };
   if (KEYS[code]) queued.push(KEYS[code]);
   if (code === 'KeyM') hud.sheetOpen() ? hud.closeSheet() : hud.openSheet('map');
@@ -637,7 +637,7 @@ function settleTrip(s: GameState, courseId: string | null): string {
     walkHours: st.walkT / 3600, ct: s.route ? s.route.hours : null, endClock: s.clock, days: s.day + 1,
     slips: st.slips, slides: st.slides, rockHits: st.rockHits, maxKg: st.maxKg, zoneT: st.zoneT, helmetBad: st.helmetBad, zones: st.zones,
     animals: st.animals, repelled: st.repelled, disturbed: st.disturbed, greeted: st.greeted, photos: st.photos, sunrise: st.sunrise,
-    charaId: p.charaId, hazard: s.hazardLevel, party: s.party.length + 1,
+    charaId: p.charaId, hazard: s.hazardLevel, party: s.party.length + 1, exp: s.off.exp, plants: s.off.plants,
   };
   const cr = career();
   const r = settleCareer(cr, trip);

@@ -8,6 +8,7 @@ import type { SeasonDef } from './season.ts';
 import type { Fitness, FitnessId, Pace } from './body.ts';
 import type { Route } from './route.ts';
 import type { Cosmetic } from './wardrobe.ts';
+import type { OffState } from './offcourse.ts';
 
 export type Mode =
   | 'walk'
@@ -62,6 +63,9 @@ export interface Slide {
   lastSlopeDeg: number;
   qte: Qte;
   t: number;
+  /** コース外で落ちた（頭のけがも判定する）・雪崩に流されている */
+  off?: boolean;
+  avalanche?: 'surface' | 'full';
   /** 練習（チュートリアル）：けがをせず、終わったら滑り出した所へ戻る */
   drill?: { x: number; y: number; z: number; hp: number; mental: number; dx: number; dz: number };
 }
@@ -110,6 +114,10 @@ export interface Player extends Body {
   lampOn: boolean;
   /** 0 なし / 1 骨折（未処置）/ 2 固定済み */
   fracture: 0 | 1 | 2;
+  /** 骨折の部位（なければ足） */
+  broken?: 'leg' | 'arm';
+  /** ねんざ（足首）と頭のけがの重さ 0〜1（コース外の転倒・滑落。なければ 0） */
+  hurt?: { ankle: number; head: number };
   /** 出血（1 秒あたりに減る体力。0 なら出血なし） */
   bleeding: number;
   /** 遭難（登山道から外れた） */
@@ -396,6 +404,8 @@ export interface GameState {
   env: { airC: number; feelC: number; wind: number; /** 外の風（服で弱める前。画面の表示・音・雨の向き） */ windOut: number; signal: number; surfName: string; slopeDeg: number; exposure: number; snow: number; capacityW: number };
   /** 目的地（ゴール）に着いたあとも歩き続ける */
   freeRoam: boolean;
+  /** コース外の歩行（offcourse.ts） */
+  off: OffState;
   /** 確認モード（場所を選んで見て回る）：道から離れても道迷いにならない */
   sandbox?: boolean;
 }

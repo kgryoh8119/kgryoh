@@ -13,6 +13,7 @@ import { TUNE, walkSpeed, pandolf, windChill, hypothermiaLabel, FITNESS, PACE, B
 import { freshBody, stepBody, capacityOf, bodyNotes, thirstPct } from './physio.ts';
 import { incidentBusy, markIncident, stepCalm } from './incident.ts';
 import { slipRate, triggerSlip, forceFall, slideStep, endSlide, pressArrest, startDrill } from './hazards.ts';
+import { acceptRisk, avyNotice, cliffAt, gate, isOff, newOff, offFall, offGroundEvents, offMoved, offRate, stepGround, techOf } from './offcourse.ts';
 import { startQuake, quakeStep, rocksStep, shakeAmp, blockedByCollapse } from './rockfall.ts';
 import { makeParty, stepParty, stepNpcs, stepAnimals, memberMetW } from './party.ts';
 import { planRoute, progressOn, advanceProgress, type Route } from './route.ts';
@@ -29,7 +30,7 @@ import { courseById } from './mountains.ts';
 export type Action =
   | 'quake' | 'slip' | 'drill' | 'rescueDrill' | 'arrest' | 'aid' | 'bivouac' | 'rescue' | 'weather' | 'autoquake'
   | 'down' | 'rain' | 'careful' | 'lamp' | 'pace' | 'rest' | 'auto' | 'eat' | 'drink' | 'cook' | 'battery'
-  | 'stay:lodge' | 'stay:tent' | 'stay:bivy' | 'stay:winter' | 'helmet' | 'photo' | `repel:${string}`
+  | 'offgo' | 'stay:lodge' | 'stay:tent' | 'stay:bivy' | 'stay:winter' | 'helmet' | 'photo' | `repel:${string}`
   | 'buy:water' | 'buy:snack' | 'buy:meal' | 'buy:beer' | 'charge' | 'bath' | 'clinic' | 'toilet' | 'continue'
   | `warp:${string}` | `scale:${number}` | `goal:${string}`;
 
@@ -155,6 +156,7 @@ export function newGame(o: NewGameOptions): GameState {
     crumbs: [],
     env: { airC: 10, feelC: 10, wind: 0, windOut: 0, signal: 0, surfName: '', slopeDeg: 0, exposure: 0, snow: 0, capacityW: 0 },
     freeRoam: false,
+    off: newOff(seed, seasonId),
   };
   if (o.quiet) s.hazardLevel = o.hazard ?? 0;
   (s as GameState & { quiet?: boolean }).quiet = !!o.quiet;
@@ -239,6 +241,7 @@ function advanceClock(s: GameState, dt: number) {
   s.day = Math.floor(s.hours / 24);
   s.sun = sunPosition(doyOf(s), s.clock);
   s.light = daylight(s.sun.elev);
+  stepGround(s, dt);
 }
 
 function substep(s: GameState, input: Input, dt: number) {
@@ -305,11 +308,13 @@ function substep(s: GameState, input: Input, dt: number) {
       const cross = -gx * w.dz + gz * w.dx;
       slipSlope = Math.min(slope, Math.hypot(along, Math.min(Math.abs(cross), 0.6)));
     }
-    const rate = (p.fit.slipMul ?? 1) * (rocky ? p.fit.rockSlipMul ?? 1 : 1) * (dark > 0.3 ? p.fit.nightSlipMul ?? 1 : 1) * slipRate({
+    const off = offRate(s, kg, dark, shake);
+    const hurt = 1 + 0.8 * (p.hurt?.ankle ?? 0) + 0.6 * (p.hurt?.head ?? 0);
+    const rate = off ?? hurt * (p.fit.slipMul ?? 1) * (rocky ? p.fit.rockSlipMul ?? 1 : 1) * (dark > 0.3 ? p.fit.nightSlipMul ?? 1 : 1) * slipRate({
       surf: g.surf, slope: slipSlope, tired: Math.max(p.breath, p.fatigue) / 100, packKg: kg, wind, exposure,
       wet: s.weather.now.rain > 0.3, moving: p.moving, hurry: p.pace === 'fast', careful: p.careful || p.mode !== 'walk',
       shake, fracture: p.fracture, mental: p.mental, dark,
-      icyNoCrampons: g.snow > 0.12 && s.season.icy && !has(s.gear, 'crampons'), poles: has(s.gear, 'poles'),
+      icyNoCrampons: g.snow > 0.12 && s.season.icy && !has(s.gear, 'crampons') && !(has(s.gear, 'spikes') && slope < 0.47), poles: has(s.gear, 'poles'),
       level: s.hazardLevel === 0 ? 0.15 : s.hazardLevel,
     });
     // ほかのできごとの最中・すぐあとは滑らない（地震の揺れで足をとられるのは、地震の最中でもよい）
@@ -326,11 +331,14 @@ function substep(s: GameState, input: Input, dt: number) {
         p.breath = Math.min(100, p.breath + 15);
         say(s, 'ハシゴで足を踏み外した！ 段をつかんで耐えた。三点支持で一歩ずつ', 'warn', 2);
       } else {
-        triggerSlip(s, shake > 0.1 ? '揺れで足をとられた' : g.ladder ? 'ハシゴで足を踏み外し、手が離れた' : p.fatigue > 80 ? '疲れて足がもつれた' : dark > 0.5 ? '暗くて足を踏み外した' : '足を滑らせた');
+        const cause = shake > 0.1 ? '揺れで足をとられた' : g.ladder ? 'ハシゴで足を踏み外し、手が離れた' : p.fatigue > 80 ? '疲れて足がもつれた' : dark > 0.5 ? '暗くて足を踏み外した' : '足を滑らせた';
+        if (off !== null) offFall(s, cause); else triggerSlip(s, cause);
       }
       markIncident(s);
     }
+    if (off !== null && p.mode === 'walk') offGroundEvents(s, p.moving ? p.speed * dt : 0, incidentBusy(s));
   }
+  avyNotice(s);
 
   if (s.quake) quakeStep(s, dt);
   if (s.rocks.length) rocksStep(s, dt);
@@ -559,6 +567,15 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
     rejoin = d0 > 0.6 && d0 < 8 && d1 < d0 - 0.1;
     if (rejoin && lim < 2) lim = 2;
   }
+  // コース外：崖へは入れない。急な所は、技術と装備が足りなければ止めて知らせる（offcourse.ts）
+  const oc = gate(s, p.x + dx * look, p.z + dz * look, !!autoTo);
+  if (oc?.block) {
+    p.blocked = oc.block; p.speed = 0;
+    const w = s as GameState & { offSaid?: number };
+    if (s.auto) { s.auto = false; say(s, `${oc.block}。自動歩行をやめました。緩い所を選んで登山道へ戻りましょう`, 'warn', 2.5); }
+    else if (!s.off.ask && s.realT - (w.offSaid ?? -1e9) > 6) { w.offSaid = s.realT; say(s, oc.block, 'warn', 1.8); }
+    return;
+  }
   // 槍の穂先は登り専用・下り専用の道に分かれている（すれ違えないので逆には進まない）
   // 山頂の岩場の上は、どちらの道でもない（向きの注意は出さない）
   if (here.way && dx * here.way.dx + dz * here.way.dz < -0.6 && !(t.yari && topDist(t.yari, p.x, p.z) < 0.5)) {
@@ -569,10 +586,10 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
       say(s, upOnly ? 'ここは登り専用の道。下りは隣の「下り専用」の道を使おう' : 'ここは下り専用の道。登りは隣の「登り専用」の道を使おう', 'warn');
     }
   }
-  if (g > TUNE.maxUp * lim) { p.blocked = '急すぎて登れない'; p.speed = 0; return; }
-  if (g < -TUNE.maxDown * lim) { p.blocked = '崖だ。ここからは下れない'; p.speed = 0; return; }
+  if (g > (oc ? oc.lim : TUNE.maxUp * lim)) { p.blocked = '急すぎて登れない'; p.speed = 0; return; }
+  if (g < -(oc ? oc.lim : TUNE.maxDown * lim)) { p.blocked = '崖だ。ここからは下れない'; p.speed = 0; return; }
   const info = SURFACES[here.surf];
-  let v = walkSpeed(g) * info.speed * (p.fit.speedMul ?? 1);
+  let v = walkSpeed(g) * info.speed * (p.fit.speedMul ?? 1) * (oc ? oc.speed : 1);
   // 雪目で見えにくい・冬に手袋がなく手がかじかむ（鎖やピッケルをうまく使えない）
   if ((p.snowEye ?? 0) > 80) v *= 0.8;
   if (s.season.id === 'winter' && !has(s.gear, 'gloves') && (here.chain || here.snow > 0.12)) v *= 0.85;
@@ -591,7 +608,9 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
     } else v *= (has(s.gear, 'crampons') ? 0.95 : 0.65) / info.speed * 0.85;
   }
   // けが・寒さ・暗さ・歩き方
-  v *= p.fracture === 1 ? 0.35 : p.fracture === 2 ? 0.6 : 1;
+  const arm = p.broken === 'arm';
+  v *= p.fracture === 1 ? (arm ? 0.7 : 0.35) : p.fracture === 2 ? (arm ? 0.9 : 0.6) : 1;
+  if (p.hurt) v *= (1 - 0.45 * p.hurt.ankle) * (1 - 0.2 * p.hurt.head);
   v *= p.core < 34 ? 0.55 : p.core < 35.5 ? 0.8 : 1;
   const dark = 1 - lampLight(s);
   if (dark > 0.5) v *= p.lampOn && s.gear.lampHours > 0 ? 0.8 : 0.3;
@@ -652,6 +671,9 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
     if (!s.auto && s.t - (w.wallWarned ?? -1e9) > 12) { w.wallWarned = s.t; say(s, `${p.blocked}（○の印をたどろう）`, 'warn', 2.5); }
     return;
   }
+  // 木や岩をよけて押し出された先・崖のマスの角にも入らない
+  if (s.off.ok < 3 && !s.off.fell && cliffAt(t, nx, nz) && isOff(s, nx, nz, trailDistAt(t, nx, nz))
+    && !(cliffAt(t, p.x, p.z) && isOff(s, p.x, p.z, trailDistAt(t, p.x, p.z)))) { p.blocked = '崖です。ここから先へは進めません'; p.speed = 0; return; }
   const moved = Math.hypot(nx - p.x, nz - p.z);
   const ny = heightAt(t, nx, nz);
   s.stats.dist += moved;
@@ -660,6 +682,7 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
   p.x = nx; p.z = nz; p.y = ny;
   p.speed = moved / dt;
   p.moving = moved > 1e-3;
+  offMoved(s, moved, here);
   if (p.moving) p.metabolicW = pandolf(p.kg, kg, p.speed, g * 100, eta) * (has(s.gear, 'poles') && g < -0.15 ? p.fit.poleDown ?? 0.93 : 1);
 }
 
@@ -900,7 +923,7 @@ function checkPlace(s: GameState) {
   const p = s.player, t = s.terrain;
   if (p.mode === 'slide') return;
   const td = trailDistAt(t, p.x, p.z);
-  if (!s.sandbox && !p.lost && td > (p.fit.skills?.includes('navi') ? 90 : p.fit.skills?.includes('gorilla') ? 25 : 40)) {
+  if (!s.sandbox && !p.lost && td > (p.fit.skills?.includes('navi') ? 90 : p.fit.skills?.includes('gorilla') ? 25 : 40 + 0.8 * Math.max(0, techOf(p.fit, s.off.exp).navi - 40))) {
     p.lost = true;
     say(s, '道迷い：登山道から大きく外れた（遭難モード）', 'danger', 3);
   } else if (p.lost && td < 6) {
@@ -1164,6 +1187,7 @@ function doAction(s: GameState, a: Action) {
   if (a.startsWith('warp:')) { warp(s, a.slice(5)); return; }
   if (a.startsWith('goal:')) { setGoal(s, a.slice(5)); return; }
   if (a === 'arrest') return; // 滑落中の処理で扱う
+  if (a === 'offgo') { acceptRisk(s); return; }
   if (a === 'helmet') {
     if (!has(s.gear, 'helmet')) { say(s, 'ヘルメットを持っていない', 'warn'); return; }
     setHelmet(s, !p.helmetOn);
@@ -1244,7 +1268,7 @@ function doAction(s: GameState, a: Action) {
   }
   if (a === 'aid') {
     if (s.gear.firstAidLeft <= 0) { say(s, has(s.gear, 'firstaid') ? '救急用品を使い切った' : 'ファーストエイドキットを持っていない', 'warn'); return; }
-    if (p.bleeding <= 0 && p.fracture !== 1 && p.hp > 90) { say(s, '手当てが必要なけがはない', 'info'); return; }
+    if (p.bleeding <= 0 && p.fracture !== 1 && p.hp > 90 && !((p.hurt?.ankle ?? 0) > 0.3)) { say(s, '手当てが必要なけがはない', 'info'); return; }
     if (p.mode !== 'walk' && p.mode !== 'bivouac' && p.mode !== 'rest') return;
     p.mode = 'treat';
     p.modeT = 120;
@@ -1524,6 +1548,7 @@ function sleepUntil(s: GameState, o: {
   p.mental = clamp(p.mental + 18 * quality - (quality < 0.4 ? 10 : 0), 0, 100);
   p.mode = 'walk';
   p.wet = o.style === 'hut' ? 0 : p.wet * 0.6;
+  if (p.hurt) { p.hurt.ankle = Math.max(0, p.hurt.ankle - 0.25); p.hurt.head = Math.max(0, p.hurt.head - 0.3); }
   (s as GameState & { bathed?: boolean }).bathed = false;
   s.checkedIn = null;
   const notes = o.notes.slice();
@@ -1543,6 +1568,7 @@ function finishAid(s: GameState) {
   const done: string[] = [];
   if (p.bleeding > 0) { p.bleeding = 0; done.push('止血'); }
   if (p.fracture === 1) { p.fracture = 2; done.push('骨折を固定'); }
+  if ((p.hurt?.ankle ?? 0) > 0.05) { p.hurt!.ankle *= 0.5; done.push('足首をテーピング'); }
   p.hp = Math.min(100, p.hp + 6);
   p.mental = Math.min(100, p.mental + 8);
   say(s, `応急処置：${done.length ? done.join('・') : '傷の手当て'}（残り ${s.gear.firstAidLeft} 回）`, 'good', 1.8);
