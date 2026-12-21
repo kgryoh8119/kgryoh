@@ -16,7 +16,8 @@ import { slipRate, triggerSlip, forceFall, slideStep, endSlide, pressArrest, sta
 import { startQuake, quakeStep, rocksStep, shakeAmp, blockedByCollapse } from './rockfall.ts';
 import { makeParty, stepParty, stepNpcs, stepAnimals, memberMetW } from './party.ts';
 import { planRoute, progressOn, advanceProgress, type Route } from './route.ts';
-import { SEASONS, dayOfYear, sunPosition, daylight, type SeasonId } from './season.ts';
+import { seasonOf } from './regions.ts';
+import { dayOfYear, sunPosition, daylight, type SeasonId } from './season.ts';
 import { hutOpen, clinicOpen, PARK_RULE, type HutInfo } from './huts.ts';
 import { say, clockText } from './log.ts';
 import { ENDED, type GameState, type Player, type PlayMode, type SleepReport, type Body } from './state.ts';
@@ -78,7 +79,7 @@ export function newGame(o: NewGameOptions): GameState {
   const terrain = o.terrain;
   const seasonId = o.season ?? 'summer';
   if (terrain.season.id !== seasonId) applySeason(terrain, seasonId);
-  const season = SEASONS[seasonId];
+  const season = seasonOf(terrain.region, seasonId);
   const seed = o.seed ?? 3180;
   const stopNames = o.stops?.length ? o.stops : ['槍ヶ岳山荘'];
   const stops = stopNames.map((n) => placeByName(terrain, n)).filter((p): p is Place => !!p);
@@ -106,7 +107,7 @@ export function newGame(o: NewGameOptions): GameState {
     party: makeParty(Math.max(0, (o.partySize ?? 1) - 1)),
     npcs: [],
     animals: [],
-    weather: makeWeather(seasonId, seed, o.weather, startHour),
+    weather: makeWeather(seasonId, seed, o.weather, startHour, terrain.region.climate),
     season,
     play: o.play ?? 'real',
     timeScale: o.timeScale ?? 10,
@@ -129,7 +130,7 @@ export function newGame(o: NewGameOptions): GameState {
     clock: startHour,
     day: 0,
     hours: startHour,
-    sun: sunPosition(dayOfYear(season.month, season.day), startHour),
+    sun: sunPosition(dayOfYear(season.month, season.day), startHour, terrain.region.sun),
     light: 0,
     rng: mulberry32(seed * 7 + 1),
     events: [],
@@ -228,7 +229,7 @@ export function setHour(s: GameState, hour: number) {
   const h = ((hour % 24) + 24) % 24;
   s.hours = Math.floor(s.hours / 24) * 24 + h;
   s.clock = h;
-  s.sun = sunPosition(doyOf(s), s.clock);
+  s.sun = sunPosition(doyOf(s), s.clock, s.terrain.region.sun);
   s.light = daylight(s.sun.elev);
 }
 
@@ -237,7 +238,7 @@ function advanceClock(s: GameState, dt: number) {
   s.hours += dt / 3600;
   s.clock = s.hours % 24;
   s.day = Math.floor(s.hours / 24);
-  s.sun = sunPosition(doyOf(s), s.clock);
+  s.sun = sunPosition(doyOf(s), s.clock, s.terrain.region.sun);
   s.light = daylight(s.sun.elev);
 }
 
@@ -1040,7 +1041,7 @@ function thunder(s: GameState, dt: number, exposure: number) {
   if (s.weather.kind !== 'thunder') return;
   const p = s.player;
   const a = s as GameState & { thunderMsg?: number };
-  if (exposure > 0.55 && p.y > 2400) {
+  if (exposure > 0.55 && p.y > s.terrain.region.ridgeY) {
     if (!a.thunderMsg || s.t - a.thunderMsg > 1800) {
       a.thunderMsg = s.t;
       say(s, '雷鳴が近い！ 稜線や山頂から離れ、くぼ地で姿勢を低く', 'danger', 3);
@@ -1441,7 +1442,7 @@ function stay(s: GameState, kind: 'lodge' | 'tent' | 'bivy' | 'winter') {
   } else {
     style = 'bivy';
     const emergency = p.lost || p.hp < 50 || p.fracture > 0 || s.light < 0.2;
-    if (!emergency) say(s, PARK_RULE, 'warn', 3);
+    if (!emergency) say(s, s.terrain.region.parkRule ?? PARK_RULE, 'warn', 3);
     const shelter = has(g, 'tent') || has(g, 'tsuelt');
     const r = sleepRating(g);
     feelC = (air, wind) => windChill(air + (shelter ? 2 : 0), wind * (shelter ? 0.2 : 0.6));

@@ -9,7 +9,7 @@ import { SEASONS } from '../src/sim/season.ts';
 import { supplyNeed, recommendForRoute } from '../src/sim/supply.ts';
 import { recommendPacking } from '../src/sim/gear.ts';
 
-const D = new URL('../public/data/', import.meta.url);
+const D = new URL('../public/data/alps/', import.meta.url);
 let t: Terrain;
 beforeAll(() => {
   const core = decodeCore(JSON.parse(readFileSync(new URL('core.json', D), 'utf8')), new Uint8Array(readFileSync(new URL('core.bin.gz', D))));

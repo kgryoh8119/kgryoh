@@ -17,6 +17,8 @@ export interface RawPlace {
 }
 
 export interface CoreJson {
+  /** 山域（regions.ts の id）。ないときは北アルプス */
+  region?: string;
   source: string;
   lonW: number;
   lonE: number;
@@ -118,7 +120,7 @@ export async function fetchBytes(url: string): Promise<Uint8Array> {
   return fromBase64(await t.text());
 }
 
-/** ブラウザで読む（base は data/ の場所） */
+/** ブラウザで読む（base は data/<山域>/ の場所） */
 export async function fetchData(base: string, onProgress?: (msg: string) => void): Promise<AllData> {
   const get = async (name: string) => {
     onProgress?.(`${name} を読み込み中…`);

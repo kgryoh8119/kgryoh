@@ -436,7 +436,7 @@ export function buildTrailDetail(
               col.copy(season === 'autumn' ? C(150, 112, 60) : C(96, 124, 62)).multiplyScalar(0.8 + 0.35 * rr(69));
               deco(grass, gx, gy - 0.02, gz, rr(70) * 6, h, h, h, col);
               // 夏の高山の花（白：ハクサンイチゲ・チングルマ、黄：ミヤマキンバイ、紫：ハクサンフウロ、白い砂礫にはコマクサ）
-              if (season === 'summer' && alt > 2200 && rr(71) < 0.55) {
+              if (season === 'summer' && alt + t.region.vegShift > 2200 && rr(71) < 0.55) {
                 const pick = rr(72);
                 const fc = zn === Z.GRAVEL && pick < 0.6 ? C(232, 120, 170) : pick < 0.4 ? C(244, 244, 236) : pick < 0.7 ? C(240, 206, 40) : C(176, 120, 200);
                 for (let f = 0; f < 3; f++) {

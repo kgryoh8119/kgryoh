@@ -19,8 +19,8 @@ npm run verify     # ビルドして、ブラウザ（Playwright）でスマホ�
                    # （チュートリアルを最後まで操作する流れと、いつもの流れ。ONLY=tut／ONLY=main で片方だけ。
                    #   IPHONE=1 で iPhone 13 の画面・タッチをまねた流れも足す。ONLY=iphone でそれだけ）
 node scripts/pack-artifact.mjs        # claude.ai のアーティファクト用に、地形データ・人物モデルを base64 の .txt にして dist-artifact/ へ
-node scripts/build-data.mjs           # 国土地理院のタイルから地形データ（public/data）を作り直す
-node scripts/build-data.mjs --rings   # 遠景だけ作り直す
+node scripts/build-data.mjs alps      # 国土地理院のタイルから、その山域の地形データ（public/data/<山域>）を作り直す（alps・takao・tanzawa・tanigawa）
+node scripts/build-data.mjs alps --rings   # 遠景だけ作り直す
 node scripts/yari-dem5.mjs            # 槍の穂先のまわりの 5 m 間隔の標高（DEM5A）を src/sim/yari-dem5.ts に書き出す
 ```
 
@@ -514,7 +514,7 @@ alps/
     cloud.ts              記録をアカウントに保存して、別の端末で続ける（claude.ai の db）
     guide.ts              遊び方のてびき（登山手帳と山の中のメニュー）
     profile.ts            計画画面の高低図と区間ごとのコースタイム
-  public/data/            地形データ（国土地理院のタイルから作ったもの）
+  public/data/<山域>/     地形データ（国土地理院のタイルから作ったもの。山域の表は src/sim/regions.ts。選んだ山域だけ読み込む）
   public/models/people/   人物のキャラ（24 人）と動き（anims.glb）。Mixamo から変換したもの
   tests/sim.test.ts       自動テスト（体・地形・ルート・事故・装備・登山家レベルなど）
   tests/courses.test.ts   全 16 コースを、自動の登山者（tests/hiker.ts）に計画どおり歩かせる通しテスト

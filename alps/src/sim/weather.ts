@@ -73,13 +73,16 @@ const pickW = (r: Rng, w: Partial<Record<WeatherKind, number>>): WeatherKind => 
 };
 
 /** 天気の予定を作る（似た天気が続きやすい。夏は午後に雷雨が出やすい） */
-export function makeWeather(season: SeasonId, seed: number, first?: WeatherKind, startHour = 0): Weather {
+export function makeWeather(season: SeasonId, seed: number, first?: WeatherKind, startHour = 0,
+  area?: { weights: Record<SeasonId, Partial<Record<WeatherKind, number>>>; change: number }): Weather {
+  // 山域ごとの出やすさ（regions.ts）。なければ北アルプス
+  const W = area?.weights[season] ?? CLIMATE[season], change = area?.change ?? 0.35;
   const r = mulberry32(seed * 13 + 5);
   const plan: WeatherKind[] = [];
-  let cur: WeatherKind = first ?? pickW(r, CLIMATE[season]);
+  let cur: WeatherKind = first ?? pickW(r, W);
   for (let b = 0; b < 8 * 6; b++) {
     const hour = (b % 8) * 3;
-    if (b > 0 && r() < 0.35) cur = pickW(r, CLIMATE[season]);
+    if (b > 0 && r() < change) cur = pickW(r, W);
     let k = cur;
     if (season === 'summer' && hour >= 12 && hour <= 15 && (k === 'cloudy' || k === 'clear') && r() < 0.3) k = 'thunder';
     if (season === 'winter' && k === 'rain') k = 'snow';
@@ -88,7 +91,7 @@ export function makeWeather(season: SeasonId, seed: number, first?: WeatherKind,
   // 出発の時刻から 9 時間は、選んだ天気にする
   const b0 = clamp(Math.floor(startHour / 3), 0, plan.length - 3);
   if (first) { plan[b0] = plan[b0 + 1] = plan[b0 + 2] = first; }
-  const forecast = plan.map((k) => (r() < 0.2 ? pickW(r, CLIMATE[season]) : k));
+  const forecast = plan.map((k) => (r() < 0.2 ? pickW(r, W) : k));
   // 出発のときの天気から始める（夜中の天気が残らないように）
   const { label: _l, icon: _i, ...now } = WEATHER[plan[b0]];
   return { kind: plan[b0], now: { ...now }, plan, forecast, override: null };

@@ -1,10 +1,11 @@
 // 山行の計画（季節・コース・人数・泊まり方・出発時刻・遊び方）と、パッキング（身につける物・何をいくつ持つか）。
 // コースはいつも登山口から始まり、下山口で終わる。山頂は途中の目標
-import { SEASONS, SEASON_ORDER, type SeasonId } from '../sim/season.ts';
+import { SEASON_ORDER, type SeasonId } from '../sim/season.ts';
+import { REGIONS, regionById, seasonOf, type RegionId } from '../sim/regions.ts';
 import { planRoute, hm, type Route } from '../sim/route.ts';
 import { recommendForRoute, supplyNeed, type SupplyNeed } from '../sim/supply.ts';
 import { profileEl } from './profile.ts';
-import { COURSES, courseById, courseLevel, peakDef, seasonPlan, type Course } from '../sim/mountains.ts';
+import { courseById, courseLevel, coursesOf, peakDef, regionOfCourse, seasonPlan, type Course } from '../sim/mountains.ts';
 import {
   ITEMS, ITEM_CATS, WEAPONS, STAY_LABEL, packCheck, packLimitFor, packingKg, packingLiters, recommendPacking,
   type Packing, type StayStyle, type ItemId,
@@ -20,6 +21,8 @@ import {
 } from '../sim/wardrobe.ts';
 
 export interface Plan {
+  /** 自分で決めるコースの山域（決まったコースは、コースから分かる）。なければ北アルプス */
+  region?: RegionId;
   season: SeasonId;
   course: string;
   /** 自分で決めるコース：登山口・目指す所（山頂・小屋）・下山口 */
@@ -47,6 +50,9 @@ export function defaultPlan(): Plan {
     startHour: 5, play: 'real', weather: 'auto', hazard: 1, packing: rec.packing, pack: rec.pack,
   };
 }
+
+/** 計画の山域 */
+export const planRegion = (p: Plan): RegionId => (p.course === 'custom' ? p.region ?? 'alps' : regionOfCourse(p.course));
 
 export function planStops(p: Plan): string[] {
   if (p.course === 'custom') return p.via ? [p.from, p.via, p.to] : [p.from, p.to];
@@ -87,6 +93,8 @@ export function createPlanUi(opts: {
   commit: () => void;
   onShop: () => void;
   onBook: () => void;
+  /** 山域の地形を読み込む（終わったら setTerrain が呼ばれる）。失敗したら例外 */
+  onRegion: (id: RegionId) => Promise<void>;
 }): PlanUi {
   let plan = defaultPlan();
   let terrain: Terrain | null = null;
@@ -108,9 +116,36 @@ export function createPlanUi(opts: {
   const meter = document.getElementById('packMeter')!;
   const routeCache = new Map<string, Route | null>();
 
+  /** 選んでいる山域。地形の読み込みが終わるまでは terrain と違う */
+  let region: RegionId = 'alps';
+  let regionMsg = '';
+  const regionReady = () => !!terrain && terrain.region.id === region;
+  const season = () => seasonOf(regionById(region), plan.season);
+
+  /** 山域を選ぶ：その山域の地形を読み込み、コースを選び直す */
+  function pickRegion(id: RegionId) {
+    if (id === region && regionReady()) return;
+    region = id;
+    plan.region = id;
+    if (planRegion(plan) !== id || plan.course === 'custom') {
+      const c = coursesOf(id)[0], def = id === 'alps' ? courseById(defaultPlan().course)! : c;
+      plan.course = def.id;
+      plan.from = def.stops[0]; plan.to = def.stops[def.stops.length - 1]; plan.via = def.summits[0] ?? '';
+      applyCoursePlan(def);
+    }
+    regionMsg = '地形を読み込み中…';
+    render();
+    if (regionReady()) { regionMsg = ''; if (!packTouched) resetPacking(); render(); return; }
+    opts.onRegion(id).then(() => { if (region !== id) return; regionMsg = ''; render(); }, () => {
+      if (region !== id) return;
+      regionMsg = '⚠ 地形を読み込めませんでした。通信を確かめて、もう一度山域を選んでください';
+      render();
+    });
+  }
+
   /** 地点の名前の並びから、ルート（コースタイムつき）を引く。結果は覚えておく */
   function routeOf(stops: string[]): Route | null {
-    if (!terrain) return null;
+    if (!terrain || !regionReady()) return null;
     const key = stops.join('>');
     let r = routeCache.get(key);
     if (r === undefined) {
@@ -122,7 +157,7 @@ export function createPlanUi(opts: {
   }
 
   function routeSummary(stops: string[]): string {
-    if (!terrain) return '';
+    if (!terrain || !regionReady()) return '';
     const rt = routeOf(stops);
     return rt ? `${(rt.length / 1000).toFixed(1)} km・登り ${Math.round(rt.up)} m・下り ${Math.round(rt.down)} m・コースタイム 約${hm(rt.hours)}` : '道が見つからない';
   }
@@ -130,7 +165,7 @@ export function createPlanUi(opts: {
   /** 水と行動食の目安（コースの長さと水を足せる小屋から）。道がわからなければ null */
   function curNeed(): SupplyNeed | null {
     const r = routeOf(planStops(plan));
-    return r ? supplyNeed(r, SEASONS[plan.season], plan.nights, !!plan.packing.stove) : null;
+    return r ? supplyNeed(r, season(), plan.nights, !!plan.packing.stove) : null;
   }
 
   /** 「足りる？」の行：持っている量と目安を比べる */
@@ -193,7 +228,9 @@ export function createPlanUi(opts: {
   function recommended(): { packing: Packing; pack: number } {
     // 季節と泊まり方のおすすめに、コースの長さ（水を足せない区間）に合わせた水と行動食
     const rt = routeOf(planStops(plan));
-    const r = recommendForRoute(rt, SEASONS[plan.season], plan.stay, plan.nights);
+    // 雪のない低い山の春・冬は、秋の持ち物をもとにする（アイゼン・ピッケルはいらない）。水と小屋の営業はその季節で見る
+    const se = season(), g = regionById(region).gear?.[plan.season];
+    const r = recommendForRoute(rt, g ? { ...se, id: g } : se, plan.stay, plan.nights);
     // ヘルメットは岩場（必携・推奨の区間）を通るときだけ入れる
     const course = plan.course !== 'custom' ? courseById(plan.course) : undefined;
     const helm = course ? !!course.helmet : !!(terrain && rt && routeHelmetLevel(terrain, rt.pts));
@@ -264,6 +301,7 @@ export function createPlanUi(opts: {
     const sp = seasonPlan(c, plan.season);
     const html = `<b>${esc(c.name)}</b><span class="badges">${badges}</span>`
       + `<small>${esc(way)}・${esc(sp.plan)}</small>`
+      + (c.purpose ? `<small><b>練習の目的</b>：${esc(c.purpose)}</small>` : '')
       + (sp.hard ? `<small class="lock">❄ 冬は上級者向け：${esc(sp.hard)}</small>` : '')
       + (lock ? `<small class="lock">🔒 ${esc(lock)}</small>` : `${sel ? `<small>${esc(routeSummary(c.stops))}</small><small>${esc(c.note)}</small>` : ''}${mark}`);
     return opt(html, sel, lock ? null : () => {
@@ -303,11 +341,17 @@ export function createPlanUi(opts: {
       car.appendChild(bk);
       body.appendChild(section('主人公', pill, car));
     }
+    // 山域（先に選ぶ）
+    if (planRegion(plan) !== region) region = planRegion(plan);
+    body.appendChild(section('山域', grid(true, ...REGIONS.filter((r) => coursesOf(r.id).length).map((r) => opt(`<b>${esc(r.name)}</b><small>${esc(r.note)}</small>`, region === r.id, () => pickRegion(r.id)))),
+      ...(regionMsg ? [`<p class="note">${esc(regionMsg)}</p>`] : [])));
+    (document.getElementById('planGo') as HTMLButtonElement).disabled = !regionReady();
+    (document.getElementById('toPack') as HTMLButtonElement).disabled = !regionReady();
     // 季節
     body.appendChild(section('季節',
       grid(false, ...SEASON_ORDER.map((id) => {
-        const se = SEASONS[id];
-        const note = id === 'summer' ? '花と雪渓。混雑・夕立に注意' : id === 'autumn' ? '紅葉。朝晩は氷点下も' : id === 'spring' ? '雪が多く残る。ピッケル・アイゼン必須' : '上級者向け。吹雪・深い雪・営業小屋なし';
+        const se = seasonOf(regionById(region), id);
+        const note = region !== 'alps' ? se.note : id === 'summer' ? '花と雪渓。混雑・夕立に注意' : id === 'autumn' ? '紅葉。朝晩は氷点下も' : id === 'spring' ? '雪が多く残る。ピッケル・アイゼン必須' : '上級者向け。吹雪・深い雪・営業小屋なし';
         return opt(`<b>${esc(se.label)}</b><small>${se.month}/${se.day}〜・${note}</small>`, plan.season === id, () => {
           plan.season = id;
           // 季節を変えたら、選んでいるコースの行程もその季節のものにする（冬は冬用の行程）
@@ -317,16 +361,17 @@ export function createPlanUi(opts: {
         });
       }))));
     // コース（解放されたもの → まだのもの）
-    if (plan.course !== 'custom' && (!courseById(plan.course) || courseLock(cr, courseById(plan.course)!))) plan.course = 'enzan';
-    const open = COURSES.filter((c) => !courseLock(cr, c));
-    const shut = COURSES.filter((c) => courseLock(cr, c));
+    if (plan.course !== 'custom' && (!courseById(plan.course) || courseLock(cr, courseById(plan.course)!))) plan.course = region === 'alps' ? 'enzan' : coursesOf(region)[0].id;
+    const all = coursesOf(region);
+    const open = all.filter((c) => !courseLock(cr, c));
+    const shut = all.filter((c) => courseLock(cr, c));
     const cards = open.map((c) => courseCard(c, null));
     const customLock = lv.level < CUSTOM_LEVEL ? `登山家レベル ${CUSTOM_LEVEL} で解放` : null;
-    if (plan.course === 'custom' && customLock) plan.course = 'enzan';
+    if (plan.course === 'custom' && customLock) plan.course = region === 'alps' ? 'enzan' : coursesOf(region)[0].id;
     cards.push(opt(`<b>自分で決める</b><small>登山口・目指す山（小屋）・下山口を選ぶ。縦走もピストンも</small>${customLock ? `<small class="lock">🔒 ${customLock}</small>` : ''}`,
-      plan.course === 'custom', customLock ? null : () => { plan.course = 'custom'; if (!packTouched) resetPacking(); }, customLock ? 'locked' : ''));
+      plan.course === 'custom', customLock ? null : () => { plan.course = 'custom'; plan.region = region; if (!packTouched) resetPacking(); }, customLock ? 'locked' : ''));
     for (const c of shut) cards.push(courseCard(c, courseLock(cr, c)));
-    const courseSec = section(`コース（${open.length} / ${COURSES.length} 解放）`, grid(true, ...cards));
+    const courseSec = section(`コース（${open.length} / ${all.length} 解放）`, grid(true, ...cards));
     courseSec.insertAdjacentHTML('beforeend', '<p class="note">ゴールは下山口（登山口・ロープウェイの駅）。目指す山頂に立ってから無事に下りると「完登」、途中で引き返しても無事に下りれば「撤退」として記録に残ります。</p>');
     if (plan.course === 'custom') {
       const box = document.createElement('div');
@@ -371,7 +416,7 @@ export function createPlanUi(opts: {
     const startSel = document.createElement('select');
     for (let h = 3; h <= 10; h += 0.5) startSel.insertAdjacentHTML('beforeend', `<option value="${h}"${h === plan.startHour ? ' selected' : ''}>${hhmm(h)}</option>`);
     startSel.addEventListener('change', () => { plan.startHour = Number(startSel.value); render(); });
-    const se = SEASONS[plan.season];
+    const se = season();
     body2.appendChild(section('出発時刻', startSel, `<p class="note">${se.month}/${se.day} の日の出は 4〜7 時ごろ（季節で変わる）。暗いうちはヘッドランプが必要。山では「早出・早着」が基本。</p>`));
     // 遊び方・天気・ハプニング
     body2.appendChild(section('遊び方',
@@ -625,7 +670,7 @@ export function createPlanUi(opts: {
 
   function renderAuto() {
     const course = plan.course === 'custom' ? null : courseById(plan.course) ?? null;
-    const what = `${SEASONS[plan.season].label.replace(/（.*/, '')}・${STAY_LABEL[plan.stay]}${plan.nights ? ` ${plan.nights}泊` : ''}${course ? `・${short(course.name)}` : ''}`;
+    const what = `${season().label.replace(/（.*/, '')}・${STAY_LABEL[plan.stay]}${plan.nights ? ` ${plan.nights}泊` : ''}${course ? `・${short(course.name)}` : ''}`;
     const top = document.createElement('div');
     top.className = 'planSec autoPack';
     top.innerHTML = packTouched
@@ -665,7 +710,7 @@ export function createPlanUi(opts: {
     const row = document.createElement('div');
     row.className = 'btnRow';
     const reset = document.createElement('button');
-    reset.textContent = `持ち物をおすすめに戻す（${SEASONS[plan.season].label.replace(/（.*/, '')}・${STAY_LABEL[plan.stay]}${plan.nights ? `${plan.nights}泊` : ''}）`;
+    reset.textContent = `持ち物をおすすめに戻す（${season().label.replace(/（.*/, '')}・${STAY_LABEL[plan.stay]}${plan.nights ? `${plan.nights}泊` : ''}）`;
     reset.addEventListener('click', () => { resetPacking(); opts.commit(); renderPack(); });
     row.appendChild(reset);
     top.appendChild(row);
@@ -794,8 +839,14 @@ export function createPlanUi(opts: {
   return {
     get plan() { return plan; },
     set plan(p: Plan) { plan = p; },
-    showPlan() { snapBase(); render(); opts.onScreen('plan'); },
+    showPlan() {
+      snapBase();
+      render();
+      opts.onScreen('plan');
+      // ほかの山域の地形が開いているとき（チュートリアルのあとなど）は、計画の山域に戻す
+      if (terrain && !regionReady()) pickRegion(region);
+    },
     showPack() { if (!base) snapBase(); renderPack(); opts.onScreen('pack'); },
-    setTerrain(t) { terrain = t; routeCache.clear(); if (!packTouched) resetPacking(); },
+    setTerrain(t) { terrain = t; if (!regionMsg) region = t.region.id; routeCache.clear(); if (!packTouched) resetPacking(); },
   };
 }

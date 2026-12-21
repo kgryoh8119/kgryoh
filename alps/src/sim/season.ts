@@ -64,15 +64,15 @@ const RAD = Math.PI / 180;
 
 /**
  * 太陽の高度・方位（度）。hour は日本時間。方位は北 0°・東 90°。
- * 簡易式（誤差は数分程度）
+ * 簡易式（誤差は数分程度）。at は見る所（なければ北アルプス）
  */
-export function sunPosition(doy: number, hour: number): { elev: number; azim: number } {
+export function sunPosition(doy: number, hour: number, at: { lat: number; lon: number } = { lat: LAT, lon: LON }): { elev: number; azim: number } {
   const g = ((2 * Math.PI) / 365) * (doy - 1 + (hour - 12) / 24);
   const decl = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g) + 0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
   const eqt = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g) - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));
-  const tst = hour * 60 + eqt + 4 * LON - 60 * 9; // 真太陽時（分）
+  const tst = hour * 60 + eqt + 4 * at.lon - 60 * 9; // 真太陽時（分）
   const ha = (tst / 4 - 180) * RAD;
-  const lat = LAT * RAD;
+  const lat = at.lat * RAD;
   const cosZ = Math.sin(lat) * Math.sin(decl) + Math.cos(lat) * Math.cos(decl) * Math.cos(ha);
   const zen = Math.acos(clamp(cosZ, -1, 1));
   let az = Math.acos(clamp((Math.sin(lat) * Math.cos(zen) - Math.sin(decl)) / (Math.cos(lat) * Math.sin(zen) || 1e-6), -1, 1)) / RAD;

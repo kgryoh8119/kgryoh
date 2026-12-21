@@ -429,7 +429,17 @@ export function stepAnimals(s: GameState, dt: number) {
   if (s.animals.length < 4 && !incidentBusy(s)) {
     const fogBoost = s.weather.kind === 'fog' || s.weather.kind === 'cloudy' ? 2 : 1;
     const noSnow = g.surf !== S.SNOW && s.season.id !== 'winter';
-    if (p.y > 2350 && (g.surf === S.HAIMATSU || g.surf === S.MEADOW || g.surf === S.SCREE || g.surf === S.TRAIL) && chance(s.rng, per * 0.5 * fogBoost * dayF)) spawnAnimal(s, 'raicho');
+    const fauna = t.region.fauna;
+    if (fauna) {
+      // 練習の山：その山域にいる動物だけ（regions.ts）
+      for (const k of Object.keys(fauna) as (keyof typeof fauna)[]) {
+        const danger = k === 'bear' || k === 'inoshishi';
+        if (danger && !noSnow) continue;
+        if (!chance(s.rng, per * fauna[k]! * (danger ? s.hazardLevel * (k === 'bear' && bell ? 0.25 : 1) : dayF))) continue;
+        spawnAnimal(s, k);
+        break;
+      }
+    } else if (p.y > 2350 && (g.surf === S.HAIMATSU || g.surf === S.MEADOW || g.surf === S.SCREE || g.surf === S.TRAIL) && chance(s.rng, per * 0.5 * fogBoost * dayF)) spawnAnimal(s, 'raicho');
     else if (p.y > 1500 && p.y < 2700 && chance(s.rng, per * 0.12 * dayF)) spawnAnimal(s, 'kamoshika');
     else if (p.y < 2200 && noSnow && chance(s.rng, per * 0.05 * (bell ? 0.25 : 1) * s.hazardLevel)) spawnAnimal(s, 'bear');
     else if (p.y < 1700 && p.z > 14500 && chance(s.rng, per * 0.5 * dayF)) spawnAnimal(s, 'saru');

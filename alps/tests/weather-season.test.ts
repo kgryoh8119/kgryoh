@@ -7,7 +7,7 @@ import { newGame, step, NO_INPUT } from '../src/sim/game.ts';
 import { COURSES } from '../src/sim/mountains.ts';
 import { WEATHER, windAt, makeWeather, type WeatherKind } from '../src/sim/weather.ts';
 
-const D = new URL('../public/data/', import.meta.url);
+const D = new URL('../public/data/alps/', import.meta.url);
 let base: Terrain;
 beforeAll(() => {
   const core = decodeCore(JSON.parse(readFileSync(new URL('core.json', D), 'utf8')), new Uint8Array(readFileSync(new URL('core.bin.gz', D))));

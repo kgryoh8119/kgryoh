@@ -1,6 +1,6 @@
 // 登山家としての記録：経験値と登山家レベル・勲章・特殊スキル・コネ・登った山。主人公を替えても引き継ぐ
 import { clamp } from './noise.ts';
-import { COURSES, PEAKS, courseLevel, peakDef, type Course } from './mountains.ts';
+import { COURSES, PEAKS, courseById, courseLevel, peakDef, type Course } from './mountains.ts';
 import type { SeasonId } from './season.ts';
 import type { PlayMode } from './state.ts';
 import type { StayStyle } from './gear.ts';
@@ -266,7 +266,7 @@ export function settleCareer(cr: CareerSave, t: TripSummary, levelUpMsg = true):
   const lockedBefore = COURSES.filter((c) => courseLock(cr, c));
   const lines: string[] = [];
   let xp = 0;
-  const course = t.courseId ? COURSES.find((c) => c.id === t.courseId) ?? null : null;
+  const course = t.courseId ? courseById(t.courseId) ?? null : null;
   const mul = (SEASON_XP[t.season] ?? 1) * (PLAY_XP[t.play] ?? 1);
   cr.trips++;
   cr.greeted += t.greeted;

@@ -1,6 +1,8 @@
 // 山とコース。ゴールはいつも下山口（登山口・ロープウェイの駅）。山頂は途中の目標で、無事に下りるまでが登山
 import { placeByName, type Place, type Terrain } from './terrain.ts';
 import type { StayStyle } from './gear.ts';
+import { PRACTICE } from './practice.ts';
+import type { RegionId } from './regions.ts';
 
 /** 山（地図の山頂）。標高は公式の数字（地形データの高さとは少し違う） */
 export interface PeakDef {
@@ -41,7 +43,8 @@ export const PEAKS: PeakDef[] = [
   { name: 'ワリモ岳', alt: 2888, area: '裏銀座', note: '鷲羽岳と水晶岳のあいだ' },
 ];
 
-export const peakDef = (name: string) => PEAKS.find((p) => p.name === name);
+/** 山の定義。練習の山（practice.ts）も引ける。PEAKS は北アルプスだけ（勲章の条件に使う） */
+export const peakDef = (name: string): PeakDef | undefined => PEAKS.find((p) => p.name === name) ?? PRACTICE.flatMap((r) => r.peaks).find((p) => p.name === name);
 
 export type CourseKind = 'ピストン' | '縦走' | '周回';
 export type CourseLevel = '初級' | '中級' | '上級';
@@ -73,6 +76,8 @@ export interface Course {
   /** 解放の条件：登山家レベルと、先に下りておくコース */
   unlock: { level: number; courses?: string[] };
   area: string;
+  /** 練習の山のコース：何の練習になるか */
+  purpose?: string;
 }
 
 export const courseLevel = (c: Course): CourseLevel => (c.stars <= 2 ? '初級' : c.stars === 3 ? '中級' : '上級');
@@ -203,7 +208,11 @@ export const COURSES: Course[] = [
   },
 ];
 
-export const courseById = (id: string) => COURSES.find((c) => c.id === id);
+/** 山域のコース。COURSES は北アルプスだけ（解放・勲章の条件に使う） */
+export const coursesOf = (region: RegionId): Course[] => (region === 'alps' ? COURSES : PRACTICE.find((r) => r.id === region)?.courses ?? []);
+export const courseById = (id: string): Course | undefined => COURSES.find((c) => c.id === id) ?? PRACTICE.flatMap((r) => r.courses).find((c) => c.id === id);
+/** コースのある山域 */
+export const regionOfCourse = (id: string): RegionId => PRACTICE.find((r) => r.courses.some((c) => c.id === id))?.id ?? 'alps';
 
 /** その季節の行程（泊まり方・泊数・出発時刻）。冬は冬用の行程があればそれ */
 export function seasonPlan(c: Course, season: string): { stay: StayStyle; nights: number; start: number; plan: string; turnBack?: number; hard?: string } {

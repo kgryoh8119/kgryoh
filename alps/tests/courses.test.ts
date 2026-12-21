@@ -8,7 +8,7 @@ import { buildTerrain, type Terrain } from '../src/sim/terrain.ts';
 import { COURSES } from '../src/sim/mountains.ts';
 import { hike } from './hiker.ts';
 
-const D = new URL('../public/data/', import.meta.url);
+const D = new URL('../public/data/alps/', import.meta.url);
 let base: Terrain;
 beforeAll(() => {
   const core = decodeCore(JSON.parse(readFileSync(new URL('core.json', D), 'utf8')), new Uint8Array(readFileSync(new URL('core.bin.gz', D))));

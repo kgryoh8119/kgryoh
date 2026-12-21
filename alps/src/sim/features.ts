@@ -3,11 +3,12 @@
 // その中で勾配が条件に合う所に置く（ハシゴはいちばん急な所、木道は平らな所）。
 import { clamp } from './noise.ts';
 import { F, placeByName, waterNear, type Terrain, type TrailPt } from './terrain.ts';
+import { practiceOf } from './practice.ts';
 
 /** 道の点ごとの設備（クサリは TrailPt.chain） */
 export type TrailFeat = 'ladder' | 'stairs' | 'board' | 'rope';
 
-interface Spot {
+export interface Spot {
   /** 目印の地点（山・小屋・コルの名前） */
   at: string;
   /** 目印からの水平の距離（m） */
@@ -160,7 +161,9 @@ const near = (p: TrailPt, x: number, z: number, r: number) => (p.x - x) ** 2 + (
 export function applyFeatures(t: Terrain) {
   const paths = t.trails.filter((tr) => tr.kind === 'path');
   // 目印の地点を引いておく
-  const spots = SPOTS.map((s) => ({ s, p: placeByName(t, s.at), not: (s.not ?? []).map(([n, r]) => ({ p: placeByName(t, n), r })).filter((q) => !!q.p) }))
+  // 練習の山は practice.ts の表。北アルプスの表は名前で働くので、同じ地名があっても使わない
+  const alps = t.region.id === 'alps';
+  const spots = (alps ? SPOTS : practiceOf(t.region.id)?.spots ?? []).map((s) => ({ s, p: placeByName(t, s.at), not: (s.not ?? []).map(([n, r]) => ({ p: placeByName(t, n), r })).filter((q) => !!q.p) }))
     .filter((q) => !!q.p);
   for (const tr of paths) {
     if (tr.oneway) continue;
@@ -179,8 +182,8 @@ export function applyFeatures(t: Terrain) {
     tidyRuns(tr.pts);
   }
   t.bridges = findBridges(t);
-  t.benches = findBenches(t);
-  t.helipads = findHelipads(t);
+  t.benches = alps ? findBenches(t) : [];
+  t.helipads = alps ? findHelipads(t) : [];
 }
 
 /**
@@ -230,7 +233,7 @@ function findBridges(t: Terrain): Bridge[] {
       }
     }
   }
-  const named = NAMED_BRIDGES.map((n) => ({ n, p: placeByName(t, n.at) })).filter((q) => !!q.p);
+  const named = (t.region.id === 'alps' ? NAMED_BRIDGES : []).map((n) => ({ n, p: placeByName(t, n.at) })).filter((q) => !!q.p);
   const out: Bridge[] = [];
   for (const tr of t.trails) {
     const P = tr.pts;
