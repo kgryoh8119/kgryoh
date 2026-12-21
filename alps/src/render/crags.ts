@@ -5,7 +5,7 @@
 // 登山道の上には置かない（ハシゴ・クサリの道は岩の間を通る）
 import * as THREE from 'three';
 import { gradAt, nearestTrail, type Terrain } from '../sim/terrain.ts';
-import { topDist } from '../sim/yari.ts';
+import { ledgeDist, topDist } from '../sim/yari.ts';
 import type { SpireInfo } from '../sim/spire.ts';
 import { hash2 } from '../sim/trees.ts';
 import { LAYER_FAR, LAYER_NEAR, patchMaterial, srgb } from './shared.ts';
@@ -202,6 +202,25 @@ export function createCrags(): Crags {
         put(Math.floor(hash2(gx, gz, 141) * 3), x + vn.x * T * 0.1, y0 + vn.y * T * 0.1, z + vn.z * T * 0.1, vs, vn, vd, L, T, W, c);
       }
     }
+    // ハシゴの間の岩棚：ふみならされた平たい岩の板。外のふちには低い岩を並べて、棚の縁をはっきり見せる
+    if (Y) {
+      const lx = Y.x + Y.fx * (Y.exit.r + Y.exit.dr * 2.3) + Y.rx * (Y.exit.u + Y.exit.du * 2.3);
+      const lz = Y.z + Y.fz * (Y.exit.r + Y.exit.dr * 2.3) + Y.rz * (Y.exit.u + Y.exit.du * 2.3);
+      for (let gz = -9; gz <= 9; gz++) for (let gx = -9; gx <= 9; gx++) {
+        const x = lx + (gx + (hash2(gx, gz, 151) - 0.5) * 0.8) * 0.45, z = lz + (gz + (hash2(gx, gz, 152) - 0.5) * 0.8) * 0.45;
+        const d = ledgeDist(Y, x, z);
+        if (d > 0.1) continue;
+        const rim = d > -0.25 && routeD(x, z) > 0.8;
+        const sz = rim ? 0.45 + 0.35 * hash2(gx, gz, 153) : 0.6 + 0.4 * hash2(gx, gz, 153);
+        vs.set(1, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), hash2(gx, gz, 154) * 6.28);
+        vn.set((hash2(gx, gz, 155) - 0.5) * 0.16, 1, (hash2(gx, gz, 156) - 0.5) * 0.16).normalize();
+        vd.crossVectors(vs, vn).normalize();
+        vs.crossVectors(vn, vd).normalize();
+        const c = col.copy(SUMMIT[Math.floor(hash2(gx, gz, 157) * SUMMIT.length)]).multiplyScalar(0.74 + 0.2 * hash2(gx, gz, 158));
+        if (winter) c.lerp(srgb(232, 236, 244), 0.5);
+        put(hash2(gx, gz, 159) < 0.5 ? 0 : 1, x, gy(x, z) - (rim ? 0 : 0.03), z, vs, vn, vd, sz * 1.2, rim ? 0.3 : 0.14, sz, c);
+      }
+    }
     // 頂上：角ばった大きな岩が積み重なる（真ん中と登山道は空ける）
     const SB = 1.25;
     const pl = t.places.find((p) => p.kind === 'peak' && p.name === sp.name);
@@ -239,7 +258,7 @@ export function createCrags(): Crags {
       const x = sp.x + (gx + hash2(gx, gz, 91) - 0.5) * 0.95, z = sp.z + (gz + hash2(gx, gz, 92) - 0.5) * 0.95;
       const r = Math.hypot(x - sp.x, z - sp.z);
       if (Y ? topDist(Y, x, z) > 0.05 : r > 3.6) continue;
-      if (shr && Math.hypot(x - shr.x, z - shr.z) < 1.2) continue;
+      if (shr && Math.hypot(x - shr.x, z - shr.z) < 0.8) continue;
       const sz = 0.7 + 0.5 * hash2(gx, gz, 93);
       vs.set(1, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), hash2(gx, gz, 94) * 6.28);
       vn.set((hash2(gx, gz, 95) - 0.5) * 0.2, 1, (hash2(gx, gz, 96) - 0.5) * 0.2).normalize();

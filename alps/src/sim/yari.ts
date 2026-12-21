@@ -99,11 +99,11 @@ const UP: YNode[] = [
   { u: 5.0, r: 11.5, y: 3163.0, f: 'rock' },
   { u: 5.5, r: 8.5, y: 3165.0, f: 'rock' },
   // 山頂の南の面：2 段のハシゴの下の踊り場（下りの踊り場とは 3〜4 m 離れる）
-  at(3.64, -1.7, 3166, 'rock'),
+  at(3.9, -2.4, 3166, 'rock'),
   // 下の段：17 段・約 5 m（78°）
-  at(2.6, -1.7, 3170.9, 'ladder'),
-  // 1〜2 人の狭い踊り場。上の段は少し横（下りの側）にずれる
-  at(2.06, -1.35, 3171, 'walk'),
+  at(2.9, -2.3, 3170.9, 'ladder'),
+  // 岩棚（TERR）を 1.5 m ほど歩いて、少し横（下りの側）にずれた上の段へ
+  at(2.25, -1.6, 3171, 'walk'),
   at(1.59, -1.0, 3171, 'walk'),
   // 上の段：31 段・約 9 m（80°）。上の端は山頂の岩場の南の端（下りの上の段とは 2 m 離れる）
   at(0, -1.0, 3180, 'ladder'),
@@ -120,10 +120,10 @@ const DOWN: YNode[] = [
   at(0, 1.0, 3180, 'walk'),
   // 上の段（登りの上の段と 2 m 離れて並ぶ。垂直に近い）
   at(1.59, 1.0, 3171, 'ladder'),
-  at(2.06, 1.45, 3171, 'walk'),
-  at(2.6, 2.0, 3170.9, 'walk'),
+  at(2.25, 1.7, 3171, 'walk'),
+  at(2.9, 2.5, 3170.9, 'walk'),
   // 下の段：登りから離れる向きへ斜めに開く
-  at(3.9, 2.4, 3166, 'ladder'),
+  at(4.0, 2.8, 3166, 'ladder'),
   // ガレ場：下り用の矢印のペンキをたどって、登りの鎖場の右を左下へ
   { u: 8.6, r: 8.0, y: 3164.0, f: 'rock' },
   { u: 8.0, r: 12.5, y: 3159.7, f: 'rock' },
@@ -166,6 +166,21 @@ const DOWN: YNode[] = [
   // 鎖は穂先の基部（取り付き）まで。ハシゴの下からここまで約 48 m
   { u: BASE[0], r: BASE[1], y: N, f: 'chain' },
 ];
+
+/**
+ * 上の段と下の段のハシゴの間の岩棚（ふみならされた明るい岩の段）。上の段の岩壁の根もとに沿って横に長い。
+ * 登山中の写真で、ハシゴの下に人が腰を下ろせる段と、下りのハシゴへ続く幅 1 m あまりの踏み跡が写っている（寸法は人の大きさからの推定）。
+ * at() と同じ座標で、a0：岩壁の根もと、b0〜b1：横の端、y：高さ。外のふちは terrOut(b)
+ */
+const TERR = { a0: 1.5, b0: -3.1, b1: 3.3, y: 3171 };
+/** 岩棚の外のふち（a）：2 本の下の段のハシゴの所で張り出し、間は少しくぼむ */
+const terrOut = (b: number) => 2.75 + 0.35 * Math.min(1, Math.abs(b - 0.1) / 2) ** 2;
+/** 岩棚のふちからの距離（中は負）。u, r は局所の座標 */
+function terrDist(u: number, r: number): number {
+  const du = u - LO[0], dr = r - LO[1];
+  const a = du * LD[0] + dr * LD[1], b = du * LD[1] - dr * LD[0];
+  return Math.max(TERR.a0 - a, a - terrOut(b), TERR.b0 - b, b - TERR.b1);
+}
 
 /** 山頂の高さ */
 const SUMMIT_Y = 3180;
@@ -250,6 +265,12 @@ export function topDist(Y: Yari, x: number, z: number): number {
   let d = Infinity;
   for (let i = 0; i + 1 < Y.top.length; i++) d = Math.min(d, segDist(x, z, Y.top[i][0], Y.top[i][1], Y.top[i + 1][0], Y.top[i + 1][1])[0]);
   return d - Y.topW;
+}
+
+/** ハシゴの間の岩棚のふちからの距離（中は負） */
+export function ledgeDist(Y: Yari, x: number, z: number): number {
+  const dx = x - Y.x, dz = z - Y.z;
+  return terrDist(dx * Y.rx + dz * Y.rz, dx * Y.fx + dz * Y.fz);
 }
 
 /**
@@ -389,6 +410,17 @@ export function buildYari(spires: SpireInfo[], base: (x: number, z: number) => n
       sw += w; sy += w * c;
     }
     if (sw > 0) H[k] = sy / sw;
+  }
+  // 3b. 上の段と下の段のハシゴの間の岩棚：平らにして、外のふちから切れ落とす（岩壁の側はハシゴの壁のまま）
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const x = x0 + i * CELL, z = z0 + j * CELL, k = j * n + i;
+    const [u, r] = local(x, z);
+    const d = terrDist(u, r);
+    if (d > 2) continue;
+    const a = (u - LO[0]) * LD[0] + (r - LO[1]) * LD[1];
+    const flat = TERR.y - 0.04 + 0.05 * noiseB(x / 0.9, z / 0.9);
+    if (d <= 0.3) H[k] += (flat - H[k]) * (1 - sm(0, 0.3, d));
+    else if (a > TERR.a0) H[k] = Math.min(H[k], TERR.y - 3 * (d - 0.3));
   }
   // 4. 山頂の岩場：ほぼ平ら（小さなでこぼこ）。ふちから外は切れ落ちる
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {

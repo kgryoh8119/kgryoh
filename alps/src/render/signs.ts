@@ -78,107 +78,211 @@ const oldWood = new THREE.MeshLambertMaterial({ color: 0xa8a294 });
 const oldWoodD = new THREE.MeshLambertMaterial({ color: 0x6e685e });
 const shrineDark = new THREE.MeshLambertMaterial({ color: 0x2c2620 });
 
-/** 板の字（canvas）：背景色・字の行（色・大きさ・字） */
-function boardTex(w: number, h: number, bg: string, lines: { text: string; color: string; size: number; y: number; x?: number; font?: string }[]): THREE.CanvasTexture {
+/** 風雨で銀灰色になった木目（節・割れ・釘）。x 方向に木目が走る */
+function weatheredTex(seed: number, base: [number, number, number], contrast: number): THREE.CanvasTexture {
+  const W = 256, H = 64;
   const c = document.createElement('canvas');
-  c.width = w; c.height = h;
+  c.width = W; c.height = H;
   const g = c.getContext('2d')!;
-  g.fillStyle = bg;
-  g.fillRect(0, 0, w, h);
-  // 木目
-  g.globalAlpha = 0.16;
-  for (let i = 0; i < 18; i++) { g.fillStyle = i % 2 ? '#6a5a44' : '#ffffff'; g.fillRect(0, (i * 29) % h, w, 1 + (i % 3)); }
-  g.globalAlpha = 1;
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  for (const L of lines) {
-    g.fillStyle = L.color;
-    g.font = L.font ?? `bold ${L.size}px "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif`;
-    g.fillText(L.text, L.x ?? w / 2, L.y);
+  const im = g.createImageData(W, H);
+  const kx = [0.23, 0.71].map((v) => (((v + seed * 0.37) % 1) * W)), ky = [0.35, 0.7].map((v) => (((v + seed * 0.21) % 1) * H));
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    // 木目は節をよけて曲がる
+    let yy = y + 2.2 * Math.sin(x / 41 + seed) + 1.2 * Math.sin(x / 17 + seed * 3);
+    let knot = 0;
+    for (let k = 0; k < 2; k++) {
+      const dx = (x - kx[k]) / 15, dy = (y - ky[k]) / 5, e = Math.exp(-(dx * dx + dy * dy));
+      yy += 5 * e * Math.sign(y - ky[k] || 1);
+      knot = Math.max(knot, Math.exp(-(dx * dx * 9 + dy * dy * 4)));
+    }
+    const fine = Math.sin(yy * 1.9 + seed) * 0.5 + Math.sin(yy * 0.83 + seed * 2) * 0.6 + Math.sin(yy * 4.1) * 0.25;
+    const crack = Math.sin(yy * 0.47 + seed * 5) > 0.985 ? 1 : 0;
+    const v = 1 + contrast * (0.16 * fine - 0.5 * crack - 0.45 * knot) + 0.05 * Math.sin(x * 12.9 + y * 78.2 + seed);
+    const o = (y * W + x) * 4;
+    for (let q = 0; q < 3; q++) im.data[o + q] = Math.max(0, Math.min(255, base[q] * v));
+    im.data[o + 3] = 255;
   }
+  g.putImageData(im, 0, 0);
   const tx = new THREE.CanvasTexture(c);
+  tx.wrapS = tx.wrapT = THREE.RepeatWrapping;
   tx.colorSpace = THREE.SRGBColorSpace;
   tx.anisotropy = 4;
   return tx;
 }
 
-/** 槍ヶ岳の頂上：岩の上の小さな木の祠（正面の下に「槍ヶ岳」の板）と、立てかけた「奉納 槍ヶ岳 3180m」の板 */
+/**
+ * 槍ヶ岳の頂上：岩を積んだ上の小さな木の祠。
+ * 登山中の写真（正面・斜め）から：高さは土台の岩を除いて 1 m ほど。平入りの切妻（棟は正面と平行）で、屋根は棟と平行な白っぽい厚板、
+ * 棟は上の開いた太い木、妻に破風板。まわりは濃い色の柱と縦板で、正面と奥は板の片側があいて向こうの空が見える。
+ * 床は厚い板で、断面が台形の 2 本の太い木に載る。正面の下に、赤い「奉納」・白い筆文字の「槍ヶ岳」・小さな「3180m」の板をひもで留める
+ */
 function makeYariSummit(pl: Place, t: Terrain): THREE.Group {
   const g = new THREE.Group();
   const sp = shrineSpot(t, pl)!;
   g.position.set(sp.x, heightAt(t, sp.x, sp.z), sp.z);
   g.rotation.y = sp.yaw;
-  const box = (w: number, h: number, d: number, x: number, y: number, z: number, m: THREE.Material, rz = 0, rx = 0) => {
+  const lam = (map: THREE.Texture) => new THREE.MeshLambertMaterial({ map });
+  // 日と風にさらされた屋根は銀灰色、陰になる柱と壁は焦げ茶
+  const pale = [1, 2, 3].map((k) => lam(weatheredTex(k, [158, 154, 145], 1.7)));
+  const mid = [4, 5].map((k) => lam(weatheredTex(k, [132, 122, 110], 1.1)));
+  const dark = [6, 7].map((k) => lam(weatheredTex(k, [98, 90, 82], 1.2)));
+  const beam = lam(weatheredTex(8, [122, 114, 104], 1.8));
+  const box = (w: number, h: number, d: number, x: number, y: number, z: number, m: THREE.Material, rx = 0, ry = 0, rz = 0) => {
     const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
     b.position.set(x, y, z);
-    b.rotation.set(rx, 0, rz);
+    b.rotation.set(rx, ry, rz);
     g.add(b);
     return b;
   };
-  // 台：丸太を井桁に組んで石で押さえる
-  for (let k = 0; k < 3; k++) {
-    for (const s of [-1, 1]) {
-      const lg = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, k % 2 ? 0.95 : 0.8, 7), oldWood);
-      if (k % 2) { lg.rotation.z = Math.PI / 2; lg.position.set(0, 0.07 + k * 0.12, s * 0.32); } else { lg.rotation.x = Math.PI / 2; lg.position.set(s * 0.36, 0.07 + k * 0.12, 0); }
-      g.add(lg);
+  /** 縦に木目が走る板 */
+  const vbox = (w: number, h: number, d: number, x: number, y: number, z: number, m: THREE.Material, ry = 0) => {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(h, w, d), m);
+    b.position.set(x, y, z);
+    b.rotation.set(0, ry, Math.PI / 2, 'YXZ');
+    g.add(b);
+    return b;
+  };
+  /** (z, y) の断面を x の向きに伸ばした木 */
+  const prism = (pts: [number, number][], len: number, x: number, m: THREE.Material) => {
+    const s = new THREE.Shape(pts.map(([z, y]) => new THREE.Vector2(-z, y)));
+    const e = new THREE.ExtrudeGeometry(s, { depth: len, bevelEnabled: false });
+    e.rotateY(Math.PI / 2);
+    // 面ごとに木目の座標を付け直す（長い向きに木目）
+    const q = e.attributes.position, uv = e.attributes.uv;
+    for (let i = 0; i < q.count; i++) uv.setXY(i, q.getX(i) / 0.9, (q.getY(i) + q.getZ(i)) / 0.16);
+    const b = new THREE.Mesh(e, m);
+    b.position.x = x - len / 2;
+    g.add(b);
+    return b;
+  };
+  // ---- 土台：岩の積み重なり（平たく割れた角ばった岩）。上に向かって小さく
+  const rocks = [0x77766f, 0x8d8f86, 0x7c7573, 0x99998d].map((c) => new THREE.MeshLambertMaterial({ color: c, flatShading: true }));
+  const RB = 0.3;
+  const rock = (x: number, y: number, z: number, w: number, h: number, d: number, k: number) => {
+    const G = new THREE.BoxGeometry(1, 1, 1, 2, 1, 2).toNonIndexed();
+    const q = G.attributes.position;
+    for (let i = 0; i < q.count; i++) {
+      const a = q.getX(i), b = q.getY(i), c = q.getZ(i);
+      const j = (n: number) => { const v = Math.sin(a * 91.7 + b * 47.3 + c * 133.1 + k * 17.9 + n * 71.1) * 4373.7; return (v - Math.floor(v) - 0.5) * 0.36; };
+      q.setXYZ(i, a + j(1), b + j(2) * 0.8, c + j(3));
     }
-  }
-  for (let i = 0; i < 6; i++) {
-    const st = new THREE.Mesh(new THREE.DodecahedronGeometry(0.16 + (i % 3) * 0.05, 0), stoneMat);
-    st.position.set(Math.cos(i * 1.1) * 0.55, 0.08, Math.sin(i * 1.1) * 0.5);
-    st.rotation.set(i, i * 2, 0);
-    g.add(st);
-  }
-  const y0 = 0.36;
-  // 床板と、正面の下の「槍ヶ岳」の板
-  box(0.86, 0.06, 0.7, 0, y0, 0, oldWood);
-  const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.2), new THREE.MeshLambertMaterial({
-    map: boardTex(310, 100, '#6a5c4c', [{ text: '槍ヶ岳', color: '#ece6da', size: 74, y: 54 }]),
-  }));
-  plate.position.set(0, y0 - 0.12, 0.36);
-  g.add(plate);
-  box(0.66, 0.22, 0.03, 0, y0 - 0.12, 0.345, oldWoodD);
-  // 柱と壁（正面は格子の扉）
-  const bodyH = 0.62, bw = 0.66, bd = 0.5;
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(0.06, bodyH, 0.06, sx * bw / 2, y0 + bodyH / 2, sz * bd / 2, oldWood);
-  box(0.03, bodyH, bd, -bw / 2, y0 + bodyH / 2, 0, oldWood);
-  box(0.03, bodyH, bd, bw / 2, y0 + bodyH / 2, 0, oldWood);
-  box(bw, bodyH, 0.03, 0, y0 + bodyH / 2, -bd / 2, oldWood);
-  box(bw - 0.06, bodyH - 0.06, 0.02, 0, y0 + bodyH / 2, bd / 2 - 0.02, shrineDark);
-  for (let k = -2; k <= 2; k++) box(0.025, bodyH - 0.08, 0.03, k * 0.12, y0 + bodyH / 2, bd / 2 + 0.005, oldWood);
-  for (const yy of [0.18, 0.44]) box(bw - 0.06, 0.025, 0.03, 0, y0 + yy, bd / 2 + 0.006, oldWood);
-  // 屋根：板を重ねた切妻（前後に長く張り出す）
-  const top = y0 + bodyH, rise = 0.26, half = bw / 2 + 0.16, len = bd + 0.42;
-  const a = Math.atan2(rise, half);
-  for (const s of [-1, 1]) {
-    for (let k = 0; k < 5; k++) {
-      const r = box(Math.hypot(half, rise) + 0.02, 0.035, len / 5 + 0.01, s * half / 2, top + rise / 2 + 0.02, -len / 2 + (k + 0.5) * (len / 5), k % 2 ? oldWood : oldWoodD, -s * a);
-      r.position.y += (k % 2) * 0.006;
-    }
-  }
-  box(0.08, 0.06, len + 0.04, 0, top + rise + 0.04, 0, oldWoodD);
-  // 妻の三角
-  for (const sz of [-1, 1]) {
-    const tri = new THREE.BufferGeometry();
-    const z = sz * bd / 2;
-    tri.setAttribute('position', new THREE.Float32BufferAttribute([-bw / 2, top, z, bw / 2, top, z, 0, top + rise, z], 3));
-    tri.computeVertexNormals();
-    const m = new THREE.Mesh(tri, new THREE.MeshLambertMaterial({ color: 0xa8a294, side: THREE.DoubleSide }));
+    G.computeVertexNormals();
+    const m = new THREE.Mesh(G, rocks[k % rocks.length]);
+    m.position.set(x, y, z);
+    m.scale.set(w, h, d);
+    m.rotation.set(Math.sin(k * 3.1) * 0.16, k * 1.3, Math.sin(k * 5.3) * 0.16);
     g.add(m);
+  };
+  for (let k = 0; k < 13; k++) {
+    const a = k * 0.483 + 0.2, rr = 0.56 + 0.16 * Math.sin(k * 7.7);
+    rock(Math.cos(a) * rr * 1.15, 0.04, Math.sin(a) * rr, 0.42 + 0.14 * Math.sin(k * 2.3), 0.26 + 0.1 * Math.sin(k * 4.1), 0.36 + 0.1 * Math.cos(k * 3.7), k);
   }
-  // 奉納の板（白っぽい板に赤い「奉納」、彫った「槍ヶ岳」、標高）：祠の横に立てかける
+  for (let k = 0; k < 6; k++) rock((k % 3 - 1) * 0.32, 0.13, (k < 3 ? -1 : 1) * 0.17, 0.42, 0.3, 0.4, k + 20);
+  // ---- 台の 2 本の太い木（前後に渡し、正面に台形の断面が見える）
+  for (const s of [-1, 1]) {
+    const S = new THREE.Shape([[-0.15, 0.1], [0.15, 0.1], [0.12, 0.03], [0.05, -0.02], [-0.05, -0.02], [-0.12, 0.03]].map(([x, y]) => new THREE.Vector2(x, y)));
+    const lg = new THREE.Mesh(new THREE.ExtrudeGeometry(S, { depth: 0.74, bevelEnabled: false }), beam);
+    lg.position.set(s * 0.27, RB, -0.35);
+    g.add(lg);
+  }
+  const y0 = RB + 0.1;
+  // 床の厚板（2 枚）
+  box(0.76, 0.05, 0.3, 0, y0 + 0.025, 0.16, mid[0]);
+  box(0.75, 0.05, 0.3, 0.005, y0 + 0.022, -0.15, mid[1]);
+  // ---- 柱・縦板の壁
+  const bw = 0.6, bd = 0.44, f = y0 + 0.05, bodyH = 0.5, top = f + bodyH;
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) vbox(0.06, bodyH, 0.06, sx * bw / 2, f + bodyH / 2, sz * bd / 2, dark[0]);
+  for (const sx of [-1, 1]) for (let k = 0; k < 3; k++) {
+    vbox(bd / 3 - 0.012, bodyH - 0.02, 0.022, sx * (bw / 2 - 0.004), f + bodyH / 2, (k - 1) * (bd / 3 - 0.01), k % 2 ? dark[1] : dark[0], Math.PI / 2);
+  }
+  // 横木（足もと・腰・頭）
+  for (const sz of [-1, 1]) {
+    box(bw + 0.02, 0.06, 0.045, 0, f + 0.03, sz * bd / 2, dark[1]);
+    box(bw + 0.12, 0.055, 0.06, 0, top - 0.02, sz * bd / 2, dark[0]);
+  }
+  for (const sx of [-1, 1]) {
+    box(0.04, 0.05, bd + 0.02, sx * (bw / 2 + 0.018), f + 0.13, 0, dark[1]);
+    box(0.06, 0.055, bd + 0.14, sx * bw / 2, top + 0.005, 0, dark[0]);
+  }
+  // 中の板：正面から見て左の柱のわきから半分あまり。右はあいていて向こうが見える
+  for (let k = 0; k < 2; k++) vbox(0.155, bodyH - 0.06, 0.025, -bw / 2 + 0.11 + k * 0.16, f + bodyH / 2, -0.04 + k * 0.006, dark[k]);
+  // 奥の腰板
+  box(bw - 0.05, 0.13, 0.025, 0, f + 0.1, -bd / 2 + 0.01, dark[1]);
+  // ---- 屋根：棟と平行な厚板を、下から重ねて葺く。軒に向かって少し反る
+  const L = 0.98, ridgeY = top + 0.235, eaveZ = 0.42;
+  const prof = (u: number): [number, number] => [eaveZ * u, ridgeY - 0.27 * u + 0.05 * u * u];
+  const NP = 5;
+  for (const s of [-1, 1]) for (let k = 0; k < NP; k++) {
+    const [z0, ya] = prof(k / NP), [z1, yb] = prof((k + 1) / NP + 0.03);
+    const a = Math.atan2(ya - yb, z1 - z0);
+    const b = box(L + 0.012 * Math.sin(k * 5 + s), 0.028, Math.hypot(z1 - z0, ya - yb) + 0.012, 0.006 * Math.sin(k * 3 + s), (ya + yb) / 2 + 0.012, s * (z0 + z1) / 2, pale[(k + (s > 0 ? 0 : 1)) % 3], s * (a + 0.05));
+    // 釘
+    if (s > 0) for (let n = -2; n <= 2; n++) {
+      const nail = new THREE.Mesh(new THREE.BoxGeometry(0.009, 0.004, 0.009), shrineDark);
+      nail.position.set(n * 0.215, 0.0155, 0.012);
+      b.add(nail);
+    }
+  }
+  // 棟の太い木（上が開いた形。両端は少し長い）
+  prism([[-0.045, ridgeY + 0.0], [0.045, ridgeY + 0.0], [0.075, ridgeY + 0.095], [-0.075, ridgeY + 0.095]], L + 0.08, 0, beam);
+  // 妻：三角の板と、二重の破風板
+  for (const sx of [-1, 1]) {
+    const S = new THREE.Shape([[-bd / 2 - 0.03, top], [bd / 2 + 0.03, top], [0, ridgeY - 0.015]].map(([x, y]) => new THREE.Vector2(x, y)));
+    const tri = new THREE.ExtrudeGeometry(S, { depth: 0.02, bevelEnabled: false });
+    tri.rotateY(Math.PI / 2);
+    const m = new THREE.Mesh(tri, dark[1]);
+    m.position.x = sx * (bw / 2) - 0.01;
+    g.add(m);
+    for (const s of [-1, 1]) for (const [dx, h, dn] of [[0.012, 0.075, 0.03], [-0.03, 0.06, 0.045]]) {
+      for (let k = 0; k < 3; k++) {
+        const [z0, ya] = prof(k / 3), [z1, yb] = prof((k + 1) / 3);
+        box(0.026, h, Math.hypot(z1 - z0, ya - yb) + 0.012, sx * (L / 2 + dx), (ya + yb) / 2 - dn, s * (z0 + z1) / 2, k % 2 ? mid[0] : mid[1], s * Math.atan2(ya - yb, z1 - z0));
+      }
+    }
+  }
+  // ---- 正面の下の板。左右のふちをひもで柱に留める
   {
-    const tex = boardTex(512, 170, '#cfc8ba', [
-      { text: '奉　納', color: '#c0281c', size: 34, y: 30 },
-      { text: '槍ヶ岳', color: '#f6f2ea', size: 96, y: 108 },
-      { text: '3180m', color: '#2a2420', size: 24, y: 70, x: 440, font: 'bold 24px system-ui, sans-serif' },
-    ]);
-    const bdM = new THREE.MeshLambertMaterial({ map: tex });
-    const brd = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.29, 0.03), [oldWood, oldWood, oldWood, oldWood, bdM, oldWood]);
-    // 祠は岩場の北東の角にあるので、板は岩場の内側（祠の西）に置く
-    brd.position.set(-(bw / 2 + 0.42), 0.3, 0.18);
-    brd.rotation.set(-0.32, 0.35, -0.05);
-    g.add(brd);
+    const c = document.createElement('canvas');
+    c.width = 640; c.height = 272;
+    const q = c.getContext('2d')!;
+    q.drawImage(weatheredTex(11, [146, 134, 122], 0.8).image as HTMLCanvasElement, 0, 0, 640, 272);
+    q.textAlign = 'center';
+    q.textBaseline = 'middle';
+    const serif = '"Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif';
+    q.fillStyle = '#b3261c';
+    q.font = `bold 46px ${serif}`;
+    q.fillText('奉', 210, 40);
+    q.fillText('納', 400, 40);
+    // 筆の字：少しずつ傾け、太らせる
+    q.fillStyle = q.strokeStyle = '#f3efe6';
+    q.lineWidth = 5;
+    q.lineJoin = 'round';
+    for (const [ch, x, y, sz, r] of [['槍', 180, 166, 168, -0.04], ['ヶ', 318, 194, 92, 0.05], ['岳', 452, 160, 172, 0.03]] as const) {
+      q.save();
+      q.translate(x, y);
+      q.rotate(r);
+      q.font = `bold ${sz}px ${serif}`;
+      q.fillText(ch, 0, 0);
+      q.strokeText(ch, 0, 0);
+      q.restore();
+    }
+    q.font = 'bold 34px system-ui, sans-serif';
+    q.fillText('3180m', 566, 66);
+    const tx = new THREE.CanvasTexture(c);
+    tx.colorSpace = THREE.SRGBColorSpace;
+    tx.anisotropy = 8;
+    const face = lam(tx), w = 0.68, h = 0.27, zf = bd / 2 + 0.115, yb = f + 0.085;
+    const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.03), [mid[0], mid[0], mid[0], mid[0], face, mid[0]]);
+    b.position.set(0, yb, zf);
+    b.rotation.x = -0.05;
+    g.add(b);
+    const rope = new THREE.MeshLambertMaterial({ color: 0xb9b2a4 });
+    for (const s of [-1, 1]) for (let k = 0; k < 4; k++) {
+      const loop = new THREE.Mesh(new THREE.TorusGeometry(0.026, 0.006, 5, 10), rope);
+      loop.position.set(s * (w / 2 - 0.004), yb + 0.095 - k * 0.063, zf);
+      loop.rotation.set(0.3, 0, s * 0.5);
+      g.add(loop);
+    }
   }
   // 三角点（白っぽい石の角柱）
   const bm = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, 0.18).translate(0, 0.08, 0), benchMark);
