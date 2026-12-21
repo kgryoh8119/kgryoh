@@ -11,6 +11,11 @@ export interface WeatherParams {
   icon: string;
   /** 平地での風速（m/s）。尾根では exposure に応じて強まる */
   wind: number;
+  /**
+   * 風の下限（m/s）。森や谷の風の弱い所でもこれより弱くはならない。
+   * 暴風雨・吹雪が登山口の森で 2〜4 m/s と出ていた（画面の確認、指示書 18-9）ので、天気ごとに幅を決める
+   */
+  windMin: number;
   /** 雨の強さ 0〜1 */
   rain: number;
   /** 雪の強さ 0〜1 */
@@ -26,14 +31,14 @@ export interface WeatherParams {
 }
 
 export const WEATHER: Record<WeatherKind, WeatherParams> = {
-  clear: { label: '快晴', icon: '☀', wind: 3, rain: 0, snowfall: 0, fog: 0.000012, cloud: 0.05, temp: 0.5, mental: 3 },
-  cloudy: { label: 'くもり', icon: '☁', wind: 5, rain: 0, snowfall: 0, fog: 0.00004, cloud: 0.75, temp: -1, mental: 0 },
-  fog: { label: '濃霧（ガス）', icon: '🌫', wind: 6, rain: 0.15, snowfall: 0, fog: 0.018, cloud: 1, temp: -2, mental: -2 },
-  rain: { label: '雨', icon: '☂', wind: 8, rain: 0.7, snowfall: 0, fog: 0.006, cloud: 1, temp: -3, mental: -4 },
-  storm: { label: '暴風雨', icon: '🌀', wind: 16, rain: 1, snowfall: 0, fog: 0.011, cloud: 1, temp: -5, mental: -10 },
-  thunder: { label: '雷雨', icon: '⚡', wind: 10, rain: 0.9, snowfall: 0, fog: 0.007, cloud: 1, temp: -4, mental: -12 },
-  snow: { label: '雪', icon: '❄', wind: 8, rain: 0, snowfall: 0.6, fog: 0.008, cloud: 1, temp: -3, mental: -3 },
-  blizzard: { label: '吹雪', icon: '🌨', wind: 20, rain: 0, snowfall: 1, fog: 0.02, cloud: 1, temp: -7, mental: -14 },
+  clear: { label: '快晴', icon: '☀', wind: 3, windMin: 0.5, rain: 0, snowfall: 0, fog: 0.000012, cloud: 0.05, temp: 0.5, mental: 3 },
+  cloudy: { label: 'くもり', icon: '☁', wind: 5, windMin: 1, rain: 0, snowfall: 0, fog: 0.00004, cloud: 0.75, temp: -1, mental: 0 },
+  fog: { label: '濃霧（ガス）', icon: '🌫', wind: 6, windMin: 1.5, rain: 0.15, snowfall: 0, fog: 0.018, cloud: 1, temp: -2, mental: -2 },
+  rain: { label: '雨', icon: '☂', wind: 8, windMin: 2.5, rain: 0.7, snowfall: 0, fog: 0.006, cloud: 1, temp: -3, mental: -4 },
+  storm: { label: '暴風雨', icon: '🌀', wind: 16, windMin: 9, rain: 1, snowfall: 0, fog: 0.011, cloud: 1, temp: -5, mental: -10 },
+  thunder: { label: '雷雨', icon: '⚡', wind: 10, windMin: 5, rain: 0.9, snowfall: 0, fog: 0.007, cloud: 1, temp: -4, mental: -12 },
+  snow: { label: '雪', icon: '❄', wind: 8, windMin: 2.5, rain: 0, snowfall: 0.6, fog: 0.008, cloud: 1, temp: -3, mental: -3 },
+  blizzard: { label: '吹雪', icon: '🌨', wind: 20, windMin: 11, rain: 0, snowfall: 1, fog: 0.02, cloud: 1, temp: -7, mental: -14 },
 };
 
 export const WEATHER_ORDER: WeatherKind[] = ['clear', 'cloudy', 'fog', 'rain', 'storm', 'thunder', 'snow', 'blizzard'];
@@ -101,6 +106,7 @@ export function stepWeather(w: Weather, hours: number, dt: number) {
   const target = WEATHER[w.kind];
   const k = clamp(dt / 1200, 0, 1);
   w.now.wind = lerp(w.now.wind, target.wind, k);
+  w.now.windMin = lerp(w.now.windMin ?? target.windMin, target.windMin, k);
   w.now.rain = lerp(w.now.rain, target.rain, k);
   w.now.snowfall = lerp(w.now.snowfall, target.snowfall, k);
   w.now.cloud = lerp(w.now.cloud, target.cloud, k);
@@ -125,5 +131,7 @@ export function airTemp(doy: number, hour: number, elev: number, w: Weather): nu
 /** 風速（m/s）：尾根で強く、時々突風が吹く。t は秒 */
 export function windAt(w: Weather, exposure: number, t: number): number {
   const gust = 1 + 0.35 * Math.sin(t * 0.09) * Math.sin(t * 0.037 + 1.3) + 0.15 * Math.sin(t * 0.23);
-  return Math.max(0, w.now.wind * (0.3 + 1.25 * exposure) * gust);
+  // 風の弱い所でも、天気の下限（突風で少し揺れる）より弱くしない
+  const floor = (w.now.windMin ?? 0) * (0.85 + 0.15 * gust);
+  return Math.max(floor, w.now.wind * (0.3 + 1.25 * exposure) * gust);
 }

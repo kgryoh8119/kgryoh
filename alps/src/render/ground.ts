@@ -62,6 +62,9 @@ function cellColor(t: Terrain, pal: Pal, i: number, slope: number, out: number[]
       const k = t.season.id === 'autumn' ? smoothstep(1250, 1650, y) : t.season.id === 'spring' ? 1 - smoothstep(1500, 1800, y) : 0.5;
       const b2 = r > 0.55 ? pal.broad2 : pal.broad;
       c = t.season.id === 'autumn' || t.season.id === 'spring' ? mix3(pal.conifer, b2, k * 0.85 + 0.1) : mix3(pal.broad, pal.broad2, r);
+      // 秋：紅葉の色は木（props.ts）が持つ。地面は落ち葉と下草の色にとどめ、格子ごとにむらを付ける
+      // （地面まで紅葉の色に塗ると、涸沢が一面オレンジになった。指示書 18-9）
+      if (t.season.id === 'autumn') c = mix3(c, AUTUMN_FLOOR, 0.5 + 0.3 * r);
     } else c = pal.conifer;
   } else if (g === S.HAIMATSU) c = pal.haimatsu;
   else if (g === S.MEADOW) c = v === V.SASA ? pal.sasa : pal.meadow;
@@ -87,6 +90,9 @@ function cellColor(t: Terrain, pal: Pal, i: number, slope: number, out: number[]
     out[0] += (pal.trail[0] - out[0]) * a; out[1] += (pal.trail[1] - out[1]) * a; out[2] += (pal.trail[2] - out[2]) * a;
   }
 }
+
+/** 秋の林の地面（落ち葉と下草） */
+const AUTUMN_FLOOR: RGB = C(98, 96, 60);
 
 const mix3 = (a: RGB, b: RGB, k: number): RGB => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 

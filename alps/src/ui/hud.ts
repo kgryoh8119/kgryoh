@@ -322,7 +322,7 @@ export function createHud(o: HudOpts): Hud {
       ])));
       sheetBody.append(sec('まわり', kv([
         ['気温', `${s.env.airC.toFixed(0)}℃（体感 ${s.env.feelC.toFixed(0)}℃）`],
-        ['風', `${s.env.wind.toFixed(0)} m/s`],
+        ['風', `${s.env.windOut.toFixed(0)} m/s`],
         ['足もと', `${s.env.surfName}・斜度 ${s.env.slopeDeg.toFixed(0)}°`],
         ['電波', `${Math.round(s.env.signal * 100)}%`],
         ['背負う重さ', `${carriedKg(s).toFixed(1)} kg（${g.pack.liters} L のザック${p.fit.extraKg ? `・赤ちゃん ${p.fit.extraKg} kg` : ''}）`],
@@ -621,7 +621,7 @@ export function createHud(o: HudOpts): Hud {
       $('date').textContent = `${dateText(s.season, s.day)}・${s.day + 1}日目`;
       const w = WEATHER[s.weather.kind];
       $('wxIcon').textContent = s.light < 0.25 && s.weather.kind === 'clear' ? '🌙' : w.icon;
-      $('wxTxt').innerHTML = `${esc(w.label)} ${s.env.airC.toFixed(0)}℃<br><small>体感 ${s.env.feelC.toFixed(0)}℃・風 ${s.env.wind.toFixed(0)} m/s</small>`;
+      $('wxTxt').innerHTML = `${esc(w.label)} ${s.env.airC.toFixed(0)}℃<br><small>体感 ${s.env.feelC.toFixed(0)}℃・風 ${s.env.windOut.toFixed(0)} m/s</small>`;
       $('alt').textContent = Math.round(p.y).toLocaleString();
       const sc = $('btnScale');
       sc.textContent = s.slowReason ? '×1 ⚠' : s.scaleCap && s.scaleCap < s.timeScale ? `×${s.scaleCap} 🚁` : `×${s.timeScale}`;

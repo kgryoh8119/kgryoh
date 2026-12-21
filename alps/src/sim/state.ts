@@ -393,7 +393,7 @@ export interface GameState {
   /** 足あと（仲間がたどる） */
   crumbs: { x: number; z: number; y: number }[];
   /** 1 フレームの環境（表示用） */
-  env: { airC: number; feelC: number; wind: number; signal: number; surfName: string; slopeDeg: number; exposure: number; snow: number; capacityW: number };
+  env: { airC: number; feelC: number; wind: number; /** 外の風（服で弱める前。画面の表示・音・雨の向き） */ windOut: number; signal: number; surfName: string; slopeDeg: number; exposure: number; snow: number; capacityW: number };
   /** 目的地（ゴール）に着いたあとも歩き続ける */
   freeRoam: boolean;
   /** 確認モード（場所を選んで見て回る）：道から離れても道迷いにならない */

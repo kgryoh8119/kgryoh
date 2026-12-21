@@ -830,7 +830,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       stepPuffs(dt);
       props.update(s, dt, ground.inNear);
       const ww = s.weather.now;
-      precip.update(cp, time, { rain: ww.rain, snow: ww.snowfall, wind: s.env.wind, windDir: 0.7, day });
+      precip.update(cp, time, { rain: ww.rain, snow: ww.snowfall, wind: s.env.windOut, windDir: 0.7, day });
     } else precip.update(cp, time, { rain: 0, snow: 0, wind: 0, windDir: 0, day });
     const W = canvas.clientWidth || innerWidth, H = canvas.clientHeight || innerHeight;
     labels.update(farCam, W, H, time, U.uFogDen.value);

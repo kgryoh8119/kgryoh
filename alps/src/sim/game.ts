@@ -152,7 +152,7 @@ export function newGame(o: NewGameOptions): GameState {
     atHut: null,
     checkedIn: null,
     crumbs: [],
-    env: { airC: 10, feelC: 10, wind: 0, signal: 0, surfName: '', slopeDeg: 0, exposure: 0, snow: 0, capacityW: 0 },
+    env: { airC: 10, feelC: 10, wind: 0, windOut: 0, signal: 0, surfName: '', slopeDeg: 0, exposure: 0, snow: 0, capacityW: 0 },
     freeRoam: false,
   };
   if (o.quiet) s.hazardLevel = o.hazard ?? 0;
@@ -652,6 +652,8 @@ function physiology(s: GameState, dt: number, kg: number, exposure: number) {
   // ---- 環境
   const air = airTemp(doy, s.clock, p.y, s.weather);
   let wind = windAt(s.weather, exposure, s.t);
+  // 画面に出すのは外の風（下で、着ている物で体に当たる風を弱める。以前はそれを表示していたので、暴風雨でも 2〜4 m/s に見えた）
+  s.env.windOut = wind;
   let rain = s.weather.now.rain + s.weather.now.snowfall * 0.3;
   const winter = s.season.id === 'winter' || s.season.id === 'spring';
   let clo = 0.7 + s.look.wearClo + (winter && has(s.gear, 'winterwear') ? 0.9 : 0) + (p.wearDown ? 1.1 * (p.fit.downMul ?? 1) : 0) + (p.wearRain ? 0.25 : 0);

@@ -291,7 +291,7 @@ export function createSound(): Sound {
     // 風：強さ・標高・突風
     gustT -= dt;
     if (gustT <= 0) { gustT = 1.5 + Math.random() * 4; gust = Math.random(); }
-    const wv = s.env.wind * (0.75 + 0.5 * gust);
+    const wv = s.env.windOut * (0.75 + 0.5 * gust);
     const alt = Math.min(1, Math.max(0, (p.y - 1800) / 1200));
     set(wind!.g.gain, Math.min(0.5, 0.02 + wv * wv * 0.0016 + alt * 0.04), 0.8);
     set(wind!.f.frequency, 250 + wv * 55 + alt * 200, 0.8);

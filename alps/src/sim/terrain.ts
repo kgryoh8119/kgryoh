@@ -1191,7 +1191,8 @@ export function digCrater(t: Terrain, x: number, z: number, r: number, depth: nu
 
 /** やり直し用の複製（崩落のくぼみを元に戻す） */
 export function cloneTerrain(t: Terrain): Terrain {
-  return { ...t, craters: [], rev: t.rev + 1 };
+  // 積雪は季節で書き換えるので、元の地形と分ける（同じ配列のままだと、確認モードで冬にしたあと夏に戻しても雪が残った）
+  return { ...t, snow: t.snow.slice(), craters: [], rev: t.rev + 1 };
 }
 
 /** 経度・緯度 */
