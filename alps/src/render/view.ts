@@ -8,7 +8,7 @@ import { shakeAmp } from '../sim/rockfall.ts';
 import type { Rings } from './ground.ts';
 import type { GameState, GameEvent } from '../sim/state.ts';
 import type { WeatherKind } from '../sim/weather.ts';
-import { sunPosition } from '../sim/season.ts';
+import { dayOfYear, sunPosition } from '../sim/season.ts';
 import { charaById, bodyScale } from '../sim/chara.ts';
 import { LAYER_FAR, LAYER_NEAR, U, setLayer } from './shared.ts';
 import { createGround, NEAR_H } from './ground.ts';
@@ -802,6 +802,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       hour, sunElev: elev, sunAzim: azim, kind: w ? w.kind : title!.weather,
       fog: w ? w.now.fog : 0.000012, cloud: w ? w.now.cloud : 0.1, py: s ? s.player.y : cp.y,
       sea: s ? null : title!.sea ? 1 : null,
+      doy: s ? dayOfYear(s.season.month, s.season.day) + s.day : title!.doy,
     });
     const day = U.uDay.value;
     props.setNight(smoothstep(0.55, 0.1, day));

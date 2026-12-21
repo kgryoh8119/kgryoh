@@ -59,7 +59,7 @@ export function dateText(season: SeasonDef, dayIndex: number): string {
   return `${m}月${doy - DAYS_BEFORE[m - 1]}日`;
 }
 
-const LAT = 36.33, LON = 137.68;
+export const LAT = 36.33, LON = 137.68;
 const RAD = Math.PI / 180;
 
 /**

@@ -4,6 +4,8 @@ import { clamp, smoothstep } from '../sim/noise.ts';
 import type { WeatherKind } from '../sim/weather.ts';
 import type { GameState } from '../sim/state.ts';
 import { LAYER_FAR, LAYER_NEAR, SKY_GLSL, U } from './shared.ts';
+import { createStars } from './stars.ts';
+import { applyM, eqToLocal, eqVec, GAL_CENTER, GAL_POLE, localSidereal } from '../sim/stars.ts';
 
 const NOISE_GLSL = /* glsl */ `
 float h13(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
@@ -25,6 +27,8 @@ export interface SkyOpts {
   py: number;
   /** タイトル画面などで雲海を出す（雲海の高さを決める数 0〜1） */
   sea?: number | null;
+  /** 日付（1 月 1 日が 1）。星の向きに使う。ないときは 8 月 5 日 */
+  doy?: number;
 }
 
 export interface Sky {
@@ -42,10 +46,12 @@ export interface Sky {
 
 export function createSky(): Sky {
   const group = new THREE.Group();
+  const galN = { value: new THREE.Vector3(0, 1, 0) }, galC = { value: new THREE.Vector3(0, 0, 1) };
+  const stars = createStars();
 
   // ---- 空の球
   const skyMat = new THREE.ShaderMaterial({
-    uniforms: { ...U },
+    uniforms: { ...U, uGalN: galN, uGalC: galC },
     vertexShader: /* glsl */ `
       varying vec3 vDir;
       void main() {
@@ -58,6 +64,8 @@ export function createSky(): Sky {
       uniform float uTime;
       uniform float uCloud;
       uniform float uStars;
+      uniform vec3 uGalN;
+      uniform vec3 uGalC;
       ${SKY_GLSL}
       ${NOISE_GLSL}
       void main() {
@@ -66,20 +74,20 @@ export function createSky(): Sky {
         float cs = dot(d, uSunDir);
         float sunVis = (1.0 - 0.9 * uOvercast) * smoothstep(-0.03, 0.01, uSunDir.y + d.y * 0.0);
         c += vec3(1.0, 0.86, 0.62) * smoothstep(0.99968, 0.99988, cs) * 40.0 * sunVis;
-        // 星
+        // 天の川：銀河面（uGalN が北銀極、uGalC が銀河中心の向き）に沿った帯。中心（いて座）ほど明るく太く、暗黒帯で割れる。
+        // 星は render/stars.ts の点で描く
         if (uStars > 0.01 && d.y > -0.02) {
-          vec3 p = d * 380.0;
-          vec3 ci = floor(p);
-          float h = h13(ci);
-          if (h > 0.9965) {
-            vec3 f = fract(p) - 0.5;
-            float b = smoothstep(0.32, 0.0, length(f)) * (h - 0.9965) / 0.0035;
-            float tw = 0.75 + 0.25 * sin(uTime * 2.0 + h * 400.0);
-            c += vec3(0.85, 0.9, 1.0) * b * b * 3.0 * tw * uStars * (1.0 - uOvercast);
-          }
-          // 天の川（ぼんやり）
-          float band = exp(-pow(dot(d, normalize(vec3(0.35, 0.55, -0.76))) / 0.16, 2.0));
-          c += vec3(0.05, 0.055, 0.07) * band * fbm(d.xz * 9.0 + d.y * 3.0) * uStars * (1.0 - uOvercast);
+          float gb = dot(d, uGalN);
+          vec3 ip = normalize(d - uGalN * gb + 1e-5);
+          float cl = dot(ip, uGalC);
+          float gl = atan(dot(ip, cross(uGalN, uGalC)), cl);
+          float wid = 0.11 + 0.08 * max(cl, 0.0);
+          float band = exp(-pow(gb / wid, 2.0));
+          float bright = 0.3 + 0.7 * pow(cl * 0.5 + 0.5, 3.0);
+          float mott = 0.35 + 1.1 * fbm(vec2(gl * 7.0, gb * 9.0) + 3.1) * fbm(vec2(gl * 13.0, gb * 17.0) + 8.7);
+          float rift = 1.0 - 0.55 * exp(-pow((gb - 0.02 + 0.02 * sin(gl * 5.0)) / 0.035, 2.0)) * smoothstep(-0.3, 0.7, cl) * smoothstep(0.3, 0.7, fbm(vec2(gl * 6.0, gb * 12.0)));
+          float horizon = smoothstep(-0.01, 0.3, d.y);
+          c += vec3(0.042, 0.042, 0.05) * band * bright * mott * rift * horizon * uStars * (1.0 - uOvercast);
         }
         // 雲（高さ 6 km の板に描いた模様）
         if (d.y > 0.0) {
@@ -88,7 +96,8 @@ export function createSky(): Sky {
           float cov = smoothstep(1.02 - uCloud * 0.75, 1.22 - uCloud * 0.6, n + 0.25);
           float shade = 0.55 + 0.45 * smoothstep(0.3, 0.9, fbm(p * 1.7 + 3.0));
           vec3 lit = mix(vec3(0.9, 0.92, 0.95), vec3(1.25, 0.70, 0.42), uGlow * (0.4 + 0.6 * pow(max(cs, 0.0), 2.0)));
-          vec3 cc = lit * (0.03 + 0.97 * uDay) * shade * (1.0 - 0.45 * uOvercast);
+          // 夜の雲は星を隠す暗い影（以前は 0.03 の明るさが残り、夜も灰色に光って見えた。指示書 18-9）
+          vec3 cc = lit * (0.004 + 0.996 * uDay) * shade * (1.0 - 0.45 * uOvercast);
           c = mix(c, cc, cov * smoothstep(0.0, 0.1, d.y) * (1.0 - 0.5 * uOvercast));
         }
         gl_FragColor = vec4(c, 1.0);
@@ -103,7 +112,7 @@ export function createSky(): Sky {
   dome.renderOrder = -10;
   dome.frustumCulled = false;
   dome.layers.set(LAYER_FAR);
-  group.add(dome);
+  group.add(dome, stars.points);
 
   // ---- 雲海（谷を埋める雲の海。朝に多い）
   const rectNear = { value: new THREE.Vector4() };
@@ -190,6 +199,11 @@ export function createSky(): Sky {
       U.uCloud.value = clamp(0.25 + o.cloud * 0.75, 0, 1);
       U.uGlow.value = Math.exp(-(((o.sunElev - 1.5) / 7) ** 2)) * (1 - 0.8 * over);
       U.uStars.value = smoothstep(-6, -14, o.sunElev);
+      // 星と天の川の向き：日付と時刻の恒星時で、赤道座標をこの場所の空へ回す
+      const M = eqToLocal(localSidereal(o.doy ?? 217, o.hour));
+      stars.setFrame(M, cam);
+      galN.value.set(...applyM(M, eqVec(...GAL_POLE)));
+      galC.value.set(...applyM(M, eqVec(...GAL_CENTER)));
       // 見通し：晴れでも昼過ぎは少しかすむ
       const haze = 1 + 0.6 * smoothstep(10, 15, o.hour) - 0.3 * smoothstep(16, 19, o.hour);
       U.uFogDen.value = Math.max(o.fog, 1 / 110000) * haze;
