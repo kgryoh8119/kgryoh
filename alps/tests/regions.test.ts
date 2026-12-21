@@ -3,6 +3,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { decodeCore } from '../src/sim/data.ts';
 import { buildTerrain, placeByName, type Terrain } from '../src/sim/terrain.ts';
+import { standardFor } from '../src/sim/stdtime.ts';
 import { planRoute } from '../src/sim/route.ts';
 import { PRACTICE } from '../src/sim/practice.ts';
 import { REGIONS, regionById, seasonOf } from '../src/sim/regions.ts';
@@ -43,6 +44,7 @@ describe('山域の表', () => {
       expect(courseLock(emptyCareer(), c)).toBeNull();
       expect(c.purpose, c.id).toBeTruthy();
       for (const n of c.summits) expect(peakDef(n), n).toBeTruthy();
+      if (c.std?.to) expect(c.stops).toContain(c.std.to);
     }
   });
 });
@@ -81,12 +83,17 @@ for (const R of PRACTICE) {
       it(`${c.name}：つながっていて、標準の時間・距離に近い`, () => {
         const S = c.stops.map((n) => placeByName(t, n)!);
         S.forEach((s, i) => expect(s, c.stops[i]).toBeTruthy());
-        const r = planRoute(t, S)!;
-        expect(r).toBeTruthy();
+        const all = planRoute(t, S)!;
+        expect(all).toBeTruthy();
         if (!c.std) return;
+        const r = c.std.to ? planRoute(t, S.slice(0, c.stops.indexOf(c.std.to) + 1))! : all;
         const k = (r.hours * 60) / c.std.min;
         expect(k, `${(r.hours * 60).toFixed(0)} 分 / ${c.std.min} 分`).toBeGreaterThan(0.7);
         expect(k, `${(r.hours * 60).toFixed(0)} 分 / ${c.std.min} 分`).toBeLessThan(1.4);
+        // 画面に出すコースタイムは、公表の値とそろう
+        const st = standardFor(all, R.id), at = c.std.to ? st.stopH[c.stops.indexOf(c.std.to)] : st.hours;
+        expect(at * 60).toBeCloseTo(c.std.min, 3);
+        for (let i = 1; i < st.stopH.length; i++) expect(st.stopH[i], c.stops[i]).toBeGreaterThan(st.stopH[i - 1]);
         if (c.std.km) expect(Math.abs(r.length / 1000 / c.std.km - 1), `${(r.length / 1000).toFixed(2)} km / ${c.std.km} km`).toBeLessThan(0.15);
       });
       it(`${c.name}：歩き切れる`, () => {

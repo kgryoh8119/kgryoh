@@ -1,6 +1,7 @@
 // 山行の計画（季節・コース・人数・泊まり方・出発時刻・遊び方）と、パッキング（身につける物・何をいくつ持つか）。
 // コースはいつも登山口から始まり、下山口で終わる。山頂は途中の目標
 import { SEASON_ORDER, type SeasonId } from '../sim/season.ts';
+import { standardFor } from '../sim/stdtime.ts';
 import { REGIONS, regionById, seasonOf, type RegionId } from '../sim/regions.ts';
 import { planRoute, hm, type Route } from '../sim/route.ts';
 import { recommendForRoute, supplyNeed, type SupplyNeed } from '../sim/supply.ts';
@@ -151,6 +152,7 @@ export function createPlanUi(opts: {
     if (r === undefined) {
       const pl = stops.map((n) => placeByName(terrain!, n)).filter((q): q is Place => !!q);
       r = pl.length >= 2 && pl.length === stops.length ? planRoute(terrain, pl) : null;
+      if (r) r = standardFor(r, terrain.region.id);
       routeCache.set(key, r);
     }
     return r;

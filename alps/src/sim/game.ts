@@ -26,6 +26,7 @@ import { topDist } from './yari.ts';
 import { cosmeticOf, defaultSel, type Cosmetic } from './wardrobe.ts';
 import { repel } from './party.ts';
 import { courseById } from './mountains.ts';
+import { standardFor } from './stdtime.ts';
 import { stepBokka } from './bokka.ts';
 
 export type Action =
@@ -85,7 +86,8 @@ export function newGame(o: NewGameOptions): GameState {
   const stopNames = o.stops?.length ? o.stops : ['槍ヶ岳山荘'];
   const stops = stopNames.map((n) => placeByName(terrain, n)).filter((p): p is Place => !!p);
   if (!stops.length) throw new Error(`地点が見つからない: ${stopNames.join(', ')}`);
-  const route = stops.length > 1 ? planRoute(terrain, stops) : null;
+  const plain = stops.length > 1 ? planRoute(terrain, stops) : null;
+  const route = plain && standardFor(plain, terrain.region.id);
   const start = route ? route.pts[0] : nearestTrail(terrain, stops[0].x, stops[0].z).pt;
   const fitId = o.fitness ?? 'normal';
   const fit = o.chara?.fit ?? FITNESS[fitId];

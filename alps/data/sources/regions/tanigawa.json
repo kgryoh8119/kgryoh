@@ -1,0 +1,923 @@
+{
+ "region": "tanigawa",
+ "name": "谷川岳",
+ "bbox": {
+  "lonW": 138.88,
+  "lonE": 138.99,
+  "latS": 36.78,
+  "latN": 36.88
+ },
+ "peaks": [
+  {
+   "id": "toma",
+   "name": "トマの耳",
+   "kana": "とまのみみ",
+   "lat": 36.834395,
+   "lon": 138.930212,
+   "ele": 1963,
+   "eleDemM": 1956.9,
+   "eleSource": "公表値または OSM の ele タグ",
+   "osm": "n:3261275246",
+   "sure": "verified",
+   "sources": [
+    "https://yamahack.com/",
+    "https://www.openstreetmap.org/node/3261275246",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "公表標高 1,963 m（OSM の ele と一致）。双耳峰の南側の耳。"
+  },
+  {
+   "id": "oki",
+   "name": "オキの耳",
+   "kana": "おきのみみ",
+   "lat": 36.837108,
+   "lon": 138.930179,
+   "ele": 1977,
+   "eleDemM": 1971.6,
+   "eleSource": "公表値または OSM の ele タグ",
+   "osm": "n:3261275245",
+   "sure": "verified",
+   "sources": [
+    "https://yamahack.com/",
+    "https://www.openstreetmap.org/node/3261275245",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "公表標高 1,977 m。双耳峰の北側の耳。トマの耳から北へ約 300 m。"
+  },
+  {
+   "id": "ichinokuradake",
+   "name": "一ノ倉岳",
+   "kana": "いちのくらだけ",
+   "lat": 36.847113,
+   "lon": 138.924367,
+   "ele": 1974,
+   "eleDemM": 1974,
+   "eleSource": "公表値または OSM の ele タグ",
+   "osm": "n:3261275206",
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/3261275206",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM の ele=1974.1。一ノ倉沢の上。避難小屋あり。"
+  }
+ ],
+ "huts": [
+  {
+   "id": "kata_no_koya",
+   "name": "谷川岳肩ノ小屋",
+   "lat": 36.833042,
+   "lon": 138.929711,
+   "ele": 1914,
+   "eleSource": "国土地理院 DEM5A（座標から読み取り）",
+   "osm": "w:909911479",
+   "sure": "verified",
+   "sources": [
+    "https://yamahack.com/",
+    "https://www.openstreetmap.org/way/909911479",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "トマの耳の手前の鞍部（肩）にある山小屋。OSM の建物外形。標高は DEM。",
+   "kind": "hut",
+   "footprint": {
+    "longM": 17.1,
+    "shortM": 8.5,
+    "longAxisBearingDeg": 140,
+    "source": "OSM の建物外形から計算",
+    "sure": "verified"
+   },
+   "building": {
+    "levels": 1,
+    "roof": "赤",
+    "wall": "白",
+    "sure": "estimated",
+    "note": "階数・色は OSM や公表資料からは確定できず推定。写真での確認が要る"
+   },
+   "entrance": {
+    "side": "西",
+    "sure": "estimated",
+    "note": "最も近い道（16 m）の側を入口側と推定"
+   }
+  },
+  {
+   "id": "kumaana_hinan",
+   "name": "熊穴沢避難小屋",
+   "lat": 36.823248,
+   "lon": 138.93605,
+   "ele": 1472,
+   "eleSource": "国土地理院 DEM5A（座標から読み取り）",
+   "osm": "w:909232526",
+   "sure": "verified",
+   "sources": [
+    "https://yamahack.com/",
+    "https://www.openstreetmap.org/way/909232526",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "天神尾根の避難小屋（無人）。OSM の建物外形。標高は DEM。",
+   "kind": "shelter",
+   "footprint": {
+    "longM": 5.1,
+    "shortM": 3.8,
+    "longAxisBearingDeg": 103,
+    "source": "OSM の建物外形から計算",
+    "sure": "verified"
+   },
+   "building": {
+    "levels": 1,
+    "roof": "灰",
+    "wall": "木",
+    "sure": "estimated",
+    "note": "階数・色は OSM や公表資料からは確定できず推定。写真での確認が要る"
+   },
+   "entrance": {
+    "side": "北",
+    "sure": "estimated",
+    "note": "最も近い道（7 m）の側を入口側と推定"
+   }
+  },
+  {
+   "id": "ichinokura_hinan",
+   "name": "一ノ倉岳避難小屋",
+   "lat": 36.847053,
+   "lon": 138.924633,
+   "ele": 1973,
+   "eleSource": "国土地理院 DEM5A（座標から読み取り）",
+   "osm": "w:941136079",
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/941136079",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "一ノ倉岳山頂付近の避難小屋（無人）。",
+   "kind": "shelter",
+   "footprint": {
+    "longM": 2.2,
+    "shortM": 1.2,
+    "longAxisBearingDeg": 91,
+    "source": "OSM の建物外形から計算",
+    "sure": "verified"
+   },
+   "building": {
+    "levels": 1,
+    "roof": "灰",
+    "wall": "木",
+    "sure": "estimated",
+    "note": "階数・色は OSM や公表資料からは確定できず推定。写真での確認が要る"
+   },
+   "entrance": {
+    "side": "南",
+    "sure": "estimated",
+    "note": "最も近い道（4 m）の側を入口側と推定"
+   }
+  }
+ ],
+ "trailheads": [
+  {
+   "id": "doai_guchi",
+   "name": "土合口（谷川岳ロープウェイ山麓駅）",
+   "lat": 36.836358,
+   "lon": 138.961899,
+   "ele": 743,
+   "eleSource": "国土地理院 DEM5A（座標から読み取り）",
+   "osm": "n:2804972401",
+   "sure": "estimated",
+   "sources": [
+    "https://yamahack.com/",
+    "https://www.openstreetmap.org/node/2804972401",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "ロープウェイ（ゴンドラ）の山麓駅。標高は DEM。土合橋・登山指導センターの近く。"
+  },
+  {
+   "id": "tenjindaira",
+   "name": "天神平駅（ロープウェイ山頂駅）",
+   "lat": 36.818111,
+   "lon": 138.949105,
+   "ele": 1319,
+   "eleDemM": 1319.3,
+   "eleSource": "公表値または OSM の ele タグ",
+   "osm": "n:766785417",
+   "sure": "verified",
+   "sources": [
+    "https://yamahack.com/",
+    "https://www.openstreetmap.org/node/766785417",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "指示書の標高 1,319 m（片道約 7 分）。駅の位置は OSM の aerialway=station。"
+  },
+  {
+   "id": "nishikuro_start",
+   "name": "西黒尾根登山口",
+   "lat": 36.8366415,
+   "lon": 138.9605879,
+   "ele": 793,
+   "eleSource": "国土地理院 DEM5A（座標から読み取り）",
+   "osm": "w:180762145",
+   "sure": "estimated",
+   "sources": [
+    "https://www.openstreetmap.org/way/180762145",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM の「西黒尾根」の下端。土合橋の近く。位置は道の端。"
+  },
+  {
+   "id": "doai_st",
+   "name": "土合駅（JR 上越線）",
+   "lat": 36.830417,
+   "lon": 138.964686,
+   "ele": 725,
+   "eleSource": "国土地理院 DEM5A（座標から読み取り）",
+   "osm": "n:3548915148",
+   "sure": "estimated",
+   "sources": [
+    "https://www.openstreetmap.org/node/3548915148",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "日本一のモグラ駅として知られる。地上の駅舎の位置。"
+  }
+ ],
+ "junctions": [
+  {
+   "id": "ichinokura_deai",
+   "name": "一ノ倉沢出合",
+   "lat": 36.847483,
+   "lon": 138.942788,
+   "ele": 879,
+   "eleSource": "国土地理院 DEM10B（ゲームの地形）",
+   "sure": "verified",
+   "sources": [
+    "https://cyberjapandata.gsi.go.jp/xyz/experimental_bvmap/ (登山道の線・注記)",
+    "https://yamahack.com/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)"
+   ],
+   "note": "地理院の標準地図の注記「一ノ倉沢」のわきで、車道（旧国道）が沢を渡る所。"
+  },
+  {
+   "id": "tengu_tomari",
+   "name": "天狗の留まり場",
+   "lat": 36.828981,
+   "lon": 138.931549,
+   "ele": 1725,
+   "eleSource": "国土地理院 DEM5A（座標から読み取り）",
+   "sure": "estimated",
+   "sources": [
+    "https://yamahack.com/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "熊穴沢避難小屋と肩ノ小屋の間の岩場の目印（天狗の溜まり場とも書く）。OSM に無く、位置は熊穴沢避難小屋〜肩ノ小屋の道の 6 割の所と推定（現地の位置は未確認）。"
+  },
+  {
+   "id": "nishikuro_bunki",
+   "name": "西黒尾根との分かれ",
+   "lat": 36.8329,
+   "lon": 138.931,
+   "ele": 1907,
+   "eleSource": "国土地理院 DEM5A（座標から読み取り）",
+   "sure": "estimated",
+   "sources": [
+    "https://yamahack.com/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "指示書：トマの耳の近くで西黒尾根への分かれ道があり、下りで間違えやすい。OSM の西黒尾根の上端。"
+  },
+  {
+   "id": "gangou_bunki",
+   "name": "巌剛新道との合流",
+   "lat": 36.8314,
+   "lon": 138.9409,
+   "ele": 1499,
+   "eleSource": "国土地理院 DEM5A（座標から読み取り）",
+   "sure": "estimated",
+   "sources": [
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM の無名の道が西黒尾根から北東へ土合方面へ下る。巌剛新道と推定（名前は OSM に無い）。"
+  },
+  {
+   "id": "gangou_start",
+   "name": "巌剛新道の下端（推定）",
+   "lat": 36.840695,
+   "lon": 138.95273,
+   "ele": 836,
+   "eleSource": "国土地理院 DEM5A（座標から読み取り）",
+   "sure": "estimated",
+   "sources": [
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM の無名の道の下端。巌剛新道の登山口側と推定。名前・位置とも要確認。"
+  }
+ ],
+ "courses": [
+  {
+   "id": "tenjin",
+   "name": "天神尾根（天神平からトマ・オキの耳）",
+   "purpose": "鎖場・岩場・天気の急変・残雪期の雪の練習。濡れた岩の歩き方と、西黒尾根との分かれの見分け。",
+   "points": [
+    "tenjindaira",
+    "kumaana_hinan",
+    "tengu_tomari",
+    "kata_no_koya",
+    "toma",
+    "oki"
+   ],
+   "pointCoords": [
+    {
+     "ref": "tenjindaira",
+     "lat": 36.818111,
+     "lon": 138.949105
+    },
+    {
+     "ref": "kumaana_hinan",
+     "lat": 36.823248,
+     "lon": 138.93605
+    },
+    {
+     "ref": "tengu_tomari",
+     "lat": 36.828981,
+     "lon": 138.931549
+    },
+    {
+     "ref": "kata_no_koya",
+     "lat": 36.833042,
+     "lon": 138.929711
+    },
+    {
+     "ref": "toma",
+     "lat": 36.834395,
+     "lon": 138.930212
+    },
+    {
+     "ref": "oki",
+     "lat": 36.837108,
+     "lon": 138.930179
+    }
+   ],
+   "sections": [
+    {
+     "from": "tenjindaira",
+     "to": "kumaana_hinan",
+     "minutes": 45,
+     "minutesSure": "estimated",
+     "minutesBasis": "指示書・出典の記載値（原典ページは未再確認）",
+     "distanceM": 1457,
+     "ascentM": 192,
+     "descentM": 41,
+     "ways": [
+      "path"
+     ],
+     "sure": "verified"
+    },
+    {
+     "from": "kumaana_hinan",
+     "to": "tengu_tomari",
+     "minutes": 45,
+     "minutesSure": "estimated",
+     "minutesBasis": "指示書・出典の記載値（原典ページは未再確認）",
+     "distanceM": 838,
+     "ascentM": 249,
+     "descentM": 0,
+     "ways": [
+      "path"
+     ],
+     "sure": "verified"
+    },
+    {
+     "from": "tengu_tomari",
+     "to": "kata_no_koya",
+     "minutes": 38,
+     "minutesSure": "estimated",
+     "minutesBasis": "指示書・出典の記載値（原典ページは未再確認）",
+     "distanceM": 557,
+     "ascentM": 185,
+     "descentM": 0,
+     "ways": [
+      "path"
+     ],
+     "sure": "verified"
+    },
+    {
+     "from": "kata_no_koya",
+     "to": "toma",
+     "minutes": 10,
+     "minutesSure": "estimated",
+     "minutesBasis": "指示書・出典の記載値（原典ページは未再確認）",
+     "distanceM": 221,
+     "ascentM": 43,
+     "descentM": 1,
+     "ways": [
+      "path",
+      "ぐんま県境稜線トレイル"
+     ],
+     "sure": "verified"
+    },
+    {
+     "from": "toma",
+     "to": "oki",
+     "minutes": 8,
+     "minutesSure": "estimated",
+     "minutesBasis": "指示書・出典の記載値（原典ページは未再確認）",
+     "distanceM": 326,
+     "ascentM": 41,
+     "descentM": 26,
+     "ways": [
+      "ぐんま県境稜線トレイル"
+     ],
+     "sure": "verified"
+    }
+   ],
+   "totals": {
+    "minutes": 146,
+    "distanceM": 3400,
+    "ascentM": 710,
+    "descentM": 68
+   },
+   "sure": "estimated",
+   "sources": [
+    "https://yamahack.com/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "指示書：天神平→熊穴沢避難小屋 約 45 分→肩ノ小屋 約 83 分→トマの耳・オキの耳 約 18 分。往復 6.84 km・累積 719 m（YAMA HACK の記載、原典未再確認）。体力★2・技術★3。熊穴沢避難小屋〜肩ノ小屋の 83 分は天狗の留まり場で二分（距離比の推定）。 時間は mins 指定のない区間は「距離 11 分/km＋登り 0.14 分/m＋下り 0.07 分/m」の式による推定（休憩なし）。距離・累積標高は OSM の道と国土地理院 DEM5A から計算。"
+  },
+  {
+   "id": "nishikuro",
+   "name": "西黒尾根（土合から肩ノ小屋）",
+   "purpose": "岩場と鎖、急な尾根の登り（標高差約 1,100 m）。下りで使うと道を間違えやすい所の復習。",
+   "points": [
+    "nishikuro_start",
+    "gangou_bunki",
+    "nishikuro_bunki",
+    "kata_no_koya"
+   ],
+   "pointCoords": [
+    {
+     "ref": "nishikuro_start",
+     "lat": 36.836641,
+     "lon": 138.960588
+    },
+    {
+     "ref": "gangou_bunki",
+     "lat": 36.8314,
+     "lon": 138.9409
+    },
+    {
+     "ref": "nishikuro_bunki",
+     "lat": 36.8329,
+     "lon": 138.931
+    },
+    {
+     "ref": "kata_no_koya",
+     "lat": 36.833042,
+     "lon": 138.929711
+    }
+   ],
+   "sections": [
+    {
+     "from": "nishikuro_start",
+     "to": "gangou_bunki",
+     "minutes": 125,
+     "minutesSure": "estimated",
+     "minutesBasis": "式による推定",
+     "distanceM": 2143,
+     "ascentM": 716,
+     "descentM": 10,
+     "ways": [
+      "西黒尾根"
+     ],
+     "sure": "verified"
+    },
+    {
+     "from": "gangou_bunki",
+     "to": "nishikuro_bunki",
+     "minutes": 70,
+     "minutesSure": "estimated",
+     "minutesBasis": "式による推定",
+     "distanceM": 1005,
+     "ascentM": 407,
+     "descentM": 0,
+     "ways": [
+      "西黒尾根"
+     ],
+     "sure": "verified"
+    },
+    {
+     "from": "nishikuro_bunki",
+     "to": "kata_no_koya",
+     "minutes": 5,
+     "minutesSure": "estimated",
+     "minutesBasis": "式による推定",
+     "distanceM": 151,
+     "ascentM": 4,
+     "descentM": 1,
+     "ways": [
+      "path"
+     ],
+     "sure": "verified"
+    }
+   ],
+   "totals": {
+    "minutes": 200,
+    "distanceM": 3299,
+    "ascentM": 1127,
+    "descentM": 11
+   },
+   "sure": "estimated",
+   "sources": [
+    "https://yamahack.com/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "区間の時間は式による推定。西黒尾根は日本三大急登のひとつと言われるが、数字の出典は未確認。 時間は mins 指定のない区間は「距離 11 分/km＋登り 0.14 分/m＋下り 0.07 分/m」の式による推定（休憩なし）。距離・累積標高は OSM の道と国土地理院 DEM5A から計算。"
+  },
+  {
+   "id": "gangou",
+   "name": "巌剛新道（推定）",
+   "purpose": "西黒尾根より岩場が少ない道の選び方。",
+   "points": [
+    "gangou_start",
+    "gangou_bunki"
+   ],
+   "pointCoords": [
+    {
+     "ref": "gangou_start",
+     "lat": 36.840695,
+     "lon": 138.95273
+    },
+    {
+     "ref": "gangou_bunki",
+     "lat": 36.8314,
+     "lon": 138.9409
+    }
+   ],
+   "sections": [
+    {
+     "from": "gangou_start",
+     "to": "gangou_bunki",
+     "minutes": 110,
+     "minutesSure": "estimated",
+     "minutesBasis": "式による推定",
+     "distanceM": 1665,
+     "ascentM": 660,
+     "descentM": 0,
+     "ways": [
+      "path"
+     ],
+     "sure": "verified"
+    }
+   ],
+   "totals": {
+    "minutes": 110,
+    "distanceM": 1665,
+    "ascentM": 660,
+    "descentM": 0
+   },
+   "sure": "estimated",
+   "sources": [
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "道の名前を確かめられないため、ゲームのコースにはしない。OSM の名前の無い道を巌剛新道と推定したため、コース全体が推定。 時間は mins 指定のない区間は「距離 11 分/km＋登り 0.14 分/m＋下り 0.07 分/m」の式による推定（休憩なし）。距離・累積標高は OSM の道と国土地理院 DEM5A から計算。",
+   "playable": false
+  },
+  {
+   "id": "ichinokura",
+   "name": "一ノ倉沢出合（土合口から往復）",
+   "purpose": "なぜここが危ないのか（天候急変・道迷い）を学ぶ。出合までは舗装路ではなく旧道の歩き。",
+   "points": [
+    "土合口駅（谷川岳ロープウェイ）",
+    "一ノ倉沢出合",
+    "土合口駅（谷川岳ロープウェイ）"
+   ],
+   "pointCoords": [
+    {
+     "ref": "土合口駅（谷川岳ロープウェイ）",
+     "lat": 36.836235,
+     "lon": 138.962084
+    },
+    {
+     "ref": "一ノ倉沢出合",
+     "lat": 36.847483,
+     "lon": 138.942788
+    },
+    {
+     "ref": "土合口駅（谷川岳ロープウェイ）",
+     "lat": 36.836235,
+     "lon": 138.962084
+    }
+   ],
+   "sections": [
+    {
+     "from": "土合口駅（谷川岳ロープウェイ）",
+     "to": "一ノ倉沢出合",
+     "minutes": 65,
+     "minutesSure": "estimated",
+     "minutesBasis": "距離と傾きからの推定",
+     "distanceM": 3545,
+     "ascentM": 197,
+     "descentM": 54,
+     "sure": "verified"
+    },
+    {
+     "from": "一ノ倉沢出合",
+     "to": "土合口駅（谷川岳ロープウェイ）",
+     "minutes": 58,
+     "minutesSure": "estimated",
+     "minutesBasis": "距離と傾きからの推定",
+     "distanceM": 3545,
+     "ascentM": 54,
+     "descentM": 197,
+     "sure": "verified"
+    }
+   ],
+   "totals": {
+    "minutes": 123,
+    "distanceM": 7090,
+    "ascentM": 251,
+    "descentM": 251
+   },
+   "sure": "estimated",
+   "sources": [
+    "https://yamahack.com/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "距離・累積標高は国土地理院の登山道の線と標高（ゲームの地形）から計算。"
+  }
+ ],
+ "hazards": [
+  {
+   "id": "tg_cliff",
+   "name": "右が崖の所（天神尾根）",
+   "lat": 36.830869,
+   "lon": 138.930511,
+   "sure": "estimated",
+   "sources": [
+    "https://yamahack.com/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "指示書：熊穴沢避難小屋から先は右が崖の所がある（YAMA HACK の記載）。位置は区間内の推定。",
+   "kind": "exposure",
+   "severity": "high"
+  },
+  {
+   "id": "tg_wet",
+   "name": "濡れた岩の滑り",
+   "lat": 36.826943,
+   "lon": 138.933589,
+   "sure": "estimated",
+   "sources": [
+    "https://yamahack.com/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "濡れた岩は滑る（YAMA HACK の記載）。位置は区間内の推定。",
+   "kind": "slippery",
+   "severity": "mid"
+  },
+  {
+   "id": "tg_bunki",
+   "name": "西黒尾根との分かれ（下りで間違えやすい）",
+   "lat": 36.8329,
+   "lon": 138.931,
+   "sure": "estimated",
+   "sources": [
+    "https://yamahack.com/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "指示書：トマの耳の近くで西黒尾根への分かれ道があり、下りで間違えやすい。位置は OSM の西黒尾根の上端。",
+   "kind": "wrong_way",
+   "severity": "high"
+  },
+  {
+   "id": "tg_weather",
+   "name": "天候の急変（稜線）",
+   "lat": 36.833042,
+   "lon": 138.929711,
+   "sure": "estimated",
+   "sources": [
+    "https://yamahack.com/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "山の天気が変わりやすい。ゲームでは天候急変と道迷いを強めにする（指示書）。",
+   "kind": "weather",
+   "severity": "high"
+  },
+  {
+   "id": "tg_snow",
+   "name": "残雪期の雪・豪雪と雪崩（冬〜春）",
+   "lat": 36.83112,
+   "lon": 138.930497,
+   "sure": "estimated",
+   "sources": [
+    "https://yamahack.com/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "指示書：谷川岳は豪雪と雪崩の季節がある。残雪期の雪の練習場。位置は推定。",
+   "kind": "snow",
+   "severity": "high"
+  },
+  {
+   "id": "tg_ichinokura",
+   "name": "一ノ倉沢の岩壁",
+   "lat": 36.847483,
+   "lon": 138.942788,
+   "sure": "estimated",
+   "sources": [
+    "https://bunshun.jp/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "指示書：高さ・幅とも約 1,000 m の岩壁。慰霊碑の名前は八百数十人（文春オンラインの記載、原典未再確認）。なぜ危ないかを学ぶ場所。位置は出合の点。",
+   "kind": "cliff",
+   "severity": "high"
+  }
+ ],
+ "features": [
+  {
+   "id": "tg_gondola",
+   "kind": "gondola",
+   "name": "谷川岳ロープウェイ（土合口〜天神平）",
+   "start": {
+    "lat": 36.836358,
+    "lon": 138.961899,
+    "ele": 743
+   },
+   "end": {
+    "lat": 36.818111,
+    "lon": 138.949105,
+    "ele": 1319
+   },
+   "lengthM": 2327,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/61414271",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM（aerialway=gondola）。指示書：片道約 7 分（原典未再確認）。",
+   "minutes": 7
+  },
+  {
+   "id": "tg_chair",
+   "kind": "lift",
+   "name": "天神峠ペアリフト",
+   "start": {
+    "lat": 36.815654,
+    "lon": 138.946079,
+    "ele": 1489
+   },
+   "end": {
+    "lat": 36.818111,
+    "lon": 138.949105,
+    "ele": 1319
+   },
+   "lengthM": 384,
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/61414272",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM（aerialway=chair_lift）。位置は OSM の駅の点。"
+  },
+  {
+   "id": "tg_chain1",
+   "kind": "chain",
+   "name": "鎖場（熊穴沢避難小屋の先）",
+   "start": {
+    "lat": 36.824678,
+    "lon": 138.934674,
+    "ele": 1533
+   },
+   "end": {
+    "lat": 36.825608,
+    "lon": 138.934124,
+    "ele": 1591
+   },
+   "lengthM": 114,
+   "sure": "estimated",
+   "sources": [
+    "https://yamahack.com/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "鎖場の位置は区間内のおおよその範囲（OSM に鎖の記載が無いため）。指示書：熊穴沢避難小屋から先は鎖場が増える。"
+  },
+  {
+   "id": "tg_chain2",
+   "kind": "chain",
+   "name": "鎖場（天狗の留まり場の手前）",
+   "start": {
+    "lat": 36.827585,
+    "lon": 138.933297,
+    "ele": 1669
+   },
+   "end": {
+    "lat": 36.828465,
+    "lon": 138.932118,
+    "ele": 1702
+   },
+   "lengthM": 143,
+   "sure": "estimated",
+   "sources": [
+    "https://yamahack.com/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "鎖場の位置は区間内のおおよその範囲（OSM に鎖の記載が無いため）。指示書：熊穴沢避難小屋から先は鎖場が増える。"
+  },
+  {
+   "id": "tg_chain3",
+   "kind": "chain",
+   "name": "鎖場（天狗の留まり場の先）",
+   "start": {
+    "lat": 36.829545,
+    "lon": 138.931025,
+    "ele": 1752
+   },
+   "end": {
+    "lat": 36.830384,
+    "lon": 138.930616,
+    "ele": 1793
+   },
+   "lengthM": 100,
+   "sure": "estimated",
+   "sources": [
+    "https://yamahack.com/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "鎖場の位置は区間内のおおよその範囲（OSM に鎖の記載が無いため）。指示書：熊穴沢避難小屋から先は鎖場が増える。"
+  },
+  {
+   "id": "tg_chain4",
+   "kind": "chain",
+   "name": "鎖場（肩ノ小屋の下）",
+   "start": {
+    "lat": 36.831596,
+    "lon": 138.930556,
+    "ele": 1849
+   },
+   "end": {
+    "lat": 36.832463,
+    "lon": 138.93026,
+    "ele": 1893
+   },
+   "lengthM": 100,
+   "sure": "estimated",
+   "sources": [
+    "https://yamahack.com/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "鎖場の位置は区間内のおおよその範囲（OSM に鎖の記載が無いため）。指示書：熊穴沢避難小屋から先は鎖場が増える。"
+  },
+  {
+   "id": "tg_rock",
+   "kind": "rock",
+   "name": "岩場（濡れると滑る）",
+   "start": {
+    "lat": 36.830384,
+    "lon": 138.930616,
+    "ele": 1793
+   },
+   "end": {
+    "lat": 36.831596,
+    "lon": 138.930556,
+    "ele": 1849
+   },
+   "lengthM": 135,
+   "sure": "estimated",
+   "sources": [
+    "https://yamahack.com/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "岩が露出した登り。位置は区間内の推定。"
+  }
+ ],
+ "license": {
+  "osm": "OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright)",
+  "note": "このファイルの座標・道・建物外形は OpenStreetMap のデータを基にした派生データベース（ODbL）。再配布・改変時は同じ ODbL で出典を明記すること。標高は国土地理院の数値標高モデルを読み取った値（出典：国土地理院）。"
+ },
+ "sourceTiles": "https://cyberjapandata.gsi.go.jp/xyz/dem5a/15/{x}/{y}.txt (国土地理院 基盤地図情報 数値標高モデル 5m、無い所は dem 10m)",
+ "generated": "2026-12-21"
+}

@@ -170,10 +170,11 @@ const TANZAWA: PracticeRegion = {
   ],
   points: [
     { name: '西山林道の終点', kind: 'landmark', lat: 35.42469, lon: 139.15749, sure: 'estimated' },
-    { name: '二俣', kind: 'area', lat: 35.42664, lon: 139.15506, sure: 'verified' },
+    // 二俣・後沢乗越・金冷シは地図に名前の注記がない。位置は地理院の道の交わる点（確か）で、名前との対応は推定
+    { name: '二俣', kind: 'area', lat: 35.42664, lon: 139.15506, sure: 'estimated' },
     // 栗ノ木洞・鍋割山・二俣からの道が集まる鞍部（地理院の道の交わる点、標高 806 m）
-    { name: '後沢乗越', kind: 'col', lat: 35.43085, lon: 139.14368, sure: 'verified' },
-    { name: '金冷シ', kind: 'col', lat: 35.44983, lon: 139.16092, sure: 'verified' },
+    { name: '後沢乗越', kind: 'col', lat: 35.43085, lon: 139.14368, sure: 'estimated' },
+    { name: '金冷シ', kind: 'col', lat: 35.44983, lon: 139.16092, sure: 'estimated' },
   ],
   // 丹沢山の山頂の広場（地理院の地図では、山頂の道とみやま山荘の前の道が切れている）
   links: [{ note: '丹沢山の山頂〜みやま山荘', sure: 'estimated', pts: [[35.47436, 139.16269], [35.47468, 139.16307]] }],
@@ -202,7 +203,7 @@ const TANZAWA: PracticeRegion = {
       stay: 'day', nights: 0, start: 7, plan: '日帰り（長い）',
       note: '階段が延々と続き「バカ尾根」とも呼ばれる。標高差は約 1,200 m', unlock: { level: 1 },
       purpose: '長い階段と大きな標高差。体力のペース配分と、下りのひざ',
-      std: { min: 500, km: 13.28, src: 'YAMA HACK 塔ノ岳 大倉尾根：往復 13.28 km・約 8 時間 20 分' },
+      std: { min: 500, km: 13.28, src: 'YAMA HACK 塔ノ岳 大倉尾根：往復 13.28 km・約 8 時間 20 分（登りの区間の時間も同じ記事）', legs: [85, 65, 30, 75, 25, 30] },
     },
     {
       id: 'nabewari', name: '鍋割山（ボッカの水を運ぶ）', kind: 'ピストン', stars: 2, area: '丹沢',
@@ -231,6 +232,79 @@ const TANZAWA: PracticeRegion = {
   ],
 };
 
-export const PRACTICE: PracticeRegion[] = [TAKAO, TANZAWA];
+// ---------------------------------------------------------------- 谷川岳
+
+const TENJIN = '天神平駅（谷川岳ロープウェイ）', DOAIGUCHI = '土合口駅（谷川岳ロープウェイ）', NISHIKURO = '西黒尾根登山口';
+
+const TANIGAWA: PracticeRegion = {
+  id: 'tanigawa',
+  peaks: [
+    { name: 'トマの耳', alt: 1963, rank: '百名山', area: '谷川岳', note: '谷川岳の南の頂。2 つの頂が耳のように並ぶ', kana: 'とまのみみ', map: 'トマノ耳', lat: 36.83440, lon: 138.93021, sure: 'verified' },
+    { name: 'オキの耳', alt: 1977, rank: '百名山', area: '谷川岳', note: '谷川岳の北の頂で、いちばん高い所。東は一ノ倉沢の岩壁に切れ落ちる', kana: 'おきのみみ', map: 'オキノ耳', lat: 36.83711, lon: 138.93018, sure: 'verified' },
+    { name: '一ノ倉岳', alt: 1974, area: '谷川岳', note: '一ノ倉沢の上の、ササの広がる丸い山頂', kana: 'いちのくらだけ', lat: 36.84711, lon: 138.92437, sure: 'verified' },
+  ],
+  huts: [
+    { name: '谷川岳肩ノ小屋', map: '肩ノ小屋', lat: 36.83304, lon: 138.92971, sure: 'verified', lodge: 8000, cap: 40, water: 400, shop: true, meal: 1000, signal: true, open: [4, 29, 11, 5], verified: [], note: 'トマの耳のすぐ下の小屋。冬は閉まる（料金・定員・営業日はゲームの目安）' },
+    { name: '熊穴沢避難小屋', kind: 'shelter', lat: 36.82325, lon: 138.93605, sure: 'verified', water: null, shop: false, signal: false, open: [1, 1, 12, 31], restOnly: true, verified: [], note: '天神尾根の無人の避難小屋。積雪の時期は雪に埋まる' },
+  ],
+  heads: [
+    { name: TENJIN, lat: 36.81811, lon: 138.94911, sure: 'verified', note: 'ロープウェイの山頂駅（1,319 m）。最終の便の時刻に気をつける' },
+    { name: DOAIGUCHI, lat: 36.83636, lon: 138.96190, sure: 'verified', note: 'ロープウェイの山麓駅。すぐ上に登山指導センターがある' },
+    { name: NISHIKURO, lat: 36.83666, lon: 138.96051, sure: 'verified', note: '西黒尾根の登り口。登山指導センターの少し上' },
+  ],
+  points: [
+    { name: '天狗の留まり場', kind: 'rock', lat: 36.82898, lon: 138.93155, sure: 'estimated' },
+    { name: '西黒尾根の分かれ', kind: 'landmark', lat: 36.83295, lon: 138.93100, sure: 'verified' },
+    { name: 'マチガ沢側の道の分かれ', kind: 'landmark', lat: 36.83145, lon: 138.94092, sure: 'estimated' },
+    // 東尾根と一ノ倉尾根のあいだで、地理院の地図の車道が終わる所（標高 879 m）
+    { name: '一ノ倉沢出合', kind: 'landmark', lat: 36.84748, lon: 138.94279, sure: 'verified' },
+  ],
+  // 天神尾根の鎖場（台帳の区間。細かい位置は推定）
+  segs: [
+    { kind: 'chain', a: [36.82468, 138.93467], b: [36.82561, 138.93412], len: 114, sure: 'estimated' }, // 鎖場（熊穴沢避難小屋の先）
+    { kind: 'chain', a: [36.82758, 138.93330], b: [36.82847, 138.93212], len: 143, sure: 'estimated' }, // 鎖場（天狗の留まり場の手前）
+    { kind: 'chain', a: [36.82955, 138.93103], b: [36.83038, 138.93062], len: 100, sure: 'estimated' }, // 鎖場（天狗の留まり場の先）
+    { kind: 'chain', a: [36.83160, 138.93056], b: [36.83246, 138.93026], len: 100, sure: 'estimated' }, // 鎖場（肩ノ小屋の下）
+  ],
+  spots: [
+    // 熊穴沢避難小屋までは、木道と階段の多い道
+    { at: '熊穴沢避難小屋', r: 1300, y: [1310, 1475], kind: 'board', gMax: 0.12 },
+    { at: '熊穴沢避難小屋', r: 1300, y: [1310, 1475], kind: 'stairs', g: 0.3 },
+    // 肩ノ小屋の下のササの斜面の階段
+    { at: '谷川岳肩ノ小屋', r: 420, y: [1800, 1905], kind: 'stairs', g: 0.3 },
+    // 西黒尾根：ラクダの背からガレ沢のコルの上の、急な岩の尾根
+    { at: 'マチガ沢側の道の分かれ', r: 330, y: [1440, 1680], kind: 'chain', g: 0.45 },
+  ],
+  zones: [
+    { name: '天神尾根の鎖場', level: 1, from: '熊穴沢避難小屋', to: '谷川岳肩ノ小屋' },
+    { name: '西黒尾根の岩場', level: 1, from: 'マチガ沢側の道の分かれ', to: '西黒尾根の分かれ' },
+  ],
+  courses: [
+    {
+      id: 'tenjin', name: '谷川岳（天神尾根の往復）', kind: 'ピストン', stars: 3, area: '谷川岳', helmet: 'recommended',
+      stops: [TENJIN, '熊穴沢避難小屋', '谷川岳肩ノ小屋', 'トマの耳', 'オキの耳', 'トマの耳', '谷川岳肩ノ小屋', '熊穴沢避難小屋', TENJIN], summits: ['トマの耳', 'オキの耳'],
+      stay: 'day', nights: 0, start: 8.5, plan: '日帰り',
+      note: 'ロープウェイで 1,319 m まで上がり、鎖場と岩の道を登る。下りは肩ノ小屋の上で、西黒尾根へ入り込まないように', unlock: { level: 1 },
+      purpose: '鎖場・岩場の歩き方と、天気の急変。5 月は残雪の歩き方',
+      std: { min: 146, km: 3.42, to: 'オキの耳', legs: [45, 83, 10, 8], src: 'YAMA HACK 谷川岳 天神尾根：往復 6.84 km、天神平→熊穴沢 45 分→肩ノ小屋 83 分→両耳 18 分' },
+    },
+    {
+      id: 'nishikuro', name: '谷川岳（西黒尾根を登り天神平へ）', kind: '縦走', stars: 4, area: '谷川岳', helmet: 'recommended',
+      stops: [NISHIKURO, 'マチガ沢側の道の分かれ', 'トマの耳', 'オキの耳', 'トマの耳', '谷川岳肩ノ小屋', '熊穴沢避難小屋', TENJIN], summits: ['トマの耳', 'オキの耳'],
+      stay: 'day', nights: 0, start: 6, plan: '日帰り（長い）',
+      note: '標高差 1,100 m あまりの急な尾根。樹林を抜けると鎖場と、ぬれると滑る岩が続く', unlock: { level: 1 },
+      purpose: '急登と長い岩場。天神尾根に慣れてから',
+    },
+    {
+      id: 'ichinokura', name: '一ノ倉沢出合（土合口から往復）', kind: 'ピストン', stars: 1, area: '谷川岳',
+      stops: [DOAIGUCHI, '一ノ倉沢出合', DOAIGUCHI], summits: [],
+      stay: 'day', nights: 0, start: 9, plan: '日帰り（車道の散歩）',
+      note: '昔の国道を歩いて、高さ約 1,000 m の岩壁の下へ。岩壁では多くの人が亡くなっている。登らずに、見上げて引き返す', unlock: { level: 1 },
+      purpose: '岩壁を見上げて、なぜ危ないか（落石・雪崩・天気の急変）を知る',
+    },
+  ],
+};
+
+export const PRACTICE: PracticeRegion[] = [TAKAO, TANZAWA, TANIGAWA];
 
 export const practiceOf = (id: RegionId): PracticeRegion | undefined => PRACTICE.find((r) => r.id === id);
