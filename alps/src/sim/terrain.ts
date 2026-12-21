@@ -1,5 +1,6 @@
 // 実在の地形：国土地理院の標高（15 m 間隔）・登山道・岩場・植生・地点から、ゲームの地形を組み立てる。
 // 座標は x が西→東、z が北→南（m）。高さは 15 m の格子を三次補間し、細かな凹凸（岩のでこぼこ）を重ねる
+import { prepareHutSites, siteHeight, siteKey, siteRough, type BlockInfo, type HutGround, type SiteBox } from './hutplace.ts';
 import { applyFeatures, type Bench, type Bridge, type Helipad, type TrailFeat } from './features.ts';
 import { clamp, lerp, smoothstep, makeNoise2, type Noise2 } from './noise.ts';
 import { mulberry32, range } from './rng.ts';
@@ -129,6 +130,8 @@ export interface HutBox {
   roof: number;
   /** 本館のほかの棟（1：別棟、2：小さな物置・トイレ）。看板・道標・デッキは付けない */
   annex?: 1 | 2;
+  /** 実物の外形から置いた棟（hutsites.ts の表）。形は render/hutblock.ts で描く */
+  block?: BlockInfo;
   /** 小屋以外の建物（上高地バスターミナルのまわりの施設など）の種類。表示はしない（確かめる・テスト用） */
   label?: string;
 }
@@ -193,6 +196,8 @@ export interface Terrain {
   patch: Patch | null;
   /** 槍ヶ岳の穂先のルート・山頂の形（yari.ts） */
   yari: Yari | null;
+  /** 小屋の敷地の細かい地形と整地 */
+  sites: HutGround | null;
   places: Place[];
   shelters: Shelter[];
   shelterIndex: Map<number, number[]>;
@@ -230,12 +235,26 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
     trails: [], trailIndex: new Map(),
     graph: { n: 0, x: new Float32Array(0), z: new Float32Array(0), y: new Float32Array(0), trail: new Uint16Array(0), pt: new Uint32Array(0), links: new Map() },
     rivers: J.lines.river,
-    bridges: [], benches: [], helipads: [], spires, patch: null, yari: null,
+    bridges: [], benches: [], helipads: [], spires, patch: null, yari: null, sites: null,
     places: [], shelters: [], shelterIndex: new Map(), huts: [], craters: [],
     season: seasonOf(region, seasonId),
     noiseA: makeNoise2(31), noiseB: makeNoise2(77),
     rev: 0,
   };
+  // 小屋の敷地：実物の棟の位置に床を決め、まわりを細かい標高と整地で合わせる。15 m 格子の点もその高さにする（遠景用）
+  const sites = prepareHutSites(J, t.width, t.depth, J.places, J.lines.path, (x, z) => heightBase(t, x, z), alps);
+  for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) h[iz * nx + ix] = siteHeight(sites, ix * cell, iz * cell, h[iz * nx + ix]);
+  t.sites = sites;
+  // 池・川のほとりの建物：外形にかかる升の頂点は水面から外す（建物は測量の位置。水面は 15 m 格子で、岸より広く出ている）
+  t.flags = t.flags.slice();
+  for (const b of [...sites.boxes.values()].flat()) {
+    const cs = Math.cos(b.rot), sn = Math.sin(b.rot);
+    for (let i = 0; i <= 16; i++) for (let j = 0; j <= 16; j++) {
+      const u = (i / 8 - 1) * (b.hw + 1), v = (j / 8 - 1) * (b.hd + 1);
+      const k = Math.floor(clamp((b.z - u * sn + v * cs) / cell, 0, nz - 1.001)) * nx + Math.floor(clamp((b.x + u * cs + v * sn) / cell, 0, nx - 1.001));
+      for (const q of [k, k + 1, k + nx, k + nx + 1]) t.flags[q] &= ~F.WATER;
+    }
+  }
   classifyGround(t);
   computeExposure(t);
   // 槍ヶ岳の穂先：細かい格子と、登り専用・下り専用のルート（地図の道は分岐までにする）
@@ -736,9 +755,9 @@ export function hutGroundMax(t: Terrain, hb: Pick<HutBox, 'x' | 'z' | 'rot'>, u0
  * 大きな小屋（長さ 15 m 以上）は、本館（main）と一段低い別棟の部分（wing）に分けて描く（render/huts.ts）。
  * 長さの向きの範囲 [v0, v1] を返す
  */
-export function hutParts(hb: Pick<HutBox, 'hw' | 'hd'>): { main: [number, number]; wing: [number, number] | null } {
+export function hutParts(hb: Pick<HutBox, 'hw' | 'hd' | 'block'>): { main: [number, number]; wing: [number, number] | null } {
   const L = hb.hd * 2;
-  if (L < 15) return { main: [-hb.hd, hb.hd], wing: null };
+  if (L < 15 || hb.block) return { main: [-hb.hd, hb.hd], wing: null };
   const Lm = L * 0.64;
   return { main: [-hb.hd, -hb.hd + Lm], wing: [-hb.hd + Lm + 0.4, hb.hd] };
 }
@@ -759,6 +778,23 @@ function setHutFloor(t: Terrain, hb: HutBox, stone: boolean) {
 /** 石垣を高く積む小屋（render/huts.ts の stone と同じ） */
 const STONE_HUTS = new Set(['槍ヶ岳山荘', '穂高岳山荘', '北穂高小屋', '南岳小屋']);
 
+/** 実物の外形の棟を置く（本館が最初）。低い側・高い側の地面は整地のあとの高さ */
+function placeRealHut(t: Terrain, p: Place, boxes: SiteBox[]) {
+  for (const b of boxes.slice().sort((a, c) => Number(!!c.info.def.main) - Number(!!a.info.def.main))) {
+    const cs = Math.cos(b.rot), sn = Math.sin(b.rot);
+    let lo = Infinity, hi = -Infinity;
+    for (let i = 0; i <= 10; i++) for (let j = 0; j <= 16; j++) {
+      const u = (i / 5 - 1) * b.hw, v = (j / 8 - 1) * b.hd, y = heightAt(t, b.x + u * cs + v * sn, b.z - u * sn + v * cs);
+      lo = Math.min(lo, y); hi = Math.max(hi, y);
+    }
+    const { def } = b.info;
+    t.huts.push({
+      placeId: p.id, name: p.name, x: b.x, z: b.z, y: lo, yTop: hi, floor: b.floor, hw: b.hw, hd: b.hd,
+      height: def.small ? 2.5 : def.fl * 2.7 + 0.3, rot: b.rot, roof: 0, annex: def.main ? undefined : def.small ? 2 : 1, block: b.info,
+    });
+  }
+}
+
 /**
  * 小屋を道の脇に建てる。建物は水平で、床は床の中のいちばん高い地面に合わせ、低い側を石垣で受ける。
  * 池や川の水面にかかる所には建てない（大滝山荘・鏡平山荘・徳澤園・蝶ヶ岳ヒュッテが水の上に建っていた）
@@ -766,6 +802,8 @@ const STONE_HUTS = new Set(['槍ヶ岳山荘', '穂高岳山荘', '北穂高小�
 function placeHuts(t: Terrain) {
   for (const p of t.places) {
     if (p.kind !== 'hut' && p.kind !== 'shelter') continue;
+    const real = t.sites?.boxes.get(siteKey(p));
+    if (real) { placeRealHut(t, p, real); continue; }
     const cap = p.hut?.cap ?? 30;
     const [L, W, H] = p.kind === 'shelter' ? [7, 5, 4] : cap >= 400 ? [34, 13, 8] : cap >= 150 ? [24, 11, 7] : cap >= 60 ? [16, 9, 6] : [11, 7, 5];
     const hit0 = nearestTrail(t, p.x, p.z);
@@ -818,7 +856,7 @@ function placeHuts(t: Terrain) {
  * 本館と同じ向きで、道・ヘリポート・ほかの棟にかからず、あまり傾いていない所に置く
  */
 function placeAnnexes(t: Terrain) {
-  for (const m of t.huts.filter((h) => !h.annex && h.hd >= 17)) {
+  for (const m of t.huts.filter((h) => !h.annex && !h.block && h.hd >= 17)) {
     const sn = Math.sin(m.rot), cs = Math.cos(m.rot);
     const world = (u: number, v: number) => ({ x: m.x + u * cs + v * sn, z: m.z - u * sn + v * cs });
     const hit = nearestTrail(t, m.x, m.z);
@@ -1017,7 +1055,8 @@ export function heightBase(t: Terrain, x: number, z: number): number {
     const r = ci(iz + k, nz) * nx;
     rows[k + 1] = cr(h[r + ci(ix - 1, nx)], h[r + ix], h[r + ci(ix + 1, nx)], h[r + ci(ix + 2, nx)], u);
   }
-  return cr(rows[0], rows[1], rows[2], rows[3], v);
+  const y = cr(rows[0], rows[1], rows[2], rows[3], v);
+  return t.sites ? siteHeight(t.sites, x, z, y) : y;
 }
 
 const bilerpU8 = (arr: Uint8Array, t: Terrain, x: number, z: number) => {
@@ -1043,6 +1082,7 @@ export function detailAt(t: Terrain, x: number, z: number): number {
   let amp = bilerpU8(t.rough, t, x, z) / 100;
   // 穂先の細かい格子の中は、格子が岩のでこぼこを持つ
   if (t.patch) amp *= 1 - patchWeight(t.patch, x, z);
+  if (t.sites) amp *= siteRough(t.sites, x, z);
   if (amp < 0.01) return 0;
   return amp * (0.62 * t.noiseA(x / 9.5, z / 9.5) + 0.38 * t.noiseB(x / 3.3, z / 3.3));
 }

@@ -1,0 +1,42 @@
+{
+ "note": "小屋の棟・テラス・ヘリポート・テント場の根拠の台帳（src/sim/hutsites.ts の表に対応）。写真は位置と形を見て確かめただけで、画像も文章も取り込んでいない",
+ "checked": "2026-12-21",
+ "sources": {
+  "building": "国土地理院 地理院地図Vector（提供実験）ベクトルタイル z16 の建物の外形。scripts/hut-buildings.mjs で取得 → hut-buildings.json、src/sim/hutgsi.ts",
+  "photo": "国土地理院 シームレス空中写真（seamlessphoto）、年度別空中写真 2014・2020 年（nendophoto）",
+  "dem5a": "国土地理院 標高タイル DEM5A（航空レーザ測量、5 m 格子）。scripts/hut-dem5.mjs で取得 → src/sim/hutdem.ts",
+  "yamap": "YAMAP の山行記録の写真（撮影位置つき）"
+ },
+ "common_estimates": [
+  "階の高さ 2.7 m、屋根の傾き、窓の数と並び、手すり・テーブルの形",
+  "石垣の高さの上限 3.5 m と、その下を岩で受けること（5 m 格子の標高では岩場のふちが実物よりなだらかに落ちるため）",
+  "空中写真と外形データのずれ（2〜10 m）は、登山道と同じ座標の外形データの側へ寄せた"
+ ],
+ "huts": {
+  "槍ヶ岳山荘": { "outline": ["building", "photo"], "look": ["photo", "yamap"], "sure": "棟の数・位置・向き・屋根の色は verified。階数の一部・別棟の用途は estimated" },
+  "北穂高小屋": { "outline": ["photo", "building"], "look": ["yamap"], "sure": "棟の並び・色・重石・北東のテラス・水タンクは verified。外形データにない北の棟は空中写真から。北の棟の下の階（1 つ）は estimated" },
+  "穂高岳山荘": { "outline": ["building", "photo"], "look": ["yamap"], "sure": "棟・石畳の広場・色は verified。テラスのテーブルの数は estimated。冬期小屋は登山道と重ならないよう約 1.5 m 西へ寄せた" },
+  "涸沢小屋": { "outline": ["building", "photo"], "look": ["yamap"], "sure": "谷側へ妻を向けた 3 階建て・色・長いテラスは verified。山側の掘り込みと床の標高 2,346 m（テラスの面 2,343 m は dem5a）は estimated" },
+  "涸沢ヒュッテ": { "outline": ["building", "photo"], "look": ["yamap"], "sure": "棟の並び・色・テラスは verified。各棟の階数の一部は estimated" },
+  "燕山荘": { "outline": ["building", "photo"], "look": ["yamap"], "sure": "棟の並び・色・北の妻の玄関は verified。DEM5A がないため敷地の高低は 15 m 格子のまま（estimated）" },
+  "南岳小屋": { "outline": ["building", "photo"], "look": ["yamap"], "sure": "棟の並び・色は verified。別棟の用途は estimated" },
+  "西穂山荘": { "outline": ["building", "photo"], "look": ["yamap"], "sure": "棟の並び・色は verified。本館は 3 階建てだが、いちばん下の階は地面が高く描けていない（2 階分）" },
+  "ほかの小屋": { "outline": ["building"], "look": ["photo"], "sure": "外形・向き・棟の数は building、屋根の色は photo。壁の色・階数・玄関の側は estimated" },
+  "外形を取っていないもの": "黒部五郎小舎（元の地図データで小屋の扱いでない）、上高地バスターミナルの建物。前からの作りのまま"
+ },
+ "helipads": {
+  "槍ヶ岳山荘": { "lat": 36.34025, "lon": 137.645665, "sure": "estimated", "basis": "photo（2014・2020 年ほか）に本館の南の棟とテント場のあいだの砂利の平地（幅 8〜12 m）。yamap の写真でも平地を確認。H の印はどの写真でも見えないので描かない" },
+  "穂高岳山荘": { "lat": 36.294014, "lon": 137.647637, "sure": "verified", "basis": "photo に直径約 9 m の円と H。yamap の写真で円盤と H、約 10 m 北にテント" },
+  "涸沢ヒュッテ": { "lat": 36.29335, "lon": 137.662654, "sure": "verified", "basis": "photo に H の印。まわりの面の作りと半径 7 m は estimated" },
+  "南岳小屋": { "lat": 36.31676, "lon": 137.6507, "sure": "estimated", "basis": "yamap の写真に木を並べた H（あることは確か）。位置は撮影点と向きからで ±5 m" },
+  "西穂山荘": { "lat": 36.265307, "lon": 137.617945, "sure": "estimated", "basis": "yamap の記録（ヘリポートにテントを張った・撮影点）と photo のならした地面。H の印は確かめられず描かない" },
+  "ほかの小屋": "印も位置の記録も見つからないので描かない。北穂高小屋は小屋の前へつり下ろす（検索の要約による）"
+ },
+ "tentsites": {
+  "槍ヶ岳山荘": { "sure": "verified", "basis": "photo にテント" },
+  "南岳小屋": { "sure": "verified", "basis": "photo に石囲いの跡" },
+  "涸沢": { "sure": "verified", "basis": "photo にテントの並び。範囲は円で近似" },
+  "穂高岳山荘": { "sure": "estimated", "basis": "yamap の写真でヘリポートの北。範囲は推定" }
+ },
+ "not_reachable": "各小屋の公式サイト・Wikipedia・Wikimedia はこの作業の環境から開けず、確かめていない"
+}

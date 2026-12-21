@@ -651,6 +651,8 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
     nz = hbx.z - u2 * sn + v2 * cs;
     if (insideHut(hbx, nx, nz, 0.4) || Math.hypot(nx - p.x, nz - p.z) < 1e-3) { nx = p.x; nz = p.z; p.blocked = '山小屋の壁'; }
   }
+  // 棟どうしがつながる小屋では、押し出した先が別の棟の中になることがある
+  if (hutsNear(t, nx, nz, 10).some((h) => insideHut(h, nx, nz, 0.39))) { nx = p.x; nz = p.z; p.blocked = '山小屋の壁'; }
   // 槍の穂先：道（ペンキの印）の外は切り立った岩壁。道を外れては登り下りできない（滑り落ちたあとは、道へ戻る向きだけ）
   if (t.yari && !back && !rejoin && spireWallAt(t, nx, nz) && !groundAt(t, nx, nz).onTrail) {
     p.blocked = '岩壁だ。ペンキの印の道を外れては進めない'; p.speed = 0;

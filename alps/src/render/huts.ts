@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { heightAt, trailDistAt, type Terrain, type HutBox } from '../sim/terrain.ts';
 import { hash2 } from '../sim/trees.ts';
+import { blockGeometry } from './hutblock.ts';
 
 type Kind = 'chalet' | 'siding' | 'board';
 interface Style {
@@ -59,7 +60,7 @@ function styleOf(hb: HutBox, winter: boolean): Style {
 }
 
 /** 形を集める（三角形ごとの色と、夜に光るか） */
-class Parts {
+export class Parts {
   list: THREE.BufferGeometry[] = [];
   add(g: THREE.BufferGeometry, c: THREE.Color | ((x: number, y: number, z: number, tri: number) => THREE.Color), glow = 0) {
     const ng = g.index ? g.toNonIndexed() : g;
@@ -156,6 +157,7 @@ export function deckFits(f: number, W: number, deckD: number, deckL: number, dzc
 
 /** 1 軒の小屋（小屋の座標。x は横＝登山道の側、z は長い向き） */
 export function hutGeometry(hb: HutBox, t: Terrain): HutBuild {
+  if (hb.block) return blockGeometry(hb, hb.block, t);
   const winter = t.season.id === 'winter';
   const st = styleOf(hb, winter);
   const P = new Parts();

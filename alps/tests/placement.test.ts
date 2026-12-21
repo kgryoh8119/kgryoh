@@ -4,9 +4,11 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { decodeCore } from '../src/sim/data.ts';
-import { buildTerrain, hutGroundMax, hutParts, hutWaterFrac, insideHut, placeByName, waterNear, type Terrain } from '../src/sim/terrain.ts';
-import { tentSpots, HELI_TENT_CLEAR } from '../src/sim/tents.ts';
-import { southAxis } from '../src/sim/features.ts';
+import { buildTerrain, heightAt, hutGroundMax, hutParts, hutWaterFrac, insideHut, placeByName, waterNear, type Terrain } from '../src/sim/terrain.ts';
+import { tentSpots } from '../src/sim/tents.ts';
+import { HELIPADS } from '../src/sim/hutsites.ts';
+import { HUT_GSI } from '../src/sim/hutgsi.ts';
+import { HUT_TRAIL_GAP, WALL_MAX } from '../src/sim/hutplace.ts';
 import { treesNear } from '../src/sim/trees.ts';
 
 const D = new URL('../public/data/alps/', import.meta.url);
@@ -46,6 +48,74 @@ describe('小屋の置き方', () => {
     expect(bad).toEqual([]);
   });
 
+  it('実物の外形から置いた棟：下の階も地面に埋まらず、いちばん下の床と地面のあいだは石垣の届く高さ', () => {
+    const bad: string[] = [];
+    let n = 0;
+    for (const hb of t.huts) {
+      if (!hb.block) continue;
+      n++;
+      const cs = Math.cos(hb.rot), sn = Math.sin(hb.rot), { lower } = hb.block;
+      for (let i = 0; i <= 12; i++) for (let j = 0; j <= 20; j++) {
+        const u = (i / 6 - 1) * hb.hw, v = (j / 10 - 1) * hb.hd, y = heightAt(t, hb.x + u * cs + v * sn, hb.z - u * sn + v * cs);
+        const l = lower.filter((q) => u >= q.u0 && u <= q.u1 && v >= q.v0 && v <= q.v1).at(-1);
+        const floor = l?.y ?? hb.floor;
+        if (y > floor + 0.3) bad.push(`${label(hb)} 埋まり ${(y - floor).toFixed(1)} m`);
+        if ((lower.at(-1)?.y ?? hb.floor) - y > WALL_MAX + 0.6) bad.push(`${label(hb)} 石垣 ${(floor - y).toFixed(1)} m`);
+      }
+    }
+    expect(n).toBeGreaterThan(100);
+    expect([...new Set(bad)]).toEqual([]);
+  });
+
+  it('描いた形：どの棟も、壁と土台の下に地面とのすき間がない', async () => {
+    const { blockGeometry } = await import('../src/render/hutblock.ts');
+    const bad: string[] = [];
+    for (const hb of t.huts) {
+      if (!hb.block) continue;
+      const { geo } = blockGeometry(hb, hb.block, t), P = geo.getAttribute('position');
+      const cs = Math.cos(hb.rot), sn = Math.sin(hb.rot);
+      // 外形の角と辺の中ほどで、近くの頂点のいちばん低い高さが地面より下にある
+      const lowest = (u0: number, v0: number) => { let y = Infinity; for (let k = 0; k < P.count; k++) if (Math.abs(P.getX(k) - u0) < 0.9 && Math.abs(P.getZ(k) - v0) < 0.9) y = Math.min(y, P.getY(k)); return y; };
+      for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        const u = a * hb.hw, v = b * hb.hd, g = heightAt(t, hb.x + u * cs + v * sn, hb.z - u * sn + v * cs);
+        if (lowest(u, v) > g - 0.05) bad.push(`${label(hb)} ${(lowest(u, v) - g).toFixed(1)} m`);
+      }
+      geo.dispose();
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it('棟は登山道をふさがない（壁と道のあいだが空いている）', () => {
+    const bad: string[] = [];
+    for (const hb of t.huts) {
+      if (!hb.block) continue;
+      for (const tr of t.trails) for (const p of tr.pts) if (insideHut(hb, p.x, p.z, HUT_TRAIL_GAP - 0.6)) { bad.push(`${label(hb)} ${tr.id}`); break; }
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it('北穂高小屋と涸沢小屋は、低い側へ階が下がる段状の建物', () => {
+    for (const name of ['北穂高小屋', '涸沢小屋']) {
+      const hs = t.huts.filter((h) => h.name === name && h.block), floors = hs.flatMap((h) => [h.floor, ...h.block!.lower.map((l) => l.y)]);
+      expect(hs.some((h) => h.block!.lower.length > 0), name).toBe(true);
+      expect(Math.max(...floors) - Math.min(...floors), name).toBeGreaterThan(5);
+    }
+  });
+
+  it('本館は国土地理院の建物の外形から 12 m 以内にある', () => {
+    const bad: string[] = [];
+    let n = 0;
+    for (const [name, blocks] of Object.entries(HUT_GSI)) {
+      const mains = t.huts.filter((h) => h.name === name && !h.annex && h.block);
+      if (!mains.length) continue;
+      n++;
+      const d = Math.min(...mains.flatMap((hb) => blocks.map(([la, lo]) => { const [x, z] = xz(la, lo); return Math.hypot(x - hb.x, z - hb.z); })));
+      if (d > 12) bad.push(`${name} ${d.toFixed(0)} m`);
+    }
+    expect(n).toBeGreaterThan(20);
+    expect(bad).toEqual([]);
+  });
+
   it('小屋の建物に木がかかっていない（ワサビ平小屋・徳沢ロッヂが木に隠れていた）', () => {
     const bad: string[] = [];
     for (const hb of t.huts) {
@@ -56,17 +126,37 @@ describe('小屋の置き方', () => {
 });
 
 describe('ヘリポートとテント場', () => {
-  it('槍ヶ岳山荘：ヘリポートは本館の南の端より南で、テント場より北（表の位置。推定）', () => {
-    const hb = t.huts.find((h) => h.name === '槍ヶ岳山荘' && !h.annex)!;
+  it('ヘリポートは根拠のある表の小屋だけ。印が確かめられない所は砂利の整地面にする', () => {
+    expect(t.helipads.map((h) => h.hut).sort()).toEqual(Object.keys(HELIPADS).sort());
+    for (const h of t.helipads) {
+      const [x, z] = xz(HELIPADS[h.hut].lat, HELIPADS[h.hut].lon);
+      expect(Math.hypot(h.x - x, h.z - z)).toBeLessThan(0.1);
+    }
+    expect(t.helipads.find((h) => h.hut === '槍ヶ岳山荘')).toMatchObject({ style: 'gravel', sure: 'estimated' });
+  });
+
+  it('ヘリポートは平らで、小屋の建物にかからない', () => {
+    for (const h of t.helipads) {
+      for (let a = 0; a < 12; a++) {
+        const x = h.x + Math.cos(a * 0.5236) * h.r, z = h.z + Math.sin(a * 0.5236) * h.r;
+        expect(Math.abs(heightAt(t, x, z) - h.y), h.hut).toBeLessThan(0.3);
+        expect(t.huts.filter((hb) => insideHut(hb, x, z, 0)).map(label), h.hut).toEqual([]);
+      }
+    }
+  });
+
+  it('槍ヶ岳山荘：ヘリポートは南の棟とテント場のあいだ（空中写真の砂利の平地。推定）', () => {
+    const huts = t.huts.filter((h) => h.name === '槍ヶ岳山荘');
+    const hb = huts.find((h) => !h.annex)!;
     const hp = t.helipads.find((h) => h.hut === '槍ヶ岳山荘')!;
     const site = t.places.find((p) => p.kind === 'tentsite' && p.tentOf === '槍ヶ岳山荘')!;
-    expect(hp.src).toBe('table');
-    const [dx, dz] = southAxis(hb);
-    const along = (x: number, z: number) => (x - hb.x) * dx + (z - hb.z) * dz;
-    expect(along(hp.x, hp.z)).toBeGreaterThan(hb.hd);
-    expect(along(site.x, site.z)).toBeGreaterThan(along(hp.x, hp.z) + HELI_TENT_CLEAR);
-    // テント場は小屋の南 50 m の隣接地（公式）。本館の中心から 80 m より遠くにしない
-    expect(Math.hypot(site.x - hb.x, site.z - hb.z)).toBeLessThan(80);
+    // 南北に並ぶ：本館 → 本館の南の棟 → ヘリポート → テント場の中心
+    const south = huts.filter((h) => h.annex === 1 && h.hd * h.hw > 60).reduce((a, b) => (a.z > b.z ? a : b));
+    expect(hp.z).toBeGreaterThan(south.z + south.hd);
+    expect(site.z).toBeGreaterThan(hp.z + hp.clear);
+    // 公式の「小屋の南 50 m の隣接地」：南の棟の端から測る
+    expect(Math.hypot(site.x - south.x, site.z - south.z - south.hd)).toBeLessThan(100);
+    expect(Math.hypot(site.x - hb.x, site.z - hb.z)).toBeLessThan(130);
   });
 
   it('テントはヘリポートの円とそのまわり、小屋の建物の中、水面の上に張らない', () => {
@@ -76,7 +166,7 @@ describe('ヘリポートとテント場', () => {
       if (p.kind !== 'tentsite') continue;
       for (const s of tentSpots(t, p, 1)) {
         n++;
-        const hp = t.helipads.find((h) => Math.hypot(h.x - s.x, h.z - s.z) < HELI_TENT_CLEAR);
+        const hp = t.helipads.find((h) => Math.hypot(h.x - s.x, h.z - s.z) < h.clear);
         if (hp) bad.push(`${p.name}：${hp.hut}のヘリポートから ${Math.hypot(hp.x - s.x, hp.z - s.z).toFixed(0)} m`);
         const hb = t.huts.find((h) => insideHut(h, s.x, s.z, 0.5));
         if (hb) bad.push(`${p.name}：${label(hb)}の建物の中`);
@@ -109,9 +199,7 @@ describe('登山口', () => {
 });
 
 describe('まだ直していないこと（Claude Code の開発セッションへ）', () => {
-  it.todo('小屋の外形・向き・棟の数を国土地理院の建物の形（build-data.mjs の building 層）から決める');
   it.todo('床の標高が公表値と ±15 m 以内（殺生ヒュッテ・南岳小屋・蝶ヶ岳ヒュッテ・ヒュッテ西岳・晴嵐荘が 17〜85 m 違う）');
-  it.todo('ヘリポートを全部 HELI_FIXED の表にし、表にない小屋は描かない（今は槍ヶ岳山荘だけが表で、ほかは平らな所の自動探索）');
-  it.todo('穂高岳山荘（北側の一段高い所）・南岳小屋（小屋の前）・涸沢・北穂高岳南稜のテント場を実物の範囲（多角形）に');
+  it.todo('穂高岳山荘（北側の段）・涸沢・北穂高岳南稜のテント場を実物の範囲（多角形）に');
   it.todo('一ノ沢登山口は地図の範囲の外（東へ約 1.5 km）。範囲を広げるか、端に置く理由を画面で示す');
 });
