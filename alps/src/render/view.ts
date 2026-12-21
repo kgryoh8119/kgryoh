@@ -716,22 +716,29 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       const gAt = (x: number, z: number) => (ground.inNear(x, z) ? Math.max(heightAt(t, x, z), ground.surfaceY(x, z)) : heightBase(t, x, z));
       if (inField(t, pos.x, pos.z)) {
         const gy = gAt(pos.x, pos.z) + 0.9;
-        if (pos.y < gy) pos.y = gy;
         // 自分とのあいだに岩（切り立った岩壁）があれば、見えるところまでカメラを上げる。
         // 要る高さを 0.3 m 刻みで探し、実際に上げる量はなめらかに追う（毎フレーム 1.2 m 刻みで決め直すと、カメラが跳ねていた）
-        let need = 0;
-        for (let it = 0; it < 32; it++) {
-          let hit = false;
+        // 地面からの高さ（0.9 m）も同じ量に入れ、カメラの下の岩や段の凸凹がそのまま上下の揺れにならないようにする
+        const base = Math.max(0, gy - pos.y);
+        const clear = (n: number) => {
           for (let k = 2; k < 12; k++) {
             const f = k / 12, qx = target.x + (pos.x - target.x) * f, qz = target.z + (pos.z - target.z) * f;
-            if (target.y + (pos.y + need - target.y) * f < gAt(qx, qz) + 0.35) { hit = true; break; }
+            if (target.y + (pos.y + n - target.y) * f < gAt(qx, qz) + 0.35) return false;
           }
-          if (!hit) break;
-          need += 0.3;
+          return true;
+        };
+        let need = base;
+        for (let it = 0; it < 32 && !clear(need); it++) need += 0.3;
+        if (need > base) {
+          // 0.3 m の刻みの間を詰める（要る高さが刻みの間で行き来して揺れないように）
+          let lo = need - 0.3, hi = need;
+          for (let k = 0; k < 5; k++) { const m = (lo + hi) / 2; if (clear(m)) hi = m; else lo = m; }
+          need = hi;
         }
         camLift = cameraLift(camLift, need, dt);
         pos.y += camLift;
-        if (pos.y < gy) pos.y = gy;
+        // 追いつくまでのあいだも、地面にはもぐらない
+        if (pos.y < gy - 0.5) pos.y = gy - 0.5;
         // 小屋：頭とカメラのあいだに小屋があれば、小屋の手前までカメラを寄せる（中に入ったり、壁しか見えなくなったりしない）。
         // 小屋がすぐ後ろ（2 m 以内）で寄せきれないときは、屋根の上から見下ろす。寄せるのはすぐ、離れるのはゆっくり
         const boxes = hutBoxesNear(t, target.x, target.z, d + 25);

@@ -620,6 +620,9 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
       v = Math.max(lo, 0.1);
     }
   }
+  // 速さは急に変えない：地面の種類や傾きが変わる所で 1 コマに 0.6 m/s も飛び、歩きがガクガクして見えていた。
+  // 人が歩き出す・ゆるめるときの加速（上げ 1.0・下げ 1.6 m/s²）で追う
+  v = clamp(v, p.speed - 1.6 * dt, p.speed + 1.0 * dt);
   let nx = p.x + dx * v * dt, nz = p.z + dz * v * dt;
   nx = clamp(nx, 3, t.width - 3);
   nz = clamp(nz, 3, t.depth - 3);

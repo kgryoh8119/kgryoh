@@ -6,7 +6,8 @@ import { readFileSync } from 'node:fs';
 import { decodeCore } from '../src/sim/data.ts';
 import { buildTerrain, type Terrain } from '../src/sim/terrain.ts';
 import { COURSES } from '../src/sim/mountains.ts';
-import { hike } from './hiker.ts';
+import { hike, hikerActions, startHike } from './hiker.ts';
+import { NO_INPUT, step } from '../src/sim/game.ts';
 
 const D = new URL('../public/data/', import.meta.url);
 let base: Terrain;
@@ -61,4 +62,17 @@ describe('冬の行程で歩き通す（冬・晴れ・おまかせの持ち物�
       expect(rs.some((r) => r.outcome === '完登'), JSON.stringify(rs)).toBe(true);
     }, 600_000);
   }
+});
+
+describe('歩く速さ', () => {
+  it('地面の種類や傾きが変わっても、速さが 1 コマで飛ばない（以前は 0.65 m/s 飛び、ガクガクして見えた）', () => {
+    const c = COURSES.find((q) => q.id === 'yarisawa')!;
+    const s = startHike(base, c, {});
+    const run = (n: number, dt: number, f?: () => void) => { for (let i = 0; i < n; i++) { step(s, { ...NO_INPUT, actions: hikerActions(s, c) }, dt); s.events.length = 0; f?.(); } };
+    run(3 * 3600, 1 / 30);
+    s.timeScale = 1;
+    let v = s.player.speed, max = 0;
+    run(3600, 1 / 60, () => { if (s.player.moving) max = Math.max(max, Math.abs(s.player.speed - v)); v = s.player.speed; });
+    expect(max).toBeLessThan(0.06);
+  });
 });
