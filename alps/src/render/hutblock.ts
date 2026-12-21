@@ -1,0 +1,220 @@
+// 実物の外形から置いた小屋の棟（sim/hutsites.ts の表、sim/hutplace.ts の床と下の階）。
+// 入口の階を高い側の地面に合わせ、低い側には下の階の壁を見せて、残りを石垣で受ける
+import * as THREE from 'three';
+import { heightAt, trailDistAt, type HutBox, type Terrain } from '../sim/terrain.ts';
+import type { BlockInfo, Deck } from '../sim/hutplace.ts';
+import { hash2 } from '../sim/trees.ts';
+import { Parts, stairPlan, type HutBuild } from './huts.ts';
+
+const C = (r: number, g: number, b: number) => new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
+/** 表の色（写真・空中写真で見た色）。画面の明るさの処理で鮮やかになりすぎるぶん、灰色へ寄せて少し暗くする */
+const P0 = (c: [number, number, number]) => { const m = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11; return C(...(c.map((v) => (v + (m - v) * 0.22) * 0.84) as [number, number, number])); };
+const GLASS = C(46, 56, 66), DOOR = C(84, 58, 40), STONE = C(126, 122, 114), PLANK = C(132, 112, 92), TABLE = C(176, 118, 66), FRAME = C(128, 52, 40), BLACK = C(34, 34, 38);
+const tmp = new THREE.Color();
+const masonry = (_x: number, _y: number, _z: number, tri: number) => tmp.copy(STONE).multiplyScalar(0.78 + 0.4 * hash2(tri >> 1, 7, 41));
+const FLOOR = 2.7;
+
+interface Rect { u0: number; u1: number; v0: number; v1: number }
+type P3 = [number, number, number];
+
+export function blockGeometry(hb: HutBox, info: BlockInfo, t: Terrain): HutBuild {
+  const { site, def, front, lower } = info;
+  const P = new Parts();
+  const winter = t.season.id === 'winter';
+  const cs = Math.cos(hb.rot), sn = Math.sin(hb.rot);
+  const world = (u: number, v: number): [number, number] => [hb.x + u * cs + v * sn, hb.z - u * sn + v * cs];
+  const g = (u: number, v: number) => heightAt(t, ...world(u, v));
+  const td = (u: number, v: number) => trailDistAt(t, ...world(u, v));
+  const wall = P0(def.wall ?? site.wall), trim = P0(site.trim), roofC = winter ? C(232, 236, 244) : P0(def.roof ?? site.roof);
+  const F = hb.floor, hw = hb.hw, hd = hb.hd, full: Rect = { u0: -hw, u1: hw, v0: -hd, v1: hd };
+  const groundMin = (r: Rect, m: number) => {
+    let lo = Infinity;
+    const nu = Math.max(2, Math.ceil((r.u1 - r.u0) / 1.5)), nv = Math.max(2, Math.ceil((r.v1 - r.v0) / 1.5));
+    for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) lo = Math.min(lo, g(r.u0 - m + ((r.u1 - r.u0 + 2 * m) * i) / nu, r.v0 - m + ((r.v1 - r.v0 + 2 * m) * j) / nv));
+    return lo;
+  };
+  const stone = (r: Rect, top: number, bot: number, m = 0.18) => {
+    if (top - bot < 0.05) return;
+    const w = r.u1 - r.u0 + 2 * m, l = r.v1 - r.v0 + 2 * m, h = top - bot, k = (x: number, s: number) => Math.min(48, Math.max(1, Math.round(x / s)));
+    P.box(w, h, l, (r.u0 + r.u1) / 2, (top + bot) / 2, (r.v0 + r.v1) / 2, masonry, 0, 0, [k(w, 0.6), k(h, 0.42), k(l, 0.6)]);
+  };
+  const band = site.kind === 'log' ? 0.24 : site.kind === 'board' ? 0.2 : 0.9;
+  const dark = wall.clone().multiplyScalar(site.kind === 'metal' ? 0.95 : 0.76);
+  const walls = (r: Rect, y0: number, h: number) => {
+    const w = r.u1 - r.u0, l = r.v1 - r.v0, cu = (r.u0 + r.u1) / 2, cv = (r.v0 + r.v1) / 2;
+    P.box(w, h, l, cu, y0 + h / 2, cv, (_x, y) => (Math.floor((y - y0) / band) % 2 ? dark : wall), 0, 0, [1, Math.max(1, Math.round((h / band) * 1.0)), 1]);
+    for (const u of [r.u0, r.u1]) for (const v of [r.v0, r.v1]) P.box(0.16, h, 0.16, u, y0 + h / 2, v, trim);
+  };
+  /** 壁の面に付ける板：n は面の向き、a は面に沿った位置 */
+  const onWall = (r: Rect, n: [number, number], a: number, y: number, w: number, h: number, out: number, c: THREE.Color, glow = 0) => {
+    const u = n[0] ? (n[0] > 0 ? r.u1 : r.u0) + n[0] * out : (r.u0 + r.u1) / 2 + a, v = n[1] ? (n[1] > 0 ? r.v1 : r.v0) + n[1] * out : (r.v0 + r.v1) / 2 + a;
+    P.box(n[0] ? 0.08 : w, h, n[0] ? w : 0.08, u, y, v, c, glow);
+    return [u, v] as const;
+  };
+  const windows = (r: Rect, y0: number, nF: number, door: boolean) => {
+    for (const n of [[1, 0], [-1, 0], [0, 1], [0, -1]] as [number, number][]) {
+      const len = n[0] ? r.v1 - r.v0 : r.u1 - r.u0, cnt = Math.max(1, Math.floor((len - 1.2) / 2.6));
+      for (let f = 0; f < nF; f++) for (let k = 0; k < cnt; k++) {
+        const a = (k - (cnt - 1) / 2) * 2.6;
+        if (door && f === 0 && n[0] === front[0] && n[1] === front[1] && Math.abs(a) < 1.7) continue;
+        const y = y0 + 1.5 + f * FLOOR, ou = n[0] ? (n[0] > 0 ? r.u1 : r.u0) + n[0] * 0.5 : (r.u0 + r.u1) / 2 + a, ov = n[1] ? (n[1] > 0 ? r.v1 : r.v0) + n[1] * 0.5 : (r.v0 + r.v1) / 2 + a;
+        if (g(ou, ov) > y - 0.6) continue;
+        onWall(r, n, a, y, 1.5, 1.15, 0.03, trim);
+        onWall(r, n, a, y, 1.3, 0.95, 0.06, GLASS, 1);
+        onWall(r, n, a, y, 0.06, 0.95, 0.09, trim);
+      }
+    }
+  };
+
+  // ---- 石垣と下の階。上から順に、下の階の外側（山側）は石垣、下の階は壁と窓
+  let R = full, y = F;
+  for (const low of lower) {
+    const rest: Rect = low.u1 - low.u0 < R.u1 - R.u0 - 0.01
+      ? { ...R, ...(low.u0 > R.u0 + 0.01 ? { u1: low.u0 } : { u0: low.u1 }) }
+      : { ...R, ...(low.v0 > R.v0 + 0.01 ? { v1: low.v0 } : { v0: low.v1 }) };
+    if ((rest.u1 - rest.u0) * (rest.v1 - rest.v0) > 0.1 && (rest.u1 - rest.u0 < R.u1 - R.u0 - 0.01 || rest.v1 - rest.v0 < R.v1 - R.v0 - 0.01)) stone(rest, y, groundMin(rest, 0.3) - 0.8, 0.02);
+    walls(low, low.y, y - low.y);
+    windows(low, low.y, 1, !!def.dig);
+    R = low; y = low.y;
+  }
+  stone(R, y, Math.min(groundMin(R, 0.3), y) - 0.8);
+
+  // ---- 壁・窓・扉
+  /** 正面の壁の端まで下の階があり、山側を掘り込んだ棟は、扉もその階（テラスの高さ）に付ける */
+  const l0 = def.dig ? lower.filter((l) => (front[0] > 0 ? l.u1 >= hw - 0.01 : front[0] < 0 ? l.u0 <= -hw + 0.01 : front[1] > 0 ? l.v1 >= hd - 0.01 : l.v0 <= -hd + 0.01)).at(-1) : undefined;
+  const DF = l0?.y ?? F;
+  const h = def.small ? 2.3 : def.fl * FLOOR + 0.3;
+  walls(full, F, h);
+  const door = (!!def.main && !site.blocks.some((b) => b.board)) || (!def.main && def.front !== undefined) || !!def.small;
+  if (!def.small) windows(full, F, def.fl, door);
+  const half = front[0] ? hw : hd, sg = front[0] || front[1];
+  let board: HutBuild['board'];
+  if (door) {
+    onWall(full, front, 0, DF + 1.05, def.small ? 0.9 : 1.7, 2.1, 0.05, DOOR);
+    if (!def.small) {
+      onWall(full, front, 0, DF + 1.3, 1.3, 0.9, 0.1, GLASS, 1);
+      // ひさし
+      const u = front[0] * (hw + 0.6), v = front[1] * (hd + 0.6);
+      P.box(front[0] ? 1.3 : 3.2, 0.1, front[0] ? 3.2 : 1.3, u, DF + 2.32, v, roofC);
+    }
+    // 石段（扉から地面まで）。front を x の向きに読み替えて計算する
+    const at = (a: number, b: number): [number, number] => (front[0] ? [a, b] : [b, a]);
+    for (const st of stairPlan(sg, half * 2, 0, 0, DF, (a, b) => g(...at(a, b)), (a, b) => td(...at(a, b)))) {
+      const [u, v] = at(st.x, st.z), [su, sv] = at(st.sx, st.sz);
+      P.box(su, st.top - st.bot, sv, u, (st.top + st.bot) / 2, v, masonry);
+    }
+  }
+  if (def.board ?? (def.main && !site.blocks.some((b) => b.board))) {
+    const w = 3, bh = 0.56, by = DF + 2.72;
+    onWall(full, front, 0, by, w + 0.12, bh + 0.1, 0.1, C(40, 30, 24));
+    board = { x: front[0] * (hw + 0.17), y: by, z: front[1] * (hd + 0.17), ry: front[0] ? (sg > 0 ? Math.PI / 2 : -Math.PI / 2) : sg > 0 ? 0 : Math.PI, w, h: bh };
+  }
+
+  // ---- 屋根
+  const top = F + h, OV = def.small ? 0.3 : 0.6;
+  const rib = (_x: number, _y: number, _z: number, tri: number) => tmp.copy(roofC).multiplyScalar(0.92 + 0.12 * ((tri >> 1) % 2));
+  const tri = (a: P3, b: P3, c: P3, col: THREE.Color) => {
+    for (const q of [[a, b, c], [b, a, c]]) { const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(q.flat(), 3)); G.computeVertexNormals(); P.add(G, col); }
+  };
+  /** 屋根の面の高さ（重石・太陽光パネル用） */
+  let roofY: (u: number, v: number) => number = () => top + 0.16;
+  const pitch = def.pitch ?? 0.4;
+  const segs = (l: number) => Math.min(80, Math.max(1, Math.round(l / 0.5)));
+  if (def.flat) {
+    P.box(hw * 2 + 0.6, 0.3, hd * 2 + 0.6, 0, top + 0.15, 0, roofC);
+  } else if (def.shed !== undefined) {
+    // 片流れ：def.shed の方位が低い軒。短い辺の向きに傾ける
+    const a = (def.shed * Math.PI) / 180, s = Math.sin(a) * cs + Math.cos(a) * sn >= 0 ? 1 : -1, ang = Math.atan(pitch);
+    const len = (hw * 2 + OV * 2) / Math.cos(ang), rise = hw * 2 * pitch;
+    P.box(len, 0.16, hd * 2 + OV * 2, 0, top + rise / 2 + 0.08, 0, rib, 0, 0, [1, 1, segs(hd * 2)], -s * ang);
+    for (const v of [-hd, hd]) tri([s * hw, top, v], [-s * hw, top, v], [-s * hw, top + rise, v], wall);
+    P.box(0.12, rise, hd * 2, -s * (hw - 0.06), top + rise / 2, 0, dark);
+    roofY = (u) => top + rise / 2 - s * u * pitch + 0.18;
+  } else {
+    const along = def.ridge !== 'W', span = along ? hw : hd, len = along ? hd : hw, rise = span * pitch, ang = Math.atan(pitch), sl = (span + OV) / Math.cos(ang);
+    const cy = top + rise - (pitch * (span + OV)) / 2 + 0.06;
+    for (const s of [-1, 1]) {
+      const c = (s * (span + OV)) / 2;
+      if (along) P.box(sl, 0.16, len * 2 + OV * 2, c, cy, 0, rib, 0, 0, [1, 1, segs(len * 2)], -s * ang);
+      else P.box(len * 2 + OV * 2, 0.16, sl, 0, cy, c, rib, 0, 0, [segs(len * 2), 1, 1], 0, s * ang);
+      const e = s * len, G = site.trim === undefined || !def.main || site.kind !== 'log' || pitch < 0.6 ? wall : trim;
+      if (along) tri([-span, top, e], [span, top, e], [0, top + rise, e], G); else tri([e, top, -span], [e, top, span], [e, top + rise, 0], G);
+      if (G === trim) {
+        // 燕山荘の妻：白い壁に黒い梁と、屋根裏の窓
+        for (const k of [-0.6, -0.3, 0, 0.3, 0.6]) { const hh = rise * (1 - Math.abs(k)) * 0.94; P.box(along ? 0.16 : 0.08, hh, along ? 0.08 : 0.16, along ? k * span : e + s * 0.05, top + hh / 2, along ? e + s * 0.05 : k * span, wall); }
+        P.box(along ? span * 2 : 0.1, 0.18, along ? 0.1 : span * 2, along ? 0 : e + s * 0.05, top + 0.06, along ? e + s * 0.05 : 0, wall);
+        P.box(along ? 1.7 : 0.1, 1.1, along ? 0.1 : 1.7, along ? 0 : e + s * 0.09, top + rise * 0.4, along ? e + s * 0.09 : 0, GLASS, 1);
+      }
+    }
+    P.box(along ? 0.3 : len * 2 + OV * 2, 0.12, along ? len * 2 + OV * 2 : 0.3, 0, top + rise + 0.14, 0, roofC.clone().multiplyScalar(0.8));
+    roofY = (u, v) => top + rise - Math.abs(along ? u : v) * pitch + 0.18;
+  }
+  // 屋根の重石
+  if (site.weights && !def.small && !winter) {
+    for (let v = -hd + 0.8; v < hd; v += 1.7) for (const u of [-hw * 0.7, -hw * 0.1, hw * 0.55]) {
+      const r = 0.14 + 0.1 * hash2(Math.round(v * 10), Math.round(u * 10), 9), G = new THREE.DodecahedronGeometry(r, 0);
+      G.scale(1.3, 0.8, 1); G.translate(u + 0.3 * hash2(Math.round(v * 9), 3, 4), roofY(u, v) + r * 0.45, v);
+      P.add(G, STONE);
+    }
+  }
+  const idx = site.blocks.indexOf(def);
+  if (site.solar?.includes(idx) && !winter && !def.flat) {
+    const ang = Math.atan(pitch), sun = Math.sign(sn) || 1; // 南（または東）を向く側の屋根
+    for (let i = 0; i < 5; i++) for (const q of [0.35, 0.65]) P.box(1.0, 0.05, 1.5, sun * hw * q, roofY(hw * q, 0) + 0.06, (i - 2) * 1.6, C(30, 42, 72), 0, 0, [1, 1, 1], -sun * ang);
+  }
+  // 貯水タンク（石垣の上に並ぶ黒い樽）：正面と同じ側の壁ぎわ
+  if (site.tanks === idx) {
+    const s = Math.abs(front[0]) || 1;
+    for (let v = -hd + 0.7; v < hd - 0.5; v += 1.35) { const u = s * (hw + 0.62), yb = Math.max(F - 0.1, g(u, v)); stone({ u0: hw, u1: hw + 1.2, v0: v - 0.68, v1: v + 0.68 }, yb, g(u + 0.6, v) - 0.8, 0); P.add(new THREE.CylinderGeometry(0.5, 0.46, 1.1, 12).translate(u, yb + 0.55, v), BLACK); }
+  }
+  for (const d of info.decks) deckGeometry(P, hb, d, t);
+  return { geo: P.merge(), board };
+}
+
+/** テラス（板張り・石畳）：地面はテラスの高さにならしてある。低い側は石垣と柱、落差のあるふちに手すり */
+function deckGeometry(P: Parts, hb: HutBox, d: Deck, t: Terrain) {
+  const c0 = Math.cos(hb.rot), s0 = Math.sin(hb.rot), rel = d.rot - hb.rot, cs = Math.cos(d.rot), sn = Math.sin(d.rot);
+  const world = (u: number, v: number): [number, number] => [d.x + u * cs + v * sn, d.z - u * sn + v * cs];
+  const loc = (u: number, v: number): [number, number] => { const [x, z] = world(u, v); const dx = x - hb.x, dz = z - hb.z; return [dx * c0 - dz * s0, dx * s0 + dz * c0]; };
+  const g = (u: number, v: number) => heightAt(t, ...world(u, v));
+  const box = (w: number, h: number, l: number, u: number, y: number, v: number, c: THREE.Color | ((x: number, y: number, z: number, tri: number) => THREE.Color)) => { const [x, z] = loc(u, v); P.box(w, h, l, x, y, z, c, 0, rel); };
+  const inHut = (u: number, v: number, m: number) => {
+    const [x, z] = world(u, v);
+    return t.huts.some((o) => { const dx = x - o.x, dz = z - o.z, a = Math.cos(o.rot), b = Math.sin(o.rot); return Math.abs(dx * a - dz * b) < o.hw + m && Math.abs(dx * b + dz * a) < o.hd + m; });
+  };
+  const td = (u: number, v: number) => trailDistAt(t, ...world(u, v));
+  const T = 1.2, nu = Math.max(1, Math.round((d.hw * 2) / T)), nv = Math.max(1, Math.round((d.hd * 2) / T)), tu = (d.hw * 2) / nu, tv = (d.hd * 2) / nv;
+  const FLAG = C(160, 154, 144);
+  for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
+    const u = -d.hw + (i + 0.5) * tu, v = -d.hd + (j + 0.5) * tv;
+    if (inHut(u, v, -0.3)) continue;
+    const k = hash2(i + Math.round(d.x), j + Math.round(d.z), 51);
+    if (d.def.kind === 'stone') box(tu - 0.07, 0.2, tv - 0.07, u, d.y - 0.05, v, FLAG.clone().multiplyScalar(0.78 + 0.34 * k));
+    else for (let q = 0; q < 4; q++) box(tu - 0.01, 0.12, tv / 4 - 0.02, u, d.y - 0.01, v + ((q + 0.5) / 4 - 0.5) * tv, PLANK.clone().multiplyScalar(0.84 + 0.26 * hash2(i, j * 4 + q, 52)));
+    // ふちの下：石垣（ならした土の面を隠す）
+    for (const [eu, ev, on] of [[1, 0, i === nu - 1], [-1, 0, i === 0], [0, 1, j === nv - 1], [0, -1, j === 0]] as [number, number, boolean][]) {
+      if (!on) continue;
+      const lo = g(u + eu * (tu / 2 + 1.4), v + ev * (tv / 2 + 1.4));
+      if (d.y - lo > 0.35) box(eu ? 0.5 : tu + 0.1, d.y - 0.1 - lo + 0.6, eu ? tv + 0.1 : 0.5, u + eu * (tu / 2 + 0.1), (d.y - 0.1 + lo - 0.6) / 2, v + ev * (tv / 2 + 0.1), masonry);
+      // 手すり：1 m 以上の落差があり、登山道が通らず、建物に接していない所
+      const u1 = u + eu * (tu / 2 + 0.05), v1 = v + ev * (tv / 2 + 0.05), out = g(u + eu * (tu / 2 + 4.2), v + ev * (tv / 2 + 4.2));
+      if (d.y - out < 1.2 || td(u1, v1) < 1.3 || inHut(u1, v1, 0.4)) continue;
+      const W = eu ? 0.07 : tu, L = eu ? tv : 0.07;
+      box(0.1, 1.05, 0.1, u1, d.y + 0.52, v1, FRAME);
+      box(eu ? 0.16 : W, 0.06, eu ? L : 0.16, u1, d.y + 1.05, v1, FRAME);
+      for (const h of [0.35, 0.7]) box(W, 0.1, L, u1, d.y + h, v1, FRAME);
+    }
+  }
+  if (d.def.bare || t.season.id === 'winter') return;
+  // テーブルと長いす
+  const [dv, du] = d.def.kind === 'stone' ? [5.4, 5] : [2.6, 3.2];
+  for (let v = -d.hd + 1.6; v <= d.hd - 1.4; v += dv) for (let u = -d.hw + 1.5; u <= d.hw - 1.3; u += du) {
+    if (td(u, v) < 1.9 || inHut(u, v, 1.7)) continue;
+    box(1.7, 0.06, 0.62, u, d.y + 0.72, v, TABLE);
+    for (const s of [-1, 1]) {
+      box(1.7, 0.05, 0.26, u, d.y + 0.42, v + s * 0.58, TABLE);
+      box(0.07, 0.7, 0.5, u + s * 0.7, d.y + 0.36, v, FRAME);
+      for (const q of [-1, 1]) box(0.06, 0.4, 0.06, u + q * 0.7, d.y + 0.21, v + s * 0.58, FRAME);
+    }
+  }
+}

@@ -2,7 +2,8 @@
 // 地図のデータには載っていないので、山・小屋・コルからの距離と標高の範囲で「このあたりにある」と決め、
 // その中で勾配が条件に合う所に置く（ハシゴはいちばん急な所、木道は平らな所）。
 import { clamp } from './noise.ts';
-import { F, placeByName, waterNear, type Terrain, type TrailPt } from './terrain.ts';
+import { HELIPADS, type PadSite } from './hutsites.ts';
+import { F, heightBase, placeByName, type Terrain, type TrailPt } from './terrain.ts';
 
 /** 道の点ごとの設備（クサリは TrailPt.chain） */
 export type TrailFeat = 'ladder' | 'stairs' | 'board' | 'rope';
@@ -131,28 +132,13 @@ export interface Helipad {
   x: number;
   z: number;
   y: number;
-  /** 急な斜面では、鉄骨の台の上に作る */
-  deck?: boolean;
-  /**
-   * どう決めたか。table：HELI_FIXED の表（根拠つきの位置。今はどれも推定）、auto：小屋のまわりの平らな所を探した（根拠なし）。
-   * 指示書 1 章：いずれは全部を表にし、表にない小屋はヘリポートを描かない
-   */
-  src: 'table' | 'auto';
-  /** 根拠の確かさ（表のもの）。verified：空中写真や公式で位置を確かめた、estimated：記録から推定 */
-  sure?: 'verified' | 'estimated';
+  /** 印と面の作り・半径・根拠の確かさ（hutsites.ts の HELIPADS） */
+  style: PadSite['style'];
+  r: number;
+  sure: PadSite['sure'];
+  /** テントを張らない半径（m） */
+  clear: number;
 }
-
-/**
- * 位置の分かっているヘリポート。along は本館の中心から長い向きに沿って南へ何 m か（本館の向きは terrain.ts の placeHuts が登山道に合わせる）。
- * 槍ヶ岳山荘：ヘリは「小屋とテント場の中間」に着き、小屋の前のベンチから見える（山行記録 2 件。公式ページに記載なし）。
- * テント場は小屋の南 50 m の隣接地（公式）。本館の南の端から 10 m ほど先に置く（推定。空中写真で確かめて座標にする）
- */
-export const HELI_FIXED: Record<string, { along: number; sure: 'verified' | 'estimated' }> = {
-  槍ヶ岳山荘: { along: 30, sure: 'estimated' },
-};
-
-/** 小屋の荷揚げ・救助で使うヘリポート（大きな小屋） */
-const HELI_HUTS = ['槍ヶ岳山荘', '穂高岳山荘', '涸沢ヒュッテ', '燕山荘', '北穂高小屋', '西穂山荘', '双六小屋', '常念小屋', '蝶ヶ岳ヒュッテ', '南岳小屋', '大天荘', '三俣山荘', '鏡平山荘', '槍沢ロッヂ', '岳沢小屋'];
 
 const near = (p: TrailPt, x: number, z: number, r: number) => (p.x - x) ** 2 + (p.z - z) ** 2 < r * r;
 
@@ -363,52 +349,13 @@ function findBenches(t: Terrain): Bench[] {
 
 // ---------------------------------------------------------------- ヘリポート
 
-/** 小屋の長い向きのうち、南（z が増える側）を向く単位ベクトル */
-export function southAxis(hb: { rot: number }): [number, number] {
-  const ax = Math.sin(hb.rot), az = Math.cos(hb.rot);
-  return az >= 0 ? [ax, az] : [-ax, -az];
-}
-
+/** 表（hutsites.ts の HELIPADS）にある小屋だけに置く。表にない小屋には描かない（平らな所を探して置くことはしない） */
 function findHelipads(t: Terrain): Helipad[] {
   const out: Helipad[] = [];
-  for (const name of HELI_HUTS) {
-    const hp = placeByName(t, name);
-    if (!hp) continue;
-    const box = t.huts.find((h) => h.placeId === hp.id && !h.annex);
-    const fixed = HELI_FIXED[name];
-    if (fixed && box) {
-      const [dx, dz] = southAxis(box);
-      const x = box.x + dx * fixed.along, z = box.z + dz * fixed.along;
-      let lo = Infinity, hi = -Infinity;
-      for (const [ox, oz] of [[0, 0], [6, 0], [-6, 0], [0, 6], [0, -6]]) {
-        const y = groundAtTrail(t, x + ox, z + oz);
-        lo = Math.min(lo, y); hi = Math.max(hi, y);
-      }
-      out.push({ hut: name, x, z, y: (lo + hi) / 2, deck: hi - lo > 3.2 || undefined, src: 'table', sure: fixed.sure });
-      continue;
-    }
-    // 小屋から 25〜110 m の、平らで道から少し離れた所（斜面だと石積みの土台が高い壁になるので、できるだけ平らな所）
-    let best: { x: number; z: number; y: number; c: number } | null = null;
-    for (let r = 25; r <= 110; r += 7) {
-      for (let k = 0; k < 24; k++) {
-        const ang = (k / 24) * Math.PI * 2;
-        const x = hp.x + Math.sin(ang) * r, z = hp.z + Math.cos(ang) * r;
-        if (x < 30 || z < 30 || x > t.width - 30 || z > t.depth - 30) continue;
-        let lo = Infinity, hi = -Infinity;
-        for (const [ox, oz] of [[0, 0], [7, 0], [-7, 0], [0, 7], [0, -7], [5, 5], [-5, -5], [5, -5], [-5, 5]]) {
-          const y = groundAtTrail(t, x + ox, z + oz);
-          lo = Math.min(lo, y); hi = Math.max(hi, y);
-        }
-        const td = t.trailDist[cellIndex(t, x, z)];
-        if (td < 9) continue;
-        if (waterNear(t, x, z)) continue;
-        if (box && Math.hypot(box.x - x, box.z - z) < Math.max(box.hd, box.hw) * 1.4 + 10) continue;
-        const c = hi - lo + r * 0.012;
-        if (!best || c < best.c) best = { x, z, y: (lo + hi) / 2, c };
-      }
-    }
-    if (best && best.c < 3.2) out.push({ hut: name, x: best.x, z: best.z, y: best.y, src: 'auto' });
-    else if (best && best.c < 12) out.push({ hut: name, x: best.x, z: best.z, y: best.y, deck: true, src: 'auto' });
+  for (const [hut, h] of Object.entries(HELIPADS)) {
+    if (!placeByName(t, hut)) continue;
+    const x = (h.lon - t.meta.lonW) * t.meta.mLon, z = (t.meta.latN - h.lat) * t.meta.mLat;
+    out.push({ hut, x, z, y: heightBase(t, x, z), style: h.style, r: h.r, sure: h.sure, clear: h.clear ?? 18 });
   }
   return out;
 }

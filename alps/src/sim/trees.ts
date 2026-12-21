@@ -1,6 +1,7 @@
 // 森の木の位置と大きさ。描画（render/props.ts）と、ぶつかる判定（game.ts）で同じものを使う。
 // 7 m 間隔の格子に 1 本ずつ、少しずらして置く。登山道には枝がかからないように離す
 import { smoothstep } from './noise.ts';
+import { siteRough } from './hutplace.ts';
 import { F, S, V, heightBase, insideHut, trailDistAt, type Terrain } from './terrain.ts';
 
 export const TREE_SP = 7;
@@ -64,6 +65,8 @@ export function treeAt(t: Terrain, gx: number, gz: number): Tree | null {
   const canopyR = C[0] * h, canopyY = C[1] * h;
   // 小屋の建物に枝がかからないように（ワサビ平小屋・徳沢ロッヂが木に隠れていた）。小屋は道のそばにしかないので、道から遠い木は見ない
   if (t.trailDist[i] < 80 && t.huts.some((hb) => insideHut(hb, x, z, canopyR + 1.5))) return null;
+  // テラス・ヘリポートのならした所にも立てない
+  if (t.sites && siteRough(t.sites, x, z) < 1) return null;
   // 登山道に枝がかからないように（人の背の高さより下に枝がある木は、とくに離す）
   if (t.trailDist[i] < 30) {
     const need = (canopyY < 2.6 ? canopyR : canopyR * 0.6) + 1.3;

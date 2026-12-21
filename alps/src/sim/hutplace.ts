@@ -1,0 +1,298 @@
+// 小屋の敷地：実物の棟の位置（hutsites.ts）に床の高さを決め、まわりの地形を細かい標高（hutdem.ts）と整地で合わせる。
+// 地形・登山道を作る前に 1 回だけ計算し（prepareHutSites）、heightBase（terrain.ts）が siteHeight を通して使う
+import { HUT_DEM, HUT_DEM_STEP } from './hutdem.ts';
+import { hutSite, HELIPADS, type HutSite, type SiteBlock, type SiteDeck } from './hutsites.ts';
+
+/** 入口の階より下の階（斜面の低い側だけ）。u は幅、v は長さの向きの範囲 */
+export interface LowerFloor { y: number; u0: number; u1: number; v0: number; v1: number }
+
+/** 棟の形（描画・当たり判定・テストで同じものを使う） */
+export interface BlockInfo {
+  site: HutSite;
+  def: SiteBlock;
+  /** 正面の向き（小屋の座標。±u か ±v） */
+  front: [number, number];
+  /** 下の階（上から順） */
+  lower: LowerFloor[];
+  decks: Deck[];
+}
+export interface Deck { x: number; z: number; rot: number; hw: number; hd: number; y: number; def: SiteDeck }
+
+export interface SiteBox { x: number; z: number; rot: number; hw: number; hd: number; floor: number; info: BlockInfo }
+
+interface Pad { x: number; z: number; cs: number; sn: number; hw: number; hd: number; y: number; kind: 'flat' | 'cut' | 'fill'; r: number }
+interface Dem { x0: number; z0: number; n: number; h: Int16Array }
+
+export interface HutGround {
+  dems: Dem[];
+  pads: Pad[];
+  /** 16 m の升ごとの、関係する細かい標高と整地（なければ undefined）。順番は当てる順 */
+  cells: ({ dems: Dem[]; pads: Pad[] } | undefined)[];
+  mx: number;
+  mz: number;
+  /** 地名の点（siteKey）→ 棟 */
+  boxes: Map<string, SiteBox[]>;
+}
+
+/** 地名の点の位置を鍵にする（名前はゲームの中で公式の書き方に直されるため） */
+export const siteKey = (p: { x: number; z: number }) => `${p.x},${p.z}`;
+
+const CELL = 16, STEP = 2.7;
+const DEM_EDGE = 24, PAD_R = 14;
+const sm = (a: number, b: number, x: number) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
+/** 方位（度）→ 箱の向き。長い辺が (sin, cos)＝(東, 南) を向く */
+export const azRot = (az: number) => { const a = (az * Math.PI) / 180; return Math.atan2(Math.sin(a), -Math.cos(a)); };
+
+function decode(b64: string): Int16Array {
+  const s = atob(b64), a = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i);
+  return new Int16Array(a.buffer);
+}
+
+function demHeight(d: Dem, x: number, z: number, y: number): number {
+  const m = (d.n - 1) * HUT_DEM_STEP, e = Math.min(x - d.x0, d.x0 + m - x, z - d.z0, d.z0 + m - z);
+  if (e <= 0) return y;
+  const fx = (x - d.x0) / HUT_DEM_STEP, fz = (z - d.z0) / HUT_DEM_STEP;
+  const i = Math.min(d.n - 2, Math.floor(fx)), j = Math.min(d.n - 2, Math.floor(fz)), u = fx - i, v = fz - j, k = j * d.n + i;
+  const a = d.h[k], b = d.h[k + 1], c = d.h[k + d.n], f = d.h[k + d.n + 1];
+  if (a === -32768 || b === -32768 || c === -32768 || f === -32768) return y;
+  const q = 2500 + ((a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + f * u) * v) / 10;
+  return y + (q - y) * sm(0, DEM_EDGE, e);
+}
+
+/** 整地した長方形のふちからの距離（中は 0） */
+function padDist(p: Pad, x: number, z: number): number {
+  const dx = x - p.x, dz = z - p.z;
+  if (p.r > 0) return Math.max(0, Math.hypot(dx, dz) - p.r);
+  const u = Math.abs(dx * p.cs - dz * p.sn) - p.hw, v = Math.abs(dx * p.sn + dz * p.cs) - p.hd;
+  return Math.hypot(Math.max(0, u), Math.max(0, v));
+}
+
+/**
+ * 敷地の中の地面の高さ。y はもとの地形の高さ。
+ * 建物の下は、床より高い所を切る（cut）のと、石垣の足もとより低い所を岩で受ける（fill）だけ。
+ * テラス・ヘリポート（flat）は切り盛りして平らにし、ふちから急な斜面でもとへ戻す
+ */
+export function siteHeight(S: HutGround, x: number, z: number, y: number): number {
+  const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL);
+  const c = cx < 0 || cz < 0 || cx >= S.mx || cz >= S.mz ? undefined : S.cells[cz * S.mx + cx];
+  if (!c) return y;
+  for (const d of c.dems) y = demHeight(d, x, z, y);
+  for (const p of c.pads) {
+    const d = padDist(p, x, z);
+    if (d > PAD_R) continue;
+    if (p.kind === 'fill') {
+      y = Math.max(y, p.y - Math.max(0, d - 0.6) * 2 - d * d * 0.25);
+    } else if (p.kind === 'flat') {
+      // ふちの外 2.4 m までは平らにする（地面を描く網目が 3 m 間隔なので、ふちが欠けて見えるのを避ける）
+      const q = Math.max(0, d - 2.4), k = q * 1.5 + q * q * 0.25;
+      y = Math.min(p.y + k, Math.max(p.y - k, y));
+    } else {
+      const q = Math.max(0, d - 2.2);
+      y = Math.min(y, p.y + q * 1.3 + q * q * 0.25);
+    }
+  }
+  return y;
+}
+
+/** 細かな凹凸をどれだけ残すか（テラス・ヘリポート・建物の下は 0、離れると 1） */
+export function siteRough(S: HutGround, x: number, z: number): number {
+  const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL);
+  const c = cx < 0 || cz < 0 || cx >= S.mx || cz >= S.mz ? undefined : S.cells[cz * S.mx + cx];
+  if (!c) return 1;
+  let k = 1;
+  for (const p of c.pads) k = Math.min(k, sm(0.8, 5, padDist(p, x, z)));
+  return k;
+}
+
+/** テラスの上なら、その床の高さ（歩く人の足もと） */
+export function siteDeckY(S: HutGround | null, x: number, z: number): number | null {
+  if (!S) return null;
+  const c = S.cells[Math.floor(z / CELL) * S.mx + Math.floor(x / CELL)];
+  if (c) for (const p of c.pads) if (p.kind === 'flat' && p.r === 0 && padDist(p, x, z) <= 0) return p.y + 0.05;
+  return null;
+}
+
+type Line = [number, number][];
+function lineDist(lines: Line[], x: number, z: number): number {
+  let best = Infinity;
+  for (const L of lines) for (let i = 1; i < L.length; i++) {
+    const [ax, az] = L[i - 1], [bx, bz] = L[i], dx = bx - ax, dz = bz - az;
+    const k = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+    best = Math.min(best, Math.hypot(ax + dx * k - x, az + dz * k - z));
+  }
+  return best;
+}
+
+/** 道と壁のあいだに空ける幅（m） */
+export const HUT_TRAIL_GAP = 1.4;
+/** 石垣の高さの上限（m。推定） */
+export const WALL_MAX = 3.5;
+
+/**
+ * 小屋の棟・テラス・ヘリポートの敷地を決める。base は 15 m 格子の地形の高さ、paths は地図の登山道。
+ * 地図の道と外形は別々のデータで 1〜3 m 食い違う所があるので、道にかかる棟だけ道から離れる向きに寄せる（最大 6 m。だめなら縮め、別棟なら置かない）
+ */
+export function prepareHutSites(meta: { lonW: number; latN: number; mLon: number; mLat: number }, width: number, depth: number,
+  places: { name: string; kind: string; x: number; z: number }[], paths: Line[], base: (x: number, z: number) => number): HutGround {
+  const mx = Math.ceil(width / CELL) + 1, mz = Math.ceil(depth / CELL) + 1;
+  const S: HutGround = { dems: HUT_DEM.map((d) => ({ x0: d.x0, z0: d.z0, n: d.n, h: decode(d.b64) })), pads: [], cells: new Array(mx * mz), mx, mz, boxes: new Map() };
+  /** 升の表を作り直す（敷地を足す・並べ替えるたびに） */
+  const reach = (x0: number, z0: number, x1: number, z1: number, f: (c: { dems: Dem[]; pads: Pad[] }) => void) => {
+    for (let j = Math.max(0, Math.floor(z0 / CELL)); j <= Math.min(mz - 1, Math.floor(z1 / CELL)); j++) {
+      for (let i = Math.max(0, Math.floor(x0 / CELL)); i <= Math.min(mx - 1, Math.floor(x1 / CELL)); i++) f(S.cells[j * mx + i] ??= { dems: [], pads: [] });
+    }
+  };
+  const putPad = (p: Pad) => {
+    // 回した長方形を囲む箱
+    const w = Math.abs(p.cs) * p.hw + Math.abs(p.sn) * p.hd + p.r + PAD_R, d = Math.abs(p.sn) * p.hw + Math.abs(p.cs) * p.hd + p.r + PAD_R;
+    reach(p.x - w, p.z - d, p.x + w, p.z + d, (c) => c.pads.push(p));
+  };
+  for (const d of S.dems) reach(d.x0, d.z0, d.x0 + d.n * HUT_DEM_STEP, d.z0 + d.n * HUT_DEM_STEP, (c) => c.dems.push(d));
+  /** 整地する前の、敷地の自然な地面 */
+  const nat = (x: number, z: number) => { let y = base(x, z); for (const d of S.dems) y = demHeight(d, x, z, y); return y; };
+  const add = (p: Omit<Pad, 'cs' | 'sn'> & { rot: number }) => {
+    const { rot, ...q } = p, k = { ...q, cs: Math.cos(rot), sn: Math.sin(rot) };
+    S.pads.push(k);
+    putPad(k);
+  };
+  const cuts: (() => void)[] = [];
+  const used = new Map<string, number>();
+  for (const pl of places) {
+    const n = used.get(pl.name) ?? 0;
+    used.set(pl.name, n + 1);
+    if (pl.kind !== 'hut' && pl.kind !== 'shelter') continue;
+    const key = n ? `${pl.name}#${n}` : pl.name;
+    const site = hutSite(key);
+    if (!site) continue;
+    const ax = (site.lon - meta.lonW) * meta.mLon, az = (meta.latN - site.lat) * meta.mLat;
+    const lines = paths.filter((L) => L.some((p) => Math.hypot(p[0] - ax, p[1] - az) < 260));
+    const out: SiteBox[] = [];
+    for (const def of site.blocks) {
+      let x = ax + def.e, z = az + def.s, hw = def.W / 2, hd = def.L / 2;
+      const rot = azRot(def.az), cs = Math.cos(rot), sn = Math.sin(rot);
+      const world = (u: number, v: number): [number, number] => [x + u * cs + v * sn, z - u * sn + v * cs];
+      /** 道にいちばん近い壁の点までの隙間（中を通るときは 0） */
+      const gap = () => {
+        let g = Infinity, gu = 0, gv = 0;
+        const nu = Math.ceil(hw * 2 / 1.2), nv = Math.ceil(hd * 2 / 1.2);
+        for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) {
+          const u = -hw + (2 * hw * i) / nu, v = -hd + (2 * hd * j) / nv, d = lineDist(lines, ...world(u, v));
+          if (d < HUT_TRAIL_GAP) { gu += u; gv += v; }
+          g = Math.min(g, d);
+        }
+        return { g, gu, gv };
+      };
+      let ok = false;
+      for (let k = 0; k < 24; k++) {
+        const { g, gu, gv } = gap();
+        if (g >= HUT_TRAIL_GAP) { ok = true; break; }
+        if (k < 12) {
+          // かかっている所の反対へ寄せる
+          const l = Math.hypot(gu, gv) || 1, [wx, wz] = world((-gu / l) * 0.5, (-gv / l) * 0.5);
+          x = wx; z = wz;
+        } else if (Math.abs(gu) / hw > Math.abs(gv) / hd) { hw -= 0.25; const [wx, wz] = world(-Math.sign(gu) * 0.25, 0); x = wx; z = wz; }
+        else { hd -= 0.4; const [wx, wz] = world(0, -Math.sign(gv) * 0.4); x = wx; z = wz; }
+      }
+      if (!ok && !def.main) continue;
+      if (hw < 1.2 || hd < 1.2) continue;
+      // 床：床の中のいちばん高い地面に合わせる。急な斜面では山側を少し（1.5 m まで）切る
+      let lo = Infinity, hi = -Infinity;
+      for (let i = 0; i <= 8; i++) for (let j = 0; j <= 12; j++) { const y = nat(...world((i / 4 - 1) * hw, (j / 6 - 1) * hd)); lo = Math.min(lo, y); hi = Math.max(hi, y); }
+      const floor = def.y ?? hi - Math.min(1.5, (hi - lo) * 0.35) + 0.3;
+      out.push({ x, z, rot, hw, hd, floor, info: { site, def, front: [1, 0], lower: [], decks: [] } });
+    }
+    const main = out.find((b) => b.info.def.main);
+    if (!main) continue;
+    // 本館とつながる棟は、床の差が小さければ同じ高さにそろえる
+    for (const b of out) if (b !== main && b.info.def.y === undefined && Math.abs(b.floor - main.floor) < 1.2) b.floor = Math.max(main.floor, b.floor - 0.6);
+    for (const d of site.decks ?? []) {
+      const k: Deck = { x: ax + d.e, z: az + d.s, rot: azRot(d.az), hw: d.W / 2, hd: d.L / 2, y: main.floor + (d.dy ?? -0.15), def: d };
+      main.info.decks.push(k);
+      add({ x: k.x, z: k.z, rot: k.rot, hw: k.hw, hd: k.hd, y: k.y, kind: 'flat', r: 0 });
+    }
+    for (const b of out) cuts.push(() => add({ x: b.x, z: b.z, rot: b.rot, hw: b.hw, hd: b.hd, y: b.floor - 0.15, kind: 'cut', r: 0 }));
+    S.boxes.set(siteKey(pl), out);
+    // 正面：表の方位、なければ道に近く、地面が床の高さに近い側（長い辺を先に）
+    for (const b of out) cuts.push(() => {
+      const cs = Math.cos(b.rot), sn = Math.sin(b.rot);
+      const sides: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+      const dirOf = ([u, v]: [number, number]) => [u * cs + v * sn, -u * sn + v * cs];
+      const cost = (q: [number, number]) => {
+        const [dx, dz] = dirOf(q);
+        if (b.info.def.front !== undefined) { const a = (b.info.def.front * Math.PI) / 180; return -(dx * Math.sin(a) - dz * Math.cos(a)); }
+        const r = (q[0] ? b.hw : b.hd) + 2, x = b.x + dx * r, z = b.z + dz * r;
+        // となりの棟でふさがれる側は選ばない
+        const shut = out.some((o) => { const ex = x - o.x, ez = z - o.z, c = Math.cos(o.rot), s = Math.sin(o.rot); return o !== b && Math.abs(ex * c - ez * s) < o.hw + 0.5 && Math.abs(ex * s + ez * c) < o.hd + 0.5; });
+        return (shut ? 50 : 0) + Math.abs(siteHeight(S, x, z, base(x, z)) - b.floor) * 2 + lineDist(lines, x, z) * 0.12 + (q[1] ? 2 : 0);
+      };
+      b.info.front = sides.slice().sort((p, q) => cost(p) - cost(q))[0];
+    });
+  }
+  // ヘリポート
+  for (const h of Object.values(HELIPADS)) {
+    const x = (h.lon - meta.lonW) * meta.mLon, z = (meta.latN - h.lat) * meta.mLat;
+    const ys: number[] = [nat(x, z)];
+    for (let a = 0; a < 8; a++) ys.push(nat(x + Math.cos(a * 0.785) * h.r * 0.8, z + Math.sin(a * 0.785) * h.r * 0.8));
+    ys.sort((a, b) => a - b);
+    add({ x, z, rot: 0, hw: 0, hd: 0, y: ys[5], kind: 'flat', r: h.r + 0.7 });
+  }
+  for (const f of cuts) f();
+  // 下の階：整地が全部済んだ地面で、低い側に階を足せる所を探す
+  const now = (x: number, z: number) => siteHeight(S, x, z, base(x, z));
+  const fills: (Omit<Pad, 'cs' | 'sn'> & { rot: number })[] = [];
+  for (const list of S.boxes.values()) for (const b of list) {
+    addLower(b, now);
+    const { lower, def } = b.info, cs = Math.cos(b.rot), sn = Math.sin(b.rot);
+    // 掘り込んで造った下の階（表の dig）：山側の土を床まで切る
+    if (def.dig) for (const l of lower) {
+      const u = (l.u0 + l.u1) / 2, v = (l.v0 + l.v1) / 2;
+      add({ x: b.x + u * cs + v * sn, z: b.z - u * sn + v * cs, rot: b.rot, hw: (l.u1 - l.u0) / 2, hd: (l.v1 - l.v0) / 2, y: l.y - 0.15, kind: 'cut', r: 0 });
+    }
+    // 石垣の高さは WALL_MAX まで。その下は岩で受ける（5 m 格子の標高では、岩場のふちが実物よりなだらかに落ちているため。推定）
+    const foot = (lower.at(-1)?.y ?? b.floor) - WALL_MAX;
+    fills.push({ x: b.x, z: b.z, rot: b.rot, hw: b.hw, hd: b.hd, y: foot, kind: 'fill', r: 0 });
+  }
+  // 岩の受けは、切り土・テラスより先に当てる（となりの棟を埋めない）
+  const rest = S.pads.splice(0);
+  for (const c of S.cells) if (c) c.pads.length = 0;
+  for (const f of fills) add(f);
+  for (const p of rest) { S.pads.push(p); putPad(p); }
+  return S;
+}
+
+/**
+ * 斜面の低い側に、下の階を足す。階の床より地面が高い所（0.2 m まで）には作らない（山に埋めない）。
+ * 棟の端から奥へ 2.5 m 以上とれる辺のうち、いちばん広くとれる辺を選ぶ
+ */
+function addLower(b: SiteBox, at: (x: number, z: number) => number) {
+  const cs = Math.cos(b.rot), sn = Math.sin(b.rot);
+  const g = (u: number, v: number) => at(b.x + u * cs + v * sn, b.z - u * sn + v * cs);
+  const dig = b.info.def.dig ?? 0;
+  let R = { u0: -b.hw, u1: b.hw, v0: -b.hd, v1: b.hd };
+  for (let k = 1; k <= (b.info.def.below ?? 0); k++) {
+    const y = b.floor - STEP * k;
+    /** u の列（または v の行）が、下の階を置けるほど低いか */
+    const lowRow = (alongU: boolean, p: number, q0: number, q1: number) => {
+      const n = Math.max(2, Math.ceil((q1 - q0) / 1));
+      let over = 0;
+      for (let i = 0; i <= n; i++) { const q = q0 + ((q1 - q0) * i) / n, d = (alongU ? g(p, q) : g(q, p)) - y - 0.2; if (d > dig) return false; if (d > 0) over++; }
+      return over <= n * 0.6;
+    };
+    let best: LowerFloor | null = null, bestA = 0;
+    for (const [alongU, s] of [[true, 1], [true, -1], [false, 1], [false, -1]] as [boolean, number][]) {
+      const [p0, p1, q0, q1] = alongU ? [R.u0, R.u1, R.v0, R.v1] : [R.v0, R.v1, R.u0, R.u1];
+      let d = 0;
+      while (d + 0.5 <= p1 - p0 && lowRow(alongU, s > 0 ? p1 - d - 0.5 : p0 + d + 0.5, q0, q1) && (d > 0 || lowRow(alongU, s > 0 ? p1 : p0, q0, q1))) d += 0.5;
+      if (d < 2.5) continue;
+      const a = d * (q1 - q0);
+      if (a <= bestA) continue;
+      bestA = a;
+      const lo = s > 0 ? p1 - d : p0, hi = s > 0 ? p1 : p0 + d;
+      best = alongU ? { y, u0: lo, u1: hi, v0: R.v0, v1: R.v1 } : { y, u0: R.u0, u1: R.u1, v0: lo, v1: hi };
+    }
+    if (!best) return;
+    b.info.lower.push(best);
+    R = best;
+  }
+}
