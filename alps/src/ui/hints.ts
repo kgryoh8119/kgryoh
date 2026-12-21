@@ -21,6 +21,9 @@ interface HintDef {
 const touch = typeof matchMedia !== 'undefined' && (matchMedia('(pointer: coarse)').matches
   || (matchMedia('(hover: none)').matches && typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0));
 
+/** 指で操作する端末では、キーボードの案内（「（K キー）」「（Space）」など）を外す */
+export const noKeys = (html: string) => html.replace(/（(?:[A-Z]|Space)(?: ?キー)?）/g, '');
+
 const HINTS: HintDef[] = [
   {
     id: 'walk', icon: '🥾', title: '歩き方', at: 'aAuto',
@@ -146,7 +149,7 @@ export function createHints(): Hints {
     shownT = 0;
     (card.querySelector('.hIcon') as HTMLElement).textContent = h.icon;
     (card.querySelector('.hTitle') as HTMLElement).textContent = h.title;
-    (card.querySelector('.hText') as HTMLElement).innerHTML = h.text;
+    (card.querySelector('.hText') as HTMLElement).innerHTML = touch ? noKeys(h.text) : h.text;
     card.classList.toggle('out', out);
     card.classList.remove('hidden');
     placeCard();

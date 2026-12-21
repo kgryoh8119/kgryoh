@@ -800,8 +800,13 @@ function autoCare(s: GameState, feel: number) {
     c.dress = s.t;
     if (has(s.gear, 'rain') && !p.wearRain && s.weather.now.rain > 0.3) { p.wearRain = true; say(s, '雨が降ってきた。レインウェアを着た', 'info'); }
     else if (has(s.gear, 'rain') && p.wearRain && s.weather.now.rain < 0.05 && p.core > 37.4 && p.moving) { p.wearRain = false; say(s, '雨がやんだ。レインウェアを脱いだ', 'info'); }
-    if (has(s.gear, 'down') && !p.wearDown && (feel < 3 || p.core < 36.4) && (!p.moving || feel < -8)) { p.wearDown = true; say(s, '寒い。防寒着を着た', 'info'); }
-    else if (p.wearDown && p.moving && p.core > 37.5) { p.wearDown = false; say(s, '暑くなってきた。防寒着を脱いだ', 'info'); }
+    // 着たり脱いだりを数分おきにくり返さないように：体感 −8℃ より寒い所では歩いていても脱がず、着替えは 15 分あける
+    // （冬の稜線で「寒い。着た」「暑い。脱いだ」が 5 分おきに出つづけていた）。
+    // 体が冷えてきたら（36.4℃ 未満）、歩いていても着る（秋の北穂高岳からの下りで、着ないまま低体温症で遭難死していた）
+    const dw = s as GameState & { downT?: number };
+    const settled = s.t - (dw.downT ?? -1e9) > 900;
+    if (has(s.gear, 'down') && !p.wearDown && (feel < 3 || p.core < 36.4) && (!p.moving || feel < -8 || p.core < 36.4) && (settled || p.core < 36.4)) { p.wearDown = true; dw.downT = s.t; say(s, '寒い。防寒着を着た', 'info'); }
+    else if (p.wearDown && p.moving && p.core > 37.5 && feel > -6 && settled) { p.wearDown = false; dw.downT = s.t; say(s, '暑くなってきた。防寒着を脱いだ', 'info'); }
   }
 }
 

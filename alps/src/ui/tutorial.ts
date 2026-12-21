@@ -4,6 +4,7 @@
 import type { GameEvent, GameState } from '../sim/state.ts';
 import type { Action } from '../sim/game.ts';
 import type { SheetKind } from './hud.ts';
+import { noKeys } from './hints.ts';
 
 const KEY = 'alps-tutorial';
 export const TUTORIAL_COURSE = 'maruyama';
@@ -252,7 +253,8 @@ export function createTutorial(o: {
     const real = STEPS.filter((q) => !q.silent);
     $c('.cStep').textContent = `チュートリアル ${real.indexOf(st) + 1} / ${real.length}`;
     $c('.cTitle').textContent = st.title ?? '';
-    $c('.cText').innerHTML = typeof st.text === 'function' ? st.text(cur) : st.text ?? '';
+    const raw = typeof st.text === 'function' ? st.text(cur) : st.text ?? '';
+    $c('.cText').innerHTML = touch ? noKeys(raw) : raw;
     $c('.cQuit').textContent = 'チュートリアルをやめる';
     ($c('.cDo')).classList.toggle('hidden', !st.wait);
     const nx = $c<HTMLButtonElement>('.cNext');

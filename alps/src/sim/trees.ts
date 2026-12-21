@@ -1,7 +1,7 @@
 // 森の木の位置と大きさ。描画（render/props.ts）と、ぶつかる判定（game.ts）で同じものを使う。
 // 7 m 間隔の格子に 1 本ずつ、少しずらして置く。登山道には枝がかからないように離す
 import { smoothstep } from './noise.ts';
-import { S, V, heightBase, insideHut, trailDistAt, type Terrain } from './terrain.ts';
+import { F, S, V, heightBase, insideHut, trailDistAt, type Terrain } from './terrain.ts';
 
 export const TREE_SP = 7;
 
@@ -40,6 +40,8 @@ export function treeAt(t: Terrain, gx: number, gz: number): Tree | null {
   const ix = Math.min(t.nx - 1, Math.round(x / t.cell)), iz = Math.min(t.nz - 1, Math.round(z / t.cell));
   const i = iz * t.nx + ix;
   if (t.ground[i] !== S.FOREST || t.trailDist[i] < 4) return null;
+  // 水の色がかかる所（川原・池のふち）には立てない。木の格子点そのものは森でも、となりの格子点が水面だと、地面は水色に塗られて木が水に立って見える
+  if (waterShade(t, x, z) > 0.35) return null;
   const y = heightBase(t, x, z);
   const tall = 15 - 11 * smoothstep(1700, 2450, y);
   const h = tall * (0.65 + 0.6 * hash2(gx, gz, 4));
@@ -58,6 +60,14 @@ export function treeAt(t: Terrain, gx: number, gz: number): Tree | null {
   const trunkR = broad ? 0.05 * h : 0.04 * h;
   const hitR = Math.max(trunkR, canopyY < 1.6 ? canopyR * 0.55 : 0) + 0.3;
   return { gx, gz, x, z, y, r1, h, broad, canopyR, canopyY, hitR };
+}
+
+/** (x, z) の地面に水の色がかかる強さ（0〜1）。15 m 格子の水面の印を、画面の塗りと同じように 4 点でなめらかにつなぐ */
+function waterShade(t: Terrain, x: number, z: number): number {
+  const fx = Math.min(Math.max(x / t.cell, 0), t.nx - 1.001), fz = Math.min(Math.max(z / t.cell, 0), t.nz - 1.001);
+  const ix = Math.floor(fx), iz = Math.floor(fz), ax = fx - ix, az = fz - iz, i = iz * t.nx + ix;
+  const w = (k: number) => ((t.flags[k] & F.WATER) !== 0 ? 1 : 0);
+  return (w(i) * (1 - ax) + w(i + 1) * ax) * (1 - az) + (w(i + t.nx) * (1 - ax) + w(i + t.nx + 1) * ax) * az;
 }
 
 /** (x, z) のまわり r m の木 */

@@ -455,8 +455,12 @@ export function buildRivers(t: Terrain, px: number, pz: number, R: number, inNea
         for (let o = -15; o <= 15; o += 1.5) if (wet(x - dz * o, z + dx * o)) w += 1.5;
         if (w < 3 && snowAt(x, z) > 0.3) { flush(); continue; }
         w = w >= 3 ? Math.min(w, 30) : 1.2 + 0.8 * hash2(Math.round(x / 50), Math.round(z / 50), 2);
-        const y = surf(x, z) + 0.1;
-        const prev = strip[strip.length - 1];
+        // 水面は帯の中でいちばん低い地面に合わせる。中心の高さのままだと、川の線が土手や中州に乗った所で、帯の端が宙に浮く
+        const y = Math.min(surf(x, z), surf(x - dz * w / 2, z + dx * w / 2), surf(x + dz * w / 2, z - dx * w / 2)) + 0.1;
+        let prev = strip[strip.length - 1];
+        // 川の線が急に折れ返す所や、水面の高さが跳ぶ所では帯を切る。
+        // （幅の広い川だけ。細い沢は急でもそのまま流す）つないだままだと、幅 30 m の帯が裏返ったり立ち上がったりして、黒い三角の破片が宙に浮く
+        if (prev && w >= 6 && (prev.dx * dx + prev.dz * dz < 0.5 || Math.abs(y - prev.y) / Math.max(1, Math.hypot(x - prev.x, z - prev.z)) > 0.6)) { flush(); prev = undefined as never; }
         const g = prev ? Math.abs(y - prev.y) / Math.max(1, Math.hypot(x - prev.x, z - prev.z)) : 0;
         strip.push({ x, z, w, y, dx, dz, g });
       }
