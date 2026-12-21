@@ -8,6 +8,7 @@ import { SEASONS, type SeasonDef, type SeasonId } from './season.ts';
 import { hutInfo, type HutInfo } from './huts.ts';
 import { levelPads, sculptSpires, type SpireInfo } from './spire.ts';
 import { buildYari, patchHeight, patchWeight, topDist, type Patch, type Yari } from './yari.ts';
+import { placeTentSites } from './tents.ts';
 
 /** 地物の印（core.bin の flags） */
 export const F = { ROCK: 1, CLIFF: 2, EARTH: 4, WATER: 8, SNOWFIELD: 16, GRAVEL: 32 } as const;
@@ -107,10 +108,17 @@ export interface HutBox {
   name: string;
   x: number;
   z: number;
-  /** 床の高さ（低い側の地面） */
+  /** 低い側の地面（四隅のいちばん低い所。石垣の下の端） */
   y: number;
-  /** 高い側の地面 */
+  /** 高い側の地面（四隅のいちばん高い所） */
   yTop: number;
+  /**
+   * 床の高さ。建物は水平に保ち、床の中のいちばん高い地面より上に置く（斜面に埋まらない）。
+   * 低い側は石垣で受ける。大きな小屋は本館の部分（hutParts の main）の床
+   */
+  floor: number;
+  /** 大きな小屋の一段低い別棟の部分（hutParts の wing）の床 */
+  floorB?: number;
   hw: number;
   hd: number;
   height: number;
@@ -234,6 +242,8 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
   applyFeatures(t);
   // 大きな小屋のまわりの別棟（ヘリポートが決まってから、それを避けて）
   placeAnnexes(t);
+  // 表にあるテント場（槍ヶ岳山荘）を、小屋の建物とヘリポートが決まってから実物の側へ
+  placeTentSites(t);
   buildGraph(t);
   computeSignal(t);
   placeShelters(t);
@@ -440,18 +450,44 @@ const KINDS: Record<string, PlaceKind> = {
 };
 
 /**
- * 下山口。一ノ沢・三股・新穂高温泉は本当の登山口が地形データの範囲の少し外にあるので、登山道が範囲の端から出るところに置く。
+ * 下山口。一ノ沢は本当の登山口が地形データの範囲の外にあるので、登山道が範囲の端から出るところに置く。
  * 西穂高口駅は新穂高ロープウェイの山頂駅（ここからロープウェイで下る）
  * 座標は、範囲の北西の角を東経 137.5935°・北緯 36.4235° としたときのもの（範囲を広げても ORIGIN からずらして使う）
+ * lat・lon があるものは、実物の登山口の位置（ヤマケイオンラインの登山口情報）。範囲の中なら、そこにいちばん近い登山道の上に置く
+ * （範囲を西へ広げる前の名残りで、三股は約 3.1 km 南の大滝山の東の斜面、新穂高は約 1.8 km 南西の温泉街に置かれていた）。
  * 地図にすでに同じ名前の登山口（温泉）があれば、そちらを使う。
  */
 const ORIGIN = { lonW: 137.5935, latN: 36.4235 };
-const EDGE_HEADS: { name: string; x: number; z: number; note: string; noteIn?: string }[] = [
+const EDGE_HEADS: { name: string; x: number; z: number; note: string; noteIn?: string; lat?: number; lon?: number }[] = [
   { name: '一ノ沢登山口', x: 15480, z: 9860, note: '常念岳の東の登山口。この先は沢沿いを下ってヒエ平の駐車場へ（ゲームではここが下山口）' },
-  { name: '三股登山口', x: 15590, z: 16290, note: '蝶ヶ岳・常念岳の東の登山口。この先はまめうち平から三股の駐車場へ（ゲームではここが下山口）' },
-  { name: '新穂高温泉', x: 60, z: 12680, note: '岐阜県側の登山口。この先は左俣林道を下って新穂高のバス停へ（ゲームではここが下山口）', noteIn: '岐阜県側の登山口。新穂高ロープウェイとバスの発着する温泉街' },
+  {
+    name: '三股登山口', x: 15590, z: 16290, lat: 36.30359, lon: 137.75846,
+    note: '蝶ヶ岳・常念岳の東の登山口（三股の駐車場）',
+  },
+  {
+    name: '新穂高温泉', x: 60, z: 12680, lat: 36.28477, lon: 137.57465,
+    note: '岐阜県側の登山口。バスターミナルと新穂高ロープウェイの駅が近い', noteIn: '岐阜県側の登山口。バスターミナルと新穂高ロープウェイの駅が近い',
+  },
   { name: '西穂高口駅（新穂高ロープウェイ）', x: 1047, z: 17257, note: '標高 2,156 m のロープウェイの駅。ここからゴンドラで新穂高温泉へ下る' },
 ];
+
+/** 実物の登山口の点（緯度・経度）にいちばん近い登山道の点。歩く道（path）を先に探す。範囲の外なら null */
+function headAtLatLon(t: Terrain, lat: number, lon: number): { x: number; z: number; y: number } | null {
+  const x = (lon - t.meta.lonW) * t.meta.mLon, z = (t.meta.latN - lat) * t.meta.mLat;
+  if (!inField(t, x, z, 30)) return null;
+  for (const [kinds, r] of [[['path'], 80], [['path', 'track', 'road'], 300]] as const) {
+    let best: TrailPt | null = null, bd = r as number;
+    for (const tr of t.trails) {
+      if (!(kinds as readonly string[]).includes(tr.kind) || tr.oneway) continue;
+      for (const q of tr.pts) {
+        const d = Math.hypot(q.x - x, q.z - z);
+        if (d < bd) { bd = d; best = q; }
+      }
+    }
+    if (best) return { x: best.x, z: best.z, y: best.y };
+  }
+  return null;
+}
 
 /**
  * 地図の注記にない山頂（座標は EDGE_HEADS と同じく ORIGIN から）。
@@ -508,6 +544,12 @@ function buildPlaces(t: Terrain, raw: RawPlace[]) {
   // 下山口：データの範囲の外へ続く登山道の口と、ロープウェイの駅
   for (const h of EDGE_HEADS) {
     const have = t.places.find((q) => q.name === h.name && q.kind === 'trailhead');
+    const real = h.lat !== undefined && h.lon !== undefined ? headAtLatLon(t, h.lat, h.lon) : null;
+    if (real) {
+      if (have) { have.x = real.x; have.z = real.z; have.y = real.y; have.headNote = h.noteIn ?? h.note; }
+      else t.places.push({ id: h.name, name: h.name, kind: 'trailhead', kana: '', x: real.x, z: real.z, y: real.y, headNote: h.note });
+      continue;
+    }
     if (have) {
       // 地図の注記の位置から、範囲の中でいちばん近い登山道の上へ
       const at = nearestTrailInside(t, have.x, have.z, 600);
@@ -623,42 +665,122 @@ function computeSignal(t: Terrain) {
   }
 }
 
-/** 小屋を道の脇に建てる（低い側の地面に床を合わせる） */
+/** 点を囲む 15 m 格子の 4 つの頂点のどれかが水面（画面で水の色がかかる所） */
+export function waterNear(t: Terrain, x: number, z: number): boolean {
+  const fx = clamp(x / t.cell, 0, t.nx - 1.001), fz = clamp(z / t.cell, 0, t.nz - 1.001);
+  const i = Math.floor(fz) * t.nx + Math.floor(fx);
+  return ((t.flags[i] | t.flags[i + 1] | t.flags[i + t.nx] | t.flags[i + t.nx + 1]) & F.WATER) !== 0;
+}
+
+/**
+ * 小屋の床の中に水面（池・川）がかかる割合（0〜1）。m m の余白を含めて 9×9 点で見る。
+ * 地面の色は 15 m 格子の頂点の色をなめらかにつなぐので、点を囲む 4 つの頂点のどれかが水面なら、画面では水の色がかかって見える
+ */
+export function hutWaterFrac(t: Terrain, hb: Pick<HutBox, 'x' | 'z' | 'hw' | 'hd' | 'rot'>, m = 1): number {
+  const cs = Math.cos(hb.rot), sn = Math.sin(hb.rot);
+  let w = 0, n = 0;
+  for (let a = 0; a <= 8; a++) for (let b = 0; b <= 8; b++) {
+    const lx = (a / 4 - 1) * (hb.hw + m), lz = (b / 4 - 1) * (hb.hd + m);
+    const x = hb.x + lx * cs + lz * sn, z = hb.z - lx * sn + lz * cs;
+    n++;
+    if (waterNear(t, x, z)) w++;
+  }
+  return w / n;
+}
+
+/**
+ * 小屋の箱の中の長方形（小屋の座標。u は幅、v は長さの向き）の、いちばん高い地面（描画と同じ細かい凹凸つき）。
+ * 床が地面に埋まっていないかを見るのに使う
+ */
+export function hutGroundMax(t: Terrain, hb: Pick<HutBox, 'x' | 'z' | 'rot'>, u0: number, u1: number, v0: number, v1: number): number {
+  const cs = Math.cos(hb.rot), sn = Math.sin(hb.rot);
+  const nu = Math.max(2, Math.ceil((u1 - u0) / 1.5)), nv = Math.max(2, Math.ceil((v1 - v0) / 1.5));
+  let hi = -Infinity;
+  for (let a = 0; a <= nu; a++) for (let b = 0; b <= nv; b++) {
+    const lx = u0 + ((u1 - u0) * a) / nu, lz = v0 + ((v1 - v0) * b) / nv;
+    hi = Math.max(hi, heightAt(t, hb.x + lx * cs + lz * sn, hb.z - lx * sn + lz * cs));
+  }
+  return hi;
+}
+
+/**
+ * 大きな小屋（長さ 15 m 以上）は、本館（main）と一段低い別棟の部分（wing）に分けて描く（render/huts.ts）。
+ * 長さの向きの範囲 [v0, v1] を返す
+ */
+export function hutParts(hb: Pick<HutBox, 'hw' | 'hd'>): { main: [number, number]; wing: [number, number] | null } {
+  const L = hb.hd * 2;
+  if (L < 15) return { main: [-hb.hd, hb.hd], wing: null };
+  const Lm = L * 0.64;
+  return { main: [-hb.hd, -hb.hd + Lm], wing: [-hb.hd + Lm + 0.4, hb.hd] };
+}
+
+/** 床の高さを決める（見た目の石垣の持ち上げ ＋ 床の中のいちばん高い地面より上） */
+function setHutFloor(t: Terrain, hb: HutBox, stone: boolean) {
+  const slope = Math.max(0, hb.yTop - hb.y);
+  const lift = hb.annex === 2 ? Math.min(0.8, slope * 0.4) + 0.15 : (stone ? Math.min(2.6, slope * 0.5) : Math.min(1.4, slope * 0.3)) + 0.25;
+  const parts = hutParts(hb);
+  const top = hutGroundMax(t, hb, -hb.hw, hb.hw, parts.main[0], parts.main[1]);
+  hb.floor = Math.max(hb.y + lift, top + 0.15);
+  if (parts.wing && !hb.annex) {
+    const topB = hutGroundMax(t, hb, -hb.hw * 0.86, hb.hw * 0.86, parts.wing[0], parts.wing[1]);
+    hb.floorB = Math.max(hb.y + 0.3, hb.floor - 0.9 - slope * 0.2, topB + 0.15);
+  }
+}
+
+/** 石垣を高く積む小屋（render/huts.ts の stone と同じ） */
+const STONE_HUTS = new Set(['槍ヶ岳山荘', '穂高岳山荘', '北穂高小屋', '南岳小屋']);
+
+/**
+ * 小屋を道の脇に建てる。建物は水平で、床は床の中のいちばん高い地面に合わせ、低い側を石垣で受ける。
+ * 池や川の水面にかかる所には建てない（大滝山荘・鏡平山荘・徳沢園・蝶ヶ岳ヒュッテが水の上に建っていた）
+ */
 function placeHuts(t: Terrain) {
   for (const p of t.places) {
     if (p.kind !== 'hut' && p.kind !== 'shelter') continue;
     const cap = p.hut?.cap ?? 30;
     const [L, W, H] = p.kind === 'shelter' ? [7, 5, 4] : cap >= 400 ? [34, 13, 8] : cap >= 150 ? [24, 11, 7] : cap >= 60 ? [16, 9, 6] : [11, 7, 5];
-    const hit = nearestTrail(t, p.x, p.z);
-    const tr = hit.trail, i = hit.index;
-    const a = tr.pts[Math.max(0, i - 2)], b = tr.pts[Math.min(tr.pts.length - 1, i + 2)];
-    const dx = b.x - a.x, dz = b.z - a.z, dl = Math.hypot(dx, dz) || 1;
-    const ux = dx / dl, uz = dz / dl;
-    const rot = Math.atan2(ux, uz);
-    // 建物の床全体が、どの登山道にもかからない所（分岐の近くでは別の道が角を通ることがある）
-    const clear = (cx: number, cz: number) => {
-      for (const su of [-1, -0.5, 0, 0.5, 1]) for (const sv of [-1, 0, 1]) {
-        const x = cx + sv * (W / 2 + 0.6) * uz + su * (L / 2 + 0.6) * ux, z = cz - sv * (W / 2 + 0.6) * ux + su * (L / 2 + 0.6) * uz;
-        if (trailDistAt(t, x, z) < 2.2) return false;
-      }
-      return true;
-    };
+    const hit0 = nearestTrail(t, p.x, p.z);
+    const tr = hit0.trail;
     let best: HutBox | null = null, bestScore = Infinity, fallback: HutBox | null = null;
-    for (const extra of [0, 3, 7, 12, 18]) {
-      const off = W / 2 + 3.5 + extra;
-      for (const side of [1, -1]) {
-        const cx = hit.pt.x - uz * off * side, cz = hit.pt.z + ux * off * side;
-        const ys = [-1, 1].flatMap((sx) => [-1, 1].map((sz) => heightBase(t, cx + (sx * W / 2) * uz + (sz * L / 2) * ux, cz - (sx * W / 2) * ux + (sz * L / 2) * uz)));
-        const y0 = Math.min(...ys), y1 = Math.max(...ys);
-        const box: HutBox = { placeId: p.id, name: p.name, x: cx, z: cz, y: y0, yTop: y1, hw: W / 2, hd: L / 2, height: H, rot, roof: (p.name.charCodeAt(0) * 7) % 4 };
-        if (!fallback && extra === 0 && trailDistAt(t, cx, cz) >= W / 2) fallback = box;
-        if (!clear(cx, cz)) continue;
-        const score = y1 - y0 + extra * 0.4;
-        if (score < bestScore) { bestScore = score; best = box; }
+    // 地名の点にいちばん近い道の点から探し、水面にかかって置けないときは道に沿って前後へずらす
+    for (const shift of [0, 2, -2, 4, -4, 6, -6, 9, -9, 12, -12, 16, -16]) {
+      const i = hit0.index + shift;
+      if (i < 0 || i >= tr.pts.length) continue;
+      const pt = tr.pts[i];
+      const along = Math.abs(pt.s - hit0.pt.s);
+      const a = tr.pts[Math.max(0, i - 2)], b = tr.pts[Math.min(tr.pts.length - 1, i + 2)];
+      const dx = b.x - a.x, dz = b.z - a.z, dl = Math.hypot(dx, dz) || 1;
+      const ux = dx / dl, uz = dz / dl;
+      const rot = Math.atan2(ux, uz);
+      // 建物の床全体が、どの登山道にもかからない所（分岐の近くでは別の道が角を通ることがある）
+      const clear = (cx: number, cz: number) => {
+        for (const su of [-1, -0.5, 0, 0.5, 1]) for (const sv of [-1, 0, 1]) {
+          const x = cx + sv * (W / 2 + 0.6) * uz + su * (L / 2 + 0.6) * ux, z = cz - sv * (W / 2 + 0.6) * ux + su * (L / 2 + 0.6) * uz;
+          if (trailDistAt(t, x, z) < 2.2) return false;
+        }
+        return true;
+      };
+      for (const extra of [0, 3, 7, 12, 18, 26]) {
+        const off = W / 2 + 3.5 + extra;
+        for (const side of [1, -1]) {
+          const cx = pt.x - uz * off * side, cz = pt.z + ux * off * side;
+          const ys = [-1, 1].flatMap((sx) => [-1, 1].map((sz) => heightBase(t, cx + (sx * W / 2) * uz + (sz * L / 2) * ux, cz - (sx * W / 2) * ux + (sz * L / 2) * uz)));
+          const y0 = Math.min(...ys), y1 = Math.max(...ys);
+          const box: HutBox = { placeId: p.id, name: p.name, x: cx, z: cz, y: y0, yTop: y1, floor: y0, hw: W / 2, hd: L / 2, height: H, rot, roof: (p.name.charCodeAt(0) * 7) % 4 };
+          if (hutWaterFrac(t, box) > 0) continue;
+          if (!fallback && extra === 0 && trailDistAt(t, cx, cz) >= W / 2) fallback = box;
+          if (!clear(cx, cz)) continue;
+          const score = y1 - y0 + extra * 0.4 + along * 0.3;
+          if (score < bestScore) { bestScore = score; best = box; }
+        }
+        if (best) break;
       }
       if (best) break;
     }
-    if (best ?? fallback) t.huts.push((best ?? fallback)!);
+    const hb = best ?? fallback;
+    if (!hb) continue;
+    setHutFloor(t, hb, STONE_HUTS.has(hb.name) || hb.yTop - hb.y > 2);
+    t.huts.push(hb);
   }
 }
 
@@ -710,7 +832,9 @@ function placeAnnexes(t: Terrain) {
           const ys = [-1, 1].flatMap((a) => [-1, 1].map((b) => { const p = world(u + a * hw, v + b * hd); return heightBase(t, p.x, p.z); }));
           const y0 = Math.min(...ys), y1 = Math.max(...ys);
           if (y1 - y0 > (kind === 2 ? 2.2 : 6)) continue;
-          const box: HutBox = { placeId: m.placeId, name: m.name, x: c.x, z: c.z, y: y0, yTop: y1, hw, hd, height: H, rot: m.rot, roof: m.roof, annex: kind };
+          const box: HutBox = { placeId: m.placeId, name: m.name, x: c.x, z: c.z, y: y0, yTop: y1, floor: y0, hw, hd, height: H, rot: m.rot, roof: m.roof, annex: kind };
+          if (hutWaterFrac(t, box) > 0) continue;
+          setHutFloor(t, box, STONE_HUTS.has(m.name) || y1 - y0 > 2);
           mine.push(box);
           t.huts.push(box);
           done = true;

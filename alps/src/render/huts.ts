@@ -112,8 +112,8 @@ export function hutGeometry(hb: HutBox, t: Terrain): HutBuild {
   const wa = world(hb.hw + 3, 0), wb = world(-hb.hw - 3, 0);
   const f = trailDistAt(t, wa.x, wa.z) <= trailDistAt(t, wb.x, wb.z) ? 1 : -1;
   const slope = Math.max(0, hb.yTop - hb.y);
-  // 床：坂の低い側は石垣で持ち上げる
-  const F = hb.y + (st.stone ? Math.min(2.6, slope * 0.5) : Math.min(1.4, slope * 0.3)) + 0.25;
+  // 床：建物は水平に保ち、床の中のいちばん高い地面より上に置く。坂の低い側は石垣で受ける（terrain.ts の setHutFloor）
+  const F = hb.floor;
   const floors = hb.height >= 7 ? 2 : 1;
   const big = L >= 15;
   const Lm = big ? L * 0.64 : L;
@@ -228,7 +228,7 @@ export function hutGeometry(hb: HutBox, t: Terrain): HutBuild {
     else if (shed) { st.wall = C(92, 66, 48); st.kind = 'board'; }
     const nF = shed ? 1 : hb.height >= 7 ? 2 : 1;
     const hA = shed ? 2.3 : nF * 2.7 + 0.4;
-    const Fa = shed ? hb.y + Math.min(0.8, slope * 0.4) + 0.15 : F;
+    const Fa = F;
     P.box(W + 0.4, Fa - baseBot, L + 0.4, 0, (Fa + baseBot) / 2, 0, masonry(stoneC), 0, 0,
       [Math.max(1, Math.round(W / 0.55)), Math.max(1, Math.round((Fa - baseBot) / 0.38)), Math.max(1, Math.round(L / 0.55))]);
     walls(W, hA, L, Fa, 0);
@@ -300,7 +300,7 @@ export function hutGeometry(hb: HutBox, t: Terrain): HutBuild {
   if (big) {
     const La = L - Lm - 0.4;
     const z1 = L / 2 - La / 2;
-    const Fa = Math.max(hb.y + 0.3, F - 0.9 - slope * 0.2);
+    const Fa = hb.floorB ?? Math.max(hb.y + 0.3, F - 0.9 - slope * 0.2);
     const Wa = W * 0.86;
     const hA = 3.1;
     // 別棟の土台

@@ -1,7 +1,7 @@
 // 森の木の位置と大きさ。描画（render/props.ts）と、ぶつかる判定（game.ts）で同じものを使う。
 // 7 m 間隔の格子に 1 本ずつ、少しずらして置く。登山道には枝がかからないように離す
 import { smoothstep } from './noise.ts';
-import { S, V, heightBase, trailDistAt, type Terrain } from './terrain.ts';
+import { S, V, heightBase, insideHut, trailDistAt, type Terrain } from './terrain.ts';
 
 export const TREE_SP = 7;
 
@@ -48,6 +48,8 @@ export function treeAt(t: Terrain, gx: number, gz: number): Tree | null {
   const birch = broad && y > 1750;
   const canopyR = birch ? 0.2 * h : broad ? 0.36 * h : 0.17 * h;
   const canopyY = birch ? 0.45 * h : broad ? 0.3 * h : 0.22 * h;
+  // 小屋の建物に枝がかからないように（ワサビ平小屋・徳沢ロッヂが木に隠れていた）。小屋は道のそばにしかないので、道から遠い木は見ない
+  if (t.trailDist[i] < 80 && t.huts.some((hb) => insideHut(hb, x, z, canopyR + 1.5))) return null;
   // 登山道に枝がかからないように（人の背の高さより下に枝がある木は、とくに離す）
   if (t.trailDist[i] < 30) {
     const need = (canopyY < 2.6 ? canopyR : canopyR * 0.6) + 1.3;

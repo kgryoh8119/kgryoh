@@ -7,6 +7,7 @@ import type { GameState } from '../sim/state.ts';
 import { LAYER_FAR, LAYER_NEAR, patchMaterial, srgb } from './shared.ts';
 
 import { hash2, treeAt, TREE_SP } from '../sim/trees.ts';
+import { tentSpots } from '../sim/tents.ts';
 import { buildTrailDetail, DETAIL_R, type DecoList, type TrailDetail } from './trail.ts';
 import { boardTexture, hutGeometry } from './huts.ts';
 
@@ -500,15 +501,9 @@ export function createProps(): Props {
     const TENT_COL = [srgb(236, 190, 40), srgb(226, 96, 40), srgb(60, 150, 90), srgb(60, 110, 200), srgb(200, 50, 60), srgb(230, 230, 220)];
     for (const p of t.places) {
       if (p.kind !== 'tentsite' || Math.hypot(p.x - px, p.z - pz) > 900) continue;
-      const n = Math.round((/槍|涸沢|穂高|燕/.test(p.name) ? 40 : 18) * 0.6 * t.season.crowd);
       let k = 0;
-      for (let a = 0; a < n * 4 && k < n; a++) {
-        const ang = hash2(a, p.id.length, 21) * Math.PI * 2, rr = 6 + 28 * Math.sqrt(hash2(a, 3, 22));
-        const x = p.x + Math.cos(ang) * rr, z = p.z + Math.sin(ang) * rr;
-        if (t.trailDist[cellAt(x, z)] < 2) continue;
-        const sl = Math.abs(heightBase(t, x + 1, z) - heightBase(t, x - 1, z)) + Math.abs(heightBase(t, x, z + 1) - heightBase(t, x, z - 1));
-        if (sl > 0.9) continue;
-        if (t.huts.some((hb) => insideHut(hb, x, z, hb.annex ? 2.5 : 11))) continue;
+      // 置き場所は sim/tents.ts（道・小屋・ヘリポート・水面を避けた平らな所）
+      for (const { x, z, ang, a } of tentSpots(t, p, t.season.crowd)) {
         const near = inNear(x, z, 2);
         const ty = (near ? heightAt(t, x, z) : heightBase(t, x, z)) - 0.05;
         put(tents, near, x, ty, z, ang, 1, 1, 1, TENT_COL[k % TENT_COL.length]);
