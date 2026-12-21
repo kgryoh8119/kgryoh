@@ -29,7 +29,7 @@ function palette(season: SeasonId) {
     snow: C(236, 240, 248), road: C(150, 148, 142), trail: C(160, 138, 104), field: C(112, 124, 84), town: C(128, 126, 116),
   };
   if (season === 'autumn') {
-    return { ...base, broad: C(176, 92, 38), broad2: C(206, 150, 46), meadow: C(158, 126, 76), sasa: C(110, 118, 60), field: C(140, 126, 80) };
+    return { ...base, broad: C(176, 92, 38), broad2: C(206, 150, 46), meadow: C(142, 126, 80), sasa: C(110, 118, 60), field: C(140, 126, 80) };
   }
   if (season === 'winter') {
     return { ...base, broad: C(96, 86, 76), broad2: C(110, 98, 84), meadow: C(150, 136, 110), sasa: C(96, 104, 70), field: C(160, 160, 150) };
