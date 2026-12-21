@@ -252,7 +252,7 @@ function substep(s: GameState, input: Input, dt: number) {
     s.auto = false;
   } else if (p.mode === 'slide') {
     if (input.actions.includes('arrest')) pressArrest(s);
-    if (slideStep(s, dt)) endSlide(s);
+    if (slideStep(s, dt)) { endSlide(s); rejoinAfterSlide(s); }
   } else if (p.mode === 'down' || p.mode === 'treat') {
     p.modeT -= dt;
     p.speed = 0;
@@ -362,12 +362,51 @@ function routeDistNear(s: GameState, x: number, z: number): number {
   return d;
 }
 
+/**
+ * 滑り落ちて、自分のルート（高さも合う所）から離れた所に止まったとき、ルートを今いる所から引き直す。
+ * ルートのままだと、自動歩行が十数 m 上のルートの点へまっすぐ向かい、急な斜面（槍の穂先では岩壁）に止められて動けなくなる。
+ * 引き直すと、まずいちばん近い道の点へ向かう（道へ戻る向きなら、手も使ってよじ登れる）。
+ * 大キレットの通しテストが乱数しだいで落ちていた（槍の穂先で種 17、大切戸の先で種 30）
+ */
+function rejoinAfterSlide(s: GameState) {
+  const t = s.terrain, p = s.player, r = s.route;
+  if (!r || s.freeRoam || ENDED.includes(p.mode) || p.lost) return;
+  const P = r.pts;
+  let d = Infinity;
+  for (let i = Math.max(0, s.routeIdx - 8); i < Math.min(P.length - 1, s.routeIdx + 60); i++) {
+    const a = P[i], b = P[i + 1], ex = b.x - a.x, ez = b.z - a.z, L2 = ex * ex + ez * ez;
+    const u = L2 > 0 ? clamp(((p.x - a.x) * ex + (p.z - a.z) * ez) / L2, 0, 1) : 0;
+    d = Math.min(d, Math.hypot(a.x + ex * u - p.x, a.z + ez * u - p.z, a.y + (b.y - a.y) * u - p.y));
+  }
+  if (d < 2.5) return;
+  (s as GameState & { backToTrail?: boolean }).backToTrail = true;
+  const rest = r.stops.filter((_q, k) => r.stopIdx[k] > s.routeIdx);
+  if (!rest.length) return;
+  const here: Place = { id: 'here', name: '現在地', kind: 'area', kana: '', x: p.x, z: p.z, y: p.y };
+  const nr = planRoute(t, [here, ...rest], (k) => s.collapses.some((q) => Math.hypot(t.graph.x[k] - q.x, t.graph.z[k] - q.z) < q.r + 2));
+  if (!nr) return;
+  s.route = nr;
+  s.routeIdx = 0;
+}
+
 function autoDir(s: GameState): [number, number] | null {
   const r = s.route, p = s.player;
   if (!r) return null;
   s.routeIdx = advanceProgress(r, p.x, p.z, s.routeIdx, p.y);
   const i0 = s.routeIdx;
   if (i0 >= r.pts.length - 1) return null;
+  // 滑り落ちて道のすぐ外に止まったあとは、まずいちばん近い道の点へまっすぐ戻る（rejoinAfterSlide が印をつける）。
+  // 道に沿った先の点へ斜めに向かうと、道へ近づく向きにならず（手を使ってよじ登れない）、急な斜面に止められる
+  const Yz = s.terrain.yari;
+  const sb = s as GameState & { backToTrail?: boolean };
+  if (sb.backToTrail) {
+    const td = trailDistAt(s.terrain, p.x, p.z);
+    if (groundAt(s.terrain, p.x, p.z).onTrail || td <= 0.8 || td >= 8) sb.backToTrail = false;
+    else if (!(Yz && Math.abs(p.x - Yz.x) < 110 && Math.abs(p.z - Yz.z) < 110)) {
+      const h = nearestTrail(s.terrain, p.x, p.z);
+      return [h.pt.x - p.x, h.pt.z - p.z];
+    }
+  }
   if (Math.hypot(r.pts[i0].x - p.x, r.pts[i0].z - p.z) > 18) return [r.pts[i0].x - p.x, r.pts[i0].z - p.z];
   // 道に沿って 4 m 以上、かつ今の位置から 3 m 以上離れた点をめざす（つづら折りで止まらない）
   // 3 m 以内まで来た点は「通った」ことにして進みも進める。こうしないと、ヘアピンの角の手前で
