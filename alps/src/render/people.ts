@@ -5,6 +5,7 @@
 // 山頂で喜ぶ・水を飲む・手を振る・おじぎ・うなずき、を上に重ねる。
 // 雨具・ダウンを着たときは上着の色を変えてふくらませる。ザック・帽子・ヘッドランプ・ギプスは gear.ts で作って骨にくっつけ、
 // ストックは手と地面を毎フレーム結ぶ
+import { bodyOffset, MAX_STEP_FAST } from './motion.ts';
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -768,27 +769,40 @@ export function createPerson(o: Outfit): Person {
     ft.quaternion.copy(qP.invert().multiply(qA));
     ft.updateMatrixWorld(true);
   }
+  /** 足が地面に着いているときの、足首の骨の高さ（体の基準から）。平らな所を歩く・立つあいだに覚える */
+  let ankle0 = Infinity;
   function plant(p: Pose, dt: number, feet: boolean) {
     if (!groundFn) return;
-    let want: number, dl = 0, dr = 0;
+    let want: number, dl = 0, dr = 0, hl = 0, hr = 0;
     if (feet && bones.LeftFoot && bones.RightFoot) {
       root.updateMatrixWorld(true);
+      // 動きの中で足が上がっている高さ（hl・hr）も見る。階段の上り下りの動きは、平らな坂でも足を段の高さに上げているので、
+      // 足の位置だけで体の高さを決めると、両足が地面から浮いて見えた（10 倍の早送りの急な下りでは 30〜50 cm）
       bones.LeftFoot.getWorldPosition(vA);
       dl = groundFn(vA.x, vA.z) - p.y;
+      const yl = vA.y - p.y;
       bones.RightFoot.getWorldPosition(vA);
       dr = groundFn(vA.x, vA.z) - p.y;
-      want = Math.min(dl, dr);
+      const yr = vA.y - p.y;
+      // 足首の高さは、平らな所を歩く・立つ動きで測る（階段の下りの動きは、足を体の基準より下へ出す）
+      // 平らな所の歩きでは、いつもどちらかの足が着いているので、低いほうの足首の高さをならしたものを「着いている高さ」とする
+      const lo = Math.min(yl, yr);
+      if (!Number.isFinite(ankle0)) ankle0 = lo;
+      else if (cur === 'walk' || cur === 'idle') ankle0 += (lo - ankle0) * Math.min(1, dt * 2);
+      // 両足とも、歩くときの足の上がり（3 cm）より高く上がっている分だけ、体を下げる（平らな歩きでは今までどおり）
+      hl = hr = Math.max(0, Math.min(yl, yr) - ankle0 - 0.03);
+      want = Math.min(dl, dr) - hl;
     } else want = groundFn(p.x, p.z) - p.y;
     // 橋の上は川底の地面からずっと上になる
     const lim = featFn?.(p.x, p.z) === 'bridge' ? 4 : 0.5;
     want = clamp(want, -lim, lim);
-    offY = offInit ? offY + (want - offY) * Math.min(1, dt * 14) : want;
+    offY = offInit ? bodyOffset(offY, want, dt, p.fast ?? 1) : want;
     offInit = true;
     root.position.y = p.y + offY;
     if (!feet) return;
     root.updateMatrixWorld(true);
-    liftFoot('Left', clamp(dl - offY, 0, 0.5));
-    liftFoot('Right', clamp(dr - offY, 0, 0.5));
+    liftFoot('Left', clamp(dl - offY - hl, 0, 0.5));
+    liftFoot('Right', clamp(dr - offY - hr, 0, 0.5));
   }
 
   /** 足もとの上り坂の向き（x・z）と傾き。ハシゴの上ではハシゴを登る向き */
@@ -930,7 +944,7 @@ export function createPerson(o: Outfit): Person {
       if (LOCO[cur]) {
         // 早送りのときは足の運びも速める。ただし 1 コマで 3 割の歩幅より先へは進めない（それ以上はコマ落ちで足がばらばらに見える）
         const a = act(cur)!;
-        const k = clamp(p.speed / LOCO[cur], 0.5, 1.8) * Math.max(1, p.fast ?? 1);
+        const k = clamp(p.speed / LOCO[cur], 0.5, 1.8) * Math.min(Math.max(1, p.fast ?? 1), MAX_STEP_FAST);
         a.timeScale = dt > 0 ? Math.min(k, (0.3 * a.getClip().duration) / dt) : k;
       } else if (CLIMB[cur]) {
         // 登る動き：止まっていれば手足も止める。ハシゴを下りるときは登る動きを逆に回す

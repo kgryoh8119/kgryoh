@@ -1,5 +1,6 @@
 // 3D の描画のまとめ役：地面・空・木・小屋・人・動物・雨雪・山の名前を置き、
 // 遠景（空・山並み）と近景（足もと・人）を別のカメラで 2 回描く（遠い山と足もとの両方をにじまずに描くため）
+import { ease, cameraLift } from './motion.ts';
 import * as THREE from 'three';
 import { clamp, smoothstep } from '../sim/noise.ts';
 import { gradAt, heightAt, heightBase, inField, type Terrain } from '../sim/terrain.ts';
@@ -156,6 +157,8 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
   const cam: CamState = { yaw: 0, pitch: 0.32, dist: 9, mode: 'follow', manual: 0, focus: { x: 0, y: 0, z: 0 } };
   const target = new THREE.Vector3();
   let haveTarget = false;
+  /** 岩を越えて見るためにカメラを上げている量（なめらかに追う） */
+  let camLift = 0;
   let terrain: Terrain | null = null;
   let rings: Rings | null = null;
   let quality: Quality = mobile ? 'mid' : 'high';
@@ -678,7 +681,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     const eye = (cam.mode === 'look' ? 1.62 : 1.45) * eyeK;
     tmp.set(px, py + eye, pz);
     if (!haveTarget || tmp.distanceTo(target) > 40) { target.copy(tmp); haveTarget = true; }
-    else target.lerp(tmp, Math.min(1, dt * 10));
+    else target.lerp(tmp, ease(10, dt));
     const fx = Math.sin(cam.yaw), fz = Math.cos(cam.yaw);
     const pos = farCam.position;
     if (cam.mode === 'look') {
@@ -702,17 +705,22 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       if (inField(t, pos.x, pos.z)) {
         const gy = gAt(pos.x, pos.z) + 0.9;
         if (pos.y < gy) pos.y = gy;
-        // 自分とのあいだに岩（切り立った岩壁）があれば、見えるところまでカメラを上げる
-        for (let it = 0; it < 8; it++) {
+        // 自分とのあいだに岩（切り立った岩壁）があれば、見えるところまでカメラを上げる。
+        // 要る高さを 0.3 m 刻みで探し、実際に上げる量はなめらかに追う（毎フレーム 1.2 m 刻みで決め直すと、カメラが跳ねていた）
+        let need = 0;
+        for (let it = 0; it < 32; it++) {
           let hit = false;
           for (let k = 2; k < 12; k++) {
             const f = k / 12, qx = target.x + (pos.x - target.x) * f, qz = target.z + (pos.z - target.z) * f;
-            if (target.y + (pos.y - target.y) * f < gAt(qx, qz) + 0.35) { hit = true; break; }
+            if (target.y + (pos.y + need - target.y) * f < gAt(qx, qz) + 0.35) { hit = true; break; }
           }
           if (!hit) break;
-          pos.y += 1.2;
+          need += 0.3;
         }
-      }
+        camLift = cameraLift(camLift, need, dt);
+        pos.y += camLift;
+        if (pos.y < gy) pos.y = gy;
+      } else camLift = 0;
       farCam.lookAt(target.x, target.y + Math.min(2, d * 0.04), target.z);
       // 救助ヘリが来るとき：少し離れて、自分とヘリの両方が入るように見上げる
       if (heliFocus && cam.manual <= 0) {
