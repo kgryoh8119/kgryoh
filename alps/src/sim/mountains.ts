@@ -78,6 +78,8 @@ export interface Course {
   area: string;
   /** 練習の山のコース：何の練習になるか */
   purpose?: string;
+  /** ボッカ（荷物運び）の練習：from で kg の水を背負い、to で小屋に届ける（bokka.ts） */
+  bokka?: { from: string; to: string; kg: number };
   /** 練習の山のコース：公表されている標準の時間（分、休憩なし）・距離（km）。テストでゲームのコースタイムと比べる */
   std?: { min: number; km?: number; src: string };
 }

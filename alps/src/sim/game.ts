@@ -26,6 +26,7 @@ import { topDist } from './yari.ts';
 import { cosmeticOf, defaultSel, type Cosmetic } from './wardrobe.ts';
 import { repel } from './party.ts';
 import { courseById } from './mountains.ts';
+import { stepBokka } from './bokka.ts';
 
 export type Action =
   | 'quake' | 'slip' | 'drill' | 'rescueDrill' | 'arrest' | 'aid' | 'bivouac' | 'rescue' | 'weather' | 'autoquake'
@@ -988,6 +989,7 @@ function checkPlace(s: GameState) {
     }
   }
   checkZone(s);
+  stepBokka(s, say);
   if (s.route) {
     s.routeIdx = advanceProgress(s.route, p.x, p.z, s.routeIdx, p.y);
     const goal = s.route.stops[s.route.stops.length - 1];
@@ -1135,7 +1137,7 @@ const buyPrice = (s: GameState, yen: number) => Math.round(yen * (s.player.fit.b
 /** 背負っている重さ（kg）：ザックと中身（良い道具なら軽い）・赤ちゃん */
 export function carriedKg(s: GameState): number {
   const f = s.player.fit;
-  return Math.max(0, packKg(s.gear) - (f.packMinus ?? 0)) * (f.gearKgMul ?? 1) + (f.extraKg ?? 0);
+  return Math.max(0, packKg(s.gear) - (f.packMinus ?? 0)) * (f.gearKgMul ?? 1) + (f.extraKg ?? 0) + (s.bokkaKg ?? 0);
 }
 
 function pay(s: GameState, yen: number, what: string): boolean {

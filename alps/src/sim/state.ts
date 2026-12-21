@@ -379,6 +379,9 @@ export interface GameState {
   touched: Set<string>;
   /** コース（mountains.ts の id）と目指す山頂 */
   courseId: string | null;
+  /** 運んでいる荷物（kg）。練習の山のボッカ（bokka.ts） */
+  bokkaKg?: number;
+  bokkaDone?: boolean;
   targets: string[];
   /** 身につけている物の見た目 */
   look: Cosmetic;

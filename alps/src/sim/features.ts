@@ -165,8 +165,18 @@ export function applyFeatures(t: Terrain) {
   const alps = t.region.id === 'alps';
   const spots = (alps ? SPOTS : practiceOf(t.region.id)?.spots ?? []).map((s) => ({ s, p: placeByName(t, s.at), not: (s.not ?? []).map(([n, r]) => ({ p: placeByName(t, n), r })).filter((q) => !!q.p) }))
     .filter((q) => !!q.p);
+  // 練習の山：始点と終点（緯度・経度）と長さで決めた区間。道の上の点のうち、両端からの距離の和が長さと同じくらいのもの
+  const ll = ([lat, lon]: [number, number]) => ({ x: (lon - t.meta.lonW) * t.meta.mLon, z: (t.meta.latN - lat) * t.meta.mLat });
+  const segs = (practiceOf(t.region.id)?.segs ?? []).map((s) => ({ s, a: ll(s.a), b: ll(s.b) }));
   for (const tr of paths) {
     if (tr.oneway) continue;
+    for (const { s, a, b } of segs) for (const p of tr.pts) {
+      if (Math.hypot(p.x - a.x, p.z - a.z) + Math.hypot(p.x - b.x, p.z - b.z) > s.len + 10) continue;
+      // 推定の長い区間は、階段は急な所・木道はゆるい所だけ
+      if (s.sure === 'estimated' && (s.kind === 'stairs' ? Math.abs(p.grade) < 0.16 : s.kind === 'board' && Math.abs(p.grade) > 0.16)) continue;
+      if (s.kind === 'chain') p.chain = true;
+      else p.feat = s.kind;
+    }
     for (const p of tr.pts) {
       const g = Math.abs(p.grade);
       for (const { s, p: at, not } of spots) {

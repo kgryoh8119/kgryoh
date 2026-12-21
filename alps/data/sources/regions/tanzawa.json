@@ -1,0 +1,1391 @@
+{
+ "region": "tanzawa",
+ "name": "丹沢",
+ "bbox": {
+  "lonW": 139.1,
+  "lonE": 139.22,
+  "latS": 35.4,
+  "latN": 35.49
+ },
+ "peaks": [
+  {
+   "id": "tonodake",
+   "name": "塔ノ岳",
+   "kana": "とうのたけ",
+   "lat": 35.45407,
+   "lon": 139.163317,
+   "ele": 1491,
+   "eleDemM": 1489.2,
+   "eleSource": "公表値または OSM の ele タグ",
+   "osm": "n:357416162",
+   "sure": "verified",
+   "sources": [
+    "https://yamahack.com/",
+    "https://www.openstreetmap.org/node/357416162",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "公表標高 1,491 m（OSM と一致）。山頂に尊仏山荘。"
+  },
+  {
+   "id": "tanzawasan",
+   "name": "丹沢山",
+   "kana": "たんざわさん",
+   "lat": 35.474362,
+   "lon": 139.162692,
+   "ele": 1567,
+   "eleDemM": 1566.5,
+   "eleSource": "公表値または OSM の ele タグ",
+   "osm": "n:1512981907",
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/1512981907",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM の ele=1567。山頂近くにみやま山荘。"
+  },
+  {
+   "id": "nabewarisan",
+   "name": "鍋割山",
+   "kana": "なべわりやま",
+   "lat": 35.443853,
+   "lon": 139.141529,
+   "ele": 1272,
+   "eleDemM": 1272.7,
+   "eleSource": "公表値または OSM の ele タグ",
+   "osm": "n:1970901525",
+   "sure": "verified",
+   "sources": [
+    "https://yamahack.com/",
+    "https://www.openstreetmap.org/node/1970901525",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "指示書は 1,272 m、OSM は 1,273 m。山頂に鍋割山荘。"
+  },
+  {
+   "id": "hiruga",
+   "name": "蛭ヶ岳",
+   "kana": "ひるがたけ",
+   "lat": 35.486231,
+   "lon": 139.138801,
+   "ele": 1673,
+   "eleDemM": 1672.5,
+   "eleSource": "公表値または OSM の ele タグ",
+   "osm": "n:1654433338",
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/node/1654433338",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "丹沢山の先（今回のコース外）。縦走の遠景用。"
+  }
+ ],
+ "huts": [
+  {
+   "id": "sonbutsu",
+   "name": "尊仏山荘",
+   "lat": 35.454468,
+   "lon": 139.163351,
+   "ele": 1489,
+   "eleSource": "国土地理院 DEM5A（座標から読み取り）",
+   "osm": "w:255337167",
+   "sure": "verified",
+   "sources": [
+    "https://yamahack.com/",
+    "https://www.openstreetmap.org/way/255337167",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "塔ノ岳山頂の山小屋（OSM の ele=1491、capacity=150）。外形は OSM の建物から。",
+   "kind": "hut",
+   "footprint": {
+    "longM": 21.9,
+    "shortM": 13.5,
+    "longAxisBearingDeg": 111,
+    "source": "OSM の建物外形から計算",
+    "sure": "verified"
+   },
+   "building": {
+    "levels": 2,
+    "roof": "灰",
+    "wall": "白",
+    "sure": "estimated",
+    "note": "階数・色は OSM や公表資料からは確定できず推定。写真での確認が要る"
+   },
+   "entrance": {
+    "side": "西",
+    "sure": "estimated",
+    "note": "最も近い道（15 m）の側を入口側と推定"
+   }
+  },
+  {
+   "id": "hanatate",
+   "name": "花立山荘",
+   "lat": 35.445714,
+   "lon": 139.162462,
+   "ele": 1302,
+   "eleSource": "国土地理院 DEM5A（座標から読み取り）",
+   "osm": "w:669297856",
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/669297856",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM に building:levels=2。花立の肩にある。",
+   "kind": "hut",
+   "footprint": {
+    "longM": 13.5,
+    "shortM": 11.1,
+    "longAxisBearingDeg": 168,
+    "source": "OSM の建物外形から計算",
+    "sure": "verified"
+   },
+   "building": {
+    "levels": 2,
+    "roof": "灰",
+    "wall": "茶",
+    "sure": "estimated",
+    "note": "階数・色は OSM や公表資料からは確定できず推定。写真での確認が要る"
+   },
+   "entrance": {
+    "side": "南東",
+    "sure": "estimated",
+    "note": "最も近い道（24 m）の側を入口側と推定"
+   }
+  },
+  {
+   "id": "miyama",
+   "name": "みやま山荘",
+   "lat": 35.474486,
+   "lon": 139.163128,
+   "ele": 1562,
+   "eleSource": "国土地理院 DEM5A（座標から読み取り）",
+   "osm": "w:669297861",
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/669297861",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "丹沢山頂の近く。OSM は点・小さな外形。",
+   "kind": "hut",
+   "footprint": {
+    "longM": 12.7,
+    "shortM": 6.4,
+    "longAxisBearingDeg": 49,
+    "source": "OSM の建物外形から計算",
+    "sure": "verified"
+   },
+   "building": {
+    "levels": 1,
+    "roof": "茶",
+    "wall": "木",
+    "sure": "estimated",
+    "note": "階数・色は OSM や公表資料からは確定できず推定。写真での確認が要る"
+   },
+   "entrance": {
+    "side": "北",
+    "sure": "estimated",
+    "note": "最も近い道（22 m）の側を入口側と推定"
+   }
+  },
+  {
+   "id": "nabewari_sanso",
+   "name": "鍋割山荘",
+   "lat": 35.443922,
+   "lon": 139.141605,
+   "ele": 1273,
+   "eleSource": "国土地理院 DEM5A（座標から読み取り）",
+   "osm": "w:255360454",
+   "sure": "verified",
+   "sources": [
+    "https://yamahack.com/",
+    "https://www.openstreetmap.org/way/255360454",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "鍋割山頂の山荘。名物の鍋焼きうどん。外形は OSM から。",
+   "kind": "hut",
+   "footprint": {
+    "longM": 15.5,
+    "shortM": 15.2,
+    "longAxisBearingDeg": 46,
+    "source": "OSM の建物外形から計算",
+    "sure": "verified"
+   },
+   "building": {
+    "levels": 2,
+    "roof": "灰",
+    "wall": "木",
+    "sure": "estimated",
+    "note": "階数・色は OSM や公表資料からは確定できず推定。写真での確認が要る"
+   },
+   "entrance": {
+    "side": "南西",
+    "sure": "estimated",
+    "note": "最も近い道（9 m）の側を入口側と推定"
+   }
+  },
+  {
+   "id": "kannon_chaya",
+   "name": "観音茶屋",
+   "lat": 35.41366,
+   "lon": 139.162317,
+   "ele": 474,
+   "eleSource": "国土地理院 DEM5A（座標から読み取り）",
+   "osm": "n:2207693791",
+   "sure": "estimated",
+   "sources": [
+    "https://www.openstreetmap.org/node/2207693791",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "大倉尾根の最初の茶屋。位置は OSM の点。",
+   "kind": "teahouse",
+   "footprint": {
+    "longM": 8,
+    "shortM": 5,
+    "sure": "estimated",
+    "source": "推定"
+   },
+   "building": {
+    "levels": 1,
+    "roof": "茶",
+    "wall": "木",
+    "sure": "estimated",
+    "note": "階数・色は OSM や公表資料からは確定できず推定。写真での確認が要る"
+   },
+   "entrance": {
+    "side": "南",
+    "sure": "estimated",
+    "note": "最も近い道（8 m）の側を入口側と推定"
+   }
+  },
+  {
+   "id": "miharashi_chaya",
+   "name": "見晴茶屋",
+   "lat": 35.419824,
+   "lon": 139.161981,
+   "ele": 613,
+   "eleSource": "国土地理院 DEM5A（座標から読み取り）",
+   "osm": "w:669297854",
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/669297854",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM の建物、capacity=40。",
+   "kind": "teahouse",
+   "footprint": {
+    "longM": 11.8,
+    "shortM": 6.1,
+    "longAxisBearingDeg": 56,
+    "source": "OSM の建物外形から計算",
+    "sure": "verified"
+   },
+   "building": {
+    "levels": 1,
+    "roof": "茶",
+    "wall": "木",
+    "sure": "estimated",
+    "note": "階数・色は OSM や公表資料からは確定できず推定。写真での確認が要る"
+   },
+   "entrance": {
+    "side": "南東",
+    "sure": "estimated",
+    "note": "最も近い道（14 m）の側を入口側と推定"
+   }
+  },
+  {
+   "id": "komadome_chaya",
+   "name": "駒止茶屋",
+   "lat": 35.428387,
+   "lon": 139.165642,
+   "ele": 887,
+   "eleSource": "国土地理院 DEM5A（座標から読み取り）",
+   "osm": "n:2207663577",
+   "sure": "estimated",
+   "sources": [
+    "https://www.openstreetmap.org/node/2207663577",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "位置は OSM の点。",
+   "kind": "teahouse",
+   "footprint": {
+    "longM": 8,
+    "shortM": 5,
+    "sure": "estimated",
+    "source": "推定"
+   },
+   "building": {
+    "levels": 1,
+    "roof": "茶",
+    "wall": "木",
+    "sure": "estimated",
+    "note": "階数・色は OSM や公表資料からは確定できず推定。写真での確認が要る"
+   },
+   "entrance": {
+    "side": "北",
+    "sure": "estimated",
+    "note": "最も近い道（17 m）の側を入口側と推定"
+   }
+  },
+  {
+   "id": "horiyama_no_ie",
+   "name": "堀山の家",
+   "lat": 35.436268,
+   "lon": 139.162348,
+   "ele": 948,
+   "eleSource": "国土地理院 DEM5A（座標から読み取り）",
+   "osm": "w:669297855",
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/669297855",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM は abandoned:tourism（営業していない）と記す。標高 950 m と OSM。ゲームでは休憩所の目印。",
+   "kind": "hut",
+   "footprint": {
+    "longM": 14.2,
+    "shortM": 5.6,
+    "longAxisBearingDeg": 60,
+    "source": "OSM の建物外形から計算",
+    "sure": "verified"
+   },
+   "building": {
+    "levels": 1,
+    "roof": "茶",
+    "wall": "木",
+    "sure": "estimated",
+    "note": "階数・色は OSM や公表資料からは確定できず推定。写真での確認が要る"
+   },
+   "entrance": {
+    "side": "北",
+    "sure": "estimated",
+    "note": "最も近い道（17 m）の側を入口側と推定"
+   }
+  },
+  {
+   "id": "okurakogen_yamanoie",
+   "name": "大倉高原山の家",
+   "lat": 35.416187,
+   "lon": 139.161519,
+   "ele": 602,
+   "eleSource": "国土地理院 DEM5A（座標から読み取り）",
+   "osm": "w:669297853",
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/669297853",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "大倉尾根の下の方、観音茶屋の近く。OSM の ele なし。",
+   "kind": "hut",
+   "footprint": {
+    "longM": 8.0,
+    "shortM": 5.1,
+    "longAxisBearingDeg": 60,
+    "source": "OSM の建物外形から計算",
+    "sure": "verified"
+   },
+   "building": {
+    "levels": 1,
+    "roof": "茶",
+    "wall": "木",
+    "sure": "estimated",
+    "note": "階数・色は OSM や公表資料からは確定できず推定。写真での確認が要る"
+   },
+   "entrance": {
+    "side": "東",
+    "sure": "estimated",
+    "note": "最も近い道（14 m）の側を入口側と推定"
+   }
+  }
+ ],
+ "trailheads": [
+  {
+   "id": "okura",
+   "name": "大倉バス停",
+   "lat": 35.404692,
+   "lon": 139.169089,
+   "ele": 292,
+   "eleSource": "国土地理院 DEM5A（座標から読み取り）",
+   "osm": "n:357416205",
+   "sure": "estimated",
+   "sources": [
+    "https://yamahack.com/",
+    "https://www.openstreetmap.org/node/357416205",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "大倉の起点（バス停）。大倉尾根登山口まで約 300 m の舗装路。"
+  },
+  {
+   "id": "okura_ridge_start",
+   "name": "大倉尾根登山口",
+   "lat": 35.406923,
+   "lon": 139.1654249,
+   "ele": 327,
+   "eleSource": "国土地理院 DEM5A（座標から読み取り）",
+   "osm": "w:31929734",
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/31929734",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM の「大倉尾根」の始点。ここから道が土になる。座標は道の始点。"
+  },
+  {
+   "id": "nishiyama_end",
+   "name": "西山林道の終点",
+   "lat": 35.424689,
+   "lon": 139.157486,
+   "ele": 501,
+   "eleSource": "国土地理院 DEM5A（座標から読み取り）",
+   "osm": "w:672320948",
+   "sure": "estimated",
+   "sources": [
+    "https://yamahack.com/",
+    "https://www.openstreetmap.org/way/672320948",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "西山林道（水無堀山林道に続く）の北端。ここから山道になる。ボッカの水が置かれる所と指示書にあるが、置き場の正確な位置は未確認。"
+  }
+ ],
+ "junctions": [
+  {
+   "id": "futamata",
+   "name": "二俣",
+   "lat": 35.42715,
+   "lon": 139.1538,
+   "ele": 518,
+   "eleSource": "国土地理院 DEM5A（座標から読み取り）",
+   "sure": "estimated",
+   "sources": [
+    "https://yamahack.com/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "指示書の二俣。OSM に名前の点が無いため、西山林道終点から先の沢の合流点付近を推定。標高は DEM。"
+  },
+  {
+   "id": "ushirozawa_norikoshi",
+   "name": "後沢乗越",
+   "lat": 35.43681,
+   "lon": 139.14138,
+   "ele": 1067,
+   "eleSource": "国土地理院 DEM5A（座標から読み取り）",
+   "sure": "estimated",
+   "sources": [
+    "https://yamahack.com/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "鍋割山への道が鍋割山稜に乗る所。位置は道の標高の変わり目からの推定。標高は DEM。"
+  },
+  {
+   "id": "tenjin_bunki",
+   "name": "天神尾根分岐",
+   "lat": 35.4398629,
+   "lon": 139.1633108,
+   "ele": 1105,
+   "eleSource": "国土地理院 DEM5A（座標から読み取り）",
+   "sure": "estimated",
+   "sources": [
+    "https://www.openstreetmap.org/node/2272229481",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "大倉尾根と天神尾根の分かれ。OSM の「天神尾根」の端。"
+  },
+  {
+   "id": "kanahiyashi",
+   "name": "金冷シ",
+   "lat": 35.4499,
+   "lon": 139.161,
+   "ele": 1371,
+   "eleSource": "国土地理院 DEM5A（座標から読み取り）",
+   "sure": "estimated",
+   "sources": [
+    "https://yamahack.com/",
+    "https://www.openstreetmap.org/node/2272229481",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "花立山荘と塔ノ岳の間の鞍部。大倉尾根と鍋割山稜が合流する。位置は道の標高の最も低い所から推定。"
+  }
+ ],
+ "courses": [
+  {
+   "id": "okura_tono",
+   "name": "大倉尾根（大倉から塔ノ岳）",
+   "purpose": "長い階段の連続と標高差 1,200 m 超の体力・ひざを練習する。ペース配分と、茶屋ごとの休憩・水の補給の判断。",
+   "points": [
+    "okura",
+    "okura_ridge_start",
+    "kannon_chaya",
+    "miharashi_chaya",
+    "komadome_chaya",
+    "horiyama_no_ie",
+    "tenjin_bunki",
+    "hanatate",
+    "kanahiyashi",
+    "tonodake"
+   ],
+   "pointCoords": [
+    {
+     "ref": "okura",
+     "lat": 35.404692,
+     "lon": 139.169089
+    },
+    {
+     "ref": "okura_ridge_start",
+     "lat": 35.406923,
+     "lon": 139.165425
+    },
+    {
+     "ref": "kannon_chaya",
+     "lat": 35.41366,
+     "lon": 139.162317
+    },
+    {
+     "ref": "miharashi_chaya",
+     "lat": 35.419824,
+     "lon": 139.161981
+    },
+    {
+     "ref": "komadome_chaya",
+     "lat": 35.428387,
+     "lon": 139.165642
+    },
+    {
+     "ref": "horiyama_no_ie",
+     "lat": 35.436268,
+     "lon": 139.162348
+    },
+    {
+     "ref": "tenjin_bunki",
+     "lat": 35.439863,
+     "lon": 139.163311
+    },
+    {
+     "ref": "hanatate",
+     "lat": 35.445714,
+     "lon": 139.162462
+    },
+    {
+     "ref": "kanahiyashi",
+     "lat": 35.4499,
+     "lon": 139.161
+    },
+    {
+     "ref": "tonodake",
+     "lat": 35.45407,
+     "lon": 139.163317
+    }
+   ],
+   "sections": [
+    {
+     "from": "okura",
+     "to": "okura_ridge_start",
+     "minutes": 10,
+     "minutesSure": "estimated",
+     "minutesBasis": "指示書・出典の記載値（原典ページは未再確認）",
+     "distanceM": 518,
+     "ascentM": 33,
+     "descentM": 0,
+     "ways": [],
+     "sure": "estimated",
+     "note": "OSM の道がつながらないため直線距離×1.25 で推定（舗装路の短い区間）"
+    },
+    {
+     "from": "okura_ridge_start",
+     "to": "kannon_chaya",
+     "minutes": 40,
+     "minutesSure": "estimated",
+     "minutesBasis": "指示書・出典の記載値（原典ページは未再確認）",
+     "distanceM": 938,
+     "ascentM": 144,
+     "descentM": 0,
+     "ways": [
+      "大倉尾根"
+     ],
+     "sure": "verified"
+    },
+    {
+     "from": "kannon_chaya",
+     "to": "miharashi_chaya",
+     "minutes": 35,
+     "minutesSure": "estimated",
+     "minutesBasis": "指示書・出典の記載値（原典ページは未再確認）",
+     "distanceM": 811,
+     "ascentM": 134,
+     "descentM": 0,
+     "ways": [
+      "大倉尾根",
+      "path",
+      "大倉尾根"
+     ],
+     "sure": "verified"
+    },
+    {
+     "from": "miharashi_chaya",
+     "to": "komadome_chaya",
+     "minutes": 65,
+     "minutesSure": "estimated",
+     "minutesBasis": "指示書・出典の記載値（原典ページは未再確認）",
+     "distanceM": 1180,
+     "ascentM": 278,
+     "descentM": 0,
+     "ways": [
+      "大倉尾根"
+     ],
+     "sure": "verified"
+    },
+    {
+     "from": "komadome_chaya",
+     "to": "horiyama_no_ie",
+     "minutes": 30,
+     "minutesSure": "estimated",
+     "minutesBasis": "指示書・出典の記載値（原典ページは未再確認）",
+     "distanceM": 995,
+     "ascentM": 85,
+     "descentM": 26,
+     "ways": [
+      "大倉尾根"
+     ],
+     "sure": "verified"
+    },
+    {
+     "from": "horiyama_no_ie",
+     "to": "tenjin_bunki",
+     "minutes": 30,
+     "minutesSure": "estimated",
+     "minutesBasis": "指示書・出典の記載値（原典ページは未再確認）",
+     "distanceM": 412,
+     "ascentM": 145,
+     "descentM": 0,
+     "ways": [
+      "大倉尾根"
+     ],
+     "sure": "verified"
+    },
+    {
+     "from": "tenjin_bunki",
+     "to": "hanatate",
+     "minutes": 45,
+     "minutesSure": "estimated",
+     "minutesBasis": "指示書・出典の記載値（原典ページは未再確認）",
+     "distanceM": 664,
+     "ascentM": 191,
+     "descentM": 0,
+     "ways": [
+      "大倉尾根"
+     ],
+     "sure": "verified"
+    },
+    {
+     "from": "hanatate",
+     "to": "kanahiyashi",
+     "minutes": 25,
+     "minutesSure": "estimated",
+     "minutesBasis": "指示書・出典の記載値（原典ページは未再確認）",
+     "distanceM": 552,
+     "ascentM": 82,
+     "descentM": 14,
+     "ways": [
+      "大倉尾根"
+     ],
+     "sure": "verified"
+    },
+    {
+     "from": "kanahiyashi",
+     "to": "tonodake",
+     "minutes": 30,
+     "minutesSure": "estimated",
+     "minutesBasis": "指示書・出典の記載値（原典ページは未再確認）",
+     "distanceM": 578,
+     "ascentM": 119,
+     "descentM": 1,
+     "ways": [
+      "大倉尾根"
+     ],
+     "sure": "verified"
+    }
+   ],
+   "totals": {
+    "minutes": 310,
+    "distanceM": 6648,
+    "ascentM": 1211,
+    "descentM": 42
+   },
+   "sure": "estimated",
+   "sources": [
+    "https://yamahack.com/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "指示書：塔ノ岳 1,491 m。往復 13.28 km・累積の上り 1,329 m・約 8 時間 20 分（YAMA HACK の記載）。区間の分は指示書の登りの値（原典未再確認）。茶屋の順は指示書の記載のまま。 時間は mins 指定のない区間は「距離 11 分/km＋登り 0.14 分/m＋下り 0.07 分/m」の式による推定（休憩なし）。距離・累積標高は OSM の道と国土地理院 DEM5A から計算。"
+  },
+  {
+   "id": "tono_tanzawa",
+   "name": "塔ノ岳から丹沢山",
+   "purpose": "稜線の縦走。登り返しを含む長い稜線の歩き方。",
+   "points": [
+    "tonodake",
+    "tanzawasan"
+   ],
+   "pointCoords": [
+    {
+     "ref": "tonodake",
+     "lat": 35.45407,
+     "lon": 139.163317
+    },
+    {
+     "ref": "tanzawasan",
+     "lat": 35.474362,
+     "lon": 139.162692
+    }
+   ],
+   "sections": [
+    {
+     "from": "tonodake",
+     "to": "tanzawasan",
+     "minutes": 70,
+     "minutesSure": "estimated",
+     "minutesBasis": "式による推定",
+     "distanceM": 2498,
+     "ascentM": 237,
+     "descentM": 158,
+     "ways": [
+      "大倉尾根",
+      "path"
+     ],
+     "sure": "verified"
+    }
+   ],
+   "totals": {
+    "minutes": 70,
+    "distanceM": 2498,
+    "ascentM": 237,
+    "descentM": 158
+   },
+   "sure": "estimated",
+   "sources": [
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "区間の分は式による推定。 時間は mins 指定のない区間は「距離 11 分/km＋登り 0.14 分/m＋下り 0.07 分/m」の式による推定（休憩なし）。距離・累積標高は OSM の道と国土地理院 DEM5A から計算。"
+  },
+  {
+   "id": "nabewari",
+   "name": "鍋割山（大倉から二俣・後沢乗越経由）",
+   "purpose": "渡渉（丸太橋）と、荷物を足して歩く練習（ボッカの水）。杉の急登とザレた稜線の足運び。",
+   "points": [
+    "okura",
+    "nishiyama_end",
+    "futamata",
+    "ushirozawa_norikoshi",
+    "nabewarisan"
+   ],
+   "pointCoords": [
+    {
+     "ref": "okura",
+     "lat": 35.404692,
+     "lon": 139.169089
+    },
+    {
+     "ref": "nishiyama_end",
+     "lat": 35.424689,
+     "lon": 139.157486
+    },
+    {
+     "ref": "futamata",
+     "lat": 35.42715,
+     "lon": 139.1538
+    },
+    {
+     "ref": "ushirozawa_norikoshi",
+     "lat": 35.43681,
+     "lon": 139.14138
+    },
+    {
+     "ref": "nabewarisan",
+     "lat": 35.443853,
+     "lon": 139.141529
+    }
+   ],
+   "sections": [
+    {
+     "from": "okura",
+     "to": "nishiyama_end",
+     "minutes": 90,
+     "minutesSure": "estimated",
+     "minutesBasis": "式による推定",
+     "distanceM": 4623,
+     "ascentM": 268,
+     "descentM": 58,
+     "ways": [
+      "service",
+      "residential",
+      "unclassified",
+      "track",
+      "西山林道",
+      "水無堀山林道"
+     ],
+     "sure": "verified"
+    },
+    {
+     "from": "nishiyama_end",
+     "to": "futamata",
+     "minutes": 15,
+     "minutesSure": "estimated",
+     "minutesBasis": "式による推定",
+     "distanceM": 718,
+     "ascentM": 55,
+     "descentM": 13,
+     "ways": [
+      "track"
+     ],
+     "sure": "verified"
+    },
+    {
+     "from": "futamata",
+     "to": "ushirozawa_norikoshi",
+     "minutes": 100,
+     "minutesSure": "estimated",
+     "minutesBasis": "式による推定",
+     "distanceM": 2269,
+     "ascentM": 519,
+     "descentM": 1,
+     "ways": [
+      "track",
+      "path"
+     ],
+     "sure": "verified"
+    },
+    {
+     "from": "ushirozawa_norikoshi",
+     "to": "nabewarisan",
+     "minutes": 40,
+     "minutesSure": "estimated",
+     "minutesBasis": "式による推定",
+     "distanceM": 871,
+     "ascentM": 211,
+     "descentM": 1,
+     "ways": [
+      "path"
+     ],
+     "sure": "verified"
+    }
+   ],
+   "totals": {
+    "minutes": 245,
+    "distanceM": 8482,
+    "ascentM": 1053,
+    "descentM": 73
+   },
+   "sure": "estimated",
+   "sources": [
+    "https://yamahack.com/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "指示書：大倉から二俣・後沢乗越経由で 16.63 km（往復）・累積の上り 1,490 m・6 時間 15 分（YAMA HACK の記載、原典未再確認）。体力★3・技術★2。 時間は mins 指定のない区間は「距離 11 分/km＋登り 0.14 分/m＋下り 0.07 分/m」の式による推定（休憩なし）。距離・累積標高は OSM の道と国土地理院 DEM5A から計算。"
+  },
+  {
+   "id": "nabewari_loop",
+   "name": "鍋割山稜から塔ノ岳（周回の後半）",
+   "purpose": "ブナ林の稜線を歩いて金冷シで大倉尾根に合流し、塔ノ岳から長い階段を下る。",
+   "points": [
+    "nabewarisan",
+    "kanahiyashi",
+    "tonodake",
+    "tenjin_bunki",
+    "okura_ridge_start",
+    "okura"
+   ],
+   "pointCoords": [
+    {
+     "ref": "nabewarisan",
+     "lat": 35.443853,
+     "lon": 139.141529
+    },
+    {
+     "ref": "kanahiyashi",
+     "lat": 35.4499,
+     "lon": 139.161
+    },
+    {
+     "ref": "tonodake",
+     "lat": 35.45407,
+     "lon": 139.163317
+    },
+    {
+     "ref": "tenjin_bunki",
+     "lat": 35.439863,
+     "lon": 139.163311
+    },
+    {
+     "ref": "okura_ridge_start",
+     "lat": 35.406923,
+     "lon": 139.165425
+    },
+    {
+     "ref": "okura",
+     "lat": 35.404692,
+     "lon": 139.169089
+    }
+   ],
+   "sections": [
+    {
+     "from": "nabewarisan",
+     "to": "kanahiyashi",
+     "minutes": 65,
+     "minutesSure": "estimated",
+     "minutesBasis": "式による推定",
+     "distanceM": 2215,
+     "ascentM": 214,
+     "descentM": 117,
+     "ways": [
+      "path",
+      "大倉尾根"
+     ],
+     "sure": "verified"
+    },
+    {
+     "from": "kanahiyashi",
+     "to": "tonodake",
+     "minutes": 25,
+     "minutesSure": "estimated",
+     "minutesBasis": "式による推定",
+     "distanceM": 578,
+     "ascentM": 119,
+     "descentM": 1,
+     "ways": [
+      "大倉尾根"
+     ],
+     "sure": "verified"
+    },
+    {
+     "from": "tonodake",
+     "to": "tenjin_bunki",
+     "minutes": 50,
+     "minutesSure": "estimated",
+     "minutesBasis": "式による推定",
+     "distanceM": 1795,
+     "ascentM": 16,
+     "descentM": 395,
+     "ways": [
+      "大倉尾根"
+     ],
+     "sure": "verified"
+    },
+    {
+     "from": "tenjin_bunki",
+     "to": "okura_ridge_start",
+     "minutes": 110,
+     "minutesSure": "estimated",
+     "minutesBasis": "式による推定",
+     "distanceM": 4335,
+     "ascentM": 26,
+     "descentM": 802,
+     "ways": [
+      "大倉尾根",
+      "path",
+      "大倉尾根"
+     ],
+     "sure": "verified"
+    },
+    {
+     "from": "okura_ridge_start",
+     "to": "okura",
+     "minutes": 10,
+     "minutesSure": "estimated",
+     "minutesBasis": "式による推定",
+     "distanceM": 518,
+     "ascentM": 0,
+     "descentM": 34,
+     "ways": [],
+     "sure": "estimated",
+     "note": "OSM の道がつながらないため直線距離×1.25 で推定（舗装路の短い区間）"
+    }
+   ],
+   "totals": {
+    "minutes": 260,
+    "distanceM": 9441,
+    "ascentM": 375,
+    "descentM": 1349
+   },
+   "sure": "estimated",
+   "sources": [
+    "https://yamahack.com/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "指示書：鍋割山稜→金冷シ→塔ノ岳→大倉尾根で 17.66 km・累積 1,590 m・7 時間 25 分（周回、YAMA HACK の記載）。 時間は mins 指定のない区間は「距離 11 分/km＋登り 0.14 分/m＋下り 0.07 分/m」の式による推定（休憩なし）。距離・累積標高は OSM の道と国土地理院 DEM5A から計算。"
+  }
+ ],
+ "hazards": [
+  {
+   "id": "tz_log_haz",
+   "name": "滑りやすい丸太橋",
+   "lat": 35.427177,
+   "lon": 139.152345,
+   "sure": "estimated",
+   "sources": [
+    "https://yamahack.com/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "二俣の先の沢を丸太橋で渡る。濡れると滑りやすい（YAMA HACK の記載）。位置は推定。",
+   "kind": "slippery",
+   "severity": "mid"
+  },
+  {
+   "id": "tz_sugi",
+   "name": "杉の急登",
+   "lat": 35.431353,
+   "lon": 139.145794,
+   "sure": "estimated",
+   "sources": [
+    "https://yamahack.com/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "後沢乗越までの杉林の急な登り（YAMA HACK の記載）。位置は区間内の推定。",
+   "kind": "steep",
+   "severity": "low"
+  },
+  {
+   "id": "tz_reza",
+   "name": "ザレた稜線（両側が切れ落ちる）",
+   "lat": 35.439946,
+   "lon": 139.142108,
+   "sure": "estimated",
+   "sources": [
+    "https://yamahack.com/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "後沢乗越から先は一部がザレて両側が切れ落ちる（YAMA HACK の記載）。位置は区間内の推定。",
+   "kind": "exposure",
+   "severity": "mid"
+  },
+  {
+   "id": "tz_leech",
+   "name": "ヤマビル（暖かい季節）",
+   "lat": 35.426837,
+   "lon": 139.155968,
+   "sure": "estimated",
+   "sources": [
+    "https://yamahack.com/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "暖かい季節のヤマビル（YAMA HACK の記載）。丹沢の沢沿いの湿った道に多い。位置は推定。",
+   "kind": "leech",
+   "severity": "low"
+  },
+  {
+   "id": "tz_ice",
+   "name": "冬の凍結（稜線）",
+   "lat": 35.452668,
+   "lon": 139.162326,
+   "sure": "estimated",
+   "sources": [
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "冬は霜柱・凍結・積雪で階段や木道が滑る。位置は推定。",
+   "kind": "ice",
+   "severity": "mid"
+  },
+  {
+   "id": "tz_knee",
+   "name": "長い階段の下り（ひざ）",
+   "lat": 35.43249,
+   "lon": 139.164046,
+   "sure": "estimated",
+   "sources": [
+    "https://yamahack.com/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "大倉尾根の下りは標高差 1,200 m 超。ひざへの負担が大きい。位置は推定。",
+   "kind": "knee",
+   "severity": "mid"
+  }
+ ],
+ "features": [
+  {
+   "id": "tz_st1",
+   "kind": "stairs",
+   "name": "階段（登山口〜観音茶屋）",
+   "start": {
+    "lat": 35.408479,
+    "lon": 139.164674,
+    "ele": 350
+   },
+   "end": {
+    "lat": 35.412979,
+    "lon": 139.161669,
+    "ele": 458
+   },
+   "lengthM": 570,
+   "sure": "estimated",
+   "sources": [
+    "https://yamahack.com/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM に階段・木道の道がまだ描かれていないため、区間内のおおよその範囲（指示書の「階段と木道が整備」の記載と、区間の傾きから）。"
+  },
+  {
+   "id": "tz_st2",
+   "kind": "stairs",
+   "name": "階段（観音茶屋〜見晴茶屋）",
+   "start": {
+    "lat": 35.414306,
+    "lon": 139.162235,
+    "ele": 484
+   },
+   "end": {
+    "lat": 35.419037,
+    "lon": 139.162124,
+    "ele": 602
+   },
+   "lengthM": 526,
+   "sure": "estimated",
+   "sources": [
+    "https://yamahack.com/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM に階段・木道の道がまだ描かれていないため、区間内のおおよその範囲（指示書の「階段と木道が整備」の記載と、区間の傾きから）。"
+  },
+  {
+   "id": "tz_st3",
+   "kind": "stairs",
+   "name": "階段（見晴茶屋〜駒止茶屋、長い登り）",
+   "start": {
+    "lat": 35.420233,
+    "lon": 139.16234,
+    "ele": 629
+   },
+   "end": {
+    "lat": 35.428162,
+    "lon": 139.166044,
+    "ele": 874
+   },
+   "lengthM": 943,
+   "sure": "estimated",
+   "sources": [
+    "https://yamahack.com/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM に階段・木道の道がまだ描かれていないため、区間内のおおよその範囲（指示書の「階段と木道が整備」の記載と、区間の傾きから）。"
+  },
+  {
+   "id": "tz_st4",
+   "kind": "stairs",
+   "name": "階段（駒止茶屋〜堀山の家）",
+   "start": {
+    "lat": 35.429245,
+    "lon": 139.164947,
+    "ele": 906
+   },
+   "end": {
+    "lat": 35.435826,
+    "lon": 139.163203,
+    "ele": 922
+   },
+   "lengthM": 749,
+   "sure": "estimated",
+   "sources": [
+    "https://yamahack.com/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM に階段・木道の道がまだ描かれていないため、区間内のおおよその範囲（指示書の「階段と木道が整備」の記載と、区間の傾きから）。"
+  },
+  {
+   "id": "tz_bw1",
+   "kind": "boardwalk",
+   "name": "木道（堀山の家の上）",
+   "start": {
+    "lat": 35.436589,
+    "lon": 139.162371,
+    "ele": 962
+   },
+   "end": {
+    "lat": 35.438525,
+    "lon": 139.162656,
+    "ele": 1040
+   },
+   "lengthM": 217,
+   "sure": "estimated",
+   "sources": [
+    "https://yamahack.com/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM に階段・木道の道がまだ描かれていないため、区間内のおおよその範囲（指示書の「階段と木道が整備」の記載と、区間の傾きから）。"
+  },
+  {
+   "id": "tz_st5",
+   "kind": "stairs",
+   "name": "階段（天神尾根分岐〜花立山荘）",
+   "start": {
+    "lat": 35.439863,
+    "lon": 139.163311,
+    "ele": 1105
+   },
+   "end": {
+    "lat": 35.445243,
+    "lon": 139.162703,
+    "ele": 1287
+   },
+   "lengthM": 601,
+   "sure": "estimated",
+   "sources": [
+    "https://yamahack.com/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM に階段・木道の道がまだ描かれていないため、区間内のおおよその範囲（指示書の「階段と木道が整備」の記載と、区間の傾きから）。"
+  },
+  {
+   "id": "tz_st6",
+   "kind": "stairs",
+   "name": "階段（花立山荘〜金冷シ）",
+   "start": {
+    "lat": 35.446023,
+    "lon": 139.162561,
+    "ele": 1308
+   },
+   "end": {
+    "lat": 35.449197,
+    "lon": 139.161608,
+    "ele": 1369
+   },
+   "lengthM": 363,
+   "sure": "estimated",
+   "sources": [
+    "https://yamahack.com/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM に階段・木道の道がまだ描かれていないため、区間内のおおよその範囲（指示書の「階段と木道が整備」の記載と、区間の傾きから）。"
+  },
+  {
+   "id": "tz_st7",
+   "kind": "stairs",
+   "name": "階段（金冷シ〜塔ノ岳）",
+   "start": {
+    "lat": 35.451707,
+    "lon": 139.161906,
+    "ele": 1403
+   },
+   "end": {
+    "lat": 35.4542,
+    "lon": 139.163169,
+    "ele": 1488
+   },
+   "lengthM": 300,
+   "sure": "estimated",
+   "sources": [
+    "https://yamahack.com/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM に階段・木道の道がまだ描かれていないため、区間内のおおよその範囲（指示書の「階段と木道が整備」の記載と、区間の傾きから）。"
+  },
+  {
+   "id": "tz_bw2",
+   "kind": "boardwalk",
+   "name": "木道（金冷シの先）",
+   "start": {
+    "lat": 35.449945,
+    "lon": 139.161024,
+    "ele": 1371
+   },
+   "end": {
+    "lat": 35.451477,
+    "lon": 139.161776,
+    "ele": 1408
+   },
+   "lengthM": 183,
+   "sure": "estimated",
+   "sources": [
+    "https://yamahack.com/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "OSM に階段・木道の道がまだ描かれていないため、区間内のおおよその範囲（指示書の「階段と木道が整備」の記載と、区間の傾きから）。"
+  },
+  {
+   "id": "tz_log",
+   "kind": "bridge",
+   "name": "丸太橋（二俣の先の沢の渡り）",
+   "start": {
+    "lat": 35.42714,
+    "lon": 139.152461,
+    "ele": 570
+   },
+   "end": {
+    "lat": 35.427214,
+    "lon": 139.152228,
+    "ele": 574
+   },
+   "lengthM": 23,
+   "sure": "estimated",
+   "sources": [
+    "https://yamahack.com/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "指示書：二俣の先で沢を丸太橋で渡る。渡る位置は区間内の推定で、橋の長さは数 m と推定。",
+   "material": "丸太"
+  },
+  {
+   "id": "tz_bokka",
+   "kind": "cache",
+   "name": "ボッカの水（置き場）",
+   "start": {
+    "lat": 35.424689,
+    "lon": 139.157486,
+    "ele": 501
+   },
+   "end": {
+    "lat": 35.424785,
+    "lon": 139.157411,
+    "ele": 504
+   },
+   "lengthM": 13,
+   "sure": "estimated",
+   "sources": [
+    "https://yamahack.com/",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
+    "https://www.openstreetmap.org/ (位置・道)"
+   ],
+   "note": "指示書：西山林道の終点に水のペットボトルが置いてあり、余裕のある人が運ぶ（ボッカ）。置き場の正確な位置は未確認。"
+  }
+ ],
+ "license": {
+  "osm": "OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright)",
+  "note": "このファイルの座標・道・建物外形は OpenStreetMap のデータを基にした派生データベース（ODbL）。再配布・改変時は同じ ODbL で出典を明記すること。標高は国土地理院の数値標高モデルを読み取った値（出典：国土地理院）。"
+ },
+ "sourceTiles": "https://cyberjapandata.gsi.go.jp/xyz/dem5a/15/{x}/{y}.txt (国土地理院 基盤地図情報 数値標高モデル 5m、無い所は dem 10m)",
+ "generated": "2026-12-21"
+}
