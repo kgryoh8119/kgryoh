@@ -809,7 +809,7 @@
     {
      "from": "cable_upper_st",
      "to": "juichome_chaya",
-     "minutes": 0,
+     "minutes": 5,
      "minutesSure": "estimated",
      "minutesBasis": "式による推定",
      "distanceM": 107,
@@ -858,7 +858,7 @@
     }
    ],
    "totals": {
-    "minutes": 95,
+    "minutes": 100,
     "distanceM": 3495,
     "ascentM": 414,
     "descentM": 7
