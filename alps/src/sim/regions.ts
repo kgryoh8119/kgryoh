@@ -56,6 +56,7 @@ const KANTO: RegionDef['climate'] = {
   change: 0.35,
   weights: {
     spring: { clear: 5.5, cloudy: 3, fog: 1, rain: 1.5 },
+    rainy: { clear: 1.5, cloudy: 4, fog: 1.5, rain: 4, thunder: 0.4 },
     summer: { clear: 4.5, cloudy: 3.5, fog: 1, rain: 1.2, thunder: 1 },
     autumn: { clear: 5, cloudy: 3, fog: 1, rain: 1.5, storm: 0.2 },
     winter: { clear: 8, cloudy: 2, snow: 0.2 },
@@ -114,6 +115,7 @@ export const REGIONS: RegionDef[] = [
       change: 0.55,
       weights: {
         spring: { clear: 3.5, cloudy: 3, fog: 2.5, rain: 1.5, snow: 1, blizzard: 0.3 },
+        rainy: { clear: 1, cloudy: 3, fog: 3.5, rain: 4, thunder: 0.6 },
         summer: { clear: 3.5, cloudy: 3, fog: 3, rain: 1.8, thunder: 1.4, storm: 0.3 },
         autumn: { clear: 4, cloudy: 3, fog: 2.5, rain: 1.6, storm: 0.4, snow: 0.3 },
         winter: { clear: 1.6, cloudy: 2, snow: 4, blizzard: 2, fog: 0.8 },
@@ -138,6 +140,7 @@ export const REGIONS: RegionDef[] = [
       change: 0.4,
       weights: {
         spring: { clear: 4, cloudy: 2.5, fog: 1.5, rain: 1, snow: 1, storm: 0.8, blizzard: 0.5 },
+        rainy: { clear: 1.5, cloudy: 3, fog: 3, rain: 3.5, storm: 0.6 },
         summer: { clear: 4.5, cloudy: 2.5, fog: 2.2, rain: 1.2, thunder: 1.1, storm: 0.3 },
         autumn: { clear: 5, cloudy: 2.5, fog: 1.2, rain: 1, storm: 0.9, snow: 0.3 },
         winter: { clear: 5, cloudy: 2, snow: 1.2, blizzard: 2 },

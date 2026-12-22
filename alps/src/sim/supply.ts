@@ -9,7 +9,7 @@ import { hutOpen } from './huts.ts';
 import { recommendPacking, type Packing, type StayStyle } from './gear.ts';
 
 /** コースタイム 1 時間あたりの水（L）。余裕こみ */
-const WATER_PER_H: Record<SeasonDef['id'], number> = { summer: 0.35, spring: 0.3, autumn: 0.3, winter: 0.25 };
+const WATER_PER_H: Record<SeasonDef['id'], number> = { rainy: 0.3, summer: 0.35, spring: 0.3, autumn: 0.3, winter: 0.25 };
 /** いつも残しておく予備（L） */
 const WATER_RESERVE = 0.3;
 /** 1 日のうち、体の蓄えでまかなえる歩き（時間） */

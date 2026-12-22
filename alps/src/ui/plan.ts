@@ -23,7 +23,8 @@ import { PLAY_MODES, type PlayMode } from '../sim/state.ts';
 import { WEATHER, type WeatherKind } from '../sim/weather.ts';
 import { placeByName, type Terrain, type Place } from '../sim/terrain.ts';
 import { routeHelmetLevel } from '../sim/zones.ts';
-import { courseLock, levelOf, levelTitle, CUSTOM_LEVEL, type CareerSave } from '../sim/career.ts';
+import { tripEvent, type TripEvent } from '../sim/spell.ts';
+import { courseLock as careerLock, levelOf, levelTitle, CUSTOM_LEVEL, type CareerSave } from '../sim/career.ts';
 import {
   WEARS, COLORS, WEAPON_SHOP, SLOT_LABEL, fitPack, packByLiters, selKgAdj, unlockReason, wearDef, type Locker, type Sel, type Slot,
 } from '../sim/wardrobe.ts';
@@ -101,6 +102,8 @@ export interface PlanUi {
   setTerrain(t: Terrain): void;
   /** 予約した小屋と、引き返す時刻（決めていない所はおすすめ） */
   safetyOf(p: Plan): Safety;
+  /** 台風・大雨のあとのできごと（spell.ts） */
+  eventOf(p: Plan): TripEvent | null;
   /** 自分の記録で歩くとき：道と、あの日の自分 */
   trackOf(p: Plan): { route: Route; ghost: Ghost } | undefined;
   /** いまの計画の水・行動食の目安 */
@@ -459,6 +462,9 @@ export function createPlanUi(opts: {
     plan.huts = undefined; plan.turn = undefined;
   }
 
+  /** 台風・大雨のあとの、ゲームの中のできごと（14-3）。通れないコースを 1 つ決める */
+  const eventOf = (p: Plan) => tripEvent(opts.career().trips, p.season, planRegion(p), coursesOf(planRegion(p)).filter((c, i) => i > 0 && c.id !== 'enzan' && c.id !== 'maruyama' && !careerLock(opts.career(), c)).map((c) => c.id));
+  const courseLock = (cr: CareerSave, c: Course): string | null => careerLock(cr, c) ?? (eventOf(plan)?.closed === c.id ? '通行止め（ゲームの中のできごと）：1 回登ると通れるようになる' : null);
   function courseCard(c: Course, lock: string | null) {
     const cr = opts.career();
     const rec = cr.courses[c.id];
@@ -531,7 +537,7 @@ export function createPlanUi(opts: {
     body.appendChild(section('季節',
       grid(false, ...SEASON_ORDER.map((id) => {
         const se = seasonOf(regionById(region), id);
-        const note = region !== 'alps' ? se.note : id === 'summer' ? '花と雪渓。混雑・夕立に注意' : id === 'autumn' ? '紅葉。朝晩は氷点下も' : id === 'spring' ? '雪が多く残る。ピッケル・アイゼン必須' : '上級者向け。吹雪・深い雪・営業小屋なし';
+        const note = region !== 'alps' ? se.note : id === 'summer' ? '花と雪渓。混雑・夕立に注意' : id === 'autumn' ? '紅葉。朝晩は氷点下も' : id === 'rainy' ? '雨が続き、沢が増水。雪渓も大きい' : id === 'spring' ? '雪が多く残る。ピッケル・アイゼン必須' : '上級者向け。吹雪・深い雪・営業小屋なし';
         return opt(`<b>${esc(se.label)}</b><small>${se.month}/${se.day}〜・${note}</small>`, plan.season === id, () => {
           plan.season = id;
           // 季節を変えたら、選んでいるコースの行程もその季節のものにする（冬は冬用の行程）
@@ -540,6 +546,11 @@ export function createPlanUi(opts: {
           if (!packTouched) resetPacking();
         });
       }))));
+    const ev = eventOf(plan);
+    if (ev) {
+      const cl = ev.closed ? courseById(ev.closed) : null;
+      body.insertAdjacentHTML('beforeend', `<p class="planEvent"><b>${ev.what === 'typhoon' ? '🌀 台風のあとです' : '🌧 大雨のあとです'}</b>沢の水が多く、落石や崩れも起こりやすくなっています。${cl ? `「${esc(cl.name)}」は、倒木と崩れで通行止めです。` : ''}<small>ゲームの中のできごとです。本当の通行止めは、県や国立公園の案内で確かめてください。</small></p>`);
+    }
     // コース（解放されたもの → まだのもの）
     if (plan.course !== 'custom' && (!courseById(plan.course) || courseLock(cr, courseById(plan.course)!))) plan.course = region === 'alps' ? 'enzan' : coursesOf(region)[0].id;
     const all = coursesOf(region);
@@ -1039,6 +1050,7 @@ export function createPlanUi(opts: {
     trackOf: (p) => (p.course === 'custom' && p.track ? fitOf(p.track.id) ?? undefined : undefined),
     need: curNeed,
     safetyOf,
+    eventOf,
     get plan() { return plan; },
     set plan(p: Plan) { plan = p; },
     showPlan() {

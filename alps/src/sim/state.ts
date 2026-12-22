@@ -351,6 +351,7 @@ export type GameEvent =
   | { type: 'sleep'; report: SleepReport }
   | { type: 'end'; mode: Mode };
 
+import type { newSpell } from './spell.ts';
 import type { newLost } from './lost.ts';
 import type { BearState } from './bear.ts';
 import type { Moon } from './moon.ts';
@@ -388,6 +389,8 @@ export interface GameState {
   /** 崩落後に提案する迂回ルート（なければ null） */
   detour: { x: number; y: number; z: number }[] | null;
   rescue: { eta: number; waitingMsg: boolean; said?: number; /** 場所を伝えた */ told?: boolean } | null;
+  /** 季節の天気の型・エビの尻尾（spell.ts） */
+  spell: ReturnType<typeof newSpell>;
   /** 道迷い・救助の記録（lost.ts） */
   lost: ReturnType<typeof newLost>;
   /** 飛んでいるヘリ（荷揚げ・救助） */

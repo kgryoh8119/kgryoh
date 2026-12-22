@@ -1,7 +1,7 @@
 // 季節と日付：太陽の位置（日の出・日の入り）、月ごとの気温、積雪、混み具合
 import { clamp } from './noise.ts';
 
-export type SeasonId = 'spring' | 'summer' | 'autumn' | 'winter';
+export type SeasonId = 'spring' | 'rainy' | 'summer' | 'autumn' | 'winter';
 
 export interface SeasonDef {
   id: SeasonId;
@@ -28,6 +28,12 @@ export const SEASONS: Record<SeasonId, SeasonDef> = {
     note: '小屋は営業を始めたばかり。稜線や沢にまだ雪が多く、アイゼン・ピッケルが必要',
     snowline: 2050, snowPer1000: 2.2, icy: true, snowfieldGrow: 90,
   },
+  rainy: {
+    // 関東甲信の梅雨は平年 6 月 7 日ごろから 7 月 19 日ごろまで（気象庁の 1991〜2020 年の平年）
+    id: 'rainy', label: '梅雨（6月下旬）', month: 6, day: 25, crowd: 0.35,
+    note: '雨が続く。沢の水が増え、雪渓もまだ大きい。雷鳥のひなや、早い花に会える',
+    snowline: Infinity, snowPer1000: 0, icy: false, snowfieldGrow: 50,
+  },
   summer: {
     id: 'summer', label: '夏山（8月上旬）', month: 8, day: 5, crowd: 1,
     note: 'いちばんにぎわう季節。午後の雷雨と熱中症・脱水に注意。槍沢・涸沢に雪渓が残る',
@@ -45,7 +51,7 @@ export const SEASONS: Record<SeasonId, SeasonDef> = {
   },
 };
 
-export const SEASON_ORDER: SeasonId[] = ['spring', 'summer', 'autumn', 'winter'];
+export const SEASON_ORDER: SeasonId[] = ['spring', 'rainy', 'summer', 'autumn', 'winter'];
 
 const DAYS_BEFORE = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
 export const dayOfYear = (month: number, day: number) => DAYS_BEFORE[month - 1] + day;

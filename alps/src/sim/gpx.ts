@@ -81,7 +81,7 @@ export function jst(t: number) {
 }
 
 /** 日付に近い、ゲームの季節 */
-export const seasonOfDate = (m: number, d: number): 'summer' | 'autumn' | 'winter' | 'spring' => {
+export const seasonOfDate = (m: number, d: number): 'rainy' | 'summer' | 'autumn' | 'winter' | 'spring' => {
   const k = m * 100 + d;
-  return k >= 1120 || k < 410 ? 'winter' : k < 620 ? 'spring' : k < 915 ? 'summer' : 'autumn';
+  return k >= 1120 || k < 410 ? 'winter' : k < 610 ? 'spring' : k < 720 ? 'rainy' : k < 915 ? 'summer' : 'autumn';
 };

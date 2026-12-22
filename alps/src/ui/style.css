@@ -1050,3 +1050,6 @@ body:has(#tell:not(.hidden)) #banner { visibility: hidden; }
 #cue { position: fixed; z-index: 40; left: 50%; transform: translateX(-50%); bottom: calc(var(--sb) + 74px); padding: 4px 12px; border-radius: 8px; background: rgba(8, 14, 22, 0.72); color: #eef3f8; font-size: calc(13px * var(--fs)); white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity 0.3s; }
 #cue.on { opacity: 1; }
 #sysNote button { white-space: nowrap; padding: 6px 12px; }
+.planEvent { margin: 4px 0 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--warn); font-size: calc(13px * var(--fs)); line-height: 1.55; }
+.planEvent b { display: block; }
+.planEvent small { display: block; color: var(--sub); }

@@ -18,6 +18,7 @@ import { slipRate, triggerSlip, forceFall, slideStep, endSlide, pressArrest, sta
 import { BOIL_G, FIRE_NOTE, blockWall, burn, meltSnow, pitchMin, poleBreak, tentOf } from './camp.ts';
 import { brace, feelsLike, gustOn, newWind, pushOf, stepWind, windNow, windPace } from './wind.ts';
 import { crackBlock, newSnowState, snowMoved, stepSnow, traceAt, wadeMul, whiteout } from './snowpack.ts';
+import { fordNow, newSpell, rimeAt, stepSpell, type TripEvent } from './spell.ts';
 import { newLost, stepLost, tellPlace, type Told } from './lost.ts';
 import { bearAct, bearWalk, newBear, stepBear } from './bear.ts';
 import { moonAt, moonlight } from './moon.ts';
@@ -102,6 +103,8 @@ export interface NewGameOptions {
   prep?: Prep;
   /** 予約した小屋（夜ごと。null はその夜は予約なし）。なければ、予約の仕組みを使わない */
   book?: (string | null)[];
+  /** 台風・大雨のあとか（spell.ts） */
+  after?: TripEvent['what'] | null;
   /** 虫・ヒルのできごとを出すか */
   bugs?: boolean;
   /** この時刻（初日の 0 時からの時間）までに着かなければ引き返す */
@@ -156,7 +159,7 @@ export function newGame(o: NewGameOptions): GameState {
     collapses: [],
     detour: null,
     rescue: null,
-    app: newApp(o.prep, route, startHour), toilet: 0.1, leech: { on: 0, t: 0, told: false, n: 0 }, lost: newLost(), bear: newBear(), bugs: o.bugs ?? true, soak: 0, fallT: 0, readPosts: [],
+    app: newApp(o.prep, route, startHour), toilet: 0.1, leech: { on: 0, t: 0, told: false, n: 0 }, spell: newSpell(seasonId), lost: newLost(), bear: newBear(), bugs: o.bugs ?? true, soak: 0, fallT: 0, readPosts: [],
     filed: o.prep?.file || undefined,
     helis: [],
     heliCheck: 20,
@@ -216,6 +219,7 @@ export function newGame(o: NewGameOptions): GameState {
       say(s, `ゲートで通行料を払った（${yen.toLocaleString()} 円・${FUJI_RULE.year}年の決まり）。小屋では「急がず、深く息をして」と声をかけられた`, 'info', 2);
     }
   }
+  if (o.after) { s.soak = 0.8; s.off.rainMm = 55; say(s, `${o.after === 'typhoon' ? '台風' : '大雨'}のあと。沢の水が多く、落石や崩れも起こりやすい。沢の近くでは特に気をつけよう`, 'warn', 3); }
   if (!has(s.gear, 'water')) say(s, '水を持っていない！ 小屋で買えるまでのどが渇く', 'warn');
   if (o.book) s.app.book = o.book.flatMap((hut, night) => (hut ? [{ hut, night, state: 'held' as const, called: false }] : []));
   if (o.turn) s.app.turn = { ...o.turn, state: 'wait', near: false };
@@ -406,7 +410,8 @@ function substep(s: GameState, input: Input, dt: number) {
     }
     const off = offRate(s, kg, dark, shake);
     const hurt = 1 + 0.8 * (p.hurt?.ankle ?? 0) + 0.6 * (p.hurt?.head ?? 0);
-    const rate = off ?? hurt * sandSlip(g, p.pace === 'fast') * (p.fit.slipMul ?? 1) * (rocky ? p.fit.rockSlipMul ?? 1 : 1) * (dark > 0.3 ? p.fit.nightSlipMul ?? 1 : 1) * slipRate({
+    const ford = off === null && !s.sandbox ? fordNow(s) : null, iced = g.ladder || g.chain ? 1 + 1.2 * rimeAt(s, p.y, exposure) : 1;
+    const rate = off ?? (ford?.slip ?? 1) * iced * hurt * sandSlip(g, p.pace === 'fast') * (p.fit.slipMul ?? 1) * (rocky ? p.fit.rockSlipMul ?? 1 : 1) * (dark > 0.3 ? p.fit.nightSlipMul ?? 1 : 1) * slipRate({
       surf: g.surf, slope: slipSlope, tired: Math.max(p.breath, p.fatigue) / 100, packKg: kg, wind, exposure,
       wet: s.weather.now.rain > 0.3, moving: p.moving, hurry: p.pace === 'fast', careful: p.careful || p.mode !== 'walk',
       shake, fracture: p.fracture, mental: p.mental, dark,
@@ -442,6 +447,7 @@ function substep(s: GameState, input: Input, dt: number) {
   stepLeech(s, dt);
   stepBear(s, dt);
   stepLost(s, dt);
+  stepSpell(s, dt, doyOf(s), exposure);
   naturalFall(s, dt, incidentBusy(s));
   if (s.quake) quakeStep(s, dt);
   if (s.rocks.length) rocksStep(s, dt);
@@ -748,6 +754,7 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
       v *= wadeMul(here.snow, traceAt(s, p.x, p.z, here.onTrail), has(s.gear, 'wakan'), s.party.length) / info.speed * 0.85;
     } else v *= (has(s.gear, 'crampons') ? 0.95 : 0.65) / info.speed * 0.85;
   }
+  if (!s.sandbox) v *= fordNow(s)?.pace ?? 1;
   // 風：向かい風ほど遅く、強すぎると進めない（風の弱まる間に進む）
   {
     const pace = windPace(windNow(s, ex0), -(dx * Math.sin(s.wind.dir) + dz * Math.cos(s.wind.dir)));
