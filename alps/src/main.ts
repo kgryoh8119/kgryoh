@@ -28,10 +28,12 @@ import { dateText } from './sim/season.ts';
 import { peakDef } from './sim/mountains.ts';
 import { ANIMAL_NAME } from './sim/party.ts';
 import type { GameEvent } from './sim/state.ts';
-import { charaSave, effectiveFitness, rewardFor, rescueBill, applyReward, charaById, careerOf, lockerOf, type CharaDef } from './sim/chara.ts';
+import { charaSave, effectiveFitness, rewardFor, rescueBill, applyReward, charaById, careerOf, lockerOf, zukanOf, type CharaDef } from './sim/chara.ts';
 import { courseById, courseLevel, coursesOf } from './sim/mountains.ts';
 import { settleCareer, medalDef, specialDef, connDef, levelTitle, type TripSummary } from './sim/career.ts';
 import { selFor, cosmeticOf, selKgAdj } from './sim/wardrobe.ts';
+import { zukanTick, newRun, photograph, observePeak, noteText, type ZukanRun, type ZNote, type Cam } from './sim/zukan.ts';
+import { say } from './sim/log.ts';
 
 const $ = (id: string) => document.getElementById(id)!;
 const canvas = $('c') as HTMLCanvasElement;
@@ -151,6 +153,7 @@ const book = createBookUi({
   viewPhoto: (p, list) => showPhoto(p, list),
   onTutorial: () => startTutorial(),
   cloud: () => cloud,
+  zukan: () => zukanOf(charaUi.save()),
 });
 $('bookBack').addEventListener('click', () => bookBack());
 $('tBook').addEventListener('click', () => { bookBack = () => screen('title'); book.showBook('level'); });
@@ -496,6 +499,7 @@ function play(kind: Parameters<typeof view.cinema>[0], s: GameState, title: stri
 function director(e: GameEvent, s: GameState) {
   const p = s.player;
   if (e.type === 'summit') {
+    if (!check && !s.sandbox) { const r = observePeak(zukanOf(charaUi.save()), e.name, s); if (r.first) say(s, `図鑑に載った：${e.name}`, 'good'); charaUi.commit(); }
     const alt = peakDef(e.name)?.alt ?? e.y;
     const target = s.targets.includes(e.name);
     play('summit', s, e.name, `${alt.toLocaleString()} m 登頂${target ? '' : '（寄り道）'}`, {
@@ -524,6 +528,43 @@ function director(e: GameEvent, s: GameState) {
     const pl = s.terrain.places.find((q) => q.id === e.placeId);
     if (pl && pl.kind !== 'trailhead') pendingShots.push({ caption: `${pl.name}に到着` });
   }
+}
+
+// ---------------------------------------------------------------- 図鑑（観察の登録）
+
+let zRun: ZukanRun = newRun();
+let zFor: GameState | null = null;
+/** 図鑑に載ったときの知らせ（最初に見たとき・最大記録の更新）。保存も */
+function zukanNotes(s: GameState, notes: ZNote[], photo = false): string[] {
+  const lines: string[] = [];
+  for (const n of notes) {
+    if (n.how === 'ambient') {
+      // 姿と声を出す（知らせの文は zukanTick が出している）
+      view.visit(s, { id: n.id, name: n.sp.name, size: n.size });
+      sound.voice(n.id);
+      // 最大記録の更新は、出会いの文とは別に知らせる
+      if (n.seen.record) say(s, noteText(n), 'good', 3);
+      charaUi.commit();
+      continue;
+    }
+    if (n.seen.first || n.seen.record || photo) lines.push(noteText(n));
+    if (!photo && (n.seen.first || n.seen.record)) say(s, noteText(n), 'good', n.seen.record ? 3 : 2.5);
+  }
+  if (notes.length) charaUi.commit();
+  return lines;
+}
+function zukanStep(s: GameState, dt: number) {
+  if (zFor !== s) { zFor = s; zRun = newRun(); }
+  const z = zukanOf(charaUi.save());
+  const notes = zukanTick(s, z, zRun, dt);
+  if (notes.length) zukanNotes(s, notes);
+}
+/** 撮影のカメラ（画面のまん中・向き） */
+function photoCam(): Cam | null {
+  const d = view.dbg as { nearCam?: { position: { x: number; y: number; z: number }; fov: number; aspect: number; getWorldDirection(v: unknown): { x: number; y: number; z: number } }; THREE?: { Vector3: new () => unknown } };
+  if (!d.nearCam || !d.THREE) return null;
+  const dir = d.nearCam.getWorldDirection(new d.THREE.Vector3());
+  return { x: d.nearCam.position.x, y: d.nearCam.position.y, z: d.nearCam.position.z, dx: dir.x, dy: dir.y, dz: dir.z, fovY: d.nearCam.fov, aspect: d.nearCam.aspect };
 }
 
 // ---------------------------------------------------------------- 撮影モード
@@ -580,8 +621,11 @@ $('phShot').addEventListener('click', () => {
   const ok = savePhoto(ph);
   highlights.push({ ...ph, src: view.snap({ maxW: 720, q: 0.72 }), kind: 'highlight' });
   queued.push('photo');
+  // 図鑑：写った動物（画面のまん中・30 m より近く）と、足もとの花・木
+  const cam = ok && !check && !s.sandbox ? photoCam() : null;
+  const zl = cam ? zukanNotes(s, photograph(s, zukanOf(charaUi.save()), cam, ph.id, s.rng, view.visitor()), true) : [];
   const t = $('photoToast');
-  t.textContent = ok ? '📔 アルバムに保存しました' : '保存できませんでした（ブラウザの空きがない）';
+  t.textContent = ok ? `📔 アルバムに保存しました${zl.length ? `（図鑑：${zl.slice(0, 2).join('／')}）` : ''}` : '保存できませんでした（ブラウザの空きがない）';
   t.classList.add('on');
   setTimeout(() => t.classList.remove('on'), 1600);
 });
@@ -816,6 +860,7 @@ function frame(now: number) {
       // てびきを読んでいるあいだは、山の時間を止める
       if (!tut.holds() && hud.sheet() !== 'guide') step(s, input, dt);
       if (!isEnded(s) && !tut.active() && !check) hints.update(s, dt);
+      if (!isEnded(s) && !tut.active() && !check && !s.sandbox) zukanStep(s, dt);
     }
     for (const e of s.events) {
       sound.event(e, s);

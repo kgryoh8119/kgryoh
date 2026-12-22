@@ -3,12 +3,12 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { clamp, smoothstep } from '../sim/noise.ts';
 import { S, V, heightAt, heightBase, insideHut, type Terrain, type HutBox } from '../sim/terrain.ts';
-import { bareAt } from '../sim/bare.ts';
-import { siteRough } from '../sim/hutplace.ts';
 import type { GameState } from '../sim/state.ts';
 import { LAYER_FAR, LAYER_NEAR, patchMaterial, srgb } from './shared.ts';
 
 import { hash2, treeAt, TREE_SP, type TreeKind } from '../sim/trees.ts';
+import { needleSkin } from './alpine.ts';
+import { scrubAt, SCRUB_SP } from '../sim/scrub.ts';
 import { makeNoise2 } from '../sim/noise.ts';
 import { beechGeo, birchCrownGeo, birchTrunkGeo, blob, colored, firGeo, hemlockGeo, larchGeo, limbsGeo, shadeByHeight, sugiGeo, trunkGeo, willowGeo } from './treegeo.ts';
 import { tentSpots } from '../sim/tents.ts';
@@ -16,6 +16,7 @@ import { buildTrailDetail, DETAIL_R, type DecoList, type TrailDetail } from './t
 import { boardTexture, hutGeometry } from './huts.ts';
 import { addRoads } from './roadribbon.ts';
 import { onBare } from '../sim/landmarks.ts';
+import { flowerGeos } from './flora.ts';
 
 function withGlow(g: THREE.BufferGeometry, v: number) {
   const n = g.attributes.position.count;
@@ -194,6 +195,7 @@ export function createProps(): Props {
   group.add(trunk.near);
   const treeScatters = [...Object.values(treeHi), ...Object.values(treeLo), trunk];
   const shrub = makeScatter(shrubGeo(), 9000, 'shrub');
+  needleSkin(shrub.near.material as THREE.Material);
   const rocks = makeScatter(rockGeo(), 5000, 'rock');
   const tents = makeScatter(tentGeo(), 600, 'tent');
   for (const sc of [shrub, rocks, tents]) group.add(sc.near, sc.far);
@@ -214,10 +216,10 @@ export function createProps(): Props {
   const decoRoot = makeScatter(logGeo, 2000, 'root');
   const decoSasa = makeScatter(sasaGeo(), 9000, 'sasa', false, true);
   const decoGrass = makeScatter(grassGeo(), 9000, 'grass', false, true);
-  const decoFlower = makeScatter(colored(new THREE.OctahedronGeometry(1, 0), srgb(255, 255, 255)), 6000, 'flower');
-  const decos = [decoLog, decoStake, decoStone, decoRoot, decoSasa, decoGrass, decoFlower];
+  const decoFlowers = flowerGeos().map((g, i) => makeScatter(g, 2500, `flower${i}`));
+  const decos = [decoLog, decoStake, decoStone, decoRoot, decoSasa, decoGrass, ...decoFlowers];
   for (const d of decos) group.add(d.near);
-  for (const d of [decoSasa, decoGrass]) (d.near.material as THREE.Material).side = THREE.DoubleSide;
+  for (const d of [decoSasa, decoGrass, ...decoFlowers]) (d.near.material as THREE.Material).side = THREE.DoubleSide;
   // 森の地面（足もとのまわりだけ）：ササの群れ・シダや下草・倒木・苔むした石
   const floorSasa = makeScatter(sasaGeo(), 6000, 'f-sasa', false, true);
   const floorFern = makeScatter(fernGeo(), 6000, 'f-fern', false, true);
@@ -515,7 +517,7 @@ export function createProps(): Props {
     fillDeco(decoRoot, detail.roots);
     fillDeco(decoSasa, detail.sasa);
     fillDeco(decoGrass, detail.grass);
-    fillDeco(decoFlower, detail.flowers);
+    decoFlowers.forEach((d, i) => fillDeco(d, detail!.flowers[i]));
     for (const sc of [...treeScatters, ...floors, shrub, rocks, tents, shelterMesh]) { sc.near.count = 0; sc.far.count = 0; }
     const { nx, cell } = t;
     const season = t.season.id;
@@ -552,31 +554,22 @@ export function createProps(): Props {
     }
     // 森の地面（足もとのまわり）
     buildFloor(t, px, pz, inNear, season);
-    // ハイマツ・岩（320 m 以内、4 m 間隔）
-    const R2 = Math.round(320 * (0.5 + 0.5 * density)), SP2 = 4;
+    // ハイマツ・岩（320 m 以内、4 m 間隔。位置は sim/scrub.ts。近くの針葉は alpine.ts がかぶせる）
+    const R2 = Math.round(320 * (0.5 + 0.5 * density)), SP2 = SCRUB_SP;
     for (let gz = Math.floor((pz - R2) / SP2); gz <= Math.ceil((pz + R2) / SP2); gz++) for (let gx = Math.floor((px - R2) / SP2); gx <= Math.ceil((px + R2) / SP2); gx++) {
-      const r1 = hash2(gx, gz, 11);
-      const x = (gx + hash2(gx, gz, 12)) * SP2, z = (gz + hash2(gx, gz, 13)) * SP2;
-      if (Math.hypot(x - px, z - pz) > R2 || x < 0 || z < 0 || x > t.width || z > t.depth) continue;
-      const i = cellAt(x, z);
-      const g = t.ground[i];
-      if (t.trailDist[i] < 2.5) continue;
-      // 小屋の敷地（建物・テラス・ヘリポートのならした所）には生やさない・置かない
-      if (t.sites && siteRough(t.sites, x, z) < 0.6) continue;
-      const near = inNear(x, z, 3);
-      if (g !== S.FOREST && bareAt(t, x, z) > 0.4) continue;
-      if (g === S.HAIMATSU && r1 < 0.72) {
-        if (t.snow[i] > 0.6) continue; // 冬は雪の下
-        col.copy(srgb(58, 94, 46)).multiplyScalar(0.8 + 0.4 * hash2(gx, gz, 14));
-        const y = (near ? heightAt(t, x, z) : heightBase(t, x, z)) - 0.1;
-        const sz = 1.3 + 1.9 * hash2(gx, gz, 15);
-        put(shrub, near, x, y, z, r1 * 30, sz, sz * (0.45 + 0.4 * hash2(gx, gz, 16)), sz * (0.8 + 0.4 * hash2(gx, gz, 19)), col);
-      } else if ((g === S.SCREE || g === S.ROCK) && r1 < 0.3) {
-        const y = (near ? heightAt(t, x, z) : heightBase(t, x, z)) - 0.1;
-        const sz = 0.4 + 1.4 * hash2(gx, gz, 17) ** 2;
-        col.copy(g === S.ROCK ? srgb(128, 120, 112) : srgb(156, 148, 136)).multiplyScalar(0.85 + 0.3 * hash2(gx, gz, 18));
-        if (t.snow[i] > 0.3) col.lerp(srgb(230, 234, 242), 0.6);
-        put(rocks, near, x, y, z, r1 * 50, sz, sz, sz, col);
+      if (Math.hypot((gx + 0.5) * SP2 - px, (gz + 0.5) * SP2 - pz) > R2) continue;
+      const b = scrubAt(t, gx, gz);
+      if (!b) continue;
+      const near = inNear(b.x, b.z, 3);
+      const y = (near ? (surf ?? ((x, z) => heightAt(t, x, z)))(b.x, b.z) : heightBase(t, b.x, b.z)) - 0.1;
+      if (b.kind === 'pine') {
+        // 青みのある暗い緑
+        col.copy(srgb(52, 82, 56)).multiplyScalar(0.8 + 0.4 * hash2(gx, gz, 14));
+        put(shrub, near, b.x, y, b.z, b.rot, b.sx, b.sy, b.sz, col);
+      } else {
+        col.copy(t.ground[b.i] === S.ROCK ? srgb(128, 120, 112) : srgb(156, 148, 136)).multiplyScalar(0.85 + 0.3 * hash2(gx, gz, 18));
+        if (t.snow[b.i] > 0.3) col.lerp(srgb(230, 234, 242), 0.6);
+        put(rocks, near, b.x, y, b.z, b.rot, b.sx, b.sy, b.sz, col);
       }
     }
     // 落石から身を守れる大岩

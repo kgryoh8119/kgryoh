@@ -11,6 +11,8 @@ import { stars } from './plan.ts';
 import { exportCode, readCode, applyCode, downloadCode, prepareDownload, describe } from './backup.ts';
 import { guideHtml } from './guide.ts';
 import type { Cloud } from './cloud.ts';
+import { createZukanUi } from './zukan.ts';
+import type { ZukanSave } from '../sim/zukan.ts';
 
 const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -36,6 +38,8 @@ export function createBookUi(o: {
   onTutorial: () => void;
   /** アカウントへの保存 */
   cloud: () => Cloud;
+  /** 図鑑 */
+  zukan: () => ZukanSave;
 }): BookUi {
   const bookBody = document.getElementById('bookBody')!;
   const shopBody = document.getElementById('shopBody')!;
@@ -44,8 +48,12 @@ export function createBookUi(o: {
   let shopBack: () => void = () => o.onScreen('title');
   document.getElementById('shopBack')!.addEventListener('click', () => shopBack());
   let shopTab: Slot | 'weapon' = 'pack';
+  const zukanUi = createZukanUi({
+    zukan: o.zukan, career: o.career,
+    viewPhoto: (id) => { const list = loadAlbum().slice().reverse(); const p = list.find((q) => q.id === id); if (p) o.viewPhoto(p, list); },
+  });
 
-  const TABS: [string, string][] = [['level', 'レベル'], ['medal', '勲章'], ['skill', 'スキル'], ['conn', 'コネ'], ['peak', '山'], ['course', 'コース'], ['album', 'アルバム'], ['guide', '遊び方'], ['data', '記録の保存']];
+  const TABS: [string, string][] = [['level', 'レベル'], ['medal', '勲章'], ['skill', 'スキル'], ['conn', 'コネ'], ['peak', '山'], ['course', 'コース'], ['zukan', '図鑑'], ['album', 'アルバム'], ['guide', '遊び方'], ['data', '記録の保存']];
 
   /** アカウントへの保存の状態（記録の保存のページの上） */
   let cloudBox: HTMLElement | null = null;
@@ -145,9 +153,19 @@ export function createBookUi(o: {
     bookBody.appendChild(box);
   }
 
+  /** タブの続きが左右にあるときの印（端をぼかして矢印を出す） */
+  const tabEdge = () => {
+    const x = bookTabs.scrollLeft, m = bookTabs.scrollWidth - bookTabs.clientWidth;
+    bookTabs.parentElement!.classList.toggle('moreL', x > 4);
+    bookTabs.parentElement!.classList.toggle('moreR', x < m - 4);
+  };
+  bookTabs.addEventListener('scroll', tabEdge, { passive: true });
+  window.addEventListener('resize', tabEdge);
+
   function renderBook() {
     const cr = o.career();
     const lv = levelOf(cr.xp);
+    const keep = bookTabs.scrollLeft;
     bookTabs.innerHTML = '';
     for (const [id, label] of TABS) {
       const b = document.createElement('button');
@@ -156,6 +174,13 @@ export function createBookUi(o: {
       b.addEventListener('click', () => { tab = id; renderBook(); });
       bookTabs.appendChild(b);
     }
+    // 選んだタブを、見える位置（なるべくまん中）まで動かす
+    bookTabs.scrollLeft = keep;
+    requestAnimationFrame(() => {
+      const on = bookTabs.querySelector<HTMLElement>('.on');
+      if (on) bookTabs.scrollLeft = on.offsetLeft - bookTabs.offsetLeft - (bookTabs.clientWidth - on.offsetWidth) / 2;
+      tabEdge();
+    });
     bookBody.innerHTML = '';
     const add = (html: string) => bookBody.insertAdjacentHTML('beforeend', html);
     if (tab === 'level') {
@@ -216,6 +241,8 @@ export function createBookUi(o: {
         g.appendChild(row);
       }
       bookBody.appendChild(g);
+    } else if (tab === 'zukan') {
+      zukanUi.render(bookBody);
     } else if (tab === 'guide') {
       const top = document.createElement('div');
       top.className = 'guideTop';

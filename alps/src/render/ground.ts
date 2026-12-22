@@ -13,6 +13,7 @@ import type { RingData } from '../sim/data.ts';
 export interface Rings { near: RingData; mid: RingData; far: RingData }
 import type { SeasonId } from '../sim/season.ts';
 import { LAYER_FAR, LAYER_NEAR, patchMaterial, srgb } from './shared.ts';
+import { closeGround } from './alpine.ts';
 
 const CH = 128;
 /** 足もとの細かい地形：3 m 格子 × 256 */
@@ -168,7 +169,7 @@ export function createGround(): Ground {
   const coreMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: 'core', curv: true, hole: holeCore, detail: true });
   // 槍の穂先の細かい地面（0.75 m 格子）を描いている間は、足もとの 3 m 格子をその範囲だけ抜く
   const holeFine = { value: new THREE.Vector4(1, 1, 0, 0) };
-  const nearMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: 'near', detail: true, hole: holeFine });
+  const nearMat = patchMaterial(closeGround(new THREE.MeshLambertMaterial({ vertexColors: true })), { key: 'near', detail: true, hole: holeFine });
   // 割れた岩の面がわかるよう、面ごとに陰をつける
   const fineMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), { key: 'fine', detail: true, rock: true });
   const ringMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: 'ring', curv: true, hole: holeRing, detail: true });

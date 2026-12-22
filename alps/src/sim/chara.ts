@@ -3,6 +3,7 @@
 import { clamp } from './noise.ts';
 import type { Fitness } from './body.ts';
 import { applyCareer, careerFromOld, type CareerSave } from './career.ts';
+import { normalizeZukan, type ZukanSave } from './zukan.ts';
 import { emptyLocker, type Locker } from './wardrobe.ts';
 
 export type Skill =
@@ -299,6 +300,8 @@ export interface SaveData {
   career?: CareerSave;
   /** 身につける物・害獣対策の持ち物（みんなで使う） */
   locker?: Locker;
+  /** 図鑑（山・鳥・けもの・木・花の観察と最大記録）。古い保存データには無い */
+  zukan?: ZukanSave;
 }
 
 export const emptySave = (): SaveData => ({ v: 1, charas: {}, clears: 0, courses: {} });
@@ -306,6 +309,11 @@ export const emptySave = (): SaveData => ({ v: 1, charas: {}, clears: 0, courses
 export function careerOf(sv: SaveData): CareerSave {
   if (!sv.career) sv.career = careerFromOld(sv.clears, sv.courses);
   return sv.career;
+}
+
+export function zukanOf(sv: SaveData): ZukanSave {
+  if (!sv.zukan || !sv.zukan.e) sv.zukan = normalizeZukan(sv.zukan);
+  return sv.zukan;
 }
 
 export function lockerOf(sv: SaveData): Locker {

@@ -17,6 +17,8 @@ import { createGround, NEAR_H } from './ground.ts';
 import { createSky } from './sky.ts';
 import { createProps } from './props.ts';
 import { createLandmarks } from './landmarks.ts';
+import { createAlpine } from './alpine.ts';
+import { createVisitors, type VisitorInfo } from './visitors.ts';
 import { createPrecip } from './fx.ts';
 import { createLabels } from './labels.ts';
 import { createSigns } from './signs.ts';
@@ -82,6 +84,9 @@ export interface View {
   ready: Promise<void>;
   /** 自分（と仲間）のモデルを先に読み込んでおく（計画を立てているあいだに） */
   preload(charaIds: string[]): void;
+  /** 図鑑の「まれに出会う」鳥・けものの姿を、カメラの前に出す */
+  visit(s: GameState, o: { id: string; name: string; size?: number }): void;
+  visitor(): VisitorInfo | null;
   info(): Record<string, unknown>;
   dbg: Record<string, unknown>;
 }
@@ -125,7 +130,8 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
   const labels = createLabels(labelsEl);
   const signs = createSigns();
   const crags = createCrags(), ridgeCrags = createRidgeCrags();
-  scene.add(ground.group, sky.group, props.group, marks.group, precip.group, signs.group, crags.group, ridgeCrags.group);
+  const alpine = createAlpine(), visitors = createVisitors();
+  scene.add(visitors.group, alpine.group, ground.group, sky.group, props.group, marks.group, precip.group, signs.group, crags.group, ridgeCrags.group);
   // 追い払うときの煙・光
   const puffs: { m: THREE.Mesh; t: number; life: number; v: THREE.Vector3; grow: number }[] = [];
   const puffGeo = new THREE.SphereGeometry(0.5, 10, 8);
@@ -439,11 +445,11 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       seen.add(a.id);
       let av = animals.get(a.id);
       if (!av) {
-        av = { v: createAnimal(a.kind), kind: a.kind };
+        av = { v: createAnimal(a.kind, a), kind: a.kind };
         animals.set(a.id, av);
         scene.add(av.v.root);
       }
-      av.v.update(a, anim, time, winter || s.season.id === 'spring');
+      av.v.update(a, anim, time, winter || s.season.id === 'spring', dayOfYear(s.season.month, s.season.day) + s.day);
     }
     for (const [id, av] of animals) if (!seen.has(id)) { scene.remove(av.v.root); animals.delete(id); }
   }
@@ -840,12 +846,15 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     const px = free ? cam.focus.x : s ? s.player.x : title!.x, pz = free ? cam.focus.z : s ? s.player.z : title!.z;
     // 地面・木
     const moved = ground.update(cp, px, pz);
-    if (moved || Math.hypot(px - props.lastCenter.x, pz - props.lastCenter.y) > 90) {
+    const redo = moved || Math.hypot(px - props.lastCenter.x, pz - props.lastCenter.y) > 90;
+    if (redo) {
       props.rebuild(terrain, px, pz, ground.inNear, ground.surfaceY);
       marks.rebuild(terrain, px, pz, ground.inNear, ground.surfaceY);
       ridgeCrags.rebuild(terrain, px, pz, ground.surfaceY);
       crags.rebuild(terrain, px, pz, ground.inNear, ground.surfaceY);
     }
+    if (s) visitors.update(dt, px, pz);
+    alpine.update(terrain, px, pz, ground.surfaceY, ground.inNear, quality === 'low' ? 0.35 : quality === 'mid' ? 0.65 : 1, redo);
     const nc = ground.nearCenter;
     sky.setNearRect(new THREE.Vector4(nc.x - NEAR_H, nc.y - NEAR_H, nc.x + NEAR_H, nc.y + NEAR_H));
     // 空と光
@@ -1021,7 +1030,9 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     setLabels(on) { labels.setVisible(on); },
     ready: ready.then(() => undefined),
     preload(ids) { for (const id of ids) void loadModel(CHARA_MODEL[id] ?? 'Josh'); },
-    dbg: { scene, ground, props, sky, labels, farCam, nearCam, THREE, people: () => ({ me, members, npcs }), camOverride, helis, animals, groundOf },
+    dbg: { alpine, scene, ground, props, sky, labels, farCam, nearCam, THREE, people: () => ({ me, members, npcs }), camOverride, helis, animals, groundOf },
+    visit(s, o) { visitors.show({ ...o, winter: s.season.id === 'winter' || s.season.id === 'spring' }, s.terrain, farCam, (x, z) => props.groundY(x, z) ?? ground.surfaceY(x, z)); },
+    visitor: () => visitors.current(),
     info() {
       return {
         calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries,

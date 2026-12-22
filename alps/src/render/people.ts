@@ -19,6 +19,7 @@ import {
 } from './gear.ts';
 import { fetchBytes } from '../sim/data.ts';
 import { BearRig, type BearMode } from './bear.ts';
+import { createRaicho } from './raicho.ts';
 import type { Animal } from '../sim/state.ts';
 
 // ---------------------------------------------------------------- 誰がどのキャラか
@@ -1165,7 +1166,8 @@ function createBearPerson(o: Outfit): Person {
 
 export interface AnimalView {
   root: THREE.Group;
-  update(a: Animal, dt: number, time: number, winter: boolean): void;
+  /** doy：1 月 1 日から数えた日（ライチョウの羽の生え替わり） */
+  update(a: Animal, dt: number, time: number, winter: boolean, doy?: number): void;
   /** できごと：襲いかかった・追い払われた（クマの動き） */
   act?(what: 'attack' | 'repelled'): void;
   dbg?(): unknown;
@@ -1240,26 +1242,18 @@ function createBearAnimal(): AnimalView {
   };
 }
 
-export function createAnimal(kind: Animal['kind']): AnimalView {
+export function createAnimal(kind: Animal['kind'], first?: Animal): AnimalView {
   if (kind === 'bear') return createBearAnimal();
+  if (kind === 'raicho') {
+    // ライチョウは render/raicho.ts（断面をつないだなめらかな形）
+    const r = createRaicho(first?.sex ?? 'f');
+    return { root: r.root, update: (a, dt, time, _w, doy) => r.update(a, dt, time, doy ?? 217, groundFn) };
+  }
   const root = new THREE.Group();
   root.rotation.order = 'YXZ';
   const legs: THREE.Mesh[] = [];
   const mat = (c: number) => gm(c);
-  let bodyMat: THREE.MeshLambertMaterial | null = null;
-  if (kind === 'raicho') {
-    // ライチョウ：丸い体。夏は茶色、冬は白
-    bodyMat = patchMaterial(new THREE.MeshLambertMaterial({ color: 0x8a7a66 }), { key: 'raicho' });
-    const b = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8).scale(1, 0.85, 1.3), bodyMat);
-    b.position.y = 0.18;
-    const h = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), bodyMat);
-    h.position.set(0, 0.32, 0.17);
-    const comb = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.02, 0.03), mat(0xd02020));
-    comb.position.set(0, 0.38, 0.19);
-    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.03, 0.1), mat(0x222222));
-    tail.position.set(0, 0.2, -0.24);
-    root.add(b, h, comb, tail);
-  } else {
+  {
     // 四つ足：丸い胴・頭・鼻先・耳・脚（種類ごとに形と色を変える）
     const S: Record<string, { c: number; c2: number; L: number; W: number; H: number; leg: number; head: number; snout: number; ear: number }> = {
       kamoshika: { c: 0x5a564f, c2: 0xb8b0a0, L: 1.05, W: 0.4, H: 0.5, leg: 0.58, head: 0.19, snout: 0.1, ear: 0.08 },
@@ -1379,10 +1373,6 @@ export function createAnimal(kind: Animal['kind']): AnimalView {
       // 突進は低く前のめり、警戒は頭を上げる
       root.rotation.x = a.state === 'charge' ? 0.12 : 0;
       legs.forEach((l, i) => { l.rotation.x = Math.sin(time * (4 + sp * 3) + (i % 2 ? Math.PI : 0) + (i > 1 ? Math.PI / 2 : 0)) * Math.min(0.6, sp * 0.4); });
-      if (kind === 'raicho') {
-        bodyMat!.color.setHex(winter ? 0xf2f2f2 : 0x8a7a66);
-        root.position.y += Math.abs(Math.sin(time * 9)) * Math.min(0.05, sp * 0.03);
-      }
     },
   };
 }

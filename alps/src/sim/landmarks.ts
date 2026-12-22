@@ -449,6 +449,8 @@ export function addLandmarks(t: Terrain) {
     };
     // バスと車にはぶつかる
     solid(t, M.terminal.bus, 1.25, 5.2);
+    // 島の植え込みも（だ円の内側に収まる箱。縁石の上は歩ける）
+    solid(t, island, island.hw * 0.62, island.hd * 0.68);
     for (const c of cars) solid(t, c, 0.85, 2.1);
     M.boards.push({ x: box.x, z: box.z, yaw: M.terminal.box.yaw, y: null, h: 1.75, w: 0.9, th: 0.24, post: false, text: '登山届' });
   }

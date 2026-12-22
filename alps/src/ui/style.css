@@ -490,6 +490,11 @@ td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
 
 /* ---------- 登山手帳・店 */
 .tabs { display: flex; gap: 4px; overflow-x: auto; padding: 8px 12px; border-bottom: 1px solid var(--line); -webkit-overflow-scrolling: touch; }
+.tabWrap { position: relative; flex: 0 0 auto; min-width: 0; }
+.tabWrap::before, .tabWrap::after { position: absolute; top: 0; bottom: 1px; width: 40px; display: flex; align-items: center; font-size: 22px; font-weight: 700; color: var(--acc); pointer-events: none; opacity: 0; transition: opacity 0.2s; z-index: 1; }
+.tabWrap::before { content: '‹'; left: 0; padding-left: 5px; background: linear-gradient(to left, transparent, #141d2b 60%); }
+.tabWrap::after { content: '›'; right: 0; padding-right: 5px; justify-content: flex-end; background: linear-gradient(to right, transparent, #141d2b 60%); }
+.tabWrap.moreL::before, .tabWrap.moreR::after { opacity: 1; }
 #shopBody .tabs { padding: 6px 0 10px; border: 0; }
 .tabs button { flex: 0 0 auto; padding: 7px 12px; font-size: 13px; border-radius: 16px; }
 .tabs button.on { background: rgba(255, 180, 60, 0.3); border-color: var(--acc); font-weight: 700; }
@@ -920,3 +925,26 @@ body.endOn #checkUi, body.cinema #checkUi { display: none; }
   #plan .pageFoot.two button { flex: 0 0 auto; padding: 10px 8px; }
   #pack .pageFoot .primary, #plan .pageFoot .primary { padding: 12px; }
 }
+
+/* 図鑑（登山手帳のタブ） */
+.ztabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+.ztabs button { padding: 6px 9px; font-size: 12.5px; border-radius: 14px; }
+.ztabs button.on { background: var(--accent, #e8a33c); color: #111; }
+.zgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 8px; }
+.zc { position: relative; display: flex; flex-direction: column; gap: 3px; padding: 9px 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.07); min-width: 0; }
+.zc b { font-size: 14px; }
+.zc .rank { align-self: flex-start; margin-left: 0; }
+.zc em { font-size: 10.5px; color: var(--sub); font-style: italic; }
+.zc small { font-size: 11px; color: var(--sub); line-height: 1.4; }
+.zc small.zf { color: #bfe0a8; }
+.zc small.zs { opacity: 0.75; }
+.zc p { margin: 2px 0 0; font-size: 12px; line-height: 1.5; }
+.zc .zi { font-size: 26px; line-height: 1; }
+.zc.shadow { background: rgba(255, 255, 255, 0.035); }
+.zc.shadow .zi { filter: brightness(0) opacity(0.55); }
+.zc.shadow b { color: var(--sub); }
+.zc .zp { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 8px; cursor: pointer; }
+.zrec { margin-top: 2px; font-size: 12px; }
+.zrec .bar { display: block; position: relative; height: 6px; margin: 5px 0 3px; border-radius: 3px; background: rgba(255, 255, 255, 0.18); }
+.zrec .bar u { position: absolute; top: -3px; width: 4px; height: 12px; margin-left: -2px; border-radius: 2px; background: #ffd23c; }
+.zbody .note { margin: 2px 0 8px; }
