@@ -6,7 +6,7 @@ import { clamp, smoothstep } from './noise.ts';
 import { practiceOf } from './practice.ts';
 import type { RegionId } from './regions.ts';
 import { bldsNear, seat, type BldKind } from './buildings.ts';
-import { F, S, heightBase, insideHut, trailDistAt, type HutBox, type Terrain } from './terrain.ts';
+import { F, S, V, altOf, heightBase, insideHut, trailDistAt, type HutBox, type Terrain } from './terrain.ts';
 
 type LL = [number, number];
 type XZ = { x: number; z: number };
@@ -54,13 +54,19 @@ export interface Marks {
   /** 舗装の広場 */
   plazas: (XZ & { r: number; kind: 'slab' | 'asphalt' })[];
   /** 踏まれて土の出た草地（山頂の広場） */
-  worn: (XZ & { r: number; k: number })[];
+  worn: (XZ & { r: number; k: number; red: boolean })[];
   /** 机とベンチ。yaw は長い向き */
   tables: (XZ & { yaw: number })[];
   benches: (XZ & { yaw: number })[];
   /** 木の段（腰かけにもなる階段状の広場）。(x, z) は上の段のまん中、yaw は下る向き */
   tiers: (XZ & { yaw: number; w: number; n: number; d: number })[];
   fences: XZ[][];
+  /** ロープの柵（杭と 1 本のロープ） */
+  ropeFences: XZ[][];
+  /** 板に名前を書いた標識。h は板のまん中の高さ（地面・床から）、post は柱つき（自立）、w・th は板の大きさ */
+  boards: (XZ & { yaw: number; y: number | null; h: number; w: number; th: number; post: boolean; text: string; sub?: string })[];
+  /** 大倉のターミナル：転回場の島、停まっているバス、停留所の柱、登山届のポスト */
+  terminal: { island: XZ & { r: number }; bus: XZ & { yaw: number }; stop: XZ; box: XZ & { yaw: number } } | null;
   statue: (XZ & { yaw: number }) | null;
   /** 稜線の岩。s は大きさ（m） */
   crops: (XZ & { s: number; seed: number })[];
@@ -77,7 +83,16 @@ interface Def {
   ropes?: { kind: Rope['kind']; gap: number; posts: LL[]; h: number; every: number; speed: number; note: string }[];
   plazas?: { at: LL; r: number; kind: 'slab' | 'asphalt' }[];
   /** 山頂の草地の、土の出る割合（推定） */
-  worn?: { peak: string; r: number; k: number }[];
+  worn?: { peak: string; r: number; k: number; red?: boolean }[];
+  /** 地図の荒地の記号を広げすぎた所を林に戻す：at から r m。open m の内側だけ草地のまま。pine は針葉樹（マツなど）の割合（推定） */
+  woods?: { at: LL; r: number; open: number; pine: number }[];
+  /** 山頂の裸地：at から r m を草地・土にする */
+  bare?: { at: LL; r: number }[];
+  /** 山頂の埋まった石の数、ふちのロープ柵の半径、大きな標識（どれも推定） */
+  top?: { peak: string; stones: number; rope: number; sign: string }[];
+  /** 建物に付ける名札（書くのは用途だけ） */
+  names?: { at: LL; text: string }[];
+  terminal?: { island: LL; r: number; stop: LL; box: LL };
   /** 山頂・茶屋のまわりの机とベンチの数（推定） */
   seats?: { at: LL; r: number; tables: number; benches: number }[];
   tiers?: { peak: string; w: number; n: number; d: number }[];
@@ -135,7 +150,11 @@ const DEFS: Partial<Record<RegionId, Def>> = {
     ],
   },
   tanzawa: {
-    worn: [{ peak: '塔ノ岳', r: 42, k: 0.9 }, { peak: '鍋割山', r: 38, k: 0.5 }, { peak: '丹沢山', r: 24, k: 0.6 }],
+    // 鍋割山：開けているのは山頂の広場だけで、手前の尾根は広葉樹とマツの林（地図の荒地の記号は 900 m 先まで広がっていた）
+    woods: [{ at: [35.44385, 139.14153], r: 900, open: 42, pine: 0.22 }],
+    bare: [{ at: [35.45407, 139.16332], r: 34 }],
+    top: [{ peak: '塔ノ岳', stones: 90, rope: 27, sign: '塔ノ岳' }],
+    worn: [{ peak: '塔ノ岳', r: 44, k: 1.5, red: true }, { peak: '鍋割山', r: 38, k: 0.5 }, { peak: '丹沢山', r: 24, k: 0.6 }],
     seats: [
       { at: [35.45407, 139.16332], r: 26, tables: 3, benches: 6 },
       { at: [35.44385, 139.14153], r: 26, tables: 4, benches: 6 },
@@ -144,7 +163,20 @@ const DEFS: Partial<Record<RegionId, Def>> = {
     ],
     // 塔ノ岳の山頂の、階段状の木のベンチ。段の数・幅は推定。向きは、道にかからず緩く下る側を地形から選ぶ
     tiers: [{ peak: '塔ノ岳', w: 13, n: 6, d: 1.3 }],
-    plazas: [{ at: [35.40472, 139.16915], r: 15, kind: 'asphalt' }], // 大倉のバス停の前（大きさは推定）
+// 大倉：バスの転回場は、地図の輪になった道（半径 16 m ほど）。建物は地理院の外形、使い方は OpenStreetMap の停留所・トイレ・食堂の点から
+    plazas: [{ at: [35.40463, 139.16885], r: 25, kind: 'asphalt' }],
+    terminal: { island: [35.40462, 139.16884], r: 6, stop: [35.40469, 139.16909], box: [35.4048, 139.16901] },
+    names: [
+      { at: [35.40488, 139.16911], text: 'バス待合所' }, // 屋根だけの建物（無壁舎）
+      { at: [35.40488, 139.16875], text: 'レストハウス' },
+      { at: [35.40489, 139.16895], text: 'トイレ' }, // トイレの点にいちばん近い建物（推定）
+      { at: [35.40492, 139.16943], text: 'ビジターセンター' }, // 公園の入口側の大きな建物（どちらの棟かは推定）
+    ],
+    styles: [
+      { at: [35.40488, 139.16875], kind: 'lodge', h: 4.2 },
+      { at: [35.40489, 139.16895], kind: 'lodge', h: 3 },
+      { at: [35.40492, 139.16943], kind: 'lodge', h: 5 },
+    ],
   },
   tanigawa: {
     ropes: [
@@ -230,11 +262,34 @@ export function styleBuildings(t: Terrain) {
 
 const toXZ = (t: Terrain) => ([lat, lon]: LL): XZ => ({ x: (lon - t.meta.lonW) * t.meta.mLon, z: (t.meta.latN - lat) * t.meta.mLat });
 
+/** 植生の直し（地面の種類を決める前に）。元の配列は残し、写しを変える */
+export function fixVeg(t: Terrain) {
+  const def = DEFS[t.region.id], xz = toXZ(t), { cell, nx, nz } = t;
+  if (def?.woods) t.veg = t.veg.slice();
+  for (const q of def?.woods ?? []) {
+    const c = xz(q.at);
+    for (let iz = Math.max(0, Math.floor((c.z - q.r) / cell)); iz <= Math.min(nz - 1, (c.z + q.r) / cell); iz++) for (let ix = Math.max(0, Math.floor((c.x - q.r) / cell)); ix <= Math.min(nx - 1, (c.x + q.r) / cell); ix++) {
+      const d = Math.hypot(ix * cell - c.x, iz * cell - c.z), i = iz * nx + ix;
+      if (d > q.r || d < q.open || t.veg[i] !== V.WASTE) continue;
+      // マツは 40 m ほどのかたまりで混じる
+      t.veg[i] = hash(Math.floor(ix / 3), Math.floor(iz / 3), 41) * 0.7 + hash(ix, iz, 42) * 0.3 < q.pine ? V.CONIFER : V.BROAD;
+    }
+  }
+}
+/** 山頂の裸地（地面の種類を決めたあとに） */
+export function bareTops(t: Terrain) {
+  const xz = toXZ(t), { cell, nx } = t;
+  for (const q of DEFS[t.region.id]?.bare ?? []) {
+    const c = xz(q.at), n = Math.ceil(q.r / cell), cx = Math.round(c.x / cell), cz = Math.round(c.z / cell);
+    for (let iz = cz - n; iz <= cz + n; iz++) for (let ix = cx - n; ix <= cx + n; ix++) if (Math.hypot(ix * cell - c.x, iz * cell - c.z) < q.r) t.ground[iz * nx + ix] = S.MEADOW;
+  }
+}
+
 export function addLandmarks(t: Terrain) {
   const def = DEFS[t.region.id];
   if (!def) return;
   const xz = toXZ(t);
-  const M: Marks = { rails: [], ropes: [], plazas: [], worn: [], tables: [], benches: [], tiers: [], fences: [], statue: null, crops: [], noTree: new Set() };
+  const M: Marks = { rails: [], ropes: [], plazas: [], worn: [], tables: [], benches: [], tiers: [], fences: [], ropeFences: [], boards: [], terminal: null, statue: null, crops: [], noTree: new Set() };
   t.marks = M;
   const peak = (n: string) => t.places.find((p) => p.name === n && p.kind === 'peak');
   const inBox = (x: number, z: number, m: number) => t.huts.some((hb) => insideHut(hb, x, z, m)) || bldsNear(t, x, z, m).some((hb) => insideHut(hb, x, z, m));
@@ -243,7 +298,7 @@ export function addLandmarks(t: Terrain) {
   for (const q of def.rails ?? []) M.rails.push(rail(t, q.pts.map(xz), q.tunnels.map(([a, b]) => [xz(a), xz(b)])));
   for (const q of def.ropes ?? []) M.ropes.push(rope(t, q, q.posts.map(xz)));
   for (const q of def.plazas ?? []) M.plazas.push({ ...xz(q.at), r: q.r, kind: q.kind });
-  for (const q of def.worn ?? []) { const p = peak(q.peak); if (p) M.worn.push({ x: p.x, z: p.z, r: q.r, k: q.k }); }
+  for (const q of def.worn ?? []) { const p = peak(q.peak); if (p) M.worn.push({ x: p.x, z: p.z, r: q.r, k: q.k, red: !!q.red }); }
   for (const q of def.fences ?? []) M.fences.push(q.map(xz));
 
   // 木の段：山頂から 6〜16 m の所で、道と建物にかからず、いちばん素直に下る向き
@@ -296,6 +351,53 @@ export function addLandmarks(t: Terrain) {
       if (left > 0) { M.tables.push({ x, z, yaw: hash(i, 7, 3) * Math.PI }); left--; }
       else { M.benches.push({ x, z, yaw: a }); lb--; } // 外（景色）を向く
     }
+  }
+  for (const q of def.top ?? []) {
+    const p = peak(q.peak);
+    if (!p) continue;
+    for (let i = 0, n = 0; i < 900 && n < q.stones; i++) {
+      const a = hash(i, 3, 51) * Math.PI * 2, rr = 34 * Math.sqrt(hash(i, 4, 51)), x = p.x + Math.sin(a) * rr, z = p.z + Math.cos(a) * rr, s = 0.12 + 0.4 * hash(i, 5, 51) ** 2;
+      if (trailDistAt(t, x, z) < 1 + s || inBox(x, z, 0.5) || M.tiers.some((b) => Math.hypot(b.x + Math.sin(b.yaw) * 4 - x, b.z + Math.cos(b.yaw) * 4 - z) < 8.5) || [...M.tables, ...M.benches].some((b) => Math.hypot(b.x - x, b.z - z) < 1.6)) continue;
+      M.crops.push({ x, z, s, seed: i + 7000 }); n++;
+    }
+    // ふちのロープ柵：道と建物の所はあける
+    let run: XZ[] = [];
+    const flush = () => { if (run.length > 2) M.ropeFences.push(run); run = []; };
+    const N = Math.round((2 * Math.PI * q.rope) / 2.5);
+    for (let k = 0; k <= N; k++) {
+      const a = (k / N) * Math.PI * 2, rr = q.rope + 3 * Math.sin(a * 2 + 1) + 1.5 * Math.sin(a * 5), x = p.x + Math.sin(a) * rr, z = p.z + Math.cos(a) * rr;
+      if (trailDistAt(t, x, z) < 3 || inBox(x, z, 2)) flush(); else run.push({ x, z });
+    }
+    flush();
+    // 大きな標識：山頂の点から 4〜7 m、道と段から離す。南（写真を撮る側）を向ける
+    let best: XZ | null = null, bs = -Infinity;
+    for (let k = 0; k < 24; k++) for (const rr of [4, 5.5, 7]) {
+      const a = (k / 24) * Math.PI * 2, x = p.x + Math.sin(a) * rr, z = p.z + Math.cos(a) * rr;
+      if (inBox(x, z, 2) || M.tiers.some((b) => Math.hypot(b.x + Math.sin(b.yaw) * 4 - x, b.z + Math.cos(b.yaw) * 4 - z) < 9) || [...M.tables, ...M.benches].some((b) => Math.hypot(b.x - x, b.z - z) < 2.5)) continue;
+      const s = Math.min(3, trailDistAt(t, x, z)) - rr * 0.1;
+      if (s > bs) { bs = s; best = { x, z }; }
+    }
+    if (best) M.boards.push({ ...best, yaw: 0, y: null, h: 1.75, w: 2.3, th: 0.62, post: true, text: q.sign, sub: `${altOf(p)} m` });
+  }
+  if (def.terminal) {
+    const q = def.terminal, island = { ...xz(q.island), r: q.r }, stop = xz(q.stop), box = xz(q.box);
+    // バスは停留所の前、転回場の内側に、輪に沿って停める（位置・大きさは推定）
+    const a = Math.atan2(stop.x - island.x, stop.z - island.z), rr = 11.5;
+    M.terminal = { island, stop, box: { ...box, yaw: Math.atan2(island.x - box.x, island.z - box.z) }, bus: { x: island.x + Math.sin(a + 0.95) * rr, z: island.z + Math.cos(a + 0.95) * rr, yaw: a + 0.95 + Math.PI / 2 } };
+    M.boards.push({ x: box.x, z: box.z, yaw: M.terminal.box.yaw, y: null, h: 1.75, w: 0.9, th: 0.24, post: false, text: '登山届' });
+  }
+  for (const q of def.names ?? []) {
+    // 広場に向いた壁の上のほうに付ける
+    const p = xz(q.at), pl = M.plazas.length ? M.plazas.reduce((a, b) => (Math.hypot(a.x - p.x, a.z - p.z) < Math.hypot(b.x - p.x, b.z - p.z) ? a : b)) : p;
+    const hb = bldsNear(t, p.x, p.z, 12).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
+    if (!hb) continue;
+    let by = hb.rot, bh = hb.hd, bd = -Infinity;
+    for (let k = 0; k < 4; k++) {
+      const y = hb.rot + (k * Math.PI) / 2, d = Math.sin(y) * (pl.x - hb.x) + Math.cos(y) * (pl.z - hb.z);
+      if (d > bd) { bd = d; by = y; bh = k % 2 ? hb.hw : hb.hd; }
+    }
+    const out = bh + (hb.label === 'open' ? 0.62 : 0.12);
+    M.boards.push({ x: hb.x + Math.sin(by) * out, z: hb.z + Math.cos(by) * out, yaw: by, y: hb.floor, h: hb.label === 'open' ? 2.35 : 2.6, w: Math.min(3.4, 0.5 * q.text.length + 0.4), th: 0.5, post: false, text: q.text });
   }
   for (const q of def.rocky ?? []) rockyRidge(t, q.pts.map(xz), q.w, q.n, M);
   const clear = (x: number, z: number, r: number) => { for (let dz = -r; dz <= r; dz += 4) for (let dx = -r; dx <= r; dx += 4) if (dx * dx + dz * dz <= r * r) M.noTree.add(cut(x + dx, z + dz)); };

@@ -97,9 +97,11 @@ const CANOPY: Record<TreeKind, [number, number]> = {
  */
 export function treeKind(t: Terrain, x: number, z: number, y: number, broad: boolean, gx: number, gz: number, i: number): TreeKind {
   // 練習の山：広葉樹はブナ・ミズナラ・コナラなど（谷川岳の森林限界の近くだけダケカンバ）。高尾・丹沢の低い所の針葉樹はスギ・ヒノキの植林
-  // （1,000 m ほどまで。境目は推定。モミが 1 割ほど混じる）、ほかはモミなど（fir）。ケショウヤナギ・カラマツ・コメツガは生えていない
+  // （1,000 m ほどまで。境目は推定。モミが 1 割ほど混じる）、ほかはモミなど（fir）。ケショウヤナギ・カラマツは生えていない
   if (t.region && t.region.id !== 'alps') {
     if (broad) return y + t.region.vegShift > 2150 + 100 * hash2(gx, gz, 32) ? 'birch' : 'beech';
+    // 丹沢の尾根のツガ・マツ：枝が横に張る形（hemlock の形を借りる）
+    if (t.region.id === 'tanzawa' && y > 1050 && hash2(gx, gz, 31) < 0.6) return 'hemlock';
     return t.region.id !== 'tanigawa' && y < 950 + 150 * hash2(gx, gz, 32) && hash2(gx, gz, 31) > 0.08 ? 'sugi' : 'fir';
   }
   const r = hash2(gx, gz, 31);

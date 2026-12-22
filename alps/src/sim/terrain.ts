@@ -10,7 +10,7 @@ import { regionById, seasonOf, type RegionDef } from './regions.ts';
 import { addPracticePlaces, practiceLinks } from './regionplaces.ts';
 import { hutInfo, type HutInfo } from './huts.ts';
 import { addBuildings, bldsNear, pruneBuildings, realHut } from './buildings.ts';
-import { addLandmarks, fitPeaks, styleBuildings, type Marks } from './landmarks.ts';
+import { addLandmarks, bareTops, fitPeaks, fixVeg, styleBuildings, type Marks } from './landmarks.ts';
 import { levelPads, sculptSpires, type SpireInfo } from './spire.ts';
 import { buildYari, patchHeight, patchWeight, topDist, type Patch, type Yari } from './yari.ts';
 import { placeTentSites } from './tents.ts';
@@ -265,7 +265,9 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
       for (const q of [k, k + 1, k + nx, k + nx + 1]) t.flags[q] &= ~F.WATER;
     }
   }
+  if (!alps) fixVeg(t);
   classifyGround(t);
+  if (!alps) bareTops(t);
   computeExposure(t);
   // 槍ヶ岳の穂先：細かい格子と、登り専用・下り専用のルート（地図の道は分岐までにする）
   const ya = !alps ? null : buildYari(spires, (x, z) => heightBase(t, x, z), J.lines.path, t.noiseA, t.noiseB);
