@@ -50,6 +50,8 @@ export interface SiteDeck {
   kind: 'wood' | 'stone';
   /** 床の高さ：本館の入口の階から（m）。既定は -0.15 */
   dy?: number;
+  /** 手すりを付けない */
+  rail?: false;
   /** テーブルを並べない */
   bare?: boolean;
 }
@@ -157,6 +159,10 @@ const DETAILED: Record<string, HutSite> = {
       { e: 5.5, s: 36, L: 10, W: 5, az: 80, fl: 1, pitch: 0.4 },
       { e: 5.9, s: -47.1, L: 8, W: 3.6, az: 101, fl: 1, ridge: 'W', pitch: 0.55, front: 11, board: true },
     ],
+    // 西の前庭のうち、空中写真で色の違うならした所（まわりの白い砂れきは bare.ts）。石敷きとテーブルは推定
+    decks: [
+      { e: -16.5, s: -31.5, L: 12, W: 11, az: 11, kind: 'stone', rail: false },
+    ],
   },
   // 南岳の南の砂礫の台地。濃い茶の横板張りの 2 階建てに平屋の玄関棟。北東に細長い別棟
   南岳小屋: {
@@ -173,10 +179,35 @@ const DETAILED: Record<string, HutSite> = {
   西穂山荘: {
     lat: 36.26555, lon: 137.61765, kind: 'log', wall: [156, 106, 64], trim: [120, 78, 50], roof: [176, 92, 88],
     blocks: [
-      { e: -4.8, s: 3, L: 23, W: 18.5, az: 46, fl: 2, main: true, front: 136, pitch: 0.42, below: 1 },
+      { e: -4.8, s: 3, L: 23, W: 18.5, az: 46, fl: 3, main: true, front: 136, pitch: 0.42 },
       { e: 0.5, s: 19.5, L: 14.5, W: 10, az: 135, fl: 2, pitch: 0.35, front: 45, below: 1 },
       { e: 18.2, s: -29.5, L: 8, W: 5.8, az: 145, fl: 1, pitch: 0.4 },
       { e: -14, s: 16.3, L: 5.5, W: 4, az: 135, fl: 1, small: true },
+    ],
+  },
+  // 地理院の建物の外形は建て替え前のもので、空中写真の棟と形も位置も違う。棟と広場は空中写真（この場所では登山道のデータと合う）から。
+  // 灰色の金属の屋根の大きな 2 棟、西に石敷きの広場。階数と壁の色は推定
+  横尾山荘: {
+    lat: 36.29336, lon: 137.69929, kind: 'board', wall: [120, 88, 62], trim: DARK, roof: [104, 102, 108],
+    blocks: [
+      { e: -9, s: 1.5, L: 25, W: 12.5, az: 119, fl: 2, main: true, front: 299, pitch: 0.35 },
+      { e: 5.8, s: -23.1, L: 34, W: 12.5, az: 119, fl: 2, pitch: 0.35 },
+      { e: -9.5, s: -19.4, L: 11, W: 8.6, az: 119, fl: 2, pitch: 0.35 },
+      { e: -4, s: 24, L: 13, W: 10, az: 119, fl: 1, pitch: 0.35, roof: [168, 166, 164] },
+      { e: 9.5, s: -6, L: 8, W: 6.5, az: 119, fl: 1, pitch: 0.3, roof: [70, 98, 92] },
+      { e: -25, s: 17, L: 8, W: 7, az: 119, fl: 1, small: true, pitch: 0.35, roof: [112, 104, 112] },
+      { e: -32.4, s: 25.8, L: 5, W: 4.6, az: 119, fl: 1, small: true, pitch: 0.35, roof: [88, 82, 92] },
+    ],
+    decks: [{ e: -27, s: -7, L: 16, W: 10, az: 29, kind: 'stone', rail: false }],
+  },
+  // 地理院の建物の外形がないので、空中写真の屋根から（雪の時期の写真。赤い屋根の端が見える）。階数・壁の色・入口は推定
+  黒部五郎小舎: {
+    lat: 36.38965, lon: 137.5657, kind: 'board', wall: [116, 78, 54], trim: DARK, roof: [178, 72, 68],
+    blocks: [
+      { e: -0.2, s: 6.7, L: 14.2, W: 9.5, az: 142, fl: 2, main: true, front: 232, pitch: 0.35 },
+      { e: 1.8, s: -4.8, L: 15, W: 8, az: 142, fl: 2, pitch: 0.35 },
+      { e: 8.8, s: 3.4, L: 5, W: 3.6, az: 142, fl: 1, small: true },
+      { e: -9.8, s: -16, L: 8, W: 5.5, az: 142, fl: 1, small: true },
     ],
   },
 };
@@ -190,7 +221,7 @@ const PLAIN: Record<string, { roof: Rgb; wall?: Rgb; fl?: number }> = {
   鏡平山荘: { roof: [172, 66, 76], fl: 2 }, ワサビ平小屋: { roof: [180, 78, 72], fl: 2 }, 槍平小屋: { roof: [172, 76, 74], fl: 2 },
   殺生ヒュッテ: { roof: [172, 62, 52], fl: 2 }, ヒュッテ大槍: { roof: [180, 88, 84], fl: 2 }, 岳沢小屋: { roof: [172, 60, 58] },
   晴嵐荘: { roof: [104, 124, 134] }, ヒュッテ西岳: { roof: [186, 88, 90], fl: 2 }, 湯俣山荘: { roof: [150, 74, 66] },
-  大天井ヒュッテ: { roof: [186, 84, 58] }, 槍沢ロッヂ: { roof: [64, 62, 68], fl: 2 }, 横尾山荘: { roof: [84, 84, 92], fl: 2 },
+  大天井ヒュッテ: { roof: [186, 84, 58] }, 槍沢ロッヂ: { roof: [64, 62, 68], fl: 2 },
   徳澤園: { roof: [150, 86, 74], fl: 2 }, 徳沢ロッヂ: { roof: [92, 88, 98], fl: 2 }, 大天荘: { roof: [178, 92, 66], fl: 2 },
   合戦小屋: { roof: [48, 104, 90], wall: [64, 50, 42] }, 常念小屋: { roof: [184, 92, 64], fl: 2 }, 蝶ヶ岳ヒュッテ: { roof: [188, 96, 70], fl: 2 },
   大滝山荘: { roof: [112, 90, 78] },
@@ -261,4 +292,6 @@ export const TENT_SITES: Record<string, { lat: number; lon: number; r: number; s
   涸沢ヒュッテ: { lat: 36.294576, lon: 137.6625, r: 45, sure: 'verified' },
   // ヘリポートの北の、石を積んだ段
   穂高岳山荘: { lat: 36.29417, lon: 137.64757, r: 18, sure: 'estimated' },
+  // 小屋から離れた南稜の上（公式：北穂高岳の山頂から涸沢側へ徒歩 10 分）。空中写真で、道ぞいの平らな所にテントらしい点が 2 つ見える
+  北穂高小屋: { lat: 36.30193, lon: 137.65243, r: 24, sure: 'estimated' },
 };

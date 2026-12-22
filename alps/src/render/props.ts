@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { clamp, smoothstep } from '../sim/noise.ts';
 import { S, V, heightAt, heightBase, insideHut, type Terrain, type HutBox } from '../sim/terrain.ts';
+import { bareAt } from '../sim/bare.ts';
 import { siteRough } from '../sim/hutplace.ts';
 import type { GameState } from '../sim/state.ts';
 import { LAYER_FAR, LAYER_NEAR, patchMaterial, srgb } from './shared.ts';
@@ -563,6 +564,7 @@ export function createProps(): Props {
       // 小屋の敷地（建物・テラス・ヘリポートのならした所）には生やさない・置かない
       if (t.sites && siteRough(t.sites, x, z) < 0.6) continue;
       const near = inNear(x, z, 3);
+      if (g !== S.FOREST && bareAt(t, x, z) > 0.4) continue;
       if (g === S.HAIMATSU && r1 < 0.72) {
         if (t.snow[i] > 0.6) continue; // 冬は雪の下
         col.copy(srgb(58, 94, 46)).multiplyScalar(0.8 + 0.4 * hash2(gx, gz, 14));

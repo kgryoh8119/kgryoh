@@ -1,0 +1,34 @@
+// 小屋のまわりの、人が踏んで草の生えない砂れきの地面（見た目だけ。歩きやすさは変えない）。
+// 範囲は国土地理院の空中写真の白っぽい所から。ふちの形は推定（ノイズでくずす）
+import { HELIPADS } from './hutsites.ts';
+import type { Terrain } from './terrain.ts';
+
+/** 中心・長さ・幅（m）・長い辺の方位（度） */
+const YARDS: { lat: number; lon: number; L: number; W: number; az: number }[] = [
+  // 燕山荘の西の前庭（花こう岩の白い砂れき）
+  { lat: 36.39932, lon: 137.71498, L: 100, W: 40, az: 6 },
+  // 横尾山荘の前の広場（西の道まで）
+  { lat: 36.29343, lon: 137.69897, L: 34, W: 22, az: 29 },
+  // 印のない砂利のヘリポート
+  ...Object.values(HELIPADS).filter((p) => p.style === 'gravel').map((p) => ({ lat: p.lat, lon: p.lon, L: p.r * 3, W: p.r * 2.4, az: 0 })),
+];
+
+const cache = new WeakMap<object, { x: number; z: number; c: number; s: number; L: number; W: number }[]>();
+
+/** 砂れきの効き方（0〜1） */
+export function bareAt(t: Terrain, x: number, z: number): number {
+  if (t.region.id !== 'alps') return 0;
+  let list = cache.get(t.meta);
+  if (!list) {
+    list = YARDS.map((y) => ({ x: (y.lon - t.meta.lonW) * t.meta.mLon, z: (t.meta.latN - y.lat) * t.meta.mLat, c: Math.sin((y.az * Math.PI) / 180), s: -Math.cos((y.az * Math.PI) / 180), L: y.L / 2, W: y.W / 2 }));
+    cache.set(t.meta, list);
+  }
+  let best = 0;
+  for (const y of list) {
+    const dx = x - y.x, dz = z - y.z;
+    if (Math.abs(dx) > 80 || Math.abs(dz) > 80) continue;
+    const d = Math.hypot((dx * y.c + dz * y.s) / y.L, (dx * y.s - dz * y.c) / y.W) + 0.28 * t.noiseA(x / 7, z / 7) + 0.12 * t.noiseB(x / 2.6, z / 2.6);
+    best = Math.max(best, Math.min(1, Math.max(0, (1.05 - d) / 0.35)));
+  }
+  return best;
+}

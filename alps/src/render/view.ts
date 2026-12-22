@@ -21,6 +21,7 @@ import { createPrecip } from './fx.ts';
 import { createLabels } from './labels.ts';
 import { createSigns } from './signs.ts';
 import { createCrags } from './crags.ts';
+import { createRidgeCrags } from './ridgecrags.ts';
 import { createHeli, type HeliView } from './heli.ts';
 import { heliPose, FLY_IN, HARNESS, type Heli } from '../sim/heli.ts';
 import {
@@ -123,8 +124,8 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
   const precip = createPrecip();
   const labels = createLabels(labelsEl);
   const signs = createSigns();
-  const crags = createCrags();
-  scene.add(ground.group, sky.group, props.group, marks.group, precip.group, signs.group, crags.group);
+  const crags = createCrags(), ridgeCrags = createRidgeCrags();
+  scene.add(ground.group, sky.group, props.group, marks.group, precip.group, signs.group, crags.group, ridgeCrags.group);
   // 追い払うときの煙・光
   const puffs: { m: THREE.Mesh; t: number; life: number; v: THREE.Vector3; grow: number }[] = [];
   const puffGeo = new THREE.SphereGeometry(0.5, 10, 8);
@@ -552,7 +553,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     animals.clear();
     labels.clear();
     signs.clear();
-    crags.clear();
+    crags.clear(); ridgeCrags.clear();
     cine = null;
     photo = null;
   }
@@ -842,6 +843,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     if (moved || Math.hypot(px - props.lastCenter.x, pz - props.lastCenter.y) > 90) {
       props.rebuild(terrain, px, pz, ground.inNear, ground.surfaceY);
       marks.rebuild(terrain, px, pz, ground.inNear, ground.surfaceY);
+      ridgeCrags.rebuild(terrain, px, pz, ground.surfaceY);
       crags.rebuild(terrain, px, pz, ground.inNear, ground.surfaceY);
     }
     const nc = ground.nearCenter;
@@ -1019,7 +1021,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     setLabels(on) { labels.setVisible(on); },
     ready: ready.then(() => undefined),
     preload(ids) { for (const id of ids) void loadModel(CHARA_MODEL[id] ?? 'Josh'); },
-    dbg: { scene, ground, props, sky, labels, farCam, nearCam, THREE, people: () => ({ me, members, npcs }), camOverride, helis, animals },
+    dbg: { scene, ground, props, sky, labels, farCam, nearCam, THREE, people: () => ({ me, members, npcs }), camOverride, helis, animals, groundOf },
     info() {
       return {
         calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries,

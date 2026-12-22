@@ -12,7 +12,7 @@ import { LAYER_FAR, LAYER_NEAR, patchMaterial, srgb } from './shared.ts';
 import { shrineSpot } from './signs.ts';
 
 /** 角を欠いた箱（割れた岩の塊）。seed ごとに形が変わる */
-function blockGeo(seed: number, chop: number): THREE.BufferGeometry {
+export function blockGeo(seed: number, chop: number): THREE.BufferGeometry {
   const g = new THREE.BoxGeometry(1, 1, 1, 2, 2, 2);
   const p = g.attributes.position;
   const key = new Map<string, [number, number, number]>();
@@ -51,7 +51,7 @@ function boulderGeo(seed: number): THREE.BufferGeometry {
 }
 
 /** 岩の色：灰・茶がかった灰・紫がかった灰・白っぽい灰・地衣類で黄緑がかった灰 */
-const ROCK = [srgb(116, 113, 110), srgb(134, 126, 118), srgb(122, 116, 117), srgb(152, 149, 143), srgb(140, 139, 126)];
+export const ROCK = [srgb(116, 113, 110), srgb(134, 126, 118), srgb(122, 116, 117), srgb(152, 149, 143), srgb(140, 139, 126)];
 const SUMMIT = [srgb(168, 168, 160), srgb(150, 152, 146), srgb(156, 156, 140), srgb(138, 136, 130)];
 
 /** 遠くで描く地面（15 m 格子の三角形。ground.ts の区画と同じ分け方）の高さ */

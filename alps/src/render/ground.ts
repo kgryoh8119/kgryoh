@@ -4,6 +4,7 @@
 // ・その外側の山並み（250 m・1 km 格子、±170 km）。地球の丸みで遠い山は沈む
 import * as THREE from 'three';
 import { clamp, smoothstep } from '../sim/noise.ts';
+import { bareAt } from '../sim/bare.ts';
 import { S, V, F, heightAt, heightBase, detailAt, type Terrain } from '../sim/terrain.ts';
 import { townMap } from '../sim/landmarks.ts';
 import { patchWeight } from '../sim/yari.ts';
@@ -105,11 +106,14 @@ function cellColor(t: Terrain, pal: Pal, i: number, slope: number, out: number[]
 
 /** 秋の林の地面（落ち葉と下草） */
 const AUTUMN_FLOOR: RGB = C(98, 96, 60);
-/** 森の地面（苔・落ち葉・土）の色。足もとの四角で木の下に混ぜる */
+/** 低い山の草地の土と草の色 */
 const LOW_SOIL: RGB = C(138, 118, 88);
 const LOW_GRASS: Record<string, RGB> = { summer: C(112, 124, 70), spring: C(124, 128, 82), autumn: C(144, 126, 80), winter: C(156, 140, 106) };
 /** 低い山の林の地面：落ち葉と土（スギ林は枯れ葉、広葉樹林は落ち葉が一年中残る） */
 const FLOOR_LOW: Record<string, RGB> = { summer: C(92, 80, 54), spring: C(108, 92, 64), autumn: C(124, 92, 56), winter: C(122, 100, 74) };
+/** 踏まれた砂れき（花こう岩・砂利）の色 */
+const BARE = C(174, 166, 150);
+/** 森の地面（苔・落ち葉・土）の色。足もとの四角で木の下に混ぜる */
 const FLOOR: Record<string, RGB> = { summer: C(58, 70, 40), spring: C(72, 76, 48), autumn: C(104, 82, 52), winter: C(88, 80, 68) };
 
 const mix3 = (a: RGB, b: RGB, k: number): RGB => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
@@ -348,6 +352,9 @@ export function createGround(): Ground {
         const lit = 0.85 + 0.3 * (0.5 + 0.5 * tt.noiseB(pos[o] / 2.3, pos[o + 2] / 2.3));
         acc[0] += (fc[0] * lit - acc[0]) * kf; acc[1] += (fc[1] * lit - acc[1]) * kf; acc[2] += (fc[2] * lit - acc[2]) * kf;
       }
+      // 小屋の前庭・砂利のヘリポート：草の生えない砂れき
+      const bk = tt.season.id === 'winter' ? 0 : bareAt(tt, pos[o], pos[o + 2]);
+      if (bk > 0) for (let q = 0; q < 3; q++) acc[q] += (BARE[q] * (0.92 + 0.12 * tt.noiseB(pos[o] / 3.1, pos[o + 2] / 3.1)) - acc[q]) * bk * 0.9;
       // 急なところは岩が出る
       const rk = smoothstep(0.9, 1.5, sl) * 0.6;
       col[o] = acc[0] + (pal.rock[0] - acc[0]) * rk;

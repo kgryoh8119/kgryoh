@@ -12,7 +12,7 @@ import { hash2 } from '../sim/trees.ts';
 import { buildHosaki } from './hosaki.ts';
 import { buildHelipad } from './helipad.ts';
 import { siteDeckY } from '../sim/hutplace.ts';
-import { GeoBuf, buildLadder, buildStairs, buildBoardwalk, buildRopeFence, buildChain, makeDeck, deckAt, buildBridge, buildRivers, buildBench, type Deck, type RunArrays } from './structs.ts';
+import { GeoBuf, buildLadder, buildStairs, buildBoardwalk, BOARD_HALF, buildRopeFence, buildChain, makeDeck, deckAt, buildBridge, buildRivers, buildBench, type Deck, type RunArrays } from './structs.ts';
 
 /** 細かく作る範囲（プレイヤーからの距離 m）。これより遠くは平らな帯 */
 export const DETAIL_R = 200;
@@ -502,6 +502,8 @@ export function buildTrailDetail(
       best = d;
       const lv = segs[o + 2] + (segs[o + 6] - segs[o + 2]) * uc;
       const hc = segs[o + 3] + (segs[o + 7] - segs[o + 3]) * uc;
+      // 木道の板の外は、下の地面（板の高さのままだと、横にはみ出した足が 20 cm 浮く）
+      if (segs[o + 9] === 3 && d > BOARD_HALF + 0.03) { by = surf(x, z) + LIFT; continue; }
       // 設備の上は平ら（横の傾きを足さない）
       by = segs[o + 9] >= 1 && segs[o + 9] <= 4 ? lv : lv + surf(x, z) - hc;
     }

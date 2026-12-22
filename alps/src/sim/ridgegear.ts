@@ -1,0 +1,85 @@
+// 穂高・大キレットの岩稜の鎖とハシゴ。区間の始まりと終わり（緯度・経度）で決める。
+// 根拠と確かさは data/sources/north-alps-spots.json の gear。鎖・ハシゴが「どの区間にあるか」は記録で確かめ、
+// 1 本ずつの位置は確かめられないので、区間の中の急な所に置く（推定）。表にない急な岩場は、鎖のない岩場（ペンキの印）として扱う
+import { ridgeWeight } from './ridge.ts';
+import type { Terrain, TrailPt } from './terrain.ts';
+
+type LL = [number, number];
+interface Gear {
+  name: string;
+  kind: 'chain' | 'ladder';
+  a: LL;
+  /** 鎖：区間の終わり */
+  b?: LL;
+  /** ハシゴ：長さ（m）。a のそば（25 m）のいちばん急な所に掛ける */
+  len?: number;
+}
+
+export const RIDGE_GEAR: Gear[] = [
+  // ---- 大キレット（南岳小屋 → 北穂高小屋）
+  { name: '獅子鼻の下りの鎖', kind: 'chain', a: [36.31588, 137.64973], b: [36.3149, 137.64962] },
+  { name: '獅子鼻の長いハシゴ（上、7.5 m）', kind: 'ladder', a: [36.31455, 137.6496], len: 8 },
+  { name: '獅子鼻の長いハシゴ（下、5 m）', kind: 'ladder', a: [36.31405, 137.6495], len: 5 },
+  { name: '長谷川ピークの登り', kind: 'chain', a: [36.30855, 137.64895], b: [36.30815, 137.6493] },
+  { name: '長谷川ピークから A 沢のコルへの下り', kind: 'chain', a: [36.3078, 137.6496], b: [36.30725, 137.6502] },
+  { name: '飛騨泣き', kind: 'chain', a: [36.30693, 137.65044], b: [36.3062, 137.65088] },
+  { name: '北穂高小屋の下のハシゴ', kind: 'ladder', a: [36.3047, 137.6531], len: 5 },
+  // ---- 北穂高岳 → 涸沢岳
+  { name: '北穂高岳南峰から最低コルへの岩場', kind: 'chain', a: [36.30175, 137.6509], b: [36.30125, 137.65005] },
+  { name: '最低コルから涸沢槍への登り', kind: 'chain', a: [36.2986, 137.6479], b: [36.29775, 137.6475] },
+  { name: '涸沢槍の取り付きのハシゴ', kind: 'ladder', a: [36.2982, 137.6477], len: 5 },
+  { name: 'D 沢のコルの手前のハシゴ', kind: 'ladder', a: [36.2974, 137.6474], len: 5 },
+  { name: '涸沢岳の登り', kind: 'chain', a: [36.29719, 137.64725], b: [36.29665, 137.6468] },
+  // ---- 穂高岳山荘 → 奥穂高岳
+  { name: '穂高岳山荘のすぐ上の岩場', kind: 'chain', a: [36.2935, 137.6476], b: [36.2927, 137.64775] },
+  { name: '穂高岳山荘のすぐ上のハシゴ（下）', kind: 'ladder', a: [36.29325, 137.64765], len: 6 },
+  { name: '穂高岳山荘のすぐ上のハシゴ（上）', kind: 'ladder', a: [36.29285, 137.6477], len: 6 },
+  // ---- 奥穂高岳 → 西穂高岳 → 独標（馬の背に鎖はない）
+  { name: 'ロバの耳', kind: 'chain', a: [36.28835, 137.646], b: [36.28795, 137.645] },
+  { name: '天狗のコルへの下り', kind: 'chain', a: [36.2851, 137.6386], b: [36.28475, 137.638] },
+  { name: '天狗ノ頭の逆層スラブ', kind: 'chain', a: [36.28415, 137.6375], b: [36.2836, 137.63715] },
+  { name: '天狗ノ頭と間ノ岳のあいだ', kind: 'chain', a: [36.28285, 137.6358], b: [36.28255, 137.6355] },
+  { name: '間ノ岳の下り', kind: 'chain', a: [36.28095, 137.633], b: [36.2806, 137.63235] },
+  { name: '西穂高岳の手前', kind: 'chain', a: [36.2795, 137.63085], b: [36.2793, 137.6304] },
+  { name: '西穂独標の頂上手前', kind: 'chain', a: [36.27295, 137.62635], b: [36.2724, 137.6262] },
+  // ---- 吊尾根・前穂高岳・重太郎新道
+  { name: '奥穂高岳へ登る吊尾根の岩場', kind: 'chain', a: [36.2881, 137.65], b: [36.2885, 137.6493] },
+  { name: '紀美子平の直下の長い鎖場', kind: 'chain', a: [36.2805, 137.6572], b: [36.28115, 137.6581] },
+  { name: '雷鳥広場の手前', kind: 'chain', a: [36.2799, 137.6565], b: [36.2805, 137.65665] },
+  { name: '岳沢パノラマの手前のハシゴ', kind: 'ladder', a: [36.2785, 137.6545], len: 10 },
+  { name: '重太郎新道の最初の長いハシゴ', kind: 'ladder', a: [36.2776, 137.6518], len: 12 },
+  // ---- 北穂高岳の南稜
+  { name: '南稜の取り付きの鎖場', kind: 'chain', a: [36.2997, 137.6563], b: [36.2995, 137.6555] },
+  { name: '南稜の取り付きのハシゴ', kind: 'ladder', a: [36.2996, 137.6551], len: 8 },
+];
+
+/** 穂高の岩稜の道か：細かい地形の範囲と、そこへ登る急な道（重太郎新道・北穂南稜） */
+export function ridgeRoute(t: Terrain, p: { x: number; z: number; y: number }): boolean {
+  if (t.ridge && ridgeWeight(t.ridge, p.x, p.z) > 0.3) return true;
+  return p.y > 2300 && p.x > 7300 && p.x < 9100 && p.z > 13300 && p.z < 16500;
+}
+
+export function applyRidgeGear(t: Terrain, paths: { pts: TrailPt[]; oneway?: unknown }[]) {
+  const ll = ([lat, lon]: LL) => ({ x: (lon - t.meta.lonW) * t.meta.mLon, z: (t.meta.latN - lat) * t.meta.mLat });
+  const list = paths.filter((q) => !q.oneway);
+  // 急なだけの所は、鎖のない岩場
+  for (const tr of list) for (const p of tr.pts) if (ridgeRoute(t, p) && p.chain) p.rock = true;
+  for (const g of RIDGE_GEAR) {
+    const a = ll(g.a);
+    if (g.kind === 'chain') {
+      const b = ll(g.b!), len = Math.hypot(a.x - b.x, a.z - b.z) * 1.12 + 8;
+      for (const tr of list) for (const p of tr.pts) if (Math.hypot(p.x - a.x, p.z - a.z) + Math.hypot(p.x - b.x, p.z - b.z) < len) { p.chain = true; p.rock = false; }
+      continue;
+    }
+    // ハシゴ：道の点は 5 m おきなので、長さを点の数に直す（2 点から）
+    const n = Math.max(1, Math.round(g.len! / 5));
+    let best: TrailPt[] | null = null, bg = 0;
+    for (const tr of list) for (let i = 0; i + n < tr.pts.length; i++) {
+      const m = tr.pts[i];
+      if (Math.hypot(m.x - a.x, m.z - a.z) > 25) continue;
+      const k = Math.abs(tr.pts[i + n].y - m.y) / Math.max(1, tr.pts[i + n].s - m.s);
+      if (k > bg) { bg = k; best = tr.pts.slice(i, i + n + 1); }
+    }
+    for (const p of best ?? []) { p.feat = 'ladder'; p.chain = true; p.rock = false; }
+  }
+}

@@ -6996,31 +6996,58 @@
    ]
   },
   {
+   "id": "dk_acol",
+   "kind": "exposed",
+   "name": "A 沢のコル",
+   "route": "daikiretto",
+   "start": {
+    "lat": 36.3071,
+    "lon": 137.65026,
+    "ele": 2796
+   },
+   "end": {
+    "lat": 36.30693,
+    "lon": 137.65044,
+    "ele": 2810
+   },
+   "distAlongRouteM": [
+    1200,
+    1226
+   ],
+   "lengthM": 26,
+   "basis": "DEM1A（長谷川ピークの南の最も低い所、約 2,796 m）",
+   "sure": "estimated",
+   "eleRange": [
+    2796,
+    2812
+   ]
+  },
+  {
    "id": "dk_hida",
    "kind": "chain",
    "name": "飛騨泣き（鎖・岩場）",
    "route": "daikiretto",
    "start": {
-    "lat": 36.307789,
-    "lon": 137.649575,
-    "ele": 2822
+    "lat": 36.30693,
+    "lon": 137.65044,
+    "ele": 2810
    },
    "end": {
-    "lat": 36.307039,
-    "lon": 137.650331,
-    "ele": 2799
+    "lat": 36.3062,
+    "lon": 137.65088,
+    "ele": 2905
    },
    "distAlongRouteM": [
-    1164,
-    1274
+    1226,
+    1318
    ],
-   "lengthM": 110,
-   "basis": "区間の並び（長谷川ピークと A 沢のコルの間と推定）",
+   "lengthM": 92,
+   "basis": "A 沢のコルを過ぎた北穂高岳側の急な登り（gear の「飛騨泣き」。以前は長谷川ピークと A 沢のコルの間としていた誤りを直した）",
    "sure": "estimated",
    "note": "OSM にこの区間の ladder / safety_rope / assisted_trail の記載が無い（この範囲で 0 件）ため、位置・長さはルートの標高の形（国土地理院 DEM）と、一般に知られた区間の並びからの推定。現地・出典での確認が要る。",
    "eleRange": [
-    2796,
-    2819
+    2808,
+    2905
    ]
   },
   {
@@ -7389,8 +7416,8 @@
   },
   {
    "id": "kh_ladder",
-   "kind": "ladder",
-   "name": "涸沢岳から穂高岳山荘への下り（ハシゴ・鎖）",
+   "kind": "steep",
+   "name": "涸沢岳から穂高岳山荘への下り（岩とガレ）",
    "route": "kitaho_hotaka",
    "start": {
     "lat": 36.296581,
@@ -7407,7 +7434,7 @@
     1461
    ],
    "lengthM": 391,
-   "basis": "区間の並び（山荘のすぐ上にハシゴ）",
+   "basis": "区間の並び。ハシゴがあるという記述は見つからなかった",
    "sure": "estimated",
    "note": "OSM にこの区間の ladder / safety_rope / assisted_trail の記載が無い（この範囲で 0 件）ため、位置・長さはルートの標高の形（国土地理院 DEM）と、一般に知られた区間の並びからの推定。現地・出典での確認が要る。",
    "eleRange": [
@@ -10470,5 +10497,144 @@
   "osm": "OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright)",
   "note": "このファイルの座標・道・名称・属性は OpenStreetMap のデータを基にした派生データベース（ODbL）。再配布・改変では同じ ODbL を保ち、出典（© OpenStreetMap contributors）を明記する。標高は国土地理院の数値標高モデルを読み取った値（出典：国土地理院）。spots の推定位置は著者の推定で、OSM のデータではない。"
  },
- "generated": "2026-12-21"
+ "generated": "2026-12-21",
+ "gear": [
+  {
+   "name": "獅子鼻の下りの鎖",
+   "kind": "chain",
+   "sure": "estimated",
+   "basis": "獅子鼻から下る所に鎖と長いハシゴ 2 台",
+   "how": "検索の要約で確かめた（本文は開けていない。sources は要約に出た候補で、どの記述がどのページのものかまでは確かめていない）",
+   "sources": [
+    "https://www.yarigatake.co.jp/minamidake/blog/details/18671/",
+    "https://outdoor50life.com/hiking/guide/dai-kiretto/"
+   ]
+  },
+  {
+   "name": "獅子鼻の長いハシゴ（2 本、7.5 m と 5 m）",
+   "kind": "ladder",
+   "sure": "verified",
+   "basis": "2 本あることは複数の要約で一致。長さは 1 つの記録だけ。位置は、下りでいちばん急な所に置いた推定",
+   "how": "検索の要約で確かめた（本文は開けていない。sources は要約に出た候補で、どの記述がどのページのものかまでは確かめていない）",
+   "sources": [
+    "https://www.yarigatake.net/blog/minamidake/blog/details/550/",
+    "https://www.yamakara.com/course/330/detail"
+   ]
+  },
+  {
+   "name": "長谷川ピークの登り・A 沢のコルへの下り",
+   "kind": "chain",
+   "sure": "estimated",
+   "basis": "馬の背状の岩稜。鎖・足場の鉄板があるという記述。範囲は推定",
+   "how": "検索の要約で確かめた（本文は開けていない。sources は要約に出た候補で、どの記述がどのページのものかまでは確かめていない）",
+   "sources": [
+    "https://www.yarigatake.co.jp/minamidake/blog/details/18671/",
+    "https://www.yamakara.com/course/330/detail"
+   ]
+  },
+  {
+   "name": "飛騨泣き",
+   "kind": "chain",
+   "sure": "estimated",
+   "basis": "A 沢のコルまで下り、飛騨泣きを経て北穂高岳へ、の順（台帳のもとの「長谷川ピークと A 沢のコルの間」は誤り）。垂直に近い約 10 m の登りと飛騨側の巻き",
+   "how": "検索の要約で確かめた（本文は開けていない。sources は要約に出た候補で、どの記述がどのページのものかまでは確かめていない）",
+   "sources": [
+    "https://www.yarigatake.co.jp/minamidake/blog/details/18671/",
+    "https://outdoor50life.com/hiking/guide/dai-kiretto/",
+    "https://www.yamakara.com/course/330/detail"
+   ]
+  },
+  {
+   "name": "北穂高小屋の下のハシゴ",
+   "kind": "ladder",
+   "sure": "estimated",
+   "basis": "短い鉄バシゴが出ると北穂まで約 15 分、という記述。1 本とした",
+   "how": "検索の要約で確かめた（本文は開けていない。sources は要約に出た候補で、どの記述がどのページのものかまでは確かめていない）",
+   "sources": [
+    "https://www.yarigatake.net/blog/minamidake/blog/details/550/"
+   ]
+  },
+  {
+   "name": "最低コル〜涸沢槍の鎖とハシゴ、D 沢のコルの手前の垂直のハシゴ",
+   "kind": "chain",
+   "sure": "estimated",
+   "basis": "最低コルから涸沢槍の取り付きは鎖・梯子が連続。涸沢槍を滝谷側に巻いて D 沢のコルへ下る途中に垂直のハシゴ",
+   "how": "検索の要約で確かめた（本文は開けていない。sources は要約に出た候補で、どの記述がどのページのものかまでは確かめていない）",
+   "sources": [
+    "https://www.jalps.net/non/alps90_4/yari_hodaka2.html",
+    "https://www.japanesealps.net/north/hodakadake/"
+   ]
+  },
+  {
+   "name": "涸沢岳の登り",
+   "kind": "chain",
+   "sure": "estimated",
+   "basis": "要所に鎖。涸沢岳から穂高岳山荘への下りにハシゴの記述は見つからず、外した",
+   "how": "検索の要約で確かめた（本文は開けていない。sources は要約に出た候補で、どの記述がどのページのものかまでは確かめていない）",
+   "sources": [
+    "https://www.jalps.net/non/alps90_4/yari_hodaka2.html"
+   ]
+  },
+  {
+   "name": "穂高岳山荘のすぐ上（鎖と 2 本のハシゴ）",
+   "kind": "ladder",
+   "sure": "verified",
+   "basis": "標高差約 50 m の岩場に鎖場と 2 つのハシゴ。位置は推定",
+   "how": "検索の要約で確かめた（本文は開けていない。sources は要約に出た候補で、どの記述がどのページのものかまでは確かめていない）",
+   "sources": [
+    "https://www.yamakei-online.com/cl_record/detail.php?id=196614",
+    "https://kiccyomu.net/okuhotakadake2023.php"
+   ]
+  },
+  {
+   "name": "馬の背・ジャンダルム",
+   "kind": "rock",
+   "sure": "estimated",
+   "basis": "馬の背・ジャンダルムの登りに鎖があるという確かな記述は見つからず、鎖のない岩場とした",
+   "how": "検索の要約で確かめた（本文は開けていない。sources は要約に出た候補で、どの記述がどのページのものかまでは確かめていない）",
+   "sources": [
+    "https://kiccyomu.net/gendarme.php",
+    "https://redbike.upper.jp/?p=3703"
+   ]
+  },
+  {
+   "name": "ロバの耳・天狗のコル・逆層スラブ・間ノ岳・西穂の手前の鎖",
+   "kind": "chain",
+   "sure": "estimated",
+   "basis": "逆層スラブに鎖、天狗のコルと間ノ岳の前後に鎖場、という記録。範囲と本数は推定",
+   "how": "検索の要約で確かめた（本文は開けていない。sources は要約に出た候補で、どの記述がどのページのものかまでは確かめていない）",
+   "sources": [
+    "https://kiccyomu.net/gendarme.php",
+    "https://redbike.upper.jp/?p=3703"
+   ]
+  },
+  {
+   "name": "紀美子平の直下の長い鎖場、重太郎新道の最初の長いハシゴ",
+   "kind": "chain",
+   "sure": "estimated",
+   "basis": "岳沢小屋から約 30 分で最初の長い鉄梯子、紀美子平の直下に長い鎖場。上部に 2 段の梯子",
+   "how": "検索の要約で確かめた（本文は開けていない。sources は要約に出た候補で、どの記述がどのページのものかまでは確かめていない）",
+   "sources": [
+    "https://npo.mirokuyamanokai.org/2024/08/21/67392",
+    "https://www.yamakei-online.com/cl_record/detail.php?id=168923"
+   ]
+  },
+  {
+   "name": "北穂高岳南稜の取り付きの鎖場とハシゴ",
+   "kind": "chain",
+   "sure": "estimated",
+   "basis": "涸沢からの南稜に鎖場とハシゴ。位置は台帳の区間の急な所",
+   "how": "検索の要約で確かめた（本文は開けていない。sources は要約に出た候補で、どの記述がどのページのものかまでは確かめていない）",
+   "sources": [
+    "https://www.japanesealps.net/north/hodakadake/"
+   ]
+  }
+ ],
+ "ridgeTerrain": {
+  "file": "src/sim/ridgedem.ts",
+  "script": "scripts/ridge-dem.mjs",
+  "source": "https://cyberjapandata.gsi.go.jp/xyz/dem1a_png/17/{x}/{y}.png",
+  "note": "国土地理院 DEM1A（航空レーザ測量）を 3 m 間隔で。道の両側 72 m、149,023 点。DEM1A の欠け 9,443 点（6%）は DEM5A で補った。地図の道を稜線・岩棚へ寄せる幅（14 m まで、頂へは 32 m まで）と足場のならし方は推定",
+  "summitCheck": "3 m 格子の最高点と公表値の差：北穂 +0.6、涸沢岳 −0.8、奥穂 +1.5、ジャンダルム +0.6、前穂 +0.6、西穂 −1.3、間ノ岳 +0.7、天狗ノ頭 +0.7、独標 +1.5 m（ゲームでは公表値に合わせた）"
+ }
 }
