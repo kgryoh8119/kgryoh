@@ -12,6 +12,8 @@ import { beechGeo, birchCrownGeo, birchTrunkGeo, blob, colored, firGeo, hemlockG
 import { tentSpots } from '../sim/tents.ts';
 import { buildTrailDetail, DETAIL_R, type DecoList, type TrailDetail } from './trail.ts';
 import { boardTexture, hutGeometry } from './huts.ts';
+import { addRoads } from './roadribbon.ts';
+import { onPlaza } from '../sim/landmarks.ts';
 
 function withGlow(g: THREE.BufferGeometry, v: number) {
   const n = g.attributes.position.count;
@@ -610,13 +612,13 @@ export function createProps(): Props {
       if (sc.near.instanceColor) sc.near.instanceColor.needsUpdate = true;
       if (sc.far.instanceColor) sc.far.instanceColor.needsUpdate = true;
     }
-    buildTrailRibbon(t, px, pz, inNear);
+    buildTrailRibbon(t, px, pz, inNear, surf ?? ((x, z) => heightAt(t, x, z)));
   }
 
   // ---- 登山道の帯
-  function buildTrailRibbon(t: Terrain, px: number, pz: number, inNear: (x: number, z: number, m?: number) => boolean) {
+  function buildTrailRibbon(t: Terrain, px: number, pz: number, inNear: (x: number, z: number, m?: number) => boolean, surf: (x: number, z: number) => number) {
     const pos: number[] = [], nor: number[] = [], cols: number[] = [], idx: number[] = [];
-    const cPath = srgb(150, 128, 98), cRoad = srgb(140, 136, 128), cRock = srgb(130, 118, 104), cSnow = srgb(220, 222, 228);
+    const cPath = srgb(150, 128, 98), cRock = srgb(130, 118, 104), cSnow = srgb(220, 222, 228);
     const addStrip = (pts: { x: number; z: number; chain?: boolean }[], width: number, c0: THREE.Color, lift: number) => {
       if (pts.length < 2) return;
       const base = pos.length / 3;
@@ -643,20 +645,20 @@ export function createProps(): Props {
         }
       }
     };
+    addRoads(t, { pos, nor, cols, idx }, inNear, surf, (x, z) => !!detail && detail.featAt(x, z) === 'bridge');
     for (const tr of t.trails) {
+      if (tr.kind !== 'path') continue; // 車道・林道は roadribbon.ts
       let seg: { x: number; z: number; chain?: boolean }[] = [];
-      const width = tr.kind === 'path' ? 0.55 : 1.5;
-      const c0 = tr.kind === 'path' ? cPath : cRoad;
-      const flush = () => { addStrip(seg, width, c0, 0.05); seg = []; };
+      const flush = () => { addStrip(seg, 0.55, cPath, 0.05); seg = []; };
       // 近くの登山道は trail.ts で細かく作る（同じ条件の区間はここでは描かない）
       const det = (i: number) => {
-        if (tr.kind !== 'path' || i < 0 || i + 1 >= tr.pts.length) return false;
+        if (i < 0 || i + 1 >= tr.pts.length) return false;
         const a = tr.pts[i], b = tr.pts[i + 1];
         return Math.min(Math.hypot(a.x - px, a.z - pz), Math.hypot(b.x - px, b.z - pz)) < DETAIL_R && inNear(a.x, a.z, 3) && inNear(b.x, b.z, 3);
       };
       for (let i = 0; i < tr.pts.length; i++) {
         const p = tr.pts[i];
-        if (!inNear(p.x, p.z, 3)) { flush(); continue; }
+        if (!inNear(p.x, p.z, 3) || onPlaza(t, p.x, p.z)) { flush(); continue; }
         const dPrev = det(i - 1), dNext = det(i);
         const nxp = tr.pts[i + 1];
         if (dPrev && dNext) { flush(); continue; }

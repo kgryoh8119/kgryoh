@@ -11,6 +11,27 @@ import { F, S, heightBase, insideHut, trailDistAt, type HutBox, type Terrain } f
 type LL = [number, number];
 type XZ = { x: number; z: number };
 
+/** 舗装の広場の中か（登山道の帯・道ばたの草を描かない） */
+export const onPlaza = (t: Terrain, x: number, z: number) => !!t.marks && t.marks.plazas.some((q) => Math.hypot(q.x - x, q.z - z) < q.r * 0.82);
+
+const towns = new WeakMap<Terrain, Uint8Array>();
+/** 建物のまわり（駐車場・庭・路地）の濃さ 0〜255。地面の色に使う。北アルプスでは null */
+export function townMap(t: Terrain): Uint8Array | null {
+  if (!t.marks) return null;
+  let m = towns.get(t);
+  if (m) return m;
+  towns.set(t, (m = new Uint8Array(t.nx * t.nz)));
+  for (const hb of t.blds) {
+    if (hb.label === 'statue') continue;
+    const R = Math.max(hb.hd, hb.hw) + 16, n = Math.ceil(R / t.cell), cx = Math.round(hb.x / t.cell), cz = Math.round(hb.z / t.cell);
+    for (let iz = Math.max(0, cz - n); iz <= Math.min(t.nz - 1, cz + n); iz++) for (let ix = Math.max(0, cx - n); ix <= Math.min(t.nx - 1, cx + n); ix++) {
+      const k = 255 * smoothstep(R, R * 0.45, Math.hypot(ix * t.cell - hb.x, iz * t.cell - hb.z)), i = iz * t.nx + ix;
+      if (k > m[i] && !(t.flags[i] & F.WATER)) m[i] = k;
+    }
+  }
+  return m;
+}
+
 /** ケーブルで動く乗り物 */
 export interface Rope {
   kind: 'chair' | 'gondola';
