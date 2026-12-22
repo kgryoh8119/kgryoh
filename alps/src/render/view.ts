@@ -24,6 +24,8 @@ import { createLabels } from './labels.ts';
 import { createSigns } from './signs.ts';
 import { createCrags } from './crags.ts';
 import { createRidgeCrags } from './ridgecrags.ts';
+import { createInterior } from './interior.ts';
+import { ROOMS, dirToRoom, roomToWorld, type Inside, type Seat } from '../sim/interior.ts';
 import { createHeli, type HeliView } from './heli.ts';
 import { heliPose, FLY_IN, HARNESS, type Heli } from '../sim/heli.ts';
 import {
@@ -124,8 +126,14 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
   const props = createProps();
   const marks = createLandmarks();
   // 人の足は、描いている地面（登山道の段の上なら段）に合わせる
-  setPeopleGround((x, z) => props.groundY(x, z) ?? marks.groundY(x, z) ?? ground.surfaceY(x, z));
-  setPeopleFeat((x, z) => props.featAt(x, z));
+  // 小屋の中では、部屋の床に合わせる
+  const interior = createInterior();
+  let roomOn = false;
+  const inCam = new THREE.PerspectiveCamera(60, 1, 0.05, 60);
+  inCam.layers.set(LAYER_NEAR);
+  let onFloor = false;
+  setPeopleGround((x, z) => (onFloor ? interior.floorY(x, z) : props.groundY(x, z) ?? marks.groundY(x, z) ?? ground.surfaceY(x, z)));
+  setPeopleFeat((x, z) => (onFloor ? null : props.featAt(x, z)));
   const precip = createPrecip();
   const labels = createLabels(labelsEl);
   const signs = createSigns();
@@ -192,6 +200,8 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
   let me: Person | null = null;
   let eyeK = 1;
   const members = new Map<number, Person>();
+  /** 小屋の中の人（受付・ほかの登山者） */
+  const folk = new Map<string, Person>();
   const npcs = new Map<number, Person>();
   const animals = new Map<number, { v: AnimalView; kind: string }>();
   const lastPos = new Map<string, { x: number; z: number; v: number; y: number; g: number }>();
@@ -255,6 +265,8 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
             : sk.includes('porter') ? { porter: true, packL: 60 }
               : sk.includes('bear') ? { jacket: undefined, poles: false, eyes: undefined, balaclava: undefined, gloves: undefined, boots: undefined, crampons: false, axeHand: false, camera: false }
                 : {};
+    // 小屋の中では、荷物を置いて帽子を脱ぐ
+    if (s.inside) Object.assign(special, { packL: 0, poles: false, axe: false, axeHand: false, crampons: false, mat: false, helmetOnPack: undefined, rope: false, extras: [], porter: false, selfie: false, balaclava: undefined, eyes: undefined, gloves: undefined, head: 'none' });
     return {
       model, pack: lk.packColor,
       hat: on ? lk.helmetColor : head === 'knit' && lk.hat !== 'knit' ? 0x2a3a6a : lk.hatColor,
@@ -371,19 +383,25 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
         fast, snow: snowUnder(s, p.x, p.z),
       };
       // 救助ヘリのワイヤーで吊り上げられている
+      if (roomOn) insidePose(s, pose);
       if (playerHang) Object.assign(pose, { x: playerHang.x, y: playerHang.y, z: playerHang.z, state: 'wait', speed: 0, hang: true });
       // 救助ヘリが近づいてきたら手を振る
       if (heliFocus && !playerHang && (p.mode === 'walk' || p.mode === 'rest') && time - lastWave > 6) { lastWave = time; me.emote('wave'); }
       // 自分の目で見ているとき（景色・撮影の景色）は自分の体を描かない（帽子のつばや髪が目の前を横切ってちらつく）
-      me.root.visible = cam.mode !== 'look';
+      me.root.visible = cam.mode !== 'look' && !(roomOn && roomArm < 0.6);
       // ゴールに着いたら喜ぶ
       if (p.mode === 'goal' && lastMode !== 'goal') me.emote('cheer');
       lastMode = p.mode;
+      const home = roomOn ? interior.scene : scene;
+      if (me.root.parent !== home) home.add(me.root);
+      onFloor = roomOn;
       me.update(pose, anim, time);
+      onFloor = false;
       setLayer(me.root, true);
     }
+    syncFolk(s, dt);
     // 仲間
-    for (const m of s.party) {
+    for (const [k, m] of s.party.entries()) {
       let pm = members.get(m.id);
       // 仲間も、主人公がヘルメットをかぶるとかぶる
       const base = randomOutfit(m.id * 7 + 3, winter, me?.outfit.model);
@@ -402,6 +420,15 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
         members.set(m.id, pm);
         scene.add(pm.root);
       }
+      if (roomOn && s.inside) {
+        // 小屋の中では、あいている席に座って休む
+        const seat = ROOMS[s.inside.room].seats[k];
+        if (pm.root.parent !== interior.scene) interior.scene.add(pm.root);
+        pm.root.visible = !!seat;
+        if (seat) seatPose(pm, s.inside, seat, dt, m.fatigue);
+        continue;
+      }
+      if (pm.root.parent !== scene) scene.add(pm.root);
       const v = speedOf(`m${m.id}`, m.x, m.z, dt * scale);
       pm.update({
         x: m.x, y: m.y, z: m.z, heading: m.heading, speed: m.moving ? Math.max(v, m.speed) : 0, grade: p.grade, fatigue: m.fatigue, breath: m.breath,
@@ -452,6 +479,81 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       av.v.update(a, anim, time, winter || s.season.id === 'spring', dayOfYear(s.season.month, s.season.day) + s.day);
     }
     for (const [id, av] of animals) if (!seen.has(id)) { scene.remove(av.v.root); animals.delete(id); }
+  }
+
+  // ---- 小屋の中の人
+  let roomArm = 3;
+  /** 自分：部屋の中の位置と向き */
+  function insidePose(s: GameState, pose: Pose) {
+    const i = s.inside!, [x, z] = roomToWorld(i, i.x, i.z);
+    Object.assign(pose, {
+      x, z, y: interior.floorY(x, z), heading: i.heading + i.yaw, speed: i.moving ? i.speed : 0, grade: 0, lamp: false, snow: false,
+      jacket: undefined, puffy: false, shiny: false, cover: undefined, fast: 1, state: s.player.mode === 'rest' || s.player.mode === 'treat' ? 'sit' : 'walk',
+    });
+  }
+  function seatPose(pm: Person, i: Inside, q: Seat, dt: number, fatigue: number) {
+    const [x, z] = roomToWorld(i, q.x, q.z);
+    onFloor = true;
+    pm.update({ x, z, y: interior.floorY(x, z), heading: q.face + i.yaw, speed: 0, grade: 0, fatigue, breath: 0, state: q.stand ? 'wait' : 'sit', lamp: false }, dt, time);
+    onFloor = false;
+    setLayer(pm.root, true);
+  }
+  /** 受付の人と、休んでいる登山者。混みぐあいは季節で変わる（確認モードでは出さない） */
+  function syncFolk(s: GameState, dt: number) {
+    const i = roomOn ? s.inside! : null, want = new Map<string, { o: Outfit; seat: Seat }>();
+    if (i && !s.sandbox) {
+      const d = ROOMS[i.room], seed = Math.abs(Math.round(i.cx * 7 + i.cz * 3)) + s.day * 11;
+      if (i.manned && d.staff) want.set('staff', { o: npcOutfit(seed, 'staff', false), seat: { ...d.staff, stand: true } });
+      const max = quality === 'low' ? 1 : quality === 'mid' ? 2 : 4, free = d.seats.slice(s.party.length);
+      const n = Math.min(max, free.length, Math.round(free.length * s.season.crowd * (i.manned ? 0.9 : 0.3)));
+      for (let k = 0; k < n; k++) want.set(`g${k}`, { o: { ...randomOutfit(seed + k * 37 + 5, false), packL: 0, poles: false, axe: false, mat: false, head: 'none', eyes: undefined }, seat: free[k] });
+    }
+    for (const [k, pm] of folk) if (!want.has(k)) { pm.root.parent?.remove(pm.root); pm.dispose(); folk.delete(k); }
+    for (const [k, { o, seat }] of want) {
+      let pm = folk.get(k);
+      if (!pm) {
+        const made = make(o, true);
+        if (!made) continue;
+        pm = made; folk.set(k, pm); interior.scene.add(pm.root);
+      }
+      seatPose(pm, i!, seat, dt, 20);
+    }
+  }
+  /** 部屋の中のカメラ：壁・天井の中に入らないように、自分の後ろへ引く */
+  function insideCamera(s: GameState, dt: number) {
+    const i = s.inside!, d = ROOMS[i.room], [px, pz] = roomToWorld(i, i.x, i.z);
+    for (const c of [farCam, nearCam]) if (c.fov !== 62) { c.fov = 62; c.updateProjectionMatrix(); }
+    expo = 0;
+    const eye = (cam.mode === 'look' ? 1.6 : 1.35) * eyeK;
+    tmp.set(px, interior.floorY(px, pz) + eye, pz);
+    if (!haveTarget || tmp.distanceTo(target) > 3) { target.copy(tmp); haveTarget = true; } else target.lerp(tmp, ease(12, dt));
+    const pos = farCam.position, cp = Math.cos(cam.pitch), fx = Math.sin(cam.yaw), fz = Math.cos(cam.yaw);
+    farCam.up.set(0, 1, 0);
+    if (cam.mode === 'look') {
+      pos.copy(target);
+      farCam.lookAt(pos.x + fx * cp, pos.y - Math.sin(cam.pitch), pos.z + fz * cp);
+    } else {
+      const [ux, uz] = dirToRoom(i.yaw, -fx, -fz), [tx, tz] = dirToRoom(i.yaw, target.x - i.cx, target.z - i.cz);
+      const room = (p: number, u: number, lim: number) => (Math.abs(u) < 1e-4 ? 99 : ((u > 0 ? lim : -lim) - p) / u);
+      const want = Math.min(3.6, cam.dist * 0.4), free = Math.max(0.05, Math.min(room(tx, ux, d.hw - 0.22), room(tz, uz, d.hd - 0.22)));
+      let arm = Math.min(want * cp, free);
+      // ストーブの煙突が自分との間に入るときは、その手前まで寄る
+      const st = d.furn.find((f) => f.k === 'stove');
+      if (st) {
+        const a = (st.x - tx) * ux + (st.z - tz) * uz, off = Math.abs((st.x - tx) * uz - (st.z - tz) * ux);
+        if (a > 0 && a < arm + 0.3 && off < 0.4) arm = Math.max(0.9, a - 0.35);
+      }
+      camArm = arm < camArm ? arm : camArm + (arm - camArm) * ease(3, dt);
+      // 後ろが壁で引けないときは、上から見下ろす
+      const up = Math.max(want * Math.sin(Math.max(-0.1, cam.pitch)), (1 - Math.min(1, camArm / 1.9)) * 0.55);
+      pos.set(target.x - fx * camArm, Math.min(i.y + d.h - 0.34, target.y + up), target.z - fz * camArm);
+      roomArm = pos.distanceTo(target);
+      farCam.lookAt(target.x + fx * 0.6, target.y - 0.12, target.z + fz * 0.6);
+    }
+    farCam.updateMatrixWorld();
+    nearCam.position.copy(farCam.position);
+    nearCam.quaternion.copy(farCam.quaternion);
+    nearCam.updateMatrixWorld();
   }
 
   /** 地面（ヘリポートの床・鉄骨の台・登山道の段）の高さ */
@@ -550,7 +652,8 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     for (const [id, hv] of [...helis]) disposeHeli(id, hv);
     playerHang = null;
     heliFocus = null;
-    for (const pm of [me, ...members.values(), ...npcs.values()]) if (pm) { scene.remove(pm.root); pm.dispose(); }
+    for (const pm of [me, ...members.values(), ...npcs.values(), ...folk.values()]) if (pm) { pm.root.parent?.remove(pm.root); pm.dispose(); }
+    folk.clear();
     me = null;
     meKey = '';
     memberKey.clear();
@@ -692,6 +795,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       nearCam.updateMatrixWorld();
       return;
     }
+    if (roomOn && s) { insideCamera(s, dt); return; }
     let px: number, py: number, pz: number;
     if (s) {
       px = s.player.x; py = s.player.y; pz = s.player.z;
@@ -839,6 +943,17 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     cam.manual = Math.max(0, cam.manual - dt);
     shake = Math.max(0, shake - dt * 2.5);
     if (s) shake = Math.max(shake, shakeAmp(s.quake) * 0.9);
+    // 小屋の中：部屋を用意して、部屋にかかる外の物（その小屋の建物・地面のふくらみ）は描かない
+    {
+      const i = s?.inside && !cine ? s.inside : null;
+      if (!!i !== roomOn) { haveTarget = false; camArm = 1; camLift = 0; }
+      roomOn = !!i;
+      interior.show(i);
+      props.hideHut(i?.placeId ?? null);
+      const d = i && ROOMS[i.room];
+      if (i && d) { U.uRoom.value.set(i.cx, i.cz, Math.sin(i.yaw), Math.cos(i.yaw)); U.uRoomH.value.set(d.hw + 0.12, d.hd + 0.12, 1); } else U.uRoomH.value.z = 0;
+      labels.setGate(i ? (x, y, z) => interior.through(farCam.position, x, y, z) : null);
+    }
     placeCamera(s, dt, title);
     const cp = farCam.position;
     // 細かく描く範囲の中心：ふだんは自分、確認モードでは見ている点
@@ -879,7 +994,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     renderer.toneMappingExposure = 1.12 + 0.85 * (1 - day);
     U.uTarget.value.copy(target);
     // カメラと自分のあいだの岩を透かすのは、ふだんの追うカメラだけ（確認モード・決め打ちのカメラでは透かさない）
-    if (cam.mode !== 'follow' || !s || cine || photo || camOverride.pos) U.uTarget.value.y = -1e6;
+    if (roomOn || cam.mode !== 'follow' || !s || cine || photo || camOverride.pos) U.uTarget.value.y = -1e6;
     U.uCamFade.value = cam.mode === 'look' ? 1.3 : 4.5;
     // 雷の光
     if (s && s.weather.kind === 'thunder' && Math.random() < dt * 0.12) flash = 0.18;
@@ -888,7 +1003,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     // 影は近景の四角の中だけ。昼・晴れのときだけ
     const shadows = quality !== 'low' && sky.sun.intensity > 0.6;
     // ヘッドランプ
-    if (s && me && s.player.lampOn && day < 0.6) {
+    if (s && me && s.player.lampOn && day < 0.6 && !roomOn) {
       me.headWorld(lamp.position);
       const hx = Math.sin(s.player.heading), hz = Math.cos(s.player.heading);
       lamp.target.position.set(lamp.position.x + hx * 8, lamp.position.y - 2.6, lamp.position.z + hz * 8);
@@ -909,13 +1024,31 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     renderer.setRenderTarget(null);
     renderer.info.reset();
     renderer.clear();
-    // 遠景には影がいらない（影の地図は近景を描く前に作る）
-    sky.sun.castShadow = false;
-    renderer.render(scene, farCam);
-    sky.sun.castShadow = shadows;
-    renderer.clearDepth();
-    if (shadows) renderer.shadowMap.needsUpdate = true;
-    renderer.render(scene, nearCam);
+    if (roomOn) {
+      inCam.fov = farCam.fov; inCam.aspect = farCam.aspect; inCam.updateProjectionMatrix();
+      inCam.position.copy(farCam.position); inCam.quaternion.copy(farCam.quaternion); inCam.updateMatrixWorld();
+    }
+    // 部屋の中で窓が画面に入っていないときは、外を描かない
+    if (!roomOn || interior.seesOutside(inCam)) {
+      // 遠景には影がいらない（影の地図は近景を描く前に作る）
+      sky.sun.castShadow = false;
+      renderer.render(scene, farCam);
+      sky.sun.castShadow = shadows;
+      renderer.clearDepth();
+      if (shadows) renderer.shadowMap.needsUpdate = true;
+      renderer.render(scene, nearCam);
+    }
+    if (roomOn && s) {
+      interior.update(dt, {
+        day, sun: U.uSunDir.value, sunI: sky.sun.intensity * (1 - U.uOvercast.value) * 0.35, exposure: renderer.toneMappingExposure, shadows: quality !== 'low',
+        // 火を入れるのは寒いとき。夏でも高い所の朝晩は冷える
+        stove: s.inside!.manned && s.env.airC < 13,
+      });
+      renderer.clearDepth();
+      U.uRoomH.value.z = 0; // 部屋の中の人まで消さない
+      if (quality !== 'low') renderer.shadowMap.needsUpdate = true;
+      renderer.render(interior.scene, inCam);
+    }
   }
 
   return {
@@ -1023,14 +1156,14 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     photoCam(mode, s) {
       photo = mode;
       if (!mode) { cam.mode = 'follow'; cam.dist = 9; cam.pitch = 0.3; return; }
-      if (mode === 'self' && s) { cam.mode = 'follow'; cam.yaw = s.player.heading + Math.PI; cam.dist = 4.2; cam.pitch = 0.12; cam.manual = 999; }
-      if (mode === 'view') { cam.mode = 'look'; cam.pitch = -0.05; if (s) cam.yaw = s.player.heading; }
+      if (mode === 'self' && s) { cam.mode = 'follow'; cam.yaw = (s.inside ? s.inside.heading + s.inside.yaw : s.player.heading) + Math.PI; cam.dist = 4.2; cam.pitch = 0.12; cam.manual = 999; }
+      if (mode === 'view') { cam.mode = 'look'; cam.pitch = -0.05; if (s) cam.yaw = s.inside ? s.inside.heading + s.inside.yaw : s.player.heading; }
     },
     setQuality(q) { quality = q; resize(); },
     setLabels(on) { labels.setVisible(on); },
     ready: ready.then(() => undefined),
     preload(ids) { for (const id of ids) void loadModel(CHARA_MODEL[id] ?? 'Josh'); },
-    dbg: { alpine, scene, ground, props, sky, labels, farCam, nearCam, THREE, people: () => ({ me, members, npcs }), camOverride, helis, animals, groundOf },
+    dbg: { interior, folk, alpine, scene, ground, props, sky, labels, farCam, nearCam, THREE, people: () => ({ me, members, npcs }), camOverride, helis, animals, groundOf },
     visit(s, o) { visitors.show({ ...o, winter: s.season.id === 'winter' || s.season.id === 'spring' }, s.terrain, farCam, (x, z) => props.groundY(x, z) ?? ground.surfaceY(x, z)); },
     visitor: () => visitors.current(),
     info() {

@@ -202,6 +202,16 @@ export function createSound(): Sound {
       burst({ type: 'bandpass', freq: 1900, q: 1.2, gain: 0.04 * side, a: 0.005, d: 0.06, at: 0.02 });
     }
   }
+  /** 小屋の中：板の間を歩く音と、薪のはぜる音 */
+  let roomStep = 0, crackT = 1;
+  function roomSound(i: { moving: boolean; speed: number; manned: boolean }, fire: boolean, dt: number) {
+    if (i.moving) {
+      roomStep += i.speed * dt;
+      if (roomStep > 0.72) { roomStep = 0; burst({ type: 'lowpass', freq: 260 + Math.random() * 60, q: 2.2, gain: 0.16, a: 0.004, d: 0.09 }); }
+    }
+    crackT -= dt;
+    if (fire && i.manned && crackT <= 0) { crackT = 0.15 + Math.random() * 1.6; burst({ type: 'highpass', freq: 1800 + Math.random() * 2400, q: 1, gain: 0.012 + 0.03 * Math.random() ** 2, a: 0.001, d: 0.03 }); }
+  }
   /** 熊鈴（りん…） */
   function bell(gain = 0.05) {
     const f = 2100 + Math.random() * 80;
@@ -304,12 +314,15 @@ export function createSound(): Sound {
     // 風：強さ・標高・突風
     gustT -= dt;
     if (gustT <= 0) { gustT = 1.5 + Math.random() * 4; gust = Math.random(); }
-    const wv = s.env.windOut * (0.75 + 0.5 * gust);
+    // 小屋の中では、外の風と雨は壁の向こうでくぐもって聞こえる
+    const room = s.inside, wall = room ? 0.35 : 1;
+    if (room) roomSound(room, s.env.airC < 13, dt);
+    const wv = s.env.windOut * (0.75 + 0.5 * gust) * wall;
     const alt = Math.min(1, Math.max(0, (p.y - 1800) / 1200));
     set(wind!.g.gain, Math.min(0.5, 0.02 + wv * wv * 0.0016 + alt * 0.04), 0.8);
-    set(wind!.f.frequency, 250 + wv * 55 + alt * 200, 0.8);
+    set(wind!.f.frequency, (250 + wv * 55 + alt * 200) * (room ? 0.55 : 1), 0.8);
     // 雨・雪
-    set(rain!.g.gain, w.rain * 0.22 + (w.snowfall ? 0.02 : 0), 1);
+    set(rain!.g.gain, (w.rain * 0.22 + (w.snowfall ? 0.02 : 0)) * wall, 1);
     set(rain!.f.frequency, w.snowfall ? 3500 : 1800, 1);
     // 沢の音（低い所の樹林・谷）
     const g0 = groundAt(s.terrain, p.x, p.z);

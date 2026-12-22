@@ -9,7 +9,8 @@ export const CALM_S = 14;
 /** いま別のできごとの最中か、そのあとの静かな時間か */
 export function incidentBusy(s: GameState): boolean {
   const p = s.player;
-  return s.calm > 0 || p.mode === 'slide' || p.mode === 'down' || !!s.quake || s.rocks.some((r) => !r.resting)
+  // 小屋の中は安全な所：事故・地震・落石などを起こさない
+  return !!s.inside || s.calm > 0 || p.mode === 'slide' || p.mode === 'down' || !!s.quake || s.rocks.some((r) => !r.resting)
     || s.animals.some((a) => a.state === 'charge');
 }
 

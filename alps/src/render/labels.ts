@@ -48,6 +48,8 @@ export interface Labels {
   update(cam: THREE.PerspectiveCamera, w: number, h: number, now: number, fogDen: number): void;
   bubble(text: string, pos: () => THREE.Vector3 | null, now: number, cls?: string): void;
   setVisible(on: boolean): void;
+  /** 札を出してよい所か（小屋の中では、窓の向こうだけ）。null なら全部 */
+  setGate(fn: ((x: number, y: number, z: number) => boolean) | null): void;
   clear(): void;
 }
 
@@ -112,6 +114,7 @@ export function createLabels(host: HTMLElement): Labels {
   };
 
   let keep: [number, number, number, number][] = [], keepT = -1;
+  let gate: ((x: number, y: number, z: number) => boolean) | null = null;
   return {
     setTerrain(nt, mid, far) {
       for (const l of labels) l.el.remove();
@@ -184,6 +187,7 @@ export function createLabels(host: HTMLElement): Labels {
         if (ok) {
           v.set(l.x, l.y - (d * d) / (2 * R_EFF), l.z).project(cam);
           if (v.z > 1 || Math.abs(v.x) > 1.05 || v.y > 1.05 || v.y < -0.6) ok = false;
+          if (ok && gate && !gate(l.x, l.y - (d * d) / (2 * R_EFF), l.z)) ok = false;
           sx = ((v.x + 1) / 2) * w; sy = ((1 - v.y) / 2) * h;
           // 札は下の端が地点。札（高さ約 38 px・幅は名前の長さから）が上の帯の文字にかかるなら出さない
           const hw = Math.max(32, l.name.length * 6.5 + 6);
@@ -219,6 +223,7 @@ export function createLabels(host: HTMLElement): Labels {
       bubbles.push({ el, until: now + 3.8, pos });
       while (bubbles.length > 5) { bubbles[0].el.remove(); bubbles.shift(); }
     },
+    setGate(fn) { gate = fn; },
     setVisible(o) {
       on = o;
       if (!o) for (const l of labels) { l.el.style.display = 'none'; l.visible = false; }

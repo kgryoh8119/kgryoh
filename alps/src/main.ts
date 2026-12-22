@@ -2,7 +2,7 @@
 // 入力 → シミュレーション（src/sim）→ 描画（src/render）と表示（src/ui）
 import { fetchData } from './sim/data.ts';
 import { buildTerrain, cloneTerrain, placeByName, heightAt, inField, nearestTrailInside, type Terrain } from './sim/terrain.ts';
-import { newGame, step, isEnded, setHour, type Action, type Input } from './sim/game.ts';
+import { newGame, step, isEnded, setHour, enterHut, type Action, type Input } from './sim/game.ts';
 import { SEASONS, dayOfYear } from './sim/season.ts';
 import { STAY_LABEL, recommendPacking } from './sim/gear.ts';
 import { checkSpots, renderCheckList, hourText, CHECK_HOURS, type Spot } from './ui/check.ts';
@@ -28,10 +28,12 @@ import { dateText } from './sim/season.ts';
 import { peakDef } from './sim/mountains.ts';
 import { ANIMAL_NAME } from './sim/party.ts';
 import type { GameEvent } from './sim/state.ts';
-import { charaSave, effectiveFitness, rewardFor, rescueBill, applyReward, charaById, careerOf, lockerOf, zukanOf, type CharaDef } from './sim/chara.ts';
+import { charaSave, effectiveFitness, rewardFor, rescueBill, applyReward, charaById, careerOf, lockerOf, zukanOf, souvenirsOf, type CharaDef } from './sim/chara.ts';
 import { courseById, courseLevel, coursesOf } from './sim/mountains.ts';
 import { settleCareer, medalDef, specialDef, connDef, levelTitle, type TripSummary } from './sim/career.ts';
 import { selFor, cosmeticOf, selKgAdj } from './sim/wardrobe.ts';
+import { goSpot } from './sim/interior.ts';
+import { addSouvenir } from './sim/souvenir.ts';
 import { zukanTick, newRun, photograph, observePeak, noteText, type ZukanRun, type ZNote, type Cam } from './sim/zukan.ts';
 import { say } from './sim/log.ts';
 
@@ -92,6 +94,7 @@ const hud = createHud({
     view.cam.pitch = view.cam.mode === 'look' ? -0.05 : 0.32;
     $('aLook').classList.toggle('on', view.cam.mode === 'look');
   },
+  lookOut: () => lookOut(),
   quality: (q) => view.setQuality(q),
   labels: (on) => setLabelsPref(on),
   labelsOn: () => labelsPref,
@@ -105,6 +108,32 @@ const hud = createHud({
   hints: () => hints.on(),
   setHints: (on) => { if (on) hints.reset(); hints.setOn(on); },
 });
+
+/** 小屋の窓辺に立って、外を見る */
+function lookOut() {
+  const i = state?.inside;
+  if (!state || !i) return;
+  goSpot(i, 'window');
+  const top = i.sights[0], hidden = state.weather.now.fog > 0.002 || state.light < 0.12;
+  view.cam.mode = 'look';
+  view.cam.yaw = i.yaw + (top ? Math.max(-0.7, Math.min(0.7, top.off)) * 0.8 : 0);
+  view.cam.pitch = top ? -Math.min(0.3, Math.max(0, top.el) * 0.6) : 0;
+  $('aLook').classList.add('on');
+  const list = i.sights.slice(0, 3).map((q) => `${q.name}（${q.km.toFixed(1)} km）`).join('・');
+  say(state, hidden ? (state.light < 0.12 ? '窓の外は真っ暗だ' : '窓の外は霧で真っ白だ') : list ? `窓の外に ${list}` : '窓の外を眺めた', 'info');
+}
+/** 小屋に入った・出たとき：さっと暗くして、カメラを部屋の奥へ向ける */
+function insideChanged(s: GameState, on: boolean) {
+  const f = $('fade');
+  f.classList.add('on');
+  setTimeout(() => f.classList.remove('on'), 160);
+  view.cam.mode = 'follow';
+  view.cam.dist = 9;
+  view.cam.pitch = on ? 0.2 : 0.3;
+  if (on && s.inside) view.cam.yaw = s.inside.yaw;
+  $('aLook').classList.remove('on');
+  if (check && !on && !check.drone) ckTexts();
+}
 
 const charaUi = createCharaUi({ onGo: () => { view.preload([charaUi.current().id]); planUi.showPlan(); } });
 const career = () => careerOf(charaUi.save());
@@ -154,6 +183,7 @@ const book = createBookUi({
   onTutorial: () => startTutorial(),
   cloud: () => cloud,
   zukan: () => zukanOf(charaUi.save()),
+  souvenirs: () => souvenirsOf(charaUi.save()),
 });
 $('bookBack').addEventListener('click', () => bookBack());
 $('tBook').addEventListener('click', () => { bookBack = () => screen('title'); book.showBook('level'); });
@@ -207,6 +237,7 @@ const controls = createControls(canvas, view.cam, (code) => {
   if (code === 'KeyM') hud.sheetOpen() ? hud.closeSheet() : hud.openSheet('map');
   if (code === 'KeyI') hud.sheetOpen() ? hud.closeSheet() : hud.openSheet('gear');
   if (code === 'KeyH') hud.sheetOpen() ? hud.closeSheet() : hud.openSheet('hut');
+  if (code === 'KeyF') { if (state.inside) hud.spotAct(); else if (state.atHut) queued.push('enter'); }
   if (code === 'KeyV') $('aLook').click();
   if (code === 'KeyN') { setLabelsPref(!labelsPref); hud.labelsChanged(); }
   if (code === 'KeyB' && !$('aPhoto').classList.contains('hidden')) $('aPhoto').click();
@@ -343,8 +374,17 @@ function startCheck(sp: Spot, season: SeasonId, hour: number) {
     p.x = sp.stand.x; p.z = sp.stand.z; p.y = heightAt(s.terrain, p.x, p.z);
     p.mode = 'walk'; p.moving = false; p.speed = 0;
   }
+  s.inside = null;
   check = { spot: sp, season, hour, drone: false };
   ckFlyTo(sp);
+  if (sp.inside) {
+    // 小屋の中から見る（季節の外でも入れる）
+    check.drone = false;
+    document.body.classList.remove('drone');
+    view.cam.mode = 'follow';
+    s.atHut = sp.inside;
+    enterHut(s);
+  }
   ckLabels = labelsPref;
   view.setLabels(ckLabels);
   screen(null);
@@ -355,6 +395,7 @@ function startCheck(sp: Spot, season: SeasonId, hour: number) {
 }
 function ckFlyTo(sp: { focus: { x: number; y: number; z: number }; yaw: number; pitch: number; dist: number }) {
   if (!check) return;
+  if (state) state.inside = null;
   const c = view.cam;
   c.mode = 'free';
   c.focus = { ...sp.focus };
@@ -498,6 +539,12 @@ function play(kind: Parameters<typeof view.cinema>[0], s: GameState, title: stri
 /** 山の中のできごとから、演出とハイライトを決める */
 function director(e: GameEvent, s: GameState) {
   const p = s.player;
+  if (e.type === 'inside') { insideChanged(s, e.on); return; }
+  if (e.type === 'souvenir') {
+    if (!s.sandbox && addSouvenir(souvenirsOf(charaUi.save()), e.id, e.hut)) say(s, '登山手帳の「おみやげ」に加えた', 'good');
+    charaUi.commit();
+    return;
+  }
   if (e.type === 'summit') {
     if (!check && !s.sandbox) { const r = observePeak(zukanOf(charaUi.save()), e.name, s); if (r.first) say(s, `図鑑に載った：${e.name}`, 'good'); charaUi.commit(); }
     const alt = peakDef(e.name)?.alt ?? e.y;

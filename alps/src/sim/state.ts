@@ -1,4 +1,5 @@
 // ゲームの状態（描画・DOM には依存しない）
+import type { Inside } from './interior.ts';
 import type { Heli } from './heli.ts';
 import type { Terrain } from './terrain.ts';
 import type { Loadout, StayStyle } from './gear.ts';
@@ -307,6 +308,10 @@ export type GameEvent =
   | { type: 'speech'; who: 'npc' | 'member' | 'me'; id: number; text: string }
   /** 水を飲む・食べる（見た目の動きのため） */
   | { type: 'act'; what: 'drink' | 'eat' | 'beer' }
+  /** 小屋に入った・出た */
+  | { type: 'inside'; on: boolean }
+  /** おみやげを買った */
+  | { type: 'souvenir'; id: string; hut: string }
   /** ヘルメットの区間に入った・出た（level 2 必携・1 推奨） */
   | { type: 'zone'; name: string; level: 1 | 2; enter: boolean }
   | { type: 'helmet'; on: boolean }
@@ -409,6 +414,12 @@ export interface GameState {
   near: string | null;
   /** 今いる小屋（place の id） */
   atHut: string | null;
+  /** 小屋の中にいる（interior.ts）。外の自分は入口に立ったまま */
+  inside?: Inside | null;
+  /** 登山届を出した */
+  filed?: boolean;
+  /** カイロがあたたかい間（この時刻まで。s.hours） */
+  warmUntil?: number;
   /** 泊まった小屋（その夜の夕食・風呂など） */
   checkedIn: string | null;
   /** 足あと（仲間がたどる） */

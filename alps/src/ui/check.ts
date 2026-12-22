@@ -1,6 +1,7 @@
 // 確認モード：山・小屋・登山口・槍の穂先の見どころを一覧から選んで、空から自由に見て回る
 import type { Terrain, Place } from '../sim/terrain.ts';
-import { heightAt, placeByName } from '../sim/terrain.ts';
+import { heightAt, nearestTrailInside, placeByName } from '../sim/terrain.ts';
+import { roomBox, roomFor } from '../sim/interior.ts';
 import { treesNear } from '../sim/trees.ts';
 import { SEASONS, type SeasonId } from '../sim/season.ts';
 
@@ -16,6 +17,8 @@ export interface Spot {
   stand?: { x: number; z: number };
   /** 始める地点（地名） */
   place: string;
+  /** 小屋の中に入る（place の id） */
+  inside?: string;
 }
 
 /** カメラの位置 from から look を見る、をカメラの向き・角度・距離に直す（[x, z, y] の並び） */
@@ -144,6 +147,12 @@ export function checkSpots(t: Terrain): Spot[] {
   const named = (k: Place['kind']) => t.places.filter((p) => p.kind === k);
   fromPlaces('山頂', named('peak').sort((a, b) => b.y - a.y), 150, 0.38, 2);
   fromPlaces('山小屋', named('hut'), 75, 0.42, 3);
+  // 小屋の中：入れる小屋と避難小屋（営業期間の外でも見られる）
+  for (const p of t.places) {
+    if ((p.kind !== 'hut' && p.kind !== 'shelter') || !roomFor(p, p.hut, true) || !roomBox(t, p.id)) continue;
+    const on = nearestTrailInside(t, p.x, p.z, 28, 8);
+    out.push({ group: '小屋の中', name: p.name, focus: { x: p.x, y: p.y + 3, z: p.z }, yaw: sw, pitch: 0.42, dist: 75, place: p.name, stand: on ? { x: on.x, z: on.z } : { x: p.x, z: p.z }, inside: p.id });
+  }
   fromPlaces('登山口・下山口', named('trailhead'), 110, 0.5, 2);
   fromPlaces('難所・名所', t.places.filter((p) => p.kind === 'col' || p.kind === 'rock' || p.kind === 'ridge' || p.kind === 'landmark'), 110, 0.45, 2);
   return out;

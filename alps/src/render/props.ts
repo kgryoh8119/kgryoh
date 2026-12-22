@@ -170,6 +170,8 @@ export interface Props {
   groundY(x: number, z: number): number | null;
   /** 足もとの設備（ハシゴ・階段・木道・橋・鎖場） */
   featAt(x: number, z: number): string | null;
+  /** 中にいる小屋の建物を隠す（窓の外を、自分の小屋の壁がふさがないように） */
+  hideHut(placeId: string | null): void;
   lastCenter: THREE.Vector2;
 }
 
@@ -742,6 +744,7 @@ export function createProps(): Props {
 
   return {
     group,
+    hideHut(id) { for (const h of hutMeshes) h.mesh.visible = h.hb.placeId !== id; },
     lastCenter,
     setTerrain(t) { terrain = t; buildHuts(t); lastCenter.set(-1e9, -1e9); },
     rebuild,

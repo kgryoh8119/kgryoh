@@ -4,6 +4,7 @@ import { clamp } from './noise.ts';
 import type { Fitness } from './body.ts';
 import { applyCareer, careerFromOld, type CareerSave } from './career.ts';
 import { normalizeZukan, type ZukanSave } from './zukan.ts';
+import { normalizeSouvenirs, type SouvenirSave } from './souvenir.ts';
 import { emptyLocker, type Locker } from './wardrobe.ts';
 
 export type Skill =
@@ -302,6 +303,8 @@ export interface SaveData {
   locker?: Locker;
   /** 図鑑（山・鳥・けもの・木・花の観察と最大記録）。古い保存データには無い */
   zukan?: ZukanSave;
+  /** 小屋で買ったおみやげ */
+  souvenirs?: SouvenirSave;
 }
 
 export const emptySave = (): SaveData => ({ v: 1, charas: {}, clears: 0, courses: {} });
@@ -314,6 +317,13 @@ export function careerOf(sv: SaveData): CareerSave {
 export function zukanOf(sv: SaveData): ZukanSave {
   if (!sv.zukan || !sv.zukan.e) sv.zukan = normalizeZukan(sv.zukan);
   return sv.zukan;
+}
+
+/** おみやげの記録（読み込んだばかりのデータは 1 回だけ直す） */
+const souvOk = new WeakSet<object>();
+export function souvenirsOf(sv: SaveData): SouvenirSave {
+  if (!sv.souvenirs || !souvOk.has(sv.souvenirs)) { sv.souvenirs = normalizeSouvenirs(sv.souvenirs); souvOk.add(sv.souvenirs); }
+  return sv.souvenirs;
 }
 
 export function lockerOf(sv: SaveData): Locker {

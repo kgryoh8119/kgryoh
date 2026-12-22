@@ -17,6 +17,9 @@ import type { Quality } from '../render/view.ts';
 import { threatNear, weaponsReady, ANIMAL_NAME } from '../sim/party.ts';
 import type { SoundMode } from './sound.ts';
 import { guideHtml } from './guide.ts';
+import { ROOMS, roomFor } from '../sim/interior.ts';
+import { souvenirsAt } from '../sim/souvenir.ts';
+import { souvenirCanvas } from '../render/souvenirart.ts';
 import { createRing } from './ring.ts';
 import { createOffCard, skillRows } from './offcard.ts';
 
@@ -29,6 +32,8 @@ const yen = (n: number) => `${n.toLocaleString()} 円`;
 export interface HudOpts {
   act(a: Action): void;
   look(): void;
+  /** 小屋の窓から外を見る */
+  lookOut(): void;
   quality(q: Quality): void;
   labels(on: boolean): void;
   /** 山の名前を出しているか（保存した設定） */
@@ -56,6 +61,8 @@ export interface Hud {
   update(s: GameState, dt: number): void;
   event(e: GameEvent, s: GameState): void;
   openSheet(kind: SheetKind): void;
+  /** 小屋の中：いま立っている所のことをする（戸口なら出る・窓なら外を見る・ほかは板を開く） */
+  spotAct(): void;
   closeSheet(): void;
   sheetOpen(): boolean;
   /** 開いている板の種類 */
@@ -90,7 +97,7 @@ export function createHud(o: HudOpts): Hud {
     b.addEventListener('click', () => { o.act(b.dataset.a as Action); refreshSoon(); });
   }
   for (const b of Array.from(document.querySelectorAll<HTMLButtonElement>('#acts button[data-sheet], #ringWheel button[data-sheet]'))) {
-    b.addEventListener('click', () => openSheet(b.dataset.sheet as SheetKind));
+    b.addEventListener('click', () => (b.id === 'aHut' && state?.inside ? spotAct() : openSheet(b.dataset.sheet as SheetKind)));
   }
   // 行動の輪と、大きなボタンのまわりに出す「いま要る物」の枠（輪の中のボタンの写し。押すと元のボタンを押す）
   const ring = createRing();
@@ -267,6 +274,13 @@ export function createHud(o: HudOpts): Hud {
     ctx.restore();
   }
 
+  function spotAct() {
+    const i = state?.inside;
+    if (!i) return;
+    if (i.near === 'door') o.act('leave');
+    else if (i.near === 'window') o.lookOut();
+    else openSheet('hut');
+  }
   // ---- 下から出る板
   function openSheet(kind: SheetKind) {
     if (!state) return;
@@ -512,13 +526,81 @@ export function createHud(o: HudOpts): Hud {
     return h.verified.includes(f) ? '<span class="tag v">✓確認済み</span>' : '<span class="tag g">※ゲーム上の設定</span>';
   }
 
+  /** 小屋の中：立っている所でできることだけを出す。どこの前でもなければ、部屋の中の一覧 */
+  function renderRoom(s: GameState) {
+    const i = s.inside!, here = hutAt(s), h = here?.hut, p = s.player, g = s.gear, d = ROOMS[i.room];
+    const n = 1 + s.party.length, checked = !!h && s.checkedIn === h.name, q = d.spots.find((k) => k.id === i.near);
+    const rest = () => btn(p.mode === 'rest' ? '休憩をやめる' : '座って休憩する', '疲れが少しずつ戻る', 'rest', p.mode === 'rest');
+    sheetTitle.textContent = q ? `${q.icon} ${q.name}` : i.name;
+    const btns: HTMLElement[] = [], extra: (HTMLElement | string)[] = [];
+    const note = (t: string) => extra.push(`<p class="note">${esc(t)}</p>`);
+    if (q?.id === 'desk' && h) {
+      if (h.lodge) btns.push(btn(checked ? '宿泊の手続き済み' : '泊まる', `1 泊 2 食 ${yen(h.lodge * n)}・朝 4:30 まで`, 'stay:lodge', checked, checked));
+      if (h.tent) btns.push(btn('テントを張る（外）', has(g, 'tent') ? yen(h.tent.price * n) : 'テントがない', 'stay:tent', false, !has(g, 'tent')));
+      if (h.charge) btns.push(btn('スマホを充電', h.charge === 'guest' ? (checked ? '宿泊者・1 時間' : '宿泊者のみ') : `${yen(h.charge)}・1 時間`, 'charge', false, h.charge === 'guest' && !checked));
+      btns.push(btn('天気を聞く', '予報を教えてもらう', 'askWeather'));
+      const [m, dd] = monthDay(s);
+      if (h.clinic) btns.push(btn('診療所', clinicOpen(h, m, dd) ? '手当てを受ける' : '閉まっている', 'clinic', false, !clinicOpen(h, m, dd)));
+      note(`「いらっしゃい。おつかれさまでした」${checked ? 'ゆっくり休んでいこう。' : ''}`);
+    } else if (q?.id === 'shop' && h) {
+      const kid = !!p.fit.skills?.includes('kid') || p.charaId === 'magician';
+      if (h.water !== null) btns.push(btn(h.water === 0 ? '水をくむ' : '水を買う', `水筒 ${g.n.water.toFixed(1)} / ${g.bottleL.toFixed(1)} L`, 'buy:water'));
+      if (h.shop) {
+        btns.push(btn('行動食', 'ようかん・栄養バー 2 個 600 円', 'buy:snack'), btn('カップ麺', '500 円・お湯つき・15 分', 'buy:noodle'),
+          btn('カイロ', (s.warmUntil ?? -1) > s.hours ? 'まだあたたかい' : '200 円・10 時間', 'buy:warmer'), btn('登山地図', has(g, 'map') ? '持っている' : '1,200 円', 'buy:map', false, has(g, 'map')),
+          btn(kid ? 'ジュースを飲む' : 'ビールを飲む', kid ? '500 円・15 分' : '900 円・15 分', 'buy:beer'));
+        const box = document.createElement('div');
+        box.className = 'souv';
+        for (const o1 of souvenirsAt(h.name)) {
+          const b = document.createElement('button');
+          b.append(souvenirCanvas(o1.id, o1.kind === 'tenugui' ? 84 : 168, 168));
+          b.insertAdjacentHTML('beforeend', `<b>${esc(o1.name)}</b><small>${yen(o1.yen)}</small>`);
+          b.dataset.act = `souvenir:${o1.id}`;
+          b.addEventListener('click', () => { o.act(`souvenir:${o1.id}`); refreshSoon(); });
+          box.append(b);
+        }
+        extra.push('<h3>おみやげ</h3>', box);
+        note('買うと登山手帳の「おみやげ」に残ります。絵柄はこのゲームのオリジナルで、実際の小屋の品ではありません。');
+      } else note('ここには売店がない。');
+    } else if (q?.id === 'stove') {
+      btns.push(btn('服を乾かす', p.wet > 0.03 ? `ぬれ ${Math.round(p.wet * 100)}%・30 分` : '乾いている', 'dry', false, p.wet <= 0.03), rest());
+      note(s.env.airC < 13 ? '薪がはぜて、じんわりあたたかい。' : '今日はあたたかいので、火は入っていない。');
+    } else if (q?.id === 'table') {
+      if (h?.meal) btns.push(btn('ごはんを食べる', `${yen(h.meal * n)}・30 分`, 'buy:meal'));
+      btns.push(btn('行動食を食べる', `残り ${g.n.snack} 個`, 'eat', false, g.n.snack <= 0 && g.n.meal <= 0), btn('水を飲む', `${g.n.water.toFixed(1)} L`, 'drink', false, g.n.water <= 0), rest());
+    } else if (q?.id === 'post') btns.push(btn(s.filed ? '登山届は提出済み' : '登山届を出す', '行き先・日程・人数を書く', 'file', !!s.filed, !!s.filed));
+    else if (q?.id === 'board') {
+      extra.push(`<p class="note">最新の営業情報は各小屋の公式サイトで確認してください。</p><p class="note">早く出て早く着く・午後の雷に気をつける・水と行動食を確かめる。</p>`);
+    } else if (q?.id === 'packs') { btns.push(btn('持ち物を見る', 'ザックの中を確かめる', () => openSheet('gear')), rest()); }
+    else if (q?.id === 'hall' && h) {
+      btns.push(btn('トイレ', '協力金 200 円', 'toilet'));
+      if (h.bath) btns.push(btn('お風呂に入る', checked ? h.bath : '宿泊者のみ', 'bath', false, !checked));
+      if (h.lodge) btns.push(btn(checked ? '宿泊の手続き済み' : '泊まる', checked ? '' : '受付で手続きする', 'go:desk', false, checked));
+    } else if (q?.id === 'bench') {
+      if (i.winter && h?.winterRoom) btns.push(btn('冬期小屋に泊まる', yen(h.winterRoom * n), 'stay:winter'));
+      btns.push(rest(), btn('お湯を沸かす', has(g, 'stove') ? '30 分' : 'バーナーがない', 'cook', false, !has(g, 'stove')));
+      note(i.winter ? '小屋が閉まっている時期に使える、無人の部屋。' : '土間と板の間だけの、無人の避難小屋。体を休めたら、きれいにして出よう。');
+    }
+    if (btns.length || extra.length) sheetBody.append(sec(h ? `所持金 ${yen(p.money)}` : '', ...(btns.length ? [grid('grid2', ...btns)] : []), ...extra));
+    sheetBody.append(sec(q ? 'ほかの所へ' : '行く所を選ぶ（歩いて近づいてもよい）', grid('grid2', ...d.spots.filter((k) => k !== q).map((k) => btn(`${k.icon} ${k.name}`, '', () => {
+      if (k.id === 'door') { o.act('leave'); closeSheet(); return; }
+      o.act(`go:${k.id}`);
+      if (k.id === 'window') { closeSheet(); setTimeout(() => o.lookOut(), 80); }
+    })))));
+    sheetBody.append(sec('', '<p class="fine">内装は架空のもので、実際の小屋の間取りとは違います。料金は目安です。最新の営業情報は各小屋の公式サイトで確認してください。</p>'));
+  }
+
   function renderHut(s: GameState) {
+    if (s.inside) { renderRoom(s); return; }
     const here = hutAt(s);
     if (!here) { sheetTitle.textContent = '小屋'; sheetBody.innerHTML = '<p class="note">小屋のそばにいない。</p>'; return; }
     const { place, hut: h, open } = here;
     sheetTitle.textContent = place.name;
     const [m, d] = monthDay(s);
     const people = 1 + s.party.length;
+    const room = roomFor(place, h, open || !!s.sandbox);
+    const into = () => { const b = btn('🚪 中に入る', room?.winter ? '冬期小屋（無人）' : room?.manned ? '受付・売店・ストーブ・食卓・窓からの眺め' : '無人の避難小屋', () => { o.act('enter'); closeSheet(); }); b.classList.add('wide'); return b; };
+    if (room) sheetBody.append(sec('', into()));
     if (!h) {
       sheetBody.append(sec('', `<p class="note">${esc(place.kind === 'trailhead' ? '登山口。トイレ・登山届のポストがある。' : 'ここには山小屋の設備がない。')}</p>`));
       sheetBody.append(sec('', grid('grid2', btn(s.player.mode === 'rest' ? '休憩をやめる' : '休憩する', '', 'rest', s.player.mode === 'rest'))));
@@ -556,7 +638,7 @@ export function createHud(o: HudOpts): Hud {
     btns.push(btn('トイレ', '協力金 200 円', 'toilet', false, !open));
     btns.push(btn(p.mode === 'rest' ? '休憩をやめる' : 'ベンチで休憩', '', 'rest', p.mode === 'rest'));
     sheetBody.append(sec(`所持金 ${yen(p.money)}`, grid('grid2', ...btns)));
-    sheetBody.append(sec('', '<p class="fine">設備・料金は公式サイトなどをもとにした目安です。「※ゲーム上の設定」は確かめられていない項目です。実際の営業期間・料金・予約の要否は各小屋の公式情報を確認してください。</p>'));
+    sheetBody.append(sec('', '<p class="fine">設備・料金は公式サイトなどをもとにした目安です。「※ゲーム上の設定」は確かめられていない項目です。実際の営業期間・料金・予約の要否は、各小屋の公式サイトで最新の情報を確認してください。</p>'));
   }
 
   // ---- 眠りのお知らせ
@@ -645,7 +727,7 @@ export function createHud(o: HudOpts): Hud {
       if ((p.hurt?.head ?? 0) > 0.15) chips.unshift(['頭のけが', '']);
       if (s.off.avy >= 2) chips.push(['雪崩注意', s.off.avy > 2 ? '' : 'w']);
       if (p.lost) chips.unshift(['道迷い', '']);
-      if (s.light < 0.3 && !p.lampOn) chips.push(['暗い', 'w']);
+      if (s.light < 0.3 && !p.lampOn && !s.inside) chips.push(['暗い', 'w']);
       if (p.wet > 0.4) chips.push(['濡れ', 'w']);
       if (s.rescue) chips.push([`救助まで約${Math.ceil(s.rescue.eta / 60)}分`, 'i']);
       if (s.zone) chips.unshift([`${s.zone.name}${s.zone.level === 2 ? '（🪖必携）' : '（🪖推奨）'}`, s.zone.level === 2 && !p.helmetOn ? '' : 'i']);
@@ -688,7 +770,12 @@ export function createHud(o: HudOpts): Hud {
       ($('aPace').querySelector('b') as HTMLElement).textContent = p.pace === 'slow' ? '🐢' : p.pace === 'fast' ? '🏃' : '🚶';
       ($('aEat') as HTMLButtonElement).disabled = s.gear.n.snack <= 0 && s.gear.n.meal <= 0;
       ($('aDrink') as HTMLButtonElement).disabled = s.gear.n.water <= 0;
-      $('aHut').classList.toggle('hidden', !s.atHut);
+      {
+        const b = $('aHut'), q = s.inside && ROOMS[s.inside.room].spots.find((k) => k.id === s.inside!.near), html = s.inside ? (q ? `<b>${q.icon}</b><small>${q.id === 'window' ? '外を見る' : q.id === 'hall' ? '廊下' : q.id === 'post' ? '登山届' : q.id === 'packs' ? 'ザック' : esc(q.name)}</small>` : '<b>🏠</b><small>小屋の中</small>') : '<b>🏠</b><small>小屋</small>';
+        if (b.innerHTML !== html) b.innerHTML = html;
+        b.classList.toggle('hidden', !s.atHut);
+        if (s.inside && !sheetKind) b.classList.toggle('glow', !!q);
+      }
       if (!s.atHut || sheetKind === 'hut') $('aHut').classList.remove('glow');
       // 1：滑落の板が出ているあいだは、大きな知らせを出さない（重なって読めないので。下の知らせには残る）
       document.body.classList.toggle('qteOn', p.mode === 'slide');
@@ -813,6 +900,7 @@ export function createHud(o: HudOpts): Hud {
     },
     openSheet,
     closeSheet,
+    spotAct,
     sheetOpen: () => !!sheetKind,
     sheet: () => sheetKind,
     modalOpen: () => !modal.classList.contains('hidden'),

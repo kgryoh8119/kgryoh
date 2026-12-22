@@ -12,6 +12,8 @@ import { exportCode, readCode, applyCode, downloadCode, prepareDownload, describ
 import { guideHtml } from './guide.ts';
 import type { Cloud } from './cloud.ts';
 import { createZukanUi } from './zukan.ts';
+import { KIND_LABEL, SOUVENIRS, type SouvenirKind, type SouvenirSave } from '../sim/souvenir.ts';
+import { souvenirCanvas } from '../render/souvenirart.ts';
 import type { ZukanSave } from '../sim/zukan.ts';
 
 const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
@@ -40,6 +42,8 @@ export function createBookUi(o: {
   cloud: () => Cloud;
   /** 図鑑 */
   zukan: () => ZukanSave;
+  /** おみやげ */
+  souvenirs: () => SouvenirSave;
 }): BookUi {
   const bookBody = document.getElementById('bookBody')!;
   const shopBody = document.getElementById('shopBody')!;
@@ -53,7 +57,7 @@ export function createBookUi(o: {
     viewPhoto: (id) => { const list = loadAlbum().slice().reverse(); const p = list.find((q) => q.id === id); if (p) o.viewPhoto(p, list); },
   });
 
-  const TABS: [string, string][] = [['level', 'レベル'], ['medal', '勲章'], ['skill', 'スキル'], ['conn', 'コネ'], ['peak', '山'], ['course', 'コース'], ['zukan', '図鑑'], ['album', 'アルバム'], ['guide', '遊び方'], ['data', '記録の保存']];
+  const TABS: [string, string][] = [['level', 'レベル'], ['medal', '勲章'], ['skill', 'スキル'], ['conn', 'コネ'], ['peak', '山'], ['course', 'コース'], ['zukan', '図鑑'], ['souvenir', 'おみやげ'], ['album', 'アルバム'], ['guide', '遊び方'], ['data', '記録の保存']];
 
   /** アカウントへの保存の状態（記録の保存のページの上） */
   let cloudBox: HTMLElement | null = null;
@@ -243,6 +247,22 @@ export function createBookUi(o: {
       bookBody.appendChild(g);
     } else if (tab === 'zukan') {
       zukanUi.render(bookBody);
+    } else if (tab === 'souvenir') {
+      const sv = o.souvenirs();
+      add(`<p class="note">山小屋の売店で買ったもの ${SOUVENIRS.filter((q) => sv[q.id]).length} / ${SOUVENIRS.length} 種類。置いてある品は小屋ごとに違います。絵柄はすべてこのゲームのオリジナルです。</p>`);
+      for (const k of Object.keys(KIND_LABEL) as SouvenirKind[]) {
+        add(`<h3 class="sub">${KIND_LABEL[k]}</h3>`);
+        const box = document.createElement('div');
+        box.className = 'souv';
+        for (const q of SOUVENIRS.filter((r) => r.kind === k)) {
+          const have = sv[q.id], d = document.createElement('div');
+          if (!have) d.className = 'lock';
+          d.append(souvenirCanvas(q.id, k === 'tenugui' ? 84 : 168, 168));
+          d.insertAdjacentHTML('beforeend', `<b>${have ? esc(q.name) : '？？？'}</b><small>${have ? `${esc(have.at)}${have.n > 1 ? `・${have.n} 個` : ''}` : 'まだ持っていない'}</small>`);
+          box.append(d);
+        }
+        bookBody.appendChild(box);
+      }
     } else if (tab === 'guide') {
       const top = document.createElement('div');
       top.className = 'guideTop';

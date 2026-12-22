@@ -31,6 +31,9 @@ export const U = {
   uTarget: { value: new THREE.Vector3(0, -1e6, 0) },
   /** カメラのすぐそばの木を透かす半径（m）。自分の目で見ているときは小さく（歩くたびに網目がちらつかないように） */
   uCamFade: { value: 4.5 },
+  /** 小屋の中にいるとき：部屋の中心と向き（x, z, sin, cos）と半分の広さ（w が 0 なら使わない）。部屋の中にかかる外の物を描かない */
+  uRoom: { value: new THREE.Vector4(0, 0, 0, 1) },
+  uRoomH: { value: new THREE.Vector3(0, 0, 0) },
 };
 
 /** 空の色（線形の HDR。最後にトーンマップされる） */
@@ -125,6 +128,8 @@ ${o.glow ? 'attribute float aGlow; varying float vGlow;' : ''}`)
 varying vec3 vW;
 uniform float uFogDen;
 uniform float uFogLight;
+uniform vec4 uRoom;
+uniform vec3 uRoomH;
 ${o.hole ? 'uniform vec4 uHole;' : ''}
 ${o.keep ? 'uniform vec4 uKeep;' : ''}
 ${o.glow ? 'uniform float uGlowAmt; varying float vGlow;' : ''}
@@ -135,6 +140,7 @@ float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.y
 float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash12(i), hash12(i + vec2(1, 0)), u.x), mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), u.x), u.y); }`)
       .replace('void main() {', `void main() {
+if (uRoomH.z > 0.5) { vec2 rd = vW.xz - uRoom.xy; if (abs(rd.x * uRoom.w - rd.y * uRoom.z) < uRoomH.x && abs(rd.x * uRoom.z + rd.y * uRoom.w) < uRoomH.y) discard; }
 ${o.hole ? 'if (vW.x > uHole.x && vW.x < uHole.z && vW.z > uHole.y && vW.z < uHole.w) discard;' : ''}
 ${o.keep ? 'if (vW.x < uKeep.x || vW.x > uKeep.z || vW.z < uKeep.y || vW.z > uKeep.w) discard;' : ''}
 ${o.fade ? `{
