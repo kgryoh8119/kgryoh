@@ -227,7 +227,7 @@ const DEFS: Partial<Record<RegionId, Def>> = {
     styles: [
       { at: [35.40488, 139.16875], kind: 'rest', h: 4.6 },
       { at: [35.40489, 139.16895], kind: 'lodge', h: 3 },
-      { at: [35.40492, 139.16943], kind: 'lodge', h: 5 },
+      { at: [35.40492, 139.16943], kind: 'lodge', h: 5 }, { at: [35.40499, 139.16969], kind: 'lodge', h: 5 }, // つながった 1 つの建物
     ],
   },
   tanigawa: {
@@ -455,8 +455,8 @@ export function addLandmarks(t: Terrain) {
   for (const q of def.deer ?? []) M.deer.push(q.map(xz));
   for (const q of def.bits ?? []) { const p = peak(q.peak); if (p) M.bits.push({ x: p.x + q.dx, z: p.z + q.dz, kind: q.kind, yaw: 0 }); }
   if (def.bridge) {
-    const a = xz(def.bridge.a), b = xz(def.bridge.b), y = Math.max(heightBase(t, a.x, a.z), heightBase(t, b.x, b.z)) + 0.4;
-    M.bridge = { a: { ...a, y }, b: { ...b, y }, tower: def.bridge.tower };
+    const a = xz(def.bridge.a), b = xz(def.bridge.b);
+    M.bridge = { a: { ...a, y: heightBase(t, a.x, a.z) + 0.25 }, b: { ...b, y: heightBase(t, b.x, b.z) + 0.25 }, tower: def.bridge.tower };
   }
   for (const q of def.names ?? []) {
     // 広場に向いた壁の上のほうに付ける
