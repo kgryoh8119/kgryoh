@@ -4,6 +4,7 @@ import { YOSHIDA, FUJINOMIYA, SUBASHIRI, GOTEMBA } from './fuji.ts';
 import type { SeasonId } from './season.ts';
 
 export type FujiRoute = 'yoshida' | 'subashiri' | 'fujinomiya' | 'gotemba';
+export const FUJI_ROUTES: FujiRoute[] = ['yoshida', 'subashiri', 'fujinomiya', 'gotemba'];
 type MD = [number, number];
 
 export interface FujiYear {

@@ -239,7 +239,7 @@ export function checkSpots(t: Terrain): Spot[] {
     const p = t.places.filter((k) => k.kind !== 'tentsite').reduce((m, k) => (Math.hypot(k.x - q.cx, k.z - q.cz) < Math.hypot(m.x - q.cx, m.z - q.cz) ? k : m));
     out.push({ group: '道標と分岐', name: `${p.name}の近くの分岐`, focus: { x: q.x, y: heightAt(t, q.x, q.z) + 1.4, z: q.z }, yaw: sw, pitch: 0.12, dist: 7, place: p.name, stand: { x: q.cx, z: q.cz } });
   }
-  // 小屋の中：入れる小屋と避難小屋（営業期間の外でも見られる）
+  // 小屋の中：入れる小屋と避難小屋（無人の季節でも見られる）
   for (const p of t.places) {
     if ((p.kind !== 'hut' && p.kind !== 'shelter') || !roomFor(p, p.hut, true) || !roomBox(t, p.id)) continue;
     const on = nearestTrailInside(t, p.x, p.z, 28, 8);

@@ -14,7 +14,7 @@ import { emptyCareer, settleCareer, levelOf, courseLock, toggleSkill, skillSlots
 import { zoneAt } from '../src/sim/zones.ts';
 import { emptyLocker, selFor, fitPack, selKgAdj, cosmeticOf, unlockReason } from '../src/sim/wardrobe.ts';
 import { spawnAnimal, threatNear } from '../src/sim/party.ts';
-import { HUTS, hutOpen } from '../src/sim/huts.ts';
+import { clinicOpen, hutInfo, hutStaffed, HUTS } from '../src/sim/huts.ts';
 import { S } from '../src/sim/terrain.ts';
 import { treesNear } from '../src/sim/trees.ts';
 import {
@@ -24,6 +24,8 @@ import type { GameState } from '../src/sim/state.ts';
 import { heliPose, heliEnd, FLY_IN, WORK, LINE } from '../src/sim/heli.ts';
 import { topDist } from '../src/sim/yari.ts';
 import { checkSpots } from '../src/ui/check.ts';
+import { SEASON_ORDER, SEASONS } from '../src/sim/season.ts';
+import { PRACTICE } from '../src/sim/practice.ts';
 import { setHour } from '../src/sim/game.ts';
 
 const D = new URL('../public/data/alps/', import.meta.url);
@@ -757,10 +759,18 @@ describe('確認モード', () => {
 });
 
 describe('山小屋', () => {
-  it('営業期間の外は閉まっている（燕山荘の冬は年末年始だけ）', () => {
-    const en = HUTS.find((h) => h.name === '燕山荘')!;
-    expect(hutOpen(en, 8, 5)).toBe(true);
-    expect(hutOpen(en, 2, 10)).toBe(false);
+  it('小屋に人がいるかは、山域と季節だけの共通の決まり。実在の営業期間・料金・予約は持たない', () => {
+    for (const id of SEASON_ORDER) expect(hutStaffed('alps', SEASONS[id]), id).toBe(id !== 'winter');
+    expect(hutStaffed('tanigawa', SEASONS.winter)).toBe(false);
+    expect(hutStaffed('tanzawa', SEASONS.winter)).toBe(true);
+    // 富士山は、登山道の開山期間に合わせる
+    const on = (name: string, month: number, day: number) => hutStaffed('fuji', { ...SEASONS.summer, month, day }, hutInfo(name)!);
+    expect([on('東洋館', 7, 5), on('雲海荘', 7, 5), on('雲海荘', 7, 10), on('東洋館', 10, 3)]).toEqual([true, false, true, false]);
+    expect(clinicOpen(hutInfo('槍ヶ岳山荘')!, SEASONS.summer)).toBe(true);
+    expect(clinicOpen(hutInfo('槍ヶ岳山荘')!, SEASONS.autumn)).toBe(false);
+    const all = [...HUTS, ...PRACTICE.flatMap((r) => r.huts)];
+    for (const h of all) expect(JSON.stringify(h), h.name).not.toMatch(/営業|予約|\d+月|\d+\/\d+|通年|休業/);
+    expect(new Set(HUTS.map((h) => h.lodge).filter(Boolean)).size).toBe(1);
   });
 });
 

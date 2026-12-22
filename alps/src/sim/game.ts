@@ -45,7 +45,7 @@ import { makeParty, stepParty, stepNpcs, stepAnimals, memberMetW } from './party
 import { planRoute, progressOn, advanceProgress, type Route } from './route.ts';
 import { seasonOf } from './regions.ts';
 import { dayOfYear, sunPosition, daylight, withDate, withFall, type Fall, type SeasonId } from './season.ts';
-import { hutOpen, clinicOpen, PARK_RULE, type HutInfo } from './huts.ts';
+import { hutStaffed, clinicOpen, PARK_RULE, type HutInfo } from './huts.ts';
 import { say, clockText } from './log.ts';
 import { glare, nearLight } from './moon.ts';
 import { newTrip, stepTrip } from './trip.ts';
@@ -976,7 +976,7 @@ function physiology(s: GameState, dt: number, kg: number, exposure: number) {
     clo += (shelter ? 0.6 : 0) + (p.fit.skills?.includes('survival') ? 0.5 : 0);
   }
   let feel = windChill(air, wind);
-  // 営業中の小屋のそばで止まっていれば、中で休んでいることにする
+  // 人のいる小屋のそばで止まっていれば、中で休んでいることにする
   const hutHere = s.atHut && (p.mode === 'rest' || !p.moving) ? hutAt(s) : null;
   const inHut = s.inside ? s.inside.manned : !!hutHere && hutHere.open && hutHere.place.kind !== 'tentsite';
   if (inHut) { feel = Math.max(feel, s.inside?.near === 'stove' ? 22 : 14); rain = 0; wind = 0; }
@@ -1056,7 +1056,7 @@ function physiology(s: GameState, dt: number, kg: number, exposure: number) {
   // 目の慣れ：暗い所で 25 分ほどかけて慣れ、白い明かりを見ると 1 分ほどで戻る。赤い光なら保てる
   const bright = s.light > 0.12 || !!s.inside || (p.lampOn && !p.lampRed && s.gear.lampHours > 0);
   // 小屋の窓の明かりのそばでは、慣れきらない
-  const eyeTop = s.light > 0.12 ? 1 : 1 - glare(nearLight(s.terrain, p.x, p.z, s.clock, ...monthDay(s)));
+  const eyeTop = s.light > 0.12 ? 1 : 1 - glare(nearLight(s.terrain, p.x, p.z, s.clock, s.season));
   s.eye = bright ? clamp(s.eye - dt / 60, 0, 1) : s.eye > eyeTop ? Math.max(eyeTop, s.eye - dt / 120) : Math.min(eyeTop, s.eye + dt / 1500);
   if (p.lampOn) {
     if (s.light > 0.6) p.lampOn = false;
@@ -1256,7 +1256,7 @@ function checkPlace(s: GameState) {
         s.visited.add(hut);
         s.events.push({ type: 'arrive', placeId: hut });
         say(s, `${pl.name}に着いた（${clockText(s.clock)}）`, 'good', 2);
-        // 歩荷：営業中の小屋に荷を届けると運び賃
+        // 歩荷：人のいる小屋に荷を届けると運び賃
         const hi = pl.kind === 'hut' ? hutAt(s) : null;
         if (p.fit.skills?.includes('porter') && hi?.hut?.shop && hi.open) {
           p.money += 8000;
@@ -1403,12 +1403,13 @@ export function cycleWeather(s: GameState) {
 
 // ---------------------------------------------------------------- 行動
 
+/** そばの小屋。open は人がいるか（huts.ts の hutStaffed。実在の小屋の営業期間ではない） */
 export const hutAt = (s: GameState): { place: Place; hut: HutInfo | undefined; open: boolean } | null => {
   if (!s.atHut) return null;
   const place = s.terrain.places.find((q) => q.id === s.atHut)!;
   const owner = place.kind === 'tentsite' ? s.terrain.places.find((q) => q.name === place.tentOf) : place;
   const hut = owner?.hut;
-  return { place, hut, open: !!hut && hutOpen(hut, ...monthDay(s)) };
+  return { place, hut, open: !!hut && (place.kind === 'shelter' || hutStaffed(s.terrain.region.id, s.season, hut)) };
 };
 
 export function monthDay(s: GameState): [number, number] {
@@ -1638,7 +1639,7 @@ function doAction(s: GameState, a: Action) {
     if (!here || !here.hut) { say(s, '小屋のそばでないとできない', 'warn'); return; }
     const h = here.hut;
     if (p.fit.skills?.includes('bear') && here.hut) { say(s, '「クマだ！」小屋は大騒ぎ。売店も使えない（クマは山の水と木の実で）', 'warn', 2); return; }
-    if (!here.open) { say(s, `${h.name}は営業期間外（閉まっている）`, 'warn'); return; }
+    if (!here.open) { say(s, `${h.name}に、いまの季節は人がいない（ゲームの設定）`, 'warn'); return; }
     if (lightsOut(s.clock) && !s.sandbox && !['buy:water', 'toilet', 'dry', 'clinic'].includes(a)) { say(s, '消灯のあとで、だれもいない。朝になってから', 'warn'); return; }
     if (a === 'buy:water') {
       if (h.water === null) { say(s, 'ここでは水を売っていない', 'warn'); return; }
@@ -1754,7 +1755,7 @@ function doAction(s: GameState, a: Action) {
       return;
     }
     if (a === 'clinic') {
-      if (!clinicOpen(h, ...monthDay(s))) { say(s, h.clinic ? `診療所は ${h.clinic} だけ開いている` : 'この小屋に診療所はない', 'warn'); return; }
+      if (!clinicOpen(h, s.season)) { say(s, h.clinic ? '診療所を使えるのは夏山のあいだだけ（ゲームの設定）' : 'この小屋に診療所はない', 'warn'); return; }
       p.bleeding = 0;
       if (p.fracture === 1) p.fracture = 2;
       p.hp = Math.min(100, p.hp + 15);
@@ -1782,9 +1783,9 @@ export function enterHut(s: GameState): boolean {
   if (p.mode !== 'walk' && p.mode !== 'rest') return false;
   if (s.quake || hoisting(s) || s.rocks.some((r) => !r.resting)) { say(s, '今は入れない。落ち着いてから', 'warn'); return false; }
   if (p.fit.skills?.includes('bear')) { say(s, '「クマだ！」 小屋には入れない（クマは外で過ごす）', 'warn', 2); return false; }
-  // 確認モードでは、閉まっている季節でも中を見られる
+  // 確認モードでは、無人の季節でも中を見られる
   const open = here.open || !!s.sandbox;
-  if (!roomFor(here.place, here.hut, open)) { say(s, here.hut && !here.open ? `${here.place.name}は営業期間外（閉まっている）` : `${here.place.name}には入れない`, 'warn'); return false; }
+  if (!roomFor(here.place, here.hut, open)) { say(s, here.hut && !here.open ? `${here.place.name}に、いまの季節は人がいない（ゲームの設定）` : `${here.place.name}には入れない`, 'warn'); return false; }
   const i = makeInside(s.terrain, here.place, here.hut, open);
   if (!i) { say(s, `${here.place.name}には入れない`, 'warn'); return false; }
   s.inside = i;
@@ -1853,7 +1854,7 @@ function stay(s: GameState, kind: 'lodge' | 'tent' | 'bivy' | 'winter', slow = f
   if (p.fit.skills?.includes('bear') && (kind === 'lodge' || kind === 'winter' || kind === 'tent')) { say(s, 'クマは小屋にもテント場にも泊まれない（その場で寝る＝ビバーク）', 'warn', 2); return; }
   if (kind === 'lodge') {
     if (!h || here!.place.kind === 'tentsite') { say(s, '小屋のそばでないと泊まれない', 'warn'); return; }
-    if (!here!.open) { say(s, `${h.name}は営業期間外${h.winterRoom ? '（冬期小屋なら使える）' : ''}`, 'warn'); return; }
+    if (!here!.open) { say(s, `${h.name}に、いまの季節は人がいない（ゲームの設定）${h.winterRoom ? '。冬期小屋なら使える' : ''}`, 'warn'); return; }
     if (!h.lodge) { say(s, `${h.name}は泊まれない（休憩のみ）`, 'warn'); return; }
     if (!pay(s, hutPrice(s, h.lodge), '1 泊 2 食')) return;
     s.checkedIn = h.name;
@@ -1889,7 +1890,7 @@ function stay(s: GameState, kind: 'lodge' | 'tent' | 'bivy' | 'winter', slow = f
     say(s, `${h.name}に泊まる（1 泊 2 食 ${hutPrice(s, h.lodge).toLocaleString()} 円）。${table === 'ok' ? '夕食 17:30・' : ''}消灯 20:00`, 'good', 2);
   } else if (kind === 'winter') {
     if (!h?.winterRoom) { say(s, '冬期小屋がない', 'warn'); return; }
-    if (here!.open) { say(s, '営業中は本館に泊まろう', 'info'); return; }
+    if (here!.open) { say(s, '小屋に人がいる季節は、本館に泊まろう', 'info'); return; }
     if (!pay(s, hutPrice(s, h.winterRoom), '冬期小屋')) return;
     style = 'hut';
     where = `${h.name} 冬期小屋`;
@@ -1903,7 +1904,6 @@ function stay(s: GameState, kind: 'lodge' | 'tent' | 'bivy' | 'winter', slow = f
     if (!site) { say(s, 'テント場でないとテントは張れない（国立公園のきまり）', 'warn', 2); return; }
     const tent = tentOf(g);
     if (!tent) { say(s, 'テントを持っていない', 'warn'); return; }
-    if (!here!.open && s.season.id !== 'winter') { say(s, 'テント場の受付が閉まっている（営業期間外）', 'warn'); return; }
     if (here!.open && tentFull(s, h?.name)) {
       say(s, `${h!.name}のテント場は満杯（39 張）。小屋の人：「殺生ヒュッテのテント場まで下りてください。小屋の中なら泊まれます」`, 'warn', 3.5);
       return;

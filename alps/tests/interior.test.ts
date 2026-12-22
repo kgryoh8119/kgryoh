@@ -56,7 +56,7 @@ describe('部屋の形', () => {
 });
 
 describe('小屋に入る', () => {
-  it('営業している小屋と避難小屋は、どれも部屋を作れる', () => {
+  it('人のいる小屋と避難小屋は、どれも部屋を作れる', () => {
     let n = 0;
     for (const p of base.places) if (roomFor(p, p.hut, true) && roomBox(base, p.id)) { expect(makeInside(base, p, p.hut, true), p.name).not.toBeNull(); n++; }
     expect(n).toBeGreaterThan(30);

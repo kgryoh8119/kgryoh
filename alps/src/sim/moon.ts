@@ -5,7 +5,8 @@ import { applyM, eqToLocal, eqVec, localSidereal } from './stars.ts';
 import type { RegionId } from './regions.ts';
 import type { SeasonId } from './season.ts';
 import type { Terrain } from './terrain.ts';
-import { hutOpen } from './huts.ts';
+import { hutStaffed } from './huts.ts';
+import type { SeasonDef } from './season.ts';
 
 const R = Math.PI / 180;
 const sin = (d: number) => Math.sin(d * R), cos = (d: number) => Math.cos(d * R);
@@ -91,12 +92,12 @@ export function limitMag(sky: number, moon: number, eye: number): number {
  */
 export const hutLit = (region: RegionId, hour: number): number => region === 'fuji' ? 0.8 : hour >= 20 || hour < 4 ? 0.025 : 1;
 
-/** いちばん近い小屋の窓：明かり 0〜1（閉まっている小屋は 0）と距離（m） */
-export function nearLight(t: Terrain, x: number, z: number, hour: number, month: number, day: number): { lit: number; d: number } {
+/** いちばん近い小屋の窓：明かり 0〜1（無人の小屋は 0）と距離（m） */
+export function nearLight(t: Terrain, x: number, z: number, hour: number, se: SeasonDef): { lit: number; d: number } {
   let d = Infinity, id = '';
   for (const h of t.huts) { const q = Math.hypot(h.x - x, h.z - z); if (q < d) { d = q; id = h.placeId; } }
   const hut = t.places.find((p) => p.id === id)?.hut;
-  return { lit: hut && !hutOpen(hut, month, day) ? 0 : hutLit(t.region.id, hour), d };
+  return { lit: hut && !hutStaffed(t.region.id, se, hut) ? 0 : hutLit(t.region.id, hour), d };
 }
 /** 小屋の明かりで目がくらむ割合 0〜1。10 m より近いといちばん強く、80 m 離れると効かない（推定） */
 export const glare = (l: { lit: number; d: number }): number => {

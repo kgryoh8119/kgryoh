@@ -8,8 +8,8 @@ import { tentFull } from '../src/sim/crowd.ts';
 import { HOT } from '../src/sim/legs.ts';
 import { tentOf } from '../src/sim/camp.ts';
 import { cloneTerrain, type Terrain } from '../src/sim/terrain.ts';
-import { newGame, step, NO_INPUT, hutAt, monthDay, type Action } from '../src/sim/game.ts';
-import { hutOpen } from '../src/sim/huts.ts';
+import { newGame, step, NO_INPUT, hutAt, type Action } from '../src/sim/game.ts';
+import { hutStaffed } from '../src/sim/huts.ts';
 import { has } from '../src/sim/gear.ts';
 import { edgeSeconds, planRoute } from '../src/sim/route.ts';
 import { recommendForRoute } from '../src/sim/supply.ts';
@@ -105,7 +105,7 @@ function routeHours(s: GameState, i: number, j: number): number {
   return sec / 3600;
 }
 
-/** ここで泊まれるなら、その泊まり方：営業中の小屋、休みの小屋の冬期小屋（寝袋があるとき）、テント場（テントがあるとき） */
+/** ここで泊まれるなら、その泊まり方：人のいる小屋、無人の季節の冬期小屋（寝袋があるとき）、テント場（テントがあるとき） */
 function sleepHow(s: GameState): Action | null {
   const here = hutAt(s);
   if (!here) return null;
@@ -123,7 +123,7 @@ function canSleepAt(s: GameState, q: { kind: string; hut?: import('../src/sim/hu
   if (q.kind === 'trailhead') return true;
   const h = q.hut;
   if (!h) return q.kind === 'tentsite' && !!tentOf(s.gear);
-  const open = hutOpen(h, ...monthDay(s));
+  const open = hutStaffed(s.terrain.region.id, s.season, h);
   if (open && h.lodge && q.kind !== 'tentsite') return true;
   if (!open && h.winterRoom && (has(s.gear, 'sleepingWinter') || has(s.gear, 'sleeping'))) return true;
   return !!h.tent && !!tentOf(s.gear) && (open || s.season.id === 'winter');

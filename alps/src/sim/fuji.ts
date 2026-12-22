@@ -13,11 +13,12 @@ export const TOP_N = '久須志神社（吉田・須走ルート山頂）', TOP_
 const OFF = (start: number) => ({ stay: 'day' as const, nights: 0, start, turnBack: 11, plan: '開山期の外：小屋なしで往復', hard: '山小屋は全部閉まり、氷の斜面で滑ると五合目まで止まらない' });
 
 type Hut = PracticeRegion['huts'][number];
-/** 開いているのは開山期だけ。静岡側（富士宮・御殿場）は 7 月 10 日から */
-const hut = (name: string, lat: number, lon: number, alt: number, route: string, o: Partial<HutInfo> & { from?: number; sure?: Sure } = {}): Hut => {
-  const { from = 1, sure = 'verified', ...r } = o;
+const TRAIL: Record<string, import('./fujirules.ts').FujiRoute> = { 吉田: 'yoshida', 須走: 'subashiri', 富士宮: 'fujinomiya', 御殿場: 'gotemba' };
+/** 人がいるのは、そのルートの開山期間だけ（fujirules.ts） */
+const hut = (name: string, lat: number, lon: number, alt: number, route: string, o: Partial<HutInfo> & { sure?: Sure } = {}): Hut => {
+  const { sure = 'verified', ...r } = o;
   return {
-    name, lat, lon, sure, lodge: 13000, cap: 130, water: alt > 3300 ? 1000 : 700, shop: true, meal: alt > 3300 ? 1300 : 1100, signal: true, open: [7, from, 9, 10], verified: [],
+    name, lat, lon, sure, lodge: 13000, cap: 130, water: alt > 3300 ? 1000 : 700, shop: true, meal: alt > 3300 ? 1300 : 1100, signal: true, trail: route.split('・').map((q) => TRAIL[q]), verified: [],
     note: `${route}ルート・標高 ${alt.toLocaleString()} m。料金・定員はゲームの目安`, ...r,
   };
 };
@@ -35,7 +36,7 @@ export const FUJI: PracticeRegion = {
     hut('鎌岩館', 35.37762, 138.74358, 2790, '吉田'),
     hut('鳥居荘', 35.37667, 138.74276, 2900, '吉田'),
     hut('東洋館', 35.37593, 138.74281, 3000, '吉田'),
-    hut('太子館', 35.37404, 138.74139, 3100, '吉田', { cap: 200, clinic: '夏の救護所がとなりにある' }),
+    hut('太子館', 35.37404, 138.74139, 3100, '吉田', { cap: 200, clinic: '夏山のあいだだけ（ゲーム上の設定）' }),
     hut('白雲荘', 35.37154, 138.73968, 3200, '吉田', { cap: 200 }),
     hut('元祖室', 35.37104, 138.73899, 3250, '吉田'),
     // 吉田・須走の合流
@@ -49,19 +50,19 @@ export const FUJI: PracticeRegion = {
     hut('下江戸屋', 35.36950, 138.74118, 3370, '須走'),
     hut('吉野屋', 35.36784, 138.76785, 2230, '須走', { lodge: undefined, restOnly: true, note: '須走ルートの砂払い五合目。砂走りを下り切った所の茶屋' }),
     // 富士宮ルート
-    hut('雲海荘', 35.33926, 138.73800, 2490, '富士宮', { from: 10 }),
-    hut('御来光山荘', 35.34471, 138.73688, 2795, '富士宮', { from: 10 }),
-    hut('山口山荘', 35.34855, 138.73575, 3030, '富士宮', { from: 10 }),
-    hut('池田館', 35.35172, 138.73525, 3220, '富士宮', { from: 10, clinic: '夏の診療所がある' }),
-    hut('万年雪山荘', 35.35457, 138.73296, 3410, '富士宮', { from: 10, cap: 180 }),
-    hut('胸突山荘', 35.35665, 138.73111, 3550, '富士宮', { from: 10 }),
-    hut('頂上富士館', 35.35958, 138.73106, 3740, '富士宮', { from: 10 }),
+    hut('雲海荘', 35.33926, 138.73800, 2490, '富士宮'),
+    hut('御来光山荘', 35.34471, 138.73688, 2795, '富士宮'),
+    hut('山口山荘', 35.34855, 138.73575, 3030, '富士宮'),
+    hut('池田館', 35.35172, 138.73525, 3220, '富士宮', { clinic: '夏山のあいだだけ（ゲーム上の設定）' }),
+    hut('万年雪山荘', 35.35457, 138.73296, 3410, '富士宮', { cap: 180 }),
+    hut('胸突山荘', 35.35665, 138.73111, 3550, '富士宮'),
+    hut('頂上富士館', 35.35958, 138.73106, 3740, '富士宮'),
     // 御殿場ルート
-    hut('大石茶屋', 35.33702, 138.79042, 1520, '御殿場', { from: 10, lodge: undefined, restOnly: true, note: '御殿場口の登り始めの茶屋。ここから新六合目までの約 3 時間は、小屋もトイレもない' }),
-    hut('半蔵坊', 35.35101, 138.75525, 2590, '御殿場', { from: 10, cap: 50 }),
-    hut('わらじ館', 35.35289, 138.74284, 3050, '御殿場', { from: 10, cap: 60 }),
-    hut('砂走館', 35.35228, 138.74204, 3090, '御殿場', { from: 10, cap: 60 }),
-    hut('赤岩八合館', 35.35468, 138.73842, 3300, '御殿場', { from: 10, cap: 100 }),
+    hut('大石茶屋', 35.33702, 138.79042, 1520, '御殿場', { lodge: undefined, restOnly: true, note: '御殿場口の登り始めの茶屋。ここから新六合目までの約 3 時間は、小屋もトイレもない' }),
+    hut('半蔵坊', 35.35101, 138.75525, 2590, '御殿場', { cap: 50 }),
+    hut('わらじ館', 35.35289, 138.74284, 3050, '御殿場', { cap: 60 }),
+    hut('砂走館', 35.35228, 138.74204, 3090, '御殿場', { cap: 60 }),
+    hut('赤岩八合館', 35.35468, 138.73842, 3300, '御殿場', { cap: 100 }),
   ],
   heads: [
     { name: YOSHIDA, lat: 35.39433, lon: 138.73260, sure: 'verified', note: '吉田ルートの登山口（2,305 m）。売店や食堂が並び、いちばんにぎわう。登る前に 1 時間ほど体を慣らそう' },

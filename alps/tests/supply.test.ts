@@ -52,11 +52,11 @@ describe('水と行動食の目安', () => {
     }
   });
 
-  it('残雪期は小屋が閉まっていて、水を足せない区間が長くなる', () => {
+  it('冬山は小屋が無人で、水を足せない区間が長くなる（人がいるのはほかの季節。ゲームの決まり）', () => {
     const su = supplyNeed(routeOf('nishikama'), SEASONS.summer, 2);
-    const sp = supplyNeed(routeOf('nishikama'), SEASONS.spring, 2);
-    expect(sp.legH).toBeGreaterThan(su.legH);
-    expect(sp.waterL).toBeGreaterThan(su.waterL);
+    const wi = supplyNeed(routeOf('nishikama'), SEASONS.winter, 2);
+    expect(wi.legH).toBeGreaterThan(su.legH);
+    expect(supplyNeed(routeOf('nishikama'), SEASONS.spring, 2).legH).toBe(su.legH);
   });
 
   it('冬はバーナーで雪を溶かせるので、長い区間でも持つのは 3 時間分まで', () => {

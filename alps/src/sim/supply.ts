@@ -5,7 +5,8 @@
 import { gasPlan } from './camp.ts';
 import type { Route } from './route.ts';
 import type { SeasonDef } from './season.ts';
-import { hutOpen } from './huts.ts';
+import { hutStaffed } from './huts.ts';
+import type { RegionId } from './regions.ts';
 import { recommendPacking, type Packing, type StayStyle } from './gear.ts';
 
 /** コースタイム 1 時間あたりの水（L）。余裕こみ */
@@ -37,7 +38,7 @@ export interface SupplyNeed {
 const up05 = (v: number) => Math.ceil(v * 2 - 1e-6) / 2;
 
 /** 計画のルートと季節・泊数から、水と行動食の目安を出す */
-export function supplyNeed(r: Route, season: SeasonDef, nights: number, stove = false): SupplyNeed {
+export function supplyNeed(r: Route, season: SeasonDef, nights: number, stove = false, region: RegionId = 'alps'): SupplyNeed {
   const refill: string[] = [];
   const melt = season.id === 'winter' && stove;
   let legH = 0, legFrom = r.stops[0]?.name ?? '', legTo = r.stops[r.stops.length - 1]?.name ?? '';
@@ -45,7 +46,7 @@ export function supplyNeed(r: Route, season: SeasonDef, nights: number, stove = 
   for (let i = 1; i < r.stops.length; i++) {
     const q = r.stops[i];
     const last = i === r.stops.length - 1;
-    const can = !last && !!q.hut && q.hut.water !== null && hutOpen(q.hut, season.month, season.day);
+    const can = !last && !!q.hut && q.hut.water !== null && hutStaffed(region, season, q.hut);
     if (can || last) {
       const h = r.stopH[i] - r.stopH[from];
       if (h > legH) { legH = h; legFrom = r.stops[from].name; legTo = q.name; }
@@ -64,13 +65,13 @@ export function supplyNeed(r: Route, season: SeasonDef, nights: number, stove = 
 }
 
 /** おまかせの持ち物：季節と泊まり方のおすすめに、コースに合わせた水と行動食の量 */
-export function recommendForRoute(r: Route | null, season: SeasonDef, stay: StayStyle, nights: number, region = 'alps'): { packing: Packing; pack: number; need: SupplyNeed | null } {
+export function recommendForRoute(r: Route | null, season: SeasonDef, stay: StayStyle, nights: number, region: RegionId = 'alps'): { packing: Packing; pack: number; need: SupplyNeed | null } {
   const rec = recommendPacking(season.id, stay, nights);
   if (!r) return { ...rec, need: null };
-  // 小屋泊のつもりでも、途中の小屋が休み（冬など）なら食事も布団もない。
+  // 小屋泊のつもりでも、途中の小屋が無人（冬山など）なら食事も布団もない。
   // 冬期小屋があれば寝袋、なければテントも持ち、食事はバーナーで自炊する（雪の季節は雪を溶かして水も作る）
   const closed = stay === 'hut' && nights > 0
-    ? r.stops.slice(1, -1).filter((q) => q.hut?.lodge && q.kind !== 'tentsite' && !hutOpen(q.hut, season.month, season.day))
+    ? r.stops.slice(1, -1).filter((q) => q.hut?.lodge && q.kind !== 'tentsite' && !hutStaffed(region, season, q.hut))
     : [];
   if (closed.length) {
     const pk = rec.packing;
@@ -84,7 +85,7 @@ export function recommendForRoute(r: Route | null, season: SeasonDef, stay: Stay
   }
   // 丹沢の森は、春から秋にヤマビルがいる
   if (region === 'tanzawa' && season.month >= 4 && season.month <= 11) rec.packing.leechspray = 1;
-  const need = supplyNeed(r, season, nights, !!rec.packing.stove);
+  const need = supplyNeed(r, season, nights, !!rec.packing.stove, region);
   if (closed.length) need.closed = closed.map((q) => q.name);
   rec.packing.water = need.waterL;
   rec.packing.snack = need.snack;

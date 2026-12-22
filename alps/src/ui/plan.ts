@@ -392,7 +392,7 @@ export function createPlanUi(opts: {
   /** 水と行動食の目安（コースの長さと水を足せる小屋から）。道がわからなければ null */
   function curNeed(): SupplyNeed | null {
     const r = curRoute();
-    return r ? supplyNeed(r, season(), plan.nights, !!plan.packing.stove) : null;
+    return r ? supplyNeed(r, season(), plan.nights, !!plan.packing.stove, terrain?.region.id) : null;
   }
 
   /** 登山口までの乗り物（13-2）。選んだ物に間に合わない出発時刻なら、時刻のほうを合わせる */
@@ -520,7 +520,7 @@ export function createPlanUi(opts: {
       sf.book.forEach((cur, i) => sel(`🛏 ${i + 1} 泊目の予約`,
         `<option value="">予約しない</option>${huts.map((q) => `<option${q.place.name === cur ? ' selected' : ''} value="${esc(q.place.name)}">${esc(q.place.name)}（登山口から ${hm(q.h)}）</option>`).join('')}`,
         (v) => { plan.huts = sf.book.map((b, k) => (k === i ? v || null : b)); }));
-      kids.push(`<p class="note">${huts.length ? '予約がないと、泊まれても眠りが浅くなります。着けないときは、Mt.app から取り消しの連絡を。' : 'この季節、コースの上に泊まれる小屋はありません。'}本当に登るときは、各小屋の公式の案内で確かめて予約してください。</p>`);
+      kids.push(`<p class="note">${huts.length ? '予約がないと、泊まれても眠りが浅くなります。着けないときは、Mt.app から取り消しの連絡を。' : 'この季節、コースの上の小屋は無人です（ゲームの設定）。'}本当に登るときは、最新の営業情報を各小屋の公式サイトで確認して、予約してください。</p>`);
     }
     // 小屋の夕食に間に合うか（10-6）
     if (plan.stay === 'hut' && plan.nights) {
@@ -608,7 +608,7 @@ export function createPlanUi(opts: {
   function recommended(): { packing: Packing; pack: number } {
     // 季節と泊まり方のおすすめに、コースの長さ（水を足せない区間）に合わせた水と行動食
     const rt = curRoute();
-    // 雪のない低い山の春・冬は、秋の持ち物をもとにする（アイゼン・ピッケルはいらない）。水と小屋の営業はその季節で見る
+    // 雪のない低い山の春・冬は、秋の持ち物をもとにする（アイゼン・ピッケルはいらない）。水と小屋に人がいるかは、その季節で見る
     const se = season(), g = fallOf(plan) === 3 ? 'spring' as const : regionById(region).gear?.[plan.season];
     const r = recommendForRoute(rt, g ? { ...se, id: g } : se, plan.stay, plan.nights, terrain?.region.id);
     // ヘルメットは岩場（必携・推奨の区間）を通るときだけ入れる
@@ -745,7 +745,7 @@ export function createPlanUi(opts: {
     body.appendChild(section('季節',
       grid(false, ...SEASON_ORDER.map((id) => {
         const se = seasonOf(regionById(region), id);
-        const note = region !== 'alps' ? se.note : id === 'summer' ? '花と雪渓。混雑・夕立に注意' : id === 'autumn' ? '紅葉。朝晩は氷点下も' : id === 'rainy' ? '雨が続き、沢が増水。雪渓も大きい' : id === 'spring' ? '雪が多く残る。ピッケル・アイゼン必須' : '上級者向け。吹雪・深い雪・営業小屋なし';
+        const note = region !== 'alps' ? se.note : id === 'summer' ? '花と雪渓。混雑・夕立に注意' : id === 'autumn' ? '紅葉。朝晩は氷点下も' : id === 'rainy' ? '雨が続き、沢が増水。雪渓も大きい' : id === 'spring' ? '雪が多く残る。ピッケル・アイゼン必須' : '上級者向け。吹雪・深い雪・小屋は無人（ゲームの設定）';
         return opt(`<b>${esc(se.label)}</b><small>${se.month}/${se.day}〜・${note}</small>`, plan.season === id, () => {
           plan.season = id; noDate();
           // 季節を変えたら、選んでいるコースの行程もその季節のものにする（冬は冬用の行程）

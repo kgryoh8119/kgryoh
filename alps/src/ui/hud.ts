@@ -13,7 +13,7 @@ import { WEATHER } from '../sim/weather.ts';
 import { PACE } from '../sim/body.ts';
 import { ENERGY_MAX, bodyNotes, thirstPct } from '../sim/physio.ts';
 import { has, STAY_LABEL } from '../sim/gear.ts';
-import { openText, clinicOpen, type HutInfo, type Facility } from '../sim/huts.ts';
+import { clinicOpen, type HutInfo, type Facility } from '../sim/huts.ts';
 import { carriedKg, hutAt, monthDay, TIME_SCALES, type Action } from '../sim/game.ts';
 import { hm } from '../sim/route.ts';
 import { reliefImage } from '../sim/mapimage.ts';
@@ -676,8 +676,7 @@ export function createHud(o: HudOpts): Hud {
       if (h.tent) btns.push(btn('テントを張る（外）', tentFull(s, h.name) ? '満杯（39 張）' : tentOf(g) ? yen(h.tent.price * n) : 'テントがない', 'stay:tent', false, !tentOf(g)));
       if (h.charge) btns.push(btn('スマホを充電', h.charge === 'guest' ? (checked ? '宿泊者・1 時間' : '宿泊者のみ') : `${yen(h.charge)}・1 時間`, 'charge', false, h.charge === 'guest' && !checked));
       btns.push(btn('天気を聞く', '予報を教えてもらう', 'askWeather'));
-      const [m, dd] = monthDay(s);
-      if (h.clinic) btns.push(btn('診療所', clinicOpen(h, m, dd) ? '手当てを受ける' : '閉まっている', 'clinic', false, !clinicOpen(h, m, dd)));
+      if (h.clinic) btns.push(btn('診療所', clinicOpen(h, s.season) ? '手当てを受ける' : '夏山のあいだだけ', 'clinic', false, !clinicOpen(h, s.season)));
       note(`「いらっしゃい。おつかれさまでした」${checked ? 'ゆっくり休んでいこう。' : ''}`);
     } else if (q?.id === 'shop' && h) {
       const kid = !!p.fit.skills?.includes('kid') || p.charaId === 'magician';
@@ -716,7 +715,7 @@ export function createHud(o: HudOpts): Hud {
     } else if (q?.id === 'bench') {
       if (i.winter && h?.winterRoom) btns.push(btn('冬期小屋に泊まる', yen(h.winterRoom * n), 'stay:winter'));
       btns.push(rest(), btn('お湯を沸かす', has(g, 'stove') ? '30 分' : 'バーナーがない', 'cook', false, !has(g, 'stove')));
-      note(i.winter ? '小屋が閉まっている時期に使える、無人の部屋。' : '土間と板の間だけの、無人の避難小屋。体を休めたら、きれいにして出よう。');
+      note(i.winter ? '小屋に人がいない季節に使える、無人の部屋。' : '土間と板の間だけの、無人の避難小屋。体を休めたら、きれいにして出よう。');
     }
     if (q?.id === 'desk' && h && i.manned) koyariSec(s, h.name);
     if (btns.length || extra.length) sheetBody.append(sec(h ? `所持金 ${yen(p.money)}` : '', ...(btns.length ? [grid('grid2', ...btns)] : []), ...extra));
@@ -743,7 +742,6 @@ export function createHud(o: HudOpts): Hud {
     if (!here) { sheetTitle.textContent = '小屋'; sheetBody.innerHTML = '<p class="note">小屋のそばにいない。</p>'; return; }
     const { place, hut: h, open } = here;
     sheetTitle.textContent = place.name;
-    const [m, d] = monthDay(s);
     const people = 1 + s.party.length;
     const room = roomFor(place, h, open || !!s.sandbox);
     const into = () => { const b = btn('🚪 中に入る', room?.winter ? '冬期小屋（無人）' : room?.manned ? '受付・売店・ストーブ・食卓・窓からの眺め' : '無人の避難小屋', () => { o.act('enter'); closeSheet(); }); b.classList.add('wide'); return b; };
@@ -763,11 +761,11 @@ export function createHud(o: HudOpts): Hud {
     if (h.meal) li('meal', `軽食・弁当 ${yen(h.meal)}`);
     li('charge', !h.charge ? 'なし' : h.charge === 'guest' ? '宿泊者のみ（館内のコンセント）' : `1 回 ${yen(h.charge)}`);
     if (h.bath) li('bath', h.bath);
-    if (h.clinic) li('clinic', `${h.clinic}${clinicOpen(h, m, d) ? '（開いている）' : '（今は閉まっている）'}`);
-    if (h.winterRoom) li('winterRoom', `${yen(h.winterRoom)}（小屋が閉まっている時期に使える避難用の部屋）`);
+    if (h.clinic) li('clinic', h.clinic);
+    if (h.winterRoom) li('winterRoom', `${yen(h.winterRoom)}（小屋に人がいない季節に使える避難用の部屋）`);
     li('signal', h.signal ? '小屋の前で入る' : '入らない');
     if (h.cafe) li('cafe', h.cafe);
-    sheetBody.append(sec(`営業 ${openText(h)}・今日は${open ? '営業中' : '営業期間外'}`, `<ul class="fac" style="padding:0;margin:0">${rows.join('')}</ul>`, h.note ? `<p class="note">${esc(h.note)}</p>` : ''));
+    sheetBody.append(sec(open ? '小屋の設備' : 'いまの季節は無人（ゲームの設定）', '<p class="note official">最新の営業情報は各小屋の公式サイトで確認してください。</p>', `<ul class="fac" style="padding:0;margin:0">${rows.join('')}</ul>`, h.note ? `<p class="note">${esc(h.note)}</p>` : ''));
     const p = s.player, g = s.gear;
     const checked = s.checkedIn === h.name;
     const btns: HTMLElement[] = [];
@@ -781,12 +779,12 @@ export function createHud(o: HudOpts): Hud {
     if (h.meal) btns.push(btn('食堂で食べる', `${yen(h.meal * people)}・30 分`, 'buy:meal', false, !open));
     if (h.charge) btns.push(btn('スマホを充電', h.charge === 'guest' ? (checked ? '宿泊者・1 時間' : '宿泊者のみ') : `${yen(h.charge)}・1 時間`, 'charge', false, !open || (h.charge === 'guest' && !checked)));
     if (h.bath) btns.push(btn('お風呂に入る', checked ? h.bath : '宿泊者のみ', 'bath', false, !open || !checked));
-    if (h.clinic) btns.push(btn('診療所', clinicOpen(h, m, d) ? '手当てを受ける' : '閉まっている', 'clinic', false, !clinicOpen(h, m, d)));
+    if (h.clinic) btns.push(btn('診療所', clinicOpen(h, s.season) ? '手当てを受ける' : '夏山のあいだだけ', 'clinic', false, !clinicOpen(h, s.season)));
     btns.push(btn('トイレ', TOILET_NOTE, 'toilet', false, !open));
     btns.push(btn(p.mode === 'rest' ? '休憩をやめる' : 'ベンチで休憩', '', 'rest', p.mode === 'rest'));
     sheetBody.append(sec(`所持金 ${yen(p.money)}`, grid('grid2', ...btns)));
     if (open) koyariSec(s, h.name);
-    sheetBody.append(sec('', '<p class="fine">設備・料金は公式サイトなどをもとにした目安です。「※ゲーム上の設定」は確かめられていない項目です。実際の営業期間・料金・予約の要否は、各小屋の公式サイトで最新の情報を確認してください。</p>'));
+    sheetBody.append(sec('', '<p class="fine">「✓確認済み」は、設備があることを公式サイトなどで確かめた項目です。料金・時刻と、小屋に人がいる季節は、どの小屋も同じゲームの設定で、実際とは違います。</p>'));
   }
 
   // ---- 眠りのお知らせ

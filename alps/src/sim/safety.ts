@@ -2,7 +2,7 @@
 // 1 日に歩く時間の見方・小屋から連絡が来る時刻・勧める時刻の余裕は、ゲームの値（推定）。
 // 実際の予約先・空きは扱わない（各小屋の公式で確かめて予約する）
 import { courseH, lagText, phoneOn, signalOf } from './app.ts';
-import { hutOpen } from './huts.ts';
+import { hutStaffed } from './huts.ts';
 import { edgeCost, neighbors, outsideCost, Heap, type Route } from './route.ts';
 import { sunTimes, type SeasonDef } from './season.ts';
 import type { GameState } from './state.ts';
@@ -36,7 +36,7 @@ export interface TurnPlan {
 export function hutsOnRoute(t: Terrain, r: Route, season: SeasonDef): { place: Place; h: number }[] {
   const out: { place: Place; h: number }[] = [];
   for (const p of t.places) {
-    if (p.kind !== 'hut' || !p.hut?.lodge || !hutOpen(p.hut, season.month, season.day)) continue;
+    if (p.kind !== 'hut' || !p.hut?.lodge || !hutStaffed(t.region.id, season, p.hut)) continue;
     let bi = -1, bd = 150;
     // 往復の道では、行きに通る方を先に見つける
     r.pts.forEach((q, i) => { const d = Math.hypot(q.x - p.x, q.z - p.z); if (d < bd - 1) { bd = d; bi = i; } });

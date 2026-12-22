@@ -37,7 +37,7 @@ const areaText = (n: string) => { const d = peakDef(n); return d ? `${d.rank ? `
 function hutText(p: Place): string {
   const h = p.hut;
   if (!h) return '';
-  return [h.restOnly ? '休憩だけの小屋' : h.lodge ? '泊まれる山小屋' : '', h.tent ? 'テント場がある' : '', h.cafe ? `名物は${h.cafe}` : ''].filter(Boolean).join('。');
+  return [h.restOnly ? '休憩だけの小屋' : h.lodge ? '泊まれる山小屋' : '', h.tent ? 'テント場がある' : '', h.cafe ? `${h.cafe}もある` : ''].filter(Boolean).join('。');
 }
 /** 見晴らしのよい稜線か：尾根の上で、まわりが落ちている */
 function open(s: GameState): boolean {

@@ -1,7 +1,6 @@
 // 秋の進み方（指示書 13-4）：日付と標高で、色づき・見頃・落葉が変わる
 import { expect, test } from 'vitest';
 import { FALLS, SEASONS, dateText, fallAt, withFall, type Fall } from '../src/sim/season.ts';
-import { hutOpen, HUTS } from '../src/sim/huts.ts';
 import { leafCrowd } from '../src/sim/folk.ts';
 
 const se = (f: Fall) => withFall(SEASONS.autumn, f);
@@ -24,12 +23,8 @@ test('涸沢（2,300 m）は 9 月中旬に色づき始め、10 月上旬が見�
   expect(fallAt(SEASONS.summer, 2300)).toEqual({ turn: 0, drop: 0 });
 });
 
-test('日付が変わると、閉まる小屋・雪・混み方も変わる', () => {
+test('日付が変わると、雪・混み方も変わる', () => {
   expect(FALLS.map((_, i) => dateText(se(i as Fall), 0))).toEqual(['9月15日', '10月3日', '10月18日', '11月1日']);
-  const open = (f: Fall) => HUTS.filter((h) => h.lodge && hutOpen(h, se(f).month, se(f).day)).length;
-  expect(open(0)).toBeGreaterThanOrEqual(open(1));
-  expect(open(1)).toBeGreaterThan(open(2));
-  expect(open(2)).toBeGreaterThan(open(3));
   expect(se(3).icy).toBe(true);
   expect(Number.isFinite(se(1).snowline)).toBe(false);
   // 見頃の週末は涸沢が混む

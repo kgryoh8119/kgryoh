@@ -7,7 +7,7 @@ import type { GameState } from './state.ts';
 import type { Terrain } from './terrain.ts';
 import { heightAt } from './terrain.ts';
 import { clamp, smoothstep } from './noise.ts';
-import { hutInfo, hutOpen } from './huts.ts';
+import { hutInfo, hutStaffed } from './huts.ts';
 import { zoneMap, ZONES } from './zones.ts';
 import { say } from './log.ts';
 
@@ -262,11 +262,6 @@ export function heliCap(s: GameState): number | null {
   return cap;
 }
 
-function dateOf(s: GameState): [number, number] {
-  const d = new Date(Date.UTC(2026, s.season.month - 1, s.season.day + s.day));
-  return [d.getUTCMonth() + 1, d.getUTCDate()];
-}
-
 export function stepHelis(s: GameState, dt: number) {
   const p = s.player, t = s.terrain;
   for (let i = s.helis.length - 1; i >= 0; i--) {
@@ -295,7 +290,6 @@ export function stepHelis(s: GameState, dt: number) {
   if (s.heliCheck > 0) return;
   s.heliCheck = 30;
   if (!flyable(s) || s.helis.length >= 2 || s.courseId === 'maruyama') return;
-  const [mo, da] = dateOf(s);
   // ---- 荷揚げ（小屋が開いている季節の、朝から夕方まで）
   if (s.clock > 6.3 && s.clock < 16.5) {
     for (let i = 0; i < t.helipads.length; i++) {
@@ -303,7 +297,7 @@ export function stepHelis(s: GameState, dt: number) {
       const d = Math.hypot(hp.x - p.x, hp.z - p.z);
       if (d > 3500 || s.helis.some((h) => h.pad === i)) continue;
       const info = hutInfo(hp.hut);
-      if (!info || !hutOpen(info, mo, da)) continue;
+      if (!info || !hutStaffed(t.region.id, s.season, info)) continue;
       const yari = hp.hut === '槍ヶ岳山荘';
       // 平均の間隔（秒）：槍ヶ岳山荘はしょっちゅう、朝は多い
       const mean = (yari ? 1100 : 3600) / (s.clock < 11 ? 1.6 : 1);

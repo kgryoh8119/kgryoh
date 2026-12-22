@@ -54,9 +54,9 @@ export interface PracticeRegion {
   courses: Course[];
 }
 
-/** 茶屋（休憩だけ）。値段・営業日は確かめられていないので目安（推定） */
+/** 茶屋（休憩だけ）。値段はどこも同じゲームの値。営業日は入れない（指示書 11-1） */
 const chaya = (name: string, lat: number, lon: number, sure: Sure, note: string, o: Partial<HutInfo> = {}): PracticeRegion['huts'][number] => ({
-  name, lat, lon, sure, water: 200, shop: true, meal: 800, signal: true, open: [1, 1, 12, 31], restOnly: true, verified: [], note, ...o,
+  name, lat, lon, sure, water: 200, shop: true, meal: 800, signal: true, restOnly: true, verified: [], note, ...o,
 });
 
 // ---------------------------------------------------------------- 高尾・陣馬
@@ -173,13 +173,13 @@ const TANZAWA: PracticeRegion = {
     { name: '丹沢山', alt: 1567, rank: '百名山', area: '丹沢', note: '丹沢の山なみの中央。山頂にみやま山荘がある', kana: 'たんざわさん', lat: 35.47436, lon: 139.16269, sure: 'verified', open: 25 },
   ],
   huts: [
-    chaya('見晴茶屋', 35.41982, 139.16198, 'verified', '大倉尾根の下の茶屋。相模湾が見える。開くのは休日が中心'),
-    chaya('駒止茶屋', 35.42839, 139.16564, 'verified', '長い階段の上の茶屋。開くのは休日が中心'),
-    chaya('堀山の家', 35.43627, 139.16235, 'verified', '尾根の途中の小屋。休んでいることが多い', { water: null, shop: false, meal: undefined }),
-    chaya('花立山荘', 35.44571, 139.16246, 'verified', '急な階段を登り切った所の山荘。かき氷やおしるこで一息つける'),
-    { name: '尊仏山荘', box: { dx: 9.8, dz: -42.8, L: 14.6, W: 8.5, az: 20 }, lat: 35.45447, lon: 139.16335, sure: 'verified', lodge: 9000, cap: 150, water: 300, shop: true, meal: 1000, signal: true, open: [1, 1, 12, 31], verified: [], note: '塔ノ岳の山頂の山小屋。通年営業（料金はゲームの目安）' },
-    { name: 'みやま山荘', lat: 35.47449, lon: 139.16313, sure: 'verified', lodge: 9500, cap: 40, water: 300, shop: true, meal: 1000, signal: true, open: [1, 1, 12, 31], verified: [], note: '丹沢山の山頂の山小屋（料金・定員はゲームの目安）。予約制' },
-    chaya('鍋割山荘', 35.44392, 139.14161, 'verified', '名物は鍋焼きうどん。混む日は売り切れることがある', { meal: 1500 }),
+    chaya('見晴茶屋', 35.41982, 139.16198, 'verified', '大倉尾根の下の茶屋。相模湾が見える'),
+    chaya('駒止茶屋', 35.42839, 139.16564, 'verified', '長い階段の上の茶屋'),
+    chaya('堀山の家', 35.43627, 139.16235, 'verified', '尾根の途中の小屋。売店はない（ゲーム上の設定）', { water: null, shop: false, meal: undefined }),
+    chaya('花立山荘', 35.44571, 139.16246, 'verified', '急な階段を登り切った所の山荘。ここで一息つける'),
+    { name: '尊仏山荘', box: { dx: 9.8, dz: -42.8, L: 14.6, W: 8.5, az: 20 }, lat: 35.45447, lon: 139.16335, sure: 'verified', lodge: 9000, cap: 150, water: 300, shop: true, meal: 1000, signal: true, verified: [], note: '塔ノ岳の山頂の山小屋（料金・定員はゲームの目安）' },
+    { name: 'みやま山荘', lat: 35.47449, lon: 139.16313, sure: 'verified', lodge: 9000, cap: 40, water: 300, shop: true, meal: 1000, signal: true, verified: [], note: '丹沢山の山頂の山小屋（料金・定員はゲームの目安）' },
+    chaya('鍋割山荘', 35.44392, 139.14161, 'verified', '鍋割山の山頂の山荘。ひと休みできる'),
   ],
   heads: [
     { name: OKURA, lat: 35.40469, lon: 139.16909, sure: 'verified', note: '大倉バス停。渋沢駅へのバスが出ている。戸川公園のとなりで、水場とトイレがある' },
@@ -273,8 +273,8 @@ const TANIGAWA: PracticeRegion = {
     { name: '一ノ倉岳', alt: 1974, area: '谷川岳', note: '一ノ倉沢の上の、ササの広がる丸い山頂', kana: 'いちのくらだけ', lat: 36.84711, lon: 138.92437, sure: 'verified' },
   ],
   huts: [
-    { name: '谷川岳肩ノ小屋', map: '肩ノ小屋', lat: 36.83304, lon: 138.92971, sure: 'verified', lodge: 8000, cap: 40, water: 400, shop: true, meal: 1000, signal: true, open: [4, 29, 11, 5], verified: [], note: 'トマの耳のすぐ下の小屋。冬は閉まる（料金・定員・営業日はゲームの目安）' },
-    { name: '熊穴沢避難小屋', kind: 'shelter', lat: 36.82325, lon: 138.93605, sure: 'verified', water: null, shop: false, signal: false, open: [1, 1, 12, 31], restOnly: true, verified: [], note: '天神尾根の無人の避難小屋。積雪の時期は雪に埋まる' },
+    { name: '谷川岳肩ノ小屋', map: '肩ノ小屋', lat: 36.83304, lon: 138.92971, sure: 'verified', lodge: 9000, cap: 40, water: 300, shop: true, meal: 1000, signal: true, verified: [], note: 'トマの耳のすぐ下の小屋（料金・定員はゲームの目安）' },
+    { name: '熊穴沢避難小屋', kind: 'shelter', lat: 36.82325, lon: 138.93605, sure: 'verified', water: null, shop: false, signal: false, restOnly: true, verified: [], note: '天神尾根の無人の避難小屋。積雪の時期は雪に埋まる' },
   ],
   heads: [
     { name: TENJIN, lat: 36.81811, lon: 138.94911, sure: 'verified', note: 'ロープウェイの山頂駅（1,319 m）。最終の便の時刻に気をつける' },

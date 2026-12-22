@@ -10,7 +10,6 @@ import { has, packKg, WEAPONS } from '../sim/gear.ts';
 import { shakeAmp } from '../sim/rockfall.ts';
 import type { Rings } from './ground.ts';
 import type { GameState, GameEvent, Npc } from '../sim/state.ts';
-import { monthDay } from '../sim/game.ts';
 import { nearLight } from '../sim/moon.ts';
 import type { WeatherKind } from '../sim/weather.ts';
 import { dayOfYear, sunPosition } from '../sim/season.ts';
@@ -1151,8 +1150,8 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     });
     const day = U.uDay.value;
     if (s) glory.update(gl, gloryAt.set(s.player.x, s.player.y + 1.6, s.player.z), dt, day); else glory.mesh.visible = false;
-    // 小屋の窓：消灯のあとは入口の明かりだけ。閉まっている小屋のまわりでは灯らない
-    props.setNight(smoothstep(0.55, 0.1, day) * (s ? nearLight(terrain, px, pz, hour, ...monthDay(s)).lit : 1));
+    // 小屋の窓：消灯のあとは入口の明かりだけ。無人の小屋のまわりでは灯らない
+    props.setNight(smoothstep(0.55, 0.1, day) * (s ? nearLight(terrain, px, pz, hour, s.season).lit : 1));
     marks.setNight(smoothstep(0.55, 0.1, day));
     marks.update(dt, hour, ground.inNear, px, pz);
     renderer.toneMappingExposure = (1.12 + 0.85 * (1 - day)) * (shutter?.gain ?? 1);

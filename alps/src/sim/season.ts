@@ -27,7 +27,7 @@ export interface SeasonDef {
 export const SEASONS: Record<SeasonId, SeasonDef> = {
   spring: {
     id: 'spring', label: '残雪期（5月上旬）', month: 5, day: 4, crowd: 0.45,
-    note: '小屋は営業を始めたばかり。稜線や沢にまだ雪が多く、アイゼン・ピッケルが必要',
+    note: '稜線や沢にまだ雪が多く、アイゼン・ピッケルが必要',
     snowline: 2050, snowPer1000: 2.2, icy: true, snowfieldGrow: 90,
   },
   rainy: {
@@ -48,7 +48,7 @@ export const SEASONS: Record<SeasonId, SeasonDef> = {
   },
   winter: {
     id: 'winter', label: '冬山（12月末）', month: 12, day: 30, crowd: 0.12,
-    note: 'ほとんどの小屋は閉まっている（燕山荘の年末年始営業・冬期小屋を除く）。深い雪と強い冷え込み。上級者向け',
+    note: '小屋は無人で、冬期小屋かテントに泊まる（ゲームの設定）。深い雪と強い冷え込み。上級者向け',
     snowline: 1050, snowPer1000: 1.6, icy: true, snowfieldGrow: 0,
   },
 };
@@ -58,8 +58,8 @@ export type Fall = 0 | 1 | 2 | 3;
 export const FALLS: { label: string; short: string; note: string; def: Partial<SeasonDef> }[] = [
   { label: '秋山（9月中旬・色づき始め）', short: '9/15〜 色づき始め', note: '高い稜線の草もみじから始まる。ナナカマドとダケカンバはこれから', def: { month: 9, day: 15, crowd: 0.75 } },
   { label: '秋山（10月上旬・紅葉）', short: '10/3〜 涸沢の見頃', note: '標高 2,000〜2,500 m のカールが見頃。週末はとても混む', def: {} },
-  { label: '秋山（10月中旬・紅葉は中腹へ）', short: '10/18〜 中腹の見頃', note: '稜線は葉が落ち、1,500〜2,000 m の森が見頃。閉まる小屋が出はじめる', def: { month: 10, day: 18, crowd: 0.5 } },
-  { label: '晩秋（11月上旬・初雪のあと）', short: '11/1〜 上高地のカラマツ', note: '谷のカラマツが金色。稜線はうっすら雪で凍る。ほとんどの小屋は 3 日ごろに閉まる', def: { month: 11, day: 1, crowd: 0.25, snowline: 2700, snowPer1000: 0.4, icy: true } },
+  { label: '秋山（10月中旬・紅葉は中腹へ）', short: '10/18〜 中腹の見頃', note: '稜線は葉が落ち、1,500〜2,000 m の森が見頃', def: { month: 10, day: 18, crowd: 0.5 } },
+  { label: '晩秋（11月上旬・初雪のあと）', short: '11/1〜 上高地のカラマツ', note: '谷のカラマツが金色。稜線はうっすら雪で凍る', def: { month: 11, day: 1, crowd: 0.25, snowline: 2700, snowPer1000: 0.4, icy: true } },
 ];
 export const withFall = (se: SeasonDef, f: Fall | undefined): SeasonDef => (se.id === 'autumn' && f !== undefined && f !== 1 ? { ...se, ...FALLS[f].def, label: FALLS[f].label } : se);
 

@@ -1,14 +1,18 @@
-// 山小屋の設備（宿泊・テント場・水・売店・充電・風呂・診療所・冬期小屋）と営業期間。
-// 公式サイトや山の情報サイトで確かめられたものは verified に入れ、それ以外は「ゲーム上の設定」として扱う。
-// 料金はすべて目安。実際の営業期間・料金・予約の要否は各小屋の公式情報で確認すること。
+// 山小屋の設備（宿泊・テント場・水・売店・充電・風呂・診療所・冬期小屋）。
+// 設備があることを公式サイトや山の情報サイトで確かめられたものは verified に入れ、それ以外は「ゲーム上の設定」として扱う。
+// 実在の小屋の営業期間・料金・時刻・決まり・名物は入れない（指示書 11-1）。料金はどの小屋も同じゲームの値、人がいる季節は hutStaffed で決める。
+// 画面には「最新の営業情報は各小屋の公式サイトで確認してください」と出す
 
 import { PRACTICE } from './practice.ts';
+import { fujiOpen, FUJI_ROUTES, type FujiRoute } from './fujirules.ts';
+import type { RegionId } from './regions.ts';
+import type { SeasonDef } from './season.ts';
 
 export type Facility = 'lodge' | 'tent' | 'water' | 'shop' | 'meal' | 'charge' | 'bath' | 'clinic' | 'winterRoom' | 'signal' | 'cafe';
 
 export interface HutInfo {
   name: string;
-  /** 1 泊 2 食（円、目安）。なければ泊まれない */
+  /** 1 泊 2 食（円、ゲームの値）。なければ泊まれない */
   lodge?: number;
   /** 収容人数の目安（混み具合と眠りの質に使う） */
   cap?: number;
@@ -21,19 +25,17 @@ export interface HutInfo {
   meal?: number;
   /** 充電：guest＝宿泊者のみ、paid＝有料（1 回、円） */
   charge?: 'guest' | number;
-  /** 風呂（入れる時間の目安など） */
+  /** 風呂 */
   bath?: string;
-  /** 夏の診療所（期間） */
+  /** 夏の診療所 */
   clinic?: string;
   /** 冬期小屋（1 泊、円） */
   winterRoom?: number;
   /** 携帯電話の電波（小屋の前） */
   signal: boolean;
   cafe?: string;
-  /** 営業期間 [開始月, 日, 終了月, 日] */
-  open: [number, number, number, number];
-  /** 期間外の特別営業（年末年始など） */
-  extraOpen?: { from: [number, number]; to: [number, number]; note: string };
+  /** 富士山：小屋のあるルート（開山期間に合わせる） */
+  trail?: FujiRoute[];
   /** 確かめられた項目 */
   verified: Facility[];
   note?: string;
@@ -41,93 +43,86 @@ export interface HutInfo {
   restOnly?: boolean;
 }
 
-const RIDGE_WATER = 200;
+/** 料金（円）：どの小屋も同じ、ゲームの値 */
+const RIDGE_WATER = 200, LODGE = 15000, MEAL = 1200, TENT = 2000, WINTER_ROOM = 1000;
 
 export const HUTS: HutInfo[] = [
   {
-    name: '燕山荘', lodge: 16000, cap: 600, tent: { price: 2000 }, water: RIDGE_WATER, shop: true, meal: 1300,
-    charge: 'guest', signal: true, cafe: '喫茶室（ケーキ・コーヒー）', open: [4, 25, 11, 23],
-    extraOpen: { from: [12, 24], to: [1, 3], note: '年末年始営業（予約制）' },
-    verified: ['lodge', 'tent', 'charge', 'cafe'],
-    note: '館内のコンセントは宿泊者のみ。モバイルバッテリーの充電は屋外で',
+    name: '燕山荘', lodge: LODGE, cap: 600, tent: { price: TENT }, water: RIDGE_WATER, shop: true, meal: MEAL,
+    charge: 'guest', signal: true, cafe: '飲み物と軽食', verified: ['lodge', 'tent', 'charge', 'cafe'],
   },
   {
-    name: '合戦小屋', water: RIDGE_WATER, shop: true, meal: 900, signal: true, open: [4, 25, 11, 23], restOnly: true,
-    verified: [], note: '宿泊はできない休憩小屋（ゲーム上の設定）。夏はスイカが名物',
+    name: '合戦小屋', water: RIDGE_WATER, shop: true, meal: MEAL, signal: true, restOnly: true,
+    verified: [], note: '宿泊はできない休憩小屋（ゲーム上の設定）',
   },
-  { name: '大天荘', lodge: 15500, cap: 200, tent: { price: 2000 }, water: RIDGE_WATER, shop: true, meal: 1200, signal: true, open: [6, 20, 10, 20], verified: ['lodge', 'tent'] },
-  { name: '大天井ヒュッテ', lodge: 14000, cap: 60, water: RIDGE_WATER, shop: true, signal: false, open: [7, 15, 10, 10], verified: ['lodge'] },
-  { name: 'ヒュッテ西岳', lodge: 15000, cap: 80, tent: { price: 2000 }, water: RIDGE_WATER, shop: true, signal: true, open: [7, 1, 10, 10], verified: ['lodge'] },
+  { name: '大天荘', lodge: LODGE, cap: 200, tent: { price: TENT }, water: RIDGE_WATER, shop: true, meal: MEAL, signal: true, verified: ['lodge', 'tent'] },
+  { name: '大天井ヒュッテ', lodge: LODGE, cap: 60, water: RIDGE_WATER, shop: true, signal: false, verified: ['lodge'] },
+  { name: 'ヒュッテ西岳', lodge: LODGE, cap: 80, tent: { price: TENT }, water: RIDGE_WATER, shop: true, signal: true, verified: ['lodge'] },
   {
-    name: '槍ヶ岳山荘', lodge: 17000, cap: 650, tent: { price: 2000 }, water: RIDGE_WATER, shop: true, meal: 1300,
-    clinic: '7月20日〜8月20日ごろ（大学の医師ボランティア）', winterRoom: 1000, signal: true, cafe: 'カフェ（槍を見上げて）',
-    open: [4, 25, 11, 3], verified: ['lodge', 'tent', 'winterRoom', 'clinic', 'signal'],
+    name: '槍ヶ岳山荘', lodge: LODGE, cap: 650, tent: { price: TENT }, water: RIDGE_WATER, shop: true, meal: MEAL,
+    clinic: '夏山のあいだだけ（ゲーム上の設定）', winterRoom: WINTER_ROOM, signal: true, cafe: '飲み物と軽食',
+    verified: ['lodge', 'tent', 'winterRoom', 'clinic', 'signal'],
     note: 'テント場は小屋の南に約 40 張。満杯のときは殺生ヒュッテのテント場へ',
   },
-  { name: '殺生ヒュッテ', lodge: 15000, cap: 100, tent: { price: 2000 }, water: RIDGE_WATER, shop: true, signal: true, open: [7, 1, 10, 15], verified: ['lodge'] },
-  { name: 'ヒュッテ大槍', lodge: 15500, cap: 80, water: RIDGE_WATER, shop: true, signal: true, open: [7, 1, 10, 15], verified: ['lodge'] },
+  { name: '殺生ヒュッテ', lodge: LODGE, cap: 100, tent: { price: TENT }, water: RIDGE_WATER, shop: true, signal: true, verified: ['lodge'] },
+  { name: 'ヒュッテ大槍', lodge: LODGE, cap: 80, water: RIDGE_WATER, shop: true, signal: true, verified: ['lodge'] },
   {
-    name: '南岳小屋', lodge: 16000, cap: 100, tent: { price: 2000 }, water: RIDGE_WATER, shop: true, signal: true,
-    open: [7, 11, 10, 11], verified: ['lodge'], note: '2026 年は 7/11〜10/11 の予約制。大キレットの手前の最後の小屋',
+    name: '南岳小屋', lodge: LODGE, cap: 100, tent: { price: TENT }, water: RIDGE_WATER, shop: true, signal: true,
+    verified: ['lodge'], note: '大キレットの手前の最後の小屋',
   },
   {
-    name: '北穂高小屋', lodge: 16500, cap: 150, tent: { price: 2000, where: '北穂高岳南稜テント場' }, water: RIDGE_WATER, shop: true, meal: 1200,
-    signal: true, cafe: '展望テラス', open: [4, 27, 11, 3], verified: ['lodge', 'tent'], note: '北穂高岳の山頂まで約 10 分',
+    name: '北穂高小屋', lodge: LODGE, cap: 150, tent: { price: TENT, where: '北穂高岳南稜テント場' }, water: RIDGE_WATER, shop: true, meal: MEAL,
+    signal: true, cafe: '飲み物と軽食', verified: ['lodge', 'tent'], note: '北穂高岳の山頂まで約 10 分',
   },
   {
-    name: '穂高岳山荘', lodge: 16500, cap: 280, tent: { price: 2000 }, water: RIDGE_WATER, shop: true, meal: 1200, winterRoom: 1000,
-    signal: true, open: [4, 27, 11, 3], verified: ['lodge', 'signal'], note: '小屋の一部で無料 Wi-Fi',
+    name: '穂高岳山荘', lodge: LODGE, cap: 280, tent: { price: TENT }, water: RIDGE_WATER, shop: true, meal: MEAL, winterRoom: WINTER_ROOM,
+    signal: true, verified: ['lodge', 'signal'],
   },
-  { name: '涸沢小屋', lodge: 16000, cap: 300, tent: { price: 2000, where: '涸沢テント場' }, water: 0, shop: true, meal: 1200, signal: true, open: [4, 27, 11, 3], verified: ['lodge'] },
-  { name: '涸沢ヒュッテ', lodge: 16000, cap: 400, tent: { price: 2000, where: '涸沢テント場' }, water: 0, shop: true, meal: 1200, signal: true, cafe: '売店（おでん・ビール）', open: [4, 27, 11, 3], verified: ['lodge'] },
+  { name: '涸沢小屋', lodge: LODGE, cap: 300, tent: { price: TENT, where: '涸沢テント場' }, water: 0, shop: true, meal: MEAL, signal: true, verified: ['lodge'] },
+  { name: '涸沢ヒュッテ', lodge: LODGE, cap: 400, tent: { price: TENT, where: '涸沢テント場' }, water: 0, shop: true, meal: MEAL, signal: true, cafe: '飲み物と軽食', verified: ['lodge'] },
   {
-    name: '槍沢ロッヂ', lodge: 15000, cap: 200, tent: { price: 2000, where: 'ババ平テント場' }, water: 0, shop: true, meal: 1100,
-    bath: '15:00〜17:00（石けん・シャンプーは使えない）', signal: false, open: [4, 27, 11, 3], verified: ['lodge', 'bath'],
+    name: '槍沢ロッヂ', lodge: LODGE, cap: 200, tent: { price: TENT, where: 'ババ平テント場' }, water: 0, shop: true, meal: MEAL,
+    bath: '夕方', signal: false, verified: ['lodge', 'bath'],
   },
-  { name: '横尾山荘', lodge: 15000, cap: 250, tent: { price: 2000, where: '横尾キャンプ場' }, water: 0, shop: true, meal: 1100, bath: '夕方', signal: false, open: [4, 27, 11, 3], verified: ['lodge'] },
-  { name: '徳澤園', lodge: 16000, cap: 120, tent: { price: 2000, where: '徳沢キャンプ場' }, water: 0, shop: true, meal: 1200, bath: '夕方', signal: false, cafe: 'ソフトクリーム', open: [4, 27, 11, 3], verified: ['lodge'] },
-  { name: '徳沢ロッヂ', lodge: 16000, cap: 80, water: 0, shop: true, meal: 1200, bath: '夕方', signal: false, open: [4, 27, 11, 3], verified: ['lodge'] },
-  { name: '常念小屋', lodge: 15500, cap: 200, tent: { price: 2000 }, water: RIDGE_WATER, shop: true, meal: 1200, signal: true, open: [4, 27, 11, 3], verified: ['lodge'] },
-  { name: '蝶ヶ岳ヒュッテ', lodge: 15500, cap: 200, tent: { price: 2000 }, water: RIDGE_WATER, shop: true, meal: 1200, signal: true, open: [4, 27, 11, 3], verified: ['lodge'] },
-  { name: '大滝山荘', lodge: 12000, cap: 40, water: RIDGE_WATER, shop: false, signal: true, open: [7, 15, 9, 15], verified: [] },
-  { name: '岳沢小屋', lodge: 15000, cap: 100, tent: { price: 2000 }, water: 0, shop: true, meal: 1200, signal: false, open: [4, 27, 11, 3], verified: ['lodge'] },
-  { name: '西穂山荘', lodge: 15000, cap: 150, tent: { price: 2000 }, water: RIDGE_WATER, shop: true, meal: 1100, signal: true, open: [1, 1, 12, 31], verified: [], note: '冬も営業（ゲーム上の設定）' },
-  { name: '双六小屋', lodge: 15500, cap: 200, tent: { price: 2000 }, water: 0, shop: true, meal: 1200, signal: false, open: [7, 1, 10, 20], verified: [] },
-  { name: '三俣山荘', lodge: 15500, cap: 100, tent: { price: 2000 }, water: 0, shop: true, meal: 1200, signal: false, open: [7, 1, 10, 15], verified: [] },
-  { name: '鏡平山荘', lodge: 15500, cap: 100, water: 0, shop: true, meal: 1200, signal: false, open: [7, 1, 10, 15], verified: [] },
-  { name: '槍平小屋', lodge: 15000, cap: 100, tent: { price: 2000 }, water: 0, shop: true, meal: 1100, signal: false, open: [7, 1, 10, 15], verified: [] },
-  // 以下 5 軒は営業期間・料金とも、確かめられていないゲーム上の設定（目安）
-  { name: '黒部五郎小舎', lodge: 15500, cap: 100, tent: { price: 2000 }, water: 0, shop: true, meal: 1200, signal: false, open: [7, 1, 10, 10], verified: [] },
-  { name: '雲ノ平山荘', lodge: 16000, cap: 70, tent: { price: 2000, where: '雲ノ平キャンプ場' }, water: RIDGE_WATER, shop: true, meal: 1200, signal: false, open: [7, 1, 9, 30], verified: [], note: '雨水を使う高原の小屋（ゲーム上の設定）' },
-  { name: '水晶小屋', lodge: 15500, cap: 30, water: RIDGE_WATER, shop: true, signal: false, open: [7, 1, 9, 30], verified: [], note: '小さな稜線の小屋。水は貴重（ゲーム上の設定）' },
-  { name: '晴嵐荘', lodge: 13000, cap: 50, water: 0, shop: true, bath: '湯俣温泉の内湯', signal: false, open: [7, 1, 10, 15], verified: [] },
+  { name: '横尾山荘', lodge: LODGE, cap: 250, tent: { price: TENT, where: '横尾キャンプ場' }, water: 0, shop: true, meal: MEAL, bath: '夕方', signal: false, verified: ['lodge'] },
+  { name: '徳澤園', lodge: LODGE, cap: 120, tent: { price: TENT, where: '徳沢キャンプ場' }, water: 0, shop: true, meal: MEAL, bath: '夕方', signal: false, cafe: '飲み物と軽食', verified: ['lodge'] },
+  { name: '徳沢ロッヂ', lodge: LODGE, cap: 80, water: 0, shop: true, meal: MEAL, bath: '夕方', signal: false, verified: ['lodge'] },
+  { name: '常念小屋', lodge: LODGE, cap: 200, tent: { price: TENT }, water: RIDGE_WATER, shop: true, meal: MEAL, signal: true, verified: ['lodge'] },
+  { name: '蝶ヶ岳ヒュッテ', lodge: LODGE, cap: 200, tent: { price: TENT }, water: RIDGE_WATER, shop: true, meal: MEAL, signal: true, verified: ['lodge'] },
+  { name: '大滝山荘', lodge: LODGE, cap: 40, water: RIDGE_WATER, shop: false, signal: true, verified: [] },
+  { name: '岳沢小屋', lodge: LODGE, cap: 100, tent: { price: TENT }, water: 0, shop: true, meal: MEAL, signal: false, verified: ['lodge'] },
+  { name: '西穂山荘', lodge: LODGE, cap: 150, tent: { price: TENT }, water: RIDGE_WATER, shop: true, meal: MEAL, signal: true, verified: [] },
+  { name: '双六小屋', lodge: LODGE, cap: 200, tent: { price: TENT }, water: 0, shop: true, meal: MEAL, signal: false, verified: [] },
+  { name: '三俣山荘', lodge: LODGE, cap: 100, tent: { price: TENT }, water: 0, shop: true, meal: MEAL, signal: false, verified: [] },
+  { name: '鏡平山荘', lodge: LODGE, cap: 100, water: 0, shop: true, meal: MEAL, signal: false, verified: [] },
+  { name: '槍平小屋', lodge: LODGE, cap: 100, tent: { price: TENT }, water: 0, shop: true, meal: MEAL, signal: false, verified: [] },
+  { name: '黒部五郎小舎', lodge: LODGE, cap: 100, tent: { price: TENT }, water: 0, shop: true, meal: MEAL, signal: false, verified: [] },
+  { name: '雲ノ平山荘', lodge: LODGE, cap: 70, tent: { price: TENT, where: '雲ノ平キャンプ場' }, water: RIDGE_WATER, shop: true, meal: MEAL, signal: false, verified: [], note: '雨水を使う高原の小屋（ゲーム上の設定）' },
+  { name: '水晶小屋', lodge: LODGE, cap: 30, water: RIDGE_WATER, shop: true, signal: false, verified: [], note: '小さな稜線の小屋。水は貴重（ゲーム上の設定）' },
+  { name: '晴嵐荘', lodge: LODGE, cap: 50, water: 0, shop: true, bath: '夕方（温泉）', signal: false, verified: [] },
   {
-    name: '湯俣山荘', water: 0, shop: false, signal: false, open: [7, 1, 10, 15], restOnly: true, verified: [],
-    note: '長く休業していると言われる建物。ゲームでは泊まれない（営業していれば要見直し）',
+    name: '湯俣山荘', water: 0, shop: false, signal: false, restOnly: true, verified: [],
+    note: 'ゲームでは泊まれない建物（ゲーム上の設定）',
   },
-  { name: 'ワサビ平小屋', lodge: 14000, cap: 100, tent: { price: 2000 }, water: 0, shop: true, signal: false, open: [7, 1, 10, 20], verified: [] },
+  { name: 'ワサビ平小屋', lodge: LODGE, cap: 100, tent: { price: TENT }, water: 0, shop: true, signal: false, verified: [] },
 ];
 
 const byName = new Map(HUTS.map((h) => [h.name, h]));
 export const hutInfo = (name: string): HutInfo | undefined => byName.get(name) ?? PRACTICE.flatMap((r) => r.huts).find((h) => h.name === name);
 
-const md = (m: number, d: number) => m * 100 + d;
+/** 山域に人のいる小屋があるかの、ゲームの決まり（実在の小屋の営業期間は入れない。指示書 11-1）。低い山は一年中、ほかは冬山のあいだ無人 */
+const ALL_YEAR: RegionId[] = ['takao', 'tanzawa'];
 
-/** その日に営業しているか（期間外でも冬期小屋は使える） */
-export function hutOpen(h: HutInfo, month: number, day: number): boolean {
-  const v = md(month, day);
-  const [m1, d1, m2, d2] = h.open;
-  if (v >= md(m1, d1) && v <= md(m2, d2)) return true;
-  if (h.extraOpen) {
-    const a = md(...h.extraOpen.from), b = md(...h.extraOpen.to);
-    if (a <= b ? v >= a && v <= b : v >= a || v <= b) return true;
-  }
-  return false;
+/**
+ * 小屋に人がいるか（泊まる・買う・食べるができるか）。山域と季節だけで決め、どの小屋も同じ。
+ * 富士山だけは、登山道の開山期間（公に決まっている入山の決まり。fujirules.ts）に合わせる
+ */
+export function hutStaffed(region: RegionId, se: Pick<SeasonDef, 'id' | 'month' | 'day'>, h?: HutInfo): boolean {
+  if (region === 'fuji') return (h?.trail ?? FUJI_ROUTES).some((r) => fujiOpen(r, se.month, se.day));
+  return ALL_YEAR.includes(region) || se.id !== 'winter';
 }
 
-export const openText = (h: HutInfo) => `${h.open[0]}/${h.open[1]}〜${h.open[2]}/${h.open[3]}${h.extraOpen ? `・${h.extraOpen.note}` : ''}`;
-
-/** 夏の診療所が開いているか（槍ヶ岳山荘の目安：7/20〜8/20） */
-export const clinicOpen = (h: HutInfo, month: number, day: number) => !!h.clinic && md(month, day) >= md(7, 20) && md(month, day) <= md(8, 20);
+/** 診療所で手当てを受けられるか：夏山のあいだだけ（ゲームの決まり） */
+export const clinicOpen = (h: HutInfo, se: Pick<SeasonDef, 'id'>) => !!h.clinic && se.id === 'summer';
 
 export const PARK_RULE = '中部山岳国立公園では、決められたテント場以外でのキャンプは禁止（命を守るための緊急のビバークを除く）';
