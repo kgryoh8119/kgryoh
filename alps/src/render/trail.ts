@@ -4,6 +4,7 @@
 // - 小石・木の根・道ばたのササ・草・花（季節と標高で変える）
 // 段の高さは、足を地面に合わせるとき（groundY）にも使う
 import * as THREE from 'three';
+import { fallAt } from '../sim/season.ts';
 import { clamp } from '../sim/noise.ts';
 import { S, F, hutsNear, insideHut, groundAt, trailDistAt, type Terrain } from '../sim/terrain.ts';
 import type { TrailFeat } from '../sim/features.ts';
@@ -438,13 +439,13 @@ export function buildTrailDetail(
             // ササ（森と、森林限界の下の草地）。冬は雪の下
             if (rr(61) < (zn === Z.FOREST ? 0.75 : 0.5) * dens) {
               const h = (0.35 + 0.45 * rr(62) + row * 0.2) * (alt > 2200 ? 0.7 : 1);
-              col.copy(season === 'autumn' ? C(104, 118, 56) : C(70, 112, 48)).multiplyScalar(0.8 + 0.35 * rr(63));
+              col.copy(C(70, 112, 48)).lerp(C(104, 118, 56), fallAt(t.season, alt).turn).multiplyScalar(0.8 + 0.35 * rr(63));
               deco(sasa, gx, gy - 0.05, gz, rr(64) * 6, h * (0.8 + 0.5 * rr(65)), h, h * (0.8 + 0.5 * rr(66)), col);
             }
           } else if (zn === Z.HAIMATSU || zn === Z.MEADOW || zn === Z.GRAVEL || zn === Z.ROCK) {
             if (rr(67) < (zn === Z.ROCK ? 0.25 : 0.8) * dens) {
               const h = (0.2 + 0.25 * rr(68)) * (zn === Z.MEADOW ? 1.3 : 1);
-              col.copy(season === 'autumn' ? C(150, 112, 60) : C(96, 124, 62)).multiplyScalar(0.8 + 0.35 * rr(69));
+              col.copy(C(96, 124, 62)).lerp(C(150, 112, 60), fallAt(t.season, alt, -5).turn).multiplyScalar(0.8 + 0.35 * rr(69));
               deco(grass, gx, gy - 0.02, gz, rr(70) * 6, h, h, h, col);
               // 高山の花：種ごとに、形・色・草丈・咲く月・標高・場所（砂れき・草原・湿地・岩場）で出し分ける（sim/zukan.ts の SPECIES）。咲く月を外れた花は咲かせない
               if (rr(71) < 0.55) {

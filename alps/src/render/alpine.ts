@@ -2,6 +2,7 @@
 // 絵はすべてコードで描く。足もとの近く（ハイマツ 9〜16 m、草 7〜12 m）だけに置き、少し歩くごとに置き直す。
 // 遠くのハイマツは props.ts の軽い塊のまま。近くではその塊の上に針葉の束をかぶせる（塊は株の中の暗がりになる）
 import * as THREE from 'three';
+import { fallAt } from '../sim/season.ts';
 import { S, trailDistAt, type Terrain } from '../sim/terrain.ts';
 import { hash2 } from '../sim/trees.ts';
 import { inScrub, scrubAt, SCRUB_SP } from '../sim/scrub.ts';
@@ -291,7 +292,7 @@ export function createAlpine(): Alpine {
       const all = [...pines, grass, dwarf];
       for (const m of all) m.count = 0;
       const i0 = Math.min(t.nz - 1, Math.max(0, Math.round(pz / t.cell))) * t.nx + Math.min(t.nx - 1, Math.max(0, Math.round(px / t.cell)));
-      const autumn = t.season.id === 'autumn';
+      const autumn = t.season.id === 'autumn', ONE = new THREE.Color(1, 1, 1);
       if (t.h[i0] > 1900) {
         // ---- ハイマツの針葉
         const R = 6 + 10 * k;
@@ -321,7 +322,7 @@ export function createAlpine(): Alpine {
           const isG = hash2(gx, gz, 44) < (g === S.MEADOW ? 0.75 : 0.5), h = (isG ? 0.09 + 0.1 * hash2(gx, gz, 45) : 0.07 + 0.06 * hash2(gx, gz, 45)) * Math.min(1, (R2 - d) / 1.5 + 0.3);
           col.setScalar(0.75 + 0.45 * hash2(gx, gz, 46));
           // 秋：草もみじと、赤く色づく背の低い木（ウラシマツツジなど）
-          if (autumn) col.multiply(isG ? col2.copy(srgb(255, 214, 150)) : hash2(gx, gz, 47) < 0.55 ? col2.setRGB(2.6, 0.42, 0.45) : col2.setRGB(1.3, 0.95, 0.6));
+          if (autumn) col.multiply((isG ? col2.copy(srgb(255, 214, 150)) : hash2(gx, gz, 47) < 0.55 ? col2.setRGB(2.6, 0.42, 0.45) : col2.setRGB(1.3, 0.95, 0.6)).lerp(ONE, 1 - fallAt(t.season, t.h[i], -5).turn));
           put(isG ? grass : dwarf, x, surf(x, z), z, hash2(gx, gz, 48) * 6.3, h * 1.5, h, h * 1.5);
         }
       }

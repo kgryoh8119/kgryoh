@@ -13,7 +13,7 @@ import { patchWeight } from '../sim/yari.ts';
 import type { RingData } from '../sim/data.ts';
 
 export interface Rings { near: RingData; mid: RingData; far: RingData }
-import type { SeasonId } from '../sim/season.ts';
+import { fallAt, type SeasonId } from '../sim/season.ts';
 import { LAYER_FAR, LAYER_NEAR, patchMaterial, srgb } from './shared.ts';
 import { closeGround } from './alpine.ts';
 
@@ -27,7 +27,12 @@ type RGB = [number, number, number];
 const C = (r: number, g: number, b: number): RGB => { const c = srgb(r, g, b); return [c.r, c.g, c.b]; };
 
 /** 季節ごとの地表の色 */
-function palette(season: SeasonId, lava = false) {
+function palette(season: SeasonId, lava = false, turn = 1): Record<keyof ReturnType<typeof paletteOf>, RGB> {
+  // 秋の初め：夏の色と秋の色のあいだ
+  if (season === 'autumn' && turn < 1) { const a = paletteOf('summer', lava), b = paletteOf('autumn', lava); return Object.fromEntries(Object.keys(b).map((k) => [k, mix3(a[k as keyof typeof a], b[k as keyof typeof b], turn)])) as ReturnType<typeof paletteOf>; }
+  return paletteOf(season, lava);
+}
+function paletteOf(season: SeasonId, lava: boolean) {
   const base0 = {
     conifer: C(48, 76, 44), broad: C(76, 112, 50), haimatsu: C(60, 94, 50), sasa: C(96, 126, 58), meadow: C(128, 142, 88),
     scree: C(150, 143, 132), rock: C(118, 111, 104), cliff: C(100, 96, 93), gravel: C(186, 181, 170), water: C(62, 104, 116),
@@ -46,13 +51,16 @@ function palette(season: SeasonId, lava = false) {
   }
   return { ...base, broad2: C(80, 112, 48) };
 }
-type Pal = ReturnType<typeof palette>;
+type Pal = ReturnType<typeof paletteOf>;
 
 const hash = (i: number) => {
   let h = Math.imul(i ^ 0x9e3779b9, 0x85ebca6b);
   h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16;
   return (h >>> 0) / 4294967296;
 };
+
+/** 紅葉の濃さ：色づきから、散った分を引く */
+const fallK = (t: Terrain, y: number) => { const f = fallAt(t.season, y + t.region.vegShift * 0.5); return f.turn * (1 - 0.7 * f.drop); };
 
 /** 15 m 格子の 1 つの色 */
 function cellColor(t: Terrain, pal: Pal, i: number, slope: number, out: number[]) {
@@ -71,12 +79,12 @@ function cellColor(t: Terrain, pal: Pal, i: number, slope: number, out: number[]
   else if (g === S.FOREST) {
     if (v === V.BROAD) {
       // 紅葉は標高 1500〜2400 m ごろ。低いところはまだ緑が残る
-      const k = t.season.id === 'autumn' ? smoothstep(1250, 1650, y) : t.season.id === 'spring' ? 1 - smoothstep(1500, 1800, y + t.region.vegShift * 0.6) : 0.5;
+      const k = t.season.id === 'autumn' ? fallK(t, y) : t.season.id === 'spring' ? 1 - smoothstep(1500, 1800, y + t.region.vegShift * 0.6) : 0.5;
       const b2 = r > 0.55 ? pal.broad2 : pal.broad;
       c = t.season.id === 'autumn' || t.season.id === 'spring' ? mix3(pal.conifer, b2, k * 0.85 + 0.1) : mix3(pal.broad, pal.broad2, r);
       // 秋：紅葉の色は木（props.ts）が持つ。地面は落ち葉と下草の色にとどめ、格子ごとにむらを付ける
       // （地面まで紅葉の色に塗ると、涸沢が一面オレンジになった。指示書 18-9）
-      if (t.season.id === 'autumn') c = mix3(c, AUTUMN_FLOOR, 0.5 + 0.3 * r);
+      if (t.season.id === 'autumn') c = mix3(c, AUTUMN_FLOOR, (0.5 + 0.3 * r) * fallAt(t.season, y + t.region.vegShift * 0.5).turn);
     } else c = pal.conifer;
   } else if (g === S.HAIMATSU) c = pal.haimatsu;
   else if (g === S.MEADOW) c = v === V.SASA ? pal.sasa : pal.meadow;
@@ -256,7 +264,7 @@ export function createGround(): Ground {
     for (const ch of chunks) { group.remove(ch.mesh); for (const g of ch.cache.values()) g.dispose(); }
     chunks = [];
     t = nt;
-    pal = palette(nt.season.id, nt.region.above === 'lava');
+    pal = palette(nt.season.id, nt.region.above === 'lava', fallAt(nt.season, 2400 + nt.region.vegShift * 0.5).turn);
     const ncx = Math.ceil((nt.nx - 1) / CH), ncz = Math.ceil((nt.nz - 1) / CH);
     for (let cz = 0; cz < ncz; cz++) for (let cx = 0; cx < ncx; cx++) {
       const mesh = new THREE.Mesh(new THREE.BufferGeometry(), coreMat);
@@ -571,7 +579,7 @@ export function createGround(): Ground {
       else if (low && y < 1600 && yv < 2450) c = mix3(mix3(P.town, P.field, hash(j * n + i + 7)), mix3(P.broad, P.conifer, 0.4), smoothstep(0.06, 0.2, sl));
       else if (y < 700) c = mix3(P.town, P.field, hash(j * n + i + 7));
       else if (y < 1600) c = mix3(P.field, mix3(P.broad, P.conifer, 0.5), smoothstep(700, 1000, y));
-      else if (yv < 2450) c = se === 'autumn' && y < 2300 ? mix3(P.conifer, P.broad, 0.45) : P.conifer;
+      else if (yv < 2450) c = se === 'autumn' && y < 2300 ? mix3(P.conifer, P.broad, 0.45 * fallK(t!, y)) : P.conifer;
       else if (low && t!.region.above === 'sasa' && y < 2300) c = P.sasa;
       else if (t!.region.above === 'lava') c = P.scree;
       else c = mix3(P.haimatsu, P.scree, smoothstep(2450, 2900, yv));

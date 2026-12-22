@@ -3,7 +3,7 @@
 import { fetchData } from './sim/data.ts';
 import { buildTerrain, cloneTerrain, placeByName, heightAt, inField, nearestTrailInside, type Terrain } from './sim/terrain.ts';
 import { newGame, step, isEnded, setHour, enterHut, type Action, type Input } from './sim/game.ts';
-import { SEASONS, dayOfYear } from './sim/season.ts';
+import { SEASONS, dayOfYear, withFall, type Fall } from './sim/season.ts';
 import { forceWeather } from './sim/weather.ts';
 import { STAY_LABEL, recommendPacking } from './sim/gear.ts';
 import { checkSpots, renderCheckList, hourText, CHECK_HOURS, type Spot } from './ui/check.ts';
@@ -13,8 +13,8 @@ import { spawnNpc, spawnAnimal } from './sim/party.ts';
 import type { GameState } from './sim/state.ts';
 import { createView, type TitleScene } from './render/view.ts';
 import { createHud } from './ui/hud.ts';
-import { createPlanUi, defaultPlan, planRegion, planStops, planTargets, type Plan } from './ui/plan.ts';
-import { REGIONS, regionById, type RegionId } from './sim/regions.ts';
+import { createPlanUi, defaultPlan, fallOf, planRegion, planStops, planTargets, type Plan } from './ui/plan.ts';
+import { REGIONS, regionById, seasonOf, type RegionId } from './sim/regions.ts';
 import { createControls } from './ui/input.ts';
 import { createCharaUi } from './ui/chara.ts';
 import { createBookUi } from './ui/book.ts';
@@ -351,7 +351,7 @@ function start(p: Plan, tutorial = false) {
   const sel = selOf(w.c);
   const way = tutorial || rid === 'fuji' ? null : wayFor(planStops(p)[0], p.season, p.startHour, p.way);
   state = newGame({
-    terrain: t, season: p.season, play: p.play, fitness: p.fitness, packing: p.packing, pack: p.pack, partySize: p.party,
+    terrain: t, season: p.season, fall: fallOf(p), play: p.play, fitness: p.fitness, packing: p.packing, pack: p.pack, partySize: p.party,
     stops: planStops(p), startHour: p.startHour, weather: p.weather === 'auto' ? undefined : p.weather, hazard: p.hazard, bugs: comfort.bugs,
     seed: (tutorial ? undefined : p.wx) ?? Math.floor(Math.random() * 1e6), after: tutorial ? null : planUi.eventOf(p)?.what ?? null,
     chara: { id: w.c.id, name: w.c.name, fit: w.fit, injury: w.c.injury }, money: Math.max(0, w.cs.money - (way?.yen ?? 0)),
@@ -440,10 +440,13 @@ function ckTexts() {
   $('ckStand').textContent = check.drone ? '🧍 ここに立つ' : '🚁 空から見る';
 }
 
+/** 秋の見どころの日付（月 × 100 ＋日） */
+const fallDay = (f?: Fall) => { const s = withFall(seasonOf(world!.region, 'autumn'), f); return s.month * 100 + s.day; };
+
 /** 確認モードを始める（同じ季節なら作り直さずに、カメラだけ動かす） */
 function startCheck(sp: Spot, season: SeasonId, hour: number) {
   if (!world) return;
-  const reuse = !!(check && state && state.season.id === season);
+  const reuse = !!(check && state && state.season.id === season && (season !== 'autumn' || state.season.month * 100 + state.season.day === fallDay(sp.fall)));
   if (!reuse) {
     tut.stop();
     hints.hide();
@@ -454,7 +457,7 @@ function startCheck(sp: Spot, season: SeasonId, hour: number) {
     const sel = selOf(w.c);
     const rec = recommendPacking(season, 'day', 0);
     state = newGame({
-      terrain: cloneTerrain(world), season, play: 'nofatigue', fitness: 'normal', packing: rec.packing, pack: rec.pack, partySize: 1,
+      terrain: cloneTerrain(world), season, fall: sp.fall, play: 'nofatigue', fitness: 'normal', packing: rec.packing, pack: rec.pack, partySize: 1,
       stops: [sp.place], startHour: hour, weather: 'clear', hazard: 0, quiet: true, seed: 3180,
       chara: { id: w.c.id, name: w.c.name, fit: w.fit, injury: 0 }, money: w.cs.money,
       course: null, targets: [], look: cosmeticOf(sel), kgAdj: selKgAdj(sel, !!rec.packing.helmet),

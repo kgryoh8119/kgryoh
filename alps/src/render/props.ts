@@ -1,5 +1,7 @@
 // 地面の上の物：木・ハイマツ・岩・山小屋・テント場のテント・登山道（足もとの帯）・鎖場・落石・ルートの目印
 import * as THREE from 'three';
+import { fallAt, type SeasonDef } from '../sim/season.ts';
+import { leafCrowd } from '../sim/folk.ts';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { clamp, smoothstep } from '../sim/noise.ts';
 import { S, V, heightAt, heightBase, insideHut, type Terrain, type HutBox } from '../sim/terrain.ts';
@@ -8,7 +10,7 @@ import { LAYER_FAR, LAYER_NEAR, patchMaterial, srgb } from './shared.ts';
 
 import { hash2, treeAt, treeOutside, TREE_SP, type TreeKind } from '../sim/trees.ts';
 import { needleSkin } from './alpine.ts';
-import { scrubAt, SCRUB_SP } from '../sim/scrub.ts';
+import { inScrub, scrubAt, SCRUB_SP } from '../sim/scrub.ts';
 import { makeNoise2 } from '../sim/noise.ts';
 import { beechGeo, birchCrownGeo, birchTrunkGeo, blob, colored, firGeo, hemlockGeo, larchGeo, limbsGeo, shadeByHeight, sugiGeo, trunkGeo, willowGeo } from './treegeo.ts';
 import { tentSpots } from '../sim/tents.ts';
@@ -204,7 +206,9 @@ export function createProps(): Props {
   needleSkin(shrub.near.material as THREE.Material);
   const rocks = makeScatter(rockGeo(), 5000, 'rock');
   const tents = makeScatter(tentGeo(), 600, 'tent');
-  for (const sc of [shrub, rocks, tents]) group.add(sc.near, sc.far);
+  // カールの低い落葉樹（ナナカマド・ミヤマハンノキなど）。秋に赤・橙・黄へ色づき、葉を落とす
+  const bush = makeScatter(shrubGeo(), 6000, 'bush');
+  for (const sc of [shrub, bush, rocks, tents]) group.add(sc.near, sc.far);
   const shelterMesh = makeScatter(rockGeo(), 800, 'shelter', true);
   group.add(shelterMesh.near);
   // 足もとの登山道（段・丸太・石・根・道ばたの草）
@@ -358,8 +362,9 @@ export function createProps(): Props {
   }
 
   const C = (r: number, g: number, b: number) => srgb(r, g, b);
+  const NOFALL = { turn: 0, drop: 0 };
   /** 1 本の木を置く。種類と季節で形と色を変える */
-  function putTree(kind: TreeKind, sc: (k: TreeShape) => Scatter, hi: boolean, near: boolean, x: number, y: number, z: number, rot: number, w: number, h: number, jit: number, tilt: number, snowy: boolean, season: string, gx: number, gz: number, late = 0) {
+  function putTree(kind: TreeKind, sc: (k: TreeShape) => Scatter, hi: boolean, near: boolean, x: number, y: number, z: number, rot: number, w: number, h: number, jit: number, tilt: number, snowy: boolean, season: SeasonDef['id'], gx: number, gz: number, late = 0, se?: SeasonDef) {
     const winter = season === 'winter', autumn = season === 'autumn', spring = season === 'spring';
     const P = (k: TreeShape, sx: number, sy: number) => put(sc(k), hi || near, x, y, z, rot, sx, sy, sx, col);
     switch (kind) {
@@ -383,13 +388,14 @@ export function createProps(): Props {
       }
       case 'larch': {
         // カラマツ：春は明るい新緑（高い所はまだ芽吹き前）、秋は金色、冬は葉を落とす
-        if (winter || (spring && y + late > 1750)) {
+        const fa = autumn && se ? fallAt(se, y + late, 12) : NOFALL;
+        if (winter || (spring && y + late > 1750) || hash2(gx, gz, 9) < fa.drop) {
           col.copy(C(124, 106, 92)).multiplyScalar(jit);
           if (snowy) col.lerp(C(200, 204, 212), 0.2);
           P('larchBare', w, h);
           return;
         }
-        if (autumn) col.copy(tilt < 0.75 ? C(224, 168, 56) : C(198, 132, 46));
+        if (autumn) col.copy(C(96, 140, 64)).lerp(tilt < 0.75 ? C(224, 168, 56) : C(198, 132, 46), fa.turn);
         else if (spring) col.copy(C(170, 206, 104));
         else col.copy(C(96, 140, 64));
         col.multiplyScalar(jit);
@@ -397,15 +403,18 @@ export function createProps(): Props {
         return;
       }
       case 'willow': {
-        if (winter) { col.copy(C(132, 104, 88)).multiplyScalar(jit); P('willowBare', w * 0.9, h); return; }
-        col.copy(autumn ? C(206, 186, 78) : spring ? C(164, 198, 112) : C(124, 152, 98)).multiplyScalar(jit);
+        const fa = autumn && se ? fallAt(se, y + late, 8) : NOFALL;
+        if (winter || hash2(gx, gz, 9) < fa.drop) { col.copy(C(132, 104, 88)).multiplyScalar(jit); P('willowBare', w * 0.9, h); return; }
+        if (autumn) col.copy(C(124, 152, 98)).lerp(C(206, 186, 78), fa.turn).multiplyScalar(jit);
+        else col.copy(spring ? C(164, 198, 112) : C(124, 152, 98)).multiplyScalar(jit);
         P('willow', w, h);
         if (hi) { col.copy(C(120, 112, 104)).multiplyScalar(0.85 + 0.3 * tilt); put(trunk, true, x, y, z, rot, h * 0.035, h * 0.55, h * 0.035, col); }
         return;
       }
       case 'beech': {
         // ブナ・ミズナラ・ハルニレ・カエデ類。秋は黄・茶・赤が混ざる。冬と、高い所の春先は葉がない
-        if (winter || (spring && y + late > 1600)) {
+        const fa = autumn && se ? fallAt(se, y + late, (hash2(gx, gz, 8) - 0.5) * 9) : NOFALL;
+        if (winter || (spring && y + late > 1600) || hash2(gx, gz, 9) < fa.drop) {
           col.copy(C(126, 114, 104)).multiplyScalar(jit);
           if (snowy) col.lerp(C(210, 214, 222), 0.2);
           P('beechBare', w * 0.8, h * 0.95);
@@ -413,8 +422,7 @@ export function createProps(): Props {
         }
         if (autumn) {
           const pick = hash2(gx, gz, 5);
-          col.copy(pick < 0.38 ? C(206, 160, 62) : pick < 0.62 ? C(180, 112, 48) : pick < 0.8 ? C(198, 68, 36) : pick < 0.9 ? C(226, 196, 74) : C(110, 130, 60));
-          if (y < 1300) col.lerp(C(100, 128, 60), 0.6);
+          col.copy(C(86, 126, 56)).lerp(pick < 0.38 ? C(206, 160, 62) : pick < 0.62 ? C(180, 112, 48) : pick < 0.8 ? C(198, 68, 36) : pick < 0.9 ? C(226, 196, 74) : C(110, 130, 60), fa.turn);
         } else if (spring) col.copy(C(152, 192, 92));
         else col.copy(C(86, 126, 56));
         col.multiplyScalar(jit);
@@ -428,8 +436,9 @@ export function createProps(): Props {
         col.copy(C(226, 222, 212)).multiplyScalar(0.9 + 0.15 * tilt);
         if (snowy) col.lerp(C(240, 242, 246), 0.3);
         P('birchT', w * 0.8, h);
-        if (winter || (spring && y + late > 2000)) return;
-        if (autumn) col.copy(hash2(gx, gz, 5) < 0.7 ? C(222, 176, 52) : C(196, 120, 44));
+        const fa = autumn && se ? fallAt(se, y + late, (hash2(gx, gz, 8) - 0.5) * 9) : NOFALL;
+        if (winter || (spring && y + late > 2000) || hash2(gx, gz, 9) < fa.drop) return;
+        if (autumn) col.copy(C(104, 140, 62)).lerp(hash2(gx, gz, 5) < 0.7 ? C(222, 176, 52) : C(196, 120, 44), fa.turn);
         else if (spring) col.copy(C(150, 186, 90));
         else col.copy(C(104, 140, 62));
         col.multiplyScalar(jit);
@@ -468,12 +477,12 @@ export function createProps(): Props {
         if (r < 0.85) {
           const s = 0.6 + 0.7 * clamp(patch - 0.2, 0, 1) + 0.3 * hash2(gx, gz, 64);
           col.copy(C(74, 112, 46)).multiplyScalar(0.8 + 0.35 * hash2(gx, gz, 65));
-          if (autumn) col.lerp(C(150, 140, 70), 0.25);
+          if (autumn) col.lerp(C(150, 140, 70), 0.25 * fallAt(t.season, y0).turn);
           put(floorSasa, true, x, y0 - 0.05, z, r * 30, s * 1.4, s, s * 1.4, col);
         }
       } else if (r < 0.45) {
         const s = 0.35 + 0.35 * hash2(gx, gz, 66);
-        col.copy(autumn ? C(176, 138, 66) : C(66, 106, 50)).multiplyScalar(0.8 + 0.4 * hash2(gx, gz, 67));
+        col.copy(C(66, 106, 50)).lerp(C(176, 138, 66), fallAt(t.season, y0).turn).multiplyScalar(0.8 + 0.4 * hash2(gx, gz, 67));
         put(floorFern, true, x, y0 - 0.02, z, r * 40, s, s, s, col);
       } else if (r > 0.95) {
         const s = 0.25 + 0.5 * hash2(gx, gz, 68) ** 2;
@@ -524,7 +533,7 @@ export function createProps(): Props {
     fillDeco(decoSasa, detail.sasa);
     fillDeco(decoGrass, detail.grass);
     decoFlowers.forEach((d, i) => fillDeco(d, detail!.flowers[i]));
-    for (const sc of [...treeScatters, ...floors, shrub, rocks, tents, shelterMesh]) { sc.near.count = 0; sc.far.count = 0; }
+    for (const sc of [...treeScatters, ...floors, shrub, bush, rocks, tents, shelterMesh]) { sc.near.count = 0; sc.far.count = 0; }
     const { nx, cell } = t;
     const season = t.season.id;
     const winter = season === 'winter';
@@ -556,7 +565,7 @@ export function createProps(): Props {
       const jit = 0.82 + 0.33 * hash2(gx, gz, 6);
       const tilt = hash2(gx, gz, 22);
       // 春の芽吹きは雪の多い山ほど遅い（低い標高でもまだ葉がない）
-      putTree(tr.kind, sc, hi, near, x, y, z, rot, w, hgt, jit, tilt, snowy, season, gx, gz, season === 'spring' ? t.region.vegShift * 0.6 : 0);
+      putTree(tr.kind, sc, hi, near, x, y, z, rot, w, hgt, jit, tilt, snowy, season, gx, gz, season === 'spring' ? t.region.vegShift * 0.6 : season === 'autumn' ? t.region.vegShift * 0.5 : 0, t.season);
     }
     // 森の地面（足もとのまわり）
     buildFloor(t, px, pz, inNear, season);
@@ -578,6 +587,28 @@ export function createProps(): Props {
         put(rocks, near, b.x, y, b.z, b.rot, b.sx, b.sy, b.sz, col);
       }
     }
+    if (t.region.id === 'alps' && !winter && season !== 'spring') {
+      const SP3 = 3.2;
+      const huts = t.places.filter((p) => p.kind !== 'peak' && Math.hypot(p.x - px, p.z - pz) < R2 + 40);
+      for (let gz = Math.floor((pz - R2) / SP3); gz <= Math.ceil((pz + R2) / SP3); gz++) for (let gx = Math.floor((px - R2) / SP3); gx <= Math.ceil((px + R2) / SP3); gx++) {
+        const x = (gx + 0.15 + 0.7 * hash2(gx, gz, 91)) * SP3, z = (gz + 0.15 + 0.7 * hash2(gx, gz, 92)) * SP3;
+        if (Math.hypot(x - px, z - pz) > R2 || x < 4 || z < 4 || x > t.width - 4 || z > t.depth - 4) continue;
+        const i = cellAt(x, z), y0 = t.h[i];
+        if (y0 < 2050 || y0 > 2620 || (t.ground[i] !== S.MEADOW && t.ground[i] !== S.HAIMATSU) || t.trailDist[i] < 4 || t.snow[i] > 0.05) continue;
+        // まとまって生える。高い所ほど少ない
+        const patch = patchN(x / 34 + 9, z / 34) + 0.4 * patchN(x / 9, z / 9);
+        if (patch < 0.02 + 0.5 * clamp((y0 - 2350) / 270, 0, 1) || hash2(gx, gz, 93) > 0.55 + 0.35 * density) continue;
+        if (huts.some((p) => Math.hypot(p.x - x, p.z - z) < 26) || inScrub(t, x, z, 0.2)) continue;
+        const f = fallAt(t.season, y0, (hash2(gx, gz, 94) - 0.5) * 8);
+        const bare = hash2(gx, gz, 95) < f.drop, near = inNear(x, z, 3), q = hash2(gx, gz, 96);
+        const w = 1.7 + 1.7 * hash2(gx, gz, 97), h = (0.9 + 0.9 * hash2(gx, gz, 98)) * (bare ? 0.6 : 1);
+        // ナナカマドの赤、ミネカエデ・ダケカンバの幼木の橙・黄、ミヤマハンノキは緑のまま茶へ
+        if (bare) col.copy(C(116, 92, 78));
+        else col.copy(C(84, 122, 56)).lerp(q < 0.45 ? C(196, 44, 32) : q < 0.65 ? C(214, 108, 38) : q < 0.85 ? C(220, 172, 52) : C(122, 120, 58), f.turn);
+        col.multiplyScalar(0.8 + 0.35 * hash2(gx, gz, 99));
+        put(bush, near, x, (near ? (surf ?? ((a, b) => heightAt(t, a, b)))(x, z) : heightBase(t, x, z)) - 0.1, z, q * 40, w, h, w * (0.8 + 0.4 * hash2(gx, gz, 90)), col);
+      }
+    }
     // 落石から身を守れる大岩
     for (const sh of t.shelters) {
       if (sh.tor || !inNear(sh.x, sh.z, sh.r)) continue;
@@ -591,7 +622,7 @@ export function createProps(): Props {
       if (p.kind !== 'tentsite' || Math.hypot(p.x - px, p.z - pz) > 900) continue;
       let k = 0;
       // 置き場所は sim/tents.ts（道・小屋・ヘリポート・水面を避けた平らな所）
-      for (const { x, z, ang, a } of tentSpots(t, p, t.season.crowd)) {
+      for (const { x, z, ang, a } of tentSpots(t, p, p.name.includes('涸沢') ? t.season.crowd * (leafCrowd(t.season, 0) || 1) : t.season.crowd)) {
         const near = inNear(x, z, 2);
         const ty = (near ? heightAt(t, x, z) : heightBase(t, x, z)) - 0.05;
         put(tents, near, x, ty, z, ang, 1, 1, 1, TENT_COL[k % TENT_COL.length]);
@@ -610,7 +641,7 @@ export function createProps(): Props {
         k++;
       }
     }
-    for (const sc of [...treeScatters, ...floors, shrub, rocks, tents, shelterMesh]) {
+    for (const sc of [...treeScatters, ...floors, shrub, bush, rocks, tents, shelterMesh]) {
       sc.near.visible = sc.near.count > 0; sc.far.visible = sc.far.count > 0;
       sc.near.instanceMatrix.needsUpdate = true; sc.far.instanceMatrix.needsUpdate = true;
       if (sc.near.instanceColor) sc.near.instanceColor.needsUpdate = true;

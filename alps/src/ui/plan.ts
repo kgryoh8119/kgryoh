@@ -2,7 +2,7 @@
 // コースはいつも登山口から始まり、下山口で終わる。山頂は途中の目標
 import type { Prep } from '../sim/app.ts';
 import { packsTent } from '../sim/camp.ts';
-import { dayOfYear, SEASON_ORDER, sunTimes, type SeasonId } from '../sim/season.ts';
+import { dayOfYear, FALLS, SEASON_ORDER, sunTimes, withFall, type Fall, type SeasonId } from '../sim/season.ts';
 import { clockOf, escapes, hutsOnRoute, suggestHuts, suggestTurn } from '../sim/safety.ts';
 import { standardFor } from '../sim/stdtime.ts';
 import { FUJI_RULE, fujiEntry } from '../sim/fujirules.ts';
@@ -35,6 +35,8 @@ export interface Plan {
   /** 自分で決めるコースの山域（決まったコースは、コースから分かる）。なければ北アルプス */
   region?: RegionId;
   season: SeasonId;
+  /** 秋の日付（北アルプスだけ。season.ts の FALLS） */
+  fall?: Fall;
   course: string;
   /** 自分の山行記録（GPX）で歩く：記録の番号と、道に当てはめた結果（コースは custom） */
   track?: { id: string; stops: string[]; peaks: string[] };
@@ -73,6 +75,9 @@ export function defaultPlan(): Plan {
     startHour: 5, play: 'real', weather: 'auto', hazard: 1, packing: rec.packing, pack: rec.pack,
   };
 }
+
+/** 秋の日付を選べるのは北アルプスの秋だけ */
+export const fallOf = (p: Plan): Fall | undefined => (p.season === 'autumn' && planRegion(p) === 'alps' ? p.fall : undefined);
 
 /** 計画の山域 */
 export const planRegion = (p: Plan): RegionId => (p.course === 'custom' ? p.region ?? 'alps' : regionOfCourse(p.course));
@@ -160,7 +165,7 @@ export function createPlanUi(opts: {
   let region: RegionId = 'alps';
   let regionMsg = '';
   const regionReady = () => !!terrain && terrain.region.id === region;
-  const season = () => seasonOf(regionById(region), plan.season);
+  const season = () => withFall(seasonOf(regionById(region), plan.season), fallOf(plan));
 
   /** 山域を選ぶ：その山域の地形を読み込み、コースを選び直す */
   function pickRegion(id: RegionId) {
@@ -341,7 +346,7 @@ export function createPlanUi(opts: {
     if (!terrain || terrain.region.id !== planRegion(p)) return none;
     const r = p.course === 'custom' && p.track ? fitOf(p.track.id)?.route ?? null : routeOf(planStops(p));
     if (!r) return none;
-    const se = seasonOf(terrain.region, p.season), c = p.course === 'custom' ? null : courseById(p.course);
+    const se = withFall(seasonOf(terrain.region, p.season), fallOf(p)), c = p.course === 'custom' ? null : courseById(p.course);
     const sp = c ? seasonPlan(c, p.season) : null;
     const nights = p.stay === 'hut' ? p.nights : 0, on = hutsOnRoute(terrain, r, se).map((q) => q.place.name);
     const def = suggestHuts(terrain, r, se, p.startHour, nights, sp?.nights === nights ? sp.plan : '');
@@ -446,7 +451,7 @@ export function createPlanUi(opts: {
     // 季節と泊まり方のおすすめに、コースの長さ（水を足せない区間）に合わせた水と行動食
     const rt = curRoute();
     // 雪のない低い山の春・冬は、秋の持ち物をもとにする（アイゼン・ピッケルはいらない）。水と小屋の営業はその季節で見る
-    const se = season(), g = regionById(region).gear?.[plan.season];
+    const se = season(), g = fallOf(plan) === 3 ? 'spring' as const : regionById(region).gear?.[plan.season];
     const r = recommendForRoute(rt, g ? { ...se, id: g } : se, plan.stay, plan.nights, terrain?.region.id);
     // ヘルメットは岩場（必携・推奨の区間）を通るときだけ入れる
     const course = plan.course !== 'custom' ? courseById(plan.course) : undefined;
@@ -591,6 +596,13 @@ export function createPlanUi(opts: {
           if (!packTouched) resetPacking();
         });
       }))));
+    if (plan.season === 'autumn' && region === 'alps') {
+      const cur = plan.fall ?? 1;
+      body.appendChild(section('秋の日付', grid(false, ...FALLS.map((f, i) => opt(`<b>${esc(f.short)}</b><small>${esc(f.note)}</small>`, cur === i, () => {
+        plan.fall = i as Fall; plan.huts = undefined; plan.turn = undefined;
+        if (!packTouched) resetPacking();
+      })))));
+    }
     const ev = eventOf(plan);
     if (ev) {
       const cl = ev.closed ? courseById(ev.closed) : null;

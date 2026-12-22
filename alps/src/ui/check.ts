@@ -4,7 +4,7 @@ import { guideposts } from '../sim/guideposts.ts';
 import { fromLonLat, heightAt, nearestTrailInside, placeByName } from '../sim/terrain.ts';
 import { roomBox, roomFor } from '../sim/interior.ts';
 import { treesNear } from '../sim/trees.ts';
-import { SEASONS, type SeasonId } from '../sim/season.ts';
+import { SEASONS, type Fall, type SeasonId } from '../sim/season.ts';
 import type { WeatherKind } from '../sim/weather.ts';
 
 export interface Spot {
@@ -23,6 +23,8 @@ export interface Spot {
   inside?: string;
   /** この季節で見せる（雪庇・割れ目など、季節でしか見られないもの） */
   season?: SeasonId;
+  /** 秋の日付（season.ts の FALLS） */
+  fall?: Fall;
   /** この天気で見せる（なければ快晴） */
   weather?: WeatherKind;
 }
@@ -169,6 +171,17 @@ export function checkSpots(t: Terrain): Spot[] {
     snow('ホワイトアウト：双六岳の台地（冬）', 36.37188, 137.58712, '双六岳', 'winter', 1.5, 0.12, 9);
     out[out.length - 1].weather = 'blizzard';
     snow('西穂丸山の間違った踏み跡（冬）', 36.2678, 137.62099, '西穂丸山', 'winter', -1, 0.5, 26);
+  }
+  // 紅葉の進み方（指示書 13-4）：日付と標高で、色づき・見頃・落葉が変わる
+  if (t.region.id === 'alps') {
+    const leaf = (name: string, lat: number, lon: number, place: string, fall: Fall, yaw: number, pitch: number, dist: number) => {
+      const [x, z] = fromLonLat(t, lon, lat), on = nearestTrailInside(t, x, z, 80, 4);
+      out.push({ group: '紅葉', name, focus: { x, y: heightAt(t, x, z) + 3, z }, yaw, pitch, dist, place, season: 'autumn', fall, stand: on ? { x: on.x, z: on.z } : undefined });
+    };
+    leaf('涸沢（9 月 15 日・色づき始め）', 36.2937, 137.6625, '涸沢ヒュッテ', 0, -1.9, 0.18, 110);
+    leaf('涸沢（10 月 3 日・見頃）', 36.2937, 137.6625, '涸沢ヒュッテ', 1, -1.9, 0.18, 110);
+    leaf('涸沢（10 月 18 日・落葉）', 36.2937, 137.6625, '涸沢ヒュッテ', 2, -1.9, 0.18, 110);
+    leaf('上高地・小梨平のカラマツ（11 月 1 日）', 36.2503, 137.6405, '上高地バスターミナル', 3, 2.45, 0.12, 60);
   }
   // 上高地の建物（指示書 17-1）
   if (t.region.id === 'alps') {

@@ -38,3 +38,18 @@ test('荒れる予報で見送ると、初めてなら「撤退の勇気」。2 
 });
 
 test('遠くの山の名前は重ならない', () => { expect(new Set(FAR_PEAKS.map((p) => p[0])).size).toBe(FAR_PEAKS.length); });
+
+test('冬型が来る日は、出発前の予報に「荒れる」と出る（予報が外れる分を除いて 9 割より多く）', () => {
+  let n = 0, warned = 0;
+  for (let seed = 1; seed <= 300; seed++) {
+    const w = makeWeather('winter', seed, undefined, 6);
+    if (w.cold?.kind !== 'winter') continue;
+    const day = Math.floor(w.cold.from / 24) + 1;
+    if (day > 3) continue;
+    n++;
+    const days = planForecast({ season: 'winter', seed, startHour: 6, doy: 364, alt: 3000, days: 3 });
+    if (days.some((d) => d.day >= day && d.day <= day + 1 && d.level === 2)) warned++;
+  }
+  expect(n).toBeGreaterThan(40);
+  expect(warned / n).toBeGreaterThan(0.9);
+});

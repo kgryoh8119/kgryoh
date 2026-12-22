@@ -51,6 +51,27 @@ export const SEASONS: Record<SeasonId, SeasonDef> = {
   },
 };
 
+/** 秋の日付（指示書 13-4）。涸沢は 9 月中旬に色づき始め、見頃は 9 月下旬〜10 月上旬。山肌を 1 日に約 50 m ずつ下りる（目安） */
+export type Fall = 0 | 1 | 2 | 3;
+export const FALLS: { label: string; short: string; note: string; def: Partial<SeasonDef> }[] = [
+  { label: '秋山（9月中旬・色づき始め）', short: '9/15〜 色づき始め', note: '高い稜線の草もみじから始まる。ナナカマドとダケカンバはこれから', def: { month: 9, day: 15, crowd: 0.75 } },
+  { label: '秋山（10月上旬・紅葉）', short: '10/3〜 涸沢の見頃', note: '標高 2,000〜2,500 m のカールが見頃。週末はとても混む', def: {} },
+  { label: '秋山（10月中旬・紅葉は中腹へ）', short: '10/18〜 中腹の見頃', note: '稜線は葉が落ち、1,500〜2,000 m の森が見頃。閉まる小屋が出はじめる', def: { month: 10, day: 18, crowd: 0.5 } },
+  { label: '晩秋（11月上旬・初雪のあと）', short: '11/1〜 上高地のカラマツ', note: '谷のカラマツが金色。稜線はうっすら雪で凍る。ほとんどの小屋は 3 日ごろに閉まる', def: { month: 11, day: 1, crowd: 0.25, snowline: 2700, snowPer1000: 0.4, icy: true } },
+];
+export const withFall = (se: SeasonDef, f: Fall | undefined): SeasonDef => (se.id === 'autumn' && f !== undefined && f !== 1 ? { ...se, ...FALLS[f].def, label: FALLS[f].label } : se);
+
+const sm = (a: number, b: number, x: number) => { const k = clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
+/**
+ * 木の葉の秋の進み具合。turn：色づき 0〜1、drop：散った割合 0〜1。y は標高（山域のずれを足したもの）、later は遅れる日数（カラマツは 12 日ほど遅い）。
+ * 見頃は 2,300 m で 9 月 30 日、50 m 下がるごとに 1 日おそい。1,200 m より下はさらに遅い（高尾山は 11 月下旬）。日数は目安
+ */
+export function fallAt(se: SeasonDef, y: number, later = 0): { turn: number; drop: number } {
+  if (se.id !== 'autumn') return { turn: 0, drop: 0 };
+  const peak = 273 + (2300 - y) / 50 + Math.max(0, 1200 - y) / 40 + later, p = (dayOfYear(se.month, se.day) - peak) / 12;
+  return { turn: sm(-1.4, -0.1, p), drop: sm(0.7, 1.7, p) };
+}
+
 export const SEASON_ORDER: SeasonId[] = ['spring', 'rainy', 'summer', 'autumn', 'winter'];
 
 const DAYS_BEFORE = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];

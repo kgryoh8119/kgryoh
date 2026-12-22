@@ -28,11 +28,11 @@ import { cancelHut, stepSafety, tonight } from './safety.ts';
 import { newApp, signalOf, stepApp, tellFamily, type Prep } from './app.ts';
 import { acceptRisk, avyNotice, cliffAt, gate, isOff, newOff, offFall, offGroundEvents, offMoved, offRate, stepGround, techOf } from './offcourse.ts';
 import { naturalFall, startQuake, quakeStep, rocksStep, shakeAmp, blockedByCollapse } from './rockfall.ts';
-import { giveHelp, helpTarget } from './folk.ts';
+import { giveHelp, helpTarget, leafCrowd } from './folk.ts';
 import { makeParty, stepParty, stepNpcs, stepAnimals, memberMetW } from './party.ts';
 import { planRoute, progressOn, advanceProgress, type Route } from './route.ts';
 import { seasonOf } from './regions.ts';
-import { dayOfYear, sunPosition, daylight, type SeasonId } from './season.ts';
+import { dayOfYear, sunPosition, daylight, withFall, type Fall, type SeasonId } from './season.ts';
 import { hutOpen, clinicOpen, PARK_RULE, type HutInfo } from './huts.ts';
 import { say, clockText } from './log.ts';
 import { ENDED, type GameState, type Player, type PlayMode, type SleepReport, type Body } from './state.ts';
@@ -74,6 +74,8 @@ export interface NewGameOptions {
   terrain: Terrain;
   seed?: number;
   season?: SeasonId;
+  /** 秋の日付（season.ts の FALLS）。なければ 10 月上旬 */
+  fall?: Fall;
   play?: PlayMode;
   fitness?: FitnessId;
   /** 主人公の種類（chara.ts）。fitness より優先 */
@@ -114,8 +116,9 @@ export interface NewGameOptions {
 export function newGame(o: NewGameOptions): GameState {
   const terrain = o.terrain;
   const seasonId = o.season ?? 'summer';
-  if (terrain.season.id !== seasonId) applySeason(terrain, seasonId);
-  const season = seasonOf(terrain.region, seasonId);
+  const want = withFall(seasonOf(terrain.region, seasonId), o.fall);
+  if (terrain.season.id !== seasonId || terrain.season.month !== want.month || terrain.season.day !== want.day) applySeason(terrain, seasonId, o.fall);
+  const season = terrain.season;
   const seed = o.seed ?? 3180;
   const stopNames = o.stops?.length ? o.stops : ['槍ヶ岳山荘'];
   const stops = stopNames.map((n) => placeByName(terrain, n)).filter((p): p is Place => !!p);
@@ -1748,7 +1751,9 @@ function stay(s: GameState, kind: 'lodge' | 'tent' | 'bivy' | 'winter') {
     where = h.name;
     feelC = () => 15;
     clo = 2.6; // 布団
-    const crowd = s.season.crowd * (s.clock > 14 ? 1 : 0.8);
+    const leaf = h.name.startsWith('涸沢') ? leafCrowd(s.season, s.day) : 0;
+    const crowd = Math.min(1.3, s.season.crowd * (leaf || 1)) * (s.clock > 14 ? 1 : 0.8);
+    if (leaf > 2) notes.push('紅葉の週末。夕食は何回にも分けて、廊下まで人でいっぱい');
     quality = 0.92 - 0.25 * crowd * (h.cap && h.cap > 300 ? 1 : 0.6);
     if (crowd > 0.8) notes.push('混雑していて、布団 1 枚に 2 人の窮屈な夜');
     // 予約（19-2）：予約なしでも断られないが、すみの寝床で眠りが浅い

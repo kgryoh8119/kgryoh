@@ -45,7 +45,8 @@ describe('冬の行程で歩き通す（冬・晴れ・おまかせの持ち物�
   // 冬の大キレット・槍穂の完全縦走は「冬は上級者向け」（凍った岩稜で滑落が重なる）。倒れることもあるので、結果は記録だけ
   const MAY_FAIL = ['kiretto', 'yariho'];
   // 冬は滑落の運の幅が大きいので、2 つの種のどちらかで完登できればよい
-  const SEEDS = [7, 8];
+  // 「晴れ」の行程なので、冬型（何日も続く吹雪。weather.ts の applyPattern）が来ない種にする。冬型の日は計画の予報に「荒れる」と出る（forecast.test.ts）
+  const SEEDS = [3, 18];
   for (const c of COURSES) {
     it(c.name, () => {
       const rs = [];
