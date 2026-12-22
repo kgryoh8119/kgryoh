@@ -586,16 +586,41 @@ function buildBird(sex: RaichoSex, chick: boolean): BirdBuild {
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const ease = (dt: number, k: number) => 1 - Math.exp(-dt * k);
 
-interface Chick { g: THREE.Group; ox: number; oz: number; h: number; ph: number; walk: number; view: BirdBuild; P: Pose }
+interface Chick { sh: THREE.Mesh; g: THREE.Group; ox: number; oz: number; h: number; ph: number; walk: number; view: BirdBuild; P: Pose }
 /** ヒナの大きさ：大人の形の 0.36 倍（全長 11〜12 cm。推定） */
 const CHICK_K = 0.36;
 
 /** 地面を歩く 1 羽（と、連れているヒナ）の見た目と動き */
+/** 足もとのやわらかい影（影の地図では出ない、体のすぐ下の暗がり） */
+let shadeTex: THREE.DataTexture | null = null;
+function contactShade(): THREE.Mesh {
+  if (!shadeTex) {
+    const N = 32, d = new Uint8Array(N * N * 4);
+    for (let i = 0; i < N * N; i++) { const r = Math.hypot((i % N) - 15.5, Math.floor(i / N) - 15.5) / 15.5; d[i * 4 + 3] = 255 * (1 - sm(0.1, 1, r)); }
+    shadeTex = new THREE.DataTexture(d, N, N);
+    shadeTex.magFilter = THREE.LinearFilter; shadeTex.needsUpdate = true;
+  }
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: shadeTex, color: 0x000000, transparent: true, opacity: 0.42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+  m.layers.set(LAYER_NEAR);
+  return m;
+}
+/** 影を地面に寝かせる（(x, z) は根もとからの位置、w・l は横と前後の長さ） */
+const YUP = new THREE.Vector3(0, 1, 0), NV = new THREE.Vector3(), QH = new THREE.Quaternion();
+function layShade(m: THREE.Mesh, x: number, z: number, hd: number, w: number, l: number, g: (x: number, z: number) => number) {
+  const e = 0.12;
+  NV.set(g(x - e, z) - g(x + e, z), 2 * e, g(x, z - e) - g(x, z + e)).normalize();
+  m.position.set(x, g(x, z) + 0.003, z);
+  m.quaternion.setFromUnitVectors(YUP, NV).multiply(QH.setFromAxisAngle(YUP, hd));
+  m.scale.set(w, 1, l);
+}
+
 export function createRaicho(sex0: RaichoSex = 'f'): RaichoView {
   const root = new THREE.Group();
   const adult = buildBird(sex0, false);
   const hen = adult.group;
   root.add(hen);
+  const shade = contactShade();
+  root.add(shade);
   let sex = sex0, size = 1;
   const chicks: Chick[] = [];
   const P: Pose = { ...NEUTRAL };
@@ -643,13 +668,14 @@ export function createRaicho(sex0: RaichoSex = 'f'): RaichoView {
   };
 
   const chickSetup = (n: number) => {
-    while (chicks.length > n) { const c = chicks.pop()!; root.remove(c.g); c.view.dispose(); }
+    while (chicks.length > n) { const c = chicks.pop()!; root.remove(c.g, c.sh); (c.sh.material as THREE.Material).dispose(); c.sh.geometry.dispose(); c.view.dispose(); }
     while (chicks.length < n) {
       const i = chicks.length, v = buildBird('f', true);
       v.group.scale.setScalar(CHICK_K);
-      root.add(v.group);
+      const sh = contactShade();
+      root.add(v.group, sh);
       const ang = 2.2 + i * 1.25;
-      chicks.push({ g: v.group, ox: Math.sin(ang) * 0.45, oz: Math.cos(ang) * 0.45, h: ang, ph: i * 1.7, walk: 0, view: v, P: { ...NEUTRAL } });
+      chicks.push({ sh, g: v.group, ox: Math.sin(ang) * 0.45, oz: Math.cos(ang) * 0.45, h: ang, ph: i * 1.7, walk: 0, view: v, P: { ...NEUTRAL } });
     }
   };
 
@@ -676,6 +702,9 @@ export function createRaicho(sex0: RaichoSex = 'f'): RaichoView {
         return ground ? (x: number, z: number) => (ground(a.x + ox + (x * c + z * sn) * k, a.z + oz + (z * c - x * sn) * k) - y1) / k : () => 0;
       };
       adult.pose(P, local(0, 0, heading, s, y));
+      const flat = (x: number, z: number) => (ground ? ground(a.x + x, a.z + z) - y : 0);
+      layShade(shade, 0, 0, heading, 0.24 * s, 0.36 * s, flat);
+      shade.visible = P.air < 0.3;
       // ヒナ
       const n = a.brood ?? 0;
       if (n !== chicks.length) chickSetup(n);
@@ -698,6 +727,7 @@ export function createRaicho(sex0: RaichoSex = 'f'): RaichoView {
         const moving = mv > 0.0004, peck = !hold && !moving ? Math.max(0, Math.sin(time * 1.3 + c.ph)) : 0, e = ease(dt, 8);
         const tg: Pose = { ...NEUTRAL, neck: 0.3 + 1.2 * peck, head: -0.28 + 0.3 * peck, reach: 0.95, lean: 0.25 * peck, crouch: hold ? 0.8 : 0, step: c.walk, stride: moving ? 0.8 : 0, roll: moving ? 0.05 * Math.sin(c.walk) : 0 };
         for (const key of Object.keys(tg) as (keyof Pose)[]) c.P[key] = key === 'step' ? tg.step : lerp(c.P[key], tg[key], e);
+        layShade(c.sh, c.ox, c.oz, c.g.rotation.y, 0.09, 0.13, flat);
         c.view.pose(c.P, local(c.ox, c.oz, c.g.rotation.y, CHICK_K, y + cy));
       });
     },

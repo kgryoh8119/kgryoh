@@ -7,6 +7,7 @@ import type { GameState } from '../sim/state.ts';
 import { LAYER_FAR, LAYER_NEAR, patchMaterial, srgb } from './shared.ts';
 
 import { hash2, treeAt, TREE_SP, type TreeKind } from '../sim/trees.ts';
+import { needleSkin } from './alpine.ts';
 import { scrubAt, SCRUB_SP } from '../sim/scrub.ts';
 import { makeNoise2 } from '../sim/noise.ts';
 import { beechGeo, birchCrownGeo, birchTrunkGeo, blob, colored, firGeo, hemlockGeo, larchGeo, limbsGeo, shadeByHeight, trunkGeo, willowGeo } from './treegeo.ts';
@@ -190,6 +191,7 @@ export function createProps(): Props {
   group.add(trunk.near);
   const treeScatters = [...Object.values(treeHi), ...Object.values(treeLo), trunk];
   const shrub = makeScatter(shrubGeo(), 9000, 'shrub');
+  needleSkin(shrub.near.material as THREE.Material);
   const rocks = makeScatter(rockGeo(), 5000, 'rock');
   const tents = makeScatter(tentGeo(), 600, 'tent');
   for (const sc of [shrub, rocks, tents]) group.add(sc.near, sc.far);

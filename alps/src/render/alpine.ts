@@ -96,9 +96,9 @@ export function groundTexture(): THREE.Texture {
     }
   });
   const grass = layer('#565656', (g, r) => {
-    for (let n = 0; n < 9000; n++) {
-      const x = r() * N, y = r() * N, a = r() * 6.3, L = 7 + 17 * r(), v = Math.min(235, 60 + 150 * (n / 9000) * (0.5 + 0.8 * r()));
-      wrap(g, x, y, 26, () => { g.strokeStyle = `rgb(${v},${v},${v})`; g.lineWidth = 1 + 1.3 * r(); g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(Math.cos(a) * L * 0.6, Math.sin(a) * L * 0.6, Math.cos(a + 0.5) * L, Math.sin(a + 0.5) * L); g.stroke(); });
+    for (let n = 0; n < 14000; n++) {
+      const x = r() * N, y = r() * N, a = r() * 6.3, L = 6 + 14 * r(), bend = (r() - 0.5) * 0.5, v = Math.min(215, 62 + 130 * (n / 14000) * (0.5 + 0.8 * r()));
+      wrap(g, x, y, 26, () => { g.strokeStyle = `rgb(${v},${v},${v})`; g.lineWidth = 0.8 + 0.9 * r(); g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(Math.cos(a) * L * 0.6, Math.sin(a) * L * 0.6, Math.cos(a + bend) * L, Math.sin(a + bend) * L); g.stroke(); });
     }
   });
   const mott = layer('#808080', (g, r) => {
@@ -131,9 +131,12 @@ export function closeGround<T extends THREE.Material>(mat: T): T {
       .replace('#include <common>', 'uniform sampler2D uGndTex;\n#include <common>')
       .replace('#include <color_fragment>', `#include <color_fragment>
 {
-  vec3 ga = texture2D(uGndTex, vW.xz * 0.62).rgb;
-  vec3 gb = texture2D(uGndTex, vec2(vW.z, -vW.x) * 0.117 + 0.37).rgb;
   float gd = length(vW - cameraPosition);
+  vec2 gx = dFdx(vW.xz), gy = dFdy(vW.xz);
+  // 遠い画素では絵を引かない
+  if (gd < 55.0) {
+  vec3 ga = textureGrad(uGndTex, vW.xz * 0.62, gx * 0.62, gy * 0.62).rgb;
+  vec3 gb = textureGrad(uGndTex, vec2(vW.z, -vW.x) * 0.117 + 0.37, vec2(gx.y, -gx.x) * 0.117, vec2(gy.y, -gy.x) * 0.117).rgb;
   float gk = 1.0 - smoothstep(12.0, 55.0, gd);
   vec3 gc = diffuseColor.rgb;
   float gGreen = smoothstep(0.02, 0.22, (gc.g - max(gc.r * 0.96, gc.b)) / max(gc.g, 1e-3));
@@ -141,14 +144,38 @@ export function closeGround<T extends THREE.Material>(mat: T): T {
   float gBare = gGreen * gHigh * smoothstep(0.50, 0.62, gb.b * 0.72 + ga.b * 0.28) * 0.85;
   float gSnow = smoothstep(0.55, 0.75, min(gc.r, min(gc.g, gc.b)));
   // 草の地面：暗いすき間と、枯れ葉まじりの明るい葉
-  vec3 gGrass = mix(gc, vec3(0.115, 0.135, 0.050), 0.45 * gHigh) * (0.30 + 1.40 * ga.g) * (0.72 + 0.56 * gb.g);
+  vec3 gGrass = mix(gc, vec3(0.110, 0.122, 0.048), 0.6 * gHigh) * (0.30 + 1.40 * ga.g) * (0.72 + 0.56 * gb.g);
   gGrass = mix(gGrass, vec3(0.30, 0.23, 0.115), 0.55 * smoothstep(0.66, 0.90, ga.g) * gHigh);
   vec3 gGrav = mix(gc, vec3(0.285, 0.262, 0.222), max(gBare, 0.0)) * (0.26 + 1.48 * ga.r) * (0.80 + 0.40 * gb.r);
   vec3 gn = mix(gGrav, gGrass, gGreen * (1.0 - gBare));
   diffuseColor.rgb = mix(gc, gn, gk * (1.0 - gSnow));
+  }
 }`);
   };
   return mat;
+}
+
+/**
+ * 針葉の束を置かない少し遠いハイマツの塊に、葉むらの明暗と枝先の明るさを付ける（patchMaterial の後に呼ぶ）。
+ * 面の向きに合わせて、上か横から絵を当てる
+ */
+export function needleSkin(mat: THREE.Material) {
+  const prev = mat.onBeforeCompile.bind(mat);
+  mat.onBeforeCompile = (sh, r) => {
+    prev(sh, r);
+    sh.uniforms.uGndTex = { value: groundTexture() };
+    sh.fragmentShader = 'uniform sampler2D uGndTex;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+{
+  vec3 nn = abs(normalize(cross(dFdx(vW), dFdy(vW))));
+  vec2 sd = nn.y > 0.55 ? vW.xz : nn.x > nn.z ? vW.zy : vW.xy;
+  float a = texture2D(uGndTex, sd * 0.8).g;
+  float b = texture2D(uGndTex, sd * 0.29 + 0.2).r;
+  float nk = 1.0 - smoothstep(60.0, 200.0, length(vW - cameraPosition));
+  float nv = (0.25 + 1.5 * a) * (0.35 + 1.3 * b);
+  vec3 nc = diffuseColor.rgb * nv + vec3(0.075, 0.085, 0.030) * smoothstep(0.62, 0.95, a) * smoothstep(0.45, 0.8, b);
+  if (min(diffuseColor.r, diffuseColor.b) < 0.5) diffuseColor.rgb = mix(diffuseColor.rgb, nc, nk);
+}`);
+  };
 }
 
 // ---------------------------------------------------------------- 針葉の束の形

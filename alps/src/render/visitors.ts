@@ -104,7 +104,7 @@ function assemble(body: Mesher, wing: Mesher | null, wingAt: [number, number, nu
 function smallBird(id: string): Part {
   const L = LOOK[id] ?? LOOK.kayakuguri, m = new Mesher();
   // 尾の付け根 → 胴 → のど → 頭（全長 1。胴は立ち気味）
-  m.loft(fine([[-0.2, 0.245, 0.02, 0.02], [-0.12, 0.26, 0.075, 0.075], [0, 0.29, 0.125, 0.125], [0.12, 0.335, 0.135, 0.135], [0.2, 0.39, 0.108, 0.108], [0.27, 0.445, 0.096, 0.094], [0.34, 0.462, 0.08, 0.077], [0.39, 0.455, 0.045, 0.042], [0.41, 0.45, 0.012, 0.012]], 22), L.paint, 18);
+  m.loft(fine([[-0.2, 0.245, 0.02, 0.02], [-0.12, 0.26, 0.075, 0.075], [0, 0.29, 0.125, 0.125], [0.12, 0.335, 0.135, 0.135], [0.2, 0.39, 0.108, 0.108], [0.27, 0.445, 0.096, 0.094], [0.34, 0.462, 0.08, 0.077], [0.39, 0.455, 0.045, 0.042], [0.41, 0.45, 0.012, 0.012]], id === 'hoshigarasu' ? 44 : 24), L.paint, id === 'hoshigarasu' ? 30 : 18);
   m.loft([[0.39, 0.45, 0.022, 0.022], [0.39 + L.bill * 0.6, 0.443, 0.012, 0.012], [0.39 + L.bill, 0.436, 0.002, 0.002]], () => L.billCol, 6);
   for (const s of [1, -1]) {
     m.ball(0.072 * s, 0.475, 0.325, 0.0155, [14, 12, 12]); m.ball(0.083 * s, 0.482, 0.331, 0.005, [235, 235, 235]);
@@ -187,7 +187,7 @@ const ease = (k: number) => { const u = Math.min(1, Math.max(0, k)); return u * 
 /** 畳んだ翼：後ろへ回し、体の横に立てて、尾の側を少し下げる */
 const FOLD = [1, -1].map((s) => {
   const e = (x: number, y: number) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, 0));
-  return e(-0.3, 0).multiply(e(0, s * 1.5)).multiply(e(1.15, 0));
+  return e(-0.3, 0).multiply(e(0, s * 1.68)).multiply(e(1.15, 0));
 });
 
 export function createVisitors(): Visitors {
@@ -213,9 +213,10 @@ export function createVisitors(): Visitors {
       const pitch = Math.asin(THREE.MathUtils.clamp(dir.y, -1, 1));
       const f = new THREE.Vector3(dir.x, 0, dir.z).normalize(), r = new THREE.Vector3(-f.z, 0, f.x), a = new THREE.Vector3();
       if (kind === 'raptor') {
-        const D = 30, el = THREE.MathUtils.clamp(pitch + 0.24, 0.1, 0.9);
+        // 画面の上のほう（カメラが見下ろしているときは、向こうの谷や山を背にして飛ぶ）
+        const D = 32, el = THREE.MathUtils.clamp(pitch + 0.2, -0.5, 0.9);
         a.copy(c).addScaledVector(f, D); a.y = c.y + D * Math.tan(el);
-        a.y = Math.max(a.y, ground(a.x, a.z) + 10);
+        a.y = Math.max(a.y, ground(a.x, a.z) + 5);
       } else {
         // カメラから 5〜9 m、画面の少し横。地面の陰・株の中・木の裏を避ける
         let best = -1e9;
