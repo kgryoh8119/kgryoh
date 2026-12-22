@@ -527,7 +527,7 @@ export function createPlanUi(opts: {
       planSheet(terrain!, r, { startHour: plan.startHour, huts: sf.book, nights: plan.nights }).legs.filter((q) => q.night).forEach((q, i) => {
         const h = q.eta % 24, late = h > HUT_DAY.last || h < HUT_DAY.up;
         if (late) kids.push(`<p class="note lock">⚠ ${i + 1} 泊目（${esc(q.to)}）に着くのは ${clockOf(h)} ごろの見込み。夕食（17:30〜18:30）に間に合いません。早く出るか、手前の小屋にしましょう</p>`);
-        else if (h > HUT_DAY.hope) kids.push(`<p class="note">${i + 1} 泊目（${esc(q.to)}）に着くのは ${clockOf(h)} ごろの見込み。夕食には間に合いますが、16 時までに着けると安心です</p>`);
+        else if (h > HUT_DAY.hope + 0.25) kids.push(`<p class="note">${i + 1} 泊目（${esc(q.to)}）に着くのは ${clockOf(h)} ごろの見込み。夕食には間に合いますが、16 時までに着けると安心です</p>`);
       });
     }
     if (sf.suggest) {
