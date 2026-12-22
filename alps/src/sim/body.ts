@@ -80,9 +80,8 @@ export function thermalStep(o: ThermalInput): number {
   const loss = (area * (33 - feelC)) / (0.155 * clo + 0.08);
   let net = produce - loss;
   // 蒸し暑いときは、汗で逃がせる熱に限りがある（登り続けると熱がたまる。休めば下がる）
-  if (o.sweat !== undefined) { if (core > 37) net -= 500 * o.sweat * (area / 1.8) * clamp((core - 37) / 1.2, 0, 1); }
-  // 暑いときは汗をかいて熱を逃がす（体温は 38℃ 台でほぼ止まる）
-  else if (net > 0 && core > 37.1) net *= clamp(1 - (core - 37.1) * 1.1, 0.05, 1);
+  // 涼しいときは汗がよく効く（きつい登りでも 38℃ 前後で止まり、休めば平熱へ戻る）
+  if (core > 37) net -= 500 * (o.sweat ?? 1) * (area / 1.8) * clamp((core - 37) / 1.2, 0, 1);
   const cap = (o.kg ?? TUNE.bodyKg) * 3500;
   return core + (net / cap) * dt * TUNE.thermalSpeed;
 }

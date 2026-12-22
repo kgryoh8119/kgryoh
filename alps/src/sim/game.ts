@@ -23,7 +23,7 @@ import { crackBlock, newSnowState, snowMoved, stepSnow, traceAt, wadeMul, whiteo
 import { fordNow, newSpell, rimeAt, stepSpell, type TripEvent } from './spell.ts';
 import { newMapRead, stepMapRead } from './mapread.ts';
 import { HUT_DAY, dinnerAt, lightsOut, sunriseNote } from './hutday.ts';
-import { astrayDir, stepAstray, turnBack } from './astray.ts';
+import { astrayDir, astrayStuck, stepAstray, turnBack } from './astray.ts';
 import { newLost, stepLost, tellPlace, type Told } from './lost.ts';
 import { bearAct, bearWalk, newBear, stepBear } from './bear.ts';
 import { moonAt, moonlight } from './moon.ts';
@@ -777,6 +777,7 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
   const oc = gate(s, p.x + dx * look, p.z + dz * look, !!autoTo);
   if (oc?.block) {
     p.blocked = oc.block; p.speed = 0;
+    if (s.auto && astrayStuck(s)) return;
     const w = s as GameState & { offSaid?: number };
     if (s.auto) { s.auto = false; say(s, `${oc.block}。自動歩行をやめました。緩い所を選んで登山道へ戻りましょう`, 'warn', 2.5); }
     else if (!s.off.ask && s.realT - (w.offSaid ?? -1e9) > 6) { w.offSaid = s.realT; say(s, oc.block, 'warn', 1.8); }
@@ -792,8 +793,8 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
       say(s, upOnly ? 'ここは登り専用の道。下りは隣の「下り専用」の道を使おう' : 'ここは下り専用の道。登りは隣の「登り専用」の道を使おう', 'warn');
     }
   }
-  if (g > (oc ? oc.lim : TUNE.maxUp * lim)) { p.blocked = '急すぎて登れない'; p.speed = 0; return; }
-  if (g < -(oc ? oc.lim : TUNE.maxDown * lim)) { p.blocked = '崖だ。ここからは下れない'; p.speed = 0; return; }
+  if (g > (oc ? oc.lim : TUNE.maxUp * lim)) { p.blocked = '急すぎて登れない'; p.speed = 0; if (s.auto) astrayStuck(s); return; }
+  if (g < -(oc ? oc.lim : TUNE.maxDown * lim)) { p.blocked = '崖だ。ここからは下れない'; p.speed = 0; if (s.auto) astrayStuck(s); return; }
   const line = queueGate(s, dx, dz);
   if (line) { p.blocked = line; p.speed = 0; p.metabolicW = BASAL_W * 1.3; return; }
   const info = SURFACES[here.surf];

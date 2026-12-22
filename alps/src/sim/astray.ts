@@ -29,9 +29,13 @@ export function wrongWay(t: Terrain, post: GuidePost, route: { x: number; z: num
   const g = t.graph, near = trailPtsNear(t, post.cx, post.cz, 22).filter(([ti]) => !t.trails[ti].oneway).map(([ti, pi]) => t.trails[ti].node0 + pi);
   const ban = new Set(near), nb: number[] = [], out: Astray['pts'][] = [];
   const onRoute = (x: number, z: number, r: number) => route.some((q) => Math.hypot(q.x - x, q.z - z) < r);
-  for (const k of near) for (const e of [...neighbors(t, k, nb)]) {
+  // 正しい道から、分岐のまわりの道だけをたどって行ける所だけを始まりにする（崖や沢をはさんだ別の道へ突っ切らない）
+  const from = near.find((k) => onRoute(g.x[k], g.z[k], 3)) ?? near[0], prev = new Map<number, number>([[from, -1]]), todo = [from];
+  for (const a of todo) for (const b of [...neighbors(t, a, nb)]) if (ban.has(b) && !prev.has(b)) { prev.set(b, a); todo.push(b); }
+  const lead = (k: number) => { const q: Astray['pts'] = []; for (let a = k; a >= 0; a = prev.get(a)!) q.unshift({ x: g.x[a], z: g.z[a] }); return q; };
+  for (const k of todo) for (const e of [...neighbors(t, k, nb)]) {
     if (ban.has(e) || onRoute(g.x[e], g.z[e], 6)) continue;
-    const pts = [{ x: g.x[k], z: g.z[k] }], seen = new Set([...ban, e]);
+    const pts = lead(k), seen = new Set([...ban, e]);
     let at = e, len = 0, ok = true;
     while (len < FAR) {
       const tr = t.trails[g.trail[at]], a = pts[pts.length - 1];
@@ -103,6 +107,14 @@ export function turnBack(s: GameState) {
   s.lost.wrongM = Math.max(s.lost.wrongM, A.gone);
   s.player.mental = Math.max(0, s.player.mental - Math.min(15, 4 + A.gone / 80));
   say(s, `道が違う。分岐で道をまちがえ、${Math.max(10, Math.round(A.gone / 10) * 10)} m 進んでいた。分かる所（分岐）まで来た道を戻る`, 'warn', 3);
+}
+
+/** まちがえた道の上で崖や急な所に止められた：進んでいれば気づいて戻り、まだ分岐なら元の道へ */
+export function astrayStuck(s: GameState): boolean {
+  const A = s.lost.astray;
+  if (!A) return false;
+  if (!A.back && A.gone > 60) turnBack(s); else s.lost.astray = null;
+  return true;
 }
 
 /** まちがえた道の上で、次に向かう点（なければ null。分岐に戻ったら終わり） */

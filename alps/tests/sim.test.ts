@@ -135,6 +135,14 @@ describe('体の計算', () => {
     expect(cool(0.5, 65)).toBeLessThan(cool(2.5, 65));
     expect(cool(0.5, 35)).toBeLessThan(cool(0.5, 90));
   });
+  it('体温が上がっても、涼しい所で休めば平熱へ戻る。小屋で厚着のまま眠っても、熱がたまり続けない', () => {
+    const run = (core: number, metabolicW: number, feelC: number, clo: number, h: number) => { let c = core; for (let i = 0; i < h * 3600; i += 5) c = thermalStep({ core: c, kg: 65, metabolicW, feelC, clo, dt: 5 }); return c; };
+    expect(run(38.6, 119, 16, 2.4, 2)).toBeLessThan(37.5);
+    expect(run(37, 90, 16, 2.6, 10)).toBeLessThan(37.4);
+    // きつい登りでも、涼しければ 38℃ 前後で止まる
+    const up = run(37, 550, 12, 0.8, 4);
+    expect(up).toBeGreaterThan(37.3); expect(up).toBeLessThan(38.3);
+  });
 });
 
 describe('ザック', () => {

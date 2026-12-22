@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { decodeCore } from '../src/sim/data.ts';
 import { buildTerrain, cloneTerrain, trailDistAt, type Terrain } from '../src/sim/terrain.ts';
 import { newGame, step, NO_INPUT } from '../src/sim/game.ts';
-import { strayChance, turnBack, wrongWay } from '../src/sim/astray.ts';
+import { astrayStuck, strayChance, turnBack, wrongWay } from '../src/sim/astray.ts';
 import { guideposts } from '../src/sim/guideposts.ts';
 import { COURSES } from '../src/sim/mountains.ts';
 
@@ -40,6 +40,9 @@ describe('分岐で道をまちがえる', () => {
       const e = w[w.length - 1];
       expect(P.every((k) => Math.hypot(k.x - e.x, k.z - e.z) > 15), q.id).toBe(true);
       for (const k of w) expect(trailDistAt(s.terrain, k.x, k.z)).toBeLessThan(1.5);
+      // 崖や沢の向こうの道へ突っ切らない：正しい道の上から始まり、点と点のあいだも登山道の上
+      expect(Math.min(...P.map((k) => Math.hypot(k.x - w[0].x, k.z - w[0].z))), q.id).toBeLessThan(3.5);
+      for (let i = 1; i < w.length; i++) expect(trailDistAt(s.terrain, (w[i].x + w[i - 1].x) / 2, (w[i].z + w[i - 1].z) / 2), `${q.id} ${i}`).toBeLessThan(3);
     }
     expect(n).toBeGreaterThan(1);
   });
@@ -63,6 +66,15 @@ describe('分岐で道をまちがえる', () => {
     go(4000, () => s.routeIdx > i0 + 20);
     expect(s.routeIdx).toBeGreaterThan(i0 + 20);
   }, 60000);
+
+  it('まちがえた道で崖に止められたら、足踏みせずに戻る', () => {
+    const s = game(), pts = [{ x: s.player.x, z: s.player.z }, { x: s.player.x + 100, z: s.player.z }];
+    expect(astrayStuck(s)).toBe(false);
+    s.lost.astray = { pts, i: 0, gone: 5, back: false };
+    expect([astrayStuck(s), s.lost.astray]).toEqual([true, null]);
+    s.lost.astray = { pts, i: 1, gone: 90, back: false };
+    expect([astrayStuck(s), s.lost.astray!.back]).toEqual([true, true]);
+  });
 
   it('ハプニングなしの山行では起きない', () => {
     const s = game(0);
