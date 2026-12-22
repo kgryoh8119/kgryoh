@@ -3,6 +3,7 @@
 // その中で勾配が条件に合う所に置く（ハシゴはいちばん急な所、木道は平らな所）。
 import { clamp } from './noise.ts';
 import { HELIPADS, type PadSite } from './hutsites.ts';
+import { applyRidgeGear } from './ridgegear.ts';
 import { practiceOf } from './practice.ts';
 import { F, heightBase, placeByName, waterNear, type Terrain, type TrailPt } from './terrain.ts';
 
@@ -29,30 +30,9 @@ export interface Spot {
 export const SPOTS: Spot[] = [
   // ---- クサリとハシゴ
   // 槍ヶ岳の穂先は yari.ts（調べた位置にハシゴ・鎖・足場を置く）
-  // 奥穂高岳：穂高岳山荘のすぐ上にハシゴとクサリ
-  { at: '穂高岳山荘', r: 330, y: [2986, 3060], kind: 'chain', g: 0.4 },
-  { at: '穂高岳山荘', r: 170, y: [2990, 3025], kind: 'ladder', g: 0.75 },
-  // 馬の背（奥穂高岳〜ジャンダルム）・ジャンダルム・天狗の頭の逆層スラブ・西穂高岳の岩稜
-  { at: '奥穂高岳', r: 450, y: [3080, 3192], kind: 'chain', g: 0.55 },
-  { at: 'ジャンダルム', r: 900, y: [2880, 3170], kind: 'chain', g: 0.45 },
-  { at: '天狗ノ頭', r: 500, y: [2780, 2910], kind: 'chain', g: 0.4 },
-  { at: '西穂高岳', r: 900, y: [2600, 2912], kind: 'chain', g: 0.5 },
-  // 西穂独標：頂上の手前の岩場
-  { at: '西穂独標', r: 220, y: [2640, 2710], kind: 'chain', g: 0.35 },
-  // 涸沢岳と、北穂高岳とのあいだ（涸沢槍・最低コル）
-  { at: '涸沢岳', r: 800, y: [2950, 3110], kind: 'chain', g: 0.5 },
-  // 北穂高岳の南稜：取り付きにハシゴとクサリ
-  { at: '北穂高岳', r: 1500, y: [2560, 3000], kind: 'chain', g: 0.55, not: [['ザイテングラード', 600], ['穂高岳山荘', 750]] },
-  { at: '北穂高岳', r: 1500, y: [2560, 2720], kind: 'ladder', g: 0.8, not: [['ザイテングラード', 600], ['穂高岳山荘', 750]] },
-  // 大キレット：南岳からの下りに長いハシゴ。長谷川ピーク・A 沢のコル・飛騨泣きはクサリ
-  { at: '南岳小屋', r: 760, y: [2790, 2975], kind: 'ladder', g: 0.95 },
-  { at: '大切戸', r: 1000, y: [2745, 3090], kind: 'chain', g: 0.45 },
+  // 穂高・大キレットの岩稜は ridgegear.ts（区間の表）
   // ザイテングラート
   { at: 'ザイテングラード', r: 500, y: [2600, 2960], kind: 'chain', g: 0.65 },
-  // 前穂高岳と重太郎新道（紀美子平〜岳沢）：ハシゴとクサリが続く
-  { at: '前穂高岳', r: 600, y: [2880, 3092], kind: 'chain', g: 0.7 },
-  { at: '岳沢小屋', r: 1500, y: [2300, 2900], kind: 'chain', g: 0.6 },
-  { at: '岳沢小屋', r: 1500, y: [2420, 2700], kind: 'ladder', g: 1.0 },
   // 東鎌尾根：ヒュッテ大槍〜水俣乗越〜ヒュッテ西岳はハシゴが続く
   { at: '水俣乗越', r: 1800, y: [2480, 2880], kind: 'chain', g: 0.6 },
   { at: '水俣乗越', r: 1800, y: [2480, 2880], kind: 'ladder', g: 0.95 },
@@ -154,6 +134,7 @@ export function applyFeatures(t: Terrain) {
   // 練習の山：始点と終点（緯度・経度）と長さで決めた区間。道の上の点のうち、両端からの距離の和が長さと同じくらいのもの
   const ll = ([lat, lon]: [number, number]) => ({ x: (lon - t.meta.lonW) * t.meta.mLon, z: (t.meta.latN - lat) * t.meta.mLat });
   const segs = (practiceOf(t.region.id)?.segs ?? []).map((s) => ({ s, a: ll(s.a), b: ll(s.b) }));
+  if (alps) applyRidgeGear(t, paths);
   for (const tr of paths) {
     if (tr.oneway) continue;
     for (const { s, a, b } of segs) for (const p of tr.pts) {

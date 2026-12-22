@@ -198,7 +198,7 @@ function deckGeometry(P: Parts, hb: HutBox, d: Deck, t: Terrain) {
       if (d.y - lo > 0.35) box(eu ? 0.5 : tu + 0.1, d.y - 0.1 - lo + 0.6, eu ? tv + 0.1 : 0.5, u + eu * (tu / 2 + 0.1), (d.y - 0.1 + lo - 0.6) / 2, v + ev * (tv / 2 + 0.1), masonry);
       // 手すり：1 m 以上の落差があり、登山道が通らず、建物に接していない所
       const u1 = u + eu * (tu / 2 + 0.05), v1 = v + ev * (tv / 2 + 0.05), out = g(u + eu * (tu / 2 + 4.2), v + ev * (tv / 2 + 4.2));
-      if (d.y - out < 1.2 || td(u1, v1) < 1.3 || inHut(u1, v1, 0.4)) continue;
+      if (d.def.rail === false || d.y - out < 1.2 || td(u1, v1) < 1.3 || inHut(u1, v1, 0.4)) continue;
       const W = eu ? 0.07 : tu, L = eu ? tv : 0.07;
       box(0.1, 1.05, 0.1, u1, d.y + 0.52, v1, FRAME);
       box(eu ? 0.16 : W, 0.06, eu ? L : 0.16, u1, d.y + 1.05, v1, FRAME);
