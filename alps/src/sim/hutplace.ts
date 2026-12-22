@@ -163,7 +163,7 @@ export function prepareHutSites(meta: { lonW: number; latN: number; mLon: number
   for (const pl of places) {
     const n = used.get(pl.name) ?? 0;
     used.set(pl.name, n + 1);
-    if (pl.kind !== 'hut' && pl.kind !== 'shelter') continue;
+    if (pl.kind !== 'hut' && pl.kind !== 'shelter' && pl.name !== '黒部五郎小舎') continue;
     const key = n ? `${pl.name}#${n}` : pl.name;
     const site = hutSite(key);
     if (!site) continue;

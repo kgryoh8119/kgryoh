@@ -68,7 +68,8 @@ export function treeAt(t: Terrain, gx: number, gz: number): Tree | null {
   // 小屋の建物に枝がかからないように（ワサビ平小屋・徳沢ロッヂが木に隠れていた）。小屋は道のそばにしかないので、道から遠い木は見ない
   if (t.trailDist[i] < 80 && t.huts.some((hb) => insideHut(hb, x, z, canopyR + 1.5))) return null;
   // テラス・ヘリポートのならした所にも立てない
-  if (t.sites && siteRough(t.sites, x, z) < 1) return null;
+  // （枝先も、広場や建物の上にかからないように、枝の届く四方まで見る）
+  if (t.sites && [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => siteRough(t.sites!, x + a * canopyR, z + b * canopyR) < 1)) return null;
   // 登山道に枝がかからないように（人の背の高さより下に枝がある木は、とくに離す）
   if (t.trailDist[i] < 30) {
     const need = (canopyY < 2.6 ? canopyR : canopyR * 0.6) + 1.3;

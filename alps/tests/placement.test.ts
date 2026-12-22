@@ -9,7 +9,7 @@ import { tentSpots } from '../src/sim/tents.ts';
 import { HELIPADS } from '../src/sim/hutsites.ts';
 import { HUT_GSI } from '../src/sim/hutgsi.ts';
 import { HUT_TRAIL_GAP, WALL_MAX } from '../src/sim/hutplace.ts';
-import { treesNear } from '../src/sim/trees.ts';
+import { TREE_SP, treeAt, treesNear } from '../src/sim/trees.ts';
 
 const D = new URL('../public/data/alps/', import.meta.url);
 let t: Terrain;
@@ -198,8 +198,55 @@ describe('登山口', () => {
   });
 });
 
+describe('小屋の床の標高', () => {
+  // 台帳（OSM の位置での標高）と、公表の標高（huts.json の published）
+  const LED = JSON.parse(readFileSync(new URL('../data/sources/north-alps-spots.json', import.meta.url), 'utf8')).huts as { name: string; ele: number }[];
+  const PUB = JSON.parse(readFileSync(new URL('../data/sources/huts.json', import.meta.url), 'utf8')).published.m as Record<string, number>;
+  const floor = (n: string) => t.huts.find((h) => h.name === n && !h.annex)?.floor;
+  it('台帳の標高と ±15 m 以内', () => {
+    let n = 0;
+    for (const h of LED) { const f = floor(h.name); if (f === undefined) continue; n++; expect(Math.abs(f - h.ele), `${h.name} ${f.toFixed(0)} / ${h.ele}`).toBeLessThan(15); }
+    expect(n).toBeGreaterThan(20);
+  });
+  it('公表の標高と ±15 m 以内', () => {
+    for (const [name, y] of Object.entries(PUB)) expect(Math.abs(floor(name)! - y), `${name} ${floor(name)?.toFixed(0)} / ${y}`).toBeLessThan(15.5);
+  });
+  it('西穂山荘の本館は 3 階建て、黒部五郎小舎と横尾山荘は空中写真の棟', () => {
+    expect(t.huts.find((h) => h.name === '西穂山荘' && !h.annex)!.block!.def.fl).toBe(3);
+    for (const n of ['黒部五郎小舎', '横尾山荘']) expect(t.huts.filter((h) => h.name === n && h.block).length, n).toBeGreaterThanOrEqual(4);
+  });
+  it('避難小屋の名前：左俣谷の下は穂高平小屋、横尾山荘のそばは横尾避難小屋', () => {
+    for (const [n, lat, lon] of [['穂高平小屋', 36.29115, 137.593002], ['横尾避難小屋', 36.292956, 137.698819]] as const) {
+      const p = placeByName(t, n)!, [x, z] = xz(lat, lon);
+      expect(Math.hypot(p.x - x, p.z - z), n).toBeLessThan(40);
+    }
+  });
+  it('北穂高岳南稜のテント場は、小屋ではなく南稜の上（小屋から 150 m 以上、標高 3,000〜3,090 m）で、テントが張れる', () => {
+    const p = t.places.find((q) => q.kind === 'tentsite' && q.tentOf === '北穂高小屋')!, h = placeByName(t, '北穂高小屋')!;
+    expect(Math.hypot(p.x - h.x, p.z - h.z)).toBeGreaterThan(150);
+    expect(p.y).toBeGreaterThan(3000);
+    expect(p.y).toBeLessThan(3090);
+    expect(tentSpots(t, p, 1).length).toBeGreaterThanOrEqual(6);
+  });
+  it('横尾山荘の建物と広場の上に、木の枝がかからない', () => {
+    const hb = t.huts.filter((h) => h.name === '横尾山荘');
+    const m = hb.find((h) => !h.annex)!;
+    let n = 0;
+    for (let gz = Math.floor((m.z - 70) / TREE_SP); gz <= (m.z + 70) / TREE_SP; gz++) for (let gx = Math.floor((m.x - 70) / TREE_SP); gx <= (m.x + 70) / TREE_SP; gx++) {
+      const tr = treeAt(t, gx, gz);
+      if (!tr) continue;
+      n++;
+      for (const h of hb) expect(insideHut(h, tr.x, tr.z, tr.canopyR), `${tr.x},${tr.z}`).toBe(false);
+      for (const d of m.block!.decks) {
+        const dx = tr.x - d.x, dz = tr.z - d.z, u = Math.abs(dx * Math.cos(d.rot) - dz * Math.sin(d.rot)) - d.hw, v = Math.abs(dx * Math.sin(d.rot) + dz * Math.cos(d.rot)) - d.hd;
+        expect(Math.hypot(Math.max(0, u), Math.max(0, v))).toBeGreaterThan(tr.canopyR * 0.9);
+      }
+    }
+    expect(n).toBeGreaterThan(10);
+  });
+});
+
 describe('まだ直していないこと（Claude Code の開発セッションへ）', () => {
-  it.todo('床の標高が公表値と ±15 m 以内（殺生ヒュッテ・南岳小屋・蝶ヶ岳ヒュッテ・ヒュッテ西岳・晴嵐荘が 17〜85 m 違う）');
-  it.todo('穂高岳山荘（北側の段）・涸沢・北穂高岳南稜のテント場を実物の範囲（多角形）に');
+  it.todo('穂高岳山荘（北側の段）・涸沢のテント場を実物の範囲（多角形）に');
   it.todo('一ノ沢登山口は地図の範囲の外（東へ約 1.5 km）。範囲を広げるか、端に置く理由を画面で示す');
 });

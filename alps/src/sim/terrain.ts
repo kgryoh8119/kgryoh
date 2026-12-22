@@ -562,7 +562,7 @@ function buildPlaces(t: Terrain, raw: RawPlace[]) {
     if (kind === 'landmark' && name === '黒部五郎小舎') kind = 'hut';
     if (kind === 'landmark' && name === 'インフォメーションセンター') { kind = 'trailhead'; name = '上高地バスターミナル'; }
     if (kind === 'trailhead' && name === '中房温泉') name = '中房温泉（燕岳登山口）';
-    if (kind === 'shelter' && name === '避難小屋') name = r.x - ox > 12000 ? '前常念岳避難小屋' : '穂高平小屋';
+    if (kind === 'shelter' && name === '避難小屋') name = r.x > 14000 ? '前常念岳避難小屋' : r.x > 8000 ? '横尾避難小屋' : '穂高平小屋';
     const n = used.get(name) ?? 0;
     used.set(name, n + 1);
     // 同じ名前の山（地図の注記の重なり）は一つにする
