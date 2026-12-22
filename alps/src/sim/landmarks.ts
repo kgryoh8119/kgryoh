@@ -2,6 +2,7 @@
 // 線路・索道・支柱・駅・お堂の位置は OpenStreetMap（© OpenStreetMap contributors）、建物の外形は地理院の地図（buildings.ts）。
 // 高さ・本数・色など、資料で確かめられなかったものは「推定」と書く。形は render/landmarks.ts。ロゴや看板の文字は写さない
 import { KAPPA_WILLOWS, kappaPaved, kappaXZ } from './kappabashi.ts';
+import { myoXZ } from './myojin.ts';
 import type { CoreJson } from './data.ts';
 import { clamp, smoothstep } from './noise.ts';
 import { TONO_AT, practiceOf } from './practice.ts';
@@ -583,6 +584,11 @@ export function addLandmarks(t: Terrain) {
   if (t.kappa) {
     for (let v = -34; v <= 36; v += 2.5) for (let u = -30; u <= 34; u += 2.5) { const [x, z] = kappaXZ(u, v); if (kappaPaved(x, z) > 0.1) clear(x, z, 4); }
     for (const w of KAPPA_WILLOWS) { const [x, z] = kappaXZ(w.u, w.v); clear(x, z, 7); }
+  }
+  // 明神橋：両岸のたもとと、控えのケーブルの下
+  if (t.myojin) {
+    for (const s of [-1, 1]) for (let u = 26; u <= 41; u += 2.5) for (let v = -6; v <= 6; v += 3) { const [x, z] = myoXZ(s * u, v); clear(x, z, 3); }
+    for (let v = -24; v <= 24; v += 3) { const [x, z] = myoXZ(32, v); clear(x, z, 5); }
   }
   for (const q of M.plazas) for (let dz = -q.r; dz <= q.r; dz += 4) for (let dx = -q.r; dx <= q.r; dx += 4) if (plazaU(q, q.x + dx, q.z + dz) < 1) M.noTree.add(cut(q.x + dx, q.z + dz));
   if (M.tono) for (let dz = -45; dz <= 32; dz += 2.5) for (let dx = -20; dx <= 20; dx += 2.5) if (tonoOpen(M.tono, M.tono.x + dx, M.tono.z + dz)) M.noTree.add(cut(M.tono.x + dx, M.tono.z + dz));

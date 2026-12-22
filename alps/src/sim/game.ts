@@ -1,5 +1,6 @@
 // ゲームの進行：入力を受けて進める（描画・DOM には依存しない）。時間はゲーム内の秒で、早送りできる
 import { kappaBlock } from './kappabashi.ts';
+import { myoBlock } from './myojin.ts';
 import { guideposts, readRange } from './guideposts.ts';
 import { stepGhost, type Ghost } from './ghost.ts';
 import { stepHelis, makeHeli, flyable, hoisting, heliCap, FLY_IN, PLAYER_LIFTED } from './heli.ts';
@@ -649,6 +650,12 @@ function autoDir(s: GameState): [number, number] | null {
       const d = Math.hypot(a.x + ex * f - p.x, a.z + ez * f - p.z, a.y + (b.y - a.y) * f - p.y);
       if (d < bd) { bd = d; bk = k; bf = f; }
     }
+    // 穂先で滑り落ちて、道の外の岩に止まったとき：先の点へ斜めに向かうと、道へ近づく向きにならず岩壁に止められたまま動けない
+    // （種 17 で、ハシゴの脇に 2 時間立ちつくして倒れた）。まず、いちばん近い道の点へまっすぐ戻る
+    if (nearYari) {
+      const a = P[bk], b = P[bk + 1], qx = a.x + (b.x - a.x) * bf - p.x, qz = a.z + (b.z - a.z) * bf - p.z;
+      if (Math.hypot(qx, qz) > 0.8 && spireWallAt(s.terrain, p.x, p.z) && !groundAt(s.terrain, p.x, p.z).onTrail) return [qx, qz];
+    }
     if (bk > s.routeIdx) s.routeIdx = bk;
     let k = bk, f = bf, rem = 1.6;
     for (;;) {
@@ -886,9 +893,13 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
   }
   // 棟どうしがつながる小屋では、押し出した先が別の棟の中になることがある
   if (hutsNear(t, nx, nz, 10).some((h) => insideHut(h, nx, nz, 0.39))) { nx = p.x; nz = p.z; p.blocked = '山小屋の壁'; }
-  // 河童橋：欄干・塔の柱・橋台の縁
+  // 河童橋・明神橋：欄干・塔の柱・橋台の縁
   if (t.kappa) {
     const q = kappaBlock(t.kappa, p.x, p.z, nx, nz);
+    if (q) { nx = q.x; nz = q.z; if (q.why) p.blocked = q.why; }
+  }
+  if (t.myojin) {
+    const q = myoBlock(p.x, p.z, nx, nz);
     if (q) { nx = q.x; nz = q.z; if (q.why) p.blocked = q.why; }
   }
   // 槍の穂先：道（ペンキの印）の外は切り立った岩壁。道を外れては登り下りできない（滑り落ちたあとは、道へ戻る向きだけ）

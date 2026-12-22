@@ -15,13 +15,8 @@ const BARK = C(94, 84, 74), LEAF = C(128, 160, 88), LEAF_FALL = C(206, 178, 84),
 
 type Surf = (x: number, z: number) => number;
 
-export function buildKappa(b: Buf, K: Kappa, t: Terrain, lod: 0 | 1, surf: Surf) {
-  const winter = t.season.id === 'winter', hi = lod === 1;
-  const P = (u: number, y: number, v: number): V3 => { const [x, z] = kappaXZ(u, v); return [x, y, z]; };
-  const U = (k: number): V3 => [KAPPA.dx * k, 0, KAPPA.dz * k], W = (k: number): V3 => [-KAPPA.dz * k, 0, KAPPA.dx * k], Y = (k: number): V3 => [0, k, 0];
-  const gy = (u: number, v: number) => { const [x, z] = kappaXZ(u, v); return surf(x, z); };
-  const L = KAPPA.u1 - KAPPA.u0, hw = KAPPA.w / 2, deck = (u: number) => kappaDeckY(K, u);
-  const n = KAPPA.panels, at = (i: number) => KAPPA.u0 + (L * i) / n;
+/** 丸太と石を足す道具（明神橋でも使う） */
+export function carpenter(b: Buf, hi: boolean) {
   /** 丸太（太さの変わる 8〜10 角の柱）と切り口 */
   const log = (p: V3, q: V3, r0: number, r1: number, col: THREE.Color, caps: THREE.Color | null) => {
     const sides = hi ? 12 : 6, i0 = b.pos.length / 3;
@@ -40,6 +35,17 @@ export function buildKappa(b: Buf, K: Kappa, t: Terrain, lod: 0 | 1, surf: Surf)
     ICO.v.forEach((v, i) => { const k = 0.8 + 0.35 * hash2(seed, i, 82), vx = v[0] * k * s, vz = v[2] * k * s * 0.8, vy = v[1] * k * s * flat; b.v([x + vx * cs + vz * sn, y + vy, z - vx * sn + vz * cs], col, k0 * (0.85 + 0.2 * v[1])); });
     for (const i of ICO.idx) b.idx.push(i0 + i);
   };
+  return { log, stone };
+}
+
+export function buildKappa(b: Buf, K: Kappa, t: Terrain, lod: 0 | 1, surf: Surf) {
+  const winter = t.season.id === 'winter', hi = lod === 1;
+  const P = (u: number, y: number, v: number): V3 => { const [x, z] = kappaXZ(u, v); return [x, y, z]; };
+  const U = (k: number): V3 => [KAPPA.dx * k, 0, KAPPA.dz * k], W = (k: number): V3 => [-KAPPA.dz * k, 0, KAPPA.dx * k], Y = (k: number): V3 => [0, k, 0];
+  const gy = (u: number, v: number) => { const [x, z] = kappaXZ(u, v); return surf(x, z); };
+  const L = KAPPA.u1 - KAPPA.u0, hw = KAPPA.w / 2, deck = (u: number) => kappaDeckY(K, u);
+  const n = KAPPA.panels, at = (i: number) => KAPPA.u0 + (L * i) / n;
+  const { log, stone } = carpenter(b, hi);
 
   // ---- 桁：太い縦桁 2 本と、欄干の下の側桁
   for (let i = 0; i < n; i++) {

@@ -12,6 +12,8 @@ import { LAYER_FAR, LAYER_NEAR, patchMaterial } from './shared.ts';
 import { createTono } from './tonodake.ts';
 import { KAPPA } from '../sim/kappabashi.ts';
 import { buildKappa } from './kappabashi.ts';
+import { MYO } from '../sim/myojin.ts';
+import { buildMyojin } from './myojin.ts';
 
 export type V3 = [number, number, number];
 type Surf = (x: number, z: number) => number;
@@ -481,6 +483,7 @@ export function createLandmarks(): Landmarks {
     for (const r of M.rails) for (let i = 1; i < r.pts.length; i++) railPiece(at(r.pts[i].x, r.pts[i].z), r, i, t, 0);
     for (const r of M.ropes) r.posts.forEach((p, i) => { ropePost(at(p.x, p.z), r, i, t); if (i) for (let k = 0; k < 6; k++) cable(at(p.x, p.z), r, i, k, 0); });
     if (t.kappa) buildKappa(at(KAPPA.x, KAPPA.z), t.kappa, t, 0, (x, z) => heightBase(t, x, z));
+    if (t.myojin) buildMyojin(at(MYO.x, MYO.z), t.myojin, t, 0, (x, z) => heightBase(t, x, z));
     if (M.bridge) for (let k = 0; k < 34; k++) span(at(M.bridge.a.x, M.bridge.a.z), M.bridge, k, 34, t, 0);
     if (M.statue) statue(at(M.statue.x, M.statue.z), M.statue.x, heightBase(t, M.statue.x, M.statue.z), M.statue.z, M.statue.yaw);
     for (const c of M.crops) if (c.s > 1.5) crop(at(c.x, c.z), c.x, heightBase(t, c.x, c.z), c.z, c.s, c.seed, false, t.region.above === 'lava');
@@ -552,6 +555,7 @@ export function createLandmarks(): Landmarks {
       for (let k = 0; k <= n; k++) { b.bar(at(k, -0.2), at(k, 1.85), 0.03, STEEL_D); if (k) for (let h = 0.15; h < 1.85; h += 0.28) b.bar(at(k - 1, h), at(k, h), 0.008, STEEL_D); }
     }
     if (t.kappa && inNear(KAPPA.x, KAPPA.z, 30)) buildKappa(b, t.kappa, t, D(KAPPA) < 260 ? 1 : 0, surf);
+    if (t.myojin && inNear(MYO.x, MYO.z, 40)) buildMyojin(b, t.myojin, t, D(MYO) < 260 ? 1 : 0, surf);
     for (const q of M.bits) if (vis(q)) bit(b, q, surf(q.x, q.z));
     if (M.bridge) { const n = 34, q = M.bridge; for (let k = 0; k < n; k++) { const u = (k + 0.5) / n; if (inNear(q.a.x + (q.b.x - q.a.x) * u, q.a.z + (q.b.z - q.a.z) * u, -6)) span(b, q, k, n, t, 1); } }
     if (M.terminal && vis(M.terminal.island, 300)) terminal(b, M.terminal, surf);

@@ -10,6 +10,7 @@ import { S, V, F, heightAt, heightBase, detailAt, type Terrain } from '../sim/te
 import { APRON, edgeCell, outDist, outsideY } from '../sim/outside.ts';
 import { townMap } from '../sim/landmarks.ts';
 import { kappaPaved, kappaShore } from '../sim/kappabashi.ts';
+import { myoPaved, myoShore } from '../sim/myojin.ts';
 import { patchWeight } from '../sim/yari.ts';
 import type { RingData } from '../sim/data.ts';
 
@@ -389,10 +390,10 @@ export function createGround(): Ground {
       // 燕岳：格子の色を混ぜるだけだとハイマツの島のふちがぼやけるので、足もとは細かく決める
       const gr = tt.season.id === 'winter' ? 0 : graniteAt(tt, pos[o], pos[o + 2]);
       if (gr > 0) for (let q = 0; q < 3; q++) acc[q] += (GRANITE[q] * (0.96 + 0.07 * tt.noiseB(pos[o] / 2.7, pos[o + 2] / 2.7)) - acc[q]) * smoothstep(0.3, 0.6, gr) * 0.9;
-      // 河童橋のまわり：岸の線は 15 m 格子より細かく決める（水・川原の白い石・石積みの土手・岸の草）
-      const sh = tt.kappa ? kappaShore(pos[o], pos[o + 2]) : null;
+      // 河童橋・明神橋のまわり：岸の線は 15 m 格子より細かく決める（水・川原の白い石・石積みの土手・岸の草）
+      const sh = tt.kappa ? kappaShore(pos[o], pos[o + 2]) ?? myoShore(pos[o], pos[o + 2]) : null;
       if (sh) {
-        const sn = smoothstep(0.1, 0.4, tt.snow[iz * nx + ix]), land = 1 - sh.water - sh.gravel - sh.bank, pv = kappaPaved(pos[o], pos[o + 2]) * land;
+        const sn = smoothstep(0.1, 0.4, tt.snow[iz * nx + ix]), land = 1 - sh.water - sh.gravel - sh.bank, pv = Math.max(kappaPaved(pos[o], pos[o + 2]), myoPaved(pos[o], pos[o + 2])) * land;
         const m1 = 0.5 + 0.5 * tt.noiseB(pos[o] / 3.7, pos[o + 2] / 3.7), shal = 1 - smoothstep(0.5, 6, -sh.d);
         for (let q = 0; q < 3; q++) {
           const wat = KAPPA_WATER[q] + (KAPPA_SHALLOW[q] - KAPPA_WATER[q]) * shal * (0.6 + 0.4 * m1);

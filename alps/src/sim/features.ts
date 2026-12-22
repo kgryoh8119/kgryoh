@@ -6,6 +6,7 @@ import { HELIPADS, type PadSite } from './hutsites.ts';
 import { applyRidgeGear } from './ridgegear.ts';
 import { practiceOf } from './practice.ts';
 import { kappaBridge } from './kappabashi.ts';
+import { myoBridge } from './myojin.ts';
 import { F, heightBase, placeByName, waterNear, type Terrain, type TrailPt } from './terrain.ts';
 
 /** 道の点ごとの設備（クサリは TrailPt.chain） */
@@ -71,7 +72,7 @@ const BENCHES: { name: string; y: number }[] = [
 /** 名前のある橋（近くで川を渡るなら、この橋にする） */
 const NAMED_BRIDGES: { name: string; at: string; r: number; kind: BridgeKind; len: number }[] = [
   { name: '河童橋', at: '河童橋', r: 160, kind: 'suspension', len: 37 },
-  { name: '明神橋', at: '明神橋', r: 160, kind: 'suspension', len: 40 },
+  { name: '明神橋', at: '明神橋', r: 160, kind: 'suspension', len: 52 },
   { name: '新村橋', at: '新村橋', r: 200, kind: 'suspension', len: 50 },
   { name: '田代橋', at: '田代橋', r: 160, kind: 'road', len: 30 },
   { name: '横尾大橋', at: '横尾山荘', r: 320, kind: 'suspension', len: 50 },
@@ -97,7 +98,7 @@ export interface Bridge {
   len: number;
   /** 幅（m） */
   w: number;
-  /** 真ん中の反り（m）。河童橋だけ：床の高さは地面からでなく y0・y1 と反りで決める（kappabashi.ts） */
+  /** 真ん中の反り（m）。河童橋・明神橋だけ：床の高さは地面からでなく y0・y1 と反りで決める（kappabashi.ts・myojin.ts） */
   camber?: number;
 }
 
@@ -165,6 +166,7 @@ export function applyFeatures(t: Terrain) {
   }
   t.bridges = findBridges(t);
   if (t.kappa) { const kb = t.bridges.find((b) => b.name === '河童橋'); if (kb) kappaBridge(t.kappa, kb); }
+  if (t.myojin) { const mb = t.bridges.find((b) => b.name === '明神橋'); if (mb) myoBridge(t.myojin, mb); }
   t.benches = alps ? findBenches(t) : [];
   t.helipads = alps ? findHelipads(t) : [];
 }

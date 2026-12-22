@@ -5,6 +5,7 @@ import { carriedKg } from './game.ts';
 import { has } from './gear.ts';
 import type { GameState } from './state.ts';
 import { kappaUV, KAPPA, kappaNear } from './kappabashi.ts';
+import { MYO, myoUV } from './myojin.ts';
 
 export interface BodySound {
   /** 息の荒さ（0 は聞こえない〜1）と、1 回の息の長さ（秒） */
@@ -32,6 +33,7 @@ export function stepExtras(s: GameState, n: number, rock: boolean, snow: number)
   if (white && s.season.icy && has(g, 'axe')) { if (n % 2 === 0) out.push('axe'); } else if (has(g, 'poles') && s.zone?.level !== 2 && n % 2 === 0) out.push('pole');
   if (p.wearRain) out.push('rainwear');
   if (s.terrain.kappa && kappaNear(p.x, p.z)) { const [u, v] = kappaUV(p.x, p.z); if (u > KAPPA.u0 && u < KAPPA.u1 && Math.abs(v) < KAPPA.w / 2) out.push('plank'); }
+  if (s.terrain.myojin) { const [u, v] = myoUV(p.x, p.z); if (Math.abs(u) < MYO.u1 && Math.abs(v) < MYO.w / 2) out.push('plank'); }
   return out;
 }
 

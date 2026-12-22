@@ -4,7 +4,7 @@
 // - 小石・木の根・道ばたのササ・草・花（季節と標高で変える）
 // 段の高さは、足を地面に合わせるとき（groundY）にも使う
 import * as THREE from 'three';
-import { kappaWalkY } from '../sim/kappabashi.ts';
+import { bridgeWalkY } from '../sim/terrain.ts';
 import { fallAt } from '../sim/season.ts';
 import { clamp } from '../sim/noise.ts';
 import { S, F, hutsNear, insideHut, groundAt, trailDistAt, type Terrain } from '../sim/terrain.ts';
@@ -479,7 +479,7 @@ export function buildTrailDetail(
   geo.computeVertexNormals();
 
   // 橋・ベンチ・ヘリポート
-  for (const d of decks) if (d.br.camber === undefined) buildBridge(sb, d, surf, stones); // 河童橋は kappabashi.ts
+  for (const d of decks) if (d.br.camber === undefined) buildBridge(sb, d, surf, stones); // 河童橋・明神橋は kappabashi.ts・myojin.ts
   for (const b of t.benches) {
     if (Math.hypot(b.x - px, b.z - pz) > DECO_R || !inNear(b.x, b.z, 2)) continue;
     buildBench(sb, b.x, surf(b.x, b.z), b.z, b.yaw);
@@ -506,7 +506,8 @@ export function buildTrailDetail(
     if (hy != null) return hy;
     const dy = deckAt(decks, x, z);
     if (dy !== null) return dy;
-    if (t.kappa) { const ky = kappaWalkY(t.kappa, x, z); if (ky !== null) return ky; }
+    const ky = bridgeWalkY(t, x, z);
+    if (ky !== null) return ky;
     for (const p of pads) if ((x - p.x) ** 2 + (z - p.z) ** 2 < p.r * p.r) return p.y;
     const ty = siteDeckY(t.sites, x, z);
     if (ty !== null) return ty;

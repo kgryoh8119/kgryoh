@@ -2,6 +2,7 @@
 // 迷惑な人・遭難しそうな人は「何をしているか」だけで描く（国籍・年齢・性別では描かない）。
 // 手を貸すと、何が危ないのかが分かり、コネや勲章になる。割合はすべてゲーム上の推定
 import { KAPPA, KAPPA_PEOPLE, kappaXZ } from './kappabashi.ts';
+import { MYO, MYO_PEOPLE, myoXZ } from './myojin.ts';
 import { chance, pick } from './rng.ts';
 import { signalOf } from './app.ts';
 import { type Terrain } from './terrain.ts';
@@ -69,7 +70,7 @@ export function pickKind(s: GameState): NpcKind {
 
 // ---------------------------------------------------------------- 人だかり（高尾山）
 
-interface Crowd { name: string; at: [number, number]; r: number; n: number; /** 立つ所と向きが決まっている（河童橋） */ spots?: { x: number; z: number; heading: number }[] }
+interface Crowd { name: string; at: [number, number]; r: number; n: number; /** 立つ所と向きが決まっている（河童橋・明神橋） */ spots?: { x: number; z: number; heading: number }[] }
 /** 高尾山の人だかり：山頂とケーブルカー・リフトの駅。人数は推定（見える人数はスマホの負担で決まる） */
 const CROWDS: Partial<Record<string, Crowd[]>> = {
   takao: [
@@ -90,8 +91,11 @@ const CROWDS: Partial<Record<string, Crowd[]>> = {
 const xz = (t: Terrain, [lat, lon]: [number, number]) => ({ x: (lon - t.meta.lonW) * t.meta.mLon, z: (t.meta.latN - lat) * t.meta.mLat });
 export function crowdsOf(t: Terrain): (Crowd & { x: number; z: number })[] {
   if (t.kappa) {
-    const spots = KAPPA_PEOPLE.map((p) => { const [x, z] = kappaXZ(p.u, p.v), [ax, az] = kappaXZ(p.u + p.to[0], p.v + p.to[1]); return { x, z, heading: Math.atan2(ax - x, az - z) }; });
-    return [{ name: '河童橋', at: [0, 0], r: 32, n: spots.length, spots, x: KAPPA.x, z: KAPPA.z }];
+    const on = (P: typeof KAPPA_PEOPLE, f: typeof kappaXZ) => P.map((p) => { const [x, z] = f(p.u, p.v), [ax, az] = f(p.u + p.to[0], p.v + p.to[1]); return { x, z, heading: Math.atan2(ax - x, az - z) }; });
+    return [
+      { name: '河童橋', at: [0, 0], r: 32, n: KAPPA_PEOPLE.length, spots: on(KAPPA_PEOPLE, kappaXZ), x: KAPPA.x, z: KAPPA.z },
+      { name: '明神橋', at: [0, 0], r: 36, n: MYO_PEOPLE.length, spots: on(MYO_PEOPLE, myoXZ), x: MYO.x, z: MYO.z },
+    ];
   }
   return (CROWDS[t.region.id] ?? []).map((c) => {
     const pk = t.places.find((p) => p.kind === 'peak' && p.name === c.name);
