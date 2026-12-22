@@ -1,5 +1,6 @@
 // 歩いているときの表示：時刻・天気・標高、体の状態の棒、小さな地図、次の目的地、仲間、できごと、滑落の操作、
 // 下から出る板（持ち物と体・山小屋の設備・地図・記録・メニュー）
+import { lang, LANG_LABEL, setLang, tr } from '../i18n/index.ts';
 import { koyariSection } from './koyari.ts';
 import { wbgtLabel } from '../sim/heat.ts';
 import { clamp } from '../sim/noise.ts';
@@ -300,8 +301,9 @@ export function createHud(o: HudOpts): Hud {
         else ctx.fillRect(X - 3, Y - 3, 6, 6);
         if (mPerPx < 14 || p.kind === 'peak' || p.kind === 'hut') {
           ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.lineWidth = 3;
-          ctx.strokeText(p.name, X + 6, Y + 4);
-          ctx.fillText(p.name, X + 6, Y + 4);
+          const nm = tr(p.name);
+          ctx.strokeText(nm, X + 6, Y + 4);
+          ctx.fillText(nm, X + 6, Y + 4);
         }
       }
     }
@@ -467,19 +469,19 @@ export function createHud(o: HudOpts): Hud {
       });
       sheetBody.append(zoomRow, c);
       requestAnimationFrame(() => {
-        const W = c.clientWidth || 320;
-        c.width = W * devicePixelRatio; c.height = W * devicePixelRatio;
+        const W = c.clientWidth || 320, H = c.clientHeight || W, wide = 18700 / Math.min(W, H);
+        c.width = W * devicePixelRatio; c.height = H * devicePixelRatio;
         const ctx = c.getContext('2d')!;
         ctx.scale(devicePixelRatio, devicePixelRatio);
         const mpp = 10 * mapZoom;
         // 現在地が分からないとき（電池切れで紙の地図もない）は、自分ではなくコースのまん中を中心にする
         const blind = !gps(s) && !s.sandbox, mid = blind ? s.route?.pts[s.route.pts.length >> 1] ?? { x: s.terrain.width / 2, z: s.terrain.depth / 2 } : p;
         const cx = mapZoom >= 7 ? s.terrain.width / 2 : mid.x, cz = mapZoom >= 7 ? s.terrain.depth / 2 : mid.z;
-        drawMap(ctx, s, W, W, cx, cz, mpp * (mapZoom >= 7 ? 18700 / (W * 10 * mapZoom) : 1), { trails: canSeeMap(s), labels: true, round: false, blind });
+        drawMap(ctx, s, W, H, cx, cz, mapZoom >= 7 ? wide : mpp, { trails: canSeeMap(s), labels: true, round: false, blind });
         c.onclick = (e) => {
           const r = c.getBoundingClientRect();
-          const m = mpp * (mapZoom >= 7 ? 18700 / (W * 10 * mapZoom) : 1);
-          const x = cx + (e.clientX - r.left - W / 2) * m, z = cz + (e.clientY - r.top - W / 2) * m;
+          const m = mapZoom >= 7 ? wide : mpp;
+          const x = cx + (e.clientX - r.left - W / 2) * m, z = cz + (e.clientY - r.top - H / 2) * m;
           let best: Place | null = null, bd = 28 * m;
           for (const q of s.terrain.places) {
             if (!['hut', 'peak', 'trailhead', 'tentsite', 'col'].includes(q.kind)) continue;
@@ -621,6 +623,7 @@ export function createHud(o: HudOpts): Hud {
         sec('音の字幕', pick([['on', '出す'], ['off', '出さない']], comfort.cues ? 'on' : 'off', (v) => o.comfort({ cues: v === 'on' })), '<p class="note">雷鳴の距離や、やぶの音の向きを文字でも出す。</p>'),
         sec('視野の広さ', pick(WIDTH_LABEL, comfort.width, (v) => o.comfort({ width: v }))),
         sec('文字の大きさ', pick(TEXT_LABEL, comfort.text, (v) => o.comfort({ text: v }))),
+        sec('🌐 言葉 / Language', pick(LANG_LABEL, lang(), setLang), '<p class="note">英語は下訳です。小屋や山の名前は、読みのローマ字で出します。</p>'),
         sec('', grid('grid2',
           btn('山の名前', o.labelsOn() ? '表示している' : '隠している', () => { o.labels(!o.labelsOn()); syncLabels(); renderSheet(s); }, o.labelsOn()),
           btn('星座線（夜）', o.starLines() ? '表示している' : '隠している', () => { o.setStarLines(!o.starLines()); renderSheet(s); }, o.starLines()),
@@ -910,7 +913,7 @@ export function createHud(o: HudOpts): Hud {
       ($('aDrink') as HTMLButtonElement).disabled = s.gear.n.water <= 0;
       {
         const b = $('aHut'), q = s.inside && ROOMS[s.inside.room].spots.find((k) => k.id === s.inside!.near), html = s.inside ? (q ? `<b>${q.icon}</b><small>${q.id === 'window' ? '外を見る' : q.id === 'hall' ? '廊下' : q.id === 'post' ? '登山届' : q.id === 'packs' ? 'ザック' : esc(q.name)}</small>` : '<b>🏠</b><small>小屋の中</small>') : '<b>🏠</b><small>小屋</small>';
-        if (b.innerHTML !== html) b.innerHTML = html;
+        if (b.dataset.h !== html) { b.dataset.h = html; b.innerHTML = html; }
         b.classList.toggle('hidden', !s.atHut);
         if (s.inside && !sheetKind) b.classList.toggle('glow', !!q);
       }

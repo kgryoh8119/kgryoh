@@ -305,6 +305,8 @@ body.qteOn #offc, body.qteOn #gust { display: none; }
 .pmRes.hit, .pmRes.near { color: #7fe0a0; }
 .pmRes.off, .pmRes.far { color: #ffcf70; }
 #bigmap { width: 100%; aspect-ratio: 1; border-radius: 12px; touch-action: none; background: #223; display: block; }
+/* 横向きのスマートフォンでは、現在地が地図のまん中で見えるように、画面に入る高さにする */
+@media (orientation: landscape) and (max-height: 520px) { #bigmap { aspect-ratio: auto; height: calc(100vh - 210px); min-height: 200px; } }
 .placeList { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 .placeList button { text-align: left; display: flex; justify-content: space-between; gap: 8px; padding: 8px 12px; }
 .placeList small { color: var(--sub); }
@@ -1119,3 +1121,13 @@ body.koyari #ticker, body.koyari #goal { display: none; }
 ul.need { list-style: none; margin: 6px 0 10px; padding: 0; font-size: calc(13px * var(--fs)); line-height: 1.7; }
 ul.need .ok { color: #9be0ae; } ul.need .ng { color: #ffb09a; }
 body:has(#sheet:not(.hidden)) #offc { display: none; }
+
+/* 言葉の切り替え（16-6） */
+.titleBox #tLang { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 10px); right: calc(env(safe-area-inset-right, 0px) + 12px); width: auto; padding: 8px 14px; font-size: calc(13px * var(--fs)); border-radius: 999px; z-index: 2; }
+body.en #banner.danger::before { content: '▲ Danger '; }
+body.en .titleBox h1 { letter-spacing: 0.01em; }
+@media (max-height: 520px) { body.en #repelBtns button.far span::after { content: '(out of reach)'; } }
+body.en .cmpCols, body.en .cmpRow { grid-template-columns: 96px 1fr 16px 1fr; }
+body.en .meter label { width: 58px; }
+body.en #ticker { font-size: calc(12px * var(--fs)); line-height: 1.35; }
+@media (orientation: portrait) and (max-width: 600px) { body.en #ticker { max-height: 5.8em; } }

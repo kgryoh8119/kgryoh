@@ -1,5 +1,6 @@
 // 3D の描画のまとめ役：地面・空・木・小屋・人・動物・雨雪・山の名前を置き、
 // 遠景（空・山並み）と近景（足もと・人）を別のカメラで 2 回描く（遠い山と足もとの両方をにじまずに描くため）
+import { tr } from '../i18n/index.ts';
 import { boxHit, cameraLift, clearYaw, ease, type CamBox } from './motion.ts';
 import * as THREE from 'three';
 import { clamp, smoothstep } from '../sim/noise.ts';
@@ -1318,9 +1319,9 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
         g.textBaseline = 'bottom';
         g.textAlign = 'right';
         g.fillStyle = 'rgba(0,0,0,0.45)';
-        g.fillText(o.stamp, c.width - fs * 0.8 + 2, c.height - fs * 0.6 + 2);
+        g.fillText(tr(o.stamp), c.width - fs * 0.8 + 2, c.height - fs * 0.6 + 2);
         g.fillStyle = '#ffd28a';
-        g.fillText(o.stamp, c.width - fs * 0.8, c.height - fs * 0.6);
+        g.fillText(tr(o.stamp), c.width - fs * 0.8, c.height - fs * 0.6);
       }
       return c.toDataURL('image/jpeg', o.q ?? 0.85);
     },

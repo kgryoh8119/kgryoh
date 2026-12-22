@@ -1,5 +1,6 @@
 // 星（点）：赤経・赤緯の星を、日付と時刻の恒星時で回して空に置く（位置の計算は sim/stars.ts）。
 // 明るさと大きさは等級から、色は色指数 B−V から。地平線の近くは大気で暗く、雲がかかる所は隠れる
+import { onLang, tr } from '../i18n/index.ts';
 import * as THREE from 'three';
 import { constellations, makeStars } from '../sim/stars.ts';
 import { LAYER_FAR, U } from './shared.ts';
@@ -25,13 +26,16 @@ function createLines() {
   cv.width = cv.height = N * CELL;
   const g = cv.getContext('2d')!;
   g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  cons.forEach((c, i) => {
+  const draw = () => { g.clearRect(0, 0, cv.width, cv.height); cons.forEach((c, i) => {
     let px = 24;
-    do g.font = `600 ${px}px sans-serif`; while (g.measureText(c.name).width > CELL - 6 && --px > 9);
-    g.fillText(c.name, ((i % N) + 0.5) * CELL, (Math.floor(i / N) + 0.5) * CELL);
-  });
+    const name = tr(c.name);
+    do g.font = `600 ${px}px sans-serif`; while (g.measureText(name).width > CELL - 6 && --px > 9);
+    g.fillText(name, ((i % N) + 0.5) * CELL, (Math.floor(i / N) + 0.5) * CELL);
+  }); };
+  draw();
   const tex = new THREE.CanvasTexture(cv);
   tex.flipY = false;
+  onLang(() => { draw(); tex.needsUpdate = true; });
   const ng = new THREE.BufferGeometry();
   ng.setAttribute('position', new THREE.BufferAttribute(new Float32Array(cons.flatMap((c) => c.v.map((q) => q * R))), 3));
   ng.setAttribute('aCell', new THREE.BufferAttribute(new Float32Array(cons.flatMap((_, i) => [i % N, Math.floor(i / N)])), 2));

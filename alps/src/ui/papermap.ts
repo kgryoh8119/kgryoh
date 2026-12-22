@@ -1,5 +1,6 @@
 // 紙の登山地図（指示書 13-5）：地形データから等高線・森・道を描く。現在地は出ない。
 // 指でずらし、印をつけて、自分で現在地を探す。コンパスで地図の北を合わせられる
+import { lang, tr } from '../i18n/index.ts';
 import { altOf, heightAt, S, type Terrain } from '../sim/terrain.ts';
 import type { GameState } from '../sim/state.ts';
 import { bearingOf, clues, DECLINATION, dirName, guessPlace, type GuessResult } from '../sim/mapread.ts';
@@ -102,7 +103,7 @@ function paint(t: Terrain, cx: number, cz: number, px: number, mpp: number, dpr:
     if (a < -60 || q < -10 || a > px + 10 || q > px + 10 || (mpp > 8 && p.kind !== 'peak' && p.kind !== 'hut')) continue;
     g.fillStyle = p.kind === 'peak' ? '#222' : '#b03a2e';
     if (p.kind === 'peak') { g.beginPath(); g.moveTo(a, q - 5); g.lineTo(a - 5, q + 4); g.lineTo(a + 5, q + 4); g.fill(); } else g.fillRect(a - 3.5, q - 3.5, 7, 7);
-    const s = p.kind === 'peak' ? `${p.name} ${altOf(p)}` : p.name;
+    const s = p.kind === 'peak' ? `${tr(p.name)} ${altOf(p)}` : tr(p.name);
     g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,.92)'; g.strokeText(s, a + 7, q); g.fillStyle = '#222'; g.fillText(s, a + 7, q);
   }
   g.restore();
@@ -142,7 +143,8 @@ export function renderPaperMap(body: HTMLElement, s: GameState, noGps: boolean) 
     g.translate(W / 2, W / 2); g.rotate(rot());
     const m = mem.mpp, P = (x: number, z: number): [number, number] => [(x - mem.cx) / m, (z - mem.cz) / m];
     if (img) { const w = Math.ceil(W * 1.45), [a, b] = P(ix, iz); g.drawImage(img, a - w / 2, b - w / 2, w, w); }
-    const dot = (q: { x: number; z: number }, col: string, label: string) => {
+    const dot = (q: { x: number; z: number }, col: string, ja: string) => {
+      const label = tr(ja);
       const [a, b] = P(q.x, q.z);
       g.save(); g.translate(a, b); g.rotate(-rot());
       g.strokeStyle = '#fff'; g.lineWidth = 5; g.beginPath(); g.arc(0, 0, 8, 0, 7); g.stroke(); g.strokeStyle = col; g.lineWidth = 2.5; g.stroke();
@@ -215,8 +217,8 @@ export function drawNoFix(g: CanvasRenderingContext2D, W: number, why: string) {
   g.clearRect(0, 0, W, W); g.translate(W / 2, W / 2);
   g.fillStyle = 'rgba(20,26,34,.82)'; g.beginPath(); g.arc(0, 0, W / 2, 0, 7); g.fill();
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillStyle = '#ffb35c'; g.font = `bold ${W * 0.135}px sans-serif`; g.fillText(why, 0, -W * 0.09);
-  g.fillStyle = '#e8edf3'; g.font = `${W * 0.12}px sans-serif`; g.fillText('現在地なし', 0, W * 0.11);
+  g.fillStyle = '#ffb35c'; g.font = `bold ${W * 0.135}px sans-serif`; g.fillText(tr(why), 0, -W * 0.09, W * 0.88);
+  g.fillStyle = '#e8edf3'; g.font = `${W * 0.12}px sans-serif`; g.fillText(tr('現在地なし'), 0, W * 0.11, W * 0.88);
   g.restore();
 }
 
@@ -229,7 +231,7 @@ export function drawCompass(g: CanvasRenderingContext2D, W: number, deg: number)
   g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = W / 90;
   for (let k = 0; k < 36; k++) { const a = (k * Math.PI) / 18, r = W * (k % 9 === 0 ? 0.36 : 0.41); g.beginPath(); g.moveTo(Math.sin(a) * r, -Math.cos(a) * r); g.lineTo(Math.sin(a) * W * 0.46, -Math.cos(a) * W * 0.46); g.stroke(); }
   g.fillStyle = '#fff'; g.font = `bold ${W * 0.12}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
-  for (const [k, l] of [[0, '北'], [1, '東'], [2, '南'], [3, '西']] as [number, string][]) { const a = (k * Math.PI) / 2; g.save(); g.translate(Math.sin(a) * W * 0.29, -Math.cos(a) * W * 0.29); g.rotate((deg * Math.PI) / 180); g.fillText(l, 0, 0); g.restore(); }
+  for (const [k, l] of (lang() === 'en' ? [[0, 'N'], [1, 'E'], [2, 'S'], [3, 'W']] : [[0, '北'], [1, '東'], [2, '南'], [3, '西']]) as [number, string][]) { const a = (k * Math.PI) / 2; g.save(); g.translate(Math.sin(a) * W * 0.29, -Math.cos(a) * W * 0.29); g.rotate((deg * Math.PI) / 180); g.fillText(l, 0, 0); g.restore(); }
   // 磁針（真北より少し西を指す）
   g.rotate((DECLINATION * Math.PI) / 180);
   g.fillStyle = '#ff5a4e'; g.beginPath(); g.moveTo(0, -W * 0.22); g.lineTo(W * 0.045, 0); g.lineTo(-W * 0.045, 0); g.fill();

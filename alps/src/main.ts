@@ -1,5 +1,6 @@
 // 起動：地形データを読み込み → タイトル（燕山荘からの朝の景色）→ 計画・パッキング → 山行。
 // 入力 → シミュレーション（src/sim）→ 描画（src/render）と表示（src/ui）
+import { installLang, lang, setLang } from './i18n/index.ts';
 import { fetchData } from './sim/data.ts';
 import { buildTerrain, cloneTerrain, placeByName, heightAt, inField, nearestTrailInside, type Terrain } from './sim/terrain.ts';
 import { urgentReason, newGame, step, isEnded, setHour, enterHut, type Action, type Input } from './sim/game.ts';
@@ -56,6 +57,7 @@ import { say } from './sim/log.ts';
 import { constellationAt } from './sim/stars.ts';
 
 const $ = (id: string) => document.getElementById(id)!;
+installLang();
 const canvas = $('c') as HTMLCanvasElement;
 const base = new URL('.', document.baseURI).href;
 const view = createView(canvas, $('labels'), `${base}models/people/`);
@@ -425,6 +427,9 @@ function openCheck() {
   screen('check');
 }
 $('tCheck').addEventListener('click', () => openCheck());
+$('tLang').addEventListener('click', () => { setLang(lang() === 'en' ? 'ja' : 'en'); syncLang(); });
+const syncLang = () => { $('tLang').textContent = lang() === 'en' ? '🌐 日本語' : '🌐 English'; };
+syncLang();
 $('ckBack').addEventListener('click', () => (check && state ? screen(null) : screen('title')));
 $('ckList').addEventListener('click', () => openCheck());
 $('ckEnd').addEventListener('click', () => toTitle());

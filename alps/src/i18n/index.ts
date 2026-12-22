@@ -15,17 +15,23 @@ export function lang(): Lang {
   try { v = new URLSearchParams(location.search).get('lang') ?? localStorage.getItem(KEY); } catch { /* 保存を使えない所では日本語 */ }
   return (cur = v === 'en' ? 'en' : 'ja');
 }
-/** 言葉を変える（画面を読み直す） */
+const subs: (() => void)[] = [];
+/** 言葉が変わったときに呼ぶ（文字を絵に描いて取っておく所の描き直し） */
+export const onLang = (f: () => void) => { subs.push(f); };
+/** 言葉を変える。画面の文字はその場で入れかわり、歩いている山行もそのまま続く */
 export function setLang(l: Lang) {
-  try { localStorage.setItem(KEY, l); } catch { /* 保存できなくても、読み直しまでは変わる */ }
+  if (l === lang()) return;
+  try { localStorage.setItem(KEY, l); } catch { /* 保存できなくても、この画面を閉じるまでは変わる */ }
   cur = l;
+  if (l === 'en') turnOn(); else turnOff();
+  for (const f of subs) f();
 }
 
 interface Pat { lits: string[]; en: string; n: number }
 let exact: Map<string, string> | null = null;
 let pats: Pat[] = [];
 let words: [string, string][] = [];
-const cache = new Map<string, string>();
+const cache = new Map<string, string>(), memo = new Map<string, string>();
 
 function load() {
   if (exact) return;
@@ -35,6 +41,11 @@ function load() {
     if (!k.includes('{}')) { exact.set(k, v); continue; }
     const lits = k.split('{}');
     list.push({ lits, en: v, n: lits.join('').length });
+  }
+  // 「夏山（8月上旬）」を「夏山」だけで出す所のために、かっこの前だけの形も覚えておく
+  for (const [k, v] of [...exact]) {
+    const a = /^([^（]+)（[^（）]*）$/.exec(k), b = /^([^(]+?) ?\([^()]*\)$/.exec(v);
+    if (a && b && !exact.has(a[1])) exact.set(a[1], b[1]);
   }
   // 決まった文字の多いものから当てる
   pats = list.sort((a, b) => b.n - a.n);
@@ -69,26 +80,61 @@ function fill(en: string, a: string[], deep: number): string {
 const SEP: Record<string, string> = { '・': ' · ', '、': ', ', '。': '. ', '：': ': ', '（': ' (', '）': ')', '「': '“', '」': '”', '／': ' / ', '→': ' → ', '\n': '\n', '！': '! ', '？': '? ', '〜': '–', '｜': ' | ', '　': ' ' };
 const tidy = (s: string) => s.replace(/ {2,}/g, ' ').replace(/ ([,.!?)”:])/g, '$1').replace(/([(“]) /g, '$1').trim();
 
-function conv(s: string, deep = 0): string {
-  if (!s || !JA.test(s) && !/[・→〜。、]/.test(s)) return s;
-  const hit = exact!.get(s);
-  if (hit !== undefined) return hit;
-  if (deep > 6) return s;
+/** 型を当てる。きれいに訳せたものがあればそれを、なければ残りのいちばん少ないものを返す */
+function byPattern(s: string, deep: number): string | null {
   let some: string | null = null;
   for (const p of pats) {
     if (p.n > s.length) continue;
     const a = fit(p, s);
     if (!a) continue;
-    const t = fill(p.en, a, deep);
-    if (!JA.test(t)) return tidy(t);
-    // 中に訳せない言葉が残ったら、ほかの型も試す
-    some ??= tidy(t);
-    if (p.n < 3) break;
+    // 「{} 円」のような短い型は、ひとまとまりの言葉にだけ当てる（区切りをまたぐと語順がくずれる）
+    if (p.n < 5 && a.some((v) => /[・、。：（）「」／→\n！？]/.test(v))) continue;
+    const t = tidy(fill(p.en, a, deep));
+    if (!JA.test(t)) return t;
+    if (p.n > 3 && (!some || residue(t) < residue(some))) some = t;
   }
-  // 区切りで分けて、部分ごとに
-  const parts = s.split(/([・、。：（）「」／→\n！？〜｜　])/);
+  return some;
+}
+/** つなぐ所に、英語で要る空白を入れる */
+const join = (a: string, b: string) => (/[\w,.;:!?)”]$/.test(a) && /^[\w(“¥]/.test(b) ? `${a} ${b}` : a + b);
+function conv(s: string, deep = 0): string {
+  if (!s || !JA.test(s) && !/[・→〜。、]/.test(s)) return s;
+  const hit = exact!.get(s) ?? memo.get(s);
+  if (hit !== undefined) return hit;
+  if (deep > 6) return s;
+  const r = work(s, deep);
+  if (memo.size > 8000) memo.clear();
+  memo.set(s, r);
+  return r;
+}
+function work(s: string, deep: number): string {
+  // 頭の絵文字・記号は、そのまま残す
+  const mark = /^([^\w\u3041-\u30ff\u3400-\u9fff\uff01-\uff5e「（・→〜]+)(\S[\s\S]*)$/.exec(s);
+  let some = byPattern(s, deep);
+  if (some && !JA.test(some)) return some;
+  if (mark) { const t = `${mark[1]}${conv(mark[2], deep + 1)}`; if (!JA.test(t)) return t; }
+  // 区切りで分けて、辞書にある所をなるべく長くまとめて取る
+  const parts = s.split(/([・、。：（）「」／→\n！？〜｜　])/), n = parts.length;
   if (parts.filter((x) => x).length > 1) {
-    const t = tidy(parts.map((x) => SEP[x] ?? conv(x.trim(), deep + 1)).join(''));
+    let t = '';
+    for (let i = 0; i < n;) {
+      let got = 0;
+      if (parts[i].trim()) for (let j = Math.min(n, i + 14); j > i + 1; j--) {
+        if (i === 0 && j === n) continue;
+        const q = parts.slice(i, j).join('').trim(), v = exact!.get(q) ?? (JA.test(q) ? byPattern(q, deep + 1) : null);
+        if (v && !JA.test(v)) { t = join(t, v); got = j; break; }
+      }
+      if (got) { i = got; continue; }
+      t = join(t, SEP[parts[i]] ?? conv(parts[i].trim(), deep + 1));
+      i++;
+    }
+    t = tidy(t);
+    if (!JA.test(t)) return t;
+    if (!some || residue(t) < residue(some)) some = t;
+  }
+  // 空白で分けて（天気と気温のように、並べて書いた所）
+  if (/\S \S/.test(s)) {
+    const t = tidy(s.split(' ').map((x) => conv(x, deep + 1)).join(' '));
     if (!JA.test(t)) return t;
     if (!some || residue(t) < residue(some)) some = t;
   }
@@ -114,30 +160,55 @@ export function toEn(s: string): string {
 export const tr = (s: string): string => (lang() === 'en' && JA.test(s) ? toEn(s) : s);
 
 const ATTRS = ['title', 'aria-label', 'placeholder', 'alt'];
+/** 訳す前の文字（日本語に戻すときに使う） */
+let was = new WeakMap<Node, Record<string, [ja: string, en: string]>>();
+function keep(n: Node, k: string, ja: string, en: string) {
+  let r = was.get(n);
+  if (!r) was.set(n, (r = {}));
+  r[k] = [ja, en];
+}
 function apply(n: Node) {
   if (n.nodeType === 3) {
     const v = n.nodeValue!;
-    if (JA.test(v)) { const t = toEn(v); if (t !== v) n.nodeValue = t; }
+    if (JA.test(v)) { const t = toEn(v); if (t !== v) { keep(n, '', v, t); n.nodeValue = t; } }
     return;
   }
   if (n.nodeType !== 1) return;
-  const e = n as Element;
-  if (e.tagName === 'SCRIPT' || e.tagName === 'STYLE' || e.tagName === 'TEXTAREA' || (e as HTMLElement).dataset?.ja !== undefined) return;
-  for (const a of ATTRS) { const v = e.getAttribute(a); if (v && JA.test(v)) e.setAttribute(a, toEn(v)); }
+  const e = n as HTMLElement;
+  if (e.tagName === 'SCRIPT' || e.tagName === 'STYLE' || e.tagName === 'TEXTAREA' || e.dataset?.ja !== undefined) return;
+  for (const a of ATTRS) { const v = e.getAttribute(a); if (v && JA.test(v)) { const t = toEn(v); if (t !== v) { keep(e, a, v, t); e.setAttribute(a, t); } } }
   for (let c = e.firstChild; c; c = c.nextSibling) apply(c);
 }
-/** 画面の文字を訳し続ける（英語のときだけ） */
-export function installLang(root: HTMLElement = document.body) {
-  document.documentElement.lang = lang();
-  if (lang() !== 'en') return;
-  document.body.classList.add('en');
-  document.title = toEn(document.title);
-  apply(root);
-  new MutationObserver((list) => {
-    for (const m of list) {
-      if (m.type === 'childList') m.addedNodes.forEach(apply);
-      else if (m.type === 'characterData') { if (!(m.target.parentElement?.closest('[data-ja]'))) apply(m.target); }
-      else apply(m.target);
-    }
-  }).observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRS });
+function undo(n: Node) {
+  const r = was.get(n);
+  if (r) for (const [k, [ja, en]] of Object.entries(r)) {
+    if (!k) { if (n.nodeValue === en) n.nodeValue = ja; } else if ((n as Element).getAttribute(k) === en) (n as Element).setAttribute(k, ja);
+  }
+  for (let c = n.firstChild; c; c = c.nextSibling) undo(c);
 }
+let eye: MutationObserver | null = null, title = '';
+const head = (l: Lang) => { document.documentElement.lang = l; document.body.classList.toggle('en', l === 'en'); };
+function turnOn() {
+  head('en');
+  title = document.title;
+  document.title = toEn(title);
+  apply(document.body);
+  eye = new MutationObserver((list) => {
+    for (const m of list) {
+      if (m.type === 'childList') { if (!(m.target as Element).closest?.('[data-ja]')) m.addedNodes.forEach(apply); }
+      else if (!(m.target.nodeType === 1 ? (m.target as Element) : m.target.parentElement)?.closest('[data-ja]')) apply(m.target);
+    }
+  });
+  eye.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRS });
+}
+function turnOff() {
+  eye?.disconnect();
+  eye = null;
+  head('ja');
+  document.title = title;
+  undo(document.body);
+  was = new WeakMap();
+}
+/** 保存した言葉で始める */
+export function installLang() { if (lang() === 'en') turnOn(); else head('ja'); }
+export const LANG_LABEL: [Lang, string][] = [['ja', '日本語'], ['en', 'English']];

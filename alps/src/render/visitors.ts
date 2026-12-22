@@ -1,6 +1,7 @@
 // 図鑑の「まれに出会う」鳥・けもの（sim の動物としては持たないもの）の姿。出会った瞬間に、カメラの前へ出す。
 // 小鳥とホシガラスは近くへ降りて、ついばんで飛び去る。猛禽は前の空を舞う。オコジョは前を走り抜け、途中で立ち上がる。
 // 体の比率・動きの速さ・出てくる距離は見た目で決めた推定。全長は図鑑（sim/zukan.ts）の大きさに合わせる
+import { tr } from '../i18n/index.ts';
 import * as THREE from 'three';
 import type { Terrain } from '../sim/terrain.ts';
 import { inScrub } from '../sim/scrub.ts';
@@ -162,10 +163,11 @@ function nameTag(name: string): THREE.Sprite | null {
   if (typeof document === 'undefined') return null;
   const cv = document.createElement('canvas'), g = cv.getContext('2d');
   if (!g) return null;
+  name = tr(name);
   cv.width = 256; cv.height = 64;
   g.font = '700 30px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
   g.lineWidth = 6; g.strokeStyle = 'rgba(8,14,22,0.85)'; g.lineJoin = 'round';
-  g.strokeText(name, 128, 32); g.fillStyle = '#ffe9b8'; g.fillText(name, 128, 32);
+  g.strokeText(name, 128, 32, 244); g.fillStyle = '#ffe9b8'; g.fillText(name, 128, 32, 244);
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthTest: false, depthWrite: false, sizeAttenuation: false, toneMapped: false }));
   s.scale.set(0.2, 0.05, 1); s.layers.set(LAYER_NEAR); s.renderOrder = 20;
