@@ -1204,3 +1204,10 @@ body.handL #watchCard { left: auto; right: calc(var(--sr) + 12px); }
   body.hand1 #ticker { bottom: calc(var(--sb) + var(--hb) + 14px); right: calc(var(--sr) + 150px); }
   body.handL #ticker { left: calc(var(--sl) + 150px); right: calc(var(--sr) + 10px); }
 }
+
+/* ---------- 思い出の山行 */
+.memNew { margin-top: 8px; }
+.memNew summary { cursor: pointer; padding: 10px 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.07); border: 1px solid var(--line, rgba(255, 255, 255, 0.14)); }
+.memForm { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 8px 0; }
+.memForm label { display: flex; flex-direction: column; gap: 4px; font-size: calc(12px * var(--fs-page, 1)); color: var(--sub); }
+.memForm input { min-width: 0; width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; color: inherit; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 10px; padding: 9px 10px; min-height: 44px; color-scheme: dark; }

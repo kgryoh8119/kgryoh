@@ -45,6 +45,7 @@ import { createCheckNotes } from './ui/cknote.ts';
 import { createBirdQuiz } from './ui/birdquiz.ts';
 import { createKoyariCard } from './ui/koyari.ts';
 import { boltText, caption, createCues } from './ui/cues.ts';
+import { memoryOf } from './ui/memories.ts';
 import { applyText, comfort, setComfort, WIDTH_DEG } from './ui/comfort.ts';
 import { createTuner, notice, skipFrame, watchContext } from './ui/power.ts';
 import { clockOf, closeBookings, turnResult } from './sim/safety.ts';
@@ -366,7 +367,7 @@ function start(p: Plan, tutorial = false, watch = false) {
   const way = tutorial || watch || rid === 'fuji' ? null : wayFor(planStops(p)[0], p.season, p.startHour, p.way);
   state = newGame({
     terrain: t, season: p.season, fall: fallOf(p), dayPick: p.dayPick, play: p.play, fitness: p.fitness, packing: p.packing, pack: p.pack, partySize: p.party,
-    stops: planStops(p), startHour: p.startHour, weather: p.weather === 'auto' ? undefined : p.weather, hazard: p.hazard, bugs: comfort.bugs, real: tutorial ? undefined : p.real,
+    stops: planStops(p), startHour: p.startHour, weather: p.weather === 'auto' ? undefined : p.weather, hazard: p.hazard, bugs: comfort.bugs, real: tutorial ? undefined : p.real, date: tutorial ? undefined : p.day,
     seed: (tutorial ? undefined : p.wx) ?? Math.floor(Math.random() * 1e6), after: tutorial ? null : planUi.eventOf(p)?.what ?? null,
     chara: { id: w.c.id, name: w.c.name, fit: w.fit, injury: w.c.injury }, money: Math.max(0, w.cs.money - (way?.yen ?? 0)),
     track: planUi.trackOf(p), course: p.course === 'custom' ? null : p.course, targets: planTargets(p, world), look: cosmeticOf(sel), kgAdj: selKgAdj(sel, !!p.packing.helmet),
@@ -378,6 +379,8 @@ function start(p: Plan, tutorial = false, watch = false) {
   if (watch) { beginWatch(state); state.timeScale = 10; }
   p.wx = undefined;
   rewarded = false;
+  const mem = p.day ? memoryOf(p.day) : null;
+  if (mem && !tutorial) say(state, `📔 ${mem.title}（${mem.day.replace(/-0?/g, '/')}）${mem.note ? `「${mem.note}」` : ''}`, 'good', 3);
   if (way?.tired) state.player.mental = Math.max(40, state.player.mental - way.tired);
   if (way && (way.yen || way.tired)) say(state, `${way.name}で${planStops(p)[0].replace(/（.*/, '')}へ${way.yen ? `（${way.yen.toLocaleString()} 円）` : ''}`, 'info');
   placeSpots(state, p);

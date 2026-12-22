@@ -126,6 +126,8 @@ export interface NewGameOptions {
   bugs?: boolean;
   /** 本物の天気（realwx.ts）。日付もその日になる */
   real?: RealWx;
+  /** 歩く日（YYYY-MM-DD）。天気はゲームのままで、季節・日の出・月・曜日だけをその日に合わせる（思い出の山行） */
+  date?: string;
   /** この時刻（初日の 0 時からの時間）までに着かなければ引き返す */
   turn?: { place: string; at: number } | null;
 }
@@ -133,10 +135,10 @@ export interface NewGameOptions {
 export function newGame(o: NewGameOptions): GameState {
   const terrain = o.terrain;
   const seasonId = o.season ?? 'summer';
-  const rd = o.real ? wxDate(o.real.date) : null, on = rd ? { month: rd.m, day: rd.d } : undefined;
+  const date = o.real?.date ?? o.date, rd = date ? wxDate(date) : null, on = rd ? { month: rd.m, day: rd.d } : undefined;
   const want = withDate(withFall(seasonOf(terrain.region, seasonId), o.fall), on);
   if (terrain.season.id !== seasonId || terrain.season.month !== want.month || terrain.season.day !== want.day) applySeason(terrain, seasonId, o.fall, on);
-  terrain.season = { ...terrain.season, week: o.real ? weekOfDate(o.real.date) : weekOf(o.dayPick) };
+  terrain.season = { ...terrain.season, week: date ? weekOfDate(date) : weekOf(o.dayPick) };
   const season = terrain.season;
   const seed = o.seed ?? 3180;
   const stopNames = o.stops?.length ? o.stops : ['槍ヶ岳山荘'];
@@ -159,7 +161,7 @@ export function newGame(o: NewGameOptions): GameState {
     charaId: o.chara?.id ?? 'salaryman', charaName: o.chara?.name ?? 'ふつうの会社員',
     baby: fit.skills?.includes('baby') ? 80 : undefined,
   };
-  const moonYear = o.real ? wxMoonYear(o.real.date) : Math.abs(seed) % 19;
+  const moonYear = date ? wxMoonYear(date) : Math.abs(seed) % 19;
   const s: GameState = {
     terrain,
     gear: makeLoadout(o.packing ?? rec.packing, o.pack ?? rec.pack, { kgAdj: (o.kgAdj ?? 0) - (fit.camKgMinus && o.packing?.camera ? fit.camKgMinus : 0), lampMul: fit.lampMul }),
@@ -194,7 +196,7 @@ export function newGame(o: NewGameOptions): GameState {
     day: 0,
     hours: startHour,
     sun: sunPosition(dayOfYear(season.month, season.day), startHour, terrain.region.sun),
-    realDate: o.real?.date, trip: newTrip(route, startHour), koyari: null,
+    realDate: date, trip: newTrip(route, startHour), koyari: null,
     moonYear, moon: moonAt(dayOfYear(season.month, season.day), startHour, terrain.region.sun, moonYear), eye: 0,
     light: 0,
     skySeed: Math.abs(seed) % 9973,
@@ -235,7 +237,7 @@ export function newGame(o: NewGameOptions): GameState {
   const goal = stops[stops.length - 1];
   const aim = s.targets.length ? `${s.targets.join('・')}を目指し、` : '';
   say(s, `${stops[0].name}から出発。季節は${season.label}。${route ? `${aim}${goal.kind === 'trailhead' ? `下山口は${goal.name}` : `目的地は${goal.name}`}（${(route.length / 1000).toFixed(1)} km）` : '自由に歩く'}`, 'info');
-  if (rd) say(s, `${rd.y}年${rd.m}月${rd.d}日の、本物の天気で歩く`, 'info');
+  if (o.real && rd) say(s, `${rd.y}年${rd.m}月${rd.d}日の、本物の天気で歩く`, 'info');
   if (s.light < 0.3) say(s, `${startHour % 24 < 12 ? 'まだ暗い' : '日が暮れて暗い'}。ヘッドランプをつけて歩こう`, 'info');
   // 富士山：通行料を払って入る
   if (terrain.region.id === 'fuji' && !o.quiet) {

@@ -98,6 +98,6 @@ export async function drawTripCard(s: GameState, photos: Photo[]): Promise<HTMLC
   if (life.length) { g.fillStyle = '#dfe6ee'; font(24); put(fit(`出会った生き物：${life.join('・')}`, mw), PAD, y + 16); y += 60; }
   g.fillStyle = '#8796a8'; font(19);
   put('登山ゲームの中の記録です（実際の山行ではありません）', PAD, H - 56);
-  put(`地形：国土地理院の標高・地図データを加工　道の一部：© OpenStreetMap contributors${s.realDate ? `　${WX_CREDIT}` : ''}`, PAD, H - 28);
+  put(`地形：国土地理院の標高・地図データを加工　道の一部：© OpenStreetMap contributors${s.weather.real ? `　${WX_CREDIT}` : ''}`, PAD, H - 28);
   return c;
 }

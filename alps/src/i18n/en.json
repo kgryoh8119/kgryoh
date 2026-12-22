@@ -3908,5 +3908,17 @@
 "両手": "Both",
 "右手だけ": "Right only",
 "左手だけ": "Left only",
-"「右手だけ」「左手だけ」にすると、スティックとボタンが同じ側に集まる。": "With one hand only, the stick and the buttons sit on the same side."
+"「右手だけ」「左手だけ」にすると、スティックとボタンが同じ側に集まる。": "With one hand only, the stick and the buttons sit on the same side.",
+"⚠ この思い出で使った山行記録（GPX）が、この端末にありません": "⚠ The track (GPX) this memory uses is not on this device",
+"📔 思い出の山行": "📔 Climbs to remember",
+"昔登った日を残す": "Save a day you climbed",
+"上でコース・泊まる小屋・天気を、その日と同じに選んでから、日付を入れて残します。季節・日の出・月の形・曜日もその日に合わせます。": "Choose the course, huts and weather as they were that day, then enter the date and save. The season, sunrise, moon and day of the week follow that date too.",
+"歩いた日": "Date of the climb",
+"題": "Title",
+"📔 この条件で残す": "📔 Save this climb",
+"⚠ 歩いた日を入れてください": "⚠ Please enter the date of the climb",
+"残しました。「出発する」で、その日の条件で歩けます": "Saved. Tap “Set off” to walk it again as it was that day",
+"🗑 この思い出を消す": "🗑 Delete this memory",
+"もう一度押すと消します": "Tap again to delete",
+"思い出は、この端末の中だけに置き、どこにも送りません。写真は、山行記録（GPX）を読み込むと、撮った場所に置けます。": "Memories stay on this device and are never sent anywhere. If you load a track (GPX), you can place your photos where you took them."
 }

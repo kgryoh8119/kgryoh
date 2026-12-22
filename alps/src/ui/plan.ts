@@ -13,6 +13,7 @@ import { parseWx, WX_CREDIT, wxDate, wxRange, wxUrl, type RealWx } from '../sim/
 import { jst, seasonOfDate } from '../sim/gpx.ts';
 import { fitTrack, type Ghost, type TrackFit } from '../sim/ghost.ts';
 import { addPhotos, importGpx, loadTracks, removeTrack, trackById, type Track } from './tracks.ts';
+import { isDay, loadMemories, recall, removeMemory, saveMemory, type Memory } from './memories.ts';
 import { profileEl } from './profile.ts';
 import { drawPlanSheet } from './plansheet.ts';
 import { courseById, courseLevel, coursesOf, peakDef, regionOfCourse, seasonPlan, type Course } from '../sim/mountains.ts';
@@ -69,6 +70,8 @@ export interface Plan {
   wx?: number;
   /** 本物の天気（その日の 1 時間ごとの値）。日付と天気はこれに合わせる */
   real?: RealWx;
+  /** 歩いた日（YYYY-MM-DD。思い出の山行）。季節・日の出・月・曜日をその日に合わせる。天気は weather のまま */
+  day?: string;
   /** 登山口までの乗り物。決めていなければ、出発時刻に間に合ういちばん安い物 */
   way?: WayId;
 }
@@ -85,7 +88,8 @@ export function defaultPlan(): Plan {
 
 /** 秋の日付を選べるのは北アルプスの秋だけ */
 /** 本物の天気の日付（なければ季節の決まった日付） */
-const onDate = (p: Plan) => { if (!p.real) return undefined; const { m, d } = wxDate(p.real.date); return { month: m, day: d }; };
+const theDay = (p: Plan) => p.real?.date ?? p.day;
+const onDate = (p: Plan) => { const q = theDay(p); if (!q) return undefined; const { m, d } = wxDate(q); return { month: m, day: d }; };
 export const fallOf = (p: Plan): Fall | undefined => (p.season === 'autumn' && planRegion(p) === 'alps' ? p.fall : undefined);
 
 /** 計画の山域 */
@@ -180,12 +184,15 @@ export function createPlanUi(opts: {
   const regionReady = () => !!terrain && terrain.region.id === region;
   const season = () => withDate(withFall(seasonOf(regionById(region), plan.season), fallOf(plan)), onDate(plan));
 
+  /** 決めた日付（本物の天気・思い出の日）をやめて、季節の日付に戻す */
+  const noDate = () => { plan.real = undefined; plan.day = undefined; memId = ''; };
+
   /** 山域を選ぶ：その山域の地形を読み込み、コースを選び直す */
   function pickRegion(id: RegionId) {
     if (id === region && regionReady()) return;
     region = id;
     plan.region = id;
-    plan.track = undefined; plan.real = undefined;
+    plan.track = undefined; noDate();
     if (planRegion(plan) !== id || plan.course === 'custom') {
       const c = coursesOf(id)[0], def = id === 'alps' ? courseById(defaultPlan().course)! : c;
       plan.course = def.id;
@@ -247,7 +254,7 @@ export function createPlanUi(opts: {
     if (region === tr.region && regionReady()) { use(); return; }
     trackMsg = '地形を読み込み中…';
     region = tr.region;
-    plan.region = tr.region; plan.real = undefined; plan.course = coursesOf(tr.region)[0].id; plan.track = undefined;
+    plan.region = tr.region; noDate(); plan.course = coursesOf(tr.region)[0].id; plan.track = undefined;
     render();
     opts.onRegion(tr.region).then(() => { if (region === tr.region) use(); }, () => { trackMsg = '⚠ 地形を読み込めませんでした。通信を確かめて、もう一度選んでください'; render(); });
   }
@@ -301,6 +308,76 @@ export function createPlanUi(opts: {
     }
     sec.appendChild(row);
     sec.insertAdjacentHTML('beforeend', `${trackMsg ? `<p class="note">${esc(trackMsg)}</p>` : ''}<p class="note">記録と写真は、この端末の中だけに置き、どこにも送りません。</p>`);
+    return sec;
+  }
+
+  /** 思い出の山行（9 章）：日付・コース・泊まった小屋・天気を残し、同じ条件で歩き直す */
+  let memId = '', memMsg = '', memOpen = false;
+  const memForm = { day: '', title: '', note: '' };
+  function toDay(day: string) {
+    const { m, d } = wxDate(day);
+    plan.season = seasonOfDate(m, d);
+    if (plan.season === 'autumn') plan.fall = fallOfDate(m, d);
+    if (plan.real && plan.real.date !== day) plan.real = undefined;
+    plan.day = day; plan.dayPick = undefined; plan.turn = undefined;
+  }
+  function pickMemory(m: Memory) {
+    const rid = m.plan.region ?? regionOfCourse(m.plan.course);
+    const use = () => {
+      if (m.plan.track && !trackById(m.plan.track.id)) { memMsg = '⚠ この思い出で使った山行記録（GPX）が、この端末にありません'; render(); return; }
+      recall(plan, m); plan.region = rid; toDay(m.day);
+      if (m.plan.track) fitRaw(m.plan.track.id);
+      memId = m.id; memMsg = '';
+      if (!packTouched) resetPacking();
+      render();
+    };
+    if (region === rid && regionReady()) { use(); return; }
+    memMsg = '地形を読み込み中…';
+    region = rid; noDate(); plan.region = rid; plan.track = undefined; plan.course = coursesOf(rid)[0].id;
+    render();
+    opts.onRegion(rid).then(() => { if (region === rid) use(); }, () => { memMsg = '⚠ 地形を読み込めませんでした。通信を確かめて、もう一度選んでください'; render(); });
+  }
+  function memorySection(): HTMLElement {
+    const list = loadMemories(), cur = list.find((m) => m.id === memId);
+    const date = (d: string) => { const { y, m, d: q } = wxDate(d); return `${y}年${m}月${q}日`; };
+    const sec = section('📔 思い出の山行', ...(list.length ? [grid(true, ...list.map((m) => opt(
+      `<b data-ja>${esc(m.title)}</b><small>${date(m.day)}${m.plan.huts?.some(Boolean) ? `・${esc(m.plan.huts.filter(Boolean).join('・'))}` : ''}</small>${m.note ? `<small data-ja>${esc(m.note)}</small>` : ''}`, m.id === memId, () => pickMemory(m))))] : []));
+    const box = document.createElement('details');
+    box.className = 'memNew'; box.open = memOpen;
+    box.addEventListener('toggle', () => { memOpen = box.open; });
+    const n = jst(Date.now()), p2 = (v: number) => String(v).padStart(2, '0');
+    box.innerHTML = `<summary>昔登った日を残す</summary>
+      <p class="note">上でコース・泊まる小屋・天気を、その日と同じに選んでから、日付を入れて残します。季節・日の出・月の形・曜日もその日に合わせます。</p>
+      <div class="memForm"><label>歩いた日<input class="d" type="date" min="1940-01-01" max="${n.y}-${p2(n.m)}-${p2(n.d)}" value="${esc(memForm.day || theDay(plan) || '')}"></label>
+      <label>題<input class="t" type="text" maxlength="40" value="${esc(memForm.title)}"></label>
+      <label>ひとこと<input class="n" type="text" maxlength="200" value="${esc(memForm.note)}"></label></div>
+      <div class="btnRow"><button class="keep">📔 この条件で残す</button></div>`;
+    const inp = (c: string) => box.querySelector<HTMLInputElement>(`input.${c}`)!;
+    for (const [c, k] of [['d', 'day'], ['t', 'title'], ['n', 'note']] as const) inp(c).addEventListener('input', () => { memForm[k] = inp(c).value; });
+    box.querySelector('.keep')!.addEventListener('click', () => {
+      const day = inp('d').value;
+      if (!isDay(day)) { memMsg = '⚠ 歩いた日を入れてください'; render(); return; }
+      plan.huts = safetyOf(plan).book;
+      toDay(day);
+      const id = `m${Date.now()}`, cs = plan.course === 'custom' ? undefined : courseById(plan.course), stops = planStops(plan);
+      const ok = saveMemory(plan, day, memForm.title || (cs ? short(cs.name) : `${short(stops[0])} → ${short(stops.at(-1)!)}`), memForm.note, id);
+      memMsg = ok ? '残しました。「出発する」で、その日の条件で歩けます' : 'この端末には残せないため、画面を閉じるまで使えます';
+      if (ok) { memId = id; memOpen = false; memForm.title = ''; memForm.note = ''; memForm.day = ''; }
+      if (!packTouched) resetPacking();
+      render();
+    });
+    sec.appendChild(box);
+    if (cur) {
+      const row = document.createElement('div'), del = document.createElement('button');
+      row.className = 'btnRow'; del.textContent = '🗑 この思い出を消す';
+      let sure = false;
+      del.addEventListener('click', () => {
+        if (!sure) { sure = true; del.textContent = 'もう一度押すと消します'; return; }
+        removeMemory(cur.id); memId = ''; memMsg = ''; render();
+      });
+      row.appendChild(del); sec.appendChild(row);
+    }
+    sec.insertAdjacentHTML('beforeend', `${memMsg ? `<p class="note">${esc(memMsg)}</p>` : ''}<p class="note">思い出は、この端末の中だけに置き、どこにも送りません。写真は、山行記録（GPX）を読み込むと、撮った場所に置けます。</p>`);
     return sec;
   }
 
@@ -366,7 +443,7 @@ export function createPlanUi(opts: {
     if (plan.real) {
       const b = document.createElement('button');
       b.textContent = '↩ ゲームの季節の天気に戻す';
-      b.addEventListener('click', () => { plan.real = undefined; realUrl = ''; realMsg = ''; render(); });
+      b.addEventListener('click', () => { noDate(); realUrl = ''; realMsg = ''; render(); });
       const r = document.createElement('div');
       r.className = 'seg'; r.appendChild(b); box.appendChild(r);
       return box;
@@ -660,7 +737,7 @@ export function createPlanUi(opts: {
         const se = seasonOf(regionById(region), id);
         const note = region !== 'alps' ? se.note : id === 'summer' ? '花と雪渓。混雑・夕立に注意' : id === 'autumn' ? '紅葉。朝晩は氷点下も' : id === 'rainy' ? '雨が続き、沢が増水。雪渓も大きい' : id === 'spring' ? '雪が多く残る。ピッケル・アイゼン必須' : '上級者向け。吹雪・深い雪・営業小屋なし';
         return opt(`<b>${esc(se.label)}</b><small>${se.month}/${se.day}〜・${note}</small>`, plan.season === id, () => {
-          plan.season = id; plan.real = undefined;
+          plan.season = id; noDate();
           // 季節を変えたら、選んでいるコースの行程もその季節のものにする（冬は冬用の行程）
           const c = courseById(plan.course);
           if (c) applyCoursePlan(c);
@@ -670,16 +747,16 @@ export function createPlanUi(opts: {
     if (plan.season === 'autumn' && region === 'alps') {
       const cur = plan.fall ?? 1;
       body.appendChild(section('秋の日付', grid(false, ...FALLS.map((f, i) => opt(`<b>${esc(f.short)}</b><small>${esc(f.note)}</small>`, cur === i, () => {
-        plan.fall = i as Fall; plan.real = undefined; plan.huts = undefined; plan.turn = undefined;
+        plan.fall = i as Fall; noDate(); plan.huts = undefined; plan.turn = undefined;
         if (!packTouched) resetPacking();
       })))));
     }
     {
       // 出発する日（10-7）。本物の天気の日は、その日の曜日
-      const cal = { ...season(), week: plan.real ? weekOfDate(plan.real.date) : undefined }, c0 = dayOf(cal, 0);
-      const auto = opt(`<b>暦どおり</b><small>${DOW[c0.dow]}曜日・${DAY_LABEL[c0.kind]}</small>`, !!plan.real || !plan.dayPick, () => { plan.dayPick = undefined; });
-      const sec = section('出発する日と混雑', grid(false, auto, ...(plan.real ? [] : PICKS).map((d) => opt(`<b>${esc(d.label)}</b><small>${esc(d.note)}</small>`, plan.dayPick === d.id, () => { plan.dayPick = d.id; }))));
-      const now = { ...season(), week: plan.real ? cal.week : weekOf(plan.dayPick) };
+      const cal = { ...season(), week: theDay(plan) ? weekOfDate(theDay(plan)!) : undefined }, c0 = dayOf(cal, 0);
+      const auto = opt(`<b>暦どおり</b><small>${DOW[c0.dow]}曜日・${DAY_LABEL[c0.kind]}</small>`, !!theDay(plan) || !plan.dayPick, () => { plan.dayPick = undefined; });
+      const sec = section('出発する日と混雑', grid(false, auto, ...(theDay(plan) ? [] : PICKS).map((d) => opt(`<b>${esc(d.label)}</b><small>${esc(d.note)}</small>`, plan.dayPick === d.id, () => { plan.dayPick = d.id; }))));
+      const now = { ...season(), week: theDay(plan) ? cal.week : weekOf(plan.dayPick) };
       const full = planStops(plan).some((n) => n.includes('槍')) && region === 'alps' ? [0, 1, 2, 3].slice(0, plan.nights + 1).filter((d) => tentFullAt(now, d) !== null) : [];
       if (full.length && plan.stay === 'tent') sec.insertAdjacentHTML('beforeend', `<p class="note">槍ヶ岳山荘のテント場（39 張）は、${full.length > 1 ? `${full[0] + 1}〜${full.at(-1)! + 1}` : full[0] + 1} 日目は ${Math.min(...full.map((d) => tentFullAt(now, d)!))} 時ごろに埋まりそうです。間に合わなければ、殺生ヒュッテのテント場へ下ります。</p>`);
       body.appendChild(sec);
@@ -719,7 +796,7 @@ export function createPlanUi(opts: {
       courseSec.insertAdjacentHTML('beforeend', '<p class="note">冬は上高地へのバスが運休（釜トンネルから歩く）。ゲームでは上高地から出発します。</p>');
     }
     body.appendChild(courseSec);
-    body.appendChild(trackSection());
+    body.append(trackSection(), memorySection());
     // 富士山に入る決まり（年ごとの表）
     const fj = fujiCheck();
     if (fj) body.appendChild(section(`富士山に入る決まり（${FUJI_RULE.year}年）`,
