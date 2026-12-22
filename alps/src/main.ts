@@ -27,6 +27,7 @@ import { createHints } from './ui/hints.ts';
 import { createTutorial, TUTORIAL_COURSE } from './ui/tutorial.ts';
 import { createCloud } from './ui/cloud.ts';
 import { clockText } from './sim/log.ts';
+import { homeFrom, SPA_XP, spaAt, wayFor } from './sim/access.ts';
 import { dateText } from './sim/season.ts';
 import { peakDef } from './sim/mountains.ts';
 import { ANIMAL_NAME } from './sim/party.ts';
@@ -40,11 +41,11 @@ import { clockOf, closeBookings, turnResult } from './sim/safety.ts';
 import { counsel, READY, RESCUE_FACT, rescueWeight, type Prep } from './sim/app.ts';
 import { charaSave, effectiveFitness, rewardFor, rescueBill, applyReward, charaById, careerOf, lockerOf, zukanOf, souvenirsOf, type CharaDef } from './sim/chara.ts';
 import { courseById, courseLevel, coursesOf } from './sim/mountains.ts';
-import { settleCareer, medalDef, specialDef, connDef, levelTitle, type TripSummary } from './sim/career.ts';
+import { settleCareer, medalDef, specialDef, connDef, levelTitle, type TripSummary, waitOut } from './sim/career.ts';
 import { selFor, cosmeticOf, selKgAdj } from './sim/wardrobe.ts';
 import { goSpot } from './sim/interior.ts';
 import { addSouvenir } from './sim/souvenir.ts';
-import { zukanTick, newRun, photograph, observePeak, observeStar, noteText, type ZukanRun, type ZNote, type Cam } from './sim/zukan.ts';
+import { zukanTick, newRun, photograph, observePeak, observeStar, observeView, noteText, type ZukanRun, type ZNote, type Cam } from './sim/zukan.ts';
 import { say } from './sim/log.ts';
 import { constellationAt } from './sim/stars.ts';
 
@@ -185,6 +186,7 @@ const planUi = createPlanUi({
   onShop: () => book.showShop(() => planUi.showPack()),
   onBook: () => { bookBack = () => planUi.showPlan(); book.showBook(); },
   onRegion: (id) => useRegion(id),
+  onWait: () => { const first = waitOut(career()); charaUi.commit(); return first ? '荒れる予報を見て、出発を見送りました。勲章「撤退の勇気」をもらいました。' : '荒れる予報を見て、出発を見送りました。よい判断です。'; },
 });
 let bookBack = () => screen('title');
 // ---- 記録をアカウントに保存（別の端末で続ける）。別の端末の新しい記録があれば、タイトルで聞く
@@ -347,16 +349,20 @@ function start(p: Plan, tutorial = false) {
   const t = cloneTerrain(world);
   const w = who();
   const sel = selOf(w.c);
+  const way = tutorial || rid === 'fuji' ? null : wayFor(planStops(p)[0], p.season, p.startHour, p.way);
   state = newGame({
     terrain: t, season: p.season, play: p.play, fitness: p.fitness, packing: p.packing, pack: p.pack, partySize: p.party,
     stops: planStops(p), startHour: p.startHour, weather: p.weather === 'auto' ? undefined : p.weather, hazard: p.hazard, bugs: comfort.bugs,
-    seed: Math.floor(Math.random() * 1e6), after: tutorial ? null : planUi.eventOf(p)?.what ?? null,
-    chara: { id: w.c.id, name: w.c.name, fit: w.fit, injury: w.c.injury }, money: w.cs.money,
+    seed: (tutorial ? undefined : p.wx) ?? Math.floor(Math.random() * 1e6), after: tutorial ? null : planUi.eventOf(p)?.what ?? null,
+    chara: { id: w.c.id, name: w.c.name, fit: w.fit, injury: w.c.injury }, money: Math.max(0, w.cs.money - (way?.yen ?? 0)),
     track: planUi.trackOf(p), course: p.course === 'custom' ? null : p.course, targets: planTargets(p, world), look: cosmeticOf(sel), kgAdj: selKgAdj(sel, !!p.packing.helmet),
     prep: tutorial ? undefined : p.prep ?? READY,
     ...(tutorial ? {} : { book: safety.book, turn: safety.turn }),
   });
+  p.wx = undefined;
   rewarded = false;
+  if (way?.tired) state.player.mental = Math.max(40, state.player.mental - way.tired);
+  if (way && (way.yen || way.tired)) say(state, `${way.name}で${planStops(p)[0].replace(/（.*/, '')}へ${way.yen ? `（${way.yen.toLocaleString()} 円）` : ''}`, 'info');
   placeSpots(state, p);
   state.events.length = 0;
   view.cam.mode = 'follow';
@@ -365,7 +371,8 @@ function start(p: Plan, tutorial = false) {
   const r = state.route;
   if (r && r.pts.length > 3) {
     const a = r.pts[0], b = r.pts[Math.min(r.pts.length - 1, 12)];
-    view.cam.yaw = Math.atan2(b.x - a.x, b.z - a.z);
+    state.player.heading = Math.atan2(b.x - a.x, b.z - a.z);
+    view.cam.yaw = view.clearYaw(state, state.player.heading);
   }
   hud.reset(state);
   hud.show(true);
@@ -703,6 +710,31 @@ function zukanStep(s: GameState, dt: number) {
   const notes = zukanTick(s, z, zRun, dt);
   if (notes.length) zukanNotes(s, notes);
 }
+/** 山座同定：札の出ている山を 3 秒見ると「見た山」に載る（13-6）。遠さの記録は 1 回の山行で 1 度だけ直す */
+let seenT = new Map<string, number>(), seenFor: GameState | null = null, seenTick = 0;
+function viewStep(s: GameState, dt: number) {
+  if (seenFor !== s) { seenFor = s; seenT = new Map(); }
+  seenTick += dt;
+  if (seenTick < 0.5) return;
+  const step = Math.min(1, seenTick);
+  seenTick = 0;
+  if (s.inside || s.light < 0.15) return;
+  const z = zukanOf(charaUi.save()), fresh: { name: string; km: number }[] = [];
+  let got = false;
+  for (const q of view.peaks()) {
+    const a = seenT.get(q.name) ?? 0;
+    seenT.set(q.name, a + step);
+    const e = z.e[`view:${q.name}`];
+    // 初めての山と、前よりも 2 割以上遠くから見えたとき
+    if (a >= 3 || a + step < 3 || (e && q.km < (e.max ?? 0) * 1.2)) continue;
+    if (observeView(z, q.name, q.km, s).first) fresh.push(q);
+    got = true;
+  }
+  if (got) charaUi.commit();
+  if (!fresh.length) return;
+  fresh.sort((a, b) => b.km - a.km);
+  say(s, `🔭 図鑑の「見た山」に載った：${fresh.slice(0, 3).map((q) => `${q.name}（${q.km.toFixed(q.km < 10 ? 1 : 0)} km）`).join('・')}${fresh.length > 3 ? ` ほか ${fresh.length - 3} 山` : ''}`, 'good', 2.5);
+}
 /** 星座：晴れた夜に、画面のまん中に 2 秒とらえると図鑑に載る */
 let starAt = '', starT = 0;
 function starStep(s: GameState, dt: number) {
@@ -754,6 +786,8 @@ function closePhoto() {
   $('photoUi').classList.add('hidden');
   view.photoCam(null);
 }
+/** 写真に写った山の名前（遠い順ではなく、目立つ札の順に 4 つまで） */
+const inShot = () => { const l = view.peaks().map((q) => q.name).filter((n) => n !== state?.near).slice(0, 4); return l.length ? `・写った山：${l.join('、')}` : ''; };
 $('phSelf').addEventListener('click', () => setPhotoMode('self'));
 $('phView').addEventListener('click', () => setPhotoMode('view'));
 $('phPose').addEventListener('click', () => { const k = (['cheer', 'wave', 'bow'] as const)[poseI++ % 3]; view.pose(k); });
@@ -773,7 +807,7 @@ $('phShot').addEventListener('click', () => {
   const f = $('flash');
   f.classList.add('snap');
   requestAnimationFrame(() => requestAnimationFrame(() => f.classList.remove('snap')));
-  const ph: Photo = { id: `p${Date.now()}`, src, caption: where, when: whenText(s), kind: 'photo', course: s.courseId ?? undefined };
+  const ph: Photo = { id: `p${Date.now()}`, src, caption: `${where}${inShot()}`, when: whenText(s), kind: 'photo', course: s.courseId ?? undefined };
   const ok = savePhoto(ph);
   highlights.push({ ...ph, src: view.snap({ maxW: 720, q: 0.72 }), kind: 'highlight' });
   queued.push('photo');
@@ -903,6 +937,33 @@ function settle(s: GameState): string {
   return `<b>ごほうび：${r.money.toLocaleString()} 円・能力ポイント ${r.points}</b><br>${[...lines, ...r.lines].join('<br>')}<br>所持金 ${cs.money.toLocaleString()} 円・ポイント ${cs.points}${unl}`;
 }
 
+/** 帰り道と、下山後の温泉（13-2） */
+function homeward(s: GameState, first: boolean) {
+  const box = $('endHome');
+  box.innerHTML = '';
+  box.classList.toggle('hidden', s.player.mode !== 'goal' || !first);
+  if (s.player.mode !== 'goal' || !first) return;
+  const foot = s.route?.stops[s.route.stops.length - 1].name ?? '', cs = charaSave(charaUi.save(), charaById(s.player.charaId));
+  const h = homeFrom(foot, s.season.id, s.clock), spa = spaAt(foot, s.terrain.region.id);
+  if (h) {
+    const paid = Math.min(cs.money, h.yen);
+    cs.money -= paid;
+    charaUi.commit();
+    box.insertAdjacentHTML('beforeend', `<p>🚌 ${esc2(h.text)}${paid ? `（${paid.toLocaleString()} 円）` : ''}</p>`);
+  }
+  const b = document.createElement('button');
+  b.textContent = `♨ ${spa.name}につかっていく（${spa.yen.toLocaleString()} 円）`;
+  b.disabled = cs.money < spa.yen;
+  b.addEventListener('click', () => {
+    cs.money -= spa.yen;
+    career().xp += SPA_XP;
+    charaUi.commit();
+    updateQuick();
+    b.outerHTML = `<p>♨ ${esc2(spa.name)}で足をのばした。冷えた体がほどけ、歩いてきた道がゆっくりよみがえる（経験 +${SPA_XP}・残り ${cs.money.toLocaleString()} 円）</p>`;
+  });
+  box.appendChild(b);
+}
+
 const esc2 = (x: string) => x.replace(/[<>&]/g, '');
 function showEnd(s: GameState) {
   const p = s.player;
@@ -948,6 +1009,7 @@ function showEnd(s: GameState) {
   $('endReview').classList.toggle('hidden', !rv.good.length && !rv.bad.length);
   $('endReview').innerHTML = `<b>振り返り</b>${[...rv.bad.map((q) => ['△', q]), ...rv.good.map((q) => ['○', q])].map(([m, q]) => `<p><i>${m}</i>${esc2(q)}</p>`).join('')}`;
   $('endWalk').classList.toggle('hidden', p.mode !== 'goal');
+  homeward(s, !!rw);
   const strip = $('endReel');
   strip.innerHTML = '';
   strip.classList.toggle('hidden', !highlights.length);
@@ -1042,7 +1104,7 @@ function frame(now: number) {
       // てびきを読んでいるあいだは、山の時間を止める
       if (!tut.holds() && hud.sheet() !== 'guide') step(s, input, dt);
       if (!isEnded(s) && !tut.active() && !check) hints.update(s, dt);
-      if (!isEnded(s) && !tut.active() && !check && !s.sandbox) { zukanStep(s, dt); starStep(s, dt); }
+      if (!isEnded(s) && !tut.active() && !check && !s.sandbox) { zukanStep(s, dt); starStep(s, dt); viewStep(s, dt); }
     }
     for (const e of s.events) {
       sound.event(e, s);

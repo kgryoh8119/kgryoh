@@ -36,6 +36,8 @@ export interface AppState {
   gaps: number[];
   /** 下山口の近くで、残っている予約を知らせた */
   bookTold: boolean;
+  /** 計画書を出していない知らせを出した（出してあれば、初めから true） */
+  fileTold: boolean;
 }
 
 export const OFF_ALERT = 30, OFF_CLEAR = 12;
@@ -46,7 +48,7 @@ const LATE = 1;
 export function newApp(prep: Prep | undefined, route: Route | null, startHour: number): AppState {
   return {
     airplane: false, map: prep?.map ?? true, due: prep?.family && route ? dueOf(route.hours, startHour) : null, search: null,
-    base: { h: startHour, c: 0, route, nights: 0 }, off: false, late: false, duskDay: -1, near: false, called: null, t: 0, book: null, turn: null, gaps: [], bookTold: false,
+    base: { h: startHour, c: 0, route, nights: 0 }, off: false, late: false, duskDay: -1, near: false, called: null, t: 0, book: null, turn: null, gaps: [], bookTold: false, fileTold: !prep || prep.file,
   };
 }
 
@@ -103,6 +105,10 @@ export function stepApp(s: GameState, dt: number, say: Say) {
   a.t += dt;
   if (a.t < 1) return;
   a.t = 0;
+  if (!a.fileTold && s.stats.dist > 250) {
+    a.fileTold = true;
+    if (!s.filed) say(s, s.terrain.region.id === 'alps' ? '登山計画書を出していない。北アルプスの登山道は、県の条例で届け出が決まっている。電波のある所で「山アプリ」から出せる' : '登山計画書を出していない。もしものとき、どこを探せばよいか分からない。電波のある所で「山アプリ」から出せる', 'warn', 3);
+  }
   if (a.due !== null && a.search === null && s.hours > a.due + FAMILY_WAIT) {
     // 計画書があると、探す範囲が狭い
     a.search = (s.filed ? 3 : 9) * 3600;

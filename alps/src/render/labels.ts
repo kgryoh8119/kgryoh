@@ -4,21 +4,9 @@ import * as THREE from 'three';
 import { clamp } from '../sim/noise.ts';
 import { altOf, type Terrain, type Place } from '../sim/terrain.ts';
 import type { RingData } from '../sim/data.ts';
+import { FAR_PEAKS } from '../sim/farpeaks.ts';
 
 const R_EFF = 6371000 / (1 - 0.13);
-
-/** 遠くの山（緯度・経度は地図で読んだおよその値。高さは遠景の地形から近くのいちばん高い所を探す） */
-const FAR_PEAKS: [string, number, number, number][] = [
-  ['富士山', 35.3606, 138.7274, 3776], ['北岳', 35.6743, 138.2386, 3193], ['甲斐駒ヶ岳', 35.7578, 138.2367, 2967],
-  ['仙丈ヶ岳', 35.7203, 138.1833, 3033], ['赤岳（八ヶ岳）', 35.9708, 138.3703, 2899], ['浅間山', 36.4062, 138.5231, 2568],
-  ['木曽駒ヶ岳', 35.7894, 137.8044, 2956], ['御嶽山', 35.8928, 137.4806, 3067], ['乗鞍岳', 36.1064, 137.5536, 3026],
-  ['白山', 36.1553, 136.7714, 2702], ['立山', 36.5753, 137.6197, 3003], ['剱岳', 36.6233, 137.6169, 2999],
-  ['薬師岳', 36.4686, 137.5439, 2926], ['鹿島槍ヶ岳', 36.6247, 137.7472, 2889], ['白馬岳', 36.7586, 137.7586, 2932],
-  ['笠ヶ岳', 36.3172, 137.5503, 2898], ['焼岳', 36.2269, 137.5869, 2455], ['黒部五郎岳', 36.3922, 137.5408, 2840],
-  ['水晶岳', 36.4258, 137.6025, 2986], ['鷲羽岳', 36.4031, 137.6056, 2924], ['美ヶ原', 36.2258, 138.1067, 2034],
-  ['蓼科山', 36.1036, 138.295, 2531], ['恵那山', 35.4433, 137.5978, 2191], ['妙高山', 36.8914, 138.1136, 2454],
-  ['唐松岳', 36.6878, 137.7556, 2696], ['針ノ木岳', 36.5397, 137.6933, 2821],
-];
 
 interface Label {
   el: HTMLDivElement;
@@ -35,6 +23,7 @@ interface Label {
   /** 一度でも隠れているか確かめたか */
   checked?: boolean;
   far: boolean;
+  km?: number;
 }
 
 interface Bubble {
@@ -53,6 +42,8 @@ export interface Labels {
   /** 札を出してよい所か（小屋の中では、窓の向こうだけ）。null なら全部 */
   setGate(fn: ((x: number, y: number, z: number) => boolean) | null): void;
   clear(): void;
+  /** いま見えている山（名前と距離 km）。札を消していても数える */
+  peaks(): { name: string; km: number }[];
 }
 
 export function createLabels(host: HTMLElement): Labels {
@@ -164,7 +155,6 @@ export function createLabels(host: HTMLElement): Labels {
         b.el.style.transform = `translate(${((v.x + 1) / 2) * w}px, ${((1 - v.y) / 2) * h}px) translate(-50%, -100%)`;
         b.el.style.opacity = String(clamp((b.until - now) / 0.6, 0, 1));
       }
-      if (!on) return;
       // 見通しより遠い札は出さない
       const vis = fogDen > 0 ? 1.6 / fogDen : 1e9;
       const cp = cam.position;
@@ -214,7 +204,8 @@ export function createLabels(host: HTMLElement): Labels {
         if (clash) { if (s.l.visible) { s.l.el.style.display = 'none'; s.l.visible = false; } continue; }
         boxes.push([s.sx, s.sy]);
         count++;
-        if (!s.l.visible) { s.l.el.style.display = ''; s.l.visible = true; }
+        if (!s.l.visible) { s.l.el.style.display = on ? '' : 'none'; s.l.visible = true; }
+        s.l.km = s.d / 1000;
         s.l.el.style.transform = `translate(${s.sx.toFixed(1)}px, ${s.sy.toFixed(1)}px) translate(-50%, -100%)`;
         const sub = s.l.el.lastChild as HTMLElement;
         if (s.l.far || s.l.kind === 'peak') {
@@ -233,9 +224,10 @@ export function createLabels(host: HTMLElement): Labels {
       while (bubbles.length > 5) { bubbles[0].el.remove(); bubbles.shift(); }
     },
     setGate(fn) { gate = fn; },
+    peaks: () => labels.filter((l) => l.visible && (l.far || l.kind === 'peak')).map((l) => ({ name: l.name, km: l.km ?? 0 })),
     setVisible(o) {
       on = o;
-      if (!o) for (const l of labels) { l.el.style.display = 'none'; l.visible = false; }
+      for (const l of labels) l.el.style.display = on && l.visible ? '' : 'none';
     },
     clear() {
       for (const b of bubbles) b.el.remove();

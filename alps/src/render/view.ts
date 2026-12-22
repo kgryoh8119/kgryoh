@@ -1,6 +1,6 @@
 // 3D の描画のまとめ役：地面・空・木・小屋・人・動物・雨雪・山の名前を置き、
 // 遠景（空・山並み）と近景（足もと・人）を別のカメラで 2 回描く（遠い山と足もとの両方をにじまずに描くため）
-import { boxHit, cameraLift, ease, type CamBox } from './motion.ts';
+import { boxHit, cameraLift, clearYaw, ease, type CamBox } from './motion.ts';
 import * as THREE from 'three';
 import { clamp, smoothstep } from '../sim/noise.ts';
 import { gradAt, heightAt, heightBase, inField, snowAt, type Terrain } from '../sim/terrain.ts';
@@ -101,6 +101,10 @@ export interface View {
   setComfort(calm: boolean, fovAdd: number): void;
   quality: Quality;
   setLabels(on: boolean): void;
+  /** 建物をよけて、カメラを引ける向き（yaw にいちばん近いもの） */
+  clearYaw(s: GameState, yaw: number): number;
+  /** いま見えている山（名前と距離 km） */
+  peaks(): { name: string; km: number }[];
   ready: Promise<void>;
   /** 自分（と仲間）のモデルを先に読み込んでおく（計画を立てているあいだに） */
   preload(charaIds: string[]): void;
@@ -958,10 +962,16 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
         let arm = 1;
         if (boxes.length) {
           const len = target.distanceTo(pos);
-          const f = boxHit(target.x, target.y, target.z, pos.x, pos.y, pos.z, boxes);
+          const f = boxHit(target.x, target.y, target.z, pos.x, pos.y, pos.z, boxes) || boxHit(target.x, target.y, target.z, pos.x, pos.y, pos.z, boxes, 0.05);
           if (f < 1) {
             if (f * len >= 2) arm = Math.max(0.12, (f * len - 0.5) / len);
-            else {
+            else if (cam.manual <= 0 && !photo && s && (s.auto || !s.player.moving)) {
+              // 自分で向きを決めていないとき（止まっている・自動で歩いている）は、カメラを引ける向きへ回り込む。
+              // スティックで歩いている間は回さない（押した向きが変わって、ぐるぐる回ってしまう）
+              const a = clearYaw(target.x, target.y, target.z, cam.yaw, cam.pitch, d, boxes);
+              cam.yaw += Math.sign(a - cam.yaw) * Math.min(Math.abs(a - cam.yaw), 2.5 * dt);
+              arm = Math.max(0.12, (f * len - 0.1) / len);
+            } else {
               // 屋根の上へ：線が箱の上を通るまで上げる
               let up = 0;
               while (up < 14 && boxHit(target.x, target.y, target.z, pos.x, pos.y + up, pos.z, boxes) < 1) up += 0.5;
@@ -1281,6 +1291,8 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     contextBack() { renderer.shadowMap.needsUpdate = true; resize(); },
     setComfort(c, f) { calm = c; fovAdd = f; resize(); },
     setLabels(on) { labels.setVisible(on); },
+    peaks: () => labels.peaks(),
+    clearYaw: (s, yaw) => { const p = s.player; return clearYaw(p.x, p.y + 1.45, p.z, yaw, cam.pitch, cam.dist, hutBoxesNear(s.terrain, p.x, p.z, cam.dist + 25)); },
     setSpots(list) { labels.setSpots(list); },
     ready: ready.then(() => undefined),
     preload(ids) { for (const id of ids) void loadModel(CHARA_MODEL[id] ?? 'Josh'); },

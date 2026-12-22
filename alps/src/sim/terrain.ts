@@ -589,7 +589,9 @@ function buildPlaces(t: Terrain, raw: RawPlace[]) {
   const used = new Map<string, number>();
   // 範囲を広げたときの、もとの座標からのずれ
   const ox = (ORIGIN.lonW - t.meta.lonW) * t.meta.mLon, oz = (t.meta.latN - ORIGIN.latN) * t.meta.mLat;
-  for (const r of raw) {
+  for (const r0 of raw) {
+    // 上高地の出発点：注記の場所は建物の裏の行き止まりなので、広場の側の分かれ道（約 24 m 西）にする
+    const r = r0.kind === 'landmark' && r0.name === 'インフォメーションセンター' ? { ...r0, x: r0.x - 23, z: r0.z - 7.5 } : r0;
     let kind = KINDS[r.kind];
     if (!kind) continue;
     let name = r.name;

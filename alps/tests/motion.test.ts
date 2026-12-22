@@ -1,7 +1,7 @@
 // 歩くときの体の高さ・カメラの持ち上げ・早送りの足の運び（render/motion.ts）
 // 体の上下・カメラの跳ね・足の浮き沈みを見張る
 import { describe, it, expect } from 'vitest';
-import { bodyOffset, boxHit, cameraLift, downhillGait, ease, MAX_STEP_FAST } from '../src/render/motion.ts';
+import { bodyOffset, boxHit, cameraLift, clearYaw, downhillGait, ease, MAX_STEP_FAST } from '../src/render/motion.ts';
 import { deckFits, stairPlan } from '../src/render/huts.ts';
 
 /** 足の下の地面の低いほう（左右の足を運ぶたびに入れ替わる）：坂で 0 と -0.2 を交互に */
@@ -131,5 +131,17 @@ describe('カメラが小屋をよける', () => {
     const rot = { ...hut, rot: Math.PI / 2 }; // 長い向きが x に、幅が z に
     expect(boxHit(-12, 1.5, 4.5, 12, 1.5, 4.5, [hut], 0)).toBeLessThan(1);
     expect(boxHit(-12, 1.5, 4.5, 12, 1.5, 4.5, [rot], 0)).toBe(1);
+  });
+});
+
+describe('建物のすぐ前のカメラ（上高地の出発点）', () => {
+  it('壁を背にしていれば、引ける向きへ回す。開けた所ではそのまま', () => {
+    const wall = { x: 0, z: -4, rot: 0, hw: 8, hd: 3.5, y0: -1, y1: 7 };
+    // z=0 に立ち、南（+z）を見る＝カメラは北（−z）の建物の中
+    const a = clearYaw(0, 1.45, 0, 0, 0.3, 9, [wall]);
+    expect(Math.abs(a)).toBeGreaterThan(0.5);
+    expect(boxHit(0, 1.45, 0, -Math.sin(a) * 9, 4, -Math.cos(a) * 9, [wall], 0.05) * 9).toBeGreaterThan(5);
+    expect(clearYaw(0, 1.45, 0, Math.PI, 0.3, 9, [wall])).toBe(Math.PI);
+    expect(clearYaw(0, 1.45, 0, 1, 0.3, 9, [])).toBe(1);
   });
 });

@@ -87,7 +87,7 @@ export const MEDALS: MedalDef[] = [
   { id: 'bearguard', name: '防御姿勢で耐えた', icon: '🛡', how: 'クマに襲われたとき、うつ伏せで顔と頭を守り、無事に下山する', xp: 60 },
   { id: 'winter', name: '冬山', icon: '❄️', how: '冬山で山頂に立ち、無事に下山する', xp: 200 },
   { id: 'noslip', name: '無事故', icon: '🍀', how: '★3 以上のコースを、つまずき・滑落・落石なしで完登する', xp: 100 },
-  { id: 'retreat', name: '撤退の勇気', icon: '🚩', how: '山頂をあきらめて、無事に下山する', xp: 50 },
+  { id: 'retreat', name: '撤退の勇気', icon: '🚩', how: '山頂をあきらめて無事に下山する。または、荒れる予報を見て出発を見送る', xp: 50 },
   { id: 'huts', name: '小屋めぐり', icon: '🏠', how: '5 つの山小屋に泊まる', xp: 80 },
   { id: 'tent', name: 'テント泊', icon: '⛺', how: 'テント場で泊まって下山する', xp: 50 },
   { id: 'early', name: '早出早着', icon: '🕒', how: '午後 3 時より前に下山する（山頂のあるコース）', xp: 40 },
@@ -194,6 +194,8 @@ export interface CareerSave {
   /** 決めた時刻を守って引き返した回数・連絡しないまま泊まらなかった小屋。昔の記録にはない */
   turnKept?: number;
   noshow?: string[];
+  /** 荒れる予報を見て出発を見送った回数。昔の記録にはない */
+  waited?: number;
 }
 
 export const emptyCareer = (): CareerSave => ({
@@ -268,7 +270,7 @@ export function applyCareer(f: Fitness, cr: CareerSave | null): Fitness {
 // ---------------------------------------------------------------- 山行を終えたとき
 
 const STAR_XP = [0, 60, 100, 160, 240, 340];
-const SEASON_XP: Record<string, number> = { summer: 1, autumn: 1.1, spring: 1.3, winter: 1.8 };
+const SEASON_XP: Record<string, number> = { summer: 1, rainy: 1.2, autumn: 1.1, spring: 1.3, winter: 1.8 };
 const PLAY_XP: Record<string, number> = { real: 1, nofatigue: 0.7, fast: 0.5 };
 
 export interface CareerResult {
@@ -284,6 +286,15 @@ export interface CareerResult {
 }
 
 const safe = (o: Outcome) => o === 'full' || o === 'retreat';
+
+/** 荒れる予報を見て、出発を見送った（13-7）。初めてなら勲章「撤退の勇気」 */
+export function waitOut(cr: CareerSave): boolean {
+  cr.waited = (cr.waited ?? 0) + 1;
+  if (cr.medals.retreat) return false;
+  cr.medals.retreat = Date.now();
+  cr.xp += medalDef('retreat').xp;
+  return true;
+}
 
 /** 山行の結果を記録に入れて、経験値・勲章・スキル・コネ・解放を返す */
 export function settleCareer(cr: CareerSave, t: TripSummary, levelUpMsg = true): CareerResult {

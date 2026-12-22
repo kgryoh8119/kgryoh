@@ -21,6 +21,8 @@ import {
 import type { FitnessId, Fitness } from '../sim/body.ts';
 import { PLAY_MODES, type PlayMode } from '../sim/state.ts';
 import { WEATHER, type WeatherKind } from '../sim/weather.ts';
+import { wayFor, waysTo, type WayId } from '../sim/access.ts';
+import { FC_ADVICE, planForecast, type FcDay } from '../sim/forecast.ts';
 import { placeByName, type Terrain, type Place } from '../sim/terrain.ts';
 import { routeHelmetLevel } from '../sim/zones.ts';
 import { tripEvent, type TripEvent } from '../sim/spell.ts';
@@ -56,6 +58,10 @@ export interface Plan {
   huts?: (string | null)[];
   /** 引き返す時刻（初日の 0 時からの時間）。null は決めない。決めていなければ、勧める時刻 */
   turn?: number | null;
+  /** 天気のもとになる数。計画で見た予報が、出発してからの天気につながる */
+  wx?: number;
+  /** 登山口までの乗り物。決めていなければ、出発時刻に間に合ういちばん安い物 */
+  way?: WayId;
 }
 
 const NAKA = '中房温泉（燕岳登山口）';
@@ -127,6 +133,8 @@ export function createPlanUi(opts: {
   onBook: () => void;
   /** 山域の地形を読み込む（終わったら setTerrain が呼ばれる）。失敗したら例外 */
   onRegion: (id: RegionId) => Promise<void>;
+  /** 荒れる予報を見て、出発を 1 日のばした。知らせの文を返す */
+  onWait: () => string;
 }): PlanUi {
   let plan = defaultPlan();
   let terrain: Terrain | null = null;
@@ -288,6 +296,43 @@ export function createPlanUi(opts: {
   function curNeed(): SupplyNeed | null {
     const r = curRoute();
     return r ? supplyNeed(r, season(), plan.nights, !!plan.packing.stove) : null;
+  }
+
+  /** 登山口までの乗り物（13-2）。選んだ物に間に合わない出発時刻なら、時刻のほうを合わせる */
+  function waySection(): HTMLElement {
+    const head = planStops(plan)[0], ways = waysTo(head, plan.season), cur = wayFor(head, plan.season, plan.startHour, plan.way);
+    const sec = section(`${short(head)}までの行き方`, grid(false, ...ways.map((w) => opt(
+      `<b>${esc(w.name)}</b><small>${w.yen ? `${yen(w.yen)}・` : ''}${w.from ? `${hhmm(w.from)} から歩ける・` : ''}${esc(w.note)}</small>`, w.id === cur.id,
+      () => { plan.way = w.id; if (plan.startHour < w.from) { plan.startHour = w.from; plan.turn = undefined; } }))));
+    sec.insertAdjacentHTML('beforeend', `<p class="note">${hhmm(plan.startHour)} に歩き出します。値段はゲームの値です。バスの時刻と道路の規制は年ごとに変わるので、本当に行くときは公式の案内で確かめてください。</p>`);
+    return sec;
+  }
+
+  /** 出発前に読む、稜線の天気予報（13-7） */
+  let waitMsg = '';
+  function weatherSection(rt: Route): HTMLElement {
+    plan.wx ??= Math.floor(Math.random() * 1e6);
+    const se = season(), alt = Math.max(...rt.pts.map((q) => q.y)), region = planRegion(plan);
+    const days = planForecast({
+      season: plan.season, seed: plan.wx, first: plan.weather === 'auto' ? undefined : plan.weather, startHour: plan.startHour,
+      area: regionById(region).climate, doy: dayOfYear(se.month, se.day), alt, days: Math.min(3, plan.nights + 1),
+    });
+    const row = (q: FcDay) => `<table class="fc"><caption>${days.length > 1 ? `${q.day} 日目` : '当日'}<b class="fc${q.level}">${['おだやか', '注意', '荒れる'][q.level]}</b></caption>
+      <tr><th></th>${q.slots.map((s) => `<th>${s.h}時</th>`).join('')}</tr>
+      <tr><th>天気</th>${q.slots.map((s) => `<td>${WEATHER[s.kind].icon}<small>${WEATHER[s.kind].label.replace(/（.*/, '')}</small></td>`).join('')}</tr>
+      <tr><th>気温</th>${q.slots.map((s) => `<td>${Math.round(s.temp)}℃</td>`).join('')}</tr>
+      <tr><th>風</th>${q.slots.map((s) => `<td${s.wind >= 12 ? ' class="hot"' : ''}>${Math.round(s.wind)} m</td>`).join('')}</tr>
+      <tr><th>体感</th>${q.slots.map((s) => `<td${s.feel <= -20 ? ' class="hot"' : ''}>${Math.round(s.feel)}℃</td>`).join('')}</tr></table>
+      ${q.why.length ? `<p class="fcWhy">${q.why.map(esc).join('<br>')}</p>` : ''}`;
+    const lv = Math.max(...days.map((q) => q.level)) as 0 | 1 | 2;
+    const sec = section(`山の天気予報（稜線・${Math.round(alt / 10) * 10} m）`, days.map(row).join(''), `<p class="note">${FC_ADVICE[lv]}<br>ゲームの中の予報で、外れることもあります。</p>`);
+    const b = document.createElement('button');
+    b.textContent = '🗓 今回は見送って、1 日のばす';
+    b.addEventListener('click', () => { waitMsg = days[0].level === 2 ? opts.onWait() : '1 日のばしました。'; plan.wx = undefined; render(); });
+    const r = document.createElement('div');
+    r.className = 'seg'; r.appendChild(b); sec.appendChild(r);
+    if (waitMsg) { sec.insertAdjacentHTML('beforeend', `<p class="note">${esc(waitMsg)}</p>`); waitMsg = ''; }
+    return sec;
   }
 
   /** 予約する小屋と引き返す時刻（決めていない所はおすすめ） */
@@ -592,6 +637,8 @@ export function createPlanUi(opts: {
     // コースの高低図と区間ごとの時間
     const rt = curRoute();
     if (rt && rt.stops.length >= 2) body.append(section('高低図と区間の時間', profileEl(rt, planTargets(plan, terrain))), safetySection(rt));
+    if (rt) body.append(weatherSection(rt));
+    if (region !== 'fuji') body.append(waySection());
     // ここから下は「くわしい設定」（標準はコースのおすすめのまま。詳しい人は開いて変える）
     const pro = document.createElement('details');
     pro.className = 'planPro';

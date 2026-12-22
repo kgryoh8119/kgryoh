@@ -4,12 +4,13 @@
 import {
   SPECIES, CAT_LABEL, CAT_ORDER, seenCount, sizeText, sizeRank, peakEntries, type ZCat, type ZukanSave, type Species,
 } from '../sim/zukan.ts';
+import { FAR_PEAKS } from '../sim/farpeaks.ts';
 import { constellations, seenFrom } from '../sim/stars.ts';
 import type { CareerSave } from '../sim/career.ts';
 import { loadAlbum } from './album.ts';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
-const SEASON_JA: Record<string, string> = { spring: '残雪期', summer: '夏', autumn: '秋', winter: '冬' };
+const SEASON_JA: Record<string, string> = { spring: '残雪期', rainy: '梅雨', summer: '夏', autumn: '秋', winter: '冬' };
 const ICON: Record<ZCat, string> = { peak: '⛰', bird: '🐦', mammal: '🐾', tree: '🌲', flower: '🌸' };
 const MONTHS = (m: [number, number]) => (m[0] === 1 && m[1] === 12 ? '一年中' : `${m[0]}〜${m[1]} 月`);
 
@@ -18,7 +19,7 @@ export interface ZukanUi {
 }
 
 export function createZukanUi(o: { zukan: () => ZukanSave; career: () => CareerSave; viewPhoto: (id: string) => void }): ZukanUi {
-  let cat: ZCat | 'star' = 'bird';
+  let cat: ZCat | 'star' | 'view' = 'bird';
   const STARS = constellations().filter((c) => seenFrom(c));
 
   const shadow = (cls: string, c: ZCat, hint: string) => `<div class="zc shadow ${cls}"><span class="zi">${ICON[c]}</span><b>？？？</b><small>${esc(hint)}</small></div>`;
@@ -64,6 +65,15 @@ export function createZukanUi(o: { zukan: () => ZukanSave; career: () => CareerS
     return html + '</div>';
   }
 
+  /** 山座同定：山の上から見えた山（13-6） */
+  function views(z: ZukanSave): string {
+    const seen = Object.keys(z.e).filter((k) => k.startsWith('view:')).map((k) => ({ name: k.slice(5), e: z.e[k] })).sort((a, b) => (b.e.max ?? 0) - (a.e.max ?? 0));
+    const yet = FAR_PEAKS.filter(([n]) => !z.e[`view:${n}`]);
+    return `<p class="note">山の上から見えた山の一覧です。名前の札が 3 秒ほど出ていると載ります。遠くの山は、晴れて空気の澄んだ日だけ見えます。</p><div class="zgrid">${
+      seen.map(({ name, e }) => `<div class="zc"><span class="zi">🔭</span><b>${esc(name)}</b><small class="zf">初めて：${esc(e.first.when)}・${esc(e.first.where)}・${SEASON_JA[e.first.season] ?? ''}</small><small>見えたいちばん遠い距離 ${(e.max ?? 0).toFixed(e.max! < 10 ? 1 : 0)} km${e.maxWhere ? `（${esc(e.maxWhere)}）` : ''}</small></div>`).join('')}${
+      yet.map(([n, , , alt]) => `<div class="zc shadow"><span class="zi">🔭</span><b>${esc(n)}</b><small>標高 ${alt.toLocaleString()} m・まだ見ていません</small></div>`).join('')}</div>`;
+  }
+
   function stars(z: ZukanSave): string {
     let html = '<p class="note">晴れた夜に空を見上げ、星座を画面のまん中に 2 秒ほどとらえると載ります。メニューの「星座線」で線と名前を出せます。星の位置は日付と時刻から計算した本物の空です。</p><div class="zgrid">';
     for (const c of STARS.slice().sort((a, b) => Number(!!z.e[`con:${b.id}`]) - Number(!!z.e[`con:${a.id}`]))) {
@@ -81,12 +91,13 @@ export function createZukanUi(o: { zukan: () => ZukanSave; career: () => CareerS
         const total = c === 'peak' ? peakEntries().length : SPECIES.filter((s) => s.cat === c).length;
         const have = c === 'peak' ? peakEntries().filter((p) => cr.climbed[p.name] || z.e[p.id]).length : seenCount(z, c);
         return `<button data-c="${c}" class="${c === cat ? 'on' : ''}">${ICON[c]} ${CAT_LABEL[c]} ${have}/${total}</button>`;
-      }).join('') + `<button data-c="star" class="${cat === 'star' ? 'on' : ''}">✨ 星座 ${STARS.filter((c) => z.e[`con:${c.id}`]).length}/${STARS.length}</button>`;
+      }).join('') + `<button data-c="star" class="${cat === 'star' ? 'on' : ''}">✨ 星座 ${STARS.filter((c) => z.e[`con:${c.id}`]).length}/${STARS.length}</button><button data-c="view" class="${cat === 'view' ? 'on' : ''}">🔭 見た山 ${Object.keys(z.e).filter((k) => k.startsWith('view:')).length}</button>`;
       host.insertAdjacentHTML('beforeend', `<div class="ztabs">${tabs}</div>`);
       const body = document.createElement('div');
       body.className = 'zbody';
       if (cat === 'peak') body.innerHTML = peaks(z, cr);
       else if (cat === 'star') body.innerHTML = stars(z);
+      else if (cat === 'view') body.innerHTML = views(z);
       else {
         const all = SPECIES.filter((s) => s.cat === cat).sort((p, q) => Number(!!z.e[q.id]) - Number(!!z.e[p.id]));
         body.innerHTML = `<p class="note">${cat === 'flower' ? '咲く月・標高・場所（砂れき・草原・湿地・岩場）が合うときに咲きます。' : '近く（18 m）で 4 秒ほど見るか、写真に撮ると載ります。'}
@@ -95,7 +106,7 @@ export function createZukanUi(o: { zukan: () => ZukanSave; career: () => CareerS
       }
       host.appendChild(body);
       host.querySelectorAll<HTMLButtonElement>('.ztabs button').forEach((b) => b.addEventListener('click', () => {
-        cat = b.dataset.c as ZCat | 'star';
+        cat = b.dataset.c as ZCat | 'star' | 'view';
         host.innerHTML = '';
         this.render(host);
       }));

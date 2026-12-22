@@ -64,3 +64,21 @@ export function boxHit(ax: number, ay: number, az: number, bx: number, by: numbe
   }
   return best;
 }
+
+/**
+ * 建物のすぐ前に立っているとき：カメラを d m 引ける向きのうち、yaw にいちばん近いもの（そのままでよければ yaw）。
+ * どの向きも 3 m 引けないときは、いちばん長く引ける向き
+ */
+export function clearYaw(x: number, y: number, z: number, yaw: number, pitch: number, d: number, boxes: readonly CamBox[]): number {
+  if (!boxes.length) return yaw;
+  const want = Math.min(d, 6), cp = Math.cos(pitch);
+  let best = yaw, len = -1;
+  for (let i = 0; i <= 24; i++) {
+    const a = yaw + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 12);
+    const bx = x - Math.sin(a) * d * cp, by = y + d * Math.sin(pitch), bz = z - Math.cos(a) * d * cp;
+    const f = (boxHit(x, y, z, bx, by, bz, boxes) || boxHit(x, y, z, bx, by, bz, boxes, 0.05)) * d;
+    if (f >= want) return a;
+    if (f > len + 0.5) { len = f; best = a; }
+  }
+  return best;
+}

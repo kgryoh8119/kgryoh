@@ -1053,3 +1053,18 @@ body:has(#tell:not(.hidden)) #banner { visibility: hidden; }
 .planEvent { margin: 4px 0 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--warn); font-size: calc(13px * var(--fs)); line-height: 1.55; }
 .planEvent b { display: block; }
 .planEvent small { display: block; color: var(--sub); }
+
+.fc { width: 100%; border-collapse: collapse; margin: 6px 0 2px; font-size: calc(12.5px * var(--fs)); text-align: center; table-layout: fixed; }
+.fc caption { text-align: left; font-weight: 700; padding: 2px 0 4px; }
+.fc caption b { margin-left: 8px; padding: 1px 9px; border-radius: 99px; font-size: calc(11.5px * var(--fs)); color: #10202c; background: #9fd3a0; }
+.fc caption b.fc1 { background: #f0cc74; }
+.fc caption b.fc2 { background: #f0958a; }
+.fc th { font-weight: 500; color: var(--sub); }
+.fc td, .fc th { padding: 3px 1px; border-top: 1px solid rgba(255, 255, 255, 0.1); }
+.fc td small { display: block; font-size: calc(10px * var(--fs)); color: var(--sub); white-space: nowrap; }
+.fc td.hot { color: #ffb09c; font-weight: 700; }
+.fcWhy { margin: 2px 0 8px; font-size: calc(12.5px * var(--fs)); line-height: 1.5; }
+.fc tr > * { text-align: center !important; }
+#endHome { margin: 8px 0; }
+#endHome p { margin: 4px 0; font-size: calc(13px * var(--fs)); line-height: 1.55; }
+#endHome button { width: 100%; }
