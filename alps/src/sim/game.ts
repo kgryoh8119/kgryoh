@@ -27,6 +27,7 @@ import { bearAct, bearWalk, newBear, stepBear } from './bear.ts';
 import { moonAt, moonlight } from './moon.ts';
 import { removeLeech, stepLeech } from './leech.ts';
 import { coolDown, heatSpeed, hotDay, newHeat, stepHeat } from './heat.ts';
+import { careFoot, legsMoved, legsRest, legsSlept, legsSpeed, legsTired, newLegs } from './legs.ts';
 import { hiveQuiet, placeHives, stepHives, stungSpeed } from './hive.ts';
 import { stepToilet, TOILET_YEN, useKit } from './toilet.ts';
 import { cancelHut, stepSafety, tonight } from './safety.ts';
@@ -60,7 +61,7 @@ import { SOUVENIRS, souvenirsAt } from './souvenir.ts';
 export type Action =
   | 'airplane' | 'family' | 'saveMap' | 'cancelHut'
   | 'quake' | 'slip' | 'drill' | 'rescueDrill' | 'arrest' | 'aid' | 'bivouac' | 'rescue' | 'weather' | 'autoquake'
-  | 'down' | 'rain' | 'careful' | 'lamp' | 'pace' | 'rest' | 'auto' | 'eat' | 'drink' | 'cook' | 'battery' | 'toiletkit' | 'leech' | 'cool' | 'lampred'
+  | 'down' | 'rain' | 'careful' | 'lamp' | 'pace' | 'rest' | 'auto' | 'eat' | 'drink' | 'cook' | 'battery' | 'toiletkit' | 'leech' | 'cool' | 'foot' | 'lampred'
   | `koyari:${'guide' | 'lead' | 'quit' | 'dance' | 'rappel'}` | 'offgo' | 'brace' | 'stay:lodge' | 'stay:tent' | 'stay:bivy' | 'stay:winter' | 'helmet' | 'photo' | `repel:${string}` | `bear:${string}` | `tell:${Told}`
   /** 小屋の中（interior.ts）：入る・出る・その所へ行く、売店・ストーブ・登山届・受付で天気を聞く */
   | `help:${string}` | 'enter' | 'leave' | `go:${string}` | 'buy:noodle' | 'buy:warmer' | 'buy:map' | `souvenir:${string}` | 'dry' | 'file' | 'askWeather'
@@ -175,7 +176,7 @@ export function newGame(o: NewGameOptions): GameState {
     collapses: [],
     detour: null,
     rescue: null,
-    app: newApp(o.prep, route, startHour), toilet: 0.1, leech: { on: 0, t: 0, told: false, n: 0 }, heat: newHeat(), hives: [], spell: newSpell(seasonId), lost: newLost(), read: newMapRead(), bear: newBear(), bugs: o.bugs ?? true, soak: 0, fallT: 0, readPosts: [],
+    app: newApp(o.prep, route, startHour), toilet: 0.1, leech: { on: 0, t: 0, told: false, n: 0 }, heat: newHeat(), legs: newLegs(), hives: [], spell: newSpell(seasonId), lost: newLost(), read: newMapRead(), bear: newBear(), bugs: o.bugs ?? true, soak: 0, fallT: 0, readPosts: [],
     filed: o.prep?.file || undefined,
     helis: [],
     heliCheck: 20,
@@ -441,7 +442,7 @@ function substep(s: GameState, input: Input, dt: number) {
     const hurt = 1 + 0.8 * (p.hurt?.ankle ?? 0) + 0.6 * (p.hurt?.head ?? 0);
     const ford = off === null && !s.sandbox ? fordNow(s) : null, iced = g.ladder || g.chain ? 1 + 1.2 * rimeAt(s, p.y, exposure) : 1;
     const rate = off ?? (ford?.slip ?? 1) * iced * hurt * sandSlip(g, p.pace === 'fast') * (p.fit.slipMul ?? 1) * (rocky ? p.fit.rockSlipMul ?? 1 : 1) * (dark > 0.3 ? p.fit.nightSlipMul ?? 1 : 1) * slipRate({
-      surf: g.surf, slope: slipSlope, tired: Math.max(p.breath, p.fatigue) / 100, packKg: kg, wind, exposure,
+      surf: g.surf, slope: slipSlope, tired: Math.max(p.breath / 100, p.fatigue / 100, legsTired(s, p.grade < -0.08)), packKg: kg, wind, exposure,
       wet: s.weather.now.rain > 0.3, moving: p.moving, hurry: p.pace === 'fast', careful: p.careful || p.mode !== 'walk',
       shake, fracture: p.fracture, mental: p.mental, dark,
       icyNoCrampons: g.snow > 0.12 && s.season.icy && !has(s.gear, 'crampons') && !(has(s.gear, 'spikes') && slope < 0.47), poles: has(s.gear, 'poles'),
@@ -800,7 +801,7 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
   const arm = p.broken === 'arm';
   v *= p.fracture === 1 ? (arm ? 0.7 : 0.35) : p.fracture === 2 ? (arm ? 0.9 : 0.6) : 1;
   if (p.hurt) v *= (1 - 0.45 * p.hurt.ankle) * (1 - 0.2 * p.hurt.head);
-  v *= (p.core < 34 ? 0.55 : p.core < 35.5 ? 0.8 : heatSpeed(p.core)) * stungSpeed(s);
+  v *= (p.core < 34 ? 0.55 : p.core < 35.5 ? 0.8 : heatSpeed(p.core)) * stungSpeed(s) * legsSpeed(s, g);
   const dark = 1 - lampLight(s);
   if (dark > 0.5) v *= p.lampOn && s.gear.lampHours > 0 ? (p.lampRed ? 0.6 : 0.8) : 0.3;
   if (p.careful || s.bear.act === 'back' || hiveQuiet(s)) v *= 0.6;
@@ -885,6 +886,7 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
   p.speed = moved / dt;
   p.moving = moved > 1e-3;
   offMoved(s, moved, here);
+  if (p.moving) legsMoved(s, moved, g, kg, say, !!fj && g < 0);
   if (p.moving) p.metabolicW = pandolf(p.kg, kg, p.speed, g * 100, eta) * (has(s.gear, 'poles') && g < -0.15 ? p.fit.poleDown ?? 0.93 : 1);
 }
 
@@ -956,6 +958,7 @@ function physiology(s: GameState, dt: number, kg: number, exposure: number) {
 
   // 休憩・小屋で疲れが少し戻る
   if (!p.moving && (p.mode === 'rest' || inHut) && s.play === 'real') p.fatigue = Math.max(0, p.fatigue - (inHut ? 2.5 : 1.2) * (p.fit.restMul ?? 1) * (dt / 3600));
+  legsRest(s, dt, !p.moving && (p.mode === 'rest' || inHut));
   // 息が上がりきったら立ち止まる
   if (p.breath >= 99.5 && p.gasp <= 0 && p.mode === 'walk') {
     p.gasp = 40;
@@ -1504,6 +1507,13 @@ function doAction(s: GameState, a: Action) {
   if (a === 'cook') { cook(s); return; }
   if (a === 'leech') { removeLeech(s); return; }
   if (a === 'cool') { coolDown(s); return; }
+  if (a === 'foot') {
+    if (p.mode !== 'walk' && p.mode !== 'rest') return;
+    const r = careFoot(s);
+    if (r.ok) passTime(s, 300);
+    say(s, r.text, r.ok ? 'good' : 'info');
+    return;
+  }
   if (a === 'toiletkit') { useKit(s, say); return; }
   if (a === 'battery') {
     if (s.gear.batteryLeft <= 0) { say(s, has(s.gear, 'battery') ? 'モバイルバッテリーが空になった' : 'モバイルバッテリーを持っていない', 'warn'); return; }
@@ -1967,6 +1977,8 @@ function sleepUntil(s: GameState, o: {
   const notes = o.notes.slice();
   if (woke) notes.push('寒さで目が覚めた！ 低体温の危険');
   if (bathed) notes.push('お風呂で疲れがとれた');
+  const ache = legsSlept(s, quality);
+  if (ache) notes.push(ache);
   const r: SleepReport = {
     where: o.where, style: o.style, from, to: s.hours, hours: s.hours - from, quality,
     minTemp: Number.isFinite(minTemp) ? minTemp : 0, notes,

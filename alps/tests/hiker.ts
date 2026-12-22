@@ -4,6 +4,7 @@
 // ・水が減っていれば小屋で足す。ひどく疲れたら座って休む（ヘッドランプはゲームが自動でつける）
 // ・岩場（ヘルメットの区間）では慎重に歩き、ヘルメットをかぶる
 // ・滑落したら、針が緑に入った瞬間に止める。出血・骨折はすぐ手当て
+import { HOT } from '../src/sim/legs.ts';
 import { tentOf } from '../src/sim/camp.ts';
 import { cloneTerrain, type Terrain } from '../src/sim/terrain.ts';
 import { newGame, step, NO_INPUT, hutAt, monthDay, type Action } from '../src/sim/game.ts';
@@ -157,6 +158,8 @@ export function hikerActions(s: GameState, c: Course): Action[] {
   }
   // 出血・骨折はすぐ手当て
   if ((p.bleeding > 0 || p.fracture === 1) && (p.mode === 'walk' || p.mode === 'rest') && s.gear.firstAidLeft > 0) { a.push('aid'); return a; }
+  // かかとが熱い・水ぶくれなら、足の手当て
+  if (p.mode === 'walk' && s.legs.blister !== 2 && (s.legs.rub >= HOT || s.legs.blister === 1)) { a.push('foot'); return a; }
   if (s.atHut && (p.mode === 'walk' || p.mode === 'rest')) {
     const here = hutAt(s);
     if (here?.open && here.hut && here.hut.water !== null && s.gear.n.water < s.gear.bottleL - 0.3) a.push('buy:water');

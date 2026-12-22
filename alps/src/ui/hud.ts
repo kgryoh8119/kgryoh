@@ -3,6 +3,7 @@
 import { lang, LANG_LABEL, setLang, tr } from '../i18n/index.ts';
 import { koyariSection } from './koyari.ts';
 import { wbgtLabel } from '../sim/heat.ts';
+import { HOT, legNotes } from '../sim/legs.ts';
 import { clamp } from '../sim/noise.ts';
 import { clockText } from '../sim/log.ts';
 import { dateText } from '../sim/season.ts';
@@ -394,6 +395,7 @@ export function createHud(o: HudOpts): Hud {
         ['体温', `${p.core.toFixed(1)}℃${p.wet > 0.3 ? '・服が濡れている' : ''}`],
         ['心拍', `${Math.round(p.hr)} 拍/分・運動の強さ ${Math.round(p.intensity * 100)}%`],
         ['高山病', p.ams > 60 ? '重い（頭痛・吐き気）' : p.ams > 35 ? '軽い頭痛' : 'なし'],
+        ['足', legNotes(s).join('・') || '痛みなし'],
         ['主人公', `${p.charaName}（${p.fit.label}・${p.kg} kg）・ペース「${PACE[p.pace].label}」`],
         ...skillRows(s),
         ...(p.baby !== undefined ? [['赤ちゃん', p.baby > 70 ? 'ご機嫌' : p.baby > 30 ? 'ふつう' : 'ぐずっている（休んであやそう）'] as [string, string]] : []),
@@ -422,6 +424,7 @@ export function createHud(o: HudOpts): Hud {
         btn('携帯トイレ', g.n.toiletkit > 0 ? `残り ${g.n.toiletkit} 個${s.toilet >= 0.75 ? '・行きたい' : ''}` : 'なし', 'toiletkit', false, g.n.toiletkit <= 0),
         ...(s.terrain.region.id === 'tanzawa' ? [btn('ヒルを取る', s.leech.on && s.leech.told ? '足もとに付いている！' : '足もとを確かめる', 'leech', !!s.leech.on && s.leech.told)] : []),
         ...(s.heat.wbgt >= 21 || p.core > 38 ? [btn('体を冷やす', s.hours < s.heat.coolUntil ? '首すじと腕がぬれている' : '水 0.2 L で首すじをぬらす', 'cool', s.hours < s.heat.coolUntil, g.n.water < 0.2)] : []),
+        ...(s.legs.rub >= HOT || s.legs.blister ? [btn('足の手当て', s.legs.blister === 2 ? 'テープで保護している' : has(g, 'firstaid') ? 'こすれる所にテープを貼る（5 分）' : '靴ひもを締め直す（5 分）', 'foot', s.legs.blister === 2)] : []),
         btn('防寒着', p.wearDown ? '着ている' : '着る', 'down', p.wearDown, !has(g, 'down')),
         btn('レインウェア', p.wearRain ? '着ている' : '着る', 'rain', p.wearRain, !has(g, 'rain')),
         btn('ヘッドランプ', p.lampOn ? 'ついている' : 'つける', 'lamp', p.lampOn, !has(g, 'lamp')),
@@ -854,7 +857,7 @@ export function createHud(o: HudOpts): Hud {
       setBar('water', 100 - tp * 20, 60, 30, `水分 ${tp.toFixed(1)}% 不足`);
       setBar('energy', (p.energy / ENERGY_MAX) * 100, 35, 18, `エネルギー ${Math.round(p.energy)} kcal`);
       setBar('core', ((p.core - 33) / 4) * 100, 55, 30, `体温 ${p.core.toFixed(1)}℃`);
-      const chips: [string, string][] = [...bodyNotes(p), ...((p.snowEye ?? 0) > 50 ? ['雪目'] : []), ...((p.sunburn ?? 0) > 45 ? ['日焼け'] : [])].map((n) => [n, /脱水|低体温|シャリバテ|高山病|熱中症/.test(n) ? '' : 'w']);
+      const chips: [string, string][] = [...bodyNotes(p), ...((p.snowEye ?? 0) > 50 ? ['雪目'] : []), ...((p.sunburn ?? 0) > 45 ? ['日焼け'] : []), ...legNotes(s)].map((n) => [n, /脱水|低体温|シャリバテ|高山病|熱中症/.test(n) ? '' : 'w']);
       if (p.gasp > 0) chips.unshift(['息切れで休止', '']);
       if (p.bleeding > 0) chips.unshift(['出血', '']);
       if (p.fracture === 1) chips.unshift([p.broken === 'arm' ? '腕を骨折' : '足を骨折', '']);

@@ -3,6 +3,7 @@ import { clamp } from './noise.ts';
 import { say } from './log.ts';
 import { heightBase, trailDistAt, type Terrain } from './terrain.ts';
 import { has } from './gear.ts';
+import { KNEE_PAIN } from './legs.ts';
 import { turnResult } from './safety.ts';
 import type { GameState } from './state.ts';
 
@@ -83,6 +84,8 @@ export function review(s: GameState): { good: string[]; bad: string[] } {
   if (a.search !== null) bad.push('下山の予定を過ぎ、家族が通報した。遅れるときは早めに連絡する');
   if (s.off.dist > 150) bad.push(`登山道の外を約 ${Math.round(s.off.dist / 10) * 10} m 歩いた`);
   if (s.lost.told === 'vague') bad.push('救助を呼んだとき、場所を伝えられなかった。地図アプリの緯度・経度を読み上げる');
+  if (s.legs.blister === 1) bad.push('靴擦れで水ぶくれができた。かかとが熱いと感じたら、早めにテープを貼る');
+  if (s.legs.knee >= KNEE_PAIN) bad.push(`膝を痛めた。長い下りは小またで、ときどき休む${has(s.gear, 'poles') ? '' : '。ストックも役に立つ'}`);
   if (turnResult(s) === 'kept') good.push('決めた時刻を守って引き返した');
   if (st.guarded) good.push('クマの前で、顔と頭を守った');
   if (st.zoneT > 60 && st.helmetBad < 5) good.push('必携の区間で、ずっとヘルメットをかぶっていた');

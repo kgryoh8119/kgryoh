@@ -1,6 +1,7 @@
 // ゲームの状態（描画・DOM には依存しない）
 import type { Trip } from './trip.ts';
 import type { Heat } from './heat.ts';
+import type { Legs } from './legs.ts';
 import type { Koyari } from './koyari.ts';
 import type { Hive } from './hive.ts';
 import type { MapRead } from './mapread.ts';
@@ -511,6 +512,8 @@ export interface GameState {
   leech: { on: number; t: number; told: boolean; n: number };
   /** 暑さ（heat.ts）と、スズメバチの巣（hive.ts）。stung：刺された痛みが続く時刻（s.t） */
   heat: Heat;
+  /** 膝・筋肉痛・靴擦れ（legs.ts） */
+  legs: Legs;
   hives: Hive[];
   stung?: number;
   /** クマに会ったときの行動（bear.ts） */

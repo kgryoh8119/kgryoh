@@ -237,7 +237,7 @@ export function retreatKoyari(s: GameState, why: string) {
 }
 
 /** 小槍にいるあいだにできる行動。できないものは知らせて止める（true：ここで済んだ） */
-const FREE = new Set(['eat', 'drink', 'photo', 'lamp', 'lampred', 'down', 'rain', 'careful', 'cool', 'aid', 'airplane', 'family', 'rescue', 'pace', 'battery', 'continue']);
+const FREE = new Set(['eat', 'drink', 'photo', 'lamp', 'lampred', 'down', 'rain', 'careful', 'cool', 'foot', 'aid', 'airplane', 'family', 'rescue', 'pace', 'battery', 'continue']);
 export function koyariAct(s: GameState, a: string): boolean {
   if (a === 'koyari:guide' || a === 'koyari:lead') { startKoyari(s, a === 'koyari:lead'); return true; }
   const k = s.koyari;
