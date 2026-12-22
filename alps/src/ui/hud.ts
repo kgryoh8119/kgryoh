@@ -840,7 +840,7 @@ export function createHud(o: HudOpts): Hud {
       setBar('water', 100 - tp * 20, 60, 30, `水分 ${tp.toFixed(1)}% 不足`);
       setBar('energy', (p.energy / ENERGY_MAX) * 100, 35, 18, `エネルギー ${Math.round(p.energy)} kcal`);
       setBar('core', ((p.core - 33) / 4) * 100, 55, 30, `体温 ${p.core.toFixed(1)}℃`);
-      const chips: [string, string][] = bodyNotes(p).map((n) => [n, /脱水|低体温|シャリバテ|高山病/.test(n) ? '' : 'w']);
+      const chips: [string, string][] = [...bodyNotes(p), ...((p.snowEye ?? 0) > 50 ? ['雪目'] : []), ...((p.sunburn ?? 0) > 45 ? ['日焼け'] : [])].map((n) => [n, /脱水|低体温|シャリバテ|高山病/.test(n) ? '' : 'w']);
       if (p.gasp > 0) chips.unshift(['息切れで休止', '']);
       if (p.bleeding > 0) chips.unshift(['出血', '']);
       if (p.fracture === 1) chips.unshift([p.broken === 'arm' ? '腕を骨折' : '足を骨折', '']);

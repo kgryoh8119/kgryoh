@@ -5,6 +5,7 @@
 // 山頂で喜ぶ・水を飲む・手を振る・おじぎ・うなずき、を上に重ねる。
 // 雨具・ダウンを着たときは上着の色を変えてふくらませる。ザック・帽子・ヘッドランプ・ギプスは gear.ts で作って骨にくっつけ、
 // ストックは手と地面を毎フレーム結ぶ
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { bodyOffset, downhillGait, MAX_STEP_FAST } from './motion.ts';
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -122,7 +123,7 @@ export interface Pose {
   lean?: { dir: number; a: number };
 }
 
-export type Emote = 'cheer' | 'drink' | 'wave' | 'bow' | 'beer';
+export type Emote = 'cheer' | 'drink' | 'wave' | 'bow' | 'beer' | 'jug';
 
 export interface Person {
   root: THREE.Group;
@@ -329,6 +330,20 @@ function canGeometry(): THREE.BufferGeometry {
   }
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   return g;
+}
+
+/** 中ジョッキ（小屋の中の生ビール）：厚いガラス・ビール・泡・取っ手。軸は y */
+function jugGeometry(): THREE.BufferGeometry {
+  const paint = (g: THREE.BufferGeometry, f: (y: number) => number[]) => {
+    const pos = g.attributes.position, col: number[] = [];
+    for (let i = 0; i < pos.count; i++) col.push(...f(pos.getY(i)));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    return g;
+  };
+  const body = paint(new THREE.CylinderGeometry(0.043, 0.04, 0.15, 14, 6), (y) => (y > 0.045 ? [0.97, 0.95, 0.88] : y < -0.06 ? [0.8, 0.84, 0.86] : [0.93, 0.62, 0.12]));
+  const foam = paint(new THREE.SphereGeometry(0.042, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.4, 1).translate(0, 0.073, 0), () => [0.98, 0.97, 0.92]);
+  const grip = paint(new THREE.TorusGeometry(0.04, 0.0075, 6, 12, Math.PI).rotateZ(-Math.PI / 2).scale(0.85, 1.05, 1).translate(0.042, 0, 0), () => [0.82, 0.86, 0.88]);
+  return mergeGeometries([body, foam, grip])!;
 }
 
 /** 座って飲むときのベンチ（人の足もとの座標。座面は腰の少し下・後ろ） */
@@ -565,14 +580,16 @@ export function createPerson(o: Outfit): Person {
   for (const k of Object.keys(bones)) bindInv[k] = bones[k as BoneName].matrixWorld.clone().invert();
   root.rotation.order = 'YXZ';
   // ビールの缶（右手に持つ）と、座って飲むときのベンチ。飲むときだけ見せる
-  const can = new THREE.Mesh(canGeometry(), gearMaterial('hard'));
+  const can = new THREE.Mesh(canGeometry(), gearMaterial('hard')), jug = new THREE.Mesh(jugGeometry(), gearMaterial('hard'));
+  let useJug = false;
+  jug.visible = false;
+  jug.frustumCulled = false;
   if (bones.RightHand) {
     const h = bones.RightHand.getWorldPosition(new THREE.Vector3());
     const m = bones.RightHandMiddle1 ? bones.RightHandMiddle1.getWorldPosition(new THREE.Vector3()) : h.clone().add(new THREE.Vector3(-0.08, 0, 0));
     // 元の姿勢（T ポーズ）は手のひらが下、指が外：缶は手のひらの下、親指の向き（前）に軸
     const c = h.clone().lerp(m, 0.75).add(new THREE.Vector3(0, -0.045, 0.01));
-    can.geometry.applyMatrix4(new THREE.Matrix4().makeRotationX(Math.PI / 2).setPosition(c)).applyMatrix4(bindInv.RightHand);
-    bones.RightHand.add(can);
+    for (const q of [can, jug]) { q.geometry.applyMatrix4(new THREE.Matrix4().makeRotationX(Math.PI / 2).setPosition(c)).applyMatrix4(bindInv.RightHand); bones.RightHand.add(q); }
   }
   can.visible = false;
   can.frustumCulled = false;
@@ -925,7 +942,8 @@ export function createPerson(o: Outfit): Person {
     emote(k) {
       if (shot && !shot.out && shot.hold) return;
       const st = lastState;
-      if (k === 'beer') {
+      if (k === 'beer' || k === 'jug') {
+        useJug = k === 'jug';
         // ベンチに座って缶ビールを飲む（座るところから）
         if (st === 'sleep' || st === 'down' || st === 'dead' || st === 'slide' || climbing) return;
         playShot('beer', { from: 3.3 });
@@ -1092,7 +1110,8 @@ export function createPerson(o: Outfit): Person {
       else if (p.hang) { offY = 0; offInit = false; }
       // 缶ビールとベンチ
       const beer = !!shot && shot.name === 'beer' && shot.w > 0.25;
-      can.visible = beer;
+      can.visible = beer && !useJug;
+      jug.visible = beer && useJug;
       bench.visible = beer && shot!.t > 0.3;
       // 着ている物
       if (p.jacket !== undefined) setJacket(p.jacket); else setJacket(api.outfit.jacket);
@@ -1168,7 +1187,7 @@ function createBearPerson(o: Outfit): Person {
     nod() { rig.nod(); },
     emote(k) {
       if (lastState === 'sleep' || lastState === 'down' || lastState === 'dead' || lastState === 'slide') return;
-      if (k === 'beer') shot = { mode: 'beer', t: 14 };
+      if (k === 'beer' || k === 'jug') shot = { mode: 'beer', t: 14 };
       else if (k === 'cheer') shot = { mode: 'rear', t: 3 };
       else if (k === 'wave') shot = { mode: 'wave', t: 2.5 };
       else rig.nod();

@@ -15,6 +15,7 @@ import { makeWeather, stepWeather, plannedKind, airTemp, windAt, forceWeather, W
 import { TUNE, walkSpeed, pandolf, windChill, hypothermiaLabel, FITNESS, PACE, BASAL_W, type FitnessId, type Fitness } from './body.ts';
 import { freshBody, stepBody, capacityOf, bodyNotes, thirstPct } from './physio.ts';
 import { incidentBusy, markIncident, stepCalm } from './incident.ts';
+import { burnRate, hatted, uvIndex, uvLabel } from './uv.ts';
 import { slipRate, triggerSlip, forceFall, slideStep, endSlide, pressArrest, startDrill } from './hazards.ts';
 import { BOIL_G, FIRE_NOTE, blockWall, burn, meltSnow, pitchMin, poleBreak, tentOf } from './camp.ts';
 import { brace, feelsLike, gustOn, newWind, pushOf, stepWind, windNow, windPace } from './wind.ts';
@@ -885,13 +886,20 @@ function physiology(s: GameState, dt: number, kg: number, exposure: number) {
   if (winter && (has(g, 'balaclava') || has(g, 'goggles'))) wind *= 0.9;
   // 雪目：晴れた日の雪の照り返し。サングラスかゴーグルで防ぐ。夜や小屋の中では治っていく
   {
-    const glare = groundAt(s.terrain, p.x, p.z).snow > 0.15 && s.light > 0.6 && (s.weather.kind === 'clear' || s.weather.kind === 'cloudy');
+    const snow = groundAt(s.terrain, p.x, p.z).snow, uv = uvIndex(s.sun.elev, p.y, s.weather.kind, snow);
+    const indoor = !!s.inside || p.mode === 'bivouac';
+    const glare = !indoor && snow > 0.15 && s.light > 0.6 && (s.weather.kind === 'clear' || s.weather.kind === 'cloudy');
     const prot = has(g, 'sunglasses') || has(g, 'goggles');
     const e0 = p.snowEye ?? 0;
-    const e = clamp(e0 + (glare && !prot ? (s.weather.kind === 'clear' ? 30 : 12) : -8) * (dt / 3600), 0, 100);
+    const e = clamp(e0 + (glare && !prot ? (s.weather.kind === 'clear' ? 30 : 12) * clamp(uv / 7, 0.4, 1.4) : -8) * (dt / 3600), 0, 100);
     p.snowEye = e;
     if (e0 < 50 && e >= 50) say(s, '目がしみる…雪の照り返しで「雪目」になりかけている。サングラスかゴーグルがあれば…', 'warn', 2);
     if (e0 < 90 && e >= 90) say(s, '雪目で目が痛くてよく見えない。足どりが遅くなる', 'danger', 2);
+    // 日焼け：紫外線の強さ（太陽の高さ・標高・雲・雪）で進む。帽子で減る
+    const b0 = p.sunburn ?? 0, b1 = clamp(b0 + burnRate(uv, { hat: hatted(s), cover: p.wearRain || winter, indoor }) * (dt / 3600), 0, 100);
+    p.sunburn = b1;
+    if (b0 < 45 && b1 >= 45) say(s, `首と顔がひりひりする。紫外線が${uvLabel(uv)}（UV ${Math.round(uv)}）${hatted(s) ? '。日陰で休もう' : '。帽子があると楽になる'}`, 'warn', 2);
+    if (b0 < 85 && b1 >= 85) say(s, 'ひどい日焼け。ひりひりして気が散る', 'warn', 2);
   }
   if (p.wearRain) rain *= 0.08;
   if (p.mode === 'bivouac') {
@@ -947,6 +955,7 @@ function physiology(s: GameState, dt: number, kg: number, exposure: number) {
   if (s.light < 0.2 && !(p.lampOn && s.gear.lampHours > 0)) dM -= 10;
   if (p.energy < 400) dM -= 6;
   if (p.fatigue > 80) dM -= 5;
+  if ((p.sunburn ?? 0) > 45) dM -= p.sunburn! > 85 ? 4 : 2;
   if (s.party.length) dM += 2;
   if (inHut) dM += 15;
   if (p.mode === 'bivouac') dM += 2;
@@ -1622,8 +1631,10 @@ function doAction(s: GameState, a: Action) {
       }
       p.mode = 'rest';
       passTime(s, 900, { feelC: () => 14, clo: 1.2 });
-      s.events.push({ type: 'act', what: 'beer' });
-      say(s, kid ? `ベンチでジュースを飲んだ（${price} 円）。おいしい！` : `ベンチで缶ビールを飲んだ（${price} 円）。最高の一杯！ ただし山の上では酔いやすく、のども渇く`, 'good', 2);
+      const jug = !!s.inside && !kid;
+      s.events.push({ type: 'act', what: 'beer', jug });
+      if (jug) say(s, `食堂で中ジョッキの生ビールを頼んだ（${price} 円）。${s.party.length ? '仲間と乾杯！ ' : ''}山では酔いやすいので、水もいっしょに`, 'good', 2);
+      else say(s, kid ? `ベンチでジュースを飲んだ（${price} 円）。おいしい！` : `ベンチで缶ビールを飲んだ（${price} 円）。最高の一杯！ ただし山の上では酔いやすく、のども渇く`, 'good', 2);
       return;
     }
     if (a === 'buy:meal') {

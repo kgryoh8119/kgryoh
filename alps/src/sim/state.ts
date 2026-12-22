@@ -158,6 +158,8 @@ export interface Player extends Body {
   baby?: number;
   /** 雪目（雪の照り返しで目を傷める）0〜100。サングラス・ゴーグルで防ぐ */
   snowEye?: number;
+  /** 日焼け 0〜100（uv.ts）。帽子で減る */
+  sunburn?: number;
   /** 靴に入った砂 0〜100（富士山の砂走り） */
   shoeSand?: number;
 }
@@ -332,7 +334,7 @@ export type GameEvent =
   | { type: 'summit'; name: string; y: number }
   | { type: 'speech'; who: 'npc' | 'member' | 'me'; id: number; text: string }
   /** 水を飲む・食べる（見た目の動きのため） */
-  | { type: 'act'; what: 'drink' | 'eat' | 'beer' }
+  | { type: 'act'; what: 'drink' | 'eat' | 'beer'; jug?: boolean }
   /** 小屋に入った・出た */
   | { type: 'inside'; on: boolean }
   /** おみやげを買った */

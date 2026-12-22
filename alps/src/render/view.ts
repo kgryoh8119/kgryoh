@@ -1218,9 +1218,10 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       // 山頂で喜ぶ・水を飲む
       if (e.type === 'summit') { me?.emote('cheer'); for (const m of members.values()) m.emote('cheer'); }
       if (e.type === 'act') {
-        me?.emote(e.what === 'beer' ? 'beer' : 'drink');
+        const cup = e.what === 'beer' ? (e.jug ? 'jug' : 'beer') : 'drink';
+        me?.emote(cup);
         // 仲間もいっしょに乾杯
-        if (e.what === 'beer') for (const m of members.values()) m.emote('beer');
+        if (cup !== 'drink') for (const m of members.values()) m.emote(cup);
       }
       if (e.type === 'repel' && me) {
         // 道具を使う：スプレーの霧・爆竹の煙と光・銃声の光
