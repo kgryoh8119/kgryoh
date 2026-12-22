@@ -4,8 +4,8 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { decodeCore } from '../src/sim/data.ts';
-import { buildTerrain, type Terrain } from '../src/sim/terrain.ts';
-import { COURSES } from '../src/sim/mountains.ts';
+import { buildTerrain, placeByName, type Terrain } from '../src/sim/terrain.ts';
+import { COURSES, seasonPlan } from '../src/sim/mountains.ts';
 import { hike, hikerActions, startHike } from './hiker.ts';
 import { NO_INPUT, step } from '../src/sim/game.ts';
 
@@ -62,6 +62,30 @@ describe('冬の行程で歩き通す（冬・晴れ・おまかせの持ち物�
       expect(rs.some((r) => r.outcome === '完登'), JSON.stringify(rs)).toBe(true);
     }, 600_000);
   }
+});
+
+describe('残雪期の上級者向けコース', () => {
+  it('鷲羽・大キレット・槍穂は、計画に理由が出て、行程は夏のまま', () => {
+    for (const id of ['washiba', 'kiretto', 'yariho']) {
+      const c = COURSES.find((q) => q.id === id)!, sp = seasonPlan(c, 'spring');
+      expect(sp.hard, id).toBeTruthy();
+      expect([sp.nights, sp.start]).toEqual([c.nights, c.start]);
+      expect(seasonPlan(c, 'summer').hard).toBeUndefined();
+      expect(c.stops, id).toContain(c.spring!.back.at);
+      expect(placeByName(base, c.spring!.back.to), id).toBeTruthy();
+    }
+  });
+  it('難所の手前の小屋で、引き返す案内が 1 回だけ出る', () => {
+    const c = COURSES.find((q) => q.id === 'kiretto')!;
+    const s = startHike(base, c, { season: 'spring' }), h = placeByName(s.terrain, '南岳小屋')!;
+    const n = () => s.log.filter((l) => l.text.includes('へ引き返そう')).length;
+    expect(s.log.some((l) => l.text.includes('残雪期は上級者向け'))).toBe(true);
+    step(s, NO_INPUT, 1 / 30);
+    expect(n()).toBe(0);
+    Object.assign(s.player, { x: h.x + 10, z: h.z });
+    for (let i = 0; i < 5; i++) step(s, NO_INPUT, 1 / 30);
+    expect(n()).toBe(1);
+  });
 });
 
 describe('歩く速さ', () => {

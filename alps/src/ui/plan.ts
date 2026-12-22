@@ -304,7 +304,7 @@ export function createPlanUi(opts: {
     const html = `<b>${esc(c.name)}</b><span class="badges">${badges}</span>`
       + `<small>${esc(way)}・${esc(sp.plan)}</small>`
       + (c.purpose ? `<small><b>練習の目的</b>：${esc(c.purpose)}</small>` : '')
-      + (sp.hard ? `<small class="lock">❄ 冬は上級者向け：${esc(sp.hard)}</small>` : '')
+      + (sp.hard ? `<small class="lock">❄ ${plan.season === 'winter' ? '冬' : '残雪期'}は上級者向け：${esc(sp.hard)}</small>` : '')
       + (lock ? `<small class="lock">🔒 ${esc(lock)}</small>` : `${sel ? `<small>${esc(routeSummary(c.stops))}</small><small>${esc(c.note)}</small>` : ''}${mark}`);
     return opt(html, sel, lock ? null : () => {
       plan.course = c.id;
@@ -798,9 +798,9 @@ export function createPlanUi(opts: {
     const course = plan.course === 'custom' ? null : courseById(plan.course);
     if ((plan.season === 'spring' || plan.season === 'winter') && !(p.crampons && p.axe)) warns.push('雪の斜面にアイゼン・ピッケルがない');
     if (plan.season === 'winter' && !p.winterwear) warns.push('冬用アウターがないと凍える');
-    // 冬は上級者向けのコース（選べるが、おまかせでは勧めない）
+    // 冬・残雪期は上級者向けのコース（選べるが、おまかせでは勧めない）
     const hard = course ? seasonPlan(course, plan.season).hard : undefined;
-    if (hard) warns.push(`冬は上級者向けのコース：${hard}`);
+    if (hard) warns.push(`${plan.season === 'winter' ? '冬' : '残雪期'}は上級者向けのコース：${hard}`);
     if (!p.lamp) warns.push('ヘッドランプがない（暗くなると歩けない）');
     if (!p.rain) warns.push('レインウェアがない');
     const need = curNeed();

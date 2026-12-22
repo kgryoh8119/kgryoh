@@ -26,7 +26,7 @@ import { zoneAt } from './zones.ts';
 import { topDist } from './yari.ts';
 import { cosmeticOf, defaultSel, type Cosmetic } from './wardrobe.ts';
 import { repel } from './party.ts';
-import { courseById } from './mountains.ts';
+import { courseById, seasonPlan } from './mountains.ts';
 import { standardFor } from './stdtime.ts';
 import { stepBokka } from './bokka.ts';
 
@@ -172,16 +172,28 @@ export function newGame(o: NewGameOptions): GameState {
   say(s, `${stops[0].name}から出発。季節は${season.label}。${route ? `${aim}${goal.kind === 'trailhead' ? `下山口は${goal.name}` : `目的地は${goal.name}`}（${(route.length / 1000).toFixed(1)} km）` : '自由に歩く'}`, 'info');
   if (s.light < 0.3) say(s, `${startHour % 24 < 12 ? 'まだ暗い' : '日が暮れて暗い'}。ヘッドランプをつけて歩こう`, 'info');
   if (!has(s.gear, 'water')) say(s, '水を持っていない！ 小屋で買えるまでのどが渇く', 'warn');
-  // 冬の行程：その日の泊まる所に着いていなければ引き返す時刻
-  const turnBack = seasonId === 'winter' ? courseById(o.course ?? '')?.winter?.turnBack : undefined;
+  // 冬の行程・残雪期の上級者向けコース：その日の泊まる所に着いていなければ引き返す時刻と、難しい区間の手前の小屋
+  const course = courseById(o.course ?? ''), back = seasonId === 'spring' ? course?.spring?.back : undefined;
+  const turnBack = course && seasonPlan(course, seasonId).turnBack;
   if (turnBack !== undefined) {
-    (s as TurnBackState).turnBack = { at: turnBack, warned: -1 };
-    say(s, `冬は日が短い。${turnBack}時までにその日の泊まる所に着けなければ、引き返そう`, 'info');
+    (s as TurnBackState).turnBack = { at: turnBack, warned: -1, back };
+    say(s, seasonId === 'winter' ? `冬は日が短い。${turnBack}時までにその日の泊まる所に着けなければ、引き返そう`
+      : `残雪期は上級者向けのコース。${turnBack}時までに泊まる所に着けないとき、${back!.at}で雪の状態が悪いときは、引き返そう`, seasonId === 'winter' ? 'info' : 'warn');
   }
   return s;
 }
 
-type TurnBackState = GameState & { turnBack?: { at: number; warned: number } };
+type TurnBackState = GameState & { turnBack?: { at: number; warned: number; back?: { at: string; to: string; why: string } } };
+
+/** 残雪期の上級者向けコース：難しい区間の手前の小屋に着いたら、引き返す案内を 1 回だけ出す（進むかどうかは自分で決める） */
+function checkBackHut(s: GameState) {
+  const tb = (s as TurnBackState).turnBack, b = tb?.back;
+  if (!b || s.player.mode !== 'walk') return;
+  const h = placeByName(s.terrain, b.at);
+  if (!h || Math.hypot(h.x - s.player.x, h.z - s.player.z) > 45) return;
+  tb.back = undefined;
+  say(s, `この先は残雪期の難所：${b.why}。技術・アイゼン・ピッケル・天気のどれかに不安があれば、${b.to}へ引き返そう`, 'warn', 2);
+}
 
 /** 冬の行程の「引き返す時刻」を過ぎても、泊まれる所の外を歩いていたら 1 日 1 回だけ知らせる */
 function checkTurnBack(s: GameState) {
@@ -212,6 +224,7 @@ export function step(s: GameState, input: Input, dtReal: number) {
   for (const a of input.actions) doAction(s, a);
   if (ENDED.includes(p.mode)) return;
   checkTurnBack(s);
+  checkBackHut(s);
   const reason = urgentReason(s);
   s.slowReason = reason;
   // ヘリが近くで降りてくる・吊り上げているときは、早送りを弱めて見せる
