@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { clamp } from '../sim/noise.ts';
 import { F, type Terrain } from '../sim/terrain.ts';
 import type { Bridge } from '../sim/features.ts';
+import { taishoDist } from '../sim/taisho.ts';
 import { hash2 } from '../sim/trees.ts';
 
 const C = (r: number, g: number, b: number) => new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
@@ -356,6 +357,18 @@ export function buildBridge(g: GeoBuf, d: Deck, surf: (x: number, z: number) => 
     for (let i = 1; i < posts.length; i++) g.bar(posts[i - 1], posts[i], 0.035, WOOD);
     return;
   }
+  if (br.kind === 'board') {
+    // 水の上の木道：横に並べた板、縁の角材、2 m ごとの杭
+    const n = Math.round(br.len / 0.24);
+    for (let i = 0; i < n; i++) g.box(at((i + 0.5) / n, 0, -0.03), s, [0, 1, 0], hw, 0.03, br.len / n * 0.45, WOOD_OLD, 0.82 + 0.3 * hash2(Math.round(br.x * 3) + i, Math.round(br.z), 8));
+    for (const sd of [-1, 1]) {
+      g.bar(at(0, sd * (hw - 0.12), -0.14), at(1, sd * (hw - 0.12), -0.14), 0.07, WOOD_D);
+      g.bar(at(0, sd * (hw - 0.05), 0.06), at(1, sd * (hw - 0.05), 0.06), 0.05, WOOD_OLD);
+      const m = Math.max(1, Math.round(br.len / 2));
+      for (let i = 0; i <= m; i++) { const p = at(i / m, sd * (hw - 0.12), -0.12); g.bar([p[0], surf(p[0], p[2]) - 0.3, p[2]], p, 0.07, WOOD_D); }
+    }
+    return;
+  }
   if (br.kind === 'road') {
     // コンクリートの床と縁石、灰色の欄干
     const a = at(0, 0, -0.25), b = at(1, 0, -0.25);
@@ -467,7 +480,8 @@ export function buildRivers(t: Terrain, px: number, pz: number, R: number, inNea
       for (const { x, z, dx, dz } of line2) {
         if (Math.hypot(x - px, z - pz) > R || !inNear(x, z, 4)) { flush(); continue; }
         // 帯にするのは細い沢（1.2〜2 m）だけ。広い川は地面の水色の塗りに任せる（重ねると、明るい筋が水面に浮いて見える）
-        if (painted(x, z, dx, dz) || snowAt(x, z) > 0.3) { flush(); continue; }
+        if (painted(x, z, dx, dz) || snowAt(x, z) > 0.3 || (t.kappa && taishoDist(x, z) < 3)) { // 大正池のまわりの水面は lake.ts
+          flush(); continue; }
         const w = 1.2 + 0.8 * hash2(Math.round(x / 50), Math.round(z / 50), 2);
         const hc = surf(x, z), hl = surf(x + dz * w / 2, z - dx * w / 2), hr = surf(x - dz * w / 2, z + dx * w / 2);
         // まん中を必ず地面の上に出す。高い側は岸に潜らせ、低い側は地面に沿わせる（全体を低い側に合わせると、急な斜面で水が隠れる）

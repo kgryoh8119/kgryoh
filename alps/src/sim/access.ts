@@ -14,7 +14,7 @@ export interface Way {
   /** 歩き出すときの気分の減り（寝不足） */
   tired?: number;
 }
-const KAMI = /^上高地/;
+const KAMI = /^(上高地|大正池)/;
 const SHUTTLE = 2800;
 
 export function waysTo(head: string, season: SeasonId): Way[] {

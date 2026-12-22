@@ -1,0 +1,164 @@
+// 大正池・田代池と、そのあいだの梓川の水面：水の底が透け、岸の林・焼岳・穂高が映る 1 枚の面。
+// 映り込みは、水面で折り返したカメラで小さく描いた絵を使う（池のそばにいて、水面が画面に入るときだけ）。遠くや軽い画質では空と山の色で代える
+import * as THREE from 'three';
+import type { Terrain } from '../sim/terrain.ts';
+import { TAISHO, taishoDist, taishoHeight, taishoLevel, inTaisho } from '../sim/taisho.ts';
+import { smoothstep } from '../sim/noise.ts';
+import { LAYER_FAR, LAYER_NEAR, U, patchMaterial } from './shared.ts';
+
+const STEP = 5;
+/** 映り込みを描く、池からの距離（m） */
+const NEAR_LAKE = 650;
+
+export interface Lake {
+  group: THREE.Group;
+  setTerrain(t: Terrain): void;
+  /** 近景の四角（近景と遠景で、水面を描き分ける） */
+  setNearRect(r: THREE.Vector4): void;
+  /** 映り込みを描く。scale は画面に対する絵の細かさ（0 なら描かない）、every は何コマに 1 回描き直すか */
+  mirror(renderer: THREE.WebGLRenderer, scene: THREE.Scene, far: THREE.PerspectiveCamera, near: THREE.PerspectiveCamera, scale: number, every: number): void;
+}
+
+function makeMat(rect: { value: THREE.Vector4 }, near: boolean, mir: { t: { value: THREE.Texture | null }; m: { value: THREE.Matrix4 }; k: { value: number } }) {
+  const mat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false });
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uMirT = mir.t; sh.uniforms.uMirM = mir.m; sh.uniforms.uMirK = mir.k;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', 'attribute vec2 aWater; varying vec2 vWater;\n#include <common>')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWater = aWater;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', 'uniform sampler2D uMirT; uniform mat4 uMirM; uniform float uMirK; uniform vec2 uWindV; uniform float uTime; varying vec2 vWater;\n#include <common>')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+{
+  // vWater：x は深さ、y は流れの速さ（池は 0）
+  vec3 V = normalize(cameraPosition - vW);
+  float dist = length(cameraPosition - vW), wind = length(uWindV);
+  float amp = (0.010 + 0.055 * smoothstep(1.5, 13.0, wind) + 0.05 * vWater.y) / (1.0 + dist * 0.004);
+  vec2 p = vW.xz, dr = uWindV * 0.05 * uTime;
+  vec2 g = vec2(vnoise(p * 0.55 - dr + uTime * 0.11) - vnoise(p * 0.62 + 17.3 - uTime * 0.13), vnoise(p * 0.55 + 41.7 - dr) - vnoise(p * 0.6 + 7.9 + uTime * 0.12))
+    + 0.5 * vec2(vnoise(p * 2.3 - dr * 2.0 + uTime * 0.4) - 0.5, vnoise(p * 2.3 + 9.1 - uTime * 0.37) - 0.5);
+  // 風の当たる所と、なぎの所のまだら
+  g *= 0.35 + 1.1 * smoothstep(0.35, 0.75, vnoise(p * 0.018 - dr * 0.12));
+  vec3 N = normalize(vec3(g.x * amp, 1.0, g.y * amp));
+  float F = 0.02 + 0.98 * pow(1.0 - clamp(dot(V, N), 0.0, 1.0), 5.0);
+  vec3 R = reflect(-V, N); R.y = abs(R.y);
+  float light = (0.03 + 0.97 * uDay) * (1.0 - 0.45 * uOvercast);
+  // 絵がないとき：低い向きは谷の林と山、その上は空
+  vec3 refl = mix(vec3(0.055, 0.085, 0.07) * light, skyColor(R), smoothstep(0.16, 0.42, R.y + 0.05 * (vnoise(R.xz * 9.0) - 0.5)));
+  if (uMirK > 0.0) {
+    vec4 q = uMirM * vec4(vW, 1.0);
+    vec2 uv = q.xy / q.w + N.xz * vec2(1.1, 2.2);
+    refl = mix(refl, texture2D(uMirT, clamp(uv, 0.002, 0.998)).rgb, uMirK);
+  }
+  float ab = 1.0 - exp(-vWater.x * 0.55 / max(V.y, 0.22));
+  vec3 body = vec3(0.030, 0.082, 0.070) * light;
+  float a = 1.0 - (1.0 - F) * (1.0 - ab);
+  vec3 c = (refl * F + body * ab * (1.0 - F)) / max(a, 1e-3);
+  diffuseColor = vec4(c, a * smoothstep(0.0, 0.1, vWater.x));
+}`);
+  };
+  return patchMaterial(mat, { key: near ? 'lake-near' : 'lake-far', curv: !near, ...(near ? { keep: rect } : { hole: rect }) });
+}
+
+export function createLake(): Lake {
+  const group = new THREE.Group();
+  const rect = { value: new THREE.Vector4() };
+  const mir = { t: { value: null as THREE.Texture | null }, m: { value: new THREE.Matrix4() }, k: { value: 0 } };
+  const geo = new THREE.BufferGeometry();
+  const nearM = new THREE.Mesh(geo, makeMat(rect, true, mir)), farM = new THREE.Mesh(geo, makeMat(rect, false, mir));
+  nearM.layers.set(LAYER_NEAR); farM.layers.set(LAYER_FAR);
+  nearM.frustumCulled = farM.frustumCulled = false;
+  group.add(nearM, farM);
+  group.visible = false;
+  let rt: THREE.WebGLRenderTarget | null = null, frame = 0;
+  const box = new THREE.Box3(), frustum = new THREE.Frustum(), pm = new THREE.Matrix4();
+  const vf = new THREE.PerspectiveCamera(), vn = new THREE.PerspectiveCamera();
+  vf.layers.set(LAYER_FAR); vn.layers.set(LAYER_NEAR);
+  const plane = new THREE.Plane(), clip = new THREE.Vector4(), q4 = new THREE.Vector4(), fwd = new THREE.Vector3(), at = new THREE.Vector3(), sz = new THREE.Vector2();
+
+  function setTerrain(t: Terrain) {
+    group.visible = !!t.kappa;
+    if (!t.kappa || geo.index) return;
+    const pos: number[] = [], w: number[] = [], idx: number[] = [], id = new Map<number, number>();
+    const nx = Math.floor((TAISHO.x1 - TAISHO.x0) / STEP), nz = Math.floor((TAISHO.z1 - TAISHO.z0) / STEP);
+    const vert = (ix: number, iz: number) => {
+      const k = iz * (nx + 1) + ix;
+      let i = id.get(k);
+      if (i === undefined) {
+        const x = TAISHO.x0 + ix * STEP, z = TAISHO.z0 + iz * STEP, y = taishoLevel(x, z);
+        id.set(k, (i = pos.length / 3));
+        pos.push(x, y, z);
+        // 深さは、岸の外でも少しあることにする（ふちは地面が隠す）
+        w.push(Math.max(0, y - taishoHeight(x, z, y + 0.4)), inTaisho(z) ? 1 - smoothstep(21190, 21290, z) : 1);
+      }
+      return i;
+    };
+    for (let iz = 9; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) {
+      const x = TAISHO.x0 + (ix + 0.5) * STEP, z = TAISHO.z0 + (iz + 0.5) * STEP;
+      if (z > 21872 || taishoDist(x, z) > STEP * 0.8) continue;
+      const a = vert(ix, iz), b = vert(ix + 1, iz), c = vert(ix, iz + 1), d = vert(ix + 1, iz + 1);
+      idx.push(a, c, b, b, c, d);
+    }
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('aWater', new THREE.Float32BufferAttribute(w, 2));
+    geo.setIndex(idx);
+    geo.computeBoundingBox();
+    box.copy(geo.boundingBox!);
+  }
+
+  /** 水面で折り返したカメラ。水面より下は切る（three.js の Reflector と同じやり方） */
+  function flip(v: THREE.PerspectiveCamera, c: THREE.PerspectiveCamera) {
+    const L = TAISHO.level;
+    v.position.set(c.position.x, 2 * L - c.position.y, c.position.z);
+    fwd.set(0, 0, -1).applyQuaternion(c.quaternion);
+    at.set(c.position.x + fwd.x, 2 * L - (c.position.y + fwd.y), c.position.z + fwd.z);
+    v.up.set(0, 1, 0).applyQuaternion(c.quaternion);
+    v.up.y *= -1;
+    v.lookAt(at);
+    v.near = c.near; v.far = c.far;
+    v.updateMatrixWorld();
+    v.projectionMatrix.copy(c.projectionMatrix);
+    plane.setFromNormalAndCoplanarPoint(at.set(0, 1, 0), fwd.set(0, L - 0.05, 0)).applyMatrix4(v.matrixWorldInverse);
+    clip.set(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant);
+    const e = v.projectionMatrix.elements;
+    q4.set((Math.sign(clip.x) + e[8]) / e[0], (Math.sign(clip.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]);
+    clip.multiplyScalar(2 / clip.dot(q4));
+    e[2] = clip.x; e[6] = clip.y; e[10] = clip.z + 1; e[14] = clip.w;
+    v.projectionMatrixInverse.copy(v.projectionMatrix).invert();
+  }
+
+  return {
+    group, setTerrain,
+    setNearRect(r) { rect.value.copy(r); },
+    mirror(renderer, scene, far, near, scale, every) {
+      const was = mir.k.value;
+      mir.k.value = 0;
+      if (!scale || !group.visible || !geo.index) return;
+      const c = far.position, away = box.distanceToPoint(c);
+      if (away > NEAR_LAKE || c.y < TAISHO.level + 0.3) return;
+      far.updateMatrixWorld(); near.updateMatrixWorld();
+      if (!frustum.setFromProjectionMatrix(pm.multiplyMatrices(near.projectionMatrix, pm.copy(near.matrixWorld).invert())).intersectsBox(box)) return;
+      renderer.getDrawingBufferSize(sz);
+      const W = Math.max(64, Math.round(sz.x * scale)), H = Math.max(64, Math.round(sz.y * scale));
+      if (!rt) { rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType }); mir.t.value = rt.texture; } else if (rt.width !== W || rt.height !== H) rt.setSize(W, H);
+      // 描かないコマは、前に描いた絵を、描いたときの向きのまま使う（水面の位置から絵の中の点を引くので、カメラが動いてもずれない）
+      if (was > 0 && ++frame % every) { mir.k.value = was; return; }
+      flip(vf, far); flip(vn, near);
+      mir.m.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(vf.projectionMatrix).multiply(vf.matrixWorldInverse);
+      group.visible = false;
+      const auto = renderer.shadowMap.needsUpdate, ty = U.uTarget.value.y;
+      renderer.shadowMap.needsUpdate = false;
+      U.uTarget.value.y = -1e6;
+      renderer.setRenderTarget(rt);
+      renderer.clear();
+      renderer.render(scene, vf);
+      renderer.clearDepth();
+      renderer.render(scene, vn);
+      renderer.setRenderTarget(null);
+      renderer.shadowMap.needsUpdate = auto;
+      U.uTarget.value.y = ty;
+      group.visible = true;
+      mir.k.value = 1 - smoothstep(NEAR_LAKE * 0.7, NEAR_LAKE, away);
+    },
+  };
+}

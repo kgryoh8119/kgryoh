@@ -1,6 +1,7 @@
 // ゲームの進行：入力を受けて進める（描画・DOM には依存しない）。時間はゲーム内の秒で、早送りできる
 import { kappaBlock } from './kappabashi.ts';
 import { myoBlock } from './myojin.ts';
+import { taishoBlock } from './taisho.ts';
 import { guideposts, readRange } from './guideposts.ts';
 import { stepGhost, type Ghost } from './ghost.ts';
 import { stepHelis, makeHeli, flyable, hoisting, heliCap, FLY_IN, PLAYER_LIFTED } from './heli.ts';
@@ -899,7 +900,7 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
     if (q) { nx = q.x; nz = q.z; if (q.why) p.blocked = q.why; }
   }
   if (t.myojin) {
-    const q = myoBlock(p.x, p.z, nx, nz);
+    const q = myoBlock(p.x, p.z, nx, nz) ?? taishoBlock(p.x, p.z, nx, nz);
     if (q) { nx = q.x; nz = q.z; if (q.why) p.blocked = q.why; }
   }
   // 槍の穂先：道（ペンキの印）の外は切り立った岩壁。道を外れては登り下りできない（滑り落ちたあとは、道へ戻る向きだけ）

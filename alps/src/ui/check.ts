@@ -1,6 +1,7 @@
 // 確認モード：山・小屋・登山口・槍の穂先の見どころを一覧から選んで、空から自由に見て回る
 import { kappaXZ } from '../sim/kappabashi.ts';
 import { myoXZ } from '../sim/myojin.ts';
+import { TAISHO } from '../sim/taisho.ts';
 import { koyariRail, railAt } from '../sim/koyari.ts';
 import type { Terrain, Place } from '../sim/terrain.ts';
 import { guideposts } from '../sim/guideposts.ts';
@@ -233,6 +234,18 @@ export function checkSpots(t: Terrain): Spot[] {
     kami('明神', 36.25005, 137.6673, 2.6, 0.5, 70);
     kami('明神池と嘉門次小屋', 36.25276, 137.66443, 2.8, 0.5, 80);
     kami('徳沢', 36.2655, 137.6903, 2.8, 0.5, 100);
+    // 大正池・田代湿原：見る所と見る先（ゲームの座標と、水面からの高さ）
+    const lake = (name: string, a: [number, number, number], b: [number, number, number], on: [number, number]) => {
+      const dx = b[0] - a[0], dz = b[1] - a[1], dy = b[2] - a[2], d = Math.hypot(dx, dy, dz), s = nearestTrailInside(t, on[0], on[1], 60, 4);
+      out.push({ group: '大正池・田代湿原', name, focus: { x: b[0], y: TAISHO.level + b[2], z: b[1] }, yaw: Math.atan2(dx, dz), pitch: Math.asin(-dy / d), dist: d, place: '大正池', stand: s ? { x: s.x, z: s.z } : undefined });
+    };
+    lake('大正池：東の岸から焼岳', [5080, 21604, 2.2], [5000, 21607, 9], [5100, 21612]);
+    lake('大正池：南から穂高', [4960, 21705, 2.4], [5010, 21600, 6], [4960, 21705]);
+    lake('大正池：立ち枯れの木', [5104, 21566, 2.6], [5070, 21594, 1.6], [5118, 21590]);
+    lake('大正池：入り江の木道', [5258, 21486, 5], [5232, 21462, 0.8], [5250, 21425]);
+    lake('大正池：上から', [5000, 21900, 190], [5020, 21540, 0], [5118, 21590]);
+    lake('田代池', [5520, 20860, 7], [5570, 20800, 4], [5480, 20800]);
+    lake('田代湿原', [5432, 20822, 6.2], [5480, 20750, 5.2], [5440, 20800]);
   }
   // 間違えやすい分岐と道標（指示書 16-1）
   for (const q of guideposts(t)) if (q.tricky) {

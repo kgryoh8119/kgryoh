@@ -115,7 +115,9 @@ export function createLabels(host: HTMLElement): Labels {
       labels = [];
       t = nt; rmid = mid; rfar = far;
       const pls: Place[] = nt.places.filter((p) => KIND_D[p.kind]);
-      for (const p of pls) {
+      for (const q of pls) {
+        // 焼岳：道の通じる北峰と地図の山頂（南峰）が離れている。札は、登れるほうの頂に付ける
+        const p = q.kind === 'peak' && q.top && Math.hypot(q.top.x - q.x, q.top.z - q.z) > 100 ? { ...q, ...q.top, y: Math.max(q.y, q.top.y) } : q;
         const [maxD, prio] = KIND_D[p.kind];
         const sub = p.kind === 'peak' ? `${altOf(p)} m` : p.kind === 'hut' ? '山小屋' : p.kind === 'tentsite' ? 'テント場' : '';
         const big = p.kind === 'peak' && FAMOUS.test(p.name) ? 4 : p.kind === 'peak' && p.y > 2850 && !/独標|小槍|ピーク/.test(p.name) ? 3 : prio;
@@ -159,7 +161,7 @@ export function createLabels(host: HTMLElement): Labels {
       const vis = fogDen > 0 ? 1.6 / fogDen : 1e9;
       const cp = cam.position;
       // 大きく動いたら（ワープなど）確かめ直す
-      if (lastCam.distanceTo(cp) > 300) for (const l of labels) l.checked = false;
+      if (lastCam.distanceTo(cp) > 40) for (const l of labels) l.checked = false;
       lastCam.copy(cp);
       // 隠れているかの確認は 1 フレームに 8 枚
       for (let k = 0; k < 8 && labels.length; k++) {

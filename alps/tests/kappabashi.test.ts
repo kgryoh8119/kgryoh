@@ -7,7 +7,6 @@ import { cloneTerrain } from '../src/sim/terrain.ts';
 import { NO_INPUT, newGame, step } from '../src/sim/game.ts';
 import { stepNpcs } from '../src/sim/party.ts';
 import { treesNear } from '../src/sim/trees.ts';
-import { FAR_PEAKS } from '../src/sim/farpeaks.ts';
 import { KAPPA, KAPPA_BENCHES, KAPPA_PEOPLE, KAPPA_WILLOWS, kappaDeckY, kappaPaved, kappaShore, kappaUV, kappaWalkY, kappaXZ } from '../src/sim/kappabashi.ts';
 
 const D = new URL('../public/data/alps/', import.meta.url);
@@ -78,7 +77,7 @@ describe('歩く', () => {
 
 describe('橋からの眺め', () => {
   const see = (name: string, v: number) => {
-    const p = t.places.find((q) => q.name === name)!, o = at(2.5, v), eye = kappaDeckY(t.kappa!, 2.5) + 1.6, d = Math.hypot(p.x - o.x, p.z - o.z);
+    const pl = t.places.find((q) => q.name === name)!, p = pl.top ?? pl, o = at(2.5, v), eye = kappaDeckY(t.kappa!, 2.5) + 1.6, d = Math.hypot(p.x - o.x, p.z - o.z);
     // 地球の丸みは 5 km で 2 m なので数えない。山頂の手前 60 m までで、さえぎる尾根がないか
     for (let q = 30; q < d - 60; q += 15) { const f = q / d; if (heightAt(t, o.x + (p.x - o.x) * f, o.z + (p.z - o.z) * f) > eye + (p.y + 3 - eye) * f) return null; }
     return kappaUV(p.x, p.z)[1];
@@ -86,9 +85,7 @@ describe('橋からの眺め', () => {
   it('上流の側に穂高、下流の側に焼岳が見える', () => {
     expect(see('奥穂高岳', -1)).toBeLessThan(-1000);
     expect(see('前穂高岳', -1)).toBeLessThan(-1000);
-    // 焼岳は地形の外（遠くの山）なので、向きだけ
-    const y = FAR_PEAKS.find((q) => q[0] === '焼岳')!;
-    expect(kappaUV((y[2] - t.meta.lonW) * t.meta.mLon, (t.meta.latN - y[1]) * t.meta.mLat)[1]).toBeGreaterThan(1000);
+    expect(see('焼岳', 4)).toBeGreaterThan(1000);
   });
 });
 

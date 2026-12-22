@@ -39,7 +39,7 @@ const FIX = {
   上高地バスターミナル: 'Kamikochi Bus Terminal', '中房温泉（燕岳登山口）': 'Nakabusa Onsen (Mt. Tsubakuro trailhead)', 中房温泉: 'Nakabusa Onsen', 新穂高温泉: 'Shinhotaka Onsen', 一ノ沢登山口: 'Ichinosawa Trailhead', 三股登山口: 'Mitsumata Trailhead', '西穂高口駅（新穂高ロープウェイ）': 'Nishihotaka-guchi Station (Shinhotaka Ropeway)', 西穂高口駅: 'Nishihotaka-guchi Station', 横尾大橋: 'Yokoo Ohashi Bridge', ババ平: 'Babadaira', 前常念岳避難小屋: 'Mae-Jonen Emergency Hut', 横尾避難小屋: 'Yokoo Emergency Hut', 穂高平小屋: 'Hotakadaira-goya (hut)', 西穂丸山: 'Nishiho Maruyama', 新穂高ロープウェイ: 'Shinhotaka Ropeway',
   涸沢: 'Karasawa', 槍の穂先: 'Yari summit spire', 穂先: 'the spire', 明神館: 'Myojinkan (hut)', 嘉門次小屋: 'Kamonji-goya (hut)', 太子館: 'Taishikan (hut)',
   北岳: 'Mt. Kitadake', 甲斐駒ヶ岳: 'Mt. Kaikoma', 仙丈ヶ岳: 'Mt. Senjo', '赤岳（八ヶ岳）': 'Mt. Akadake (Yatsugatake)', 浅間山: 'Mt. Asama', 木曽駒ヶ岳: 'Mt. Kisokoma', 御嶽山: 'Mt. Ontake', 乗鞍岳: 'Mt. Norikura', 白山: 'Mt. Hakusan', 立山: 'Mt. Tateyama', 剱岳: 'Mt. Tsurugi', 薬師岳: 'Mt. Yakushi', 鹿島槍ヶ岳: 'Mt. Kashimayari', 白馬岳: 'Mt. Shirouma', 笠ヶ岳: 'Mt. Kasagatake', 焼岳: 'Mt. Yakedake', 水晶岳: 'Mt. Suisho', 美ヶ原: 'Utsukushigahara', 蓼科山: 'Mt. Tateshina', 恵那山: 'Mt. Ena', 妙高山: 'Mt. Myoko', 唐松岳: 'Mt. Karamatsu', 針ノ木岳: 'Mt. Harinoki',
-  常念乗越: 'Jonen-nokkoshi (pass)', 岩苔乗越: 'Iwagoke-nokkoshi (pass)', 奥飛騨さぼう塾: 'Okuhida Sabo-juku',
+  常念乗越: 'Jonen-nokkoshi (pass)', 中尾峠: 'Nakao Pass', 岩苔乗越: 'Iwagoke-nokkoshi (pass)', 奥飛騨さぼう塾: 'Okuhida Sabo-juku',
   小仏城山: 'Kobotoke Shiroyama', 弓折乗越: 'Yumiori-nokkoshi (pass)', 日本アルプス: 'Japanese Alps',
 };
 for (const [k, v] of [['一', 'st'], ['二', 'nd'], ['三', 'rd'], ['四'], ['五'], ['六'], ['七'], ['八'], ['九']].map((q, i) => [q[0], st(i + 1, q[1])])) { FIX[`${k}合`] = v; FIX[`${k}合目`] = v; FIX[`本${k}合`] = `Old ${v}`; FIX[`本${k}合目`] = `Old ${v}`; FIX[`新${k}合`] = `New ${v}`; FIX[`新${k}合目`] = `New ${v}`; }

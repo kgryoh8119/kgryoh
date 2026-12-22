@@ -7,6 +7,7 @@ import { applyRidgeGear } from './ridgegear.ts';
 import { practiceOf } from './practice.ts';
 import { kappaBridge } from './kappabashi.ts';
 import { myoBridge } from './myojin.ts';
+import { pierDist, pierSpans } from './taisho.ts';
 import { F, heightBase, placeByName, waterNear, type Terrain, type TrailPt } from './terrain.ts';
 
 /** 道の点ごとの設備（クサリは TrailPt.chain） */
@@ -78,7 +79,7 @@ const NAMED_BRIDGES: { name: string; at: string; r: number; kind: BridgeKind; le
   { name: '横尾大橋', at: '横尾山荘', r: 320, kind: 'suspension', len: 50 },
 ];
 
-export type BridgeKind = 'suspension' | 'log' | 'stones' | 'road';
+export type BridgeKind = 'suspension' | 'log' | 'stones' | 'road' | 'board';
 
 export interface Bridge {
   name: string;
@@ -165,6 +166,8 @@ export function applyFeatures(t: Terrain) {
     tidyRuns(tr.pts);
   }
   t.bridges = findBridges(t);
+  // 大正池の入り江を渡る木道（地図では徒歩道の橋）。川の線との交わりから作った橋は外す
+  if (t.kappa) t.bridges = [...t.bridges.filter((b) => pierDist(b.x, b.z) > 20), ...pierSpans().map((q): Bridge => ({ name: '', kind: 'board', camber: 0, w: 1.8, y0: q.y, y1: q.y, ...q }))];
   if (t.kappa) { const kb = t.bridges.find((b) => b.name === '河童橋'); if (kb) kappaBridge(t.kappa, kb); }
   if (t.myojin) { const mb = t.bridges.find((b) => b.name === '明神橋'); if (mb) myoBridge(t.myojin, mb); }
   t.benches = alps ? findBenches(t) : [];

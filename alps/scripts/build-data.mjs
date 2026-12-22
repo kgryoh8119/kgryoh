@@ -28,7 +28,7 @@ mkdirSync(CACHE, { recursive: true });
 mkdirSync(OUT, { recursive: true });
 
 // 遊ぶ範囲は regions.ts の表
-const LAT0 = (CORE.latN + CORE.latS) / 2;
+const LAT0 = CORE.lat0 ?? (CORE.latN + CORE.latS) / 2;
 const M_LAT = 110950; // 1 度あたりの m（北緯 36° 付近）
 const M_LON = 111320 * Math.cos((LAT0 * Math.PI) / 180);
 const toLocal = (lon, lat) => [(lon - CORE.lonW) * M_LON, (CORE.latN - lat) * M_LAT];
@@ -106,11 +106,44 @@ const width = (CORE.lonE - CORE.lonW) * M_LON, depth = (CORE.latN - CORE.latS) *
 const nx = Math.floor(width / CORE.cell) + 1, nz = Math.floor(depth / CORE.cell) + 1;
 if (!RINGS_ONLY) {
 const hdm = new Uint16Array(nx * nz);
+// 谷の底がずれている所（大正池は dem_png が湖面より 8 m ほど高い）だけ、航空レーザ測量の 5 m の標高（DEM5A）に差し替える
+const fine = [];
+for (const q of CORE.fine ?? []) {
+  const [w, n] = fromLocal(q.x0, q.z0), [e, s] = fromLocal(q.x1, q.z1);
+  const d = demMosaic(await fetchTiles('dem5a_png', 15, w, s, e, n));
+  const fx = Math.ceil((q.x1 - q.x0) / CORE.cell) + 1, fz = Math.ceil((q.z1 - q.z0) / CORE.cell) + 1;
+  // 測れていない所（水面）は、まわりの低い値から広げて埋める
+  let g = new Float32Array(fx * fz), holes = 0;
+  for (let j = 0; j < fz; j++) for (let i = 0; i < fx; i++) g[j * fx + i] = d.at(...fromLocal(q.x0 + i * CORE.cell, q.z0 + j * CORE.cell));
+  for (;;) {
+    const o = g.slice(); let left = 0;
+    for (let j = 0; j < fz; j++) for (let i = 0; i < fx; i++) if (Number.isNaN(g[j * fx + i])) {
+      let lo = Infinity;
+      for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (i + a >= 0 && j + b >= 0 && i + a < fx && j + b < fz && !Number.isNaN(g[(j + b) * fx + i + a])) lo = Math.min(lo, g[(j + b) * fx + i + a]);
+      if (lo < Infinity) { o[j * fx + i] = lo; holes++; } else left++;
+    }
+    g = o;
+    if (!left) break;
+  }
+  console.log(`DEM5A ${fx}×${fz}（埋めた升 ${holes}）`);
+  fine.push({ ...q, g, fx, fz });
+}
+/** 細かい標高の値と重み（ふちの blend m で、もとの標高へなめらかにつなぐ） */
+const fineAt = (x, z, h) => {
+  for (const q of fine) {
+    const e = Math.min(x - q.x0, q.x1 - x, z - q.z0, q.z1 - z);
+    if (e <= 0) continue;
+    const w = Math.min(1, e / q.blend), k = w * w * (3 - 2 * w);
+    h += (q.g[Math.round((z - q.z0) / CORE.cell) * q.fx + Math.round((x - q.x0) / CORE.cell)] - h) * k;
+  }
+  return h;
+};
 let hmin = 1e9, hmax = -1e9;
 for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) {
   const [lon, lat] = fromLocal(ix * CORE.cell, iz * CORE.cell);
   let h = dem.at(lon, lat);
   if (Number.isNaN(h)) h = 1000;
+  h = fineAt(ix * CORE.cell, iz * CORE.cell, h);
   hmin = Math.min(hmin, h); hmax = Math.max(hmax, h);
   hdm[iz * nx + ix] = Math.round(h * 10);
 }
@@ -231,6 +264,7 @@ for (let x = bvT.x0; x <= bvT.x1; x++) for (let y = bvT.y0; y <= bvT.y1; y++) {
       const code = f.properties.ftCode;
       if (name === 'road' || (name === 'river' && (code === 5301 || code === 5201 || code === 5202))) {
         const kind = name === 'river' ? 'river' : code >= 2721 ? 'path' : code >= 2711 ? 'track' : 'road';
+        if (name === 'road' && code % 10 === 4) continue; // トンネルの中（27x4）は地面の上に道がない
         for (const ring of f.loadGeometry()) {
           for (const part of clipLine(ring.map((p) => [p.x, p.y]), layer.extent)) {
             segs[kind].push(part.map(([px, py]) => toLL({ x: px, y: py }, layer.extent)));
@@ -455,7 +489,7 @@ const KIND = (l) => {
   if (l.cat === 220 || l.cat === 331) return 'area';
   if (l.cat === 321) return 'pond';
   if (l.cat === 822) return 'fall';
-  if (l.cat === 413) return 'bridge';
+  if (l.cat === 413) return !/トンネル/.test(n) ? 'bridge' : n === '釜トンネル' ? 'landmark' : null;
   if (l.cat === 411) return 'trailname';
   if (l.cat === 322 || l.cat === 323) return 'stream';
   return null;

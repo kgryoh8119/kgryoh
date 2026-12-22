@@ -1,7 +1,7 @@
-// 上高地〜明神〜徳沢（指示書 17-1）と、新穂高温泉・中房温泉・一ノ沢・三股・西穂高口（18-9）の建物の外形を、国土地理院のベクトルタイルから取る
+// 上高地〜明神〜徳沢（指示書 17-1）・大正池と、新穂高温泉・中房温泉・一ノ沢・三股・西穂高口（18-9）の建物の外形を、国土地理院のベクトルタイルから取る
 //   node scripts/kamikochi-buildings.mjs [キャッシュの置き場所]
 // 出典：国土地理院（地理院地図Vector 提供実験のベクトルタイル experimental_bvmap z16 の building 層）
-// 出力：src/sim/kamiblds.ts・src/sim/headblds.ts（棟の中心・長さ・幅・向き。階数と使い方は landmarks.ts の表で足す）
+// 出力：src/sim/kamiblds.ts・src/sim/taishoblds.ts・src/sim/headblds.ts（棟の中心・長さ・幅・向き。階数と使い方は landmarks.ts の表で足す）
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { VectorTile } from '@mapbox/vector-tile';
 import Pbf from 'pbf';
@@ -57,7 +57,10 @@ ${rows.map((r) => `  ${r.join(', ')},`).join('\n')}
   console.log(what, '棟', rows.length);
   if (process.env.V) for (const r of rows) console.log((J.latN - r[1] / 10 / J.mLat).toFixed(5), (J.lonW + r[0] / 10 / J.mLon).toFixed(5), `${r[2] / 10}x${r[3] / 10}`, r[4]);
 }
-save('src/sim/kamiblds.ts', 'KAMI_BLDS', '上高地〜明神〜徳沢', toRows(await outlines([36.2405, 137.605, 36.2675, 137.695])));
+const kami = toRows(await outlines([36.2405, 137.605, 36.2675, 137.695]));
+save('src/sim/kamiblds.ts', 'KAMI_BLDS', '上高地〜明神〜徳沢', kami);
+// 範囲を南へ広げた分：大正池・帝国ホテルのまわり（タイルごとに取るので、上の表にある棟は除く）
+save('src/sim/taishoblds.ts', 'TAISHO_BLDS', '大正池のまわり', toRows(await outlines([36.2165, 137.605, 36.2405, 137.64])).filter((r) => !kami.some((q) => q[0] === r[0] && q[1] === r[1])));
 // 登山口：地点の緯度・経度のまわり（南北・東西の広さ m）
 const HEADS = [[36.2830, 137.5765, 650, 600], [36.3937, 137.7469, 350, 350], [36.3347, 137.7661, 250, 250], [36.3036, 137.7585, 300, 300], [36.268, 137.6017, 150, 150]];
 const all = [];

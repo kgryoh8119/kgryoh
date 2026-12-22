@@ -11,6 +11,7 @@ import { graniteAt, granitePillars } from './granite.ts';
 import { KAMI_BLDS } from './kamiblds.ts';
 import { HEAD_BLDS } from './headblds.ts';
 import { practiceOf } from './practice.ts';
+import { peakDef } from './mountains.ts';
 import { addPracticePlaces, practiceLinks } from './regionplaces.ts';
 import { hutInfo, type HutInfo } from './huts.ts';
 import { addBuildings, bldsNear, pruneBuildings, realHut } from './buildings.ts';
@@ -20,6 +21,8 @@ import { buildRidge, ridgeDelta, ridgeWeight, type Ridge } from './ridge.ts';
 import { buildYari, patchHeight, patchWeight, topDist, type Patch, type Yari } from './yari.ts';
 import { placeTentSites } from './tents.ts';
 import { MYO, makeMyojin, myoHeight, myoShore, myoWalkY, myoWarp, type Myojin } from './myojin.ts';
+import { TAISHO, inMarsh, inTaishoFan, inTaishoWood, taishoEdge, taishoHeight, taishoShore } from './taisho.ts';
+import { TAISHO_BLDS } from './taishoblds.ts';
 import { KAPPA, kappaHeight, kappaShore, kappaWalkY, kappaWarp, makeKappa, type Kappa } from './kappabashi.ts';
 
 /** 地物の印（core.bin の flags） */
@@ -311,6 +314,14 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
     const mv = (L: [number, number][][]) => L.map((l) => l.map(([x, z]) => myoWarp(...kappaWarp(x, z))));
     J2 = { ...J.lines, road: mv(J.lines.road), track: mv(J.lines.track) };
   }
+  // 大正池・田代池：地図の岸の線で水面の印を付け直し、湖底の高さを 15 m 格子にも入れる（遠くから見たときに、地面が水面より上に出ないように）
+  if (alps) for (let iz = Math.ceil(TAISHO.z0 / cell); iz * cell < TAISHO.z1; iz++) for (let ix = Math.ceil(TAISHO.x0 / cell); ix * cell < TAISHO.x1; ix++) {
+    const k = iz * nx + ix, x = ix * cell, z = iz * cell, s = taishoShore(x, z);
+    h[k] = taishoHeight(x, z, h[k]);
+    if (taishoEdge(x, z) < 0.5) continue;
+    t.flags[k] &= ~(F.WATER | F.GRAVEL);
+    if (s && s.water > 0.5) t.flags[k] |= F.WATER; else if (s && s.gravel > 0.5) t.flags[k] |= F.GRAVEL;
+  }
   for (const k of rg?.cliffs ?? []) t.flags[k] |= F.CLIFF;
   classifyGround(t);
   if (!alps) applyCover(t);
@@ -327,7 +338,7 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
   placeHuts(t);
   // 上高地〜明神〜徳沢の建物（外観だけ。小屋と重なる棟は小屋の方を残す）
   // 新穂高温泉・中房温泉・一ノ沢・三股・西穂高口の建物も同じ
-  if (alps) { addBuildings(t, KAMI_BLDS); addBuildings(t, HEAD_BLDS); addHeadHuts(t); styleBuildings(t); }
+  if (alps) { addBuildings(t, KAMI_BLDS); addBuildings(t, TAISHO_BLDS); addBuildings(t, HEAD_BLDS); addHeadHuts(t); styleBuildings(t); }
   if (blds || alps) pruneBuildings(t);
   // ハシゴ・クサリ・階段・木道・橋（道の通りやすさに効くので、経路網より先に）
   applyFeatures(t);
@@ -381,6 +392,10 @@ function classifyGround(t: Terrain) {
     if (lava && (g === S.HAIMATSU || (y > 2380 && (g === S.FOREST || g === S.MEADOW)))) g = y > 2560 + ((ix * 7 + iz * 13) % 9) * 12 || sl > 0.75 ? S.SCREE : S.MEADOW;
     // 噴火の砂れきの斜面。ふちは草や低い木と入りまじる
     if (ash && g !== S.ROCK && g !== S.WATER && inPoly(ash, ix * t.cell + 40 * t.noiseA(ix / 9, iz / 9), iz * t.cell + 40 * t.noiseB(ix / 9, iz / 9))) g = S.SCREE;
+    // 田代湿原：林の中の草地
+    if (t.kappa && g === S.FOREST && inMarsh(ix * t.cell, iz * t.cell)) g = (ix * 7 + iz * 13) % 17 === 0 ? S.FOREST : S.MEADOW; // ところどころに木立が残る
+    // 大正池の西の岸：地図の記号は荒れ地だが、写真では林。上堀沢の土砂の押し出しだけが白い
+    else if (t.kappa && (g === S.MEADOW || g === S.FOREST) && inTaishoWood(ix * t.cell, iz * t.cell)) g = inTaishoFan(ix * t.cell, iz * t.cell) ? S.SCREE : S.FOREST;
     ground[i] = g;
   }
 }
@@ -576,6 +591,7 @@ const EDGE_HEADS: { name: string; x: number; z: number; note: string; noteIn?: s
     name: '新穂高温泉', x: 60, z: 12680, lat: 36.28477, lon: 137.57465,
     note: '岐阜県側の登山口。バスターミナルと新穂高ロープウェイの駅が近い', noteIn: '岐阜県側の登山口。バスターミナルと新穂高ロープウェイの駅が近い',
   },
+  { name: '大正池バス停', x: 2330, z: 21770, lat: 36.22795, lon: 137.61935, note: '上高地へ入るバスの途中の停留所。池の岸へ下りると、自然研究路が田代池・河童橋へ続く' },
   { name: '西穂高口駅（新穂高ロープウェイ）', x: 1047, z: 17257, note: '標高 2,156 m のロープウェイの駅。ここからゴンドラで新穂高温泉へ下る' },
 ];
 
@@ -643,6 +659,8 @@ function buildPlaces(t: Terrain, raw: RawPlace[]) {
     const sp = kind === 'peak' ? t.spires.find((q) => q.name === name) : undefined;
     if (sp && n === 0) { place.x = sp.x; place.z = sp.z; place.y = heightBase(t, sp.x, sp.z); }
     if (kind === 'hut') place.hut = hutInfo(name);
+    // 画面に出す高さは公表の標高（地形データの頂は 2〜3 m 低いことがある）
+    if (kind === 'peak') place.alt = peakDef(name)?.alt;
     t.places.push(place);
   }
   for (const e of EXTRA_PEAKS) {
@@ -656,6 +674,8 @@ function buildPlaces(t: Terrain, raw: RawPlace[]) {
     if (p.kind !== 'peak') continue;
     const hit = nearestTrail(t, p.x, p.z);
     if (hit.dist < 80) p.top = { x: hit.pt.x, z: hit.pt.z, y: hit.pt.y };
+    // 焼岳：地図の山頂（南峰）へは道がない。登山道の通じる北峰を山頂とする
+    if (p.name === '焼岳') for (const tr of t.trails) for (const q of tr.pts) if (Math.hypot(q.x - p.x, q.z - p.z) < 350 && (!p.top || q.y > p.top.y)) p.top = { x: q.x, z: q.z, y: q.y };
     // 槍ヶ岳は穂先の岩場の上（地図の山頂の点は少し東にずれていて、いちばん近い道は穂先の途中になる）
     if (t.yari && p.name === '槍ヶ岳') p.top = { x: t.yari.x, z: t.yari.z, y: t.yari.y };
   }
@@ -1099,7 +1119,7 @@ export function heightBase(t: Terrain, x: number, z: number): number {
   let y = cr(rows[0], rows[1], rows[2], rows[3], v);
   if (t.ridge) y += ridgeDelta(t.ridge, x, z);
   if (t.sites) y = siteHeight(t.sites, x, z, y);
-  if (t.myojin) y = myoHeight(x, z, y);
+  if (t.myojin) y = taishoHeight(x, z, myoHeight(x, z, y));
   return t.kappa ? kappaHeight(x, z, y) : y;
 }
 
@@ -1131,7 +1151,7 @@ const bilerpF = (arr: Float32Array, t: Terrain, x: number, z: number) => {
 /** 細かな凹凸（m） */
 export function detailAt(t: Terrain, x: number, z: number): number {
   let amp = bilerpU8(t.rough, t, x, z) / 100;
-  if (t.kappa) { const s = kappaShore(x, z) ?? myoShore(x, z); if (s) amp *= 1 - s.k * 0.85; }
+  if (t.kappa) { const s = kappaShore(x, z) ?? myoShore(x, z) ?? taishoShore(x, z); if (s) amp *= 1 - s.k * 0.85; }
   // 穂先の細かい格子の中は、格子が岩のでこぼこを持つ
   if (t.patch) amp *= 1 - patchWeight(t.patch, x, z);
   if (t.sites) amp *= siteRough(t.sites, x, z);

@@ -37,6 +37,8 @@ export const PEAKS: PeakDef[] = [
   { name: '西穂高岳', alt: 2909, area: '西穂', note: '独標から先は岩稜の連続' },
   { name: '西穂独標', alt: 2701, area: '西穂', note: 'ロープウェイから日帰りできる岩の頂' },
   { name: '西穂丸山', alt: 2452, area: '西穂', note: '西穂山荘から 30 分ほどの、なだらかな丸い頂。笠ヶ岳や焼岳が見える' },
+  { name: '焼岳', alt: 2455, rank: '百名山', area: '上高地の南', note: '山頂の近くで今も噴気の上がる活火山。道が通じているのは北峰。大正 4 年の噴火で梓川をせき止め、大正池を作った。登る前に噴火警戒レベルを確かめる' },
+  { name: '霞沢岳', alt: 2646, rank: '二百名山', area: '上高地の南', note: '徳本峠から尾根をたどる静かな山。穂高を正面から見られる' },
   { name: '樅沢岳', alt: 2755, area: '裏銀座', note: '双六小屋の上。西鎌尾根の入り口' },
   { name: '弓折岳', alt: 2592, area: '裏銀座', note: '鏡平から稜線に出たところ' },
   { name: '鷲羽岳', alt: 2924, rank: '百名山', area: '裏銀座', note: '黒部川の源流。鷲羽池を抱く' },
@@ -95,6 +97,7 @@ export const courseLevel = (c: Course): CourseLevel => (c.stars <= 2 ? '初級' 
 
 const NAKA = '中房温泉（燕岳登山口）';
 const KAMI = '上高地バスターミナル';
+const TAISHO = '大正池バス停';
 const ICHI = '一ノ沢登山口';
 const MITA = '三股登山口';
 const SHIN = '新穂高温泉';
@@ -114,6 +117,13 @@ export const COURSES: Course[] = [
     stay: 'day', nights: 0, start: 7, plan: '日帰り',
     winter: { stay: 'day', nights: 0, start: 7, turnBack: 13, plan: '冬も日帰り（明るいうちに往復）' },
     note: '梓川沿いの平らな道。穂高を見上げながら歩く練習。山頂はない', unlock: { level: 1 },
+  },
+  {
+    id: 'taisho', name: '大正池〜河童橋（自然研究路）', kind: '縦走', stars: 1, area: '上高地',
+    stops: [TAISHO, '田代池', '田代橋', '河童橋', KAMI], summits: [],
+    stay: 'day', nights: 0, start: 7, plan: '日帰り（片道 1 時間ほど）',
+    winter: { stay: 'day', nights: 0, start: 8, turnBack: 13, plan: '冬も日帰り（明るいうちに）' },
+    note: '焼岳と穂高の映る大正池から、田代湿原を通って河童橋へ。ほとんど平らな散策の道。朝の風のない時間がいちばんよく映る。山頂はない', unlock: { level: 1 },
   },
   {
     id: 'enzan', name: '燕岳（中房温泉から往復）', kind: 'ピストン', stars: 2, area: '常念山脈',

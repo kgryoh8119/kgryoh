@@ -16,6 +16,10 @@ export interface RegionDef {
   lonE: number;
   latN: number;
   latS: number;
+  /** 経度 1 度の長さを決める緯度（なければ範囲のまん中）。範囲をあとで広げても、前からある所の座標が動かないように決めておく */
+  lat0?: number;
+  /** 細かい標高（DEM5A）に差し替える所：ゲームの座標（格子の間隔の倍数、m）と、ふちをつなぐ幅 */
+  fine?: { x0: number; x1: number; z0: number; z1: number; blend: number }[];
   /** 高さの格子の間隔（m） */
   cell: number;
   /** 高さのもと（国土地理院の標高タイル） */
@@ -66,8 +70,8 @@ const KANTO: RegionDef['climate'] = {
 export const REGIONS: RegionDef[] = [
   {
     id: 'alps', name: '北アルプス', note: '燕岳・常念岳・槍ヶ岳・穂高。日本の高い山の本番',
-    // 中房温泉・北燕岳・燕岳〜槍ヶ岳〜穂高〜上高地、西は新穂高温泉・双六岳・三俣蓮華岳まで
-    lonW: 137.5625, lonE: 137.7675, latN: 36.4235, latS: 36.24, cell: 15, dem: { kind: 'dem_png', z: 14 },
+    // 中房温泉・北燕岳・燕岳〜槍ヶ岳〜穂高〜上高地、西は新穂高温泉・双六岳・三俣蓮華岳まで。南は大正池・焼岳のまわりまで（あとから広げた）
+    lonW: 137.5625, lonE: 137.7675, latN: 36.4235, latS: 36.21, lat0: 36.33175, fine: [{ x0: 3900, x1: 6300, z0: 20430, z1: 22500, blend: 180 }], cell: 15, dem: { kind: 'dem_png', z: 14 },
     sun: { lat: 36.33, lon: 137.68 }, vegShift: 0, above: 'haimatsu', signalY: [2250, 2950], signalDir: [1, 0], ridgeY: 2400,
   },
   {

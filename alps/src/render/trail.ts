@@ -479,7 +479,7 @@ export function buildTrailDetail(
   geo.computeVertexNormals();
 
   // 橋・ベンチ・ヘリポート
-  for (const d of decks) if (d.br.camber === undefined) buildBridge(sb, d, surf, stones); // 河童橋・明神橋は kappabashi.ts・myojin.ts
+  for (const d of decks) if (d.br.camber === undefined || d.br.kind === 'board') buildBridge(sb, d, surf, stones); // 河童橋・明神橋は kappabashi.ts・myojin.ts
   for (const b of t.benches) {
     if (Math.hypot(b.x - px, b.z - pz) > DECO_R || !inNear(b.x, b.z, 2)) continue;
     buildBench(sb, b.x, surf(b.x, b.z), b.z, b.yaw);

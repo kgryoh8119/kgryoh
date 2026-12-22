@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { fallAt } from '../sim/season.ts';
 import { S, trailDistAt, type Terrain } from '../sim/terrain.ts';
 import { hash2 } from '../sim/trees.ts';
+import { inMarsh, taishoDist } from '../sim/taisho.ts';
 import { inScrub, scrubAt, SCRUB_SP } from '../sim/scrub.ts';
 import { LAYER_NEAR, patchMaterial, srgb } from './shared.ts';
 
@@ -270,7 +271,7 @@ export function createAlpine(): Alpine {
     return m;
   };
   const pines = CLS.map((s, k) => inst(pineGeo(s, 11 + k), 64, 'pine'));
-  const grass = inst(turfGeo(2), 1600, 'turf'), dwarf = inst(turfGeo(3), 1100, 'turf');
+  const grass = inst(turfGeo(2), 2400, 'turf'), dwarf = inst(turfGeo(3), 1100, 'turf');
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), s3 = new THREE.Vector3(), col = new THREE.Color(), col2 = new THREE.Color();
   const put = (m: THREE.InstancedMesh, x: number, y: number, z: number, rot: number, sx: number, sy: number, sz: number) => {
     if (m.count >= m.instanceMatrix.count) return;
@@ -324,6 +325,21 @@ export function createAlpine(): Alpine {
           // 秋：草もみじと、赤く色づく背の低い木（ウラシマツツジなど）
           if (autumn) col.multiply((isG ? col2.copy(srgb(255, 214, 150)) : hash2(gx, gz, 47) < 0.55 ? col2.setRGB(2.6, 0.42, 0.45) : col2.setRGB(1.3, 0.95, 0.6)).lerp(ONE, 1 - fallAt(t.season, t.h[i], -5).turn));
           put(isG ? grass : dwarf, x, surf(x, z), z, hash2(gx, gz, 48) * 6.3, h * 1.5, h, h * 1.5);
+        }
+      }
+      if (t.kappa && t.season.id !== 'winter' && inMarsh(px, pz, 40)) {
+        // ---- 田代湿原の草：ひざ下ほどの株。まとまって生え、秋は黄金色になる
+        const R3 = 7 + 13 * k, SP = 0.55;
+        for (let gz = Math.floor((pz - R3) / SP); gz <= (pz + R3) / SP; gz++) for (let gx = Math.floor((px - R3) / SP); gx <= (px + R3) / SP; gx++) {
+          const x = (gx + hash2(gx, gz, 51)) * SP, z = (gz + hash2(gx, gz, 52)) * SP, d = Math.hypot(x - px, z - pz);
+          if (d > R3 || !inMarsh(x, z) || !inNear(x, z, 2)) continue;
+          const patch = 0.6 + 0.6 * t.noiseB(x / 5.3 + 11, z / 5.3);
+          if (hash2(gx, gz, 53) > patch || trailDistAt(t, x, z) < 1.6 || taishoDist(x, z) < 0.6) continue;
+          const h = (0.26 + 0.42 * hash2(gx, gz, 54) * patch) * Math.min(1, (R3 - d) / 2.5 + 0.25);
+          col.setScalar(0.85 + 0.5 * hash2(gx, gz, 55));
+          // 秋の黄金色・夏の枯れ葉まじりの緑
+          col.multiply(autumn ? col2.setRGB(3.4, 2.1, 1.1) : col2.setRGB(1.5, 1.35, 1.1));
+          put(grass, x, surf(x, z) - 0.02, z, hash2(gx, gz, 56) * 6.3, h * 1.7, h, h * 1.7);
         }
       }
       for (const m of all) { m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; m.instanceColor!.needsUpdate = true; }
