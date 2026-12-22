@@ -19,6 +19,7 @@ import { placeByName } from '../src/sim/terrain.ts';
 import { seasonPlan, type Course } from '../src/sim/mountains.ts';
 import type { SeasonId } from '../src/sim/season.ts';
 import type { GameState } from '../src/sim/state.ts';
+import { legsOf } from '../src/sim/trip.ts';
 
 export interface TripLog {
   course: string;
@@ -30,6 +31,8 @@ export interface TripLog {
   missed: string[];
   hp: number;
   slides: number;
+  /** 歩いた時間 ÷ 標準のコースタイム（10-4） */
+  ct: number;
   notes: string[];
 }
 
@@ -75,7 +78,7 @@ export function hike(t: Terrain, c: Course, o: { seed?: number; season?: SeasonI
       }
     }
   }
-  const missed = c.summits.filter((n) => !s.stats.summits.includes(n));
+  const missed = c.summits.filter((n) => !s.stats.summits.includes(n)), legs = legsOf(s.trip);
   return {
     course: c.id,
     outcome: p.mode === 'goal' ? (missed.length ? '撤退' : '完登') : p.mode === 'walk' || p.mode === 'rest' ? '時間切れ' : p.mode,
@@ -86,6 +89,7 @@ export function hike(t: Terrain, c: Course, o: { seed?: number; season?: SeasonI
     missed,
     hp: Math.round(p.hp),
     slides: s.stats.slides,
+    ct: +(legs.reduce((a, l) => a + l.walk, 0) / Math.max(0.1, legs.reduce((a, l) => a + l.std, 0))).toFixed(2),
     notes,
   };
 }

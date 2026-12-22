@@ -60,7 +60,7 @@ export function murk(s: GameState): number {
 export function strayChance(s: GameState, post: GuidePost): number {
   const p = s.player, navi = techOf(p.fit, s.off.exp).navi;
   const look = appMap(s) ? 0.3 : has(s.gear, 'map') ? 0.6 : 1;
-  return clamp((0.004 + 0.07 * murk(s)) * (post.tricky ? 2.5 : 1) * Math.exp(-(navi - 40) / 25) * look * (p.fatigue > 75 ? 1.6 : 1) * (p.pace === 'fast' ? 1.4 : 1) * (s.party.length ? 0.6 : 1) * Math.min(1.5, s.hazardLevel), 0, 0.5);
+  return clamp((0.01 + 0.11 * murk(s)) * (post.tricky ? 2.5 : 1) * Math.exp(-(navi - 40) / 25) * look * (p.fatigue > 75 ? 1.6 : 1) * (p.pace === 'fast' ? 1.4 : 1) * (s.party.length ? 0.6 : 1) * Math.min(1.5, s.hazardLevel), 0, 0.5);
 }
 
 /** 分岐ごとに、最後に決めた時刻 */

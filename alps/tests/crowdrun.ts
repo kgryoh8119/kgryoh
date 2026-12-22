@@ -31,6 +31,10 @@ export function runPerson(base: Terrain, seed: number, o: { dt?: number } = {}):
   const n = s.gear.n as unknown as Record<string, number>;
   // 準備の足りない人：雨具・ヘッドランプ・防寒着のどれかを忘れ、水と行動食も少なめ
   if (kind === 'rash') { for (const k of ['rain', 'headlamp', 'down', 'helmet']) if (k in n && r() < 0.3) n[k] = 0; if ('snack' in n) n.snack = Math.ceil(n.snack / 2); n.water *= 0.6; }
+  // 地図の用意：スマホの地図を入れていない・電池が切れる人と、紙の地図を持たない人がいる（割合は仮）
+  const blind = kind === 'rash' ? 0.5 : kind === 'usual' ? 0.25 : 0.05;
+  if (r() < blind) n.phone = 0;
+  if (r() < blind) n.map = 0;
   const p = s.player, dt = (o.dt ?? 3) / 30;
   // 体力が減った原因ごとの合計。大きい物を、その事故の原因にする
   const dmg: Record<Cause, number> = { ok: 0, fall: 0, tired: 0, lost: 0, ill: 0, rock: 0, avalanche: 0, other: 0 };

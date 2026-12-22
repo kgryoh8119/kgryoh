@@ -24,6 +24,9 @@ describe('全コースを歩き通す（夏・晴れ・おすすめの持ち物�
       expect(r.outcome, JSON.stringify(r)).toBe('完登');
       // 泊数は予定より 1 泊多いまで（足が速ければ少なくてよい）
       expect(r.nights.length, JSON.stringify(r)).toBeLessThanOrEqual(c.nights + 1);
+      // 歩く時間は、標準のコースタイム（道の長さと傾きからの見込み）に近い（10-4）。いまは 0.75〜1.0 倍
+      expect(r.ct, `コースタイムの ${r.ct} 倍`).toBeGreaterThan(0.7);
+      expect(r.ct, `コースタイムの ${r.ct} 倍`).toBeLessThan(1.3);
     }, 300_000);
   }
 });

@@ -21,9 +21,9 @@ describe('分岐で道をまちがえる', () => {
     const s = game(), q = guideposts(s.terrain).find((k) => !k.tricky)!;
     s.light = 1; s.weather.now.fog = 0;
     const good = strayChance(s, q);
-    expect(good).toBeLessThan(0.003);
+    expect(good).toBeLessThan(0.006);
     s.weather.now.fog = 0.018; const fog = strayChance(s, q);
-    expect(fog).toBeGreaterThan(good * 8);
+    expect(fog).toBeGreaterThan(good * 5);
     s.gear.n.phone = 0; s.gear.n.map = 0; const none = strayChance(s, q);
     expect(none).toBeGreaterThan(fog * 2);
     s.light = 0; s.player.lampOn = false; expect(strayChance(s, q)).toBeGreaterThan(none);
