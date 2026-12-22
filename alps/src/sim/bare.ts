@@ -9,6 +9,10 @@ const YARDS: { lat: number; lon: number; L: number; W: number; az: number }[] = 
   { lat: 36.39932, lon: 137.71498, L: 100, W: 40, az: 6 },
   // 横尾山荘の前の広場（西の道まで）
   { lat: 36.29343, lon: 137.69897, L: 34, W: 22, az: 29 },
+  // 槍ヶ岳山荘の前の広場から、ヘリポートを通って穂先の取り付きの下まで
+  { lat: 36.341449, lon: 137.646187, L: 44, W: 17, az: 50 },
+  // 槍ヶ岳山荘の南の棟とテント場のあいだの平地
+  { lat: 36.34025, lon: 137.645665, L: 16, W: 13, az: 0 },
   // 印のない砂利のヘリポート
   ...Object.values(HELIPADS).filter((p) => p.style === 'gravel').map((p) => ({ lat: p.lat, lon: p.lon, L: p.r * 3, W: p.r * 2.4, az: 0 })),
 ];

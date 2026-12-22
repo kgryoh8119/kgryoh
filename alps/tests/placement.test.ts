@@ -132,7 +132,7 @@ describe('ヘリポートとテント場', () => {
       const [x, z] = xz(HELIPADS[h.hut].lat, HELIPADS[h.hut].lon);
       expect(Math.hypot(h.x - x, h.z - z)).toBeLessThan(0.1);
     }
-    expect(t.helipads.find((h) => h.hut === '槍ヶ岳山荘')).toMatchObject({ style: 'gravel', sure: 'estimated' });
+    expect(t.helipads.find((h) => h.hut === '槍ヶ岳山荘')).toMatchObject({ style: 'lines', sure: 'verified' });
   });
 
   it('ヘリポートは平らで、小屋の建物にかからない', () => {
@@ -145,17 +145,19 @@ describe('ヘリポートとテント場', () => {
     }
   });
 
-  it('槍ヶ岳山荘：ヘリポートは南の棟とテント場のあいだ（空中写真の砂利の平地。推定）', () => {
+  it('槍ヶ岳山荘：ヘリポートは山荘の前の広場と、穂先の取り付きのあいだ（空中写真の白い印と写真）', () => {
     const huts = t.huts.filter((h) => h.name === '槍ヶ岳山荘');
     const hb = huts.find((h) => !h.annex)!;
     const hp = t.helipads.find((h) => h.hut === '槍ヶ岳山荘')!;
     const site = t.places.find((p) => p.kind === 'tentsite' && p.tentOf === '槍ヶ岳山荘')!;
-    // 南北に並ぶ：本館 → 本館の南の棟 → ヘリポート → テント場の中心
-    const south = huts.filter((h) => h.annex === 1 && h.hd * h.hw > 60).reduce((a, b) => (a.z > b.z ? a : b));
-    expect(hp.z).toBeGreaterThan(south.z + south.hd);
-    expect(site.z).toBeGreaterThan(hp.z + hp.clear);
-    // 公式の「小屋の南 50 m の隣接地」：南の棟の端から測る
-    expect(Math.hypot(site.x - south.x, site.z - south.z - south.hd)).toBeLessThan(100);
+    const peak = t.places.find((p) => p.name === '槍ヶ岳')!;
+    // どの棟よりも穂先に近く、本館と同じくらいの高さ
+    const D = (q: { x: number; z: number }) => Math.hypot(q.x - peak.x, q.z - peak.z);
+    for (const h of huts) expect(D(hp)).toBeLessThan(D(h) - 10);
+    expect(Math.abs(hp.y - heightAt(t, hb.x, hb.z))).toBeLessThan(6);
+    // テント場は反対の南側
+    expect(site.z).toBeGreaterThan(Math.max(...huts.filter((h) => h.annex === 1 && h.hd * h.hw > 60).map((h) => h.z)));
+    expect(Math.hypot(site.x - hp.x, site.z - hp.z)).toBeGreaterThan(100);
     expect(Math.hypot(site.x - hb.x, site.z - hb.z)).toBeLessThan(130);
   });
 

@@ -255,8 +255,8 @@ export function hutSite(name: string): HutSite | null {
 export interface PadSite {
   lat: number;
   lon: number;
-  /** disc：コンクリートの円盤に H、painted：ならした地面に白い H、planks：木を並べた H、gravel：ならした砂利だけ（印は確かめられない） */
-  style: 'disc' | 'painted' | 'planks' | 'gravel';
+  /** disc：コンクリートの円盤に H、painted：ならした地面に白い H、planks：木を並べた H、gravel：ならした砂利だけ（印は確かめられない）、lines：砂利の地面にじかに白線の H */
+  style: 'disc' | 'painted' | 'planks' | 'gravel' | 'lines';
   /** ならした所の半径（m） */
   r: number;
   sure: 'verified' | 'estimated';
@@ -269,8 +269,8 @@ export interface PadSite {
  * verified：空中写真に H の印が写っている。estimated：ほかの写真・記録と、空中写真のならした地面から決めた
  */
 export const HELIPADS: Record<string, PadSite> = {
-  // 本館の南の端から約 33 m、テント場の手前の砂利の平地（空中写真 2014・2020 年と山行写真）。H の印は確かめられない
-  槍ヶ岳山荘: { lat: 36.34025, lon: 137.645665, style: 'gravel', r: 5.5, sure: 'estimated' },
+  // 山荘の前の広場の先、穂先の取り付きの下の砂利の平地。白い H は写真、位置は 2014・2015 年の空中写真の白い印（幅 3〜4 m）から
+  槍ヶ岳山荘: { lat: 36.341435, lon: 137.646147, style: 'lines', r: 4.6, sure: 'verified' },
   // 小屋の北、涸沢岳の側の一段高い所。直径約 9 m の円盤と H。実物もテントのすぐそば（写真で 10 m ほど）
   穂高岳山荘: { lat: 36.294014, lon: 137.647637, style: 'disc', r: 4.6, sure: 'verified', clear: 9 },
   // 小屋の南西、モレーンの上

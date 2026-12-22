@@ -32,7 +32,7 @@ export function buildHelipad(g: GeoBuf, h: Helipad, y: number): number {
     return y + 0.13;
   }
   // 砂利をならした面（周りより明るい）。地面とほぼ同じ高さ
-  if (h.style === 'gravel') {
+  if (h.style === 'gravel' || h.style === 'lines') {
     // 印のない砂利の平地：円盤にせず、小石をまばらに散らす（ふちほど少ない）。平地そのものは、ならした地面の色で見せる
     for (let i = 0; i < 90; i++) {
       const a = hash2(i, 11, 2) * 6.283, d = r * 1.15 * Math.sqrt(hash2(i, 12, 2)), q = hash2(i, 13, 2);
@@ -40,6 +40,8 @@ export function buildHelipad(g: GeoBuf, h: Helipad, y: number): number {
       const w = 0.07 + 0.16 * hash2(i, 14, 2), c = Math.cos(a * 3), s = Math.sin(a * 3);
       g.box([x + Math.cos(a) * d, y + w * 0.12, z + Math.sin(a) * d], [c, 0, s], UP, w, w * 0.3, w * (0.6 + 0.4 * q), GRAVEL, 0.72 + 0.3 * hash2(i, 15, 2));
     }
+    // 白線の H：穂先の取り付き（北東）から見て正しく読める向き（向きと大きさは推定）
+    if (h.style === 'lines') mark(3.2, 1.05, 0.4, y + 0.02, 0.72, -0.69, WHITE, 0.025);
     return y;
   }
   ring(0, r * 0.5, y + 0.09, 0.3, GRAVEL, (i) => 0.9 + 0.16 * hash2(i, 5, 2));
