@@ -39,6 +39,7 @@ import { ANIMAL_NAME } from './sim/party.ts';
 import type { GameEvent } from './sim/state.ts';
 import { darkYear } from './sim/moon.ts';
 import { review } from './sim/lost.ts';
+import { createCheckNotes } from './ui/cknote.ts';
 import { createBirdQuiz } from './ui/birdquiz.ts';
 import { createKoyariCard } from './ui/koyari.ts';
 import { boltText, caption, createCues } from './ui/cues.ts';
@@ -440,6 +441,19 @@ $('ckHour').addEventListener('click', () => {
   setHour(state, check.hour);
   ckTexts();
 });
+const ckNotes = createCheckNotes($('ckNotes'), {
+  now: () => {
+    if (!check || !state) return null;
+    const c = view.cam, p = state.player, f = check.drone ? c.focus : { x: p.x, y: p.y + 1.5, z: p.z };
+    return { t: state.terrain, view: { focus: { ...f }, yaw: c.yaw, pitch: c.pitch, dist: c.dist }, spot: check.spot.name, season: check.season, hour: Math.round(state.clock * 10) / 10 };
+  },
+  go: (n) => {
+    const sp: Spot = { group: 'メモ', name: n.near, focus: n.focus, yaw: n.yaw, pitch: n.pitch, dist: n.dist, place: n.near };
+    const run = () => startCheck(sp, n.season as SeasonId, n.hour);
+    if (world?.region.id === n.region) run(); else { toTitle(); void withRegion(n.region as RegionId, run); }
+  },
+});
+$('ckNote').addEventListener('click', () => (ckNotes.isOpen ? ckNotes.close() : ckNotes.open()));
 $('ckLabel').addEventListener('click', () => { ckLabels = !ckLabels; setLabelsPref(ckLabels); ckTexts(); });
 $('ckStand').addEventListener('click', () => (check?.drone ? ckStand() : ckFly()));
 for (const [id, k] of [['ckUp', 'up'], ['ckDown', 'down']] as const) {
@@ -554,6 +568,7 @@ function ckFly() {
 function endCheck() {
   if (!check) return;
   check = null;
+  ckNotes.close();
   document.body.classList.remove('check', 'drone');
   $('checkUi').classList.add('hidden');
   view.cam.mode = 'follow';

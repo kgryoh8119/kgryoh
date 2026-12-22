@@ -121,7 +121,7 @@ export function createControls(canvas: HTMLCanvasElement, cam: CamState, onKey: 
   // ---- キーボード
   addEventListener('keydown', (e) => {
     const tag = (e.target as HTMLElement).tagName;
-    if (tag === 'SELECT' || tag === 'INPUT') return;
+    if (tag === 'SELECT' || tag === 'INPUT' || tag === 'TEXTAREA') return;
     if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
     held.add(e.code);
     if (!e.repeat) onKey(e.code);

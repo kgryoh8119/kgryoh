@@ -1,0 +1,102 @@
+// 根拠の台帳をゲームの中で見る（指示書 7・9・10-3）。くわしい台帳は data/sources/。ここは、その要点を場所ごとにまとめたもの
+import { HUTS } from './huts.ts';
+import { PRACTICE } from './practice.ts';
+import { RIDGE_GEAR } from './ridgegear.ts';
+import { koyariRail } from './koyari.ts';
+import { ridgeWeight } from './ridge.ts';
+import { fromLonLat, placeByName, type Terrain } from './terrain.ts';
+
+export type Sure = 'verified' | 'estimated';
+export const SURE_LABEL: Record<Sure, string> = { verified: '確かめた', estimated: '推定' };
+export type SourceId = 'dem5' | 'dem1' | 'dem10' | 'vector' | 'photo' | 'osm' | 'yamap' | 'spire' | 'search' | 'hutinfo';
+export const SOURCES: Record<SourceId, { label: string; url?: string }> = {
+  dem1: { label: '国土地理院の 1 m 間隔の標高', url: 'https://maps.gsi.go.jp/development/ichiran.html' },
+  dem5: { label: '国土地理院の 5 m 間隔の標高', url: 'https://maps.gsi.go.jp/development/ichiran.html' },
+  dem10: { label: '国土地理院の 10 m 間隔の標高', url: 'https://maps.gsi.go.jp/development/ichiran.html' },
+  vector: { label: '国土地理院の地図の建物・道', url: 'https://maps.gsi.go.jp/' },
+  photo: { label: '国土地理院の空中写真', url: 'https://maps.gsi.go.jp/' },
+  osm: { label: 'OpenStreetMap', url: 'https://www.openstreetmap.org/copyright' },
+  yamap: { label: '山行記録の写真（見て確かめただけ）' },
+  spire: { label: '穂先のルートの紹介ページ', url: 'https://souraku.jp/' },
+  search: { label: '登山記録・案内の検索の要約（本文は未確認）' },
+  hutinfo: { label: '山小屋の案内（検索の要約）' },
+};
+
+export interface Evidence { name: string; sure: Sure; text: string; from: SourceId[]; x: number; z: number; d: number }
+type Row = [name: string, sure: Sure, text: string, from: SourceId[]];
+
+/** 小屋：建物の外形と見た目 */
+const HUT: Record<string, Row> = {
+  槍ヶ岳山荘: ['建物', 'verified', '棟の数・位置・向き・屋根の色は確かめた。別棟の用途と階数の一部は推定', ['vector', 'photo', 'yamap']],
+  北穂高小屋: ['建物', 'verified', '棟の並び・色・北東のテラスは確かめた。北の棟の下の階は推定', ['vector', 'photo', 'yamap']],
+  穂高岳山荘: ['建物', 'verified', '棟・石畳の広場・色は確かめた。テーブルの数は推定', ['vector', 'photo', 'yamap']],
+  涸沢小屋: ['建物', 'verified', '3 階建て・色・長いテラスは確かめた。山側の掘り込みと床の高さは推定', ['vector', 'photo', 'yamap']],
+  涸沢ヒュッテ: ['建物', 'verified', '棟の並び・色・テラスは確かめた。階数の一部は推定', ['vector', 'photo', 'yamap']],
+  燕山荘: ['建物', 'verified', '棟の並び・色・玄関の向きは確かめた。敷地の高低は 15 m 間隔の地形のまま', ['vector', 'photo', 'yamap']],
+  南岳小屋: ['建物', 'verified', '棟の並び・色は確かめた。別棟の用途は推定', ['vector', 'photo', 'yamap']],
+  西穂山荘: ['建物', 'verified', '棟の並び・色・本館の 3 階建ては確かめた', ['vector', 'photo', 'yamap']],
+  横尾山荘: ['建物', 'estimated', '屋根の並びと色は空中写真から。階数・壁の色・入口は推定', ['photo']],
+  黒部五郎小舎: ['建物', 'estimated', '屋根の並びは空中写真から（2 m ほどのずれ）。階数・壁・入口は推定', ['photo']],
+};
+const HUT_REST: Row = ['建物', 'estimated', '外形・向き・棟の数は地図から、屋根の色は空中写真から。壁の色・階数・玄関の側は推定', ['vector', 'photo']];
+const PAD: Record<string, Row> = {
+  槍ヶ岳山荘: ['ヘリポート', 'verified', '山荘の前の広場と取り付きのあいだの平地。広さと H の向き・大きさは推定', ['photo', 'dem5']],
+  穂高岳山荘: ['ヘリポート', 'verified', '空中写真に直径約 9 m の円と H', ['photo', 'yamap']],
+  涸沢ヒュッテ: ['ヘリポート', 'verified', '空中写真に H の印。まわりの面の作りは推定', ['photo']],
+  南岳小屋: ['ヘリポート', 'estimated', '写真に木を並べた H がある。位置は 5 m ほどのずれがありうる', ['yamap']],
+  西穂山荘: ['ヘリポート', 'estimated', 'ならした地面はあるが、印は確かめられないので描いていない', ['yamap', 'photo']],
+};
+/** 岩稜の鎖・ハシゴ：あることを確かめた区間と、位置まで決めきれない区間 */
+const GEAR_SURE = /獅子鼻の長いハシゴ|穂高岳山荘のすぐ上/;
+
+const cache = new WeakMap<object, Omit<Evidence, 'd'>[]>();
+function all(t: Terrain): Omit<Evidence, 'd'>[] {
+  const old = cache.get(t.places);
+  if (old) return old;
+  const out: Omit<Evidence, 'd'>[] = [];
+  const put = (x: number, z: number, [name, sure, text, from]: Row) => out.push({ name, sure, text, from, x, z });
+  const ll = (lat: number, lon: number) => { const [x, z] = fromLonLat(t, lon, lat); return { x, z }; };
+  if (t.region.id === 'alps') {
+    const Y = t.yari;
+    if (Y) {
+      const at = (r: number) => [Y.x + Y.fx * r, Y.z + Y.fz * r] as const;
+      put(...at(50), ['穂先のルート・鎖・ハシゴ', 'estimated', '順番と本数は紹介ページと写真から。位置は写真と地形を重ねて決めたので、数 m のずれがありうる', ['spire', 'dem5', 'yamap']]);
+      put(...at(20), ['穂先の形', 'verified', '5 m 間隔の標高を読み直した形。頂の岩場の 2〜3 m だけ、寸法に合わせて尖らせた', ['dem5']]);
+      put(Y.x, Y.z, ['山頂の岩場と祠', 'estimated', '広さ（長さ 13 m・幅 4.4 m ほど）と祠の位置は、動画と写真で人の背丈と比べて測った', ['yamap', 'dem5']]);
+      const k = koyariRail(t)?.top;
+      if (k) put(k[0], k[2], ['小槍', 'estimated', '塔の形は標高から 4 m 高くした。登る道・段・懸垂下降の線は推定', ['dem5', 'hutinfo']]);
+    }
+    for (const h of HUTS) { const p = placeByName(t, h.name); if (p) put(p.x, p.z, HUT[h.name] ?? HUT_REST); }
+    for (const q of t.helipads) {
+      let best: string | null = null, bd = 200;
+      for (const n of Object.keys(PAD)) { const p = placeByName(t, n), d = p ? Math.hypot(p.x - q.x, p.z - q.z) : 1e9; if (d < bd) { bd = d; best = n; } }
+      if (best) put(q.x, q.z, PAD[best]);
+    }
+    for (const g of RIDGE_GEAR) {
+      const a = ll(...g.a), b = g.b ? ll(...g.b) : a, sure = GEAR_SURE.test(g.name);
+      put((a.x + b.x) / 2, (a.z + b.z) / 2, [g.name, sure ? 'verified' : 'estimated', sure ? 'あることは複数の記録で確かめた。1 本ずつの位置と長さは推定' : '区間にあることは記録から。位置と本数は推定', ['search', 'dem1']]);
+    }
+  } else {
+    const R = PRACTICE.find((r) => r.id === t.region.id);
+    const text = { verified: '位置は地図で確かめた。形と色の細かい所は推定', estimated: '位置も推定' };
+    for (const q of [...(R?.huts ?? []), ...(R?.points ?? []), ...(R?.heads ?? [])]) { const p = ll(q.lat, q.lon); put(p.x, p.z, [q.name, q.sure, text[q.sure], ['osm', 'photo']]); }
+    for (const g of R?.segs ?? []) { const a = ll(...g.a); put(a.x, a.z, [{ stairs: '階段', board: '木道', rope: 'ロープ', chain: '鎖' }[g.kind], g.sure, g.sure === 'verified' ? '区間は地図で確かめた。段の数と形は推定' : '区間も推定', ['osm']]); }
+  }
+  // 山頂の位置と高さ
+  for (const p of t.places) if (p.kind === 'peak') put(p.x, p.z, ['山頂の位置と標高', 'verified', '地図の標高点と公表の標高から', ['vector', t.region.id === 'alps' ? 'dem10' : 'dem5']]);
+  cache.set(t.places, out);
+  return out;
+}
+
+/** 見ている点の近くの根拠（近い順、同じ物は 1 つだけ） */
+export function evidenceNear(t: Terrain, x: number, z: number, r = 180, max = 5): Evidence[] {
+  const seen = new Set<string>();
+  return all(t).map((e) => ({ ...e, d: Math.hypot(e.x - x, e.z - z) })).filter((e) => e.d < r).sort((a, b) => a.d - b.d)
+    .filter((e) => !seen.has(e.name) && !!seen.add(e.name)).slice(0, max);
+}
+/** どこでも同じ、地形の根拠 */
+export function groundEvidence(t: Terrain, x: number, z: number): { text: string; from: SourceId[] } {
+  if (t.yari && Math.hypot(x - t.yari.x, z - t.yari.z) < 100) return { text: '地形は 5 m 間隔の標高から、0.75 m の細かさで作り直した', from: ['dem5'] };
+  if (t.ridge && ridgeWeight(t.ridge, x, z) > 0.3) return { text: '地形は 1 m 間隔の標高（航空レーザ測量）から、3 m の細かさで作った', from: ['dem1'] };
+  return { text: `地形は ${t.cell} m の細かさ。それより小さい岩・段差・木の位置は、本物の写しではない`, from: ['dem10', 'vector'] };
+}
