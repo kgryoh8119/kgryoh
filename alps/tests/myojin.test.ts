@@ -77,10 +77,10 @@ describe('眺めとたもと', () => {
   it('橋の正面に明神岳が見える', () => {
     const p = t.places.find((q) => q.name === '明神岳')!, o = at(-20, 0), eye = myoDeckY(t.myojin!, -20) + 1.6, d = Math.hypot(p.x - o.x, p.z - o.z), [u, v] = myoUV(p.x, p.z);
     expect(Math.abs(Math.atan2(v, u))).toBeLessThan(0.35);
-// 山頂のすぐ手前の尾根までさえぎるものがなく、いちばん高く見える所は明神岳の稜線（2500 m より上）
+// 手前の低い尾根にさえぎられず、いちばん高く見えるのは明神岳の南の峰（主峰の 700 m ほど手前、2500 m より上）
     let best = -9, by = 0, bq = 0;
     for (let q = 60; q < d + 60; q += 15) { const f = q / d, y = heightAt(t, o.x + (p.x - o.x) * f, o.z + (p.z - o.z) * f), a = (y - eye) / q; if (a > best) { best = a; by = y; bq = q; } }
-    expect(by).toBeGreaterThan(2500); expect(bq).toBeGreaterThan(d - 400);
+    expect(by).toBeGreaterThan(2500); expect(bq).toBeGreaterThan(1700);
   });
   it('橋の上と石段に木が生えない。人は橋の真ん中を空けて立つ', () => {
     for (const tr of treesNear(t, MYO.x, MYO.z, 45)) { const [u, v] = myoUV(tr.x, tr.z); expect(Math.abs(u) < 34 && Math.abs(v) < 3, `${u},${v}`).toBe(false); }

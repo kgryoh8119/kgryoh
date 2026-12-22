@@ -2,7 +2,7 @@
 // 入力 → シミュレーション（src/sim）→ 描画（src/render）と表示（src/ui）
 import { installLang, lang, setLang } from './i18n/index.ts';
 import { fetchData } from './sim/data.ts';
-import { buildTerrain, cloneTerrain, placeByName, heightAt, inField, nearestTrailInside, type Terrain } from './sim/terrain.ts';
+import { buildTerrain, cloneTerrain, placeByName, heightAt, inField, nearestTrailInside, standY, type Terrain } from './sim/terrain.ts';
 import { urgentReason, newGame, step, isEnded, setHour, enterHut, type Action, type Input } from './sim/game.ts';
 import { SEASONS, dayOfYear, withFall, type Fall } from './sim/season.ts';
 import { forceWeather } from './sim/weather.ts';
@@ -515,7 +515,7 @@ function startCheck(sp: Spot, season: SeasonId, hour: number) {
   forceWeather(s.weather, sp.weather ?? 'clear', s.hours);
   if (sp.stand) {
     const p = s.player;
-    p.x = sp.stand.x; p.z = sp.stand.z; p.y = heightAt(s.terrain, p.x, p.z);
+    p.x = sp.stand.x; p.z = sp.stand.z; p.y = standY(s.terrain, p.x, p.z);
     p.mode = 'walk'; p.moving = false; p.speed = 0;
   }
   s.inside = null;
@@ -556,7 +556,7 @@ function ckStand() {
   if (inField(s.terrain, f.x, f.z, 20)) {
     // 近くに登山道があれば、その上に立つ
     const on = nearestTrailInside(s.terrain, f.x, f.z, 12, 8, heightAt(s.terrain, f.x, f.z));
-    p.x = on ? on.x : f.x; p.z = on ? on.z : f.z; p.y = heightAt(s.terrain, p.x, p.z);
+    p.x = on ? on.x : f.x; p.z = on ? on.z : f.z; p.y = standY(s.terrain, p.x, p.z);
   }
   p.mode = 'walk'; p.lost = false;
   check.drone = false;

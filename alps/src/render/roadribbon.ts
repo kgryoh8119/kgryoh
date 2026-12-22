@@ -23,7 +23,7 @@ export function addRoads(
   // ほかの車道とつながっている端は丸めない（登山道につながる端は細くする）
   const joined = (tr: Trail, x: number, z: number) => roads.some((q) => q !== tr && q.pts.some((p) => Math.abs(p.x - x) < 3 && Math.abs(p.z - z) < 3));
   for (const tr of roads) {
-    const P = tr.pts, paved = tr.kind === 'road';
+    const P = tr.pts, paved = tr.kind === 'road' && !tr.name.includes('明神'); // 上高地の明神のまわりの道は土と砂利
     let prev = -1, end0: boolean | null = null, end1: boolean | null = null;
     for (let i = 0; i + 1 < P.length; i++) {
       const p1 = P[i], p2 = P[i + 1];

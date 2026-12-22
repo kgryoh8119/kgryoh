@@ -62,7 +62,9 @@ function follow(t: Terrain, start: number, ban: Set<number>, places: Map<number,
     if (d > 9000) continue;
     const pl = places.get(k);
     // 同じ地名の点が続くことがあるので、名前で 1 回だけ
-    if (pl && d > 60 && !out.some((q) => q.name === short(pl.name)) && (!out.length || pl.kind !== 'area')) out.push({ name: short(pl.name), km: d / 1000, h: sec.get(k)! / 3600 });
+    // 目の前の橋は行き先に書かない（渡った先の地名を書く）
+    const here = pl?.kind === 'bridge' && Math.hypot(pl.x - from[0], pl.z - from[1]) < 100;
+    if (pl && !here && d > 60 && !out.some((q) => q.name === short(pl.name)) && (!out.length || pl.kind !== 'area')) out.push({ name: short(pl.name), km: d / 1000, h: sec.get(k)! / 3600 });
     for (const j of neighbors(t, k, nb)) {
       if (ban.has(j)) continue;
       const tr = t.trails[g.trail[j]];

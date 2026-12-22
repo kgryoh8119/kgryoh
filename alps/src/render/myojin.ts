@@ -3,18 +3,19 @@
 // 位置と寸法は sim/myojin.ts。写真は形の参考だけに使い、名札や案内板に文字は入れない
 import * as THREE from 'three';
 import { MYO, myoDeckY, myoRampV, myoShore, myoXZ, type Myojin } from '../sim/myojin.ts';
-import type { Terrain } from '../sim/terrain.ts';
+import { fallAt } from '../sim/season.ts';
+import { trailDistAt, type Terrain } from '../sim/terrain.ts';
 import { hash2 } from '../sim/trees.ts';
 import { carpenter } from './kappabashi.ts';
 import type { Buf, V3 } from './landmarks.ts';
 
 const C = (r: number, g: number, b: number) => new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
 /** 赤茶の塔と柱、焦げ茶の横棒、灰色に焼けた床板と、張り替えた赤い板 */
-const TOWER = C(160, 100, 66), POST = C(128, 78, 54), CAP = C(98, 44, 38), RAILW = C(70, 52, 45), BEAM = C(82, 56, 44), BRACE = C(136, 86, 62), CUT = C(120, 98, 78);
+const TOWER = C(144, 98, 70), POST = C(112, 74, 56), CAP = C(98, 44, 38), RAILW = C(70, 52, 45), BEAM = C(82, 56, 44), BRACE = C(124, 84, 64), CUT = C(120, 98, 78);
 const PLANK = C(172, 166, 154), PLANK_N = C(164, 126, 104), NAME = C(158, 138, 108);
 /** 塔の足もとと頭の鋼（ベージュの塗装）、黒いボルト、亜鉛めっきのケーブル */
 const SHOE = C(188, 162, 138), BOLT = C(40, 38, 38), CABLE = C(112, 116, 118), CLAMP = C(84, 88, 90), PIPE = C(150, 152, 150);
-const CONC = C(158, 156, 148), PAVE = C(170, 166, 154), STONE = C(158, 154, 144), STONE_D = C(116, 114, 106), MORTAR = C(120, 116, 104), EARTH = C(122, 112, 92), SNOW = C(232, 236, 244);
+const CONC = C(158, 156, 148), PAVE = C(170, 166, 154), STONE = C(158, 154, 144), STONE_D = C(116, 114, 106), MORTAR = C(120, 116, 104), EARTH = C(112, 116, 78), BUSH = C(92, 128, 58), BUSH_FALL = C(196, 158, 78), SNOW = C(232, 236, 244);
 const GRAVEL = [C(214, 212, 204), C(186, 184, 178), C(164, 166, 164)];
 
 type Surf = (x: number, z: number) => number;
@@ -63,8 +64,8 @@ export function buildMyojin(b: Buf, K: Myojin, t: Terrain, lod: 0 | 1, surf: Sur
       }
       const q = P(u, y - 0.4, s * pv), r = P(u, y + MYO.railH, s * pv);
       if (!hi) { b.bar(q, r, 0.09, POST); continue; }
-      b.tube([q, r], [0.09, 0.088], 8, POST);
-      b.tube([r, P(u, y + MYO.railH + 0.035, s * pv), P(u, y + MYO.railH + 0.075, s * pv)], [0.115, 0.115, 0.04], 8, CAP);
+      b.tube([q, r], [0.09, 0.088], 10, POST);
+      b.tube([r, P(u, y + MYO.railH + 0.035, s * pv), P(u, y + MYO.railH + 0.075, s * pv)], [0.115, 0.115, 0.04], 10, CAP);
       for (const d of [-0.14, 0.14]) b.bar(P(u + d, y + 0.66, s * (pv + 0.06)), P(u + d, y - 0.36, s * (pv + 0.93)), 0.05, BRACE, 0.94 + 0.14 * hash2(i, d > 0 ? s : s + 5, 105));
     }
   }
@@ -182,7 +183,7 @@ export function buildMyojin(b: Buf, K: Myojin, t: Terrain, lod: 0 | 1, surf: Sur
     b.box(P((e + f) / 2, (y - 0.02 + bt) / 2, 0), U((f - e) / 2), Y((y - 0.02 - bt) / 2), W(LV + 0.25), top(CONC));
     if (hi) for (const h of [0.55, 1.15]) b.box(P(e - 0.005, y - h, 0), U(0.01), Y(0.012), W(LV + 0.24), MORTAR);
     // 橋の正面の道の向こうと、両わきの川の側の柵
-    for (const s of [-1, 1]) fence([[e + 0.4, s * (LV + 0.1), y], [e + 1.9, s * (LV + 0.5), y - 0.02], ...[1, 2, 3, 4].map((k): [number, number, number] => { const u = e + 2 + 0.12 * k, v = s * (LV + 0.5 + k * 1.9); return [u, v, gy(u, v)]; })]);
+    for (const s of [-1, 1]) fence([[e + 0.4, s * (LV + 0.1), y], [e + 0.9, s * (LV + 0.6), y - 0.02], ...[1, 2, 3, 4].map((k): [number, number, number] => { const u = e + 1, v = s * (LV + 0.5 + k * 1.9); return [u, v, gy(u, v)]; })]);
     fence([-2, -1, 0, 1, 2].map((k): [number, number, number] => { const u = e + 11.5, v = k * 1.9; return [u, v, gy(u, v)]; }));
   }
 
@@ -200,6 +201,17 @@ export function buildMyojin(b: Buf, K: Myojin, t: Terrain, lod: 0 | 1, surf: Sur
     const u = -36.5, v = 7.6, y = gy(u, v);
     b.box(P(u, y + 0.75, v), U(0.05), Y(0.75), W(0.34), POST, 0.95, true);
     b.box(P(u - 0.055, y + 1.18, v), U(0.005), Y(0.2), W(0.27), NAME, 1.25);
+  }
+
+  // ---- たもとの低木：左岸の坂と石段の外、右岸の川の側（道は空ける）
+  if (hi && !winter) {
+    const leaf = BUSH.clone().lerp(BUSH_FALL, t.season.id === 'autumn' ? fallAt(t.season, 1500).turn * 0.8 : 0);
+    for (let i = 0; i < 90; i++) {
+      const left = i < 66, u = left ? -27.4 - 15 * hash2(i, 1, 115) : 27 + 1.2 * hash2(i, 1, 115), a = left ? 4.4 : 9.5, v = (i & 1 ? 1 : -1) * (a + (left ? 9 : 14) * hash2(i, 2, 115) ** 1.4), [x, z] = myoXZ(u, v), s = 0.4 + 0.5 * hash2(i, 3, 115);
+      if (trailDistAt(t, x, z) < 1.9 + s || (u < -35 && u > -38 && Math.abs(v - 7.6) < 1.5)) continue;
+      const y = surf(x, z);
+      for (let k = 0; k < 4; k++) stone(x + (hash2(i, k, 116) - 0.5) * s * 1.7, y + s * (0.25 + 0.6 * hash2(i, k, 117)), z + (hash2(i, k, 118) - 0.5) * s * 1.7, s * (0.45 + 0.4 * hash2(i, k, 119)), i * 5 + k + 4000, leaf, 0.85);
+    }
   }
 
   // ---- 岸：右岸の石の籠の護岸、水ぎわと川原の石

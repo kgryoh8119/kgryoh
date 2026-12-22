@@ -221,8 +221,8 @@ export function checkSpots(t: Terrain): Spot[] {
         const p = myoXZ(a[0], a[1]), q = myoXZ(b[0], b[1]), dx = q[0] - p[0], dz = q[1] - p[1], dy = b[2] - a[2], d = Math.hypot(dx, dy, dz), s = myoXZ(...on);
         out.push({ group: '上高地', name: `明神橋：${name}`, focus: { x: q[0], y: K.y0 + b[2], z: q[1] }, yaw: Math.atan2(dx, dz), pitch: Math.asin(-dy / d), dist: d, place: '明神', stand: { x: s[0], z: s[1] } });
       };
-      bridge('左岸の石段と塔', [-40, 1.2, 0.9], [-26, 0, 3], [-34, 0.6]);
-      bridge('橋の上から明神岳', [-24.4, 0, 1.75], [0, 0, 2.6], [-20, 0]);
+      bridge('左岸の石段と塔', [-41, 1.2, 0.9], [-26, 0, 3.6], [-28, 0.4]);
+      bridge('橋の上から明神岳', [-24.4, 0, 1.75], [0, 0, 6.2], [-30, 0.6]);
       bridge('欄干とケーブル', [-28.5, 3.4, 1.9], [-6, 0.4, 1.1], [-22, 0]);
       bridge('右岸のたもと', [35, -7, 1.2], [25, 0, 2.4], [29, 0]);
       bridge('下流の川原から', [2, -30, -1.6], [1, 0, 1.6], [0, 0]);

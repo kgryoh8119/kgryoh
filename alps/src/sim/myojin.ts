@@ -172,5 +172,5 @@ export function myoPaved(x: number, z: number): number {
   if (!myoNear(x, z)) return 0;
   const [u, v] = myoUV(x, z);
   const box = (a: number, b: number, c: number, d: number) => Math.min(smoothstep(a - 0.6, a + 0.6, u), 1 - smoothstep(b - 0.6, b + 0.6, u), smoothstep(c - 1.5, c + 1.5, v), 1 - smoothstep(d - 1.5, d + 1.5, v));
-  return Math.max(box(-38, -27.5, -6, 5), box(26.8, 37.5, -22, 22));
+  return Math.max(box(-36, -27.5, -4.2, 3.4), box(26.8, 37.5, -22, 22));
 }
