@@ -14,6 +14,7 @@ import { reliefImage } from '../sim/mapimage.ts';
 import { PLAY_MODES, type GameState, type GameEvent, type PlayMode, type SleepReport } from '../sim/state.ts';
 import { altOf, type Terrain, type Place } from '../sim/terrain.ts';
 import type { Quality } from '../render/view.ts';
+import { helpTarget, troubleDef } from '../sim/folk.ts';
 import { threatNear, weaponsReady, ANIMAL_NAME } from '../sim/party.ts';
 import type { SoundMode } from './sound.ts';
 import { guideHtml } from './guide.ts';
@@ -147,6 +148,7 @@ export function createHud(o: HudOpts): Hud {
   $('aLook').addEventListener('click', () => { o.look(); });
   $('aPhoto').addEventListener('click', () => o.photo());
   let repelKey = '';
+  let helpKey = '';
   let tickerKey = '';
   $('btnMenu').addEventListener('click', () => openSheet('menu'));
   // 山の名前：画面の上のボタンで、いつでも出す・隠す（設定は保存される）
@@ -709,7 +711,7 @@ export function createHud(o: HudOpts): Hud {
       $('wxTxt').innerHTML = `${esc(w.label)} ${s.env.airC.toFixed(0)}℃<br><small>体感 ${s.env.feelC.toFixed(0)}℃・風 ${s.env.windOut.toFixed(0)} m/s</small>`;
       $('alt').textContent = Math.round(p.y).toLocaleString();
       const sc = $('btnScale');
-      sc.textContent = s.slowReason ? '×1 ⚠' : s.scaleCap && s.scaleCap < s.timeScale ? `×${s.scaleCap} 🚁` : `×${s.timeScale}`;
+      sc.textContent = s.slowReason ? '×1 ⚠' : s.scaleCap && s.scaleCap < s.timeScale ? `×${s.scaleCap} ${helpTarget(s, 22) ? '🙋' : '🚁'}` : `×${s.timeScale}`;
       sc.title = s.slowReason ?? (s.scaleCap && s.scaleCap < s.timeScale ? 'ヘリを見られるように、早送りを弱めている' : '時間の早さ');
       // 体
       const tp = thirstPct(p);
@@ -830,6 +832,26 @@ export function createHud(o: HudOpts): Hud {
           }
         }
       } else repelKey = '';
+      // 困っている人が近い：声をかける
+      const hn = th || sheetKind ? null : helpTarget(s, 9);
+      $('help').classList.toggle('hidden', !hn);
+      document.body.classList.toggle('helping', !!hn);
+      if (hn) {
+        const d = troubleDef(hn.trouble!), key = `${hn.id}|${d.options.map((q) => q.need?.(s) ?? '').join('|')}`;
+        if (key !== helpKey) {
+          helpKey = key;
+          $('helpTitle').innerHTML = `<b>🙋 ${esc(d.sees)}</b><br><q>${esc(d.says)}</q>`;
+          const box = $('helpBtns');
+          box.innerHTML = '';
+          for (const q of d.options) {
+            const no = q.need?.(s) ?? null, b = document.createElement('button');
+            b.innerHTML = `${esc(q.label)}<small>${esc(no ?? q.sub)}</small>`;
+            b.disabled = !!no;
+            b.addEventListener('click', () => o.act(`help:${q.id}`));
+            box.appendChild(b);
+          }
+        }
+      } else helpKey = '';
       offCard.update(s);
       // できごと
       const last = s.log.slice(-2);

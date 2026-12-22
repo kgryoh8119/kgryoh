@@ -589,6 +589,11 @@ function hungHelmet(kit: Kit, color: number, x: number, y: number, z: number) {
 function addExtras(kit: Kit, fit: Fit, extras: string[], packW: number, packTop: number, packZ: number) {
   const prev = kit.xf;
   kit.xf = fit.torso;
+  if (extras.includes('flag')) {
+    // ツアーの旗：ザックの横から立てた細い棒と、三角の小旗（文字なし）
+    kit.add('Spine2', 'hard', tf(new THREE.CylinderGeometry(0.005, 0.006, 1.05, 6), [0.14, 1.72, packZ]), 0xdadada);
+    kit.add('Spine2', 'fab', tf(new THREE.CylinderGeometry(0.15, 0.15, 0.006, 3).scale(1, 1, 0.7), [0.24, 2.14, packZ], [Math.PI / 2, 0, -Math.PI / 2]), 0xf0c020);
+  }
   if (extras.includes('spray')) {
     // クマ撃退スプレー：左の腰のホルスター
     kit.add('Hips', 'fab', tf(new RoundedBoxGeometry(0.068, 0.15, 0.06, 2, 0.015), [0.175, 1.0, 0.03], [0, 0, 0.12]), 0x1c1d20);

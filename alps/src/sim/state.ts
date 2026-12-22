@@ -1,4 +1,5 @@
 // ゲームの状態（描画・DOM には依存しない）
+import type { NpcKind, TroubleId } from './folk.ts';
 import type { Inside } from './interior.ts';
 import type { Heli } from './heli.ts';
 import type { Terrain } from './terrain.ts';
@@ -190,7 +191,17 @@ export interface Npc {
   wait: number;
   look: number;
   party: number;
-  kind: 'hiker' | 'guide' | 'runner' | 'staff';
+  kind: NpcKind;
+  /** 組の番号（先頭の人の id）と、組の中で何番目か */
+  gid: number;
+  nth: number;
+  /** 動かずにいる人（山頂や駅の人だかり） */
+  still?: boolean;
+  /** 困っていること・危なっかしいこと（folk.ts）と、声をかけたか */
+  trouble?: TroubleId;
+  helped?: boolean;
+  /** 早送りを弱めて見せた秒数（実時間） */
+  shownT?: number;
   speech: string | null;
   speechT: number;
 }
@@ -311,6 +322,7 @@ export type GameEvent =
   /** 小屋に入った・出た */
   | { type: 'inside'; on: boolean }
   /** おみやげを買った */
+  | { type: 'help'; good: boolean }
   | { type: 'souvenir'; id: string; hut: string }
   /** ヘルメットの区間に入った・出た（level 2 必携・1 推奨） */
   | { type: 'zone'; name: string; level: 1 | 2; enter: boolean }
@@ -333,6 +345,8 @@ export interface GameState {
   player: Player;
   party: Member[];
   npcs: Npc[];
+  /** 困っている人が最後に出た時刻（s.hours） */
+  troubleAt?: number;
   animals: Animal[];
   weather: Weather;
   season: SeasonDef;
@@ -395,6 +409,8 @@ export interface GameState {
     /** ヘルメット必携の区間にいた秒数・かぶらずにいた秒数・入った難所 */
     zoneT: number; helmetBad: number; zones: string[];
     repelled: string[]; disturbed: number; photos: number;
+    /** 手を貸した回数と、これまでに会った困りごと */
+    helped?: number; helpSeen?: TroubleId[];
     /** ご来光を見た山頂 */
     sunrise: string | null;
   };

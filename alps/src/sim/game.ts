@@ -15,6 +15,7 @@ import { incidentBusy, markIncident, stepCalm } from './incident.ts';
 import { slipRate, triggerSlip, forceFall, slideStep, endSlide, pressArrest, startDrill } from './hazards.ts';
 import { acceptRisk, avyNotice, cliffAt, gate, isOff, newOff, offFall, offGroundEvents, offMoved, offRate, stepGround, techOf } from './offcourse.ts';
 import { startQuake, quakeStep, rocksStep, shakeAmp, blockedByCollapse } from './rockfall.ts';
+import { giveHelp, helpTarget } from './folk.ts';
 import { makeParty, stepParty, stepNpcs, stepAnimals, memberMetW } from './party.ts';
 import { planRoute, progressOn, advanceProgress, type Route } from './route.ts';
 import { seasonOf } from './regions.ts';
@@ -37,7 +38,7 @@ export type Action =
   | 'down' | 'rain' | 'careful' | 'lamp' | 'pace' | 'rest' | 'auto' | 'eat' | 'drink' | 'cook' | 'battery'
   | 'offgo' | 'stay:lodge' | 'stay:tent' | 'stay:bivy' | 'stay:winter' | 'helmet' | 'photo' | `repel:${string}`
   /** 小屋の中（interior.ts）：入る・出る・その所へ行く、売店・ストーブ・登山届・受付で天気を聞く */
-  | 'enter' | 'leave' | `go:${string}` | 'buy:noodle' | 'buy:warmer' | 'buy:map' | `souvenir:${string}` | 'dry' | 'file' | 'askWeather'
+  | `help:${string}` | 'enter' | 'leave' | `go:${string}` | 'buy:noodle' | 'buy:warmer' | 'buy:map' | `souvenir:${string}` | 'dry' | 'file' | 'askWeather'
   | 'buy:water' | 'buy:snack' | 'buy:meal' | 'buy:beer' | 'charge' | 'bath' | 'clinic' | 'toilet' | 'continue'
   | `warp:${string}` | `scale:${number}` | `goal:${string}`;
 
@@ -239,6 +240,9 @@ export function step(s: GameState, input: Input, dtReal: number) {
   s.slowReason = reason;
   // ヘリが近くで降りてくる・吊り上げているときは、早送りを弱めて見せる
   s.scaleCap = reason ? null : heliCap(s);
+  // 困っている人のそばでは、声をかけられるように早送りを弱める（1 人につき実時間で 12 秒まで）
+  const near = helpTarget(s, 20);
+  if (near && !reason && (near.shownT ?? 0) < 12) { near.shownT = (near.shownT ?? 0) + dtReal; s.scaleCap = Math.min(s.scaleCap ?? Infinity, 1.5); }
   // 小屋の中を歩いているあいだに、何時間もたってしまわないようにする
   const scale = reason ? 1 : Math.min(s.timeScale, s.scaleCap ?? Infinity, s.inside ? 10 : Infinity);
   let remain = Math.min(dtReal, 0.1) * scale;
@@ -1257,6 +1261,14 @@ function doAction(s: GameState, a: Action) {
       p.mental = Math.min(100, p.mental + 4);
       say(s, `配信のコメント「${pick(s.rng, ['きれい！', 'がんばれー！', 'その山どこ？', '行ってみたい', '888888'])}」`, 'info', 1.5);
     }
+    return;
+  }
+  if (a.startsWith('help:')) {
+    const r = giveHelp(s, a.slice(5));
+    if (!r) { say(s, '今はできない', 'warn'); return; }
+    s.events.push({ type: 'help', good: r.good });
+    say(s, `「${r.reply}」`, 'good', 2);
+    say(s, `💡 ${r.learn}`, 'info', 2);
     return;
   }
   if (a.startsWith('repel:')) { repel(s, a.slice(6)); return; }

@@ -962,3 +962,15 @@ body.endOn #checkUi, body.cinema #checkUi { display: none; }
 .souv b { font-size: 12px; line-height: 1.35; }
 .souv small { font-size: 10.5px; color: var(--sub); line-height: 1.35; }
 .souv .lock canvas { filter: brightness(0) opacity(0.35); }
+
+/* 困っている人に声をかける */
+#help { position: fixed; left: 50%; top: calc(var(--st) + 30%); transform: translateX(-50%); width: min(92vw, 500px); padding: 10px 12px; border-radius: 16px; background: rgba(14, 44, 52, 0.92); border: 1px solid rgba(130, 220, 220, 0.55); z-index: 6; }
+#helpTitle { font-size: 13px; line-height: 1.45; margin-bottom: 8px; }
+#helpTitle b { font-size: 14.5px; }
+#helpTitle q { color: #c9f0ee; }
+#helpBtns { display: flex; gap: 7px; flex-wrap: wrap; }
+#helpBtns button { flex: 1 1 130px; padding: 8px 8px; border-radius: 12px; font-size: 13px; font-weight: 700; line-height: 1.3; }
+#helpBtns button small { display: block; font-size: 10.5px; font-weight: 400; color: var(--sub); }
+#helpBtns button:disabled { opacity: 0.5; }
+@media (orientation: landscape) and (max-height: 520px) { #help { top: calc(var(--st) + 48px); width: min(58vw, 500px); padding: 8px 10px; } }
+body.helping #banner { display: none; }

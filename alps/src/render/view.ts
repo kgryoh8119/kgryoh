@@ -8,7 +8,7 @@ import { bldsNear } from '../sim/buildings.ts';
 import { has, packKg, WEAPONS } from '../sim/gear.ts';
 import { shakeAmp } from '../sim/rockfall.ts';
 import type { Rings } from './ground.ts';
-import type { GameState, GameEvent } from '../sim/state.ts';
+import type { GameState, GameEvent, Npc } from '../sim/state.ts';
 import type { WeatherKind } from '../sim/weather.ts';
 import { dayOfYear, sunPosition } from '../sim/season.ts';
 import { charaById, bodyScale } from '../sim/chara.ts';
@@ -24,6 +24,7 @@ import { createLabels } from './labels.ts';
 import { createSigns } from './signs.ts';
 import { createCrags } from './crags.ts';
 import { createRidgeCrags } from './ridgecrags.ts';
+import type { NpcKind } from '../sim/folk.ts';
 import { createInterior } from './interior.ts';
 import { ROOMS, dirToRoom, roomToWorld, type Inside, type Seat } from '../sim/interior.ts';
 import { createHeli, type HeliView } from './heli.ts';
@@ -315,12 +316,29 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     return t.snow[Math.min(t.nz - 1, Math.max(0, Math.round(z / t.cell))) * t.nx + Math.min(t.nx - 1, Math.max(0, Math.round(x / t.cell)))] > 0.12;
   }
 
-  function npcOutfit(look: number, kind: string, winter: boolean): Outfit {
+  function npcOutfit(look: number, kind: NpcKind, winter: boolean, n?: Pick<Npc, 'gid' | 'nth' | 'trouble' | 'party'>): Outfit {
     const base = randomOutfit(look, winter);
     const pick = (a: string[]) => a[look % a.length];
     if (kind === 'staff') return { ...base, model: pick(STAFF_MODELS), jacket: undefined, head: 'towel', hat: 0xf2f0ea, packL: 0, poles: false, axe: false, mat: false };
     if (kind === 'runner') return { ...base, model: pick(RUNNER_MODELS), jacket: winter ? base.jacket : undefined, pack: 0x222222, hat: 0xffffff, head: winter ? 'knit' : 'cap', packL: 12, poles: look % 2 === 0, axe: false, mat: false };
     if (kind === 'guide') return { ...base, model: pick(GUIDE_MODELS), jacket: 0xb02020, pack: 0x333333, hat: 0xffffff, head: 'helmet', packL: 40, poles: true, axe: winter };
+    const gid = n?.gid ?? look, nth = n?.nth ?? 0;
+    const light = { packL: 0, poles: false, axe: false, mat: false, rope: false, jacket: undefined };
+    // 足もとの軽い人：ザックもストックもなし。水のない人は小さなザックだけ
+    if (n?.trouble === 'sneaker') return { ...base, ...light, head: 'none', eyes: undefined };
+    if (n?.trouble === 'norain') return { ...base, ...light, packL: 14, head: 'none' };
+    if (n?.trouble === 'nowater' || n?.trouble === 'late' || n?.trouble === 'nolamp') return { ...base, ...light, packL: 14 };
+    // ツアー：先頭のガイドが小さな旗をザックに立てる
+    if (kind === 'tour') return nth === 0 ? { ...base, model: pick(GUIDE_MODELS), jacket: 0x1f6f8b, pack: 0x333333, hat: 0xf4f4f4, head: 'cap', packL: 40, poles: true, mat: false, extras: ['flag'] } : { ...base, packL: 26, poles: true, mat: false };
+    // 学生：そろいの色の上着と、大きな荷物
+    if (kind === 'student') return { ...base, jacket: OUTFIT_COLORS[gid % OUTFIT_COLORS.length], pack: OUTFIT_COLORS[(gid + 3 + nth) % OUTFIT_COLORS.length], packL: 70, poles: false, mat: true, eyes: undefined };
+    // 家族：大人と子ども
+    if (kind === 'family') return nth >= (n?.party ?? 3) - 1 || nth === 2 ? { ...base, ...light, model: 'Timmy', packL: 12, head: 'cap', eyes: undefined, jacket: winter ? base.jacket : undefined } : { ...base, packL: 26, poles: false, mat: false };
+    if (kind === 'photo') return { ...base, packL: 48, camera: true, poles: false };
+    if (kind === 'porter') return { ...base, model: 'Peasant_Man', porter: true, poles: false, head: 'towel', hat: 0xf2f0ea, jacket: undefined, eyes: undefined, mat: false };
+    if (kind === 'rescue') return { ...base, model: pick(GUIDE_MODELS), jacket: 0xe25a18, pack: 0x2a2a2a, hat: 0xf4f4f4, head: 'helmet', packL: 45, poles: false, rope: true, mat: false, gloves: 0x1e1e1e, axe: winter };
+    if (kind === 'solo') return { ...base, packL: 42, poles: true, mat: look % 3 === 0 };
+    if (kind === 'tourist') return { ...base, ...light, packL: look % 3 ? 0 : 12, head: look % 4 ? 'none' : 'cap', eyes: undefined, jacket: winter ? base.jacket : undefined };
     return base;
   }
 
@@ -439,7 +457,9 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     }
     for (const [id, pm] of members) if (!s.party.some((m) => m.id === id)) { scene.remove(pm.root); pm.dispose(); members.delete(id); }
     // すれ違う人（近い人から。画質が低いときは少なめ）
-    const maxN = quality === 'low' ? 3 : quality === 'mid' ? 5 : 6;
+    // 人だかり（高尾山の山頂や駅）と団体では、少し多めに
+    const many = s.npcs.some((n) => n.still || n.party >= 4);
+    const maxN = quality === 'low' ? (many ? 4 : 3) : quality === 'mid' ? (many ? 8 : 5) : many ? 11 : 6;
     const near = s.npcs
       .map((n) => ({ n, d: Math.hypot(n.x - p.x, n.z - p.z) }))
       .filter((o) => o.d < 160 && ground.inNear(o.n.x, o.n.z, 2))
@@ -450,7 +470,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     for (const { n } of near) {
       let pn = npcs.get(n.id);
       if (!pn) {
-        const made = make(npcOutfit(n.look, n.kind, winter), true);
+        const made = make(npcOutfit(n.look, n.kind, winter, n), true);
         if (!made) continue;
         pn = made;
         npcs.set(n.id, pn);
@@ -460,7 +480,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       const rain = s.weather.now.rain > 0.3 && n.kind !== 'staff';
       pn.update({
         x: n.x, y: n.y, z: n.z, heading: n.heading, speed: n.wait > 0 ? 0 : v, grade: gradeOf(`n${n.id}`), fatigue: (n.look % 50), breath: 0,
-        state: n.wait > 0 ? 'wait' : 'walk', lamp: night && n.kind !== 'staff',
+        state: n.wait > 0 ? ((n.trouble === 'nowater' || n.trouble === 'hurt') && !n.helped ? 'sit' : 'wait') : 'walk', lamp: night && n.kind !== 'staff' && n.trouble !== 'nolamp',
         jacket: rain ? OUTFIT_COLORS[(n.look >> 3) % OUTFIT_COLORS.length] : undefined, shiny: rain, puffy: winter && n.kind !== 'staff', fast,
         cover: rain ? OUTFIT_COLORS[(n.look >> 3) % OUTFIT_COLORS.length] : undefined, snow: snowUnder(s, n.x, n.z),
       }, anim, time);

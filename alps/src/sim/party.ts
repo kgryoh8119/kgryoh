@@ -8,6 +8,7 @@ import { FITNESS, pandolf, tobler, TUNE, type FitnessId } from './body.ts';
 import { freshBody, stepBody } from './physio.ts';
 import { has } from './gear.ts';
 import { say } from './log.ts';
+import { KINDS, KIND_NAME, crowdMul, crowdsOf, greeting, pickKind, pickTrouble, troubleDef, type NpcKind } from './folk.ts';
 import { incidentBusy, markIncident } from './incident.ts';
 import type { GameState, Member, Npc, Animal } from './state.ts';
 
@@ -99,9 +100,6 @@ function talk(s: GameState, m: Member) {
 
 // ---------------------------------------------------------------- すれ違う登山者
 
-const GREET_UP = ['こんにちは！', 'こんにちは〜', 'お疲れさまです', 'がんばってください！'];
-const GREET_DOWN = ['こんにちは！ どうぞお先に', 'こんにちは。この先、岩場ですよ', 'こんにちは〜 もう少しで小屋ですよ', 'お先にどうぞ！'];
-
 /** 登山者が歩く道（プレイヤーの経路か、いちばん近い登山道） */
 function pathAround(s: GameState): { pts: { x: number; z: number; y: number }[]; i: number } | null {
   const p = s.player, t = s.terrain;
@@ -120,13 +118,36 @@ export function stepNpcs(s: GameState, dt: number) {
   const p = s.player, t = s.terrain;
   const h = s.clock;
   const timeF = h < 3.5 || h > 19 ? 0 : h < 5 ? 0.3 : h < 16 ? 1 : h < 18 ? 0.4 : 0.1;
-  const maxN = Math.round(2 + 10 * s.season.crowd * timeF);
-  if (s.npcs.length < maxN && chance(s.rng, (dt / 60) * s.season.crowd * timeF * 1.2)) spawnNpc(s);
+  const crowd = s.season.crowd * crowdMul(s);
+  const maxN = Math.round(2 + 10 * crowd * timeF);
+  let moving = 0;
+  for (const n of s.npcs) if (!n.still) moving++;
+  if (moving < maxN && chance(s.rng, (dt / 60) * crowd * timeF * 1.2)) spawnNpc(s);
+  stepCrowds(s, timeF);
   for (let i = s.npcs.length - 1; i >= 0; i--) {
     const n = s.npcs[i];
     const dP = Math.hypot(n.x - p.x, n.z - p.z);
     n.speechT -= dt;
     if (n.speechT <= 0) n.speech = null;
+    if (n.still) {
+      if (dP > 260) { s.npcs.splice(i, 1); continue; }
+      if (dP < 3 && !n.greeted && !p.fit.skills?.includes('bear')) {
+        n.greeted = true;
+        n.speech = greeting(s, n, false); n.speechT = 4;
+        s.stats.greeted++;
+        s.events.push({ type: 'speech', who: 'npc', id: n.id, text: n.speech });
+      }
+      continue;
+    }
+    if (n.trouble && !n.helped) {
+      const d = troubleDef(n.trouble);
+      // 見えたところで知らせ、近くに来たら立ち止まって話せるようにする
+      if (dP < 22 && !(s.stats.helpSeen ??= []).includes(n.trouble)) {
+        s.stats.helpSeen.push(n.trouble);
+        say(s, `気になる人がいる：${d.sees}`, 'warn', 1.5);
+      }
+      if (dP < 7) n.wait = Math.max(n.wait, 1);
+    }
     // 近づいてきたら道を譲る（下ってくる人が譲るのがマナー）
     const ahead = pointAt(n, n.s + n.dir * 2);
     const goingDown = ahead.y < n.y - 0.2;
@@ -147,9 +168,9 @@ export function stepNpcs(s: GameState, dt: number) {
       n.speechT = 4;
       s.events.push({ type: 'speech', who: 'npc', id: n.id, text });
       say(s, `登山者「${text}」（引き返していった）`, 'info');
-    } else if (dP < 4.5 && !n.greeted) {
+    } else if (dP < 4.5 && !n.greeted && !(n.trouble && !n.helped)) {
       n.greeted = true;
-      let text = n.kind === 'staff' ? 'こんにちは。小屋はもうすぐですよ' : n.kind === 'runner' ? 'こんにちは！ 失礼します！' : pick(s.rng, goingDown ? GREET_DOWN : GREET_UP);
+      let text = greeting(s, n, goingDown);
       let extra = '';
       // 主人公によって、すれ違う人の反応が変わる
       if (sk.includes('gorilla')) text = pick(s.rng, ['ゴ、ゴリラ…？ こんにちは…', 'えっ、ゴリラ！？', '（写真を撮られた）']);
@@ -167,7 +188,7 @@ export function stepNpcs(s: GameState, dt: number) {
       n.speechT = 4;
       s.stats.greeted++;
       s.events.push({ type: 'speech', who: 'npc', id: n.id, text });
-      say(s, `すれ違った登山者「${text}」${extra}`, 'info');
+      say(s, `すれ違った${KIND_NAME[n.kind]}「${text}」${extra}`, 'info');
       p.mental = Math.min(100, p.mental + 1.5 * (p.fit.greetMul ?? 1));
     }
     if (n.wait > 0) n.wait -= dt;
@@ -266,7 +287,29 @@ function onewaySwap(t: GameState['terrain'], path: { x: number; z: number; y: nu
   return out;
 }
 
-export function spawnNpc(s: GameState, opts: { ahead?: number; toward?: boolean } = {}) {
+/** 人だかり（高尾山の山頂・ケーブルカーの駅）：近づいたら、立って休んでいる人を並べる */
+function stepCrowds(s: GameState, timeF: number) {
+  if (s.season.crowd <= 0 || timeF < 0.4) return;
+  for (const c of crowdsOf(s.terrain)) {
+    if (Math.hypot(c.x - s.player.x, c.z - s.player.z) > 200) continue;
+    if (s.npcs.some((n) => n.still && Math.hypot(n.x - c.x, n.z - c.z) < c.r + 2)) continue;
+    const n = Math.round(c.n * Math.min(1.3, s.season.crowd * crowdMul(s) * 0.6));
+    let gid = 0;
+    for (let k = 0; k < n; k++) {
+      // 2〜3 人ずつ向かい合って立つ
+      const g = Math.floor(k / 3), ga = g * 2.4 + 0.7, gr = c.r * (0.35 + 0.6 * ((g * 0.618) % 1)), a = (k % 3) * 2.1 + g;
+      const x = c.x + Math.cos(ga) * gr + Math.cos(a) * 0.85, z = c.z + Math.sin(ga) * gr + Math.sin(a) * 0.85;
+      if (k % 3 === 0) gid = s.nextId;
+      const kind: NpcKind = g % 2 ? 'tourist' : 'family';
+      s.npcs.push({
+        id: s.nextId++, x, z, y: heightAt(s.terrain, x, z), heading: Math.atan2(-Math.cos(a), -Math.sin(a)), path: [], s: 0, len: 0, dir: 1, v: 0, aside: 0,
+        greeted: false, wait: 1e9, look: Math.floor(s.rng() * 1000), party: 3, kind, gid, nth: k % 3, still: true, speech: null, speechT: 0,
+      });
+    }
+  }
+}
+
+export function spawnNpc(s: GameState, opts: { ahead?: number; toward?: boolean; kind?: NpcKind; trouble?: Npc['trouble'] } = {}) {
   const ar = pathAround(s);
   if (!ar) return;
   const { pts, i } = ar;
@@ -295,14 +338,19 @@ export function spawnNpc(s: GameState, opts: { ahead?: number; toward?: boolean 
   }
   const here = cum[hi];
   const s0 = clamp(here + off, 5, len - 5);
-  const kind: Npc['kind'] = chance(s.rng, 0.06) ? 'runner' : chance(s.rng, 0.08) ? 'guide' : 'hiker';
-  const size = kind === 'runner' ? 1 : chance(s.rng, 0.35) ? 2 + Math.floor(s.rng() * 3) : 1;
-  const v = kind === 'runner' ? range(s.rng, 1.8, 2.6) : range(s.rng, 0.75, 1.15);
+  const kind = opts.kind ?? pickKind(s), def = KINDS[kind];
+  const trouble = opts.trouble ?? (opts.kind ? undefined : pickTrouble(s, kind));
+  if (trouble) s.troubleAt = s.hours;
+  // 組の人数。ふつうの登山者は 1 人が多い。困っている人は 1 人でいる
+  const [n0, n1] = def.size;
+  const size = trouble ? 1 : kind === 'hiker' && !chance(s.rng, 0.35) ? 1 : n0 + Math.floor(s.rng() * (n1 - n0 + 1));
+  const v = range(s.rng, def.v[0], def.v[1]);
+  const gid = s.nextId;
   for (let k = 0; k < size; k++) {
     const sp = clamp(s0 - dir * k * 3.4, 0, len);
     const n = {
-      id: s.nextId++, x: 0, z: 0, y: 0, heading: 0, path, s: sp, len, dir, v, aside: 0, greeted: false, wait: 0,
-      look: Math.floor(s.rng() * 1000), party: size, kind: k === 0 ? kind : 'hiker', speech: null, speechT: 0, cum,
+      id: s.nextId++, x: 0, z: 0, y: 0, heading: 0, path, s: sp, len, dir, v, aside: 0, greeted: false, wait: trouble && troubleDef(trouble).still ? 1e9 : 0,
+      look: Math.floor(s.rng() * 1000), party: size, kind, gid, nth: k, trouble, speech: null, speechT: 0, cum,
     } as Npc & { cum: Float32Array };
     const q = pointAt(n, sp);
     n.x = q.x; n.z = q.z; n.y = q.y;

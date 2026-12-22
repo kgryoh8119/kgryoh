@@ -738,7 +738,7 @@ function settleTrip(s: GameState, courseId: string | null): string {
     courseId, outcome, summits: st.summits, season: s.season.id, play: s.play, nights: st.nights,
     walkHours: st.walkT / 3600, ct: s.route ? s.route.hours : null, endClock: s.clock, days: s.day + 1,
     slips: st.slips, slides: st.slides, rockHits: st.rockHits, maxKg: st.maxKg, zoneT: st.zoneT, helmetBad: st.helmetBad, zones: st.zones,
-    animals: st.animals, repelled: st.repelled, disturbed: st.disturbed, greeted: st.greeted, photos: st.photos, sunrise: st.sunrise,
+    animals: st.animals, repelled: st.repelled, disturbed: st.disturbed, greeted: st.greeted, helped: st.helped, photos: st.photos, sunrise: st.sunrise,
     charaId: p.charaId, hazard: s.hazardLevel, party: s.party.length + 1, exp: s.off.exp, plants: s.off.plants,
   };
   const cr = career();
@@ -817,6 +817,7 @@ function showEnd(s: GameState) {
     ['山頂', st.summits.length ? st.summits.join('・') : '—'],
     ['泊まり', st.nights.length ? st.nights.map((n) => `${n.where}（${STAY_LABEL[n.style]}）`).join('・') : '—'],
     ['あいさつした人', `${st.greeted} 人`],
+    ...(st.helped ? [['手を貸した人', `${st.helped} 人`] as [string, string]] : []),
     ['出会った動物', st.animals.length ? st.animals.join('・') : '—'],
     ['使ったお金', `${st.spent.toLocaleString()} 円`],
     ['つまずき・滑落', `${st.slips} 回・${st.slides} 回`],
@@ -1033,7 +1034,7 @@ boot().catch((e) => {
     for (const src of pickSources(state, n)) if (spawnRock(state, src.x, src.z, r, 3)) k++;
     return k;
   },
-  spawnNpc: () => state && spawnNpc(state, { ahead: 25, toward: true }),
+  spawnNpc: (o = {}) => state && spawnNpc(state, { ahead: 25, toward: true, ...o }),
   quake: (I?: number) => state && startQuake(state, I),
   /** 確認モード：名前（「槍の穂先/山頂の岩場と祠」や「山頂/奥穂高岳」）で場所を選ぶ。名前なしなら一覧を開く */
   check: (name?: string, season: SeasonId = 'summer', hour = 9) => {

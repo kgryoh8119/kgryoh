@@ -40,6 +40,8 @@ export interface TripSummary {
   /** 驚かせてしまった保護動物 */
   disturbed: number;
   greeted: number;
+  /** 困っている人に手を貸した回数（昔の呼び出しにはない） */
+  helped?: number;
   photos: number;
   /** ご来光を見た山頂 */
   sunrise: string | null;
@@ -55,7 +57,7 @@ export interface TripSummary {
 
 export type MedalId =
   | 'first' | 'yari' | 'okuho' | 'hyaku' | 'm3000' | 'kiretto' | 'jandarm' | 'omote' | 'yariho' | 'goraiko' | 'raicho' | 'bear'
-  | 'winter' | 'noslip' | 'retreat' | 'huts' | 'tent' | 'early' | 'fast' | 'photo' | 'greet' | 'helmet' | 'bokka' | 'family' | 'rescue' | 'flora';
+  | 'winter' | 'noslip' | 'retreat' | 'huts' | 'tent' | 'early' | 'fast' | 'photo' | 'greet' | 'helmet' | 'bokka' | 'family' | 'rescue' | 'flora' | 'helper' | 'samaritan';
 
 export interface MedalDef {
   id: MedalId;
@@ -92,6 +94,8 @@ export const MEDALS: MedalDef[] = [
   { id: 'family', name: '親子登山', icon: '👶', how: '赤ちゃんを背負って山頂に立ち、下山する', xp: 100 },
   { id: 'rescue', name: '生還', icon: '🚁', how: '救助されて生きて帰る', xp: 30 },
   { id: 'flora', name: '花を守る人', icon: '🌼', how: '2,500 m を超える山を、高山植物を踏まずに登って下山する', xp: 40 },
+  { id: 'helper', name: '手を貸す人', icon: '🤝', how: '山で困っている人に声をかけて、手を貸す', xp: 40 },
+  { id: 'samaritan', name: '山の助け合い', icon: '🌟', how: '困っている人に、あわせて 10 回手を貸す', xp: 120 },
 ];
 
 export const medalDef = (id: MedalId) => MEDALS.find((m) => m.id === id)!;
@@ -145,7 +149,7 @@ export interface ConnDef {
 
 export const CONNS: ConnDef[] = [
   { id: 'hut', name: '山小屋の主人', icon: '🏠', how: '山小屋に 3 回泊まる', perk: '小屋の宿泊が 15% 安い' },
-  { id: 'rescue', name: '山岳救助隊', icon: '🚁', how: '登山家レベル 8、または救助されて生還する', perk: '救助が早く来る・救助の費用が半分' },
+  { id: 'rescue', name: '山岳救助隊', icon: '🚁', how: '登山家レベル 8、救助されて生還する、または困っている人に 5 回手を貸す', perk: '救助が早く来る・救助の費用が半分' },
   { id: 'hunter', name: '猟友会', icon: '🦌', how: 'クマを追い払う', perk: '猟銃（威嚇射撃）を持てる・クマ撃退スプレーが半額' },
   { id: 'photo', name: '山岳写真家', icon: '📷', how: '勲章「山岳写真家」', perk: '一眼カメラ・三脚を 1 kg 軽いものに替えてくれる' },
   { id: 'bokka', name: '歩荷さん', icon: '🎒', how: '勲章「歩荷」', perk: '小屋で買う水・食べ物が半額' },
@@ -178,6 +182,8 @@ export interface CareerSave {
   greeted: number;
   /** 歩いた経験（m）：歩行・岩稜・雪上・読図・バランス。昔の記録にはない（0 とみなす） */
   exp?: Partial<Record<TechId, number>>;
+  /** 手を貸した回数。昔の記録にはない */
+  helped?: number;
   /** 傷めた高山植物の上を歩いた距離の合計（m）。昔の記録にはない */
   plants?: number;
 }
@@ -281,6 +287,7 @@ export function settleCareer(cr: CareerSave, t: TripSummary, levelUpMsg = true):
   const mul = (SEASON_XP[t.season] ?? 1) * (PLAY_XP[t.play] ?? 1);
   cr.trips++;
   cr.greeted += t.greeted;
+  if (t.helped) { cr.helped = (cr.helped ?? 0) + t.helped; const v = 15 * Math.min(5, t.helped); xp += v; lines.push(`困っている人に手を貸した（${t.helped} 回）：+${v}`); }
   cr.photos += t.photos;
   // 経験は、倒れた山行では残らない
   if (t.exp && t.outcome !== 'dead') {
@@ -363,6 +370,8 @@ export function settleCareer(cr: CareerSave, t: TripSummary, levelUpMsg = true):
   give('bokka', ok && t.maxKg >= 20);
   give('family', ok && t.charaId === 'papa' && sm.size > 0);
   give('rescue', t.outcome === 'rescued');
+  give('helper', ok && !!t.helped);
+  give('samaritan', (cr.helped ?? 0) >= 10);
   give('flora', ok && t.plants !== undefined && t.plants < 1 && t.summits.some((n) => (peakDef(n)?.alt ?? 0) > 2500));
   for (const id of got) {
     const m = medalDef(id);
@@ -390,7 +399,7 @@ export function settleCareer(cr: CareerSave, t: TripSummary, levelUpMsg = true):
   const conns: ConnId[] = [];
   const addConn = (id: ConnId, cond: boolean) => { if (cond && !cr.conns.includes(id)) { cr.conns.push(id); conns.push(id); } };
   addConn('hut', cr.hutNights >= 3);
-  addConn('rescue', after >= 8 || t.outcome === 'rescued');
+  addConn('rescue', after >= 8 || t.outcome === 'rescued' || (cr.helped ?? 0) >= 5);
   addConn('hunter', t.repelled.includes('クマ'));
   addConn('photo', !!cr.medals.photo);
   addConn('bokka', !!cr.medals.bokka);
