@@ -396,6 +396,9 @@ export function createLandmarks(): Landmarks {
   let boards: { q: Marks['boards'][number]; mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshLambertMaterial> }[] = [];
   let tiers: { x: number; z: number; dx: number; dz: number; w: number; d: number; ys: number[] }[] = [];
 
+  /** 土止めの上の平らな土（足の高さ用） */
+  let dikes: { x: number; z: number; ux: number; uz: number; L: number; nx: number; nz: number; ya: number; yb: number; r: number }[] = [];
+
   /** 乗り物の形（原点は索・レールの上。z が進む向き） */
   function moverGeo(kind: 'chair' | 'gondola' | 'car') {
     const b = new Buf(), X = (k: number): V3 => [k, 0, 0], Y = (k: number): V3 => [0, k, 0], Zz = (k: number): V3 => [0, 0, k];
@@ -424,7 +427,7 @@ export function createLandmarks(): Landmarks {
     for (const m of far) { group.remove(m); m.geometry.dispose(); }
     for (const m of movers) { group.remove(m.near, m.far); m.near.geometry.dispose(); m.near.dispose(); m.far.dispose(); }
     for (const q of boards) { group.remove(q.mesh); q.mesh.geometry.dispose(); q.mesh.material.map?.dispose(); q.mesh.material.dispose(); }
-    far = []; movers = []; tiers = []; boards = [];
+    far = []; movers = []; tiers = []; dikes = []; boards = [];
     M = t.marks; T = t;
     near.visible = over.visible = false;
     if (!M) return;
@@ -488,6 +491,21 @@ export function createLandmarks(): Landmarks {
       const mx = (p.x + q.x) / 2, mz = (p.z + q.z) / 2, y0 = surf(q.x, q.z) + 0.75, ym = (y0 + y + 0.75) / 2 - 0.12;
       b.bar([q.x, y0, q.z], [mx, ym, mz], 0.016, ROPE); b.bar([mx, ym, mz], [p.x, y + 0.75, p.z], 0.016, ROPE);
     });
+    // 丸太の土止め：杭で留めた 2 段の丸太と、その山側にたまった平らな土
+    dikes = [];
+    for (const f of M.dikes) for (let i = 1; i < f.length; i++) {
+      const p = f[i - 1], q = f[i];
+      if (!vis(p, 160)) continue;
+      const yp = surf(p.x, p.z), yq = surf(q.x, q.z), lx = q.x - p.x, lz = q.z - p.z, L = Math.hypot(lx, lz), ux = lx / L * 0.06, uz = lz / L * 0.06, w = 0.86 + 0.24 * hash2(Math.round(p.x * 3), Math.round(p.z * 3), 23);
+      for (const h of [0.06, 0.22]) b.bar([p.x - ux, yp + h, p.z - uz], [q.x + ux, yq + h, q.z + uz], 0.085, WOOD, w * 0.86);
+      for (const u of [0.18, 0.82]) { const x = p.x + lx * u - p.nx * 0.13, z = p.z + lz * u - p.nz * 0.13, y = yp + (yq - yp) * u; b.bar([x, y - 0.3, z], [x, y + 0.38, z], 0.045, WOOD_D); }
+      // 土：丸太の上の高さで山側へのばし、地面に届く所まで
+      const reach = (c: typeof p, y: number) => { let r = 0.2; while (r < 2.6 && surf(c.x + c.nx * r, c.z + c.nz * r) < y) r += 0.1; return r; };
+      const ya = yp + 0.27, yb = yq + 0.27, ra = reach(p, ya), rb = reach(q, yb), snowy = snowAt(t, p.x, p.z);
+      const soil = snowy ? C(232, 236, 242) : M.worn.some((c) => c.red && Math.hypot(c.x - p.x, c.z - p.z) < c.r) ? C(118, 91, 70) : C(132, 109, 82);
+      b.quad([p.x, ya, p.z], [q.x, yb, q.z], [q.x + q.nx * rb, Math.min(yb, surf(q.x + q.nx * rb, q.z + q.nz * rb)) + 0.01, q.z + q.nz * rb], [p.x + p.nx * ra, Math.min(ya, surf(p.x + p.nx * ra, p.z + p.nz * ra)) + 0.01, p.z + p.nz * ra], soil, w);
+      dikes.push({ x: p.x, z: p.z, ux: lx / L, uz: lz / L, L, nx: p.nx, nz: p.nz, ya, yb, r: Math.min(ra, rb) });
+    }
     for (const f of M.deer) for (let i = 1; i < f.length; i++) {
       // シカよけの柵：高さ 1.8 m の支柱を 3 m ごと、網は横の線で
       const p = f[i - 1], q = f[i], n = Math.ceil(Math.hypot(q.x - p.x, q.z - p.z) / 3);
@@ -637,6 +655,10 @@ export function createLandmarks(): Landmarks {
       for (const q of tiers) {
         const a = (x - q.x) * q.dx + (z - q.z) * q.dz, s = (x - q.x) * q.dz - (z - q.z) * q.dx;
         if (Math.abs(s) < q.w && a >= 0 && a < q.d * q.ys.length) return q.ys[Math.floor(a / q.d)];
+      }
+      for (const q of dikes) {
+        const dx = x - q.x, dz = z - q.z, a = dx * q.ux + dz * q.uz, s = dx * q.nx + dz * q.nz;
+        if (a >= 0 && a <= q.L && s >= -0.09 && s < q.r) return q.ya + (q.yb - q.ya) * (a / q.L);
       }
       return null;
     },

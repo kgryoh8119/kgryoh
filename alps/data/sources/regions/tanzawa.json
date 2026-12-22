@@ -1573,6 +1573,13 @@
     "https://www.openstreetmap.org/way/212260551"
    ],
    "note": "両端の位置は OSM、長さ267 m。塔の高さ22 m（橋げたから上）とケーブルの形は推定。渡ることはできない（景色だけ）。"
+  },
+  {
+   "id": "tono_dikes",
+   "name": "塔ノ岳・鍋割山の広場の丸太の土止め",
+   "sure": "estimated",
+   "sources": [],
+   "note": "本数・位置・長さは推定。ゆるい斜面の等高線に沿わせ、道・建物・標識・柵をよけて置く（src/sim/landmarks.ts の dikes）。"
   }
  ]
 }

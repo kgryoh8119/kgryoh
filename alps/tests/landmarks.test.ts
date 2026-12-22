@@ -7,6 +7,8 @@ import { buildTerrain } from '../src/sim/terrain.ts';
 import { PRACTICE } from '../src/sim/practice.ts';
 import { treesNear } from '../src/sim/trees.ts';
 import { onPlaza } from '../src/sim/landmarks.ts';
+import { buildRivers } from '../src/render/structs.ts';
+import { creekLine, forgetCreeks } from '../src/render/creek.ts';
 
 const load = (id: string): Terrain => {
   const D = new URL(`../public/data/${id}/`, import.meta.url);
@@ -101,5 +103,53 @@ describe('塔ノ岳と大倉', () => {
     for (const a of near) for (const b of near) if (a !== b) expect(insideHut(a, b.x, b.z, 0), `${a.label}/${b.label}`).toBe(false);
     for (const p of [q.bus, q.box, q.post, q.wash, q.gate, ...q.cars]) expect(near.some((h) => insideHut(h, p.x, p.z, 0.3))).toBe(false);
     expect(q.cars.length).toBeGreaterThan(20);
+  });
+});
+
+describe('沢の水と土止め', () => {
+  it('6号路の沢は谷底を流れ、登山道には重ならない', () => {
+    const t = load('takao'), p = t.places.find((q) => q.name === '大山橋')!;
+    let n = 0, low = 0, over = 0;
+    const t0 = performance.now();
+    t.rivers.forEach((line, i) => {
+      if (!line.some(([x, z]) => Math.hypot(x - p.x, z - p.z) < 400)) return;
+      const org = creekLine(t, i, () => false).slice();
+      forgetCreeks(t);
+      const now = creekLine(t, i, () => true);
+      expect(now.length).toBe(org.length);
+      now.forEach((q, k) => {
+        if (Math.hypot(q.x - p.x, q.z - p.z) > 400) return;
+        n++;
+        expect(Math.hypot(q.x - org[k].x, q.z - org[k].z)).toBeLessThan(8.5);
+        low += heightAt(t, org[k].x, org[k].z) - heightAt(t, q.x, q.z);
+        if (trailDistAt(t, q.x, q.z) < 1 && !t.bridges.some((b) => Math.hypot(b.x - q.x, b.z - q.z) < 12)) over++;
+      });
+      forgetCreeks(t);
+    });
+    console.log('点', n, '平均で下がった高さ', (low / n).toFixed(2), '道の上', over, 'ms', (performance.now() - t0).toFixed(0));
+    expect(n).toBeGreaterThan(100);
+    expect(low / n).toBeGreaterThan(0.3);
+    expect(over / n).toBeLessThan(0.05);
+  });
+  it('沢の水の面は上を向き、まん中が地面の上に出ている', () => {
+    const t = load('takao'), p = t.places.find((q) => q.name === '大山橋')!;
+    const g = buildRivers(t, p.x, p.z, 420, () => true, (x, z) => heightAt(t, x, z)), P = g.getAttribute('position'), N = g.getAttribute('normal');
+    expect(P.count).toBeGreaterThan(300);
+    for (let i = 0; i < P.count; i++) {
+      expect(N.getY(i)).toBeGreaterThan(0);
+      if (i % 3 === 1) expect(P.getY(i) - heightAt(t, P.getX(i), P.getZ(i))).toBeCloseTo(0.07, 1);
+    }
+  });
+  it('塔ノ岳の土止めは裸地にあり、道・建物をふさがない', () => {
+    const t = load('tanzawa'), D = t.marks!.dikes, p = t.places.find((q) => q.name === '塔ノ岳')!;
+    const near = D.filter((f) => Math.hypot(f[0].x - p.x, f[0].z - p.z) < 30);
+    console.log(D.map((f) => f.length).join(','), near.length);
+    expect(near.length).toBeGreaterThanOrEqual(4);
+    for (const f of D) for (const q of f) {
+      expect(trailDistAt(t, q.x, q.z)).toBeGreaterThan(2);
+      expect(t.huts.some((h) => insideHut(h, q.x, q.z, 1))).toBe(false);
+      // 山側のほうが高い
+      expect(heightBase(t, q.x + q.nx * 2, q.z + q.nz * 2)).toBeGreaterThan(heightBase(t, q.x, q.z));
+    }
   });
 });

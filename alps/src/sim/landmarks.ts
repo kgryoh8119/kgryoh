@@ -76,6 +76,8 @@ export interface Marks {
   fences: XZ[][];
   /** ロープの柵（杭と 1 本のロープ） */
   ropeFences: XZ[][];
+  /** 丸太の土止め：等高線に沿って並ぶ点。(nx, nz) は山側の向き */
+  dikes: (XZ & { nx: number; nz: number })[][];
   /** 板に名前を書いた標識。h は板のまん中の高さ（地面・床から）、post は柱つき（自立）、w・th は板の大きさ */
   boards: (XZ & { yaw: number; y: number | null; h: number; w: number; th: number; post: boolean; text: string; sub?: string })[];
   /** 大倉のターミナル：転回場の島、停まっているバス、停留所の柱、登山届のポスト */
@@ -109,6 +111,8 @@ interface Def {
   ropes?: { kind: Rope['kind']; gap: number; posts: LL[]; h: number; every: number; speed: number; note: string }[];
   plazas?: { at: LL; r: number; kind: PlazaKind; rect?: [number, number, number] }[];
   /** 山頂の草地の、土の出る割合（推定） */
+  /** 山頂の裸地の丸太の土止め：山頂からの低さ（m）ごとに、等高線に沿って */
+  dikes?: { peak: string; drops: number[]; r: [number, number] }[];
   worn?: { peak: string; r: number; k: number; red?: boolean }[];
   /** 山頂の埋まった石の数、ふちのロープ柵の半径、大きな標識（どれも推定） */
   top?: { peak: string; stones: number; rope: [number, number]; sign: string }[];
@@ -187,6 +191,8 @@ const DEFS: Partial<Record<RegionId, Def>> = {
     ],
     // 風の吊り橋：長さ 267 m。両端は OSM way 212260551。塔の高さは推定
     bridge: { a: [35.40484, 139.170248], b: [35.40616, 139.172675], tower: 22 },
+    // 丸太の土止め。段の数・位置・長さは推定（裸地のゆるい斜面で、道・建物・段・柵にかからない所を地形から選ぶ）
+    dikes: [{ peak: '塔ノ岳', drops: [0.7, 1.5, 2.4], r: [6, 25] }, { peak: '鍋割山', drops: [0.6, 1.3], r: [6, 20] }],
     top: [{ peak: '塔ノ岳', stones: 150, rope: [19, 27], sign: '塔ノ岳' }],
     worn: [{ peak: '塔ノ岳', r: 44, k: 1.5, red: true }, { peak: '鍋割山', r: 27, k: 0.8 }, { peak: '丹沢山', r: 24, k: 0.6 }],
     seats: [
@@ -340,7 +346,7 @@ export function addLandmarks(t: Terrain) {
   const def = DEFS[t.region.id];
   if (!def) return;
   const xz = toXZ(t);
-  const M: Marks = { rails: [], ropes: [], plazas: [], worn: [], tables: [], benches: [], tiers: [], fences: [], ropeFences: [], boards: [], terminal: null, bridge: null, deer: [], bits: [], statue: null, crops: [], noTree: new Set() };
+  const M: Marks = { rails: [], ropes: [], plazas: [], worn: [], tables: [], benches: [], tiers: [], fences: [], ropeFences: [], dikes: [], boards: [], terminal: null, bridge: null, deer: [], bits: [], statue: null, crops: [], noTree: new Set() };
   t.marks = M;
   const peak = (n: string) => t.places.find((p) => p.name === n && p.kind === 'peak');
   const inBox = (x: number, z: number, m: number) => t.huts.some((hb) => insideHut(hb, x, z, m)) || bldsNear(t, x, z, m).some((hb) => insideHut(hb, x, z, m));
@@ -428,6 +434,34 @@ export function addLandmarks(t: Terrain) {
       if (s > bs) { bs = s; best = { x, z }; }
     }
     if (best) M.boards.push({ ...best, yaw: 0, y: null, h: 3.1, w: 2.3, th: 0.7, post: true, text: q.sign, sub: `${altOf(p)} m` });
+  }
+  for (const q of def.dikes ?? []) {
+    const p = peak(q.peak);
+    if (!p) continue;
+    const top = heightBase(t, p.x, p.z), tierAt = (x: number, z: number) => M.tiers.some((b) => { const dx = Math.sin(b.yaw), dz = Math.cos(b.yaw), a = (x - b.x) * dx + (z - b.z) * dz, s = (x - b.x) * dz - (z - b.z) * dx; return a > -2 && a < b.n * b.d + 1.5 && Math.abs(s) < b.w / 2 + 1; });
+    for (const [n, drop] of q.drops.entries()) {
+      let run: Marks['dikes'][number] = [];
+      const flush = () => { if (run.length >= 3) M.dikes.push(run); run = []; };
+      let last: XZ | null = null;
+      for (let k = 0; k <= 720; k++) {
+        const a = (k / 720) * Math.PI * 2, sx = Math.sin(a), sz = Math.cos(a);
+        let r = q.r[0];
+        while (r < q.r[1] && heightBase(t, p.x + sx * r, p.z + sz * r) > top - drop) r += 0.25;
+        const x = p.x + sx * r, z = p.z + sz * r;
+        const gx = (heightBase(t, x + 1.5, z) - heightBase(t, x - 1.5, z)) / 3, gz = (heightBase(t, x, z + 1.5) - heightBase(t, x, z - 1.5)) / 3, g = Math.hypot(gx, gz);
+        const ok = r > q.r[0] && r < q.r[1] && g > 0.09 && g < 0.55 && trailDistAt(t, x, z) > 2.4 && !inBox(x, z, 2) && !tierAt(x, z)
+          && ![...M.tables, ...M.benches].some((b) => Math.hypot(b.x - x, b.z - z) < 1.8) && !M.boards.some((b) => b.post && Math.hypot(b.x - x, b.z - z) < 2.2)
+          && !M.bits.some((b) => Math.hypot(b.x - x, b.z - z) < 1.5) && !M.ropeFences.some((f) => f.some((c) => Math.hypot(c.x - x, c.z - z) < 1.4));
+        if (!ok || (last && Math.hypot(last.x - x, last.z - z) > 3)) { flush(); last = null; if (!ok) continue; }
+        // 丸太 1 本は 1.9 m。5 本ごとに 1 本分あける（水を逃がし、人が通る）
+        if (last && Math.hypot(last.x - x, last.z - z) < 1.9) continue;
+        if (run.length === 6 + ((n + M.dikes.length) & 1)) { flush(); last = { x, z }; continue; }
+        run.push({ x, z, nx: gx / g, nz: gz / g }); last = { x, z };
+      }
+      flush();
+    }
+    // 土止めに重なる石は置かない
+    M.crops = M.crops.filter((c) => !M.dikes.some((f) => f.some((d) => Math.hypot(d.x - c.x, d.z - c.z) < 1.3 + c.s)));
   }
   if (def.terminal) {
     const q = def.terminal, island = { ...xz(q.island), hw: q.hw, hd: q.hd, yaw: q.yaw }, stop = xz(q.stop), box = xz(q.box);

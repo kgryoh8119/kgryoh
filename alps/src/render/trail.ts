@@ -5,7 +5,7 @@
 // 段の高さは、足を地面に合わせるとき（groundY）にも使う
 import * as THREE from 'three';
 import { clamp } from '../sim/noise.ts';
-import { S, F, hutsNear, insideHut, type Terrain } from '../sim/terrain.ts';
+import { S, F, hutsNear, insideHut, trailDistAt, type Terrain } from '../sim/terrain.ts';
 import type { TrailFeat } from '../sim/features.ts';
 import { onBare } from '../sim/landmarks.ts';
 import { hash2 } from '../sim/trees.ts';
@@ -484,7 +484,12 @@ export function buildTrailDetail(
   const YP = t.patch;
   const hosaki = YP && t.yari && Math.hypot(t.yari.x - px, t.yari.z - pz) < DETAIL_R + 250 && inNear(YP.x0, YP.z0, 6) && inNear(YP.x1, YP.z1, 6) ? buildHosaki(sb, t, surf) : null;
   const structGeo = sb.geometry();
-  const waterGeo = buildRivers(t, px, pz, 420, inNear, surf);
+  const wetStone = new THREE.Color();
+  const waterGeo = buildRivers(t, px, pz, 420, inNear, surf, (x, z, size, r) => {
+    if (Math.hypot(x - px, z - pz) > DETAIL_R || trailDistAt(t, x, z) < 0.9) return;
+    wetStone.copy(C(112, 112, 104)).multiplyScalar(0.72 + 0.45 * r);
+    deco(stones, x, surf(x, z) + size * 0.15, z, r * 40, size, size * (0.55 + 0.3 * r), size * 0.8, wetStone);
+  });
 
   function groundY(x: number, z: number): number | null {
     const hy = hosaki?.groundY(x, z);

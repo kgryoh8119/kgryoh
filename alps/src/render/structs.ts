@@ -1,5 +1,6 @@
 // 登山道の設備の形：ハシゴ・鎖・木の階段・木道・ロープの柵・橋・川の水面・ベンチ・ヘリポート
 // trail.ts が足もとの道を作るときに、同じ点の並びからいっしょに作る（近いところだけ）
+import { creekLine } from './creek.ts';
 import * as THREE from 'three';
 import { clamp } from '../sim/noise.ts';
 import { F, type Terrain } from '../sim/terrain.ts';
@@ -413,16 +414,29 @@ export function buildBridge(g: GeoBuf, d: Deck, surf: (x: number, z: number) => 
 
 // ---------------------------------------------------------------- 川の水面
 
-const WATER = C(88, 140, 138), WATER_DEEP = C(64, 110, 120), RAPID = C(206, 220, 222);
+const WATER = C(82, 104, 92), WATER_DEEP = C(48, 74, 74), RAPID = C(196, 210, 208);
 
 /** プレイヤーの近くの川を水面の帯にする。冬は雪に埋もれた沢を描かない */
-export function buildRivers(t: Terrain, px: number, pz: number, R: number, inNear: (x: number, z: number, m?: number) => boolean, surf: (x: number, z: number) => number) {
+export function buildRivers(t: Terrain, px: number, pz: number, R: number, inNear: (x: number, z: number, m?: number) => boolean, surf: (x: number, z: number) => number, bank?: (x: number, z: number, size: number, r: number) => void) {
   const pos: number[] = [], col: number[] = [], idx: number[] = [];
   const wet = (x: number, z: number) => (t.flags[clamp(Math.round(z / t.cell), 0, t.nz - 1) * t.nx + clamp(Math.round(x / t.cell), 0, t.nx - 1)] & F.WATER) !== 0;
   const snowAt = (x: number, z: number) => t.snow[clamp(Math.round(z / t.cell), 0, t.nz - 1) * t.nx + clamp(Math.round(x / t.cell), 0, t.nx - 1)];
   const c = new THREE.Color();
-  for (const line of t.rivers) {
-    let strip: { x: number; z: number; w: number; y: number; dx: number; dz: number; g: number }[] = [];
+  /** 地図の水面の印が続く長さ（m） */
+  const wetW = (x: number, z: number, dx: number, dz: number) => { let w = 0; for (let o = -15; o <= 15; o += 1.5) if (wet(x - dz * o, z + dx * o)) w += 1.5; return w; };
+  /** 地面が水色に塗られている広い川か。低い山の谷川は、まわりも水面でなければ塗られない（ground.ts の cellColor） */
+  const painted = (x: number, z: number, dx: number, dz: number) => {
+    if (wetW(x, z, dx, dz) < 3) return false;
+    if (t.region.id === 'alps') return true;
+    let k = 0;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if ((i || j) && wet(x + i * t.cell, z + j * t.cell)) k++;
+    return k >= 5;
+  };
+  for (const [n, line] of t.rivers.entries()) {
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const [x, z] of line) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+    if (px < x0 - R || px > x1 + R || pz < z0 - R || pz > z1 + R) continue;
+    let strip: { x: number; z: number; w: number; y: number; yl: number; yr: number; dx: number; dz: number; g: number }[] = [];
     const flush = () => {
       if (strip.length >= 2) {
         const b = pos.length / 3;
@@ -431,41 +445,42 @@ export function buildRivers(t: Terrain, px: number, pz: number, R: number, inNea
           const rapid = clamp((p.g - 0.12) / 0.25, 0, 1) * 0.6;
           for (const sd of [-1, 0, 1]) {
             const w = p.w / 2 * sd;
-            pos.push(p.x - p.dz * w, p.y + (sd === 0 ? -0.04 : 0), p.z + p.dx * w);
+            pos.push(p.x - p.dz * w, sd < 0 ? p.yl : sd ? p.yr : p.y, p.z + p.dx * w);
             c.copy(sd === 0 ? WATER_DEEP : WATER).lerp(RAPID, rapid * (0.45 + 0.4 * hash2(Math.round(p.x), Math.round(p.z) + sd, 9)));
             col.push(c.r, c.g, c.b);
           }
           if (i > 0) {
             const k0 = b + (i - 1) * 3, k1 = b + i * 3;
-            idx.push(k0, k1, k0 + 1, k0 + 1, k1, k1 + 1, k0 + 1, k1 + 1, k0 + 2, k0 + 2, k1 + 1, k1 + 2);
+            // 上を向く順（逆にすると裏面になり、上から見えない）
+            idx.push(k0, k0 + 1, k1, k0 + 1, k1 + 1, k1, k0 + 1, k0 + 2, k1 + 1, k0 + 2, k1 + 2, k1 + 1);
           }
         }
       }
       strip = [];
     };
-    for (let i = 0; i + 1 < line.length; i++) {
-      const [ax, az] = line[i], [bx, bz] = line[i + 1];
-      const L = Math.hypot(bx - ax, bz - az);
-      if (L < 0.1) continue;
-      const dx = (bx - ax) / L, dz = (bz - az) / L;
-      const n = Math.max(1, Math.ceil(L / 4));
-      for (let k = 0; k < n; k++) {
-        const x = ax + (bx - ax) * (k / n), z = az + (bz - az) * (k / n);
+    {
+      const line2 = creekLine(t, n, (x, z, dx, dz) => !painted(x, z, dx, dz));
+      for (const { x, z, dx, dz } of line2) {
         if (Math.hypot(x - px, z - pz) > R || !inNear(x, z, 4)) { flush(); continue; }
-        // 川幅：水面の印が続く長さ（10 m まで）。なければ沢（1.2〜2 m）。
-        // 広い川原は地面の水色の塗りに任せ、帯は流れの筋だけにする（幅 30 m の帯は川原の凸凹から切れ端になってのぞいていた）
-        let w = 0;
-        for (let o = -15; o <= 15; o += 1.5) if (wet(x - dz * o, z + dx * o)) w += 1.5;
-        if (w < 3 && snowAt(x, z) > 0.3) { flush(); continue; }
-        w = w >= 3 ? Math.min(w, 10) : 1.2 + 0.8 * hash2(Math.round(x / 50), Math.round(z / 50), 2);
-        // 水面は帯の中でいちばん低い地面に合わせる。中心の高さのままだと、川の線が土手や中州に乗った所で、帯の端が宙に浮く
-        const y = Math.min(surf(x, z), surf(x - dz * w / 2, z + dx * w / 2), surf(x + dz * w / 2, z - dx * w / 2)) + 0.1;
+        // 帯にするのは細い沢（1.2〜2 m）だけ。広い川は地面の水色の塗りに任せる（重ねると、明るい筋が水面に浮いて見える）
+        if (painted(x, z, dx, dz) || snowAt(x, z) > 0.3) { flush(); continue; }
+        const w = 1.2 + 0.8 * hash2(Math.round(x / 50), Math.round(z / 50), 2);
+        const hc = surf(x, z), hl = surf(x + dz * w / 2, z - dx * w / 2), hr = surf(x - dz * w / 2, z + dx * w / 2);
+        // まん中を必ず地面の上に出す。高い側は岸に潜らせ、低い側は地面に沿わせる（全体を低い側に合わせると、急な斜面で水が隠れる）
+        const y = hc + 0.07, yl = Math.min(hc + 0.08, hl + 0.07), yr = Math.min(hc + 0.08, hr + 0.07);
+        // 沢の岸と流れの中の石
+        if (bank) for (const sd of [-1, 1]) {
+          const q = Math.round(x * 2) * 7 + sd, r = (k: number) => hash2(q, Math.round(z * 2), k);
+          if (r(41) > 0.75) continue;
+          const o = sd * (w / 2 + (r(42) - 0.35) * 0.7), f = (r(43) - 0.5) * 2, size = 0.12 + 0.34 * r(44) ** 2;
+          bank(x - dz * o + dx * f, z + dx * o + dz * f, size, r(45));
+        }
         let prev = strip[strip.length - 1];
         // 川の線が急に折れ返す所や、水面の高さが跳ぶ所では帯を切る。
         // （幅の広い川だけ。細い沢は急でもそのまま流す）つないだままだと、幅 30 m の帯が裏返ったり立ち上がったりして、黒い三角の破片が宙に浮く
         if (prev && w >= 6 && (prev.dx * dx + prev.dz * dz < 0.5 || Math.abs(y - prev.y) / Math.max(1, Math.hypot(x - prev.x, z - prev.z)) > 0.6)) { flush(); prev = undefined as never; }
         const g = prev ? Math.abs(y - prev.y) / Math.max(1, Math.hypot(x - prev.x, z - prev.z)) : 0;
-        strip.push({ x, z, w, y, dx, dz, g });
+        strip.push({ x, z, w, y, yl, yr, dx, dz, g });
       }
     }
     flush();
