@@ -19,6 +19,7 @@ import { BOIL_G, FIRE_NOTE, blockWall, burn, meltSnow, pitchMin, poleBreak, tent
 import { brace, feelsLike, gustOn, newWind, pushOf, stepWind, windNow, windPace } from './wind.ts';
 import { crackBlock, newSnowState, snowMoved, stepSnow, traceAt, wadeMul, whiteout } from './snowpack.ts';
 import { fordNow, newSpell, rimeAt, stepSpell, type TripEvent } from './spell.ts';
+import { newMapRead, stepMapRead } from './mapread.ts';
 import { newLost, stepLost, tellPlace, type Told } from './lost.ts';
 import { bearAct, bearWalk, newBear, stepBear } from './bear.ts';
 import { moonAt, moonlight } from './moon.ts';
@@ -162,7 +163,7 @@ export function newGame(o: NewGameOptions): GameState {
     collapses: [],
     detour: null,
     rescue: null,
-    app: newApp(o.prep, route, startHour), toilet: 0.1, leech: { on: 0, t: 0, told: false, n: 0 }, spell: newSpell(seasonId), lost: newLost(), bear: newBear(), bugs: o.bugs ?? true, soak: 0, fallT: 0, readPosts: [],
+    app: newApp(o.prep, route, startHour), toilet: 0.1, leech: { on: 0, t: 0, told: false, n: 0 }, spell: newSpell(seasonId), lost: newLost(), read: newMapRead(), bear: newBear(), bugs: o.bugs ?? true, soak: 0, fallT: 0, readPosts: [],
     filed: o.prep?.file || undefined,
     helis: [],
     heliCheck: 20,
@@ -450,6 +451,7 @@ function substep(s: GameState, input: Input, dt: number) {
   stepLeech(s, dt);
   stepBear(s, dt);
   stepLost(s, dt);
+  stepMapRead(s);
   stepSpell(s, dt, doyOf(s), exposure);
   naturalFall(s, dt, incidentBusy(s));
   if (s.quake) quakeStep(s, dt);
@@ -1657,6 +1659,7 @@ function doAction(s: GameState, a: Action) {
     }
     if (a === 'toilet') {
       if (!pay(s, TOILET_YEN, 'トイレ協力金')) return;
+      s.stats.tipped = (s.stats.tipped ?? 0) + 1;
       s.toilet = 0;
       p.mental = Math.min(100, p.mental + 2);
       say(s, `トイレを借りた（協力金の目安 ${TOILET_YEN} 円）`, 'info');

@@ -886,7 +886,7 @@ function settleTrip(s: GameState, courseId: string | null): string {
     courseId, outcome, summits: st.summits, season: s.season.id, play: s.play, nights: st.nights,
     walkHours: st.walkT / 3600, ct: s.route ? s.route.hours : null, endClock: s.clock, days: s.day + 1,
     slips: st.slips, slides: st.slides, rockHits: st.rockHits, maxKg: st.maxKg, zoneT: st.zoneT, helmetBad: st.helmetBad, zones: st.zones,
-    animals: st.animals, repelled: st.repelled, guarded: st.guarded, disturbed: st.disturbed, greeted: st.greeted, helped: st.helped, photos: st.photos, sunrise: st.sunrise,
+    animals: st.animals, repelled: st.repelled, guarded: st.guarded, disturbed: st.disturbed, greeted: st.greeted, helped: st.helped, manner: (st.yielded ?? 0) + (st.tipped ?? 0), photos: st.photos, sunrise: st.sunrise,
     charaId: p.charaId, hazard: s.hazardLevel, party: s.party.length + 1, exp: s.off.exp, plants: s.off.plants,
     turnKept: turnResult(s) === 'kept', noshow: s.app.book?.filter((b) => b.state === 'noshow').map((b) => b.hut),
   };
@@ -996,6 +996,7 @@ function showEnd(s: GameState) {
     ['泊まり', st.nights.length ? st.nights.map((n) => `${n.where}（${STAY_LABEL[n.style]}）`).join('・') : '—'],
     ...(s.app.turn && s.app.turn.state !== 'wait' ? [['引き返す時刻', `${clockOf(s.app.turn.at)}（${s.app.turn.place}）${({ reached: '間に合った', due: 'に間に合わず、決めたとおり引き返した', pushed: 'を過ぎて進んだ', wait: '' })[s.app.turn.state]}`] as [string, string]] : []),
     ['あいさつした人', `${st.greeted} 人`],
+    ...(st.yielded ? [['道をゆずった', `${st.yielded} 回`] as [string, string]] : []),
     ...(st.helped ? [['手を貸した人', `${st.helped} 人`] as [string, string]] : []),
     ['出会った動物', st.animals.length ? st.animals.join('・') : '—'],
     ['使ったお金', `${st.spent.toLocaleString()} 円`],

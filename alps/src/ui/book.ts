@@ -201,7 +201,7 @@ export function createBookUi(o: {
         ['山行', `${cr.trips} 回`], ['歩いた距離', `${(cr.dist / 1000).toFixed(1)} km`], ['登った高さ', `${Math.round(cr.up).toLocaleString()} m`],
         ['登った山', `${Object.keys(cr.climbed).length} 座（のべ ${Object.values(cr.climbed).reduce((a, b) => a + b, 0)} 回）`],
         ['泊まった小屋', `${cr.huts.length} 軒・${cr.hutNights} 泊`], ['勲章', `${Object.keys(cr.medals).length} / ${MEDALS.length}`],
-        ['写真', `${cr.photos} 枚`], ['あいさつ', `${cr.greeted} 回`], ['手を貸した', `${cr.helped ?? 0} 回`],
+        ['写真', `${cr.photos} 枚`], ['あいさつ', `${cr.greeted} 回`], ['手を貸した', `${cr.helped ?? 0} 回`], ['ゆずり合い・協力金', `${cr.manner ?? 0} 回`],
         ...(cr.turnKept ? [['時刻を守って引き返した', `${cr.turnKept} 回`] as [string, string]] : []),
         ...(cr.noshow?.length ? [['連絡せずに泊まらなかった小屋', esc([...new Set(cr.noshow)].join('・'))] as [string, string]] : []),
         ...(cr.plants ? [['傷めた高山植物', `約 ${cr.plants.toLocaleString()} m`] as [string, string]] : []),

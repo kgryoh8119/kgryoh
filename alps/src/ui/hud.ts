@@ -24,6 +24,8 @@ import { guideHtml } from './guide.ts';
 import { ROOMS, roomFor } from '../sim/interior.ts';
 import { souvenirsAt } from '../sim/souvenir.ts';
 import { souvenirCanvas } from '../render/souvenirart.ts';
+import { drawCompass, renderPaperMap } from './papermap.ts';
+import { bearingOf } from '../sim/mapread.ts';
 import { createRing } from './ring.ts';
 import { tentOf } from '../sim/camp.ts';
 import { GUST, gustOn } from '../sim/wind.ts';
@@ -104,6 +106,8 @@ export function createHud(o: HudOpts): Hud {
   let reliefT: Terrain | null = null;
   let miniT = 0, sheetT = 0, bannerT = 0, vignT = 0;
   let mapZoom = 1;
+  /** 地図の板で開いている方 */
+  let mapTab: 'app' | 'paper' = 'app';
   const modal = $('modal'), modalCard = $('modalCard');
 
   // ---- ボタン
@@ -360,6 +364,16 @@ export function createHud(o: HudOpts): Hud {
   const kv = (rows: [string, string][]) => `<dl class="kv">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
 
   function renderSheet(s: GameState) {
+    const pick = <T extends string>(list: [T, string][], cur: T, on: (v: T) => void) => {
+      const d = document.createElement('div'); d.className = 'seg';
+      for (const [k, l] of list) {
+        const b = document.createElement('button');
+        b.textContent = l; if (k === cur) b.classList.add('on');
+        b.addEventListener('click', () => { on(k); renderSheet(s); });
+        d.appendChild(b);
+      }
+      return d;
+    };
     const keep = sheetBody.scrollTop;
     sheetBody.innerHTML = '';
     const p = s.player, g = s.gear;
@@ -417,6 +431,21 @@ export function createHud(o: HudOpts): Hud {
       renderHut(s);
     } else if (sheetKind === 'map') {
       sheetTitle.textContent = '地図';
+      // 電池や電波があればアプリの地図、紙の地図は持っていればいつでも。現在地を出さない設定では紙だけ
+      const paper = has(s.gear, 'map'), app = !comfort.nogps && (gps(s) || !paper), tab = paper && (mapTab === 'paper' || !app) ? 'paper' : 'app';
+      if (paper && app) {
+        const row = document.createElement('div');
+        row.className = 'seg';
+        for (const [k, l] of [['app', '📱 アプリの地図'], ['paper', '🧭 紙の地図']] as const) {
+          const b = document.createElement('button');
+          b.textContent = l; b.classList.toggle('on', k === tab);
+          b.addEventListener('click', () => { mapTab = k; renderSheet(s); });
+          row.appendChild(b);
+        }
+        sheetBody.append(row);
+      }
+      const gpsRow = () => sec('自分で現在地を探す', pick([['off', '切'], ['on', '入']], comfort.nogps ? 'on' : 'off', (v) => { o.comfort({ nogps: v === 'on' }); renderSheet(s); }), '<p class="note">入にすると、小さい地図の代わりにコンパスを出し、アプリの現在地を使わない。紙の地図・コンパスを持っているときだけ。読図の経験が 1.5 倍になる。</p>');
+      if (tab === 'paper') { renderPaperMap(sheetBody, s, comfort.nogps); sheetBody.append(gpsRow()); sheetBody.scrollTop = keep; return; }
       if (!canSeeMap(s)) {
         sheetBody.append(sec('', `<p class="note">${phoneOn(s) ? '圏外で、アプリの地図が出ない（出発前に保存しておくと、圏外でも見られる）。' : '地図・コンパスを持っておらず、スマートフォンも使えない。道がわからない…'}</p>`));
       }
@@ -479,6 +508,7 @@ export function createHud(o: HudOpts): Hud {
       }
       const r = s.route;
       sheetBody.append(sec('', r ? `<p class="note">いまのルート：${esc(r.stops.map((q) => q.name).join(' → '))}（${(r.length / 1000).toFixed(1)} km・↑${Math.round(r.up)} m ↓${Math.round(r.down)} m・コースタイム約${hm(r.hours)}）。地図の地点をタップすると目的地にできる。<br>太い線＝ルート、横線＝鎖・ハシゴ、青い破線＝途中で下りられる道（濃いのが、いまの所からいちばん早い）、✕＝崩落。</p>` : ''), sec('近くの地点', list), sec('下山口へ（ゴール）', heads));
+      if (paper) sheetBody.append(gpsRow());
     } else if (sheetKind === 'app') {
       sheetTitle.textContent = '⛰ Mt.app';
       const a = s.app;
@@ -555,16 +585,6 @@ export function createHud(o: HudOpts): Hud {
         b.addEventListener('click', () => { o.quality(k); renderSheet(s); });
         q.appendChild(b);
       }
-      const pick = <T extends string>(list: [T, string][], cur: T, on: (v: T) => void) => {
-        const d = document.createElement('div'); d.className = 'seg';
-        for (const [k, l] of list) {
-          const b = document.createElement('button');
-          b.textContent = l; if (k === cur) b.classList.add('on');
-          b.addEventListener('click', () => { on(k); renderSheet(s); });
-          d.appendChild(b);
-        }
-        return d;
-      };
       const fx = document.createElement('div');
       fx.className = 'seg';
       for (const [k, l] of [['on', 'たっぷり'], ['short', '短く'], ['off', 'なし']] as [FxMode, string][]) {
@@ -839,7 +859,8 @@ export function createHud(o: HudOpts): Hud {
         miniT = 0.25;
         const W = mini.width;
         mctx.clearRect(0, 0, W, W);
-        drawMap(mctx, s, W, W, p.x, p.z, 3.2, { trails: canSeeMap(s), labels: false, round: true });
+        if (comfort.nogps && has(s.gear, 'map') && !s.sandbox) drawCompass(mctx, W, bearingOf(p.heading));
+        else drawMap(mctx, s, W, W, p.x, p.z, 3.2, { trails: canSeeMap(s), labels: false, round: true });
       }
       // 次の目的地
       const r = s.route;
@@ -852,7 +873,8 @@ export function createHud(o: HudOpts): Hud {
           const rem = r.pts[r.stopIdx[k]].s - r.pts[Math.min(s.routeIdx, r.pts.length - 1)].s;
           const dy = r.pts[r.stopIdx[k]].y - p.y;
           const hrs = (rem / r.length) * r.hours * (r.hours > 0 ? 1 : 0);
-          goal = `▶ ${stop.name}まで ${(rem / 1000).toFixed(1)} km・${dy >= 0 ? '↑' : '↓'}${Math.abs(Math.round(dy))} m・約${hm(Math.max(0.05, hrs))}`;
+          // 現在地を出さないときは、残りの距離や時間も出さない（自分で地図から読む）
+          goal = comfort.nogps && has(s.gear, 'map') ? `▶ 次は ${stop.name}（地図とコンパスで）` : `▶ ${stop.name}まで ${(rem / 1000).toFixed(1)} km・${dy >= 0 ? '↑' : '↓'}${Math.abs(Math.round(dy))} m・約${hm(Math.max(0.05, hrs))}`;
         }
       }
       const lead = goal && s.ghost ? ghostLead(s) : null;

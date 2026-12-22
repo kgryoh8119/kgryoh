@@ -291,6 +291,19 @@ body.qteOn #offc, body.qteOn #gust { display: none; }
 .loglist .warn { color: var(--warn); }
 .loglist .danger { color: #ff8a80; }
 .loglist .good { color: #9ff0bf; }
+/* 紙の地図（papermap.ts） */
+.pmap .pmWrap { position: relative; margin: 8px 0; }
+.pmap canvas { width: 100%; aspect-ratio: 1; display: block; border-radius: 10px; touch-action: none; cursor: crosshair; }
+.pmNorth { position: absolute; right: 8px; top: 8px; width: 62px; height: 62px; border-radius: 50%; border: 2px solid #444; background: rgba(255, 255, 255, 0.94); color: #222; padding: 0; }
+.pmNorth i { position: absolute; left: 50%; top: 5px; width: 8px; height: 34px; margin-left: -4px; background: linear-gradient(#d32f2f 50%, #9aa3ad 50%); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+.pmNorth small { position: absolute; left: 0; right: 0; bottom: 6px; font-size: 10px; }
+.pmScale { position: absolute; left: 10px; bottom: 10px; border: 2px solid #333; border-top: 0; color: #222; font-size: 11px; line-height: 14px; text-align: center; text-shadow: 0 0 3px #fff, 0 0 3px #fff; pointer-events: none; }
+.pmAct .btn { width: 100%; }
+.pmAct .btn b, .pmAct .btn small { display: block; }
+.pmOut h3 { margin: 10px 0 4px; font-size: calc(15px * var(--fs)); }
+.pmOut ul { margin: 4px 0 6px; padding-left: 1.3em; line-height: 1.6; font-size: calc(13.5px * var(--fs)); }
+.pmRes.hit, .pmRes.near { color: #7fe0a0; }
+.pmRes.off, .pmRes.far { color: #ffcf70; }
 #bigmap { width: 100%; aspect-ratio: 1; border-radius: 12px; touch-action: none; background: #223; display: block; }
 .placeList { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 .placeList button { text-align: left; display: flex; justify-content: space-between; gap: 8px; padding: 8px 12px; }

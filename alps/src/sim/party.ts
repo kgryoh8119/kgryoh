@@ -157,6 +157,20 @@ export function stepNpcs(s: GameState, dt: number) {
     const goingDown = ahead.y < n.y - 0.2;
     const approaching = (ahead.x - n.x) * (p.x - n.x) + (ahead.z - n.z) * (p.z - n.z) > 0;
     if (dP < 7 && approaching && goingDown) n.wait = Math.max(n.wait, n.aside > 0.8 ? 0 : 2);
+    // 登ってくる人に道をゆずる（登り優先。ただし譲り合う）。立ち止まって待っていると、お礼を言って通っていく
+    if (!goingDown && !n.thanked && !n.trouble && !p.moving && dP < 8 && !p.fit.skills?.includes('bear')) {
+      if (approaching) n.met = (n.met ?? 0) + dt;
+      else if ((n.met ?? 0) > 1.5) {
+        n.thanked = n.greeted = true;
+        const text = pick(s.rng, ['お先に失礼します、ありがとう！', 'ゆずってくれて助かります', 'ありがとうございます。お気をつけて']);
+        n.speech = text; n.speechT = 4;
+        s.events.push({ type: 'speech', who: 'npc', id: n.id, text });
+        s.stats.yielded = (s.stats.yielded ?? 0) + 1;
+        s.stats.greeted++;
+        p.mental = Math.min(100, p.mental + 2);
+        say(s, `道をゆずった「${text}」${s.stats.yielded === 1 ? '（ふつうは登りの人が優先。ただし、広い所にいる方が待つなど、その場でゆずり合う）' : ''}`, 'good');
+      }
+    }
     // 自分やほかの登山者と重ならないように、道の脇へ寄る（追い越すとき・すれ違うとき・立ち止まっているとき）
     const aside = asideTarget(s, n, i, goingDown && approaching && dP < 7);
     const sp = n.trouble === 'offtrail' ? 1.2 : aside !== 0 ? 1.6 : 0.7;

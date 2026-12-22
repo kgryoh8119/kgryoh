@@ -43,6 +43,8 @@ export interface TripSummary {
   greeted: number;
   /** 困っている人に手を貸した回数（昔の呼び出しにはない） */
   helped?: number;
+  /** 道をゆずった回数と、トイレの協力金を払った回数の合計 */
+  manner?: number;
   photos: number;
   /** ご来光を見た山頂 */
   sunrise: string | null;
@@ -61,7 +63,7 @@ export interface TripSummary {
 
 export type MedalId =
   | 'first' | 'yari' | 'okuho' | 'hyaku' | 'm3000' | 'kiretto' | 'jandarm' | 'omote' | 'yariho' | 'goraiko' | 'raicho' | 'bear' | 'bearguard'
-  | 'winter' | 'noslip' | 'retreat' | 'huts' | 'tent' | 'early' | 'fast' | 'photo' | 'greet' | 'helmet' | 'bokka' | 'family' | 'rescue' | 'flora' | 'helper' | 'samaritan';
+  | 'winter' | 'noslip' | 'retreat' | 'huts' | 'tent' | 'early' | 'fast' | 'photo' | 'greet' | 'helmet' | 'bokka' | 'family' | 'rescue' | 'flora' | 'helper' | 'manner' | 'samaritan';
 
 export interface MedalDef {
   id: MedalId;
@@ -100,6 +102,7 @@ export const MEDALS: MedalDef[] = [
   { id: 'rescue', name: '生還', icon: '🚁', how: '救助されて生きて帰る', xp: 30 },
   { id: 'flora', name: '花を守る人', icon: '🌼', how: '2,500 m を超える山を、高山植物を踏まずに登って下山する', xp: 40 },
   { id: 'helper', name: '手を貸す人', icon: '🤝', how: '山で困っている人に声をかけて、手を貸す', xp: 40 },
+  { id: 'manner', name: 'ゆずり合い', icon: '🙇', how: '登ってくる人に道をゆずる（立ち止まって待つ）か、トイレの協力金を払う。あわせて 15 回', xp: 60 },
   { id: 'samaritan', name: '山の助け合い', icon: '🌟', how: '困っている人に、あわせて 10 回手を貸す', xp: 120 },
 ];
 
@@ -189,6 +192,8 @@ export interface CareerSave {
   exp?: Partial<Record<TechId, number>>;
   /** 手を貸した回数。昔の記録にはない */
   helped?: number;
+  /** 道をゆずった・協力金を払った回数。昔の記録にはない */
+  manner?: number;
   /** 傷めた高山植物の上を歩いた距離の合計（m）。昔の記録にはない */
   plants?: number;
   /** 決めた時刻を守って引き返した回数・連絡しないまま泊まらなかった小屋。昔の記録にはない */
@@ -306,6 +311,7 @@ export function settleCareer(cr: CareerSave, t: TripSummary, levelUpMsg = true):
   const mul = (SEASON_XP[t.season] ?? 1) * (PLAY_XP[t.play] ?? 1);
   cr.trips++;
   cr.greeted += t.greeted;
+  if (t.manner) { cr.manner = (cr.manner ?? 0) + t.manner; const v = 5 * Math.min(6, t.manner); xp += v; lines.push(`山のマナー（ゆずり合い・トイレの協力金 ${t.manner} 回）：+${v}`); }
   if (t.helped) { cr.helped = (cr.helped ?? 0) + t.helped; const v = 15 * Math.min(5, t.helped); xp += v; lines.push(`困っている人に手を貸した（${t.helped} 回）：+${v}`); }
   cr.photos += t.photos;
   // 経験は、倒れた山行では残らない
@@ -396,6 +402,7 @@ export function settleCareer(cr: CareerSave, t: TripSummary, levelUpMsg = true):
   give('family', ok && t.charaId === 'papa' && sm.size > 0);
   give('rescue', t.outcome === 'rescued');
   give('helper', ok && !!t.helped);
+  give('manner', (cr.manner ?? 0) >= 15);
   give('samaritan', (cr.helped ?? 0) >= 10);
   give('flora', ok && t.plants !== undefined && t.plants < 1 && t.summits.some((n) => (peakDef(n)?.alt ?? 0) > 2500));
   for (const id of got) {

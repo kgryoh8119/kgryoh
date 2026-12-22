@@ -1,4 +1,5 @@
 // ゲームの状態（描画・DOM には依存しない）
+import type { MapRead } from './mapread.ts';
 import type { AppState } from './app.ts';
 import type { Ghost } from './ghost.ts';
 import type { NpcKind, TroubleId } from './folk.ts';
@@ -197,6 +198,8 @@ export interface Npc {
   aside: number;
   /** あいさつ済み */
   greeted: boolean;
+  /** 主人公が立ち止まって待っていてくれた時間（秒）と、お礼を言ったか */
+  met?: number; thanked?: boolean;
   /** 立ち止まっている残り秒数 */
   wait: number;
   look: number;
@@ -393,6 +396,8 @@ export interface GameState {
   spell: ReturnType<typeof newSpell>;
   /** 道迷い・救助の記録（lost.ts） */
   lost: ReturnType<typeof newLost>;
+  /** 紙の地図で現在地を探す（mapread.ts） */
+  read: MapRead;
   /** 飛んでいるヘリ（荷揚げ・救助） */
   helis: Heli[];
   /** 次にヘリを出すか決めるまで（ゲーム内の秒） */
@@ -439,6 +444,8 @@ export interface GameState {
     repelled: string[]; disturbed: number; photos: number;
     /** 手を貸した回数と、これまでに会った困りごと */
     helped?: number; helpSeen?: TroubleId[];
+    /** 道をゆずった回数・トイレの協力金を払った回数（13-3） */
+    yielded?: number; tipped?: number;
     /** クマに襲われて、防御姿勢で耐えた */
     guarded?: boolean;
     /** ご来光を見た山頂 */
