@@ -38,6 +38,7 @@ import { seasonOf } from './regions.ts';
 import { dayOfYear, sunPosition, daylight, withFall, type Fall, type SeasonId } from './season.ts';
 import { hutOpen, clinicOpen, PARK_RULE, type HutInfo } from './huts.ts';
 import { say, clockText } from './log.ts';
+import { glare, nearLight } from './moon.ts';
 import { ENDED, type GameState, type Player, type PlayMode, type SleepReport, type Body } from './state.ts';
 import { zoneAt } from './zones.ts';
 import { topDist } from './yari.ts';
@@ -986,7 +987,9 @@ function physiology(s: GameState, dt: number, kg: number, exposure: number) {
   }
   // 目の慣れ：暗い所で 25 分ほどかけて慣れ、白い明かりを見ると 1 分ほどで戻る。赤い光なら保てる
   const bright = s.light > 0.12 || !!s.inside || (p.lampOn && !p.lampRed && s.gear.lampHours > 0);
-  s.eye = clamp(s.eye + dt * (bright ? -1 / 60 : 1 / 1500), 0, 1);
+  // 小屋の窓の明かりのそばでは、慣れきらない
+  const eyeTop = s.light > 0.12 ? 1 : 1 - glare(nearLight(s.terrain, p.x, p.z, s.clock, ...monthDay(s)));
+  s.eye = bright ? clamp(s.eye - dt / 60, 0, 1) : s.eye > eyeTop ? Math.max(eyeTop, s.eye - dt / 120) : Math.min(eyeTop, s.eye + dt / 1500);
   if (p.lampOn) {
     if (s.light > 0.6) p.lampOn = false;
     else if (s.gear.lampHours > 0) {

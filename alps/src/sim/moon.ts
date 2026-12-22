@@ -3,6 +3,9 @@
 // 山域ごとの空の暗さ（mag/□″）と街明かりの強さは推定。実測値で確かめたものではない
 import { applyM, eqToLocal, eqVec, localSidereal } from './stars.ts';
 import type { RegionId } from './regions.ts';
+import type { SeasonId } from './season.ts';
+import type { Terrain } from './terrain.ts';
+import { hutOpen } from './huts.ts';
 
 const R = Math.PI / 180;
 const sin = (d: number) => Math.sin(d * R), cos = (d: number) => Math.cos(d * R);
@@ -80,6 +83,32 @@ export function limitMag(sky: number, moon: number, eye: number): number {
   const b = 10 ** (-0.4 * sky) + moon * 10 ** (-0.4 * 18);
   const m = -2.5 * Math.log10(b);
   return 7.93 - 5 * Math.log10(10 ** (4.316 - m / 5) + 1) - 1.4 * (1 - eye);
+}
+
+/**
+ * 小屋の窓の明かり 0〜1（時刻で決まる）。消灯の 20 時から 4 時までは入口の小さな明かりだけ。
+ * 富士山の小屋は、夜に登る人のために一晩中つけておく。明るさの割合は推定
+ */
+export const hutLit = (region: RegionId, hour: number): number => region === 'fuji' ? 0.8 : hour >= 20 || hour < 4 ? 0.025 : 1;
+
+/** いちばん近い小屋の窓：明かり 0〜1（閉まっている小屋は 0）と距離（m） */
+export function nearLight(t: Terrain, x: number, z: number, hour: number, month: number, day: number): { lit: number; d: number } {
+  let d = Infinity, id = '';
+  for (const h of t.huts) { const q = Math.hypot(h.x - x, h.z - z); if (q < d) { d = q; id = h.placeId; } }
+  const hut = t.places.find((p) => p.id === id)?.hut;
+  return { lit: hut && !hutOpen(hut, month, day) ? 0 : hutLit(t.region.id, hour), d };
+}
+/** 小屋の明かりで目がくらむ割合 0〜1。10 m より近いといちばん強く、80 m 離れると効かない（推定） */
+export const glare = (l: { lit: number; d: number }): number => {
+  const u = Math.min(1, Math.max(0, (80 - l.d) / 70));
+  return l.lit * u * u;
+};
+
+/** 夜の空気の湿りぐあい 0〜1：季節・雨の後の地面の湿り・雲。高い所ほど乾いている（推定） */
+const DAMP: Record<SeasonId, number> = { spring: 0.3, rainy: 0.6, summer: 0.45, autumn: 0.2, winter: 0.08 };
+export function nightDamp(season: SeasonId, soak: number, cloud: number, y: number): number {
+  const k = DAMP[season] + 0.5 * soak + 0.2 * cloud;
+  return Math.min(1, Math.max(0, k * (1.15 - Math.min(0.55, y / 5500))));
 }
 
 /** 流星群：極大の日、広がり（日）、暗い空で 1 時間に見える数の目安、放射点 */

@@ -82,6 +82,7 @@ export function createStars(): Stars {
       uniform float uPx;
       uniform float uTime;
       uniform float uLim;
+      uniform float uDamp;
       varying vec3 vCol;
       varying float vA;
       varying vec3 vDir;
@@ -97,6 +98,8 @@ export function createStars(): Stars {
         a *= smoothstep(uLim + 0.25, uLim - 0.9, aMag);
         // 地平線の近くは大気で暗く（高度 15° より下で弱まる）
         a *= smoothstep(-0.01, 0.26, vDir.y);
+        // 湿気の多い夜は、低い星から消える（いちばん湿った夜で高度 25° ほどまで）
+        a *= mix(1.0, smoothstep(0.02, 0.45, vDir.y), uDamp);
         // またたき（明るい星ほど目立つ）
         a *= 0.85 + 0.15 * sin(uTime * 3.1 + position.x * 0.37 + position.z * 0.21);
         vA = a;

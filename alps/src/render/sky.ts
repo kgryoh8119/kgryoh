@@ -5,7 +5,7 @@ import type { WeatherKind } from '../sim/weather.ts';
 import type { GameState } from '../sim/state.ts';
 import { LAYER_FAR, LAYER_NEAR, SKY_GLSL, U } from './shared.ts';
 import { createStars, type Stars } from './stars.ts';
-import { limitMag, meteorRate, moonAt, moonlight, NIGHT } from '../sim/moon.ts';
+import { limitMag, meteorRate, moonAt, moonlight, NIGHT, nightDamp } from '../sim/moon.ts';
 import { applyM, eqToLocal, eqVec, GAL_CENTER, GAL_POLE, localSidereal } from '../sim/stars.ts';
 
 const NOISE_GLSL = /* glsl */ `
@@ -242,7 +242,8 @@ export function createSky(): Sky {
       moonD.value.set(...mo.v);
       moonL.value = mo.lit ** 2;
       const lim = U.uLim.value = limitMag(nt.mag, ml, s ? s.eye : 1);
-      milky.value = smoothstep(4.4, 6.2, lim);
+      const damp = U.uDamp.value = s ? nightDamp(s.season.id, s.soak, o.cloud, o.py) : 0.2;
+      milky.value = smoothstep(4.4, 6.2, lim) * (1 - 0.35 * damp);
       // 雲海の上では、街明かりが雲に隠れる
       nt.glow.forEach(([a, k], i) => { const r = THREE.MathUtils.degToRad(a); town.value[i].set(Math.sin(r), -Math.cos(r), k * (api.seaY > 0 ? 0.35 : 1)); });
       if (s && U.uStars.value > 0.9 && over < 0.5) {

@@ -1,4 +1,5 @@
-// 夜の登山者のヘッドランプの光。近くの人は 1 人ずつ、富士山の開山期の夜は、吉田・須走ルートを登る光の列も描く
+// 夜の登山者のヘッドランプの光。近くの人は 1 人ずつ、富士山の開山期の夜は、吉田・須走ルートを登る光の列も描く。
+// 北アルプスでは、夏と秋の晴れた夜明け前に、小屋からご来光の山頂へ向かう光の列（15-7）
 import * as THREE from 'three';
 import { TOP_N } from '../sim/fuji.ts';
 import { fujiOpen } from '../sim/fujirules.ts';
@@ -11,6 +12,8 @@ import { LAYER_FAR, LAYER_NEAR } from './shared.ts';
 const MAX = 420;
 /** 列の区間（下の小屋から山頂まで）と、人の間隔（m）。間隔は推定 */
 const FROM = '太子館', GAP = 9;
+/** 北アルプスの夜明け前：小屋 → ご来光を見る山頂。人の間隔（m）は推定 */
+const DAWN: [string, string][] = [['燕山荘', '燕岳'], ['槍ヶ岳山荘', '槍ヶ岳'], ['穂高岳山荘', '涸沢岳']], DAWN_GAP = 26;
 
 export function createLamps() {
   const group = new THREE.Group();
@@ -24,15 +27,20 @@ export function createLamps() {
     return m;
   };
   const near = make(LAYER_NEAR), far = make(LAYER_FAR);
-  let line: { x: number; z: number; s: number }[] | null = null, lineOf: Terrain | null = null;
+  type Line = { x: number; z: number; s: number }[];
+  let lines: Line[] = [], lineOf: Terrain | null = null;
 
   /** 光の列の通る道（一度だけ引く） */
   function path(t: Terrain) {
-    if (lineOf === t) return line;
-    lineOf = t; line = null;
-    const a = placeByName(t, FROM), b = placeByName(t, TOP_N), r = a && b ? planRoute(t, [a, b]) : null;
-    if (r) { let s = 0; line = r.pts.map((p, i) => { if (i) s += Math.hypot(p.x - r.pts[i - 1].x, p.z - r.pts[i - 1].z); return { x: p.x, z: p.z, s }; }); }
-    return line;
+    if (lineOf === t) return lines;
+    lineOf = t; lines = [];
+    for (const [from, to] of t.region.id === 'fuji' ? [[FROM, TOP_N]] : t.region.id === 'alps' ? DAWN : []) {
+      const a = placeByName(t, from), b = placeByName(t, to), r = a && b ? planRoute(t, [a, b]) : null;
+      if (!r) continue;
+      let s = 0;
+      lines.push(r.pts.map((p, i) => { if (i) s += Math.hypot(p.x - r.pts[i - 1].x, p.z - r.pts[i - 1].z); return { x: p.x, z: p.z, s }; }));
+    }
+    return lines;
   }
 
   function update(s: GameState, night: boolean, inNear: (x: number, z: number, m?: number) => boolean) {
@@ -44,16 +52,19 @@ export function createLamps() {
       if (q.n < MAX) (q.m.geometry.attributes.position as THREE.BufferAttribute).setXYZ(q.n++, x, y, z);
     };
     for (const n of s.npcs) if (n.kind !== 'staff' && n.trouble !== 'nolamp') add(n.x + Math.sin(n.heading) * 0.15, n.y + 1.62, n.z + Math.cos(n.heading) * 0.15);
-    if (t.region.id === 'fuji' && fujiOpen('yoshida', s.season.month, s.season.day) && s.clock > 0.5 && s.clock < 5.2) {
-      const L = path(t);
-      if (L) {
+    const fuji = t.region.id === 'fuji';
+    const walk = fuji ? fujiOpen('yoshida', s.season.month, s.season.day) && s.clock > 0.5 && s.clock < 5.2
+      : t.region.id === 'alps' && (s.season.id === 'summer' || s.season.id === 'autumn') && s.weather.now.cloud < 0.5 && s.clock < 12 && s.sun.elev > -15 && s.sun.elev < -2;
+    if (walk) {
+      const G = fuji ? GAP : DAWN_GAP;
+      for (const L of path(t)) {
         // 前へゆっくり進み続ける。自分のすぐそばは、本物の登山者にまかせて描かない
-        const len = L[L.length - 1].s, shift = (s.clock * 3600 * 0.2) % GAP, k0 = Math.floor((s.clock * 3600 * 0.2) / GAP);
+        const len = L[L.length - 1].s, shift = (s.clock * 3600 * 0.2) % G, k0 = Math.floor((s.clock * 3600 * 0.2) / G);
         let i = 1;
-        for (let k = 0; k * GAP + shift < len; k++) {
+        for (let k = 0; k * G + shift < len; k++) {
           const id = k - k0;
           if (hash2(id, 7, 3) < 0.3) continue;
-          const d = Math.min(len, k * GAP + shift + 5 * hash2(id, 3, 9));
+          const d = Math.min(len, k * G + shift + 5 * hash2(id, 3, 9));
           while (i > 1 && L[i - 1].s > d) i--;
           while (i < L.length - 1 && L[i].s < d) i++;
           const a = L[i - 1], b = L[i], u = (d - a.s) / (b.s - a.s || 1), x = a.x + (b.x - a.x) * u, z = a.z + (b.z - a.z) * u;

@@ -1,6 +1,6 @@
 // 月・空の暗さ・流星（15-6・15-7）と、音の字幕の向き（15-4）
 import { describe, it, expect } from 'vitest';
-import { limitMag, meteorRate, moonAt, moonlight, NIGHT } from '../src/sim/moon.ts';
+import { glare, hutLit, limitMag, meteorRate, moonAt, moonlight, NIGHT, nightDamp } from '../src/sim/moon.ts';
 import { sideOf } from '../src/ui/cues.ts';
 
 const doy = (m: number, d: number) => Math.round((Date.UTC(2026, m - 1, d) - Date.UTC(2026, 0, 1)) / 864e5) + 1;
@@ -37,6 +37,22 @@ describe('空の暗さと流星', () => {
     expect(n).toBeLessThan(50);
     expect(meteorRate(doy(6, 1), 1, 6.3)).toBeLessThan(10);
     expect(meteorRate(doy(8, 13), 3, 4.5)).toBeLessThan(n / 3);
+  });
+});
+describe('小屋の明かりと湿気', () => {
+  it('消灯のあとは暗く、富士山は一晩中つく。離れるほど効かない', () => {
+    expect(hutLit('alps', 19)).toBe(1);
+    expect(hutLit('alps', 21)).toBeLessThan(0.2);
+    expect(hutLit('alps', 2)).toBeLessThan(0.2);
+    expect(hutLit('fuji', 1)).toBeGreaterThan(0.5);
+    expect(glare({ lit: 1, d: 8 })).toBeCloseTo(1);
+    expect(glare({ lit: 1, d: 40 })).toBeLessThan(0.5);
+    expect(glare({ lit: 1, d: 90 })).toBe(0);
+  });
+  it('梅雨の雨上がりの低い山がいちばん湿り、冬の稜線がいちばん乾く', () => {
+    expect(nightDamp('rainy', 1, 0.5, 600)).toBe(1);
+    expect(nightDamp('summer', 0, 0.05, 2700)).toBeLessThan(nightDamp('summer', 0.8, 0.05, 2700));
+    expect(nightDamp('winter', 0, 0.05, 2900)).toBeLessThan(0.1);
   });
 });
 describe('音の字幕', () => {
