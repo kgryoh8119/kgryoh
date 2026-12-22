@@ -280,6 +280,13 @@
       </div>
     </section>
     <!-- 結果 -->
+    <div id="tripCard" class="hidden" role="dialog" aria-label="山行記録">
+      <div class="tcBox">
+        <div class="tcImg"></div>
+        <p class="note tcMsg"></p>
+        <div class="btnRow"><button class="tcSave primary">🖼 画像を保存</button><button class="tcAlbum">📔 アルバムに入れる</button><button class="tcGpx">📄 GPX で書き出す</button><button class="tcClose">閉じる</button></div>
+      </div>
+    </div>
     <section id="end" class="screen hidden">
       <div class="card">
         <h1 id="endTitle"></h1>
@@ -294,6 +301,7 @@
         <div class="col">
           <button id="endWalk" class="hidden">このまま歩き続ける</button>
           <button id="endGrow" class="primary hidden">ごほうびで育てる・道具を買う</button>
+          <button id="endCard">🗺 山行記録を 1 枚にまとめる</button>
           <button id="endBook">📔 登山手帳を見る</button>
           <button id="endRetry">同じ計画でもう一度</button>
           <button id="endPlan">計画からやり直す</button>

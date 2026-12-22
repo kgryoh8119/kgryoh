@@ -30,6 +30,9 @@ import { createCloud } from './ui/cloud.ts';
 import { clockText } from './sim/log.ts';
 import { homeFrom, SPA_XP, spaAt, wayFor } from './sim/access.ts';
 import { dateText } from './sim/season.ts';
+import { tripDay0, tripGpx, tripName } from './sim/trip.ts';
+import { drawTripCard } from './ui/tripcard.ts';
+import { downloadFile, inClaude, prepareDownload } from './ui/backup.ts';
 import { peakDef } from './sim/mountains.ts';
 import { ANIMAL_NAME } from './sim/party.ts';
 import type { GameEvent } from './sim/state.ts';
@@ -1025,6 +1028,7 @@ function showEnd(s: GameState) {
   $('endReview').classList.toggle('hidden', !rv.good.length && !rv.bad.length);
   $('endReview').innerHTML = `<b>振り返り</b>${[...rv.bad.map((q) => ['△', q]), ...rv.good.map((q) => ['○', q])].map(([m, q]) => `<p><i>${m}</i>${esc2(q)}</p>`).join('')}`;
   $('endWalk').classList.toggle('hidden', p.mode !== 'goal');
+  $('endCard').classList.toggle('hidden', !!s.sandbox || p.mode === 'dead' || s.trip.pts.length < 5);
   homeward(s, !!rw);
   const strip = $('endReel');
   strip.innerHTML = '';
@@ -1046,6 +1050,32 @@ function showEnd(s: GameState) {
   screen('end');
 }
 $('endRetry').addEventListener('click', () => lastPlan && start(lastPlan));
+/** 山行記録を 1 枚にまとめる（13-10） */
+async function showTripCard(s: GameState) {
+  const box = $('tripCard'), msg = box.querySelector('.tcMsg')!, img = box.querySelector('.tcImg')!;
+  prepareDownload();
+  img.innerHTML = '';
+  msg.textContent = 'まとめています…';
+  box.classList.remove('hidden');
+  // 道中のハイライトから、始め・なか・終わりの 3 枚
+  const all = highlights, pick = all.length <= 3 ? all : [all[0], all[Math.floor(all.length / 2)], all[all.length - 1]];
+  const c = await drawTripCard(s, pick);
+  img.appendChild(c);
+  msg.textContent = '';
+  // 名前は英数字だけ（日本語の名前を落とすブラウザがある）
+  const name = `alps-${new Date(tripDay0(s) + 9 * 36e5).toISOString().slice(0, 10).replace(/-/g, '')}`;
+  const told = (r: string, what: string) => { msg.textContent = r === 'saved' ? `${what}を保存しました` : r === 'declined' ? '保存をやめました' : 'この画面では保存できませんでした'; };
+  const on = (q: string, f: () => void) => { (box.querySelector(q) as HTMLButtonElement).onclick = f; };
+  on('.tcSave', () => c.toBlob((b) => { if (b) void downloadFile(`${name}.png`, b).then((r) => told(r, '画像')); }));
+  on('.tcAlbum', () => {
+    const ok = savePhoto({ id: `t${Date.now()}`, src: c.toDataURL('image/jpeg', 0.82), caption: `山行記録：${tripName(s)}`, when: whenText(s), kind: 'photo', course: s.courseId ?? undefined });
+    msg.textContent = ok ? '登山手帳のアルバムに入れました' : 'アルバムに保存できませんでした';
+  });
+  // claude.ai の中では .gpx を保存できないので、.txt を付ける
+  on('.tcGpx', () => void downloadFile(`${name}.gpx${inClaude() ? '.txt' : ''}`, tripGpx(s)).then((r) => { told(r, 'GPX'); if (r === 'saved' && inClaude()) msg.textContent += '（ほかのアプリで開くときは、名前の最後の .txt を消してください）'; }));
+  on('.tcClose', () => box.classList.add('hidden'));
+}
+$('endCard').addEventListener('click', () => { if (state) void showTripCard(state); });
 $('endGrow').addEventListener('click', () => { state = null; hud.show(false); screen('chara'); });
 $('endPlan').addEventListener('click', () => { state = null; hud.show(false); planUi.showPlan(); });
 $('endWalk').addEventListener('click', () => { queued.push('continue'); screen(null); });

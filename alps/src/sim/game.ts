@@ -39,6 +39,7 @@ import { dayOfYear, sunPosition, daylight, withDate, withFall, type Fall, type S
 import { hutOpen, clinicOpen, PARK_RULE, type HutInfo } from './huts.ts';
 import { say, clockText } from './log.ts';
 import { glare, nearLight } from './moon.ts';
+import { newTrip, stepTrip } from './trip.ts';
 import { pourWx, wxDate, wxMoonYear, type RealWx } from './realwx.ts';
 import { ENDED, type GameState, type Player, type PlayMode, type SleepReport, type Body } from './state.ts';
 import { zoneAt } from './zones.ts';
@@ -183,6 +184,7 @@ export function newGame(o: NewGameOptions): GameState {
     day: 0,
     hours: startHour,
     sun: sunPosition(dayOfYear(season.month, season.day), startHour, terrain.region.sun),
+    realDate: o.real?.date, trip: newTrip(route, startHour),
     moonYear, moon: moonAt(dayOfYear(season.month, season.day), startHour, terrain.region.sun, moonYear), eye: 0,
     light: 0,
     rng: mulberry32(seed * 7 + 1),
@@ -1212,8 +1214,9 @@ function checkPlace(s: GameState) {
   }
   checkZone(s);
   stepBokka(s, say);
+  if (s.route) s.routeIdx = advanceProgress(s.route, p.x, p.z, s.routeIdx, p.y);
+  stepTrip(s);
   if (s.route) {
-    s.routeIdx = advanceProgress(s.route, p.x, p.z, s.routeIdx, p.y);
     stepGhost(s);
     const goal = s.route.stops[s.route.stops.length - 1];
     if (!s.freeRoam && s.routeIdx >= s.route.pts.length - 3 && Math.hypot(goal.x - p.x, goal.z - p.z) < 30) {

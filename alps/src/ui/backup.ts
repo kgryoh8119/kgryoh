@@ -64,7 +64,7 @@ export function applyCode(data: Record<string, string>): boolean {
 }
 
 // claude.ai のアーティファクトの中では、ページから直接ファイルを落とせないので、見る人の確認を通す保存（downloads）を使う
-type Downloads = { save(r: { filename: string; data: string }): Promise<{ status: string }> };
+type Downloads = { save(r: { filename: string; data: string | Blob }): Promise<{ status: string }> };
 type ClaudeRt = { use?: (name: string) => Promise<unknown> };
 const rt = () => (globalThis as unknown as { claude?: ClaudeRt }).claude;
 let dlP: Promise<Downloads | null> | null = null;
@@ -86,9 +86,11 @@ const fileName = () => {
   return `alps-save-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.txt`;
 };
 
-/** ファイルとして保存する */
-export async function downloadCode(code: string): Promise<'saved' | 'declined' | 'failed'> {
-  const name = fileName(), data = code + '\n';
+/** 記録のコードをファイルとして保存する */
+export const downloadCode = (code: string) => downloadFile(fileName(), code + '\n');
+/** claude.ai の中か（保存できるファイルの種類が限られる） */
+export const inClaude = () => !!rt()?.use;
+export async function downloadFile(name: string, data: string | Blob): Promise<'saved' | 'declined' | 'failed'> {
   if (rt()?.use) {
     prepareDownload();
     const ns = dlNs !== undefined ? dlNs : await dlP;
@@ -102,7 +104,7 @@ export async function downloadCode(code: string): Promise<'saved' | 'declined' |
   }
   // ふつうのページ：リンクから落とす
   try {
-    const url = URL.createObjectURL(new Blob([data], { type: 'text/plain' }));
+    const url = URL.createObjectURL(typeof data === 'string' ? new Blob([data], { type: 'text/plain' }) : data);
     const a = document.createElement('a');
     a.href = url;
     a.download = name;

@@ -1086,3 +1086,10 @@ body:has(#tell:not(.hidden)) #banner { visibility: hidden; }
 #endHome { margin: 8px 0; }
 #endHome p { margin: 4px 0; font-size: calc(13px * var(--fs)); line-height: 1.55; }
 #endHome button { width: 100%; }
+
+/* 山行記録の 1 枚 */
+#tripCard { position: fixed; inset: 0; z-index: 60; display: flex; justify-content: center; background: rgba(8, 12, 18, 0.88); overflow: auto; padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom)); }
+#tripCard.hidden { display: none; }
+.tcBox { width: min(560px, 100%); margin: auto; }
+.tcImg canvas { width: 100%; height: auto; display: block; border-radius: 12px; }
+.tcBox .btnRow { flex-wrap: wrap; }

@@ -1,4 +1,5 @@
 // ゲームの状態（描画・DOM には依存しない）
+import type { Trip } from './trip.ts';
 import type { MapRead } from './mapread.ts';
 import type { AppState } from './app.ts';
 import type { Ghost } from './ghost.ts';
@@ -371,6 +372,10 @@ export interface GameState {
   animals: Animal[];
   weather: Weather;
   season: SeasonDef;
+  /** 本物の天気で歩いているとき、出発の日（YYYY-MM-DD） */
+  realDate?: string;
+  /** 歩いた道と、地点に着いた時刻（trip.ts） */
+  trip: Trip;
   play: PlayMode;
   /** 1 実秒あたりのゲーム秒（早送り） */
   timeScale: number;
