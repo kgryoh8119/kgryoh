@@ -12,6 +12,7 @@ import type { GameState, GameEvent, Npc } from '../sim/state.ts';
 import type { WeatherKind } from '../sim/weather.ts';
 import { dayOfYear, sunPosition } from '../sim/season.ts';
 import { charaById, bodyScale } from '../sim/chara.ts';
+import { ghostPose } from '../sim/ghost.ts';
 import { createLamps } from './lamps.ts';
 import { LAYER_FAR, LAYER_NEAR, U, setLayer } from './shared.ts';
 import { createGround, NEAR_H } from './ground.ts';
@@ -21,7 +22,7 @@ import { createLandmarks } from './landmarks.ts';
 import { createAlpine } from './alpine.ts';
 import { createVisitors, type VisitorInfo } from './visitors.ts';
 import { createPrecip } from './fx.ts';
-import { createLabels } from './labels.ts';
+import { createLabels, type Labels } from './labels.ts';
 import { createSigns } from './signs.ts';
 import { createCrags } from './crags.ts';
 import { createRidgeCrags } from './ridgecrags.ts';
@@ -70,6 +71,8 @@ export interface View {
   forward(): [number, number];
   resize(): void;
   event(e: GameEvent, s: GameState): void;
+  /** 自分の記録の、写真と印の場所の札 */
+  setSpots: Labels['setSpots'];
   /** 人の見た目を作り直す（確認用） */
   resetPeople(): void;
   /** 演出のカメラ（kind ごとの動き）。target は動物などの位置 */
@@ -374,6 +377,38 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
   }
   const gradeOf = (key: string) => lastPos.get(key)?.g ?? 0;
 
+  /** あの日の自分（山行記録）：半透明の人 */
+  let shade: Person | null = null;
+  const faded = new WeakSet<THREE.Material>();
+  function syncGhost(s: GameState, dtGame: number, anim: number, fast: number, night: boolean) {
+    const drop = () => { if (shade) { scene.remove(shade.root); shade.dispose(); shade = null; } };
+    if (!s.ghost || !me || s.sandbox) { drop(); return; }
+    const w = ghostPose(s.ghost, s.hours);
+    const on = Math.hypot(w.x - s.player.x, w.z - s.player.z) < 160 && ground.inNear(w.x, w.z, 2) && !roomOn;
+    if (!on) { if (shade) shade.root.visible = false; return; }
+    if (!shade) {
+      shade = make({ ...me.outfit });
+      if (!shade) return;
+      scene.add(shade.root);
+    }
+    const y = props.groundY(w.x, w.z) ?? ground.surfaceY(w.x, w.z), v = speedOf('ghost', w.x, w.z, dtGame, y);
+    shade.root.visible = true;
+    shade.update({ x: w.x, y, z: w.z, heading: w.heading, speed: w.moving ? v : 0, grade: gradeOf('ghost'), fatigue: 0, breath: 0, state: w.moving ? 'walk' : 'wait', lamp: night, fast, snow: snowUnder(s, w.x, w.z) }, anim, time);
+    // 透かす。道具や服は人どうしで材質を分け合っているので、写しを作って透かす
+    shade.root.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh || Array.isArray(m.material) || faded.has(m.material)) return;
+      const c = m.material.clone();
+      c.onBeforeCompile = m.material.onBeforeCompile; c.customProgramCacheKey = m.material.customProgramCacheKey;
+      c.transparent = true; c.opacity = 0.5;
+      const em = (c as THREE.MeshStandardMaterial).emissive;
+      if (em) em.setHex(0x2f6f8a);
+      m.material = c; m.castShadow = false;
+      faded.add(c);
+    });
+    setLayer(shade.root, true);
+  }
+
   function syncPeople(s: GameState, dt: number) {
     if (!peopleReady()) return;
     // 実際の早送り（クマ・落石などで ×1 に落ちている、ヘリを見せるために弱めている）
@@ -429,6 +464,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       setLayer(me.root, true);
     }
     syncFolk(s, dt);
+    syncGhost(s, dt * scale, anim, fast, night);
     // 仲間
     for (const [k, m] of s.party.entries()) {
       let pm = members.get(m.id);
@@ -1193,6 +1229,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     },
     setQuality(q) { quality = q; resize(); },
     setLabels(on) { labels.setVisible(on); },
+    setSpots(list) { labels.setSpots(list); },
     ready: ready.then(() => undefined),
     preload(ids) { for (const id of ids) void loadModel(CHARA_MODEL[id] ?? 'Josh'); },
     dbg: { interior, folk, alpine, scene, ground, props, sky, labels, farCam, nearCam, THREE, people: () => ({ me, members, npcs }), camOverride, helis, animals, groundOf },

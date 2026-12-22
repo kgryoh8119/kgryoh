@@ -74,9 +74,9 @@ export interface Course {
    * 残雪期（5 月上旬）に上級者向けと示すコース。行程と判定は変えず、計画の画面で理由を示し、
    * turnBack 時を過ぎたら知らせ、難しい区間の手前の小屋（back.at）で引き返す案内を出す
    */
+  spring?: { hard: string; turnBack: number; back: { at: string; to: string; why: string } };
   /** 夏のほかは、どの季節もこの行程（富士山の開山期の外） */
   off?: { stay: StayStyle; nights: number; start: number; turnBack: number; plan: string; hard: string };
-  spring?: { hard: string; turnBack: number; back: { at: string; to: string; why: string } };
   note: string;
   /** ヘルメット必携の区間がある・あった方がいい */
   helmet?: 'required' | 'recommended';

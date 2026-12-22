@@ -15,11 +15,13 @@ const b64 = (s: string) => {
 const unb64 = (s: string) => new TextDecoder().decode(Uint8Array.from(atob(s), (c) => c.charCodeAt(0)));
 
 /** 今の記録を文字列にする */
-export function exportCode(): string {
+export function exportCode(tracks?: string): string {
   const out: Record<string, string> = {};
   for (const k of KEYS) {
     try { const v = localStorage.getItem(k); if (v != null) out[k] = v; } catch { /* 読めない */ }
   }
+  // 山行記録（場所の情報）は、本人が選んだときだけ入れる
+  if (tracks) out['alps-tracks'] = tracks;
   // 76 文字ごとに改行（メモ帳などに貼りやすく）
   return PREFIX + '\n' + (b64(JSON.stringify(out)).match(/.{1,76}/g) ?? []).join('\n');
 }

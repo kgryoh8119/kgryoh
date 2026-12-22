@@ -6,6 +6,9 @@ import { FUJI_RULE, fujiEntry } from '../sim/fujirules.ts';
 import { REGIONS, regionById, seasonOf, type RegionId } from '../sim/regions.ts';
 import { planRoute, hm, type Route } from '../sim/route.ts';
 import { recommendForRoute, supplyNeed, type SupplyNeed } from '../sim/supply.ts';
+import { jst, seasonOfDate } from '../sim/gpx.ts';
+import { fitTrack, type Ghost, type TrackFit } from '../sim/ghost.ts';
+import { addPhotos, importGpx, loadTracks, removeTrack, trackById, type Track } from './tracks.ts';
 import { profileEl } from './profile.ts';
 import { courseById, courseLevel, coursesOf, peakDef, regionOfCourse, seasonPlan, type Course } from '../sim/mountains.ts';
 import {
@@ -27,6 +30,8 @@ export interface Plan {
   region?: RegionId;
   season: SeasonId;
   course: string;
+  /** 自分の山行記録（GPX）で歩く：記録の番号と、道に当てはめた結果（コースは custom） */
+  track?: { id: string; stops: string[]; peaks: string[] };
   /** 自分で決めるコース：登山口・目指す所（山頂・小屋）・下山口 */
   from: string;
   via: string;
@@ -57,6 +62,7 @@ export function defaultPlan(): Plan {
 export const planRegion = (p: Plan): RegionId => (p.course === 'custom' ? p.region ?? 'alps' : regionOfCourse(p.course));
 
 export function planStops(p: Plan): string[] {
+  if (p.course === 'custom' && p.track) return p.track.stops;
   if (p.course === 'custom') return p.via ? [p.from, p.via, p.to] : [p.from, p.to];
   return (courseById(p.course) ?? courseById('enzan')!).stops;
 }
@@ -64,6 +70,7 @@ export function planStops(p: Plan): string[] {
 /** 目指す山頂（ここに立って下山口まで下りると完登） */
 export function planTargets(p: Plan, t?: Terrain | null): string[] {
   if (p.course !== 'custom') return courseById(p.course)?.summits ?? [];
+  if (p.track) return p.track.peaks;
   const v = p.via && t ? placeByName(t, p.via) : null;
   return v?.kind === 'peak' || (!t && p.via && peakDef(p.via)) ? [p.via] : [];
 }
@@ -80,6 +87,8 @@ export interface PlanUi {
   showPlan(): void;
   showPack(): void;
   setTerrain(t: Terrain): void;
+  /** 自分の記録で歩くとき：道と、あの日の自分 */
+  trackOf(p: Plan): { route: Route; ghost: Ghost } | undefined;
 }
 
 /** 計画の画面に出す主人公 */
@@ -131,6 +140,7 @@ export function createPlanUi(opts: {
     if (id === region && regionReady()) return;
     region = id;
     plan.region = id;
+    plan.track = undefined;
     if (planRegion(plan) !== id || plan.course === 'custom') {
       const c = coursesOf(id)[0], def = id === 'alps' ? courseById(defaultPlan().course)! : c;
       plan.course = def.id;
@@ -161,6 +171,94 @@ export function createPlanUi(opts: {
     return r;
   }
 
+  /** 今の計画の道（自分の記録なら、記録を当てはめた道） */
+  const curRoute = (): Route | null => (plan.course === 'custom' && plan.track ? fitOf(plan.track.id)?.route ?? null : routeOf(planStops(plan)));
+  const fits = new Map<string, TrackFit | { why: string }>();
+  let trackMsg = '';
+  function fitRaw(id: string) {
+    const tr = trackById(id);
+    if (!tr || !terrain || !regionReady() || terrain.region.id !== tr.region) return null;
+    let f = fits.get(id);
+    if (!f) fits.set(id, f = fitTrack(terrain, tr.gpx));
+    return f;
+  }
+  const fitOf = (id: string): TrackFit | null => { const f = fitRaw(id); return f && 'route' in f ? f : null; };
+
+  /** 記録を選ぶ：山域を開き、道・季節・出発時刻・泊数を記録に合わせる */
+  function pickTrack(tr: Track) {
+    const use = () => {
+      const f = fitRaw(tr.id);
+      if (!f) return;
+      if ('why' in f) { trackMsg = `⚠ ${f.why}`; render(); return; }
+      plan.course = 'custom'; plan.region = tr.region;
+      plan.track = { id: tr.id, stops: f.route.stops.map((q) => q.name), peaks: f.peaks };
+      const t0 = tr.gpx.pts[0][3];
+      if (t0 !== null) { const j = jst(t0); plan.season = seasonOfDate(j.m, j.d); }
+      plan.startHour = f.startHour; plan.nights = Math.min(4, f.nights); plan.stay = f.nights ? 'hut' : 'day';
+      if (!packTouched) resetPacking();
+      trackMsg = '';
+      render();
+    };
+    if (region === tr.region && regionReady()) { use(); return; }
+    trackMsg = '地形を読み込み中…';
+    region = tr.region;
+    plan.region = tr.region; plan.course = coursesOf(tr.region)[0].id; plan.track = undefined;
+    render();
+    opts.onRegion(tr.region).then(() => { if (region === tr.region) use(); }, () => { trackMsg = '⚠ 地形を読み込めませんでした。通信を確かめて、もう一度選んでください'; render(); });
+  }
+
+  function trackSection(): HTMLElement {
+    const list = loadTracks(), cur = plan.course === 'custom' ? plan.track?.id : undefined;
+    const cards = list.map((tr) => {
+      const t0 = tr.gpx.pts[0][3], j = t0 !== null ? jst(t0) : null, ph = tr.spots.filter((q) => q.photo).length;
+      return opt(`<b>${esc(tr.gpx.name)}</b><small>${j ? `${j.y}年${j.m}月${j.d}日` : '時刻のない記録'}・${esc(regionById(tr.region).name)}${ph ? `・写真 ${ph} 枚` : ''}</small>`, cur === tr.id, () => pickTrack(tr));
+    });
+    const sec = section('自分の山行記録で歩き直す', ...(cards.length ? [grid(true, ...cards)] : []));
+    const row = document.createElement('div');
+    row.className = 'btnRow trackRow';
+    const file = (label: string, accept: string, many: boolean, on: (fs: File[]) => void) => {
+      const l = document.createElement('label'), i = document.createElement('input');
+      l.className = 'file'; i.type = 'file'; i.multiple = many;
+      if (accept) i.accept = accept;
+      i.addEventListener('change', () => { const fs = [...(i.files ?? [])]; if (fs.length) on(fs); });
+      l.append(i, label);
+      row.appendChild(l);
+    };
+    // iPhone は拡張子 .gpx を知らないことがあり、しぼると選べなくなるので、種類はしぼらない
+    file('📂 GPX ファイルを読み込む', '', false, (fs) => { void importGpx(fs[0]).then((r) => {
+      if (!r.ok) { trackMsg = `⚠ ${r.why}`; render(); return; }
+      pickTrack(r.track);
+      if (!r.kept) { trackMsg = 'この端末には残せないため、画面を閉じるまで使えます'; render(); }
+    }); });
+    const tr = cur ? trackById(cur) : null;
+    if (tr) {
+      file('🖼 その日の写真を足す', 'image/*', true, (fs) => {
+        trackMsg = '写真を読み込み中…'; render();
+        void addPhotos(tr, fs).then((r) => {
+          trackMsg = `写真を ${r.added} 枚、撮った場所に置きました${r.noPlace ? `（${r.noPlace} 枚は、撮った場所も時刻も分からないため置けません）` : ''}${r.failed ? `（${r.failed} 枚は読めませんでした）` : ''}`;
+          render();
+        });
+      });
+      const del = document.createElement('button');
+      del.textContent = '🗑 この記録を消す';
+      let sure = false;
+      del.addEventListener('click', () => {
+        if (!sure) { sure = true; del.textContent = 'もう一度押すと、記録と写真を消します'; return; }
+        removeTrack(tr.id); fits.delete(tr.id);
+        plan.track = undefined; plan.course = coursesOf(region)[0].id; trackMsg = '記録を消しました'; render();
+      });
+      row.appendChild(del);
+      const f = fitOf(tr.id);
+      if (f) sec.insertAdjacentHTML('beforeend', `<div class="sum">${esc(short(f.route.stops[0].name))} → ${esc((f.peaks.length ? f.peaks : ['（山頂なし）']).map(short).join('・'))} → ${esc(short(f.route.stops[f.route.stops.length - 1].name))}<br>
+        ${(f.route.length / 1000).toFixed(1)} km・登り ${Math.round(f.route.up)} m・コースタイム 約${hm(f.route.hours)}・ゲームの道と重なる割合 ${Math.round(f.onTrail * 100)}%
+        ${f.joined.start || f.joined.end ? `<br>${f.joined.start && f.joined.end ? '登山口までと下山口まで' : f.joined.start ? '登山口まで' : '下山口まで'}は、記録にないので道をつなぎました。` : ''}
+        <br>${f.ghost.noTime ? '時刻のない記録なので、「あの日の自分」はコースタイムで歩きます。' : '半透明の「あの日の自分」が、記録の時刻どおりに歩きます。'}</div>`);
+    }
+    sec.appendChild(row);
+    sec.insertAdjacentHTML('beforeend', `${trackMsg ? `<p class="note">${esc(trackMsg)}</p>` : ''}<p class="note">記録と写真は、この端末の中だけに置き、どこにも送りません。</p>`);
+    return sec;
+  }
+
   function routeSummary(stops: string[]): string {
     if (!terrain || !regionReady()) return '';
     const rt = routeOf(stops);
@@ -169,7 +267,7 @@ export function createPlanUi(opts: {
 
   /** 水と行動食の目安（コースの長さと水を足せる小屋から）。道がわからなければ null */
   function curNeed(): SupplyNeed | null {
-    const r = routeOf(planStops(plan));
+    const r = curRoute();
     return r ? supplyNeed(r, season(), plan.nights, !!plan.packing.stove) : null;
   }
 
@@ -232,7 +330,7 @@ export function createPlanUi(opts: {
   /** おすすめの持ち物（計画は変えない） */
   function recommended(): { packing: Packing; pack: number } {
     // 季節と泊まり方のおすすめに、コースの長さ（水を足せない区間）に合わせた水と行動食
-    const rt = routeOf(planStops(plan));
+    const rt = curRoute();
     // 雪のない低い山の春・冬は、秋の持ち物をもとにする（アイゼン・ピッケルはいらない）。水と小屋の営業はその季節で見る
     const se = season(), g = regionById(region).gear?.[plan.season];
     const r = recommendForRoute(rt, g ? { ...se, id: g } : se, plan.stay, plan.nights);
@@ -311,6 +409,7 @@ export function createPlanUi(opts: {
       + (lock ? `<small class="lock">🔒 ${esc(lock)}</small>` : `${sel ? `<small>${esc(routeSummary(c.stops))}</small><small>${esc(c.note)}</small>` : ''}${mark}`);
     return opt(html, sel, lock ? null : () => {
       plan.course = c.id;
+      plan.track = undefined;
       applyCoursePlan(c);
       if (!packTouched) resetPacking();
     }, lock ? 'locked' : '');
@@ -381,13 +480,13 @@ export function createPlanUi(opts: {
     const shut = all.filter((c) => courseLock(cr, c));
     const cards = open.map((c) => courseCard(c, null));
     const customLock = lv.level < CUSTOM_LEVEL ? `登山家レベル ${CUSTOM_LEVEL} で解放` : null;
-    if (plan.course === 'custom' && customLock) plan.course = region === 'alps' ? 'enzan' : coursesOf(region)[0].id;
+    if (plan.course === 'custom' && customLock && !plan.track) plan.course = region === 'alps' ? 'enzan' : coursesOf(region)[0].id;
     cards.push(opt(`<b>自分で決める</b><small>登山口・目指す山（小屋）・下山口を選ぶ。縦走もピストンも</small>${customLock ? `<small class="lock">🔒 ${customLock}</small>` : ''}`,
-      plan.course === 'custom', customLock ? null : () => { plan.course = 'custom'; plan.region = region; if (!packTouched) resetPacking(); }, customLock ? 'locked' : ''));
+      plan.course === 'custom' && !plan.track, customLock ? null : () => { plan.course = 'custom'; plan.track = undefined; plan.region = region; if (!packTouched) resetPacking(); }, customLock ? 'locked' : ''));
     for (const c of shut) cards.push(courseCard(c, courseLock(cr, c)));
     const courseSec = section(`コース（${open.length} / ${all.length} 解放）`, grid(true, ...cards));
     courseSec.insertAdjacentHTML('beforeend', '<p class="note">ゴールは下山口（登山口・ロープウェイの駅）。目指す山頂に立ってから無事に下りると「完登」、途中で引き返しても無事に下りれば「撤退」として記録に残ります。</p>');
-    if (plan.course === 'custom') {
+    if (plan.course === 'custom' && !plan.track) {
       const box = document.createElement('div');
       box.className = 'sum';
       const tg = planTargets(plan, terrain);
@@ -404,6 +503,7 @@ export function createPlanUi(opts: {
       courseSec.insertAdjacentHTML('beforeend', '<p class="note">冬は上高地へのバスが運休（釜トンネルから歩く）。ゲームでは上高地から出発します。</p>');
     }
     body.appendChild(courseSec);
+    body.appendChild(trackSection());
     // 富士山に入る決まり（年ごとの表）
     const fj = fujiCheck();
     if (fj) body.appendChild(section(`富士山に入る決まり（${FUJI_RULE.year}年）`,
@@ -412,7 +512,7 @@ export function createPlanUi(opts: {
       ...(fj.closed ? [] : ['<p class="note">五合目で 1 時間ほど休んで体を慣らし、ゆっくり登ると、高山病になりにくくなります。</p>'])));
     (document.getElementById('planGo') as HTMLButtonElement).disabled = !regionReady() || !!fj?.block;
     // コースの高低図と区間ごとの時間
-    const rt = routeOf(planStops(plan));
+    const rt = curRoute();
     if (rt && rt.stops.length >= 2) body.appendChild(section('高低図と区間の時間', profileEl(rt, planTargets(plan, terrain))));
     // ここから下は「くわしい設定」（標準はコースのおすすめのまま。詳しい人は開いて変える）
     const pro = document.createElement('details');
@@ -435,6 +535,7 @@ export function createPlanUi(opts: {
       `<p class="note">${plan.stay === 'hut' ? '山小屋に着いたら「小屋」ボタンから宿泊の手続き。夕食・朝食つき、布団で眠れる。' : plan.stay === 'tent' ? 'テント場で受付してテントを張る。寝袋・マット・食料・バーナーが必要で荷物が重くなる。' : plan.stay === 'bivy' ? '国立公園では決められたテント場以外でのキャンプは禁止。ツェルトでの野宿は緊急時だけ。' : '暗くなる前に下山するか、小屋で休む。'}</p>`));
     // 出発時刻
     const startSel = document.createElement('select');
+    if (plan.startHour % 0.5) startSel.add(new Option(`${hhmm(plan.startHour)}（記録の時刻）`, String(plan.startHour), true, true));
     for (let h = 3; h <= (region === 'fuji' ? 22 : 10); h += 0.5) startSel.insertAdjacentHTML('beforeend', `<option value="${h}"${h === plan.startHour ? ' selected' : ''}>${hhmm(h)}</option>`);
     startSel.addEventListener('change', () => { plan.startHour = Number(startSel.value); render(); });
     const se = season();
@@ -656,7 +757,7 @@ export function createPlanUi(opts: {
         return plan.season === 'summer' ? '夏は汗が多い。小屋で買い足せる' : '1 時間に 0.3 L ほどが目安。小屋で買い足せる';
       }
       case 'snack': {
-        const r = routeOf(planStops(plan));
+        const r = curRoute();
         return r ? `歩く時間 約${hm(r.hours)}。体の蓄えで足りない分と、予備 2 個` : '1 時間に 1 個くらい。少し多めに';
       }
       case 'meal': return '夕食と朝食。お湯で戻す';
@@ -859,6 +960,7 @@ export function createPlanUi(opts: {
   document.getElementById('goBtn')!.addEventListener('click', () => go());
 
   return {
+    trackOf: (p) => (p.course === 'custom' && p.track ? fitOf(p.track.id) ?? undefined : undefined),
     get plan() { return plan; },
     set plan(p: Plan) { plan = p; },
     showPlan() {
@@ -869,6 +971,6 @@ export function createPlanUi(opts: {
       if (terrain && !regionReady()) pickRegion(region);
     },
     showPack() { if (!base) snapBase(); renderPack(); opts.onScreen('pack'); },
-    setTerrain(t) { terrain = t; if (!regionMsg) region = t.region.id; routeCache.clear(); if (!packTouched) resetPacking(); },
+    setTerrain(t) { terrain = t; if (!regionMsg) region = t.region.id; routeCache.clear(); fits.clear(); if (!packTouched) resetPacking(); },
   };
 }

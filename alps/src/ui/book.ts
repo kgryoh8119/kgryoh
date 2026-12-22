@@ -9,6 +9,7 @@ import { WEARS, WEAPON_SHOP, SLOT_LABEL, COLORS, unlockReason, type Locker, type
 import { loadAlbum, removePhoto, albumMax, type Photo } from './album.ts';
 import { stars } from './plan.ts';
 import { exportCode, readCode, applyCode, downloadCode, prepareDownload, describe } from './backup.ts';
+import { loadTracks, restoreTracks, tracksText } from './tracks.ts';
 import { guideHtml } from './guide.ts';
 import type { Cloud } from './cloud.ts';
 import { createZukanUi } from './zukan.ts';
@@ -94,7 +95,7 @@ export function createBookUi(o: {
 
   /** 記録の書き出し・読み込み */
   function renderData() {
-    const code = exportCode();
+    let code = exportCode();
     prepareDownload();
     cloudBox = document.createElement('div');
     cloudBox.className = 'dataBox cloudBox';
@@ -105,6 +106,7 @@ export function createBookUi(o: {
     box.innerHTML = `<h2>書き出す</h2>
       <p class="note">記録（主人公の成長・お金・登山家レベル・勲章・装備・設定）は、<b>この端末のブラウザの中</b>にあります（上のアカウントへの保存が使えるときは、そちらにも）。
       claude.ai の外で遊ぶときや、ブラウザのデータを消す前は、下のコードを取っておいてください。写真は入りません。</p>
+      <label class="note trk"${loadTracks().length ? '' : ' hidden'}><input type="checkbox"> 自分の山行記録（GPX の道と時刻）も入れる。<b>歩いた場所と日時が分かる</b>ので、人に渡すときは入れないでください</label>
       <textarea class="code" readonly rows="5"></textarea>
       <div class="btnRow"><button class="dl">📄 ファイルに保存</button><button class="cp">📋 コードをコピー</button></div>
       <p class="note msgOut"></p>
@@ -115,6 +117,8 @@ export function createBookUi(o: {
       <p class="note msgIn"></p>`;
     const out = box.querySelector('.code') as HTMLTextAreaElement;
     out.value = code;
+    const trk = box.querySelector('.trk input') as HTMLInputElement;
+    trk.addEventListener('change', () => { code = exportCode(trk.checked ? tracksText() : undefined); out.value = code; });
     out.addEventListener('focus', () => out.select());
     const msgOut = box.querySelector('.msgOut') as HTMLElement, msgIn = box.querySelector('.msgIn') as HTMLElement;
     box.querySelector('.dl')!.addEventListener('click', async () => {
@@ -143,7 +147,7 @@ export function createBookUi(o: {
         if (!applyCode(r.data)) { msgIn.textContent = '⚠ この端末には保存できませんでした'; ask.remove(); return; }
         ask.remove();
         msgIn.textContent = '読み込みました。もう一度起動します…';
-        setTimeout(() => location.reload(), 600);
+        void Promise.resolve(r.data['alps-tracks'] ? restoreTracks(r.data['alps-tracks']) : 0).then(() => setTimeout(() => location.reload(), 600));
       });
       no.addEventListener('click', () => ask.remove());
       ask.append(yes, no);

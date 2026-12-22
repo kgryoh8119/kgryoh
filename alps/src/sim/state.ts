@@ -1,4 +1,5 @@
 // ゲームの状態（描画・DOM には依存しない）
+import type { Ghost } from './ghost.ts';
 import type { NpcKind, TroubleId } from './folk.ts';
 import type { Inside } from './interior.ts';
 import type { Heli } from './heli.ts';
@@ -362,6 +363,9 @@ export interface GameState {
   route: Route | null;
   /** 経路の上の進み（pts の番号） */
   routeIdx: number;
+  /** 山行記録（GPX）から作った「あの日の自分」と、次に差を知らせる立ち寄り先の番号 */
+  ghost?: Ghost;
+  ghostStop?: number;
   /** 自動で歩く */
   auto: boolean;
   /** 着いた地点（id）。次の目的地を決めるのに使う */

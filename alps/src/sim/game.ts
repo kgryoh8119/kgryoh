@@ -1,4 +1,5 @@
 // ゲームの進行：入力を受けて進める（描画・DOM には依存しない）。時間はゲーム内の秒で、早送りできる
+import { stepGhost, type Ghost } from './ghost.ts';
 import { stepHelis, makeHeli, flyable, hoisting, heliCap, FLY_IN, PLAYER_LIFTED } from './heli.ts';
 import { clamp } from './noise.ts';
 import { mulberry32, range, pick } from './rng.ts';
@@ -79,6 +80,8 @@ export interface NewGameOptions {
   /** コース（mountains.ts の id）と目指す山頂 */
   course?: string | null;
   targets?: string[];
+  /** 山行記録から作った道と、あの日の自分（stops より優先） */
+  track?: { route: Route; ghost: Ghost };
   /** 身につけている物の見た目 */
   look?: Cosmetic;
   /** 種類で変わる持ち物の重さの差（kg） */
@@ -94,8 +97,8 @@ export function newGame(o: NewGameOptions): GameState {
   const stopNames = o.stops?.length ? o.stops : ['槍ヶ岳山荘'];
   const stops = stopNames.map((n) => placeByName(terrain, n)).filter((p): p is Place => !!p);
   if (!stops.length) throw new Error(`地点が見つからない: ${stopNames.join(', ')}`);
-  const plain = stops.length > 1 ? planRoute(terrain, stops) : null;
-  const route = plain && standardFor(plain, terrain.region.id);
+  const plain = stops.length > 1 && !o.track ? planRoute(terrain, stops) : null;
+  const route = o.track?.route ?? (plain && standardFor(plain, terrain.region.id));
   const start = route ? route.pts[0] : nearestTrail(terrain, stops[0].x, stops[0].z).pt;
   const fitId = o.fitness ?? 'normal';
   const fit = o.chara?.fit ?? FITNESS[fitId];
@@ -124,6 +127,7 @@ export function newGame(o: NewGameOptions): GameState {
     timeScale: o.timeScale ?? 10,
     slowReason: null,
     route,
+    ghost: o.track?.ghost,
     routeIdx: 0,
     auto: false,
     visited: new Set(),
@@ -1082,6 +1086,7 @@ function checkPlace(s: GameState) {
   stepBokka(s, say);
   if (s.route) {
     s.routeIdx = advanceProgress(s.route, p.x, p.z, s.routeIdx, p.y);
+    stepGhost(s);
     const goal = s.route.stops[s.route.stops.length - 1];
     if (!s.freeRoam && s.routeIdx >= s.route.pts.length - 3 && Math.hypot(goal.x - p.x, goal.z - p.z) < 30) {
       if (goal.kind === 'trailhead') {

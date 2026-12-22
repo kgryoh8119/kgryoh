@@ -45,6 +45,8 @@ interface Bubble {
 
 export interface Labels {
   setTerrain(t: Terrain, mid: RingData, far: RingData): void;
+  /** 自分の記録の、写真と印の場所 */
+  setSpots(list: { x: number; y: number; z: number; name: string }[]): void;
   update(cam: THREE.PerspectiveCamera, w: number, h: number, now: number, fogDen: number): void;
   bubble(text: string, pos: () => THREE.Vector3 | null, now: number, cls?: string): void;
   setVisible(on: boolean): void;
@@ -115,6 +117,7 @@ export function createLabels(host: HTMLElement): Labels {
 
   let keep: [number, number, number, number][] = [], keepT = -1;
   let gate: ((x: number, y: number, z: number) => boolean) | null = null;
+  let spotList: { x: number; y: number; z: number; name: string }[] = [];
   return {
     setTerrain(nt, mid, far) {
       for (const l of labels) l.el.remove();
@@ -142,6 +145,12 @@ export function createLabels(host: HTMLElement): Labels {
         x = bx; z = bz;
         labels.push({ el: make(name, `${alt} m`, 'far'), x, y: Math.max(best, 0) + 30, z, name, kind: 'far', maxD: 400000, prio: FAMOUS.test(name) ? 4 : 3, visible: false, occluded: false, far: true });
       }
+      this.setSpots(spotList);
+    },
+    setSpots(list) {
+      labels = labels.filter((l) => l.kind !== 'spot' || (l.el.remove(), false));
+      spotList = list;
+      for (const p of list) labels.push({ el: make(p.name, '', 'spot'), x: p.x, y: p.y + 2.6, z: p.z, name: p.name, kind: 'spot', maxD: 900, prio: 3, visible: false, occluded: false, far: false });
     },
     update(cam, w, h, now, fogDen) {
       // 吹き出し

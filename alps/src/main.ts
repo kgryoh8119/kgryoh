@@ -17,6 +17,8 @@ import { REGIONS, regionById, type RegionId } from './sim/regions.ts';
 import { createControls } from './ui/input.ts';
 import { createCharaUi } from './ui/chara.ts';
 import { createBookUi } from './ui/book.ts';
+import { initTracks, spotPhoto, trackById, type TrackSpot } from './ui/tracks.ts';
+import { ghostH, leadText } from './sim/ghost.ts';
 import { savePhoto, initAlbum, type Photo } from './ui/album.ts';
 import type { FxMode } from './ui/hud.ts';
 import { createSound } from './ui/sound.ts';
@@ -247,6 +249,31 @@ const controls = createControls(canvas, view.cam, (code) => {
 
 // ---------------------------------------------------------------- 開始・終了
 
+/** 自分の記録の写真と印：近くを通ると、その写真を出す */
+let mySpots: { x: number; z: number; spot: TrackSpot; seen: boolean }[] = [], cardUntil = 0;
+function placeSpots(s: GameState, p: Plan) {
+  const t = s.terrain, tr = p.track && s.ghost ? trackById(p.track.id) : null;
+  mySpots = (tr?.spots ?? []).map((spot) => ({ x: (spot.lon - t.meta.lonW) * t.meta.mLon, z: (t.meta.latN - spot.lat) * t.meta.mLat, spot, seen: false })).filter((q) => q.x > 0 && q.z > 0 && q.x < t.width && q.z < t.depth);
+  view.setSpots(mySpots.map((q) => ({ x: q.x, y: heightAt(t, q.x, q.z), z: q.z, name: `${q.spot.photo ? '📷' : '📍'} ${q.spot.name}` })));
+  $('spotCard').classList.add('hidden');
+}
+function stepSpots(s: GameState) {
+  const now = performance.now();
+  if (cardUntil && now > cardUntil) { cardUntil = 0; $('spotCard').classList.add('hidden'); }
+  if (!mySpots.length || cardUntil) return;
+  const q = mySpots.find((k) => !k.seen && Math.hypot(k.x - s.player.x, k.z - s.player.z) < 25);
+  if (!q) return;
+  q.seen = true;
+  const ph = spotPhoto(q.spot), card = $('spotCard');
+  if (!ph) return;
+  card.innerHTML = '<img alt=""><span><b>あの日の写真</b><br><small></small></span>';
+  card.querySelector('img')!.src = ph.src;
+  card.querySelector('small')!.textContent = ph.when;
+  card.onclick = () => showPhoto(ph, [ph]);
+  card.classList.remove('hidden');
+  cardUntil = now + 7000;
+}
+
 function start(p: Plan, tutorial = false) {
   if (!world) return;
   // ほかの山域の地形を開いているとき（練習の山のあとの「すぐに歩く」など）は、読み込んでから始める
@@ -263,9 +290,10 @@ function start(p: Plan, tutorial = false) {
     stops: planStops(p), startHour: p.startHour, weather: p.weather === 'auto' ? undefined : p.weather, hazard: p.hazard,
     seed: Math.floor(Math.random() * 1e6),
     chara: { id: w.c.id, name: w.c.name, fit: w.fit, injury: w.c.injury }, money: w.cs.money,
-    course: p.course === 'custom' ? null : p.course, targets: planTargets(p, world), look: cosmeticOf(sel), kgAdj: selKgAdj(sel, !!p.packing.helmet),
+    track: planUi.trackOf(p), course: p.course === 'custom' ? null : p.course, targets: planTargets(p, world), look: cosmeticOf(sel), kgAdj: selKgAdj(sel, !!p.packing.helmet),
   });
   rewarded = false;
+  placeSpots(state, p);
   state.events.length = 0;
   view.cam.mode = 'follow';
   view.cam.dist = 9;
@@ -722,6 +750,7 @@ function toTitle() {
   if (view.cineActive()) view.skipCine();
   state = null;
   hud.show(false);
+  mySpots = []; view.setSpots([]);
   screen('title');
   updateTut();
   if (world) view.setTerrain(world);
@@ -812,6 +841,7 @@ function showEnd(s: GameState) {
   const h = s.hours - (lastPlan?.startHour ?? 0);
   const rows: [string, string][] = [
     ['かかった時間', `${Math.floor(h)}時間${Math.round((h % 1) * 60)}分（${s.day + 1}日目）`],
+    ...(s.ghost && !s.ghost.noTime && p.mode === 'goal' ? [['あの日の自分と', leadText(Math.round((ghostH(s.ghost, s.ghost.route.length) - s.hours) * 60))] as [string, string]] : []),
     ['歩いた距離', `${(st.dist / 1000).toFixed(2)} km`],
     ['登り・下り', `↑${Math.round(st.up)} m ↓${Math.round(st.down)} m`],
     ['最高到達点', `${Math.round(st.maxAlt)} m`],
@@ -933,6 +963,7 @@ function frame(now: number) {
     if (!isEnded(s)) tut.update(s, paused ? 0 : dt);
     sound.update(s, dt, paused || view.cineActive() || tut.holds());
     hud.update(s, dt);
+    stepSpots(s);
     if (endTimer > 0) {
       endTimer -= dt;
       if (endTimer <= 0 && isEnded(s)) showEnd(s);
@@ -992,6 +1023,7 @@ async function withRegion(id: RegionId, then: () => void) {
 async function boot() {
   const bar = $('loadBar') as HTMLElement;
   void initAlbum();
+  void initTracks();
   let n = 0;
   // はじめは北アルプスだけ。練習の山は選んだときに読む
   await useRegion('alps', (msg) => {

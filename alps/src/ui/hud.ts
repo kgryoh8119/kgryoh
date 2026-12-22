@@ -15,6 +15,7 @@ import { PLAY_MODES, type GameState, type GameEvent, type PlayMode, type SleepRe
 import { altOf, type Terrain, type Place } from '../sim/terrain.ts';
 import type { Quality } from '../render/view.ts';
 import { helpTarget, troubleDef } from '../sim/folk.ts';
+import { ghostLead, ghostPose, leadText } from '../sim/ghost.ts';
 import { threatNear, weaponsReady, ANIMAL_NAME } from '../sim/party.ts';
 import type { SoundMode } from './sound.ts';
 import { guideHtml } from './guide.ts';
@@ -262,6 +263,7 @@ export function createHud(o: HudOpts): Hud {
     }
     // 人
     for (const n of s.npcs) { ctx.fillStyle = '#cfd8e3'; ctx.beginPath(); ctx.arc(px(n.x), pz(n.z), 2.2, 0, 7); ctx.fill(); }
+    if (s.ghost) { const w = ghostPose(s.ghost, s.hours); ctx.fillStyle = 'rgba(159,232,255,.75)'; ctx.beginPath(); ctx.arc(px(w.x), pz(w.z), 4, 0, 7); ctx.fill(); }
     for (const m of s.party) { ctx.fillStyle = `#${m.color.toString(16).padStart(6, '0')}`; ctx.beginPath(); ctx.arc(px(m.x), pz(m.z), 3, 0, 7); ctx.fill(); }
     if (gps(s) || opts.round) {
       const p = s.player;
@@ -756,7 +758,8 @@ export function createHud(o: HudOpts): Hud {
           goal = `▶ ${stop.name}まで ${(rem / 1000).toFixed(1)} km・${dy >= 0 ? '↑' : '↓'}${Math.abs(Math.round(dy))} m・約${hm(Math.max(0.05, hrs))}`;
         }
       }
-      $('goal').textContent = goal;
+      const lead = goal && s.ghost ? ghostLead(s) : null;
+      $('goal').textContent = goal + (lead === null ? '' : `・👤 ${leadText(lead)}`);
       // 仲間
       $('party').innerHTML = s.party.map((m) => {
         const v = Math.min(m.hp, 100 - m.fatigue, 100 - m.breath);
