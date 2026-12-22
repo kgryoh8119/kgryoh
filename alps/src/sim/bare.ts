@@ -13,6 +13,8 @@ const YARDS: { lat: number; lon: number; L: number; W: number; az: number }[] = 
   { lat: 36.341449, lon: 137.646187, L: 44, W: 17, az: 50 },
   // 槍ヶ岳山荘の南の棟とテント場のあいだの平地
   { lat: 36.34025, lon: 137.645665, L: 16, W: 13, az: 0 },
+  // 雲ノ平のテント場（白っぽい砂利の平地）
+  { lat: 36.41702, lon: 137.58638, L: 100, W: 44, az: 137 },
   // 印のない砂利のヘリポート
   ...Object.values(HELIPADS).filter((p) => p.style === 'gravel').map((p) => ({ lat: p.lat, lon: p.lon, L: p.r * 3, W: p.r * 2.4, az: 0 })),
 ];

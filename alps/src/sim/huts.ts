@@ -98,7 +98,7 @@ export const HUTS: HutInfo[] = [
   { name: '槍平小屋', lodge: 15000, cap: 100, tent: { price: 2000 }, water: 0, shop: true, meal: 1100, signal: false, open: [7, 1, 10, 15], verified: [] },
   // 以下 5 軒は営業期間・料金とも、確かめられていないゲーム上の設定（目安）
   { name: '黒部五郎小舎', lodge: 15500, cap: 100, tent: { price: 2000 }, water: 0, shop: true, meal: 1200, signal: false, open: [7, 1, 10, 10], verified: [] },
-  { name: '雲ノ平山荘', lodge: 16000, cap: 70, water: RIDGE_WATER, shop: true, meal: 1200, signal: false, open: [7, 1, 9, 30], verified: [], note: '雨水を使う高原の小屋（ゲーム上の設定）' },
+  { name: '雲ノ平山荘', lodge: 16000, cap: 70, tent: { price: 2000, where: '雲ノ平キャンプ場' }, water: RIDGE_WATER, shop: true, meal: 1200, signal: false, open: [7, 1, 9, 30], verified: [], note: '雨水を使う高原の小屋（ゲーム上の設定）' },
   { name: '水晶小屋', lodge: 15500, cap: 30, water: RIDGE_WATER, shop: true, signal: false, open: [7, 1, 9, 30], verified: [], note: '小さな稜線の小屋。水は貴重（ゲーム上の設定）' },
   { name: '晴嵐荘', lodge: 13000, cap: 50, water: 0, shop: true, bath: '湯俣温泉の内湯', signal: false, open: [7, 1, 10, 15], verified: [] },
   {

@@ -294,4 +294,6 @@ export const TENT_SITES: Record<string, { lat: number; lon: number; r: number; s
   穂高岳山荘: { lat: 36.29417, lon: 137.64757, r: 18, sure: 'estimated' },
   // 小屋から離れた南稜の上（公式：北穂高岳の山頂から涸沢側へ徒歩 10 分）。空中写真で、道ぞいの平らな所にテントらしい点が 2 つ見える
   北穂高小屋: { lat: 36.30193, lon: 137.65243, r: 24, sure: 'estimated' },
+  // 山荘から南東へ約 1 km。地理院地図の行き止まりの歩道の先で、空中写真に砂利の平地・テント・小さな建物（トイレ）が写っている
+  雲ノ平山荘: { lat: 36.41709, lon: 137.58631, r: 36, sure: 'verified' },
 };

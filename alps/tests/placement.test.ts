@@ -230,6 +230,14 @@ describe('小屋の床の標高', () => {
     expect(p.y).toBeLessThan(3090);
     expect(tentSpots(t, p, 1).length).toBeGreaterThanOrEqual(6);
   });
+  it('雲ノ平のテント場は、山荘から離れた歩道の先にある（トイレの小屋つき）', () => {
+    const p = placeByName(t, '雲ノ平キャンプ場')!, h = placeByName(t, '雲ノ平山荘')!, d = Math.hypot(p.x - h.x, p.z - h.z);
+    expect(p.kind).toBe('tentsite');
+    expect(d).toBeGreaterThan(800);
+    expect(d).toBeLessThan(1200);
+    expect(tentSpots(t, p, 1).length).toBeGreaterThanOrEqual(8);
+    expect(t.marks!.boards.some((b) => b.text === 'お手洗い' && Math.hypot(b.x - p.x, b.z - p.z) < 60)).toBe(true);
+  });
   it('横尾山荘の建物と広場の上に、木の枝がかからない', () => {
     const hb = t.huts.filter((h) => h.name === '横尾山荘');
     const m = hb.find((h) => !h.annex)!;
