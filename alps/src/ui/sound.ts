@@ -21,6 +21,8 @@ export interface Sound {
   click(): void;
   /** 写真 */
   shutter(): void;
+  /** 図鑑の鳥・けものの声 */
+  voice(id: string): void;
 }
 
 const KEY = 'alps-sound';
@@ -213,6 +215,17 @@ export function createSound(): Sound {
       tone({ freq: f, to: f * (Math.random() < 0.5 ? 1.35 : 0.7), gain: 0.035, a: 0.01, d: 0.08 + Math.random() * 0.06, at: i * (0.12 + Math.random() * 0.06), out: amb });
     }
   }
+  /** 図鑑の鳥・けものの声（高さ・長さは聞こえの感じに寄せた推定） */
+  function voice(id: string) {
+    const t = (freq: number, to: number, at: number, d: number, gain = 0.05) => tone({ freq, to, gain, a: 0.01, d, at, out: amb });
+    if (id === 'hoshigarasu') for (let i = 0; i < 3; i++) burst({ type: 'bandpass', freq: 1700, q: 4, gain: 0.12, a: 0.01, d: 0.2, at: i * 0.3 });
+    else if (id === 'inuwashi' || id === 'kumataka') for (let i = 0; i < 3; i++) t(2300, 1900, i * 0.4, 0.2, 0.035);
+    else if (id === 'uso') for (let i = 0; i < 2; i++) t(2150, 1950, i * 0.6, 0.35);
+    else if (id === 'meboso') for (let i = 0; i < 9; i++) t(i % 3 ? 4600 : 3500, i % 3 ? 3500 : 4700, i * 0.13, 0.09, 0.04);
+    else if (id === 'ruribitaki') [3000, 3500, 4000, 3600, 3100].forEach((f, i) => t(f, f * 0.9, i * 0.14, 0.12));
+    else if (id === 'ocojo') for (let i = 0; i < 2; i++) t(3900, 3300, i * 0.18, 0.06, 0.03);
+    else for (let i = 0; i < 9; i++) t(3600 + 1500 * Math.sin(i * 2.4), 4200 + 900 * Math.cos(i * 1.7), i * 0.11, 0.08, 0.04);
+  }
   /** ライチョウ（低い「グワッ、グワッ」） */
   function raicho() {
     for (let i = 0; i < 3; i++) {
@@ -399,6 +412,7 @@ export function createSound(): Sound {
       chord(k[kind] ?? [0, 7], { gain: 0.045, arp: 0.18, d: 2.4, type: 'sine' });
     },
     click() { if (ok()) tone({ freq: 1500, type: 'triangle', gain: 0.03, a: 0.002, d: 0.04 }); },
+    voice(id) { if (ok()) voice(id); },
     shutter,
   };
 }

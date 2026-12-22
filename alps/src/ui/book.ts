@@ -153,9 +153,19 @@ export function createBookUi(o: {
     bookBody.appendChild(box);
   }
 
+  /** タブの続きが左右にあるときの印（端をぼかして矢印を出す） */
+  const tabEdge = () => {
+    const x = bookTabs.scrollLeft, m = bookTabs.scrollWidth - bookTabs.clientWidth;
+    bookTabs.parentElement!.classList.toggle('moreL', x > 4);
+    bookTabs.parentElement!.classList.toggle('moreR', x < m - 4);
+  };
+  bookTabs.addEventListener('scroll', tabEdge, { passive: true });
+  window.addEventListener('resize', tabEdge);
+
   function renderBook() {
     const cr = o.career();
     const lv = levelOf(cr.xp);
+    const keep = bookTabs.scrollLeft;
     bookTabs.innerHTML = '';
     for (const [id, label] of TABS) {
       const b = document.createElement('button');
@@ -164,6 +174,13 @@ export function createBookUi(o: {
       b.addEventListener('click', () => { tab = id; renderBook(); });
       bookTabs.appendChild(b);
     }
+    // 選んだタブを、見える位置（なるべくまん中）まで動かす
+    bookTabs.scrollLeft = keep;
+    requestAnimationFrame(() => {
+      const on = bookTabs.querySelector<HTMLElement>('.on');
+      if (on) bookTabs.scrollLeft = on.offsetLeft - bookTabs.offsetLeft - (bookTabs.clientWidth - on.offsetWidth) / 2;
+      tabEdge();
+    });
     bookBody.innerHTML = '';
     const add = (html: string) => bookBody.insertAdjacentHTML('beforeend', html);
     if (tab === 'level') {

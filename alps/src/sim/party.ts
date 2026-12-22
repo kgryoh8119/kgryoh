@@ -2,7 +2,8 @@
 import { clamp } from './noise.ts';
 import { range, chance, pick } from './rng.ts';
 import { rollSize, speciesById, raichoWeight, monthOfDoy, gameDoy } from './zukan.ts';
-import { heightAt, groundAt, nearestTrail, S, type Terrain } from './terrain.ts';
+import { heightAt, groundAt, nearestTrail, slopeAt, S, type Terrain } from './terrain.ts';
+import { inScrub } from './scrub.ts';
 import { FITNESS, pandolf, tobler, TUNE, type FitnessId } from './body.ts';
 import { freshBody, stepBody } from './physio.ts';
 import { has } from './gear.ts';
@@ -443,8 +444,15 @@ function stepRaicho(s: GameState, a: Animal, dt: number, d: number, ux: number, 
     // 飛び立って、低く飛び、滑空して降りる
     const T = a.stateT;
     if (T < 3.2) { a.mode = 'fly'; a.air = 0.25 + 1.1 * Math.sin(Math.PI * Math.min(1, T / 4.5)); }
-    else if (T < 4.8) { a.mode = 'glide'; a.air = Math.max(0, 1.1 * (1 - (T - 3.2) / 1.6)) * 0.8; }
-    else { a.mode = 'walk'; a.air = 0; }
+    else {
+      // 降りる先がハイマツの株や岩の上なら、越えるまで滑空を続ける
+      const over = T < 8 && !raichoOk(s.terrain, a.x - ux * 0.8, a.z - uz * 0.8);
+      const goal = Math.max(0, 0.88 * (1 - (T - 3.2) / 1.6), over ? 0.9 : 0);
+      const air = a.air ?? 0;
+      a.air = air + clamp(goal - air, -1.6 * dt, 1.6 * dt);
+      if (T >= 4.8 && a.air < 0.03) a.air = 0;
+      a.mode = a.air > 0 ? 'glide' : 'walk';
+    }
     const sp = a.mode === 'walk' ? 0.9 : 6.5;
     a.vx = -ux * sp; a.vz = -uz * sp;
     return;
@@ -471,6 +479,31 @@ function stepRaicho(s: GameState, a: Animal, dt: number, d: number, ux: number, 
   else if (r < 0.8) { a.mode = 'walk'; a.modeT = 3 + s.rng() * 5; const ang = s.rng() * Math.PI * 2; const sp = 0.3 + s.rng() * 0.2; a.vx = Math.sin(ang) * sp; a.vz = Math.cos(ang) * sp; }
   else if (r < 0.92) { a.mode = 'alert'; a.modeT = 2 + s.rng() * 3; a.vx = 0; a.vz = 0; }
   else { a.mode = 'crouch'; a.modeT = 6 + s.rng() * 8; a.vx = 0; a.vz = 0; }
+}
+
+/** ライチョウが歩ける所か：ハイマツの株・石の中、水、急すぎる所は避ける */
+const raichoOk = (t: Terrain, x: number, z: number) => {
+  const surf = t.ground[Math.min(t.nz - 1, Math.max(0, Math.round(z / t.cell))) * t.nx + Math.min(t.nx - 1, Math.max(0, Math.round(x / t.cell)))];
+  return surf !== S.WATER && surf !== S.FOREST && slopeAt(t, x, z) < 1 && !inScrub(t, x, z, 0.22);
+};
+/** 行く手に株や石があれば、向きを変えて回りこむ（株の中にいるときは、そのまま外へ出る） */
+function steerRaicho(t: Terrain, a: Animal) {
+  const sp = Math.hypot(a.vx, a.vz), h = Math.atan2(a.vx, a.vz), L = 0.45;
+  if (!raichoOk(t, a.x, a.z)) return;
+  for (const d of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.3, -2.3, Math.PI]) {
+    if (!raichoOk(t, a.x + Math.sin(h + d) * L, a.z + Math.cos(h + d) * L)) continue;
+    a.vx = Math.sin(h + d) * sp; a.vz = Math.cos(h + d) * sp;
+    return;
+  }
+  a.vx = 0; a.vz = 0;
+}
+/** (x, z) に近い、ライチョウの立てる所。見つからなければ元の点 */
+function raichoSpot(t: Terrain, x: number, z: number): [number, number] {
+  for (let k = 0; k < 60; k++) {
+    const r = 0.75 * Math.sqrt(k), q = k * 2.39996, X = x + Math.sin(q) * r, Z = z + Math.cos(q) * r;
+    if (raichoOk(t, X, Z)) return [X, Z];
+  }
+  return [x, z];
 }
 
 export function stepAnimals(s: GameState, dt: number) {
@@ -570,6 +603,7 @@ export function stepAnimals(s: GameState, dt: number) {
       const ang = s.rng() * Math.PI * 2, sp = 0.5;
       a.vx = Math.sin(ang) * sp; a.vz = Math.cos(ang) * sp;
     }
+    if (a.kind === 'raicho' && !(a.air ?? 0) && (a.vx || a.vz)) steerRaicho(t, a);
     a.x += a.vx * dt; a.z += a.vz * dt;
     a.y = heightAt(t, a.x, a.z);
     if (Math.hypot(a.vx, a.vz) > 0.01) a.heading = Math.atan2(a.vx, a.vz);
@@ -598,8 +632,9 @@ export function spawnAnimal(s: GameState, kind: Animal['kind']) {
   for (let k = 0; k < n; k++) {
     const sex: 'm' | 'f' | undefined = raicho ? (brood || (month >= 7 && month <= 8 && chance(s.rng, 0.5)) ? 'f' : k === 0 && month >= 5 && month <= 6 ? 'm' : chance(s.rng, 0.5) ? 'm' : 'f') : undefined;
     const size = spec ? rollSize(spec, s.rng) : undefined;
+    const [ax, az] = raicho ? raichoSpot(s.terrain, x + k * 1.5, z + k * 1.1) : [x + k * 1.5, z + k * 1.1];
     s.animals.push({
-      id: s.nextId++, kind, x: x + k * 1.5, z: z + k * 1.1, y: heightAt(s.terrain, x, z), heading: s.rng() * 6.28, vx: 0, vz: 0, t: 0,
+      id: s.nextId++, kind, x: ax, z: az, y: heightAt(s.terrain, ax, az), heading: s.rng() * 6.28, vx: 0, vz: 0, t: 0,
       life: kind === 'bear' || kind === 'inoshishi' ? 70 : range(s.rng, 150, 360), seen: false, state: 'idle', stateT: 0,
       // 3 割ほどは子連れ（初夏〜夏。子グマは 1〜2 頭）
       ...(kind === 'bear' && s.season.id !== 'winter' && chance(s.rng, 0.3) ? { cubs: chance(s.rng, 0.5) ? 2 : 1 } : {}),

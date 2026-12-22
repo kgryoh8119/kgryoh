@@ -486,15 +486,15 @@ function ambientRate(sp: Species, hab: Habitat, alt: number, month: number, s: G
 }
 
 const AMBIENT_LINE: Record<string, string> = {
-  hoshigarasu: 'ホシガラスがハイマツの上に降りて、実をくわえた',
+  hoshigarasu: 'ホシガラスが近くに降りて、何かをついばんでいる',
   inuwashi: '頭の上を、大きな鳥が舞っている。イヌワシだ',
   kumataka: '森の上を、大きな猛禽が横切った。クマタカ',
-  iwahibari: '岩の上で、イワヒバリがちょこちょこ歩いている',
-  kayakuguri: '茂みの中から、カヤクグリが顔を出した',
-  ruribitaki: '林の中で、ルリビタキの青い背が見えた',
-  meboso: '林の奥から、メボソムシクイの鳴き声が聞こえる',
-  uso: 'ウソの口笛のような声が聞こえた',
-  ocojo: '岩の隙間を、オコジョがすばやく走り抜けた',
+  iwahibari: '近くで、イワヒバリがちょこちょこ歩いている',
+  kayakuguri: '茂みから、カヤクグリが出てきた',
+  ruribitaki: 'すぐそばに、青い背のルリビタキが降りてきた',
+  meboso: '「ジュリジュリ」と鳴いて、メボソムシクイが降りてきた',
+  uso: '口笛のような声がして、ウソが降りてきた',
+  ocojo: '目の前を、オコジョがすばやく走り抜けていく',
 };
 
 export interface ZNote { id: string; seen: Seen; sp: Species; how: 'watch' | 'photo' | 'ambient'; size?: number }
@@ -555,7 +555,7 @@ export function zukanTick(s: GameState, z: ZukanSave, run: ZukanRun, dt: number,
       reg(sp, 'watch', treeHeight(sp, tr.h));
     }
   }
-  // 飛んでいく鳥・走るけもの（モデルのないもの）：まれに、その場の条件で出会う
+  // 飛んでいく鳥・走るけもの：まれに、その場の条件で出会う（姿は render/visitors.ts が、登録と同時にカメラの前へ出す）
   if (run.quiet <= 0 && !s.sandbox && !s.quake) {
     for (const sp of SPECIES) {
       if (!sp.ambient) continue;
@@ -580,35 +580,40 @@ export function treeHeight(sp: Species, h: number): number {
 
 // ---------------------------------------------------------------- 写真に撮る
 
+/** 画面に姿だけ出ている鳥・けもの（render/visitors.ts）。写真に写る */
+export interface Extra { id: string; size?: number; x: number; y: number; z: number }
 export interface Cam { x: number; y: number; z: number; dx: number; dy: number; dz: number; fovY: number; aspect: number }
 
 /**
  * 写真に撮ったもの：画面のまん中（視野の半分より内側）で、一定の距離（30 m）より近い動物。
  * 花・木は、カメラの前（6 m 以内）にあるもの。カメラに近い・まん中に近いものを優先して 1 つ。
  */
-export function photoTargets(s: GameState, cam: Cam): { sp: Species; size?: number; dist: number; animalId?: number }[] {
+export function photoTargets(s: GameState, cam: Cam, extra: Extra | null = null): { sp: Species; size?: number; dist: number; animalId?: number }[] {
   const out: { sp: Species; size?: number; dist: number; animalId?: number }[] = [];
   const dl = Math.hypot(cam.dx, cam.dy, cam.dz) || 1;
   const fx = cam.dx / dl, fy = cam.dy / dl, fz = cam.dz / dl;
   const half = (cam.fovY * Math.PI) / 360;
-  for (const a of s.animals) {
-    const vx = a.x - cam.x, vy = a.y + 0.2 - cam.y, vz = a.z - cam.z;
+  const list: { id: string; size?: number; x: number; y: number; z: number; animalId?: number }[] = s.animals.map((a) => ({ id: ANIMAL_ID[a.kind], size: a.size, x: a.x, y: a.y + 0.2, z: a.z, animalId: a.id }));
+  if (extra) list.push({ ...extra });
+  for (const a of list) {
+    const vx = a.x - cam.x, vy = a.y - cam.y, vz = a.z - cam.z;
     const d = Math.hypot(vx, vy, vz);
-    if (d > PHOTO_RANGE || d < 0.3) continue;
+    // 空を舞う猛禽は大きいので、少し遠くても写る（推定）
+    if (d > (a.animalId === undefined ? PHOTO_RANGE * 1.6 : PHOTO_RANGE) || d < 0.3) continue;
     const cos = (vx * fx + vy * fy + vz * fz) / d;
     // 画面のまん中：視野の縦の半分の 0.6 倍より内側
     if (Math.acos(clamp(cos, -1, 1)) > half * 0.6) continue;
-    const sp = speciesById(ANIMAL_ID[a.kind]);
-    if (sp) out.push({ sp, size: a.size, dist: d, animalId: a.id });
+    const sp = speciesById(a.id);
+    if (sp) out.push({ sp, size: a.size, dist: d, animalId: a.animalId });
   }
   return out.sort((x, y) => x.dist - y.dist);
 }
 
 /** 写真を撮ったとき：図鑑に登録する（写った動物と、足もとの花・木）。登録したものを返す */
-export function photograph(s: GameState, z: ZukanSave, cam: Cam, photoId: string, rng: () => number = s.rng): ZNote[] {
+export function photograph(s: GameState, z: ZukanSave, cam: Cam, photoId: string, rng: () => number = s.rng, extra: Extra | null = null): ZNote[] {
   const out: ZNote[] = [];
   const c = ctxOf(s);
-  for (const tg of photoTargets(s, cam)) {
+  for (const tg of photoTargets(s, cam, extra)) {
     const size = tg.size ?? (tg.sp.size ? rollSize(tg.sp.size, rng) : undefined);
     out.push({ id: tg.sp.id, seen: observe(z, tg.sp.id, { ...c, how: 'photo', size, photoId }), sp: tg.sp, how: 'photo', size });
   }

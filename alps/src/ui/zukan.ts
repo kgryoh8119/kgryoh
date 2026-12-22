@@ -1,6 +1,6 @@
 // 図鑑の画面（登山手帳のタブ）。山・鳥・けもの・木・花を、種ごとのカードで見せる。
 //   見つけた種：名前・初めて見た日と場所と季節・見た回数・最大記録（本物の幅のどのあたりか）・いちばんよい写真・説明。
-//   まだ見ていない種は影だけ（名前も伏せる）。数字は data/sources/zukan.md の台帳に出典がある（推定のものは「推定」と出す）。
+//   まだ見ていない種は影だけ（名前も伏せる）。山は、登る前も名前を出して絵だけ影にする。数字は data/sources/zukan.md の台帳に出典がある（推定のものは「推定」と出す）。
 import {
   SPECIES, CAT_LABEL, CAT_ORDER, seenCount, sizeText, sizeRank, peakEntries, type ZCat, type ZukanSave, type Species,
 } from '../sim/zukan.ts';
@@ -54,7 +54,7 @@ export function createZukanUi(o: { zukan: () => ZukanSave; career: () => CareerS
       const e = z.e[p.id];
       const n = cr.climbed[p.name] ?? 0;
       const mark = p.rank ? `<i class="rank">${p.rank}</i>` : '';
-      if (!n && !e) { html += `<div class="zc shadow"><span class="zi">▵</span><b>？？？</b><small>${esc(p.area)}・${p.alt.toLocaleString()} m${mark}</small></div>`; continue; }
+      if (!n && !e) { html += `<div class="zc shadow"><span class="zi">${ICON.peak}</span><b>${esc(p.name)}</b>${mark}<small>標高 ${p.alt.toLocaleString()} m・${esc(p.area)}・まだ登っていません</small></div>`; continue; }
       html += `<div class="zc"><span class="zi">⛰</span><b>${esc(p.name)}</b>${mark}
         <small class="zf">${e ? `初めて：${esc(e.first.when)}・${SEASON_JA[e.first.season] ?? ''}` : '登頂済み'}</small>
         <small>標高 ${p.alt.toLocaleString()} m・${esc(p.area)}・登頂 ${Math.max(n, e?.n ?? 0)} 回</small><p>${esc(p.note)}</p></div>`;

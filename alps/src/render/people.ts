@@ -1247,7 +1247,7 @@ export function createAnimal(kind: Animal['kind'], first?: Animal): AnimalView {
   if (kind === 'raicho') {
     // ライチョウは render/raicho.ts（断面をつないだなめらかな形）
     const r = createRaicho(first?.sex ?? 'f');
-    return { root: r.root, update: (a, dt, time, _w, doy) => r.update(a, dt, time, doy ?? 217) };
+    return { root: r.root, update: (a, dt, time, _w, doy) => r.update(a, dt, time, doy ?? 217, groundFn) };
   }
   const root = new THREE.Group();
   root.rotation.order = 'YXZ';

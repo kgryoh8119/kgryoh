@@ -527,7 +527,15 @@ let zFor: GameState | null = null;
 function zukanNotes(s: GameState, notes: ZNote[], photo = false): string[] {
   const lines: string[] = [];
   for (const n of notes) {
-    if (n.how === 'ambient') { charaUi.commit(); continue; }
+    if (n.how === 'ambient') {
+      // 姿と声を出す（知らせの文は zukanTick が出している）
+      view.visit(s, { id: n.id, name: n.sp.name, size: n.size });
+      sound.voice(n.id);
+      // 最大記録の更新は、出会いの文とは別に知らせる
+      if (n.seen.record) say(s, noteText(n), 'good', 3);
+      charaUi.commit();
+      continue;
+    }
     if (n.seen.first || n.seen.record || photo) lines.push(noteText(n));
     if (!photo && (n.seen.first || n.seen.record)) say(s, noteText(n), 'good', n.seen.record ? 3 : 2.5);
   }
@@ -604,7 +612,7 @@ $('phShot').addEventListener('click', () => {
   queued.push('photo');
   // 図鑑：写った動物（画面のまん中・30 m より近く）と、足もとの花・木
   const cam = ok && !check && !s.sandbox ? photoCam() : null;
-  const zl = cam ? zukanNotes(s, photograph(s, zukanOf(charaUi.save()), cam, ph.id), true) : [];
+  const zl = cam ? zukanNotes(s, photograph(s, zukanOf(charaUi.save()), cam, ph.id, s.rng, view.visitor()), true) : [];
   const t = $('photoToast');
   t.textContent = ok ? `📔 アルバムに保存しました${zl.length ? `（図鑑：${zl.slice(0, 2).join('／')}）` : ''}` : '保存できませんでした（ブラウザの空きがない）';
   t.classList.add('on');
