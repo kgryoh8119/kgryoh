@@ -1,6 +1,7 @@
 // ゲームの状態（描画・DOM には依存しない）
 import type { Trip } from './trip.ts';
 import type { Heat } from './heat.ts';
+import type { Koyari } from './koyari.ts';
 import type { Hive } from './hive.ts';
 import type { MapRead } from './mapread.ts';
 import type { AppState } from './app.ts';
@@ -379,6 +380,9 @@ export interface GameState {
   realDate?: string;
   /** 歩いた道と、地点に着いた時刻（trip.ts） */
   trip: Trip;
+  /** 小槍を登っているあいだ（koyari.ts）。canLead：勲章「岩登り」があり、ガイドなしで登れる */
+  koyari: Koyari | null;
+  canLead?: boolean;
   play: PlayMode;
   /** 1 実秒あたりのゲーム秒（早送り） */
   timeScale: number;
@@ -458,6 +462,8 @@ export interface GameState {
     yielded?: number; tipped?: number;
     /** クマに襲われて、防御姿勢で耐えた */
     guarded?: boolean;
+    /** 小槍：頂上に立った・懸垂下降で下りた・頂上で踊った・自分たちだけで登った */
+    koyari?: { top?: boolean; down?: boolean; dance?: boolean; lead?: boolean };
     /** ご来光を見た山頂 */
     sunrise: string | null;
   };

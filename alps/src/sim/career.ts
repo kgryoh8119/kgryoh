@@ -38,6 +38,7 @@ export interface TripSummary {
   /** 追い払った動物 */
   repelled: string[];
   guarded?: boolean;
+  koyari?: { down?: boolean; dance?: boolean };
   /** 驚かせてしまった保護動物 */
   disturbed: number;
   greeted: number;
@@ -63,7 +64,7 @@ export interface TripSummary {
 
 export type MedalId =
   | 'first' | 'yari' | 'okuho' | 'hyaku' | 'm3000' | 'kiretto' | 'jandarm' | 'omote' | 'yariho' | 'goraiko' | 'raicho' | 'bear' | 'bearguard'
-  | 'winter' | 'noslip' | 'retreat' | 'huts' | 'tent' | 'early' | 'fast' | 'photo' | 'greet' | 'helmet' | 'bokka' | 'family' | 'rescue' | 'flora' | 'helper' | 'manner' | 'samaritan';
+  | 'winter' | 'noslip' | 'retreat' | 'huts' | 'tent' | 'early' | 'fast' | 'photo' | 'greet' | 'helmet' | 'bokka' | 'family' | 'rescue' | 'flora' | 'helper' | 'manner' | 'samaritan' | 'rock' | 'koyari';
 
 export interface MedalDef {
   id: MedalId;
@@ -81,6 +82,8 @@ export const MEDALS: MedalDef[] = [
   { id: 'hyaku', name: '百名山ハンター', icon: '📕', how: 'この地域の日本百名山（槍・奥穂・常念・鷲羽）をすべて登る', xp: 200 },
   { id: 'kiretto', name: '大キレット踏破', icon: '⚔️', how: '南岳〜北穂高岳の大キレットを越えて下山する', xp: 200 },
   { id: 'jandarm', name: 'ジャンダルム越え', icon: '🛡️', how: '西穂高岳〜奥穂高岳の岩稜を越えて下山する', xp: 250 },
+  { id: 'rock', name: '岩登り', icon: '🧗', how: '小槍に登り、懸垂下降で下りて、無事に下山する（槍ヶ岳山荘に泊まり、ガイドと登る）', xp: 90 },
+  { id: 'koyari', name: '小槍のアルペン踊り', icon: '💃', how: '小槍の頂上でアルペン踊りをして、無事に下山する（ゲームのお遊びです。実際の小槍はロープとガイドが要ります）', xp: 220 },
   { id: 'omote', name: '表銀座 縦走', icon: '🌉', how: '表銀座コースを完登する', xp: 150 },
   { id: 'yariho', name: '槍・穂高 完全縦走', icon: '👑', how: '槍・穂高 完全縦走を完登する', xp: 400 },
   { id: 'goraiko', name: 'ご来光', icon: '🌅', how: '山頂で日の出を迎える', xp: 80 },
@@ -382,6 +385,8 @@ export function settleCareer(cr: CareerSave, t: TripSummary, levelUpMsg = true):
   give('hyaku', PEAKS.filter((p) => p.rank === '百名山').every((p) => cr.climbed[p.name]));
   give('kiretto', ok && t.zones.includes('大キレット'));
   give('jandarm', ok && t.zones.includes('ジャンダルム'));
+  give('rock', ok && !!t.koyari?.down);
+  give('koyari', ok && !!t.koyari?.dance && !!t.koyari.down);
   give('omote', t.outcome === 'full' && t.courseId === 'omote');
   give('yariho', t.outcome === 'full' && t.courseId === 'yariho');
   give('goraiko', !!t.sunrise);

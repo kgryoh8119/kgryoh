@@ -39,6 +39,7 @@ import type { GameEvent } from './sim/state.ts';
 import { darkYear } from './sim/moon.ts';
 import { review } from './sim/lost.ts';
 import { createBirdQuiz } from './ui/birdquiz.ts';
+import { createKoyariCard } from './ui/koyari.ts';
 import { boltText, caption, createCues } from './ui/cues.ts';
 import { applyText, comfort, setComfort, WIDTH_DEG } from './ui/comfort.ts';
 import { createTuner, notice, skipFrame, watchContext } from './ui/power.ts';
@@ -82,6 +83,8 @@ let fxMode: FxMode = (() => { try { return (localStorage.getItem('alps-fx') as F
 /** 演出・撮影・ハイライトのあいだは山の時間を止める */
 let paused = false;
 const sound = createSound();
+const canAlpen = () => learned(career().medals).some((m) => m.id === 'alpen');
+const koyariCard = createKoyariCard({ act: (a) => queued.push(a), canDance: canAlpen, face: (yaw) => { Object.assign(view.cam, { yaw, pitch: 0.12, dist: Math.min(view.cam.dist, 8) }); }, dance: () => { if (!canAlpen()) return false; view.pose('alpen'); sound.alpen(); return true; } });
 const bird = createBirdQuiz({ zukan: () => zukanOf(charaUi.save()), commit: () => charaUi.commit(), sing: (id, x, y, z) => sound.sing(id, x, y, z), soundOff: () => sound.mode() === 'off' });
 const cues = createCues((x, y, z) => sound.rustle(x, y, z));
 const hints = createHints();
@@ -365,6 +368,7 @@ function start(p: Plan, tutorial = false) {
     prep: tutorial ? undefined : p.prep ?? READY,
     ...(tutorial ? {} : { book: safety.book, turn: safety.turn }),
   });
+  state.canLead = !!career().medals.rock;
   p.wx = undefined;
   rewarded = false;
   if (way?.tired) state.player.mental = Math.max(40, state.player.mental - way.tired);
@@ -809,7 +813,7 @@ function closePhoto() {
 const inShot = () => { const l = view.peaks().map((q) => q.name).filter((n) => n !== state?.near).slice(0, 4); return l.length ? `・写った山：${l.join('、')}` : ''; };
 $('phSelf').addEventListener('click', () => setPhotoMode('self'));
 $('phView').addEventListener('click', () => setPhotoMode('view'));
-$('phPose').addEventListener('click', () => { const l = learned(career().medals), m = l[poseI++ % l.length]; view.pose(m.id); if (m.id === 'alpen') sound.alpen(); $('phPose').innerHTML = `${m.icon}<small>${m.name}</small>`; });
+$('phPose').addEventListener('click', () => { const l = learned(career().medals), m = l[poseI++ % l.length]; view.pose(m.id); if (m.id === 'alpen') { sound.alpen(); if (state?.koyari?.stage === 'top') queued.push('koyari:dance'); } $('phPose').innerHTML = `${m.icon}<small>${m.name}</small>`; });
 $('phIn').addEventListener('click', () => { view.cam.dist = Math.max(2.2, view.cam.dist * 0.8); });
 $('phOut').addEventListener('click', () => { view.cam.dist = Math.min(80, view.cam.dist * 1.25); });
 $('phClose').addEventListener('click', () => closePhoto());
@@ -902,7 +906,7 @@ function settleTrip(s: GameState, courseId: string | null): string {
     courseId, outcome, summits: st.summits, season: s.season.id, play: s.play, nights: st.nights,
     walkHours: st.walkT / 3600, ct: s.route ? s.route.hours : null, endClock: s.clock, days: s.day + 1,
     slips: st.slips, slides: st.slides, rockHits: st.rockHits, maxKg: st.maxKg, zoneT: st.zoneT, helmetBad: st.helmetBad, zones: st.zones,
-    animals: st.animals, repelled: st.repelled, guarded: st.guarded, disturbed: st.disturbed, greeted: st.greeted, helped: st.helped, manner: (st.yielded ?? 0) + (st.tipped ?? 0), photos: st.photos, sunrise: st.sunrise,
+    animals: st.animals, repelled: st.repelled, guarded: st.guarded, koyari: st.koyari, disturbed: st.disturbed, greeted: st.greeted, helped: st.helped, manner: (st.yielded ?? 0) + (st.tipped ?? 0), photos: st.photos, sunrise: st.sunrise,
     charaId: p.charaId, hazard: s.hazardLevel, party: s.party.length + 1, exp: s.off.exp, plants: s.off.plants,
     turnKept: turnResult(s) === 'kept', noshow: s.app.book?.filter((b) => b.state === 'noshow').map((b) => b.hut),
   };
@@ -1152,7 +1156,7 @@ function frame(now: number) {
       // てびきを読んでいるあいだは、山の時間を止める
       if (!tut.holds() && hud.sheet() !== 'guide') step(s, input, dt);
       if (!isEnded(s) && !tut.active() && !check) hints.update(s, dt);
-      if (!isEnded(s) && !tut.active() && !check && !s.sandbox) { zukanStep(s, dt); starStep(s, dt); viewStep(s, dt); bird.step(s, dt, view.cam.yaw, !!urgentReason(s) || !!s.rescue || photoOn || document.body.classList.contains('helping') || hud.sheetOpen()); }
+      if (!isEnded(s) && !tut.active() && !check && !s.sandbox) { zukanStep(s, dt); starStep(s, dt); viewStep(s, dt); bird.step(s, dt, view.cam.yaw, !!urgentReason(s) || !!s.rescue || !!s.koyari || photoOn || document.body.classList.contains('helping') || hud.sheetOpen()); }
     }
     for (const e of s.events) {
       sound.event(e, s);
@@ -1179,6 +1183,7 @@ function frame(now: number) {
     if (!paused && !isEnded(s) && !tut.holds()) cues.step(s, dt, view.cam.yaw, comfort.cues);
     sound.update(s, dt, paused || view.cineActive() || tut.holds());
     hud.update(s, dt);
+    koyariCard(s);
     stepSpots(s);
     if (endTimer > 0) {
       endTimer -= dt;

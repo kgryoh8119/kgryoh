@@ -1,5 +1,6 @@
 // 確認モード：山・小屋・登山口・槍の穂先の見どころを一覧から選んで、空から自由に見て回る
 import { kappaXZ } from '../sim/kappabashi.ts';
+import { koyariRail, railAt } from '../sim/koyari.ts';
 import type { Terrain, Place } from '../sim/terrain.ts';
 import { guideposts } from '../sim/guideposts.ts';
 import { fromLonLat, heightAt, nearestTrailInside, placeByName } from '../sim/terrain.ts';
@@ -68,6 +69,14 @@ export function checkSpots(t: Terrain): Spot[] {
     {
       const [x, z] = W(-15, 89), [lx, lz] = W(-4.2, 80);
       add('A ポイント（小槍の側へ回り込む）', [x, z, 3117], [lx, lz, 3110.5]);
+    }
+    {
+      const k = koyariRail(t);
+      if (k) {
+        const f = railAt(k.up, k.foot), c = railAt(k.up, k.upLen), [tx, , tz] = k.top;
+        add('小槍（ロープで登る南の面と、懸垂下降の線）', [tx - 26, tz + 40, c.y - 8], [tx - 5, tz + 8, f.y + 17]);
+        add('小槍の頂上から穂先', [tx - 2.6, tz + 1.6, c.y + 2.2], [Y.x, Y.z, Y.y - 14], [tx, tz]);
+      }
     }
     {
       const [x, z] = W(-13, 61), [lx, lz] = W(0, 53.2);

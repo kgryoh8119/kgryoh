@@ -1104,3 +1104,18 @@ body:has(#tell:not(.hidden)) #banner { visibility: hidden; }
 #songBtns button.sub { font-weight: 400; font-size: calc(13px * var(--fs)); background: rgba(255, 255, 255, 0.06); }
 #songChip.hidden, #song.hidden, body.photo #songChip { display: none; }
 @media (orientation: landscape) and (max-height: 520px) { #song { width: min(66vw, 620px); } #songBtns { grid-template-columns: repeat(4, 1fr); } #songBtns button { font-size: calc(13px * var(--fs)); padding: 6px 4px; } #songChip { bottom: calc(var(--sb) + 76px); } }
+/* 小槍 */
+#koy { position: fixed; z-index: 12; left: 50%; transform: translateX(-50%); bottom: calc(var(--sb) + 10px); width: min(56vw, 440px); padding: 8px 12px; border-radius: 14px; background: rgba(12, 20, 28, 0.86); border: 1px solid rgba(255, 255, 255, 0.14); }
+#koy.warn { border-color: #ff8a5c; background: rgba(66, 26, 14, 0.92); }
+#koyHead b { display: block; font-size: calc(14px * var(--fs)); }
+#koyHead span { display: block; font-size: calc(12px * var(--fs)); line-height: 1.45; color: var(--sub); }
+#koyTrack { height: 5px; margin: 6px 0 0; border-radius: 3px; background: rgba(255, 255, 255, 0.16); overflow: hidden; }
+#koyTrack i { display: block; height: 100%; background: #6fd08c; }
+#koyBtns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+#koyBtns button { flex: 1 1 auto; min-height: 40px; padding: 4px 10px; border-radius: 10px; font-size: calc(13px * var(--fs)); }
+body.koyari #ticker, body.koyari #goal { display: none; }
+#koy.hidden, #koyTrack.hidden, body.photo #koy { display: none; }
+@media (orientation: portrait) and (max-width: 600px) { #koy { width: min(92vw, 420px); bottom: calc(var(--sb) + 150px); } }
+ul.need { list-style: none; margin: 6px 0 10px; padding: 0; font-size: calc(13px * var(--fs)); line-height: 1.7; }
+ul.need .ok { color: #9be0ae; } ul.need .ng { color: #ffb09a; }
+body:has(#sheet:not(.hidden)) #offc { display: none; }

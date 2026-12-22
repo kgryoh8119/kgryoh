@@ -120,6 +120,8 @@ export interface Pose {
   snow?: boolean;
   /** ヘリのワイヤーに吊られている（足を地面に合わせず、両手でワイヤーをつかむ） */
   hang?: boolean;
+  /** 小槍：ロープで登っている（地形の種類によらず手足で登る）・懸垂下降（壁に足をついて後ろへ体を倒す） */
+  rope?: 'climb' | 'rappel';
   /** 強い風に、風上へ体を傾ける（向きと角度） */
   lean?: { dir: number; a: number };
 }
@@ -876,6 +878,7 @@ export function createPerson(o: Outfit): Person {
   function climbOf(p: Pose): 'ladder' | 'rock' | null {
     const st = p.state;
     if (st !== 'walk' && st !== 'careful' && st !== 'gasp' && st !== 'wait') return null;
+    if (p.rope) return p.rope === 'climb' && p.grade > 0.45 ? 'rock' : null;
     const f = featFn?.(p.x, p.z) ?? null;
     const g = Math.abs(p.grade);
     // ハシゴの上では、止まっていてもハシゴにつかまっている（登り切った端の平らな所は除く）
@@ -972,7 +975,8 @@ export function createPerson(o: Outfit): Person {
       const moving = p.speed > 0.08 && (st === 'walk' || st === 'careful' || st === 'gasp');
       climbing = p.hang ? null : climbOf(p);
       // 向きはなめらかに。ハシゴでは登りも下りもハシゴ（岩壁）のほうを向く。下りの岩は、壁のほうを向いて後ろ向きに下りる
-      let face = climbing && p.grade < 0 ? p.heading + Math.PI : p.heading;
+      const rappel = p.rope === 'rappel';
+      let face = (climbing && p.grade < 0) || rappel ? p.heading + Math.PI : p.heading;
       if (climbing === 'ladder') {
         // ハシゴの上は、登る向き（壁のほう）。間の足場では向きを変えない
         const [ux, uz, us] = uphill(p.x, p.z);
@@ -1078,6 +1082,14 @@ export function createPerson(o: Outfit): Person {
         aim(bones.LeftArm, bones.LeftForeArm, v4.set(0.25, 0.9, 0.2));
         aim(bones.LeftForeArm, bones.LeftHand, v4.set(-0.2, 1, 0.05));
       }
+      // 懸垂下降：左手は体の前のロープ、右手は腰の後ろで下降器の先のロープを握る
+      if (rappel && bones.RightArm && bones.RightForeArm && bones.RightHand && bones.LeftArm && bones.LeftForeArm && bones.LeftHand) {
+        root.updateMatrixWorld(true);
+        aim(bones.RightArm, bones.RightForeArm, v4.set(-0.35, -0.9, -0.1));
+        aim(bones.RightForeArm, bones.RightHand, v4.set(-0.05, -0.75, -0.35));
+        aim(bones.LeftArm, bones.LeftForeArm, v4.set(0.15, -0.35, 0.8));
+        aim(bones.LeftForeArm, bones.LeftHand, v4.set(-0.25, 0.75, 0.5));
+      }
       // ---- 動きに重ねる
       // ゆるい坂の前傾（登り）・後傾（下り）。急な坂は動きそのものが変わる
       if (moving && (cur === 'walk' || cur === 'tired' || cur === 'careful' || cur === 'limp') && bones.Spine) {
@@ -1095,7 +1107,7 @@ export function createPerson(o: Outfit): Person {
       // 体を倒す角度は、歩いた坂ではなく登っている面（ハシゴ・岩）の傾きから。止まっても倒れ込まない
       if (climbing === 'ladder') { const us = uphill(p.x, p.z)[2]; if (us > 0.5) climbTh = Math.atan(us); }
       else if (climbing === 'rock') { const g = Math.max(Math.abs(p.grade), uphill(p.x, p.z)[2]); if (g > 0.5) climbTh = Math.atan(g); }
-      const tiltT = climbing ? (Math.PI / 2 - climbTh) * (climbing === 'rock' ? 0.85 : 1) : p.lean ? -Math.cos(p.lean.dir - root.rotation.y) * p.lean.a : 0;
+      const tiltT = climbing ? (Math.PI / 2 - climbTh) * (climbing === 'rock' ? 0.85 : 1) : rappel ? -0.62 : p.lean ? -Math.cos(p.lean.dir - root.rotation.y) * p.lean.a : 0;
       root.rotation.z += ((climbing || !p.lean ? 0 : Math.sin(p.lean.dir - root.rotation.y) * p.lean.a) - root.rotation.z) * Math.min(1, dt * 5);
       climbK += ((climbing ? 1 : 0) - climbK) * Math.min(1, dt * 5);
       root.rotation.x += (tiltT - root.rotation.x) * Math.min(1, dt * 5);
@@ -1112,8 +1124,8 @@ export function createPerson(o: Outfit): Person {
       // 足を地面に合わせる（坂・段・でこぼこ）。座る・倒れているときは体ごと地面の高さに合わせるだけ
       // 坂を下りる歩き方：膝を曲げて体を少し下げる（足は plant で地面に着ける）
       crouch += ((cur === 'walk' && moving && !climbing ? downhillGait(p.grade).crouch : 0) - crouch) * Math.min(1, dt * 4);
-      if (climbK < 0.5 && !p.hang) plant(p, dt, (moving || st === 'walk' || st === 'careful' || st === 'gasp' || st === 'wait') && full < 0.5 && !lying(st));
-      else if (p.hang) { offY = 0; offInit = false; }
+      if (climbK < 0.5 && !p.hang && !rappel) plant(p, dt, (moving || st === 'walk' || st === 'careful' || st === 'gasp' || st === 'wait') && full < 0.5 && !lying(st));
+      else if (p.hang || rappel) { offY = 0; offInit = false; }
       // 缶ビールとベンチ
       const beer = !!shot && shot.name === 'beer' && shot.w > 0.25;
       can.visible = beer && !useJug;

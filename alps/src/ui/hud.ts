@@ -1,5 +1,6 @@
 // 歩いているときの表示：時刻・天気・標高、体の状態の棒、小さな地図、次の目的地、仲間、できごと、滑落の操作、
 // 下から出る板（持ち物と体・山小屋の設備・地図・記録・メニュー）
+import { koyariSection } from './koyari.ts';
 import { wbgtLabel } from '../sim/heat.ts';
 import { clamp } from '../sim/noise.ts';
 import { clockText } from '../sim/log.ts';
@@ -708,6 +709,7 @@ export function createHud(o: HudOpts): Hud {
       btns.push(rest(), btn('お湯を沸かす', has(g, 'stove') ? '30 分' : 'バーナーがない', 'cook', false, !has(g, 'stove')));
       note(i.winter ? '小屋が閉まっている時期に使える、無人の部屋。' : '土間と板の間だけの、無人の避難小屋。体を休めたら、きれいにして出よう。');
     }
+    if (q?.id === 'desk' && h && i.manned) koyariSec(s, h.name);
     if (btns.length || extra.length) sheetBody.append(sec(h ? `所持金 ${yen(p.money)}` : '', ...(btns.length ? [grid('grid2', ...btns)] : []), ...extra));
     sheetBody.append(sec(q ? 'ほかの所へ' : '行く所を選ぶ（歩いて近づいてもよい）', grid('grid2', ...d.spots.filter((k) => k !== q).map((k) => btn(`${k.icon} ${k.name}`, '', () => {
       if (k.id === 'door') { o.act('leave'); closeSheet(); return; }
@@ -717,6 +719,8 @@ export function createHud(o: HudOpts): Hud {
     sheetBody.append(sec('', '<p class="fine">内装は架空のもので、実際の小屋の間取りとは違います。料金は目安です。最新の営業情報は各小屋の公式サイトで確認してください。</p>'));
   }
 
+  /** 槍ヶ岳山荘：小槍に登る */
+  function koyariSec(s: GameState, name: string) { const k = koyariSection(s, name, btn); if (k) sheetBody.append(sec('小槍', ...k)); }
   function renderHut(s: GameState) {
     if (s.inside) { renderRoom(s); return; }
     const here = hutAt(s);
@@ -765,6 +769,7 @@ export function createHud(o: HudOpts): Hud {
     btns.push(btn('トイレ', TOILET_NOTE, 'toilet', false, !open));
     btns.push(btn(p.mode === 'rest' ? '休憩をやめる' : 'ベンチで休憩', '', 'rest', p.mode === 'rest'));
     sheetBody.append(sec(`所持金 ${yen(p.money)}`, grid('grid2', ...btns)));
+    if (open) koyariSec(s, h.name);
     sheetBody.append(sec('', '<p class="fine">設備・料金は公式サイトなどをもとにした目安です。「※ゲーム上の設定」は確かめられていない項目です。実際の営業期間・料金・予約の要否は、各小屋の公式サイトで最新の情報を確認してください。</p>'));
   }
 
@@ -836,7 +841,7 @@ export function createHud(o: HudOpts): Hud {
       $('wxTxt').innerHTML = `${esc(w.label)} ${s.env.airC.toFixed(0)}℃<br><small>体感 ${s.env.feelOut.toFixed(0)}℃・風 ${s.env.windOut.toFixed(0)} m/s</small>`;
       $('alt').textContent = Math.round(p.y).toLocaleString();
       const sc = $('btnScale');
-      sc.textContent = s.slowReason ? '×1 ⚠' : s.scaleCap && s.scaleCap < s.timeScale ? `×${s.scaleCap} ${helpTarget(s, 22) ? '🙋' : s.hives.some((h) => h.stage === 1 || h.stage === 2) ? '🐝' : '🚁'}` : `×${s.timeScale}`;
+      sc.textContent = s.slowReason ? '×1 ⚠' : s.scaleCap && s.scaleCap < s.timeScale ? `×${s.scaleCap} ${helpTarget(s, 22) ? '🙋' : s.hives.some((h) => h.stage === 1 || h.stage === 2) ? '🐝' : s.koyari ? '🧗' : '🚁'}` : `×${s.timeScale}`;
       sc.title = s.slowReason ?? (s.scaleCap && s.scaleCap < s.timeScale ? 'まわりのようすが分かるように、早送りを弱めている' : '時間の早さ');
       // 体
       const tp = thirstPct(p);

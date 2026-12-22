@@ -42,6 +42,7 @@ import { hutOpen, clinicOpen, PARK_RULE, type HutInfo } from './huts.ts';
 import { say, clockText } from './log.ts';
 import { glare, nearLight } from './moon.ts';
 import { newTrip, stepTrip } from './trip.ts';
+import { koyariAct, railStep } from './koyari.ts';
 import { pourWx, wxDate, wxMoonYear, type RealWx } from './realwx.ts';
 import { ENDED, type GameState, type Player, type PlayMode, type SleepReport, type Body } from './state.ts';
 import { zoneAt } from './zones.ts';
@@ -60,7 +61,7 @@ export type Action =
   | 'airplane' | 'family' | 'saveMap' | 'cancelHut'
   | 'quake' | 'slip' | 'drill' | 'rescueDrill' | 'arrest' | 'aid' | 'bivouac' | 'rescue' | 'weather' | 'autoquake'
   | 'down' | 'rain' | 'careful' | 'lamp' | 'pace' | 'rest' | 'auto' | 'eat' | 'drink' | 'cook' | 'battery' | 'toiletkit' | 'leech' | 'cool' | 'lampred'
-  | 'offgo' | 'brace' | 'stay:lodge' | 'stay:tent' | 'stay:bivy' | 'stay:winter' | 'helmet' | 'photo' | `repel:${string}` | `bear:${string}` | `tell:${Told}`
+  | `koyari:${'guide' | 'lead' | 'quit' | 'dance' | 'rappel'}` | 'offgo' | 'brace' | 'stay:lodge' | 'stay:tent' | 'stay:bivy' | 'stay:winter' | 'helmet' | 'photo' | `repel:${string}` | `bear:${string}` | `tell:${Told}`
   /** 小屋の中（interior.ts）：入る・出る・その所へ行く、売店・ストーブ・登山届・受付で天気を聞く */
   | `help:${string}` | 'enter' | 'leave' | `go:${string}` | 'buy:noodle' | 'buy:warmer' | 'buy:map' | `souvenir:${string}` | 'dry' | 'file' | 'askWeather'
   | 'buy:water' | 'buy:snack' | 'buy:meal' | 'buy:beer' | 'charge' | 'bath' | 'clinic' | 'toilet' | 'continue'
@@ -186,7 +187,7 @@ export function newGame(o: NewGameOptions): GameState {
     day: 0,
     hours: startHour,
     sun: sunPosition(dayOfYear(season.month, season.day), startHour, terrain.region.sun),
-    realDate: o.real?.date, trip: newTrip(route, startHour),
+    realDate: o.real?.date, trip: newTrip(route, startHour), koyari: null,
     moonYear, moon: moonAt(dayOfYear(season.month, season.day), startHour, terrain.region.sun, moonYear), eye: 0,
     light: 0,
     rng: mulberry32(seed * 7 + 1),
@@ -320,6 +321,8 @@ export function step(s: GameState, input: Input, dtReal: number) {
   checkTurnBack(s);
   checkBackHut(s);
   readPost(s);
+  // 小槍：確保の支点を作るのを待つ時間
+  if (s.koyari?.pend) { const w = s.koyari.pend; s.koyari.pend = 0; passTime(s, w); }
   const reason = urgentReason(s);
   s.slowReason = reason;
   // ヘリが近くで降りてくる・吊り上げているときは、早送りを弱めて見せる
@@ -329,6 +332,8 @@ export function step(s: GameState, input: Input, dtReal: number) {
   if (near && !reason && (near.shownT ?? 0) < 12) { near.shownT = (near.shownT ?? 0) + dtReal; s.scaleCap = Math.min(s.scaleCap ?? Infinity, 1.5); }
   // 救助の電話で場所を伝えるあいだも
   if (!reason && s.hives.some((h) => (h.stage === 1 || h.stage === 2) && Math.hypot(h.x - p.x, h.z - p.z) < 25)) s.scaleCap = Math.min(s.scaleCap ?? Infinity, 1.5);
+  // 小槍の岩場では、手の操作が間に合うように
+  if (!reason && (s.koyari?.stage === 'up' || s.koyari?.stage === 'down')) s.scaleCap = Math.min(s.scaleCap ?? Infinity, 3);
   if (s.rescue && !s.rescue.told) s.scaleCap = Math.min(s.scaleCap ?? Infinity, 1.5);
   // 小屋の中を歩いているあいだに、何時間もたってしまわないようにする
   const scale = reason ? 1 : Math.min(s.timeScale, s.scaleCap ?? Infinity, s.inside ? 10 : Infinity);
@@ -375,7 +380,7 @@ function substep(s: GameState, input: Input, dt: number) {
 
   // ハプニング（地震）。ほかのできごとの最中や、そのすぐあとには起こさない
   stepCalm(s, dt);
-  if (s.autoQuake && !s.quake && s.t >= s.nextQuakeAt && !incidentBusy(s)) {
+  if (s.koyari) { /* 小槍では起こさない */ } else if (s.autoQuake && !s.quake && s.t >= s.nextQuakeAt && !incidentBusy(s)) {
     startQuake(s);
     s.nextQuakeAt = s.t + range(s.rng, 240, 480);
   } else if (!incidentBusy(s) && s.hazardLevel > 0 && s.rng() < (dt / 3600) * 0.015 * s.hazardLevel) startQuake(s);
@@ -413,11 +418,11 @@ function substep(s: GameState, input: Input, dt: number) {
       p.mode = 'walk';
     }
   } else if (p.mode === 'walk') {
-    walk(s, input, dt, kg);
+    if (s.koyari) railStep(s, input, dt); else walk(s, input, dt, kg);
   }
 
   // ---- 足を滑らせる判定
-  if (p.mode === 'walk' || p.mode === 'bivouac' || p.mode === 'rest') {
+  if (!s.koyari && (p.mode === 'walk' || p.mode === 'bivouac' || p.mode === 'rest')) {
     const wind = windNow(s, exposure) * (p.mode === 'bivouac' ? 0.15 : 1) * (s.wind.brace > 0 ? 0.3 : 1);
     const dark = lampLight(s) < 0.4 ? (p.lampOn && s.gear.lampHours > 0 ? (p.lampRed ? 0.45 : 0.2) : 1) * (1 - s.light) : 0;
     const rocky = g.surf === S.ROCK || g.surf === S.SCREE;
@@ -464,21 +469,21 @@ function substep(s: GameState, input: Input, dt: number) {
     if (p.mode === 'walk') snowMoved(s, p.moving ? p.speed * dt : 0, kg, incidentBusy(s));
     if (off !== null && p.mode === 'walk') offGroundEvents(s, p.moving ? p.speed * dt : 0, incidentBusy(s));
   }
-  avyNotice(s);
+  if (!s.koyari) avyNotice(s);
 
   // 雨でたまり、12 時間で 1/e に乾く（目安）
   s.soak = clamp(s.soak * Math.exp(-dt / 43200) + s.weather.now.rain * (dt / 7200), 0, 1);
   stepLeech(s, dt);
   stepHives(s, dt);
-  stepBear(s, dt);
-  stepLost(s, dt);
+  if (!s.koyari) { stepBear(s, dt); stepLost(s, dt); }
   stepMapRead(s);
   stepSpell(s, dt, doyOf(s), exposure);
-  naturalFall(s, dt, incidentBusy(s));
+  if (!s.koyari) naturalFall(s, dt, incidentBusy(s));
   if (s.quake) quakeStep(s, dt);
   if (s.rocks.length) rocksStep(s, dt);
   physiology(s, dt, kg, exposure);
-  if (s.party.length) stepParty(s, dt);
+  // 小槍へ行くあいだ、仲間は山荘で待つ
+  if (s.party.length && !s.koyari) stepParty(s, dt);
   const quiet = (s as GameState & { quiet?: boolean }).quiet;
   // 小屋の中にいるあいだは、外の人・動物は動かさない
   if (!quiet && !s.inside) { stepNpcs(s, dt); stepAnimals(s, dt); }
@@ -1137,7 +1142,7 @@ function readSky(s: GameState) {
 
 function checkPlace(s: GameState) {
   const p = s.player, t = s.terrain;
-  if (p.mode === 'slide' || s.inside) return;
+  if (p.mode === 'slide' || s.inside || s.koyari) return;
   const td = trailDistAt(t, p.x, p.z);
   // 踏み跡が雪で消え、白くて見えないときは、道から少し離れただけで見失う
   if (!s.sandbox && !p.lost && td > (whiteout(s) ? 0.45 : 1) * (p.fit.skills?.includes('navi') ? 90 : p.fit.skills?.includes('gorilla') ? 25 : 40 + 0.8 * Math.max(0, techOf(p.fit, s.off.exp).navi - 40))) {
@@ -1400,6 +1405,7 @@ function doAction(s: GameState, a: Action) {
     return;
   }
   if (ENDED.includes(p.mode)) return;
+  if (s.koyari || a.startsWith('koyari:')) { if (s.inside) leaveHut(s); if (koyariAct(s, a)) return; }
   // テストのボタンは、外に出てから
   if (s.inside && (a === 'quake' || a === 'slip' || a === 'drill')) leaveHut(s);
   if (a === 'quake') { if (s.quake) say(s, 'まだ揺れている', 'info'); else startQuake(s); return; }

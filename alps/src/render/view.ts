@@ -17,6 +17,8 @@ import { charaById, bodyScale } from '../sim/chara.ts';
 import { ghostPose } from '../sim/ghost.ts';
 import { createLamps } from './lamps.ts';
 import { createHives } from './hives.ts';
+import { createKoyari } from './koyari.ts';
+import { leaderAt } from '../sim/koyari.ts';
 import { createSnowFx } from './snowfx.ts';
 import { createRime } from './rime.ts';
 import { tentOf } from '../sim/camp.ts';
@@ -294,7 +296,8 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     const ch = charaById(p.charaId);
     const model = CHARA_MODEL[ch.id] ?? 'Josh';
     const helmet = has(g, 'helmet');
-    const on = helmet && p.helmetOn;
+    // 小槍ではガイドから借りてかぶる
+    const on = helmet && p.helmetOn || !!s.koyari;
     let head: Outfit['head'] = on ? 'helmet' : lk.hat;
     // 冬に帽子なしは寒いので、ニット帽をかぶる。ニット帽を持っていれば冬と残雪期はかぶる
     const snowy = winter || s.season.id === 'spring';
@@ -481,7 +484,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       const pose: Pose = {
         x: p.x, y: p.y, z: p.z, heading: p.heading, speed: p.moving ? p.speed : 0, grade: p.grade, fatigue: p.fatigue, breath: p.breath,
         state: st, lamp: p.lampOn, jacket, puffy: !bare && p.wearDown, shiny: !bare && p.wearRain, cover: p.wearRain ? s.look.rainColor : undefined, splint: p.fracture === 2, limp: p.fracture > 0 || charaById(p.charaId).injury === 2,
-        fast, snow: snowUnder(s, p.x, p.z),
+        fast, snow: snowUnder(s, p.x, p.z), rope: s.koyari?.stage === 'up' ? 'climb' : s.koyari?.stage === 'down' ? 'rappel' : undefined,
         lean: !roomOn && p.mode === 'walk' && s.env.windOut > 9 ? { dir: s.wind.dir, a: 0.2 * Math.min(1, (s.env.windOut - 9) / 22) } : undefined,
       };
       // 救助ヘリのワイヤーで吊り上げられている
@@ -541,6 +544,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       pm.root.visible = ground.inNear(m.x, m.z, 2);
     }
     for (const [id, pm] of members) if (!s.party.some((m) => m.id === id)) { scene.remove(pm.root); pm.dispose(); members.delete(id); }
+    syncKoyari(s, dt * scale, anim, fast);
     // すれ違う人（近い人から。画質が低いときは少なめ）
     // 人だかり（高尾山の山頂や駅）と団体では、少し多めに
     const many = s.npcs.some((n) => n.still || n.party >= 4);
@@ -584,6 +588,26 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       av.v.update(a, anim, time, winter || s.season.id === 'spring', dayOfYear(s.season.month, s.season.day) + s.day);
     }
     for (const [id, av] of animals) if (!seen.has(id)) { scene.remove(av.v.root); animals.delete(id); }
+  }
+
+  // ---- 小槍：ガイドとロープ
+  let koyari: ReturnType<typeof createKoyari> | null = null, koyariOf: Terrain | null = null, kGuide: Person | null = null;
+  const kAt = new THREE.Vector3();
+  function syncKoyari(s: GameState, dt: number, anim: number, fast: number) {
+    if (koyariOf !== s.terrain) { if (koyari) scene.remove(koyari.root); koyari = createKoyari(s.terrain); koyariOf = s.terrain; scene.add(koyari.root); setLayer(koyari.root, true); }
+    const k = s.koyari, w = k ? leaderAt(s) : null;
+    if (kGuide && !(k?.guide && w)) { scene.remove(kGuide.root); kGuide.dispose(); kGuide = null; }
+    if (k?.guide && w) {
+      if (!kGuide) { kGuide = make({ ...npcOutfit(2, 'guide', false), poles: false }, true) ?? null; if (kGuide) scene.add(kGuide.root); }
+      if (kGuide) {
+        const v = speedOf('koyari-guide', w.x, w.z, dt), walk = k.stage === 'go' || k.stage === 'back', up = k.stage === 'back' ? -1 : 1;
+        // 確保しているときは、登ってくる人の方（壁の下）を見る
+        const face = walk ? Math.atan2(w.dx * up, w.dz * up) : Math.atan2(s.player.x - w.x, s.player.z - w.z);
+        kGuide.update({ x: w.x, y: w.y, z: w.z, heading: face, speed: walk && s.player.moving ? v : 0, grade: 0, fatigue: 0, breath: 0, state: walk ? 'walk' : 'wait', lamp: s.light < 0.3, fast }, anim, time);
+        setLayer(kGuide.root, true);
+      }
+    }
+    koyari!.update(s, me?.root.position ?? null, w ? kAt.set(w.x, w.y, w.z) : null);
   }
 
   // ---- 小屋の中の人
