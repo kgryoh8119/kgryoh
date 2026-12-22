@@ -242,8 +242,36 @@ async function tutorial(name, width, height, device) {
   await ctx.close();
 }
 
-// ONLY=tut でチュートリアルだけ、ONLY=main でいつもの流れだけ、ONLY=iphone で iPhone をまねたチュートリアルだけ（IPHONE=1 で全部に足す）
-if (process.env.ONLY !== 'main' && process.env.ONLY !== 'iphone') {
+// 重さの記録（10-10）：山域を足すたびに重くなっていないかを見る。描く回数・三角形・形の数・メモリ（JS）・1 コマの時間（中身は Chromium の描画なので、時間は目安）
+async function weight(name, device) {
+  const ctx = await browser.newContext(device);
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => errors.push(`${name}: ${e}`));
+  await page.addInitScript(() => localStorage.setItem('alps-fx', 'off'));
+  await page.goto(url);
+  await page.waitForFunction(() => window.__alps && !document.getElementById('title').classList.contains('hidden'), null, { timeout: 120000 });
+  await page.evaluate(() => window.__alps.start({ weather: 'clear', startHour: 9 }));
+  await page.waitForTimeout(4000);
+  const over = [];
+  for (const at of ['中房温泉', '燕山荘', '槍ヶ岳', '涸沢ヒュッテ', '河童橋']) {
+    const r = await page.evaluate(async (n) => {
+      const a = window.__alps, q = a.state.terrain.places.find((p) => p.name.startsWith(n));
+      a.act(`warp:${q.id}`);
+      await new Promise((ok) => setTimeout(ok, 3500));
+      const t0 = performance.now(); let n1 = 0;
+      await new Promise((ok) => { const f = () => { n1++; if (performance.now() - t0 > 2000) ok(); else requestAnimationFrame(f); }; requestAnimationFrame(f); });
+      const i = a.view.info();
+      return { calls: i.calls, tris: i.tris, geos: i.geos, mb: Math.round((performance.memory?.usedJSHeapSize ?? 0) / 1048576), ms: Math.round(2000 / n1), q: i.quality };
+    }, at);
+    console.log(name, '重さ', at, JSON.stringify(r));
+    if (r.calls > 400 || r.tris > 2.8e6) over.push(at);
+  }
+  console.log(name, '描く量が多すぎる所（なしのはず）', over.join('・') || 'なし');
+  await ctx.close();
+}
+
+// ONLY=tut でチュートリアルだけ、ONLY=main でいつもの流れだけ、ONLY=weight で重さの記録だけ、ONLY=iphone で iPhone をまねたチュートリアルと重さの記録だけ（IPHONE=1 で全部に足す）
+if (!['main', 'iphone', 'weight'].includes(process.env.ONLY)) {
   await tutorial('tland', 844, 390);
   await tutorial('tport', 390, 844);
 }
@@ -252,7 +280,8 @@ if (process.env.ONLY === 'iphone' || process.env.IPHONE) {
   await tutorial('iphone-port', 0, 0, devices['iPhone 13']);
   await tutorial('iphone-land', 0, 0, devices['iPhone 13 landscape']);
 }
-if (process.env.ONLY !== 'tut' && process.env.ONLY !== 'iphone') {
+if (!['tut', 'main'].includes(process.env.ONLY)) await weight('iphone', devices['iPhone 13']);
+if (!['tut', 'iphone', 'weight'].includes(process.env.ONLY)) {
   await phone('land', 844, 390);
   await phone('port', 390, 844);
 }

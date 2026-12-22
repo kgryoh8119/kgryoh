@@ -425,6 +425,7 @@ export function planDetour(s: GameState, tr: Trail, ci: number) {
       const last = s.route.stops[s.route.stops.length - 1];
       const r = snowRoute(t, routeFromNodes(t, nodes, [s.route.stops[0], last], [0, nodes.length - 1]), s.season);
       s.route = r;
+      s.lost.astray = null;
       s.routeIdx = 0;
       say(s, `登山道を使う別のルートに切り替えた（${last.name}まで ${(r.length / 1000).toFixed(1)} km）`, 'info', 3);
     } else if (!s.detour) {

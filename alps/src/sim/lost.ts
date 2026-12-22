@@ -1,6 +1,7 @@
 // 道に迷ったとき・動けなくなったとき（指示書 16-2）：沢へ下る危なさ、救助への場所の伝え方、下山後の振り返り
 import { clamp } from './noise.ts';
 import { say } from './log.ts';
+import type { Astray } from './astray.ts';
 import { heightBase, trailDistAt, type Terrain } from './terrain.ts';
 import { has } from './gear.ts';
 import { KNEE_PAIN } from './legs.ts';
@@ -77,6 +78,7 @@ export function review(s: GameState): { good: string[]; bad: string[] } {
   const h = (sec: number) => (sec >= 5400 ? `${(sec / 3600).toFixed(1)} 時間` : `${Math.max(1, Math.round(sec / 60))} 分`);
   if (s.lost.gully) bad.push('道の外で沢を下った。迷ったら下らず、分かる所まで登り返す');
   if (st.zoneT > 60 && st.helmetBad > st.zoneT * 0.2) bad.push(`ヘルメット必携の区間を、かぶらずに ${h(st.helmetBad)}歩いた`);
+  if (s.lost.wrong) bad.push(`分岐で道をまちがえ、${Math.max(10, Math.round(s.lost.wrongM / 10) * 10)} m 進んだ。分かれ道では、道標と地図で行き先を確かめる`);
   if (s.lost.darkNoLamp > 300) bad.push(`明かりなしで、暗い中を ${h(s.lost.darkNoLamp)}歩いた`);
   if (st.slides > 0) bad.push(`滑落が ${st.slides} 回。急な所と疲れたときは、ペースを落とす`);
   if (s.lost.dry > 1800) bad.push(`水が足りないまま ${h(s.lost.dry)}歩いた`);
@@ -96,4 +98,4 @@ export function review(s: GameState): { good: string[]; bad: string[] } {
   if (st.minHp > 80 && st.dist > 2000) good.push('体力に余裕を残して歩いた');
   return { good: good.slice(0, 4), bad: bad.slice(0, 4) };
 }
-export const newLost = () => ({ gully: false, darkNoLamp: 0, dry: 0, told: null as Told | null });
+export const newLost = () => ({ gully: false, darkNoLamp: 0, dry: 0, told: null as Told | null, /** 分岐でまちがえた道（astray.ts）・気づいて戻った回数・いちばん長く進んだ距離 */ astray: null as Astray | null, wrong: 0, wrongM: 0 });

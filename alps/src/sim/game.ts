@@ -22,6 +22,7 @@ import { brace, feelsLike, gustOn, newWind, pushOf, stepWind, windNow, windPace 
 import { crackBlock, newSnowState, snowMoved, stepSnow, traceAt, wadeMul, whiteout } from './snowpack.ts';
 import { fordNow, newSpell, rimeAt, stepSpell, type TripEvent } from './spell.ts';
 import { newMapRead, stepMapRead } from './mapread.ts';
+import { astrayDir, stepAstray, turnBack } from './astray.ts';
 import { newLost, stepLost, tellPlace, type Told } from './lost.ts';
 import { bearAct, bearWalk, newBear, stepBear } from './bear.ts';
 import { moonAt, moonlight } from './moon.ts';
@@ -573,6 +574,7 @@ function rejoinAfterSlide(s: GameState) {
   const nr = planRoute(t, [here, ...rest], (k) => s.collapses.some((q) => Math.hypot(t.graph.x[k] - q.x, t.graph.z[k] - q.z) < q.r + 2));
   if (!nr) return;
   s.route = snowRoute(t, nr, s.season);
+  s.lost.astray = null;
   s.routeIdx = 0;
 }
 
@@ -589,6 +591,9 @@ function boardAhead(s: GameState, i: number): boolean {
 function autoDir(s: GameState): [number, number] | null {
   const r = s.route, p = s.player;
   if (!r) return null;
+  // 分岐でまちがえた道を進んでいる・戻っているあいだ
+  const wrong = astrayDir(s);
+  if (wrong) return wrong;
   s.routeIdx = advanceProgress(r, p.x, p.z, s.routeIdx, p.y);
   const i0 = s.routeIdx;
   if (i0 >= r.pts.length - 1) return null;
@@ -898,6 +903,7 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
   const moved = Math.hypot(nx - p.x, nz - p.z);
   const ny = standY(t, nx, nz);
   s.stats.dist += moved;
+  stepAstray(s, moved);
   const dh = walkBase(t, nx, nz) - walkBase(t, p.x, p.z);
   if (dh > 0) s.stats.up += dh; else s.stats.down -= dh;
   p.x = nx; p.z = nz; p.y = ny;
@@ -1484,6 +1490,8 @@ function doAction(s: GameState, a: Action) {
     if (!s.route) { say(s, 'ルートが決まっていない。地図で目的地を選ぼう', 'warn'); return; }
     if (s.watch) { if (s.watch.stop) watchNext(s); else s.watch.pause = !s.watch.pause; s.auto = !s.watch.pause; return; }
     s.auto = !s.auto;
+    // 立ち止まって歩き直すと、道の違いに気づく
+    if (s.auto) turnBack(s);
     if (s.auto && p.mode === 'rest') p.mode = 'walk';
     say(s, s.auto ? '自動で歩く（ルートをたどる）' : '自動歩行をやめた', 'info');
     return;
@@ -2033,6 +2041,7 @@ export function setGoal(s: GameState, id: string) {
   const r = planRoute(t, [here, dest], (k) => s.collapses.some((q) => Math.hypot(t.graph.x[k] - q.x, t.graph.z[k] - q.z) < q.r + 2));
   if (!r) { say(s, `${dest.name}への道が見つからない`, 'warn'); return; }
   s.route = snowRoute(t, r, s.season);
+  s.lost.astray = null;
   s.routeIdx = 0;
   s.freeRoam = false;
   say(s, `目的地を${dest.name}にした（${(r.length / 1000).toFixed(1)} km・↑${Math.round(r.up)} m ↓${Math.round(r.down)} m）`, 'info', 2);

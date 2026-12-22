@@ -3920,5 +3920,9 @@
 "残しました。「出発する」で、その日の条件で歩けます": "Saved. Tap “Set off” to walk it again as it was that day",
 "🗑 この思い出を消す": "🗑 Delete this memory",
 "もう一度押すと消します": "Tap again to delete",
-"思い出は、この端末の中だけに置き、どこにも送りません。写真は、山行記録（GPX）を読み込むと、撮った場所に置けます。": "Memories stay on this device and are never sent anywhere. If you load a track (GPX), you can place your photos where you took them."
+"思い出は、この端末の中だけに置き、どこにも送りません。写真は、山行記録（GPX）を読み込むと、撮った場所に置けます。": "Memories stay on this device and are never sent anywhere. If you load a track (GPX), you can place your photos where you took them.",
+"分岐で道をまちがえ、{} m 進んだ。分かれ道では、道標と地図で行き先を確かめる": "You took the wrong trail at a junction and walked {0} m along it. At junctions, check the signpost and the map",
+"道が違う。分岐で道をまちがえ、{} m 進んでいた。分かる所（分岐）まで来た道を戻る": "This is the wrong trail. You took the wrong way at the junction and have walked {0} m. Go back the way you came to the junction",
+"分岐に戻った。道標で行き先を確かめて、正しい道へ": "Back at the junction. Check the signpost and take the right trail",
+"動きが軽くなったので、画質を「{}」に戻しました": "Running smoothly again: graphics set back to “{0}”"
 }

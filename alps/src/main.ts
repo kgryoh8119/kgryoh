@@ -1194,7 +1194,9 @@ function frame(now: number) {
   if (fpsT > 1) {
     fps = fpsN / fpsT; fpsT = 0; fpsN = 0;
     const q = autoTune && state && !paused ? tuner.tick(fps, view.quality, comfort.saver) : null;
-    if (q) { view.setQuality(q); notice(`動きが重いので、画質を「${q === 'low' ? '軽い' : 'ふつう'}」に下げました（メニューで戻せます）`); }
+    const up = q && (q === 'high' || view.quality === 'low');
+    if (q && up) { view.setQuality(q); notice(`動きが軽くなったので、画質を「${q === 'high' ? 'きれい' : 'ふつう'}」に戻しました`); }
+    else if (q) { view.setQuality(q); notice(`動きが重いので、画質を「${q === 'low' ? '軽い' : 'ふつう'}」に下げました（メニューで戻せます）`); }
   }
   const s = state;
   if (s) {

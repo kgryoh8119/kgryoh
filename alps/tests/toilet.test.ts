@@ -38,6 +38,25 @@ describe('画質の自動調整', () => {
     for (let i = 0; i < 60; i++) { const v = t.tick(12, q, false); if (v) { q = v; n++; } }
     expect([q, n]).toEqual(['low', 2]);
   });
+  it('軽くなって 1 分たったら 1 段戻す。戻してまた重くなったら、しばらく戻さない', () => {
+    const t = createTuner(8), log: string[] = [];
+    let q: 'low' | 'mid' | 'high' = 'high';
+    const run = (n: number, fps: (q: string) => number) => { for (let i = 0; i < n; i++) { const v = t.tick(fps(q), q, false); if (v) { q = v; log.push(`${i}:${v}`); } } };
+    run(20, () => 12);
+    expect(q).toBe('mid');
+    run(100, () => 58);
+    expect(q).toBe('high');
+    expect(log.length).toBe(2);
+    // 「きれい」だけ重い端末では、行ったり来たりしない
+    log.length = 0;
+    run(900, (k) => (k === 'high' ? 15 : 58));
+    expect(log.length, log.join()).toBeLessThanOrEqual(4);
+    expect(q).toBe('mid');
+  });
+  it('はじめから軽い画質を選んでいれば、上げない', () => {
+    const t = createTuner(8);
+    for (let i = 0; i < 300; i++) expect(t.tick(60, 'low', false)).toBeNull();
+  });
   it('一瞬だけ重いときと、ふつうの速さでは下げない', () => {
     const t = createTuner(8);
     for (let i = 0; i < 60; i++) expect(t.tick(i % 4 ? 55 : 12, 'high', false)).toBeNull();

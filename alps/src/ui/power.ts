@@ -2,18 +2,36 @@
 export type Level = 'low' | 'mid' | 'high';
 const DOWN: Record<Level, Level | null> = { high: 'mid', mid: 'low', low: null };
 
-/** 1 秒ごとのコマ数を見て、低い状態が続いたら 1 段下げる画質を返す */
-export function createTuner(limit = 8) {
-  let bad = 0, wait = 6;
+const ORDER: Level[] = ['low', 'mid', 'high'];
+
+/**
+ * 1 秒ごとのコマ数を見て、低い状態が続いたら 1 段下げる画質を返す。
+ * 自分で下げたあと、なめらかな状態が 1 分続いたら 1 段戻す。戻してまた重くなったら、次に戻すまでを 4 倍にのばす（行ったり来たりしない）
+ */
+export function createTuner(limit = 8, calm = 60) {
+  let bad = 0, wait = 6, good = 0, top: Level | null = null, need = calm, since = Infinity;
   return {
     /** 画質を変えた・読み込んだあと：しばらく数えない */
-    hold(sec = 6) { wait = sec; bad = 0; },
+    hold(sec = 6) { wait = sec; bad = 0; good = 0; },
     tick(fps: number, q: Level, saver: boolean): Level | null {
       if (wait > 0) { wait--; return null; }
       bad = fps < (saver ? 18 : 24) ? bad + 1 : Math.max(0, bad - 2);
-      if (bad < limit) return null;
-      bad = 0; wait = 6;
-      return DOWN[q];
+      since++;
+      if (bad >= limit) {
+        bad = 0; good = 0; wait = 6;
+        const d = DOWN[q];
+        if (!d) return null;
+        if (since < 180) need *= 4;
+        since = Infinity;
+        top ??= q;
+        return d;
+      }
+      // 戻せるのは、自分で下げた所まで
+      if (!top || ORDER.indexOf(q) >= ORDER.indexOf(top)) { good = 0; return null; }
+      good = fps >= (saver ? 28 : 50) ? good + 1 : 0;
+      if (good < need) return null;
+      good = 0; wait = 6; since = 0;
+      return ORDER[ORDER.indexOf(q) + 1];
     },
   };
 }
