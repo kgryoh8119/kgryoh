@@ -120,7 +120,9 @@ export function profileEl(r: Route, summits: string[]): HTMLElement {
   // 区間ごとのコースタイム（表）。開け閉めできる
   const det = document.createElement('details');
   det.className = 'legsBox';
-  det.innerHTML = `<summary>区間ごとの${r.dryH ? '時間（雪のある道の見込み' : 'コースタイム（'}${r.dryH ? '・' : ''}${r.stops.length - 1} 区間・合計 約${hm(r.hours)}）</summary>`;
+  det.innerHTML = r.dryH
+    ? `<summary>区間ごとの時間（雪のある道の見込み・${r.stops.length - 1} 区間・合計 約${hm(r.hours)}）</summary>`
+    : `<summary>区間ごとのコースタイム（${r.stops.length - 1} 区間・合計 約${hm(r.hours)}）</summary>`;
   const tb = document.createElement('table');
   tb.className = 'legs';
   tb.innerHTML = `<thead><tr><th>区間</th><th>時間</th>${r.dryH ? '<th>雪なし</th>' : ''}<th>登り</th><th>下り</th></tr></thead>`;
