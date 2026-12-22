@@ -3,7 +3,7 @@
 // 道の終わりは細く丸める。幅は今までと同じ 3 m ほど（実際の幅は推定）
 import * as THREE from 'three';
 import { clamp } from '../sim/noise.ts';
-import { onPlaza } from '../sim/landmarks.ts';
+import { onPlaza, plazaIn } from '../sim/landmarks.ts';
 import type { Terrain, Trail } from '../sim/terrain.ts';
 
 export interface RibbonOut { pos: number[]; nor: number[]; cols: number[]; idx: number[] }
@@ -20,8 +20,8 @@ export function addRoads(
   surf: (x: number, z: number) => number, skip: (x: number, z: number) => boolean,
 ) {
   const roads = t.trails.filter((tr) => tr.kind !== 'path');
-  // ほかの道とつながっている端は丸めない
-  const joined = (tr: Trail, x: number, z: number) => t.trails.some((q) => q !== tr && q.pts.some((p) => Math.abs(p.x - x) < 3 && Math.abs(p.z - z) < 3));
+  // ほかの車道とつながっている端は丸めない（登山道につながる端は細くする）
+  const joined = (tr: Trail, x: number, z: number) => roads.some((q) => q !== tr && q.pts.some((p) => Math.abs(p.x - x) < 3 && Math.abs(p.z - z) < 3));
   for (const tr of roads) {
     const P = tr.pts, paved = tr.kind === 'road';
     let prev = -1, end0: boolean | null = null, end1: boolean | null = null;
@@ -47,12 +47,13 @@ export function addRoads(
         if (skip(x, z) || onPlaza(t, x, z)) { prev = -1; continue; }
         const base = out.pos.length / 3;
         const ci = clamp(Math.round(z / t.cell), 0, t.nz - 1) * t.nx + clamp(Math.round(x / t.cell), 0, t.nx - 1), snow = t.snow[ci] > 0.25;
+        const sink = plazaIn(t, x, z) * 0.2;
         for (let q = 0; q < N; q++) {
           const o = CROSS[q][0] * w, vx = x - dz * o, vz = z + dx * o, edge = q === 0 || q === N - 1;
           const m = 0.94 + 0.1 * t.noiseB(vx / 2.7, vz / 2.7) + (paved ? 0 : 0.06 * t.noiseA(vx / 1.3, vz / 1.3));
           // 林道は、まん中とふちが土と草、わだちが砂利
           const c = snow ? SNOW : edge ? SHOULDER : paved ? ASPHALT : GRAVEL, k = m * (!paved && q === 3 ? 0.86 : 1);
-          out.pos.push(vx, surf(vx, vz) + CROSS[q][1], vz); out.nor.push(0, 1, 0); out.cols.push(c.r * k, c.g * k, c.b * k);
+          out.pos.push(vx, surf(vx, vz) + CROSS[q][1] - sink, vz); out.nor.push(0, 1, 0); out.cols.push(c.r * k, c.g * k, c.b * k);
           if (prev >= 0 && q) out.idx.push(prev + q - 1, prev + q, base + q - 1, prev + q, base + q, base + q - 1);
         }
         prev = base;

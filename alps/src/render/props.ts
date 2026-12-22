@@ -450,7 +450,7 @@ export function createProps(): Props {
       if (Math.hypot(x - px, z - pz) > R || x < 0 || z < 0 || x > t.width || z > t.depth) continue;
       const i = cellAt(x, z);
       if (t.ground[i] !== S.FOREST || t.trailDist[i] < 2.2 || t.snow[i] > 0.35) continue;
-      if (!inNear(x, z, 2) || inOpen(x, z, 55)) continue;
+      if (!inNear(x, z, 2) || inOpen(x, z, 55) || onBare(t, x, z)) continue;
       const y0 = heightAt(t, x, z);
       const r = hash2(gx, gz, 63);
       const patch = patchN(x / 22, z / 22) + 0.35 * patchN(x / 7, z / 7);

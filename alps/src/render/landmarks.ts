@@ -488,9 +488,10 @@ export function createLandmarks(): Landmarks {
       const n = Math.ceil(q.r / st), i0 = Math.round(q.x / st), j0 = Math.round(q.z / st);
       for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) {
         const x = (i0 + i) * st, z = (j0 + j) * st;
-        if (edge(x + 0.75, z + 0.75, Math.hypot(x + 0.75 - q.x, z + 0.75 - q.z)) < 0.95) continue;
+        const al = [[0, 0], [st, 0], [0, st], [st, st]].map(([u, v]) => edge(x + u, z + v, Math.hypot(x + u - q.x, z + v - q.z)));
+        if (Math.max(...al) < 0.03) continue;
         const b0 = pos.length / 3, k = 0.88 + 0.2 * hash2(i0 + i, j0 + j, 33);
-        for (const [u, v] of [[0.025, 0.025], [st - 0.025, 0.025], [0.025, st - 0.025], [st - 0.025, st - 0.025]]) { pos.push(x + u, surf(x + u, z + v) + 0.016, z + v); nor.push(0, 1, 0); col.push(slab.r * k, slab.g * k, slab.b * k, 1); }
+        for (const [n4, [u, v]] of [[0.025, 0.025], [st - 0.025, 0.025], [0.025, st - 0.025], [st - 0.025, st - 0.025]].entries()) { pos.push(x + u, surf(x + u, z + v) + 0.016, z + v); nor.push(0, 1, 0); col.push(slab.r * k, slab.g * k, slab.b * k, al[n4]); }
         const odd = (Math.floor((i0 + i) / 2) + Math.floor((j0 + j) / 2)) & 1;
         if (odd) idx.push(b0, b0 + 2, b0 + 1, b0 + 1, b0 + 2, b0 + 3); else idx.push(b0, b0 + 2, b0 + 3, b0, b0 + 3, b0 + 1);
       }

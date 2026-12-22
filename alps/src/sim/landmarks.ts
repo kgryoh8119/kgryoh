@@ -11,6 +11,8 @@ import { F, S, V, altOf, heightBase, insideHut, nearestTrailInside, trailDistAt,
 type LL = [number, number];
 type XZ = { x: number; z: number };
 
+/** 広場のふち（外 0 〜 中 1）。道の帯はここで地面の下へもぐる */
+export const plazaIn = (t: Terrain, x: number, z: number) => (t.marks ? t.marks.plazas.reduce((m, q) => Math.max(m, smoothstep(q.r * 0.97, q.r * 0.83, Math.hypot(q.x - x, q.z - z))), 0) : 0);
 /** 舗装の広場の中か（道の帯・道ばたの草を描かない） */
 export const onPlaza = (t: Terrain, x: number, z: number) => !!t.marks && t.marks.plazas.some((q) => Math.hypot(q.x - x, q.z - z) < q.r * 0.82);
 /** 山頂の、一面に踏まれて土の出た所か（道と広場の区別がないので、登山道の帯・道ばたの草を描かない） */
@@ -409,6 +411,7 @@ export function addLandmarks(t: Terrain) {
     const a = r.posts[i - 1], b = r.posts[i], n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 5);
     for (let k = 0; k <= n; k++) clear(a.x + ((b.x - a.x) * k) / n, a.z + ((b.z - a.z) * k) / n, r.kind === 'gondola' ? 10 : 6);
   }
+  for (const q of M.plazas) clear(q.x, q.z, q.r);
   for (const q of def.clear ?? []) {
     const a = xz(q.a), b = xz(q.b), n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 8) || 1;
     for (let k = 0; k <= n; k++) clear(a.x + ((b.x - a.x) * k) / n, a.z + ((b.z - a.z) * k) / n, q.r);
