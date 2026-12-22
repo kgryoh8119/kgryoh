@@ -10,7 +10,7 @@ import { regionById, seasonOf, type RegionDef } from './regions.ts';
 import { addPracticePlaces, practiceLinks } from './regionplaces.ts';
 import { hutInfo, type HutInfo } from './huts.ts';
 import { addBuildings, bldsNear, pruneBuildings, realHut } from './buildings.ts';
-import { addLandmarks, bareTops, fitPeaks, fixVeg, styleBuildings, type Marks } from './landmarks.ts';
+import { addLandmarks, applyCover, fitPeaks, styleBuildings, type Marks } from './landmarks.ts';
 import { levelPads, sculptSpires, type SpireInfo } from './spire.ts';
 import { buildRidge, ridgeDelta, ridgeWeight, type Ridge } from './ridge.ts';
 import { buildYari, patchHeight, patchWeight, topDist, type Patch, type Yari } from './yari.ts';
@@ -212,6 +212,8 @@ export interface Terrain {
   /** 町・駅・茶屋などの建物（練習の山だけ。地理院の建物の外形。buildings.ts） */
   blds: HutBox[];
   bldIndex: Map<number, HutBox[]>;
+  /** 背の低い木（2〜5 m）の所（練習の山の植生の上書き）。ないときは null */
+  shrub: Uint8Array | null;
   /** 山ごとの目印：広場・ベンチ・ケーブルカー・像など（練習の山だけ。landmarks.ts） */
   marks: Marks | null;
   craters: Crater[];
@@ -249,7 +251,7 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
     graph: { n: 0, x: new Float32Array(0), z: new Float32Array(0), y: new Float32Array(0), trail: new Uint16Array(0), pt: new Uint32Array(0), links: new Map() },
     rivers: J.lines.river,
     bridges: [], benches: [], helipads: [], spires, patch: null, yari: null, ridge: null, sites: null,
-    places: [], shelters: [], shelterIndex: new Map(), huts: [], blds: [], bldIndex: new Map(), marks: null, craters: [],
+    places: [], shelters: [], shelterIndex: new Map(), huts: [], blds: [], bldIndex: new Map(), marks: null, shrub: null, craters: [],
     season: seasonOf(region, seasonId),
     noiseA: makeNoise2(31), noiseB: makeNoise2(77),
     rev: 0,
@@ -272,10 +274,9 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
       for (const q of [k, k + 1, k + nx, k + nx + 1]) t.flags[q] &= ~F.WATER;
     }
   }
-  if (!alps) fixVeg(t);
   for (const k of rg?.cliffs ?? []) t.flags[k] |= F.CLIFF;
   classifyGround(t);
-  if (!alps) bareTops(t);
+  if (!alps) applyCover(t);
   computeExposure(t);
   // 槍ヶ岳の穂先：細かい格子と、登り専用・下り専用のルート（地図の道は分岐までにする）
   const ya = !alps ? null : buildYari(spires, (x, z) => heightBase(t, x, z), PATH, t.noiseA, t.noiseB);

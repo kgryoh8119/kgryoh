@@ -5,6 +5,7 @@ import { decodeCore } from '../src/sim/data.ts';
 import { S, altOf, heightAt, heightBase, hutsNear, insideHut, placeByName, trailDistAt, type Terrain } from '../src/sim/terrain.ts';
 import { buildTerrain } from '../src/sim/terrain.ts';
 import { PRACTICE } from '../src/sim/practice.ts';
+import { treesNear } from '../src/sim/trees.ts';
 import { onPlaza } from '../src/sim/landmarks.ts';
 
 const load = (id: string): Terrain => {
@@ -69,5 +70,36 @@ describe('鍋割山の手前の尾根', () => {
     }
     expect(n).toBeGreaterThan(60);
     expect(wood / n).toBeGreaterThan(0.95);
+  });
+  it('山頂から 100 m 以内の草地は 3 割まで（荒地の記号を広げすぎない）', () => {
+    const t = T.tanzawa, p = placeByName(t, '鍋割山')!;
+    let open = 0, n = 0;
+    for (let dz = -100; dz <= 100; dz += 5) for (let dx = -100; dx <= 100; dx += 5) {
+      if (Math.hypot(dx, dz) > 100) continue;
+      n++; if (t.ground[Math.round((p.z + dz) / t.cell) * t.nx + Math.round((p.x + dx) / t.cell)] === S.MEADOW) open++;
+    }
+    expect(open / n).toBeLessThan(0.3);
+    expect(open / n).toBeGreaterThan(0.02);
+  });
+  it('手前の尾根は、道のすぐわきにも木がある（道の両側が帯のように開かない）', () => {
+    const t = T.tanzawa, p = placeByName(t, '鍋割山')!;
+    let near = 0;
+    for (const w of treesNear(t, p.x, p.z + 280, 220)) if (trailDistAt(t, w.x, w.z) < 6) near++;
+    expect(near).toBeGreaterThan(25);
+  });
+});
+
+describe('塔ノ岳と大倉', () => {
+  it('塔ノ岳の山頂 15 m 以内は裸地で、木がない', () => {
+    const t = T.tanzawa, p = placeByName(t, '塔ノ岳')!;
+    for (let k = 0; k < 24; k++) expect(t.ground[Math.round((p.z + Math.cos(k / 3.8) * 12) / t.cell) * t.nx + Math.round((p.x + Math.sin(k / 3.8) * 12) / t.cell)]).not.toBe(S.FOREST);
+    expect(treesNear(t, p.x, p.z, 15).length).toBe(0);
+  });
+  it('大倉の建物どうしがほとんど重ならず、バス・車・ポストが建物の中にない', () => {
+    const t = T.tanzawa, q = t.marks!.terminal!, near = t.blds.filter((h) => h.label !== 'statue' && Math.hypot(h.x - q.stop.x, h.z - q.stop.z) < 120);
+    expect(near.length).toBeGreaterThan(15);
+    for (const a of near) for (const b of near) if (a !== b) expect(insideHut(a, b.x, b.z, 0), `${a.label}/${b.label}`).toBe(false);
+    for (const p of [q.bus, q.box, q.post, q.wash, q.gate, ...q.cars]) expect(near.some((h) => insideHut(h, p.x, p.z, 0.3))).toBe(false);
+    expect(q.cars.length).toBeGreaterThan(20);
   });
 });

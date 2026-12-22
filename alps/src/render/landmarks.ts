@@ -5,7 +5,7 @@
 // - ケーブルカー・リフト・ロープウェイは動く（並べた物 1 組ずつ）
 import * as THREE from 'three';
 import { clamp, smoothstep } from '../sim/noise.ts';
-import { ropeY, type Marks, type Rail, type Rope } from '../sim/landmarks.ts';
+import { plazaU, ropeY, type Marks, type Rail, type Rope } from '../sim/landmarks.ts';
 import { S, heightBase, type HutBox, type Terrain } from '../sim/terrain.ts';
 import { hash2 } from '../sim/trees.ts';
 import { LAYER_FAR, LAYER_NEAR, patchMaterial } from './shared.ts';
@@ -18,7 +18,9 @@ const DETAIL_R = 150;
 const WALLS = [C(226, 220, 206), C(208, 200, 184), C(196, 190, 180), C(178, 160, 136), C(214, 206, 196), C(150, 128, 106), C(232, 230, 224), C(186, 176, 164)];
 const ROOFS = [C(74, 78, 84), C(92, 74, 62), C(66, 72, 86), C(104, 60, 50), C(86, 88, 88), C(60, 62, 66), C(84, 92, 84), C(110, 100, 90)];
 const GLASS = C(58, 70, 82), CONC = C(170, 168, 160), CONC_D = C(132, 130, 124), STEEL = C(150, 154, 158), STEEL_D = C(84, 88, 92);
-const WOOD = C(148, 118, 86), WOOD_D = C(100, 78, 58), WOOD_OLD = C(140, 130, 112), VERM = C(178, 62, 44), PLASTER = C(232, 226, 212), SNOW = C(232, 236, 244), ROPE = C(206, 190, 150), GRASS = C(104, 122, 66), WHITE = C(240, 240, 236);
+const WOOD = C(148, 118, 86), WOOD_D = C(100, 78, 58), WOOD_OLD = C(140, 130, 112), VERM = C(178, 62, 44), PLASTER = C(232, 226, 212), SNOW = C(232, 236, 244), ROPE = C(206, 190, 150), GRASS = C(104, 122, 66), HEDGE = C(62, 92, 48), STONE = C(136, 134, 126), WHITE = C(240, 240, 236);
+
+const CARS = [C(236, 236, 234), C(196, 200, 204), C(44, 46, 50), C(120, 126, 132), C(60, 84, 124), C(138, 48, 44)];
 
 /** 面を足していく入れ物。陰は面ごと（flatShading）なので法線は持たない */
 class Buf {
@@ -80,7 +82,7 @@ function building(b: Buf, hb: HutBox, lod: 0 | 1, snow: boolean) {
   const cs = Math.cos(hb.rot), sn = Math.sin(hb.rot), W = hb.hw, L = hb.hd, F = hb.floor, kind = hb.label ?? 'house';
   const P = (u: number, y: number, v: number): V3 => [hb.x + u * cs + v * sn, y, hb.z - u * sn + v * cs];
   const seed = Math.round(hb.x * 10) ^ Math.round(hb.z * 10), r = (k: number) => hash2(seed, hb.roof, k);
-  const wood = kind === 'lodge' || kind === 'shed', shrine = kind === 'temple' || kind === 'gate';
+  const wood = kind === 'rest' || kind === 'lodge' || kind === 'shed', shrine = kind === 'temple' || kind === 'gate';
   const wall = shrine ? (kind === 'gate' ? VERM : PLASTER) : wood ? (r(1) < 0.7 ? WALLS[5] : WALLS[3]) : kind === 'station' || kind === 'big' ? WALLS[[1, 2, 6][Math.floor(r(1) * 3)]] : WALLS[Math.floor(r(1) * WALLS.length)];
   const roof = snow ? SNOW : shrine ? C(88, 96, 90) : ROOFS[Math.floor(r(2) * ROOFS.length)];
   const top = F + hb.height * (shrine ? 0.55 : 1), y0 = hb.y - 0.8;
@@ -99,6 +101,7 @@ function building(b: Buf, hb: HutBox, lod: 0 | 1, snow: boolean) {
   } else {
     side(y0, F, W, L, kind === 'station' || kind === 'big' ? CONC_D : CONC, 0.8);
     side(F, top, W, L, wall);
+    if (kind === 'rest') side(F, F + hb.height * 0.62, W + 0.06, L + 0.06, STONE, 0.95); // 石張り風の 1 階
   }
   // 屋根
   if (kind === 'big' || kind === 'station') {
@@ -110,7 +113,7 @@ function building(b: Buf, hb: HutBox, lod: 0 | 1, snow: boolean) {
     }
   } else {
     const ov = shrine ? 1.5 : 0.55, hip = shrine || (kind === 'house' && r(3) < 0.35);
-    const rise = shrine ? hb.height * 0.62 : W * (kind === 'open' ? 0.35 : 0.42 + 0.12 * r(4)), eave = top - (shrine ? 0.1 : (rise * ov) / W);
+    const rise = shrine ? hb.height * 0.62 : kind === 'rest' ? W * 0.72 : W * (kind === 'open' ? 0.35 : 0.42 + 0.12 * r(4)), eave = top - (shrine ? 0.1 : (rise * ov) / W);
     const w = W + ov, l = L + ov, rl = hip ? Math.max(0.2, L - W * 0.75) : l;
     const A = P(-w, eave, -l), B = P(w, eave, -l), D = P(w, eave, l), E = P(-w, eave, l), R0 = P(0, top + rise, -rl), R1 = P(0, top + rise, rl);
     if (shrine) {
@@ -149,7 +152,7 @@ function building(b: Buf, hb: HutBox, lod: 0 | 1, snow: boolean) {
     const step = kind === 'big' || kind === 'station' ? 3.4 : 2.7, n = Math.floor((2 * len - 0.8) / step);
     for (let f = 0; f < nF; f++) for (let i = 0; i < n; i++) {
       if (hash2(seed + i, f * 7 + ax * 3 + s, 9) < 0.18) continue;
-      const q = (i - (n - 1) / 2) * step, yb = F + (hb.height / nF) * f, o = half + 0.04;
+      const q = (i - (n - 1) / 2) * step, yb = F + (hb.height / nF) * f, o = half + (kind === 'rest' ? 0.1 : 0.04);
       const door = f === 0 && ax === 0 && s > 0 && i === n >> 1, hw = door ? 0.5 : 0.65 + (step > 3 ? 0.6 : 0), y1 = yb + (door ? 0.02 : 0.85), y2 = Math.min(yb + 2.05, top - 0.2);
       const g = (qq: number, y: number): V3 => (ax ? P(qq, y, s * o) : P(s * o, y, qq));
       b.quad(g(q - hw, y1), g(q - hw, y2), g(q + hw, y2), g(q + hw, y1), door ? WOOD_D : GLASS, 1, door ? 0 : hash2(seed + i, f + s, 10) < 0.5 ? 0.8 : 0);
@@ -234,15 +237,82 @@ function statue(b: Buf, x: number, y: number, z: number, yaw: number) {
   }
 }
 
+/** つり橋（橋げた・主塔・主ケーブル・ハンガー）。8 m ごとの区切り k だけを描く。塔の高さ・ケーブルのたるみは推定 */
+function span(b: Buf, q: NonNullable<Marks['bridge']>, k: number, n: number, t: Terrain, lod: 0 | 1) {
+  const L = Math.hypot(q.b.x - q.a.x, q.b.z - q.a.z), dx = (q.b.x - q.a.x) / L, dz = (q.b.z - q.a.z) / L, w = 1.6, T = 0.14;
+  const at = (u: number, o: number, y: number): V3 => [q.a.x + dx * L * u - dz * o, y, q.a.z + dz * L * u + dx * o];
+  const deck = (u: number) => q.a.y + (q.b.y - q.a.y) * u + 2.2 * 4 * u * (1 - u);
+  const cab = (u: number) => { const top = q.tower; if (u < T) return deck(u) + 1 + (top - 1) * (u / T); if (u > 1 - T) return deck(u) + 1 + (top - 1) * ((1 - u) / T); const v = (u - T) / (1 - 2 * T); return deck(u) + 1.6 + (top - 1.6) * (2 * v - 1) ** 2; };
+  const u0 = k / n, u1 = (k + 1) / n;
+  b.quad(at(u0, -w, deck(u0)), at(u0, w, deck(u0)), at(u1, w, deck(u1)), at(u1, -w, deck(u1)), CONC);
+  b.quad(at(u0, -w, deck(u0) - 0.7), at(u1, -w, deck(u1) - 0.7), at(u1, w, deck(u1) - 0.7), at(u0, w, deck(u0) - 0.7), STEEL_D);
+  for (const s of [-w, w]) {
+    b.quad(at(u0, s, deck(u0) - 0.7), at(u0, s, deck(u0)), at(u1, s, deck(u1)), at(u1, s, deck(u1) - 0.7), STEEL);
+    b.bar(at(u0, s, cab(u0)), at(u1, s, cab(u1)), lod ? 0.07 : 0.14, WHITE, 0.95);
+    b.bar(at(u0, s, deck(u0) + 1.1), at(u1, s, deck(u1) + 1.1), 0.04, STEEL);
+    if (cab(u0) > deck(u0) + 1.2) b.bar(at(u0, s, deck(u0)), at(u0, s, cab(u0)), lod ? 0.025 : 0.05, WHITE, 0.9);
+    if (lod) for (const v of [0.25, 0.5, 0.75]) { const u = u0 + (u1 - u0) * v; b.bar(at(u, s, deck(u)), at(u, s, deck(u) + 1.1), 0.02, STEEL); }
+  }
+  for (const u of [T, 1 - T]) if (u >= u0 && u < u1) {
+    const top = deck(u) + q.tower + 0.8, p = at(u, 0, 0), y0 = heightBase(t, p[0], p[2]) - 1;
+    for (const s of [-1, 1]) b.bar(at(u, s * (w + 1.4), y0), at(u, s * (w + 0.2), top), 0.55, WHITE, 0.92);
+    for (const h of [top - 1.2, deck(u) - 1.4]) b.bar(at(u, -w - 0.8, h), at(u, w + 0.8, h), 0.4, WHITE, 0.88);
+  }
+}
+
+/** 石碑・石仏・風向計・太陽光パネル（大きさは推定） */
+function bit(b: Buf, q: Marks['bits'][number], y: number) {
+  const { x, z } = q;
+  if (q.kind === 'stele') { b.box([x, y + 0.1, z], [0.5, 0, 0], [0, 0.2, 0], [0, 0, 0.35], STONE, 0.9); b.box([x, y + 0.95, z], [0.26, 0, 0.02], [0.01, 0.68, 0], [0, 0, 0.13], STONE); }
+  else if (q.kind === 'buddha') { b.box([x, y + 0.12, z], [0.24, 0, 0], [0, 0.18, 0], [0, 0, 0.2], STONE, 0.85); b.tube([[x, y + 0.28, z], [x, y + 0.45, z], [x, y + 0.68, z], [x, y + 0.72, z]], [0.2, 0.19, 0.12, 0.07], 7, STONE); b.tube([[x, y + 0.7, z], [x, y + 0.8, z], [x, y + 0.92, z]], [0.06, 0.1, 0.02], 7, STONE); }
+  else if (q.kind === 'vane') { b.bar([x, y - 0.2, z], [x, y + 5, z], 0.045, STEEL); b.bar([x - 0.5, y + 4.9, z], [x + 0.5, y + 4.9, z], 0.025, STEEL_D); b.box([x + 0.45, y + 4.95, z], [0.16, 0, 0], [0, 0.14, 0], [0, 0, 0.01], STEEL_D, 1, true); }
+  else for (const o of [-1.1, 1.1]) { b.box([x + o, y + 1, z], [1, 0, 0], [0, 0.03, 0.02], [0, -0.35, 0.7], C(34, 46, 78), 1, true); for (const u of [-0.8, 0.8]) b.bar([x + o + u, y - 0.2, z - 0.4], [x + o + u, y + 1.15, z - 0.4], 0.04, STEEL); }
+}
+
 /** 大倉のターミナル：転回場の島と白線、停まっているバス、停留所の柱、登山届のポスト。会社の色や印は写さない */
 function terminal(b: Buf, q: NonNullable<Marks['terminal']>, surf: Surf) {
   const { island: c, bus, stop, box } = q, n = 20;
-  const ring = (r: number, k: number, h: number): V3 => { const a = (k / n) * Math.PI * 2, x = c.x + Math.sin(a) * r, z = c.z + Math.cos(a) * r; return [x, surf(x, z) + h, z]; };
-  const mid: V3 = [c.x, surf(c.x, c.z) + 0.32, c.z];
-  for (let k = 0; k < n; k++) {
-    b.quad(ring(c.r, k, -0.1), ring(c.r, k, 0.16), ring(c.r, k + 1, 0.16), ring(c.r, k + 1, -0.1), CONC);
-    b.quad(ring(c.r, k, 0.16), ring(c.r - 0.25, k, 0.16), ring(c.r - 0.25, k + 1, 0.16), ring(c.r, k + 1, 0.16), CONC);
-    b.tri(ring(c.r - 0.25, k, 0.15), ring(c.r - 0.25, k + 1, 0.15), mid, GRASS);
+  // 植え込み：縁石と、低い刈り込み
+  const bed = (cx: number, cz: number, hw: number, hd: number, yaw: number) => {
+    const cs = Math.cos(yaw), sn = Math.sin(yaw);
+    const ring = (o: number, k: number, h: number): V3 => { const a = (k / n) * Math.PI * 2, u = Math.sin(a) * (hw - o), v = Math.cos(a) * (hd - o), x = cx + u * cs + v * sn, z = cz - u * sn + v * cs; return [x, surf(x, z) + h, z]; };
+    const m = surf(cx, cz);
+    for (let k = 0; k < n; k++) {
+      b.quad(ring(0, k, -0.1), ring(0, k, 0.16), ring(0, k + 1, 0.16), ring(0, k + 1, -0.1), CONC);
+      b.quad(ring(0, k, 0.16), ring(0.25, k, 0.16), ring(0.25, k + 1, 0.16), ring(0, k + 1, 0.16), CONC);
+      b.quad(ring(0.25, k, 0.15), ring(0.9, k, 0.2), ring(0.9, k + 1, 0.2), ring(0.25, k + 1, 0.15), GRASS);
+      const w = 0.85 + 0.25 * hash2(k, Math.round(cx), 71);
+      b.quad(ring(0.9, k, 0.15), ring(1.15, k, 0.75), ring(1.15, k + 1, 0.75), ring(0.9, k + 1, 0.15), HEDGE, w);
+      b.tri(ring(1.15, k, 0.75), ring(1.15, k + 1, 0.75), [cx, m + 0.95, cz], HEDGE, w * 1.12);
+    }
+  };
+  bed(c.x, c.z, c.hw, c.hd, c.yaw);
+  for (const g of q.greens) bed(g.x, g.z, g.r, g.r * 0.8, 0.4);
+  // 駐車場：白線と車
+  for (const l of q.stalls) {
+    const sx = Math.cos(l.yaw), sz = -Math.sin(l.yaw), fx = Math.sin(l.yaw), fz = Math.cos(l.yaw), o = 1.25;
+    const at = (u: number, v: number): V3 => { const x = l.x + sx * u + fx * v, z = l.z + sz * u + fz * v; return [x, surf(x, z) + 0.05, z]; };
+    b.quad(at(o - 0.06, -2.4), at(o - 0.06, 2.4), at(o + 0.06, 2.4), at(o + 0.06, -2.4), WHITE);
+  }
+  for (const l of q.cars) {
+    const sx = Math.cos(l.yaw), sz = -Math.sin(l.yaw), fx = Math.sin(l.yaw), fz = Math.cos(l.yaw), y0 = surf(l.x, l.z), col = CARS[l.c % CARS.length];
+    b.box([l.x, y0 + 0.62, l.z], [sx * 0.84, 0, sz * 0.84], [0, 0.34, 0], [fx * 2.1, 0, fz * 2.1], col, 1, true);
+    b.box([l.x - fx * 0.2, y0 + 1.2, l.z - fz * 0.2], [sx * 0.72, 0, sz * 0.72], [0, 0.26, 0], [fx * 1.15, 0, fz * 1.15], GLASS);
+    b.box([l.x - fx * 0.2, y0 + 1.48, l.z - fz * 0.2], [sx * 0.7, 0, sz * 0.7], [0, 0.03, 0], [fx * 1.05, 0, fz * 1.05], col);
+    for (const u of [-0.8, 0.8]) for (const v of [-1.35, 1.35]) b.box([l.x + sx * u + fx * v, y0 + 0.31, l.z + sz * u + fz * v], [sx * 0.08, 0, sz * 0.08], [0, 0.31, 0], [fx * 0.31, 0, fz * 0.31], C(34, 34, 36));
+  }
+  // 駐車場の入口のゲート、赤いポスト、靴洗い場
+  {
+    const g = q.gate, gy = surf(g.x, g.z), sx = Math.cos(g.yaw), sz = -Math.sin(g.yaw);
+    b.box([g.x, gy + 0.55, g.z], [0.22, 0, 0], [0, 0.6, 0], [0, 0, 0.22], C(214, 176, 60));
+    b.bar([g.x, gy + 0.95, g.z], [g.x + sx * 3.2, gy + 1, g.z + sz * 3.2], 0.05, WHITE);
+    const m = q.post, my = surf(m.x, m.z);
+    b.box([m.x, my + 0.35, m.z], [0.09, 0, 0], [0, 0.4, 0], [0, 0, 0.09], C(150, 40, 34));
+    b.box([m.x, my + 1.05, m.z], [Math.cos(m.yaw) * 0.24, 0, -Math.sin(m.yaw) * 0.24], [0, 0.34, 0], [Math.sin(m.yaw) * 0.2, 0, Math.cos(m.yaw) * 0.2], C(190, 44, 36), 1, true);
+    const w = q.wash, wy = surf(w.x, w.z), wx = Math.cos(w.yaw), wz = -Math.sin(w.yaw);
+    b.box([w.x, wy + 0.2, w.z], [wx * 1.3, 0, wz * 1.3], [0, 0.25, 0], [Math.sin(w.yaw) * 0.35, 0, Math.cos(w.yaw) * 0.35], CONC);
+    b.bar([w.x - wx * 1.2, wy + 0.95, w.z - wz * 1.2], [w.x + wx * 1.2, wy + 0.95, w.z + wz * 1.2], 0.03, STEEL);
+    for (const u of [-1.2, -0.4, 0.4, 1.2]) b.bar([w.x + wx * u, wy + 0.4, w.z + wz * u], [w.x + wx * u, wy + 0.95, w.z + wz * u], 0.025, STEEL);
   }
   // バス：長さ 10.5 m の路線バスの大きさ（ありふれた寸法の推定）
   const s: V3 = [Math.cos(bus.yaw), 0, -Math.sin(bus.yaw)], f: V3 = [Math.sin(bus.yaw), 0, Math.cos(bus.yaw)], y = surf(bus.x, bus.z);
@@ -364,6 +434,7 @@ export function createLandmarks(): Landmarks {
     for (const hb of t.blds) if (hb.label !== 'shed' && hb.label !== 'statue') building(at(hb.x, hb.z), hb, 0, snowAt(t, hb.x, hb.z));
     for (const r of M.rails) for (let i = 1; i < r.pts.length; i++) railPiece(at(r.pts[i].x, r.pts[i].z), r, i, t, 0);
     for (const r of M.ropes) r.posts.forEach((p, i) => { ropePost(at(p.x, p.z), r, i, t); if (i) for (let k = 0; k < 6; k++) cable(at(p.x, p.z), r, i, k, 0); });
+    if (M.bridge) for (let k = 0; k < 34; k++) span(at(M.bridge.a.x, M.bridge.a.z), M.bridge, k, 34, t, 0);
     if (M.statue) statue(at(M.statue.x, M.statue.z), M.statue.x, heightBase(t, M.statue.x, M.statue.z), M.statue.z, M.statue.yaw);
     for (const c of M.crops) if (c.s > 1.5) crop(at(c.x, c.z), c.x, heightBase(t, c.x, c.z), c.z, c.s, c.seed);
     for (const b of tiles.values()) { const m = new THREE.Mesh(b.geometry(), matF); m.layers.set(LAYER_FAR); far.push(m); group.add(m); }
@@ -417,6 +488,15 @@ export function createLandmarks(): Landmarks {
       const mx = (p.x + q.x) / 2, mz = (p.z + q.z) / 2, y0 = surf(q.x, q.z) + 0.75, ym = (y0 + y + 0.75) / 2 - 0.12;
       b.bar([q.x, y0, q.z], [mx, ym, mz], 0.016, ROPE); b.bar([mx, ym, mz], [p.x, y + 0.75, p.z], 0.016, ROPE);
     });
+    for (const f of M.deer) for (let i = 1; i < f.length; i++) {
+      // シカよけの柵：高さ 1.8 m の支柱を 3 m ごと、網は横の線で
+      const p = f[i - 1], q = f[i], n = Math.ceil(Math.hypot(q.x - p.x, q.z - p.z) / 3);
+      if (!vis(p, 260)) continue;
+      const at = (k: number, h: number): V3 => { const x = p.x + ((q.x - p.x) * k) / n, z = p.z + ((q.z - p.z) * k) / n; return [x, surf(x, z) + h, z]; };
+      for (let k = 0; k <= n; k++) { b.bar(at(k, -0.2), at(k, 1.85), 0.03, STEEL_D); if (k) for (let h = 0.15; h < 1.85; h += 0.28) b.bar(at(k - 1, h), at(k, h), 0.008, STEEL_D); }
+    }
+    for (const q of M.bits) if (vis(q)) bit(b, q, surf(q.x, q.z));
+    if (M.bridge) { const n = 34, q = M.bridge; for (let k = 0; k < n; k++) { const u = (k + 0.5) / n; if (inNear(q.a.x + (q.b.x - q.a.x) * u, q.a.z + (q.b.z - q.a.z) * u, -6)) span(b, q, k, n, t, 1); } }
     if (M.terminal && vis(M.terminal.island, 300)) terminal(b, M.terminal, surf);
     for (const q of boards) {
       const p = q.q, y = (p.y ?? surf(p.x, p.z)) + p.h, sx = Math.cos(p.yaw), sz = -Math.sin(p.yaw), fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
@@ -450,7 +530,7 @@ export function createLandmarks(): Landmarks {
   /** 広場の舗装と、山頂の踏み跡（土）。足もとの 3 m 格子の三角形を半分に割った面で、地面にぴったり重ねる */
   function overlay(t: Terrain, inNear: (x: number, z: number, m?: number) => boolean, surf: Surf, D: (p: { x: number; z: number }) => number) {
     const pos: number[] = [], nor: number[] = [], col: number[] = [], idx: number[] = [];
-    const st = 1.5, dirt = C(150, 126, 96), dirt2 = C(122, 100, 74), red = C(136, 106, 82), red2 = C(112, 86, 68), slab = C(186, 180, 168), joint = C(128, 122, 112), asph = C(116, 116, 114);
+    const st = 1.5, dirt = C(150, 126, 96), dirt2 = C(122, 100, 74), red = C(136, 106, 82), red2 = C(112, 86, 68), slab = C(186, 180, 168), joint = C(128, 122, 112), asph = C(116, 116, 114), brick = C(158, 140, 128);
     const tmp = new THREE.Color();
     const patch = (cx: number, cz: number, r: number, f: (x: number, z: number, d: number, i: number, j: number) => number) => {
       const i0 = Math.floor((cx - r) / st), i1 = Math.ceil((cx + r) / st), j0 = Math.floor((cz - r) / st), j1 = Math.ceil((cz + r) / st), W = i1 - i0 + 1, base = pos.length / 3, al: number[] = [];
@@ -481,17 +561,28 @@ export function createLandmarks(): Landmarks {
     }
     for (const q of M!.plazas) {
       if (D(q) > 340 + q.r || !inNear(q.x, q.z, q.r + 4)) continue;
-      const edge = (x: number, z: number, d: number) => { const a = Math.atan2(x - q.x, z - q.z); return smoothstep(0, -1.6, d - q.r * (0.86 + 0.1 * Math.sin(a * 3 + q.x) + 0.04 * Math.sin(a * 7))); };
-      patch(q.x, q.z, q.r, (x, z, d) => { if (t.snow[cellOf(x, z)] > 0.15) return 0; tmp.copy(q.kind === 'slab' ? joint : asph).multiplyScalar(0.95 + 0.1 * t.noiseA(x / 5, z / 5)); return edge(x, z, d); });
-      if (q.kind !== 'slab' || t.snow[cellOf(q.x, q.z)] > 0.15) continue;
+      const edge = (x: number, z: number, d: number) => {
+        if (q.rect) return smoothstep(1, 1 - 1.5 / Math.min(q.rect[0], q.rect[1]), plazaU(q, x, z));
+        const a = Math.atan2(x - q.x, z - q.z);
+        return smoothstep(0, -1.6, d - q.r * (0.86 + 0.1 * Math.sin(a * 3 + q.x) + 0.04 * Math.sin(a * 7)));
+      };
+      if (q.kind === 'field') {
+        // 畑：うねの向きに、土と作物の筋
+        const a = q.rect?.[2] ?? 0, cs = Math.cos(a), sn = Math.sin(a), crop = hash2(Math.round(q.x), Math.round(q.z), 72);
+        patch(q.x, q.z, q.r, (x, z, d) => { const u = (x - q.x) * cs - (z - q.z) * sn, g = Math.floor(u / 6 + 50) % 3 === 0 && crop > 0.4; tmp.copy(g ? GRASS : dirt2).multiplyScalar(0.92 + 0.16 * (Math.floor(u / 1.5 + 200) & 1)); return edge(x, z, d) * 0.92; });
+        continue;
+      }
+      patch(q.x, q.z, q.r, (x, z, d) => { if (t.snow[cellOf(x, z)] > 0.15) return 0; tmp.copy(q.kind === 'asphalt' ? asph : joint).multiplyScalar(0.95 + 0.1 * t.noiseA(x / 5, z / 5)); return edge(x, z, d); });
+      if (q.kind === 'asphalt' || t.snow[cellOf(q.x, q.z)] > 0.15) continue;
       // 敷石：1.5 m 角、目地 5 cm。1 枚ごとに明るさを変える
+      const sc = q.kind === 'brick' ? brick : slab;
       const n = Math.ceil(q.r / st), i0 = Math.round(q.x / st), j0 = Math.round(q.z / st);
       for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) {
         const x = (i0 + i) * st, z = (j0 + j) * st;
         const al = [[0, 0], [st, 0], [0, st], [st, st]].map(([u, v]) => edge(x + u, z + v, Math.hypot(x + u - q.x, z + v - q.z)));
         if (Math.max(...al) < 0.03) continue;
         const b0 = pos.length / 3, k = 0.88 + 0.2 * hash2(i0 + i, j0 + j, 33);
-        for (const [n4, [u, v]] of [[0.025, 0.025], [st - 0.025, 0.025], [0.025, st - 0.025], [st - 0.025, st - 0.025]].entries()) { pos.push(x + u, surf(x + u, z + v) + 0.016, z + v); nor.push(0, 1, 0); col.push(slab.r * k, slab.g * k, slab.b * k, al[n4]); }
+        for (const [n4, [u, v]] of [[0.025, 0.025], [st - 0.025, 0.025], [0.025, st - 0.025], [st - 0.025, st - 0.025]].entries()) { pos.push(x + u, surf(x + u, z + v) + 0.016, z + v); nor.push(0, 1, 0); col.push(sc.r * k, sc.g * k, sc.b * k, al[n4]); }
         const odd = (Math.floor((i0 + i) / 2) + Math.floor((j0 + j) / 2)) & 1;
         if (odd) idx.push(b0, b0 + 2, b0 + 1, b0 + 1, b0 + 2, b0 + 3); else idx.push(b0, b0 + 2, b0 + 3, b0, b0 + 3, b0 + 1);
       }

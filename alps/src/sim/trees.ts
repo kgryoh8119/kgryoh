@@ -55,7 +55,7 @@ export function treeAt(t: Terrain, gx: number, gz: number): Tree | null {
   if (x < 0 || z < 0 || x > t.width || z > t.depth) return null;
   const ix = Math.min(t.nx - 1, Math.round(x / t.cell)), iz = Math.min(t.nz - 1, Math.round(z / t.cell));
   const i = iz * t.nx + ix;
-  if (t.ground[i] !== S.FOREST || t.trailDist[i] < 4) return null;
+  if (t.ground[i] !== S.FOREST || (t.trailDist[i] < 4 && !(t.region && t.region.id !== 'alps'))) return null;
   // 水の色がかかる所（川原・池のふち）には立てない。木の格子点そのものは森でも、となりの格子点が水面だと、地面は水色に塗られて木が水に立って見える
   if (waterShade(t, x, z) > 0.35) return null;
   const y = heightBase(t, x, z);
@@ -64,7 +64,10 @@ export function treeAt(t: Terrain, gx: number, gz: number): Tree | null {
   const tall = 15 - 11 * smoothstep(alps ? 1700 : 2050, 2450, yv);
   const broad = t.veg[i] === V.BROAD && !(yv > 2300);
   const kind = treeKind(t, x, z, y, broad, gx, gz, i);
-  const h = kind === 'sugi' ? 1.45 * tall * (0.85 + 0.25 * hash2(gx, gz, 4)) // 植林は高さがそろう
+  // 丹沢の尾根（1,000 m より上）の木は、風で低く 6〜12 m。山頂のふちは 2〜5 m の低木
+  const h = t.shrub?.[i] ? 2 + 3 * hash2(gx, gz, 4)
+    : t.shrub && y > 1000 ? 6 + 6 * hash2(gx, gz, 4)
+    : kind === 'sugi' ? 1.45 * tall * (0.85 + 0.25 * hash2(gx, gz, 4)) // 植林は高さがそろう
     : (kind === 'willow' ? 1.25 : kind === 'larch' ? 1.15 : 1) * tall * (0.65 + 0.6 * hash2(gx, gz, 4)) * (hash2(gx, gz, 9) < 0.12 ? 0.4 : 1);
   // 形（props.ts の木の形に合わせる）
   const C = CANOPY[kind];
@@ -78,7 +81,8 @@ export function treeAt(t: Terrain, gx: number, gz: number): Tree | null {
   if (t.sites && [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => siteRough(t.sites!, x + a * canopyR, z + b * canopyR) < 1)) return null;
   // 登山道に枝がかからないように（人の背の高さより下に枝がある木は、とくに離す）
   if (t.trailDist[i] < 30) {
-    const need = (canopyY < 2.6 ? canopyR : canopyR * 0.6) + 1.3;
+    // 練習の山：枝が頭より上の木は、幹だけを離す（枝が道にかぶさる林の道）
+    const need = canopyY < 2.6 ? canopyR + 1.3 : t.region && t.region.id !== 'alps' ? (broad ? 0.05 : 0.03) * h + 1.2 : canopyR * 0.6 + 1.3;
     if (trailDistAt(t, x, z) < need) return null;
   }
   const trunkR = broad ? 0.05 * h : kind === 'sugi' ? 0.018 * h : 0.04 * h;

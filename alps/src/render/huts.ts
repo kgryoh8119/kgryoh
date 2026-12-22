@@ -37,6 +37,9 @@ const KNOWN: Record<string, Partial<Style>> = {
   '穂高岳山荘': { kind: 'siding', wall: C(112, 56, 42), roof: C(146, 52, 42), stone: true },
   '北穂高小屋': { kind: 'board', wall: C(92, 64, 44), roof: C(140, 48, 40), stone: true },
   '南岳小屋': { kind: 'siding', wall: C(118, 48, 40), roof: C(150, 50, 42), stone: true },
+  // 丹沢：赤茶の板壁に濃い色の切妻（鍋割山荘）、茶色の木造 2 階（尊仏山荘）。屋根の赤茶は空中写真、細かい色は推定
+  '鍋割山荘': { kind: 'board', wall: C(122, 62, 44), roof: C(82, 48, 44), trim: C(58, 98, 70), stone: false },
+  '尊仏山荘': { kind: 'board', wall: C(104, 76, 54), roof: C(124, 58, 50), stone: false },
   // 上高地バスターミナルのまわりの建物（想定）：焦げ茶の板張りに濃い緑の屋根、石垣は低く
   '上高地バスターミナル': { kind: 'board', wall: C(92, 70, 52), roof: C(58, 78, 62), trim: C(214, 206, 190), stone: false },
 };
