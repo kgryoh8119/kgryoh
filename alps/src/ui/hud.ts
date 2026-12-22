@@ -16,6 +16,7 @@ import { altOf, trailDistAt, type Terrain, type Place } from '../sim/terrain.ts'
 import type { Quality } from '../render/view.ts';
 import { helpTarget, troubleDef } from '../sim/folk.ts';
 import { ghostLead, ghostPose, leadText } from '../sim/ghost.ts';
+import { tellings } from '../sim/lost.ts';
 import { bearNear, CUES, MOVES } from '../sim/bear.ts';
 import { threatNear, weaponsReady, ANIMAL_NAME } from '../sim/party.ts';
 import type { SoundMode } from './sound.ts';
@@ -969,6 +970,19 @@ export function createHud(o: HudOpts): Hud {
           }
         }
       } else helpKey = '';
+      // 救助の電話：場所を伝える
+      const ask = !!s.rescue && !s.rescue.told && !th && !sheetKind;
+      if (ask !== !$('tell').classList.contains('hidden')) {
+        $('tell').classList.toggle('hidden', !ask);
+        const box = $('tellBtns');
+        box.innerHTML = '';
+        if (ask) for (const q of tellings(s)) {
+          const b = document.createElement('button');
+          b.innerHTML = `${esc(q.label)}<small>「${esc(q.text)}」</small>`;
+          b.addEventListener('click', () => o.act(`tell:${q.id}`));
+          box.append(b);
+        }
+      }
       offCard.update(s);
       // 突風：かがむ
       const gu = gustOn(s);

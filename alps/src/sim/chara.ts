@@ -371,14 +371,19 @@ export interface Reward {
 
 const LEVEL_PAY: Record<string, [number, number]> = { 初級: [8000, 1], 中級: [16000, 2], 上級: [30000, 3] };
 
-/** 救助されたときの費用：山岳保険があれば 1 回分を使い、なければ所持金から（最大 10 万円） */
-export function rescueBill(cs: CharaSave, money: number): { left: number; line: string } {
+/**
+ * 救助されたときの費用：山岳保険があれば 1 回分を使い、なければ所持金から。
+ * 公的なヘリは、長野県警は費用を請求せず、岐阜県も有料化を見送っている（県の資料）。そのためヘリの代金は取らず、
+ * 治療と帰りの交通、地上の捜索に民間の隊員が出たときの費用だけにする（金額はゲームの目安）
+ */
+export function rescueBill(cs: CharaSave, money: number, searched = false): { left: number; line: string } {
   const ins = cs.owned.indexOf('insurance');
-  if (ins >= 0) { cs.owned.splice(ins, 1); return { left: money, line: '山岳保険で救助の費用をまかなった' }; }
-  const cost = Math.min(money, RESCUE_COST);
-  return { left: money - cost, line: `救助の費用：-${cost.toLocaleString()} 円（山岳保険に入っておくと安心）` };
+  if (ins >= 0) { cs.owned.splice(ins, 1); return { left: money, line: '山岳保険で、治療と捜索の費用をまかなった' }; }
+  const cost = Math.min(money, RESCUE_COST + (searched ? SEARCH_COST : 0));
+  return { left: money - cost, line: `治療と帰りの交通費${searched ? '・地上の捜索の費用' : ''}：-${cost.toLocaleString()} 円（山岳保険に入っておくと安心）` };
 }
-export const RESCUE_COST = 100000;
+export const RESCUE_COST = 30000;
+export const SEARCH_COST = 100000;
 
 export function rewardFor(o: { level: string; season: string; nights: number; summits: number; rescued: boolean; hazard: number }): { money: number; points: number; lines: string[] } {
   const [base, pts] = LEVEL_PAY[o.level] ?? [10000, 1];

@@ -1021,6 +1021,15 @@ body.helping #banner { display: none; }
 .readyRow { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 4px 2px; font-size: calc(15px * var(--fs)); cursor: pointer; }
 .readyRow input { width: 22px; height: 22px; flex: 0 0 auto; accent-color: var(--acc); }
 .readyRow small { display: block; font-size: calc(12px * var(--fs)); color: var(--sub); }
+#endReview { margin: 10px 0; padding: 8px 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.05); font-size: calc(13px * var(--fs)); line-height: 1.5; }
+#endReview p { margin: 3px 0; display: flex; gap: 8px; }
+#endReview i { font-style: normal; color: var(--sub); flex: none; }
+#tell { position: fixed; left: 50%; top: calc(var(--st) + 30%); transform: translateX(-50%); width: min(92vw, 460px); padding: 10px 12px; border-radius: 16px; background: rgba(14, 34, 58, 0.96); border: 1px solid rgba(130, 180, 240, 0.6); z-index: 6; }
+#tellBtns { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+#tellBtns button { padding: 8px 10px; border-radius: 12px; font-size: calc(13px * var(--fs)); font-weight: 700; text-align: left; }
+#tellBtns small { display: block; font-weight: 400; color: var(--sub); font-size: calc(11.5px * var(--fs)); }
+body:has(#tell:not(.hidden)) #banner { visibility: hidden; }
+@media (orientation: landscape) and (max-height: 520px) { #tell { top: calc(var(--st) + 48px); width: min(56vw, 460px); } }
 #endWeight { border-left: 3px solid var(--warn); padding: 2px 0 2px 12px; margin: 10px 0; }
 #endWeight table { width: 100%; font-size: calc(13.5px * var(--fs)); line-height: 1.5; }
 #endWeight td:first-child { color: var(--sub); white-space: nowrap; padding-right: 10px; vertical-align: top; }

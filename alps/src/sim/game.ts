@@ -18,6 +18,7 @@ import { slipRate, triggerSlip, forceFall, slideStep, endSlide, pressArrest, sta
 import { BOIL_G, FIRE_NOTE, blockWall, burn, meltSnow, pitchMin, poleBreak, tentOf } from './camp.ts';
 import { brace, feelsLike, gustOn, newWind, pushOf, stepWind, windNow, windPace } from './wind.ts';
 import { crackBlock, newSnowState, snowMoved, stepSnow, traceAt, wadeMul, whiteout } from './snowpack.ts';
+import { newLost, stepLost, tellPlace, type Told } from './lost.ts';
 import { bearAct, bearWalk, newBear, stepBear } from './bear.ts';
 import { moonAt, moonlight } from './moon.ts';
 import { removeLeech, stepLeech } from './leech.ts';
@@ -50,7 +51,7 @@ export type Action =
   | 'airplane' | 'family' | 'saveMap' | 'cancelHut'
   | 'quake' | 'slip' | 'drill' | 'rescueDrill' | 'arrest' | 'aid' | 'bivouac' | 'rescue' | 'weather' | 'autoquake'
   | 'down' | 'rain' | 'careful' | 'lamp' | 'pace' | 'rest' | 'auto' | 'eat' | 'drink' | 'cook' | 'battery' | 'toiletkit' | 'leech' | 'lampred'
-  | 'offgo' | 'brace' | 'stay:lodge' | 'stay:tent' | 'stay:bivy' | 'stay:winter' | 'helmet' | 'photo' | `repel:${string}` | `bear:${string}`
+  | 'offgo' | 'brace' | 'stay:lodge' | 'stay:tent' | 'stay:bivy' | 'stay:winter' | 'helmet' | 'photo' | `repel:${string}` | `bear:${string}` | `tell:${Told}`
   /** 小屋の中（interior.ts）：入る・出る・その所へ行く、売店・ストーブ・登山届・受付で天気を聞く */
   | `help:${string}` | 'enter' | 'leave' | `go:${string}` | 'buy:noodle' | 'buy:warmer' | 'buy:map' | `souvenir:${string}` | 'dry' | 'file' | 'askWeather'
   | 'buy:water' | 'buy:snack' | 'buy:meal' | 'buy:beer' | 'charge' | 'bath' | 'clinic' | 'toilet' | 'continue'
@@ -155,7 +156,7 @@ export function newGame(o: NewGameOptions): GameState {
     collapses: [],
     detour: null,
     rescue: null,
-    app: newApp(o.prep, route, startHour), toilet: 0.1, leech: { on: 0, t: 0, told: false, n: 0 }, bear: newBear(), bugs: o.bugs ?? true, soak: 0, fallT: 0, readPosts: [],
+    app: newApp(o.prep, route, startHour), toilet: 0.1, leech: { on: 0, t: 0, told: false, n: 0 }, lost: newLost(), bear: newBear(), bugs: o.bugs ?? true, soak: 0, fallT: 0, readPosts: [],
     filed: o.prep?.file || undefined,
     helis: [],
     heliCheck: 20,
@@ -299,6 +300,8 @@ export function step(s: GameState, input: Input, dtReal: number) {
   // 困っている人のそばでは、声をかけられるように早送りを弱める（1 人につき実時間で 12 秒まで）
   const near = helpTarget(s, 20);
   if (near && !reason && (near.shownT ?? 0) < 12) { near.shownT = (near.shownT ?? 0) + dtReal; s.scaleCap = Math.min(s.scaleCap ?? Infinity, 1.5); }
+  // 救助の電話で場所を伝えるあいだも
+  if (s.rescue && !s.rescue.told) s.scaleCap = Math.min(s.scaleCap ?? Infinity, 1.5);
   // 小屋の中を歩いているあいだに、何時間もたってしまわないようにする
   const scale = reason ? 1 : Math.min(s.timeScale, s.scaleCap ?? Infinity, s.inside ? 10 : Infinity);
   let remain = Math.min(dtReal, 0.1) * scale;
@@ -438,6 +441,7 @@ function substep(s: GameState, input: Input, dt: number) {
   s.soak = clamp(s.soak * Math.exp(-dt / 43200) + s.weather.now.rain * (dt / 7200), 0, 1);
   stepLeech(s, dt);
   stepBear(s, dt);
+  stepLost(s, dt);
   naturalFall(s, dt, incidentBusy(s));
   if (s.quake) quakeStep(s, dt);
   if (s.rocks.length) rocksStep(s, dt);
@@ -1380,6 +1384,7 @@ function doAction(s: GameState, a: Action) {
     say(s, `💡 ${r.learn}`, 'info', 2);
     return;
   }
+  if (a.startsWith('tell:')) { tellPlace(s, a.slice(5) as Told); return; }
   if (a.startsWith('bear:')) { bearAct(s, a.slice(5)); return; }
   if (a.startsWith('repel:')) { repel(s, a.slice(6)); return; }
   if (p.mode === 'slide') return;
@@ -1487,7 +1492,7 @@ function doAction(s: GameState, a: Action) {
     s.rescue = { eta: range(s.rng, 3600, 6000) * (p.fit.rescueMul ?? 1) * (s.filed ? 0.85 : 1) * (s.app.near ? 0.4 : 1), waitingMsg: false };
     s.app.called = s.hours;
     p.phone = Math.max(0, p.phone - 3);
-    say(s, '救助につながった。ヘリが向かう。その場で待て（約 1〜2 時間）', 'good', 3);
+    say(s, '救助につながった。いまいる場所を伝えよう。ヘリは約 1〜2 時間で来る', 'good', 3);
     return;
   }
   // ---- 小屋の中

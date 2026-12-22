@@ -18,7 +18,7 @@ import { HUTS, hutOpen } from '../src/sim/huts.ts';
 import { S } from '../src/sim/terrain.ts';
 import { treesNear } from '../src/sim/trees.ts';
 import {
-  CHARAS, charaById, emptySave, charaSave, unlocked, effectiveFitness, rewardFor, applyReward, buyUpgrade, buyShop, rescueBill, RESCUE_COST,
+  CHARAS, charaById, emptySave, charaSave, unlocked, effectiveFitness, rewardFor, applyReward, buyUpgrade, buyShop, rescueBill, RESCUE_COST, SEARCH_COST,
 } from '../src/sim/chara.ts';
 import type { GameState } from '../src/sim/state.ts';
 import { heliPose, heliEnd, FLY_IN, WORK, LINE } from '../src/sim/heli.ts';
@@ -384,6 +384,7 @@ describe('遭難と救助', () => {
       const s = game({ stops: MARU, ...o });
       putAt(s, ...SIGNAL);
       step(s, { ...idle, actions: ['rescue'] }, 0.05);
+      step(s, { ...idle, actions: ['tell:gps'] }, 0.05);
       step(s, { ...idle, actions: ['bivouac'] }, 0.05);
       expect(s.player.mode).toBe('bivouac');
       s.rescue!.eta = 60;
@@ -418,14 +419,15 @@ describe('遭難と救助', () => {
     expect(s.player.mode).not.toBe('rescued');
   });
 
-  it('救助の費用：山岳保険があれば 1 回分を使ってゼロ、なければ所持金から（最大 10 万円）', () => {
+  it('救助の費用：山岳保険があれば 1 回分を使ってゼロ、なければ所持金から（地上の捜索が出ると増える）', () => {
     const cs = charaSave(emptySave(), CHARAS[0]);
     cs.owned = ['insurance', 'insurance'];
     expect(rescueBill(cs, 50000)).toMatchObject({ left: 50000 });
     expect(cs.owned.filter((x) => x === 'insurance').length).toBe(1);
     cs.owned = [];
     expect(rescueBill(cs, 250000).left).toBe(250000 - RESCUE_COST);
-    expect(rescueBill(cs, 30000).left).toBe(0);
+    expect(rescueBill(cs, 250000, true).left).toBe(250000 - RESCUE_COST - SEARCH_COST);
+    expect(rescueBill(cs, 20000).left).toBe(0);
   });
 
   it('救助されると、ごほうびは 3 割になり、能力ポイントが 1 減る', () => {

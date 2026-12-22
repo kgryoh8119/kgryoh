@@ -11,6 +11,7 @@ import {
   F, S, SURFACES, digCrater, exposureAt, gradAt, heightBase, inField, snowAt, trailDistAt, type SurfaceId, type Terrain,
 } from './terrain.ts';
 import { has } from './gear.ts';
+import { gullyMul } from './lost.ts';
 import { say } from './log.ts';
 import { markIncident } from './incident.ts';
 import { airTemp } from './weather.ts';
@@ -476,7 +477,7 @@ export function offRate(s: GameState, kg: number, dark: number, shake: number): 
   const d = trailDistAt(s.terrain, p.x, p.z);
   if (!isOff(s, p.x, p.z, d)) { o.view = null; return null; }
   const c = cellNow(s, p.x, p.z), cond = condNow(s, kg, dark, shake);
-  const lam = lambda(c, cond);
+  const lam = lambda(c, cond) * gullyMul(s);
   if (s.realT - o.viewT > 0.3 || o.viewT > s.realT || !o.view) {
     o.viewT = s.realT;
     o.view = viewOf(c, lacking(c, cond.tech, cond.gear), Math.round(100 * riskOver(lam, 100)));

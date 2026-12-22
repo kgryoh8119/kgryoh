@@ -31,6 +31,7 @@ import { peakDef } from './sim/mountains.ts';
 import { ANIMAL_NAME } from './sim/party.ts';
 import type { GameEvent } from './sim/state.ts';
 import { darkYear } from './sim/moon.ts';
+import { review } from './sim/lost.ts';
 import { boltText, caption, createCues } from './ui/cues.ts';
 import { applyText, comfort, setComfort, WIDTH_DEG } from './ui/comfort.ts';
 import { createTuner, notice, skipFrame, watchContext } from './ui/power.ts';
@@ -881,7 +882,7 @@ function settle(s: GameState): string {
   let left = p.money;
   const lines: string[] = [];
   if (p.mode === 'rescued') {
-    const b = rescueBill(cs, left);
+    const b = rescueBill(cs, left, s.app.search !== null);
     left = b.left;
     lines.push(b.line);
   }
@@ -900,6 +901,7 @@ function settle(s: GameState): string {
   return `<b>ごほうび：${r.money.toLocaleString()} 円・能力ポイント ${r.points}</b><br>${[...lines, ...r.lines].join('<br>')}<br>所持金 ${cs.money.toLocaleString()} 円・ポイント ${cs.points}${unl}`;
 }
 
+const esc2 = (x: string) => x.replace(/[<>&]/g, '');
 function showEnd(s: GameState) {
   const p = s.player;
   hints.hide();
@@ -939,6 +941,10 @@ function showEnd(s: GameState) {
   const bad = (p.mode === 'rescued' || p.mode === 'dead') && !s.sandbox;
   $('endWeight').classList.toggle('hidden', !bad);
   if (bad) $('endWeight').innerHTML = (p.mode === 'rescued' ? `<table>${rescueWeight(s).map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('')}</table>` : '') + `<p class="note">${RESCUE_FACT}</p>`;
+  // 振り返り（16-2）
+  const rv = s.sandbox ? { good: [], bad: [] } : review(s);
+  $('endReview').classList.toggle('hidden', !rv.good.length && !rv.bad.length);
+  $('endReview').innerHTML = `<b>振り返り</b>${[...rv.bad.map((q) => ['△', q]), ...rv.good.map((q) => ['○', q])].map(([m, q]) => `<p><i>${m}</i>${esc2(q)}</p>`).join('')}`;
   $('endWalk').classList.toggle('hidden', p.mode !== 'goal');
   const strip = $('endReel');
   strip.innerHTML = '';

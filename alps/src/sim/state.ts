@@ -351,6 +351,7 @@ export type GameEvent =
   | { type: 'sleep'; report: SleepReport }
   | { type: 'end'; mode: Mode };
 
+import type { newLost } from './lost.ts';
 import type { BearState } from './bear.ts';
 import type { Moon } from './moon.ts';
 export interface GameState {
@@ -386,7 +387,9 @@ export interface GameState {
   collapses: Collapse[];
   /** 崩落後に提案する迂回ルート（なければ null） */
   detour: { x: number; y: number; z: number }[] | null;
-  rescue: { eta: number; waitingMsg: boolean; said?: number } | null;
+  rescue: { eta: number; waitingMsg: boolean; said?: number; /** 場所を伝えた */ told?: boolean } | null;
+  /** 道迷い・救助の記録（lost.ts） */
+  lost: ReturnType<typeof newLost>;
   /** 飛んでいるヘリ（荷揚げ・救助） */
   helis: Heli[];
   /** 次にヘリを出すか決めるまで（ゲーム内の秒） */
