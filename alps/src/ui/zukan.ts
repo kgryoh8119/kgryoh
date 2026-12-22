@@ -7,6 +7,7 @@ import {
 import { FAR_PEAKS } from '../sim/farpeaks.ts';
 import { constellations, seenFrom } from '../sim/stars.ts';
 import type { CareerSave } from '../sim/career.ts';
+import { learned, MOVES } from '../sim/moves.ts';
 import { loadAlbum } from './album.ts';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -19,7 +20,7 @@ export interface ZukanUi {
 }
 
 export function createZukanUi(o: { zukan: () => ZukanSave; career: () => CareerSave; viewPhoto: (id: string) => void }): ZukanUi {
-  let cat: ZCat | 'star' | 'view' = 'bird';
+  let cat: ZCat | 'star' | 'view' | 'move' = 'bird';
   const STARS = constellations().filter((c) => seenFrom(c));
 
   const shadow = (cls: string, c: ZCat, hint: string) => `<div class="zc shadow ${cls}"><span class="zi">${ICON[c]}</span><b>？？？</b><small>${esc(hint)}</small></div>`;
@@ -84,6 +85,14 @@ export function createZukanUi(o: { zukan: () => ZukanSave; career: () => CareerS
     return html + '</div>';
   }
 
+  /** 動きのコレクション（11-2） */
+  function moves(cr: CareerSave): string {
+    const have = new Set(learned(cr.medals).map((m) => m.id));
+    return `<p class="note">撮影モードの「ポーズ」で使えます。勲章をもらうと増えます。</p><div class="zgrid">${MOVES.map((m) => (have.has(m.id)
+      ? `<div class="zc"><span class="zi">${m.icon}</span><b>${esc(m.name)}</b><p>${esc(m.note)}</p></div>`
+      : `<div class="zc shadow"><span class="zi">${m.icon}</span><b>${esc(m.name)}</b><small>まだ覚えていません：${esc(m.how)}</small></div>`)).join('')}</div>`;
+  }
+
   return {
     render(host) {
       const z = o.zukan(), cr = o.career();
@@ -91,13 +100,14 @@ export function createZukanUi(o: { zukan: () => ZukanSave; career: () => CareerS
         const total = c === 'peak' ? peakEntries().length : SPECIES.filter((s) => s.cat === c).length;
         const have = c === 'peak' ? peakEntries().filter((p) => cr.climbed[p.name] || z.e[p.id]).length : seenCount(z, c);
         return `<button data-c="${c}" class="${c === cat ? 'on' : ''}">${ICON[c]} ${CAT_LABEL[c]} ${have}/${total}</button>`;
-      }).join('') + `<button data-c="star" class="${cat === 'star' ? 'on' : ''}">✨ 星座 ${STARS.filter((c) => z.e[`con:${c.id}`]).length}/${STARS.length}</button><button data-c="view" class="${cat === 'view' ? 'on' : ''}">🔭 見た山 ${Object.keys(z.e).filter((k) => k.startsWith('view:')).length}</button>`;
+      }).join('') + `<button data-c="star" class="${cat === 'star' ? 'on' : ''}">✨ 星座 ${STARS.filter((c) => z.e[`con:${c.id}`]).length}/${STARS.length}</button><button data-c="view" class="${cat === 'view' ? 'on' : ''}">🔭 見た山 ${Object.keys(z.e).filter((k) => k.startsWith('view:')).length}</button><button data-c="move" class="${cat === 'move' ? 'on' : ''}">💃 動き ${learned(cr.medals).length}/${MOVES.length}</button>`;
       host.insertAdjacentHTML('beforeend', `<div class="ztabs">${tabs}</div>`);
       const body = document.createElement('div');
       body.className = 'zbody';
       if (cat === 'peak') body.innerHTML = peaks(z, cr);
       else if (cat === 'star') body.innerHTML = stars(z);
       else if (cat === 'view') body.innerHTML = views(z);
+      else if (cat === 'move') body.innerHTML = moves(cr);
       else {
         const all = SPECIES.filter((s) => s.cat === cat).sort((p, q) => Number(!!z.e[q.id]) - Number(!!z.e[p.id]));
         body.innerHTML = `<p class="note">${cat === 'flower' ? '咲く月・標高・場所（砂れき・草原・湿地・岩場）が合うときに咲きます。' : '近く（18 m）で 4 秒ほど見るか、写真に撮ると載ります。'}
@@ -106,7 +116,7 @@ export function createZukanUi(o: { zukan: () => ZukanSave; career: () => CareerS
       }
       host.appendChild(body);
       host.querySelectorAll<HTMLButtonElement>('.ztabs button').forEach((b) => b.addEventListener('click', () => {
-        cat = b.dataset.c as ZCat | 'star' | 'view';
+        cat = b.dataset.c as ZCat | 'star' | 'view' | 'move';
         host.innerHTML = '';
         this.render(host);
       }));

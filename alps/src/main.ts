@@ -11,6 +11,7 @@ import type { SeasonId } from './sim/season.ts';
 import { pickSources, spawnRock, startQuake } from './sim/rockfall.ts';
 import { spawnNpc, spawnAnimal } from './sim/party.ts';
 import type { GameState } from './sim/state.ts';
+import { learned, MOVES } from './sim/moves.ts';
 import { createView, type LongShot, type TitleScene } from './render/view.ts';
 import { createHud } from './ui/hud.ts';
 import { createPlanUi, defaultPlan, fallOf, planRegion, planStops, planTargets, type Plan } from './ui/plan.ts';
@@ -803,7 +804,7 @@ function closePhoto() {
 const inShot = () => { const l = view.peaks().map((q) => q.name).filter((n) => n !== state?.near).slice(0, 4); return l.length ? `・写った山：${l.join('、')}` : ''; };
 $('phSelf').addEventListener('click', () => setPhotoMode('self'));
 $('phView').addEventListener('click', () => setPhotoMode('view'));
-$('phPose').addEventListener('click', () => { const k = (['cheer', 'wave', 'bow'] as const)[poseI++ % 3]; view.pose(k); });
+$('phPose').addEventListener('click', () => { const l = learned(career().medals), m = l[poseI++ % l.length]; view.pose(m.id); if (m.id === 'alpen') sound.alpen(); $('phPose').innerHTML = `${m.icon}<small>${m.name}</small>`; });
 $('phIn').addEventListener('click', () => { view.cam.dist = Math.max(2.2, view.cam.dist * 0.8); });
 $('phOut').addEventListener('click', () => { view.cam.dist = Math.min(80, view.cam.dist * 1.25); });
 $('phClose').addEventListener('click', () => closePhoto());
@@ -905,6 +906,7 @@ function settleTrip(s: GameState, courseId: string | null): string {
   const esc = (x: string) => x.replace(/[<>&]/g, '');
   const got = [
     ...r.medals.map((id) => `${medalDef(id).icon} 勲章「${medalDef(id).name}」`),
+    ...MOVES.filter((m) => m.medal && r.medals.includes(m.medal)).map((m) => `${m.icon} 動き「${m.name}」（撮影モードで使えます）`),
     ...r.skills.map((id) => `${specialDef(id).icon} スキル「${specialDef(id).name}」`),
     ...r.conns.map((id) => `${connDef(id).icon} コネ「${connDef(id).name}」`),
     ...r.newPeaks.map((n) => `⛰ 初登頂：${n}`),

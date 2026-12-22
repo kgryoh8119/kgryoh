@@ -39,6 +39,7 @@ import { heliPose, FLY_IN, HARNESS, type Heli } from '../sim/heli.ts';
 import {
   initPeople, startPeople, setPeopleGround, setPeopleFeat, loadModel, modelReady, createPerson, createAnimal, peopleReady, CHARA_MODEL, HIKER_MODELS, RUNNER_MODELS, GUIDE_MODELS, STAFF_MODELS, OWN_HAT, BEAR_MODEL,
   outfitKey, type Person, type Outfit, type AnimalView, type Pose,
+  type Emote,
 } from './people.ts';
 
 export type Quality = 'low' | 'mid' | 'high';
@@ -92,7 +93,7 @@ export interface View {
   /** 今の画面を写真にする（JPEG の data URL）。stamp は写真の下に入れる文字 */
   snap(o?: { maxW?: number; q?: number; stamp?: string; long?: LongShot | null }): string;
   /** 主人公にポーズをとらせる */
-  pose(k: 'cheer' | 'wave' | 'bow' | 'drink' | 'beer'): void;
+  pose(k: Emote): void;
   /** 撮影モード（自分を前から撮る・景色だけ） */
   photoCam(mode: 'self' | 'view' | null, s?: GameState): void;
   setQuality(q: Quality): void;

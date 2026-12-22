@@ -5,6 +5,7 @@
 // 山頂で喜ぶ・水を飲む・手を振る・おじぎ・うなずき、を上に重ねる。
 // 雨具・ダウンを着たときは上着の色を変えてふくらませる。ザック・帽子・ヘッドランプ・ギプスは gear.ts で作って骨にくっつけ、
 // ストックは手と地面を毎フレーム結ぶ
+import { makeMoves } from './moves.ts';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { bodyOffset, downhillGait, MAX_STEP_FAST } from './motion.ts';
 import * as THREE from 'three';
@@ -123,7 +124,7 @@ export interface Pose {
   lean?: { dir: number; a: number };
 }
 
-export type Emote = 'cheer' | 'drink' | 'wave' | 'bow' | 'beer' | 'jug';
+export type Emote = 'cheer' | 'drink' | 'wave' | 'bow' | 'beer' | 'jug' | 'banzai' | 'guts' | 'alpen';
 
 export interface Person {
   root: THREE.Group;
@@ -304,6 +305,7 @@ function makeTemplate(name: string, g: GLTF): Template {
     }
     clips.set(c.name, new THREE.AnimationClip(c.name, c.duration, tracks));
   }
+  for (const c of makeMoves(scene)) clips.set(c.name, c);
   // 歩きながら使う上半身だけの動き
   for (const n of ['cheer', 'drink', 'wave']) {
     const c = clips.get(n);
@@ -953,6 +955,10 @@ export function createPerson(o: Outfit): Person {
       // ハシゴ・岩場では両手がふさがっている
       if (climbing) return;
       if (k === 'bow') { if (lastMoving) api.nod(); else playShot('bow', { speed: 1.2 }); return; }
+      if (k === 'banzai' || k === 'guts' || k === 'alpen') {
+        if (k === 'alpen' ? !lastMoving : true) playShot(`${k}M`, { upper: k !== 'alpen', reps: k === 'alpen' ? 2 : 1 });
+        return;
+      }
       const reps = k === 'wave' ? 4 : 1;
       const speed = k === 'drink' ? 1.6 : 1;
       if (lastMoving) playShot(`${k}U`, { upper: true, reps, speed });
@@ -1188,7 +1194,8 @@ function createBearPerson(o: Outfit): Person {
     emote(k) {
       if (lastState === 'sleep' || lastState === 'down' || lastState === 'dead' || lastState === 'slide') return;
       if (k === 'beer' || k === 'jug') shot = { mode: 'beer', t: 14 };
-      else if (k === 'cheer') shot = { mode: 'rear', t: 3 };
+      else if (k === 'cheer' || k === 'banzai' || k === 'guts') shot = { mode: 'rear', t: 3 };
+      else if (k === 'alpen') shot = { mode: 'wave', t: 6 };
       else if (k === 'wave') shot = { mode: 'wave', t: 2.5 };
       else rig.nod();
     },

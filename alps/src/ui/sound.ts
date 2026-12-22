@@ -28,6 +28,8 @@ export interface Sound {
   click(): void;
   /** 写真 */
   shutter(): void;
+  /** アルペン踊りの伴奏（メロディーだけ） */
+  alpen(): void;
   /** 雷：dist（m）離れた所で光った */
   thunder(dist: number): void;
   /** やぶを分ける音と鼻息（姿の見えないクマ） */
@@ -587,6 +589,11 @@ export function createSound(): Sound {
     }
   }
 
+  /** 「アルプス一万尺」のもとになった 18 世紀の民謡（ヤンキー・ドゥードゥル）のメロディー。歌詞は入れない */
+  function alpen() {
+    if (!ok()) return;
+    [0, 0, 2, 4, 0, 4, 2, null, 0, 0, 2, 4, 0, null, -1, null, 0, 0, 2, 4, 5, 4, 2, 0, -1, -5, -3, -1, 0, null, 0, null].forEach((n, i) => { if (n !== null) tone({ freq: 392 * Math.pow(2, n / 12), type: 'triangle', gain: 0.06, a: 0.01, d: 0.19, at: i * 0.21 }); });
+  }
   function shutter() {
     if (!ok()) return;
     burst({ type: 'highpass', freq: 3000, gain: 0.18, a: 0.001, d: 0.03 });
@@ -631,5 +638,6 @@ export function createSound(): Sound {
       burst({ type: 'lowpass', freq: 500, q: 2, gain: 0.3, a: 0.05, d: 0.35, to: 250, rate: 0.6, out: o.out, at: o.at + 1.3 });
     },
     shutter,
+    alpen,
   };
 }
