@@ -592,11 +592,23 @@ ul.plain b { color: var(--txt); }
 
 /* ---------- 動物を追い払う */
 #repel { position: fixed; left: 50%; top: calc(var(--st) + 38%); transform: translateX(-50%); width: min(92vw, 520px); padding: 10px 12px; border-radius: 16px;
-  background: rgba(60, 30, 10, 0.88); border: 1px solid rgba(255, 180, 60, 0.6); z-index: 6; }
-#repel.danger { background: rgba(120, 18, 14, 0.92); border-color: #ff8a80; animation: shake 0.4s infinite; }
+  background: rgba(60, 30, 10, 0.96); border: 1px solid rgba(255, 180, 60, 0.6); z-index: 6; }
+/* 動物の板が出ているあいだは、知らせの帯を重ねない（下の記録の行には残る） */
+body:has(#repel:not(.hidden)) #banner { visibility: hidden; }
+#repel.danger { background: rgba(120, 18, 14, 0.96); border-color: #ff8a80; animation: shake 0.4s infinite; }
 @keyframes shake { 25% { transform: translateX(calc(-50% - 2px)); } 75% { transform: translateX(calc(-50% + 2px)); } }
 #repelTitle { font-weight: 800; font-size: calc(15px * var(--fs)); margin-bottom: 8px; display: flex; justify-content: space-between; align-items: baseline; }
 #repelTitle small { font-weight: 400; color: #ffd8b0; font-size: calc(12px * var(--fs)); }
+#bearBtns { display: flex; gap: 6px; margin-bottom: 6px; }
+#bearBtns:empty { display: none; }
+#bearBtns button { flex: 1 1 0; min-width: 0; padding: 7px 4px; border-radius: 12px; font-size: calc(12px * var(--fs)); font-weight: 700; white-space: nowrap; }
+#bearBtns button.on { background: #e8862a; color: #1a1206; }
+#repel.fight #repelBtns { display: none; }
+#bearCard { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(92vw, 440px); max-height: 86vh; overflow: auto; padding: 14px 16px; border-radius: 16px; z-index: 12;
+  background: rgba(12, 22, 34, 0.96); border: 1px solid var(--line); color: #eef3f8; font-size: calc(13px * var(--fs)); line-height: 1.55; }
+#bearCard ul { margin: 6px 0 8px; padding-left: 1.2em; }
+#bearCard small { display: block; color: var(--sub); margin-bottom: 10px; }
+#bearCard button { width: 100%; padding: 9px; border-radius: 12px; }
 #repelBtns { display: flex; gap: 6px; flex-wrap: wrap; }
 #repelBtns button { flex: 1 1 0; min-width: 62px; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 5px 3px; border-radius: 12px; }
 #repelBtns button b { font-size: calc(19px * var(--fs)); }

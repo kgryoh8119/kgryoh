@@ -351,6 +351,7 @@ export type GameEvent =
   | { type: 'sleep'; report: SleepReport }
   | { type: 'end'; mode: Mode };
 
+import type { BearState } from './bear.ts';
 import type { Moon } from './moon.ts';
 export interface GameState {
   terrain: Terrain;
@@ -432,6 +433,8 @@ export interface GameState {
     repelled: string[]; disturbed: number; photos: number;
     /** 手を貸した回数と、これまでに会った困りごと */
     helped?: number; helpSeen?: TroubleId[];
+    /** クマに襲われて、防御姿勢で耐えた */
+    guarded?: boolean;
     /** ご来光を見た山頂 */
     sunrise: string | null;
   };
@@ -477,6 +480,8 @@ export interface GameState {
   toilet: number;
   /** ヤマビル（leech.ts）。on：付いている、t：付いてからの秒、told：気づいた、n：回数 */
   leech: { on: number; t: number; told: boolean; n: number };
+  /** クマに会ったときの行動（bear.ts） */
+  bear: BearState;
   /** 虫・ヒルのできごとを出すか（苦手な人は切れる） */
   bugs: boolean;
   /** 地面の湿りぐあい 0〜1（雨でたまり、半日ほどで乾く） */

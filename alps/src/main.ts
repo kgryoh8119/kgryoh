@@ -846,7 +846,7 @@ function settleTrip(s: GameState, courseId: string | null): string {
     courseId, outcome, summits: st.summits, season: s.season.id, play: s.play, nights: st.nights,
     walkHours: st.walkT / 3600, ct: s.route ? s.route.hours : null, endClock: s.clock, days: s.day + 1,
     slips: st.slips, slides: st.slides, rockHits: st.rockHits, maxKg: st.maxKg, zoneT: st.zoneT, helmetBad: st.helmetBad, zones: st.zones,
-    animals: st.animals, repelled: st.repelled, disturbed: st.disturbed, greeted: st.greeted, helped: st.helped, photos: st.photos, sunrise: st.sunrise,
+    animals: st.animals, repelled: st.repelled, guarded: st.guarded, disturbed: st.disturbed, greeted: st.greeted, helped: st.helped, photos: st.photos, sunrise: st.sunrise,
     charaId: p.charaId, hazard: s.hazardLevel, party: s.party.length + 1, exp: s.off.exp, plants: s.off.plants,
     turnKept: turnResult(s) === 'kept', noshow: s.app.book?.filter((b) => b.state === 'noshow').map((b) => b.hut),
   };

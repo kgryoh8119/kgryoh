@@ -16,6 +16,7 @@ import { altOf, trailDistAt, type Terrain, type Place } from '../sim/terrain.ts'
 import type { Quality } from '../render/view.ts';
 import { helpTarget, troubleDef } from '../sim/folk.ts';
 import { ghostLead, ghostPose, leadText } from '../sim/ghost.ts';
+import { bearNear, CUES, MOVES } from '../sim/bear.ts';
 import { threatNear, weaponsReady, ANIMAL_NAME } from '../sim/party.ts';
 import type { SoundMode } from './sound.ts';
 import { guideHtml } from './guide.ts';
@@ -113,6 +114,7 @@ export function createHud(o: HudOpts): Hud {
   }
   // 行動の輪と、大きなボタンのまわりに出す「いま要る物」の枠（輪の中のボタンの写し。押すと元のボタンを押す）
   const ring = createRing();
+  $('bearCardX').addEventListener('click', () => { o.act('bear:close'); $('bearCard').classList.add('hidden'); });
   const offCard = createOffCard(() => o.act('offgo'));
   $('gustBtn').addEventListener('click', () => o.act('brace'));
   const quick = [0, 1, 2].map((i) => $(`qk${i}`) as HTMLButtonElement);
@@ -908,14 +910,31 @@ export function createHud(o: HudOpts): Hud {
       const th = p.mode === 'walk' || p.mode === 'rest' ? threatNear(s, 45) : null;
       const rp = $('repel');
       rp.classList.toggle('hidden', !th);
+      // 実際の対処のカード：クマが離れて落ち着いてから、1 回の山行で 1 度
+      $('bearCard').classList.toggle('hidden', !(s.bear.card === 1 && s.bear.away > 3 && !s.bear.act && !sheetKind && p.mode !== 'dead' && p.mode !== 'rescued' && p.mode !== 'goal' && !s.sandbox));
       if (th) {
         const d = Math.hypot(th.x - p.x, th.z - p.z);
         const ws = weaponsReady(s);
-        const key = `${th.id}|${th.state}|${ws.map((w) => w.id).join(',')}|${s.gear.sprayLeft}|${s.gear.n.firecracker}|${s.gear.shotsLeft}`;
+        const B = s.bear, bear = th.kind === 'bear' && !!bearNear(s, 90);
+        const key = `${bear ? `${B.act}${B.round}${B.cue}${d < 6}` : ''}|${th.id}|${th.state}|${ws.map((w) => w.id).join(',')}|${s.gear.sprayLeft}|${s.gear.n.firecracker}|${s.gear.shotsLeft}`;
         $('repelTitle').innerHTML = `${th.kind === 'bear' ? '🐻' : th.kind === 'inoshishi' ? '🐗' : '🐒'} ${esc(ANIMAL_NAME[th.kind])}が${th.state === 'charge' ? '突進してくる！' : th.state === 'approach' ? '近づいてくる' : 'いる'}<small>${Math.round(d)} m</small>`;
+        if (bear && B.act === 'fight') $('repelTitle').innerHTML = `🐻 ${esc(CUES[B.cue].text)}！<small>${B.round}/3・あと ${Math.max(0, B.left).toFixed(1)} 秒</small>`;
+        rp.classList.toggle('fight', bear && B.act === 'fight');
         rp.classList.toggle('danger', th.state === 'charge');
         if (key !== repelKey) {
           repelKey = key;
+          const bb = $('bearBtns');
+          bb.innerHTML = '';
+          if (bear) {
+            const add = (t: string, a: string, on = false) => { const e = document.createElement('button'); e.textContent = t; e.className = on ? 'on' : ''; e.addEventListener('click', () => o.act(`bear:${a}`)); bb.append(e); };
+            if (B.act === 'fight') for (const m of MOVES) add(`${m.icon} ${m.name}`, `move:${m.id}`);
+            else {
+              add('ゆっくり下がる', 'back', B.act === 'back');
+              add('隠れる', 'hide', B.act === 'hide');
+              if (d < 6) add('押し返す', 'fight');
+              add('防御姿勢', 'guard', B.act === 'guard');
+            }
+          }
           const btns = $('repelBtns');
           btns.innerHTML = '';
           const icon: Record<string, string> = { spray: '🧯', rifle: '🔫', firecracker: '🧨', whistle: '📯', nata: '🔪', poles: '🦯', shout: '📣' };

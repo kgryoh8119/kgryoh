@@ -1,4 +1,5 @@
 // 仲間（パーティ）・すれ違う登山者・動物
+import { bearTemper, guarded, guardMul } from './bear.ts';
 import { sunriseJam } from './fujiplay.ts';
 import { clamp } from './noise.ts';
 import { range, chance, pick } from './rng.ts';
@@ -618,31 +619,33 @@ export function stepAnimals(s: GameState, dt: number) {
       // クマ・イノシシ：近くで驚かせると、近づいてきて突進することがある
       const backing = p.moving && (p.x - a.x) * ux + (p.z - a.z) * uz > 0 && p.careful;
       // 子連れの母グマは、近くの人を追い払おうとしやすい
-      const mom = a.cubs ? 2.2 : 1;
+      const mom = (a.cubs ? 2.2 : 1) * (a.kind === 'bear' ? bearTemper(s) : 1);
       if (a.state === 'idle' && a.seen && !incidentBusy(s) && d < (bell ? 16 : 26) * (a.cubs ? 1.4 : 1) && chance(s.rng, dt * (bell ? 0.02 : 0.06) * wild * mom * (backing ? 0.4 : 1))) {
         a.state = 'approach'; a.stateT = 0;
         say(s, `${ANIMAL_NAME[a.kind]}がこちらに近づいてくる！ 「撃退」で追い払う`, 'danger', 2.5);
       }
       if (a.state === 'approach') {
         a.vx = ux * 1.4; a.vz = uz * 1.4;
-        if (d < 13 && chance(s.rng, dt * 0.5)) {
+        if (d < 13 && chance(s.rng, dt * 0.5 * (a.kind === 'bear' ? Math.min(1.6, bearTemper(s)) : 1))) {
           a.state = 'charge'; a.stateT = 0;
           markIncident(s);
           s.events.push({ type: 'animal', id: a.id, kind: a.kind, what: 'charge' });
           say(s, `${ANIMAL_NAME[a.kind]}が突進してきた！`, 'danger', 2);
         } else if (a.stateT > 20 || (backing && a.stateT > 8)) { a.state = 'flee'; a.stateT = 0; say(s, `${ANIMAL_NAME[a.kind]}は離れていった`, 'good', 1.5); }
-      } else if (a.state === 'charge') {
+      } else if (a.kind === 'bear' && s.bear.act === 'fight') { a.vx = 0; a.vz = 0; a.heading = Math.atan2(ux, uz); }
+      else if (a.state === 'charge') {
         a.vx = ux * 6; a.vz = uz * 6;
         if (d < 2.2) {
           // 突進の半分は手前で止まる（威嚇）。残りは襲いかかる
           if (chance(s.rng, Math.min(0.9, (0.5 * wild + (bell ? 0 : 0.1)) * (a.cubs ? 1.3 : 1)))) {
-            const dmg = a.kind === 'bear' ? 22 : 12;
+            const dmg = Math.round(a.kind === 'bear' ? 26 * guardMul(s.bear) : 12);
+            if (a.kind === 'bear') guarded(s);
             p.hp -= dmg;
-            p.bleeding = Math.max(p.bleeding, a.kind === 'bear' ? 0.03 : 0.015);
+            p.bleeding = Math.max(p.bleeding, a.kind === 'bear' ? 0.03 * guardMul(s.bear) : 0.015);
             p.mental -= 20;
             s.events.push({ type: 'hit', dmg, head: false });
             s.events.push({ type: 'animal', id: a.id, kind: a.kind, what: 'attack' });
-            say(s, a.kind === 'bear' ? 'クマに襲われた！ 腕をかまれた（出血）' : 'イノシシの牙が足に当たった（出血）', 'danger', 3);
+            say(s, a.kind === 'bear' ? (s.bear.act === 'guard' ? 'クマにのしかかられた。顔と頭を守って耐えた（軽い傷）' : 'クマに襲われた！ 腕をかまれた（出血）') : 'イノシシの牙が足に当たった（出血）', 'danger', 3);
           } else say(s, `${ANIMAL_NAME[a.kind]}は目の前で止まり、引き返していった（威嚇の突進）`, 'warn', 2.5);
           a.state = 'flee'; a.stateT = 0;
         }

@@ -37,6 +37,7 @@ export interface TripSummary {
   animals: string[];
   /** 追い払った動物 */
   repelled: string[];
+  guarded?: boolean;
   /** 驚かせてしまった保護動物 */
   disturbed: number;
   greeted: number;
@@ -59,7 +60,7 @@ export interface TripSummary {
 // ---------------------------------------------------------------- 勲章
 
 export type MedalId =
-  | 'first' | 'yari' | 'okuho' | 'hyaku' | 'm3000' | 'kiretto' | 'jandarm' | 'omote' | 'yariho' | 'goraiko' | 'raicho' | 'bear'
+  | 'first' | 'yari' | 'okuho' | 'hyaku' | 'm3000' | 'kiretto' | 'jandarm' | 'omote' | 'yariho' | 'goraiko' | 'raicho' | 'bear' | 'bearguard'
   | 'winter' | 'noslip' | 'retreat' | 'huts' | 'tent' | 'early' | 'fast' | 'photo' | 'greet' | 'helmet' | 'bokka' | 'family' | 'rescue' | 'flora' | 'helper' | 'samaritan';
 
 export interface MedalDef {
@@ -83,6 +84,7 @@ export const MEDALS: MedalDef[] = [
   { id: 'goraiko', name: 'ご来光', icon: '🌅', how: '山頂で日の出を迎える', xp: 80 },
   { id: 'raicho', name: 'ライチョウとの出会い', icon: '🐦', how: 'ライチョウに会う', xp: 30 },
   { id: 'bear', name: 'クマを追い払った', icon: '🐻', how: 'クマを撃退して、無事に下山する', xp: 80 },
+  { id: 'bearguard', name: '防御姿勢で耐えた', icon: '🛡', how: 'クマに襲われたとき、うつ伏せで顔と頭を守り、無事に下山する', xp: 60 },
   { id: 'winter', name: '冬山', icon: '❄️', how: '冬山で山頂に立ち、無事に下山する', xp: 200 },
   { id: 'noslip', name: '無事故', icon: '🍀', how: '★3 以上のコースを、つまずき・滑落・落石なしで完登する', xp: 100 },
   { id: 'retreat', name: '撤退の勇気', icon: '🚩', how: '山頂をあきらめて、無事に下山する', xp: 50 },
@@ -368,6 +370,7 @@ export function settleCareer(cr: CareerSave, t: TripSummary, levelUpMsg = true):
   give('goraiko', !!t.sunrise);
   give('raicho', t.animals.includes('ライチョウ'));
   give('bear', ok && t.repelled.includes('クマ'));
+  give('bearguard', ok && !!t.guarded);
   give('winter', ok && t.season === 'winter' && sm.size > 0);
   give('noslip', t.outcome === 'full' && !!course && course.stars >= 3 && t.slips + t.slides + t.rockHits === 0);
   give('retreat', t.outcome === 'retreat' && !!course && course.summits.length > 0);

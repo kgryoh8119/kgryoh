@@ -18,6 +18,7 @@ import { slipRate, triggerSlip, forceFall, slideStep, endSlide, pressArrest, sta
 import { BOIL_G, FIRE_NOTE, blockWall, burn, meltSnow, pitchMin, poleBreak, tentOf } from './camp.ts';
 import { brace, feelsLike, gustOn, newWind, pushOf, stepWind, windNow, windPace } from './wind.ts';
 import { crackBlock, newSnowState, snowMoved, stepSnow, traceAt, wadeMul, whiteout } from './snowpack.ts';
+import { bearAct, bearWalk, newBear, stepBear } from './bear.ts';
 import { moonAt, moonlight } from './moon.ts';
 import { removeLeech, stepLeech } from './leech.ts';
 import { stepToilet, TOILET_YEN, useKit } from './toilet.ts';
@@ -49,7 +50,7 @@ export type Action =
   | 'airplane' | 'family' | 'saveMap' | 'cancelHut'
   | 'quake' | 'slip' | 'drill' | 'rescueDrill' | 'arrest' | 'aid' | 'bivouac' | 'rescue' | 'weather' | 'autoquake'
   | 'down' | 'rain' | 'careful' | 'lamp' | 'pace' | 'rest' | 'auto' | 'eat' | 'drink' | 'cook' | 'battery' | 'toiletkit' | 'leech' | 'lampred'
-  | 'offgo' | 'brace' | 'stay:lodge' | 'stay:tent' | 'stay:bivy' | 'stay:winter' | 'helmet' | 'photo' | `repel:${string}`
+  | 'offgo' | 'brace' | 'stay:lodge' | 'stay:tent' | 'stay:bivy' | 'stay:winter' | 'helmet' | 'photo' | `repel:${string}` | `bear:${string}`
   /** 小屋の中（interior.ts）：入る・出る・その所へ行く、売店・ストーブ・登山届・受付で天気を聞く */
   | `help:${string}` | 'enter' | 'leave' | `go:${string}` | 'buy:noodle' | 'buy:warmer' | 'buy:map' | `souvenir:${string}` | 'dry' | 'file' | 'askWeather'
   | 'buy:water' | 'buy:snack' | 'buy:meal' | 'buy:beer' | 'charge' | 'bath' | 'clinic' | 'toilet' | 'continue'
@@ -154,7 +155,7 @@ export function newGame(o: NewGameOptions): GameState {
     collapses: [],
     detour: null,
     rescue: null,
-    app: newApp(o.prep, route, startHour), toilet: 0.1, leech: { on: 0, t: 0, told: false, n: 0 }, bugs: o.bugs ?? true, soak: 0, fallT: 0, readPosts: [],
+    app: newApp(o.prep, route, startHour), toilet: 0.1, leech: { on: 0, t: 0, told: false, n: 0 }, bear: newBear(), bugs: o.bugs ?? true, soak: 0, fallT: 0, readPosts: [],
     filed: o.prep?.file || undefined,
     helis: [],
     heliCheck: 20,
@@ -436,6 +437,7 @@ function substep(s: GameState, input: Input, dt: number) {
   // 雨でたまり、12 時間で 1/e に乾く（目安）
   s.soak = clamp(s.soak * Math.exp(-dt / 43200) + s.weather.now.rain * (dt / 7200), 0, 1);
   stepLeech(s, dt);
+  stepBear(s, dt);
   naturalFall(s, dt, incidentBusy(s));
   if (s.quake) quakeStep(s, dt);
   if (s.rocks.length) rocksStep(s, dt);
@@ -640,6 +642,14 @@ function shove(s: GameState, ex: number, dt: number) {
 function walk(s: GameState, input: Input, dt: number, kg: number) {
   const p = s.player, t = s.terrain;
   let mx = input.mx, mz = input.mz, autoTo = 0;
+  // クマの前での行動（下がる・隠れる・防御・もみ合い）。下がる・隠れるは、手で動かせばやめられる
+  if (s.bear.act && Math.hypot(mx, mz) > 0.3 && s.bear.act !== 'fight' && s.bear.t > 0.8) s.bear.act = null;
+  const bw = bearWalk(s);
+  if (bw) {
+    p.heading = bw.face;
+    if (!bw.mx && !bw.mz) { p.speed = 0; p.metabolicW = BASAL_W * 2; return; }
+    mx = bw.mx; mz = bw.mz;
+  }
   if (Math.hypot(mx, mz) > 0.3) {
     if (s.auto) { s.auto = false; say(s, '自動歩行をやめた（手で操作）', 'info'); }
   } else if (s.auto) {
@@ -673,7 +683,7 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
   const hb = (x: number, z: number) => heightBase(t, x, z);
   const g = (hb(p.x + dx * look, p.z + dz * look) - hb(p.x, p.z)) / look;
   p.grade = g;
-  p.heading = Math.atan2(dx, dz);
+  p.heading = bw ? bw.face : Math.atan2(dx, dz);
   const here = groundAt(t, p.x, p.z), ahead = groundAt(t, p.x + dx * look, p.z + dz * look);
   // 登山道（鎖場・ハシゴを含む）の上なら、手も使えばかなり急でも登り下りできる
   // ハシゴは垂直に近い（75〜80 度）ので、2 m 先の高さの差がとても大きい。短いハシゴの端に立つと、
@@ -747,7 +757,7 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
   v *= p.core < 34 ? 0.55 : p.core < 35.5 ? 0.8 : 1;
   const dark = 1 - lampLight(s);
   if (dark > 0.5) v *= p.lampOn && s.gear.lampHours > 0 ? (p.lampRed ? 0.6 : 0.8) : 0.3;
-  if (p.careful) v *= 0.6;
+  if (p.careful || s.bear.act === 'back') v *= 0.6;
   if (s.play === 'fast') v *= 2.5;
   // 自分と仲間の力に合わせて速さを抑える（重い荷物・急な登り・疲れ・高い所で遅くなる）
   const eta = info.eta * (here.snow > 0.12 ? 1.4 : 1);
@@ -1370,6 +1380,7 @@ function doAction(s: GameState, a: Action) {
     say(s, `💡 ${r.learn}`, 'info', 2);
     return;
   }
+  if (a.startsWith('bear:')) { bearAct(s, a.slice(5)); return; }
   if (a.startsWith('repel:')) { repel(s, a.slice(6)); return; }
   if (p.mode === 'slide') return;
   if (a === 'drill') { startDrill(s); return; }

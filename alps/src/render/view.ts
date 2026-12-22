@@ -458,7 +458,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       // 裸族・ゴリラ・クマは服を着ない
       const bare = !!myOutfit.body && myOutfit.body !== 'sport' || myOutfit.model === BEAR_MODEL;
       const jacket = bare ? undefined : p.wearRain ? s.look.rainColor : p.wearDown ? s.look.downColor : undefined;
-      const st = p.mode === 'walk' ? (p.gasp > 0 || s.wind.brace > 0 ? 'gasp' : p.careful ? 'careful' : 'walk')
+      const st = p.mode === 'walk' ? s.bear.act === 'guard' ? 'guard' : s.bear.act === 'hide' ? 'gasp' : (p.gasp > 0 || s.wind.brace > 0 ? 'gasp' : p.careful ? 'careful' : 'walk')
         : p.mode === 'rest' || p.mode === 'treat' ? 'sit'
           : p.mode === 'bivouac' ? (night ? 'sleep' : 'sit')
             : p.mode === 'down' || p.mode === 'dead' ? p.mode : p.mode === 'slide' ? 'slide' : 'walk';

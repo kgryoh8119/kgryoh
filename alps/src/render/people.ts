@@ -792,7 +792,7 @@ export function createPerson(o: Outfit): Person {
   /** 足が地面に着いているときの、足首の骨の高さ（体の基準から）。平らな所を歩く・立つあいだに覚える */
   let ankle0 = Infinity;
   /** 坂を下りるときに体を下げている量（m） */
-  let crouch = 0;
+  let crouch = 0, flip = 0;
   function plant(p: Pose, dt: number, feet: boolean) {
     if (!groundFn) return;
     let want: number, dl = 0, dr = 0, hl = 0, hr = 0;
@@ -895,7 +895,7 @@ export function createPerson(o: Outfit): Person {
     switch (st) {
       case 'sit': return 'sit';
       case 'sleep': return 'sleep';
-      case 'down': case 'dead': case 'slide': return 'lie';
+      case 'down': case 'dead': case 'slide': case 'guard': return 'lie';
       case 'gasp': return 'gasp';
       case 'wait': return 'idle2';
       default:
@@ -967,6 +967,9 @@ export function createPerson(o: Outfit): Person {
           playShot('getup', { speed: 2.2, from: 1.0 });
         }
       }
+      // クマの前の防御姿勢：うつ伏せ（あお向けの動きを、体の長い向きのまわりに裏返す）
+      flip += ((st === 'guard' ? 1 : 0) - flip) * Math.min(1, dt * 7);
+      if (flip > 0.002 || body.rotation.z) { body.rotation.z = flip > 0.002 ? Math.PI * flip : 0; body.position.y = flip > 0.002 ? 0.26 * flip : 0; }
       lastState = st;
       lastMoving = moving;
       // ---- 土台の動き
@@ -1030,6 +1033,18 @@ export function createPerson(o: Outfit): Person {
         root.updateMatrixWorld(true);
         aim(bones.RightArm, bones.RightForeArm, v4.set(-0.35, -0.75, 0.55));
         aim(bones.RightForeArm, bones.RightHand, v4.set(-0.05, 0.35, 0.95));
+      }
+      // 防御姿勢：両腕で頭と首のうしろを覆う
+      if (st === 'guard' && flip > 0.6 && bones.Head && bones.Neck && bones.RightArm && bones.RightForeArm && bones.RightHand && bones.LeftArm && bones.LeftForeArm && bones.LeftHand) {
+        root.updateMatrixWorld(true);
+        const inv = root.quaternion.clone().invert();
+        const at = (b: THREE.Object3D) => b.getWorldPosition(new THREE.Vector3());
+        const u = at(bones.Head).sub(at(bones.Neck)).applyQuaternion(inv).setY(0).normalize();
+        const w = at(bones.RightArm).sub(at(bones.LeftArm)).applyQuaternion(inv).setY(0).normalize();
+        for (const [a, f, h, k] of [[bones.RightArm, bones.RightForeArm, bones.RightHand, 1], [bones.LeftArm, bones.LeftForeArm, bones.LeftHand, -1]] as const) {
+          aim(a, f, v4.copy(u).multiplyScalar(0.9).addScaledVector(w, 0.35 * k).setY(0.12));
+          aim(f, h, v4.copy(u).multiplyScalar(-0.1).addScaledVector(w, -0.9 * k).setY(0.5));
+        }
       }
       // ヘリのワイヤーに吊られている：両手を頭の上に上げてワイヤーをつかみ、足は少し前に
       if (p.hang && bones.RightArm && bones.RightForeArm && bones.RightHand && bones.LeftArm && bones.LeftForeArm && bones.LeftHand) {
@@ -1129,7 +1144,7 @@ function createBearPerson(o: Outfit): Person {
       const moving = p.speed > 0.08 && (st === 'walk' || st === 'careful' || st === 'gasp');
       if (st !== lastState && (st === 'down' || st === 'dead' || st === 'slide')) shot = null;
       lastState = st;
-      let mode: BearMode = moving ? 'walk' : st === 'sit' ? 'sit' : st === 'sleep' ? 'lie' : st === 'down' || st === 'dead' || st === 'slide' ? 'down' : 'stand';
+      let mode: BearMode = moving ? 'walk' : st === 'sit' ? 'sit' : st === 'sleep' ? 'lie' : st === 'down' || st === 'dead' || st === 'slide' || st === 'guard' ? 'down' : 'stand';
       if (shot) {
         shot.t -= dt;
         if (shot.t <= 0 || (moving && shot.mode !== 'beer')) shot = null;
