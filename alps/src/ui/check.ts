@@ -1,6 +1,6 @@
 // 確認モード：山・小屋・登山口・槍の穂先の見どころを一覧から選んで、空から自由に見て回る
 import type { Terrain, Place } from '../sim/terrain.ts';
-import { heightAt, nearestTrailInside, placeByName } from '../sim/terrain.ts';
+import { fromLonLat, heightAt, nearestTrailInside, placeByName } from '../sim/terrain.ts';
 import { roomBox, roomFor } from '../sim/interior.ts';
 import { treesNear } from '../sim/trees.ts';
 import { SEASONS, type SeasonId } from '../sim/season.ts';
@@ -19,6 +19,8 @@ export interface Spot {
   place: string;
   /** 小屋の中に入る（place の id） */
   inside?: string;
+  /** この季節で見せる（雪庇・割れ目など、季節でしか見られないもの） */
+  season?: SeasonId;
 }
 
 /** カメラの位置 from から look を見る、をカメラの向き・角度・距離に直す（[x, z, y] の並び） */
@@ -147,6 +149,19 @@ export function checkSpots(t: Terrain): Spot[] {
   const named = (k: Place['kind']) => t.places.filter((p) => p.kind === k);
   fromPlaces('山頂', named('peak').sort((a, b) => b.y - a.y), 150, 0.38, 2);
   fromPlaces('山小屋', named('hut'), 75, 0.42, 3);
+  // 雪の危ない所。場所は sim/snowpack.ts が地形から決めた中の見どころ
+  if (t.region.id === 'alps') {
+    const snow = (name: string, lat: number, lon: number, place: string, season: SeasonId, yaw: number, pitch: number, dist: number) => {
+      const [x, z] = fromLonLat(t, lon, lat), on = nearestTrailInside(t, x, z, 60, 4);
+      out.push({ group: '雪の危ない所', name, focus: { x, y: heightAt(t, x, z) + 0.5, z }, yaw, pitch, dist, place, season, stand: on ? { x: on.x, z: on.z } : undefined });
+    };
+    snow('穂高岳山荘の上の雪庇（冬）', 36.29263, 137.64791, '穂高岳山荘', 'winter', -0.95, 0.05, 24);
+    snow('樅沢岳の雪庇（残雪期）', 36.36647, 137.60833, '樅沢岳', 'spring', -1.94, 0.02, 26);
+    snow('抜戸岳の雪庇（残雪期）', 36.32499, 137.57164, '抜戸岳', 'spring', -1.94, 0.02, 26);
+    snow('涸沢の雪渓と岩のすき間（夏）', 36.29412, 137.6603, '涸沢小屋', 'summer', 2.6, 0.5, 22);
+    snow('祖父岳の下の沢の雪の橋（残雪期）', 36.4017, 137.593, '三俣山荘', 'spring', 2.6, 0.6, 30);
+    snow('西穂丸山の間違った踏み跡（冬）', 36.2678, 137.62099, '西穂丸山', 'winter', -1, 0.5, 26);
+  }
   // 小屋の中：入れる小屋と避難小屋（営業期間の外でも見られる）
   for (const p of t.places) {
     if ((p.kind !== 'hut' && p.kind !== 'shelter') || !roomFor(p, p.hut, true) || !roomBox(t, p.id)) continue;
@@ -193,7 +208,7 @@ export function renderCheckList(
       const b = document.createElement('button');
       b.textContent = sp.name;
       b.dataset.spot = `${gname}/${sp.name}`;
-      b.addEventListener('click', () => onPick(sp, sel.season, sel.hour));
+      b.addEventListener('click', () => onPick(sp, sp.season ?? sel.season, sel.hour));
       box.append(b);
     }
     el.append(h, box);

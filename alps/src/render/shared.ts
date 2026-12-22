@@ -23,6 +23,8 @@ export const U = {
   uTime: { value: 0 },
   /** 雲の量 0〜1 */
   uCloud: { value: 0.3 },
+  /** 風：吹いていく向き（x, z）に強さ（m/s）を掛けたもの */
+  uWindV: { value: new THREE.Vector2() },
   /** 星の見え方 */
   uStars: { value: 0 },
   /** 夕焼け・朝焼けの強さ */
@@ -84,6 +86,8 @@ export interface PatchOpts {
   fadeR?: number;
   /** 並べた木（InstancedMesh）の枝の広がり（高さに対する割合）。カメラと人のあいだに枝がかかる木は、網目にせずまるごと消す */
   fadeCrown?: number;
+  /** 風で揺らす：'leaf' は草・針葉の束、'tree' は木（高さ 1 の形を並べたもの） */
+  sway?: 'leaf' | 'tree';
   key: string;
 }
 
@@ -101,6 +105,7 @@ export function patchMaterial<T extends THREE.Material>(mat: T, o: PatchOpts): T
 varying vec3 vW;
 uniform float uCurv;
 ${o.fadeCrown ? 'uniform vec3 uTarget; varying float vTreeK;' : ''}
+${o.sway ? 'uniform vec2 uWindV; uniform float uTime;' : ''}
 ${o.glow ? 'attribute float aGlow; varying float vGlow;' : ''}`)
       .replace('#include <project_vertex>', `
 {
@@ -122,7 +127,16 @@ ${o.glow ? 'attribute float aGlow; varying float vGlow;' : ''}`)
     vTreeK = smoothstep(tr + 1.3, tr + 0.7, d) * smoothstep(0.98, 0.9, tt) * step(ly, tc.y + th);
   }` : ''}
 }
-#include <project_vertex>`);
+#include <project_vertex>
+${o.sway ? `{
+  float ws = length(uWindV), ph = uTime * (1.6 + ws * 0.12) + vW.x * 0.7 + vW.z * 0.5;
+  float yy = max(0.0, position.y), amp = ${o.sway === 'tree' ? 'yy * yy * length(instanceMatrix[1].xyz) * 0.0035' : 'yy * 0.035'};
+  vec2 off = uWindV * amp * (0.55 + 0.45 * sin(ph) + 0.2 * sin(ph * 2.7));
+  float lim = ${o.sway === 'tree' ? '0.9' : 'yy * 0.8 + 0.001'};
+  off *= min(1.0, lim / max(length(off), 1e-4));
+  mvPosition.xyz += (viewMatrix * vec4(off.x, 0.0, off.y, 0.0)).xyz;
+  gl_Position = projectionMatrix * mvPosition;
+}` : ''}`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
 varying vec3 vW;

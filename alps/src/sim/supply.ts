@@ -2,6 +2,7 @@
 // コースタイムと季節から、補給できない区間（小屋で水を買えない区間）の長さを見て決める。
 // 割合は、自動の登山者で全コースを歩かせて測った消費（夏で 1 時間に 0.25〜0.3 L・
 // 行動食は体の蓄えが尽きる 2〜3 時間目から 1 時間に 0.3 個ほど）に余裕を足したもの
+import { gasPlan } from './camp.ts';
 import type { Route } from './route.ts';
 import type { SeasonDef } from './season.ts';
 import { hutOpen } from './huts.ts';
@@ -75,9 +76,10 @@ export function recommendForRoute(r: Route | null, season: SeasonDef, stay: Stay
     const pk = rec.packing;
     pk[season.id === 'winter' ? 'sleepingWinter' : 'sleeping'] = 1;
     pk.stove = 1;
+    Object.assign(pk, gasPlan(season.id, nights, true));
     pk.meal = Math.max(pk.meal ?? 0, nights * 2 + 1);
     pk.battery = 1;
-    if (closed.some((q) => !q.hut!.winterRoom)) pk.tent = 1;
+    if (closed.some((q) => !q.hut!.winterRoom)) pk[season.id === 'winter' ? 'tentWinter' : 'tent'] = 1;
     rec.pack = 60;
   }
   const need = supplyNeed(r, season, nights, !!rec.packing.stove);

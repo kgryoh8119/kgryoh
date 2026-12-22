@@ -94,7 +94,8 @@ describe('冬の行程と持ち物', () => {
     const r = recommendForRoute(routeOf('yarisawa'), SEASONS.winter, 'hut', w.nights);
     expect(r.need?.closed?.length).toBeGreaterThan(0);
     expect(r.packing.sleepingWinter).toBe(1);
-    expect(r.packing.tent).toBe(1);
+    expect(r.packing.tentWinter).toBe(1);
+    expect(r.packing.gasCold).toBeGreaterThanOrEqual(1);
     expect(r.packing.stove).toBe(1);
     expect(r.packing.meal).toBeGreaterThanOrEqual(w.nights * 2 + 1);
   });

@@ -1,11 +1,11 @@
 // 星の位置：赤経・赤緯（J2000）を、日付・時刻・場所（北アルプス）から地平線の向きへ変える。
 // 描画は render/stars.ts。天の川も銀河面の向きから同じ変換で決める
-import { mulberry32 } from './rng.ts';
+import { CONSTELLATIONS, STARS_B64, STAR_COUNT } from './stardata.ts';
 import { LAT, LON } from './season.ts';
 
 const RAD = Math.PI / 180;
 
-/** 明るい星（赤経 時・赤緯 度・V 等級・色指数 B−V）。一般に知られた値。BSC5 を読み込めたら全部をカタログに置き換える（指示書 15-5） */
+/** 名前のある明るい星（赤経 時・赤緯 度・V 等級・色指数 B−V）。空に描くのは stardata.ts の星で、これは位置の確かめと名前に使う */
 export const BRIGHT_STARS: [string, number, number, number, number][] = [
   ['シリウス', 6.7525, -16.716, -1.46, 0.0], ['カノープス', 6.3992, -52.696, -0.74, 0.15], ['アークトゥルス', 14.261, 19.182, -0.05, 1.23],
   ['ベガ', 18.6156, 38.784, 0.03, 0.0], ['カペラ', 5.2782, 45.998, 0.08, 0.8], ['リゲル', 5.2423, -8.202, 0.13, -0.03],
@@ -70,28 +70,32 @@ export const altitudeDeg = (v: [number, number, number]) => Math.asin(Math.max(-
 
 export interface StarPt { v: [number, number, number]; mag: number; bv: number }
 
-/**
- * 空全体の星。明るい星は BRIGHT_STARS、暗い星（3〜6.5 等）は数と明るさの割合を実際の空に合わせて置く
- * （6.5 等までで全天約 9,000 個、銀河面に多い）。位置は本物ではない（BSC5 を読み込むまでのつなぎ）
- */
+/** 空全体の星：6.5 等までの本物の星（stardata.ts）。明るい順 */
 export function makeStars(): StarPt[] {
-  const out: StarPt[] = BRIGHT_STARS.map(([, ra, dec, mag, bv]) => ({ v: eqVec(ra, dec), mag, bv }));
-  const r = mulberry32(9110);
-  const gp = eqVec(...GAL_POLE);
-  // 等級 m より明るい星の数 N(<m) ∝ 10^(0.48 m)（3 等で約 170、6.5 等で約 9,000）
-  const n = 8800, lo = Math.pow(10, 0.48 * 3), hi = Math.pow(10, 0.48 * 6.5);
-  let made = 0;
-  while (made < n) {
-    const z = r() * 2 - 1, ph = r() * 2 * Math.PI, rr = Math.sqrt(1 - z * z);
-    const v: [number, number, number] = [rr * Math.cos(ph), rr * Math.sin(ph), z];
-    const b = Math.asin(v[0] * gp[0] + v[1] * gp[1] + v[2] * gp[2]);
-    const mag = Math.log10(lo + (hi - lo) * r()) / 0.48;
-    // 暗い星ほど銀河面に集まる
-    const k = (mag - 3) / 3.5;
-    if (r() * (1 + 2.2 * k) > 1 + 2.2 * k * Math.exp(-((b / 0.3) ** 2))) continue;
-    const bv = -0.1 + 1.4 * Math.pow(r(), 1.6);
-    out.push({ v, mag, bv });
-    made++;
+  const b = atob(STARS_B64), u16 = (i: number) => b.charCodeAt(i) | (b.charCodeAt(i + 1) << 8);
+  return Array.from({ length: STAR_COUNT }, (_, k) => {
+    const i = k * 6, d = u16(i + 2);
+    return { v: eqVec((u16(i) / 65536) * 24, ((d > 32767 ? d - 65536 : d) / 32767) * 90), mag: b.charCodeAt(i + 4) / 30 - 1.5, bv: b.charCodeAt(i + 5) / 80 - 0.5 };
+  });
+}
+
+export interface Constellation { id: string; name: string; v: [number, number, number]; /** 線の両端（赤道座標） */ seg: [number, number, number][] }
+let cons: Constellation[] | null = null;
+export const constellations = (): Constellation[] => (cons ??= CONSTELLATIONS.map(([id, name, ra, dec, lines]) => {
+  const seg: Constellation['seg'] = [];
+  for (const l of lines) for (let i = 2; i < l.length; i += 2) seg.push(eqVec(l[i - 2] / 15, l[i - 1]), eqVec(l[i] / 15, l[i + 1]));
+  // 中心は線のまんなか（名前と、見つけたかどうかの判定に使う）
+  const c = seg.reduce((a, q) => [a[0] + q[0], a[1] + q[1], a[2] + q[2]], [0, 0, 0]), n = Math.hypot(...c as [number, number, number]);
+  return { id, name, v: n > 1e-6 ? [c[0] / n, c[1] / n, c[2] / n] : eqVec(ra / 15, dec), seg };
+}));
+/** この緯度で、高度 10° より上に中心が来ることのある星座（図鑑に載せる分） */
+export const seenFrom = (c: Constellation, latDeg = LAT) => Math.asin(c.v[2]) / RAD > latDeg - 80;
+/** 見ている向き（ゲームの向き）のまん中にある星座。空の低い所は除く */
+export function constellationAt(m: number[], dir: [number, number, number], within = 13): Constellation | null {
+  let best: Constellation | null = null, bd = Math.cos(within * RAD);
+  for (const c of constellations()) {
+    const v = applyM(m, c.v), d = v[0] * dir[0] + v[1] * dir[1] + v[2] * dir[2];
+    if (v[1] > 0.17 && d > bd) { bd = d; best = c; }
   }
-  return out;
+  return best;
 }

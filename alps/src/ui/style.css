@@ -224,9 +224,14 @@ body.qteOn #banner { visibility: hidden; }
 #offcGo { width: 100%; margin-top: 7px; padding: 9px 12px; background: #fff; color: #7a0a0a; border: none; }
 #offcGo b { font-size: 15px; }
 #offcGo small { display: block; font-size: 11px; color: #6a3a36; }
-body.qteOn #offc { display: none; }
+body.qteOn #offc, body.qteOn #gust { display: none; }
+#gust:not(.hidden) ~ #offc { display: none; }
+#gust { position: fixed; left: 50%; bottom: calc(var(--sb) + 88px); transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 12px; padding: 9px 10px 9px 16px; border-radius: 16px; background: rgba(18, 40, 66, 0.92); border: 1px solid #9cc8ff; color: #fff; font-weight: 700; white-space: nowrap; }
+#gust.hidden { display: none; }
+#gustBtn { min-width: 132px; min-height: 46px; padding: 6px 18px; border: 0; border-radius: 12px; background: #ffd54f; color: #1b2430; font-size: 16px; }
+#gustBtn.on { background: #9ccc65; }
 @media (orientation: portrait) and (max-width: 600px) {
-  #offc { bottom: calc(var(--sb) + 264px); }
+  #offc, #gust { bottom: calc(var(--sb) + 264px); }
   /* 聞いている間は知らせの帯に重ねて下げる（主人公の体を隠さない） */
   #offc.ask { bottom: calc(var(--sb) + 186px); background: #6e180e; }
 }

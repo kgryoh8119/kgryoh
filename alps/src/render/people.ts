@@ -118,6 +118,8 @@ export interface Pose {
   snow?: boolean;
   /** ヘリのワイヤーに吊られている（足を地面に合わせず、両手でワイヤーをつかむ） */
   hang?: boolean;
+  /** 強い風に、風上へ体を傾ける（向きと角度） */
+  lean?: { dir: number; a: number };
 }
 
 export type Emote = 'cheer' | 'drink' | 'wave' | 'bow' | 'beer';
@@ -1054,7 +1056,8 @@ export function createPerson(o: Outfit): Person {
       // 体を倒す角度は、歩いた坂ではなく登っている面（ハシゴ・岩）の傾きから。止まっても倒れ込まない
       if (climbing === 'ladder') { const us = uphill(p.x, p.z)[2]; if (us > 0.5) climbTh = Math.atan(us); }
       else if (climbing === 'rock') { const g = Math.max(Math.abs(p.grade), uphill(p.x, p.z)[2]); if (g > 0.5) climbTh = Math.atan(g); }
-      const tiltT = climbing ? (Math.PI / 2 - climbTh) * (climbing === 'rock' ? 0.85 : 1) : 0;
+      const tiltT = climbing ? (Math.PI / 2 - climbTh) * (climbing === 'rock' ? 0.85 : 1) : p.lean ? -Math.cos(p.lean.dir - root.rotation.y) * p.lean.a : 0;
+      root.rotation.z += ((climbing || !p.lean ? 0 : Math.sin(p.lean.dir - root.rotation.y) * p.lean.a) - root.rotation.z) * Math.min(1, dt * 5);
       climbK += ((climbing ? 1 : 0) - climbK) * Math.min(1, dt * 5);
       root.rotation.x += (tiltT - root.rotation.x) * Math.min(1, dt * 5);
       if (climbK > 0.02) {

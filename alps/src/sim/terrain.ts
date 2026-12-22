@@ -1364,6 +1364,7 @@ export function cloneTerrain(t: Terrain): Terrain {
 }
 
 /** 経度・緯度 */
+export const fromLonLat = (t: Terrain, lon: number, lat: number): [number, number] => [(lon - t.meta.lonW) * t.meta.mLon, (t.meta.latN - lat) * t.meta.mLat];
 export function lonLat(t: Terrain, x: number, z: number): [number, number] {
   return [t.meta.lonW + x / t.meta.mLon, t.meta.latN - z / t.meta.mLat];
 }

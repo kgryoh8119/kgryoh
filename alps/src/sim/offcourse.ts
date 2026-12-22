@@ -13,7 +13,8 @@ import {
 import { has } from './gear.ts';
 import { say } from './log.ts';
 import { markIncident } from './incident.ts';
-import { airTemp, windAt } from './weather.ts';
+import { airTemp } from './weather.ts';
+import { windNow } from './wind.ts';
 import { dayOfYear } from './season.ts';
 import { startSlide } from './hazards.ts';
 import { pickSources, spawnRock } from './rockfall.ts';
@@ -365,7 +366,7 @@ export function condNow(s: GameState, kg: number, dark: number, shake = 0): OffC
   return {
     tech: techOf(p.fit, s.off.exp), gear: offGear(s), kg, bodyKg: p.kg, tired: Math.max(p.breath, p.fatigue) / 100,
     wet: clamp(Math.max(s.weather.now.rain * 1.3, s.off.rainMm / 25), 0, 1), dark, fog: clamp(s.weather.now.fog / 0.018, 0, 1),
-    wind: windAt(s.weather, exposure, s.t), exposure, careful: p.careful, hurry: p.pace === 'fast',
+    wind: windNow(s, exposure), exposure, careful: p.careful, hurry: p.pace === 'fast',
     fracture: p.fracture, ankle: h?.ankle ?? 0, head: h?.head ?? 0, mental: p.mental, shake,
     slipMul: (p.fit.slipMul ?? 1) * (dark > 0.3 ? p.fit.nightSlipMul ?? 1 : 1), level: s.hazardLevel === 0 ? 0.15 : s.hazardLevel,
   };
@@ -541,10 +542,11 @@ export function offLanding(s: GameState, sl: { off?: boolean; avalanche?: 'surfa
     out.push(helmet ? '頭を打ったが、ヘルメットが守った' : '頭を強く打った');
   }
   if (sl.avalanche && r() < (sl.avalanche === 'surface' ? 0.55 : 0.4)) {
-    const mate = s.party.length > 0;
-    p.hp -= mate ? range(r, 20, 40) : range(r, 35, 75);
-    p.core -= mate ? 0.6 : 1.4;
-    out.push(mate ? '雪に埋まり、仲間が掘り出してくれた' : '雪に埋まり、自力でどうにか抜け出した');
+    // 掘り出しは時間との勝負。ビーコン・ゾンデ・スコップがそろうと早い（減り方は推定）
+    const mate = s.party.length > 0, kit = (['beacon', 'probe', 'shovel'] as const).filter((k) => has(s.gear, k)).length;
+    p.hp -= mate ? range(r, 20, 40) * (1 - 0.18 * kit) : range(r, 35, 75);
+    p.core -= mate ? 0.6 - 0.12 * kit : 1.4;
+    out.push(!mate ? '雪に埋まり、自力でどうにか抜け出した' : kit === 3 ? '雪に埋まったが、仲間がビーコンとゾンデで位置を突き止め、すぐに掘り出してくれた' : '雪に埋まり、仲間が探し回って掘り出してくれた');
   }
   return out;
 }

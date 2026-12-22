@@ -1,5 +1,6 @@
 // 山行の計画（季節・コース・人数・泊まり方・出発時刻・遊び方）と、パッキング（身につける物・何をいくつ持つか）。
 // コースはいつも登山口から始まり、下山口で終わる。山頂は途中の目標
+import { packsTent } from '../sim/camp.ts';
 import { SEASON_ORDER, type SeasonId } from '../sim/season.ts';
 import { standardFor } from '../sim/stdtime.ts';
 import { FUJI_RULE, fujiEntry } from '../sim/fujirules.ts';
@@ -778,7 +779,11 @@ export function createPlanUi(opts: {
       case 'rope': return '仲間と結んで、急な雪や岩で滑落を止める';
       case 'poles': return '下りで膝を守り、疲れを減らす';
       case 'tsuelt': return plan.stay === 'bivy' ? '野宿で風雨をしのぐ' : 'もしものビバーク（動けなくなったとき）に';
-      case 'tent': return 'テント場で泊まる';
+      case 'tent': case 'tentWinter': return 'テント場で泊まる';
+      case 'gasS': case 'gasL': return 'お湯を沸かす燃料';
+      case 'gasCold': return '寒いと、ふつうのガスは火が弱い';
+      case 'windscreen': return 'ガスの節約に';
+      case 'beacon': case 'probe': case 'shovel': return '雪崩に埋まった人を早く見つけて掘り出す';
       case 'sleeping': case 'sleepingWinter': return night ? '夜の寒さをしのぐ' : '';
       case 'battery': return '泊まりの山行でスマートフォンを充電';
       case 'bell': return '樹林帯でクマに出会いにくくする';
@@ -927,8 +932,11 @@ export function createPlanUi(opts: {
     if (need && (p.water ?? 0) < need.waterL) warns.push(`水が目安（${need.waterL} L）より少ない`);
     else if (!need && (p.water ?? 0) < 1) warns.push('水が少ない');
     if (need && (p.snack ?? 0) < need.snack) warns.push(`行動食が目安（${need.snack} 個）より少ない`);
-    if (plan.stay === 'tent' && !p.tent) warns.push('テント泊なのにテントがない');
+    if (plan.stay === 'tent' && !packsTent(p)) warns.push('テント泊なのにテントがない');
     if ((plan.stay === 'tent' || plan.stay === 'bivy') && !(p.sleeping || p.sleepingWinter)) warns.push('寝袋がない');
+    if (p.stove && !p.gasS && !p.gasL && !p.gasCold) warns.push('バーナーのガス缶がない');
+    else if (p.stove && !p.gasCold && plan.season === 'winter') warns.push('冬に寒冷地用のガス缶がない（火が弱い）');
+    if (!p.stove && (p.gasS || p.gasL || p.gasCold)) warns.push('ガス缶だけでバーナーがない');
     if (course?.helmet === 'required' && !p.helmet) warns.push('ヘルメット必携の区間がある');
     if (f.extraKg) warns.push(`赤ちゃんの分 ${f.extraKg} kg を含む`);
     const kgPct = Math.min(100, (kg / lim.maxKg) * 100), lPct = Math.min(100, (L / plan.pack) * 100);

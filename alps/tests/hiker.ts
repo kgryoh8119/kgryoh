@@ -4,6 +4,7 @@
 // ・水が減っていれば小屋で足す。ひどく疲れたら座って休む（ヘッドランプはゲームが自動でつける）
 // ・岩場（ヘルメットの区間）では慎重に歩き、ヘルメットをかぶる
 // ・滑落したら、針が緑に入った瞬間に止める。出血・骨折はすぐ手当て
+import { tentOf } from '../src/sim/camp.ts';
 import { cloneTerrain, type Terrain } from '../src/sim/terrain.ts';
 import { newGame, step, NO_INPUT, hutAt, monthDay, type Action } from '../src/sim/game.ts';
 import { hutOpen } from '../src/sim/huts.ts';
@@ -107,7 +108,7 @@ function sleepHow(s: GameState): Action | null {
   const bag = has(s.gear, 'sleepingWinter') || has(s.gear, 'sleeping');
   if (!here.open && h?.winterRoom && bag && here.place.kind !== 'tentsite') return 'stay:winter';
   const site = here.place.kind === 'tentsite' || !!h?.tent;
-  if (site && has(s.gear, 'tent') && (here.open || s.season.id === 'winter')) return 'stay:tent';
+  if (site && !!tentOf(s.gear) && (here.open || s.season.id === 'winter')) return 'stay:tent';
   return null;
 }
 
@@ -115,11 +116,11 @@ function sleepHow(s: GameState): Action | null {
 function canSleepAt(s: GameState, q: { kind: string; hut?: import('../src/sim/huts.ts').HutInfo }): boolean {
   if (q.kind === 'trailhead') return true;
   const h = q.hut;
-  if (!h) return q.kind === 'tentsite' && has(s.gear, 'tent');
+  if (!h) return q.kind === 'tentsite' && !!tentOf(s.gear);
   const open = hutOpen(h, ...monthDay(s));
   if (open && h.lodge && q.kind !== 'tentsite') return true;
   if (!open && h.winterRoom && (has(s.gear, 'sleepingWinter') || has(s.gear, 'sleeping'))) return true;
-  return !!h.tent && has(s.gear, 'tent') && (open || s.season.id === 'winter');
+  return !!h.tent && !!tentOf(s.gear) && (open || s.season.id === 'winter');
 }
 
 /** この小屋に泊まるべきか：次に泊まれる所（か下山口）まで、明るいうちに着けない */
@@ -164,7 +165,7 @@ export function hikerActions(s: GameState, c: Course): Action[] {
   // 冬は朝、明るくなるまで小屋・テント場で待つ（日の出は 7 時ごろ。暗い中の凍った道で滑っていた）
   if (s.season.id === 'winter' && s.atHut && s.clock < 12 && s.light < 0.3 && !p.moving) return a;
   // 水がなくなったら、雪があればバーナーで溶かす
-  if (p.mode === 'walk' && s.gear.n.water < 0.1 && s.env.snow > 0.1 && has(s.gear, 'stove') && s.gear.gasLeft > 0) { a.push('cook'); return a; }
+  if (p.mode === 'walk' && s.gear.n.water < 0.1 && s.env.snow > 0.1 && has(s.gear, 'stove') && s.gear.gasLeft > 40) { a.push('cook'); return a; }
   // ヘルメットの区間（岩場）と、ひどく疲れたときは慎重に歩く。ヘルメットの区間ではかぶる
   const wantCareful = !!s.zone || p.fatigue > 75;
   if (p.mode === 'walk' && wantCareful !== p.careful) a.push('careful');

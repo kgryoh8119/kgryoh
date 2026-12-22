@@ -649,6 +649,9 @@ export function observePeak(z: ZukanSave, name: string, s: GameState): Seen {
   return observe(z, `peak:${name}`, { ...ctxOf(s, `${name} 山頂`), how: 'watch', size: PEAKS.find((p) => p.name === name)?.alt });
 }
 
+/** 星座を見つけたとき */
+export const observeStar = (z: ZukanSave, id: string, s: GameState): Seen => observe(z, `con:${id}`, { ...ctxOf(s), how: 'watch' });
+
 /** 観察の知らせの文 */
 export function noteText(n: ZNote): string {
   const nm = n.sp.name;

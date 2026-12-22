@@ -4,7 +4,7 @@ import { clamp, smoothstep } from '../sim/noise.ts';
 import type { WeatherKind } from '../sim/weather.ts';
 import type { GameState } from '../sim/state.ts';
 import { LAYER_FAR, LAYER_NEAR, SKY_GLSL, U } from './shared.ts';
-import { createStars } from './stars.ts';
+import { createStars, type Stars } from './stars.ts';
 import { applyM, eqToLocal, eqVec, GAL_CENTER, GAL_POLE, localSidereal } from '../sim/stars.ts';
 
 const NOISE_GLSL = /* glsl */ `
@@ -38,6 +38,9 @@ export interface Sky {
   moon: THREE.DirectionalLight;
   /** 雲海の高さ（なければ -1） */
   seaY: number;
+  stars: Stars;
+  /** 赤道座標 → ゲームの向き（いまの空） */
+  eq: number[] | null;
   update(s: GameState | null, cam: THREE.Vector3, opts: SkyOpts): void;
   /** 近景の四角（雲海を近景・遠景に分ける） */
   setNearRect(r: THREE.Vector4): void;
@@ -112,7 +115,7 @@ export function createSky(): Sky {
   dome.renderOrder = -10;
   dome.frustumCulled = false;
   dome.layers.set(LAYER_FAR);
-  group.add(dome, stars.points);
+  group.add(dome, stars.points, ...stars.lines);
 
   // ---- 雲海（谷を埋める雲の海。朝に多い）
   const rectNear = { value: new THREE.Vector4() };
@@ -184,7 +187,7 @@ export function createSky(): Sky {
   group.add(sun, sun.target, hemi, moon, moon.target);
 
   const api: Sky = {
-    group, sun, hemi, moon, seaY: -1,
+    group, sun, hemi, moon, seaY: -1, stars, eq: null,
     setNearRect(r) { rectNear.value.copy(r); },
     update(s, cam, o) {
       dome.position.copy(cam);
@@ -200,7 +203,10 @@ export function createSky(): Sky {
       U.uGlow.value = Math.exp(-(((o.sunElev - 1.5) / 7) ** 2)) * (1 - 0.8 * over);
       U.uStars.value = smoothstep(-6, -14, o.sunElev);
       // 星と天の川の向き：日付と時刻の恒星時で、赤道座標をこの場所の空へ回す
-      const M = eqToLocal(localSidereal(o.doy ?? 217, o.hour));
+      // 場所は山域ごと（練習の山はその山の緯度・経度）
+      const at = s?.terrain.region.sun;
+      const M = eqToLocal(localSidereal(o.doy ?? 217, o.hour, at?.lon), at?.lat);
+      api.eq = M;
       stars.setFrame(M, cam);
       galN.value.set(...applyM(M, eqVec(...GAL_POLE)));
       galC.value.set(...applyM(M, eqVec(...GAL_CENTER)));

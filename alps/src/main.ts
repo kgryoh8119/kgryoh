@@ -36,8 +36,9 @@ import { settleCareer, medalDef, specialDef, connDef, levelTitle, type TripSumma
 import { selFor, cosmeticOf, selKgAdj } from './sim/wardrobe.ts';
 import { goSpot } from './sim/interior.ts';
 import { addSouvenir } from './sim/souvenir.ts';
-import { zukanTick, newRun, photograph, observePeak, noteText, type ZukanRun, type ZNote, type Cam } from './sim/zukan.ts';
+import { zukanTick, newRun, photograph, observePeak, observeStar, noteText, type ZukanRun, type ZNote, type Cam } from './sim/zukan.ts';
 import { say } from './sim/log.ts';
+import { constellationAt } from './sim/stars.ts';
 
 const $ = (id: string) => document.getElementById(id)!;
 const canvas = $('c') as HTMLCanvasElement;
@@ -51,6 +52,14 @@ function setLabelsPref(on: boolean) {
   view.setLabels(on);
 }
 view.setLabels(labelsPref);
+/** 夜空の星座線（メニュー・X キー。端末に保存） */
+let starPref = (() => { try { return localStorage.getItem('alps-starlines') === 'on'; } catch { return false; } })();
+function setStarPref(on: boolean) {
+  starPref = on;
+  try { localStorage.setItem('alps-starlines', on ? 'on' : 'off'); } catch { /* 保存できない */ }
+  view.setStarLines(on);
+}
+view.setStarLines(starPref);
 let world: Terrain | null = null;
 let state: GameState | null = null;
 let lastPlan: Plan | null = null;
@@ -100,6 +109,8 @@ const hud = createHud({
   quality: (q) => view.setQuality(q),
   labels: (on) => setLabelsPref(on),
   labelsOn: () => labelsPref,
+  starLines: () => starPref,
+  setStarLines: (on) => setStarPref(on),
   quit: () => toTitle(),
   getQuality: () => view.quality,
   photo: () => openPhoto(),
@@ -242,6 +253,7 @@ const controls = createControls(canvas, view.cam, (code) => {
   if (code === 'KeyH') hud.sheetOpen() ? hud.closeSheet() : hud.openSheet('hut');
   if (code === 'KeyF') { if (state.inside) hud.spotAct(); else if (state.atHut) queued.push('enter'); }
   if (code === 'KeyV') $('aLook').click();
+  if (code === 'KeyX' && world && view.starSky().clear > 0.3) { setStarPref(!starPref); return; }
   if (code === 'KeyN') { setLabelsPref(!labelsPref); hud.labelsChanged(); }
   if (code === 'KeyB' && !$('aPhoto').classList.contains('hidden')) $('aPhoto').click();
   if (code === 'Escape') hud.closeSheet();
@@ -635,6 +647,18 @@ function zukanStep(s: GameState, dt: number) {
   const notes = zukanTick(s, z, zRun, dt);
   if (notes.length) zukanNotes(s, notes);
 }
+/** 星座：晴れた夜に、画面のまん中に 2 秒とらえると図鑑に載る */
+let starAt = '', starT = 0;
+function starStep(s: GameState, dt: number) {
+  const q = view.starSky(), cam = q.clear > 0.55 && q.m && !s.inside ? photoCam() : null;
+  const c = cam ? constellationAt(q.m!, [cam.dx, cam.dy, cam.dz]) : null;
+  if (!c) { starAt = ''; return; }
+  if (c.id !== starAt) { starAt = c.id; starT = 0; }
+  const before = starT;
+  starT += dt;
+  if (before >= 2 || starT < 2) return;
+  if (observeStar(zukanOf(charaUi.save()), c.id, s).first) { say(s, `図鑑に載った：${c.name}`, 'good', 2.5); charaUi.commit(); }
+}
 /** 撮影のカメラ（画面のまん中・向き） */
 function photoCam(): Cam | null {
   const d = view.dbg as { nearCam?: { position: { x: number; y: number; z: number }; fov: number; aspect: number; getWorldDirection(v: unknown): { x: number; y: number; z: number } }; THREE?: { Vector3: new () => unknown } };
@@ -939,7 +963,7 @@ function frame(now: number) {
       // てびきを読んでいるあいだは、山の時間を止める
       if (!tut.holds() && hud.sheet() !== 'guide') step(s, input, dt);
       if (!isEnded(s) && !tut.active() && !check) hints.update(s, dt);
-      if (!isEnded(s) && !tut.active() && !check && !s.sandbox) zukanStep(s, dt);
+      if (!isEnded(s) && !tut.active() && !check && !s.sandbox) { zukanStep(s, dt); starStep(s, dt); }
     }
     for (const e of s.events) {
       sound.event(e, s);
@@ -961,6 +985,7 @@ function frame(now: number) {
     s.events.length = 0;
     pumpCine(s, dt);
     if (!isEnded(s)) tut.update(s, paused ? 0 : dt);
+    { const c = photoCam(); if (c) sound.listen({ x: s.player.x * 0.7 + c.x * 0.3, y: s.player.y + 1.6, z: s.player.z * 0.7 + c.z * 0.3, dx: c.dx, dy: c.dy, dz: c.dz }); }
     sound.update(s, dt, paused || view.cineActive() || tut.holds());
     hud.update(s, dt);
     stepSpots(s);

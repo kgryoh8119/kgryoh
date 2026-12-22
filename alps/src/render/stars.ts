@@ -1,7 +1,7 @@
 // 星（点）：赤経・赤緯の星を、日付と時刻の恒星時で回して空に置く（位置の計算は sim/stars.ts）。
 // 明るさと大きさは等級から、色は色指数 B−V から。地平線の近くは大気で暗く、雲がかかる所は隠れる
 import * as THREE from 'three';
-import { makeStars } from '../sim/stars.ts';
+import { constellations, makeStars } from '../sim/stars.ts';
 import { LAYER_FAR, U } from './shared.ts';
 
 const bvColor = (bv: number): [number, number, number] => {
@@ -13,7 +13,55 @@ const bvColor = (bv: number): [number, number, number] => {
   return [1.0, 0.74, 0.52];
 };
 
-export function createStars(): { points: THREE.Points; setFrame(m: number[], cam: THREE.Vector3): void } {
+/** 星座線と名前。名前は 1 枚の絵に並べて、点として貼る */
+function createLines() {
+  const R = 890, cons = constellations(), N = 10, CELL = 128;
+  const seg = new Float32Array(cons.reduce((n, c) => n + c.seg.length, 0) * 3);
+  let k = 0;
+  for (const c of cons) for (const q of c.seg) { seg[k++] = q[0] * R; seg[k++] = q[1] * R; seg[k++] = q[2] * R; }
+  const lg = new THREE.BufferGeometry();
+  lg.setAttribute('position', new THREE.BufferAttribute(seg, 3));
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = N * CELL;
+  const g = cv.getContext('2d')!;
+  g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  cons.forEach((c, i) => {
+    let px = 24;
+    do g.font = `600 ${px}px sans-serif`; while (g.measureText(c.name).width > CELL - 6 && --px > 9);
+    g.fillText(c.name, ((i % N) + 0.5) * CELL, (Math.floor(i / N) + 0.5) * CELL);
+  });
+  const tex = new THREE.CanvasTexture(cv);
+  tex.flipY = false;
+  const ng = new THREE.BufferGeometry();
+  ng.setAttribute('position', new THREE.BufferAttribute(new Float32Array(cons.flatMap((c) => c.v.map((q) => q * R))), 3));
+  ng.setAttribute('aCell', new THREE.BufferAttribute(new Float32Array(cons.flatMap((_, i) => [i % N, Math.floor(i / N)])), 2));
+  const mk = (name: boolean) => new THREE.ShaderMaterial({
+    uniforms: { ...U, uTex: { value: tex }, uPx: { value: Math.min(2, typeof devicePixelRatio === 'number' ? devicePixelRatio : 1) } },
+    vertexShader: `
+      ${name ? 'attribute vec2 aCell; varying vec2 vCell; uniform float uPx;' : ''}
+      varying float vUp;
+      void main() {
+        vec4 w = modelMatrix * vec4(position, 1.0);
+        vUp = normalize(w.xyz - cameraPosition).y;
+        gl_Position = (projectionMatrix * viewMatrix * w).xyww;
+        ${name ? 'vCell = aCell; gl_PointSize = 112.0 * uPx;' : ''}
+      }`,
+    fragmentShader: `
+      uniform float uStars; uniform float uOvercast; varying float vUp;
+      ${name ? 'uniform sampler2D uTex; varying vec2 vCell;' : ''}
+      void main() {
+        float a = uStars * (1.0 - uOvercast) * smoothstep(0.0, 0.2, vUp) * ${name ? `0.75 * texture2D(uTex, (vCell + gl_PointCoord) / ${N}.0).a` : '0.3'};
+        if (a < 0.004) discard;
+        gl_FragColor = vec4(vec3(0.5, 0.7, 1.0) * a, 1.0);
+        #include <colorspace_fragment>
+      }`,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+  return [new THREE.LineSegments(lg, mk(false)), new THREE.Points(ng, mk(true))];
+}
+
+export interface Stars { points: THREE.Points; lines: THREE.Object3D[]; /** 星座線を出す */ showLines: boolean; setFrame(m: number[], cam: THREE.Vector3): void }
+export function createStars(): Stars {
   const st = makeStars();
   const R = 900;
   const pos = new Float32Array(st.length * 3), mag = new Float32Array(st.length), col = new Float32Array(st.length * 3);
@@ -89,12 +137,15 @@ export function createStars(): { points: THREE.Points; setFrame(m: number[], cam
   points.matrixAutoUpdate = false;
   points.renderOrder = -9;
   points.layers.set(LAYER_FAR);
+  const lines = createLines();
+  for (const o of lines) { o.frustumCulled = false; o.matrixAutoUpdate = false; o.renderOrder = -9; o.layers.set(LAYER_FAR); }
   return {
-    points,
+    points, lines, showLines: false,
     setFrame(m, cam) {
       points.matrix.set(m[0], m[1], m[2], cam.x, m[3], m[4], m[5], cam.y, m[6], m[7], m[8], cam.z, 0, 0, 0, 1);
       points.matrixWorldNeedsUpdate = true;
       points.visible = U.uStars.value > 0.01;
+      for (const o of lines) { o.matrix.copy(points.matrix); o.matrixWorldNeedsUpdate = true; o.visible = points.visible && this.showLines; }
     },
   };
 }

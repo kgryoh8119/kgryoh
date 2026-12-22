@@ -14,6 +14,9 @@ import { dayOfYear, sunPosition } from '../sim/season.ts';
 import { charaById, bodyScale } from '../sim/chara.ts';
 import { ghostPose } from '../sim/ghost.ts';
 import { createLamps } from './lamps.ts';
+import { createSnowFx } from './snowfx.ts';
+import { tentOf } from '../sim/camp.ts';
+import { gustShape } from '../sim/wind.ts';
 import { LAYER_FAR, LAYER_NEAR, U, setLayer } from './shared.ts';
 import { createGround, NEAR_H } from './ground.ts';
 import { createSky } from './sky.ts';
@@ -95,6 +98,10 @@ export interface View {
   visit(s: GameState, o: { id: string; name: string; size?: number }): void;
   visitor(): VisitorInfo | null;
   info(): Record<string, unknown>;
+  /** 星座線を出す・隠す */
+  setStarLines(on: boolean): void;
+  /** いまの夜空：赤道座標からの回転と、星の見え方 0〜1 */
+  starSky(): { m: number[] | null; clear: number };
   dbg: Record<string, unknown>;
 }
 
@@ -188,7 +195,8 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
   scene.add(lamp, lamp.target);
 
   const lamps = createLamps();
-  scene.add(lamps.group);
+  const snowFx = createSnowFx();
+  scene.add(lamps.group, snowFx.group);
 
   const cam: CamState = { yaw: 0, pitch: 0.32, dist: 9, mode: 'follow', manual: 0, focus: { x: 0, y: 0, z: 0 } };
   const target = new THREE.Vector3();
@@ -278,7 +286,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     return {
       model, pack: lk.packColor,
       hat: on ? lk.helmetColor : head === 'knit' && lk.hat !== 'knit' ? 0x2a3a6a : lk.hatColor,
-      head, packL: g.pack.liters, poles: has(g, 'poles'), axe: has(g, 'axe'), mat: has(g, 'tent'),
+      head, packL: g.pack.liters, poles: has(g, 'poles'), axe: has(g, 'axe'), mat: !!tentOf(g),
       baby: ch.skills.includes('baby'), belly: ch.skills.includes('gentle'), cast: ch.injury === 2,
       jacket: lk.wear !== 'wearnone' ? lk.wearColor : undefined,
       helmetOnPack: helmet && !on ? lk.helmetColor : undefined,
@@ -437,7 +445,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       // 裸族・ゴリラ・クマは服を着ない
       const bare = !!myOutfit.body && myOutfit.body !== 'sport' || myOutfit.model === BEAR_MODEL;
       const jacket = bare ? undefined : p.wearRain ? s.look.rainColor : p.wearDown ? s.look.downColor : undefined;
-      const st = p.mode === 'walk' ? (p.gasp > 0 ? 'gasp' : p.careful ? 'careful' : 'walk')
+      const st = p.mode === 'walk' ? (p.gasp > 0 || s.wind.brace > 0 ? 'gasp' : p.careful ? 'careful' : 'walk')
         : p.mode === 'rest' || p.mode === 'treat' ? 'sit'
           : p.mode === 'bivouac' ? (night ? 'sleep' : 'sit')
             : p.mode === 'down' || p.mode === 'dead' ? p.mode : p.mode === 'slide' ? 'slide' : 'walk';
@@ -445,6 +453,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
         x: p.x, y: p.y, z: p.z, heading: p.heading, speed: p.moving ? p.speed : 0, grade: p.grade, fatigue: p.fatigue, breath: p.breath,
         state: st, lamp: p.lampOn, jacket, puffy: !bare && p.wearDown, shiny: !bare && p.wearRain, cover: p.wearRain ? s.look.rainColor : undefined, splint: p.fracture === 2, limp: p.fracture > 0 || charaById(p.charaId).injury === 2,
         fast, snow: snowUnder(s, p.x, p.z),
+        lean: !roomOn && p.mode === 'walk' && s.env.windOut > 9 ? { dir: s.wind.dir, a: 0.2 * Math.min(1, (s.env.windOut - 9) / 22) } : undefined,
       };
       // 救助ヘリのワイヤーで吊り上げられている
       if (roomOn) insidePose(s, pose);
@@ -979,6 +988,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
   function render(s: GameState | null, dt: number, title?: TitleScene) {
     time += dt;
     U.uTime.value = time;
+    if (s) { const wv = Math.min(30, s.env.windOut); U.uWindV.value.set(Math.sin(s.wind.dir) * wv, Math.cos(s.wind.dir) * wv); }
     if (s !== gameRef) {
       clearPeople();
       gameRef = s;
@@ -1036,6 +1046,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       crags.rebuild(terrain, px, pz, ground.inNear, ground.surfaceY);
     }
     if (s) visitors.update(dt, px, pz);
+    if (s) snowFx.update(s, px, pz, ground.surfaceY, ground.inNear, redo);
     alpine.update(terrain, px, pz, ground.surfaceY, ground.inNear, quality === 'low' ? 0.35 : quality === 'mid' ? 0.65 : 1, redo);
     const nc = ground.nearCenter;
     sky.setNearRect(new THREE.Vector4(nc.x - NEAR_H, nc.y - NEAR_H, nc.x + NEAR_H, nc.y + NEAR_H));
@@ -1084,7 +1095,9 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       stepPuffs(dt);
       props.update(s, dt, ground.inNear);
       const ww = s.weather.now;
-      precip.update(cp, time, { rain: ww.rain, snow: ww.snowfall, wind: s.env.windOut, windDir: 0.7, day });
+      // 突風のあいだは、雪の上なら地吹雪が舞う
+      const gs = s.wind.gust ? gustShape(s.wind.gust.t) * Math.min(1, s.wind.gust.add / 14) : 0, drift = s.env.snow > 0.15 ? Math.max(gs * 0.7, s.env.windOut > 14 ? 0.15 : 0) : 0;
+      precip.update(cp, time, { rain: ww.rain, snow: Math.max(ww.snowfall, drift), wind: s.env.windOut, windDir: s.wind.dir, day });
     } else precip.update(cp, time, { rain: 0, snow: 0, wind: 0, windDir: 0, day });
     const W = canvas.clientWidth || innerWidth, H = canvas.clientHeight || innerHeight;
     labels.update(farCam, W, H, time, U.uFogDen.value);
@@ -1232,6 +1245,8 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     setSpots(list) { labels.setSpots(list); },
     ready: ready.then(() => undefined),
     preload(ids) { for (const id of ids) void loadModel(CHARA_MODEL[id] ?? 'Josh'); },
+    setStarLines(on) { sky.stars.showLines = on; },
+    starSky: () => ({ m: sky.eq, clear: U.uStars.value * (1 - U.uOvercast.value) }),
     dbg: { interior, folk, alpine, scene, ground, props, sky, labels, farCam, nearCam, THREE, people: () => ({ me, members, npcs }), camOverride, helis, animals, groundOf },
     visit(s, o) { visitors.show({ ...o, winter: s.season.id === 'winter' || s.season.id === 'spring' }, s.terrain, farCam, (x, z) => props.groundY(x, z) ?? ground.surfaceY(x, z)); },
     visitor: () => visitors.current(),

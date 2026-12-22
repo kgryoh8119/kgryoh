@@ -12,6 +12,8 @@ import type { Fitness, FitnessId, Pace } from './body.ts';
 import type { Route } from './route.ts';
 import type { Cosmetic } from './wardrobe.ts';
 import type { OffState } from './offcourse.ts';
+import type { SnowState } from './snowpack.ts';
+import type { WindState } from './wind.ts';
 
 export type Mode =
   | 'walk'
@@ -319,6 +321,7 @@ export type GameEvent =
   | { type: 'banner'; text: string; level: LogEntry['level']; dur: number }
   | { type: 'hit'; dmg: number; head: boolean }
   | { type: 'terrain' }
+  | { type: 'gust' }
   | { type: 'arrive'; placeId: string }
   | { type: 'summit'; name: string; y: number }
   | { type: 'speech'; who: 'npc' | 'member' | 'me'; id: number; text: string }
@@ -449,11 +452,15 @@ export interface GameState {
   /** 足あと（仲間がたどる） */
   crumbs: { x: number; z: number; y: number }[];
   /** 1 フレームの環境（表示用） */
-  env: { airC: number; feelC: number; wind: number; /** 外の風（服で弱める前。画面の表示・音・雨の向き） */ windOut: number; signal: number; surfName: string; slopeDeg: number; exposure: number; snow: number; capacityW: number };
+  env: { airC: number; feelC: number; /** 画面に出す体感温度（外の風のまま。服の分は入れない） */ feelOut: number; wind: number; /** 外の風（服で弱める前。画面の表示・音・雨の向き） */ windOut: number; signal: number; surfName: string; slopeDeg: number; exposure: number; snow: number; capacityW: number };
   /** 目的地（ゴール）に着いたあとも歩き続ける */
   freeRoam: boolean;
   /** コース外の歩行（offcourse.ts） */
   off: OffState;
+  /** 雪庇・割れ目・踏み跡（snowpack.ts） */
+  snow: SnowState;
+  /** 風の向きと突風（wind.ts） */
+  wind: WindState;
   /** 確認モード（場所を選んで見て回る）：道から離れても道迷いにならない */
   sandbox?: boolean;
 }

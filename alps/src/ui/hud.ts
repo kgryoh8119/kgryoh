@@ -23,6 +23,8 @@ import { ROOMS, roomFor } from '../sim/interior.ts';
 import { souvenirsAt } from '../sim/souvenir.ts';
 import { souvenirCanvas } from '../render/souvenirart.ts';
 import { createRing } from './ring.ts';
+import { tentOf } from '../sim/camp.ts';
+import { GUST, gustOn } from '../sim/wind.ts';
 import { createOffCard, skillRows } from './offcard.ts';
 
 const touchUi = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
@@ -40,6 +42,8 @@ export interface HudOpts {
   labels(on: boolean): void;
   /** 山の名前を出しているか（保存した設定） */
   labelsOn(): boolean;
+  starLines(): boolean;
+  setStarLines(on: boolean): void;
   quit(): void;
   getQuality(): Quality;
   /** 写真を撮る（撮影モード） */
@@ -104,6 +108,7 @@ export function createHud(o: HudOpts): Hud {
   // 行動の輪と、大きなボタンのまわりに出す「いま要る物」の枠（輪の中のボタンの写し。押すと元のボタンを押す）
   const ring = createRing();
   const offCard = createOffCard(() => o.act('offgo'));
+  $('gustBtn').addEventListener('click', () => o.act('brace'));
   const quick = [0, 1, 2].map((i) => $(`qk${i}`) as HTMLButtonElement);
   for (const q of quick) q.addEventListener('click', () => { const src = q.dataset.for && $(q.dataset.for); if (src) (src as HTMLButtonElement).click(); });
   let quickT = 0, summitT = -1e9, clockT = 0;
@@ -342,7 +347,7 @@ export function createHud(o: HudOpts): Hud {
         ...(p.baby !== undefined ? [['赤ちゃん', p.baby > 70 ? 'ご機嫌' : p.baby > 30 ? 'ふつう' : 'ぐずっている（休んであやそう）'] as [string, string]] : []),
       ])));
       sheetBody.append(sec('まわり', kv([
-        ['気温', `${s.env.airC.toFixed(0)}℃（体感 ${s.env.feelC.toFixed(0)}℃）`],
+        ['気温', `${s.env.airC.toFixed(0)}℃（体感 ${s.env.feelOut.toFixed(0)}℃）`],
         ['風', `${s.env.windOut.toFixed(0)} m/s`],
         ['足もと', `${s.env.surfName}・斜度 ${s.env.slopeDeg.toFixed(0)}°`],
         ['電波', `${Math.round(s.env.signal * 100)}%`],
@@ -351,7 +356,7 @@ export function createHud(o: HudOpts): Hud {
       sheetBody.append(sec('持ち物', kv([
         ['水', `${g.n.water.toFixed(1)} / ${g.bottleL.toFixed(1)} L`],
         ['行動食', `${g.n.snack} 個`],
-        ['山ごはん', `${g.n.meal} 食${has(g, 'stove') ? `・ガス ${g.gasLeft} 回` : ''}`],
+        ['山ごはん', `${g.n.meal} 食${has(g, 'stove') ? `・ガス ${Math.round(g.gasLeft)} g` : ''}`],
         ['スマートフォン', has(g, 'phone') ? `${Math.round(p.phone)}%${has(g, 'battery') ? `・バッテリー ${Math.round(g.batteryLeft)}%` : ''}` : 'なし'],
         ['ヘッドランプ', has(g, 'lamp') ? `電池 ${g.lampHours.toFixed(1)} 時間` : 'なし'],
         ['救急用品', has(g, 'firstaid') ? `${g.firstAidLeft} 回分` : 'なし'],
@@ -502,6 +507,7 @@ export function createHud(o: HudOpts): Hud {
         sec('画質', q),
         sec('', grid('grid2',
           btn('山の名前', o.labelsOn() ? '表示している' : '隠している', () => { o.labels(!o.labelsOn()); syncLabels(); renderSheet(s); }, o.labelsOn()),
+          btn('星座線（夜）', o.starLines() ? '表示している' : '隠している', () => { o.setStarLines(!o.starLines()); renderSheet(s); }, o.starLines()),
           btn('ヒント', o.hints() ? '出す' : '出さない', () => { o.setHints(!o.hints()); renderSheet(s); }, o.hints()),
           btn('遊び方のてびき', '画面・操作・もしものとき', () => openSheet('guide')),
           btn('できごとの記録', '', () => openSheet('log')),
@@ -540,7 +546,7 @@ export function createHud(o: HudOpts): Hud {
     const note = (t: string) => extra.push(`<p class="note">${esc(t)}</p>`);
     if (q?.id === 'desk' && h) {
       if (h.lodge) btns.push(btn(checked ? '宿泊の手続き済み' : '泊まる', `1 泊 2 食 ${yen(h.lodge * n)}・朝 4:30 まで`, 'stay:lodge', checked, checked));
-      if (h.tent) btns.push(btn('テントを張る（外）', has(g, 'tent') ? yen(h.tent.price * n) : 'テントがない', 'stay:tent', false, !has(g, 'tent')));
+      if (h.tent) btns.push(btn('テントを張る（外）', tentOf(g) ? yen(h.tent.price * n) : 'テントがない', 'stay:tent', false, !tentOf(g)));
       if (h.charge) btns.push(btn('スマホを充電', h.charge === 'guest' ? (checked ? '宿泊者・1 時間' : '宿泊者のみ') : `${yen(h.charge)}・1 時間`, 'charge', false, h.charge === 'guest' && !checked));
       btns.push(btn('天気を聞く', '予報を教えてもらう', 'askWeather'));
       const [m, dd] = monthDay(s);
@@ -629,7 +635,7 @@ export function createHud(o: HudOpts): Hud {
     const checked = s.checkedIn === h.name;
     const btns: HTMLElement[] = [];
     if (h.lodge) btns.push(btn(checked ? '宿泊の手続き済み' : '泊まる', `1 泊 2 食 ${yen(h.lodge * people)}・朝 4:30 まで`, 'stay:lodge', checked, !open || checked));
-    if (h.tent) btns.push(btn('テントを張る', has(g, 'tent') ? `${yen(h.tent.price * people)}` : 'テントがない', 'stay:tent', false, !has(g, 'tent')));
+    if (h.tent) btns.push(btn('テントを張る', tentOf(g) ? `${yen(h.tent.price * people)}` : 'テントがない', 'stay:tent', false, !tentOf(g)));
     if (h.winterRoom && !open) btns.push(btn('冬期小屋に泊まる', yen(h.winterRoom * people), 'stay:winter'));
     if (h.water !== null) btns.push(btn(h.water === 0 ? '水をくむ' : '水を買う', `水筒 ${g.n.water.toFixed(1)} / ${g.bottleL.toFixed(1)} L`, 'buy:water', false, !open));
     if (h.shop) btns.push(btn('行動食を買う', '2 個 600 円', 'buy:snack', false, !open));
@@ -710,7 +716,7 @@ export function createHud(o: HudOpts): Hud {
       $('date').textContent = `${dateText(s.season, s.day)}・${s.day + 1}日目`;
       const w = WEATHER[s.weather.kind];
       $('wxIcon').textContent = s.light < 0.25 && s.weather.kind === 'clear' ? '🌙' : w.icon;
-      $('wxTxt').innerHTML = `${esc(w.label)} ${s.env.airC.toFixed(0)}℃<br><small>体感 ${s.env.feelC.toFixed(0)}℃・風 ${s.env.windOut.toFixed(0)} m/s</small>`;
+      $('wxTxt').innerHTML = `${esc(w.label)} ${s.env.airC.toFixed(0)}℃<br><small>体感 ${s.env.feelOut.toFixed(0)}℃・風 ${s.env.windOut.toFixed(0)} m/s</small>`;
       $('alt').textContent = Math.round(p.y).toLocaleString();
       const sc = $('btnScale');
       sc.textContent = s.slowReason ? '×1 ⚠' : s.scaleCap && s.scaleCap < s.timeScale ? `×${s.scaleCap} ${helpTarget(s, 22) ? '🙋' : '🚁'}` : `×${s.timeScale}`;
@@ -856,6 +862,10 @@ export function createHud(o: HudOpts): Hud {
         }
       } else helpKey = '';
       offCard.update(s);
+      // 突風：かがむ
+      const gu = gustOn(s);
+      $('gust').classList.toggle('hidden', !gu);
+      if (gu) { const on = s.wind.brace > 0; $('gustBtn').classList.toggle('on', on); $('gust').firstElementChild!.textContent = (s.wind.gust?.t ?? 0) < GUST.warn ? '💨 突風が来ます' : '💨 突風！'; $('gustBtn').innerHTML = on ? '<b>かがんでいます</b>' : `<b>かがむ${touchUi ? '' : '（Space）'}</b>`; }
       // できごと
       const last = s.log.slice(-2);
       const tk = last.map((l) => l.level + l.text).join('\n');

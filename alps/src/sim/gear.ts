@@ -1,12 +1,16 @@
 // 装備（パッキング）。重さ・かさ・数と、持っていると使える行動
 import type { SeasonId } from './season.ts';
+import { gasOf, gasPlan } from './camp.ts';
 
 export type ItemId =
   | 'water' | 'snack' | 'meal' | 'stove'
   | 'down' | 'rain' | 'winterwear' | 'helmet' | 'axe' | 'crampons' | 'wakan' | 'poles'
   | 'spikes' | 'rope' | 'gloves' | 'goggles' | 'balaclava' | 'knit' | 'boots' | 'sunglasses'
+  | 'gasS' | 'gasL' | 'gasCold' | 'windscreen'
+  | 'tentLight' | 'tentWinter'
   | 'tsuelt' | 'tent' | 'sleeping' | 'sleepingWinter'
   | 'bell' | 'firstaid' | 'lamp' | 'phone' | 'battery' | 'map' | 'camera'
+  | 'beacon' | 'probe' | 'shovel'
   | 'whistle' | 'firecracker' | 'spray' | 'nata' | 'rifle';
 
 export type ItemCat = '食料・水' | '服装' | '安全' | '冬・雪' | '泊まり' | '害獣対策' | '小物';
@@ -34,7 +38,11 @@ export const ITEMS: ItemDef[] = [
   { id: 'water', name: '水', cat: '食料・水', kg: 1.0, liters: 1.05, unit: 'L', max: 4, step: 0.5, note: '汗で 1 時間に 0.3〜0.8 L 失う。足りないと脱水（尾根の小屋では 1 L 約 200 円）' },
   { id: 'snack', name: '行動食', cat: '食料・水', kg: 0.06, liters: 0.15, unit: '個', max: 20, step: 1, note: '1 個 約 240 kcal。こまめに食べないとシャリバテ（力が出なくなる）' },
   { id: 'meal', name: '山ごはん（フリーズドライ）', cat: '食料・水', kg: 0.15, liters: 0.5, unit: '食', max: 6, step: 1, note: '1 食 約 550 kcal。テント泊・野宿の夕食と朝食に。お湯にはバーナーが要る' },
-  { id: 'stove', name: 'バーナー・ガス・コッヘル', cat: '食料・水', kg: 0.5, liters: 1.5, note: '温かい食事と飲み物。冬は雪を溶かして水を作れる' },
+  { id: 'stove', name: 'バーナー・コッヘル', cat: '食料・水', kg: 0.35, liters: 1.2, note: '温かい食事と飲み物。冬は雪を溶かして水を作れる。ガス缶が別に要る' },
+  { id: 'gasS', name: 'ガス缶（小・110 g）', cat: '食料・水', kg: 0.21, liters: 0.4, unit: '缶', max: 3, step: 1, note: 'お湯を 10 回ほど沸かせる。10℃ より寒いと火が弱くなる' },
+  { id: 'gasL', name: 'ガス缶（大・230 g）', cat: '食料・水', kg: 0.37, liters: 0.8, unit: '缶', max: 3, step: 1, note: '泊数の多い山行に。10℃ より寒いと火が弱くなる' },
+  { id: 'gasCold', name: '寒冷地用ガス缶（230 g）', cat: '食料・水', kg: 0.37, liters: 0.8, unit: '缶', max: 3, step: 1, note: '10℃ より寒い所に向く。雪を溶かして水を作る冬は多めに' },
+  { id: 'windscreen', name: 'バーナーの風よけ', cat: '食料・水', kg: 0.1, liters: 0.2, note: '風のある所でガスを節約できる' },
   { id: 'down', name: '防寒着（ダウン）', cat: '服装', kg: 0.35, liters: 4, note: '休憩・小屋・朝晩の冷え込みに。着ると冷えにくい' },
   { id: 'rain', name: 'レインウェア上下', cat: '服装', kg: 0.5, liters: 2, note: '雨で濡れない・風を防ぐ。濡れると体温が奪われる' },
   { id: 'winterwear', name: '冬用アウター（ハードシェル上下）', cat: '冬・雪', kg: 1.1, liters: 3.5, note: '冬山の強風と寒さに耐える（冬は必須）' },
@@ -49,9 +57,14 @@ export const ITEMS: ItemDef[] = [
   { id: 'crampons', name: 'アイゼン（12本爪）', cat: '冬・雪', kg: 0.9, liters: 1.5, note: '凍った雪の上で滑りにくくなる（残雪期・冬は必須）' },
   { id: 'spikes', name: '軽アイゼン（6本爪）', cat: '冬・雪', kg: 0.45, liters: 0.8, note: '夏の雪渓や緩い雪の斜面で滑りにくい。急な雪・凍った雪には 12 本爪が必要' },
   { id: 'wakan', name: 'ワカン（スノーシュー）', cat: '冬・雪', kg: 1.4, liters: 0, note: '深い雪で沈みにくく、ラッセルが楽になる' },
+  { id: 'beacon', name: 'ビーコン（雪崩トランシーバー）', cat: '冬・雪', kg: 0.25, liters: 0.4, note: '雪崩に埋まった人の位置を電波で探す。仲間も持ち、ゾンデ・スコップとそろえて使う' },
+  { id: 'probe', name: 'ゾンデ（プローブ）', cat: '冬・雪', kg: 0.3, liters: 0.8, note: '雪に刺して、埋まった人の深さを確かめる長い棒' },
+  { id: 'shovel', name: 'スコップ', cat: '冬・雪', kg: 0.7, liters: 1.5, note: '埋まった人を掘り出す。雪洞や、テントの整地にも使う' },
   { id: 'poles', name: 'ストック', cat: '安全', kg: 0.45, liters: 0, note: '下りの膝の負担と疲れを減らし、ふらつきにくい' },
   { id: 'tsuelt', name: 'ツェルト', cat: '泊まり', kg: 0.3, liters: 1, note: '非常用の簡易テント。ビバーク（野宿）で風雨をしのぐ' },
-  { id: 'tent', name: 'テント（1〜2人用）', cat: '泊まり', kg: 1.5, liters: 6, note: 'テント場で泊まれる（1 人 1 泊 約 2,000 円）' },
+  { id: 'tent', name: '自立式テント（1〜2人用）', cat: '泊まり', kg: 1.5, liters: 6, note: 'テント場で泊まれる（1 人 1 泊 約 2,000 円）。ポールだけで立ち、岩や雪の上でも張りやすい' },
+  { id: 'tentLight', name: '非自立式テント（1人用）', cat: '泊まり', kg: 0.95, liters: 4, note: '軽くて小さい。張り綱を留めて立てるので時間がかかり、強い風に弱い' },
+  { id: 'tentWinter', name: '冬用テント（外張り付き・2人用）', cat: '泊まり', kg: 2.2, liters: 9, note: '外張りで寒さと風に強い。重い' },
   { id: 'sleeping', name: '寝袋・マット（3シーズン）', cat: '泊まり', kg: 0.9, liters: 8, note: '快適温度 約 3℃。テント泊・野宿に' },
   { id: 'sleepingWinter', name: '冬用寝袋・マット', cat: '泊まり', kg: 1.9, liters: 14, note: '快適温度 約 -15℃。冬のテント泊に' },
   { id: 'bell', name: '熊鈴', cat: '害獣対策', kg: 0.05, liters: 0, note: '樹林帯でクマに人の存在を知らせ、出会いにくくする' },
@@ -99,8 +112,11 @@ export interface Loadout {
   bottleL: number;
   /** 応急処置の残り回数 */
   firstAidLeft: number;
-  /** バーナーのガスの残り（回） */
+  /** バーナーのガスの残り（g）と、そのうちの寒冷地用 */
   gasLeft: number;
+  gasCold: number;
+  /** テントのポールが折れている */
+  tentBroken?: boolean;
   /** モバイルバッテリーの残り（%） */
   batteryLeft: number;
   /** ヘッドランプの電池の残り（時間） */
@@ -114,12 +130,16 @@ export interface Loadout {
 
 export function makeLoadout(p: Packing, packLiters = 45, o: { kgAdj?: number; lampMul?: number } = {}): Loadout {
   const n = Object.fromEntries(ITEMS.map((i) => [i.id, p[i.id] ?? 0])) as Record<ItemId, number>;
+  // ガス缶を分ける前の計画（バーナーだけ選んである）には、小さい缶を 1 つ付ける
+  if (n.stove && p.gasS === undefined && p.gasL === undefined && p.gasCold === undefined) n.gasS = 1;
+  const gas = gasOf(n);
   return {
     pack: PACKS.find((q) => q.liters === packLiters) ?? PACKS[3],
     n,
     bottleL: Math.max(1, n.water),
     firstAidLeft: n.firstaid ? 2 : 0,
-    gasLeft: n.stove ? 8 : 0,
+    gasLeft: gas.left,
+    gasCold: gas.cold,
     batteryLeft: n.battery ? 200 : 0,
     lampHours: n.lamp ? 14 * (o.lampMul ?? 1) : 0,
     sprayLeft: n.spray ? 2 : 0,
@@ -183,7 +203,9 @@ export function recommendPacking(season: SeasonId, stay: StayStyle, nights: numb
   if (nights > 0) p.battery = 1;
   p.sunglasses = 1;
   if (season === 'spring' || season === 'winter') { p.axe = 1; p.crampons = 1; p.winterwear = 1; p.gloves = 1; p.boots = 1; }
-  if (season === 'winter') { p.wakan = 1; p.water = 1; p.stove = 1; p.meal = Math.max(p.meal ?? 0, nights * 2 + 1); p.goggles = 1; p.balaclava = 1; p.knit = 1; }
+  if (season === 'winter') { p.wakan = 1; p.water = 1; p.stove = 1; p.meal = Math.max(p.meal ?? 0, nights * 2 + 1); p.goggles = 1; p.balaclava = 1; p.knit = 1; p.beacon = 1; p.probe = 1; p.shovel = 1; }
+  if (p.stove) Object.assign(p, gasPlan(season, nights, stay === 'tent'));
+  if (stay === 'tent' && season === 'winter') { delete p.tent; p.tentWinter = 1; }
   const pack = stay === 'tent' || season === 'winter' ? 60 : stay === 'day' ? 30 : 45;
   return { packing: p, pack };
 }

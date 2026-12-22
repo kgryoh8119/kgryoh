@@ -242,7 +242,7 @@ function leafMat(tex: THREE.Texture | null, key: string): THREE.Material {
   m.onBeforeCompile = (sh) => {
     sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'));
   };
-  return patchMaterial(m, { key });
+  return patchMaterial(m, { key: `${key}-sway`, sway: 'leaf' });
 }
 
 export interface Alpine {
