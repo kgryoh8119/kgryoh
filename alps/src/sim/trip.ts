@@ -43,7 +43,7 @@ export function legsOf(t: Trip): Leg[] {
   for (let i = 1; i < t.at.length; i++) {
     const q = t.at[i], b = t.at[a];
     if (!q || !b) continue;
-    const std = t.plan!.stopH[i] - t.plan!.stopH[a], walk = (q.walk - b.walk) / 3600;
+    const H = t.plan!.dryH ?? t.plan!.stopH, std = H[i] - H[a], walk = (q.walk - b.walk) / 3600;
     out.push({ from: short(t.plan!.stops[a].name), to: short(t.plan!.stops[i].name), arrive: q.h, all: q.h - b.h, walk, std, ratio: std > 0.02 ? walk / std : 0 });
     a = i;
   }

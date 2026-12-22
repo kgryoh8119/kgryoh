@@ -25,6 +25,8 @@ export interface Route {
   stopIdx: number[];
   /** 各地点に着くまでのコースタイム（時間、出発から） */
   stopH: number[];
+  /** 雪で延びる前の、雪のない時期のコースタイム（冬・残雪期だけ。hours・stopH は雪で延びた見込み） */
+  dryH?: number[];
 }
 
 /** 区間を歩くのにかかる時間（秒）。標準的な登山者の目安（休憩を除く） */

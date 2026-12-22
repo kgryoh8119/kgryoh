@@ -4,7 +4,7 @@ import type { Prep } from '../sim/app.ts';
 import { packsTent } from '../sim/camp.ts';
 import { dayOfYear, FALLS, SEASON_ORDER, fallOfDate, sunTimes, withDate, withFall, type Fall, type SeasonId } from '../sim/season.ts';
 import { clockOf, escapes, hutsOnRoute, suggestHuts, suggestTurn } from '../sim/safety.ts';
-import { standardFor } from '../sim/stdtime.ts';
+import { snowRatio, snowRoute, standardFor } from '../sim/stdtime.ts';
 import { FUJI_RULE, fujiEntry } from '../sim/fujirules.ts';
 import { REGIONS, regionById, seasonOf, type RegionId } from '../sim/regions.ts';
 import { planRoute, hm, type Route } from '../sim/route.ts';
@@ -195,14 +195,14 @@ export function createPlanUi(opts: {
   }
 
   /** 地点の名前の並びから、ルート（コースタイムつき）を引く。結果は覚えておく */
-  function routeOf(stops: string[]): Route | null {
+  function routeOf(stops: string[], season = plan.season): Route | null {
     if (!terrain || !regionReady()) return null;
-    const key = stops.join('>');
+    const key = `${season}|${stops.join('>')}`;
     let r = routeCache.get(key);
     if (r === undefined) {
       const pl = stops.map((n) => placeByName(terrain!, n)).filter((q): q is Place => !!q);
       r = pl.length >= 2 && pl.length === stops.length ? planRoute(terrain, pl) : null;
-      if (r) r = standardFor(r, terrain.region.id);
+      if (r) r = snowRoute(terrain, standardFor(r, terrain.region.id), seasonOf(terrain.region, season));
       routeCache.set(key, r);
     }
     return r;
@@ -299,7 +299,7 @@ export function createPlanUi(opts: {
   function routeSummary(stops: string[]): string {
     if (!terrain || !regionReady()) return '';
     const rt = routeOf(stops);
-    return rt ? `${(rt.length / 1000).toFixed(1)} km・登り ${Math.round(rt.up)} m・下り ${Math.round(rt.down)} m・コースタイム 約${hm(rt.hours)}` : '道が見つからない';
+    return rt ? `${(rt.length / 1000).toFixed(1)} km・登り ${Math.round(rt.up)} m・下り ${Math.round(rt.down)} m・${rt.dryH ? `歩く時間の見込み 約${hm(rt.hours)}（雪で夏の ${snowRatio(rt).toFixed(1)} 倍。踏み跡がある日）` : `コースタイム 約${hm(rt.hours)}`}` : '道が見つからない';
   }
 
   /** 水と行動食の目安（コースの長さと水を足せる小屋から）。道がわからなければ null */
@@ -407,7 +407,7 @@ export function createPlanUi(opts: {
   function safetyOf(p: Plan): Safety {
     const none: Safety = { book: [], turn: null, suggest: null };
     if (!terrain || terrain.region.id !== planRegion(p)) return none;
-    const r = p.course === 'custom' && p.track ? fitOf(p.track.id)?.route ?? null : routeOf(planStops(p));
+    const r = p.course === 'custom' && p.track ? fitOf(p.track.id)?.route ?? null : routeOf(planStops(p), p.season);
     if (!r) return none;
     const se = withDate(withFall(seasonOf(terrain.region, p.season), fallOf(p)), onDate(p)), c = p.course === 'custom' ? null : courseById(p.course);
     const sp = c ? seasonPlan(c, p.season) : null;

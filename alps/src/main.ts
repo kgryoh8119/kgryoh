@@ -904,7 +904,7 @@ function settleTrip(s: GameState, courseId: string | null): string {
   if (outcome === 'full' || outcome === 'retreat') closeBookings(s);
   const trip: TripSummary = {
     courseId, outcome, summits: st.summits, season: s.season.id, play: s.play, nights: st.nights,
-    walkHours: st.walkT / 3600, ct: s.route ? s.route.hours : null, endClock: s.clock, days: s.day + 1,
+    walkHours: st.walkT / 3600, ct: s.route ? s.route.dryH?.at(-1) ?? s.route.hours : null, endClock: s.clock, days: s.day + 1,
     slips: st.slips, slides: st.slides, rockHits: st.rockHits, maxKg: st.maxKg, zoneT: st.zoneT, helmetBad: st.helmetBad, zones: st.zones,
     animals: st.animals, repelled: st.repelled, guarded: st.guarded, koyari: st.koyari, disturbed: st.disturbed, greeted: st.greeted, helped: st.helped, manner: (st.yielded ?? 0) + (st.tipped ?? 0), photos: st.photos, sunrise: st.sunrise,
     charaId: p.charaId, hazard: s.hazardLevel, party: s.party.length + 1, exp: s.off.exp, plants: s.off.plants,

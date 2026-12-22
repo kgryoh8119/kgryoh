@@ -50,7 +50,7 @@ import { topDist } from './yari.ts';
 import { cosmeticOf, defaultSel, type Cosmetic } from './wardrobe.ts';
 import { repel } from './party.ts';
 import { courseById, seasonPlan } from './mountains.ts';
-import { standardFor } from './stdtime.ts';
+import { snowRoute, standardFor } from './stdtime.ts';
 import { emptyShoes, fujiPace, sandSlip } from './fujiplay.ts';
 import { FUJI_RULE, fujiEntry } from './fujirules.ts';
 import { stepBokka } from './bokka.ts';
@@ -136,7 +136,7 @@ export function newGame(o: NewGameOptions): GameState {
   const stops = stopNames.map((n) => placeByName(terrain, n)).filter((p): p is Place => !!p);
   if (!stops.length) throw new Error(`地点が見つからない: ${stopNames.join(', ')}`);
   const plain = stops.length > 1 && !o.track ? planRoute(terrain, stops) : null;
-  const route = o.track?.route ?? (plain && standardFor(plain, terrain.region.id));
+  const calc = o.track?.route ?? (plain && standardFor(plain, terrain.region.id)), route = calc && snowRoute(terrain, calc, season);
   const start = route ? route.pts[0] : nearestTrail(terrain, stops[0].x, stops[0].z).pt;
   const fitId = o.fitness ?? 'normal';
   const fit = o.chara?.fit ?? FITNESS[fitId];
@@ -555,7 +555,7 @@ function rejoinAfterSlide(s: GameState) {
   const here: Place = { id: 'here', name: '現在地', kind: 'area', kana: '', x: p.x, z: p.z, y: p.y };
   const nr = planRoute(t, [here, ...rest], (k) => s.collapses.some((q) => Math.hypot(t.graph.x[k] - q.x, t.graph.z[k] - q.z) < q.r + 2));
   if (!nr) return;
-  s.route = nr;
+  s.route = snowRoute(t, nr, s.season);
   s.routeIdx = 0;
 }
 
@@ -1995,7 +1995,7 @@ export function setGoal(s: GameState, id: string) {
   const here: Place = { id: 'here', name: '現在地', kind: 'area', kana: '', x: p.x, z: p.z, y: p.y };
   const r = planRoute(t, [here, dest], (k) => s.collapses.some((q) => Math.hypot(t.graph.x[k] - q.x, t.graph.z[k] - q.z) < q.r + 2));
   if (!r) { say(s, `${dest.name}への道が見つからない`, 'warn'); return; }
-  s.route = r;
+  s.route = snowRoute(t, r, s.season);
   s.routeIdx = 0;
   s.freeRoam = false;
   say(s, `目的地を${dest.name}にした（${(r.length / 1000).toFixed(1)} km・↑${Math.round(r.up)} m ↓${Math.round(r.down)} m）`, 'info', 2);

@@ -1,4 +1,5 @@
 // 地震と落石。石は球として、地形（高さの格子）・岩陰の大岩・小屋・プレイヤーとぶつかる
+import { snowRoute } from './stdtime.ts';
 import { clamp } from './noise.ts';
 import { range, chance } from './rng.ts';
 import { signalOf } from './app.ts';
@@ -422,7 +423,7 @@ export function planDetour(s: GameState, tr: Trail, ci: number) {
     const nodes = shortestNodes(t, from, goal.node, blocked);
     if (nodes && nodes.length > 1) {
       const last = s.route.stops[s.route.stops.length - 1];
-      const r = routeFromNodes(t, nodes, [s.route.stops[0], last], [0, nodes.length - 1]);
+      const r = snowRoute(t, routeFromNodes(t, nodes, [s.route.stops[0], last], [0, nodes.length - 1]), s.season);
       s.route = r;
       s.routeIdx = 0;
       say(s, `登山道を使う別のルートに切り替えた（${last.name}まで ${(r.length / 1000).toFixed(1)} km）`, 'info', 3);

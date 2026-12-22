@@ -3,6 +3,10 @@
 import { coursesOf, type Course } from './mountains.ts';
 import type { Route } from './route.ts';
 import type { RegionId } from './regions.ts';
+import type { SeasonDef } from './season.ts';
+import { snowGuess, type Terrain } from './terrain.ts';
+import { edgeSeconds } from './route.ts';
+import { wadeMul } from './snowpack.ts';
 
 export function standardRoute(r: Route, c: Course | undefined): Route {
   const std = c?.std;
@@ -29,3 +33,27 @@ export function standardRoute(r: Route, c: Course | undefined): Route {
 /** 地点の並びが練習の山のコースと同じなら、そのコースの標準の時間にする */
 export const standardFor = (r: Route, region: RegionId): Route =>
   region === 'alps' ? r : standardRoute(r, coursesOf(region).find((c) => c.stops.length === r.stops.length && c.stops.every((n, i) => n === r.stops[i].name)));
+
+/**
+ * 冬・残雪期：雪で延びる分を、区間ごとの時間に入れる。歩く画面の雪の速さと同じ式（game.ts）で、
+ * 冬はふつうの踏み跡がある日（TRACE）、残雪期はアイゼンありの見込み。雪のない区間は夏のまま
+ */
+const TRACE = 0.6;
+/** 残雪期の硬い雪の上（アイゼンあり）の速さ。慎重に歩く分も入れて、通しで歩かせた時間（夏の 1.3〜1.45 倍）に合わせた */
+const HARD = 0.7;
+export function snowRoute(t: Terrain, r: Route, se: SeasonDef): Route {
+  if (r.dryH || (se.id !== 'winter' && se.id !== 'spring') || !Number.isFinite(se.snowline)) return r;
+  const P = r.pts, stopH = [0];
+  for (let n = 1; n < r.stops.length; n++) {
+    let a = 0, b = 0;
+    for (let i = r.stopIdx[n - 1] + 1; i <= r.stopIdx[n]; i++) {
+      const sec = edgeSeconds(Math.max(0.5, P[i].s - P[i - 1].s), P[i].y - P[i - 1].y, false, false);
+      const d = snowGuess(t, se, P[i].x, P[i].z);
+      a += sec; b += d <= 0.12 ? sec : sec / (se.id === 'winter' ? 0.85 * wadeMul(d, TRACE, false, 0) : HARD);
+    }
+    stopH.push(stopH[n - 1] + (r.stopH[n] - r.stopH[n - 1]) * (a > 0 ? b / a : 1));
+  }
+  return { ...r, stopH, hours: stopH[stopH.length - 1], dryH: r.stopH };
+}
+/** 雪で何倍かかるか（雪のない時期は 1） */
+export const snowRatio = (r: Route): number => (r.dryH ? r.hours / Math.max(0.01, r.dryH[r.dryH.length - 1]) : 1);

@@ -1022,28 +1022,35 @@ function addShelter(t: Terrain, s: Shelter) {
   t.shelters.push(s);
 }
 
+/** その季節の、マスの雪の深さ（m） */
+function seasonSnow(t: Terrain, se: SeasonDef, id: SeasonId, ix: number, iz: number): number {
+  const i = iz * t.nx + ix, h = t.h[i];
+  let d = 0;
+  if (Number.isFinite(se.snowline)) {
+    const [gx, gz] = cellSlope(t, ix, iz);
+    const g = Math.hypot(gx, gz);
+    const north = g > 0.05 ? gz / g : 0; // 北向き斜面（南ほど高い）で +1
+    const line = se.snowline - north * (id === 'spring' ? 260 : 80);
+    if (h > line) {
+      d = 0.25 + ((h - line) / 1000) * se.snowPer1000;
+      const e = t.exposure[i] / 255;
+      d *= 1.25 - 0.85 * e; // 尾根は風で飛ばされ、くぼみに吹きだまる
+      if (g > 1.0) d *= 0.15; // 岩壁には積もらない
+    }
+  }
+  return t.flags[i] & F.SNOWFIELD ? Math.max(d, id === 'autumn' ? 0.6 : 2.5) : d;
+}
+/** その季節の、地点の雪の深さの見込み（m）。地形の今の雪は変えない（計画の画面で使う） */
+export const snowGuess = (t: Terrain, se: SeasonDef, x: number, z: number): number =>
+  seasonSnow(t, se, se.id, Math.max(1, Math.min(t.nx - 2, Math.round(x / t.cell))), Math.max(1, Math.min(t.nz - 2, Math.round(z / t.cell))));
+
 /** 季節の積雪を計算する（冬は全面、残雪期は高い所と北向き・沢、夏は雪渓だけ） */
 export function applySeason(t: Terrain, id: SeasonId, fall?: Fall, on?: OnDate) {
   const se = withDate(withFall(seasonOf(t.region, id), fall), on);
   t.season = se;
-  const { nx, nz, h, flags, snow, exposure } = t;
+  const { nx, nz, flags, snow } = t;
   for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) {
-    const i = iz * nx + ix;
-    let d = 0;
-    if (Number.isFinite(se.snowline)) {
-      const [gx, gz] = cellSlope(t, ix, iz);
-      const g = Math.hypot(gx, gz);
-      const north = g > 0.05 ? gz / g : 0; // 北向き斜面（南ほど高い）で +1
-      const line = se.snowline - north * (id === 'spring' ? 260 : 80);
-      if (h[i] > line) {
-        d = 0.25 + ((h[i] - line) / 1000) * se.snowPer1000;
-        const e = exposure[i] / 255;
-        d *= 1.25 - 0.85 * e; // 尾根は風で飛ばされ、くぼみに吹きだまる
-        if (g > 1.0) d *= 0.15; // 岩壁には積もらない
-      }
-    }
-    if (flags[i] & F.SNOWFIELD) d = Math.max(d, id === 'autumn' ? 0.6 : 2.5);
-    snow[i] = d;
+    snow[iz * nx + ix] = seasonSnow(t, se, id, ix, iz);
   }
   // 残雪期・夏は雪渓のまわりにも少し広げる
   if (se.snowfieldGrow > 0) {
