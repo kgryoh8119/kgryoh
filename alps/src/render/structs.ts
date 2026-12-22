@@ -175,13 +175,15 @@ export function buildStairs(g: GeoBuf, R: RunArrays, a: number, b: number, surf:
 }
 
 /** 木道：2 枚の板を 2 m ごとに継ぎ、1 m ごとの横木と杭で支える */
+/** 木道の板の外側の端まで（中心から、m）。幅 26 cm の板を 2 枚並べる */
+export const BOARD_HALF = 0.275;
 export function buildBoardwalk(g: GeoBuf, R: RunArrays, a: number, b: number, surf: (x: number, z: number) => number) {
   for (let k = a; k < b; k += 10) {
     const k1 = Math.min(b, k + 10);
-    for (const sd of [-0.15, 0.15]) {
+    for (const sd of [-0.14, 0.14]) {
       const pa = P(R, k, R.walk[k] - 0.025, sd), pb = P(R, k1, R.walk[k1] - 0.025, sd);
       const shade = 0.85 + 0.25 * hash2(Math.round(R.X[k] * 3), Math.round(R.Z[k] * 3) + (sd > 0 ? 7 : 0), 5);
-      g.box([(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2, (pa[2] + pb[2]) / 2], sub(pb, pa), [0, 1, 0], len3(sub(pb, pa)) / 2 - 0.01, 0.025, 0.12, WOOD_OLD, shade);
+      g.box([(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2, (pa[2] + pb[2]) / 2], sub(pb, pa), [0, 1, 0], len3(sub(pb, pa)) / 2 - 0.01, 0.025, 0.133, WOOD_OLD, shade);
     }
     for (let q = k; q < k1; q += 5) {
       const c = P(R, q, R.walk[q] - 0.09);

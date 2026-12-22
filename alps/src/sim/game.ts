@@ -433,6 +433,16 @@ function rejoinAfterSlide(s: GameState) {
   s.routeIdx = 0;
 }
 
+/** 経路の i 番目の前後が木道か */
+function boardAhead(s: GameState, i: number): boolean {
+  const g = s.terrain.graph, P = s.route!.pts;
+  for (let k = Math.max(0, i - 1); k <= Math.min(P.length - 1, i + 2); k++) {
+    const n = P[k].node;
+    if (n >= 0 && s.terrain.trails[g.trail[n]]?.pts[g.pt[n]]?.feat === 'board') return true;
+  }
+  return false;
+}
+
 function autoDir(s: GameState): [number, number] | null {
   const r = s.route, p = s.player;
   if (!r) return null;
@@ -471,8 +481,10 @@ function autoDir(s: GameState): [number, number] | null {
   r.stops.forEach((q, k) => { if (q.kind === 'peak' && r.stopIdx[k] >= i0 && r.stopIdx[k] < cap) cap = r.stopIdx[k]; });
   // 槍の穂先は、道（ペンキの印）から 1.3 m より外は岩壁。4 m 先をめざすと、つづら折りの角を切って岩壁に出るので、
   // 道の上でいちばん近い所から、道に沿って 1.6 m 先をめざす。ハシゴの向こうの端と山頂では、いったんそこをめざす
+  // 木道も同じ：板の幅は 60 cm ほどなので、4 m 先をめざして角を切ると板から 1 m も外れる
   const Y = s.terrain.yari;
-  if (Y && Math.abs(p.x - Y.x) < 110 && Math.abs(p.z - Y.z) < 110) {
+  const nearYari = !!Y && Math.abs(p.x - Y.x) < 110 && Math.abs(p.z - Y.z) < 110;
+  if (nearYari || boardAhead(s, i0)) {
     let lim = cap;
     if (lim <= i0) {
       if (Math.hypot(P[lim].x - p.x, P[lim].z - p.z) >= 3) return [P[lim].x - p.x, P[lim].z - p.z];
@@ -481,7 +493,8 @@ function autoDir(s: GameState): [number, number] | null {
     }
     // 道の上のいちばん近い所（ハシゴは上下に重なるので、高さの違いも距離に入れる）
     let bk = i0, bf = 0, bd = Infinity;
-    for (let k = Math.max(0, i0 - 1); k < Math.min(lim, i0 + 10); k++) {
+    // 木道では今の点から前だけを見る（小屋への枝道の折り返しで、行きの道を選ぶと向きが打ち消し合って止まる）
+    for (let k = nearYari ? Math.max(0, i0 - 1) : i0; k < Math.min(lim, i0 + 10); k++) {
       const a = P[k], b = P[k + 1], ex = b.x - a.x, ez = b.z - a.z, L2 = ex * ex + ez * ez;
       const f = L2 > 0 ? clamp(((p.x - a.x) * ex + (p.z - a.z) * ez) / L2, 0, 1) : 0;
       const d = Math.hypot(a.x + ex * f - p.x, a.z + ez * f - p.z, a.y + (b.y - a.y) * f - p.y);
