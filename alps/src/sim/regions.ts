@@ -4,7 +4,7 @@
 import { SEASONS, type SeasonDef, type SeasonId } from './season.ts';
 import type { WeatherKind } from './weather.ts';
 
-export type RegionId = 'alps' | 'takao' | 'tanzawa' | 'tanigawa';
+export type RegionId = 'alps' | 'takao' | 'tanzawa' | 'tanigawa' | 'fuji';
 
 export interface RegionDef {
   id: RegionId;
@@ -27,8 +27,10 @@ export interface RegionDef {
    * 谷川岳は豪雪と強い風で森林限界が低く（1,500〜1,600 m）、北アルプスの 2,450 m あたりにあたる
    */
   vegShift: number;
-  /** 森林限界より上：ハイマツ（北アルプス）か、ササの草原（谷川岳） */
-  above: 'haimatsu' | 'sasa';
+  /** 森林限界より上：ハイマツ（北アルプス）か、ササの草原（谷川岳）か、溶岩と砂れき（富士山。ハイマツは生えていない） */
+  above: 'haimatsu' | 'sasa' | 'lava';
+  /** 高山病の強い山域：登る速さと、体の慣れで決める（physio.ts） */
+  thinAir?: boolean;
   /** この高さ（m）より下のゆるい所は、町と畑で森ではない（地図の植生は町の中まで広がって入るため。推定） */
   townY?: number;
   /** 携帯電話の電波：尾根で届き始める高さと、よく届く高さ（m） */
@@ -115,6 +117,30 @@ export const REGIONS: RegionDef[] = [
         summer: { clear: 3.5, cloudy: 3, fog: 3, rain: 1.8, thunder: 1.4, storm: 0.3 },
         autumn: { clear: 4, cloudy: 3, fog: 2.5, rain: 1.6, storm: 0.4, snow: 0.3 },
         winter: { clear: 1.6, cloudy: 2, snow: 4, blizzard: 2, fog: 0.8 },
+      },
+    },
+  },
+  {
+    id: 'fuji', name: '富士山', note: '日本一高い 3,776 m。吉田・富士宮・須走・御殿場の 4 つのルート。五合目から一気に登るので高山病に注意',
+    lonW: 138.692, lonE: 138.806, latN: 35.402, latS: 35.328, cell: 15, dem: { kind: 'dem_png', z: 14 },
+    sun: { lat: 35.36, lon: 138.73 }, vegShift: 0, above: 'lava', thinAir: true, signalY: [1300, 2300], signalDir: [0, 1], ridgeY: 2500,
+    parkRule: '富士山（富士箱根伊豆国立公園）では、五合目から上でテントは張れない（命を守るための緊急のビバークを除く）',
+    // 五合目から下の林だけ（森の外では出ない。割合は推定）
+    fauna: { shika: 0.05, kamoshika: 0.03, bear: 0.004 },
+    season: {
+      spring: { label: '春（5月上旬・閉山中）', note: '雪と氷が残り、滑ると止まらない。登山道は通行止めの時期。上級者向け', snowline: 2350, snowPer1000: 1.6, crowd: 0.03, snowfieldGrow: 0 },
+      summer: { label: '夏（8月上旬・開山中）', note: '山小屋が開く季節。山頂は真夏でも朝は 5℃ 前後。高山病・渋滞・雷に注意', snowfieldGrow: 0 },
+      autumn: { label: '秋（10月上旬・閉山中）', note: '山小屋は閉まり、登山道は通行止めの時期。山頂は氷点下で風が強い。上級者向け', crowd: 0.04 },
+      winter: { label: '冬（12月末・閉山中）', note: '岩のように硬い氷と、人が飛ばされるほどの風。日本でいちばん厳しい冬山のひとつ。上級者向け', snowline: 1700, snowPer1000: 0.7, crowd: 0.02 },
+    },
+    // ほかの山から離れた高い山で、雲より上に出ることも多いが、風が強い（割合は推定）
+    climate: {
+      change: 0.4,
+      weights: {
+        spring: { clear: 4, cloudy: 2.5, fog: 1.5, rain: 1, snow: 1, storm: 0.8, blizzard: 0.5 },
+        summer: { clear: 4.5, cloudy: 2.5, fog: 2.2, rain: 1.2, thunder: 1.1, storm: 0.3 },
+        autumn: { clear: 5, cloudy: 2.5, fog: 1.2, rain: 1, storm: 0.9, snow: 0.3 },
+        winter: { clear: 5, cloudy: 2, snow: 1.2, blizzard: 2 },
       },
     },
   },

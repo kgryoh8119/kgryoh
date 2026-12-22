@@ -12,6 +12,7 @@ import type { GameState, GameEvent, Npc } from '../sim/state.ts';
 import type { WeatherKind } from '../sim/weather.ts';
 import { dayOfYear, sunPosition } from '../sim/season.ts';
 import { charaById, bodyScale } from '../sim/chara.ts';
+import { createLamps } from './lamps.ts';
 import { LAYER_FAR, LAYER_NEAR, U, setLayer } from './shared.ts';
 import { createGround, NEAR_H } from './ground.ts';
 import { createSky } from './sky.ts';
@@ -182,6 +183,9 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
   const lamp = new THREE.SpotLight(0xfff2dc, 0, 70, 0.5, 0.55, 2);
   lamp.layers.enableAll();
   scene.add(lamp, lamp.target);
+
+  const lamps = createLamps();
+  scene.add(lamps.group);
 
   const cam: CamState = { yaw: 0, pitch: 0.32, dist: 9, mode: 'follow', manual: 0, focus: { x: 0, y: 0, z: 0 } };
   const target = new THREE.Vector3();
@@ -1039,6 +1043,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     if (s) {
       syncHelis(s, dt);
       syncPeople(s, dt);
+      lamps.update(s, day < 0.45 && !roomOn, ground.inNear);
       signs.update(s.terrain, s.player.x, s.player.z);
       stepPuffs(dt);
       props.update(s, dt, ground.inNear);

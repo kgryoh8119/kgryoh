@@ -134,6 +134,7 @@ export function applyFeatures(t: Terrain) {
   // 練習の山：始点と終点（緯度・経度）と長さで決めた区間。道の上の点のうち、両端からの距離の和が長さと同じくらいのもの
   const ll = ([lat, lon]: [number, number]) => ({ x: (lon - t.meta.lonW) * t.meta.mLon, z: (t.meta.latN - lat) * t.meta.mLat });
   const segs = (practiceOf(t.region.id)?.segs ?? []).map((s) => ({ s, a: ll(s.a), b: ll(s.b) }));
+  const sand = (practiceOf(t.region.id)?.sand ?? []).map((L) => L.map(ll));
   if (alps) applyRidgeGear(t, paths);
   for (const tr of paths) {
     if (tr.oneway) continue;
@@ -144,6 +145,7 @@ export function applyFeatures(t: Terrain) {
       if (s.kind === 'chain') p.chain = true;
       else p.feat = s.kind;
     }
+    for (const L of sand) for (const p of tr.pts) if (nearLine(L, p.x, p.z, 14)) p.sand = true;
     for (const p of tr.pts) {
       const g = Math.abs(p.grade);
       for (const { s, p: at, not } of spots) {
@@ -161,6 +163,15 @@ export function applyFeatures(t: Terrain) {
   t.bridges = findBridges(t);
   t.benches = alps ? findBenches(t) : [];
   t.helipads = alps ? findHelipads(t) : [];
+}
+
+/** 折れ線から r m の内か */
+function nearLine(L: { x: number; z: number }[], x: number, z: number, r: number) {
+  for (let i = 1; i < L.length; i++) {
+    const a = L[i - 1], dx = L[i].x - a.x, dz = L[i].z - a.z, u = clamp(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+    if (Math.hypot(a.x + dx * u - x, a.z + dz * u - z) < r) return true;
+  }
+  return false;
 }
 
 /**

@@ -264,6 +264,13 @@ function span(b: Buf, q: NonNullable<Marks['bridge']>, k: number, n: number, t: 
 /** 石碑・石仏・風向計・太陽光パネル（大きさは推定） */
 function bit(b: Buf, q: Marks['bits'][number], y: number) {
   const { x, z } = q;
+  if (q.kind === 'torii') {
+    // 白木の鳥居：2 本の柱と貫・笠木。道をまたぐ
+    const sx = Math.cos(q.yaw), sz = -Math.sin(q.yaw), P = (o: number, h: number): V3 => [x + sx * o, y + h, z + sz * o];
+    for (const o of [-1.5, 1.5]) b.bar(P(o, -0.4), P(o * 0.94, 3), 0.11, WOOD_OLD);
+    b.bar(P(-1.75, 2.35), P(1.75, 2.35), 0.08, WOOD_OLD); b.bar(P(-2.1, 3.05), P(2.1, 3.05), 0.13, WOOD_OLD, 0.9); b.bar(P(0, 2.35), P(0, 3), 0.07, WOOD_OLD);
+    return;
+  }
   if (q.kind === 'vane') { b.bar([x, y - 0.2, z], [x, y + 5, z], 0.045, STEEL); b.bar([x - 0.5, y + 4.9, z], [x + 0.5, y + 4.9, z], 0.025, STEEL_D); b.box([x + 0.45, y + 4.95, z], [0.16, 0, 0], [0, 0.14, 0], [0, 0, 0.01], STEEL_D, 1, true); }
   else for (const o of [-1.1, 1.1]) { b.box([x + o, y + 1, z], [1, 0, 0], [0, 0.03, 0.02], [0, -0.35, 0.7], C(34, 46, 78), 1, true); for (const u of [-0.8, 0.8]) b.bar([x + o + u, y - 0.2, z - 0.4], [x + o + u, y + 1.15, z - 0.4], 0.04, STEEL); }
 }
@@ -352,12 +359,12 @@ function boardMat(text: string, sub: string | undefined, ratio: number) {
   return patchMaterial(new THREE.MeshLambertMaterial({ map }), { key: 'lm-board' });
 }
 
-const CROP = C(116, 114, 104), CROP_D = C(142, 132, 116), PALE = C(218, 213, 202), PALE_D = C(168, 164, 154);
+const CROP = C(116, 114, 104), CROP_D = C(142, 132, 116), PALE = C(218, 213, 202), PALE_D = C(168, 164, 154), LAVA = C(74, 64, 61), LAVA_D = C(104, 68, 56);
 const ICO = (() => { const g = new THREE.IcosahedronGeometry(1, 0), p = g.attributes.position, v: V3[] = [], idx: number[] = []; for (let i = 0; i < p.count; i++) { const q: V3 = [p.getX(i), p.getY(i), p.getZ(i)]; let k = v.findIndex((w) => Math.hypot(w[0] - q[0], w[1] - q[1], w[2] - q[2]) < 1e-3); if (k < 0) { k = v.length; v.push(q); } idx.push(k); } return { v, idx }; })();
 /** 稜線の岩：角ばった塊。半分ほど地面に埋める */
-function crop(b: Buf, x: number, y: number, z: number, s: number, seed: number, white = false) {
+function crop(b: Buf, x: number, y: number, z: number, s: number, seed: number, white = false, lava = false) {
   const i0 = b.pos.length / 3, a = hash2(seed, 1, 5) * 6.28, cs = Math.cos(a), sn = Math.sin(a), tall = 0.6 + 0.5 * hash2(seed, 2, 5), tint = hash2(seed, 3, 5);
-  const col = new THREE.Color().copy(white ? PALE : CROP).lerp(white ? PALE_D : CROP_D, tint).multiplyScalar(0.85 + 0.3 * hash2(seed, 4, 5));
+  const col = new THREE.Color().copy(lava ? LAVA : white ? PALE : CROP).lerp(lava ? LAVA_D : white ? PALE_D : CROP_D, tint).multiplyScalar(0.85 + 0.3 * hash2(seed, 4, 5));
   ICO.v.forEach((v, i) => {
     const k = 0.72 + 0.5 * hash2(seed, i, 6), vx = v[0] * k * s * 0.8, vz = v[2] * k * s * 0.55, vy = v[1] * k * s * tall * 0.75;
     b.v([x + vx * cs + vz * sn, y + vy + s * 0.12, z - vx * sn + vz * cs], col, 0.8 + 0.25 * v[1]);
@@ -441,7 +448,7 @@ export function createLandmarks(): Landmarks {
     for (const r of M.ropes) r.posts.forEach((p, i) => { ropePost(at(p.x, p.z), r, i, t); if (i) for (let k = 0; k < 6; k++) cable(at(p.x, p.z), r, i, k, 0); });
     if (M.bridge) for (let k = 0; k < 34; k++) span(at(M.bridge.a.x, M.bridge.a.z), M.bridge, k, 34, t, 0);
     if (M.statue) statue(at(M.statue.x, M.statue.z), M.statue.x, heightBase(t, M.statue.x, M.statue.z), M.statue.z, M.statue.yaw);
-    for (const c of M.crops) if (c.s > 1.5) crop(at(c.x, c.z), c.x, heightBase(t, c.x, c.z), c.z, c.s, c.seed);
+    for (const c of M.crops) if (c.s > 1.5) crop(at(c.x, c.z), c.x, heightBase(t, c.x, c.z), c.z, c.s, c.seed, false, t.region.above === 'lava');
     if (M.tono) tono.buildings(at(M.tono.x, M.tono.z), M.tono, snowAt(t, M.tono.x, M.tono.z));
     for (const b of tiles.values()) { const m = new THREE.Mesh(b.geometry(), matF); m.layers.set(LAYER_FAR); far.push(m); group.add(m); }
     boards = M.boards.map((q) => {
@@ -477,7 +484,7 @@ export function createLandmarks(): Landmarks {
     const vis = (p: { x: number; z: number }, r = 220) => D(p) < r && inNear(p.x, p.z, 3);
     for (const q of M.tables) if (vis(q)) table(b, q.x, surf(q.x, q.z), q.z, q.yaw);
     for (const q of M.benches) if (vis(q)) bench(b, q.x, surf(q.x, q.z), q.z, q.yaw);
-    for (const q of M.crops) if (vis(q, q.s > 1.5 ? 500 : 220)) crop(b, q.x, surf(q.x, q.z), q.z, q.s, q.seed);
+    for (const q of M.crops) if (vis(q, q.s > 1.5 ? 500 : 220)) crop(b, q.x, surf(q.x, q.z), q.z, q.s, q.seed, false, t.region.above === 'lava');
     if (M.statue && inNear(M.statue.x, M.statue.z, 3)) statue(b, M.statue.x, surf(M.statue.x, M.statue.z), M.statue.z, M.statue.yaw);
     for (const f of M.fences) for (let i = 1; i < f.length; i++) {
       const p = f[i - 1], q = f[i], n = Math.ceil(Math.hypot(q.x - p.x, q.z - p.z) / 1.8);

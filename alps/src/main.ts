@@ -148,6 +148,7 @@ function who() {
 }
 const planUi = createPlanUi({
   onGo: (p) => start(p), onScreen: (id) => screen(id), who, career, locker,
+  money: () => who().cs.money,
   sel: () => selOf(charaUi.current()),
   commit: () => charaUi.commit(),
   onShop: () => book.showShop(() => planUi.showPack()),

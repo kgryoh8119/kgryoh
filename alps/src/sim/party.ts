@@ -1,4 +1,5 @@
 // 仲間（パーティ）・すれ違う登山者・動物
+import { sunriseJam } from './fujiplay.ts';
 import { clamp } from './noise.ts';
 import { range, chance, pick } from './rng.ts';
 import { rollSize, speciesById, raichoWeight, monthOfDoy, gameDoy } from './zukan.ts';
@@ -74,7 +75,7 @@ export function stepParty(s: GameState, dt: number) {
     m.moving = v > 0.05;
     const eta = groundAt(t, m.x, m.z).surf === S.TRAIL ? 1.2 : 1.5;
     m.metabolicW = m.moving ? memberMetW(m, v, clamp(grade, -1, 1), eta) : 110;
-    stepBody(m, { fit: m.fit, y: m.y, feelC: s.env.feelC, clo: p.wearDown ? 1.8 : 1.0, moving: m.moving, sleeping: false, play: s.play, dt });
+    stepBody(m, { fit: m.fit, y: m.y, feelC: s.env.feelC, clo: p.wearDown ? 1.8 : 1.0, moving: m.moving, sleeping: false, play: s.play, dt, thinAir: s.terrain.region.thinAir });
     // 自分の荷物から食べたり飲んだりする
     if (m.energy < 800 && m.gut < 100) m.gut += 240;
     if (m.thirst > 0.5) m.thirst -= 0.25;
@@ -117,12 +118,14 @@ function pathAround(s: GameState): { pts: { x: number; z: number; y: number }[];
 export function stepNpcs(s: GameState, dt: number) {
   const p = s.player, t = s.terrain;
   const h = s.clock;
-  const timeF = h < 3.5 || h > 19 ? 0 : h < 5 ? 0.3 : h < 16 ? 1 : h < 18 ? 0.4 : 0.1;
+  // 富士山の開山期は、ご来光をめざして夜通し登る人がいる
+  const timeF = sunriseJam(s) ? 1 : s.terrain.region.id === 'fuji' && s.season.id === 'summer' && (h < 3.5 || h > 19) ? 0.35 : h < 3.5 || h > 19 ? 0 : h < 5 ? 0.3 : h < 16 ? 1 : h < 18 ? 0.4 : 0.1;
+  const jam = sunriseJam(s);
   const crowd = s.season.crowd * crowdMul(s);
   const maxN = Math.round(2 + 10 * crowd * timeF);
   let moving = 0;
   for (const n of s.npcs) if (!n.still) moving++;
-  if (moving < maxN && chance(s.rng, (dt / 60) * crowd * timeF * 1.2)) spawnNpc(s);
+  if (moving < maxN && chance(s.rng, (dt / 60) * crowd * timeF * 1.2 * (jam ? 6 : 1))) spawnNpc(s, jam ? { toward: false } : {});
   stepCrowds(s, timeF);
   for (let i = s.npcs.length - 1; i >= 0; i--) {
     const n = s.npcs[i];

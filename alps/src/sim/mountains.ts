@@ -74,6 +74,8 @@ export interface Course {
    * 残雪期（5 月上旬）に上級者向けと示すコース。行程と判定は変えず、計画の画面で理由を示し、
    * turnBack 時を過ぎたら知らせ、難しい区間の手前の小屋（back.at）で引き返す案内を出す
    */
+  /** 夏のほかは、どの季節もこの行程（富士山の開山期の外） */
+  off?: { stay: StayStyle; nights: number; start: number; turnBack: number; plan: string; hard: string };
   spring?: { hard: string; turnBack: number; back: { at: string; to: string; why: string } };
   note: string;
   /** ヘルメット必携の区間がある・あった方がいい */
@@ -86,7 +88,7 @@ export interface Course {
   /** ボッカ（荷物運び）の練習：from で kg の水を背負い、to で小屋に届ける（bokka.ts） */
   bokka?: { from: string; to: string; kg: number };
   /** 練習の山のコース：公表されている標準の時間（分、休憩なし）・距離（km）。to があればその地点まで（片道）。legs は時間の分かっている区間（はじめから順に、分）。テストでゲームのコースタイムと比べる */
-  std?: { min: number; km?: number; src: string; to?: string; legs?: number[] };
+  std?: { min: number; km?: number; src: string; to?: string; down?: number; legs?: number[] };
 }
 
 export const courseLevel = (c: Course): CourseLevel => (c.stars <= 2 ? '初級' : c.stars === 3 ? '中級' : '上級');
@@ -229,6 +231,7 @@ export const regionOfCourse = (id: string): RegionId => PRACTICE.find((r) => r.c
 
 /** その季節の行程（泊まり方・泊数・出発時刻）。冬は冬用の行程があればそれ。残雪期は行程はそのままで、上級者向けの理由だけ足す */
 export function seasonPlan(c: Course, season: string): { stay: StayStyle; nights: number; start: number; plan: string; turnBack?: number; hard?: string } {
+  if (season !== 'summer' && c.off) return { ...c.off };
   if (season === 'winter' && c.winter) return { ...c.winter };
   const base = { stay: c.stay, nights: c.nights, start: c.start, plan: c.plan };
   return season === 'spring' && c.spring ? { ...base, turnBack: c.spring.turnBack, hard: c.spring.hard } : base;

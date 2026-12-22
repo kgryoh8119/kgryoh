@@ -569,7 +569,7 @@ export function createProps(): Props {
         col.copy(srgb(52, 82, 56)).multiplyScalar(0.8 + 0.4 * hash2(gx, gz, 14));
         put(shrub, near, b.x, y, b.z, b.rot, b.sx, b.sy, b.sz, col);
       } else {
-        col.copy(t.ground[b.i] === S.ROCK ? srgb(128, 120, 112) : srgb(156, 148, 136)).multiplyScalar(0.85 + 0.3 * hash2(gx, gz, 18));
+        col.copy(t.region.above === 'lava' ? (hash2(gx, gz, 19) < 0.25 ? srgb(112, 72, 58) : srgb(80, 70, 67)) : t.ground[b.i] === S.ROCK ? srgb(128, 120, 112) : srgb(156, 148, 136)).multiplyScalar(0.85 + 0.3 * hash2(gx, gz, 18));
         if (t.snow[b.i] > 0.3) col.lerp(srgb(230, 234, 242), 0.6);
         put(rocks, near, b.x, y, b.z, b.rot, b.sx, b.sy, b.sz, col);
       }
@@ -577,7 +577,7 @@ export function createProps(): Props {
     // 落石から身を守れる大岩
     for (const sh of t.shelters) {
       if (!inNear(sh.x, sh.z, sh.r)) continue;
-      col.copy(srgb(116, 110, 104));
+      col.copy(t.region.above === 'lava' ? srgb(78, 69, 66) : srgb(116, 110, 104));
       if (t.snow[cellAt(sh.x, sh.z)] > 0.3) col.lerp(srgb(230, 234, 242), 0.4);
       put(shelterMesh, true, sh.x, heightAt(t, sh.x, sh.z) - sh.r * 0.25, sh.z, sh.x, sh.r * 2.1, sh.r * 2.0, sh.r * 2.1, col);
     }
@@ -618,7 +618,7 @@ export function createProps(): Props {
   // ---- 登山道の帯
   function buildTrailRibbon(t: Terrain, px: number, pz: number, inNear: (x: number, z: number, m?: number) => boolean, surf: (x: number, z: number) => number) {
     const pos: number[] = [], nor: number[] = [], cols: number[] = [], idx: number[] = [];
-    const cPath = srgb(150, 128, 98), cRock = srgb(130, 118, 104), cSnow = srgb(220, 222, 228);
+    const lava = t.region.above === 'lava', cPath = lava ? srgb(114, 96, 86) : srgb(150, 128, 98), cRock = lava ? srgb(96, 82, 76) : srgb(130, 118, 104), cSnow = srgb(220, 222, 228);
     const addStrip = (pts: { x: number; z: number; chain?: boolean }[], width: number, c0: THREE.Color, lift: number) => {
       if (pts.length < 2) return;
       const base = pos.length / 3;

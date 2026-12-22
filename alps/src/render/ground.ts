@@ -25,12 +25,14 @@ type RGB = [number, number, number];
 const C = (r: number, g: number, b: number): RGB => { const c = srgb(r, g, b); return [c.r, c.g, c.b]; };
 
 /** 季節ごとの地表の色 */
-function palette(season: SeasonId) {
-  const base = {
+function palette(season: SeasonId, lava = false) {
+  const base0 = {
     conifer: C(48, 76, 44), broad: C(76, 112, 50), haimatsu: C(60, 94, 50), sasa: C(96, 126, 58), meadow: C(128, 142, 88),
     scree: C(150, 143, 132), rock: C(118, 111, 104), cliff: C(100, 96, 93), gravel: C(186, 181, 170), water: C(62, 104, 116),
     snow: C(236, 240, 248), road: C(150, 148, 142), trail: C(160, 138, 104), field: C(112, 124, 84), town: C(128, 126, 116),
   };
+  // 富士山：黒っぽい溶岩と、赤茶けた火山の砂れき
+  const base = lava ? { ...base0, scree: C(94, 80, 74), rock: C(84, 74, 70), cliff: C(74, 65, 62), gravel: C(100, 86, 80), trail: C(118, 98, 88), haimatsu: C(98, 100, 66), meadow: C(112, 116, 74) } : base0;
   if (season === 'autumn') {
     return { ...base, broad: C(176, 92, 38), broad2: C(206, 150, 46), meadow: C(142, 126, 80), sasa: C(110, 118, 60), field: C(140, 126, 80) };
   }
@@ -77,7 +79,12 @@ function cellColor(t: Terrain, pal: Pal, i: number, slope: number, out: number[]
   } else if (g === S.HAIMATSU) c = pal.haimatsu;
   else if (g === S.MEADOW) c = v === V.SASA ? pal.sasa : pal.meadow;
   else c = pal.meadow;
-  if (t.region.id !== 'alps') {
+  if (t.region.above === 'lava') {
+    // 富士山：赤い砂れきの帯と黒い砂れきのむら。草は上へ行くほどまばら（オンタデなど）
+    const ix = i % t.nx, iz = Math.floor(i / t.nx), n = 0.5 + 0.5 * t.noiseA(ix / 23, iz / 23), m = 0.5 + 0.5 * t.noiseB(ix / 7, iz / 7);
+    if (g === S.SCREE || g === S.ROCK) c = mix3(mix3(c, LAVA_RED, 0.75 * smoothstep(0.55, 0.8, n) * smoothstep(2300, 2900, y)), LAVA_BLACK, Math.max(0.55 * smoothstep(0.5, 0.8, m), 0.6 * smoothstep(2750, 2450, y)));
+    else if (g === S.MEADOW && y > 2200) c = mix3(pal.scree, pal.meadow, clamp(0.75 - (y - 2380) / 500 + 0.5 * (m - 0.5), 0.1, 0.8));
+  } else if (t.region.id !== 'alps') {
     // 低い山の草地は、草と土と踏み跡の混ざり。建物のまわりは舗装や砂利
     if (g === S.MEADOW && v !== V.SASA) c = mix3(LOW_GRASS[t.season.id] ?? LOW_GRASS.summer, LOW_SOIL, 0.12 + 0.4 * hash(i + 4241));
     const town = townMap(t);
@@ -105,6 +112,8 @@ function cellColor(t: Terrain, pal: Pal, i: number, slope: number, out: number[]
   }
 }
 
+/** 富士山の赤い砂れき（スコリア）と黒い砂れき */
+const LAVA_RED: RGB = C(122, 74, 58), LAVA_BLACK: RGB = C(62, 56, 56);
 /** 秋の林の地面（落ち葉と下草） */
 const AUTUMN_FLOOR: RGB = C(98, 96, 60);
 /** 低い山の草地の土と草の色 */
@@ -238,7 +247,7 @@ export function createGround(): Ground {
     for (const ch of chunks) { group.remove(ch.mesh); for (const g of ch.cache.values()) g.dispose(); }
     chunks = [];
     t = nt;
-    pal = palette(nt.season.id);
+    pal = palette(nt.season.id, nt.region.above === 'lava');
     const ncx = Math.ceil((nt.nx - 1) / CH), ncz = Math.ceil((nt.nz - 1) / CH);
     for (let cz = 0; cz < ncz; cz++) for (let cx = 0; cx < ncx; cx++) {
       const mesh = new THREE.Mesh(new THREE.BufferGeometry(), coreMat);
@@ -551,6 +560,7 @@ export function createGround(): Ground {
       else if (y < 1600) c = mix3(P.field, P.broad, smoothstep(700, 1000, y));
       else if (yv < 2450) c = se === 'autumn' && y < 2300 ? mix3(P.conifer, P.broad, 0.45) : P.conifer;
       else if (low && t!.region.above === 'sasa' && y < 2300) c = P.sasa;
+      else if (t!.region.above === 'lava') c = P.scree;
       else c = mix3(P.haimatsu, P.scree, smoothstep(2450, 2900, yv));
       if (sl > 0.9) c = mix3(c, P.rock, smoothstep(0.9, 1.6, sl));
       let snowK = 0;

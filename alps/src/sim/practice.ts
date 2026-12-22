@@ -7,6 +7,7 @@ import type { Spot } from './features.ts';
 import type { ZoneDef } from './zones.ts';
 import type { PlaceKind } from './terrain.ts';
 import type { RegionId } from './regions.ts';
+import { FUJI } from './fuji.ts';
 
 /** 塔ノ岳の山頂（OpenStreetMap の点）。広場の物はここからの東・南 m で置く（tonodake.ts） */
 export const TONO_AT: [number, number] = [35.45407, 139.163317];
@@ -41,6 +42,10 @@ export interface PracticeRegion {
    * - open：草地。bare：土と石の裸地
    */
   cover?: { kind: 'forest' | 'shrub' | 'open' | 'bare'; at: [number, number]; rx: number; rz: number; pine?: number; low?: boolean; note: string }[];
+  /** 火山の砂れきだけの斜面（木も草もない。緯度・経度の多角形） */
+  ash?: [number, number][];
+  /** 砂走り：道に沿った折れ線（この線から 14 m の内の道） */
+  sand?: [number, number][][];
   segs?: { kind: 'stairs' | 'board' | 'rope' | 'chain'; a: [number, number]; b: [number, number]; len: number; sure: Sure }[];
   /** 地点のまわりの勾配で決める設備（features.ts と同じ決め方。区間の資料がない所。推定） */
   spots: Spot[];
@@ -329,6 +334,6 @@ const TANIGAWA: PracticeRegion = {
   ],
 };
 
-export const PRACTICE: PracticeRegion[] = [TAKAO, TANZAWA, TANIGAWA];
+export const PRACTICE: PracticeRegion[] = [TAKAO, TANZAWA, TANIGAWA, FUJI];
 
 export const practiceOf = (id: RegionId): PracticeRegion | undefined => PRACTICE.find((r) => r.id === id);

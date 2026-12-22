@@ -2,6 +2,7 @@
 // コースはいつも登山口から始まり、下山口で終わる。山頂は途中の目標
 import { SEASON_ORDER, type SeasonId } from '../sim/season.ts';
 import { standardFor } from '../sim/stdtime.ts';
+import { FUJI_RULE, fujiEntry } from '../sim/fujirules.ts';
 import { REGIONS, regionById, seasonOf, type RegionId } from '../sim/regions.ts';
 import { planRoute, hm, type Route } from '../sim/route.ts';
 import { recommendForRoute, supplyNeed, type SupplyNeed } from '../sim/supply.ts';
@@ -88,6 +89,8 @@ export function createPlanUi(opts: {
   onGo: (p: Plan) => void;
   onScreen: (id: string) => void;
   who: () => Who;
+  /** 所持金（円） */
+  money: () => number;
   career: () => CareerSave;
   locker: () => Locker;
   sel: () => Sel;
@@ -304,13 +307,22 @@ export function createPlanUi(opts: {
     const html = `<b>${esc(c.name)}</b><span class="badges">${badges}</span>`
       + `<small>${esc(way)}・${esc(sp.plan)}</small>`
       + (c.purpose ? `<small><b>練習の目的</b>：${esc(c.purpose)}</small>` : '')
-      + (sp.hard ? `<small class="lock">❄ ${plan.season === 'winter' ? '冬' : '残雪期'}は上級者向け：${esc(sp.hard)}</small>` : '')
+      + (sp.hard ? `<small class="lock">❄ ${hardWhen(c)}は上級者向け：${esc(sp.hard)}</small>` : '')
       + (lock ? `<small class="lock">🔒 ${esc(lock)}</small>` : `${sel ? `<small>${esc(routeSummary(c.stops))}</small><small>${esc(c.note)}</small>` : ''}${mark}`);
     return opt(html, sel, lock ? null : () => {
       plan.course = c.id;
       applyCoursePlan(c);
       if (!packTouched) resetPacking();
     }, lock ? 'locked' : '');
+  }
+
+  const hardWhen = (c: Course) => (c.off ? '開山期の外' : plan.season === 'winter' ? '冬' : '残雪期');
+  /** 富士山に入れるか（ほかの山域は null） */
+  function fujiCheck() {
+    if (region !== 'fuji') return null;
+    const se = season();
+    return fujiEntry({ stops: planStops(plan), season: plan.season, month: se.month, day: se.day, startHour: plan.startHour, hut: plan.stay === 'hut' && plan.nights > 0,
+      level: levelOf(opts.career().xp).level, money: opts.money(), people: plan.party, weekend: se.day % 7 >= 5 });
   }
 
   /** 計画の画面の「出発する」の下に、どの持ち物で出るかを書く */
@@ -392,6 +404,13 @@ export function createPlanUi(opts: {
       courseSec.insertAdjacentHTML('beforeend', '<p class="note">冬は上高地へのバスが運休（釜トンネルから歩く）。ゲームでは上高地から出発します。</p>');
     }
     body.appendChild(courseSec);
+    // 富士山に入る決まり（年ごとの表）
+    const fj = fujiCheck();
+    if (fj) body.appendChild(section(`富士山に入る決まり（${FUJI_RULE.year}年）`,
+      ...(fj.block ? [`<p class="note lock">🚫 ${esc(fj.block)}</p>`] : []),
+      `<p class="note">${fj.lines.map(esc).join('<br>')}<br>決まりは年ごとに変わります。本当に登るときは、公式の「富士登山オフィシャルサイト」で確かめてください。</p>`,
+      ...(fj.closed ? [] : ['<p class="note">五合目で 1 時間ほど休んで体を慣らし、ゆっくり登ると、高山病になりにくくなります。</p>'])));
+    (document.getElementById('planGo') as HTMLButtonElement).disabled = !regionReady() || !!fj?.block;
     // コースの高低図と区間ごとの時間
     const rt = routeOf(planStops(plan));
     if (rt && rt.stops.length >= 2) body.appendChild(section('高低図と区間の時間', profileEl(rt, planTargets(plan, terrain))));
@@ -416,7 +435,7 @@ export function createPlanUi(opts: {
       `<p class="note">${plan.stay === 'hut' ? '山小屋に着いたら「小屋」ボタンから宿泊の手続き。夕食・朝食つき、布団で眠れる。' : plan.stay === 'tent' ? 'テント場で受付してテントを張る。寝袋・マット・食料・バーナーが必要で荷物が重くなる。' : plan.stay === 'bivy' ? '国立公園では決められたテント場以外でのキャンプは禁止。ツェルトでの野宿は緊急時だけ。' : '暗くなる前に下山するか、小屋で休む。'}</p>`));
     // 出発時刻
     const startSel = document.createElement('select');
-    for (let h = 3; h <= 10; h += 0.5) startSel.insertAdjacentHTML('beforeend', `<option value="${h}"${h === plan.startHour ? ' selected' : ''}>${hhmm(h)}</option>`);
+    for (let h = 3; h <= (region === 'fuji' ? 22 : 10); h += 0.5) startSel.insertAdjacentHTML('beforeend', `<option value="${h}"${h === plan.startHour ? ' selected' : ''}>${hhmm(h)}</option>`);
     startSel.addEventListener('change', () => { plan.startHour = Number(startSel.value); render(); });
     const se = season();
     body2.appendChild(section('出発時刻', startSel, `<p class="note">${se.month}/${se.day} の日の出は 4〜7 時ごろ（季節で変わる）。暗いうちはヘッドランプが必要。山では「早出・早着」が基本。</p>`));
@@ -800,7 +819,7 @@ export function createPlanUi(opts: {
     if (plan.season === 'winter' && !p.winterwear) warns.push('冬用アウターがないと凍える');
     // 冬・残雪期は上級者向けのコース（選べるが、おまかせでは勧めない）
     const hard = course ? seasonPlan(course, plan.season).hard : undefined;
-    if (hard) warns.push(`${plan.season === 'winter' ? '冬' : '残雪期'}は上級者向けのコース：${hard}`);
+    if (hard) warns.push(`${hardWhen(course!)}は上級者向けのコース：${hard}`);
     if (!p.lamp) warns.push('ヘッドランプがない（暗くなると歩けない）');
     if (!p.rain) warns.push('レインウェアがない');
     const need = curNeed();
@@ -823,6 +842,7 @@ export function createPlanUi(opts: {
   function go() {
     // 持っていない害獣対策の道具は持っていけない
     for (const id of WEAPONS) if (id !== 'bell' && !owned().includes(id)) delete plan.packing[id];
+    if (fujiCheck()?.block) { render(); opts.onScreen('plan'); return; }
     opts.onGo(structuredClone(plan));
   }
   /** 重さ・容量が背負える範囲か */

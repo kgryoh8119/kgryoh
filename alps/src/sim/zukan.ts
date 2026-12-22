@@ -365,6 +365,8 @@ export function flowerPick(hab: Habitat, alt: number, month: number, r: number):
 
 /** その場所に咲く花。標高の表は北アルプスのものなので、谷川岳のように植生の帯が低い山域では、その差（vegShift）を足して引く */
 export function flowerAt(t: Terrain, x: number, z: number, alt: number, month: number, r: number): Species | null {
+  // 富士山は若い火山で、北アルプスの高山植物の多くが生えていない（ハイマツ・コマクサなど）。違う花を咲かせないように、花は出さない
+  if (t.region.above === 'lava') return null;
   const sp = flowerPick(habitatAt(t, x, z), alt + t.region.vegShift, month, r);
   // コマクサは北アルプスの砂れき地だけに咲かせる（練習の山域では、咲くことを確かめていない）
   return sp?.id === 'komakusa' && t.region.id !== 'alps' ? null : sp;

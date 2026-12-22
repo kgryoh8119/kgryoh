@@ -5,7 +5,7 @@
 // 段の高さは、足を地面に合わせるとき（groundY）にも使う
 import * as THREE from 'three';
 import { clamp } from '../sim/noise.ts';
-import { S, F, hutsNear, insideHut, trailDistAt, type Terrain } from '../sim/terrain.ts';
+import { S, F, hutsNear, insideHut, groundAt, trailDistAt, type Terrain } from '../sim/terrain.ts';
 import type { TrailFeat } from '../sim/features.ts';
 import { onBare } from '../sim/landmarks.ts';
 import { hash2 } from '../sim/trees.ts';
@@ -64,6 +64,8 @@ function n1(s: number, k: number) {
 
 const C = (r: number, g: number, b: number) => new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
 const SOIL = [C(98, 78, 56), C(112, 94, 68), C(132, 124, 110), C(138, 130, 120), C(200, 194, 180), C(228, 230, 236)];
+/** 富士山の溶岩と砂れきの道 */
+const SOIL_LAVA = [SOIL[0], C(112, 94, 82), C(108, 90, 82), C(106, 88, 80), C(110, 92, 84), SOIL[5]];
 const EDGE = [C(70, 86, 48), C(104, 116, 66), C(84, 100, 62), C(128, 122, 112), C(184, 178, 164), C(224, 226, 232)];
 
 export function buildTrailDetail(
@@ -76,6 +78,10 @@ export function buildTrailDetail(
   const sasa: DecoList = [], grass: DecoList = [], flowers: DecoList[] = FLOWER_SHAPES.map(() => []);
   const huts = hutsNear(t, px, pz, DETAIL_R + 60);
   const season = t.season.id;
+  const lava = t.region.above === 'lava', SOILS = lava ? SOIL_LAVA : SOIL;
+  const EDGES = lava ? [EDGE[0], C(96, 90, 66), C(92, 82, 72), C(88, 76, 70), C(92, 80, 74), EDGE[5]] : EDGE;
+  /** 石の色：富士山は黒っぽい溶岩 */
+  const stoneC = (r: number, g: number, b: number) => (lava ? C(r * 0.62, g * 0.56, b * 0.57) : C(r, g, b));
   // 足の高さを引くための区切り（4 m 四方）
   const CELL = 4;
   const segs: number[] = []; // ax, az, ay, ah, bx, bz, by, bh, halfW, 設備（0 なし、1 ハシゴ、2 階段、3 木道、4 橋）
@@ -184,7 +190,8 @@ export function buildTrailDetail(
         k++;
         continue;
       }
-      if (G < 0.1 || zn === Z.SNOW) {
+      // 砂走りは段がなく、斜面のまま
+      if (G < 0.1 || zn === Z.SNOW || (lava && groundAt(t, X[k], Zs[k]).sand)) {
         // ゆるい所：地面に沿う（少しでこぼこ）
         const e = Math.min(n - 1, k + 5);
         for (let j = k + 1; j <= e; j++) lvl[j] = H[j] + LIFT + (zn === Z.SNOW ? 0 : (n1(SS[j] * 1.3, seed + 5) - 0.5) * 0.08 + (hash2(sAbs(j), seed, 3) - 0.5) * 0.03);
@@ -261,7 +268,7 @@ export function buildTrailDetail(
     const prof: PV[] = [];
     for (let q = 0; q < n; q++) {
       const zn = zones[q].zone;
-      const base = SOIL[chain[q] ? Z.ROCK : zn];
+      const base = SOILS[chain[q] ? Z.ROCK : zn];
       const c = base.clone().multiplyScalar(0.88 + 0.24 * n1(SS[q] * 0.8, seed + 9));
       if (riser[q] && q > 0) {
         const dark = c.clone().multiplyScalar(0.62);
@@ -281,7 +288,7 @@ export function buildTrailDetail(
       hw[q] = Math.max(wl, wr) + 0.05;
       const hc = H[q];
       const zn = zones[q].zone;
-      const edgeC = EDGE[chain[q] ? Z.ROCK : zn];
+      const edgeC = EDGES[chain[q] ? Z.ROCK : zn];
       const gully = zn === Z.SNOW ? 0 : 0.035;
       const offs = [-wl * 1.45, -wl, -wl * 0.38, wr * 0.38, wr, wr * 1.45];
       for (let s = 0; s < nv; s++) {
@@ -386,7 +393,7 @@ export function buildTrailDetail(
             const o = (-0.5 + (s + 0.5) / m) * W * 1.9 + (r(20 + s) - 0.5) * 0.12;
             const sz = clamp(rh * (1.4 + 0.6 * r(24 + s)), 0.18, rocky ? 0.7 : 0.45);
             const cx = x + nx * o + DX[q] * f * sz * 0.3, cz = z + nz * o + DZ[q] * f * sz * 0.3;
-            col.copy(zn === Z.GRAVEL ? C(200, 196, 186) : C(132, 126, 118)).multiplyScalar(0.8 + 0.35 * r(28 + s));
+            col.copy(zn === Z.GRAVEL ? stoneC(200, 196, 186) : stoneC(132, 126, 118)).multiplyScalar(0.8 + 0.35 * r(28 + s));
             if (zn === Z.FOREST && r(31) < 0.5) col.lerp(C(80, 100, 56), 0.4);
             deco(stones, cx, lo + (hA(o) - H[q]) + sz * 0.25, cz, r(32 + s) * 6, sz, sz * 0.9, sz * 0.8, col);
           }
@@ -398,13 +405,13 @@ export function buildTrailDetail(
       if (!onStruct && !riser[q] && (zn === Z.MEADOW || zn === Z.HAIMATSU || zn === Z.GRAVEL) && r(45) < 0.03 * dens) {
         const o = (r(46) - 0.5) * W * 1.2;
         const sz = 0.3 + 0.35 * r(47);
-        col.copy(zn === Z.GRAVEL ? C(196, 190, 178) : C(128, 122, 114)).multiplyScalar(0.85 + 0.3 * r(48));
+        col.copy(zn === Z.GRAVEL ? stoneC(196, 190, 178) : stoneC(128, 122, 114)).multiplyScalar(0.85 + 0.3 * r(48));
         deco(stones, x + nx * o, lvl[q] + (hA(o) - H[q]) - 0.02, z + nz * o, r(49) * 6, sz, 0.1, sz * (0.6 + 0.4 * r(56)), col);
       }
       if (!onStruct && r(40) < pStone) {
         const o = (r(41) - 0.5) * W * 1.6;
         const sz = rocky ? 0.12 + 0.3 * r(42) ** 2 : 0.05 + 0.12 * r(42) ** 2;
-        col.copy(zn === Z.GRAVEL ? C(206, 200, 190) : C(140, 134, 126)).multiplyScalar(0.8 + 0.35 * r(43));
+        col.copy(zn === Z.GRAVEL ? stoneC(206, 200, 190) : stoneC(140, 134, 126)).multiplyScalar(0.8 + 0.35 * r(43));
         deco(stones, x + nx * o, lvl[q] + (hA(o) - H[q]) - sz * 0.25, z + nz * o, r(44) * 6, sz, sz * 0.7, sz * 0.9, col);
       }
       // 木の根（森）

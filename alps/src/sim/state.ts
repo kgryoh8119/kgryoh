@@ -94,6 +94,8 @@ export interface Body {
   hr: number;
   /** 高山病 0〜100 */
   ams: number;
+  /** 高い所への体の慣れ（時間。高山病の強い山域だけ） */
+  acclim?: number;
   /** 代謝（W） */
   metabolicW: number;
   /** 最大の何割で動いているか */
@@ -149,6 +151,8 @@ export interface Player extends Body {
   baby?: number;
   /** 雪目（雪の照り返しで目を傷める）0〜100。サングラス・ゴーグルで防ぐ */
   snowEye?: number;
+  /** 靴に入った砂 0〜100（富士山の砂走り） */
+  shoeSand?: number;
 }
 
 /** 仲間 */

@@ -4,6 +4,7 @@
 import { chance, pick } from './rng.ts';
 import { signalAt, type Terrain } from './terrain.ts';
 import { has } from './gear.ts';
+import { sunriseJam } from './fujiplay.ts';
 import type { GameState, Npc } from './state.ts';
 
 export type NpcKind = 'hiker' | 'guide' | 'runner' | 'staff' | 'solo' | 'tour' | 'student' | 'family' | 'photo' | 'porter' | 'rescue' | 'abroad' | 'tourist';
@@ -40,7 +41,7 @@ export const KINDS: Record<NpcKind, KindDef> = {
   tourist: K(0, 0, [2, 3], [0.6, 0.8], ['こんにちは〜 山頂はまだですか？', 'こんにちは！ お団子、おいしかったですよ'], ['こんにちは〜 帰りはケーブルカーにします']),
 };
 
-const isLow = (t: Terrain) => t.region.id !== 'alps';
+const isLow = (t: Terrain) => t.region.id !== 'alps' && t.region.id !== 'fuji';
 
 /** 顔ぶれを選ぶ */
 export function pickKind(s: GameState): NpcKind {
@@ -49,6 +50,8 @@ export function pickKind(s: GameState): NpcKind {
     const d = KINDS[k];
     let w = low ? d.low : d.w;
     if (winter && !d.winter) w = 0;
+    // 富士山は、海外からの人とガイドつきのツアーが多い（割合は推定）
+    if (s.terrain.region.id === 'fuji' && !winter) w *= k === 'abroad' ? 5 : k === 'tour' ? 2 : k === 'student' ? 0.5 : 1;
     // 高尾山のまわりは、観光の人と家族連れが多い
     if (k === 'tourist' && s.terrain.region.id === 'takao' && nearTakaoTop(s)) w = 40;
     // ツアー・家族連れは、暗いうちや夕方にはいない
@@ -71,6 +74,14 @@ const CROWDS: Partial<Record<string, Crowd[]>> = {
     { name: '高尾山駅', at: [35.63108, 139.25615], r: 9, n: 7 },
     { name: 'リフト山上駅', at: [35.63247, 139.25763], r: 7, n: 5 },
   ],
+  // 富士山：開山期の五合目と山頂（人数は推定）
+  fuji: [
+    { name: '富士スバルライン五合目', at: [35.39405, 138.7328], r: 16, n: 9 },
+    { name: '富士宮口五合目', at: [35.33665, 138.73395], r: 10, n: 5 },
+    { name: '久須志神社', at: [35.36575, 138.73315], r: 9, n: 7 },
+    { name: '奥宮', at: [35.3595, 138.7313], r: 8, n: 5 },
+    { name: '剣ヶ峰', at: [35.36062, 138.72733], r: 6, n: 5 },
+  ],
 };
 const xz = (t: Terrain, [lat, lon]: [number, number]) => ({ x: (lon - t.meta.lonW) * t.meta.mLon, z: (t.meta.latN - lat) * t.meta.mLat });
 export function crowdsOf(t: Terrain): (Crowd & { x: number; z: number })[] {
@@ -85,6 +96,7 @@ function nearTakaoTop(s: GameState) {
 }
 /** 人の多さの倍率：高尾山のまわりは多い。土日にあたる日（7 日のうち 2 日。日数から決める）はもっと多い */
 export function crowdMul(s: GameState): number {
+  if (s.terrain.region.id === 'fuji') return s.season.id !== 'summer' ? 1 : sunriseJam(s) ? 2.2 : isWeekend(s) ? 1.6 : 1.2;
   if (s.terrain.region.id !== 'takao' || !nearTakaoTop(s)) return 1;
   return isWeekend(s) ? 3 : 1.8;
 }

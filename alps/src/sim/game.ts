@@ -29,6 +29,8 @@ import { cosmeticOf, defaultSel, type Cosmetic } from './wardrobe.ts';
 import { repel } from './party.ts';
 import { courseById, seasonPlan } from './mountains.ts';
 import { standardFor } from './stdtime.ts';
+import { emptyShoes, fujiPace, sandSlip } from './fujiplay.ts';
+import { FUJI_RULE, fujiEntry } from './fujirules.ts';
 import { stepBokka } from './bokka.ts';
 import { goSpot, makeInside, roomFor, stepInside, type SpotId } from './interior.ts';
 import { SOUVENIRS, souvenirsAt } from './souvenir.ts';
@@ -176,13 +178,23 @@ export function newGame(o: NewGameOptions): GameState {
   const aim = s.targets.length ? `${s.targets.join('・')}を目指し、` : '';
   say(s, `${stops[0].name}から出発。季節は${season.label}。${route ? `${aim}${goal.kind === 'trailhead' ? `下山口は${goal.name}` : `目的地は${goal.name}`}（${(route.length / 1000).toFixed(1)} km）` : '自由に歩く'}`, 'info');
   if (s.light < 0.3) say(s, `${startHour % 24 < 12 ? 'まだ暗い' : '日が暮れて暗い'}。ヘッドランプをつけて歩こう`, 'info');
+  // 富士山：通行料を払って入る
+  if (terrain.region.id === 'fuji' && !o.quiet) {
+    const e = fujiEntry({ stops: stopNames, season: seasonId, month: season.month, day: season.day, startHour, hut: true, level: 99, money: player.money, people: 1, weekend: false });
+    if (e?.fee) {
+      const yen = Math.min(player.money, e.fee * (1 + s.party.length));
+      player.money -= yen; s.stats.spent += yen;
+      say(s, `ゲートで通行料を払った（${yen.toLocaleString()} 円・${FUJI_RULE.year}年の決まり）。小屋では「急がず、深く息をして」と声をかけられた`, 'info', 2);
+    }
+  }
   if (!has(s.gear, 'water')) say(s, '水を持っていない！ 小屋で買えるまでのどが渇く', 'warn');
   // 冬の行程・残雪期の上級者向けコース：その日の泊まる所に着いていなければ引き返す時刻と、難しい区間の手前の小屋
   const course = courseById(o.course ?? ''), back = seasonId === 'spring' ? course?.spring?.back : undefined;
   const turnBack = course && seasonPlan(course, seasonId).turnBack;
   if (turnBack !== undefined) {
     (s as TurnBackState).turnBack = { at: turnBack, warned: -1, back };
-    say(s, seasonId === 'winter' ? `冬は日が短い。${turnBack}時までにその日の泊まる所に着けなければ、引き返そう`
+    if (!back && seasonId !== 'winter') say(s, `上級者向けの行程。${turnBack}時までに山頂に着けなければ、引き返そう`, 'warn', 2.5);
+    else say(s, seasonId === 'winter' ? `冬は日が短い。${turnBack}時までにその日の泊まる所に着けなければ、引き返そう`
       : `残雪期は上級者向けのコース。${turnBack}時までに泊まる所に着けないとき、${back!.at}で雪の状態が悪いときは、引き返そう`, seasonId === 'winter' ? 'info' : 'warn');
   }
   return s;
@@ -343,7 +355,7 @@ function substep(s: GameState, input: Input, dt: number) {
     }
     const off = offRate(s, kg, dark, shake);
     const hurt = 1 + 0.8 * (p.hurt?.ankle ?? 0) + 0.6 * (p.hurt?.head ?? 0);
-    const rate = off ?? hurt * (p.fit.slipMul ?? 1) * (rocky ? p.fit.rockSlipMul ?? 1 : 1) * (dark > 0.3 ? p.fit.nightSlipMul ?? 1 : 1) * slipRate({
+    const rate = off ?? hurt * sandSlip(g, p.pace === 'fast') * (p.fit.slipMul ?? 1) * (rocky ? p.fit.rockSlipMul ?? 1 : 1) * (dark > 0.3 ? p.fit.nightSlipMul ?? 1 : 1) * slipRate({
       surf: g.surf, slope: slipSlope, tired: Math.max(p.breath, p.fatigue) / 100, packKg: kg, wind, exposure,
       wet: s.weather.now.rain > 0.3, moving: p.moving, hurry: p.pace === 'fast', careful: p.careful || p.mode !== 'walk',
       shake, fracture: p.fracture, mental: p.mental, dark,
@@ -636,7 +648,8 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
   if (g > (oc ? oc.lim : TUNE.maxUp * lim)) { p.blocked = '急すぎて登れない'; p.speed = 0; return; }
   if (g < -(oc ? oc.lim : TUNE.maxDown * lim)) { p.blocked = '崖だ。ここからは下れない'; p.speed = 0; return; }
   const info = SURFACES[here.surf];
-  let v = walkSpeed(g) * info.speed * (p.fit.speedMul ?? 1) * (oc ? oc.speed : 1);
+  const fj = t.region.id === 'fuji' ? fujiPace(s, here, g, dt, input.hurry || p.pace === 'fast') : null;
+  let v = walkSpeed(g) * info.speed * (fj?.mul ?? 1) * (p.fit.speedMul ?? 1) * (oc ? oc.speed : 1);
   // 雪目で見えにくい・冬に手袋がなく手がかじかむ（鎖やピッケルをうまく使えない）
   if ((p.snowEye ?? 0) > 80) v *= 0.8;
   if (s.season.id === 'winter' && !has(s.gear, 'gloves') && (here.chain || here.snow > 0.12)) v *= 0.85;
@@ -686,6 +699,7 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
       v = Math.max(lo, 0.1);
     }
   }
+  if (fj) v = Math.min(v, fj.cap);
   // 速さは急に変えない：地面の種類や傾きが変わる所で 1 コマに 0.6 m/s も飛び、歩きがガクガクして見えていた。
   // 人が歩き出す・ゆるめるときの加速（上げ 1.0・下げ 1.6 m/s²）で追う
   v = clamp(v, p.speed - 1.6 * dt, p.speed + 1.0 * dt);
@@ -789,7 +803,7 @@ function physiology(s: GameState, dt: number, kg: number, exposure: number) {
   if ((s.warmUntil ?? -1) > s.hours) clo += 0.35;
   p.wet = clamp(p.wet + rain * 0.0008 * dt - (inHut ? 0.0006 : p.moving ? 0.00008 : 0.00004) * dt, 0, 1);
   const cloEff = clo * (1 - 0.6 * p.wet);
-  stepBody(p, { fit: p.fit, y: p.y, feelC: feel, clo: cloEff, moving: p.moving, sleeping: false, play: s.play, dt });
+  stepBody(p, { fit: p.fit, y: p.y, feelC: feel, clo: cloEff, moving: p.moving, sleeping: false, play: s.play, dt, thinAir: s.terrain.region.thinAir });
   s.env.airC = air;
   s.env.feelC = feel;
   s.env.wind = wind;
@@ -942,10 +956,10 @@ function passTime(s: GameState, sec: number, o: { sleeping?: boolean; feelC?: (a
     const feel = o.feelC ? o.feelC(air, wind) : windChill(air, wind);
     p.metabolicW = o.sleeping ? 80 : BASAL_W;
     p.moving = false;
-    stepBody(p, { fit: p.fit, y: p.y, feelC: feel, clo: o.clo ?? 1.5, moving: false, sleeping: !!o.sleeping, play: s.play, dt });
+    stepBody(p, { fit: p.fit, y: p.y, feelC: feel, clo: o.clo ?? 1.5, moving: false, sleeping: !!o.sleeping, play: s.play, dt, thinAir: s.terrain.region.thinAir });
     for (const m of s.party) {
       m.metabolicW = 80;
-      stepBody(m, { fit: m.fit, y: m.y, feelC: feel, clo: o.clo ?? 1.5, moving: false, sleeping: !!o.sleeping, play: s.play, dt });
+      stepBody(m, { fit: m.fit, y: m.y, feelC: feel, clo: o.clo ?? 1.5, moving: false, sleeping: !!o.sleeping, play: s.play, dt, thinAir: s.terrain.region.thinAir });
     }
     if (p.bleeding > 0) p.hp -= p.bleeding * dt;
     if (has(s.gear, 'phone') && p.phone > 0) p.phone = Math.max(0, p.phone - (air < 0 ? 1.5 : 0.8) * (dt / 3600));
@@ -1335,6 +1349,7 @@ function doAction(s: GameState, a: Action) {
     if (p.mode !== 'walk') return;
     p.mode = 'rest';
     s.auto = false;
+    emptyShoes(s);
     say(s, s.atHut ? '小屋で休憩する（ベンチに座る）' : '座って休憩する', 'info');
     return;
   }

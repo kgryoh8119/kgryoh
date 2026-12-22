@@ -8,7 +8,7 @@ const RAW: Record<string, PlaceKind> = {
   peak: 'peak', col: 'col', area: 'area', pond: 'pond', fall: 'fall', bridge: 'bridge', rock: 'rock', ridge: 'ridge', landmark: 'landmark', hut: 'landmark', shelter: 'landmark',
 };
 /** 地図の注記のうち、山の地点として出さないもの（トンネル・工場など） */
-const SKIP = /トンネル|工場|病院|公民館|センター|団地|霊堂|高架橋|大橋/;
+const SKIP = /トンネル|工場|病院|公民館|センター|団地|霊堂|高架橋|大橋|[一二三四五六七八九]合(.勺)?$/;
 
 /** 地理院の地図では切れている道を足す（practice.ts の links） */
 export const practiceLinks = (t: Terrain): [number, number][][] =>

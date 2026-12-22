@@ -1,5 +1,5 @@
 // 国土地理院のタイルから、ゲームで使う地形データを作る
-//   node scripts/build-data.mjs <山域> [--rings]   山域は src/sim/regions.ts の id（alps・takao・tanzawa・tanigawa）
+//   node scripts/build-data.mjs <山域> [--rings]   山域は src/sim/regions.ts の id（alps・takao・tanzawa・tanigawa・fuji）
 //   タイルの置き場所は環境変数 GSI_CACHE で変えられる（標準は .cache/gsi）
 // 出典：国土地理院（標高タイル DEM10B、地理院地図Vector 提供実験のベクトルタイル）
 // 出力（public/data/<山域>/）

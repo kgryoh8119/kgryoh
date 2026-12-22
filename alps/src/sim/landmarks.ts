@@ -7,7 +7,7 @@ import { TONO_AT, practiceOf } from './practice.ts';
 import { layoutTono, tonoOpen, type Tono } from './tonodake.ts';
 import type { RegionId } from './regions.ts';
 import { bldsNear, seat, type BldKind } from './buildings.ts';
-import { F, S, V, heightBase, insideHut, trailDistAt, type HutBox, type Terrain } from './terrain.ts';
+import { F, S, V, heightBase, insideHut, nearestTrail, trailDistAt, type HutBox, type Terrain } from './terrain.ts';
 
 type LL = [number, number];
 type XZ = { x: number; z: number };
@@ -93,7 +93,7 @@ export interface Marks {
   /** シカよけの柵 */
   deer: XZ[][];
   /** 風向計の柱、太陽光パネル */
-  bits: (XZ & { kind: 'vane' | 'solar'; yaw: number })[];
+  bits: (XZ & { kind: 'vane' | 'solar' | 'torii'; yaw: number })[];
   statue: (XZ & { yaw: number }) | null;
   /** 稜線の岩。s は大きさ（m） */
   crops: (XZ & { s: number; seed: number })[];
@@ -117,6 +117,8 @@ interface Def {
   tono?: LL;
   deer?: LL[][];
   bits?: { kind: Marks['bits'][number]['kind']; peak: string; dx: number; dz: number }[];
+  /** 道をまたぐ鳥居（位置と形は推定） */
+  torii?: LL[];
   bridge?: { a: LL; b: LL; tower: number };
   /** 建物に付ける名札（書くのは用途だけ） */
   names?: { at: LL; text: string }[];
@@ -125,8 +127,8 @@ interface Def {
   seats?: { at: LL; r: number; tables: number; benches: number }[];
   fences?: LL[][];
   statue?: { peak: string };
-  /** 建物の使い方を決める（いちばん近い外形） */
-  styles?: { at: LL; kind: BldKind; h: number }[];
+  /** 建物の使い方を決める（いちばん近い外形）。sink は斜面に切りこむ深さの割合 */
+  styles?: { at: LL; kind: BldKind; h: number; sink?: number }[];
   /** 木のない見晴らし（a から b への帯。r は半分の幅） */
   clear?: { a: LL; b: LL; r: number }[];
   /** 岩の多い稜線：線のまわり w m に、10 m あたり n 個 */
@@ -260,6 +262,27 @@ const DEFS: Partial<Record<RegionId, Def>> = {
       { at: [36.81785, 138.94875], kind: 'station', h: 5 }, // リフトの下の駅
     ],
   },
+  // 富士山。お社・測候所の位置は OpenStreetMap、広場の大きさ・鳥居の位置と形は推定
+  fuji: {
+    plazas: [
+      { at: [35.39405, 138.7328], r: 30, kind: 'asphalt' },
+      { at: [35.33665, 138.73395], r: 22, kind: 'asphalt' },
+      { at: [35.36605, 138.77875], r: 22, kind: 'asphalt' },
+      { at: [35.33555, 138.7950], r: 26, kind: 'asphalt' },
+    ],
+    styles: [
+      { at: [35.35975, 138.73122], kind: 'temple', h: 4.5 }, // 奥宮
+      { at: [35.36566, 138.73288], kind: 'temple', h: 4 }, // 久須志神社
+      { at: [35.39503, 138.73367], kind: 'temple', h: 6 }, // 小御嶽神社の本殿
+      { at: [35.36057, 138.72734], kind: 'station', h: 4, sink: 0.6 }, // 旧測候所（斜面を切って建つ平屋。高さは推定）
+    ],
+    torii: [[35.36612, 138.73352], [35.36722, 138.7361], [35.35915, 138.73125], [35.35665, 138.7313]],
+    // 火口のへりの溶岩（数と大きさは推定）
+    rocky: [
+      { pts: [[35.36570, 138.73296], [35.36657, 138.72954], [35.3640, 138.7268], [35.3606, 138.7274]], w: 24, n: 4 },
+      { pts: [[35.36570, 138.73296], [35.3630, 138.7338], [35.36006, 138.73155]], w: 22, n: 4 },
+    ],
+  },
 };
 
 const hash = (a: number, b: number, k: number) => {
@@ -308,7 +331,7 @@ export function styleBuildings(t: Terrain) {
       const d = Math.hypot(hb.x - p.x, hb.z - p.z);
       if (d < bd) { bd = d; best = hb; }
     }
-    if (best) { best.label = q.kind; best.height = q.h; }
+    if (best) { best.label = q.kind; best.height = q.h; if (q.sink) best.floor -= (best.yTop - best.y) * q.sink; }
   }
 }
 
@@ -438,6 +461,12 @@ export function addLandmarks(t: Terrain) {
   if (def.bridge) {
     const a = xz(def.bridge.a), b = xz(def.bridge.b);
     M.bridge = { a: { ...a, y: heightBase(t, a.x, a.z) + 0.25 }, b: { ...b, y: heightBase(t, b.x, b.z) + 0.25 }, tower: def.bridge.tower };
+  }
+  for (const q of def.torii ?? []) {
+    const p = xz(q), hit = nearestTrail(t, p.x, p.z);
+    if (hit.dist > 40) continue;
+    const P = hit.trail.pts, a = P[Math.max(0, hit.index - 1)], b = P[Math.min(P.length - 1, hit.index + 1)];
+    M.bits.push({ x: hit.pt.x, z: hit.pt.z, kind: 'torii', yaw: Math.atan2(b.x - a.x, b.z - a.z) });
   }
   for (const q of def.names ?? []) {
     // 広場に向いた壁の上のほうに付ける

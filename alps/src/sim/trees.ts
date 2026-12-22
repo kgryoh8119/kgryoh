@@ -105,6 +105,8 @@ export function treeKind(t: Terrain, x: number, z: number, y: number, broad: boo
   // 練習の山：広葉樹はブナ・ミズナラ・コナラなど（谷川岳の森林限界の近くだけダケカンバ）。高尾・丹沢の低い所の針葉樹はスギ・ヒノキの植林
   // （1,000 m ほどまで。境目は推定。モミが 1 割ほど混じる）、ほかはモミなど（fir）。ケショウヤナギ・カラマツは生えていない
   if (t.region && t.region.id !== 'alps') {
+    // 富士山の五合目のまわり：カラマツ・ダケカンバとシラビソなど
+    if (t.region.id === 'fuji') return broad ? (y > 1750 + 150 * hash2(gx, gz, 32) ? 'birch' : 'beech') : hash2(gx, gz, 31) < 0.2 + 0.5 * smoothstep(2000, 2400, y) ? 'larch' : hash2(gx, gz, 31) > 0.85 ? 'hemlock' : 'fir';
     if (broad) return y + t.region.vegShift > 2150 + 100 * hash2(gx, gz, 32) ? 'birch' : 'beech';
     // 丹沢の尾根のツガ・マツ：枝が横に張る形（hemlock の形を借りる）
     if (t.region.id === 'tanzawa' && y > 1050 && hash2(gx, gz, 31) < 0.6) return 'hemlock';

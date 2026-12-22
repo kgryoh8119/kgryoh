@@ -28,6 +28,8 @@ export interface BodyEnv {
   sleeping: boolean;
   play: PlayMode;
   dt: number;
+  /** 高山病の強い山域（富士山）：五合目まで車で上がって一気に登るので、体の慣れがないと強く出る */
+  thinAir?: boolean;
 }
 
 export function capacityOf(b: Body, fit: Fitness, y: number): number {
@@ -71,8 +73,15 @@ export function stepBody(b: Body, e: BodyEnv) {
   }
   // 高山病：2500 m より高いと少しずつ、脱水で悪化、下ると良くなる
   const pct = b.thirst / w1(b);
+  if (e.thinAir) {
+    // 割合はゲーム上の推定：慣れないまま 5 時間ほどで山頂に立つと「軽い頭痛」、慣らすと半分ほど
+    if (e.y > 2000) b.acclim = (b.acclim ?? 0) + (e.moving ? 0.15 : 1) * (dt / 3600);
+    const load = Math.max(0, (e.y - 2500) / 700) * 18 * (1 + Math.max(0, pct - 1) * 0.4) * (fit.altMul ?? 1) / (1 + 0.8 * (b.acclim ?? 0));
+    b.ams = clamp(b.ams + (load - (e.y < 2500 ? 12 : e.moving ? 2 : 4)) * (dt / 3600) * (easy ? 0.3 : 1), 0, 100);
+  } else {
   const dA = e.y > 2500 ? ((e.y - 2500) / 700) * (1 + Math.max(0, pct - 1) * 0.4) * (e.sleeping ? 1.5 : 1) * (fit.altMul ?? 1) : -4;
   b.ams = clamp(b.ams + (dA - 0.9) * (dt / 3600) * (easy ? 0.3 : 1), 0, 100);
+  }
 
   // 体温
   b.core = clamp(thermalStep({ core: b.core, kg: b.kg, metabolicW: b.metabolicW, feelC: e.feelC, clo: e.clo / (fit.coldMul ?? 1), dt }), 25, 41);

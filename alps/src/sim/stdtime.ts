@@ -14,6 +14,13 @@ export function standardRoute(r: Route, c: Course | undefined): Route {
     const rest = std.min / 60 - leg.slice(0, n + 1).reduce((a, b) => a + b, 0), sum = calc.slice(n + 1).reduce((a, b) => a + b, 0);
     for (let i = n + 1; i < leg.length; i++) leg[i] = (calc[i] / sum) * rest;
   }
+  // 途中の地点（山頂）までの時間と、そこから下り切るまでの時間が分かっているとき：それぞれの合計に合わせる
+  const scale = (i0: number, i1: number, min: number) => {
+    const sum = calc.slice(i0, i1 + 1).reduce((a, b) => a + b, 0);
+    for (let i = i0; i <= i1; i++) leg[i] = (calc[i] / sum) * (min / 60);
+  };
+  if (std.to && !n) scale(1, c.stops.indexOf(std.to), std.min);
+  if (std.to && std.down) scale(c.stops.lastIndexOf(std.to) + 1, leg.length - 1, std.down);
   let h = 0;
   const stopH = leg.map((x) => (h += x));
   return { ...r, stopH, hours: h };

@@ -29,7 +29,7 @@ export function addBuildings(t: Terrain, blds: number[]) {
   for (let i = 0; i + 4 < blds.length; i += 5) {
     const x = blds[i] / 10, z = blds[i + 1] / 10, L = blds[i + 2] / 10, W = blds[i + 3] / 10, open = blds[i + 4] >= 180;
     const area = L * W, y = heightBase(t, x, z);
-    const kind: BldKind = open ? 'open' : y > town && area < 400 ? (area < 30 ? 'shed' : 'lodge') : area > 260 ? 'big' : area < 28 ? 'shed' : 'house';
+    const kind: BldKind = open ? 'open' : t.region.id === 'fuji' && y > 2420 && area >= 30 ? 'lodge' : y > town && area < 400 ? (area < 30 ? 'shed' : 'lodge') : area > 260 ? 'big' : area < 28 ? 'shed' : 'house';
     // 高さ（推定）：物置・あずまや 1 階、家と山の小さな建物 1〜2 階、大きい建物 3 階
     const height = kind === 'open' || kind === 'shed' ? 2.7 : kind === 'lodge' ? 3.2 : kind === 'house' ? 5.8 : Math.min(11, 6 + area / 250);
     t.blds.push(seat(t, { placeId: '', name: '', x, z, y: 0, yTop: 0, floor: 0, hw: W / 2, hd: L / 2, height, rot: ((blds[i + 4] % 180) * Math.PI) / 180, roof: (Math.round(x * 3) ^ Math.round(z * 5)) & 7, annex: 2, label: kind }));

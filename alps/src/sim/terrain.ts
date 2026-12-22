@@ -7,6 +7,7 @@ import { mulberry32, range } from './rng.ts';
 import type { CoreData, CoreJson, RawPlace, LineKind } from './data.ts';
 import type { SeasonDef, SeasonId } from './season.ts';
 import { regionById, seasonOf, type RegionDef } from './regions.ts';
+import { practiceOf } from './practice.ts';
 import { addPracticePlaces, practiceLinks } from './regionplaces.ts';
 import { hutInfo, type HutInfo } from './huts.ts';
 import { addBuildings, bldsNear, pruneBuildings, realHut } from './buildings.ts';
@@ -63,6 +64,8 @@ export interface TrailPt {
   chain: boolean;
   /** 鎖のない岩場（槍の穂先の、ペンキの印をたどって手足で登る区間）。chain も立つ */
   rock?: boolean;
+  /** 砂走り（富士山の、深い砂れきの下り） */
+  sand?: boolean;
   /** ハシゴ・木の階段・木道・ロープの柵（features.ts） */
   feat?: TrailFeat;
 }
@@ -312,11 +315,18 @@ function cellSlope(t: Terrain, ix: number, iz: number): [number, number] {
   return [(h[iz * nx + x1] - h[iz * nx + x0]) / ((x1 - x0) * cell), (h[z1 * nx + ix] - h[z0 * nx + ix]) / ((z1 - z0) * cell)];
 }
 
+function inPoly(P: { x: number; z: number }[], x: number, z: number) {
+  let on = false;
+  for (let i = 0, j = P.length - 1; i < P.length; j = i++) if (P[i].z > z !== P[j].z > z && x < ((P[j].x - P[i].x) * (z - P[i].z)) / (P[j].z - P[i].z) + P[i].x) on = !on;
+  return on;
+}
+
 function classifyGround(t: Terrain) {
   const { nx, nz, h, flags, veg, ground } = t;
   // 森林限界の低い山では、北アルプスの標高に直して見る。その上はハイマツ帯か、ササの草原
   const shift = t.region.vegShift, HIGH: SurfaceId = t.region.above === 'sasa' ? S.MEADOW : S.HAIMATSU;
-  const town = t.region.townY ?? -Infinity;
+  const town = t.region.townY ?? -Infinity, lava = t.region.above === 'lava';
+  const ash = practiceOf(t.region.id)?.ash?.map(([lat, lon]) => ({ x: (lon - t.meta.lonW) * t.meta.mLon, z: (t.meta.latN - lat) * t.meta.mLat }));
   for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) {
     const i = iz * nx + ix;
     const [gx, gz] = cellSlope(t, ix, iz);
@@ -332,6 +342,10 @@ function classifyGround(t: Terrain) {
     else if (v === V.WASTE) g = sl > 0.6 || y > 2850 ? S.SCREE : S.MEADOW;
     else if (v === V.SASA) g = S.MEADOW;
     else g = y < 2350 ? S.FOREST : y < 2750 ? HIGH : S.SCREE;
+    // 富士山：五合目より上は、草がまばらな砂れき、さらに上は溶岩と砂れきだけ
+    if (lava && (g === S.HAIMATSU || (y > 2380 && (g === S.FOREST || g === S.MEADOW)))) g = y > 2560 + ((ix * 7 + iz * 13) % 9) * 12 || sl > 0.75 ? S.SCREE : S.MEADOW;
+    // 噴火の砂れきの斜面。ふちは草や低い木と入りまじる
+    if (ash && g !== S.ROCK && g !== S.WATER && inPoly(ash, ix * t.cell + 40 * t.noiseA(ix / 9, iz / 9), iz * t.cell + 40 * t.noiseB(ix / 9, iz / 9))) g = S.SCREE;
     ground[i] = g;
   }
 }
@@ -1223,6 +1237,8 @@ export interface Ground {
   snow: number;
   /** 崩落したところ */
   crater: boolean;
+  /** 砂走り */
+  sand: boolean;
 }
 
 /** 足もとの様子 */
@@ -1250,7 +1266,7 @@ export function groundAt(t: Terrain, x: number, z: number): Ground {
     const l = Math.hypot(b.x - a.x, b.z - a.z);
     if (l > 1e-6) wayDir = { dx: (b.x - a.x) / l, dz: (b.z - a.z) / l, name: hit.trail.name };
   }
-  return { surf, onTrail, chain: onTrail && hit!.pt.chain, ladder, nearLadder, way: wayDir, road: onTrail && hit!.trail.kind !== 'path', snow, crater };
+  return { surf, onTrail, chain: onTrail && hit!.pt.chain, ladder, nearLadder, way: wayDir, road: onTrail && hit!.trail.kind !== 'path', snow, crater, sand: onTrail && !!hit!.pt.sand };
 }
 
 /** 槍の穂先の岩壁：穂先のまわりの急な岩（3112 m より上。山頂の岩場は除く）。道（ペンキの印）を外れては登り下りできない */
