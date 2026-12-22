@@ -79,6 +79,8 @@ export interface PatchOpts {
   fade?: boolean;
   /** 透かす範囲の大きさ（1 が木。岩は小さく） */
   fadeR?: number;
+  /** 並べた木（InstancedMesh）の枝の広がり（高さに対する割合）。カメラと人のあいだに枝がかかる木は、網目にせずまるごと消す */
+  fadeCrown?: number;
   key: string;
 }
 
@@ -95,6 +97,7 @@ export function patchMaterial<T extends THREE.Material>(mat: T, o: PatchOpts): T
       .replace('#include <common>', `#include <common>
 varying vec3 vW;
 uniform float uCurv;
+${o.fadeCrown ? 'uniform vec3 uTarget; varying float vTreeK;' : ''}
 ${o.glow ? 'attribute float aGlow; varying float vGlow;' : ''}`)
       .replace('#include <project_vertex>', `
 {
@@ -106,6 +109,15 @@ ${o.glow ? 'attribute float aGlow; varying float vGlow;' : ''}`)
   vW = w0.xyz;
   ${o.curv ? 'vec2 dd = vW.xz - cameraPosition.xz; transformed.y -= dot(dd, dd) * uCurv;' : ''}
   ${o.glow ? 'vGlow = aGlow;' : ''}
+  ${o.fadeCrown ? `vTreeK = 0.0;
+  if (uTarget.y > -1e5) {
+    vec3 tc = instanceMatrix[3].xyz;
+    float th = length(instanceMatrix[1].xyz), tr = ${o.fadeCrown.toFixed(3)} * th;
+    vec2 ab = uTarget.xz - cameraPosition.xz;
+    float tt = clamp(dot(tc.xz - cameraPosition.xz, ab) / max(dot(ab, ab), 1e-3), 0.0, 1.0);
+    float d = length(tc.xz - cameraPosition.xz - ab * tt), ly = mix(cameraPosition.y, uTarget.y, tt);
+    vTreeK = smoothstep(tr + 1.3, tr + 0.7, d) * smoothstep(0.98, 0.9, tt) * step(ly, tc.y + th);
+  }` : ''}
 }
 #include <project_vertex>`);
     sh.fragmentShader = sh.fragmentShader
@@ -117,6 +129,7 @@ ${o.hole ? 'uniform vec4 uHole;' : ''}
 ${o.keep ? 'uniform vec4 uKeep;' : ''}
 ${o.glow ? 'uniform float uGlowAmt; varying float vGlow;' : ''}
 ${o.fade ? 'uniform vec3 uTarget; uniform float uCamFade;' : ''}
+${o.fadeCrown ? 'varying float vTreeK;' : ''}
 ${SKY_GLSL}
 float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
@@ -132,6 +145,7 @@ ${o.fade ? `{
   float fr = ${(o.fadeR ?? 1).toFixed(3)};
   float k = smoothstep(3.4 * fr, 1.6 * fr, dd) * smoothstep(0.97, 0.8, tt);
   k = max(k, smoothstep(uCamFade * fr, uCamFade * fr * 0.45, length(vW - cameraPosition)));
+  ${o.fadeCrown ? 'k = max(k, vTreeK * 1.1);' : ''}
   // 4×4 の細かい網目で抜いて、半透明のように見せる（縞にならないように）
   ivec2 q = ivec2(mod(floor(gl_FragCoord.xy), 4.0));
   int bi = q.x + q.y * 4;

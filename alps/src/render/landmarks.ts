@@ -1,0 +1,478 @@
+// 練習の山の目印と町の描画（位置と大きさは sim/landmarks.ts・sim/buildings.ts）。
+// - 近く：足もとの四角（768 m 四方）の中のものを 1 つの形にまとめる（描画 1 回と影 1 回）。窓などは 150 m 以内だけ
+// - 遠く：512 m 四方ごとに、箱と屋根だけの軽い形
+// - 広場・踏み跡は、足もとの地面の三角形にぴったり重ねた面
+// - ケーブルカー・リフト・ロープウェイは動く（並べた物 1 組ずつ）
+import * as THREE from 'three';
+import { clamp, smoothstep } from '../sim/noise.ts';
+import { ropeY, type Marks, type Rail, type Rope } from '../sim/landmarks.ts';
+import { S, heightBase, type HutBox, type Terrain } from '../sim/terrain.ts';
+import { hash2 } from '../sim/trees.ts';
+import { LAYER_FAR, LAYER_NEAR, patchMaterial } from './shared.ts';
+
+type V3 = [number, number, number];
+type Surf = (x: number, z: number) => number;
+const C = (r: number, g: number, b: number) => new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
+
+const DETAIL_R = 150;
+const WALLS = [C(226, 220, 206), C(208, 200, 184), C(196, 190, 180), C(178, 160, 136), C(214, 206, 196), C(150, 128, 106), C(232, 230, 224), C(186, 176, 164)];
+const ROOFS = [C(74, 78, 84), C(92, 74, 62), C(66, 72, 86), C(104, 60, 50), C(86, 88, 88), C(60, 62, 66), C(84, 92, 84), C(110, 100, 90)];
+const GLASS = C(58, 70, 82), CONC = C(170, 168, 160), CONC_D = C(132, 130, 124), STEEL = C(150, 154, 158), STEEL_D = C(84, 88, 92);
+const WOOD = C(148, 118, 86), WOOD_D = C(100, 78, 58), WOOD_OLD = C(140, 130, 112), VERM = C(178, 62, 44), PLASTER = C(232, 226, 212), SNOW = C(232, 236, 244), WHITE = C(240, 240, 236);
+
+/** 面を足していく入れ物。陰は面ごと（flatShading）なので法線は持たない */
+class Buf {
+  pos: number[] = [];
+  col: number[] = [];
+  glow: number[] = [];
+  idx: number[] = [];
+  private c = new THREE.Color();
+  v(p: V3, c: THREE.Color, k = 1, g = 0) { this.pos.push(p[0], p[1], p[2]); this.col.push(c.r * k, c.g * k, c.b * k); this.glow.push(g); return this.pos.length / 3 - 1; }
+  quad(a: V3, b: V3, c: V3, d: V3, col: THREE.Color, k = 1, g = 0) { const i = this.v(a, col, k, g); this.v(b, col, k, g); this.v(c, col, k, g); this.v(d, col, k, g); this.idx.push(i, i + 1, i + 2, i, i + 2, i + 3); }
+  tri(a: V3, b: V3, c: V3, col: THREE.Color, k = 1) { const i = this.v(a, col, k); this.v(b, col, k); this.v(c, col, k); this.idx.push(i, i + 1, i + 2); }
+  /** 中心 o、3 つの向き（半分の長さを掛けたもの）の箱 */
+  box(o: V3, x: V3, y: V3, z: V3, col: THREE.Color, k = 1, bottom = false) {
+    const i = this.pos.length / 3;
+    for (let n = 0; n < 8; n++) {
+      const a = n & 1 ? 1 : -1, b = n & 2 ? 1 : -1, c = n & 4 ? 1 : -1;
+      this.v([o[0] + a * x[0] + b * y[0] + c * z[0], o[1] + a * x[1] + b * y[1] + c * z[1], o[2] + a * x[2] + b * y[2] + c * z[2]], col, k);
+    }
+    const F = [[1, 5, 7, 3], [4, 0, 2, 6], [2, 3, 7, 6], [0, 1, 3, 2], [5, 4, 6, 7]];
+    if (bottom) F.push([0, 4, 5, 1]);
+    for (const [p, q, r, s] of F) this.idx.push(i + p, i + r, i + q, i + p, i + s, i + r);
+  }
+  /** a から b への角棒（太さは半分の値） */
+  bar(a: V3, b: V3, r: number, col: THREE.Color, k = 1) {
+    const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), l = d.length();
+    if (l < 1e-3) return;
+    d.divideScalar(l);
+    const s = Math.abs(d.y) > 0.95 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(-d.z, 0, d.x).normalize(), u = new THREE.Vector3().crossVectors(s, d);
+    this.box([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], [d.x * l / 2, d.y * l / 2, d.z * l / 2], [u.x * r, u.y * r, u.z * r], [s.x * r, s.y * r, s.z * r], col, k, true);
+  }
+  /** 点をつないだ、太さの変わる管 */
+  tube(P: V3[], R: number[], n: number, col: THREE.Color) {
+    const up = new THREE.Vector3(0, 0, 1), i0 = this.pos.length / 3;
+    P.forEach((p, i) => {
+      const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)];
+      const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize(), s = new THREE.Vector3().crossVectors(d, up).normalize(), u = new THREE.Vector3().crossVectors(s, d);
+      for (let k = 0; k < n; k++) {
+        const t = (k / n) * Math.PI * 2, x = Math.cos(t) * R[i], y = Math.sin(t) * R[i];
+        this.v([p[0] + s.x * x + u.x * y, p[1] + s.y * x + u.y * y, p[2] + s.z * x + u.z * y], col);
+      }
+      if (i) for (let k = 0; k < n; k++) { const q = i0 + (i - 1) * n, k2 = (k + 1) % n; this.idx.push(q + k, q + k2, q + n + k, q + k2, q + n + k2, q + n + k); }
+    });
+  }
+  geometry() {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    g.setAttribute('aGlow', new THREE.Float32BufferAttribute(this.glow, 1));
+    g.setIndex(this.idx);
+    if (this.pos.length) g.computeBoundingSphere();
+    return g;
+  }
+}
+
+// ---------------------------------------------------------------- 建物
+
+/** 0：遠く（箱と屋根）、1：近く（窓・柱・ひさし） */
+function building(b: Buf, hb: HutBox, lod: 0 | 1, snow: boolean) {
+  const cs = Math.cos(hb.rot), sn = Math.sin(hb.rot), W = hb.hw, L = hb.hd, F = hb.floor, kind = hb.label ?? 'house';
+  const P = (u: number, y: number, v: number): V3 => [hb.x + u * cs + v * sn, y, hb.z - u * sn + v * cs];
+  const seed = Math.round(hb.x * 10) ^ Math.round(hb.z * 10), r = (k: number) => hash2(seed, hb.roof, k);
+  const wood = kind === 'lodge' || kind === 'shed', shrine = kind === 'temple' || kind === 'gate';
+  const wall = shrine ? (kind === 'gate' ? VERM : PLASTER) : wood ? (r(1) < 0.7 ? WALLS[5] : WALLS[3]) : kind === 'station' || kind === 'big' ? WALLS[[1, 2, 6][Math.floor(r(1) * 3)]] : WALLS[Math.floor(r(1) * WALLS.length)];
+  const roof = snow ? SNOW : shrine ? C(88, 96, 90) : ROOFS[Math.floor(r(2) * ROOFS.length)];
+  const top = F + hb.height * (shrine ? 0.55 : 1), y0 = hb.y - 0.8;
+  const side = (h0: number, h1: number, w: number, l: number, col: THREE.Color, k = 1) => {
+    const q = [P(-w, 0, -l), P(w, 0, -l), P(w, 0, l), P(-w, 0, l)];
+    for (let i = 0; i < 4; i++) { const a = q[i], c = q[(i + 1) % 4]; b.quad([a[0], h0, a[2]], [a[0], h1, a[2]], [c[0], h1, c[2]], [c[0], h0, c[2]], col, k); }
+  };
+  if (kind === 'open' || kind === 'gate') {
+    // 柱と屋根だけ（門は両わきに壁）
+    const nv = lod ? Math.max(1, Math.round(L / 2)) : 1, th = kind === 'gate' ? 0.22 : 0.1, col = kind === 'gate' ? VERM : lod && W * L < 30 ? WOOD_D : STEEL;
+    for (let i = 0; i <= nv; i++) for (const s of [-1, 1]) {
+      const v = -L * 0.92 + (2 * L * 0.92 * i) / nv;
+      b.bar(P(s * W * 0.9, y0, v), P(s * W * 0.9, top, v), th, col);
+    }
+    if (kind === 'gate') for (const s of [-1, 1]) b.box(P(0, (F + top) / 2, s * L * 0.72), [W * 0.8 * cs, 0, -W * 0.8 * sn], [0, (top - F) / 2, 0], [L * 0.24 * sn, 0, L * 0.24 * cs], PLASTER, 0.9);
+  } else {
+    side(y0, F, W, L, kind === 'station' || kind === 'big' ? CONC_D : CONC, 0.8);
+    side(F, top, W, L, wall);
+  }
+  // 屋根
+  if (kind === 'big' || kind === 'station') {
+    const k = snow ? SNOW : CONC;
+    b.quad(P(-W, top, -L), P(-W, top, L), P(W, top, L), P(W, top, -L), k, 0.95);
+    if (lod) for (const s of [-1, 1]) {
+      b.bar(P(s * W, top + 0.15, -L), P(s * W, top + 0.15, L), 0.22, wall, 0.8);
+      b.bar(P(-W, top + 0.15, s * L), P(W, top + 0.15, s * L), 0.22, wall, 0.8);
+    }
+  } else {
+    const ov = shrine ? 1.5 : 0.55, hip = shrine || (kind === 'house' && r(3) < 0.35);
+    const rise = shrine ? hb.height * 0.62 : W * (kind === 'open' ? 0.35 : 0.42 + 0.12 * r(4)), eave = top - (shrine ? 0.1 : (rise * ov) / W);
+    const w = W + ov, l = L + ov, rl = hip ? Math.max(0.2, L - W * 0.75) : l;
+    const A = P(-w, eave, -l), B = P(w, eave, -l), D = P(w, eave, l), E = P(-w, eave, l), R0 = P(0, top + rise, -rl), R1 = P(0, top + rise, rl);
+    if (shrine) {
+      // 反りのある屋根：軒はゆるく、上は急に
+      const m = 0.52, ym = eave + rise * 0.32, ml = l - (l - rl) * (1 - m), mw = w * m;
+      const a = P(-mw, ym, -ml), c = P(mw, ym, -ml), d = P(mw, ym, ml), e = P(-mw, ym, ml);
+      b.quad(A, E, e, a, roof); b.quad(D, B, c, d, roof, 0.92); b.quad(B, A, a, c, roof, 0.96); b.quad(E, D, d, e, roof, 0.96);
+      b.quad(a, e, R1, R0, roof, 1.05); b.quad(d, c, R0, R1, roof, 0.96); b.tri(c, a, R0, roof); b.tri(e, d, R1, roof);
+      if (lod) b.bar(P(0, top + rise, -rl), P(0, top + rise, rl), 0.2, roof, 0.7);
+    } else {
+      b.quad(A, E, R1, R0, roof); b.quad(D, B, R0, R1, roof, 0.92);
+      if (hip) { b.tri(B, A, R0, roof, 0.96); b.tri(E, D, R1, roof, 0.96); }
+      else if (kind !== 'open') for (const s of [-1, 1]) b.tri(P(-W, top, s * L), P(W, top, s * L), P(0, top + rise, s * L), wall, 0.97);
+    }
+  }
+  if (!lod || kind === 'open' || kind === 'gate') return;
+  // 窓・扉（窓は半分ほどが夜に灯る）
+  const nF = Math.max(1, Math.round(hb.height / 2.9));
+  if (shrine) {
+    // 朱の柱と、暗い格子戸
+    for (const [half, len, ax] of [[W, L, 0], [L, W, 1]] as const) for (const s of [-1, 1]) {
+      const n = Math.max(2, Math.round(len / 1.1));
+      for (let i = 0; i <= n; i++) {
+        const q = -len + (2 * len * i) / n;
+        const at = (y: number): V3 => (ax ? P(q, y, s * (half + 0.05)) : P(s * (half + 0.05), y, q));
+        b.bar(at(F), at(top), 0.12, VERM);
+        if (i < n) {
+          const o = half + 0.03, q0 = q + 0.2, q1 = q + (2 * len) / n - 0.2, g = (qq: number, y: number): V3 => (ax ? P(qq, y, s * o) : P(s * o, y, qq));
+          b.quad(g(q0, F + 0.3), g(q0, top - 0.7), g(q1, top - 0.7), g(q1, F + 0.3), WOOD_D, 0.8, 0.4);
+        }
+      }
+    }
+    return;
+  }
+  for (const [half, len, ax] of [[W, L, 0], [L, W, 1]] as const) for (const s of [-1, 1]) {
+    const step = kind === 'big' || kind === 'station' ? 3.4 : 2.7, n = Math.floor((2 * len - 0.8) / step);
+    for (let f = 0; f < nF; f++) for (let i = 0; i < n; i++) {
+      if (hash2(seed + i, f * 7 + ax * 3 + s, 9) < 0.18) continue;
+      const q = (i - (n - 1) / 2) * step, yb = F + (hb.height / nF) * f, o = half + 0.04;
+      const door = f === 0 && ax === 0 && s > 0 && i === n >> 1, hw = door ? 0.5 : 0.65 + (step > 3 ? 0.6 : 0), y1 = yb + (door ? 0.02 : 0.85), y2 = Math.min(yb + 2.05, top - 0.2);
+      const g = (qq: number, y: number): V3 => (ax ? P(qq, y, s * o) : P(s * o, y, qq));
+      b.quad(g(q - hw, y1), g(q - hw, y2), g(q + hw, y2), g(q + hw, y1), door ? WOOD_D : GLASS, 1, door ? 0 : hash2(seed + i, f + s, 10) < 0.5 ? 0.8 : 0);
+    }
+  }
+}
+
+// ---------------------------------------------------------------- 線路と索道
+
+function railPiece(b: Buf, r: Rail, i: number, t: Terrain, lod: 0 | 1) {
+  const p = r.pts[i - 1], q = r.pts[i];
+  if (p.tunnel && q.tunnel) return;
+  const l = Math.hypot(q.x - p.x, q.z - p.z) || 1, nx = -(q.z - p.z) / l, nz = (q.x - p.x) / l;
+  const at = (a: typeof p, o: number, y: number): V3 => [a.x + nx * o, y, a.z + nz * o];
+  const gy = (a: typeof p, o: number) => Math.min(heightBase(t, a.x + nx * o, a.z + nz * o), a.y) - 0.6;
+  // 道床（コンクリート）と、低い側の擁壁
+  b.quad(at(p, -1.6, p.y), at(p, 1.6, p.y), at(q, 1.6, q.y), at(q, -1.6, q.y), CONC, 0.9);
+  for (const s of [-1.6, 1.6]) b.quad(at(p, s, gy(p, s)), at(p, s, p.y), at(q, s, q.y), at(q, s, gy(q, s)), CONC_D, 0.85);
+  for (const s of [-0.55, 0.55]) b.bar(at(p, s, p.y + 0.14), at(q, s, q.y + 0.14), lod ? 0.045 : 0.09, STEEL_D); // 軌間 1,067 mm
+  if (lod) for (let k = 0; k < 12; k++) { const u = (k + 0.5) / 12, c: V3 = [p.x + (q.x - p.x) * u, p.y + (q.y - p.y) * u + 0.05, p.z + (q.z - p.z) * u]; b.box(c, [nx * 1.05, 0, nz * 1.05], [0, 0.05, 0], [nz * 0.1, 0, -nx * 0.1], WOOD_D, 0.9); }
+  // トンネルの口
+  if (p.tunnel !== q.tunnel) {
+    const m = p.tunnel ? p : q;
+    for (const s of [-1, 1]) b.box(at(m, s * 2.7, m.y + 1.6), [nx * 0.6, 0, nz * 0.6], [0, 2.4, 0], [nz * 0.5, 0, -nx * 0.5], CONC_D);
+    b.box(at(m, 0, m.y + 4.4), [nx * 3.3, 0, nz * 3.3], [0, 0.6, 0], [nz * 0.5, 0, -nx * 0.5], CONC_D);
+    b.quad(at(m, -2.1, m.y), at(m, -2.1, m.y + 3.8), at(m, 2.1, m.y + 3.8), at(m, 2.1, m.y), C(16, 16, 18));
+  }
+}
+
+function ropePost(b: Buf, r: Rope, i: number, t: Terrain) {
+  const p = r.posts[i], a = r.posts[Math.max(0, i - 1)], c = r.posts[Math.min(r.posts.length - 1, i + 1)];
+  if (i === 0 || i === r.posts.length - 1) return; // 駅の建物の中
+  const l = Math.hypot(c.x - a.x, c.z - a.z) || 1, dx = (c.x - a.x) / l, dz = (c.z - a.z) / l, nx = -dz, nz = dx, y0 = heightBase(t, p.x, p.z) - 0.8, g = r.gap / 2;
+  if (r.kind === 'chair') {
+    b.bar([p.x, y0, p.z], [p.x, p.top + 0.3, p.z], 0.2, STEEL);
+    b.bar([p.x - nx * (g + 0.4), p.top + 0.2, p.z - nz * (g + 0.4)], [p.x + nx * (g + 0.4), p.top + 0.2, p.z + nz * (g + 0.4)], 0.12, STEEL);
+  } else {
+    // フニテルの支柱：太い鋼管の 2 本足と、上の腕木
+    for (const s of [-1, 1]) b.bar([p.x + nx * s * 5.5, y0, p.z + nz * s * 5.5], [p.x + nx * s * 2.2, p.top, p.z + nz * s * 2.2], 0.5, WHITE, 0.85);
+    b.bar([p.x - nx * (g + 2.4), p.top + 0.4, p.z - nz * (g + 2.4)], [p.x + nx * (g + 2.4), p.top + 0.4, p.z + nz * (g + 2.4)], 0.4, WHITE, 0.85);
+    b.bar([p.x - nx * 3.8, (y0 + p.top) / 2, p.z - nz * 3.8], [p.x + nx * 3.8, (y0 + p.top) / 2, p.z + nz * 3.8], 0.25, WHITE, 0.8);
+  }
+  for (const s of [-1, 1]) b.bar([p.x + nx * s * g - dx * 1.3, p.top + 0.05, p.z + nz * s * g - dz * 1.3], [p.x + nx * s * g + dx * 1.3, p.top + 0.05, p.z + nz * s * g + dz * 1.3], 0.12, STEEL_D);
+}
+
+/** 索：支柱のあいだを 6 つに分けて張る */
+function cable(b: Buf, r: Rope, i: number, k: number, lod: 0 | 1) {
+  const p = r.posts[i - 1], q = r.posts[i], l = Math.hypot(q.x - p.x, q.z - p.z) || 1, nx = -(q.z - p.z) / l, nz = (q.x - p.x) / l;
+  const at = (u: number, o: number): V3 => [p.x + (q.x - p.x) * u + nx * o, ropeY(p, q, u), p.z + (q.z - p.z) * u + nz * o];
+  const offs = r.kind === 'gondola' ? [-r.gap / 2 - 1.6, -r.gap / 2 + 1.6, r.gap / 2 - 1.6, r.gap / 2 + 1.6] : [-r.gap / 2, r.gap / 2];
+  for (const o of offs) b.bar(at(k / 6, o), at((k + 1) / 6, o), lod ? 0.03 : 0.07, STEEL_D, 0.8);
+}
+
+// ---------------------------------------------------------------- 広場の物
+
+function bench(b: Buf, x: number, y: number, z: number, yaw: number) {
+  const a: V3 = [Math.cos(yaw), 0, -Math.sin(yaw)], f: V3 = [Math.sin(yaw), 0, Math.cos(yaw)];
+  b.box([x, y + 0.43, z], [a[0] * 0.9, 0, a[2] * 0.9], [0, 0.03, 0], [f[0] * 0.19, 0, f[2] * 0.19], WOOD, 1, true);
+  for (const s of [-0.7, 0.7]) b.box([x + a[0] * s, y + 0.18, z + a[2] * s], [a[0] * 0.05, 0, a[2] * 0.05], [0, 0.24, 0], [f[0] * 0.16, 0, f[2] * 0.16], WOOD_D);
+}
+
+function table(b: Buf, x: number, y: number, z: number, yaw: number) {
+  const a: V3 = [Math.cos(yaw), 0, -Math.sin(yaw)], f: V3 = [Math.sin(yaw), 0, Math.cos(yaw)];
+  b.box([x, y + 0.7, z], [a[0] * 0.95, 0, a[2] * 0.95], [0, 0.03, 0], [f[0] * 0.38, 0, f[2] * 0.38], WOOD, 1, true);
+  for (const s of [-0.7, 0.7]) b.box([x + a[0] * s, y + 0.3, z + a[2] * s], [a[0] * 0.05, 0, a[2] * 0.05], [0, 0.38, 0], [f[0] * 0.3, 0, f[2] * 0.3], WOOD_D);
+  for (const s of [-0.72, 0.72]) bench(b, x + f[0] * s, y, z + f[2] * s, yaw);
+}
+
+/** 白い馬の像：台の上で前足を上げ、首を空へ伸ばして鳴く姿。全体の高さ約 5 m・台の形は推定 */
+function statue(b: Buf, x: number, y: number, z: number, yaw: number) {
+  const cs = Math.cos(yaw), sn = Math.sin(yaw), y0 = y + 1.1;
+  const P = (f: number, h: number, s: number): V3 => [x + f * sn + s * cs, y0 + h, z + f * cs - s * sn];
+  b.box([x, y + 0.2, z], [1.1 * cs, 0, -1.1 * sn], [0, 0.9, 0], [1.7 * sn, 0, 1.7 * cs], CONC, 1);
+  // 胴（しりから胸へ起き上がる）→ 首 → 頭（空を向く）
+  b.tube([P(-0.95, 1.15, 0), P(-0.7, 1.3, 0), P(-0.2, 1.55, 0), P(0.3, 1.95, 0), P(0.6, 2.35, 0), P(0.72, 2.8, 0), P(0.78, 3.2, 0), P(0.92, 3.5, 0), P(1.12, 3.78, 0), P(1.22, 3.9, 0)], [0.16, 0.42, 0.44, 0.46, 0.36, 0.25, 0.2, 0.2, 0.12, 0.05], 8, WHITE);
+  b.tube([P(0.35, 2.7, 0), P(0.42, 3.05, 0), P(0.55, 3.45, 0), P(0.66, 3.66, 0)], [0.04, 0.12, 0.1, 0.03], 5, WHITE); // たてがみ
+  b.tube([P(-1.0, 1.25, 0), P(-1.35, 1.2, 0), P(-1.5, 0.8, 0), P(-1.45, 0.35, 0)], [0.07, 0.12, 0.12, 0.03], 5, WHITE); // 尾
+  for (const s of [-0.24, 0.24]) {
+    b.tube([P(-0.7, 1.15, s), P(-0.5, 0.7, s), P(-0.78, 0.35, s), P(-0.7, 0, s)], [0.24, 0.15, 0.09, 0.11], 6, WHITE);
+    b.tube([P(0.42, 1.85, s), P(0.92, 1.72, s), P(1.05, 1.3, s), P(0.88, 1.12, s)], [0.17, 0.11, 0.07, 0.08], 6, WHITE);
+    b.tube([P(0.78, 3.55, s * 0.4), P(0.74, 3.78, s * 0.45)], [0.06, 0.01], 4, WHITE); // 耳
+  }
+}
+
+const ICO = (() => { const g = new THREE.IcosahedronGeometry(1, 0), p = g.attributes.position, v: V3[] = [], idx: number[] = []; for (let i = 0; i < p.count; i++) { const q: V3 = [p.getX(i), p.getY(i), p.getZ(i)]; let k = v.findIndex((w) => Math.hypot(w[0] - q[0], w[1] - q[1], w[2] - q[2]) < 1e-3); if (k < 0) { k = v.length; v.push(q); } idx.push(k); } return { v, idx }; })();
+/** 稜線の岩：角ばった塊。半分ほど地面に埋める */
+function crop(b: Buf, x: number, y: number, z: number, s: number, seed: number) {
+  const i0 = b.pos.length / 3, a = hash2(seed, 1, 5) * 6.28, cs = Math.cos(a), sn = Math.sin(a), tall = 0.6 + 0.5 * hash2(seed, 2, 5), tint = hash2(seed, 3, 5);
+  const col = new THREE.Color().copy(C(116, 114, 104)).lerp(C(142, 132, 116), tint).multiplyScalar(0.85 + 0.3 * hash2(seed, 4, 5));
+  ICO.v.forEach((v, i) => {
+    const k = 0.72 + 0.5 * hash2(seed, i, 6), vx = v[0] * k * s * 0.8, vz = v[2] * k * s * 0.55, vy = v[1] * k * s * tall * 0.75;
+    b.v([x + vx * cs + vz * sn, y + vy + s * 0.12, z - vx * sn + vz * cs], col, 0.8 + 0.25 * v[1]);
+  });
+  for (const i of ICO.idx) b.idx.push(i0 + i);
+}
+
+// ---------------------------------------------------------------- まとめ
+
+export interface Landmarks {
+  group: THREE.Group;
+  setTerrain(t: Terrain): void;
+  rebuild(t: Terrain, px: number, pz: number, inNear: (x: number, z: number, m?: number) => boolean, surf: Surf): void;
+  /** 乗り物を動かす。clock は時刻（時） */
+  update(dt: number, clock: number, inNear: (x: number, z: number, m?: number) => boolean, px: number, pz: number): void;
+  setNight(k: number): void;
+  /** 木の段の上なら、その高さ */
+  groundY(x: number, z: number): number | null;
+}
+
+export function createLandmarks(): Landmarks {
+  const group = new THREE.Group();
+  const glow = { value: 0 };
+  const lam = () => new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
+  const matN = patchMaterial(lam(), { key: 'lm-near', glow }), matF = patchMaterial(lam(), { key: 'lm-far', glow, curv: true });
+  const near = new THREE.Mesh(new THREE.BufferGeometry(), matN);
+  near.layers.set(LAYER_NEAR); near.castShadow = near.receiveShadow = true; near.frustumCulled = false;
+  const overMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), { key: 'lm-over' });
+  const over = new THREE.Mesh(new THREE.BufferGeometry(), overMat);
+  over.layers.set(LAYER_NEAR); over.receiveShadow = true; over.frustumCulled = false; over.renderOrder = -1;
+  group.add(near, over);
+  near.visible = over.visible = false;
+  let far: THREE.Mesh[] = [];
+  let M: Marks | null = null, T: Terrain | null = null;
+  let movers: { near: THREE.InstancedMesh; far: THREE.InstancedMesh; rope?: Rope; rail?: Rail; n: number; s: number; cum: number[]; len: number }[] = [];
+  let tiers: { x: number; z: number; dx: number; dz: number; w: number; d: number; ys: number[] }[] = [];
+
+  /** 乗り物の形（原点は索・レールの上。z が進む向き） */
+  function moverGeo(kind: 'chair' | 'gondola' | 'car') {
+    const b = new Buf(), X = (k: number): V3 => [k, 0, 0], Y = (k: number): V3 => [0, k, 0], Zz = (k: number): V3 => [0, 0, k];
+    if (kind === 'chair') {
+      b.bar([0, 0, 0], [0, -2.1, 0], 0.035, STEEL);
+      b.box([0, -2.15, 0.1], X(0.55), Y(0.03), Zz(0.22), C(196, 150, 60), 1, true);
+      b.box([0, -1.85, -0.14], X(0.55), Y(0.24), Zz(0.03), C(196, 150, 60), 0.9, true);
+    } else if (kind === 'gondola') {
+      for (const s of [-1.6, 1.6]) b.bar([s, 0, 0], [s * 0.4, -1.3, 0], 0.08, STEEL_D);
+      b.box([0, -2.6, 0], X(1.35), Y(1.25), Zz(1.6), C(214, 220, 222), 1, true);
+      for (const s of [-1, 1]) {
+        b.quad([s * 1.37, -2.7, -1.4], [s * 1.37, -1.6, -1.4], [s * 1.37, -1.6, 1.4], [s * 1.37, -2.7, 1.4], GLASS);
+        b.quad([-1.15, -2.7, s * 1.62], [-1.15, -1.6, s * 1.62], [1.15, -1.6, s * 1.62], [1.15, -2.7, s * 1.62], GLASS);
+      }
+    } else {
+      // ケーブルカー：床が階段状の、斜めの車体（長さ 12 m は推定。色は実物の塗り分けを写さない）
+      b.box([0, 1.75, 0], X(1.25), Y(1.3), Zz(6), C(222, 206, 160), 1, true);
+      b.box([0, 0.62, 0], X(1.27), Y(0.3), Zz(6.02), C(120, 84, 60));
+      for (const s of [-1, 1]) for (let i = -4; i <= 4; i++) b.quad([s * 1.27, 1.6, i * 1.28 - 0.5], [s * 1.27, 2.6, i * 1.28 - 0.5], [s * 1.27, 2.6, i * 1.28 + 0.5], [s * 1.27, 1.6, i * 1.28 + 0.5], GLASS, 1, 0.8);
+      for (const s of [-1, 1]) b.quad([-1, 1.6, s * 6.02], [-1, 2.7, s * 6.02], [1, 2.7, s * 6.02], [1, 1.6, s * 6.02], GLASS, 1, 0.8);
+    }
+    return b.geometry();
+  }
+
+  function setTerrain(t: Terrain) {
+    for (const m of far) { group.remove(m); m.geometry.dispose(); }
+    for (const m of movers) { group.remove(m.near, m.far); m.near.geometry.dispose(); m.near.dispose(); m.far.dispose(); }
+    far = []; movers = []; tiers = [];
+    M = t.marks; T = t;
+    near.visible = over.visible = false;
+    if (!M) return;
+    // 遠くの形：512 m 四方ごと
+    const tiles = new Map<number, Buf>(), G = 512;
+    const at = (x: number, z: number) => { const k = Math.floor(x / G) + Math.floor(z / G) * 1024; let b = tiles.get(k); if (!b) tiles.set(k, (b = new Buf())); return b; };
+    for (const hb of t.blds) if (hb.label !== 'shed' && hb.label !== 'statue') building(at(hb.x, hb.z), hb, 0, snowAt(t, hb.x, hb.z));
+    for (const r of M.rails) for (let i = 1; i < r.pts.length; i++) railPiece(at(r.pts[i].x, r.pts[i].z), r, i, t, 0);
+    for (const r of M.ropes) r.posts.forEach((p, i) => { ropePost(at(p.x, p.z), r, i, t); if (i) for (let k = 0; k < 6; k++) cable(at(p.x, p.z), r, i, k, 0); });
+    if (M.statue) statue(at(M.statue.x, M.statue.z), M.statue.x, heightBase(t, M.statue.x, M.statue.z), M.statue.z, M.statue.yaw);
+    for (const c of M.crops) if (c.s > 1.5) crop(at(c.x, c.z), c.x, heightBase(t, c.x, c.z), c.z, c.s, c.seed);
+    for (const b of tiles.values()) { const m = new THREE.Mesh(b.geometry(), matF); m.layers.set(LAYER_FAR); far.push(m); group.add(m); }
+    // 乗り物
+    const add = (kind: 'chair' | 'gondola' | 'car', P: { x: number; z: number }[], n: number, o: { rope?: Rope; rail?: Rail }) => {
+      const cum = [0];
+      for (let i = 1; i < P.length; i++) cum.push(cum[i - 1] + Math.hypot(P[i].x - P[i - 1].x, P[i].z - P[i - 1].z));
+      const geo = moverGeo(kind), mk = (l: number, m: THREE.Material) => { const q = new THREE.InstancedMesh(geo, m, n); q.count = 0; q.layers.set(l); q.frustumCulled = false; q.visible = false; group.add(q); return q; };
+      movers.push({ near: mk(LAYER_NEAR, matN), far: mk(LAYER_FAR, matF), ...o, n, s: 0, cum, len: cum[cum.length - 1] });
+    };
+    for (const r of M.ropes) {
+      const L = r.posts.reduce((s, p, i) => (i ? s + Math.hypot(p.x - r.posts[i - 1].x, p.z - r.posts[i - 1].z) : 0), 0);
+      add(r.kind, r.posts, Math.max(2, Math.round((2 * L) / r.every)), { rope: r });
+    }
+    for (const r of M.rails) add('car', r.pts, 2, { rail: r });
+  }
+
+  const snowAt = (t: Terrain, x: number, z: number) => t.snow[clamp(Math.round(z / t.cell), 0, t.nz - 1) * t.nx + clamp(Math.round(x / t.cell), 0, t.nx - 1)] > 0.2;
+
+  function rebuild(t: Terrain, px: number, pz: number, inNear: (x: number, z: number, m?: number) => boolean, surf: Surf) {
+    if (!M || t !== T) return;
+    const b = new Buf(), D = (p: { x: number; z: number }) => Math.hypot(p.x - px, p.z - pz);
+    for (const hb of t.blds) if (hb.label !== 'statue' && inNear(hb.x, hb.z, -6)) building(b, hb, D(hb) < DETAIL_R + hb.hd ? 1 : 0, snowAt(t, hb.x, hb.z));
+    for (const r of M.rails) for (let i = 1; i < r.pts.length; i++) if (inNear(r.pts[i].x, r.pts[i].z, -6)) railPiece(b, r, i, t, D(r.pts[i]) < DETAIL_R ? 1 : 0);
+    for (const r of M.ropes) r.posts.forEach((p, i) => {
+      if (inNear(p.x, p.z, -4)) ropePost(b, r, i, t);
+      if (i) for (let k = 0; k < 6; k++) { const a = r.posts[i - 1], u = (k + 0.5) / 6; if (inNear(a.x + (p.x - a.x) * u, a.z + (p.z - a.z) * u, -30)) cable(b, r, i, k, 1); }
+    });
+    const vis = (p: { x: number; z: number }, r = 220) => D(p) < r && inNear(p.x, p.z, 3);
+    for (const q of M.tables) if (vis(q)) table(b, q.x, surf(q.x, q.z), q.z, q.yaw);
+    for (const q of M.benches) if (vis(q)) bench(b, q.x, surf(q.x, q.z), q.z, q.yaw);
+    for (const q of M.crops) if (vis(q, q.s > 1.5 ? 500 : 220)) crop(b, q.x, surf(q.x, q.z), q.z, q.s, q.seed);
+    if (M.statue && inNear(M.statue.x, M.statue.z, 3)) statue(b, M.statue.x, surf(M.statue.x, M.statue.z), M.statue.z, M.statue.yaw);
+    for (const f of M.fences) for (let i = 1; i < f.length; i++) {
+      const p = f[i - 1], q = f[i], n = Math.ceil(Math.hypot(q.x - p.x, q.z - p.z) / 1.8);
+      if (!vis(p)) continue;
+      const at = (k: number, h: number): V3 => { const x = p.x + ((q.x - p.x) * k) / n, z = p.z + ((q.z - p.z) * k) / n; return [x, surf(x, z) + h, z]; };
+      for (let k = 0; k <= n; k++) { b.bar(at(k, -0.2), at(k, 1.1), 0.06, WOOD_D); if (k) for (const h of [0.55, 1.05]) b.bar(at(k - 1, h), at(k, h), 0.045, WOOD_OLD); }
+    }
+    tiers = [];
+    for (const q of M.tiers) {
+      if (!vis(q)) continue;
+      const dx = Math.sin(q.yaw), dz = Math.cos(q.yaw), ys: number[] = [];
+      for (let k = 0; k < q.n; k++) {
+        // その段の下でいちばん高い地面の上に、板 4 枚の踏み面と、前の土留めの角材
+        let y = -Infinity;
+        for (const u of [0, 0.5, 1]) for (let v = -2; v <= 2; v++) y = Math.max(y, surf(q.x + dx * (k + u) * q.d + (dz * q.w * v) / 4, q.z + dz * (k + u) * q.d - (dx * q.w * v) / 4));
+        y += 0.1; if (k && y > ys[k - 1] - 0.12) y = Math.max(y, ys[k - 1] - 0.12);
+        ys.push(y);
+        const s: V3 = [dz * q.w / 2, 0, -dx * q.w / 2];
+        for (let m = 0; m < 4; m++) { const o = (k + (m + 0.5) / 4) * q.d, w = hash2(k, m, 21) * 0.2 + 0.88; b.box([q.x + dx * o, y - 0.03, q.z + dz * o], s, [0, 0.03, 0], [dx * q.d * 0.115, 0, dz * q.d * 0.115], WOOD_OLD, w); }
+        const o = (k + 1) * q.d, low = Math.min(surf(q.x + dx * o + s[0], q.z + dz * o + s[2]), surf(q.x + dx * o - s[0], q.z + dz * o - s[2]), surf(q.x + dx * o, q.z + dz * o)) - 0.2;
+        b.box([q.x + dx * (o - 0.05), (y - 0.06 + low) / 2, q.z + dz * (o - 0.05)], s, [0, Math.max(0.05, (y - 0.06 - low) / 2), 0], [dx * 0.06, 0, dz * 0.06], WOOD_D);
+      }
+      tiers.push({ x: q.x, z: q.z, dx, dz, w: q.w / 2, d: q.d, ys });
+    }
+    near.geometry.dispose(); near.geometry = b.geometry(); near.visible = b.idx.length > 0;
+    overlay(t, inNear, surf, D);
+  }
+
+  /** 広場の舗装と、山頂の踏み跡（土）。足もとの 3 m 格子の三角形を半分に割った面で、地面にぴったり重ねる */
+  function overlay(t: Terrain, inNear: (x: number, z: number, m?: number) => boolean, surf: Surf, D: (p: { x: number; z: number }) => number) {
+    const pos: number[] = [], nor: number[] = [], col: number[] = [], idx: number[] = [];
+    const st = 1.5, dirt = C(150, 126, 96), dirt2 = C(122, 100, 74), slab = C(186, 180, 168), joint = C(128, 122, 112), asph = C(116, 116, 114);
+    const tmp = new THREE.Color();
+    const patch = (cx: number, cz: number, r: number, f: (x: number, z: number, d: number, i: number, j: number) => number) => {
+      const i0 = Math.floor((cx - r) / st), i1 = Math.ceil((cx + r) / st), j0 = Math.floor((cz - r) / st), j1 = Math.ceil((cz + r) / st), W = i1 - i0 + 1, base = pos.length / 3, al: number[] = [];
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const x = i * st, z = j * st, a = clamp(f(x, z, Math.hypot(x - cx, z - cz), i, j), 0, 1), e = 1.5;
+        const gx = (surf(x + e, z) - surf(x - e, z)) / (2 * e), gz = (surf(x, z + e) - surf(x, z - e)) / (2 * e), l = Math.hypot(gx, 1, gz);
+        pos.push(x, surf(x, z) + 0.012, z); nor.push(-gx / l, 1 / l, -gz / l); col.push(tmp.r, tmp.g, tmp.b, a); al.push(a);
+      }
+      for (let j = 0; j < j1 - j0; j++) for (let i = 0; i < W - 1; i++) {
+        const k = j * W + i;
+        if (al[k] + al[k + 1] + al[k + W] + al[k + W + 1] < 0.02) continue;
+        const a = base + k, c = a + W, odd = (Math.floor((i + i0) / 2) + Math.floor((j + j0) / 2)) & 1;
+        if (odd) idx.push(a, c, a + 1, a + 1, c, c + 1); else idx.push(a, c, c + 1, a, c + 1, a + 1);
+      }
+    };
+    const cellOf = (x: number, z: number) => clamp(Math.round(z / t.cell), 0, t.nz - 1) * t.nx + clamp(Math.round(x / t.cell), 0, t.nx - 1);
+    for (const q of M!.worn) {
+      if (D(q) > 330 + q.r || !inNear(q.x, q.z, q.r + 4)) continue;
+      patch(q.x, q.z, q.r, (x, z, d) => {
+        const c = cellOf(x, z);
+        if (t.snow[c] > 0.15 || (t.ground[c] !== S.MEADOW && t.ground[c] !== S.ROCK && t.ground[c] !== S.HAIMATSU)) { tmp.copy(dirt); return 0; }
+        const n = 0.5 + 0.5 * t.noiseA(x / 9, z / 9), m = 0.5 + 0.5 * t.noiseB(x / 3.1, z / 3.1);
+        tmp.copy(dirt).lerp(dirt2, m).multiplyScalar(0.9 + 0.2 * n);
+        // 山頂のまん中ほど踏まれている
+        const w = q.k * (1.25 - 0.9 * smoothstep(0.1, 1, d / q.r)) + (n - 0.5) * 0.9 + (m - 0.5) * 0.5;
+        return smoothstep(0.35, 0.75, w) * 0.92 * smoothstep(1, 0.86, d / q.r);
+      });
+    }
+    for (const q of M!.plazas) {
+      if (D(q) > 340 + q.r || !inNear(q.x, q.z, q.r + 4)) continue;
+      const edge = (x: number, z: number, d: number) => { const a = Math.atan2(x - q.x, z - q.z); return smoothstep(0, -1.6, d - q.r * (0.86 + 0.1 * Math.sin(a * 3 + q.x) + 0.04 * Math.sin(a * 7))); };
+      patch(q.x, q.z, q.r, (x, z, d) => { if (t.snow[cellOf(x, z)] > 0.15) return 0; tmp.copy(q.kind === 'slab' ? joint : asph).multiplyScalar(0.95 + 0.1 * t.noiseA(x / 5, z / 5)); return edge(x, z, d); });
+      if (q.kind !== 'slab' || t.snow[cellOf(q.x, q.z)] > 0.15) continue;
+      // 敷石：1.5 m 角、目地 5 cm。1 枚ごとに明るさを変える
+      const n = Math.ceil(q.r / st), i0 = Math.round(q.x / st), j0 = Math.round(q.z / st);
+      for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) {
+        const x = (i0 + i) * st, z = (j0 + j) * st;
+        if (edge(x + 0.75, z + 0.75, Math.hypot(x + 0.75 - q.x, z + 0.75 - q.z)) < 0.95) continue;
+        const b0 = pos.length / 3, k = 0.88 + 0.2 * hash2(i0 + i, j0 + j, 33);
+        for (const [u, v] of [[0.025, 0.025], [st - 0.025, 0.025], [0.025, st - 0.025], [st - 0.025, st - 0.025]]) { pos.push(x + u, surf(x + u, z + v) + 0.016, z + v); nor.push(0, 1, 0); col.push(slab.r * k, slab.g * k, slab.b * k, 1); }
+        const odd = (Math.floor((i0 + i) / 2) + Math.floor((j0 + j) / 2)) & 1;
+        if (odd) idx.push(b0, b0 + 2, b0 + 1, b0 + 1, b0 + 2, b0 + 3); else idx.push(b0, b0 + 2, b0 + 3, b0, b0 + 3, b0 + 1);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
+    g.setIndex(idx);
+    over.geometry.dispose(); over.geometry = g; over.visible = idx.length > 0;
+  }
+
+  const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), eu = new THREE.Euler(0, 0, 0, 'YXZ'), v3 = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
+  function update(dt: number, clock: number, inNear: (x: number, z: number, m?: number) => boolean, px: number, pz: number) {
+    if (!M) return;
+    const run = clock >= 8 && clock < 17.5; // 動く時間（推定）
+    for (const v of movers) {
+      const car = !!v.rail, len = v.len;
+      if (run) v.s = (v.s + Math.min(dt, 0.1) * (car ? 2.8 : v.rope!.speed)) % (len * (car ? 2.4 : 2)); // ケーブルカーは片道 6 分ほど
+      let a = 0, c = 0;
+      for (let i = 0; i < v.n; i++) {
+        let s: number, back: boolean;
+        if (car) {
+          // 2 両がつるべ式に入れ替わる。両端で少し止まる
+          const w = v.s % (len * 2.4), f = w < len ? w : w < len * 1.2 ? len : w < len * 2.2 ? len * 2.2 - w : 0;
+          s = clamp(i ? len - f : f, 7, len - 7); back = false;
+        } else { const w = (v.s + (i * 2 * len) / v.n) % (2 * len); back = w > len; s = back ? 2 * len - w : w; }
+        let k = 1;
+        while (k < v.cum.length - 1 && v.cum[k] < s) k++;
+        const u = clamp((s - v.cum[k - 1]) / (v.cum[k] - v.cum[k - 1] || 1), 0, 1);
+        const P = car ? v.rail!.pts : v.rope!.posts, p = P[k - 1], q = P[k];
+        const x = p.x + (q.x - p.x) * u, z = p.z + (q.z - p.z) * u;
+        if (Math.hypot(x - px, z - pz) > 2600) continue;
+        const l = Math.hypot(q.x - p.x, q.z - p.z) || 1;
+        let y: number, pitch = 0, off = 0;
+        if (car) { const A = v.rail!.pts[k - 1], B = v.rail!.pts[k]; if (A.tunnel && B.tunnel) continue; y = A.y + (B.y - A.y) * u + 0.14; pitch = -Math.atan2(B.y - A.y, l); }
+        else { y = ropeY(v.rope!.posts[k - 1], v.rope!.posts[k], u); off = (back ? -1 : 1) * v.rope!.gap / 2; }
+        eu.set(pitch, Math.atan2(q.x - p.x, q.z - p.z) + (back ? Math.PI : 0), 0);
+        const nx = -(q.z - p.z) / l, nz = (q.x - p.x) / l;
+        m4.compose(v3.set(x + nx * off, y, z + nz * off), q4.setFromEuler(eu), one);
+        if (inNear(x, z, 2)) v.near.setMatrixAt(a++, m4); else v.far.setMatrixAt(c++, m4);
+      }
+      v.near.count = a; v.far.count = c; v.near.visible = a > 0; v.far.visible = c > 0;
+      v.near.instanceMatrix.needsUpdate = true; v.far.instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  return {
+    group, setTerrain, rebuild, update,
+    setNight(k) { glow.value = k; },
+    groundY(x, z) {
+      for (const q of tiers) {
+        const a = (x - q.x) * q.dx + (z - q.z) * q.dz, s = (x - q.x) * q.dz - (z - q.z) * q.dx;
+        if (Math.abs(s) < q.w && a >= 0 && a < q.d * q.ys.length) return q.ys[Math.floor(a / q.d)];
+      }
+      return null;
+    },
+  };
+}

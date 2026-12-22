@@ -36,6 +36,8 @@ export interface CoreJson {
   vegCodes: Record<string, number>;
   lines: Record<LineKind, [number, number][][]>;
   places: RawPlace[];
+  /** 建物の外形（練習の山だけ）。5 つずつ：x, z, 長辺, 短辺（0.1 m 単位）, 長辺の向き（度。180 以上は壁のない建物で、180 を引く） */
+  blds?: number[];
   /** 標高の詰め方（'pz1'：heightcode.ts）。ないときは古い形 */
   enc?: 'pz1';
   /** あれば、線（lines）は JSON ではなく core.bin の植生のあとに、この種類の順で詰めてある（heightcode.ts） */

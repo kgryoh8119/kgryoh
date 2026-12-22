@@ -8,7 +8,7 @@ import { LAYER_FAR, LAYER_NEAR, patchMaterial, srgb } from './shared.ts';
 
 import { hash2, treeAt, TREE_SP, type TreeKind } from '../sim/trees.ts';
 import { makeNoise2 } from '../sim/noise.ts';
-import { beechGeo, birchCrownGeo, birchTrunkGeo, blob, colored, firGeo, hemlockGeo, larchGeo, limbsGeo, shadeByHeight, trunkGeo, willowGeo } from './treegeo.ts';
+import { beechGeo, birchCrownGeo, birchTrunkGeo, blob, colored, firGeo, hemlockGeo, larchGeo, limbsGeo, shadeByHeight, sugiGeo, trunkGeo, willowGeo } from './treegeo.ts';
 import { tentSpots } from '../sim/tents.ts';
 import { buildTrailDetail, DETAIL_R, type DecoList, type TrailDetail } from './trail.ts';
 import { boardTexture, hutGeometry } from './huts.ts';
@@ -128,7 +128,7 @@ function fernGeo() {
 
 // ---------------------------------------------------------------- 散らす物（木など）
 
-type TreeShape = 'fir' | 'hemlock' | 'larch' | 'larchBare' | 'beech' | 'beechBare' | 'willow' | 'willowBare' | 'birchT' | 'birchC' | 'limbs';
+type TreeShape = 'fir' | 'hemlock' | 'larch' | 'larchBare' | 'beech' | 'beechBare' | 'willow' | 'willowBare' | 'birchT' | 'birchC' | 'limbs' | 'sugi';
 
 interface Scatter {
   near: THREE.InstancedMesh;
@@ -136,9 +136,9 @@ interface Scatter {
   cap: number;
 }
 
-function makeScatter(geo: THREE.BufferGeometry, cap: number, key: string, shadow = false, fade = false): Scatter {
+function makeScatter(geo: THREE.BufferGeometry, cap: number, key: string, shadow = false, fade = false, crown?: number): Scatter {
   const mk = (layer: number) => {
-    const mat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: `sc-${key}-${layer}`, fade: fade && layer === LAYER_NEAR });
+    const mat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: `sc-${key}-${layer}`, fade: fade && layer === LAYER_NEAR, fadeCrown: layer === LAYER_NEAR ? crown : undefined });
     const m = new THREE.InstancedMesh(geo, mat, cap);
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
@@ -174,17 +174,19 @@ export function createProps(): Props {
   const TREE_GEO: Record<TreeShape, (lo: boolean) => THREE.BufferGeometry> = {
     fir: firGeo, hemlock: hemlockGeo, larch: (lo) => larchGeo(lo), larchBare: (lo) => larchGeo(lo, true),
     beech: (lo) => beechGeo(lo), beechBare: (lo) => beechGeo(lo, true), willow: (lo) => willowGeo(lo), willowBare: (lo) => willowGeo(lo, true),
-    birchT: birchTrunkGeo, birchC: birchCrownGeo, limbs: () => limbsGeo(),
+    birchT: birchTrunkGeo, birchC: birchCrownGeo, limbs: () => limbsGeo(), sugi: sugiGeo,
   };
-  const LO_CAP: Record<TreeShape, number> = { fir: 9000, hemlock: 6000, larch: 3000, larchBare: 3000, beech: 6000, beechBare: 6000, willow: 1500, willowBare: 1500, birchT: 5000, birchC: 5000, limbs: 1 };
+  const LO_CAP: Record<TreeShape, number> = { fir: 9000, hemlock: 6000, larch: 3000, larchBare: 3000, beech: 6000, beechBare: 6000, willow: 1500, willowBare: 1500, birchT: 5000, birchC: 5000, limbs: 1, sugi: 9000 };
+  // 枝の広がり（木の高さに対する割合。sim/trees.ts の CANOPY）：カメラと人のあいだの木を、まるごと消すのに使う
+  const CROWN: Record<TreeShape, number> = { fir: 0.17, hemlock: 0.21, larch: 0.17, larchBare: 0.17, beech: 0.36, beechBare: 0.36, willow: 0.19, willowBare: 0.19, birchT: 0.2, birchC: 0.2, limbs: 0.36, sugi: 0.14 };
   const treeHi = {} as Record<TreeShape, Scatter>, treeLo = {} as Record<TreeShape, Scatter>;
   for (const k of Object.keys(TREE_GEO) as TreeShape[]) {
-    treeHi[k] = makeScatter(TREE_GEO[k](false), 2500, `t-${k}-hi`, false, true);
-    treeLo[k] = makeScatter(TREE_GEO[k](true), LO_CAP[k], `t-${k}-lo`, false, true);
+    treeHi[k] = makeScatter(TREE_GEO[k](false), 2500, `t-${k}-hi`, false, true, CROWN[k]);
+    treeLo[k] = makeScatter(TREE_GEO[k](true), LO_CAP[k], `t-${k}-lo`, false, true, CROWN[k]);
     group.add(treeHi[k].near, treeLo[k].near, treeLo[k].far);
   }
   // 近くの針葉樹の幹と切り株
-  const trunk = makeScatter(trunkGeo(), 5000, 'trunk', false, true);
+  const trunk = makeScatter(trunkGeo(), 5000, 'trunk', false, true, 0.25);
   group.add(trunk.near);
   const treeScatters = [...Object.values(treeHi), ...Object.values(treeLo), trunk];
   const shrub = makeScatter(shrubGeo(), 9000, 'shrub');
@@ -358,6 +360,13 @@ export function createProps(): Props {
         if (snowy) col.lerp(C(220, 226, 236), 0.55);
         P(kind, w, h);
         if (hi) { col.copy(C(104, 92, 80)).multiplyScalar(0.8 + 0.3 * tilt); put(trunk, true, x, y, z, rot, h * 0.02, h * 0.75, h * 0.02, col); }
+        return;
+      }
+      case 'sugi': {
+        // スギ・ヒノキ：濃い緑。秋から冬は赤茶色がかる
+        col.copy(winter ? C(78, 84, 52) : tilt < 0.6 ? C(52, 84, 46) : C(60, 92, 56)).multiplyScalar(jit);
+        P('sugi', w, h);
+        if (hi) { col.copy(C(122, 92, 72)).multiplyScalar(0.8 + 0.3 * tilt); put(trunk, true, x, y, z, rot, h * 0.016, h * 0.85, h * 0.016, col); }
         return;
       }
       case 'larch': {

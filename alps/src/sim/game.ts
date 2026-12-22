@@ -3,7 +3,7 @@ import { stepHelis, makeHeli, flyable, hoisting, heliCap, FLY_IN, PLAYER_LIFTED 
 import { clamp } from './noise.ts';
 import { mulberry32, range, pick } from './rng.ts';
 import {
-  heightAt, heightBase, gradAt, groundAt, spireWallAt, signalAt, trailDistAt, exposureAt, inField, sheltersNear, hutsNear, insideHut, hutLocal, nearestTrail,
+  altOf, heightAt, heightBase, gradAt, groundAt, spireWallAt, signalAt, trailDistAt, exposureAt, inField, sheltersNear, hutsNear, insideHut, hutLocal, nearestTrail,
   applySeason, placeByName, SURFACES, S, type Terrain, type Place,
 } from './terrain.ts';
 import { makeLoadout, packKg, has, sleepRating, recommendPacking, type Packing, type StayStyle } from './gear.ts';
@@ -649,7 +649,7 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
     const sn = Math.sin(hbx.rot), cs = Math.cos(hbx.rot);
     nx = hbx.x + u2 * cs + v2 * sn;
     nz = hbx.z - u2 * sn + v2 * cs;
-    if (insideHut(hbx, nx, nz, 0.4) || Math.hypot(nx - p.x, nz - p.z) < 1e-3) { nx = p.x; nz = p.z; p.blocked = '山小屋の壁'; }
+    if (insideHut(hbx, nx, nz, 0.4) || Math.hypot(nx - p.x, nz - p.z) < 1e-3) { nx = p.x; nz = p.z; p.blocked = hbx.placeId ? '山小屋の壁' : '建物の壁'; }
   }
   // 槍の穂先：道（ペンキの印）の外は切り立った岩壁。道を外れては登り下りできない（滑り落ちたあとは、道へ戻る向きだけ）
   if (t.yari && !back && !rejoin && spireWallAt(t, nx, nz) && !groundAt(t, nx, nz).onTrail) {
@@ -941,13 +941,13 @@ function checkPlace(s: GameState) {
         if (!s.stats.summits.includes(pl.name)) {
           s.stats.summits.push(pl.name);
           p.mental = Math.min(100, p.mental + 15);
-          s.events.push({ type: 'summit', name: pl.name, y: Math.round(pl.y) });
+          s.events.push({ type: 'summit', name: pl.name, y: altOf(pl) });
           const left = s.targets.filter((n) => !s.stats.summits.includes(n));
           const goal = s.route?.stops[s.route.stops.length - 1];
           const next = s.targets.includes(pl.name)
             ? left.length ? `次は${left[0]}` : goal?.kind === 'trailhead' ? `目標の山頂はすべて登った。${goal.name}まで無事に下りよう` : ''
             : '';
-          say(s, `${pl.name}（${Math.round(pl.y)} m）の山頂に立った！${next ? ` ${next}` : ''}`, 'good', 3);
+          say(s, `${pl.name}（${altOf(pl)} m）の山頂に立った！${next ? ` ${next}` : ''}`, 'good', 3);
           if (p.fit.skills?.includes('stream')) {
             // 配信の投げ銭：高い山ほど多い
             const tip = Math.round((1500 + Math.max(0, pl.y - 2000) * 4 + s.rng() * 3000) / 100) * 100;

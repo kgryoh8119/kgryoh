@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { F, type Terrain } from '../src/sim/terrain.ts';
 import { treeKind, type TreeKind } from '../src/sim/trees.ts';
-import { beechGeo, birchCrownGeo, birchTrunkGeo, firGeo, hemlockGeo, larchGeo, triCount, willowGeo } from '../src/render/treegeo.ts';
+import { beechGeo, birchCrownGeo, sugiGeo, birchTrunkGeo, firGeo, hemlockGeo, larchGeo, triCount, willowGeo } from '../src/render/treegeo.ts';
 
 /** 20×20 格子（15 m）の平らな、または傾いた地形。真ん中の列だけ川 */
 function fake(y: number, slope = 0, river = false): Terrain {
@@ -53,7 +53,7 @@ describe('木の形の重さ', () => {
     const pairs: [string, (lo: boolean) => import('three').BufferGeometry][] = [
       ['fir', firGeo], ['hemlock', hemlockGeo], ['larch', (lo) => larchGeo(lo)], ['larchBare', (lo) => larchGeo(lo, true)],
       ['beech', (lo) => beechGeo(lo)], ['beechBare', (lo) => beechGeo(lo, true)], ['willow', (lo) => willowGeo(lo)], ['willowBare', (lo) => willowGeo(lo, true)],
-      ['birchT', birchTrunkGeo], ['birchC', birchCrownGeo],
+      ['birchT', birchTrunkGeo], ['birchC', birchCrownGeo], ['sugi', sugiGeo],
     ];
     for (const [k, f] of pairs) {
       const hi = triCount(f(false)), lo = triCount(f(true));

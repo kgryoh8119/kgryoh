@@ -1,0 +1,112 @@
+// 練習の山の建物：地理院の地図（ベクトルタイル）の建物の外形から、登山口の町・駅・茶屋・山小屋を本当の位置・大きさ・向きで置く。
+// 外形は scripts/build-data.mjs が長方形にして core.json の blds に入れる。高さの資料はないので、階数は床の広さからの推定
+import { practiceOf } from './practice.ts';
+import { heightBase, insideHut, setHutFloor, trailDistAt, type HutBox, type Place, type Terrain } from './terrain.ts';
+
+const B = 64;
+const key = (x: number, z: number) => Math.floor(x / B) + Math.floor(z / B) * 8192;
+
+/** 建物の使い方（形と色を変える。render/landmarks.ts） */
+export type BldKind = 'house' | 'big' | 'shed' | 'open' | 'lodge' | 'station' | 'temple' | 'gate' | 'statue';
+
+/** 階数の分かっている小屋（花立山荘は OpenStreetMap、ほかは台帳の推定） */
+const TWO = new Set(['花立山荘', '尊仏山荘', '鍋割山荘']);
+
+/** 四隅の地面から、いちばん低い所・高い所を決める */
+export function seat(t: Terrain, hb: HutBox) {
+  const cs = Math.cos(hb.rot), sn = Math.sin(hb.rot);
+  hb.y = Infinity; hb.yTop = -Infinity;
+  for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) {
+    const y = heightBase(t, hb.x + a * hb.hw * cs + b * hb.hd * sn, hb.z - a * hb.hw * sn + b * hb.hd * cs);
+    hb.y = Math.min(hb.y, y); hb.yTop = Math.max(hb.yTop, y);
+  }
+  hb.floor = hb.yTop + 0.2;
+  return hb;
+}
+
+export function addBuildings(t: Terrain, blds: number[]) {
+  const town = t.region.townY ?? 0;
+  for (let i = 0; i + 4 < blds.length; i += 5) {
+    const x = blds[i] / 10, z = blds[i + 1] / 10, L = blds[i + 2] / 10, W = blds[i + 3] / 10, open = blds[i + 4] >= 180;
+    const area = L * W, y = heightBase(t, x, z);
+    const kind: BldKind = open ? 'open' : y > town && area < 400 ? (area < 30 ? 'shed' : 'lodge') : area > 260 ? 'big' : area < 28 ? 'shed' : 'house';
+    // 高さ（推定）：物置・あずまや 1 階、家と山の小さな建物 1〜2 階、大きい建物 3 階
+    const height = kind === 'open' || kind === 'shed' ? 2.7 : kind === 'lodge' ? 3.2 : kind === 'house' ? 5.8 : Math.min(11, 6 + area / 250);
+    t.blds.push(seat(t, { placeId: '', name: '', x, z, y: 0, yTop: 0, floor: 0, hw: W / 2, hd: L / 2, height, rot: ((blds[i + 4] % 180) * Math.PI) / 180, roof: (Math.round(x * 3) ^ Math.round(z * 5)) & 7, annex: 2, label: kind }));
+  }
+  index(t);
+}
+
+function index(t: Terrain) {
+  t.bldIndex.clear();
+  for (const hb of t.blds) {
+    const r = Math.hypot(hb.hw, hb.hd), seen = new Set<number>();
+    for (let x = hb.x - r; x <= hb.x + r + B; x += B) for (let z = hb.z - r; z <= hb.z + r + B; z += B) {
+      const k = key(Math.min(x, hb.x + r), Math.min(z, hb.z + r));
+      if (seen.has(k)) continue;
+      seen.add(k);
+      const l = t.bldIndex.get(k);
+      if (l) l.push(hb); else t.bldIndex.set(k, [hb]);
+    }
+  }
+}
+
+/** (x, z) から r m にかかる建物 */
+export function bldsNear(t: Terrain, x: number, z: number, r: number): HutBox[] {
+  const out: HutBox[] = [];
+  for (let bz = Math.floor((z - r) / B); bz <= Math.floor((z + r) / B); bz++) for (let bx = Math.floor((x - r) / B); bx <= Math.floor((x + r) / B); bx++) {
+    for (const hb of t.bldIndex.get(bx + bz * 8192) ?? []) if (!out.includes(hb) && Math.hypot(hb.x - x, hb.z - z) < r + hb.hw + hb.hd) out.push(hb);
+  }
+  return out;
+}
+
+/** 床の中で、登山道にいちばん近い所の距離 */
+function trailGap(t: Terrain, hb: HutBox) {
+  const cs = Math.cos(hb.rot), sn = Math.sin(hb.rot);
+  const nu = Math.ceil(hb.hw), nv = Math.ceil(hb.hd);
+  let d = Infinity;
+  for (let a = -nu; a <= nu; a++) for (let b = -nv; b <= nv; b++) {
+    const u = (a / nu) * hb.hw, v = (b / nv) * hb.hd;
+    d = Math.min(d, trailDistAt(t, hb.x + u * cs + v * sn, hb.z - u * sn + v * cs));
+  }
+  return d;
+}
+
+/** 小屋・茶屋を、地図の建物の外形で建てる。12 m 以内に外形がなければ null（道の脇に建てる、ほかの決め方にまかせる） */
+export function realHut(t: Terrain, p: Place): HutBox | null {
+  const q = practiceOf(t.region.id)?.huts.find((h) => h.name === p.name);
+  if (!q) return null;
+  const x = (q.lon - t.meta.lonW) * t.meta.mLon, z = (t.meta.latN - q.lat) * t.meta.mLat;
+  let best: HutBox | null = null, bd = 12;
+  for (const hb of bldsNear(t, x, z, 12)) {
+    const d = insideHut(hb, x, z) ? 0 : Math.hypot(hb.x - x, hb.z - z);
+    if (d < bd && hb.hw * hb.hd * 4 > 15) { bd = d; best = hb; }
+  }
+  if (!best) return null;
+  const hb: HutBox = { ...best, placeId: p.id, name: p.name, height: TWO.has(p.name) ? 7 : 5, annex: undefined, label: undefined, roof: (p.name.charCodeAt(0) * 7) % 4 };
+  // 地図の道が建物にかかる所（山頂の広場など）は、道から離れる向きへ少しずらす
+  const at = { x: hb.x, z: hb.z };
+  for (let r = 0; r <= 8 && trailGap(t, hb) < 1.6; r += 1) {
+    let g = -1, bx = at.x, bz = at.z;
+    for (let k = 0; k < 16; k++) {
+      hb.x = at.x + Math.sin((k * Math.PI) / 8) * (r + 1); hb.z = at.z + Math.cos((k * Math.PI) / 8) * (r + 1);
+      const d = trailGap(t, hb);
+      if (d > g) { g = d; bx = hb.x; bz = hb.z; }
+    }
+    hb.x = bx; hb.z = bz;
+  }
+  t.blds.splice(t.blds.indexOf(best), 1);
+  seat(t, hb);
+  setHutFloor(t, hb, hb.yTop - hb.y > 2);
+  return hb;
+}
+
+/** 登山道・車道の上にかかる建物（道のまん中が中を通る）と、小屋に重なる建物を除く */
+export function pruneBuildings(t: Terrain) {
+  t.blds = t.blds.filter((hb) => {
+    if (t.huts.some((o) => Math.hypot(o.x - hb.x, o.z - hb.z) < Math.min(o.hw, o.hd) + Math.min(hb.hw, hb.hd))) return false;
+    // 壁のない屋根（あずまや・ホーム）と山門は、くぐれるので道の上でもよい
+    return hb.label === 'open' || hb.label === 'gate' || trailGap(t, hb) > 0.9;
+  });
+  index(t);
+}
