@@ -66,6 +66,13 @@ export function dueOf(hours: number, startHour: number): number {
 }
 
 export const phoneOn = (s: GameState) => has(s.gear, 'phone') && s.player.phone > 0;
+/** 小さい地図に出す物：現在地つきの地図／コンパス（紙の地図・コンパスで歩くとき）／何も分からない。
+ *  電池が切れたり、スマートフォンがなかったりすると、現在地は出ない。確認モードはいつも地図 */
+export const miniMode = (s: GameState, nogps: boolean): 'map' | 'compass' | 'none' => {
+  if (s.sandbox) return 'map';
+  if (has(s.gear, 'map') && (nogps || !phoneOn(s))) return 'compass';
+  return phoneOn(s) ? 'map' : 'none';
+};
 /** スマートフォンの電波（機内モードなら 0） */
 export const signalOf = (s: GameState) => (s.app.airplane ? 0 : signalAt(s.terrain, s.player.x, s.player.z));
 /** アプリの地図が出るか：保存してあるか、電波がある */

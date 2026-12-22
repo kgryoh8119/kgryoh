@@ -982,7 +982,7 @@ function physiology(s: GameState, dt: number, kg: number, exposure: number) {
   if (has(s.gear, 'phone') && p.phone > 0) {
     const drain = (s.app.airplane ? 0.8 : 2.5 + (s.env.signal < 0.2 ? 2 : 0)) * (air < 0 ? 1.7 : 1) * (p.fit.phoneMul ?? 1);
     p.phone = Math.max(0, p.phone - drain * (dt / 3600));
-    if (p.phone <= 0) say(s, 'スマートフォンの電池が切れた', 'warn', 2);
+    if (p.phone <= 0) say(s, `スマートフォンの電池が切れた。小さい地図の現在地が出なくなる${has(s.gear, 'map') ? '（紙の地図とコンパスで確かめよう）' : ''}`, 'warn', 2);
   }
   // 目の慣れ：暗い所で 25 分ほどかけて慣れ、白い明かりを見ると 1 分ほどで戻る。赤い光なら保てる
   const bright = s.light > 0.12 || !!s.inside || (p.lampOn && !p.lampRed && s.gear.lampHours > 0);

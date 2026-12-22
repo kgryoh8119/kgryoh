@@ -209,6 +209,17 @@ export function renderPaperMap(body: HTMLElement, s: GameState, noGps: boolean) 
   requestAnimationFrame(() => { W = cv.clientWidth || 320; cv.width = cv.height = Math.round(W * dpr); build(); draw(); show(); });
 }
 
+/** 現在地が分からないとき（電池切れ・スマートフォンなし、紙の地図もない）に、小さい地図の代わりに出す札 */
+export function drawNoFix(g: CanvasRenderingContext2D, W: number, why: string) {
+  g.save();
+  g.clearRect(0, 0, W, W); g.translate(W / 2, W / 2);
+  g.fillStyle = 'rgba(20,26,34,.82)'; g.beginPath(); g.arc(0, 0, W / 2, 0, 7); g.fill();
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = '#ffb35c'; g.font = `bold ${W * 0.135}px sans-serif`; g.fillText(why, 0, -W * 0.09);
+  g.fillStyle = '#e8edf3'; g.font = `${W * 0.12}px sans-serif`; g.fillText('現在地なし', 0, W * 0.11);
+  g.restore();
+}
+
 /** 現在地を出さないとき、ミニマップの代わりに出すコンパス */
 export function drawCompass(g: CanvasRenderingContext2D, W: number, deg: number) {
   g.save();

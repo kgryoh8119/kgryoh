@@ -24,7 +24,7 @@ import { guideHtml } from './guide.ts';
 import { ROOMS, roomFor } from '../sim/interior.ts';
 import { souvenirsAt } from '../sim/souvenir.ts';
 import { souvenirCanvas } from '../render/souvenirart.ts';
-import { drawCompass, renderPaperMap } from './papermap.ts';
+import { drawCompass, drawNoFix, renderPaperMap } from './papermap.ts';
 import { bearingOf } from '../sim/mapread.ts';
 import { createRing } from './ring.ts';
 import { tentOf } from '../sim/camp.ts';
@@ -32,7 +32,7 @@ import { GUST, gustOn } from '../sim/wind.ts';
 import { comfort, TEXT_LABEL, WIDTH_LABEL, type Comfort } from './comfort.ts';
 import { clockOf, escapes, nextBooking, quickestDown } from '../sim/safety.ts';
 import { TOILET_NOTE } from '../sim/toilet.ts';
-import { appMap, courseH, dueText, lagOf, lagText, OFF_CLEAR, phoneOn, toSunset } from '../sim/app.ts';
+import { appMap, courseH, dueText, lagOf, lagText, miniMode, OFF_CLEAR, phoneOn, toSunset } from '../sim/app.ts';
 import { createOffCard, skillRows } from './offcard.ts';
 
 const touchUi = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
@@ -219,7 +219,7 @@ export function createHud(o: HudOpts): Hud {
   function canSeeMap(s: GameState) { return has(s.gear, 'map') || appMap(s); }
   function gps(s: GameState) { return phoneOn(s); }
 
-  function drawMap(ctx: CanvasRenderingContext2D, s: GameState, W: number, H: number, cx: number, cz: number, mPerPx: number, opts: { trails: boolean; labels: boolean; round: boolean }) {
+  function drawMap(ctx: CanvasRenderingContext2D, s: GameState, W: number, H: number, cx: number, cz: number, mPerPx: number, opts: { trails: boolean; labels: boolean; round: boolean; blind?: boolean }) {
     const t = s.terrain;
     const rel = ensureRelief(t);
     const px = (x: number) => W / 2 + (x - cx) / mPerPx, pz = (z: number) => H / 2 + (z - cz) / mPerPx;
@@ -304,6 +304,7 @@ export function createHud(o: HudOpts): Hud {
       }
     }
     // 人
+    if (opts.blind) { ctx.restore(); return; } // 現在地が分からないときは、自分・仲間・まわりの人の印を出さない
     for (const n of s.npcs) { ctx.fillStyle = '#cfd8e3'; ctx.beginPath(); ctx.arc(px(n.x), pz(n.z), 2.2, 0, 7); ctx.fill(); }
     if (s.ghost) { const w = ghostPose(s.ghost, s.hours); ctx.fillStyle = 'rgba(159,232,255,.75)'; ctx.beginPath(); ctx.arc(px(w.x), pz(w.z), 4, 0, 7); ctx.fill(); }
     for (const m of s.party) { ctx.fillStyle = `#${m.color.toString(16).padStart(6, '0')}`; ctx.beginPath(); ctx.arc(px(m.x), pz(m.z), 3, 0, 7); ctx.fill(); }
@@ -467,8 +468,10 @@ export function createHud(o: HudOpts): Hud {
         const ctx = c.getContext('2d')!;
         ctx.scale(devicePixelRatio, devicePixelRatio);
         const mpp = 10 * mapZoom;
-        const cx = mapZoom >= 7 ? s.terrain.width / 2 : p.x, cz = mapZoom >= 7 ? s.terrain.depth / 2 : p.z;
-        drawMap(ctx, s, W, W, cx, cz, mpp * (mapZoom >= 7 ? 18700 / (W * 10 * mapZoom) : 1), { trails: canSeeMap(s), labels: true, round: false });
+        // 現在地が分からないとき（電池切れで紙の地図もない）は、自分ではなくコースのまん中を中心にする
+        const blind = !gps(s) && !s.sandbox, mid = blind ? s.route?.pts[s.route.pts.length >> 1] ?? { x: s.terrain.width / 2, z: s.terrain.depth / 2 } : p;
+        const cx = mapZoom >= 7 ? s.terrain.width / 2 : mid.x, cz = mapZoom >= 7 ? s.terrain.depth / 2 : mid.z;
+        drawMap(ctx, s, W, W, cx, cz, mpp * (mapZoom >= 7 ? 18700 / (W * 10 * mapZoom) : 1), { trails: canSeeMap(s), labels: true, round: false, blind });
         c.onclick = (e) => {
           const r = c.getBoundingClientRect();
           const m = mpp * (mapZoom >= 7 ? 18700 / (W * 10 * mapZoom) : 1);
@@ -859,7 +862,9 @@ export function createHud(o: HudOpts): Hud {
         miniT = 0.25;
         const W = mini.width;
         mctx.clearRect(0, 0, W, W);
-        if (comfort.nogps && has(s.gear, 'map') && !s.sandbox) drawCompass(mctx, W, bearingOf(p.heading));
+        const mode = miniMode(s, comfort.nogps);
+        if (mode === 'compass') drawCompass(mctx, W, bearingOf(p.heading));
+        else if (mode === 'none') drawNoFix(mctx, W, has(s.gear, 'phone') ? '電池切れ' : 'スマホなし');
         else drawMap(mctx, s, W, W, p.x, p.z, 3.2, { trails: canSeeMap(s), labels: false, round: true });
       }
       // 次の目的地

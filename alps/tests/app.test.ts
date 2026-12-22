@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { decodeCore } from '../src/sim/data.ts';
 import { buildTerrain, trailDistAt, inField, type Terrain } from '../src/sim/terrain.ts';
 import { newGame, NO_INPUT, rescueBlock, step, type Action, type NewGameOptions } from '../src/sim/game.ts';
-import { appMap, counsel, dueOf, FAMILY_WAIT, lagOf, READY, rescueWeight } from '../src/sim/app.ts';
+import { appMap, counsel, dueOf, FAMILY_WAIT, lagOf, miniMode, READY, rescueWeight } from '../src/sim/app.ts';
 import { recommendPacking } from '../src/sim/gear.ts';
 
 const D = new URL('../public/data/alps/', import.meta.url);
@@ -75,5 +75,27 @@ describe('出発前の確かめ', () => {
     expect(light.some((q) => /レインウェア/.test(q))).toBe(true);
     expect(light.some((q) => /ヘッドランプ/.test(q))).toBe(true);
     expect(counsel({ p: recommendPacking('summer', 'hut', 1).packing, season: 'summer', money: 40000 })).toEqual([]);
+  });
+});
+
+describe('電池が切れたときの小さい地図', () => {
+  it('紙の地図があればコンパス、なければ現在地なし。充電すると戻る', () => {
+    const s = game(), p = s.player;
+    s.gear.n.phone = 1; s.gear.n.map = 1; p.phone = 50;
+    expect(miniMode(s, false)).toBe('map');
+    expect(miniMode(s, true)).toBe('compass');
+    p.phone = 0; expect(miniMode(s, false)).toBe('compass');
+    s.gear.n.map = 0; expect(miniMode(s, false)).toBe('none');
+    p.phone = 100; expect(miniMode(s, false)).toBe('map');
+  });
+  it('電池がちょうど切れると知らせ、自動で歩くのはそのまま使える', () => {
+    const s = game(), p = s.player;
+    s.gear.n.phone = 1; s.gear.n.map = 1; p.phone = 0.0001;
+    const from = [p.x, p.z];
+    act(s, 'auto'); run(s, 30);
+    expect(s.auto).toBe(true);
+    expect(p.phone).toBe(0);
+    expect(s.log.some((l) => /小さい地図の現在地が出なくなる（紙の地図/.test(l.text))).toBe(true);
+    expect(Math.hypot(p.x - from[0], p.z - from[1])).toBeGreaterThan(10);
   });
 });
