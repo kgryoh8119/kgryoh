@@ -18,6 +18,7 @@ import { threatNear, weaponsReady, ANIMAL_NAME } from '../sim/party.ts';
 import type { SoundMode } from './sound.ts';
 import { guideHtml } from './guide.ts';
 import { createRing } from './ring.ts';
+import { createOffCard, skillRows } from './offcard.ts';
 
 const touchUi = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 
@@ -93,6 +94,7 @@ export function createHud(o: HudOpts): Hud {
   }
   // 行動の輪と、大きなボタンのまわりに出す「いま要る物」の枠（輪の中のボタンの写し。押すと元のボタンを押す）
   const ring = createRing();
+  const offCard = createOffCard(() => o.act('offgo'));
   const quick = [0, 1, 2].map((i) => $(`qk${i}`) as HTMLButtonElement);
   for (const q of quick) q.addEventListener('click', () => { const src = q.dataset.for && $(q.dataset.for); if (src) (src as HTMLButtonElement).click(); });
   let quickT = 0, summitT = -1e9, clockT = 0;
@@ -309,7 +311,7 @@ export function createHud(o: HudOpts): Hud {
       sheetTitle.textContent = '持ち物と体';
       const tp = thirstPct(p);
       sheetBody.append(sec('体の状態', kv([
-        ['体力', `${Math.round(p.hp)} / 100${p.bleeding > 0 ? '（出血）' : ''}${p.fracture === 1 ? '（骨折）' : p.fracture === 2 ? '（固定済み）' : ''}`],
+        ['体力', `${Math.round(p.hp)} / 100${p.bleeding > 0 ? '（出血）' : ''}${p.fracture === 1 ? `（${p.broken === 'arm' ? '腕' : '足'}の骨折）` : p.fracture === 2 ? '（固定済み）' : ''}`],
         ['息切れ', `${Math.round(p.breath)}%${p.gasp > 0 ? '（立ち止まって息を整え中）' : ''}`],
         ['疲労', `${Math.round(p.fatigue)}%`],
         ['水分', tp < 0.5 ? '十分' : `${tp.toFixed(1)}% 不足${tp > 3 ? '（脱水）' : ''}`],
@@ -318,6 +320,7 @@ export function createHud(o: HudOpts): Hud {
         ['心拍', `${Math.round(p.hr)} 拍/分・運動の強さ ${Math.round(p.intensity * 100)}%`],
         ['高山病', p.ams > 60 ? '重い（頭痛・吐き気）' : p.ams > 35 ? '軽い頭痛' : 'なし'],
         ['主人公', `${p.charaName}（${p.fit.label}・${p.kg} kg）・ペース「${PACE[p.pace].label}」`],
+        ...skillRows(s),
         ...(p.baby !== undefined ? [['赤ちゃん', p.baby > 70 ? 'ご機嫌' : p.baby > 30 ? 'ふつう' : 'ぐずっている（休んであやそう）'] as [string, string]] : []),
       ])));
       sheetBody.append(sec('まわり', kv([
@@ -637,7 +640,10 @@ export function createHud(o: HudOpts): Hud {
       const chips: [string, string][] = bodyNotes(p).map((n) => [n, /脱水|低体温|シャリバテ|高山病/.test(n) ? '' : 'w']);
       if (p.gasp > 0) chips.unshift(['息切れで休止', '']);
       if (p.bleeding > 0) chips.unshift(['出血', '']);
-      if (p.fracture === 1) chips.unshift(['骨折', '']);
+      if (p.fracture === 1) chips.unshift([p.broken === 'arm' ? '腕を骨折' : '足を骨折', '']);
+      if ((p.hurt?.ankle ?? 0) > 0.15) chips.unshift(['ねんざ', 'w']);
+      if ((p.hurt?.head ?? 0) > 0.15) chips.unshift(['頭のけが', '']);
+      if (s.off.avy >= 2) chips.push(['雪崩注意', s.off.avy > 2 ? '' : 'w']);
       if (p.lost) chips.unshift(['道迷い', '']);
       if (s.light < 0.3 && !p.lampOn) chips.push(['暗い', 'w']);
       if (p.wet > 0.4) chips.push(['濡れ', 'w']);
@@ -737,6 +743,7 @@ export function createHud(o: HudOpts): Hud {
           }
         }
       } else repelKey = '';
+      offCard.update(s);
       // できごと
       const last = s.log.slice(-2);
       const tk = last.map((l) => l.level + l.text).join('\n');

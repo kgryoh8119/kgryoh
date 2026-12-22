@@ -133,7 +133,7 @@ button.pill { padding: 6px 10px; border-radius: 999px; font-size: 13px; font-wei
 #ticker .danger { color: #ff8a80; font-weight: 700; }
 #ticker .good { color: #9ff0bf; }
 #banner { position: fixed; left: 50%; top: calc(var(--st) + 30%); transform: translate(-50%, -50%); padding: 12px 18px; border-radius: 14px;
-  background: var(--panel2); font-size: 17px; font-weight: 700; text-align: center; max-width: min(88vw, 520px); opacity: 0;
+  background: var(--panel2); width: max-content; font-size: 17px; font-weight: 700; text-align: center; max-width: min(88vw, 520px); opacity: 0;
   transition: opacity 0.3s; pointer-events: none; }
 #banner.on { opacity: 1; }
 body.qteOn #banner { visibility: hidden; }
@@ -204,6 +204,29 @@ body.qteOn #banner { visibility: hidden; }
 #qteNeedle { position: absolute; top: -3px; bottom: -3px; width: 4px; background: #fff; box-shadow: 0 0 6px #fff; }
 #qteBtn { margin-top: 12px; width: 100%; padding: 16px; font-size: 20px; font-weight: 800; background: #fff; color: #7a0a0a; border: none; }
 #qteSub { margin-top: 6px; font-size: 12px; color: #ffd6d6; }
+
+/* ---------- コース外の足もとの札（知らせの帯のすぐ上） */
+#offc { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--sb) + 88px); width: max-content; max-width: min(calc(100vw - 20px), 440px);
+  padding: 7px 10px; border-radius: 12px; background: var(--panel2); border: 1px solid var(--line); z-index: 5; }
+#offc.ask { background: rgba(110, 24, 14, 0.93); border-color: #ff8a80; }
+#offcInfo { display: flex; align-items: center; gap: 9px; }
+#offcInfo i { flex: none; font-style: normal; font-weight: 800; font-size: 17px; width: 30px; height: 30px; line-height: 30px; text-align: center; border-radius: 8px; color: #10151d; background: #8fd18f; }
+#offcInfo i.gB { background: #d6dc6a; }
+#offcInfo i.gC { background: #ffc34d; }
+#offcInfo i.gD { background: #ff8f4a; }
+#offcInfo i.gE, #offcInfo i.gX { background: #ff5a4e; color: #fff; }
+#offcInfo b { display: block; font-size: 13px; line-height: 1.3; }
+#offcInfo span { display: block; font-size: 12px; line-height: 1.35; color: #dbe4ee; }
+#offcInfo .lack { color: #ffd27a; }
+#offcGo { width: 100%; margin-top: 7px; padding: 9px 12px; background: #fff; color: #7a0a0a; border: none; }
+#offcGo b { font-size: 15px; }
+#offcGo small { display: block; font-size: 11px; color: #6a3a36; }
+body.qteOn #offc { display: none; }
+@media (orientation: portrait) and (max-width: 600px) {
+  #offc { bottom: calc(var(--sb) + 264px); }
+  /* 聞いている間は知らせの帯に重ねて下げる（主人公の体を隠さない） */
+  #offc.ask { bottom: calc(var(--sb) + 186px); background: #6e180e; }
+}
 
 /* ---------- 下から出る板 */
 #sheetBack { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.3); }

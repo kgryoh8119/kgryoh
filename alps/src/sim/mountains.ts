@@ -70,6 +70,11 @@ export interface Course {
    * turnBack はその日の泊まる所に着いていなければ引き返す時刻。hard は途中に泊まれる所がなく、それでも 1 日が長くなる区間（冬は上級者向けと示す）
    */
   winter?: { stay: StayStyle; nights: number; start: number; turnBack: number; plan: string; hard?: string };
+  /**
+   * 残雪期（5 月上旬）に上級者向けと示すコース。行程と判定は変えず、計画の画面で理由を示し、
+   * turnBack 時を過ぎたら知らせ、難しい区間の手前の小屋（back.at）で引き返す案内を出す
+   */
+  spring?: { hard: string; turnBack: number; back: { at: string; to: string; why: string } };
   note: string;
   /** ヘルメット必携の区間がある・あった方がいい */
   helmet?: 'required' | 'recommended';
@@ -184,6 +189,7 @@ export const COURSES: Course[] = [
     stops: [SHIN, 'ワサビ平小屋', '鏡平山荘', '双六小屋', '三俣山荘', '鷲羽岳', '三俣山荘', '双六小屋', '鏡平山荘', SHIN], summits: ['鷲羽岳'],
     stay: 'hut', nights: 2, start: 5.5, plan: '2泊3日',
     winter: { stay: 'tent', nights: 4, start: 7, turnBack: 13, plan: '4泊5日：ワサビ平小屋→双六小屋→三俣山荘→双六小屋（テント・冬期小屋に泊まる）' },
+    spring: { hard: '双六から先は残雪の急な斜面が続き、滑落が重なりやすい', turnBack: 14, back: { at: '双六小屋', to: '鏡平山荘', why: '三俣・鷲羽岳は残雪の急な斜面が続く' } },
     note: '北アルプスの最奥。黒部川の源流に立つ百名山。長い道のり', unlock: { level: 8 },
   },
   {
@@ -192,6 +198,7 @@ export const COURSES: Course[] = [
     summits: ['槍ヶ岳', '南岳', '北穂高岳'],
     stay: 'hut', nights: 3, start: 6, plan: '3泊4日',
     winter: { stay: 'tent', nights: 5, start: 7, turnBack: 13, plan: '5泊6日：槍沢ロッヂ→槍ヶ岳山荘→南岳小屋→北穂高小屋→涸沢ヒュッテ（テント・冬期小屋に泊まる）' , hard: '大キレットの岩稜が凍り、滑落が重なりやすい'},
+    spring: { hard: '残雪の大キレットは、滑れば止まれない岩と雪の稜線。滑落が重なりやすい', turnBack: 14, back: { at: '南岳小屋', to: '槍ヶ岳山荘', why: '大キレットは岩に雪と氷が残る' } },
     note: '長谷川ピーク・飛騨泣きなど、落ちれば助からない岩場の連続。ヘルメット必携', unlock: { level: 10, courses: ['yarisawa', 'karasawa'] },
   },
   {
@@ -200,6 +207,7 @@ export const COURSES: Course[] = [
     summits: ['西穂高岳', 'ジャンダルム', '奥穂高岳'],
     stay: 'hut', nights: 2, start: 5, plan: '2泊3日',
     winter: { stay: 'tent', nights: 3, start: 7, turnBack: 13, plan: '3泊4日：西穂山荘→穂高岳山荘→涸沢ヒュッテ（テント・冬期小屋に泊まる）', hard: '西穂山荘から穂高岳山荘まで泊まれる所がなく、冬は 1 日が長い（見積もり約 14.9 時間）' },
+    spring: { hard: '残雪の岩稜がいちばん長く続き、途中に逃げ道も小屋もない', turnBack: 14, back: { at: '西穂山荘', to: '西穂高口駅', why: '独標から先は岩に雪と氷が残り、穂高岳山荘まで小屋がない' } },
     note: '一般登山道で日本一むずかしいと言われる岩稜。逆層スラブ・馬の背。引き返せる場所も少ない', unlock: { level: 14, courses: ['okuho', 'nishiho'] },
   },
   {
@@ -208,6 +216,7 @@ export const COURSES: Course[] = [
     summits: ['槍ヶ岳', '南岳', '北穂高岳', '涸沢岳', '奥穂高岳', '前穂高岳'],
     stay: 'hut', nights: 4, start: 5.5, plan: '4泊5日',
     winter: { stay: 'tent', nights: 6, start: 7, turnBack: 13, plan: '6泊7日：槍沢ロッヂ→槍ヶ岳山荘→南岳小屋→北穂高小屋→穂高岳山荘→岳沢小屋（テント・冬期小屋に泊まる）', hard: '大キレットの凍った岩稜で滑落が重なりやすく、穂高岳山荘から岳沢小屋までは泊まれる所がなく 1 日が長い（見積もり約 13.3 時間）' },
+    spring: { hard: '大キレットと穂高の岩稜に雪が残り、滑落が重なりやすい', turnBack: 14, back: { at: '南岳小屋', to: '槍ヶ岳山荘', why: '大キレットは岩に雪と氷が残る' } },
     note: '日本の岩稜の頂点を一筆書き。3,000 m 峰を 6 つ越える', unlock: { level: 18, courses: ['kiretto', 'okuho'] },
   },
 ];
@@ -218,10 +227,11 @@ export const courseById = (id: string): Course | undefined => COURSES.find((c) =
 /** コースのある山域 */
 export const regionOfCourse = (id: string): RegionId => PRACTICE.find((r) => r.courses.some((c) => c.id === id))?.id ?? 'alps';
 
-/** その季節の行程（泊まり方・泊数・出発時刻）。冬は冬用の行程があればそれ */
+/** その季節の行程（泊まり方・泊数・出発時刻）。冬は冬用の行程があればそれ。残雪期は行程はそのままで、上級者向けの理由だけ足す */
 export function seasonPlan(c: Course, season: string): { stay: StayStyle; nights: number; start: number; plan: string; turnBack?: number; hard?: string } {
   if (season === 'winter' && c.winter) return { ...c.winter };
-  return { stay: c.stay, nights: c.nights, start: c.start, plan: c.plan };
+  const base = { stay: c.stay, nights: c.nights, start: c.start, plan: c.plan };
+  return season === 'spring' && c.spring ? { ...base, turnBack: c.spring.turnBack, hard: c.spring.hard } : base;
 }
 
 export function courseStops(t: Terrain, c: Course): Place[] {

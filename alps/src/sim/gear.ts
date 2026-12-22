@@ -4,7 +4,7 @@ import type { SeasonId } from './season.ts';
 export type ItemId =
   | 'water' | 'snack' | 'meal' | 'stove'
   | 'down' | 'rain' | 'winterwear' | 'helmet' | 'axe' | 'crampons' | 'wakan' | 'poles'
-  | 'rope' | 'gloves' | 'goggles' | 'balaclava' | 'knit' | 'boots' | 'sunglasses'
+  | 'spikes' | 'rope' | 'gloves' | 'goggles' | 'balaclava' | 'knit' | 'boots' | 'sunglasses'
   | 'tsuelt' | 'tent' | 'sleeping' | 'sleepingWinter'
   | 'bell' | 'firstaid' | 'lamp' | 'phone' | 'battery' | 'map' | 'camera'
   | 'whistle' | 'firecracker' | 'spray' | 'nata' | 'rifle';
@@ -47,6 +47,7 @@ export const ITEMS: ItemDef[] = [
   { id: 'helmet', name: 'ヘルメット', cat: '安全', kg: 0.35, liters: 0, note: '頭への落石ダメージを大きく減らす（大キレット・槍の穂先では必携）' },
   { id: 'axe', name: 'ピッケル', cat: '冬・雪', kg: 0.5, liters: 0, note: '雪の斜面の滑落停止に。残雪期・冬は必須' },
   { id: 'crampons', name: 'アイゼン（12本爪）', cat: '冬・雪', kg: 0.9, liters: 1.5, note: '凍った雪の上で滑りにくくなる（残雪期・冬は必須）' },
+  { id: 'spikes', name: '軽アイゼン（6本爪）', cat: '冬・雪', kg: 0.45, liters: 0.8, note: '夏の雪渓や緩い雪の斜面で滑りにくい。急な雪・凍った雪には 12 本爪が必要' },
   { id: 'wakan', name: 'ワカン（スノーシュー）', cat: '冬・雪', kg: 1.4, liters: 0, note: '深い雪で沈みにくく、ラッセルが楽になる' },
   { id: 'poles', name: 'ストック', cat: '安全', kg: 0.45, liters: 0, note: '下りの膝の負担と疲れを減らし、ふらつきにくい' },
   { id: 'tsuelt', name: 'ツェルト', cat: '泊まり', kg: 0.3, liters: 1, note: '非常用の簡易テント。ビバーク（野宿）で風雨をしのぐ' },

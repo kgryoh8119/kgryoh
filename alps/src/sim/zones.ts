@@ -1,6 +1,6 @@
 // ヘルメットの区間：必携（岩場の難所）と推奨（クサリ・ハシゴ・落石の多い道）。
 // 2 つの地点のあいだの登山道を経路探索でなぞり、その点に印をつける
-import { nearestTrail, placeByName, type Terrain } from './terrain.ts';
+import { nearestTrail, trailDistAt, placeByName, type Terrain } from './terrain.ts';
 import { planRoute } from './route.ts';
 import { practiceOf } from './practice.ts';
 
@@ -67,6 +67,8 @@ export function zoneMap(t: Terrain): Int16Array {
 
 /** 今いる場所の区間（登山道から 30 m 以上外れていれば、なし） */
 export function zoneAt(t: Terrain, x: number, z: number): ZoneDef | null {
+  // 遠いときは先に打ち切る（nearestTrail は道から離れるほど重く、コース外を歩くあいだ毎回 8 ms ほどかかっていた）
+  if (trailDistAt(t, x, z) > 60) return null;
   const hit = nearestTrail(t, x, z);
   if (hit.dist > 30) return null;
   const k = hit.trail.node0 + hit.index;

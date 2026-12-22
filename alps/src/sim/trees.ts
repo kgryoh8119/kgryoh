@@ -3,6 +3,7 @@
 import { smoothstep } from './noise.ts';
 import { bldsNear } from './buildings.ts';
 import { noTreeAt } from './landmarks.ts';
+import { siteRough } from './hutplace.ts';
 import { F, S, V, heightBase, insideHut, trailDistAt, type Terrain } from './terrain.ts';
 
 export const TREE_SP = 7;
@@ -72,6 +73,8 @@ export function treeAt(t: Terrain, gx: number, gz: number): Tree | null {
   if (t.trailDist[i] < 80 && t.huts.some((hb) => insideHut(hb, x, z, canopyR + 1.5))) return null;
   if (t.blds.length && bldsNear(t, x, z, canopyR + 1.5).some((hb) => insideHut(hb, x, z, canopyR + 1))) return null;
   if (noTreeAt(t, x, z)) return null;
+  // テラス・ヘリポートのならした所にも立てない
+  if (t.sites && siteRough(t.sites, x, z) < 1) return null;
   // 登山道に枝がかからないように（人の背の高さより下に枝がある木は、とくに離す）
   if (t.trailDist[i] < 30) {
     const need = (canopyY < 2.6 ? canopyR : canopyR * 0.6) + 1.3;

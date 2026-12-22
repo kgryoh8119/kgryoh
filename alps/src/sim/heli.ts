@@ -87,18 +87,8 @@ export const heliEnd = (h: Heli) => FLY_IN + WORK[h.job] + FLY_OUT;
 /** 自分の救助：隊員と一緒に吊り上げられて機内に入る時刻 */
 export const PLAYER_LIFTED = FLY_IN + 80;
 
-/** ヘリポートの床の高さ（描くときと同じ求め方） */
-export function padTop(t: Terrain, x: number, z: number, deck?: boolean) {
-  let y = -Infinity;
-  if (deck) {
-    const H = 7.2;
-    for (const [ox, oz] of [[0, 0], [H, H], [-H, H], [H, -H], [-H, -H], [H, 0], [-H, 0], [0, H], [0, -H]]) y = Math.max(y, heightAt(t, x + ox, z + oz));
-    return y + 0.6;
-  }
-  y = heightAt(t, x, z);
-  for (let a = 0; a < 6; a++) y = Math.max(y, heightAt(t, x + Math.cos(a) * 6, z + Math.sin(a) * 6));
-  return y + 0.05;
-}
+/** ヘリポートの床の高さ（ならした地面。描くのは render/helipad.ts） */
+export const padTop = (t: Terrain, x: number, z: number) => heightAt(t, x, z) + 0.05;
 
 /** ある向きから来るときの高さの表（行き先から FLY_D まで）。尾根より 70 m 上を、急に上り下りせずに飛ぶ */
 function altProfile(t: Terrain, x: number, y: number, z: number, dir: number, hover: number): number[] {
@@ -325,7 +315,7 @@ export function stepHelis(s: GameState, dt: number) {
       }
       if (s.rng() < pr) {
         const job: HeliJob = s.rng() < (yari ? 0.5 : 0.35) ? 'land' : 'sling';
-        s.helis.push(makeHeli(s, { kind: 'supply', job, where: hp.hut, pad: i, x: hp.x, y: padTop(t, hp.x, hp.z, hp.deck), z: hp.z, t: pr === 1 ? 40 : 0 }));
+        s.helis.push(makeHeli(s, { kind: 'supply', job, where: hp.hut, pad: i, x: hp.x, y: padTop(t, hp.x, hp.z), z: hp.z, t: pr === 1 ? 40 : 0 }));
         return;
       }
     }

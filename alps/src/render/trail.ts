@@ -10,7 +10,9 @@ import type { TrailFeat } from '../sim/features.ts';
 import { onPlaza } from '../sim/landmarks.ts';
 import { hash2 } from '../sim/trees.ts';
 import { buildHosaki } from './hosaki.ts';
-import { GeoBuf, buildLadder, buildStairs, buildBoardwalk, buildRopeFence, buildChain, makeDeck, deckAt, buildBridge, buildRivers, buildBench, buildHelipad, type Deck, type RunArrays } from './structs.ts';
+import { buildHelipad } from './helipad.ts';
+import { siteDeckY } from '../sim/hutplace.ts';
+import { GeoBuf, buildLadder, buildStairs, buildBoardwalk, buildRopeFence, buildChain, makeDeck, deckAt, buildBridge, buildRivers, buildBench, type Deck, type RunArrays } from './structs.ts';
 
 /** 細かく作る範囲（プレイヤーからの距離 m）。これより遠くは平らな帯 */
 export const DETAIL_R = 200;
@@ -464,10 +466,10 @@ export function buildTrailDetail(
     if (Math.hypot(b.x - px, b.z - pz) > DECO_R || !inNear(b.x, b.z, 2)) continue;
     buildBench(sb, b.x, surf(b.x, b.z), b.z, b.yaw);
   }
-  const pads: { x: number; z: number; y: number }[] = [];
+  const pads: { x: number; z: number; r: number; y: number }[] = [];
   for (const h of t.helipads) {
     if (Math.hypot(h.x - px, h.z - pz) > DETAIL_R + 100 || !inNear(h.x, h.z, 10)) continue;
-    pads.push({ x: h.x, z: h.z, y: buildHelipad(sb, h.x, h.z, surf, h.deck) });
+    pads.push({ x: h.x, z: h.z, r: h.r, y: buildHelipad(sb, h, h.y) });
   }
   // 槍の穂先（細かい地面を描いているときだけ）
   const YP = t.patch;
@@ -480,7 +482,9 @@ export function buildTrailDetail(
     if (hy != null) return hy;
     const dy = deckAt(decks, x, z);
     if (dy !== null) return dy;
-    for (const p of pads) if ((x - p.x) ** 2 + (z - p.z) ** 2 < 36) return p.y;
+    for (const p of pads) if ((x - p.x) ** 2 + (z - p.z) ** 2 < p.r * p.r) return p.y;
+    const ty = siteDeckY(t.sites, x, z);
+    if (ty !== null) return ty;
     const l = grid.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
     if (!l) return null;
     let best = Infinity, by = 0;

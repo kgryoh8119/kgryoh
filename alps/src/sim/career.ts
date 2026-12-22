@@ -5,6 +5,7 @@ import type { SeasonId } from './season.ts';
 import type { PlayMode } from './state.ts';
 import type { StayStyle } from './gear.ts';
 import type { Fitness } from './body.ts';
+import type { TechId } from './offcourse.ts';
 
 // ---------------------------------------------------------------- 1 回の山行のまとめ（終わったときに作る）
 
@@ -45,13 +46,16 @@ export interface TripSummary {
   charaId: string;
   hazard: number;
   party: number;
+  /** 歩いた経験（m）と、傷めた高山植物の上を歩いた距離（m）。昔の呼び出しにはない */
+  exp?: Partial<Record<TechId, number>>;
+  plants?: number;
 }
 
 // ---------------------------------------------------------------- 勲章
 
 export type MedalId =
   | 'first' | 'yari' | 'okuho' | 'hyaku' | 'm3000' | 'kiretto' | 'jandarm' | 'omote' | 'yariho' | 'goraiko' | 'raicho' | 'bear'
-  | 'winter' | 'noslip' | 'retreat' | 'huts' | 'tent' | 'early' | 'fast' | 'photo' | 'greet' | 'helmet' | 'bokka' | 'family' | 'rescue';
+  | 'winter' | 'noslip' | 'retreat' | 'huts' | 'tent' | 'early' | 'fast' | 'photo' | 'greet' | 'helmet' | 'bokka' | 'family' | 'rescue' | 'flora';
 
 export interface MedalDef {
   id: MedalId;
@@ -87,6 +91,7 @@ export const MEDALS: MedalDef[] = [
   { id: 'bokka', name: '歩荷', icon: '🎒', how: '20 kg 以上を背負って下山する', xp: 60 },
   { id: 'family', name: '親子登山', icon: '👶', how: '赤ちゃんを背負って山頂に立ち、下山する', xp: 100 },
   { id: 'rescue', name: '生還', icon: '🚁', how: '救助されて生きて帰る', xp: 30 },
+  { id: 'flora', name: '花を守る人', icon: '🌼', how: '2,500 m を超える山を、高山植物を踏まずに登って下山する', xp: 40 },
 ];
 
 export const medalDef = (id: MedalId) => MEDALS.find((m) => m.id === id)!;
@@ -171,6 +176,10 @@ export interface CareerSave {
   up: number;
   photos: number;
   greeted: number;
+  /** 歩いた経験（m）：歩行・岩稜・雪上・読図・バランス。昔の記録にはない（0 とみなす） */
+  exp?: Partial<Record<TechId, number>>;
+  /** 傷めた高山植物の上を歩いた距離の合計（m）。昔の記録にはない */
+  plants?: number;
 }
 
 export const emptyCareer = (): CareerSave => ({
@@ -215,6 +224,8 @@ export const CUSTOM_LEVEL = 3;
 /** 体の数字に、つけている特殊スキルとコネを入れる */
 export function applyCareer(f: Fitness, cr: CareerSave | null): Fitness {
   if (!cr) return f;
+  f.climbLevel = levelOf(cr.xp ?? 0).level;
+  f.exp = { ...(cr.exp ?? {}) };
   const skills = new Set<string>(f.skills ?? []);
   for (const id of cr.equip) {
     if (!cr.skills.includes(id)) continue;
@@ -271,6 +282,12 @@ export function settleCareer(cr: CareerSave, t: TripSummary, levelUpMsg = true):
   cr.trips++;
   cr.greeted += t.greeted;
   cr.photos += t.photos;
+  // 経験は、倒れた山行では残らない
+  if (t.exp && t.outcome !== 'dead') {
+    const e = (cr.exp ??= {});
+    for (const [k, m] of Object.entries(t.exp) as [TechId, number][]) e[k] = Math.round((e[k] ?? 0) + m);
+  }
+  if (t.plants) cr.plants = Math.round((cr.plants ?? 0) + t.plants);
   for (const n of t.nights) if (n.style === 'hut') { cr.hutNights++; if (!cr.huts.includes(n.where)) cr.huts.push(n.where); }
   const newPeaks: string[] = [];
   if (safe(t.outcome)) {
@@ -346,12 +363,14 @@ export function settleCareer(cr: CareerSave, t: TripSummary, levelUpMsg = true):
   give('bokka', ok && t.maxKg >= 20);
   give('family', ok && t.charaId === 'papa' && sm.size > 0);
   give('rescue', t.outcome === 'rescued');
+  give('flora', ok && t.plants !== undefined && t.plants < 1 && t.summits.some((n) => (peakDef(n)?.alt ?? 0) > 2500));
   for (const id of got) {
     const m = medalDef(id);
     xp += m.xp;
     lines.push(`勲章「${m.name}」：+${m.xp}`);
   }
   if (t.disturbed) { const v = Math.min(xp, 30 * t.disturbed); xp -= v; lines.push(`保護動物を驚かせた：-${Math.round(v)}`); }
+  if (t.plants && t.plants >= 6) { const v = Math.min(xp, 20 + Math.min(80, t.plants / 5)); xp -= v; lines.push(`高山植物を傷めた（約 ${Math.round(t.plants)} m）：-${Math.round(v)}`); }
   xp = Math.max(0, Math.round(xp));
   cr.xp += xp;
   const after = levelOf(cr.xp).level;

@@ -55,6 +55,8 @@ for (const R of PRACTICE) {
     beforeAll(() => { t = load(R.id); }, 60_000);
 
     it('山域の印と、北アルプスだけの物（穂先・ヘリポート）がないこと', () => {
+      // 北アルプスの小屋の敷地（細かい標高・整地）が、座標だけでほかの山域の地形に混ざらない
+      expect([t.sites?.dems.length, t.sites?.pads.length, t.sites?.boxes.size]).toEqual([0, 0, 0]);
       expect(t.region.id).toBe(R.id);
       expect(t.yari ?? null).toBeNull();
       expect(t.spires?.length ?? 0).toBe(0);
