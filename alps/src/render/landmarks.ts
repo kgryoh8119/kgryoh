@@ -384,6 +384,8 @@ function crop(b: Buf, x: number, y: number, z: number, s: number, seed: number, 
 
 export interface Landmarks {
   group: THREE.Group;
+  /** 稜線の岩：近くの網目の中の三角形の始まり（1 つ ICO.idx の長さ） */
+  crops: { mesh: THREE.Mesh; list: { x: number; z: number; s: number; from: number }[]; len: number };
   setTerrain(t: Terrain): void;
   rebuild(t: Terrain, px: number, pz: number, inNear: (x: number, z: number, m?: number) => boolean, surf: Surf): void;
   /** 乗り物を動かす。clock は時刻（時） */
@@ -399,6 +401,7 @@ export function createLandmarks(): Landmarks {
   const lam = () => new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
   const matN = patchMaterial(lam(), { key: 'lm-near', glow }), matF = patchMaterial(lam(), { key: 'lm-far', glow, curv: true });
   const near = new THREE.Mesh(new THREE.BufferGeometry(), matN);
+  const crops: Landmarks['crops']['list'] = [];
   near.layers.set(LAYER_NEAR); near.castShadow = near.receiveShadow = true; near.frustumCulled = false;
   const overMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), { key: 'lm-over' });
   const over = new THREE.Mesh(new THREE.BufferGeometry(), overMat);
@@ -492,7 +495,8 @@ export function createLandmarks(): Landmarks {
     const vis = (p: { x: number; z: number }, r = 220) => D(p) < r && inNear(p.x, p.z, 3);
     for (const q of M.tables) if (vis(q)) table(b, q.x, surf(q.x, q.z), q.z, q.yaw);
     for (const q of M.benches) if (vis(q)) bench(b, q.x, surf(q.x, q.z), q.z, q.yaw);
-    for (const q of M.crops) if (vis(q, q.s > 1.5 ? 500 : 220)) crop(b, q.x, surf(q.x, q.z), q.z, q.s, q.seed, false, t.region.above === 'lava');
+    crops.length = 0;
+    for (const q of M.crops) if (vis(q, q.s > 1.5 ? 500 : 220)) crops.push({ x: q.x, z: q.z, s: q.s, from: b.idx.length }), crop(b, q.x, surf(q.x, q.z), q.z, q.s, q.seed, false, t.region.above === 'lava');
     for (const q of M.buses) if (inNear(q.x, q.z, 3)) busAt(b, q, surf);
     if (M.statue && inNear(M.statue.x, M.statue.z, 3)) statue(b, M.statue.x, surf(M.statue.x, M.statue.z), M.statue.z, M.statue.yaw);
     for (const f of M.fences) for (let i = 1; i < f.length; i++) {
@@ -647,7 +651,8 @@ export function createLandmarks(): Landmarks {
   }
 
   return {
-    group, setTerrain, rebuild, update,
+    group,
+    crops: { mesh: near, list: crops, len: ICO.idx.length }, setTerrain, rebuild, update,
     setNight(k) { glow.value = k; },
     groundY(x, z) {
       const ty = tono.groundY(x, z);

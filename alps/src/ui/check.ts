@@ -5,6 +5,7 @@ import { fromLonLat, heightAt, nearestTrailInside, placeByName } from '../sim/te
 import { roomBox, roomFor } from '../sim/interior.ts';
 import { treesNear } from '../sim/trees.ts';
 import { SEASONS, type SeasonId } from '../sim/season.ts';
+import type { WeatherKind } from '../sim/weather.ts';
 
 export interface Spot {
   group: string;
@@ -22,6 +23,8 @@ export interface Spot {
   inside?: string;
   /** この季節で見せる（雪庇・割れ目など、季節でしか見られないもの） */
   season?: SeasonId;
+  /** この天気で見せる（なければ快晴） */
+  weather?: WeatherKind;
 }
 
 /** カメラの位置 from から look を見る、をカメラの向き・角度・距離に直す（[x, z, y] の並び） */
@@ -161,6 +164,10 @@ export function checkSpots(t: Terrain): Spot[] {
     snow('抜戸岳の雪庇（残雪期）', 36.32499, 137.57164, '抜戸岳', 'spring', -1.94, 0.02, 26);
     snow('涸沢の雪渓と岩のすき間（夏）', 36.29412, 137.6603, '涸沢小屋', 'summer', 2.6, 0.5, 22);
     snow('祖父岳の下の沢の雪の橋（残雪期）', 36.4017, 137.593, '三俣山荘', 'spring', 2.6, 0.6, 30);
+    snow('エビの尻尾：北穂高岳の岩と道標（冬）', 36.30223, 137.65224, '北穂高岳', 'winter', 1.1, 0.25, 8);
+    snow('エビの尻尾：双六岳の北の道標（冬）', 36.37741, 137.58711, '双六岳', 'winter', 0.6, 0.05, 4);
+    snow('ホワイトアウト：双六岳の台地（冬）', 36.37188, 137.58712, '双六岳', 'winter', 1.5, 0.12, 9);
+    out[out.length - 1].weather = 'blizzard';
     snow('西穂丸山の間違った踏み跡（冬）', 36.2678, 137.62099, '西穂丸山', 'winter', -1, 0.5, 26);
   }
   // 上高地の建物（指示書 17-1）

@@ -19,6 +19,8 @@ export const U = {
   uFogDen: { value: 1 / 90000 },
   /** かすみの色の明るさ */
   uFogLight: { value: 1 },
+  /** ホワイトアウト 0〜1：雪とガスで、地面と空の境が消える */
+  uWhite: { value: 0 },
   uCurv: { value: 1 / (2 * R_EFF) },
   uTime: { value: 0 },
   /** 雲の量 0〜1 */
@@ -46,6 +48,7 @@ uniform vec3 uSunDir;
 uniform float uDay;
 uniform float uOvercast;
 uniform float uGlow;
+uniform float uWhite;
 vec3 skyColor(vec3 d) {
   float y = max(d.y, 0.0);
   float day = uDay;
@@ -64,6 +67,7 @@ vec3 skyColor(vec3 d) {
   c += vec3(1.0, 0.78, 0.5) * (pow(cs, 6.0) * 0.18 + pow(cs, 48.0) * 0.45) * sunUp * (1.0 - 0.8 * uOvercast) * (0.4 + 0.6 * day);
   vec3 gray = vec3(0.50, 0.53, 0.57) * (0.04 + 0.96 * day);
   c = mix(c, gray * mix(1.05, 0.82, y), uOvercast);
+  c = mix(c, vec3(0.62, 0.645, 0.68) * (0.04 + 0.96 * day), uWhite);
   return c;
 }
 `;
@@ -193,6 +197,9 @@ ${o.glow ? '// 窓：昼は暗いガラス、夜は暖かい明かり\noutgoingL
   vec3 dir = vd / max(fd, 1e-3);
   float f = 1.0 - exp(-pow(fd * uFogDen, 1.6));
   vec3 fc = skyColor(normalize(vec3(dir.x, abs(dir.y) * 0.25 + 0.01, dir.z))) * uFogLight;
+  // 白い面（雪）は、かすみより先に空の色へ溶ける
+  float wh = smoothstep(0.55, 0.8, min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)));
+  f = max(f, uWhite * wh * smoothstep(2.0, 13.0, fd) * 0.97);
   outgoingLight = mix(outgoingLight, fc, clamp(f, 0.0, 1.0));
 }
 #include <opaque_fragment>`);

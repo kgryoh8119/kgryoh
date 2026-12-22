@@ -4,6 +4,7 @@ import { fetchData } from './sim/data.ts';
 import { buildTerrain, cloneTerrain, placeByName, heightAt, inField, nearestTrailInside, type Terrain } from './sim/terrain.ts';
 import { newGame, step, isEnded, setHour, enterHut, type Action, type Input } from './sim/game.ts';
 import { SEASONS, dayOfYear } from './sim/season.ts';
+import { forceWeather } from './sim/weather.ts';
 import { STAY_LABEL, recommendPacking } from './sim/gear.ts';
 import { checkSpots, renderCheckList, hourText, CHECK_HOURS, type Spot } from './ui/check.ts';
 import type { SeasonId } from './sim/season.ts';
@@ -464,6 +465,7 @@ function startCheck(sp: Spot, season: SeasonId, hour: number) {
   s.moonYear = darkYear(dayOfYear(s.season.month, s.season.day), s.terrain.region.sun);
   s.eye = 1;
   setHour(s, hour);
+  forceWeather(s.weather, sp.weather ?? 'clear', s.hours);
   if (sp.stand) {
     const p = s.player;
     p.x = sp.stand.x; p.z = sp.stand.z; p.y = heightAt(s.terrain, p.x, p.z);

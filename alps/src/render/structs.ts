@@ -27,6 +27,8 @@ export class GeoBuf {
   pos: number[] = [];
   col: number[] = [];
   idx: number[] = [];
+  /** 鎖の支柱の頭（エビの尻尾を付ける所） */
+  posts: [number, number, number][] = [];
   private c = new THREE.Color();
   /** 中心 o、長さの向き ax、上の目安 up、半分の長さ hl・高さ hh・幅 hw の箱 */
   box(o: V3, ax: V3, up: V3, hl: number, hh: number, hw: number, color: THREE.Color, shade = 1) {
@@ -246,6 +248,7 @@ export function buildChain(g: GeoBuf, R: RunArrays, a: number, b: number, surf: 
     const top: V3 = [base[0], base[1] + 0.8, base[2]];
     g.bar([base[0], base[1] - 0.05, base[2]], top, 0.02, STEEL_D);
     g.box(top, [1, 0, 0], [0, 1, 0], 0.035, 0.035, 0.035, RUST);
+    g.posts.push(top);
     if (last) {
       const near = Math.hypot(top[0] - px, top[2] - pz) < 70;
       const L = len3(sub(top, last));

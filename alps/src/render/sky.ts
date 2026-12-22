@@ -127,7 +127,7 @@ export function createSky(): Sky {
           vec3 lit = mix(vec3(0.9, 0.92, 0.95), vec3(1.25, 0.70, 0.42), uGlow * (0.4 + 0.6 * pow(max(cs, 0.0), 2.0)));
           // 夜の雲は星を隠す暗い影（以前は 0.03 の明るさが残り、夜も灰色に光って見えた。指示書 18-9）
           vec3 cc = lit * (0.004 + 0.996 * uDay) * shade * (1.0 - 0.45 * uOvercast);
-          c = mix(c, cc, cov * smoothstep(0.0, 0.1, d.y) * (1.0 - 0.5 * uOvercast));
+          c = mix(c, cc, cov * smoothstep(0.0, 0.1, d.y) * (1.0 - 0.5 * uOvercast) * (1.0 - uWhite));
         }
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>

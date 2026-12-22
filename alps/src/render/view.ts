@@ -3,7 +3,7 @@
 import { boxHit, cameraLift, ease, type CamBox } from './motion.ts';
 import * as THREE from 'three';
 import { clamp, smoothstep } from '../sim/noise.ts';
-import { gradAt, heightAt, heightBase, inField, type Terrain } from '../sim/terrain.ts';
+import { gradAt, heightAt, heightBase, inField, snowAt, type Terrain } from '../sim/terrain.ts';
 import { bldsNear } from '../sim/buildings.ts';
 import { has, packKg, WEAPONS } from '../sim/gear.ts';
 import { shakeAmp } from '../sim/rockfall.ts';
@@ -15,6 +15,7 @@ import { charaById, bodyScale } from '../sim/chara.ts';
 import { ghostPose } from '../sim/ghost.ts';
 import { createLamps } from './lamps.ts';
 import { createSnowFx } from './snowfx.ts';
+import { createRime } from './rime.ts';
 import { tentOf } from '../sim/camp.ts';
 import { gustShape } from '../sim/wind.ts';
 import { LAYER_FAR, LAYER_NEAR, U, setLayer } from './shared.ts';
@@ -205,6 +206,8 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
 
   const lamps = createLamps();
   const snowFx = createSnowFx();
+  const rime = createRime();
+  scene.add(rime.group);
   scene.add(lamps.group, snowFx.group);
 
   const cam: CamState = { yaw: 0, pitch: 0.32, dist: 9, mode: 'follow', manual: 0, focus: { x: 0, y: 0, z: 0 } };
@@ -1121,6 +1124,8 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       syncPeople(s, dt);
       lamps.update(s, day < 0.45 && !roomOn, ground.inNear);
       signs.update(s.terrain, s.player.x, s.player.z);
+      rime.update(s, px, pz, [...props.stones, crags.group, ridgeCrags.group, tors.group], signs.group, marks.crops, props.trailMesh, redo);
+      U.uWhite.value = snowAt(s.terrain, px, pz) > 0.2 && !roomOn ? smoothstep(0.009, 0.018, s.weather.now.fog) : 0;
       stepPuffs(dt);
       props.update(s, dt, ground.inNear);
       const ww = s.weather.now;

@@ -199,6 +199,8 @@ export interface Terrain {
   rivers: [number, number][][];
   /** 登山道が川を渡る所の橋・飛び石 */
   bridges: Bridge[];
+  /** いま細かく描いている鎖の支柱の頭（描画が入れる。エビの尻尾用） */
+  chainPosts?: [number, number, number][];
   /** 道ばたのベンチ（合戦尾根） */
   benches: Bench[];
   /** 小屋のヘリポート */

@@ -158,6 +158,10 @@ function makeScatter(geo: THREE.BufferGeometry, cap: number, key: string, shadow
 
 export interface Props {
   group: THREE.Group;
+  /** 道のまわりの石・斜面の岩・身を隠せる大岩 */
+  stones: THREE.InstancedMesh[];
+  /** 登山道の細かい形（岩場では岩の面） */
+  trailMesh: THREE.Mesh;
   setTerrain(t: Terrain): void;
   /** 足もとの四角が変わったとき・大きく動いたとき */
   rebuild(t: Terrain, px: number, pz: number, inNear: (x: number, z: number, m?: number) => boolean, surf?: (x: number, z: number) => number, outY?: (x: number, z: number) => number): void;
@@ -744,6 +748,8 @@ export function createProps(): Props {
 
   return {
     group,
+    trailMesh: detailMesh,
+    stones: [decoStone.near, rocks.near, shelterMesh.near],
     hideHut(id) { for (const h of hutMeshes) h.mesh.visible = h.hb.placeId !== id; },
     lastCenter,
     setTerrain(t) { terrain = t; buildHuts(t); lastCenter.set(-1e9, -1e9); },

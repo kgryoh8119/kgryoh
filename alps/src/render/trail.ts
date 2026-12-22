@@ -433,7 +433,7 @@ export function buildTrailDetail(
           if (huts.some((hb) => insideHut(hb, gx, gz, hb.annex ? 0.8 : 11))) continue;
           const gy = surf(gx, gz);
           const alt = gy;
-          if (zn === Z.SNOW) continue;
+          if (zn === Z.SNOW || (season === 'winter' && alt > 1500)) continue;
           if ((zn === Z.FOREST || zn === Z.MEADOW) && alt < 2500 && t.veg[zones[q].i] !== 4) {
             // ササ（森と、森林限界の下の草地）。冬は雪の下
             if (rr(61) < (zn === Z.FOREST ? 0.75 : 0.5) * dens) {
@@ -491,6 +491,7 @@ export function buildTrailDetail(
   const YP = t.patch;
   const hosaki = YP && t.yari && Math.hypot(t.yari.x - px, t.yari.z - pz) < DETAIL_R + 250 && inNear(YP.x0, YP.z0, 6) && inNear(YP.x1, YP.z1, 6) ? buildHosaki(sb, t, surf) : null;
   const structGeo = sb.geometry();
+  t.chainPosts = sb.posts;
   const wetStone = new THREE.Color();
   const waterGeo = buildRivers(t, px, pz, 420, inNear, surf, (x, z, size, r) => {
     if (Math.hypot(x - px, z - pz) > DETAIL_R || trailDistAt(t, x, z) < 0.9) return;
