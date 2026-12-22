@@ -92,7 +92,7 @@ export const isWeekend = (s: GameState) => (s.season.day + s.day) % 7 >= 5;
 
 // ---------------------------------------------------------------- 困っている人・危なっかしい人
 
-export type TroubleId = 'sneaker' | 'nolamp' | 'nowater' | 'late' | 'lost' | 'jam' | 'block' | 'litter' | 'norain' | 'hurt';
+export type TroubleId = 'sneaker' | 'nolamp' | 'nowater' | 'late' | 'lost' | 'jam' | 'block' | 'litter' | 'norain' | 'hurt' | 'offtrail';
 
 export interface HelpOption {
   id: string; label: string; sub: string;
@@ -153,6 +153,10 @@ export const TROUBLES: TroubleDef[] = [
     options: [
       { id: 'map', label: '地図で今いる所を教える', sub: '地図か GPS を見せる', need: (s) => (has(s.gear, 'map') || (has(s.gear, 'phone') && s.player.phone > 3) ? null : '地図もスマホもない'), reply: 'ひとつ手前の分かれ道でまちがえていました！ 戻ってみます', learn: '迷ったら下らずに、分かる所まで戻る。沢へ下りると滝や崖で動けなくなる', good: true, after: 'back' },
     ],
+  },
+  {
+    id: 'offtrail', w: 9, still: true, sees: '道を外れて、草や花の中へ入りこんでいる', says: 'こっちのほうが近そうだなと思って…', when: (s) => s.season.id === 'summer' || s.season.id === 'autumn',
+    options: [advise('道に戻るように伝える', 'すみません、すぐ戻ります！', '近道やお花畑への踏みこみは、植物を傷め、道迷いや滑落のもとになる。山の植物は、元に戻るまで何十年もかかる', 'go')],
   },
   {
     id: 'jam', w: 8, still: true, sees: '岩場の手前で足がすくんで、動けなくなっている', says: 'こ、こわくて…足が出ないんです', when: (s) => s.terrain.region.id === 'alps' && s.player.y > 2300,

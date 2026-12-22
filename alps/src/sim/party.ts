@@ -155,7 +155,7 @@ export function stepNpcs(s: GameState, dt: number) {
     if (dP < 7 && approaching && goingDown) n.wait = Math.max(n.wait, n.aside > 0.8 ? 0 : 2);
     // 自分やほかの登山者と重ならないように、道の脇へ寄る（追い越すとき・すれ違うとき・立ち止まっているとき）
     const aside = asideTarget(s, n, i, goingDown && approaching && dP < 7);
-    const sp = aside !== 0 ? 1.6 : 0.7;
+    const sp = n.trouble === 'offtrail' ? 1.2 : aside !== 0 ? 1.6 : 0.7;
     n.aside += clamp(aside - n.aside, -sp * dt, sp * dt);
     const sk = p.fit.skills ?? [];
     if (sk.includes('bear') && dP < 14 && !n.greeted) {
@@ -211,6 +211,8 @@ export function stepNpcs(s: GameState, dt: number) {
 
 /** 脇へ寄る量（道の中心から右が正、m）。近くにだれもいなければ 0 */
 function asideTarget(s: GameState, n: Npc, ni: number, yield_: boolean): number {
+  // 道を外れている人：声をかけるまで、道の横の草の中にいる
+  if (n.trouble === 'offtrail' && !n.helped) return 2.4;
   const q = pointAt(n, n.s), q2 = pointAt(n, n.s + n.dir);
   let tx = q2.x - q.x, tz = q2.z - q.z;
   const tl = Math.hypot(tx, tz) || 1;
@@ -349,7 +351,7 @@ export function spawnNpc(s: GameState, opts: { ahead?: number; toward?: boolean;
   for (let k = 0; k < size; k++) {
     const sp = clamp(s0 - dir * k * 3.4, 0, len);
     const n = {
-      id: s.nextId++, x: 0, z: 0, y: 0, heading: 0, path, s: sp, len, dir, v, aside: 0, greeted: false, wait: trouble && troubleDef(trouble).still ? 1e9 : 0,
+      id: s.nextId++, x: 0, z: 0, y: 0, heading: 0, path, s: sp, len, dir, v, aside: trouble === 'offtrail' ? 2.4 : 0, greeted: false, wait: trouble && troubleDef(trouble).still ? 1e9 : 0,
       look: Math.floor(s.rng() * 1000), party: size, kind, gid, nth: k, trouble, speech: null, speechT: 0, cum,
     } as Npc & { cum: Float32Array };
     const q = pointAt(n, sp);

@@ -316,6 +316,13 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     return t.snow[Math.min(t.nz - 1, Math.max(0, Math.round(z / t.cell))) * t.nx + Math.min(t.nx - 1, Math.max(0, Math.round(x / t.cell)))] > 0.12;
   }
 
+  /** 雨具の色。救助隊・学生はそろい、雨具を持っていない人は濡れたまま */
+  function rainColor(n: Npc): number | undefined {
+    if (n.trouble === 'norain' || n.trouble === 'sneaker') return undefined;
+    if (n.kind === 'rescue') return 0xe25a18;
+    if (n.kind === 'student') return OUTFIT_COLORS[n.gid % OUTFIT_COLORS.length];
+    return OUTFIT_COLORS[(n.look >> 3) % OUTFIT_COLORS.length];
+  }
   function npcOutfit(look: number, kind: NpcKind, winter: boolean, n?: Pick<Npc, 'gid' | 'nth' | 'trouble' | 'party'>): Outfit {
     const base = randomOutfit(look, winter);
     const pick = (a: string[]) => a[look % a.length];
@@ -477,12 +484,12 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
         scene.add(pn.root);
       }
       const v = speedOf(`n${n.id}`, n.x, n.z, dt * scale, n.y);
-      const rain = s.weather.now.rain > 0.3 && n.kind !== 'staff';
+      const rain = s.weather.now.rain > 0.3 && n.kind !== 'staff' ? rainColor(n) : undefined;
       pn.update({
         x: n.x, y: n.y, z: n.z, heading: n.heading, speed: n.wait > 0 ? 0 : v, grade: gradeOf(`n${n.id}`), fatigue: (n.look % 50), breath: 0,
         state: n.wait > 0 ? ((n.trouble === 'nowater' || n.trouble === 'hurt') && !n.helped ? 'sit' : 'wait') : 'walk', lamp: night && n.kind !== 'staff' && n.trouble !== 'nolamp',
-        jacket: rain ? OUTFIT_COLORS[(n.look >> 3) % OUTFIT_COLORS.length] : undefined, shiny: rain, puffy: winter && n.kind !== 'staff', fast,
-        cover: rain ? OUTFIT_COLORS[(n.look >> 3) % OUTFIT_COLORS.length] : undefined, snow: snowUnder(s, n.x, n.z),
+        jacket: rain, shiny: rain !== undefined, puffy: winter && n.kind !== 'staff', fast,
+        cover: rain, snow: snowUnder(s, n.x, n.z),
       }, anim, time);
     }
     // 動物

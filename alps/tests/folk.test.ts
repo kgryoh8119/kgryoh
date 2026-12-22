@@ -76,6 +76,16 @@ describe('困っている人', () => {
     step(s, { ...NO_INPUT, actions: ['help:water' as Action] }, 0.01);
     expect(s.stats.helped).toBe(1);
   });
+  it('道を外れている人は道の横にいて、声をかけると道へ戻る', () => {
+    const s = game(alps);
+    s.npcs.length = 0; spawnNpc(s, { ahead: 8, kind: 'hiker', trouble: 'offtrail' });
+    const n = s.npcs[0];
+    for (let i = 0; i < 10; i++) stepNpcs(s, 0.5);
+    expect(n.aside).toBeGreaterThan(2);
+    n.helped = true; n.wait = 0;
+    for (let i = 0; i < 20; i++) stepNpcs(s, 0.5);
+    expect(Math.abs(n.aside)).toBeLessThan(1.7);
+  });
   it('自分の分が足りないときは分けられない', () => {
     const s = game(alps);
     s.npcs.length = 0; spawnNpc(s, { ahead: 5, kind: 'hiker', trouble: 'nowater' });
