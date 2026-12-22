@@ -14,7 +14,7 @@ import { tentSpots } from '../sim/tents.ts';
 import { buildTrailDetail, DETAIL_R, type DecoList, type TrailDetail } from './trail.ts';
 import { boardTexture, hutGeometry } from './huts.ts';
 import { addRoads } from './roadribbon.ts';
-import { onPlaza } from '../sim/landmarks.ts';
+import { onBare } from '../sim/landmarks.ts';
 
 function withGlow(g: THREE.BufferGeometry, v: number) {
   const n = g.attributes.position.count;
@@ -661,7 +661,7 @@ export function createProps(): Props {
       };
       for (let i = 0; i < tr.pts.length; i++) {
         const p = tr.pts[i];
-        if (!inNear(p.x, p.z, 3) || onPlaza(t, p.x, p.z)) { flush(); continue; }
+        if (!inNear(p.x, p.z, 3) || onBare(t, p.x, p.z)) { flush(); continue; }
         const dPrev = det(i - 1), dNext = det(i);
         const nxp = tr.pts[i + 1];
         if (dPrev && dNext) { flush(); continue; }

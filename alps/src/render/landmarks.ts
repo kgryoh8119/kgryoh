@@ -450,7 +450,7 @@ export function createLandmarks(): Landmarks {
   /** 広場の舗装と、山頂の踏み跡（土）。足もとの 3 m 格子の三角形を半分に割った面で、地面にぴったり重ねる */
   function overlay(t: Terrain, inNear: (x: number, z: number, m?: number) => boolean, surf: Surf, D: (p: { x: number; z: number }) => number) {
     const pos: number[] = [], nor: number[] = [], col: number[] = [], idx: number[] = [];
-    const st = 1.5, dirt = C(150, 126, 96), dirt2 = C(122, 100, 74), red = C(146, 98, 68), red2 = C(120, 82, 58), slab = C(186, 180, 168), joint = C(128, 122, 112), asph = C(116, 116, 114);
+    const st = 1.5, dirt = C(150, 126, 96), dirt2 = C(122, 100, 74), red = C(136, 106, 82), red2 = C(112, 86, 68), slab = C(186, 180, 168), joint = C(128, 122, 112), asph = C(116, 116, 114);
     const tmp = new THREE.Color();
     const patch = (cx: number, cz: number, r: number, f: (x: number, z: number, d: number, i: number, j: number) => number) => {
       const i0 = Math.floor((cx - r) / st), i1 = Math.ceil((cx + r) / st), j0 = Math.floor((cz - r) / st), j1 = Math.ceil((cz + r) / st), W = i1 - i0 + 1, base = pos.length / 3, al: number[] = [];

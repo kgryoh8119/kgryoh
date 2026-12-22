@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { clamp } from '../sim/noise.ts';
 import { S, F, hutsNear, insideHut, type Terrain } from '../sim/terrain.ts';
 import type { TrailFeat } from '../sim/features.ts';
-import { onPlaza } from '../sim/landmarks.ts';
+import { onBare } from '../sim/landmarks.ts';
 import { hash2 } from '../sim/trees.ts';
 import { buildHosaki } from './hosaki.ts';
 import { buildHelipad } from './helipad.ts';
@@ -88,7 +88,7 @@ export function buildTrailDetail(
   const key = (i: number, j: number) => (j + 4096) * 8192 + (i + 4096);
   const col = new THREE.Color();
   const deco = (L: DecoList, x: number, y: number, z: number, yaw: number, sx: number, sy: number, sz: number, c: THREE.Color) => {
-    if (!onPlaza(t, x, z)) L.push(x, y, z, yaw, sx, sy, sz, c.r, c.g, c.b);
+    if (!onBare(t, x, z)) L.push(x, y, z, yaw, sx, sy, sz, c.r, c.g, c.b);
   };
 
   const zoneAt = (x: number, z: number): { zone: Zone; snow: number; i: number } => {
@@ -113,7 +113,7 @@ export function buildTrailDetail(
     for (let i = 0; i + 1 < P.length; i++) {
       const a = P[i], b = P[i + 1];
       const near = Math.min(Math.hypot(a.x - px, a.z - pz), Math.hypot(b.x - px, b.z - pz)) < DETAIL_R && inNear(a.x, a.z, 3) && inNear(b.x, b.z, 3);
-      if (!near || (onPlaza(t, a.x, a.z) && onPlaza(t, b.x, b.z))) { flush(); continue; }
+      if (!near || (!a.feat && !b.feat && onBare(t, a.x, a.z) && onBare(t, b.x, b.z))) { flush(); continue; }
       if (!run.length) run.push({ x: a.x, z: a.z, chain: !!a.chain, feat: undefined });
       // 区間の設備：両端が同じ設備のときだけ
       run.push({ x: b.x, z: b.z, chain: !!(a.chain && b.chain), feat: a.feat && a.feat === b.feat ? a.feat : undefined });

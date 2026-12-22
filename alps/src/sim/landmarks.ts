@@ -6,13 +6,15 @@ import { clamp, smoothstep } from './noise.ts';
 import { practiceOf } from './practice.ts';
 import type { RegionId } from './regions.ts';
 import { bldsNear, seat, type BldKind } from './buildings.ts';
-import { F, S, V, altOf, heightBase, insideHut, trailDistAt, type HutBox, type Terrain } from './terrain.ts';
+import { F, S, V, altOf, heightBase, insideHut, nearestTrailInside, trailDistAt, type HutBox, type Terrain } from './terrain.ts';
 
 type LL = [number, number];
 type XZ = { x: number; z: number };
 
-/** 舗装の広場の中か（登山道の帯・道ばたの草を描かない） */
+/** 舗装の広場の中か（道の帯・道ばたの草を描かない） */
 export const onPlaza = (t: Terrain, x: number, z: number) => !!t.marks && t.marks.plazas.some((q) => Math.hypot(q.x - x, q.z - z) < q.r * 0.82);
+/** 山頂の、一面に踏まれて土の出た所か（道と広場の区別がないので、登山道の帯・道ばたの草を描かない） */
+export const onBare = (t: Terrain, x: number, z: number) => onPlaza(t, x, z) || (!!t.marks && t.marks.worn.some((q) => q.k >= 0.5 && Math.hypot(q.x - x, q.z - z) < q.r * 0.7));
 
 const towns = new WeakMap<Terrain, Uint8Array>();
 /** 建物のまわり（駐車場・庭・路地）の濃さ 0〜255。地面の色に使う。北アルプスでは null */
@@ -23,7 +25,7 @@ export function townMap(t: Terrain): Uint8Array | null {
   towns.set(t, (m = new Uint8Array(t.nx * t.nz)));
   for (const hb of t.blds) {
     if (hb.label === 'statue') continue;
-    const R = Math.max(hb.hd, hb.hw) + 16, n = Math.ceil(R / t.cell), cx = Math.round(hb.x / t.cell), cz = Math.round(hb.z / t.cell);
+    const R = Math.max(hb.hd, hb.hw) + 24, n = Math.ceil(R / t.cell), cx = Math.round(hb.x / t.cell), cz = Math.round(hb.z / t.cell);
     for (let iz = Math.max(0, cz - n); iz <= Math.min(t.nz - 1, cz + n); iz++) for (let ix = Math.max(0, cx - n); ix <= Math.min(t.nx - 1, cx + n); ix++) {
       const k = 255 * smoothstep(R, R * 0.45, Math.hypot(ix * t.cell - hb.x, iz * t.cell - hb.z)), i = iz * t.nx + ix;
       if (k > m[i] && !(t.flags[i] & F.WATER)) m[i] = k;
@@ -153,7 +155,7 @@ const DEFS: Partial<Record<RegionId, Def>> = {
     // 鍋割山：開けているのは山頂の広場だけで、手前の尾根は広葉樹とマツの林（地図の荒地の記号は 900 m 先まで広がっていた）
     woods: [{ at: [35.44385, 139.14153], r: 900, open: 42, pine: 0.22 }],
     bare: [{ at: [35.45407, 139.16332], r: 34 }],
-    top: [{ peak: '塔ノ岳', stones: 90, rope: 27, sign: '塔ノ岳' }],
+    top: [{ peak: '塔ノ岳', stones: 150, rope: 27, sign: '塔ノ岳' }],
     worn: [{ peak: '塔ノ岳', r: 44, k: 1.5, red: true }, { peak: '鍋割山', r: 38, k: 0.5 }, { peak: '丹沢山', r: 24, k: 0.6 }],
     seats: [
       { at: [35.45407, 139.16332], r: 26, tables: 3, benches: 6 },
@@ -356,7 +358,7 @@ export function addLandmarks(t: Terrain) {
     const p = peak(q.peak);
     if (!p) continue;
     for (let i = 0, n = 0; i < 900 && n < q.stones; i++) {
-      const a = hash(i, 3, 51) * Math.PI * 2, rr = 34 * Math.sqrt(hash(i, 4, 51)), x = p.x + Math.sin(a) * rr, z = p.z + Math.cos(a) * rr, s = 0.12 + 0.4 * hash(i, 5, 51) ** 2;
+      const a = hash(i, 3, 51) * Math.PI * 2, rr = 40 * Math.sqrt(hash(i, 4, 51)), x = p.x + Math.sin(a) * rr, z = p.z + Math.cos(a) * rr, s = 0.16 + 0.55 * hash(i, 5, 51) ** 2.5;
       if (trailDistAt(t, x, z) < 1 + s || inBox(x, z, 0.5) || M.tiers.some((b) => Math.hypot(b.x + Math.sin(b.yaw) * 4 - x, b.z + Math.cos(b.yaw) * 4 - z) < 8.5) || [...M.tables, ...M.benches].some((b) => Math.hypot(b.x - x, b.z - z) < 1.6)) continue;
       M.crops.push({ x, z, s, seed: i + 7000 }); n++;
     }
@@ -369,12 +371,13 @@ export function addLandmarks(t: Terrain) {
       if (trailDistAt(t, x, z) < 3 || inBox(x, z, 2)) flush(); else run.push({ x, z });
     }
     flush();
-    // 大きな標識：山頂の点から 4〜7 m、道と段から離す。南（写真を撮る側）を向ける
+    // 大きな標識：道の、山頂にいちばん近い所から 4〜7 m、道と段から離す。南（写真を撮る側）を向ける
+    const o = nearestTrailInside(t, p.x, p.z, 40) ?? p;
     let best: XZ | null = null, bs = -Infinity;
     for (let k = 0; k < 24; k++) for (const rr of [4, 5.5, 7]) {
-      const a = (k / 24) * Math.PI * 2, x = p.x + Math.sin(a) * rr, z = p.z + Math.cos(a) * rr;
+      const a = (k / 24) * Math.PI * 2, x = o.x + Math.sin(a) * rr, z = o.z + Math.cos(a) * rr;
       if (inBox(x, z, 2) || M.tiers.some((b) => Math.hypot(b.x + Math.sin(b.yaw) * 4 - x, b.z + Math.cos(b.yaw) * 4 - z) < 9) || [...M.tables, ...M.benches].some((b) => Math.hypot(b.x - x, b.z - z) < 2.5)) continue;
-      const s = Math.min(3, trailDistAt(t, x, z)) - rr * 0.1;
+      const s = Math.min(3, trailDistAt(t, x, z)) - rr * 0.1 - Math.hypot(x - p.x, z - p.z) * 0.05;
       if (s > bs) { bs = s; best = { x, z }; }
     }
     if (best) M.boards.push({ ...best, yaw: 0, y: null, h: 1.75, w: 2.3, th: 0.62, post: true, text: q.sign, sub: `${altOf(p)} m` });
