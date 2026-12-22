@@ -221,10 +221,10 @@ export function createVisitors(): Visitors {
         // カメラから 5〜9 m、画面の少し横。地面の陰・株の中・木の裏を避ける
         let best = -1e9;
         for (let k = 0; k < 40; k++) {
-          const s = k % 2 ? 1 : -1, d = 5 + (k % 8) * 0.55, q = s * (0.14 + 0.045 * (k >> 3));
+          const s = k % 2 ? 1 : -1, d = 5 + (k % 8) * 0.55, q = s * (0.17 + 0.045 * (k >> 3));
           const x = c.x + (f.x * Math.cos(q) + r.x * Math.sin(q)) * d, z = c.z + (f.z * Math.cos(q) + r.z * Math.sin(q)) * d, y = ground(x, z);
           let sc = -d * 0.3 - Math.abs(q);
-          for (let j = 1; j < 8; j++) { const u = j / 8; if (ground(c.x + (x - c.x) * u, c.z + (z - c.z) * u) > c.y + (y + len * 0.4 - c.y) * u) sc -= 8; if (inScrub(t, c.x + (x - c.x) * u, c.z + (z - c.z) * u, 0) && c.y + (y - c.y) * u < y + 1.2) sc -= 1.5; }
+          for (let j = 1; j < 8; j++) { const u = j / 8; if (ground(c.x + (x - c.x) * u, c.z + (z - c.z) * u) > c.y + (y + len * 0.4 - c.y) * u) sc -= 8; if (inScrub(t, c.x + (x - c.x) * u, c.z + (z - c.z) * u, 0) && c.y + (y - c.y) * u < y + 1.2) sc -= 4; }
           if (inScrub(t, x, z, 0.15)) sc -= 6;
           for (const tr of treesNear(t, x, z, 1.6)) if (tr) sc -= 5;
           if (Math.abs(Math.atan2(y - c.y, d) - pitch) > 0.4) sc -= 4;

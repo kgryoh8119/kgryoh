@@ -910,6 +910,7 @@ body.endOn #checkUi, body.cinema #checkUi { display: none; }
 .zgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 8px; }
 .zc { position: relative; display: flex; flex-direction: column; gap: 3px; padding: 9px 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.07); min-width: 0; }
 .zc b { font-size: 14px; }
+.zc .rank { align-self: flex-start; margin-left: 0; }
 .zc em { font-size: 10.5px; color: var(--sub); font-style: italic; }
 .zc small { font-size: 11px; color: var(--sub); line-height: 1.4; }
 .zc small.zf { color: #bfe0a8; }

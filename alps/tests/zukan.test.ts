@@ -11,7 +11,11 @@ import {
 } from '../src/sim/zukan.ts';
 import { zukanOf, emptySave } from '../src/sim/chara.ts';
 import { exportCode, readCode } from '../src/ui/backup.ts';
-import { spawnAnimal, raichoRate } from '../src/sim/party.ts';
+import { spawnAnimal, stepAnimals, raichoRate } from '../src/sim/party.ts';
+import * as THREE from 'three';
+import { heightAt } from '../src/sim/terrain.ts';
+import { inScrub } from '../src/sim/scrub.ts';
+import { createVisitors } from '../src/render/visitors.ts';
 import { createRaicho, plumageAt } from '../src/render/raicho.ts';
 import { dayOfYear, SEASONS } from '../src/sim/season.ts';
 
@@ -233,5 +237,55 @@ describe('ライチョウ', () => {
     expect(photoTargets(s, cam(0, 1)).length).toBeGreaterThan(0);
     expect(photoTargets(s, cam(1, 0)).length).toBe(0);
     expect(photoTargets(s, { ...cam(0, 1), z: 100 - 40 }).length).toBe(0);
+  });
+});
+
+describe('ライチョウの居場所と、まれに出会う鳥・けものの姿', () => {
+  /** 燕山荘の近くのハイマツ帯にいる */
+  const newRaichoState = () => {
+    const s = newGame({ terrain: cloneTerrain(base), quiet: true, weather: 'clear' });
+    const h = s.terrain.places.find((q) => q.name === '燕山荘')!;
+    s.player.x = h.x + 40; s.player.z = h.z + 60; s.player.y = heightAt(s.terrain, s.player.x, s.player.z);
+    return s;
+  };
+
+  it('ライチョウはハイマツの株・石の中には出ず、歩いても入らない', () => {
+    const s = newRaichoState();
+    let n = 0;
+    for (let k = 0; k < 12; k++) {
+      s.animals.length = 0;
+      spawnAnimal(s, 'raicho');
+      for (const a of s.animals) { expect(inScrub(s.terrain, a.x, a.z)).toBe(false); n++; }
+      // 人は遠くへ。30 秒歩かせる
+      const p = { ...s.player };
+      s.player.x += 60;
+      for (let i = 0; i < 300; i++) { stepAnimals(s, 0.1); for (const a of s.animals) if (!a.air) expect(inScrub(s.terrain, a.x, a.z, -0.05)).toBe(false); }
+      Object.assign(s.player, p);
+    }
+    expect(n).toBeGreaterThan(0);
+  });
+
+  it('姿の無いまま図鑑に載る種はない（まれに出会う種は、すべてカメラの前に姿が出て、しばらくして去る）', () => {
+    const s = newRaichoState(), v = createVisitors(), g = (x: number, z: number) => heightAt(s.terrain, x, z);
+    const cam = new THREE.PerspectiveCamera(55, 1.5, 0.1, 1000);
+    cam.position.set(s.player.x, g(s.player.x, s.player.z) + 2.5, s.player.z);
+    cam.lookAt(s.player.x + 8, g(s.player.x + 8, s.player.z), s.player.z);
+    cam.updateMatrixWorld();
+    const list = SPECIES.filter((q) => q.ambient);
+    expect(list.length).toBe(9);
+    for (const sp of list) {
+      v.show({ id: sp.id, name: sp.name, size: sp.size!.mean, winter: false }, s.terrain, cam, g);
+      for (let i = 0; i < 30; i++) v.update(0.1, 0, 0);
+      const c = v.current()!;
+      expect(c.id).toBe(sp.id);
+      const q = new THREE.Vector3(c.x, c.y, c.z);
+      expect(q.distanceTo(cam.position)).toBeLessThan(48);
+      // 姿の位置は、写真にも写る
+      const d = q.clone().sub(cam.position).normalize();
+      const got = photoTargets(s, { x: cam.position.x, y: cam.position.y, z: cam.position.z, dx: d.x, dy: d.y, dz: d.z, fovY: 55, aspect: 1.5 }, c);
+      expect(got.some((o) => o.sp.id === sp.id)).toBe(true);
+      for (let i = 0; i < 150; i++) v.update(0.1, 0, 0);
+      expect(v.current()).toBeNull();
+    }
   });
 });
