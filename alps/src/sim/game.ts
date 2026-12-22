@@ -18,11 +18,12 @@ import { slipRate, triggerSlip, forceFall, slideStep, endSlide, pressArrest, sta
 import { BOIL_G, FIRE_NOTE, blockWall, burn, meltSnow, pitchMin, poleBreak, tentOf } from './camp.ts';
 import { brace, feelsLike, gustOn, newWind, pushOf, stepWind, windNow, windPace } from './wind.ts';
 import { crackBlock, newSnowState, snowMoved, stepSnow, traceAt, wadeMul, whiteout } from './snowpack.ts';
+import { removeLeech, stepLeech } from './leech.ts';
 import { stepToilet, TOILET_YEN, useKit } from './toilet.ts';
 import { cancelHut, stepSafety, tonight } from './safety.ts';
 import { newApp, signalOf, stepApp, tellFamily, type Prep } from './app.ts';
 import { acceptRisk, avyNotice, cliffAt, gate, isOff, newOff, offFall, offGroundEvents, offMoved, offRate, stepGround, techOf } from './offcourse.ts';
-import { startQuake, quakeStep, rocksStep, shakeAmp, blockedByCollapse } from './rockfall.ts';
+import { naturalFall, startQuake, quakeStep, rocksStep, shakeAmp, blockedByCollapse } from './rockfall.ts';
 import { giveHelp, helpTarget } from './folk.ts';
 import { makeParty, stepParty, stepNpcs, stepAnimals, memberMetW } from './party.ts';
 import { planRoute, progressOn, advanceProgress, type Route } from './route.ts';
@@ -46,7 +47,7 @@ import { SOUVENIRS, souvenirsAt } from './souvenir.ts';
 export type Action =
   | 'airplane' | 'family' | 'saveMap' | 'cancelHut'
   | 'quake' | 'slip' | 'drill' | 'rescueDrill' | 'arrest' | 'aid' | 'bivouac' | 'rescue' | 'weather' | 'autoquake'
-  | 'down' | 'rain' | 'careful' | 'lamp' | 'pace' | 'rest' | 'auto' | 'eat' | 'drink' | 'cook' | 'battery' | 'toiletkit'
+  | 'down' | 'rain' | 'careful' | 'lamp' | 'pace' | 'rest' | 'auto' | 'eat' | 'drink' | 'cook' | 'battery' | 'toiletkit' | 'leech'
   | 'offgo' | 'brace' | 'stay:lodge' | 'stay:tent' | 'stay:bivy' | 'stay:winter' | 'helmet' | 'photo' | `repel:${string}`
   /** 小屋の中（interior.ts）：入る・出る・その所へ行く、売店・ストーブ・登山届・受付で天気を聞く */
   | `help:${string}` | 'enter' | 'leave' | `go:${string}` | 'buy:noodle' | 'buy:warmer' | 'buy:map' | `souvenir:${string}` | 'dry' | 'file' | 'askWeather'
@@ -98,6 +99,8 @@ export interface NewGameOptions {
   prep?: Prep;
   /** 予約した小屋（夜ごと。null はその夜は予約なし）。なければ、予約の仕組みを使わない */
   book?: (string | null)[];
+  /** 虫・ヒルのできごとを出すか */
+  bugs?: boolean;
   /** この時刻（初日の 0 時からの時間）までに着かなければ引き返す */
   turn?: { place: string; at: number } | null;
 }
@@ -150,7 +153,7 @@ export function newGame(o: NewGameOptions): GameState {
     collapses: [],
     detour: null,
     rescue: null,
-    app: newApp(o.prep, route, startHour), toilet: 0.1, readPosts: [],
+    app: newApp(o.prep, route, startHour), toilet: 0.1, leech: { on: 0, t: 0, told: false, n: 0 }, bugs: o.bugs ?? true, soak: 0, fallT: 0, readPosts: [],
     filed: o.prep?.file || undefined,
     helis: [],
     heliCheck: 20,
@@ -426,6 +429,10 @@ function substep(s: GameState, input: Input, dt: number) {
   }
   avyNotice(s);
 
+  // 雨でたまり、12 時間で 1/e に乾く（目安）
+  s.soak = clamp(s.soak * Math.exp(-dt / 43200) + s.weather.now.rain * (dt / 7200), 0, 1);
+  stepLeech(s, dt);
+  naturalFall(s, dt, incidentBusy(s));
   if (s.quake) quakeStep(s, dt);
   if (s.rocks.length) rocksStep(s, dt);
   physiology(s, dt, kg, exposure);
@@ -1407,6 +1414,7 @@ function doAction(s: GameState, a: Action) {
   if (a === 'drink') { drink(s, 0.3); return; }
   if (a === 'eat') { eat(s); return; }
   if (a === 'cook') { cook(s); return; }
+  if (a === 'leech') { removeLeech(s); return; }
   if (a === 'toiletkit') { useKit(s, say); return; }
   if (a === 'battery') {
     if (s.gear.batteryLeft <= 0) { say(s, has(s.gear, 'battery') ? 'モバイルバッテリーが空になった' : 'モバイルバッテリーを持っていない', 'warn'); return; }

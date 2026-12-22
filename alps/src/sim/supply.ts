@@ -64,7 +64,7 @@ export function supplyNeed(r: Route, season: SeasonDef, nights: number, stove = 
 }
 
 /** おまかせの持ち物：季節と泊まり方のおすすめに、コースに合わせた水と行動食の量 */
-export function recommendForRoute(r: Route | null, season: SeasonDef, stay: StayStyle, nights: number): { packing: Packing; pack: number; need: SupplyNeed | null } {
+export function recommendForRoute(r: Route | null, season: SeasonDef, stay: StayStyle, nights: number, region = 'alps'): { packing: Packing; pack: number; need: SupplyNeed | null } {
   const rec = recommendPacking(season.id, stay, nights);
   if (!r) return { ...rec, need: null };
   // 小屋泊のつもりでも、途中の小屋が休み（冬など）なら食事も布団もない。
@@ -82,6 +82,8 @@ export function recommendForRoute(r: Route | null, season: SeasonDef, stay: Stay
     if (closed.some((q) => !q.hut!.winterRoom)) pk[season.id === 'winter' ? 'tentWinter' : 'tent'] = 1;
     rec.pack = 60;
   }
+  // 丹沢の森は、春から秋にヤマビルがいる
+  if (region === 'tanzawa' && season.month >= 4 && season.month <= 11) rec.packing.leechspray = 1;
   const need = supplyNeed(r, season, nights, !!rec.packing.stove);
   if (closed.length) need.closed = closed.map((q) => q.name);
   rec.packing.water = need.waterL;

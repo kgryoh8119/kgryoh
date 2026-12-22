@@ -147,6 +147,32 @@ function clingStep(s: GameState, q: Quake, dt: number) {
   }
 }
 
+/**
+ * 自然の落石の起きやすさ（1 時間あたり。必携・推奨の岩場だけ）。雪解けの春、凍ったり解けたりする気温、雨のあとに増える（指示書 14-4）。
+ * 倍率はゲームの値
+ */
+export function fallRate(o: { level: number; season: string; airC: number; soak: number }): number {
+  if (o.level <= 0) return 0;
+  const base = o.level === 2 ? 0.05 : 0.025;
+  return base * (o.season === 'spring' ? 2.5 : o.season === 'winter' ? 0.5 : 1) * (Math.abs(o.airC) < 3 ? 1.5 : 1) * (1 + 2 * o.soak);
+}
+
+/** 自然の落石：上から「ラク！」の声や音がして、2 秒あまりあとに小さな石が落ちてくる（13-3） */
+export function naturalFall(s: GameState, dt: number, busy: boolean) {
+  if (s.fallT > 0) {
+    s.fallT -= dt;
+    if (s.fallT > 0) return;
+    for (const q of pickSources(s, 1 + Math.floor(s.rng() * 2))) spawnRock(s, q.x, q.z, range(s.rng, 0.04, 0.11));
+    return;
+  }
+  if (busy || s.quake || s.sandbox || s.hazardLevel <= 0 || !s.zone || s.player.mode !== 'walk' || s.inside) return;
+  const lv = s.hazardLevel;
+  if (!chance(s.rng, 1 - Math.exp(-fallRate({ level: s.zone.level, season: s.season.id, airC: s.env.airC, soak: s.soak }) * lv * (dt / 3600)))) return;
+  s.fallT = 2.2;
+  const above = s.npcs.some((n) => Math.hypot(n.x - s.player.x, n.z - s.player.z) < 120 && heightAt(s.terrain, n.x, n.z) > s.player.y + 5);
+  say(s, `${above ? '上の人の「ラク！」の声。' : 'カラカラと石の音。'}落石に注意、岩かげに寄って頭を守ろう`, 'danger', 2.5);
+}
+
 function rockRadius(s: GameState): number {
   const u = s.rng();
   if (u < 0.6) return range(s.rng, 0.05, 0.12);

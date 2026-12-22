@@ -331,6 +331,9 @@ export function createPlanUi(opts: {
     for (const e of ex.exits) best.set(e.place.name, Math.min(best.get(e.place.name) ?? Infinity, e.h));
     const ways = [...best].filter(([n]) => n !== r.stops[r.stops.length - 1].name && n !== r.stops[0].name);
     kids.push(`<p class="note">↘ 途中で下りられる登山口：${ways.length ? esc(ways.map(([n]) => short(n)).join('・')) : '出発した登山口と下山口だけ'}</p>${ex.gaps.map((g) => `<p class="note lock">⚠ ${esc(g.name)}：コースタイム 約${hm(g.h)}、途中で下りる道がありません</p>`).join('')}`);
+    // 今の通行止めや警戒レベルはゲームに書かない（ずれると危ないため。指示書 16-5）
+    const volcano = region === 'alps' ? '焼岳などの噴火警戒レベル・' : region === 'fuji' ? '富士山の噴火警戒レベル・' : '';
+    kids.push(`<p class="note">本当に登るときは、出発前に<b>登山道と林道の通行止め・${volcano}天気</b>を、県の山岳情報や気象庁のページで確かめてください（このゲームには今の情報は入っていません）。</p>`);
     return section('予約と引き返す時刻', ...kids);
   }
 
@@ -396,7 +399,7 @@ export function createPlanUi(opts: {
     const rt = curRoute();
     // 雪のない低い山の春・冬は、秋の持ち物をもとにする（アイゼン・ピッケルはいらない）。水と小屋の営業はその季節で見る
     const se = season(), g = regionById(region).gear?.[plan.season];
-    const r = recommendForRoute(rt, g ? { ...se, id: g } : se, plan.stay, plan.nights);
+    const r = recommendForRoute(rt, g ? { ...se, id: g } : se, plan.stay, plan.nights, terrain?.region.id);
     // ヘルメットは岩場（必携・推奨の区間）を通るときだけ入れる
     const course = plan.course !== 'custom' ? courseById(plan.course) : undefined;
     const helm = course ? !!course.helmet : !!(terrain && rt && routeHelmetLevel(terrain, rt.pts));
@@ -845,6 +848,7 @@ export function createPlanUi(opts: {
       case 'tent': case 'tentWinter': return 'テント場で泊まる';
       case 'gasS': case 'gasL': return 'お湯を沸かす燃料';
       case 'gasCold': return '寒いと、ふつうのガスは火が弱い';
+      case 'leechspray': return '丹沢の森のヤマビルよけ（靴とすそに）';
       case 'toiletkit': return 'トイレのない区間が長いときに。使ったら持ち帰る';
       case 'windscreen': return 'ガスの節約に';
       case 'beacon': case 'probe': case 'shovel': return '雪崩に埋まった人を早く見つけて掘り出す';

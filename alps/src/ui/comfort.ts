@@ -1,7 +1,7 @@
 // 見やすさの設定（指示書 19-4）：酔いにくくする・視野の広さ・文字の大きさ。端末に覚えておく
 export type TextSize = 'm' | 'l' | 'xl';
 export type ViewWidth = 'narrow' | 'mid' | 'wide';
-export interface Comfort { calm: boolean; width: ViewWidth; text: TextSize; /** 省電力（指示書 19-6） */ saver: boolean }
+export interface Comfort { calm: boolean; width: ViewWidth; text: TextSize; /** 省電力（指示書 19-6） */ saver: boolean; /** 虫・ヒルのできごと（16-4） */ bugs: boolean }
 
 /** 視野（画角）に足す角度 */
 export const WIDTH_DEG: Record<ViewWidth, number> = { narrow: -7, mid: 0, wide: 9 };
@@ -12,10 +12,10 @@ const FS: Record<TextSize, [number, number]> = { m: [1, 1], l: [1.14, 1.1], xl: 
 const KEY = 'alps-comfort';
 
 function load(): Comfort {
-  const def: Comfort = { calm: false, width: 'mid', text: 'm', saver: false };
+  const def: Comfort = { calm: false, width: 'mid', text: 'm', saver: false, bugs: true };
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<Comfort> | null;
-    if (v) return { saver: v.saver === true, calm: v.calm === true, width: v.width && v.width in WIDTH_DEG ? v.width : 'mid', text: v.text && v.text in FS ? v.text : 'm' };
+    if (v) return { bugs: v.bugs !== false, saver: v.saver === true, calm: v.calm === true, width: v.width && v.width in WIDTH_DEG ? v.width : 'mid', text: v.text && v.text in FS ? v.text : 'm' };
     // 端末の「視差効果を減らす」を選んでいる人には、はじめから揺れを切る
     def.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   } catch { /* 読めない */ }

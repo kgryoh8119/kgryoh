@@ -467,6 +467,14 @@ export interface GameState {
   app: AppState;
   /** トイレに行きたい度合い（0〜1。1 でがまん。toilet.ts） */
   toilet: number;
+  /** ヤマビル（leech.ts）。on：付いている、t：付いてからの秒、told：気づいた、n：回数 */
+  leech: { on: number; t: number; told: boolean; n: number };
+  /** 虫・ヒルのできごとを出すか（苦手な人は切れる） */
+  bugs: boolean;
+  /** 地面の湿りぐあい 0〜1（雨でたまり、半日ほどで乾く） */
+  soak: number;
+  /** 自然の落石：予告の声から落ちるまでの秒（なければ 0 以下） */
+  fallT: number;
   /** 読んだ道標（間違えやすい分岐） */
   readPosts: string[];
   /** 確認モード（場所を選んで見て回る）：道から離れても道迷いにならない */
