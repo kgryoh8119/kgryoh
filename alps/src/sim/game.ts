@@ -1,11 +1,12 @@
 // ゲームの進行：入力を受けて進める（描画・DOM には依存しない）。時間はゲーム内の秒で、早送りできる
+import { kappaBlock } from './kappabashi.ts';
 import { guideposts, readRange } from './guideposts.ts';
 import { stepGhost, type Ghost } from './ghost.ts';
 import { stepHelis, makeHeli, flyable, hoisting, heliCap, FLY_IN, PLAYER_LIFTED } from './heli.ts';
 import { clamp } from './noise.ts';
 import { mulberry32, range, pick } from './rng.ts';
 import {
-  altOf, heightAt, heightBase, gradAt, groundAt, spireWallAt, trailDistAt, exposureAt, inField, sheltersNear, hutsNear, insideHut, hutLocal, nearestTrail,
+  altOf, heightAt, heightBase, walkBase, standY, gradAt, groundAt, spireWallAt, trailDistAt, exposureAt, inField, sheltersNear, hutsNear, insideHut, hutLocal, nearestTrail,
   applySeason, placeByName, SURFACES, S, type Terrain, type Place,
 } from './terrain.ts';
 import { makeLoadout, packKg, has, sleepRating, recommendPacking, type Packing, type StayStyle } from './gear.ts';
@@ -651,7 +652,7 @@ function shove(s: GameState, ex: number, dt: number) {
   if (g.ladder || g.chain || g.way) return;
   const x = p.x + vx * dt, z = p.z + vz * dt;
   if (cliffAt(t, x, z) || hutsNear(t, x, z, 4).some((h) => insideHut(h, x, z, 0.4)) || (t.yari && spireWallAt(t, x, z))) return;
-  p.x = clamp(x, 3, t.width - 3); p.z = clamp(z, 3, t.depth - 3); p.y = heightAt(t, p.x, p.z);
+  p.x = clamp(x, 3, t.width - 3); p.z = clamp(z, 3, t.depth - 3); p.y = standY(t, p.x, p.z);
 }
 
 function walk(s: GameState, input: Input, dt: number, kg: number) {
@@ -695,7 +696,7 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
   const dx = mx / len, dz = mz / len;
   // 2 m 先の高さで急さを見る。自動歩行でめざす点（ハシゴの端など）がもっと近いときは、その点の先の岩壁を見ないように近くを見る
   const look = autoTo ? clamp(autoTo, 0.6, 2) : 2;
-  const hb = (x: number, z: number) => heightBase(t, x, z);
+  const hb = (x: number, z: number) => walkBase(t, x, z);
   const g = (hb(p.x + dx * look, p.z + dz * look) - hb(p.x, p.z)) / look;
   p.grade = g;
   p.heading = bw ? bw.face : Math.atan2(dx, dz);
@@ -830,6 +831,11 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
   }
   // 棟どうしがつながる小屋では、押し出した先が別の棟の中になることがある
   if (hutsNear(t, nx, nz, 10).some((h) => insideHut(h, nx, nz, 0.39))) { nx = p.x; nz = p.z; p.blocked = '山小屋の壁'; }
+  // 河童橋：欄干・塔の柱・橋台の縁
+  if (t.kappa) {
+    const q = kappaBlock(t.kappa, p.x, p.z, nx, nz);
+    if (q) { nx = q.x; nz = q.z; if (q.why) p.blocked = q.why; }
+  }
   // 槍の穂先：道（ペンキの印）の外は切り立った岩壁。道を外れては登り下りできない（滑り落ちたあとは、道へ戻る向きだけ）
   if (t.yari && !back && !rejoin && spireWallAt(t, nx, nz) && !groundAt(t, nx, nz).onTrail) {
     p.blocked = '岩壁だ。ペンキの印の道を外れては進めない'; p.speed = 0;
@@ -842,9 +848,9 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
   if (s.off.ok < 3 && !s.off.fell && cliffAt(t, nx, nz) && isOff(s, nx, nz, trailDistAt(t, nx, nz))
     && !(cliffAt(t, p.x, p.z) && isOff(s, p.x, p.z, trailDistAt(t, p.x, p.z)))) { p.blocked = '崖です。ここから先へは進めません'; p.speed = 0; return; }
   const moved = Math.hypot(nx - p.x, nz - p.z);
-  const ny = heightAt(t, nx, nz);
+  const ny = standY(t, nx, nz);
   s.stats.dist += moved;
-  const dh = heightBase(t, nx, nz) - heightBase(t, p.x, p.z);
+  const dh = walkBase(t, nx, nz) - walkBase(t, p.x, p.z);
   if (dh > 0) s.stats.up += dh; else s.stats.down -= dh;
   p.x = nx; p.z = nz; p.y = ny;
   p.speed = moved / dt;

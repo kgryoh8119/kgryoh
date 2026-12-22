@@ -9,6 +9,7 @@ import { graniteAt } from '../sim/granite.ts';
 import { S, V, F, heightAt, heightBase, detailAt, type Terrain } from '../sim/terrain.ts';
 import { APRON, edgeCell, outDist, outsideY } from '../sim/outside.ts';
 import { townMap } from '../sim/landmarks.ts';
+import { kappaPaved, kappaShore } from '../sim/kappabashi.ts';
 import { patchWeight } from '../sim/yari.ts';
 import type { RingData } from '../sim/data.ts';
 
@@ -125,6 +126,8 @@ function cellColor(t: Terrain, pal: Pal, i: number, slope: number, out: number[]
   }
 }
 
+/** 河童橋のまわり：澄んだ青緑の水と浅瀬、白っぽい川原の石、石積みの土手、たもとの舗装（色は写真から推定） */
+const KAPPA_WATER: RGB = C(62, 108, 112), KAPPA_SHALLOW: RGB = C(120, 146, 132), KAPPA_GRAVEL: RGB = C(176, 173, 164), KAPPA_BANK: RGB = C(134, 130, 116), KAPPA_PAVE: RGB = C(158, 152, 142);
 /** 富士山の赤い砂れき（スコリア）と黒い砂れき */
 const LAVA_RED: RGB = C(122, 74, 58), LAVA_BLACK: RGB = C(62, 56, 56);
 /** 秋の林の地面（落ち葉と下草） */
@@ -386,6 +389,18 @@ export function createGround(): Ground {
       // 燕岳：格子の色を混ぜるだけだとハイマツの島のふちがぼやけるので、足もとは細かく決める
       const gr = tt.season.id === 'winter' ? 0 : graniteAt(tt, pos[o], pos[o + 2]);
       if (gr > 0) for (let q = 0; q < 3; q++) acc[q] += (GRANITE[q] * (0.96 + 0.07 * tt.noiseB(pos[o] / 2.7, pos[o + 2] / 2.7)) - acc[q]) * smoothstep(0.3, 0.6, gr) * 0.9;
+      // 河童橋のまわり：岸の線は 15 m 格子より細かく決める（水・川原の白い石・石積みの土手・岸の草）
+      const sh = tt.kappa ? kappaShore(pos[o], pos[o + 2]) : null;
+      if (sh) {
+        const sn = smoothstep(0.1, 0.4, tt.snow[iz * nx + ix]), land = 1 - sh.water - sh.gravel - sh.bank, pv = kappaPaved(pos[o], pos[o + 2]) * land;
+        const m1 = 0.5 + 0.5 * tt.noiseB(pos[o] / 3.7, pos[o + 2] / 3.7), shal = 1 - smoothstep(0.5, 6, -sh.d);
+        for (let q = 0; q < 3; q++) {
+          const wat = KAPPA_WATER[q] + (KAPPA_SHALLOW[q] - KAPPA_WATER[q]) * shal * (0.6 + 0.4 * m1);
+          const dry = (sh.gravel * KAPPA_GRAVEL[q] * (0.9 + 0.16 * m1) + sh.bank * KAPPA_BANK[q] * (0.85 + 0.25 * m1) + (land - pv) * (pal.meadow[q] * 0.8 + acc[q] * 0.2) + pv * KAPPA_PAVE[q] * (0.96 + 0.08 * m1)) / Math.max(1e-3, 1 - sh.water);
+          const c = sh.water * wat + (1 - sh.water) * (dry + (pal.snow[q] - dry) * sn);
+          acc[q] += (c - acc[q]) * sh.k;
+        }
+      }
       // 急なところは岩が出る
       const rk = smoothstep(0.9, 1.5, sl) * 0.6 * (1 - gr * 0.8);
       col[o] = acc[0] + (pal.rock[0] - acc[0]) * rk;

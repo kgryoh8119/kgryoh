@@ -4,13 +4,13 @@ import { sunriseJam } from './fujiplay.ts';
 import { clamp } from './noise.ts';
 import { range, chance, pick } from './rng.ts';
 import { rollSize, speciesById, raichoWeight, monthOfDoy, gameDoy } from './zukan.ts';
-import { heightAt, groundAt, nearestTrail, slopeAt, S, type Terrain } from './terrain.ts';
+import { heightAt, standY, groundAt, nearestTrail, slopeAt, S, type Terrain } from './terrain.ts';
 import { inScrub } from './scrub.ts';
 import { FITNESS, pandolf, tobler, TUNE, type FitnessId } from './body.ts';
 import { freshBody, stepBody } from './physio.ts';
 import { has } from './gear.ts';
 import { say } from './log.ts';
-import { KINDS, KIND_NAME, crowdMul, crowdsOf, greeting, pickKind, pickTrouble, troubleDef, type NpcKind } from './folk.ts';
+import { KINDS, KIND_NAME, isWeekend, crowdMul, crowdsOf, greeting, pickKind, pickTrouble, troubleDef, type NpcKind } from './folk.ts';
 import { incidentBusy, markIncident } from './incident.ts';
 import type { GameState, Member, Npc, Animal } from './state.ts';
 
@@ -69,7 +69,7 @@ export function stepParty(s: GameState, dt: number) {
       m.z += (dz / d) * v * dt;
       m.heading = Math.atan2(dx, dz);
     }
-    const ny = heightAt(t, m.x, m.z);
+    const ny = standY(t, m.x, m.z);
     const grade = v > 0.02 ? (ny - m.y) / Math.max(v * dt, 1e-3) : 0;
     m.y = ny;
     m.speed = v;
@@ -135,7 +135,8 @@ export function stepNpcs(s: GameState, dt: number) {
     if (n.speechT <= 0) n.speech = null;
     if (n.still) {
       if (dP > 260) { s.npcs.splice(i, 1); continue; }
-      if (dP < 3 && !n.greeted && !p.fit.skills?.includes('bear')) {
+      // 声をかけてくるのは 1 人ずつ（人だかりで吹き出しが重ならないように）
+      if (dP < 3 && !n.greeted && !p.fit.skills?.includes('bear') && !s.npcs.some((m) => m.still && m.speech)) {
         n.greeted = true;
         n.speech = greeting(s, n, false); n.speechT = 4;
         s.stats.greeted++;
@@ -222,7 +223,7 @@ export function stepNpcs(s: GameState, dt: number) {
     // 進む向きの右側へよける
     n.x = q.x - (hz / hl) * n.aside;
     n.z = q.z + (hx / hl) * n.aside;
-    n.y = heightAt(t, n.x, n.z);
+    n.y = standY(t, n.x, n.z);
     if (n.s < 0 || n.s > n.len || dP > 1600) s.npcs.splice(i, 1);
   }
 }
@@ -315,6 +316,18 @@ function stepCrowds(s: GameState, timeF: number) {
     if (s.npcs.some((n) => n.still && Math.hypot(n.x - c.x, n.z - c.z) < c.r + 2)) continue;
     const n = Math.round(c.n * Math.min(1.3, s.season.crowd * crowdMul(s) * 0.6));
     let gid = 0;
+    if (c.spots) {
+      // 河童橋：欄干のそばとたもと。乱数は使わない（ほかの出来事の並びを変えないように）
+      const m = s.clock < 7.5 || s.clock > 16.5 ? 4 : Math.min(c.n, Math.round(c.n * s.season.crowd * (isWeekend(s) ? 1.3 : 0.85)));
+      for (let k = 0; k < m; k++) {
+        const q = c.spots[(k * 5) % c.n];
+        s.npcs.push({
+          id: s.nextId++, x: q.x, z: q.z, y: standY(s.terrain, q.x, q.z), heading: q.heading, path: [], s: 0, len: 0, dir: 1, v: 0, aside: 0,
+          greeted: false, wait: 1e9, look: (k * 137 + 41) % 1000, party: 1, kind: k % 3 ? 'family' : 'photo', gid: s.nextId, nth: 0, still: true, speech: null, speechT: 0,
+        });
+      }
+      continue;
+    }
     for (let k = 0; k < n; k++) {
       // 2〜3 人ずつ向かい合って立つ
       const g = Math.floor(k / 3), ga = g * 2.4 + 0.7, gr = c.r * (0.35 + 0.6 * ((g * 0.618) % 1)), a = (k % 3) * 2.1 + g;

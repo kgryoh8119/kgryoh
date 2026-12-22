@@ -5,6 +5,7 @@ import { clamp } from './noise.ts';
 import { HELIPADS, type PadSite } from './hutsites.ts';
 import { applyRidgeGear } from './ridgegear.ts';
 import { practiceOf } from './practice.ts';
+import { kappaBridge } from './kappabashi.ts';
 import { F, heightBase, placeByName, waterNear, type Terrain, type TrailPt } from './terrain.ts';
 
 /** 道の点ごとの設備（クサリは TrailPt.chain） */
@@ -96,6 +97,8 @@ export interface Bridge {
   len: number;
   /** 幅（m） */
   w: number;
+  /** 真ん中の反り（m）。河童橋だけ：床の高さは地面からでなく y0・y1 と反りで決める（kappabashi.ts） */
+  camber?: number;
 }
 
 export interface Bench {
@@ -161,6 +164,7 @@ export function applyFeatures(t: Terrain) {
     tidyRuns(tr.pts);
   }
   t.bridges = findBridges(t);
+  if (t.kappa) { const kb = t.bridges.find((b) => b.name === '河童橋'); if (kb) kappaBridge(t.kappa, kb); }
   t.benches = alps ? findBenches(t) : [];
   t.helipads = alps ? findHelipads(t) : [];
 }

@@ -1,6 +1,7 @@
 // 練習の山の目印：山頂の高さ合わせ、広場・ベンチ・木の段、ケーブルカー・リフト・ロープウェイ、薬王院、白馬の像、稜線の岩。
 // 線路・索道・支柱・駅・お堂の位置は OpenStreetMap（© OpenStreetMap contributors）、建物の外形は地理院の地図（buildings.ts）。
 // 高さ・本数・色など、資料で確かめられなかったものは「推定」と書く。形は render/landmarks.ts。ロゴや看板の文字は写さない
+import { KAPPA_WILLOWS, kappaPaved, kappaXZ } from './kappabashi.ts';
 import type { CoreJson } from './data.ts';
 import { clamp, smoothstep } from './noise.ts';
 import { TONO_AT, practiceOf } from './practice.ts';
@@ -129,7 +130,7 @@ interface Def {
   fences?: LL[][];
   statue?: { peak: string };
   /** 建物の使い方を決める（いちばん近い外形）。sink は斜面に切りこむ深さの割合 */
-  styles?: { at: LL; kind: BldKind; h: number; sink?: number; /** 屋根の色の番号（alpine） */ roof?: number; /** この広さ（m）の中の棟ぜんぶ（ホテルの棟をそろえる） */ all?: number }[];
+  styles?: { at: LL; kind: BldKind; h: number; sink?: number; /** 屋根の色の番号（alpine） */ roof?: number; /** 壁の色（1 ベージュの壁に黒い柱、2 赤みの焦げ茶とベランダ。なければ焦げ茶） */ tone?: number; /** この広さ（m）の中の棟ぜんぶ（ホテルの棟をそろえる） */ all?: number }[];
   /** 登山口の小さな建物（地理院の外形にないもの）：登山口のそば、道から離れた平らな所に置く（位置と大きさは推定） */
   heads?: { near: string; what: string[]; at?: LL }[];
   /** 停まっているバス */
@@ -159,8 +160,8 @@ const DEFS: Partial<Record<RegionId, Def>> = {
       { at: [36.39252, 137.74707], r: 17, kind: 'asphalt' }, { at: [36.30397, 137.76531], r: 24, kind: 'asphalt' }],
     styles: [
       { at: [36.24272, 137.62842], kind: 'alpine', h: 8.6, roof: 3, all: 45 },
-      { at: [36.24882, 137.6384], kind: 'alpine', h: 8.6, roof: 1, all: 45 },
-      { at: [36.2493, 137.63719], kind: 'alpine', h: 8.6, roof: 0, all: 32 },
+      { at: [36.24882, 137.6384], kind: 'alpine', h: 6.4, roof: 5, tone: 1, all: 45 },
+      { at: [36.2493, 137.63719], kind: 'alpine', h: 6.4, roof: 4, tone: 2, all: 32 },
       { at: [36.24876, 137.63685], kind: 'alpine', h: 5.8, roof: 2, all: 22 },
       { at: [36.24838, 137.63444], kind: 'alpine', h: 8.6, roof: 1, all: 30 },
       { at: [36.24831, 137.63577], kind: 'alpine', h: 5.8, roof: 0, all: 28 },
@@ -379,7 +380,7 @@ export function styleBuildings(t: Terrain) {
   for (const q of def.styles ?? []) {
     const p = xz(q.at);
     if (q.all) {
-      for (const hb of bldsNear(t, p.x, p.z, q.all)) if (hb.label === 'alpine' && Math.hypot(hb.x - p.x, hb.z - p.z) < q.all) { hb.roof = q.roof ?? hb.roof; if (hb.hw * hb.hd * 4 > 90) hb.height = q.h; }
+      for (const hb of bldsNear(t, p.x, p.z, q.all)) if (hb.label === 'alpine' && Math.hypot(hb.x - p.x, hb.z - p.z) < q.all) { hb.roof = q.roof ?? hb.roof; hb.tone = q.tone; if (hb.hw * hb.hd * 4 > 90) hb.height = q.h; }
       continue;
     }
     let best: HutBox | null = null, bd = 14;
@@ -578,6 +579,10 @@ export function addLandmarks(t: Terrain) {
   for (const r of M.ropes) for (let i = 1; i < r.posts.length; i++) {
     const a = r.posts[i - 1], b = r.posts[i], n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 5);
     for (let k = 0; k <= n; k++) clear(a.x + ((b.x - a.x) * k) / n, a.z + ((b.z - a.z) * k) / n, r.kind === 'gondola' ? 10 : 6);
+  }
+  if (t.kappa) {
+    for (let v = -34; v <= 36; v += 2.5) for (let u = -30; u <= 34; u += 2.5) { const [x, z] = kappaXZ(u, v); if (kappaPaved(x, z) > 0.1) clear(x, z, 4); }
+    for (const w of KAPPA_WILLOWS) { const [x, z] = kappaXZ(w.u, w.v); clear(x, z, 7); }
   }
   for (const q of M.plazas) for (let dz = -q.r; dz <= q.r; dz += 4) for (let dx = -q.r; dx <= q.r; dx += 4) if (plazaU(q, q.x + dx, q.z + dz) < 1) M.noTree.add(cut(q.x + dx, q.z + dz));
   if (M.tono) for (let dz = -45; dz <= 32; dz += 2.5) for (let dx = -20; dx <= 20; dx += 2.5) if (tonoOpen(M.tono, M.tono.x + dx, M.tono.z + dz)) M.noTree.add(cut(M.tono.x + dx, M.tono.z + dz));

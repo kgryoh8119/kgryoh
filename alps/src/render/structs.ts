@@ -306,6 +306,7 @@ export function deckAt(decks: Deck[], x: number, z: number, margin = 0.15): numb
 export function makeDeck(br: Bridge, surf: (x: number, z: number) => number): Deck {
   const ax = br.x - br.dx * br.len / 2, az = br.z - br.dz * br.len / 2;
   const bx = br.x + br.dx * br.len / 2, bz = br.z + br.dz * br.len / 2;
+  if (br.camber !== undefined) return { br, ax, az, ya: br.y0, yb: br.y1, sag: 0, bump: br.camber }; // 河童橋：高さは決まっている
   const lift = br.kind === 'stones' ? 0.12 : 0.06;
   const ya = surf(ax, az) + lift, yb = surf(bx, bz) + lift;
   const sag = br.kind === 'suspension' ? br.len * 0.02 : 0;

@@ -10,6 +10,8 @@ import { S, heightBase, type HutBox, type Terrain } from '../sim/terrain.ts';
 import { hash2 } from '../sim/trees.ts';
 import { LAYER_FAR, LAYER_NEAR, patchMaterial } from './shared.ts';
 import { createTono } from './tonodake.ts';
+import { KAPPA } from '../sim/kappabashi.ts';
+import { buildKappa } from './kappabashi.ts';
 
 export type V3 = [number, number, number];
 type Surf = (x: number, z: number) => number;
@@ -19,10 +21,13 @@ const DETAIL_R = 150;
 const WALLS = [C(226, 220, 206), C(208, 200, 184), C(196, 190, 180), C(178, 160, 136), C(214, 206, 196), C(150, 128, 106), C(232, 230, 224), C(186, 176, 164)];
 const ROOFS = [C(74, 78, 84), C(92, 74, 62), C(66, 72, 86), C(104, 60, 50), C(86, 88, 88), C(60, 62, 66), C(84, 92, 84), C(110, 100, 90)];
 // 上高地：焦げ茶の板壁と、緑・茶・灰・赤の屋根（色は推定）
-const ALPINE_W = [C(96, 70, 50), C(112, 84, 60), C(84, 64, 50)], ALPINE_R = [C(70, 88, 74), C(98, 70, 54), C(86, 88, 90), C(128, 56, 46)];
+const ALPINE_W = [C(96, 70, 50), C(112, 84, 60), C(84, 64, 50)], ALPINE_R = [C(70, 88, 74), C(98, 70, 54), C(86, 88, 90), C(128, 56, 46), C(136, 140, 144), C(54, 52, 52)];
+/** 河童橋の両岸の建物の壁（tone） */
+const ALPINE_T = [ALPINE_W[0], C(184, 164, 138), C(88, 62, 50)];
 const GLASS = C(58, 70, 82), CONC = C(170, 168, 160), CONC_D = C(132, 130, 124), STEEL = C(150, 154, 158), STEEL_D = C(84, 88, 92);
 const WOOD = C(148, 118, 86), WOOD_D = C(100, 78, 58), WOOD_OLD = C(140, 130, 112), VERM = C(178, 62, 44), PLASTER = C(232, 226, 212), SNOW = C(232, 236, 244), GRASS = C(104, 122, 66), HEDGE = C(62, 92, 48), STONE = C(136, 134, 126), WHITE = C(240, 240, 236);
 
+const TIMBER = C(48, 40, 36);
 const CARS = [C(236, 236, 234), C(196, 200, 204), C(44, 46, 50), C(120, 126, 132), C(60, 84, 124), C(138, 48, 44)];
 
 /** 面を足していく入れ物。陰は面ごと（flatShading）なので法線は持たない */
@@ -86,7 +91,7 @@ function building(b: Buf, hb: HutBox, lod: 0 | 1, snow: boolean) {
   const P = (u: number, y: number, v: number): V3 => [hb.x + u * cs + v * sn, y, hb.z - u * sn + v * cs];
   const seed = Math.round(hb.x * 10) ^ Math.round(hb.z * 10), r = (k: number) => hash2(seed, hb.roof, k);
   const alpine = kind === 'alpine', wood = alpine || kind === 'rest' || kind === 'lodge' || kind === 'shed', shrine = kind === 'temple' || kind === 'gate';
-  const wall = alpine ? ALPINE_W[Math.floor(r(1) * ALPINE_W.length)] : shrine ? (kind === 'gate' ? VERM : PLASTER) : wood ? (r(1) < 0.7 ? WALLS[5] : WALLS[3]) : kind === 'station' || kind === 'big' ? WALLS[[1, 2, 6][Math.floor(r(1) * 3)]] : WALLS[Math.floor(r(1) * WALLS.length)];
+  const wall = hb.tone ? ALPINE_T[hb.tone] : alpine ? ALPINE_W[Math.floor(r(1) * ALPINE_W.length)] : shrine ? (kind === 'gate' ? VERM : PLASTER) : wood ? (r(1) < 0.7 ? WALLS[5] : WALLS[3]) : kind === 'station' || kind === 'big' ? WALLS[[1, 2, 6][Math.floor(r(1) * 3)]] : WALLS[Math.floor(r(1) * WALLS.length)];
   const roof = snow ? SNOW : alpine ? ALPINE_R[hb.roof % ALPINE_R.length] : shrine ? C(88, 96, 90) : ROOFS[Math.floor(r(2) * ROOFS.length)];
   const top = F + hb.height * (shrine ? 0.55 : 1), y0 = hb.y - 0.8;
   const side = (h0: number, h1: number, w: number, l: number, col: THREE.Color, k = 1) => {
@@ -134,6 +139,24 @@ function building(b: Buf, hb: HutBox, lod: 0 | 1, snow: boolean) {
     }
   }
   if (!lod || kind === 'open' || kind === 'gate') return;
+  // 河童橋の両岸の建物：黒い柱と梁（左岸）、2 階のベランダ（右岸）
+  if (hb.tone && hb.height > 5) {
+    const mid = F + hb.height / 2;
+    for (const [half, len, ax] of [[W, L, 0], [L, W, 1]] as const) for (const s of [-1, 1]) {
+      const at = (q: number, y: number, o: number): V3 => (ax ? P(q, y, s * (half + o)) : P(s * (half + o), y, q));
+      if (hb.tone === 1) {
+        const n = Math.max(1, Math.round((2 * len) / 5.4));
+        for (let i = 0; i <= n; i++) { const q = -len + (2 * len * i) / n; b.bar(at(q, F, 0.02), at(q, top, 0.02), 0.11, TIMBER); }
+        for (const y of [mid, top - 0.1]) b.bar(at(-len, y, 0.03), at(len, y, 0.03), 0.13, TIMBER);
+        b.quad(at(-len, F + 0.9, 0.025), at(-len, F + 1.3, 0.025), at(len, F + 1.3, 0.025), at(len, F + 0.9, 0.025), TIMBER);
+      } else if (!ax) {
+        b.quad(at(-len, mid, 0), at(-len, mid, 1.3), at(len, mid, 1.3), at(len, mid, 0), TIMBER, 1.2);
+        for (const h of [0.45, 1]) b.bar(at(-len, mid + h, 1.25), at(len, mid + h, 1.25), 0.05, TIMBER, 1.3);
+        const n = Math.max(2, Math.round((2 * len) / 1.5));
+        for (let i = 0; i <= n; i++) { const q = -len + (2 * len * i) / n; b.bar(at(q, i % 3 ? mid : F, 1.25), at(q, mid + 1, 1.25), i % 3 ? 0.035 : 0.08, TIMBER, 1.2); }
+      }
+    }
+  }
   // 窓・扉（窓は半分ほどが夜に灯る）
   const nF = Math.max(1, Math.round(hb.height / 2.9));
   if (shrine) {
@@ -368,7 +391,7 @@ function boardMat(text: string, sub: string | undefined, ratio: number) {
 }
 
 const CROP = C(116, 114, 104), CROP_D = C(142, 132, 116), PALE = C(218, 213, 202), PALE_D = C(168, 164, 154), LAVA = C(74, 64, 61), LAVA_D = C(104, 68, 56);
-const ICO = (() => { const g = new THREE.IcosahedronGeometry(1, 0), p = g.attributes.position, v: V3[] = [], idx: number[] = []; for (let i = 0; i < p.count; i++) { const q: V3 = [p.getX(i), p.getY(i), p.getZ(i)]; let k = v.findIndex((w) => Math.hypot(w[0] - q[0], w[1] - q[1], w[2] - q[2]) < 1e-3); if (k < 0) { k = v.length; v.push(q); } idx.push(k); } return { v, idx }; })();
+export const ICO = (() => { const g = new THREE.IcosahedronGeometry(1, 0), p = g.attributes.position, v: V3[] = [], idx: number[] = []; for (let i = 0; i < p.count; i++) { const q: V3 = [p.getX(i), p.getY(i), p.getZ(i)]; let k = v.findIndex((w) => Math.hypot(w[0] - q[0], w[1] - q[1], w[2] - q[2]) < 1e-3); if (k < 0) { k = v.length; v.push(q); } idx.push(k); } return { v, idx }; })();
 /** 稜線の岩：角ばった塊。半分ほど地面に埋める */
 function crop(b: Buf, x: number, y: number, z: number, s: number, seed: number, white = false, lava = false) {
   const i0 = b.pos.length / 3, a = hash2(seed, 1, 5) * 6.28, cs = Math.cos(a), sn = Math.sin(a), tall = 0.6 + 0.5 * hash2(seed, 2, 5), tint = hash2(seed, 3, 5);
@@ -457,6 +480,7 @@ export function createLandmarks(): Landmarks {
     for (const hb of t.blds) if (hb.label !== 'shed' && hb.label !== 'statue') building(at(hb.x, hb.z), hb, 0, snowAt(t, hb.x, hb.z));
     for (const r of M.rails) for (let i = 1; i < r.pts.length; i++) railPiece(at(r.pts[i].x, r.pts[i].z), r, i, t, 0);
     for (const r of M.ropes) r.posts.forEach((p, i) => { ropePost(at(p.x, p.z), r, i, t); if (i) for (let k = 0; k < 6; k++) cable(at(p.x, p.z), r, i, k, 0); });
+    if (t.kappa) buildKappa(at(KAPPA.x, KAPPA.z), t.kappa, t, 0, (x, z) => heightBase(t, x, z));
     if (M.bridge) for (let k = 0; k < 34; k++) span(at(M.bridge.a.x, M.bridge.a.z), M.bridge, k, 34, t, 0);
     if (M.statue) statue(at(M.statue.x, M.statue.z), M.statue.x, heightBase(t, M.statue.x, M.statue.z), M.statue.z, M.statue.yaw);
     for (const c of M.crops) if (c.s > 1.5) crop(at(c.x, c.z), c.x, heightBase(t, c.x, c.z), c.z, c.s, c.seed, false, t.region.above === 'lava');
@@ -527,6 +551,7 @@ export function createLandmarks(): Landmarks {
       const at = (k: number, h: number): V3 => { const x = p.x + ((q.x - p.x) * k) / n, z = p.z + ((q.z - p.z) * k) / n; return [x, surf(x, z) + h, z]; };
       for (let k = 0; k <= n; k++) { b.bar(at(k, -0.2), at(k, 1.85), 0.03, STEEL_D); if (k) for (let h = 0.15; h < 1.85; h += 0.28) b.bar(at(k - 1, h), at(k, h), 0.008, STEEL_D); }
     }
+    if (t.kappa && inNear(KAPPA.x, KAPPA.z, 30)) buildKappa(b, t.kappa, t, D(KAPPA) < 260 ? 1 : 0, surf);
     for (const q of M.bits) if (vis(q)) bit(b, q, surf(q.x, q.z));
     if (M.bridge) { const n = 34, q = M.bridge; for (let k = 0; k < n; k++) { const u = (k + 0.5) / n; if (inNear(q.a.x + (q.b.x - q.a.x) * u, q.a.z + (q.b.z - q.a.z) * u, -6)) span(b, q, k, n, t, 1); } }
     if (M.terminal && vis(M.terminal.island, 300)) terminal(b, M.terminal, surf);

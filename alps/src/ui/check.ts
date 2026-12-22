@@ -1,4 +1,5 @@
 // 確認モード：山・小屋・登山口・槍の穂先の見どころを一覧から選んで、空から自由に見て回る
+import { kappaXZ } from '../sim/kappabashi.ts';
 import type { Terrain, Place } from '../sim/terrain.ts';
 import { guideposts } from '../sim/guideposts.ts';
 import { fromLonLat, heightAt, nearestTrailInside, placeByName } from '../sim/terrain.ts';
@@ -191,6 +192,19 @@ export function checkSpots(t: Terrain): Spot[] {
     };
     kami('バスターミナルのまわり', 36.24608, 137.63515, 1.9, 0.6, 85);
     kami('河童橋と穂高（下流から）', 36.24882, 137.63788, 2.45, 0.1, 42);
+    if (t.kappa) {
+      // 橋の座標（u 右岸→左岸、v 上流→下流、床や地面からの高さ）で、見る所と見る先を決める
+      const K = t.kappa, bridge = (name: string, a: [number, number, number], b: [number, number, number], on: [number, number]) => {
+        const p = kappaXZ(a[0], a[1]), q = kappaXZ(b[0], b[1]), dx = q[0] - p[0], dz = q[1] - p[1], dy = b[2] - a[2], d = Math.hypot(dx, dy, dz), s = kappaXZ(...on);
+        out.push({ group: '上高地', name: `河童橋：${name}`, focus: { x: q[0], y: K.ends[0].y + b[2], z: q[1] }, yaw: Math.atan2(dx, dz), pitch: Math.asin(-dy / d), dist: d, place: '上高地バスターミナル', stand: { x: s[0], z: s[1] } });
+      };
+      bridge('左岸のたもと', [25.2, 21.5, 1.8], [8, -4, 2.1], [26.8, 6]);
+      bridge('塔を正面から', [-30, 1.6, 0.8], [-12, 0.2, 2.6], [-24, 0]);
+      bridge('橋の上', [-14.5, 0, 1.8], [12, 0, 1.4], [-8, 0]);
+      bridge('橋の上から穂高', [0, 1, 2], [6, -30, 4.6], [1, -0.6]);
+      bridge('橋の上から焼岳', [0, -1, 2], [-10, 30, 3.4], [-1, 0.6]);
+      bridge('下流の川原から', [-4, 34, -0.6], [1, 0, 1], [-10, 26]);
+    }
     kami('ビジターセンターと小梨平', 36.24975, 137.6395, 2.4, 0.5, 90);
     kami('赤い三角屋根のホテル', 36.24272, 137.62842, 2.4, 0.45, 110);
     kami('ウェストン碑', 36.24706, 137.62664, 2.9, 0.3, 18);
