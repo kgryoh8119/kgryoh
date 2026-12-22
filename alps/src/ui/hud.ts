@@ -1,5 +1,6 @@
 // 歩いているときの表示：時刻・天気・標高、体の状態の棒、小さな地図、次の目的地、仲間、できごと、滑落の操作、
 // 下から出る板（持ち物と体・山小屋の設備・地図・記録・メニュー）
+import { wbgtLabel } from '../sim/heat.ts';
 import { clamp } from '../sim/noise.ts';
 import { clockText } from '../sim/log.ts';
 import { dateText } from '../sim/season.ts';
@@ -397,6 +398,7 @@ export function createHud(o: HudOpts): Hud {
       sheetBody.append(sec('まわり', kv([
         ['気温', `${s.env.airC.toFixed(0)}℃（体感 ${s.env.feelOut.toFixed(0)}℃）`],
         ['風', `${s.env.windOut.toFixed(0)} m/s`],
+        ...(s.heat.wbgt >= 21 ? [['暑さ指数', `${s.heat.wbgt.toFixed(0)}（${wbgtLabel(s.heat.wbgt)}）`] as [string, string]] : []),
         ['足もと', `${s.env.surfName}・斜度 ${s.env.slopeDeg.toFixed(0)}°`],
         ['電波', `${Math.round(s.env.signal * 100)}%`],
         ['背負う重さ', `${carriedKg(s).toFixed(1)} kg（${g.pack.liters} L のザック${p.fit.extraKg ? `・赤ちゃん ${p.fit.extraKg} kg` : ''}）`],
@@ -416,6 +418,7 @@ export function createHud(o: HudOpts): Hud {
         btn('お湯を沸かす', has(g, 'stove') ? '山ごはん・温かい飲み物（30 分）' : 'バーナーなし', 'cook', false, !has(g, 'stove')),
         btn('携帯トイレ', g.n.toiletkit > 0 ? `残り ${g.n.toiletkit} 個${s.toilet >= 0.75 ? '・行きたい' : ''}` : 'なし', 'toiletkit', false, g.n.toiletkit <= 0),
         ...(s.terrain.region.id === 'tanzawa' ? [btn('ヒルを取る', s.leech.on && s.leech.told ? '足もとに付いている！' : '足もとを確かめる', 'leech', !!s.leech.on && s.leech.told)] : []),
+        ...(s.heat.wbgt >= 21 || p.core > 38 ? [btn('体を冷やす', s.hours < s.heat.coolUntil ? '首すじと腕がぬれている' : '水 0.2 L で首すじをぬらす', 'cool', s.hours < s.heat.coolUntil, g.n.water < 0.2)] : []),
         btn('防寒着', p.wearDown ? '着ている' : '着る', 'down', p.wearDown, !has(g, 'down')),
         btn('レインウェア', p.wearRain ? '着ている' : '着る', 'rain', p.wearRain, !has(g, 'rain')),
         btn('ヘッドランプ', p.lampOn ? 'ついている' : 'つける', 'lamp', p.lampOn, !has(g, 'lamp')),
@@ -621,7 +624,7 @@ export function createHud(o: HudOpts): Hud {
           btn('山の名前', o.labelsOn() ? '表示している' : '隠している', () => { o.labels(!o.labelsOn()); syncLabels(); renderSheet(s); }, o.labelsOn()),
           btn('星座線（夜）', o.starLines() ? '表示している' : '隠している', () => { o.setStarLines(!o.starLines()); renderSheet(s); }, o.starLines()),
           btn('ヒント', o.hints() ? '出す' : '出さない', () => { o.setHints(!o.hints()); renderSheet(s); }, o.hints()),
-          btn('虫・ヒル', comfort.bugs ? '出る' : '出ない', () => { o.comfort({ bugs: !comfort.bugs }); s.bugs = comfort.bugs; if (!s.bugs) s.leech.on = 0; renderSheet(s); }, comfort.bugs),
+          btn('虫・ヒル・ハチ', comfort.bugs ? '出る' : '出ない', () => { o.comfort({ bugs: !comfort.bugs }); s.bugs = comfort.bugs; if (!s.bugs) s.leech.on = 0; renderSheet(s); }, comfort.bugs),
           btn('遊び方のてびき', '画面・操作・もしものとき', () => openSheet('guide')),
           btn('できごとの記録', '', () => openSheet('log')),
           btn('📱 Mt.app', '地図・予定・連絡', () => openSheet('app')),
@@ -833,8 +836,8 @@ export function createHud(o: HudOpts): Hud {
       $('wxTxt').innerHTML = `${esc(w.label)} ${s.env.airC.toFixed(0)}℃<br><small>体感 ${s.env.feelOut.toFixed(0)}℃・風 ${s.env.windOut.toFixed(0)} m/s</small>`;
       $('alt').textContent = Math.round(p.y).toLocaleString();
       const sc = $('btnScale');
-      sc.textContent = s.slowReason ? '×1 ⚠' : s.scaleCap && s.scaleCap < s.timeScale ? `×${s.scaleCap} ${helpTarget(s, 22) ? '🙋' : '🚁'}` : `×${s.timeScale}`;
-      sc.title = s.slowReason ?? (s.scaleCap && s.scaleCap < s.timeScale ? 'ヘリを見られるように、早送りを弱めている' : '時間の早さ');
+      sc.textContent = s.slowReason ? '×1 ⚠' : s.scaleCap && s.scaleCap < s.timeScale ? `×${s.scaleCap} ${helpTarget(s, 22) ? '🙋' : s.hives.some((h) => h.stage === 1 || h.stage === 2) ? '🐝' : '🚁'}` : `×${s.timeScale}`;
+      sc.title = s.slowReason ?? (s.scaleCap && s.scaleCap < s.timeScale ? 'まわりのようすが分かるように、早送りを弱めている' : '時間の早さ');
       // 体
       const tp = thirstPct(p);
       setBar('hp', p.hp, 50, 25, `体力 ${Math.round(p.hp)}`);
@@ -843,7 +846,7 @@ export function createHud(o: HudOpts): Hud {
       setBar('water', 100 - tp * 20, 60, 30, `水分 ${tp.toFixed(1)}% 不足`);
       setBar('energy', (p.energy / ENERGY_MAX) * 100, 35, 18, `エネルギー ${Math.round(p.energy)} kcal`);
       setBar('core', ((p.core - 33) / 4) * 100, 55, 30, `体温 ${p.core.toFixed(1)}℃`);
-      const chips: [string, string][] = [...bodyNotes(p), ...((p.snowEye ?? 0) > 50 ? ['雪目'] : []), ...((p.sunburn ?? 0) > 45 ? ['日焼け'] : [])].map((n) => [n, /脱水|低体温|シャリバテ|高山病/.test(n) ? '' : 'w']);
+      const chips: [string, string][] = [...bodyNotes(p), ...((p.snowEye ?? 0) > 50 ? ['雪目'] : []), ...((p.sunburn ?? 0) > 45 ? ['日焼け'] : [])].map((n) => [n, /脱水|低体温|シャリバテ|高山病|熱中症/.test(n) ? '' : 'w']);
       if (p.gasp > 0) chips.unshift(['息切れで休止', '']);
       if (p.bleeding > 0) chips.unshift(['出血', '']);
       if (p.fracture === 1) chips.unshift([p.broken === 'arm' ? '腕を骨折' : '足を骨折', '']);

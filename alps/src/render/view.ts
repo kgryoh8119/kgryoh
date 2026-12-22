@@ -16,6 +16,7 @@ import { dayOfYear, sunPosition } from '../sim/season.ts';
 import { charaById, bodyScale } from '../sim/chara.ts';
 import { ghostPose } from '../sim/ghost.ts';
 import { createLamps } from './lamps.ts';
+import { createHives } from './hives.ts';
 import { createSnowFx } from './snowfx.ts';
 import { createRime } from './rime.ts';
 import { tentOf } from '../sim/camp.ts';
@@ -216,11 +217,11 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
   lamp.layers.enableAll();
   scene.add(lamp, lamp.target);
 
-  const lamps = createLamps();
+  const lamps = createLamps(), hives = createHives();
   const snowFx = createSnowFx();
   const rime = createRime();
   scene.add(rime.group);
-  scene.add(lamps.group, snowFx.group);
+  scene.add(lamps.group, snowFx.group, hives.group);
 
   const cam: CamState = { yaw: 0, pitch: 0.32, dist: 9, mode: 'follow', manual: 0, focus: { x: 0, y: 0, z: 0 } };
   const target = new THREE.Vector3();
@@ -1090,6 +1091,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       crags.rebuild(terrain, px, pz, ground.inNear, ground.surfaceY);
     }
     if (s) visitors.update(dt, px, pz);
+    if (s) hives.update(s, dt, (x, z) => ground.surfaceY(x, z));
     if (s) snowFx.update(s, px, pz, ground.surfaceY, ground.inNear, redo);
     alpine.update(terrain, px, pz, ground.surfaceY, ground.inNear, quality === 'low' ? 0.35 : quality === 'mid' ? 0.65 : 1, redo);
     const nc = ground.nearCenter;

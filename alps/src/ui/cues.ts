@@ -26,11 +26,13 @@ export function caption(text: string) {
 }
 
 export function createCues(rustle: (x: number, y: number, z: number) => void) {
-  let bearT = 0;
+  let bearT = 0, beeT = 0;
   return {
     /** 毎フレーム。show は字幕を出すか */
     step(s: GameState, dt: number, yaw: number, show: boolean) {
-      bearT -= dt;
+      bearT -= dt; beeT -= dt;
+      const hv = s.inside ? undefined : s.hives.find((h) => (h.stage === 1 || h.stage === 2) && Math.hypot(h.x - s.player.x, h.z - s.player.z) < 16);
+      if (hv && beeT <= 0 && show) { beeT = 6; caption(hv.stage === 2 ? '🐝 ブーン！（まわりを飛んでいる）' : `🐝 ${hv.anger > 4.4 ? 'カチカチ…' : 'ブーン…'}（${sideOf(hv.x - s.player.x, hv.z - s.player.z, yaw)}の倒木）`); }
       if (bearT > 0 || s.inside) return;
       const p = s.player;
       // まだ気づいていないクマ：やぶを分ける音で先に分かる

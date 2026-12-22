@@ -1,5 +1,7 @@
 // ゲームの状態（描画・DOM には依存しない）
 import type { Trip } from './trip.ts';
+import type { Heat } from './heat.ts';
+import type { Hive } from './hive.ts';
 import type { MapRead } from './mapread.ts';
 import type { AppState } from './app.ts';
 import type { Ghost } from './ghost.ts';
@@ -335,6 +337,7 @@ export type GameEvent =
   | { type: 'summit'; name: string; y: number }
   | { type: 'speech'; who: 'npc' | 'member' | 'me'; id: number; text: string }
   /** 水を飲む・食べる（見た目の動きのため） */
+  | { type: 'hive'; what: 'near' | 'click' | 'attack' | 'sting' }
   | { type: 'act'; what: 'drink' | 'eat' | 'beer'; jug?: boolean }
   /** 小屋に入った・出た */
   | { type: 'inside'; on: boolean }
@@ -500,6 +503,10 @@ export interface GameState {
   toilet: number;
   /** ヤマビル（leech.ts）。on：付いている、t：付いてからの秒、told：気づいた、n：回数 */
   leech: { on: number; t: number; told: boolean; n: number };
+  /** 暑さ（heat.ts）と、スズメバチの巣（hive.ts）。stung：刺された痛みが続く時刻（s.t） */
+  heat: Heat;
+  hives: Hive[];
+  stung?: number;
   /** クマに会ったときの行動（bear.ts） */
   bear: BearState;
   /** 虫・ヒルのできごとを出すか（苦手な人は切れる） */

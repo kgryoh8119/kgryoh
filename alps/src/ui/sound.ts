@@ -61,7 +61,7 @@ export function createSound(): Sound {
   let quake: { f: BiquadFilterNode; g: GainNode } | null = null;
   // ヘリ：回転翼の「バタバタ」（低いノイズを羽根の数だけ揺らす）と、エンジンの「キーン」
   let rotor: { pan: PannerNode; f: BiquadFilterNode; g: GainNode; am: OscillatorNode; whine: GainNode; wo: OscillatorNode } | null = null;
-  let stepAcc = 0, stepSide = 0, bellAcc = 0, birdT = 3, gust = 0, gustT = 0;
+  let stepAcc = 0, stepSide = 0, bellAcc = 0, beeT = 0, birdT = 3, gust = 0, gustT = 0;
   let wasSlide = false, wasQuake = false;
 
   const ensure = () => {
@@ -547,6 +547,14 @@ export function createSound(): Sound {
       const o = mv && from(mv.x, mv.y, mv.z, 14, 260, 1);
       if (o) burst({ type: 'bandpass', freq: 1300 / Math.max(0.5, mv.r * 3) * (0.7 + Math.random() * 0.6), q: 2, gain: 0.35, a: 0.003, d: 0.12, ...o });
     }
+    // スズメバチの羽音：巣から。怒ると近くで大きく
+    beeT -= dt;
+    if (beeT <= 0) {
+      beeT = 0.55;
+      const h = s.hives.find((q) => (q.stage === 1 || q.stage === 2) && Math.hypot(q.x - p.x, q.z - p.z) < 25);
+      const o = h && (h.stage === 2 ? from(p.x + Math.sin(s.t) * 1.2, p.y + 1.5, p.z + Math.cos(s.t) * 1.2, 2, 30) : from(h.x, h.y + 0.5, h.z, 3, 26));
+      if (o) for (const f of [104, 131]) tone({ freq: f * (0.95 + Math.random() * 0.1), to: f * (0.95 + Math.random() * 0.14), type: 'sawtooth', gain: 0.045, a: 0.12, d: 0.6, vib: 17, ...o });
+    }
     npcT -= dt;
     if (npcT <= 0) { npcT = 1.1 + Math.random() * 0.5; if (!s.inside && s.timeScale <= 3) people(s); }
   }
@@ -573,6 +581,7 @@ export function createSound(): Sound {
         else if (e.what === 'charge') burst({ type: 'lowpass', freq: 400, q: 1, gain: 0.25, a: 0.05, d: 0.6 });
         if (e.what === 'repelled') chord([12, 16, 19], { gain: 0.03, arp: 0.05, d: 0.5, type: 'sine' });
         break;
+      case 'hive': if (e.what === 'click') for (let i = 0; i < 9; i++) burst({ type: 'highpass', freq: 3600, gain: 0.05, a: 0.001, d: 0.012, at: i * 0.11 + (i % 3) * 0.02 }); else if (e.what === 'sting') tone({ freq: 240, to: 300, type: 'sawtooth', gain: 0.06, a: 0.01, d: 0.25 }); break;
       case 'repel': weapon(e.weapon, e.ok); break;
       case 'act': if (e.what === 'drink') burst({ type: 'bandpass', freq: 700, q: 3, gain: 0.08, a: 0.05, d: 0.3 }); break;
       case 'sleep': chord([0, 7], { gain: 0.025, arp: 0.4, d: 2, type: 'sine' }); if (e.report.style === 'tent') tentNight(s.env.windOut); break;

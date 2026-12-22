@@ -90,7 +90,7 @@ export function pourWx(w: Weather, x: RealWx, startHour: number): void {
     return {
       kind, temp: q.temp - baseTemp(doy + Math.floor(i / 24), h, x.alt), wind: q.wind * RIDGE, windMin: q.wind * RIDGE * 0.35,
       rain: q.rain > 0.05 ? clamp((q.rain / 10) ** 0.6, 0.05, 1) : 0, snowfall: q.snow > 0.02 ? clamp((q.snow / 3) ** 0.6, 0.05, 1) : 0,
-      cloud: kind === 'fog' ? 1 : q.cloud / 100, fog: base.fog, mental: base.mental,
+      hum: q.hum, cloud: kind === 'fog' ? 1 : q.cloud / 100, fog: base.fog, mental: base.mental,
     };
   });
   for (let b = 0; b * 3 + 2 < w.real.length && b < w.plan.length; b++) {

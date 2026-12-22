@@ -26,6 +26,8 @@ import { newLost, stepLost, tellPlace, type Told } from './lost.ts';
 import { bearAct, bearWalk, newBear, stepBear } from './bear.ts';
 import { moonAt, moonlight } from './moon.ts';
 import { removeLeech, stepLeech } from './leech.ts';
+import { coolDown, heatSpeed, hotDay, newHeat, stepHeat } from './heat.ts';
+import { hiveQuiet, placeHives, stepHives, stungSpeed } from './hive.ts';
 import { stepToilet, TOILET_YEN, useKit } from './toilet.ts';
 import { cancelHut, stepSafety, tonight } from './safety.ts';
 import { newApp, signalOf, stepApp, tellFamily, type Prep } from './app.ts';
@@ -57,7 +59,7 @@ import { SOUVENIRS, souvenirsAt } from './souvenir.ts';
 export type Action =
   | 'airplane' | 'family' | 'saveMap' | 'cancelHut'
   | 'quake' | 'slip' | 'drill' | 'rescueDrill' | 'arrest' | 'aid' | 'bivouac' | 'rescue' | 'weather' | 'autoquake'
-  | 'down' | 'rain' | 'careful' | 'lamp' | 'pace' | 'rest' | 'auto' | 'eat' | 'drink' | 'cook' | 'battery' | 'toiletkit' | 'leech' | 'lampred'
+  | 'down' | 'rain' | 'careful' | 'lamp' | 'pace' | 'rest' | 'auto' | 'eat' | 'drink' | 'cook' | 'battery' | 'toiletkit' | 'leech' | 'cool' | 'lampred'
   | 'offgo' | 'brace' | 'stay:lodge' | 'stay:tent' | 'stay:bivy' | 'stay:winter' | 'helmet' | 'photo' | `repel:${string}` | `bear:${string}` | `tell:${Told}`
   /** 小屋の中（interior.ts）：入る・出る・その所へ行く、売店・ストーブ・登山届・受付で天気を聞く */
   | `help:${string}` | 'enter' | 'leave' | `go:${string}` | 'buy:noodle' | 'buy:warmer' | 'buy:map' | `souvenir:${string}` | 'dry' | 'file' | 'askWeather'
@@ -172,7 +174,7 @@ export function newGame(o: NewGameOptions): GameState {
     collapses: [],
     detour: null,
     rescue: null,
-    app: newApp(o.prep, route, startHour), toilet: 0.1, leech: { on: 0, t: 0, told: false, n: 0 }, spell: newSpell(seasonId), lost: newLost(), read: newMapRead(), bear: newBear(), bugs: o.bugs ?? true, soak: 0, fallT: 0, readPosts: [],
+    app: newApp(o.prep, route, startHour), toilet: 0.1, leech: { on: 0, t: 0, told: false, n: 0 }, heat: newHeat(), hives: [], spell: newSpell(seasonId), lost: newLost(), read: newMapRead(), bear: newBear(), bugs: o.bugs ?? true, soak: 0, fallT: 0, readPosts: [],
     filed: o.prep?.file || undefined,
     helis: [],
     heliCheck: 20,
@@ -248,6 +250,11 @@ export function newGame(o: NewGameOptions): GameState {
     else say(s, seasonId === 'winter' ? `冬は日が短い。${turnBack}時までにその日の泊まる所に着けなければ、引き返そう`
       : `残雪期は上級者向けのコース。${turnBack}時までに泊まる所に着けないとき、${back!.at}で雪の状態が悪いときは、引き返そう`, seasonId === 'winter' ? 'info' : 'warn');
   }
+  if (!s.sandbox) s.hives = placeHives(s, seed);
+  if (!s.sandbox && !o.real) {
+    const hot = hotDay(terrain.region.id, season.month, seed);
+    if (hot) { s.weather.hot = hot; s.weather.now.temp += hot; say(s, '今日は猛暑日の予報。熱中症に気をつけて、早い時間に歩こう', 'warn', 1.5); }
+  }
   return s;
 }
 
@@ -321,6 +328,7 @@ export function step(s: GameState, input: Input, dtReal: number) {
   const near = helpTarget(s, 20);
   if (near && !reason && (near.shownT ?? 0) < 12) { near.shownT = (near.shownT ?? 0) + dtReal; s.scaleCap = Math.min(s.scaleCap ?? Infinity, 1.5); }
   // 救助の電話で場所を伝えるあいだも
+  if (!reason && s.hives.some((h) => (h.stage === 1 || h.stage === 2) && Math.hypot(h.x - p.x, h.z - p.z) < 25)) s.scaleCap = Math.min(s.scaleCap ?? Infinity, 1.5);
   if (s.rescue && !s.rescue.told) s.scaleCap = Math.min(s.scaleCap ?? Infinity, 1.5);
   // 小屋の中を歩いているあいだに、何時間もたってしまわないようにする
   const scale = reason ? 1 : Math.min(s.timeScale, s.scaleCap ?? Infinity, s.inside ? 10 : Infinity);
@@ -461,6 +469,7 @@ function substep(s: GameState, input: Input, dt: number) {
   // 雨でたまり、12 時間で 1/e に乾く（目安）
   s.soak = clamp(s.soak * Math.exp(-dt / 43200) + s.weather.now.rain * (dt / 7200), 0, 1);
   stepLeech(s, dt);
+  stepHives(s, dt);
   stepBear(s, dt);
   stepLost(s, dt);
   stepMapRead(s);
@@ -679,6 +688,10 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
   }
   if (Math.hypot(mx, mz) > 0.3) {
     if (s.auto) { s.auto = false; say(s, '自動歩行をやめた（手で操作）', 'info'); }
+  } else if (s.auto && s.heat.rest) {
+    // 暑さで熱がたまったら、引くまで立ち止まる
+    p.speed = 0; p.metabolicW = BASAL_W * 1.1; p.blocked = '暑いので休んで、体の熱を逃がしています';
+    return;
   } else if (s.auto) {
     const d = autoDir(s);
     if (d) { mx = d[0]; mz = d[1]; autoTo = Math.hypot(mx, mz); }
@@ -782,10 +795,10 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
   const arm = p.broken === 'arm';
   v *= p.fracture === 1 ? (arm ? 0.7 : 0.35) : p.fracture === 2 ? (arm ? 0.9 : 0.6) : 1;
   if (p.hurt) v *= (1 - 0.45 * p.hurt.ankle) * (1 - 0.2 * p.hurt.head);
-  v *= p.core < 34 ? 0.55 : p.core < 35.5 ? 0.8 : 1;
+  v *= (p.core < 34 ? 0.55 : p.core < 35.5 ? 0.8 : heatSpeed(p.core)) * stungSpeed(s);
   const dark = 1 - lampLight(s);
   if (dark > 0.5) v *= p.lampOn && s.gear.lampHours > 0 ? (p.lampRed ? 0.6 : 0.8) : 0.3;
-  if (p.careful || s.bear.act === 'back') v *= 0.6;
+  if (p.careful || s.bear.act === 'back' || hiveQuiet(s)) v *= 0.6;
   if (s.play === 'fast') v *= 2.5;
   // 自分と仲間の力に合わせて速さを抑える（重い荷物・急な登り・疲れ・高い所で遅くなる）
   const eta = info.eta * (here.snow > 0.12 ? 1.4 : 1);
@@ -928,7 +941,8 @@ function physiology(s: GameState, dt: number, kg: number, exposure: number) {
   if ((s.warmUntil ?? -1) > s.hours) clo += 0.35;
   p.wet = clamp(p.wet + rain * 0.0008 * dt - (inHut ? 0.0006 : p.moving ? 0.00008 : 0.00004) * dt, 0, 1);
   const cloEff = clo * (1 - 0.6 * p.wet);
-  stepBody(p, { fit: p.fit, y: p.y, feelC: feel, clo: cloEff, moving: p.moving, sleeping: false, play: s.play, dt, thinAir: s.terrain.region.thinAir });
+  const sweat = stepHeat(s, dt, { air: s.inside || inHut ? Math.min(air, 26) : air, wind, indoor: !!s.inside || inHut });
+  stepBody(p, { fit: p.fit, y: p.y, feelC: feel, clo: cloEff, sweat, moving: p.moving, sleeping: false, play: s.play, dt, thinAir: s.terrain.region.thinAir });
   s.env.airC = air;
   s.env.feelC = feel;
   s.env.feelOut = s.inside || inHut || p.mode === 'bivouac' ? feel : feelsLike(air, s.env.windOut);
@@ -1483,6 +1497,7 @@ function doAction(s: GameState, a: Action) {
   if (a === 'eat') { eat(s); return; }
   if (a === 'cook') { cook(s); return; }
   if (a === 'leech') { removeLeech(s); return; }
+  if (a === 'cool') { coolDown(s); return; }
   if (a === 'toiletkit') { useKit(s, say); return; }
   if (a === 'battery') {
     if (s.gear.batteryLeft <= 0) { say(s, has(s.gear, 'battery') ? 'モバイルバッテリーが空になった' : 'モバイルバッテリーを持っていない', 'warn'); return; }

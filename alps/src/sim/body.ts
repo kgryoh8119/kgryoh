@@ -64,6 +64,8 @@ export interface ThermalInput {
   feelC: number;
   /** 服の断熱（clo） */
   clo: number;
+  /** 蒸し暑いときの、汗で熱を逃がす力（heat.ts）。なければ涼しい所の計算 */
+  sweat?: number;
   dt: number;
 }
 
@@ -77,8 +79,10 @@ export function thermalStep(o: ThermalInput): number {
   const area = 1.8 * Math.pow(kg / 65, 0.67);
   const loss = (area * (33 - feelC)) / (0.155 * clo + 0.08);
   let net = produce - loss;
+  // 蒸し暑いときは、汗で逃がせる熱に限りがある（登り続けると熱がたまる。休めば下がる）
+  if (o.sweat !== undefined) { if (core > 37) net -= 500 * o.sweat * (area / 1.8) * clamp((core - 37) / 1.2, 0, 1); }
   // 暑いときは汗をかいて熱を逃がす（体温は 38℃ 台でほぼ止まる）
-  if (net > 0 && core > 37.1) net *= clamp(1 - (core - 37.1) * 1.1, 0.05, 1);
+  else if (net > 0 && core > 37.1) net *= clamp(1 - (core - 37.1) * 1.1, 0.05, 1);
   const cap = (o.kg ?? TUNE.bodyKg) * 3500;
   return core + (net / cap) * dt * TUNE.thermalSpeed;
 }

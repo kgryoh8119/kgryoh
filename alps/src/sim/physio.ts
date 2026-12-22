@@ -3,6 +3,7 @@ import { clamp } from './noise.ts';
 import {
   BASAL_W, capacityW, carbKcalPerSec, sweatLPerSec, thermalStep, type Fitness,
 } from './body.ts';
+import { HEAT_NOTE, heatStage } from './heat.ts';
 import type { Body, PlayMode } from './state.ts';
 
 export const ENERGY_MAX = 1800;
@@ -24,6 +25,8 @@ export interface BodyEnv {
   feelC: number;
   /** 服の断熱（clo、濡れを考えたもの） */
   clo: number;
+  /** 蒸し暑いときの、汗の効き（heat.ts） */
+  sweat?: number;
   moving: boolean;
   sleeping: boolean;
   play: PlayMode;
@@ -84,7 +87,7 @@ export function stepBody(b: Body, e: BodyEnv) {
   }
 
   // 体温
-  b.core = clamp(thermalStep({ core: b.core, kg: b.kg, metabolicW: b.metabolicW, feelC: e.feelC, clo: e.clo / (fit.coldMul ?? 1), dt }), 25, 41);
+  b.core = clamp(thermalStep({ core: b.core, kg: b.kg, metabolicW: b.metabolicW, feelC: e.feelC, clo: e.clo / (fit.coldMul ?? 1), sweat: e.sweat, dt }), 25, 41);
 
   // 体力：脱水・シャリバテ・低体温
   if (pct > 6) b.hp -= (pct - 6) * 0.002 * dt;
@@ -106,7 +109,7 @@ export function bodyNotes(b: Body): string[] {
   if (b.ams > 60) out.push('高山病（頭痛・吐き気）');
   else if (b.ams > 35) out.push('頭が少し痛い');
   if (b.core < 35.5) out.push('低体温');
-  else if (b.core > 38.5) out.push('暑すぎる');
+  else if (b.core >= 38.7) out.push(HEAT_NOTE[heatStage(b.core)]);
   return out;
 }
 

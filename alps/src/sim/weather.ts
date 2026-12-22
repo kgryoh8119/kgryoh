@@ -27,6 +27,8 @@ export interface WeatherParams {
   /** 気温の補正（°C） */
   temp: number;
   /** メンタルの増減（1 時間あたり） */
+  /** 湿度（%）。本物の天気のときだけ */
+  hum?: number;
   mental: number;
 }
 
@@ -53,6 +55,8 @@ const CLIMATE: Record<SeasonId, Partial<Record<WeatherKind, number>>> = {
 };
 
 export interface Weather {
+  /** 猛暑日：平年の気温に足す分（℃）。夏の低い山域だけ（heat.ts の hotDay） */
+  hot?: number;
   kind: WeatherKind;
   /** いま（移り変わりの途中も含む）の値 */
   now: Omit<WeatherParams, 'label' | 'icon'>;
@@ -148,8 +152,9 @@ export function stepWeather(w: Weather, hours: number, dt: number) {
   w.now.cloud = lerp(w.now.cloud, target.cloud, k);
   w.now.fog = Math.exp(lerp(Math.log(w.now.fog), Math.log(target.fog), k));
   const c = w.cold, cooled = c && hours >= c.from && hours < c.until ? c.dT : 0;
-  w.now.temp = lerp(w.now.temp, target.temp + cooled, k);
+  w.now.temp = lerp(w.now.temp, target.temp + cooled + (w.kind === 'clear' || w.kind === 'cloudy' ? w.hot ?? 0 : 0), k);
   w.now.mental = lerp(w.now.mental, target.mental, k);
+  w.now.hum = target.hum;
 }
 
 /** すぐに天気を変える（テスト用） */
