@@ -29,6 +29,7 @@ import { removeLeech, stepLeech } from './leech.ts';
 import { coolDown, heatSpeed, hotDay, newHeat, stepHeat } from './heat.ts';
 import { nightMul, queueGate, stepQueue, tentFull, weekOf, weekOfDate, type DayPick } from './crowd.ts';
 import { seaForecast, seaWord, stepSkyShow } from './cloudsea.ts';
+import { watchNext, watchTick } from './watch.ts';
 import { careFoot, legsMoved, legsRest, legsSlept, legsSpeed, legsTired, newLegs } from './legs.ts';
 import { hiveQuiet, placeHives, stepHives, stungSpeed } from './hive.ts';
 import { stepToilet, TOILET_YEN, useKit } from './toilet.ts';
@@ -319,6 +320,10 @@ export function step(s: GameState, input: Input, dtReal: number) {
   s.realT += dtReal;
   for (const a of input.actions) doAction(s, a);
   if (ENDED.includes(p.mode)) return;
+  if (s.watch) {
+    if (watchTick(s, dtReal, (x) => say(s, x, 'good', 3), (sec) => passTime(s, sec))) return;
+    input = { ...input, mx: 0, mz: 0, hurry: false };
+  }
   if (s.inside) {
     // 小屋の中：歩くのは部屋の中だけ。外の自分は入口に立ったまま
     stepInside(s, input, dtReal);
@@ -458,7 +463,7 @@ function substep(s: GameState, input: Input, dt: number) {
     });
     // ほかのできごとの最中・すぐあとは滑らない（地震の揺れで足をとられるのは、地震の最中でもよい）
     // ハシゴ・鎖にしがみついている間は、滑るかわりに握力で耐える（rockfall.ts）
-    const free = (!incidentBusy(s) || (!!s.quake && s.calm <= 0)) && !s.quake?.clinging;
+    const free = !s.watch && (!incidentBusy(s) || (!!s.quake && s.calm <= 0)) && !s.quake?.clinging;
     if (free && s.rng() < 1 - Math.exp(-rate * dt)) {
       // ハシゴの上では、足を踏み外しても手で段をつかんでいる（三点支持）。疲れ・シャリバテ・冬の素手・急ぎ足だと手も離れる
       const sk = p.fit.skills ?? [];
@@ -1239,7 +1244,7 @@ function checkPlace(s: GameState) {
         if (pl.headNote && s.route && s.routeIdx > 3) say(s, pl.headNote, 'info', 1.5);
       }
       // 自動歩行は小屋で止まる（泊まるか、先へ進むか決める）
-      if (s.auto && s.route && pl.kind !== 'trailhead') {
+      if (s.auto && !s.watch && s.route && pl.kind !== 'trailhead') {
         const idx = s.route.stops.findIndex((q) => q.id === hut);
         if (idx > 0 && idx < s.route.stops.length - 1) { s.auto = false; say(s, '小屋で自動歩行を止めた。泊まるか、先へ進むか', 'info'); }
       }
@@ -1475,6 +1480,7 @@ function doAction(s: GameState, a: Action) {
   }
   if (a === 'auto') {
     if (!s.route) { say(s, 'ルートが決まっていない。地図で目的地を選ぼう', 'warn'); return; }
+    if (s.watch) { if (s.watch.stop) watchNext(s); else s.watch.pause = !s.watch.pause; s.auto = !s.watch.pause; return; }
     s.auto = !s.auto;
     if (s.auto && p.mode === 'rest') p.mode = 'walk';
     say(s, s.auto ? '自動で歩く（ルートをたどる）' : '自動歩行をやめた', 'info');

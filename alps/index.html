@@ -143,6 +143,8 @@
       <div id="ckHelp">なぞる：向きを変える ／ 2 本指・ホイール：寄る・引く ／ スティック・WASD：動く（Shift で速く） ／ ▲▼・E Q：上下</div>
     </div>
 
+    <!-- 眺めるモード：止まった所の名前と解説 -->
+    <section id="watchCard" class="hidden"></section>
     <div id="ckNotes" class="hidden" role="dialog" aria-label="メモと根拠"></div>
 
     <!-- 演出（上下の黒い帯と題） -->
@@ -240,7 +242,7 @@
       <div class="page">
         <header class="pageHead"><button class="back" data-go="chara">‹</button><h1>山行の計画</h1></header>
         <div id="planBody"></div>
-        <footer class="pageFoot two"><button id="toPack">🎒 持ち物を見る<small>おまかせ・自分で選ぶ・見た目</small></button><button id="planGo" class="primary">出発する</button></footer>
+        <footer class="pageFoot two"><button id="toPack">🎒 持ち物を見る<small>おまかせ・自分で選ぶ・見た目</small></button><button id="planWatch">🍵 眺める<small>けがなし・自動で歩く</small></button><button id="planGo" class="primary">出発する</button></footer>
       </div>
     </section>
 

@@ -39,6 +39,8 @@ import { ANIMAL_NAME } from './sim/party.ts';
 import type { GameEvent } from './sim/state.ts';
 import { darkYear } from './sim/moon.ts';
 import { review } from './sim/lost.ts';
+import { createWatchCard } from './ui/watch.ts';
+import { beginWatch, watchNext } from './sim/watch.ts';
 import { createCheckNotes } from './ui/cknote.ts';
 import { createBirdQuiz } from './ui/birdquiz.ts';
 import { createKoyariCard } from './ui/koyari.ts';
@@ -191,7 +193,7 @@ function who() {
   return { c, cs, fit, charaId: c.id, icon: c.icon, name: c.name, note: `${c.sex}・${c.age} 歳・${c.weightKg} kg・所持金 ${cs.money.toLocaleString()} 円` };
 }
 const planUi = createPlanUi({
-  onGo: (p) => ready(p), onScreen: (id) => screen(id), who, career, locker,
+  onGo: (p) => ready(p), onWatch: (p) => start(p, false, true), onScreen: (id) => screen(id), who, career, locker,
   money: () => who().cs.money,
   sel: () => selOf(charaUi.current()),
   commit: () => charaUi.commit(),
@@ -349,11 +351,11 @@ function ready(p: Plan) {
 $('readyGo').addEventListener('click', () => readyPlan && start(readyPlan));
 $('readyBack').addEventListener('click', () => $('toPack').click());
 
-function start(p: Plan, tutorial = false) {
+function start(p: Plan, tutorial = false, watch = false) {
   if (!world) return;
   // ほかの山域の地形を開いているとき（練習の山のあとの「すぐに歩く」など）は、読み込んでから始める
   const rid = planRegion(p);
-  if (world.region.id !== rid) { void withRegion(rid, () => start(p, tutorial)); return; }
+  if (world.region.id !== rid) { void withRegion(rid, () => start(p, tutorial, watch)); return; }
   lastPlan = p;
   const safety = planUi.safetyOf(p);
   if (tutorial) tut.begin(); else tut.stop();
@@ -361,7 +363,7 @@ function start(p: Plan, tutorial = false) {
   const t = cloneTerrain(world);
   const w = who();
   const sel = selOf(w.c);
-  const way = tutorial || rid === 'fuji' ? null : wayFor(planStops(p)[0], p.season, p.startHour, p.way);
+  const way = tutorial || watch || rid === 'fuji' ? null : wayFor(planStops(p)[0], p.season, p.startHour, p.way);
   state = newGame({
     terrain: t, season: p.season, fall: fallOf(p), dayPick: p.dayPick, play: p.play, fitness: p.fitness, packing: p.packing, pack: p.pack, partySize: p.party,
     stops: planStops(p), startHour: p.startHour, weather: p.weather === 'auto' ? undefined : p.weather, hazard: p.hazard, bugs: comfort.bugs, real: tutorial ? undefined : p.real,
@@ -372,6 +374,8 @@ function start(p: Plan, tutorial = false) {
     ...(tutorial ? {} : { book: safety.book, turn: safety.turn }),
   });
   state.canLead = !!career().medals.rock;
+  document.body.classList.toggle('watch', watch);
+  if (watch) { beginWatch(state); state.timeScale = 10; }
   p.wx = undefined;
   rewarded = false;
   if (way?.tired) state.player.mental = Math.max(40, state.player.mental - way.tired);
@@ -389,7 +393,7 @@ function start(p: Plan, tutorial = false) {
   }
   hud.reset(state);
   hud.show(true);
-  hints.start();
+  if (watch) hints.hide(); else hints.start();
   screen(null);
   $('aLook').classList.remove('on');
   highlights.length = 0;
@@ -441,6 +445,7 @@ $('ckHour').addEventListener('click', () => {
   setHour(state, check.hour);
   ckTexts();
 });
+const watchCard = createWatchCard($('watchCard'), { cam: view.cam, peaks: () => view.peaks(), next: watchNext });
 const ckNotes = createCheckNotes($('ckNotes'), {
   now: () => {
     if (!check || !state) return null;
@@ -904,6 +909,8 @@ function playReel(list: Photo[], title: string, sec = 2.2, onEnd?: () => void) {
 
 function toTitle() {
   endCheck();
+  document.body.classList.remove('watch', 'watchStop');
+  $('watchCard').classList.add('hidden');
   closePhoto();
   hints.hide();
   tut.stop();
@@ -1196,7 +1203,7 @@ function frame(now: number) {
       if (hud.modalOpen()) { input.mx = 0; input.mz = 0; }
       // てびきを読んでいるあいだは、山の時間を止める
       if (!tut.holds() && hud.sheet() !== 'guide') step(s, input, dt);
-      if (!isEnded(s) && !tut.active() && !check) hints.update(s, dt);
+      if (!isEnded(s) && !tut.active() && !check && !s.watch) hints.update(s, dt);
       if (!isEnded(s) && !tut.active() && !check && !s.sandbox) { zukanStep(s, dt); starStep(s, dt); viewStep(s, dt); bird.step(s, dt, view.cam.yaw, !!urgentReason(s) || !!s.rescue || !!s.koyari || photoOn || document.body.classList.contains('helping') || hud.sheetOpen()); }
     }
     for (const e of s.events) {
@@ -1225,6 +1232,7 @@ function frame(now: number) {
     sound.update(s, dt, paused || view.cineActive() || tut.holds());
     hud.update(s, dt);
     koyariCard(s);
+    watchCard.update(s, paused || view.cineActive() ? 0 : dt);
     stepSpots(s);
     if (endTimer > 0) {
       endTimer -= dt;

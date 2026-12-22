@@ -142,6 +142,7 @@ function drillStep(s: GameState, dt: number): boolean {
 }
 
 export function startSlide(s: GameState, cause: string) {
+  if (s.watch) return; // 「眺める」では事故を起こさない
   const p = s.player;
   const [gx, gz] = gradAt(s.terrain, p.x, p.z);
   const g = Math.hypot(gx, gz) || 1;

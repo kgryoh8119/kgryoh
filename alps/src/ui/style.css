@@ -1165,3 +1165,16 @@ body.en #ticker { font-size: calc(12px * var(--fs)); line-height: 1.35; }
   body.printSheet #planSheet .note, body.printSheet #planSheet .btnRow { display: none; }
   body.printSheet #planSheet .tcImg canvas { border-radius: 0; width: auto; max-width: 100%; max-height: 278mm; margin: 0 auto; }
 }
+
+/* 眺めるモード：体の目盛り・スティック・行動の輪は出さない */
+body.watch #vitals, body.watch #joy, body.watch #aRing, body.watch #aHut, body.watch .qk, body.watch #gust, body.watch #help, body.watch #party { display: none; }
+#watchCard { position: fixed; z-index: 12; left: calc(var(--sl) + 12px); bottom: calc(var(--sb) + 14px); width: min(400px, calc(100vw - 150px)); padding: 12px 14px; border-radius: 14px; background: rgba(14, 19, 28, 0.82); border: 1px solid var(--line); }
+#watchCard.hidden, body.cinema #watchCard, body.photo #watchCard, body.endOn #watchCard { display: none; }
+#watchCard b { font-size: calc(18px * var(--fs)); margin-right: 8px; }
+#watchCard small { color: var(--sub); font-size: calc(13px * var(--fs)); }
+#watchCard p { margin: 5px 0 0; font-size: calc(13.5px * var(--fs)); line-height: 1.5; }
+#watchCard .wcSee { color: #cfe0f5; font-size: calc(12.5px * var(--fs)); }
+#watchCard p:empty { display: none; }
+#watchCard button { margin-top: 8px; padding: 8px 14px; font-size: calc(13.5px * var(--fs)); }
+body.watchStop #ticker, body.watchStop #banner { display: none; }
+@media (orientation: portrait) { #watchCard { width: calc(100vw - 118px - var(--sl) - var(--sr)); box-sizing: border-box; } }

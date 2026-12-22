@@ -1,4 +1,5 @@
 // ゲームの状態（描画・DOM には依存しない）
+import type { Watch } from './watch.ts';
 import type { Trip } from './trip.ts';
 import type { Heat } from './heat.ts';
 import type { Legs } from './legs.ts';
@@ -539,6 +540,8 @@ export interface GameState {
   readPosts: string[];
   /** 確認モード（場所を選んで見て回る）：道から離れても道迷いにならない */
   sandbox?: boolean;
+  /** 「眺める」モード（watch.ts） */
+  watch?: Watch | null;
 }
 
 export type { Loadout, Terrain, Weather };

@@ -135,6 +135,8 @@ export interface Who { icon: string; name: string; note: string; fit: Fitness; c
 
 export function createPlanUi(opts: {
   onGo: (p: Plan) => void;
+  /** けがをせず、自動で歩いて眺める */
+  onWatch: (p: Plan) => void;
   onScreen: (id: string) => void;
   who: () => Who;
   /** 所持金（円） */
@@ -1196,6 +1198,7 @@ export function createPlanUi(opts: {
     else { if (!base) snapBase(); renderPack(); opts.onScreen('pack'); }
   });
   document.getElementById('goBtn')!.addEventListener('click', () => go());
+  document.getElementById('planWatch')!.addEventListener('click', () => { if (regionReady()) opts.onWatch(structuredClone(plan)); });
 
   return {
     trackOf: (p) => (p.course === 'custom' && p.track ? fitOf(p.track.id) ?? undefined : undefined),
