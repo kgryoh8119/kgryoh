@@ -1090,8 +1090,8 @@ body:has(#tell:not(.hidden)) #banner { visibility: hidden; }
 #endHome button { width: 100%; }
 
 /* 山行記録の 1 枚 */
-#tripCard { position: fixed; inset: 0; z-index: 60; display: flex; justify-content: center; background: rgba(8, 12, 18, 0.88); overflow: auto; padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom)); }
-#tripCard.hidden { display: none; }
+#tripCard, #planSheet { position: fixed; inset: 0; z-index: 60; display: flex; justify-content: center; background: rgba(8, 12, 18, 0.88); overflow: auto; padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom)); }
+#tripCard.hidden, #planSheet.hidden { display: none; }
 .tcBox { width: min(560px, 100%); margin: auto; }
 .tcImg canvas { width: 100%; height: auto; display: block; border-radius: 12px; }
 .tcBox .btnRow { flex-wrap: wrap; }
@@ -1131,3 +1131,12 @@ body.en .cmpCols, body.en .cmpRow { grid-template-columns: 96px 1fr 16px 1fr; }
 body.en .meter label { width: 58px; }
 body.en #ticker { font-size: calc(12px * var(--fs)); line-height: 1.35; }
 @media (orientation: portrait) and (max-width: 600px) { body.en #ticker { max-height: 5.8em; } }
+/* 予習のまとめの印刷：1 枚の紙だけを出す */
+@media print {
+  @page { size: A4 portrait; margin: 8mm; }
+  body.printSheet { background: #fff; height: auto; overflow: visible; }
+  body.printSheet > *:not(#planSheet) { display: none !important; }
+  body.printSheet #planSheet { position: static; display: block; background: #fff; padding: 0; overflow: visible; }
+  body.printSheet #planSheet .note, body.printSheet #planSheet .btnRow { display: none; }
+  body.printSheet #planSheet .tcImg canvas { border-radius: 0; width: auto; max-width: 100%; max-height: 278mm; margin: 0 auto; }
+}

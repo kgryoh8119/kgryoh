@@ -14,6 +14,7 @@ import { jst, seasonOfDate } from '../sim/gpx.ts';
 import { fitTrack, type Ghost, type TrackFit } from '../sim/ghost.ts';
 import { addPhotos, importGpx, loadTracks, removeTrack, trackById, type Track } from './tracks.ts';
 import { profileEl } from './profile.ts';
+import { drawPlanSheet } from './plansheet.ts';
 import { courseById, courseLevel, coursesOf, peakDef, regionOfCourse, seasonPlan, type Course } from '../sim/mountains.ts';
 import {
   ITEMS, ITEM_CATS, WEAPONS, STAY_LABEL, packCheck, packLimitFor, packingKg, packingLiters, recommendPacking,
@@ -145,6 +146,8 @@ export function createPlanUi(opts: {
   onRegion: (id: RegionId) => Promise<void>;
   /** 荒れる予報を見て、出発を 1 日のばした。知らせの文を返す */
   onWait: () => string;
+  /** 予習のまとめ（1 枚の紙）を開く */
+  onSheet: (c: HTMLCanvasElement) => void;
 }): PlanUi {
   let plan = defaultPlan();
   let terrain: Terrain | null = null;
@@ -711,7 +714,20 @@ export function createPlanUi(opts: {
     (document.getElementById('planGo') as HTMLButtonElement).disabled = !regionReady() || !!fj?.block;
     // コースの高低図と区間ごとの時間
     const rt = curRoute();
-    if (rt && rt.stops.length >= 2) body.append(section('高低図と区間の時間', profileEl(rt, planTargets(plan, terrain))), safetySection(rt));
+    if (rt && rt.stops.length >= 2) {
+      const sh = document.createElement('button');
+      sh.id = 'planSheetBtn';
+      sh.textContent = '📄 予習のまとめ（紙 1 枚）';
+      sh.addEventListener('click', () => {
+        const cs = plan.course === 'custom' ? undefined : courseById(plan.course), sf = safetyOf(plan), se = season(), stops = planStops(plan);
+        opts.onSheet(drawPlanSheet(terrain!, rt, {
+          title: cs?.name ?? stops.map(short).filter((n, i, a) => n !== a[i - 1]).join(' → '), when: se.label, startHour: plan.startHour, huts: sf.book, nights: plan.nights,
+          stay: `${STAY_LABEL[plan.stay]}${plan.nights ? ` ${plan.nights}泊` : ''}`, party: plan.party, sun: sunTimes(dayOfYear(se.month, se.day)),
+          turn: sf.turn ? { place: sf.turn.place, at: sf.turn.at } : null, helmet: cs?.helmet, hard: cs ? seasonPlan(cs, plan.season).hard : undefined,
+        }));
+      });
+      body.append(section('高低図と区間の時間', profileEl(rt, planTargets(plan, terrain)), sh), safetySection(rt));
+    }
     if (rt) body.append(weatherSection(rt));
     if (region !== 'fuji') body.append(waySection());
     // ここから下は「くわしい設定」（標準はコースのおすすめのまま。詳しい人は開いて変える）

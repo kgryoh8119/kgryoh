@@ -196,7 +196,7 @@ const planUi = createPlanUi({
   commit: () => charaUi.commit(),
   onShop: () => book.showShop(() => planUi.showPack()),
   onBook: () => { bookBack = () => planUi.showPlan(); book.showBook(); },
-  onRegion: (id) => useRegion(id),
+  onRegion: (id) => useRegion(id), onSheet: (c) => showPlanSheet(c),
   onWait: () => { const first = waitOut(career()); charaUi.commit(); return first ? '荒れる予報を見て、出発を見送りました。勲章「撤退の勇気」をもらいました。' : '荒れる予報を見て、出発を見送りました。よい判断です。'; },
 });
 let bookBack = () => screen('title');
@@ -1085,6 +1085,24 @@ async function showTripCard(s: GameState) {
   // claude.ai の中では .gpx を保存できないので、.txt を付ける
   on('.tcGpx', () => void downloadFile(`${name}.gpx${inClaude() ? '.txt' : ''}`, tripGpx(s)).then((r) => { told(r, 'GPX'); if (r === 'saved' && inClaude()) msg.textContent += '（ほかのアプリで開くときは、名前の最後の .txt を消してください）'; }));
   on('.tcClose', () => box.classList.add('hidden'));
+}
+/** 予習のまとめ（10-5）：画像で保存するか、印刷する */
+function showPlanSheet(c: HTMLCanvasElement) {
+  const box = $('planSheet'), msg = box.querySelector('.tcMsg')!, on = (q: string, f: () => void) => { (box.querySelector(q) as HTMLButtonElement).onclick = f; };
+  prepareDownload();
+  box.querySelector('.tcImg')!.replaceChildren(c);
+  msg.textContent = '';
+  box.classList.remove('hidden');
+  box.scrollTop = 0;
+  on('.psSave', () => c.toBlob((b) => { if (b) void downloadFile('alps-plan.png', b).then((r) => { msg.textContent = r === 'saved' ? '画像を保存しました' : r === 'declined' ? '保存をやめました' : 'この画面では保存できませんでした'; }); }));
+  // claude.ai の中では印刷の窓が開かないので、画像を保存して印刷してもらう
+  box.querySelector('.psPrint')!.classList.toggle('hidden', inClaude());
+  on('.psPrint', () => {
+    document.body.classList.add('printSheet');
+    window.addEventListener('afterprint', () => document.body.classList.remove('printSheet'), { once: true });
+    window.print();
+  });
+  on('.psClose', () => box.classList.add('hidden'));
 }
 $('endCard').addEventListener('click', () => { if (state) void showTripCard(state); });
 $('endGrow').addEventListener('click', () => { state = null; hud.show(false); screen('chara'); });
