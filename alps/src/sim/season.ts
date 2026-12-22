@@ -12,6 +12,8 @@ export interface SeasonDef {
   note: string;
   /** 登山者の多さ 0〜1 */
   crowd: number;
+  /** 出発日の曜日（crowd.ts。なければ日付から決めた仮の曜日） */
+  week?: import('./crowd.ts').Week;
   /** 積雪：この標高より上に雪（m）。Infinity なら万年雪（雪渓）だけ */
   snowline: number;
   /** 雪の深さ（m）：snowline から 1000 m 上がるごとに増える量 */

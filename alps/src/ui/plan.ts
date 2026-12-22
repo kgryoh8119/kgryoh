@@ -27,6 +27,7 @@ import { wayFor, waysTo, type WayId } from '../sim/access.ts';
 import { FC_ADVICE, planForecast, type FcDay } from '../sim/forecast.ts';
 import { placeByName, type Terrain, type Place } from '../sim/terrain.ts';
 import { routeHelmetLevel } from '../sim/zones.ts';
+import { DAY_LABEL, DOW, PICKS, dayOf, tentFullAt, weekOf, weekOfDate, type DayPick } from '../sim/crowd.ts';
 import { tripEvent, type TripEvent } from '../sim/spell.ts';
 import { courseLock as careerLock, levelOf, levelTitle, CUSTOM_LEVEL, type CareerSave } from '../sim/career.ts';
 import {
@@ -39,6 +40,8 @@ export interface Plan {
   season: SeasonId;
   /** 秋の日付（北アルプスだけ。season.ts の FALLS） */
   fall?: Fall;
+  /** 出発する日：平日・週末・連休（crowd.ts。なければ暦どおり） */
+  dayPick?: DayPick;
   course: string;
   /** 自分の山行記録（GPX）で歩く：記録の番号と、道に当てはめた結果（コースは custom） */
   track?: { id: string; stops: string[]; peaks: string[] };
@@ -610,7 +613,7 @@ export function createPlanUi(opts: {
     if (region !== 'fuji') return null;
     const se = season();
     return fujiEntry({ stops: planStops(plan), season: plan.season, month: se.month, day: se.day, startHour: plan.startHour, hut: plan.stay === 'hut' && plan.nights > 0,
-      level: levelOf(opts.career().xp).level, money: opts.money(), people: plan.party, weekend: se.day % 7 >= 5 });
+      level: levelOf(opts.career().xp).level, money: opts.money(), people: plan.party, weekend: dayOf({ ...se, week: weekOf(plan.dayPick) }, 0).off });
   }
 
   /** 計画の画面の「出発する」の下に、どの持ち物で出るかを書く */
@@ -668,6 +671,16 @@ export function createPlanUi(opts: {
         plan.fall = i as Fall; plan.real = undefined; plan.huts = undefined; plan.turn = undefined;
         if (!packTouched) resetPacking();
       })))));
+    }
+    {
+      // 出発する日（10-7）。本物の天気の日は、その日の曜日
+      const cal = { ...season(), week: plan.real ? weekOfDate(plan.real.date) : undefined }, c0 = dayOf(cal, 0);
+      const auto = opt(`<b>暦どおり</b><small>${DOW[c0.dow]}曜日・${DAY_LABEL[c0.kind]}</small>`, !!plan.real || !plan.dayPick, () => { plan.dayPick = undefined; });
+      const sec = section('出発する日と混雑', grid(false, auto, ...(plan.real ? [] : PICKS).map((d) => opt(`<b>${esc(d.label)}</b><small>${esc(d.note)}</small>`, plan.dayPick === d.id, () => { plan.dayPick = d.id; }))));
+      const now = { ...season(), week: plan.real ? cal.week : weekOf(plan.dayPick) };
+      const full = planStops(plan).some((n) => n.includes('槍')) && region === 'alps' ? [0, 1, 2, 3].slice(0, plan.nights + 1).filter((d) => tentFullAt(now, d) !== null) : [];
+      if (full.length && plan.stay === 'tent') sec.insertAdjacentHTML('beforeend', `<p class="note">槍ヶ岳山荘のテント場（39 張）は、${full.length > 1 ? `${full[0] + 1}〜${full.at(-1)! + 1}` : full[0] + 1} 日目は ${Math.min(...full.map((d) => tentFullAt(now, d)!))} 時ごろに埋まりそうです。間に合わなければ、殺生ヒュッテのテント場へ下ります。</p>`);
+      body.appendChild(sec);
     }
     const ev = eventOf(plan);
     if (ev) {

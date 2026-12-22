@@ -362,7 +362,7 @@ function start(p: Plan, tutorial = false) {
   const sel = selOf(w.c);
   const way = tutorial || rid === 'fuji' ? null : wayFor(planStops(p)[0], p.season, p.startHour, p.way);
   state = newGame({
-    terrain: t, season: p.season, fall: fallOf(p), play: p.play, fitness: p.fitness, packing: p.packing, pack: p.pack, partySize: p.party,
+    terrain: t, season: p.season, fall: fallOf(p), dayPick: p.dayPick, play: p.play, fitness: p.fitness, packing: p.packing, pack: p.pack, partySize: p.party,
     stops: planStops(p), startHour: p.startHour, weather: p.weather === 'auto' ? undefined : p.weather, hazard: p.hazard, bugs: comfort.bugs, real: tutorial ? undefined : p.real,
     seed: (tutorial ? undefined : p.wx) ?? Math.floor(Math.random() * 1e6), after: tutorial ? null : planUi.eventOf(p)?.what ?? null,
     chara: { id: w.c.id, name: w.c.name, fit: w.fit, injury: w.c.injury }, money: Math.max(0, w.cs.money - (way?.yen ?? 0)),

@@ -8,6 +8,7 @@ import { type Terrain } from './terrain.ts';
 import { has } from './gear.ts';
 import { fallAt, type SeasonDef } from './season.ts';
 import { sunriseJam } from './fujiplay.ts';
+import { dayMul, dayOf } from './crowd.ts';
 import type { GameState, Npc } from './state.ts';
 
 export type NpcKind = 'hiker' | 'guide' | 'runner' | 'staff' | 'solo' | 'tour' | 'student' | 'family' | 'photo' | 'porter' | 'rescue' | 'abroad' | 'tourist';
@@ -108,16 +109,16 @@ export function crowdMul(s: GameState): number {
     const k = s.terrain.places.find((p) => p.name === '涸沢ヒュッテ');
     if (k && Math.hypot(k.x - s.player.x, k.z - s.player.z) < 1200) return leafCrowd(s.season, s.day) + 0.2;
   }
-  if (s.terrain.region.id !== 'takao' || !nearTakaoTop(s)) return 1;
+  if (s.terrain.region.id !== 'takao' || !nearTakaoTop(s)) return dayMul(s);
   return isWeekend(s) ? 3 : 1.8;
 }
 /** 紅葉の涸沢の混み方（0 はふだんどおり）。見頃の週末はテントがふだんの 2 倍をこえる（倍率は推定） */
 export function leafCrowd(se: SeasonDef, day: number): number {
   const f = fallAt(se, 2300);
   if (f.turn < 0.7 || f.drop > 0.6) return 0;
-  return (se.day + day) % 7 >= 5 ? 2.2 : 1.4;
+  return dayOf(se, day).off ? 2.2 : 1.4;
 }
-export const isWeekend = (s: GameState) => (s.season.day + s.day) % 7 >= 5;
+export const isWeekend = (s: GameState) => dayOf(s.season, s.day).off;
 
 // ---------------------------------------------------------------- 困っている人・危なっかしい人
 

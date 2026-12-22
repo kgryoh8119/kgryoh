@@ -4,6 +4,7 @@
 // ・水が減っていれば小屋で足す。ひどく疲れたら座って休む（ヘッドランプはゲームが自動でつける）
 // ・岩場（ヘルメットの区間）では慎重に歩き、ヘルメットをかぶる
 // ・滑落したら、針が緑に入った瞬間に止める。出血・骨折はすぐ手当て
+import { tentFull } from '../src/sim/crowd.ts';
 import { HOT } from '../src/sim/legs.ts';
 import { tentOf } from '../src/sim/camp.ts';
 import { cloneTerrain, type Terrain } from '../src/sim/terrain.ts';
@@ -109,7 +110,7 @@ function sleepHow(s: GameState): Action | null {
   const bag = has(s.gear, 'sleepingWinter') || has(s.gear, 'sleeping');
   if (!here.open && h?.winterRoom && bag && here.place.kind !== 'tentsite') return 'stay:winter';
   const site = here.place.kind === 'tentsite' || !!h?.tent;
-  if (site && !!tentOf(s.gear) && (here.open || s.season.id === 'winter')) return 'stay:tent';
+  if (site && !!tentOf(s.gear) && !tentFull(s, h?.name) && (here.open || s.season.id === 'winter')) return 'stay:tent';
   return null;
 }
 

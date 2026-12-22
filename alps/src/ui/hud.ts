@@ -4,6 +4,7 @@ import { lang, LANG_LABEL, setLang, tr } from '../i18n/index.ts';
 import { koyariSection } from './koyari.ts';
 import { wbgtLabel } from '../sim/heat.ts';
 import { HOT, legNotes } from '../sim/legs.ts';
+import { DOW, dayOf, tentFull } from '../sim/crowd.ts';
 import { clamp } from '../sim/noise.ts';
 import { clockText } from '../sim/log.ts';
 import { dateText } from '../sim/season.ts';
@@ -670,7 +671,7 @@ export function createHud(o: HudOpts): Hud {
     const note = (t: string) => extra.push(`<p class="note">${esc(t)}</p>`);
     if (q?.id === 'desk' && h) {
       if (h.lodge) btns.push(btn(checked ? '宿泊の手続き済み' : '泊まる', `1 泊 2 食 ${yen(h.lodge * n)}・朝 4:30 まで`, 'stay:lodge', checked, checked));
-      if (h.tent) btns.push(btn('テントを張る（外）', tentOf(g) ? yen(h.tent.price * n) : 'テントがない', 'stay:tent', false, !tentOf(g)));
+      if (h.tent) btns.push(btn('テントを張る（外）', tentFull(s, h.name) ? '満杯（39 張）' : tentOf(g) ? yen(h.tent.price * n) : 'テントがない', 'stay:tent', false, !tentOf(g)));
       if (h.charge) btns.push(btn('スマホを充電', h.charge === 'guest' ? (checked ? '宿泊者・1 時間' : '宿泊者のみ') : `${yen(h.charge)}・1 時間`, 'charge', false, h.charge === 'guest' && !checked));
       btns.push(btn('天気を聞く', '予報を教えてもらう', 'askWeather'));
       const [m, dd] = monthDay(s);
@@ -762,7 +763,7 @@ export function createHud(o: HudOpts): Hud {
     const checked = s.checkedIn === h.name;
     const btns: HTMLElement[] = [];
     if (h.lodge) btns.push(btn(checked ? '宿泊の手続き済み' : '泊まる', `1 泊 2 食 ${yen(h.lodge * people)}・朝 4:30 まで`, 'stay:lodge', checked, !open || checked));
-    if (h.tent) btns.push(btn('テントを張る', tentOf(g) ? `${yen(h.tent.price * people)}` : 'テントがない', 'stay:tent', false, !tentOf(g)));
+    if (h.tent) btns.push(btn('テントを張る', tentFull(s, h.name) ? '満杯（39 張）' : tentOf(g) ? `${yen(h.tent.price * people)}` : 'テントがない', 'stay:tent', false, !tentOf(g)));
     if (h.winterRoom && !open) btns.push(btn('冬期小屋に泊まる', yen(h.winterRoom * people), 'stay:winter'));
     if (h.water !== null) btns.push(btn(h.water === 0 ? '水をくむ' : '水を買う', `水筒 ${g.n.water.toFixed(1)} / ${g.bottleL.toFixed(1)} L`, 'buy:water', false, !open));
     if (h.shop) btns.push(btn('行動食を買う', '2 個 600 円', 'buy:snack', false, !open));
@@ -841,7 +842,8 @@ export function createHud(o: HudOpts): Hud {
       state = s;
       const p = s.player;
       $('clock').textContent = clockText(s.clock);
-      $('date').textContent = `${dateText(s.season, s.day)}・${s.day + 1}日目`;
+      const wd = dayOf(s.season, s.day);
+      $('date').textContent = `${dateText(s.season, s.day)}（${DOW[wd.dow]}${wd.off && wd.dow < 5 ? '・休' : ''}）・${s.day + 1}日目`;
       const w = WEATHER[s.weather.kind];
       $('wxIcon').textContent = s.light < 0.25 && s.weather.kind === 'clear' ? '🌙' : w.icon;
       $('wxTxt').innerHTML = `${esc(w.label)} ${s.env.airC.toFixed(0)}℃<br><small>体感 ${s.env.feelOut.toFixed(0)}℃・風 ${s.env.windOut.toFixed(0)} m/s</small>`;

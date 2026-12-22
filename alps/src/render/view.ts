@@ -548,7 +548,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     syncKoyari(s, dt * scale, anim, fast);
     // すれ違う人（近い人から。画質が低いときは少なめ）
     // 人だかり（高尾山の山頂や駅）と団体では、少し多めに
-    const many = s.npcs.some((n) => n.still || n.party >= 4);
+    const many = s.npcs.some((n) => n.still || n.queue || n.party >= 4);
     const maxN = quality === 'low' ? (many ? 4 : 3) : quality === 'mid' ? (many ? 8 : 5) : many ? 11 : 6;
     const near = s.npcs
       .map((n) => ({ n, d: Math.hypot(n.x - p.x, n.z - p.z) }))

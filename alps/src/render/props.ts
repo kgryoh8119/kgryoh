@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { fallAt, type SeasonDef } from '../sim/season.ts';
 import { leafCrowd } from '../sim/folk.ts';
+import { nightMul } from '../sim/crowd.ts';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { clamp, smoothstep } from '../sim/noise.ts';
 import { S, V, heightAt, heightBase, insideHut, type Terrain, type HutBox } from '../sim/terrain.ts';
@@ -622,7 +623,7 @@ export function createProps(): Props {
       if (p.kind !== 'tentsite' || Math.hypot(p.x - px, p.z - pz) > 900) continue;
       let k = 0;
       // 置き場所は sim/tents.ts（道・小屋・ヘリポート・水面を避けた平らな所）
-      for (const { x, z, ang, a } of tentSpots(t, p, p.name.includes('涸沢') ? t.season.crowd * (leafCrowd(t.season, 0) || 1) : t.season.crowd)) {
+      for (const { x, z, ang, a } of tentSpots(t, p, p.name.includes('涸沢') ? t.season.crowd * (leafCrowd(t.season, 0) || 1) : t.season.crowd * nightMul(t.season, 0))) {
         const near = inNear(x, z, 2);
         const ty = (near ? heightAt(t, x, z) : heightBase(t, x, z)) - 0.05;
         put(tents, near, x, ty, z, ang, 1, 1, 1, TENT_COL[k % TENT_COL.length]);

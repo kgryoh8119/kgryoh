@@ -27,6 +27,7 @@ import { bearAct, bearWalk, newBear, stepBear } from './bear.ts';
 import { moonAt, moonlight } from './moon.ts';
 import { removeLeech, stepLeech } from './leech.ts';
 import { coolDown, heatSpeed, hotDay, newHeat, stepHeat } from './heat.ts';
+import { nightMul, queueGate, stepQueue, tentFull, weekOf, weekOfDate, type DayPick } from './crowd.ts';
 import { careFoot, legsMoved, legsRest, legsSlept, legsSpeed, legsTired, newLegs } from './legs.ts';
 import { hiveQuiet, placeHives, stepHives, stungSpeed } from './hive.ts';
 import { stepToilet, TOILET_YEN, useKit } from './toilet.ts';
@@ -86,6 +87,8 @@ export interface NewGameOptions {
   season?: SeasonId;
   /** 秋の日付（season.ts の FALLS）。なければ 10 月上旬 */
   fall?: Fall;
+  /** 出発する日：平日・週末・連休（なければ暦どおり） */
+  dayPick?: DayPick;
   play?: PlayMode;
   fitness?: FitnessId;
   /** 主人公の種類（chara.ts）。fitness より優先 */
@@ -131,6 +134,7 @@ export function newGame(o: NewGameOptions): GameState {
   const rd = o.real ? wxDate(o.real.date) : null, on = rd ? { month: rd.m, day: rd.d } : undefined;
   const want = withDate(withFall(seasonOf(terrain.region, seasonId), o.fall), on);
   if (terrain.season.id !== seasonId || terrain.season.month !== want.month || terrain.season.day !== want.day) applySeason(terrain, seasonId, o.fall, on);
+  terrain.season = { ...terrain.season, week: o.real ? weekOfDate(o.real.date) : weekOf(o.dayPick) };
   const season = terrain.season;
   const seed = o.seed ?? 3180;
   const stopNames = o.stops?.length ? o.stops : ['槍ヶ岳山荘'];
@@ -337,7 +341,8 @@ export function step(s: GameState, input: Input, dtReal: number) {
   if (!reason && (s.koyari?.stage === 'up' || s.koyari?.stage === 'down')) s.scaleCap = Math.min(s.scaleCap ?? Infinity, 3);
   if (s.rescue && !s.rescue.told) s.scaleCap = Math.min(s.scaleCap ?? Infinity, 1.5);
   // 小屋の中を歩いているあいだに、何時間もたってしまわないようにする
-  const scale = reason ? 1 : Math.min(s.timeScale, s.scaleCap ?? Infinity, s.inside ? 10 : Infinity);
+  // ハシゴ待ちの列では、待つあいだだけ早送りにする
+  const scale = reason ? 1 : s.queue && p.blocked?.startsWith('順番') ? Math.max(s.timeScale, 60) : Math.min(s.timeScale, s.scaleCap ?? Infinity, s.inside ? 10 : Infinity);
   let remain = Math.min(dtReal, 0.1) * scale;
   const maxSub = scale <= 1 ? 0.05 : 0.5;
   let guard = 0;
@@ -487,6 +492,7 @@ function substep(s: GameState, input: Input, dt: number) {
   if (s.party.length && !s.koyari) stepParty(s, dt);
   const quiet = (s as GameState & { quiet?: boolean }).quiet;
   // 小屋の中にいるあいだは、外の人・動物は動かさない
+  stepQueue(s, dt);
   if (!quiet && !s.inside) { stepNpcs(s, dt); stepAnimals(s, dt); }
   checkPlace(s);
   if (s.rescue) stepRescue(s, dt);
@@ -772,6 +778,8 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
   }
   if (g > (oc ? oc.lim : TUNE.maxUp * lim)) { p.blocked = '急すぎて登れない'; p.speed = 0; return; }
   if (g < -(oc ? oc.lim : TUNE.maxDown * lim)) { p.blocked = '崖だ。ここからは下れない'; p.speed = 0; return; }
+  const line = queueGate(s, dx, dz);
+  if (line) { p.blocked = line; p.speed = 0; p.metabolicW = BASAL_W * 1.3; return; }
   const info = SURFACES[here.surf];
   const fj = t.region.id === 'fuji' ? fujiPace(s, here, g, dt, input.hurry || p.pace === 'fast') : null;
   let v = walkSpeed(g) * info.speed * (fj?.mul ?? 1) * (p.fit.speedMul ?? 1) * (oc ? oc.speed : 1);
@@ -1816,7 +1824,7 @@ function stay(s: GameState, kind: 'lodge' | 'tent' | 'bivy' | 'winter') {
     feelC = () => 15;
     clo = 2.6; // 布団
     const leaf = h.name.startsWith('涸沢') ? leafCrowd(s.season, s.day) : 0;
-    const crowd = Math.min(1.3, s.season.crowd * (leaf || 1)) * (s.clock > 14 ? 1 : 0.8);
+    const crowd = Math.min(1.3, s.season.crowd * (leaf || nightMul(s.season, s.day))) * (s.clock > 14 ? 1 : 0.8);
     if (leaf > 2) notes.push('紅葉の週末。夕食は何回にも分けて、廊下まで人でいっぱい');
     quality = 0.92 - 0.25 * crowd * (h.cap && h.cap > 300 ? 1 : 0.6);
     if (crowd > 0.8) notes.push('混雑していて、布団 1 枚に 2 人の窮屈な夜');
@@ -1850,6 +1858,10 @@ function stay(s: GameState, kind: 'lodge' | 'tent' | 'bivy' | 'winter') {
     const tent = tentOf(g);
     if (!tent) { say(s, 'テントを持っていない', 'warn'); return; }
     if (!here!.open && s.season.id !== 'winter') { say(s, 'テント場の受付が閉まっている（営業期間外）', 'warn'); return; }
+    if (here!.open && tentFull(s, h?.name)) {
+      say(s, `${h!.name}のテント場は満杯（39 張）。小屋の人：「殺生ヒュッテのテント場まで下りてください。小屋の中なら泊まれます」`, 'warn', 3.5);
+      return;
+    }
     const price = h?.tent?.price ?? 2000;
     if (here!.open && !pay(s, hutPrice(s, price), 'テント場')) return;
     where = site.name;

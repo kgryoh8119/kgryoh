@@ -125,7 +125,7 @@ export function stepNpcs(s: GameState, dt: number) {
   const crowd = s.season.crowd * crowdMul(s);
   const maxN = Math.round(2 + 10 * crowd * timeF);
   let moving = 0;
-  for (const n of s.npcs) if (!n.still) moving++;
+  for (const n of s.npcs) if (!n.still && !n.queue) moving++;
   if (moving < maxN && chance(s.rng, (dt / 60) * crowd * timeF * 1.2 * (jam ? 6 : 1))) spawnNpc(s, jam ? { toward: false } : {});
   stepCrowds(s, timeF);
   for (let i = s.npcs.length - 1; i >= 0; i--) {
@@ -155,11 +155,11 @@ export function stepNpcs(s: GameState, dt: number) {
     }
     // 近づいてきたら道を譲る（下ってくる人が譲るのがマナー）
     const ahead = pointAt(n, n.s + n.dir * 2);
-    const goingDown = ahead.y < n.y - 0.2;
+    const goingDown = !n.queue && ahead.y < n.y - 0.2;
     const approaching = (ahead.x - n.x) * (p.x - n.x) + (ahead.z - n.z) * (p.z - n.z) > 0;
     if (dP < 7 && approaching && goingDown) n.wait = Math.max(n.wait, n.aside > 0.8 ? 0 : 2);
     // 登ってくる人に道をゆずる（登り優先。ただし譲り合う）。立ち止まって待っていると、お礼を言って通っていく
-    if (!goingDown && !n.thanked && !n.trouble && !p.moving && dP < 8 && !p.fit.skills?.includes('bear')) {
+    if (!goingDown && !n.queue && !n.thanked && !n.trouble && !p.moving && dP < 8 && !p.fit.skills?.includes('bear')) {
       if (approaching) n.met = (n.met ?? 0) + dt;
       else if ((n.met ?? 0) > 1.5) {
         n.thanked = n.greeted = true;
@@ -210,7 +210,7 @@ export function stepNpcs(s: GameState, dt: number) {
       say(s, `すれ違った${KIND_NAME[n.kind]}「${text}」${extra}`, 'info');
       p.mental = Math.min(100, p.mental + 1.5 * (p.fit.greetMul ?? 1));
     }
-    if (n.wait > 0) n.wait -= dt;
+    if (n.queue) { /* 列の位置は crowd.ts で決める */ } else if (n.wait > 0) n.wait -= dt;
     else {
       const a = pointAt(n, n.s), b = pointAt(n, n.s + n.dir * 1.5);
       const g = (b.y - a.y) / 1.5;
@@ -231,6 +231,7 @@ export function stepNpcs(s: GameState, dt: number) {
 /** 脇へ寄る量（道の中心から右が正、m）。近くにだれもいなければ 0 */
 function asideTarget(s: GameState, n: Npc, ni: number, yield_: boolean): number {
   // 道を外れている人：声をかけるまで、道の横の草の中にいる
+  if (n.queue) return 0;
   if (n.trouble === 'offtrail' && !n.helped) return 2.4;
   const q = pointAt(n, n.s), q2 = pointAt(n, n.s + n.dir);
   let tx = q2.x - q.x, tz = q2.z - q.z;

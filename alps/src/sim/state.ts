@@ -217,6 +217,8 @@ export interface Npc {
   nth: number;
   /** 動かずにいる人（山頂や駅の人だかり） */
   still?: boolean;
+  /** ハシゴ待ちの列に並んでいる（crowd.ts） */
+  queue?: boolean;
   /** 困っていること・危なっかしいこと（folk.ts）と、声をかけたか */
   trouble?: TroubleId;
   helped?: boolean;
@@ -460,6 +462,8 @@ export interface GameState {
     /** 手を貸した回数と、これまでに会った困りごと */
     helped?: number; helpSeen?: TroubleId[];
     /** 道をゆずった回数・トイレの協力金を払った回数（13-3） */
+    /** ハシゴ待ちで並んだ時間（秒） */
+    queued?: number;
     yielded?: number; tipped?: number;
     /** クマに襲われて、防御姿勢で耐えた */
     guarded?: boolean;
@@ -514,6 +518,9 @@ export interface GameState {
   heat: Heat;
   /** 膝・筋肉痛・靴擦れ（legs.ts） */
   legs: Legs;
+  /** 穂先のハシゴ待ち（crowd.ts）と、並び終えた時刻 */
+  queue?: import('./crowd.ts').Queue | null;
+  queueDone?: Record<number, number>;
   hives: Hive[];
   stung?: number;
   /** クマに会ったときの行動（bear.ts） */
