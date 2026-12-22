@@ -72,12 +72,17 @@ export const SUMMITS: Record<string, number> = {
   北穂高岳: 3106, 涸沢岳: 3110, 奥穂高岳: 3190, ジャンダルム: 3163, 前穂高岳: 3090, 西穂高岳: 2909, 西穂独標: 2701, 間ノ岳: 2907, 天狗ノ頭: 2909,
 };
 
+/** 地図の山の点がずれているもの（細かい標高の頂の座標）。独標は OSM の座標（36.27254, 137.62639）のそばの 2,702 m の峰 */
+const TOP_AT: Record<string, [number, number]> = { 西穂独標: [5715, 16734] };
+/** 縦走路が頂を通る山。地図の線は 20 m ほど横を通っているので、頂へ寄せる（ジャンダルム・奥穂の頂は、実物も縦走路から少し外れる） */
+const THROUGH = ['北穂高岳', '西穂高岳', '間ノ岳', '西穂独標', '天狗ノ頭'];
+
 /**
  * 岩稜の地形を作る。h（15 m 格子）は岩稜の所を細かい標高に合わせて書き換える。base は h を三次補間した高さ。
  * 寄せた登山道と、頂に合わせた山の点も返す
  */
 export function buildRidge<P extends { name: string; kind: string; x: number; z: number }>(h: Float32Array, nx: number, nz: number, cell: number,
-  base: (x: number, z: number) => number, paths: Line[], places: P[]): { ridge: Ridge; paths: Line[]; places: P[] } {
+  base: (x: number, z: number) => number, paths: Line[], places: P[]): { ridge: Ridge; paths: Line[]; places: P[]; cliffs: number[] } {
   const { h: raw, mask } = decode(), W = D.nx, H = D.nz, N = W * H;
   // 範囲のふちからの距離（面取り）→ 効き方
   const e = new Float32Array(N);
@@ -85,17 +90,24 @@ export function buildRidge<P extends { name: string; kind: string; x: number; z:
   const rel = (k: number, q: number, c: number) => { if (e[q] + c < e[k]) e[k] = e[q] + c; };
   for (let j = 1; j < H - 1; j++) for (let i = 1; i < W - 1; i++) { const k = j * W + i; if (mask[k]) { rel(k, k - 1, 3); rel(k, k - W, 3); rel(k, k - W - 1, 4.24); rel(k, k - W + 1, 4.24); } }
   for (let j = H - 2; j > 0; j--) for (let i = W - 2; i > 0; i--) { const k = j * W + i; if (mask[k]) { rel(k, k + 1, 3); rel(k, k + W, 3); rel(k, k + W + 1, 4.24); rel(k, k + W - 1, 4.24); } }
+  matchGrid(h, nx, nz, cell, raw, mask);
   const T = new Float32Array(N);
   for (let k = 0; k < N; k++) if (mask[k]) {
     const b = base(D.x0 + (k % W) * STEP, D.z0 + Math.floor(k / W) * STEP);
-    T[k] = b + (raw[k] / 10 - b) * sm(2, 28, e[k]);
+    T[k] = b + (raw[k] / 10 - b) * sm(2, 14, e[k]);
   }
+  const crowns: [number, number][] = [];
+  const crown = (k: number, y: number) => {
+    const add = y - T[k];
+    for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) T[k + b * W + a] = Math.min(y, T[k + b * W + a] + add * Math.max(0, 1 - Math.hypot(a, b) / 2.6));
+  };
   // 山頂：いちばん高い点を公表の標高に。山の点もそこへ移す
   const outPlaces = places.map((p) => {
     const y = p.kind === 'peak' ? SUMMITS[p.name] : undefined;
     if (y === undefined) return p;
     let best = -1;
-    const ci = Math.round((p.x - D.x0) / STEP), cj = Math.round((p.z - D.z0) / STEP);
+    const [px, pz] = TOP_AT[p.name] ?? [p.x, p.z];
+    const ci = Math.round((px - D.x0) / STEP), cj = Math.round((pz - D.z0) / STEP);
     for (let b = -8; b <= 8; b++) for (let a = -8; a <= 8; a++) {
       const k = (cj + b) * W + ci + a;
       // 頂は、まわり 6 m の中でいちばん高い点のうち、地図の点に近く、公表の標高に近いもの
@@ -105,13 +117,14 @@ export function buildRidge<P extends { name: string; kind: string; x: number; z:
       if (top && (best < 0 || T[k] > T[best])) best = k;
     }
     if (best < 0) return p;
-    const add = y - T[best];
-    for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) T[best + b * W + a] = Math.min(y, T[best + b * W + a] + add * Math.max(0, 1 - Math.hypot(a, b) / 2.6));
+    crown(best, y);
+    crowns.push([best, y]);
     return { ...p, x: D.x0 + (best % W) * STEP, z: D.z0 + Math.floor(best / W) * STEP };
   });
   const tops = outPlaces.filter((p) => p.kind === 'peak' && SUMMITS[p.name]);
-  const outPaths = snapPaths(paths, T, e, tops);
+  const outPaths = snapPaths(pullToTops(paths, outPlaces.filter((p) => p.kind === 'peak' && THROUGH.includes(p.name))), T, e, tops);
   bench(outPaths, T, e);
+  for (const [k, y] of crowns) crown(k, y); // 道をならして低くなった頂を戻す
   // 15 m 格子の点（細かい格子の点と重なる）も同じ高さに。遠くから見た形と、斜面の分け方に使う
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const a = (i * cell - D.x0) / STEP, b = (j * cell - D.z0) / STEP;
@@ -136,7 +149,75 @@ export function buildRidge<P extends { name: string; kind: string; x: number; z:
       w[o + b * M + a] = Math.round(255 * sm(2, 28, e[k]));
     }
   }
-  return { ridge: { x0: D.x0, z0: D.z0, bx, bz, index, d, w }, paths: outPaths, places: outPlaces };
+  // 進めない崖のマス（15 m）：細かい標高で 60° 以上の所が 3 割を超えるもの
+  const cliffs: number[] = [];
+  for (let j = 1; j < nz - 1; j++) for (let i = 1; i < nx - 1; i++) {
+    const a = (i * cell - D.x0) / STEP, b = (j * cell - D.z0) / STEP;
+    if (a < 4 || b < 4 || a > W - 5 || b > H - 5 || !mask[b * W + a] || e[b * W + a] < 12) continue;
+    let steep = 0;
+    for (let q = -2; q <= 2; q++) for (let r = -2; r <= 2; r++) {
+      const k = (b + q) * W + a + r;
+      if (Math.hypot(T[k + 1] - T[k - 1], T[k + W] - T[k - W]) > 2 * STEP * Math.sqrt(3)) steep++;
+    }
+    if (steep > 7) cliffs.push(j * nx + i);
+  }
+  return { cliffs, ridge: { x0: D.x0, z0: D.z0, bx, bz, index, d, w }, paths: outPaths, places: outPlaces };
+}
+
+/** 15 m 格子を細かい標高に合わせ、範囲の外へは、ふちの差を 120 m かけて薄める（ふちに段や溝を作らない） */
+function matchGrid(h: Float32Array, nx: number, nz: number, cell: number, raw: Int16Array, mask: Uint8Array) {
+  const n = cell / STEP, i0 = Math.max(1, Math.floor(D.x0 / cell) - 9), i1 = Math.min(nx - 2, Math.ceil((D.x0 + D.nx * STEP) / cell) + 9);
+  const j0 = Math.max(1, Math.floor(D.z0 / cell) - 9), j1 = Math.min(nz - 2, Math.ceil((D.z0 + D.nz * STEP) / cell) + 9);
+  const w = i1 - i0 + 1, res = new Float32Array(w * (j1 - j0 + 1)).fill(NaN);
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const a = i * n - D.x0 / STEP, b = j * n - D.z0 / STEP;
+    if (a >= 0 && b >= 0 && a < D.nx && b < D.nz && mask[b * D.nx + a]) res[(j - j0) * w + i - i0] = raw[b * D.nx + a] / 10 - h[j * nx + i];
+  }
+  const sum = new Float32Array(res.length), wt = new Float32Array(res.length), near = new Float32Array(res.length).fill(99);
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const k = (j - j0) * w + i - i0;
+    if (Number.isNaN(res[k])) continue;
+    // ふちの点だけが外へ広がる
+    if (i > i0 && i < i1 && j > j0 && j < j1 && ![k - 1, k + 1, k - w, k + w].some((q) => Number.isNaN(res[q]))) continue;
+    for (let b = -8; b <= 8; b++) for (let a = -8; a <= 8; a++) {
+      const ii = i + a, jj = j + b, d = Math.hypot(a, b);
+      if (d > 8 || ii < i0 || jj < j0 || ii > i1 || jj > j1) continue;
+      const q = k + b * w + a;
+      if (!Number.isNaN(res[q])) continue;
+      const c = 1 / (d * d * d); sum[q] += res[k] * c; wt[q] += c; if (d < near[q]) near[q] = d;
+    }
+  }
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const k = (j - j0) * w + i - i0;
+    if (!Number.isNaN(res[k])) h[j * nx + i] += res[k];
+    else if (wt[k]) h[j * nx + i] += (sum[k] / wt[k]) * (1 - sm(1, 8, near[k]));
+  }
+}
+
+/** 頂を通る縦走路：いちばん近い所を頂へ動かし、前後 60 m でもとの線へ戻す */
+function pullToTops(paths: Line[], tops: { x: number; z: number }[]): Line[] {
+  const seen = new Map<string, number>(), key = (p: [number, number]) => `${Math.round(p[0])},${Math.round(p[1])}`;
+  for (const L of paths) for (const p of L) seen.set(key(p), (seen.get(key(p)) ?? 0) + 1);
+  return paths.map((L0) => {
+    let L = L0;
+    for (const t of tops) {
+      if (!L.some((p) => Math.hypot(p[0] - t.x, p[1] - t.z) < 60)) continue;
+      // 5 m おきに分ける
+      const P: Line = [];
+      L.forEach((p, i) => { if (i) { const a = L[i - 1], n = Math.max(1, Math.round(Math.hypot(p[0] - a[0], p[1] - a[1]) / 5)); for (let k = 1; k < n; k++) P.push([a[0] + ((p[0] - a[0]) * k) / n, a[1] + ((p[1] - a[1]) * k) / n]); } P.push(p); });
+      let m = 0;
+      P.forEach((p, i) => { if (Math.hypot(p[0] - t.x, p[1] - t.z) < Math.hypot(P[m][0] - t.x, P[m][1] - t.z)) m = i; });
+      const dx = t.x - P[m][0], dz = t.z - P[m][1], d = Math.hypot(dx, dz);
+      if (d < 2 || d > 32 || m < 3 || m > P.length - 4) continue;
+      // ほかの道との分かれ目は動かさない：そこまでに戻しきる
+      const pinned = (i: number) => (seen.get(key(P[i])) ?? 0) > 1;
+      let lo = 60, hi = 60;
+      for (let k = 0; k <= 12; k++) { if (m - k <= 0 || pinned(m - k)) { lo = Math.min(lo, k * 5); } if (m + k >= P.length - 1 || pinned(m + k)) { hi = Math.min(hi, k * 5); } }
+      if (lo < 10 || hi < 10) continue;
+      L = P.map((p, i) => { const s = Math.abs(i - m) * 5, r = i < m ? lo : hi, f = 1 - sm(0, r, s); return f > 0 ? [p[0] + dx * f, p[1] + dz * f] : p; });
+    }
+    return L;
+  });
 }
 
 /** 細かい格子の高さ・ふちからの距離 */
