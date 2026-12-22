@@ -174,8 +174,8 @@ const featherLen = (t: number, phi: number) => table([0, 2, 4, 6, 7, 8.5, 10, 11
 const fall = (t: number, phi: number) => (t < 6.5 ? 0.18 * sm(15, 60, phi) * sm(170, 120, phi) : 0.05);
 
 /** 腹の白の境目（背からの角度・度）。オスは翼の下から白、メスは脇まで褐色 */
-const bellyMale = (t: number) => table([0, 1.5, 5.2, 6.2, 7, 7.6], [100, 104, 108, 128, 158, 190], t);
-const bellyFemale = (t: number) => table([0, 1.5, 3, 5, 6, 6.6], [126, 134, 146, 152, 168, 190], t);
+const bellyMale = (t: number) => table([0, 1.5, 5.2, 6.2, 7, 7.6], [100, 104, 108, 128, 158, 400], t);
+const bellyFemale = (t: number) => table([0, 1.5, 3, 5, 6, 6.6], [126, 134, 146, 152, 168, 400], t);
 
 function paintAdult(k: Skin, m: SkinMap, male: boolean, mix: Plumage) {
   k.fill(W1);
@@ -202,7 +202,7 @@ function paintAdult(k: Skin, m: SkinMap, male: boolean, mix: Plumage) {
         const ph = phi + (phi > 1 ? (s - 0.5) * step * 0.35 : 0);
         const tt = m.tOf(Math.max(0, u + ((hash(s * 77, row) - 0.5) * 0.18 * L) / m.du(u)));
         const pat = only(tt, ph, s);
-        if (pat) k.feather(tt, ph, L, L * 0.8, fall(tt, ph), s, pat, pat === white ? wsh : 0.36);
+        if (pat) k.feather(tt, ph, L, L * 0.8, fall(tt, ph), s, pat, pat === white ? wsh : wsh === 0 && t > 6 ? 0.36 * sm(7.4, 6.2, t) : 0.36);
       }
       u += (0.4 * L0) / m.du(u);
       row++;

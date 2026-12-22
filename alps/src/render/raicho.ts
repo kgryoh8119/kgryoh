@@ -63,8 +63,8 @@ export function plumageAt(doy: number): Plumage {
 /** 横から見た輪郭：背の点（dz, dy）・腹の点（vz, vy）・半分の幅 w。地面が y = 0、前が +z（m） */
 type St = [dz: number, dy: number, vz: number, vy: number, w: number];
 const REST: St[] = [
-  [-0.180, 0.1015, -0.174, 0.0860, 0.016], // 0 上尾筒の先
-  [-0.157, 0.1215, -0.146, 0.0670, 0.033],
+  [-0.203, 0.0935, -0.187, 0.0790, 0.0175], // 0 上尾筒の先
+  [-0.160, 0.1195, -0.149, 0.0660, 0.033],
   [-0.120, 0.1490, -0.107, 0.0500, 0.0495],
   [-0.074, 0.1700, -0.064, 0.0390, 0.0610],
   [-0.027, 0.1810, -0.021, 0.0355, 0.0660], // 4 いちばん太い所
@@ -644,7 +644,7 @@ export function createRaicho(sex0: RaichoSex = 'f'): RaichoView {
       // 頭を下げてついばみ、すぐ少し戻す（数回続けて、間に頭を上げる）
       const burst = Math.floor(x) % 4 !== 3;
       const k = (cyc < 0.0 ? 0 : sm(0.0, 0.18, cyc) * (1 - sm(0.32, 0.55, cyc))) * (burst ? 1 : 0), low = burst ? 0.72 + 0.28 * k : 0;
-      tg = { ...NEUTRAL, neck: lerp(0.3, 1.6, low), head: lerp(-0.24, 0.12, low), reach: lerp(0.82, 1.06, low), lean: lerp(-0.02, 0.44, low), ...walk };
+      tg = { ...NEUTRAL, neck: lerp(0.3, 1.6, low), head: lerp(-0.24, 0.12, low), reach: lerp(0.82, 1.2, low), lean: lerp(-0.02, 0.56, low), ...walk };
     } else if (mode === 'alert') {
       // 体を起こし、首をまっすぐ伸ばして、あたりを見る
       tg = { ...NEUTRAL, neck: 0.3, head: 0.0 + 0.05 * Math.sin(time * 1.1 + a.id), reach: 1.08, slim: 0.8, lean: -0.24, step: P.step };
