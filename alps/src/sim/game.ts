@@ -22,6 +22,7 @@ import { brace, feelsLike, gustOn, newWind, pushOf, stepWind, windNow, windPace 
 import { crackBlock, newSnowState, snowMoved, stepSnow, traceAt, wadeMul, whiteout } from './snowpack.ts';
 import { fordNow, newSpell, rimeAt, stepSpell, type TripEvent } from './spell.ts';
 import { newMapRead, stepMapRead } from './mapread.ts';
+import { HUT_DAY, dinnerAt, lightsOut, sunriseNote } from './hutday.ts';
 import { astrayDir, stepAstray, turnBack } from './astray.ts';
 import { newLost, stepLost, tellPlace, type Told } from './lost.ts';
 import { bearAct, bearWalk, newBear, stepBear } from './bear.ts';
@@ -66,7 +67,7 @@ export type Action =
   | 'airplane' | 'family' | 'saveMap' | 'cancelHut'
   | 'quake' | 'slip' | 'drill' | 'rescueDrill' | 'arrest' | 'aid' | 'bivouac' | 'rescue' | 'weather' | 'autoquake'
   | 'down' | 'rain' | 'careful' | 'lamp' | 'pace' | 'rest' | 'auto' | 'eat' | 'drink' | 'cook' | 'battery' | 'toiletkit' | 'leech' | 'cool' | 'foot' | 'lampred'
-  | `koyari:${'guide' | 'lead' | 'quit' | 'dance' | 'rappel'}` | 'offgo' | 'brace' | 'stay:lodge' | 'stay:tent' | 'stay:bivy' | 'stay:winter' | 'helmet' | 'photo' | `repel:${string}` | `bear:${string}` | `tell:${Told}`
+  | `koyari:${'guide' | 'lead' | 'quit' | 'dance' | 'rappel'}` | 'offgo' | 'brace' | 'stay:lodge' | 'stay:slow' | 'stay:tent' | 'stay:bivy' | 'stay:winter' | 'helmet' | 'photo' | `repel:${string}` | `bear:${string}` | `tell:${Told}`
   /** 小屋の中（interior.ts）：入る・出る・その所へ行く、売店・ストーブ・登山届・受付で天気を聞く */
   | `help:${string}` | 'enter' | 'leave' | `go:${string}` | 'buy:noodle' | 'buy:warmer' | 'buy:map' | `souvenir:${string}` | 'dry' | 'file' | 'askWeather'
   | 'buy:water' | 'buy:snack' | 'buy:meal' | 'buy:beer' | 'charge' | 'bath' | 'clinic' | 'toilet' | 'continue'
@@ -1617,6 +1618,7 @@ function doAction(s: GameState, a: Action) {
     return;
   }
   // ---- 小屋・テント場
+  if (a === 'stay:slow') { stay(s, 'lodge', true); return; }
   if (a.startsWith('stay:')) { stay(s, a.slice(5) as 'lodge' | 'tent' | 'bivy' | 'winter'); return; }
   const here = hutAt(s);
   if (a === 'toilet' && here && !here.hut && here.place.kind === 'trailhead') { s.toilet = 0; say(s, '登山口のトイレを使った', 'info'); return; }
@@ -1625,6 +1627,7 @@ function doAction(s: GameState, a: Action) {
     const h = here.hut;
     if (p.fit.skills?.includes('bear') && here.hut) { say(s, '「クマだ！」小屋は大騒ぎ。売店も使えない（クマは山の水と木の実で）', 'warn', 2); return; }
     if (!here.open) { say(s, `${h.name}は営業期間外（閉まっている）`, 'warn'); return; }
+    if (lightsOut(s.clock) && !s.sandbox && !['buy:water', 'toilet', 'dry', 'clinic'].includes(a)) { say(s, '消灯のあとで、だれもいない。朝になってから', 'warn'); return; }
     if (a === 'buy:water') {
       if (h.water === null) { say(s, 'ここでは水を売っていない', 'warn'); return; }
       const need = Math.max(0, s.gear.bottleL - s.gear.n.water);
@@ -1773,6 +1776,7 @@ export function enterHut(s: GameState): boolean {
   const i = makeInside(s.terrain, here.place, here.hut, open);
   if (!i) { say(s, `${here.place.name}には入れない`, 'warn'); return false; }
   s.inside = i;
+  if (i.manned && lightsOut(s.clock) && !s.sandbox) say(s, '消灯のあとの小屋。みんな眠っている。明かりは手もとだけ、荷物の音も小さく', 'info', 2.5);
   // クマに追われて逃げ込んだときなど：出るころには、外の動物はいなくなっている
   s.animals.length = 0;
   s.auto = false;
@@ -1821,7 +1825,7 @@ function cook(s: GameState) {
 }
 
 /** 泊まる：小屋泊・テント泊・冬期小屋・野宿。朝まで時間を進める */
-function stay(s: GameState, kind: 'lodge' | 'tent' | 'bivy' | 'winter') {
+function stay(s: GameState, kind: 'lodge' | 'tent' | 'bivy' | 'winter', slow = false) {
   const p = s.player, g = s.gear;
   if (kind === 'tent' || kind === 'bivy') leaveHut(s);
   if (p.mode !== 'walk' && p.mode !== 'rest' && p.mode !== 'bivouac') return;
@@ -1859,9 +1863,18 @@ function stay(s: GameState, kind: 'lodge' | 'tent' | 'bivy' | 'winter') {
         say(s, `小屋の人：「予約がないのですね。安全のためにお泊めしますが、次からは予約をお願いします」`, 'warn', 3);
       }
     }
-    dinner = 900; breakfast = 700;
+    // 夕食の時間に間に合ったか（10-6）
+    const table = dinnerAt(s.clock);
+    dinner = table === 'ok' ? 900 : table === 'late' ? 400 : 0; breakfast = 700;
+    if (table === 'late') { notes.push('夕食の時間に間に合わず、残りごはんのおにぎりだけ'); say(s, '小屋の人：「遅かったですね、心配しました。夕食は終わったので、おにぎりだけ用意します」', 'warn', 3); }
+    else if (table === 'none') {
+      quality -= 0.08; p.mental = Math.max(0, p.mental - 5);
+      const k = Math.min(2, g.n.snack); g.n.snack -= k; dinner = 240 * k;
+      notes.push(k ? '消灯のあとに着き、夕食は行動食だけ' : '消灯のあとに着き、夕食はなし');
+      say(s, '消灯のあとに着いた。小屋の人を起こしてしまい、暗い廊下を静かに通って寝床へ', 'warn', 3);
+    } else if (s.clock > HUT_DAY.hope) say(s, '小屋の人：「間に合ってよかった。次は 16 時までに着くつもりで歩いてくださいね」', 'info', 2);
     if (h.charge === 'guest' || typeof h.charge === 'number') { p.phone = 100; notes.push('館内でスマートフォンを充電'); }
-    say(s, `${h.name}に泊まる（1 泊 2 食 ${hutPrice(s, h.lodge).toLocaleString()} 円）。夕食 17:30・消灯 20:00`, 'good', 2);
+    say(s, `${h.name}に泊まる（1 泊 2 食 ${hutPrice(s, h.lodge).toLocaleString()} 円）。${table === 'ok' ? '夕食 17:30・' : ''}消灯 20:00`, 'good', 2);
   } else if (kind === 'winter') {
     if (!h?.winterRoom) { say(s, '冬期小屋がない', 'warn'); return; }
     if (here!.open) { say(s, '営業中は本館に泊まろう', 'info'); return; }
@@ -1931,6 +1944,15 @@ function stay(s: GameState, kind: 'lodge' | 'tent' | 'bivy' | 'winter') {
   }
   else if (selfCook && g.n.snack > 0) { g.n.snack--; p.gut += 240; }
   if (camp) morningCamp(s, camp, report);
+  if (kind === 'lodge') {
+    if (slow) {
+      // 朝食の時間（5:30。冬は起きてから 1 時間後）まで待って、30 分で食べる
+      passTime(s, 5400, { clo: 1.8 });
+      report.notes.push(sunriseNote(s));
+      p.mental = Math.min(100, p.mental + 6); p.fatigue = Math.max(0, p.fatigue - 3);
+      report.to = s.hours; report.hours = report.to - report.from;
+    } else report.notes.push('朝食は弁当にしてもらい、早立ち');
+  }
   s.stats.nights.push({ where, style });
   s.events.push({ type: 'sleep', report });
 }

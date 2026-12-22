@@ -1,5 +1,7 @@
 // 山行の計画（季節・コース・人数・泊まり方・出発時刻・遊び方）と、パッキング（身につける物・何をいくつ持つか）。
 // コースはいつも登山口から始まり、下山口で終わる。山頂は途中の目標
+import { HUT_DAY } from '../sim/hutday.ts';
+import { planSheet } from '../sim/plansheet.ts';
 import type { Prep } from '../sim/app.ts';
 import { packsTent } from '../sim/camp.ts';
 import { dayOfYear, FALLS, SEASON_ORDER, fallOfDate, sunTimes, withDate, withFall, type Fall, type SeasonId } from '../sim/season.ts';
@@ -519,6 +521,14 @@ export function createPlanUi(opts: {
         `<option value="">予約しない</option>${huts.map((q) => `<option${q.place.name === cur ? ' selected' : ''} value="${esc(q.place.name)}">${esc(q.place.name)}（登山口から ${hm(q.h)}）</option>`).join('')}`,
         (v) => { plan.huts = sf.book.map((b, k) => (k === i ? v || null : b)); }));
       kids.push(`<p class="note">${huts.length ? '予約がないと、泊まれても眠りが浅くなります。着けないときは、Mt.app から取り消しの連絡を。' : 'この季節、コースの上に泊まれる小屋はありません。'}本当に登るときは、各小屋の公式の案内で確かめて予約してください。</p>`);
+    }
+    // 小屋の夕食に間に合うか（10-6）
+    if (plan.stay === 'hut' && plan.nights) {
+      planSheet(terrain!, r, { startHour: plan.startHour, huts: sf.book, nights: plan.nights }).legs.filter((q) => q.night).forEach((q, i) => {
+        const h = q.eta % 24, late = h > HUT_DAY.last || h < HUT_DAY.up;
+        if (late) kids.push(`<p class="note lock">⚠ ${i + 1} 泊目（${esc(q.to)}）に着くのは ${clockOf(h)} ごろの見込み。夕食（17:30〜18:30）に間に合いません。早く出るか、手前の小屋にしましょう</p>`);
+        else if (h > HUT_DAY.hope) kids.push(`<p class="note">${i + 1} 泊目（${esc(q.to)}）に着くのは ${clockOf(h)} ごろの見込み。夕食には間に合いますが、16 時までに着けると安心です</p>`);
+      });
     }
     if (sf.suggest) {
       const g = sf.suggest.at, cur = sf.turn?.at, list = new Set<number>([g, ...(cur !== undefined ? [cur] : [])]);

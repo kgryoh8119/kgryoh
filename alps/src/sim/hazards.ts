@@ -1,7 +1,7 @@
 // 足を滑らせる（転倒・滑落）、滑落中の物理、滑落停止のタイミング操作（QTE）
 import { clamp } from './noise.ts';
 import { range, chance } from './rng.ts';
-import { S, SURFACES, gradAt, heightAt, surfaceAt, trailDistAt, inField, type SurfaceId } from './terrain.ts';
+import { S, SURFACES, gradAt, heightAt, groundAt, surfaceAt, trailDistAt, inField, type SurfaceId } from './terrain.ts';
 import { has } from './gear.ts';
 import { say } from './log.ts';
 import type { GameState, Qte, Slide } from './state.ts';
@@ -61,6 +61,22 @@ export function slipRate(f: SlipFactors): number {
 /** 転倒だけで済むか、滑り落ちるかの境目（約 28°） */
 export const SLIDE_MIN_SLOPE = Math.tan(28 / DEG);
 
+/**
+ * 急な所で足を滑らせたとき、谷側へ滑り落ちる割合（残りは、道の上で転ぶ・手で止まる）。値はゲームの推定で、
+ * 大勢を歩かせたときの事故の割合（scripts/accidents.mts）を遭難統計と見比べて決めた
+ */
+export function slideShare(s: GameState, slope: number): number {
+  const p = s.player, g = groundAt(s.terrain, p.x, p.z), over = Math.max(0, Math.atan(slope) * DEG - 28);
+  if (!g.onTrail) return 1;
+  // 急な斜面を横切る登山道でも、足もとは平らに踏まれている
+  if (g.surf === S.TRAIL) return clamp(0.08 + over / 90, 0.08, 0.4);
+  // 雪の上のトレース：アイゼンとピッケルがあれば、足場に残ることが多い
+  if (g.surf === S.SNOW) return clamp((has(s.gear, 'crampons') && has(s.gear, 'axe') ? 0.15 : 0.45) + over / 45, 0, 1);
+  // 鎖場・岩場：鎖や岩をつかんでいる手で止まる。慎重（三点支持）なら、たいてい止まる。疲れ・骨折・急ぎ足だと手が離れる
+  if (g.chain) return clamp((p.careful ? 0.12 : 0.35) + over / 200 + (p.fatigue > 80 ? 0.2 : 0) + (p.pace === 'fast' ? 0.15 : 0) + (p.fracture ? 0.3 : 0) + (s.quake ? 0.3 : 0), 0, 0.9);
+  return 1;
+}
+
 /** 足を滑らせた。緩い所なら転倒、急な所なら滑落が始まる */
 export function triggerSlip(s: GameState, cause: string) {
   const p = s.player;
@@ -68,13 +84,17 @@ export function triggerSlip(s: GameState, cause: string) {
   s.stats.slips++;
   const [gx, gz] = gradAt(s.terrain, p.x, p.z);
   const slope = Math.hypot(gx, gz);
-  if (slope < SLIDE_MIN_SLOPE) {
+  if (slope < SLIDE_MIN_SLOPE || (p.mode === 'walk' && !chance(s.rng, slideShare(s, slope)))) {
     const dmg = range(s.rng, 2, 6);
     p.hp -= dmg;
     p.mental -= 4;
     p.mode = 'down';
     p.modeT = 1.2;
-    if (chance(s.rng, 0.08)) {
+    // 転倒でも骨折する（統計の「転倒」は、滑落と同じくらい多い）
+    if (p.fracture === 0 && chance(s.rng, 0.02)) {
+      p.fracture = 1;
+      say(s, `${cause}：転倒して、${breakBone(s)}`, 'danger', 4);
+    } else if (chance(s.rng, 0.08)) {
       p.bleeding = Math.max(p.bleeding, 0.008);
       say(s, `${cause}：転倒して手を切った（軽い出血）`, 'warn', 2.5);
     } else say(s, `${cause}：転倒した（体力 -${dmg.toFixed(0)}）`, 'warn', 2);

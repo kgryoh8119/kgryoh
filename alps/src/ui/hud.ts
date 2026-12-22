@@ -1,5 +1,6 @@
 // 歩いているときの表示：時刻・天気・標高、体の状態の棒、小さな地図、次の目的地、仲間、できごと、滑落の操作、
 // 下から出る板（持ち物と体・山小屋の設備・地図・記録・メニュー）
+import { dinnerAt } from '../sim/hutday.ts';
 import { lang, LANG_LABEL, setLang, tr } from '../i18n/index.ts';
 import { koyariSection } from './koyari.ts';
 import { wbgtLabel } from '../sim/heat.ts';
@@ -671,7 +672,7 @@ export function createHud(o: HudOpts): Hud {
     const btns: HTMLElement[] = [], extra: (HTMLElement | string)[] = [];
     const note = (t: string) => extra.push(`<p class="note">${esc(t)}</p>`);
     if (q?.id === 'desk' && h) {
-      if (h.lodge) btns.push(btn(checked ? '宿泊の手続き済み' : '泊まる', `1 泊 2 食 ${yen(h.lodge * n)}・朝 4:30 まで`, 'stay:lodge', checked, checked));
+      if (h.lodge) btns.push(...stayBtns(s, h.lodge * n, checked, checked));
       if (h.tent) btns.push(btn('テントを張る（外）', tentFull(s, h.name) ? '満杯（39 張）' : tentOf(g) ? yen(h.tent.price * n) : 'テントがない', 'stay:tent', false, !tentOf(g)));
       if (h.charge) btns.push(btn('スマホを充電', h.charge === 'guest' ? (checked ? '宿泊者・1 時間' : '宿泊者のみ') : `${yen(h.charge)}・1 時間`, 'charge', false, h.charge === 'guest' && !checked));
       btns.push(btn('天気を聞く', '予報を教えてもらう', 'askWeather'));
@@ -727,6 +728,13 @@ export function createHud(o: HudOpts): Hud {
     sheetBody.append(sec('', '<p class="fine">内装は架空のもので、実際の小屋の間取りとは違います。料金は目安です。最新の営業情報は各小屋の公式サイトで確認してください。</p>'));
   }
 
+  /** 泊まり方：早立ちか、ご来光と朝食か。夕食に間に合うかも出す（10-6） */
+  function stayBtns(s: GameState, cost: number, checked: boolean, off: boolean) {
+    if (checked) return [btn('宿泊の手続き済み', '', 'stay:lodge', true, true)];
+    const w = s.season.id === 'winter', t = dinnerAt(s.clock), meal = t === 'ok' ? '夕食 17:30' : t === 'late' ? '夕食はおにぎりだけ' : '夕食なし（消灯のあと）';
+    return [btn('泊まる（早立ち）', `${yen(cost)}・${meal}・朝 ${w ? '6:30' : '4:30'} 発、朝食は弁当`, 'stay:lodge', false, off),
+      btn('泊まる（ご来光と朝食）', `${yen(cost)}・${meal}・朝 ${w ? '8:00' : '6:00'} 発`, 'stay:slow', false, off)];
+  }
   /** 槍ヶ岳山荘：小槍に登る */
   function koyariSec(s: GameState, name: string) { const k = koyariSection(s, name, btn); if (k) sheetBody.append(sec('小槍', ...k)); }
   function renderHut(s: GameState) {
@@ -763,7 +771,7 @@ export function createHud(o: HudOpts): Hud {
     const p = s.player, g = s.gear;
     const checked = s.checkedIn === h.name;
     const btns: HTMLElement[] = [];
-    if (h.lodge) btns.push(btn(checked ? '宿泊の手続き済み' : '泊まる', `1 泊 2 食 ${yen(h.lodge * people)}・朝 4:30 まで`, 'stay:lodge', checked, !open || checked));
+    if (h.lodge) btns.push(...stayBtns(s, h.lodge * people, checked, !open || checked));
     if (h.tent) btns.push(btn('テントを張る', tentFull(s, h.name) ? '満杯（39 張）' : tentOf(g) ? `${yen(h.tent.price * people)}` : 'テントがない', 'stay:tent', false, !tentOf(g)));
     if (h.winterRoom && !open) btns.push(btn('冬期小屋に泊まる', yen(h.winterRoom * people), 'stay:winter'));
     if (h.water !== null) btns.push(btn(h.water === 0 ? '水をくむ' : '水を買う', `水筒 ${g.n.water.toFixed(1)} / ${g.bottleL.toFixed(1)} L`, 'buy:water', false, !open));
@@ -786,7 +794,7 @@ export function createHud(o: HudOpts): Hud {
     modalCard.innerHTML = `<h1>🌅 ${esc(clockText(r.to % 24))} 起床</h1>
       <p>${esc(r.where)}（${esc(STAY_LABEL[r.style])}）</p>
       <table>
-        <tr><td>眠った時間</td><td>${(r.hours).toFixed(1)} 時間（${esc(clockText(r.from % 24))}〜）</td></tr>
+        <tr><td>過ごした時間</td><td>${(r.hours).toFixed(1)} 時間（${esc(clockText(r.from % 24))}〜）</td></tr>
         <tr><td>眠りの質</td><td>${Math.round(r.quality * 100)}%</td></tr>
         <tr><td>夜の最低気温</td><td>${r.minTemp.toFixed(0)}℃</td></tr>
       </table>
