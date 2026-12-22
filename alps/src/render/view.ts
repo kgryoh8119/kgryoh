@@ -66,6 +66,11 @@ export interface TitleScene {
   sea: boolean;
 }
 
+/** 長く露光した写真：星を点で写す・星の動いた跡を写す */
+export type LongShot = 'point' | 'trail';
+/** 明るさの倍率と、星の跡の長さ（時間）。見た目で決めた値 */
+const LONG_GAIN: Record<LongShot, number> = { point: 3.2, trail: 2.4 }, TRAIL_H = 0.5;
+
 export interface View {
   renderer: THREE.WebGLRenderer;
   cam: CamState;
@@ -85,7 +90,7 @@ export interface View {
   cineActive(): boolean;
   skipCine(): void;
   /** 今の画面を写真にする（JPEG の data URL）。stamp は写真の下に入れる文字 */
-  snap(o?: { maxW?: number; q?: number; stamp?: string }): string;
+  snap(o?: { maxW?: number; q?: number; stamp?: string; long?: LongShot | null }): string;
   /** 主人公にポーズをとらせる */
   pose(k: 'cheer' | 'wave' | 'bow' | 'drink' | 'beer'): void;
   /** 撮影モード（自分を前から撮る・景色だけ） */
@@ -828,6 +833,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
   /** 確認用：カメラの位置と見る所を決め打ちにする（自動テストの撮影） */
   const camOverride: { pos: THREE.Vector3 | null; look: THREE.Vector3 } = { pos: null, look: new THREE.Vector3() };
   // ハシゴ・鎖場の高度感：足もとが切れ落ちている所では、画角を少し広げ、カメラを谷の側へ出して下が見えるようにする
+  let shutter: { h: number; gain: number } | null = null;
   function exposureCam(s: GameState | null, px: number, pz: number, dt: number) {
     const t = terrain!;
     let want = 0;
@@ -1095,7 +1101,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     }
     const w = s?.weather;
     sky.update(s, cp, {
-      hour, sunElev: elev, sunAzim: azim, kind: w ? w.kind : title!.weather,
+      hour: hour + (shutter?.h ?? 0), sunElev: elev, sunAzim: azim, kind: w ? w.kind : title!.weather,
       fog: w ? w.now.fog : 0.000012, cloud: w ? w.now.cloud : 0.1, py: s ? s.player.y : cp.y,
       sea: s ? null : title!.sea ? 1 : null,
       doy: s ? dayOfYear(s.season.month, s.season.day) + s.day : title!.doy,
@@ -1104,7 +1110,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     props.setNight(smoothstep(0.55, 0.1, day));
     marks.setNight(smoothstep(0.55, 0.1, day));
     marks.update(dt, hour, ground.inNear, px, pz);
-    renderer.toneMappingExposure = 1.12 + 0.85 * (1 - day);
+    renderer.toneMappingExposure = (1.12 + 0.85 * (1 - day)) * (shutter?.gain ?? 1);
     U.uTarget.value.copy(target);
     // カメラと自分のあいだの岩を透かすのは、ふだんの追うカメラだけ（確認モード・決め打ちのカメラでは透かさない）
     if (roomOn || cam.mode !== 'follow' || !s || cine || photo || camOverride.pos) U.uTarget.value.y = -1e6;
@@ -1256,6 +1262,8 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     skipCine: () => endCine(),
     snap(o = {}) {
       // 描いた直後に読む（描画の外では中身が消えていることがある）
+      const long = o.long && gameRef ? o.long : null;
+      if (long) shutter = { h: 0, gain: LONG_GAIN[long] };
       if (gameRef) render(gameRef, 0);
       const src = renderer.domElement;
       const maxW = o.maxW ?? 1280;
@@ -1265,6 +1273,14 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       c.height = Math.round(src.height * k);
       const g = c.getContext('2d')!;
       g.drawImage(src, 0, 0, c.width, c.height);
+      if (long === 'trail') {
+        // 星の跡：空だけを少しずつ回して描き、明るい方を残して重ねる（比較明合成）
+        g.globalCompositeOperation = 'lighten';
+        const n = Math.max(16, Math.min(72, Math.round(c.width / 14)));
+        for (let i = 1; i <= n; i++) { shutter = { h: (TRAIL_H * i) / n, gain: LONG_GAIN.trail }; render(gameRef!, 0); g.drawImage(src, 0, 0, c.width, c.height); }
+        g.globalCompositeOperation = 'source-over';
+      }
+      if (long) { shutter = null; render(gameRef!, 0); }
       if (o.stamp) {
         const fs = Math.max(14, Math.round(c.width / 34));
         g.font = `bold ${fs}px system-ui, sans-serif`;

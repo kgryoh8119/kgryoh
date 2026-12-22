@@ -11,7 +11,7 @@ import type { SeasonId } from './sim/season.ts';
 import { pickSources, spawnRock, startQuake } from './sim/rockfall.ts';
 import { spawnNpc, spawnAnimal } from './sim/party.ts';
 import type { GameState } from './sim/state.ts';
-import { createView, type TitleScene } from './render/view.ts';
+import { createView, type LongShot, type TitleScene } from './render/view.ts';
 import { createHud } from './ui/hud.ts';
 import { createPlanUi, defaultPlan, fallOf, planRegion, planStops, planTargets, type Plan } from './ui/plan.ts';
 import { REGIONS, regionById, seasonOf, type RegionId } from './sim/regions.ts';
@@ -771,9 +771,19 @@ function openPhoto() {
   document.body.classList.add('photo');
   $('photoUi').classList.remove('hidden');
   setPhotoMode('self');
+  setLong(null);
+  $('phLong').classList.toggle('hidden', !!s.inside || view.starSky().clear < 0.25);
   const pl = s.near ? s.terrain.places.find((q) => q.name === s.near) : null;
   $('photoWhere').textContent = pl?.kind === 'peak' ? `${pl.name} 山頂（${(peakDef(pl.name)?.alt ?? Math.round(pl.y)).toLocaleString()} m）` : pl ? pl.name : `標高 ${Math.round(s.player.y).toLocaleString()} m`;
 }
+/** 夜の長い露光：ふつう → 星を点で → 星の跡 */
+let longShot: LongShot | null = null;
+const LONG_TEXT: Record<LongShot, string> = { point: '星（15 秒）', trail: '星の跡（30 分）' };
+function setLong(v: LongShot | null) { longShot = v; $('phLong').innerHTML = `🌌<small>${v ? LONG_TEXT[v] : 'ふつう'}</small>`; $('phLong').classList.toggle('on', !!v); }
+$('phLong').addEventListener('click', () => {
+  setLong(longShot === null ? 'point' : longShot === 'point' ? 'trail' : null);
+  if (longShot) { setPhotoMode('view'); view.cam.pitch = -0.32; }
+});
 function setPhotoMode(m: 'self' | 'view') {
   if (!state) return;
   view.photoCam(m, state);
@@ -804,15 +814,15 @@ $('phShot').addEventListener('click', () => {
   const pl = s.near ? s.terrain.places.find((q) => q.name === s.near) : null;
   const stamp = pl?.kind === 'peak' ? `${pl.name} ${(peakDef(pl.name)?.alt ?? Math.round(pl.y)).toLocaleString()}m` : where;
   $('photoUi').classList.add('hidden');
-  const src = view.snap({ stamp: `${stamp}  ${dateText(s.season, s.day)}` });
+  const src = view.snap({ stamp: `${stamp}  ${dateText(s.season, s.day)}`, long: longShot });
   $('photoUi').classList.remove('hidden');
   sound.shutter();
   const f = $('flash');
   f.classList.add('snap');
   requestAnimationFrame(() => requestAnimationFrame(() => f.classList.remove('snap')));
-  const ph: Photo = { id: `p${Date.now()}`, src, caption: `${where}${inShot()}`, when: whenText(s), kind: 'photo', course: s.courseId ?? undefined };
+  const ph: Photo = { id: `p${Date.now()}`, src, caption: `${where}${inShot()}${longShot ? `・${LONG_TEXT[longShot]}の露光` : ''}`, when: whenText(s), kind: 'photo', course: s.courseId ?? undefined };
   const ok = savePhoto(ph);
-  highlights.push({ ...ph, src: view.snap({ maxW: 720, q: 0.72 }), kind: 'highlight' });
+  highlights.push({ ...ph, src: longShot ? src : view.snap({ maxW: 720, q: 0.72 }), kind: 'highlight' });
   queued.push('photo');
   // 図鑑：写った動物（画面のまん中・30 m より近く）と、足もとの花・木
   const cam = ok && !check && !s.sandbox ? photoCam() : null;
