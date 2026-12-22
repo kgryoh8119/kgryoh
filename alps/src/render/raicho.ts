@@ -644,7 +644,7 @@ export function createRaicho(sex0: RaichoSex = 'f'): RaichoView {
       // 頭を下げてついばみ、すぐ少し戻す（数回続けて、間に頭を上げる）
       const burst = Math.floor(x) % 4 !== 3;
       const k = (cyc < 0.0 ? 0 : sm(0.0, 0.18, cyc) * (1 - sm(0.32, 0.55, cyc))) * (burst ? 1 : 0), low = burst ? 0.72 + 0.28 * k : 0;
-      tg = { ...NEUTRAL, neck: lerp(0.3, 1.6, low), head: lerp(-0.24, 0.12, low), reach: lerp(0.82, 1.2, low), lean: lerp(-0.02, 0.56, low), ...walk };
+      tg = { ...NEUTRAL, neck: lerp(0.3, 1.6, low), head: lerp(-0.24, -0.02, low), reach: lerp(0.82, 1.03, low), lean: lerp(-0.02, 0.42, low), ...walk };
     } else if (mode === 'alert') {
       // 体を起こし、首をまっすぐ伸ばして、あたりを見る
       tg = { ...NEUTRAL, neck: 0.3, head: 0.0 + 0.05 * Math.sin(time * 1.1 + a.id), reach: 1.08, slim: 0.8, lean: -0.24, step: P.step };
