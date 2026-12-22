@@ -845,6 +845,7 @@ export function createPlanUi(opts: {
       case 'tent': case 'tentWinter': return 'テント場で泊まる';
       case 'gasS': case 'gasL': return 'お湯を沸かす燃料';
       case 'gasCold': return '寒いと、ふつうのガスは火が弱い';
+      case 'toiletkit': return 'トイレのない区間が長いときに。使ったら持ち帰る';
       case 'windscreen': return 'ガスの節約に';
       case 'beacon': case 'probe': case 'shovel': return '雪崩に埋まった人を早く見つけて掘り出す';
       case 'sleeping': case 'sleepingWinter': return night ? '夜の寒さをしのぐ' : '';

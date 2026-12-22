@@ -31,6 +31,7 @@ import { peakDef } from './sim/mountains.ts';
 import { ANIMAL_NAME } from './sim/party.ts';
 import type { GameEvent } from './sim/state.ts';
 import { applyText, comfort, setComfort, WIDTH_DEG } from './ui/comfort.ts';
+import { createTuner, notice, skipFrame, watchContext } from './ui/power.ts';
 import { clockOf, closeBookings, turnResult } from './sim/safety.ts';
 import { counsel, READY, RESCUE_FACT, rescueWeight, type Prep } from './sim/app.ts';
 import { charaSave, effectiveFitness, rewardFor, rescueBill, applyReward, charaById, careerOf, lockerOf, zukanOf, souvenirsOf, type CharaDef } from './sim/chara.ts';
@@ -103,6 +104,7 @@ for (const b of Array.from(document.querySelectorAll<HTMLButtonElement>('[data-g
 
 applyText();
 view.setComfort(comfort.calm, WIDTH_DEG[comfort.width]);
+view.setSaver(comfort.saver);
 const hud = createHud({
   act: (a) => queued.push(a),
   look: () => {
@@ -111,14 +113,14 @@ const hud = createHud({
     $('aLook').classList.toggle('on', view.cam.mode === 'look');
   },
   lookOut: () => lookOut(),
-  quality: (q) => view.setQuality(q),
+  quality: (q) => { view.setQuality(q); autoTune = false; }, // 自分で選んだら、勝手に変えない
   labels: (on) => setLabelsPref(on),
   labelsOn: () => labelsPref,
   starLines: () => starPref,
   setStarLines: (on) => setStarPref(on),
   quit: () => toTitle(),
   getQuality: () => view.quality,
-  comfort: (p) => { setComfort(p); view.setComfort(comfort.calm, WIDTH_DEG[comfort.width]); },
+  comfort: (p) => { setComfort(p); view.setComfort(comfort.calm, WIDTH_DEG[comfort.width]); view.setSaver(comfort.saver); },
   photo: () => openPhoto(),
   fx: () => fxMode,
   setFx: (m) => { fxMode = m; try { localStorage.setItem('alps-fx', m); } catch { /* 保存できない */ } },
@@ -994,11 +996,22 @@ function titleScene(t: Terrain): TitleScene {
 let last = performance.now();
 let endTimer = 0;
 let fpsT = 0, fpsN = 0, fps = 60;
+const tuner = createTuner();
+/** 自動テストの遅い描画では、画質を勝手に変えない */
+let autoTune = !navigator.webdriver;
+const gl = watchContext(canvas, () => { view.contextBack(); last = performance.now(); tuner.hold(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { last = performance.now(); fpsT = 0; fpsN = 0; tuner.hold(3); } });
 function frame(now: number) {
+  // 裏にあるあいだ・描画が落ちているあいだは、描画も山の時間も止める
+  if (document.hidden || gl.lost || skipFrame(comfort.saver, now - last)) { if (document.hidden || gl.lost) last = now; requestAnimationFrame(frame); return; }
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   fpsT += dt; fpsN++;
-  if (fpsT > 1) { fps = fpsN / fpsT; fpsT = 0; fpsN = 0; }
+  if (fpsT > 1) {
+    fps = fpsN / fpsT; fpsT = 0; fpsN = 0;
+    const q = autoTune && state && !paused ? tuner.tick(fps, view.quality, comfort.saver) : null;
+    if (q) { view.setQuality(q); notice(`動きが重いので、画質を「${q === 'low' ? '軽い' : 'ふつう'}」に下げました（メニューで戻せます）`); }
+  }
   const s = state;
   if (s) {
     // 演出・撮影のあいだは山の時間を止める（押したボタンは止まっているあいだも取っておく）

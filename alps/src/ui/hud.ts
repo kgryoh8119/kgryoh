@@ -27,6 +27,7 @@ import { tentOf } from '../sim/camp.ts';
 import { GUST, gustOn } from '../sim/wind.ts';
 import { comfort, TEXT_LABEL, WIDTH_LABEL, type Comfort } from './comfort.ts';
 import { clockOf, escapes, nextBooking, quickestDown } from '../sim/safety.ts';
+import { TOILET_NOTE } from '../sim/toilet.ts';
 import { appMap, courseH, dueText, lagOf, lagText, OFF_CLEAR, phoneOn, toSunset } from '../sim/app.ts';
 import { createOffCard, skillRows } from './offcard.ts';
 
@@ -395,6 +396,7 @@ export function createHud(o: HudOpts): Hud {
         btn('水を飲む', `${g.n.water.toFixed(1)} L`, 'drink', false, g.n.water <= 0),
         btn('行動食を食べる', `${g.n.snack} 個`, 'eat', false, g.n.snack <= 0 && g.n.meal <= 0),
         btn('お湯を沸かす', has(g, 'stove') ? '山ごはん・温かい飲み物（30 分）' : 'バーナーなし', 'cook', false, !has(g, 'stove')),
+        btn('携帯トイレ', g.n.toiletkit > 0 ? `残り ${g.n.toiletkit} 個${s.toilet >= 0.75 ? '・行きたい' : ''}` : 'なし', 'toiletkit', false, g.n.toiletkit <= 0),
         btn('防寒着', p.wearDown ? '着ている' : '着る', 'down', p.wearDown, !has(g, 'down')),
         btn('レインウェア', p.wearRain ? '着ている' : '着る', 'rain', p.wearRain, !has(g, 'rain')),
         btn('ヘッドランプ', p.lampOn ? 'ついている' : 'つける', 'lamp', p.lampOn, !has(g, 'lamp')),
@@ -582,6 +584,7 @@ export function createHud(o: HudOpts): Hud {
         sec('音（風・雨・足音・熊鈴・鳥・雷など）', snd),
         sec('遊び方', play, `<p class="note">${esc(PLAY_MODES[s.play].note)}</p>`),
         sec('画質', q),
+        sec('省電力', pick([['off', '切'], ['on', '入']], comfort.saver ? 'on' : 'off', (v) => o.comfort({ saver: v === 'on' })), '<p class="note">動きを 1 秒 30 コマに抑え、遠くの木と影を減らす。電池が長もちし、熱くなりにくい。</p>'),
         sec('酔いにくくする', pick([['off', '切'], ['on', '入']], comfort.calm ? 'on' : 'off', (v) => o.comfort({ calm: v === 'on' })), '<p class="note">カメラの上下の揺れ・地震や高い所の揺れをなくし、向きの変わり方をゆっくりにする。地平線はいつも水平。</p>'),
         sec('視野の広さ', pick(WIDTH_LABEL, comfort.width, (v) => o.comfort({ width: v }))),
         sec('文字の大きさ', pick(TEXT_LABEL, comfort.text, (v) => o.comfort({ text: v }))),
@@ -664,7 +667,7 @@ export function createHud(o: HudOpts): Hud {
       extra.push(`<p class="note">最新の営業情報は各小屋の公式サイトで確認してください。</p><p class="note">早く出て早く着く・午後の雷に気をつける・水と行動食を確かめる。</p>`);
     } else if (q?.id === 'packs') { btns.push(btn('持ち物を見る', 'ザックの中を確かめる', () => openSheet('gear')), rest()); }
     else if (q?.id === 'hall' && h) {
-      btns.push(btn('トイレ', '協力金 200 円', 'toilet'));
+      btns.push(btn('トイレ', TOILET_NOTE, 'toilet'));
       if (h.bath) btns.push(btn('お風呂に入る', checked ? h.bath : '宿泊者のみ', 'bath', false, !checked));
       if (h.lodge) btns.push(btn(checked ? '宿泊の手続き済み' : '泊まる', checked ? '' : '受付で手続きする', 'go:desk', false, checked));
     } else if (q?.id === 'bench') {
@@ -694,7 +697,7 @@ export function createHud(o: HudOpts): Hud {
     if (room) sheetBody.append(sec('', into()));
     if (!h) {
       sheetBody.append(sec('', `<p class="note">${esc(place.kind === 'trailhead' ? '登山口。トイレ・登山届のポストがある。' : 'ここには山小屋の設備がない。')}</p>`));
-      sheetBody.append(sec('', grid('grid2', btn(s.player.mode === 'rest' ? '休憩をやめる' : '休憩する', '', 'rest', s.player.mode === 'rest'))));
+      sheetBody.append(sec('', grid('grid2', ...(place.kind === 'trailhead' ? [btn('トイレ', '登山口のトイレ', 'toilet')] : []), btn(s.player.mode === 'rest' ? '休憩をやめる' : '休憩する', '', 'rest', s.player.mode === 'rest'))));
       return;
     }
     const rows: string[] = [];
@@ -726,7 +729,7 @@ export function createHud(o: HudOpts): Hud {
     if (h.charge) btns.push(btn('スマホを充電', h.charge === 'guest' ? (checked ? '宿泊者・1 時間' : '宿泊者のみ') : `${yen(h.charge)}・1 時間`, 'charge', false, !open || (h.charge === 'guest' && !checked)));
     if (h.bath) btns.push(btn('お風呂に入る', checked ? h.bath : '宿泊者のみ', 'bath', false, !open || !checked));
     if (h.clinic) btns.push(btn('診療所', clinicOpen(h, m, d) ? '手当てを受ける' : '閉まっている', 'clinic', false, !clinicOpen(h, m, d)));
-    btns.push(btn('トイレ', '協力金 200 円', 'toilet', false, !open));
+    btns.push(btn('トイレ', TOILET_NOTE, 'toilet', false, !open));
     btns.push(btn(p.mode === 'rest' ? '休憩をやめる' : 'ベンチで休憩', '', 'rest', p.mode === 'rest'));
     sheetBody.append(sec(`所持金 ${yen(p.money)}`, grid('grid2', ...btns)));
     sheetBody.append(sec('', '<p class="fine">設備・料金は公式サイトなどをもとにした目安です。「※ゲーム上の設定」は確かめられていない項目です。実際の営業期間・料金・予約の要否は、各小屋の公式サイトで最新の情報を確認してください。</p>'));

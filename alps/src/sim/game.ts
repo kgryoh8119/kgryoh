@@ -18,6 +18,7 @@ import { slipRate, triggerSlip, forceFall, slideStep, endSlide, pressArrest, sta
 import { BOIL_G, FIRE_NOTE, blockWall, burn, meltSnow, pitchMin, poleBreak, tentOf } from './camp.ts';
 import { brace, feelsLike, gustOn, newWind, pushOf, stepWind, windNow, windPace } from './wind.ts';
 import { crackBlock, newSnowState, snowMoved, stepSnow, traceAt, wadeMul, whiteout } from './snowpack.ts';
+import { stepToilet, TOILET_YEN, useKit } from './toilet.ts';
 import { cancelHut, stepSafety, tonight } from './safety.ts';
 import { newApp, signalOf, stepApp, tellFamily, type Prep } from './app.ts';
 import { acceptRisk, avyNotice, cliffAt, gate, isOff, newOff, offFall, offGroundEvents, offMoved, offRate, stepGround, techOf } from './offcourse.ts';
@@ -45,7 +46,7 @@ import { SOUVENIRS, souvenirsAt } from './souvenir.ts';
 export type Action =
   | 'airplane' | 'family' | 'saveMap' | 'cancelHut'
   | 'quake' | 'slip' | 'drill' | 'rescueDrill' | 'arrest' | 'aid' | 'bivouac' | 'rescue' | 'weather' | 'autoquake'
-  | 'down' | 'rain' | 'careful' | 'lamp' | 'pace' | 'rest' | 'auto' | 'eat' | 'drink' | 'cook' | 'battery'
+  | 'down' | 'rain' | 'careful' | 'lamp' | 'pace' | 'rest' | 'auto' | 'eat' | 'drink' | 'cook' | 'battery' | 'toiletkit'
   | 'offgo' | 'brace' | 'stay:lodge' | 'stay:tent' | 'stay:bivy' | 'stay:winter' | 'helmet' | 'photo' | `repel:${string}`
   /** 小屋の中（interior.ts）：入る・出る・その所へ行く、売店・ストーブ・登山届・受付で天気を聞く */
   | `help:${string}` | 'enter' | 'leave' | `go:${string}` | 'buy:noodle' | 'buy:warmer' | 'buy:map' | `souvenir:${string}` | 'dry' | 'file' | 'askWeather'
@@ -149,7 +150,7 @@ export function newGame(o: NewGameOptions): GameState {
     collapses: [],
     detour: null,
     rescue: null,
-    app: newApp(o.prep, route, startHour), readPosts: [],
+    app: newApp(o.prep, route, startHour), toilet: 0.1, readPosts: [],
     filed: o.prep?.file || undefined,
     helis: [],
     heliCheck: 20,
@@ -906,6 +907,7 @@ function physiology(s: GameState, dt: number, kg: number, exposure: number) {
   if (s.party.length) dM += 2;
   if (inHut) dM += 15;
   if (p.mode === 'bivouac') dM += 2;
+  dM += stepToilet(s, dt, inHut, say);
   // 主人公の種類：落ち込みやすさ・手品・赤ちゃん
   if (dM < 0) dM *= p.fit.mentalMul ?? 1;
   if (p.fit.skills?.includes('magic')) dM += 3;
@@ -1405,6 +1407,7 @@ function doAction(s: GameState, a: Action) {
   if (a === 'drink') { drink(s, 0.3); return; }
   if (a === 'eat') { eat(s); return; }
   if (a === 'cook') { cook(s); return; }
+  if (a === 'toiletkit') { useKit(s, say); return; }
   if (a === 'battery') {
     if (s.gear.batteryLeft <= 0) { say(s, has(s.gear, 'battery') ? 'モバイルバッテリーが空になった' : 'モバイルバッテリーを持っていない', 'warn'); return; }
     const add = Math.min(100 - p.phone, s.gear.batteryLeft);
@@ -1482,6 +1485,7 @@ function doAction(s: GameState, a: Action) {
   // ---- 小屋・テント場
   if (a.startsWith('stay:')) { stay(s, a.slice(5) as 'lodge' | 'tent' | 'bivy' | 'winter'); return; }
   const here = hutAt(s);
+  if (a === 'toilet' && here && !here.hut && here.place.kind === 'trailhead') { s.toilet = 0; say(s, '登山口のトイレを使った', 'info'); return; }
   if (a === 'buy:noodle' || a === 'buy:warmer' || a === 'buy:map' || a.startsWith('souvenir:') || a === 'dry' || a === 'askWeather' || a === 'buy:water' || a === 'buy:snack' || a === 'buy:meal' || a === 'buy:beer' || a === 'charge' || a === 'bath' || a === 'clinic' || a === 'toilet') {
     if (!here || !here.hut) { say(s, '小屋のそばでないとできない', 'warn'); return; }
     const h = here.hut;
@@ -1606,9 +1610,10 @@ function doAction(s: GameState, a: Action) {
       return;
     }
     if (a === 'toilet') {
-      if (!pay(s, 200, 'トイレ協力金')) return;
+      if (!pay(s, TOILET_YEN, 'トイレ協力金')) return;
+      s.toilet = 0;
       p.mental = Math.min(100, p.mental + 2);
-      say(s, 'トイレを借りた（協力金 200 円）', 'info');
+      say(s, `トイレを借りた（協力金の目安 ${TOILET_YEN} 円）`, 'info');
       return;
     }
   }
@@ -1851,6 +1856,7 @@ function sleepUntil(s: GameState, o: {
   const quality = qN ? qSum / qN : o.quality;
   if (o.breakfast) { p.gut += o.breakfast; for (const m of s.party) m.gut += o.breakfast; p.thirst = Math.max(0, p.thirst - 0.5); }
   p.mental = clamp(p.mental + 18 * quality - (quality < 0.4 ? 10 : 0), 0, 100);
+  s.toilet = 0.1; // 泊まる所（小屋・テント場）のトイレで済ませる
   p.mode = 'walk';
   p.wet = o.style === 'hut' ? 0 : p.wet * 0.6;
   if (p.hurt) { p.hurt.ankle = Math.max(0, p.hurt.ankle - 0.25); p.hurt.head = Math.max(0, p.hurt.head - 0.3); }

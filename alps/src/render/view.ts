@@ -90,6 +90,10 @@ export interface View {
   /** 撮影モード（自分を前から撮る・景色だけ） */
   photoCam(mode: 'self' | 'view' | null, s?: GameState): void;
   setQuality(q: Quality): void;
+  /** 省電力：解像度・遠くの木・影を減らす */
+  setSaver(on: boolean): void;
+  /** 描画が落ちて戻ったあと、影と大きさを作り直す */
+  contextBack(): void;
   /** 酔いにくくする（揺れを切り、向きの変わり方をゆっくりに）・視野の広さ（足す角度） */
   setComfort(calm: boolean, fovAdd: number): void;
   quality: Quality;
@@ -210,6 +214,8 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
   let camArm = 1;
   let terrain: Terrain | null = null;
   let rings: Rings | null = null;
+  /** 省電力（19-6） */
+  let saver = false;
   let quality: Quality = mobile ? 'mid' : 'high';
   let time = 0;
   let shake = 0;
@@ -242,8 +248,8 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
 
   function resize() {
     const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight;
-    const pr = quality === 'low' ? 1 : quality === 'mid' ? Math.min(devicePixelRatio, 1.5) : Math.min(devicePixelRatio, 2);
-    props.setDensity(quality === 'low' ? 0.35 : quality === 'mid' ? 0.65 : 1);
+    const pr = Math.min(devicePixelRatio, quality === 'low' ? 1 : quality === 'mid' || saver ? 1.5 : 2);
+    props.setDensity((quality === 'low' ? 0.35 : quality === 'mid' ? 0.65 : 1) * (saver ? 0.6 : 1));
     ground.setDetail(quality === 'low' ? 0.5 : quality === 'mid' ? 0.7 : 1);
     renderer.setPixelRatio(pr);
     renderer.setSize(w, h, false);
@@ -1092,7 +1098,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     flash = Math.max(0, flash - dt);
     if (flash > 0) sky.hemi.intensity += 3 * (flash / 0.18);
     // 影は近景の四角の中だけ。昼・晴れのときだけ
-    const shadows = quality !== 'low' && sky.sun.intensity > 0.6;
+    const shadows = quality !== 'low' && !saver && sky.sun.intensity > 0.6;
     // ヘッドランプ
     if (s && me && s.player.lampOn && day < 0.6 && !roomOn) {
       me.headWorld(lamp.position);
@@ -1254,6 +1260,8 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       if (mode === 'view') { cam.mode = 'look'; cam.pitch = -0.05; if (s) cam.yaw = s.inside ? s.inside.heading + s.inside.yaw : s.player.heading; }
     },
     setQuality(q) { quality = q; resize(); },
+    setSaver(on) { if (saver !== on) { saver = on; resize(); } },
+    contextBack() { renderer.shadowMap.needsUpdate = true; resize(); },
     setComfort(c, f) { calm = c; fovAdd = f; resize(); },
     setLabels(on) { labels.setVisible(on); },
     setSpots(list) { labels.setSpots(list); },

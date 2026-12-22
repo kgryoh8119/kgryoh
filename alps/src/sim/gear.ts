@@ -6,7 +6,7 @@ export type ItemId =
   | 'water' | 'snack' | 'meal' | 'stove'
   | 'down' | 'rain' | 'winterwear' | 'helmet' | 'axe' | 'crampons' | 'wakan' | 'poles'
   | 'spikes' | 'rope' | 'gloves' | 'goggles' | 'balaclava' | 'knit' | 'boots' | 'sunglasses'
-  | 'gasS' | 'gasL' | 'gasCold' | 'windscreen'
+  | 'gasS' | 'gasL' | 'gasCold' | 'windscreen' | 'toiletkit'
   | 'tentLight' | 'tentWinter'
   | 'tsuelt' | 'tent' | 'sleeping' | 'sleepingWinter'
   | 'bell' | 'firstaid' | 'lamp' | 'phone' | 'battery' | 'map' | 'camera'
@@ -79,6 +79,7 @@ export const ITEMS: ItemDef[] = [
   { id: 'battery', name: 'モバイルバッテリー', cat: '小物', kg: 0.2, liters: 0.2, note: 'スマートフォンを 2 回ほど満充電できる' },
   { id: 'map', name: '地図・コンパス', cat: '小物', kg: 0.1, liters: 0.2, note: '電池がなくても道がわかる（地図画面に道を表示）' },
   { id: 'camera', name: '一眼カメラ・三脚', cat: '小物', kg: 1.9, liters: 4, note: '絶景を撮れるが、ただ重い' },
+  { id: 'toiletkit', name: '携帯トイレ', cat: '小物', kg: 0.05, liters: 0.15, unit: '個', max: 5, step: 1, note: 'トイレのない区間で使い、袋に入れて持ち帰る。小屋のトイレは有料が多いので、小銭も忘れずに' },
   { id: 'sunglasses', name: 'サングラス', cat: '小物', kg: 0.03, liters: 0.1, note: '強い日差しと雪の照り返しから目を守る（残雪の晴れた日は特に）' },
 ];
 
@@ -202,6 +203,7 @@ export function recommendPacking(season: SeasonId, stay: StayStyle, nights: numb
   else p.tsuelt = 1;
   if (nights > 0) p.battery = 1;
   p.sunglasses = 1;
+  p.toiletkit = 1 + nights;
   if (season === 'spring' || season === 'winter') { p.axe = 1; p.crampons = 1; p.winterwear = 1; p.gloves = 1; p.boots = 1; }
   if (season === 'winter') { p.wakan = 1; p.water = 1; p.stove = 1; p.meal = Math.max(p.meal ?? 0, nights * 2 + 1); p.goggles = 1; p.balaclava = 1; p.knit = 1; p.beacon = 1; p.probe = 1; p.shovel = 1; }
   if (p.stove) Object.assign(p, gasPlan(season, nights, stay === 'tent'));
