@@ -1,6 +1,7 @@
 // 山頂標柱（木の柱に山の名前と標高を縦書き）と、小さな石積み（ケルン）・三角点・祠。近くの山頂にだけ置く
 // 小屋の前の道標（焦げ茶の板に白い字で「〇〇方面」）も、近くの小屋にだけ置く
 import * as THREE from 'three';
+import { guideposts } from '../sim/guideposts.ts';
 import { heightAt, nearestTrail, type Terrain, type Place, type HutBox } from '../sim/terrain.ts';
 import { peakDef } from '../sim/mountains.ts';
 import { LAYER_NEAR } from './shared.ts';
@@ -405,12 +406,16 @@ function makeGuidepost(hb: HutBox, t: Terrain): THREE.Group | null {
   arms.sort((p, q) => p.km - q.km);
   arms.length = Math.min(arms.length, 4);
   if (!arms.length) return null;
-  const g = new THREE.Group();
   // 道のはし（小屋の側）に立てる
   let nx = hb.x - p0.x, nz = hb.z - p0.z;
   const nl = Math.hypot(nx, nz) || 1;
   nx /= nl; nz /= nl;
-  const x = p0.x + nx * 1.3, z = p0.z + nz * 1.3;
+  return armPost(t, p0.x + nx * 1.3, p0.z + nz * 1.3, arms);
+}
+
+/** 柱と、行き先の板 */
+function armPost(t: Terrain, x: number, z: number, arms: { name: string; km: number; dx: number; dz: number }[]): THREE.Group {
+  const g = new THREE.Group();
   g.position.set(x, heightAt(t, x, z), z);
   const post = new THREE.Mesh(new THREE.BoxGeometry(0.13, 2.1, 0.13).translate(0, 1.05, 0), boardMat);
   g.add(post);
@@ -476,6 +481,11 @@ export function createSigns(): Signs {
         const d = Math.hypot(hb.x - x, hb.z - z);
         if (d < 350 && !live.has(k)) { const g = makeGuidepost(hb, t) ?? new THREE.Group(); live.set(k, g); group.add(g); }
         else if (d > 550 && live.has(k)) drop(k);
+      }
+      for (const q of guideposts(t)) {
+        const d = Math.hypot(q.x - x, q.z - z);
+        if (d < 180 && !live.has(q.id)) { const g = armPost(t, q.x, q.z, q.arms); live.set(q.id, g); group.add(g); }
+        else if (d > 260 && live.has(q.id)) drop(q.id);
       }
     },
     clear() { for (const k of [...live.keys()]) drop(k); },

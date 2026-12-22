@@ -1,0 +1,148 @@
+// 道標と分岐（指示書 16-1）。分岐は登山道のつながりから見つけ、行き先と道のりを計算して板に書く。
+// 立っている位置：北アルプスは OpenStreetMap の道標（information=guidepost）の点で確かめた所を sure=true とし、
+// ほかの分岐は「分かれ道には道標がある」と見た推定。板の形と字は標準の物で、実物は写さない
+import { edgeSeconds, neighbors, Heap } from './route.ts';
+import { nearestTrail, trailPtsNear, type Place, type Terrain } from './terrain.ts';
+
+type LL = [number, number];
+
+/** 道標のある点（© OpenStreetMap contributors、ODbL。2026-12-22 に確かめた） */
+const OSM_POSTS: LL[] = [
+  [36.2499, 137.6702], [36.31464, 137.6985], [36.31616, 137.6951], [36.33055, 137.67053], [36.3355, 137.65347], [36.33268, 137.65957], [36.33853, 137.64957],
+  [36.33904, 137.6354], [36.31732, 137.57778], [36.34146, 137.59474], [36.34691, 137.59867], [36.35116, 137.5973], [36.33704, 137.59474], [36.33002, 137.59344],
+  [36.34145, 137.64612], [36.32349, 137.67569], [36.31824, 137.68334], [36.24645, 137.63604], [36.24696, 137.63648], [36.2481, 137.63733], [36.24876, 137.63814],
+  [36.27365, 137.68933], [36.25227, 137.66509], [36.26558, 137.69028], [36.26739, 137.68938], [36.27298, 137.69063], [36.28034, 137.69265], [36.29344, 137.69889],
+  [36.29385, 137.69912], [36.33779, 137.65032], [36.34109, 137.6459], [36.31067, 137.70067], [36.29485, 137.66427], [36.29363, 137.66362], [36.2939, 137.64742],
+  [36.2938, 137.6478], [36.29537, 137.66041], [36.29419, 137.66275], [36.29382, 137.66345], [36.25264, 137.66618], [36.24982, 137.6672],
+];
+
+/** 間違えやすい分岐。avoid は入り込みやすい先の地名 */
+const TRICKY: { region: string; at: LL; why: string }[] = [
+  { region: 'tanigawa', at: [36.83295, 138.931], why: '下りでは、天神平へ下る道と西黒尾根を取り違えやすい' },
+  { region: 'alps', at: [36.33268, 137.65957], why: '天狗原（氷河公園）への道が分かれる。槍沢を下るときに入り込まないように' },
+  { region: 'alps', at: [36.35116, 137.5973], why: '鏡平へ下る道と、笠ヶ岳へ向かう稜線の道を取り違えやすい' },
+];
+
+export interface Arm {
+  name: string;
+  /** 道のり（km）とコースタイム（時間） */
+  km: number;
+  h: number;
+  /** 行く向き（単位ベクトル） */
+  dx: number;
+  dz: number;
+}
+
+export interface GuidePost {
+  id: string;
+  /** 立っている所（道のはし） */
+  x: number;
+  z: number;
+  /** 分岐の真ん中 */
+  cx: number;
+  cz: number;
+  arms: Arm[];
+  /** 位置を地図のデータで確かめた */
+  sure: boolean;
+  tricky?: string;
+}
+
+const SHOWN = new Set(['peak', 'hut', 'trailhead', 'col', 'area', 'bridge']);
+const short = (n: string) => n.replace(/（.*?）/g, '');
+
+/** 分岐から 1 本の道をたどって、最初に着く地点（と、その先の大きな目的地） */
+function follow(t: Terrain, start: number, ban: Set<number>, places: Map<number, Place>, from: [number, number]): { name: string; km: number; h: number }[] {
+  const g = t.graph, dist = new Map<number, number>([[start, Math.hypot(g.x[start] - from[0], g.z[start] - from[1])]]), sec = new Map<number, number>([[start, 0]]);
+  const heap = new Heap(), out: { name: string; km: number; h: number }[] = [], nb: number[] = [], done = new Set<number>();
+  heap.push(start, 0);
+  while (heap.size && out.length < 2) {
+    const k = heap.pop(), d = dist.get(k)!;
+    if (done.has(k)) continue;
+    done.add(k);
+    if (d > 9000) continue;
+    const pl = places.get(k);
+    // 同じ地名の点が続くことがあるので、名前で 1 回だけ
+    if (pl && d > 60 && !out.some((q) => q.name === short(pl.name)) && (!out.length || pl.kind !== 'area')) out.push({ name: short(pl.name), km: d / 1000, h: sec.get(k)! / 3600 });
+    for (const j of neighbors(t, k, nb)) {
+      if (ban.has(j)) continue;
+      const tr = t.trails[g.trail[j]];
+      if (tr.oneway) continue;
+      // 早く着く順（急な登りの先より、同じ谷をまっすぐ行く先を先に書く）
+      const e = Math.hypot(g.x[j] - g.x[k], g.z[j] - g.z[k]);
+      const ns = sec.get(k)! + edgeSeconds(Math.max(e, 0.5), g.y[j] - g.y[k], !!tr.pts[g.pt[j]].chain, tr.kind !== 'path');
+      if (ns < (sec.get(j) ?? Infinity)) {
+        dist.set(j, d + e); sec.set(j, ns);
+        heap.push(j, ns);
+      }
+    }
+  }
+  return out;
+}
+
+/** 山域の道標をまとめて作る */
+export function buildGuideposts(t: Terrain): GuidePost[] {
+  const g = t.graph, alps = t.region.id === 'alps';
+  const ll = ([lat, lon]: LL) => ({ x: (lon - t.meta.lonW) * t.meta.mLon, z: (t.meta.latN - lat) * t.meta.mLat });
+  // 地点 → 近くの道の点
+  const places = new Map<number, Place>();
+  for (const p of t.places) {
+    if (!SHOWN.has(p.kind)) continue;
+    const at = p.top ?? p;
+    for (const [ti, pi] of trailPtsNear(t, at.x, at.z, 45)) { const k = t.trails[ti].node0 + pi; if (!places.has(k) || places.get(k)!.kind === 'area') places.set(k, p); }
+  }
+  // 分岐の候補：ほかの道とつながる点を 25 m でまとめる
+  const cands: { x: number; z: number; sure: boolean }[] = [];
+  const add = (x: number, z: number, sure: boolean, gap: number) => { if (!cands.some((c) => Math.hypot(c.x - x, c.z - z) < gap)) cands.push({ x, z, sure }); };
+  if (alps) for (const q of OSM_POSTS) { const p = ll(q); add(p.x, p.z, true, 12); }
+  for (const q of TRICKY) if (q.region === t.region.id) { const p = ll(q.at); add(p.x, p.z, alps, 40); }
+  // 小屋の前には、小屋の道標がもうある（render/signs.ts）
+  const atHut = t.huts.filter((h) => !h.annex).map((h) => nearestTrail(t, h.x, h.z).pt);
+  for (const k of [...g.links.keys()].sort((a, b) => a - b)) if (!t.trails[g.trail[k]].oneway) add(g.x[k], g.z[k], false, 60);
+
+  const out: GuidePost[] = [];
+  for (const c of cands) {
+    const R = 22, near = trailPtsNear(t, c.x, c.z, R).filter(([ti]) => !t.trails[ti].oneway);
+    if (!near.length || atHut.some((p) => Math.hypot(p.x - c.x, p.z - c.z) < 30)) continue;
+    const ban = new Set(near.map(([ti, pi]) => t.trails[ti].node0 + pi)), nb: number[] = [], exits: number[] = [];
+    for (const k of ban) for (const j of neighbors(t, k, nb)) if (!ban.has(j) && !t.trails[g.trail[j]].oneway && !exits.includes(j)) exits.push(j);
+    if (exits.length < 2) continue;
+    // 確かめた点は 2 方向でも立てる。推定は 3 方向以上に分かれ、車道だけの交差点でない所
+    if (!c.sure && (exits.length < 3 || !near.some(([ti]) => t.trails[ti].kind === 'path'))) continue;
+    // どの方向にも 1 枚。余れば、その先の目的地を足す（5 枚まで）
+    const dirs = exits.map((e) => ({ e, got: follow(t, e, ban, places, [c.x, c.z]) })).filter((q) => q.got.length);
+    const arms: Arm[] = [];
+    // 近い順に、まだ書いていない地名を 1 つずつ（回り道で着く方向には書かない）
+    const nearest = (name: string) => Math.min(...dirs.flatMap((d) => d.got.filter((q) => q.name === name).map((q) => q.h)));
+    for (const round of [0, 1]) for (const d of [...dirs].sort((a, b) => a.got[0].h - b.got[0].h)) {
+      if (arms.length >= 5 || (round === 1 && dirs.length > 3)) break;
+      const l = Math.hypot(g.x[d.e] - c.x, g.z[d.e] - c.z) || 1, dx = (g.x[d.e] - c.x) / l, dz = (g.z[d.e] - c.z) / l;
+      const q = d.got.find((p) => !arms.some((a) => a.name === p.name) && p.h <= nearest(p.name) + 1e-6);
+      if (q) arms.push({ ...q, dx, dz });
+    }
+    // どの道も行き先が同じ（遊歩道の輪）なら、推定の道標は立てない
+    if (!arms.length || (!c.sure && new Set(arms.map((a) => `${a.dx.toFixed(1)},${a.dz.toFixed(1)}`)).size < 3)) continue;
+    arms.sort((p, q) => p.km - q.km);
+    // 立てる所：道から 1.6 m 以上離れる向きを探す
+    let best = { x: c.x, z: c.z, d: -1 };
+    for (let a = 0; a < 16; a++) for (const r of [1.8, 2.6, 3.6, 5]) {
+      const x = c.x + Math.cos(a * Math.PI / 8) * r, z = c.z + Math.sin(a * Math.PI / 8) * r;
+      const s = Math.min(nearestTrail(t, x, z).dist, 2.2) - r * 0.1;
+      if (s > best.d) best = { x, z, d: s };
+    }
+    if (best.d < 0.2) continue;
+    const tr = TRICKY.find((q) => q.region === t.region.id && Math.hypot(ll(q.at).x - c.x, ll(q.at).z - c.z) < 40);
+    out.push({ id: `post:${Math.round(c.x)}:${Math.round(c.z)}`, x: best.x, z: best.z, cx: c.x, cz: c.z, arms, sure: c.sure, tricky: tr?.why });
+  }
+  return out;
+}
+
+const cache = new WeakMap<object, GuidePost[]>();
+/** 地形ごとに 1 回だけ作る（道のつながりは季節で変わらない） */
+export function guideposts(t: Terrain): GuidePost[] {
+  let q = cache.get(t.graph);
+  if (!q) { q = buildGuideposts(t); cache.set(t.graph, q); }
+  return q;
+}
+
+/** 道標が読める距離（m）。ガスの中では近づかないと気づかない */
+export const readRange = (fog: number) => (fog > 0.01 ? 4 : fog > 0.004 ? 7 : 12);

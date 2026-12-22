@@ -204,7 +204,7 @@ export const COURSES: Course[] = [
     note: '長谷川ピーク・飛騨泣きなど、落ちれば助からない岩場の連続。ヘルメット必携', unlock: { level: 10, courses: ['yarisawa', 'karasawa'] },
   },
   {
-    id: 'jandarm', name: 'ジャンダルム（西穂高岳→奥穂高岳→涸沢）', kind: '縦走', stars: 5, area: '槍・穂高', helmet: 'required',
+    id: 'jandarm', name: 'ジャンダルム（西穂高岳→奥穂高岳→上高地）', kind: '縦走', stars: 5, area: '槍・穂高', helmet: 'required',
     stops: [NISHI, '西穂山荘', '西穂独標', '西穂高岳', 'ジャンダルム', '奥穂高岳', '穂高岳山荘', '涸沢ヒュッテ', '横尾山荘', KAMI],
     summits: ['西穂高岳', 'ジャンダルム', '奥穂高岳'],
     stay: 'hut', nights: 2, start: 5, plan: '2泊3日',

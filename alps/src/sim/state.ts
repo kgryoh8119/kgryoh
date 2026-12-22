@@ -1,4 +1,5 @@
 // ゲームの状態（描画・DOM には依存しない）
+import type { AppState } from './app.ts';
 import type { Ghost } from './ghost.ts';
 import type { NpcKind, TroubleId } from './folk.ts';
 import type { Inside } from './interior.ts';
@@ -343,6 +344,7 @@ export type GameEvent =
   | { type: 'repel'; weapon: string; ok: boolean; targetId: number | null }
   | { type: 'photo' }
   | { type: 'drill'; ok: boolean; tries: number }
+  | { type: 'app'; what: 'off' | 'late' | 'dusk' | 'family' }
   | { type: 'rescueDrill'; ok: boolean; why: string }
   | { type: 'sleep'; report: SleepReport }
   | { type: 'end'; mode: Mode };
@@ -461,6 +463,10 @@ export interface GameState {
   snow: SnowState;
   /** 風の向きと突風（wind.ts） */
   wind: WindState;
+  /** 山アプリ（app.ts） */
+  app: AppState;
+  /** 読んだ道標（間違えやすい分岐） */
+  readPosts: string[];
   /** 確認モード（場所を選んで見て回る）：道から離れても道迷いにならない */
   sandbox?: boolean;
 }

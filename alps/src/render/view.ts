@@ -27,6 +27,7 @@ import { createVisitors, type VisitorInfo } from './visitors.ts';
 import { createPrecip } from './fx.ts';
 import { createLabels, type Labels } from './labels.ts';
 import { createSigns } from './signs.ts';
+import { createTors } from './tors.ts';
 import { createCrags } from './crags.ts';
 import { createRidgeCrags } from './ridgecrags.ts';
 import type { NpcKind } from '../sim/folk.ts';
@@ -89,6 +90,8 @@ export interface View {
   /** 撮影モード（自分を前から撮る・景色だけ） */
   photoCam(mode: 'self' | 'view' | null, s?: GameState): void;
   setQuality(q: Quality): void;
+  /** 酔いにくくする（揺れを切り、向きの変わり方をゆっくりに）・視野の広さ（足す角度） */
+  setComfort(calm: boolean, fovAdd: number): void;
   quality: Quality;
   setLabels(on: boolean): void;
   ready: Promise<void>;
@@ -149,9 +152,9 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
   const precip = createPrecip();
   const labels = createLabels(labelsEl);
   const signs = createSigns();
-  const crags = createCrags(), ridgeCrags = createRidgeCrags();
+  const crags = createCrags(), ridgeCrags = createRidgeCrags(), tors = createTors();
   const alpine = createAlpine(), visitors = createVisitors();
-  scene.add(visitors.group, alpine.group, ground.group, sky.group, props.group, marks.group, precip.group, signs.group, crags.group, ridgeCrags.group);
+  scene.add(visitors.group, alpine.group, ground.group, sky.group, props.group, marks.group, precip.group, signs.group, crags.group, ridgeCrags.group, tors.group);
   // 追い払うときの煙・光
   const puffs: { m: THREE.Mesh; t: number; life: number; v: THREE.Vector3; grow: number }[] = [];
   const puffGeo = new THREE.SphereGeometry(0.5, 10, 8);
@@ -210,6 +213,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
   let quality: Quality = mobile ? 'mid' : 'high';
   let time = 0;
   let shake = 0;
+  let calm = false, fovAdd = 0;
   let flash = 0;
 
   // 人
@@ -245,8 +249,8 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     renderer.setSize(w, h, false);
     // 縦長の画面では上下を広く（横の見える幅が狭くなりすぎないように）
     const fov = w / h < 1 ? 50 + 22 * Math.min(1, (1 - w / h) * 1.8) : 55;
-    baseFov = fov;
-    for (const c of [farCam, nearCam]) { c.aspect = w / h; c.fov = fov + 9 * expo; c.updateProjectionMatrix(); }
+    baseFov = fov + fovAdd;
+    for (const c of [farCam, nearCam]) { c.aspect = w / h; c.fov = baseFov + 9 * expo; c.updateProjectionMatrix(); }
   }
   resize();
 
@@ -822,6 +826,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
         }
       }
     }
+    if (calm) want = 0;
     expo += (want - expo) * Math.min(1, dt * 1.2);
     const fov = baseFov + 9 * expo;
     if (Math.abs(farCam.fov - fov) > 0.05) for (const c of [farCam, nearCam]) { c.fov = fov; c.updateProjectionMatrix(); }
@@ -884,7 +889,12 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     const eye = (cam.mode === 'look' ? 1.62 : 1.45) * eyeK;
     tmp.set(px, py + eye, pz);
     if (!haveTarget || tmp.distanceTo(target) > 40) { target.copy(tmp); haveTarget = true; }
-    else target.lerp(tmp, ease(10, dt));
+    else if (calm) {
+      // 酔いにくくする：段差や足の上げ下ろしの上下を、ゆっくり追う（離れすぎたら追いつく）
+      const dy = tmp.y - target.y;
+      target.x += (tmp.x - target.x) * ease(10, dt); target.z += (tmp.z - target.z) * ease(10, dt);
+      target.y += dy * ease(1.6 + Math.abs(dy) * 2.5, dt);
+    } else target.lerp(tmp, ease(10, dt));
     const fx = Math.sin(cam.yaw), fz = Math.cos(cam.yaw);
     const pos = farCam.position;
     if (cam.mode === 'look') {
@@ -1015,11 +1025,13 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
         const c = Math.cos(d), c0 = Math.cos(0.44);
         rate = pinned ? 0.7 : c > c0 ? 0.45 * (c - c0) / (1 - c0) : 0;
       }
+      if (calm) rate *= 0.5;
       cam.yaw += d * Math.min(1, dt * rate);
     }
     cam.manual = Math.max(0, cam.manual - dt);
     shake = Math.max(0, shake - dt * 2.5);
     if (s) shake = Math.max(shake, shakeAmp(s.quake) * 0.9);
+    if (calm) shake = 0;
     // 小屋の中：部屋を用意して、部屋にかかる外の物（その小屋の建物・地面のふくらみ）は描かない
     {
       const i = s?.inside && !cine ? s.inside : null;
@@ -1040,9 +1052,10 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     const moved = ground.update(cp, px, pz);
     const redo = moved || Math.hypot(px - props.lastCenter.x, pz - props.lastCenter.y) > 90;
     if (redo) {
-      props.rebuild(terrain, px, pz, ground.inNear, ground.surfaceY);
+      props.rebuild(terrain, px, pz, ground.inNear, ground.surfaceY, ground.outY);
       marks.rebuild(terrain, px, pz, ground.inNear, ground.surfaceY);
       ridgeCrags.rebuild(terrain, px, pz, ground.surfaceY);
+      tors.update(terrain, px, pz);
       crags.rebuild(terrain, px, pz, ground.inNear, ground.surfaceY);
     }
     if (s) visitors.update(dt, px, pz);
@@ -1241,6 +1254,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       if (mode === 'view') { cam.mode = 'look'; cam.pitch = -0.05; if (s) cam.yaw = s.inside ? s.inside.heading + s.inside.yaw : s.player.heading; }
     },
     setQuality(q) { quality = q; resize(); },
+    setComfort(c, f) { calm = c; fovAdd = f; resize(); },
     setLabels(on) { labels.setVisible(on); },
     setSpots(list) { labels.setSpots(list); },
     ready: ready.then(() => undefined),

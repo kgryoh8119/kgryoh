@@ -162,11 +162,12 @@ export function createBookUi(o: {
   }
 
   /** タブの続きが左右にあるときの印（端をぼかして矢印を出す） */
-  const tabEdge = () => {
-    const x = bookTabs.scrollLeft, m = bookTabs.scrollWidth - bookTabs.clientWidth;
-    bookTabs.parentElement!.classList.toggle('moreL', x > 4);
-    bookTabs.parentElement!.classList.toggle('moreR', x < m - 4);
+  const edgeOf = (el: HTMLElement) => {
+    const x = el.scrollLeft, m = el.scrollWidth - el.clientWidth;
+    el.parentElement!.classList.toggle('moreL', x > 4);
+    el.parentElement!.classList.toggle('moreR', x < m - 4);
   };
+  const tabEdge = () => edgeOf(bookTabs);
   bookTabs.addEventListener('scroll', tabEdge, { passive: true });
   window.addEventListener('resize', tabEdge);
 
@@ -201,6 +202,8 @@ export function createBookUi(o: {
         ['登った山', `${Object.keys(cr.climbed).length} 座（のべ ${Object.values(cr.climbed).reduce((a, b) => a + b, 0)} 回）`],
         ['泊まった小屋', `${cr.huts.length} 軒・${cr.hutNights} 泊`], ['勲章', `${Object.keys(cr.medals).length} / ${MEDALS.length}`],
         ['写真', `${cr.photos} 枚`], ['あいさつ', `${cr.greeted} 回`], ['手を貸した', `${cr.helped ?? 0} 回`],
+        ...(cr.turnKept ? [['時刻を守って引き返した', `${cr.turnKept} 回`] as [string, string]] : []),
+        ...(cr.noshow?.length ? [['連絡せずに泊まらなかった小屋', esc([...new Set(cr.noshow)].join('・'))] as [string, string]] : []),
         ...(cr.plants ? [['傷めた高山植物', `約 ${cr.plants.toLocaleString()} m`] as [string, string]] : []),
       ];
       add(`<table class="kvt">${rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('')}</table>`);
@@ -356,7 +359,16 @@ export function createBookUi(o: {
       b.addEventListener('click', () => { shopTab = id; renderShop(); });
       tabs.appendChild(b);
     }
-    shopBody.appendChild(tabs);
+    const wrap = document.createElement('div');
+    wrap.className = 'tabWrap';
+    wrap.appendChild(tabs);
+    shopBody.appendChild(wrap);
+    tabs.addEventListener('scroll', () => edgeOf(tabs), { passive: true });
+    requestAnimationFrame(() => {
+      const on = tabs.querySelector<HTMLElement>('.on');
+      if (on) tabs.scrollLeft = on.offsetLeft - tabs.offsetLeft - (tabs.clientWidth - on.offsetWidth) / 2;
+      edgeOf(tabs);
+    });
     const list = document.createElement('div');
     list.className = 'grow shop';
     const items: { id: string; name: string; note: string; price: number; lock: string | null }[] = shopTab === 'weapon'

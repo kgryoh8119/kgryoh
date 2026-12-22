@@ -44,7 +44,7 @@ function createLines() {
         vec4 w = modelMatrix * vec4(position, 1.0);
         vUp = normalize(w.xyz - cameraPosition).y;
         gl_Position = (projectionMatrix * viewMatrix * w).xyww;
-        ${name ? 'vCell = aCell; gl_PointSize = 112.0 * uPx;' : ''}
+        ${name ? 'vCell = aCell; gl_PointSize = 88.0 * uPx;' : ''}
       }`,
     fragmentShader: `
       uniform float uStars; uniform float uOvercast; varying float vUp;

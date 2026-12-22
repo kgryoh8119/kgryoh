@@ -6,7 +6,7 @@ import { S, V, heightAt, heightBase, insideHut, type Terrain, type HutBox } from
 import type { GameState } from '../sim/state.ts';
 import { LAYER_FAR, LAYER_NEAR, patchMaterial, srgb } from './shared.ts';
 
-import { hash2, treeAt, TREE_SP, type TreeKind } from '../sim/trees.ts';
+import { hash2, treeAt, treeOutside, TREE_SP, type TreeKind } from '../sim/trees.ts';
 import { needleSkin } from './alpine.ts';
 import { scrubAt, SCRUB_SP } from '../sim/scrub.ts';
 import { makeNoise2 } from '../sim/noise.ts';
@@ -160,7 +160,7 @@ export interface Props {
   group: THREE.Group;
   setTerrain(t: Terrain): void;
   /** 足もとの四角が変わったとき・大きく動いたとき */
-  rebuild(t: Terrain, px: number, pz: number, inNear: (x: number, z: number, m?: number) => boolean, surf?: (x: number, z: number) => number): void;
+  rebuild(t: Terrain, px: number, pz: number, inNear: (x: number, z: number, m?: number) => boolean, surf?: (x: number, z: number) => number, outY?: (x: number, z: number) => number): void;
   update(s: GameState, dt: number, inNear: (x: number, z: number, m?: number) => boolean): void;
   /** 小屋の窓の明かり（夜） */
   setNight(k: number): void;
@@ -503,7 +503,7 @@ export function createProps(): Props {
     }
   }
 
-  function rebuild(t: Terrain, px: number, pz: number, inNear: (x: number, z: number, m?: number) => boolean, surf?: (x: number, z: number) => number) {
+  function rebuild(t: Terrain, px: number, pz: number, inNear: (x: number, z: number, m?: number) => boolean, surf?: (x: number, z: number) => number, outY?: (x: number, z: number) => number) {
     lastCenter.set(px, pz);
     // 足もとの登山道
     detail = buildTrailDetail(t, px, pz, density, inNear, surf ?? ((x, z) => heightAt(t, x, z)));
@@ -536,12 +536,12 @@ export function createProps(): Props {
       const d = Math.hypot(cx - px, cz - pz);
       if (d > R + SP) continue;
       if (d > 380 * (0.5 + 0.5 * density) && r1 > 0.42) continue;
-      const tr = treeAt(t, gx, gz);
+      const tr = treeAt(t, gx, gz) ?? (outY ? treeOutside(t, gx, gz, outY) : null);
       if (!tr) continue;
-      const { x, z } = tr;
+      const { x, z } = tr, out = x < 0 || z < 0 || x > t.width || z > t.depth;
       const i = cellAt(x, z);
       const near = inNear(x, z, 4);
-      const y = near ? heightAt(t, x, z) - 0.2 : tr.y - 0.3;
+      const y = near && !out ? heightAt(t, x, z) - 0.2 : tr.y - 0.3;
       const hgt = tr.h;
       const rot = r1 * 40;
       const snowy = t.snow[i] > 0.3 && winter;
@@ -576,7 +576,7 @@ export function createProps(): Props {
     }
     // 落石から身を守れる大岩
     for (const sh of t.shelters) {
-      if (!inNear(sh.x, sh.z, sh.r)) continue;
+      if (sh.tor || !inNear(sh.x, sh.z, sh.r)) continue;
       col.copy(t.region.above === 'lava' ? srgb(78, 69, 66) : srgb(116, 110, 104));
       if (t.snow[cellAt(sh.x, sh.z)] > 0.3) col.lerp(srgb(230, 234, 242), 0.4);
       put(shelterMesh, true, sh.x, heightAt(t, sh.x, sh.z) - sh.r * 0.25, sh.z, sh.x, sh.r * 2.1, sh.r * 2.0, sh.r * 2.1, col);

@@ -18,6 +18,8 @@ const C = (r: number, g: number, b: number) => new THREE.Color().setRGB(r / 255,
 const DETAIL_R = 150;
 const WALLS = [C(226, 220, 206), C(208, 200, 184), C(196, 190, 180), C(178, 160, 136), C(214, 206, 196), C(150, 128, 106), C(232, 230, 224), C(186, 176, 164)];
 const ROOFS = [C(74, 78, 84), C(92, 74, 62), C(66, 72, 86), C(104, 60, 50), C(86, 88, 88), C(60, 62, 66), C(84, 92, 84), C(110, 100, 90)];
+// 上高地：焦げ茶の板壁と、緑・茶・灰・赤の屋根（色は推定）
+const ALPINE_W = [C(96, 70, 50), C(112, 84, 60), C(84, 64, 50)], ALPINE_R = [C(70, 88, 74), C(98, 70, 54), C(86, 88, 90), C(128, 56, 46)];
 const GLASS = C(58, 70, 82), CONC = C(170, 168, 160), CONC_D = C(132, 130, 124), STEEL = C(150, 154, 158), STEEL_D = C(84, 88, 92);
 const WOOD = C(148, 118, 86), WOOD_D = C(100, 78, 58), WOOD_OLD = C(140, 130, 112), VERM = C(178, 62, 44), PLASTER = C(232, 226, 212), SNOW = C(232, 236, 244), GRASS = C(104, 122, 66), HEDGE = C(62, 92, 48), STONE = C(136, 134, 126), WHITE = C(240, 240, 236);
 
@@ -83,9 +85,9 @@ function building(b: Buf, hb: HutBox, lod: 0 | 1, snow: boolean) {
   const cs = Math.cos(hb.rot), sn = Math.sin(hb.rot), W = hb.hw, L = hb.hd, F = hb.floor, kind = hb.label ?? 'house';
   const P = (u: number, y: number, v: number): V3 => [hb.x + u * cs + v * sn, y, hb.z - u * sn + v * cs];
   const seed = Math.round(hb.x * 10) ^ Math.round(hb.z * 10), r = (k: number) => hash2(seed, hb.roof, k);
-  const wood = kind === 'rest' || kind === 'lodge' || kind === 'shed', shrine = kind === 'temple' || kind === 'gate';
-  const wall = shrine ? (kind === 'gate' ? VERM : PLASTER) : wood ? (r(1) < 0.7 ? WALLS[5] : WALLS[3]) : kind === 'station' || kind === 'big' ? WALLS[[1, 2, 6][Math.floor(r(1) * 3)]] : WALLS[Math.floor(r(1) * WALLS.length)];
-  const roof = snow ? SNOW : shrine ? C(88, 96, 90) : ROOFS[Math.floor(r(2) * ROOFS.length)];
+  const alpine = kind === 'alpine', wood = alpine || kind === 'rest' || kind === 'lodge' || kind === 'shed', shrine = kind === 'temple' || kind === 'gate';
+  const wall = alpine ? ALPINE_W[Math.floor(r(1) * ALPINE_W.length)] : shrine ? (kind === 'gate' ? VERM : PLASTER) : wood ? (r(1) < 0.7 ? WALLS[5] : WALLS[3]) : kind === 'station' || kind === 'big' ? WALLS[[1, 2, 6][Math.floor(r(1) * 3)]] : WALLS[Math.floor(r(1) * WALLS.length)];
+  const roof = snow ? SNOW : alpine ? ALPINE_R[hb.roof % ALPINE_R.length] : shrine ? C(88, 96, 90) : ROOFS[Math.floor(r(2) * ROOFS.length)];
   const top = F + hb.height * (shrine ? 0.55 : 1), y0 = hb.y - 0.8;
   const side = (h0: number, h1: number, w: number, l: number, col: THREE.Color, k = 1) => {
     const q = [P(-w, 0, -l), P(w, 0, -l), P(w, 0, l), P(-w, 0, l)];
@@ -102,6 +104,7 @@ function building(b: Buf, hb: HutBox, lod: 0 | 1, snow: boolean) {
   } else {
     side(y0, F, W, L, kind === 'station' || kind === 'big' ? CONC_D : CONC, 0.8);
     side(F, top, W, L, wall);
+    if (alpine) side(F, F + 0.9, W + 0.05, L + 0.05, STONE, 0.95); // 石張りの腰壁
     if (kind === 'rest') side(F, F + hb.height * 0.62, W + 0.06, L + 0.06, STONE, 0.95); // 石張り風の 1 階
   }
   // 屋根
@@ -114,7 +117,7 @@ function building(b: Buf, hb: HutBox, lod: 0 | 1, snow: boolean) {
     }
   } else {
     const ov = shrine ? 1.5 : 0.55, hip = shrine || (kind === 'house' && r(3) < 0.35);
-    const rise = shrine ? hb.height * 0.62 : kind === 'rest' ? W * 0.72 : W * (kind === 'open' ? 0.35 : 0.42 + 0.12 * r(4)), eave = top - (shrine ? 0.1 : (rise * ov) / W);
+    const rise = shrine ? hb.height * 0.62 : kind === 'rest' ? W * 0.72 : W * (alpine ? Math.min(0.8, 6.5 / W) : kind === 'open' ? 0.35 : 0.42 + 0.12 * r(4)), eave = top - (shrine ? 0.1 : (rise * ov) / W);
     const w = W + ov, l = L + ov, rl = hip ? Math.max(0.2, L - W * 0.75) : l;
     const A = P(-w, eave, -l), B = P(w, eave, -l), D = P(w, eave, l), E = P(-w, eave, l), R0 = P(0, top + rise, -rl), R1 = P(0, top + rise, rl);
     if (shrine) {
@@ -275,6 +278,18 @@ function bit(b: Buf, q: Marks['bits'][number], y: number) {
   else for (const o of [-1.1, 1.1]) { b.box([x + o, y + 1, z], [1, 0, 0], [0, 0.03, 0.02], [0, -0.35, 0.7], C(34, 46, 78), 1, true); for (const u of [-0.8, 0.8]) b.bar([x + o + u, y - 0.2, z - 0.4], [x + o + u, y + 1.15, z - 0.4], 0.04, STEEL); }
 }
 
+/** 停まっているバス */
+function busAt(b: Buf, bus: { x: number; z: number; yaw: number }, surf: Surf) {
+  // バス：長さ 10.5 m の路線バスの大きさ（ありふれた寸法の推定）
+  const s: V3 = [Math.cos(bus.yaw), 0, -Math.sin(bus.yaw)], f: V3 = [Math.sin(bus.yaw), 0, Math.cos(bus.yaw)], y = surf(bus.x, bus.z);
+  const P = (u: number, h: number, v: number): V3 => [bus.x + s[0] * u + f[0] * v, y + h, bus.z + s[2] * u + f[2] * v];
+  b.box(P(0, 1.68, 0), [s[0] * 1.22, 0, s[2] * 1.22], [0, 1.3, 0], [f[0] * 5.2, 0, f[2] * 5.2], WHITE, 0.95, true);
+  b.box(P(0, 0.75, 0), [s[0] * 1.235, 0, s[2] * 1.235], [0, 0.3, 0], [f[0] * 5.215, 0, f[2] * 5.215], C(96, 128, 120));
+  for (const u of [-1.235, 1.235]) for (let i = 0; i < 6; i++) b.quad(P(u, 1.45, -4.7 + i * 1.6), P(u, 2.5, -4.7 + i * 1.6), P(u, 2.5, -3.25 + i * 1.6), P(u, 1.45, -3.25 + i * 1.6), GLASS);
+  for (const v of [-5.215, 5.215]) b.quad(P(-1.08, 1.3, v), P(-1.08, 2.6, v), P(1.08, 2.6, v), P(1.08, 1.3, v), GLASS);
+  for (const u of [-1.1, 1.1]) for (const v of [-2.9, 2.9]) b.tube([P(u - 0.14, 0.48, v), P(u + 0.14, 0.48, v)], [0.48, 0.48], 10, C(34, 34, 36)), b.quad(P(u + Math.sign(u) * 0.142, 0.2, v - 0.28), P(u + Math.sign(u) * 0.142, 0.76, v - 0.28), P(u + Math.sign(u) * 0.142, 0.76, v + 0.28), P(u + Math.sign(u) * 0.142, 0.2, v + 0.28), STEEL);
+}
+
 /** 大倉のターミナル：転回場の島と白線、停まっているバス、停留所の柱、登山届のポスト。会社の色や印は写さない */
 function terminal(b: Buf, q: NonNullable<Marks['terminal']>, surf: Surf) {
   const { island: c, bus, stop, box } = q, n = 20;
@@ -320,14 +335,7 @@ function terminal(b: Buf, q: NonNullable<Marks['terminal']>, surf: Surf) {
     b.bar([w.x - wx * 1.2, wy + 0.95, w.z - wz * 1.2], [w.x + wx * 1.2, wy + 0.95, w.z + wz * 1.2], 0.03, STEEL);
     for (const u of [-1.2, -0.4, 0.4, 1.2]) b.bar([w.x + wx * u, wy + 0.4, w.z + wz * u], [w.x + wx * u, wy + 0.95, w.z + wz * u], 0.025, STEEL);
   }
-  // バス：長さ 10.5 m の路線バスの大きさ（ありふれた寸法の推定）
-  const s: V3 = [Math.cos(bus.yaw), 0, -Math.sin(bus.yaw)], f: V3 = [Math.sin(bus.yaw), 0, Math.cos(bus.yaw)], y = surf(bus.x, bus.z);
-  const P = (u: number, h: number, v: number): V3 => [bus.x + s[0] * u + f[0] * v, y + h, bus.z + s[2] * u + f[2] * v];
-  b.box(P(0, 1.68, 0), [s[0] * 1.22, 0, s[2] * 1.22], [0, 1.3, 0], [f[0] * 5.2, 0, f[2] * 5.2], WHITE, 0.95, true);
-  b.box(P(0, 0.75, 0), [s[0] * 1.235, 0, s[2] * 1.235], [0, 0.3, 0], [f[0] * 5.215, 0, f[2] * 5.215], C(96, 128, 120));
-  for (const u of [-1.235, 1.235]) for (let i = 0; i < 6; i++) b.quad(P(u, 1.45, -4.7 + i * 1.6), P(u, 2.5, -4.7 + i * 1.6), P(u, 2.5, -3.25 + i * 1.6), P(u, 1.45, -3.25 + i * 1.6), GLASS);
-  for (const v of [-5.215, 5.215]) b.quad(P(-1.08, 1.3, v), P(-1.08, 2.6, v), P(1.08, 2.6, v), P(1.08, 1.3, v), GLASS);
-  for (const u of [-1.1, 1.1]) for (const v of [-2.9, 2.9]) b.tube([P(u - 0.14, 0.48, v), P(u + 0.14, 0.48, v)], [0.48, 0.48], 10, C(34, 34, 36)), b.quad(P(u + Math.sign(u) * 0.142, 0.2, v - 0.28), P(u + Math.sign(u) * 0.142, 0.76, v - 0.28), P(u + Math.sign(u) * 0.142, 0.76, v + 0.28), P(u + Math.sign(u) * 0.142, 0.2, v + 0.28), STEEL);
+  busAt(b, bus, surf);
   // 停留所の柱と時刻表の板
   const sy = surf(stop.x, stop.z);
   b.bar([stop.x, sy - 0.1, stop.z], [stop.x, sy + 2.4, stop.z], 0.035, STEEL);
@@ -485,6 +493,7 @@ export function createLandmarks(): Landmarks {
     for (const q of M.tables) if (vis(q)) table(b, q.x, surf(q.x, q.z), q.z, q.yaw);
     for (const q of M.benches) if (vis(q)) bench(b, q.x, surf(q.x, q.z), q.z, q.yaw);
     for (const q of M.crops) if (vis(q, q.s > 1.5 ? 500 : 220)) crop(b, q.x, surf(q.x, q.z), q.z, q.s, q.seed, false, t.region.above === 'lava');
+    for (const q of M.buses) if (inNear(q.x, q.z, 3)) busAt(b, q, surf);
     if (M.statue && inNear(M.statue.x, M.statue.z, 3)) statue(b, M.statue.x, surf(M.statue.x, M.statue.z), M.statue.z, M.statue.yaw);
     for (const f of M.fences) for (let i = 1; i < f.length; i++) {
       const p = f[i - 1], q = f[i], n = Math.ceil(Math.hypot(q.x - p.x, q.z - p.z) / 1.8);

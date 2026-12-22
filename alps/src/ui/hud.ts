@@ -12,7 +12,7 @@ import { carriedKg, hutAt, monthDay, TIME_SCALES, type Action } from '../sim/gam
 import { hm } from '../sim/route.ts';
 import { reliefImage } from '../sim/mapimage.ts';
 import { PLAY_MODES, type GameState, type GameEvent, type PlayMode, type SleepReport } from '../sim/state.ts';
-import { altOf, type Terrain, type Place } from '../sim/terrain.ts';
+import { altOf, trailDistAt, type Terrain, type Place } from '../sim/terrain.ts';
 import type { Quality } from '../render/view.ts';
 import { helpTarget, troubleDef } from '../sim/folk.ts';
 import { ghostLead, ghostPose, leadText } from '../sim/ghost.ts';
@@ -25,6 +25,9 @@ import { souvenirCanvas } from '../render/souvenirart.ts';
 import { createRing } from './ring.ts';
 import { tentOf } from '../sim/camp.ts';
 import { GUST, gustOn } from '../sim/wind.ts';
+import { comfort, TEXT_LABEL, WIDTH_LABEL, type Comfort } from './comfort.ts';
+import { clockOf, escapes, nextBooking, quickestDown } from '../sim/safety.ts';
+import { appMap, courseH, dueText, lagOf, lagText, OFF_CLEAR, phoneOn, toSunset } from '../sim/app.ts';
 import { createOffCard, skillRows } from './offcard.ts';
 
 const touchUi = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
@@ -39,6 +42,8 @@ export interface HudOpts {
   /** 小屋の窓から外を見る */
   lookOut(): void;
   quality(q: Quality): void;
+  /** 見やすさの設定を変える */
+  comfort(p: Partial<Comfort>): void;
   labels(on: boolean): void;
   /** 山の名前を出しているか（保存した設定） */
   labelsOn(): boolean;
@@ -78,7 +83,7 @@ export interface Hud {
   labelsChanged(): void;
 }
 
-export type SheetKind = 'gear' | 'hut' | 'map' | 'log' | 'menu' | 'guide';
+export type SheetKind = 'gear' | 'hut' | 'map' | 'log' | 'menu' | 'guide' | 'app';
 
 const FAC_LABEL: Record<Facility, [string, string]> = {
   lodge: ['🛏', '宿泊（1 泊 2 食）'], tent: ['⛺', 'テント場'], water: ['💧', '水'], shop: ['🛒', '売店'], meal: ['🍛', '食堂・軽食'],
@@ -203,8 +208,8 @@ export function createHud(o: HudOpts): Hud {
     return c;
   }
 
-  function canSeeMap(s: GameState) { return has(s.gear, 'map') || (has(s.gear, 'phone') && s.player.phone > 0); }
-  function gps(s: GameState) { return has(s.gear, 'phone') && s.player.phone > 0; }
+  function canSeeMap(s: GameState) { return has(s.gear, 'map') || appMap(s); }
+  function gps(s: GameState) { return phoneOn(s); }
 
   function drawMap(ctx: CanvasRenderingContext2D, s: GameState, W: number, H: number, cx: number, cz: number, mPerPx: number, opts: { trails: boolean; labels: boolean; round: boolean }) {
     const t = s.terrain;
@@ -235,12 +240,36 @@ export function createHud(o: HudOpts): Hud {
       }
       ctx.setLineDash([]);
     }
+    // 途中で下りられる道（薄い破線）と、いまの所からいちばん早く下りる道
+    if (opts.trails && opts.labels && s.route) {
+      const line = (path: { x: number; z: number }[]) => { ctx.beginPath(); path.forEach((p, i) => (i ? ctx.lineTo(px(p.x), pz(p.z)) : ctx.moveTo(px(p.x), pz(p.z)))); ctx.stroke(); };
+      ctx.setLineDash([7, 6]); ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(120,220,255,.38)';
+      for (const e of escapes(t, s.route).exits) line(e.path);
+      const q = quickestDown(t, s.player.x, s.player.z);
+      if (q) { ctx.strokeStyle = 'rgba(120,230,255,.85)'; line(q.path); }
+      ctx.setLineDash([]);
+    }
     // ルート
     if (s.route) {
       ctx.strokeStyle = 'rgba(255,190,40,0.95)';
       ctx.lineWidth = 4;
       ctx.beginPath();
       s.route.pts.forEach((p, i) => (i ? ctx.lineTo(px(p.x), pz(p.z)) : ctx.moveTo(px(p.x), pz(p.z))));
+      ctx.stroke();
+    }
+    // 鎖・ハシゴの所：色だけでなく、はしごの形の横線で示す（詳しい地図だけ）
+    if (opts.trails && opts.labels && mPerPx < 14) {
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (const tr of t.trails) {
+        let last = -99;
+        for (let i = 1; i < tr.pts.length; i++) {
+          const a = tr.pts[i - 1], p = tr.pts[i], X = px(p.x), Y = pz(p.z);
+          if (!p.chain || X < 0 || Y < 0 || X > W || Y > H || Math.abs(i - last) * Math.hypot(p.x - a.x, p.z - a.z) < mPerPx * 5) continue;
+          const L = Math.hypot(p.x - a.x, p.z - a.z) || 1, nx = (-(p.z - a.z) / L) * 5, nz = ((p.x - a.x) / L) * 5;
+          ctx.moveTo(X - nx, Y - nz); ctx.lineTo(X + nx, Y + nz); last = i;
+        }
+      }
       ctx.stroke();
     }
     // 崩落
@@ -382,7 +411,7 @@ export function createHud(o: HudOpts): Hud {
     } else if (sheetKind === 'map') {
       sheetTitle.textContent = '地図';
       if (!canSeeMap(s)) {
-        sheetBody.append(sec('', '<p class="note">地図・コンパスを持っておらず、スマートフォンの電池もない。道がわからない…</p>'));
+        sheetBody.append(sec('', `<p class="note">${phoneOn(s) ? '圏外で、アプリの地図が出ない（出発前に保存しておくと、圏外でも見られる）。' : '地図・コンパスを持っておらず、スマートフォンも使えない。道がわからない…'}</p>`));
       }
       const c = document.createElement('canvas');
       c.id = 'bigmap';
@@ -442,7 +471,45 @@ export function createHud(o: HudOpts): Hud {
         list.appendChild(b);
       }
       const r = s.route;
-      sheetBody.append(sec('', r ? `<p class="note">いまのルート：${esc(r.stops.map((q) => q.name).join(' → '))}（${(r.length / 1000).toFixed(1)} km・↑${Math.round(r.up)} m ↓${Math.round(r.down)} m・コースタイム約${hm(r.hours)}）。地図の地点をタップすると目的地にできる。</p>` : ''), sec('近くの地点', list), sec('下山口へ（ゴール）', heads));
+      sheetBody.append(sec('', r ? `<p class="note">いまのルート：${esc(r.stops.map((q) => q.name).join(' → '))}（${(r.length / 1000).toFixed(1)} km・↑${Math.round(r.up)} m ↓${Math.round(r.down)} m・コースタイム約${hm(r.hours)}）。地図の地点をタップすると目的地にできる。<br>太い線＝ルート、横線＝鎖・ハシゴ、青い破線＝途中で下りられる道（濃いのが、いまの所からいちばん早い）、✕＝崩落。</p>` : ''), sec('近くの地点', list), sec('下山口へ（ゴール）', heads));
+    } else if (sheetKind === 'app') {
+      sheetTitle.textContent = '⛰ Mt.app';
+      const a = s.app;
+      if (!phoneOn(s)) {
+        sheetBody.append(sec('', `<p class="note">${has(g, 'phone') ? '電池が切れて、画面がつかない。モバイルバッテリーか小屋で充電しよう。' : 'スマートフォンを持っていない。'}${has(g, 'map') ? '紙の地図とコンパスで道を確かめられる。' : ''}</p>`));
+        if (has(g, 'map')) sheetBody.append(sec('', btn('紙の地図を見る', '', () => openSheet('map'))));
+        return;
+      }
+      const quick = quickestDown(s.terrain, p.x, p.z), bk = nextBooking(s), tn = a.turn;
+      const lag = lagOf(s), sun = toSunset(s), left = s.route ? Math.max(0, s.route.hours - courseH(s.route, s.routeIdx)) : null;
+      sheetBody.append(
+        sec('いま', kv([
+          ['電池・電波', `${Math.round(p.phone)}%・${a.airplane ? '機内モード' : s.env.signal < 0.2 ? '圏外' : `${Math.round(s.env.signal * 100)}%`}`],
+          ['標高', `${Math.round(p.y)} m`],
+          ['登山道から', trailDistAt(s.terrain, p.x, p.z) < OFF_CLEAR ? '道の上' : `${Math.round(trailDistAt(s.terrain, p.x, p.z))} m`],
+          ...(lag !== null ? [['予定との差', Math.abs(lag) < 0.1 ? '予定どおり' : `${lagText(lag)} ${lag > 0 ? '遅れ' : '早い'}`] as [string, string]] : []),
+          ...(left !== null ? [['終点まで', `コースタイム ${lagText(left)}`] as [string, string]] : []),
+          ['日没まで', sun > 0 ? lagText(sun) : '日が暮れた'],
+          ...(tn ? [['引き返す時刻', `${clockOf(tn.at)}（${tn.place}まで）${tn.state === 'reached' ? ' ✓ 間に合った' : tn.state === 'wait' ? '' : ' 過ぎた'}`] as [string, string]] : []),
+        ])),
+        ...(quick && s.route ? [sec('いちばん早く下りられる道', kv([[quick.place.name, `コースタイム ${lagText(quick.h)}`]]), grid('grid2', btn('ここへ下りる', '目的地をこの登山口にする', `goal:${quick.place.id}`)))] : []),
+        ...(a.book?.length ? [sec('小屋の予約', kv(a.book.map((b) => [`${b.night + 1} 泊目`, `${b.hut}${({ held: '', stayed: '（泊まった）', cancelled: '（取り消した）', noshow: '（連絡せず泊まらなかった）' })[b.state]}`] as [string, string])),
+          ...(bk ? [grid('grid2', btn('予約を取り消す', `${bk.hut}・電波がいる`, 'cancelHut'))] : []))] : []),
+        sec('地図', grid('grid2',
+          btn('地図を開く', appMap(s) ? '現在地つき' : '圏外で出ない', () => openSheet('map')),
+          btn(a.map ? '地図は保存済み' : '地図を保存する', a.map ? '圏外でも見られる' : '電波のある所で', 'saveMap', a.map, a.map),
+        )),
+        sec('連絡', kv([
+          ['登山計画書', s.filed ? '出した' : '出していない'],
+          ['家族に伝えた下山予定', a.due !== null ? dueText(a.due) : '伝えていない'],
+          ...(a.search !== null ? [['捜索', a.near ? '近くまで来ている' : '始まっている'] as [string, string]] : []),
+        ]), grid('grid2',
+          btn(a.search !== null ? '無事を伝える' : a.due !== null ? '遅れると伝える' : '下山の予定を伝える', '電波がいる', 'family'),
+          btn(s.filed ? '計画書は提出済み' : '計画書を出す', '電波がいる', s.env.signal < 0.3 ? () => { /* 圏外 */ } : 'file', !!s.filed, !!s.filed || s.env.signal < 0.3),
+        )),
+        sec('電池', btn('機内モード', a.airplane ? '入：減りがゆっくり・連絡は届かない' : '切：圏外では電池が早く減る', 'airplane', a.airplane)),
+        sec('できごと', `<p class="note">${s.log.slice(-4).reverse().map((l) => `${clockText(l.clock)}　${esc(l.text)}`).join('<br>')}</p>`),
+      );
     } else if (sheetKind === 'log') {
       sheetTitle.textContent = 'できごとの記録';
       const d = document.createElement('div');
@@ -481,6 +548,16 @@ export function createHud(o: HudOpts): Hud {
         b.addEventListener('click', () => { o.quality(k); renderSheet(s); });
         q.appendChild(b);
       }
+      const pick = <T extends string>(list: [T, string][], cur: T, on: (v: T) => void) => {
+        const d = document.createElement('div'); d.className = 'seg';
+        for (const [k, l] of list) {
+          const b = document.createElement('button');
+          b.textContent = l; if (k === cur) b.classList.add('on');
+          b.addEventListener('click', () => { on(k); renderSheet(s); });
+          d.appendChild(b);
+        }
+        return d;
+      };
       const fx = document.createElement('div');
       fx.className = 'seg';
       for (const [k, l] of [['on', 'たっぷり'], ['short', '短く'], ['off', 'なし']] as [FxMode, string][]) {
@@ -505,12 +582,16 @@ export function createHud(o: HudOpts): Hud {
         sec('音（風・雨・足音・熊鈴・鳥・雷など）', snd),
         sec('遊び方', play, `<p class="note">${esc(PLAY_MODES[s.play].note)}</p>`),
         sec('画質', q),
+        sec('酔いにくくする', pick([['off', '切'], ['on', '入']], comfort.calm ? 'on' : 'off', (v) => o.comfort({ calm: v === 'on' })), '<p class="note">カメラの上下の揺れ・地震や高い所の揺れをなくし、向きの変わり方をゆっくりにする。地平線はいつも水平。</p>'),
+        sec('視野の広さ', pick(WIDTH_LABEL, comfort.width, (v) => o.comfort({ width: v }))),
+        sec('文字の大きさ', pick(TEXT_LABEL, comfort.text, (v) => o.comfort({ text: v }))),
         sec('', grid('grid2',
           btn('山の名前', o.labelsOn() ? '表示している' : '隠している', () => { o.labels(!o.labelsOn()); syncLabels(); renderSheet(s); }, o.labelsOn()),
           btn('星座線（夜）', o.starLines() ? '表示している' : '隠している', () => { o.setStarLines(!o.starLines()); renderSheet(s); }, o.starLines()),
           btn('ヒント', o.hints() ? '出す' : '出さない', () => { o.setHints(!o.hints()); renderSheet(s); }, o.hints()),
           btn('遊び方のてびき', '画面・操作・もしものとき', () => openSheet('guide')),
           btn('できごとの記録', '', () => openSheet('log')),
+          btn('📱 Mt.app', '地図・予定・連絡', () => openSheet('app')),
           btn('地図', '', () => openSheet('map')),
           btn('タイトルへ戻る', '山行をやめる', () => { closeSheet(); o.quit(); }),
         )),
@@ -765,7 +846,8 @@ export function createHud(o: HudOpts): Hud {
         }
       }
       const lead = goal && s.ghost ? ghostLead(s) : null;
-      $('goal').textContent = goal + (lead === null ? '' : `・👤 ${leadText(lead)}`);
+      const tn = s.app.turn, tl = tn && tn.state === 'wait' && tn.at - s.hours < 1 ? `⏱ あと ${Math.max(0, Math.round((tn.at - s.hours) * 60))}分・` : tn?.state === 'due' ? '⏱ 時刻切れ：引き返す・' : '';
+      $('goal').textContent = tl + goal + (lead === null ? '' : `・👤 ${leadText(lead)}`);
       // 仲間
       $('party').innerHTML = s.party.map((m) => {
         const v = Math.min(m.hp, 100 - m.fatigue, 100 - m.breath);

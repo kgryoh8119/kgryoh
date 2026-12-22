@@ -521,6 +521,9 @@ export function createSound(): Sound {
       case 'repel': weapon(e.weapon, e.ok); break;
       case 'act': if (e.what === 'drink') burst({ type: 'bandpass', freq: 700, q: 3, gain: 0.08, a: 0.05, d: 0.3 }); break;
       case 'sleep': chord([0, 7], { gain: 0.025, arp: 0.4, d: 2, type: 'sine' }); break;
+      case 'app':
+        chord(e.what === 'family' ? [0, -2, -5] : [12, 7, 12], { gain: 0.05, arp: 0.13, d: 0.25, type: 'triangle' });
+        break;
       case 'log':
         if (/落雷/.test(e.entry.text)) thunder(90);
         break;

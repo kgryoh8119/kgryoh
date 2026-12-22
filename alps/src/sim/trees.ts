@@ -1,5 +1,6 @@
 // 森の木の位置と大きさ。描画（render/props.ts）と、ぶつかる判定（game.ts）で同じものを使う。
 // 7 m 間隔の格子に 1 本ずつ、少しずらして置く。登山道には枝がかからないように離す
+import { APRON, edgeCell, outDist, outsideForest } from './outside.ts';
 import { smoothstep } from './noise.ts';
 import { bldsNear } from './buildings.ts';
 import { noTreeAt } from './landmarks.ts';
@@ -89,6 +90,21 @@ export function treeAt(t: Terrain, gx: number, gz: number): Tree | null {
   const trunkR = broad ? 0.05 * h : kind === 'sugi' ? 0.018 * h : 0.04 * h;
   const hitR = Math.max(trunkR, canopyY < 1.6 ? canopyR * 0.55 : 0) + 0.3;
   return { gx, gz, x, z, y, r1, h, broad, kind, canopyR, canopyY, hitR };
+}
+
+/** 地図の端の外の木（見えるだけで、近づけない）。outY は端の外の地面の高さ */
+export function treeOutside(t: Terrain, gx: number, gz: number, outY: (x: number, z: number) => number): Tree | null {
+  const r1 = hash2(gx, gz, 1);
+  if (r1 > 0.82) return null;
+  const x = (gx + hash2(gx, gz, 2)) * TREE_SP, z = (gz + hash2(gx, gz, 3)) * TREE_SP, d = outDist(t, x, z);
+  if (d <= 0 || d > APRON) return null;
+  const y = outY(x, z);
+  if (y < 1 || !outsideForest(t, x, z, y, Math.hypot(outY(x + 10, z) - outY(x - 10, z), outY(x, z + 10) - outY(x, z - 10)) / 20)) return null;
+  const i = edgeCell(t, x, z), yv = y + t.region.vegShift;
+  const broad = t.ground[i] === S.FOREST ? t.veg[i] === V.BROAD && yv <= 2300 : yv < 1650 && hash2(gx, gz, 41) < 0.6;
+  const kind = treeKind(t, x, z, y, broad, gx, gz, i), tall = 15 - 11 * smoothstep(t.region.id === 'alps' ? 1700 : 2050, 2450, yv);
+  const h = (kind === 'sugi' ? 1.45 : 1) * tall * (0.65 + 0.6 * hash2(gx, gz, 4)), C = CANOPY[kind];
+  return { gx, gz, x, z, y, r1, h, broad, kind, canopyR: C[0] * h, canopyY: C[1] * h, hitR: 0.5 };
 }
 
 /** 枝の広がりの半径と、いちばん下の枝の高さ（木の高さに対する割合） */

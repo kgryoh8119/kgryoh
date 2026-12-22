@@ -1,8 +1,9 @@
 // 地震と落石。石は球として、地形（高さの格子）・岩陰の大岩・小屋・プレイヤーとぶつかる
 import { clamp } from './noise.ts';
 import { range, chance } from './rng.ts';
+import { signalOf } from './app.ts';
 import {
-  gradAt, heightAt, normalAt, slopeAt, inField, nearestTrail, digCrater, surfaceAt, signalAt, sheltersNear, hutsNear, hutLocal, trailDistAt, groundAt, S,
+  gradAt, heightAt, normalAt, slopeAt, inField, nearestTrail, digCrater, surfaceAt, sheltersNear, hutsNear, hutLocal, trailDistAt, groundAt, S,
   type Trail,
 } from './terrain.ts';
 import { findPath, chaikin, resample } from './pathfind.ts';
@@ -25,7 +26,7 @@ export function startQuake(s: GameState, intensity?: number) {
   if (s.quake) return;
   const I = intensity ?? range(s.rng, 4.6, 6.6);
   const p = s.player;
-  const phone = has(s.gear, 'phone') && p.phone > 0 && signalAt(s.terrain, p.x, p.z) > 0.3;
+  const phone = has(s.gear, 'phone') && p.phone > 0 && signalOf(s) > 0.3;
   const q: Quake = {
     t: 0,
     warn: phone ? 3.5 : 0.7,

@@ -7,11 +7,14 @@ import { mulberry32, range } from './rng.ts';
 import type { CoreData, CoreJson, RawPlace, LineKind } from './data.ts';
 import type { SeasonDef, SeasonId } from './season.ts';
 import { regionById, seasonOf, type RegionDef } from './regions.ts';
+import { graniteAt, granitePillars } from './granite.ts';
+import { KAMI_BLDS } from './kamiblds.ts';
+import { HEAD_BLDS } from './headblds.ts';
 import { practiceOf } from './practice.ts';
 import { addPracticePlaces, practiceLinks } from './regionplaces.ts';
 import { hutInfo, type HutInfo } from './huts.ts';
 import { addBuildings, bldsNear, pruneBuildings, realHut } from './buildings.ts';
-import { addLandmarks, applyCover, fitPeaks, styleBuildings, type Marks } from './landmarks.ts';
+import { addHeadHuts, addLandmarks, applyCover, fitPeaks, styleBuildings, type Marks } from './landmarks.ts';
 import { levelPads, sculptSpires, type SpireInfo } from './spire.ts';
 import { buildRidge, ridgeDelta, ridgeWeight, type Ridge } from './ridge.ts';
 import { buildYari, patchHeight, patchWeight, topDist, type Patch, type Yari } from './yari.ts';
@@ -111,6 +114,8 @@ export interface Shelter {
   z: number;
   y: number;
   r: number;
+  /** 燕岳の花こう岩の岩（形は render/tors.ts） */
+  tor?: { h: number; seed: number };
 }
 
 /** 山小屋の建物（向きのある箱）。当たり判定と描画 */
@@ -219,6 +224,8 @@ export interface Terrain {
   shrub: Uint8Array | null;
   /** 山ごとの目印：広場・ベンチ・ケーブルカー・像など（練習の山だけ。landmarks.ts） */
   marks: Marks | null;
+  /** 登山口の小さな建物に付ける名札 */
+  headNames?: { x: number; z: number; text: string }[];
   craters: Crater[];
   season: SeasonDef;
   noiseA: Noise2;
@@ -291,16 +298,17 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
   else { addPracticePlaces(t, J.places); nameTrails(t); }
   if (blds) { addBuildings(t, blds); styleBuildings(t); }
   placeHuts(t);
-  if (blds) pruneBuildings(t);
+  // 上高地〜明神〜徳沢の建物（外観だけ。小屋と重なる棟は小屋の方を残す）
+  // 新穂高温泉・中房温泉・一ノ沢・三股・西穂高口の建物も同じ
+  if (alps) { addBuildings(t, KAMI_BLDS); addBuildings(t, HEAD_BLDS); addHeadHuts(t); styleBuildings(t); }
+  if (blds || alps) pruneBuildings(t);
   // ハシゴ・クサリ・階段・木道・橋（道の通りやすさに効くので、経路網より先に）
   applyFeatures(t);
   // 大きな小屋のまわりの別棟（ヘリポートが決まってから、それを避けて）
   placeAnnexes(t);
-  // 上高地バスターミナルのまわりの建物（外観だけ）
-  placeFacilities(t);
   // 表にあるテント場（槍ヶ岳山荘）を、小屋の建物とヘリポートが決まってから実物の側へ
   placeTentSites(t);
-  if (!alps) addLandmarks(t);
+  addLandmarks(t);
   buildGraph(t);
   computeSignal(t);
   placeShelters(t);
@@ -954,55 +962,6 @@ function placeAnnexes(t: Terrain) {
   }
 }
 
-/**
- * 小屋ではない建物（外観だけ。中には入れない）。上高地バスターミナルのまわりには、インフォメーションセンター・観光センター・
- * 郵便局・トイレなどが並ぶ（長野県の上高地マップ）。形・大きさ・並びは想定で、建物の形のデータ（地理院の building 層）が
- * 取れたら置き換える（指示書 17-1）。ロゴや看板の文字は写さず、名前の板は最初の棟（バスターミナル）だけ
- */
-const FACILITIES: { at: string; label: string; L: number; W: number; H: number; annex?: 1 | 2 }[] = [
-  { at: '上高地バスターミナル', label: 'バスターミナルの待合所', L: 30, W: 12, H: 5 },
-  { at: '上高地バスターミナル', label: '観光センター', L: 24, W: 11, H: 7, annex: 1 },
-  { at: '上高地バスターミナル', label: 'インフォメーションセンター', L: 16, W: 9, H: 5, annex: 1 },
-  { at: '上高地バスターミナル', label: '郵便局', L: 10, W: 7, H: 5, annex: 1 },
-  { at: '上高地バスターミナル', label: 'トイレ', L: 9, W: 6, H: 4, annex: 2 },
-];
-
-function placeFacilities(t: Terrain) {
-  for (const f of FACILITIES) {
-    const p = t.places.find((q) => q.name === f.at);
-    if (!p) continue;
-    let best: HutBox | null = null, bestScore = Infinity;
-    for (let r = 14; r <= 110; r += 6) for (let k = 0; k < 20; k++) {
-      const a = (k / 20) * Math.PI * 2 + r * 0.05;
-      const cx = p.x + Math.sin(a) * r, cz = p.z + Math.cos(a) * r;
-      if (!inField(t, cx, cz, 40)) continue;
-      // 向きはいちばん近い道に合わせる
-      const hit = nearestTrail(t, cx, cz);
-      const tr = hit.trail, i = hit.index;
-      const pa = tr.pts[Math.max(0, i - 2)], pb = tr.pts[Math.min(tr.pts.length - 1, i + 2)];
-      const rot = Math.atan2(pb.x - pa.x, pb.z - pa.z);
-      const box: HutBox = { placeId: p.id, name: p.name, x: cx, z: cz, y: 0, yTop: 0, floor: 0, hw: f.W / 2, hd: f.L / 2, height: f.H, rot, roof: 1, annex: f.annex, label: f.label };
-      const cs = Math.cos(rot), sn = Math.sin(rot);
-      let ok = true, y0 = Infinity, y1 = -Infinity;
-      for (const su of [-1, -0.5, 0, 0.5, 1]) for (const sv of [-1, -0.5, 0, 0.5, 1]) {
-        const lx = su * (box.hw + 1.2), lz = sv * (box.hd + 1.2);
-        const x = cx + lx * cs + lz * sn, z = cz - lx * sn + lz * cs;
-        if (trailDistAt(t, x, z) < 2.4) ok = false;
-        const y = heightBase(t, x, z);
-        y0 = Math.min(y0, y); y1 = Math.max(y1, y);
-      }
-      if (!ok || y1 - y0 > 2.5) continue;
-      if (hutWaterFrac(t, box) > 0) continue;
-      if (t.huts.some((o) => Math.hypot(o.x - cx, o.z - cz) < Math.hypot(o.hw, o.hd) + Math.hypot(box.hw, box.hd) + 3)) continue;
-      const score = r + (y1 - y0) * 6;
-      if (score < bestScore) { bestScore = score; box.y = y0; box.yTop = y1; best = box; }
-    }
-    if (!best) continue;
-    setHutFloor(t, best, false);
-    t.huts.push(best);
-  }
-}
-
 /** 岩場・ガレ場の登山道に沿って大岩（岩陰）を置く */
 function placeShelters(t: Terrain) {
   const rng = mulberry32(4242);
@@ -1023,14 +982,19 @@ function placeShelters(t: Terrain) {
       if (t.huts.some((hb) => Math.hypot(hb.x - x, hb.z - z) < hb.hd + 8)) continue;
       // つづら折りでは、横にずらした先が別の折り返しの道の上になることがある
       if (trailDistAt(t, x, z) < r + 1.2) continue;
-      const s: Shelter = { x, z, y: heightBase(t, x, z) + r * 0.55, r };
-      const k = bucketKey(Math.floor(x / 64), Math.floor(z / 64));
-      let arr = t.shelterIndex.get(k);
-      if (!arr) t.shelterIndex.set(k, (arr = []));
-      arr.push(t.shelters.length);
-      t.shelters.push(s);
+      if (graniteAt(t, x, z) > 0.3) continue;
+      addShelter(t, { x, z, y: heightBase(t, x, z) + r * 0.55, r });
     }
   }
+  for (const q of granitePillars(t)) addShelter(t, { x: q.x, z: q.z, y: heightBase(t, q.x, q.z) + q.r * 0.6, r: q.r, tor: { h: q.h, seed: q.seed } });
+}
+
+function addShelter(t: Terrain, s: Shelter) {
+  const k = bucketKey(Math.floor(s.x / 64), Math.floor(s.z / 64));
+  let arr = t.shelterIndex.get(k);
+  if (!arr) t.shelterIndex.set(k, (arr = []));
+  arr.push(t.shelters.length);
+  t.shelters.push(s);
 }
 
 /** 季節の積雪を計算する（冬は全面、残雪期は高い所と北向き・沢、夏は雪渓だけ） */
@@ -1170,6 +1134,13 @@ function forTrailPtsNear(t: Terrain, x: number, z: number, rb: number, fn: (ti: 
     const a = t.trailIndex.get(bucketKey(bx + dx, bz + dz));
     if (a) for (const [ti, pi] of a) fn(ti, pi, t.trails[ti].pts[pi]);
   }
+}
+
+/** 半径 r（m、最大 45）の中にある登山道の点（道の番号と点の番号） */
+export function trailPtsNear(t: Terrain, x: number, z: number, r: number): [number, number][] {
+  const out: [number, number][] = [];
+  forTrailPtsNear(t, x, z, Math.ceil(r / BUCKET), (ti, pi, p) => { if (Math.hypot(p.x - x, p.z - z) < r) out.push([ti, pi]); });
+  return out;
 }
 
 export interface TrailHit {

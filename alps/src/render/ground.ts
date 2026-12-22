@@ -5,7 +5,9 @@
 import * as THREE from 'three';
 import { clamp, smoothstep } from '../sim/noise.ts';
 import { bareAt } from '../sim/bare.ts';
+import { graniteAt } from '../sim/granite.ts';
 import { S, V, F, heightAt, heightBase, detailAt, type Terrain } from '../sim/terrain.ts';
+import { APRON, edgeCell, outDist, outsideY } from '../sim/outside.ts';
 import { townMap } from '../sim/landmarks.ts';
 import { patchWeight } from '../sim/yari.ts';
 import type { RingData } from '../sim/data.ts';
@@ -90,10 +92,13 @@ function cellColor(t: Terrain, pal: Pal, i: number, slope: number, out: number[]
     const town = townMap(t);
     if (town && town[i]) c = mix3(c, pal.town, (town[i] / 255) * 0.8);
   }
-  const k = 0.9 + r * 0.2;
+  // 燕岳：白い花こう岩の砂れき
+  const gr = g === S.WATER ? 0 : graniteAt(t, (i % t.nx) * t.cell, Math.floor(i / t.nx) * t.cell);
+  if (gr > 0) c = mix3(c, GRANITE, gr * 0.92);
+  const k = gr > 0.5 ? 0.95 + r * 0.1 : 0.9 + r * 0.2;
   out[0] = c[0] * k; out[1] = c[1] * k; out[2] = c[2] * k;
   // 岩：格子ごとに少し茶色・紫がかった灰色に振る（一色の岩壁にしない）
-  if (g === S.ROCK) {
+  if (g === S.ROCK && gr < 0.5) {
     const q = hash(i + 7919);
     if (q < 0.3) { out[0] *= 1.08; out[1] *= 1.0; out[2] *= 0.92; } else if (q > 0.8) { out[0] *= 1.02; out[1] *= 0.96; out[2] *= 1.03; }
   }
@@ -121,6 +126,8 @@ const LOW_SOIL: RGB = C(138, 118, 88);
 const LOW_GRASS: Record<string, RGB> = { summer: C(112, 124, 70), spring: C(124, 128, 82), autumn: C(144, 126, 80), winter: C(156, 140, 106) };
 /** 低い山の林の地面：落ち葉と土（スギ林は枯れ葉、広葉樹林は落ち葉が一年中残る） */
 const FLOOR_LOW: Record<string, RGB> = { summer: C(92, 80, 54), spring: C(108, 92, 64), autumn: C(124, 92, 56), winter: C(122, 100, 74) };
+/** 燕岳の花こう岩の白い砂れき */
+const GRANITE: RGB = C(200, 190, 171);
 /** 踏まれた砂れき（花こう岩・砂利）の色 */
 const BARE = C(174, 166, 150);
 /** 森の地面（苔・落ち葉・土）の色。足もとの四角で木の下に混ぜる */
@@ -164,6 +171,8 @@ export interface Ground {
   /** 崩落でくぼんだときなど、足もとを作り直す */
   refreshNear(): void;
   setRings(r: Rings): void;
+  /** 地図の端の外の地面の高さ（中なら、もとの地形の高さ） */
+  outY(x: number, z: number): number;
   /** 区画の細かさ（1 = 標準、小さいほど粗い） */
   setDetail(k: number): void;
   dispose(): void;
@@ -268,7 +277,7 @@ export function createGround(): Ground {
       group.add(mesh);
     }
     const W = nt.width, D = nt.depth;
-    holeRing.value.set(2, 2, W - 2, D - 2);
+    holeRing.value.set(2 - APRON, 2 - APRON, W + APRON - 2, D + APRON - 2);
     nearCenter.set(-1e9, -1e9);
     nearRev = -1;
   }
@@ -320,7 +329,8 @@ export function createGround(): Ground {
         // 端では細かな凹凸を消して、外側の地形とつなぐ
         const e = Math.min(i, j, N - 1 - i, N - 1 - j);
         const fade = smoothstep(0, 10, e);
-        let y = heightBase(tt, x, z) + detailAt(tt, x, z) * fade;
+        const out = x < 0 || z < 0 || x > tt.width || z > tt.depth;
+        let y = out ? outY(x, z) : heightBase(tt, x, z) + detailAt(tt, x, z) * fade * smoothstep(0, 20, Math.min(x, z, tt.width - x, tt.depth - z));
         if (hasCr) for (const c of tt.craters) {
           const dx = x - c.x, dz = z - c.z, q = dx * dx + dz * dz;
           if (q < c.r * c.r) y -= c.depth * (1 - q / (c.r * c.r));
@@ -365,8 +375,11 @@ export function createGround(): Ground {
       // 小屋の前庭・砂利のヘリポート：草の生えない砂れき
       const bk = tt.season.id === 'winter' ? 0 : bareAt(tt, pos[o], pos[o + 2]);
       if (bk > 0) for (let q = 0; q < 3; q++) acc[q] += (BARE[q] * (0.92 + 0.12 * tt.noiseB(pos[o] / 3.1, pos[o + 2] / 3.1)) - acc[q]) * bk * 0.9;
+      // 燕岳：格子の色を混ぜるだけだとハイマツの島のふちがぼやけるので、足もとは細かく決める
+      const gr = tt.season.id === 'winter' ? 0 : graniteAt(tt, pos[o], pos[o + 2]);
+      if (gr > 0) for (let q = 0; q < 3; q++) acc[q] += (GRANITE[q] * (0.96 + 0.07 * tt.noiseB(pos[o] / 2.7, pos[o + 2] / 2.7)) - acc[q]) * smoothstep(0.3, 0.6, gr) * 0.9;
       // 急なところは岩が出る
-      const rk = smoothstep(0.9, 1.5, sl) * 0.6;
+      const rk = smoothstep(0.9, 1.5, sl) * 0.6 * (1 - gr * 0.8);
       col[o] = acc[0] + (pal.rock[0] - acc[0]) * rk;
       col[o + 1] = acc[1] + (pal.rock[1] - acc[1]) * rk;
       col[o + 2] = acc[2] + (pal.rock[2] - acc[2]) * rk;
@@ -557,7 +570,7 @@ export function createGround(): Ground {
       if (y < 0) c = C(54, 84, 112);
       else if (low && y < 1600 && yv < 2450) c = mix3(mix3(P.town, P.field, hash(j * n + i + 7)), mix3(P.broad, P.conifer, 0.4), smoothstep(0.06, 0.2, sl));
       else if (y < 700) c = mix3(P.town, P.field, hash(j * n + i + 7));
-      else if (y < 1600) c = mix3(P.field, P.broad, smoothstep(700, 1000, y));
+      else if (y < 1600) c = mix3(P.field, mix3(P.broad, P.conifer, 0.5), smoothstep(700, 1000, y));
       else if (yv < 2450) c = se === 'autumn' && y < 2300 ? mix3(P.conifer, P.broad, 0.45) : P.conifer;
       else if (low && t!.region.above === 'sasa' && y < 2300) c = P.sasa;
       else if (t!.region.above === 'lava') c = P.scree;
@@ -603,12 +616,63 @@ export function createGround(): Ground {
   }
 
   let lastRings: Rings | null = null;
+  const outY = (x: number, z: number) => (!t ? 0 : lastRings ? outsideY(t, lastRings.near, x, z) : heightBase(t, x, z));
+  /** 端の外の地面（幅 600 m）。端の近くは細かく、外へ行くほど粗い */
+  let apron: THREE.Mesh | null = null;
+  function buildApron() {
+    if (apron) { group.remove(apron); apron.geometry.dispose(); apron = null; }
+    if (!t || !lastRings) return;
+    const tt = t, BAND = [0, 15, 30, 50, 80, 120, 170, 230, 300, 400, 500, 600];
+    const axis = (len: number) => {
+      const mid: number[] = [], n = Math.ceil(len / 30);
+      for (let i = 1; i < n; i++) mid.push((len * i) / n);
+      return [...BAND.slice().reverse().map((d) => -d), ...mid, ...BAND.map((d) => len + d)];
+    };
+    const X = axis(tt.width), Z = axis(tt.depth), id = new Map<number, number>(), B = BAND.length;
+    const pos: number[] = [], nor: number[] = [], col: number[] = [], idx: number[] = [], c: number[] = [0, 0, 0];
+    const vert = (i: number, j: number) => {
+      const key = j * X.length + i, had = id.get(key);
+      if (had !== undefined) return had;
+      const x = X[i], z = Z[j], d = outDist(tt, x, z), y = outY(x, z), e = 12;
+      const gx = (outY(x + e, z) - outY(x - e, z)) / (2 * e), gz = (outY(x, z + e) - outY(x, z - e)) / (2 * e), l = Math.hypot(gx, 1, gz), sl = Math.hypot(gx, gz);
+      // 端の色から、森（森林限界の上はハイマツと岩）の色へ
+      const cell = edgeCell(tt, x, z);
+      cellColor(tt, pal, cell, sl, c);
+      const yv = y + tt.region.vegShift, r = hash(key + 11), wood = mix3(pal.conifer, pal.broad, yv < 1700 ? 0.35 + 0.4 * r : 0.1);
+      let q = yv > 2380 ? mix3(pal.haimatsu, pal.scree, smoothstep(2450, 2850, yv)) : tt.season.id === 'autumn' ? mix3(wood, AUTUMN_FLOOR, 0.4) : wood;
+      q = mix3(q, pal.rock, smoothstep(0.95, 1.6, sl));
+      if (y > tt.season.snowline) q = mix3(q, pal.snow, smoothstep(tt.season.snowline, tt.season.snowline + 300, y) * (sl > 1.3 ? 0.4 : yv > 2380 ? 1 : 0.55));
+      const k = smoothstep(tt.ground[cell] === S.FOREST ? 60 : 20, 170, d), v = 0.92 + 0.16 * r;
+      pos.push(x, y, z); nor.push(-gx / l, 1 / l, -gz / l);
+      for (let n = 0; n < 3; n++) col.push(c[n] + (q[n] * v - c[n]) * k);
+      const n = pos.length / 3 - 1;
+      id.set(key, n);
+      return n;
+    };
+    for (let j = 0; j + 1 < Z.length; j++) for (let i = 0; i + 1 < X.length; i++) {
+      if (i >= B - 1 && i < X.length - B && j >= B - 1 && j < Z.length - B) { i = X.length - B - 1; continue; }
+      const a = vert(i, j), b = vert(i + 1, j), c2 = vert(i, j + 1), d = vert(i + 1, j + 1);
+      idx.push(a, c2, b, b, c2, d);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.setIndex(idx);
+    g.computeBoundingSphere();
+    apron = new THREE.Mesh(g, coreMat);
+    apron.layers.set(LAYER_FAR);
+    apron.frustumCulled = false;
+    group.add(apron);
+  }
   const rectOf = (r: RingData, m: number) => ({ minX: r.x0 + m, minZ: r.z0 + m, maxX: r.x0 + (r.n - 1) * r.cell - m, maxZ: r.z0 + (r.n - 1) * r.cell - m });
   function setRings(rs: Rings) {
     for (const m of rings) { group.remove(m); m.geometry.dispose(); }
     lastRings = rs;
     const W = t ? t.width : 0, D = t ? t.depth : 0;
-    const coreIn = { minX: 0, minZ: 0, maxX: W, maxZ: D };
+    const coreIn = { minX: -APRON, minZ: -APRON, maxX: W + APRON, maxZ: D + APRON };
+    buildApron();
+    nearCenter.set(-1e9, -1e9);
     const nIn = rectOf(rs.near, 250), mIn = rectOf(rs.mid, 1000);
     const nh = rectOf(rs.near, 120), mh = rectOf(rs.mid, 300);
     holeMid.value.set(nh.minX, nh.minZ, nh.maxX, nh.maxZ);
@@ -659,6 +723,7 @@ export function createGround(): Ground {
     nearCenter,
     holeCore,
     inNear: (x, z, m = 0) => Math.abs(x - nearCenter.x) < NEAR_H - m && Math.abs(z - nearCenter.y) < NEAR_H - m,
+    outY,
     surfaceY(x, z) {
       // 槍の穂先の細かい地面
       if (fineOn && fineMesh && fineGrid && t?.patch) {

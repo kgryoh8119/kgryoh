@@ -2,7 +2,8 @@
 // 迷惑な人・遭難しそうな人は「何をしているか」だけで描く（国籍・年齢・性別では描かない）。
 // 手を貸すと、何が危ないのかが分かり、コネや勲章になる。割合はすべてゲーム上の推定
 import { chance, pick } from './rng.ts';
-import { signalAt, type Terrain } from './terrain.ts';
+import { signalOf } from './app.ts';
+import { type Terrain } from './terrain.ts';
 import { has } from './gear.ts';
 import { sunriseJam } from './fujiplay.ts';
 import type { GameState, Npc } from './state.ts';
@@ -137,7 +138,7 @@ const giveWater: HelpOption = {
 const advise = (label: string, reply: string, learn: string, after: HelpOption['after'] = 'back'): HelpOption => ({ id: 'advise', label, sub: '声をかける', reply, learn, good: true, after });
 const callHelp: HelpOption = {
   id: 'call', label: '救助を呼ぶ', sub: 'スマホで通報する',
-  need: (s) => (!has(s.gear, 'phone') ? 'スマートフォンがない' : s.player.phone <= 3 ? '電池がない' : signalAt(s.terrain, s.player.x, s.player.z) < 0.4 ? '圏外' : null),
+  need: (s) => (!has(s.gear, 'phone') ? 'スマートフォンがない' : s.player.phone <= 3 ? '電池がない' : s.app.airplane ? '機内モード' : signalOf(s) < 0.4 ? '圏外' : null),
   use: (s) => { s.player.phone = Math.max(0, s.player.phone - 2); },
   reply: '助かりました…。ここで動かずに待ちます', learn: '通報では、場所（標高・GPS の数字）・人数・けがの様子・天気を伝える。待つあいだは防寒着を着て、動かない', good: true, after: 'stay',
 };

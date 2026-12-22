@@ -72,6 +72,9 @@ async function phone(name, width, height) {
   await page.click('#packTabs button:nth-child(1)');
   await wait(300);
   await page.click('#goBtn');
+  await wait(300);
+  await shot('3c-ready');
+  await page.click('#readyGo');
   await page.waitForFunction(() => window.__alps.state && window.__alps.view, null, { timeout: 60000 });
   await page.evaluate(() => { window.__alps.state.autoQuake = false; });
   await wait(3000);

@@ -36,7 +36,7 @@ export function edgeSeconds(dist: number, dh: number, chain: boolean, road: bool
   return dist / Math.max(v, 0.05);
 }
 
-class Heap {
+export class Heap {
   ids: number[] = [];
   keys: number[] = [];
   get size() { return this.ids.length; }
@@ -93,7 +93,7 @@ export function neighbors(t: Terrain, k: number, out: number[] = []): number[] {
   return out;
 }
 
-function edgeCost(t: Terrain, a: number, b: number): number {
+export function edgeCost(t: Terrain, a: number, b: number): number {
   const g = t.graph;
   const dist = Math.hypot(g.x[b] - g.x[a], g.z[b] - g.z[a]);
   const tr = t.trails[g.trail[b]];
@@ -104,7 +104,7 @@ function edgeCost(t: Terrain, a: number, b: number): number {
 }
 
 /** 地形データの範囲の外（歩けない）を通る道は、ほかに道がないときだけ使う */
-function outsideCost(t: Terrain, k: number): number {
+export function outsideCost(t: Terrain, k: number): number {
   const g = t.graph, m = 4;
   const out = Math.max(m - g.x[k], g.x[k] - (t.width - m), m - g.z[k], g.z[k] - (t.depth - m), 0);
   return out > 0 ? 3600 + out * 60 : 0;

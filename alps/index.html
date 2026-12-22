@@ -171,7 +171,7 @@
         <div id="cloudAsk" class="tutBox cloudAsk hidden"></div>
         <div id="tutBox" class="tutBox hidden">
           <b>🎓 はじめての方へ</b>
-          <p>短いコース（西穂丸山の往復・10 分ほど）を歩きながら、画面の見方・操作・道具の使い方・山で気をつけることを説明します。</p>
+          <p>短いコース（西穂丸山の往復・実際の時間で 10 分ほど）を歩きながら、画面の見方・操作・道具の使い方・山で気をつけることを説明します。</p>
           <div class="row2"><button id="tutGo" class="primary">チュートリアルをはじめる</button><button id="tutSkip">とばす</button></div>
         </div>
         <div class="col">
@@ -181,7 +181,7 @@
           <button id="tCheck">🔍 確認モード（山や場所を選んで見て回る）</button>
         </div>
         <p class="rotHint">📱↻ 横向きにすると景色が広く見えます（縦向きのままでも遊べます）</p>
-        <p class="fine">地形：国土地理院の標高・地図データを加工。練習の山と富士山の一部の地点と道：© OpenStreetMap contributors（ODbL）。山小屋の設備は公式情報などをもとにしたゲーム上の再現です。</p>
+        <p class="fine">地形：国土地理院の標高・地図データを加工。練習の山と富士山の一部の地点と道・上高地の建物の名前・道標の位置：© OpenStreetMap contributors（ODbL）。山小屋の設備は公式情報などをもとにしたゲーム上の再現です。</p>
         <details class="fine about"><summary>この作品について（必ずお読みください）</summary><p>本作品に登場する山岳地形、登山ルート、および山小屋の名称・位置は、実際の地理情報をもとに再現していますが、各山小屋の運営事業者とは一切関係ありません。また、災害や気象条件などの演出はゲーム上のフィクションであり、実際の施設の安全性や営業内容を損なうものではありません。</p><p>実際の登山の前には、最新の登山道の状況、天候、山小屋の営業情報を必ず確認してください。本作品は道案内や安全の判断の代わりにはなりません。</p></details>
       </div>
     </section>
@@ -225,6 +225,18 @@
       </div>
     </section>
 
+    <!-- 出発前の確かめ（登山相談所） -->
+    <section id="ready" class="screen hidden">
+      <div class="card">
+        <h1>出発前の確かめ</h1>
+        <div id="readyBody"></div>
+        <div class="col">
+          <button id="readyGo" class="primary">出発する</button>
+          <button id="readyBack">持ち物を見直す</button>
+        </div>
+      </div>
+    </section>
+
     <!-- 登山手帳 -->
     <section id="book" class="screen hidden">
       <div class="page">
@@ -253,6 +265,7 @@
       <div class="card">
         <h1 id="endTitle"></h1>
         <p id="endText"></p>
+        <div id="endWeight" class="hidden"></div>
         <div id="endReel" class="reelStrip hidden"></div>
         <div id="endCareer"></div>
         <div id="endReward"></div>

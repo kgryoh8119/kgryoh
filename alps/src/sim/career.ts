@@ -51,6 +51,9 @@ export interface TripSummary {
   /** 歩いた経験（m）と、傷めた高山植物の上を歩いた距離（m）。昔の呼び出しにはない */
   exp?: Partial<Record<TechId, number>>;
   plants?: number;
+  /** 決めた時刻を守って引き返した・連絡しないまま泊まらなかった小屋 */
+  turnKept?: boolean;
+  noshow?: string[];
 }
 
 // ---------------------------------------------------------------- 勲章
@@ -186,6 +189,9 @@ export interface CareerSave {
   helped?: number;
   /** 傷めた高山植物の上を歩いた距離の合計（m）。昔の記録にはない */
   plants?: number;
+  /** 決めた時刻を守って引き返した回数・連絡しないまま泊まらなかった小屋。昔の記録にはない */
+  turnKept?: number;
+  noshow?: string[];
 }
 
 export const emptyCareer = (): CareerSave => ({
@@ -296,6 +302,7 @@ export function settleCareer(cr: CareerSave, t: TripSummary, levelUpMsg = true):
   }
   if (t.plants) cr.plants = Math.round((cr.plants ?? 0) + t.plants);
   for (const n of t.nights) if (n.style === 'hut') { cr.hutNights++; if (!cr.huts.includes(n.where)) cr.huts.push(n.where); }
+  for (const h of t.noshow ?? []) { (cr.noshow ??= []).push(h); lines.push(`${h}に、連絡しないまま泊まらなかった（手帳に残る）`); }
   const newPeaks: string[] = [];
   if (safe(t.outcome)) {
     // コース
@@ -318,6 +325,10 @@ export function settleCareer(cr: CareerSave, t: TripSummary, levelUpMsg = true):
       xp += v;
       lines.push(`撤退して無事に下山：+${Math.round(v)}（無事に下りるのがいちばん大事）`);
       if (rec) rec.retreat++;
+      if (t.turnKept) {
+        xp += 40; cr.turnKept = (cr.turnKept ?? 0) + 1;
+        lines.push('決めた時刻を守って引き返した。よい判断：+40');
+      }
     }
     // 山頂（ひとつ 1 回ずつ。はじめての山は 2 倍）
     for (const name of new Set(t.summits)) {

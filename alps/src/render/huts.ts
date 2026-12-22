@@ -44,8 +44,6 @@ const KNOWN: Record<string, Partial<Style>> = {
   // 丹沢：赤茶の板壁に濃い色の切妻（鍋割山荘）、茶色の木造 2 階（尊仏山荘）。屋根の赤茶は空中写真、細かい色は推定
   '鍋割山荘': { kind: 'board', wall: C(122, 62, 44), roof: C(82, 48, 44), trim: C(58, 98, 70), stone: false },
   '尊仏山荘': { kind: 'board', wall: C(112, 86, 62), roof: C(164, 88, 74), stone: false, pitch: 0.36, noBoard: true },
-  // 上高地バスターミナルのまわりの建物（想定）：焦げ茶の板張りに濃い緑の屋根、石垣は低く
-  '上高地バスターミナル': { kind: 'board', wall: C(92, 70, 52), roof: C(58, 78, 62), trim: C(214, 206, 190), stone: false },
 };
 
 function styleOf(hb: HutBox, winter: boolean): Style {

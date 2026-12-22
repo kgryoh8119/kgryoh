@@ -1,7 +1,9 @@
 // 山行の計画（季節・コース・人数・泊まり方・出発時刻・遊び方）と、パッキング（身につける物・何をいくつ持つか）。
 // コースはいつも登山口から始まり、下山口で終わる。山頂は途中の目標
+import type { Prep } from '../sim/app.ts';
 import { packsTent } from '../sim/camp.ts';
-import { SEASON_ORDER, type SeasonId } from '../sim/season.ts';
+import { dayOfYear, SEASON_ORDER, sunTimes, type SeasonId } from '../sim/season.ts';
+import { clockOf, escapes, hutsOnRoute, suggestHuts, suggestTurn } from '../sim/safety.ts';
 import { standardFor } from '../sim/stdtime.ts';
 import { FUJI_RULE, fujiEntry } from '../sim/fujirules.ts';
 import { REGIONS, regionById, seasonOf, type RegionId } from '../sim/regions.ts';
@@ -47,6 +49,12 @@ export interface Plan {
   hazard: 0 | 1 | 2;
   packing: Packing;
   pack: number;
+  /** 出発前に済ませたこと（登山計画書・地図・家族） */
+  prep?: Prep;
+  /** 予約する小屋（夜ごと。null はその夜は予約しない）。決めていなければ、おすすめの小屋 */
+  huts?: (string | null)[];
+  /** 引き返す時刻（初日の 0 時からの時間）。null は決めない。決めていなければ、勧める時刻 */
+  turn?: number | null;
 }
 
 const NAKA = '中房温泉（燕岳登山口）';
@@ -77,19 +85,26 @@ export function planTargets(p: Plan, t?: Terrain | null): string[] {
 }
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
-const hhmm = (h: number) => `${Math.floor(h)}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
+const hhmm = (h: number) => { const m = Math.round(h * 60); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
 const yen = (n: number) => `${Math.round(n).toLocaleString()} 円`;
 const short = (n: string) => n.replace(/（.*?）/g, '');
 const hex = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
 export const stars = (n: number) => '★'.repeat(n) + '☆'.repeat(5 - n);
+
+/** 予約と引き返す時刻：計画で決めたもの（決めていなければ、おすすめ） */
+export interface Safety { book: (string | null)[]; turn: { place: string; at: number } | null; suggest: { place: string; at: number } | null }
 
 export interface PlanUi {
   plan: Plan;
   showPlan(): void;
   showPack(): void;
   setTerrain(t: Terrain): void;
+  /** 予約した小屋と、引き返す時刻（決めていない所はおすすめ） */
+  safetyOf(p: Plan): Safety;
   /** 自分の記録で歩くとき：道と、あの日の自分 */
   trackOf(p: Plan): { route: Route; ghost: Ghost } | undefined;
+  /** いまの計画の水・行動食の目安 */
+  need(): SupplyNeed | null;
 }
 
 /** 計画の画面に出す主人公 */
@@ -272,6 +287,53 @@ export function createPlanUi(opts: {
     return r ? supplyNeed(r, season(), plan.nights, !!plan.packing.stove) : null;
   }
 
+  /** 予約する小屋と引き返す時刻（決めていない所はおすすめ） */
+  function safetyOf(p: Plan): Safety {
+    const none: Safety = { book: [], turn: null, suggest: null };
+    if (!terrain || terrain.region.id !== planRegion(p)) return none;
+    const r = p.course === 'custom' && p.track ? fitOf(p.track.id)?.route ?? null : routeOf(planStops(p));
+    if (!r) return none;
+    const se = seasonOf(terrain.region, p.season), c = p.course === 'custom' ? null : courseById(p.course);
+    const sp = c ? seasonPlan(c, p.season) : null;
+    const nights = p.stay === 'hut' ? p.nights : 0, on = hutsOnRoute(terrain, r, se).map((q) => q.place.name);
+    const def = suggestHuts(terrain, r, se, p.startHour, nights, sp?.nights === nights ? sp.plan : '');
+    const book = Array.from({ length: nights }, (_, i) => { const h = p.huts?.[i]; return h === null ? null : h && on.includes(h) ? h : def[i] ?? null; });
+    const suggest = suggestTurn(terrain, r, se, p.startHour, planTargets(p, terrain), book[0] ?? null);
+    // 冬・残雪期の行程には、決まった「引き返す時刻」がある
+    if (suggest && sp?.turnBack !== undefined) suggest.at = sp.turnBack;
+    return { book, suggest, turn: suggest && p.turn !== null ? { place: suggest.place, at: p.turn ?? suggest.at } : null };
+  }
+
+  /** 予約・引き返す時刻・途中で下りられる道（計画の画面） */
+  function safetySection(r: Route): HTMLElement {
+    const sf = safetyOf(plan), kids: (HTMLElement | string)[] = [], sel = (label: string, html: string, on: (v: string) => void) => {
+      const l = document.createElement('label'); l.className = 'sfRow';
+      l.innerHTML = `<span>${label}</span><select>${html}</select>`;
+      l.querySelector('select')!.addEventListener('change', (e) => { on((e.target as HTMLSelectElement).value); render(); });
+      kids.push(l);
+    };
+    if (plan.stay === 'hut' && plan.nights) {
+      const huts = hutsOnRoute(terrain!, r, season());
+      sf.book.forEach((cur, i) => sel(`🛏 ${i + 1} 泊目の予約`,
+        `<option value="">予約しない</option>${huts.map((q) => `<option${q.place.name === cur ? ' selected' : ''} value="${esc(q.place.name)}">${esc(q.place.name)}（登山口から ${hm(q.h)}）</option>`).join('')}`,
+        (v) => { plan.huts = sf.book.map((b, k) => (k === i ? v || null : b)); }));
+      kids.push(`<p class="note">${huts.length ? '予約がないと、泊まれても眠りが浅くなります。着けないときは、Mt.app から取り消しの連絡を。' : 'この季節、コースの上に泊まれる小屋はありません。'}本当に登るときは、各小屋の公式の案内で確かめて予約してください。</p>`);
+    }
+    if (sf.suggest) {
+      const g = sf.suggest.at, cur = sf.turn?.at, list = new Set<number>([g, ...(cur !== undefined ? [cur] : [])]);
+      for (let h = Math.ceil(plan.startHour) + 1; h <= Math.max(17, g + 1); h += 0.5) list.add(h);
+      sel(`⏱ ${esc(short(sf.suggest.place))}に着く時刻の限り`,
+        `<option value="">決めない</option>${[...list].sort((a, b) => a - b).map((h) => `<option value="${h}"${h === cur ? ' selected' : ''}>${clockOf(h)}${h === g ? '（おすすめ）' : ''}</option>`).join('')}`,
+        (v) => { plan.turn = v ? Number(v) : null; });
+      kids.push('<p class="note">この時刻までに着かなければ引き返す、と先に決めておきます。日の入りとコースタイムからおすすめを出しています。守って引き返すと、手帳に残ります。</p>');
+    }
+    const ex = escapes(terrain!, r), best = new Map<string, number>();
+    for (const e of ex.exits) best.set(e.place.name, Math.min(best.get(e.place.name) ?? Infinity, e.h));
+    const ways = [...best].filter(([n]) => n !== r.stops[r.stops.length - 1].name && n !== r.stops[0].name);
+    kids.push(`<p class="note">↘ 途中で下りられる登山口：${ways.length ? esc(ways.map(([n]) => short(n)).join('・')) : '出発した登山口と下山口だけ'}</p>${ex.gaps.map((g) => `<p class="note lock">⚠ ${esc(g.name)}：コースタイム 約${hm(g.h)}、途中で下りる道がありません</p>`).join('')}`);
+    return section('予約と引き返す時刻', ...kids);
+  }
+
   /** 「足りる？」の行：持っている量と目安を比べる */
   function supplyRows(need: SupplyNeed): string {
     const w = plan.packing.water ?? 0, sn = plan.packing.snack ?? 0;
@@ -391,6 +453,7 @@ export function createPlanUi(opts: {
   function applyCoursePlan(c: Course) {
     const sp = seasonPlan(c, plan.season);
     plan.stay = sp.stay; plan.nights = sp.nights; plan.startHour = sp.start;
+    plan.huts = undefined; plan.turn = undefined;
   }
 
   function courseCard(c: Course, lock: string | null) {
@@ -483,7 +546,7 @@ export function createPlanUi(opts: {
     const customLock = lv.level < CUSTOM_LEVEL ? `登山家レベル ${CUSTOM_LEVEL} で解放` : null;
     if (plan.course === 'custom' && customLock && !plan.track) plan.course = region === 'alps' ? 'enzan' : coursesOf(region)[0].id;
     cards.push(opt(`<b>自分で決める</b><small>登山口・目指す山（小屋）・下山口を選ぶ。縦走もピストンも</small>${customLock ? `<small class="lock">🔒 ${customLock}</small>` : ''}`,
-      plan.course === 'custom' && !plan.track, customLock ? null : () => { plan.course = 'custom'; plan.track = undefined; plan.region = region; if (!packTouched) resetPacking(); }, customLock ? 'locked' : ''));
+      plan.course === 'custom' && !plan.track, customLock ? null : () => { plan.course = 'custom'; plan.track = undefined; plan.region = region; plan.huts = undefined; plan.turn = undefined; if (!packTouched) resetPacking(); }, customLock ? 'locked' : ''));
     for (const c of shut) cards.push(courseCard(c, courseLock(cr, c)));
     const courseSec = section(`コース（${open.length} / ${all.length} 解放）`, grid(true, ...cards));
     courseSec.insertAdjacentHTML('beforeend', '<p class="note">ゴールは下山口（登山口・ロープウェイの駅）。目指す山頂に立ってから無事に下りると「完登」、途中で引き返しても無事に下りれば「撤退」として記録に残ります。</p>');
@@ -496,7 +559,7 @@ export function createPlanUi(opts: {
         <label>目指す所<select id="pVia">${placeOptions(['peak', 'hut', 'tentsite'], plan.via, '（なし：下山口へ歩く）')}</select></label>
         <label>下山口<select id="pTo">${placeOptions(['trailhead'], plan.to)}</select></label>
       </div><p class="note">${plan.from === plan.to ? 'ピストン（同じ道を戻る）' : '縦走（別の下山口へ）'}${tg.length ? `・目標 ${esc(tg.join('・'))}` : ''}<br>${esc(routeSummary(planStops(plan)))}</p>`;
-      const bind = (id: string, k: 'from' | 'via' | 'to') => box.querySelector(id)!.addEventListener('change', (e) => { plan[k] = (e.target as HTMLSelectElement).value; if (!packTouched) resetPacking(); render(); });
+      const bind = (id: string, k: 'from' | 'via' | 'to') => box.querySelector(id)!.addEventListener('change', (e) => { plan[k] = (e.target as HTMLSelectElement).value; plan.huts = undefined; plan.turn = undefined; if (!packTouched) resetPacking(); render(); });
       bind('#pFrom', 'from'); bind('#pVia', 'via'); bind('#pTo', 'to');
       courseSec.appendChild(box);
     }
@@ -514,7 +577,7 @@ export function createPlanUi(opts: {
     (document.getElementById('planGo') as HTMLButtonElement).disabled = !regionReady() || !!fj?.block;
     // コースの高低図と区間ごとの時間
     const rt = curRoute();
-    if (rt && rt.stops.length >= 2) body.appendChild(section('高低図と区間の時間', profileEl(rt, planTargets(plan, terrain))));
+    if (rt && rt.stops.length >= 2) body.append(section('高低図と区間の時間', profileEl(rt, planTargets(plan, terrain))), safetySection(rt));
     // ここから下は「くわしい設定」（標準はコースのおすすめのまま。詳しい人は開いて変える）
     const pro = document.createElement('details');
     pro.className = 'planPro';
@@ -540,7 +603,7 @@ export function createPlanUi(opts: {
     for (let h = 3; h <= (region === 'fuji' ? 22 : 10); h += 0.5) startSel.insertAdjacentHTML('beforeend', `<option value="${h}"${h === plan.startHour ? ' selected' : ''}>${hhmm(h)}</option>`);
     startSel.addEventListener('change', () => { plan.startHour = Number(startSel.value); render(); });
     const se = season();
-    body2.appendChild(section('出発時刻', startSel, `<p class="note">${se.month}/${se.day} の日の出は 4〜7 時ごろ（季節で変わる）。暗いうちはヘッドランプが必要。山では「早出・早着」が基本。</p>`));
+    body2.appendChild(section('出発時刻', startSel, `<p class="note">${se.month}/${se.day} の日の出は ${hhmm(sunTimes(dayOfYear(se.month, se.day)).rise)} ごろ、日の入りは ${hhmm(sunTimes(dayOfYear(se.month, se.day)).set)} ごろ。暗いうちはヘッドランプが必要。山では「早出・早着」が基本。</p>`));
     // 遊び方・天気・ハプニング
     body2.appendChild(section('遊び方',
       seg('play', (Object.keys(PLAY_MODES) as PlayMode[]).map((k) => [k, PLAY_MODES[k].label]), plan.play, (v) => { plan.play = v; }),
@@ -969,6 +1032,8 @@ export function createPlanUi(opts: {
 
   return {
     trackOf: (p) => (p.course === 'custom' && p.track ? fitOf(p.track.id) ?? undefined : undefined),
+    need: curNeed,
+    safetyOf,
     get plan() { return plan; },
     set plan(p: Plan) { plan = p; },
     showPlan() {

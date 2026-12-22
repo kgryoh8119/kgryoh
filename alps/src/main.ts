@@ -30,6 +30,9 @@ import { dateText } from './sim/season.ts';
 import { peakDef } from './sim/mountains.ts';
 import { ANIMAL_NAME } from './sim/party.ts';
 import type { GameEvent } from './sim/state.ts';
+import { applyText, comfort, setComfort, WIDTH_DEG } from './ui/comfort.ts';
+import { clockOf, closeBookings, turnResult } from './sim/safety.ts';
+import { counsel, READY, RESCUE_FACT, rescueWeight, type Prep } from './sim/app.ts';
 import { charaSave, effectiveFitness, rewardFor, rescueBill, applyReward, charaById, careerOf, lockerOf, zukanOf, souvenirsOf, type CharaDef } from './sim/chara.ts';
 import { courseById, courseLevel, coursesOf } from './sim/mountains.ts';
 import { settleCareer, medalDef, specialDef, connDef, levelTitle, type TripSummary } from './sim/career.ts';
@@ -87,7 +90,7 @@ document.addEventListener('click', (ev) => { if ((ev.target as HTMLElement | nul
 
 // ---------------------------------------------------------------- 画面の切り替え
 
-const SCREENS = ['loading', 'title', 'chara', 'plan', 'pack', 'book', 'shop', 'end', 'check'];
+const SCREENS = ['loading', 'title', 'chara', 'plan', 'pack', 'book', 'shop', 'end', 'check', 'ready'];
 function screen(id: string | null) {
   if (id === 'chara') charaUi.show();
   for (const s of SCREENS) $(s).classList.toggle('hidden', s !== id);
@@ -98,6 +101,8 @@ for (const b of Array.from(document.querySelectorAll<HTMLButtonElement>('[data-g
   b.addEventListener('click', () => screen(b.dataset.go!));
 }
 
+applyText();
+view.setComfort(comfort.calm, WIDTH_DEG[comfort.width]);
 const hud = createHud({
   act: (a) => queued.push(a),
   look: () => {
@@ -113,6 +118,7 @@ const hud = createHud({
   setStarLines: (on) => setStarPref(on),
   quit: () => toTitle(),
   getQuality: () => view.quality,
+  comfort: (p) => { setComfort(p); view.setComfort(comfort.calm, WIDTH_DEG[comfort.width]); },
   photo: () => openPhoto(),
   fx: () => fxMode,
   setFx: (m) => { fxMode = m; try { localStorage.setItem('alps-fx', m); } catch { /* 保存できない */ } },
@@ -160,7 +166,7 @@ function who() {
   return { c, cs, fit, charaId: c.id, icon: c.icon, name: c.name, note: `${c.sex}・${c.age} 歳・${c.weightKg} kg・所持金 ${cs.money.toLocaleString()} 円` };
 }
 const planUi = createPlanUi({
-  onGo: (p) => start(p), onScreen: (id) => screen(id), who, career, locker,
+  onGo: (p) => ready(p), onScreen: (id) => screen(id), who, career, locker,
   money: () => who().cs.money,
   sel: () => selOf(charaUi.current()),
   commit: () => charaUi.commit(),
@@ -286,12 +292,44 @@ function stepSpots(s: GameState) {
   cardUntil = now + 7000;
 }
 
+/** 出発前の確かめ：登山相談所の人のひとことと、済ませておくこと（出発は止めない） */
+let readyPlan: Plan | null = null;
+function ready(p: Plan) {
+  readyPlan = p;
+  const need = planUi.need();
+  const c = p.course === 'custom' ? null : courseById(p.course);
+  const say = counsel({ p: p.packing, season: p.season, needL: need?.waterL, needSnack: need?.snack, stay: p.stay, helmet: c?.helmet === 'required', money: who().cs.money });
+  const prep = p.prep ?? { ...READY };
+  const items: [keyof Prep, string, string][] = [
+    ['file', '登山計画書を出す', 'もしものとき、探す範囲が狭くなる'],
+    ['map', '地図をスマートフォンに保存する', '圏外でも地図が出る'],
+    ['family', '家族に下山の予定を伝える', '予定を過ぎたら、通報してもらえる'],
+  ];
+  $('readyBody').innerHTML = `<div class="counsel"><b>登山相談所の人</b>${say.length
+    ? `<ul>${say.map((q) => `<li>${q}</li>`).join('')}</ul>`
+    : '<p>持ち物はそろっていますね。早めに着いて、早めに引き返す判断を。お気をつけて。</p>'}</div>`;
+  for (const [k, t, n] of items) {
+    if (k === 'map' && !p.packing.phone) continue;
+    const l = document.createElement('label');
+    l.className = 'readyRow';
+    l.innerHTML = `<input type="checkbox" id="rd-${k}"${prep[k] ? ' checked' : ''}><span>${t}<small>${n}</small></span>`;
+    l.querySelector('input')!.addEventListener('change', (e) => { prep[k] = (e.target as HTMLInputElement).checked; });
+    $('readyBody').appendChild(l);
+  }
+  p.prep = prep;
+  $('readyGo').textContent = say.length ? 'それでも出発する' : '出発する';
+  screen('ready');
+}
+$('readyGo').addEventListener('click', () => readyPlan && start(readyPlan));
+$('readyBack').addEventListener('click', () => $('toPack').click());
+
 function start(p: Plan, tutorial = false) {
   if (!world) return;
   // ほかの山域の地形を開いているとき（練習の山のあとの「すぐに歩く」など）は、読み込んでから始める
   const rid = planRegion(p);
   if (world.region.id !== rid) { void withRegion(rid, () => start(p, tutorial)); return; }
   lastPlan = p;
+  const safety = planUi.safetyOf(p);
   if (tutorial) tut.begin(); else tut.stop();
   // 崩落で地形が変わるので、毎回まっさらな写しから始める
   const t = cloneTerrain(world);
@@ -303,6 +341,8 @@ function start(p: Plan, tutorial = false) {
     seed: Math.floor(Math.random() * 1e6),
     chara: { id: w.c.id, name: w.c.name, fit: w.fit, injury: w.c.injury }, money: w.cs.money,
     track: planUi.trackOf(p), course: p.course === 'custom' ? null : p.course, targets: planTargets(p, world), look: cosmeticOf(sel), kgAdj: selKgAdj(sel, !!p.packing.helmet),
+    prep: tutorial ? undefined : p.prep ?? READY,
+    ...(tutorial ? {} : { book: safety.book, turn: safety.turn }),
   });
   rewarded = false;
   placeSpots(state, p);
@@ -788,12 +828,14 @@ function settleTrip(s: GameState, courseId: string | null): string {
   const p = s.player, st = s.stats;
   const missed = s.targets.filter((n) => !st.summits.includes(n));
   const outcome = p.mode === 'dead' ? 'dead' : p.mode === 'rescued' ? 'rescued' : missed.length ? 'retreat' : 'full';
+  if (outcome === 'full' || outcome === 'retreat') closeBookings(s);
   const trip: TripSummary = {
     courseId, outcome, summits: st.summits, season: s.season.id, play: s.play, nights: st.nights,
     walkHours: st.walkT / 3600, ct: s.route ? s.route.hours : null, endClock: s.clock, days: s.day + 1,
     slips: st.slips, slides: st.slides, rockHits: st.rockHits, maxKg: st.maxKg, zoneT: st.zoneT, helmetBad: st.helmetBad, zones: st.zones,
     animals: st.animals, repelled: st.repelled, disturbed: st.disturbed, greeted: st.greeted, helped: st.helped, photos: st.photos, sunrise: st.sunrise,
     charaId: p.charaId, hazard: s.hazardLevel, party: s.party.length + 1, exp: s.off.exp, plants: s.off.plants,
+    turnKept: turnResult(s) === 'kept', noshow: s.app.book?.filter((b) => b.state === 'noshow').map((b) => b.hut),
   };
   const cr = career();
   const r = settleCareer(cr, trip);
@@ -871,6 +913,7 @@ function showEnd(s: GameState) {
     ['最高到達点', `${Math.round(st.maxAlt)} m`],
     ['山頂', st.summits.length ? st.summits.join('・') : '—'],
     ['泊まり', st.nights.length ? st.nights.map((n) => `${n.where}（${STAY_LABEL[n.style]}）`).join('・') : '—'],
+    ...(s.app.turn && s.app.turn.state !== 'wait' ? [['引き返す時刻', `${clockOf(s.app.turn.at)}（${s.app.turn.place}）${({ reached: '間に合った', due: 'に間に合わず、決めたとおり引き返した', pushed: 'を過ぎて進んだ', wait: '' })[s.app.turn.state]}`] as [string, string]] : []),
     ['あいさつした人', `${st.greeted} 人`],
     ...(st.helped ? [['手を貸した人', `${st.helped} 人`] as [string, string]] : []),
     ['出会った動物', st.animals.length ? st.animals.join('・') : '—'],
@@ -879,6 +922,10 @@ function showEnd(s: GameState) {
     ['最低の体力', `${Math.max(0, Math.round(st.minHp))}`],
   ];
   $('endStats').innerHTML = rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('');
+  // 遭難の重さ（17-2）：動いた人・時間・家族
+  const bad = (p.mode === 'rescued' || p.mode === 'dead') && !s.sandbox;
+  $('endWeight').classList.toggle('hidden', !bad);
+  if (bad) $('endWeight').innerHTML = (p.mode === 'rescued' ? `<table>${rescueWeight(s).map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('')}</table>` : '') + `<p class="note">${RESCUE_FACT}</p>`;
   $('endWalk').classList.toggle('hidden', p.mode !== 'goal');
   const strip = $('endReel');
   strip.innerHTML = '';
@@ -971,6 +1018,7 @@ function frame(now: number) {
       hud.event(e, s);
       view.event(e, s);
       director(e, s);
+      if (e.type === 'app') navigator.vibrate?.(e.what === 'off' ? [200, 100, 200] : 120);
       if (e.type === 'end') {
         if (e.mode === 'goal' && fxMode !== 'off') {
           const g = s.route?.stops[s.route.stops.length - 1]?.name ?? '';

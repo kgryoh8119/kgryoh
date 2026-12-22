@@ -1,5 +1,6 @@
 // 確認モード：山・小屋・登山口・槍の穂先の見どころを一覧から選んで、空から自由に見て回る
 import type { Terrain, Place } from '../sim/terrain.ts';
+import { guideposts } from '../sim/guideposts.ts';
 import { fromLonLat, heightAt, nearestTrailInside, placeByName } from '../sim/terrain.ts';
 import { roomBox, roomFor } from '../sim/interior.ts';
 import { treesNear } from '../sim/trees.ts';
@@ -161,6 +162,26 @@ export function checkSpots(t: Terrain): Spot[] {
     snow('涸沢の雪渓と岩のすき間（夏）', 36.29412, 137.6603, '涸沢小屋', 'summer', 2.6, 0.5, 22);
     snow('祖父岳の下の沢の雪の橋（残雪期）', 36.4017, 137.593, '三俣山荘', 'spring', 2.6, 0.6, 30);
     snow('西穂丸山の間違った踏み跡（冬）', 36.2678, 137.62099, '西穂丸山', 'winter', -1, 0.5, 26);
+  }
+  // 上高地の建物（指示書 17-1）
+  if (t.region.id === 'alps') {
+    const kami = (name: string, lat: number, lon: number, yaw: number, pitch: number, dist: number) => {
+      const [x, z] = fromLonLat(t, lon, lat), on = nearestTrailInside(t, x, z, 60, 4);
+      out.push({ group: '上高地', name, focus: { x, y: heightAt(t, x, z) + 2, z }, yaw, pitch, dist, place: '上高地バスターミナル', stand: on ? { x: on.x, z: on.z } : undefined });
+    };
+    kami('バスターミナルのまわり', 36.24608, 137.63515, 1.9, 0.6, 85);
+    kami('河童橋と穂高（下流から）', 36.24882, 137.63788, 2.45, 0.1, 42);
+    kami('ビジターセンターと小梨平', 36.24975, 137.6395, 2.4, 0.5, 90);
+    kami('赤い三角屋根のホテル', 36.24272, 137.62842, 2.4, 0.45, 110);
+    kami('ウェストン碑', 36.24706, 137.62664, 2.9, 0.3, 18);
+    kami('明神', 36.25005, 137.6673, 2.6, 0.5, 70);
+    kami('明神池と嘉門次小屋', 36.25276, 137.66443, 2.8, 0.5, 80);
+    kami('徳沢', 36.2655, 137.6903, 2.8, 0.5, 100);
+  }
+  // 間違えやすい分岐と道標（指示書 16-1）
+  for (const q of guideposts(t)) if (q.tricky) {
+    const p = t.places.filter((k) => k.kind !== 'tentsite').reduce((m, k) => (Math.hypot(k.x - q.cx, k.z - q.cz) < Math.hypot(m.x - q.cx, m.z - q.cz) ? k : m));
+    out.push({ group: '道標と分岐', name: `${p.name}の近くの分岐`, focus: { x: q.x, y: heightAt(t, q.x, q.z) + 1.4, z: q.z }, yaw: sw, pitch: 0.12, dist: 7, place: p.name, stand: { x: q.cx, z: q.cz } });
   }
   // 小屋の中：入れる小屋と避難小屋（営業期間の外でも見られる）
   for (const p of t.places) {

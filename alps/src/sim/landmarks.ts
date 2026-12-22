@@ -6,7 +6,7 @@ import { clamp, smoothstep } from './noise.ts';
 import { TONO_AT, practiceOf } from './practice.ts';
 import { layoutTono, tonoOpen, type Tono } from './tonodake.ts';
 import type { RegionId } from './regions.ts';
-import { bldsNear, seat, type BldKind } from './buildings.ts';
+import { addBuildings, bldsNear, seat, type BldKind } from './buildings.ts';
 import { F, S, V, heightBase, insideHut, nearestTrail, trailDistAt, type HutBox, type Terrain } from './terrain.ts';
 
 type LL = [number, number];
@@ -94,6 +94,7 @@ export interface Marks {
   deer: XZ[][];
   /** 風向計の柱、太陽光パネル */
   bits: (XZ & { kind: 'vane' | 'solar' | 'torii'; yaw: number })[];
+  buses: (XZ & { yaw: number })[];
   statue: (XZ & { yaw: number }) | null;
   /** 稜線の岩。s は大きさ（m） */
   crops: (XZ & { s: number; seed: number })[];
@@ -128,7 +129,15 @@ interface Def {
   fences?: LL[][];
   statue?: { peak: string };
   /** 建物の使い方を決める（いちばん近い外形）。sink は斜面に切りこむ深さの割合 */
-  styles?: { at: LL; kind: BldKind; h: number; sink?: number }[];
+  styles?: { at: LL; kind: BldKind; h: number; sink?: number; /** 屋根の色の番号（alpine） */ roof?: number; /** この広さ（m）の中の棟ぜんぶ（ホテルの棟をそろえる） */ all?: number }[];
+  /** 登山口の小さな建物（地理院の外形にないもの）：登山口のそば、道から離れた平らな所に置く（位置と大きさは推定） */
+  heads?: { near: string; what: string[]; at?: LL }[];
+  /** 停まっているバス */
+  buses?: { at: LL; yaw: number }[];
+  /** 柱つきの案内板 */
+  posts?: { at: LL; text: string; sub?: string }[];
+  /** 大きな岩 */
+  stones?: { at: LL; s: number }[];
   /** 木のない見晴らし（a から b への帯。r は半分の幅） */
   clear?: { a: LL; b: LL; r: number }[];
   /** 岩の多い稜線：線のまわり w m に、10 m あたり n 個 */
@@ -136,6 +145,49 @@ interface Def {
 }
 
 const DEFS: Partial<Record<RegionId, Def>> = {
+  // 上高地（指示書 17-1）：建物の外形は地理院（kamiblds.ts）。どの棟が何かと 2 階建ての別は OpenStreetMap。
+  // ホテルの階数・屋根の色（赤い三角屋根の 1 軒をのぞく）・広場の形・バスの数は推定。看板は一般名だけ
+  // 新穂高温泉・中房温泉・一ノ沢・三股（18-9）：建物の外形は地理院（headblds.ts）。駐車場・ロープウェイの線・宿とお風呂の別は OpenStreetMap。
+  // 高さ・屋根の色・駐車場の形・登山届ポストの位置は推定
+  alps: {
+    ropes: [
+      { note: '新穂高ロープウェイの第 1 区間（OSM way 60671889）。箱の間隔・支柱の高さは推定', kind: 'gondola', gap: 7, h: 16, every: 600, speed: 5, posts: [[36.285849, 137.5753], [36.284962, 137.576844], [36.284413, 137.577801], [36.283612, 137.579195], [36.283179, 137.57995]] },
+      { note: '同じく第 2 区間（OSM way 60671890）', kind: 'gondola', gap: 7, h: 30, every: 2700, speed: 7, posts: [[36.282313, 137.580751], [36.278986, 137.585908], [36.274871, 137.591837], [36.269927, 137.599], [36.268049, 137.601736]] },
+    ],
+    plazas: [{ at: [36.24592, 137.63508], r: 24, kind: 'asphalt' }, { at: [36.24618, 137.6348], r: 24, kind: 'asphalt' },
+      { at: [36.28638, 137.57559], r: 16, kind: 'asphalt' }, { at: [36.2827, 137.57486], r: 17, kind: 'asphalt' }, { at: [36.28383, 137.57482], r: 11, kind: 'asphalt' }, { at: [36.27888, 137.57274], r: 26, kind: 'asphalt' }, { at: [36.27774, 137.57244], r: 14, kind: 'asphalt' },
+      { at: [36.39252, 137.74707], r: 17, kind: 'asphalt' }, { at: [36.30397, 137.76531], r: 24, kind: 'asphalt' }],
+    styles: [
+      { at: [36.24272, 137.62842], kind: 'alpine', h: 8.6, roof: 3, all: 45 },
+      { at: [36.24882, 137.6384], kind: 'alpine', h: 8.6, roof: 1, all: 45 },
+      { at: [36.2493, 137.63719], kind: 'alpine', h: 8.6, roof: 0, all: 32 },
+      { at: [36.24876, 137.63685], kind: 'alpine', h: 5.8, roof: 2, all: 22 },
+      { at: [36.24838, 137.63444], kind: 'alpine', h: 8.6, roof: 1, all: 30 },
+      { at: [36.24831, 137.63577], kind: 'alpine', h: 5.8, roof: 0, all: 28 },
+      { at: [36.2466, 137.62573], kind: 'alpine', h: 8.6, roof: 2, all: 32 },
+      { at: [36.24617, 137.62489], kind: 'alpine', h: 5.8, roof: 0, all: 35 },
+      { at: [36.24603, 137.63554], kind: 'alpine', h: 5.8, roof: 0 },
+      { at: [36.24646, 137.6356], kind: 'alpine', h: 5.8, roof: 0 },
+      { at: [36.24957, 137.6394], kind: 'alpine', h: 4.6, roof: 0, all: 14 },
+      { at: [36.24613, 137.63593], kind: 'alpine', h: 3.2, roof: 1 },
+      { at: [36.28583, 137.5752], kind: 'station', h: 9 }, { at: [36.28313, 137.58004], kind: 'station', h: 8 }, { at: [36.2824, 137.58057], kind: 'station', h: 9 }, { at: [36.26806, 137.60175], kind: 'station', h: 9 }, { at: [36.26787, 137.60172], kind: 'station', h: 9 },
+      { at: [36.28512, 137.57494], kind: 'big', h: 14 }, { at: [36.28393, 137.57365], kind: 'big', h: 11 }, { at: [36.28451, 137.5752], kind: 'big', h: 11 }, { at: [36.28309, 137.5737], kind: 'big', h: 9 },
+      { at: [36.39434, 137.74685], kind: 'alpine', h: 8.6, roof: 0, all: 60 },
+    ],
+    names: [
+      { at: [36.24621, 137.63536], text: 'バスターミナル' }, { at: [36.24603, 137.63554], text: '観光センター' }, { at: [36.24646, 137.6356], text: 'インフォメーションセンター' },
+      { at: [36.24613, 137.63593], text: '郵便局' }, { at: [36.24663, 137.63539], text: 'お手洗い' }, { at: [36.24957, 137.6394], text: 'ビジターセンター' },
+      { at: [36.2501, 137.63934], text: 'お手洗い' }, { at: [36.25007, 137.66679], text: 'お手洗い' }, { at: [36.26468, 137.68882], text: 'お手洗い' },
+      { at: [36.25012, 137.66732], text: '明神館' }, { at: [36.25276, 137.66443], text: '嘉門次小屋' },
+      { at: [36.28583, 137.5752], text: 'ロープウェイのりば' }, { at: [36.28361, 137.57489], text: '登山センター' }, { at: [36.28418, 137.57475], text: '日帰り温泉' }, { at: [36.28512, 137.57494], text: '宿' }, { at: [36.28393, 137.57365], text: '宿' }, { at: [36.27788, 137.57131], text: '宿' },
+      { at: [36.26806, 137.60175], text: '西穂高口駅' }, { at: [36.39408, 137.74637], text: '宿' }, { at: [36.39287, 137.74695], text: '日帰り温泉' },
+    ],
+    buses: [{ at: [36.24606, 137.63493], yaw: 0.7 }, { at: [36.24612, 137.63484], yaw: 0.7 }, { at: [36.24618, 137.63475], yaw: 0.7 }],
+    posts: [{ at: [36.24703, 137.62666], text: 'ウェストン碑' }, { at: [36.24884, 137.63814], text: '河童橋', sub: '標高 1,505 m' }, { at: [36.2497, 137.6702], text: '明神', sub: '徳沢・横尾へ' }, { at: [36.25332, 137.6644], text: '明神池' },
+      { at: [36.2834, 137.57482], text: '登山届ポスト', sub: '出発前に提出を' }, { at: [36.39262, 137.74722], text: '登山届ポスト', sub: '出発前に提出を' }, { at: [36.33474, 137.766], text: '登山届ポスト', sub: '出発前に提出を' }, { at: [36.30378, 137.75836], text: '登山届ポスト', sub: '出発前に提出を' }],
+    heads: [{ near: '一ノ沢登山口', what: ['登山相談所', 'お手洗い'] }, { near: '三股登山口', what: ['登山相談所', 'お手洗い'] }, { near: '中房温泉', what: ['お手洗い'], at: [36.39283, 137.74706] }],
+    stones: [{ at: [36.24712, 137.6266], s: 3.4 }],
+  },
   takao: {
     rails: [{
       note: '高尾登山電鉄（清滝〜高尾山）。OSM way 1426472128・53560969・527494156・1426472157・527494155・1426472156・527494158・527494157',
@@ -326,12 +378,41 @@ export function styleBuildings(t: Terrain) {
   const xz = toXZ(t);
   for (const q of def.styles ?? []) {
     const p = xz(q.at);
+    if (q.all) {
+      for (const hb of bldsNear(t, p.x, p.z, q.all)) if (hb.label === 'alpine' && Math.hypot(hb.x - p.x, hb.z - p.z) < q.all) { hb.roof = q.roof ?? hb.roof; if (hb.hw * hb.hd * 4 > 90) hb.height = q.h; }
+      continue;
+    }
     let best: HutBox | null = null, bd = 14;
     for (const hb of bldsNear(t, p.x, p.z, 14)) {
       const d = Math.hypot(hb.x - p.x, hb.z - p.z);
       if (d < bd) { bd = d; best = hb; }
     }
-    if (best) { best.label = q.kind; best.height = q.h; if (q.sink) best.floor -= (best.yTop - best.y) * q.sink; }
+    if (best) { best.label = q.kind; best.height = q.h; best.roof = q.roof ?? best.roof; if (q.sink) best.floor -= (best.yTop - best.y) * q.sink; }
+  }
+}
+
+/** 登山口の小さな建物を置く */
+export function addHeadHuts(t: Terrain) {
+  const xz = toXZ(t);
+  for (const q of DEFS[t.region.id]?.heads ?? []) {
+    const c = q.at ? xz(q.at) : t.places.find((p) => p.name === q.near);
+    if (!c) continue;
+    for (const what of q.what) {
+      const L = what === 'お手洗い' ? 6 : 7.5, W = 4.2;
+      let best: { x: number; z: number; a: number } | null = null, bs = Infinity;
+      for (let r = 0; r <= 45; r += 3) for (let k = 0; k < 24; k++) {
+        const a = (k / 24) * Math.PI * 2, x = c.x + Math.sin(a) * r, z = c.z + Math.cos(a) * r;
+        if (x < 12 || z < 12 || x > t.width - 12 || z > t.depth - 12) continue;
+        const hit = nearestTrail(t, x, z);
+        if (hit.dist < 6.5 || hit.dist > 30 || bldsNear(t, x, z, 5).length || t.ground[Math.round(z / t.cell) * t.nx + Math.round(x / t.cell)] === S.WATER) continue;
+        const sl = Math.hypot(heightBase(t, x + 5, z) - heightBase(t, x - 5, z), heightBase(t, x, z + 5) - heightBase(t, x, z - 5)) / 10, s = sl * 60 + r;
+        if (s < bs) { bs = s; best = { x, z, a: Math.atan2(hit.pt.x - x, hit.pt.z - z) }; }
+      }
+      if (!best) continue;
+      const deg = ((((best.a * 180) / Math.PI + 90) % 180) + 180) % 180;
+      addBuildings(t, [best.x * 10, best.z * 10, L * 10, W * 10, deg]);
+      (t.headNames ??= []).push({ x: best.x, z: best.z, text: what });
+    }
   }
 }
 
@@ -363,7 +444,7 @@ export function addLandmarks(t: Terrain) {
   const def = DEFS[t.region.id];
   if (!def) return;
   const xz = toXZ(t);
-  const M: Marks = { rails: [], ropes: [], plazas: [], worn: [], tables: [], benches: [], tono: null, fences: [], dikes: [], boards: [], terminal: null, bridge: null, deer: [], bits: [], statue: null, crops: [], noTree: new Set() };
+  const M: Marks = { rails: [], ropes: [], plazas: [], worn: [], tables: [], benches: [], tono: null, fences: [], dikes: [], boards: [], terminal: null, bridge: null, deer: [], bits: [], buses: [], statue: null, crops: [], noTree: new Set() };
   t.marks = M;
   const peak = (n: string) => t.places.find((p) => p.name === n && p.kind === 'peak');
   const inBox = (x: number, z: number, m: number) => t.huts.some((hb) => insideHut(hb, x, z, m)) || bldsNear(t, x, z, m).some((hb) => insideHut(hb, x, z, m));
@@ -468,14 +549,24 @@ export function addLandmarks(t: Terrain) {
     const P = hit.trail.pts, a = P[Math.max(0, hit.index - 1)], b = P[Math.min(P.length - 1, hit.index + 1)];
     M.bits.push({ x: hit.pt.x, z: hit.pt.z, kind: 'torii', yaw: Math.atan2(b.x - a.x, b.z - a.z) });
   }
-  for (const q of def.names ?? []) {
+  for (const q of def.buses ?? []) { const b = { ...xz(q.at), yaw: q.yaw }; M.buses.push(b); solid(t, b, 1.25, 5.2); }
+  for (const q of def.stones ?? []) { const p = xz(q.at); M.crops.push({ ...p, s: q.s, seed: Math.round(p.x) }); }
+  for (const q of def.posts ?? []) {
+    // 近い道のわき 2 m に、道へ向けて立てる
+    const p = xz(q.at), hit = nearestTrail(t, p.x, p.z), d = Math.hypot(p.x - hit.pt.x, p.z - hit.pt.z) || 1, k = d < 2 ? 2 / d : 1;
+    const x = hit.pt.x + (p.x - hit.pt.x) * k, z = hit.pt.z + (p.z - hit.pt.z) * k;
+    M.boards.push({ x, z, yaw: Math.atan2(hit.pt.x - x, hit.pt.z - z), y: null, h: 1.7, w: Math.min(2.6, 0.24 * q.text.length + 0.5), th: 0.42, post: true, text: q.text, sub: q.sub });
+  }
+  for (const q of [...(def.names ?? []).map((n) => ({ ...xz(n.at), text: n.text })), ...(t.headNames ?? [])]) {
     // 広場に向いた壁の上のほうに付ける
-    const p = xz(q.at), pl = M.plazas.length ? M.plazas.reduce((a, b) => (Math.hypot(a.x - p.x, a.z - p.z) < Math.hypot(b.x - p.x, b.z - p.z) ? a : b)) : p;
+    const p = q, pl: XZ = M.plazas.length ? M.plazas.reduce((a, b) => (Math.hypot(a.x - p.x, a.z - p.z) < Math.hypot(b.x - p.x, b.z - p.z) ? a : b)) : p;
+    // 広場が遠い所では、道に向いた壁に付ける
+    const look = Math.hypot(pl.x - p.x, pl.z - p.z) < 70 && pl !== p ? pl : nearestTrail(t, p.x, p.z).pt;
     const hb = bldsNear(t, p.x, p.z, 12).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
     if (!hb) continue;
     let by = hb.rot, bh = hb.hd, bd = -Infinity;
     for (let k = 0; k < 4; k++) {
-      const y = hb.rot + (k * Math.PI) / 2, d = Math.sin(y) * (pl.x - hb.x) + Math.cos(y) * (pl.z - hb.z);
+      const y = hb.rot + (k * Math.PI) / 2, d = Math.sin(y) * (look.x - hb.x) + Math.cos(y) * (look.z - hb.z);
       if (d > bd) { bd = d; by = y; bh = k % 2 ? hb.hw : hb.hd; }
     }
     const out = bh + (hb.label === 'open' ? 0.62 : 0.12);

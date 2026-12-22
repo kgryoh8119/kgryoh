@@ -1,10 +1,11 @@
 // ゲームの進行：入力を受けて進める（描画・DOM には依存しない）。時間はゲーム内の秒で、早送りできる
+import { guideposts, readRange } from './guideposts.ts';
 import { stepGhost, type Ghost } from './ghost.ts';
 import { stepHelis, makeHeli, flyable, hoisting, heliCap, FLY_IN, PLAYER_LIFTED } from './heli.ts';
 import { clamp } from './noise.ts';
 import { mulberry32, range, pick } from './rng.ts';
 import {
-  altOf, heightAt, heightBase, gradAt, groundAt, spireWallAt, signalAt, trailDistAt, exposureAt, inField, sheltersNear, hutsNear, insideHut, hutLocal, nearestTrail,
+  altOf, heightAt, heightBase, gradAt, groundAt, spireWallAt, trailDistAt, exposureAt, inField, sheltersNear, hutsNear, insideHut, hutLocal, nearestTrail,
   applySeason, placeByName, SURFACES, S, type Terrain, type Place,
 } from './terrain.ts';
 import { makeLoadout, packKg, has, sleepRating, recommendPacking, type Packing, type StayStyle } from './gear.ts';
@@ -17,6 +18,8 @@ import { slipRate, triggerSlip, forceFall, slideStep, endSlide, pressArrest, sta
 import { BOIL_G, FIRE_NOTE, blockWall, burn, meltSnow, pitchMin, poleBreak, tentOf } from './camp.ts';
 import { brace, feelsLike, gustOn, newWind, pushOf, stepWind, windNow, windPace } from './wind.ts';
 import { crackBlock, newSnowState, snowMoved, stepSnow, traceAt, wadeMul, whiteout } from './snowpack.ts';
+import { cancelHut, stepSafety, tonight } from './safety.ts';
+import { newApp, signalOf, stepApp, tellFamily, type Prep } from './app.ts';
 import { acceptRisk, avyNotice, cliffAt, gate, isOff, newOff, offFall, offGroundEvents, offMoved, offRate, stepGround, techOf } from './offcourse.ts';
 import { startQuake, quakeStep, rocksStep, shakeAmp, blockedByCollapse } from './rockfall.ts';
 import { giveHelp, helpTarget } from './folk.ts';
@@ -40,6 +43,7 @@ import { goSpot, makeInside, roomFor, stepInside, type SpotId } from './interior
 import { SOUVENIRS, souvenirsAt } from './souvenir.ts';
 
 export type Action =
+  | 'airplane' | 'family' | 'saveMap' | 'cancelHut'
   | 'quake' | 'slip' | 'drill' | 'rescueDrill' | 'arrest' | 'aid' | 'bivouac' | 'rescue' | 'weather' | 'autoquake'
   | 'down' | 'rain' | 'careful' | 'lamp' | 'pace' | 'rest' | 'auto' | 'eat' | 'drink' | 'cook' | 'battery'
   | 'offgo' | 'brace' | 'stay:lodge' | 'stay:tent' | 'stay:bivy' | 'stay:winter' | 'helmet' | 'photo' | `repel:${string}`
@@ -89,6 +93,12 @@ export interface NewGameOptions {
   look?: Cosmetic;
   /** 種類で変わる持ち物の重さの差（kg） */
   kgAdj?: number;
+  /** 出発前に済ませたこと（登山計画書・地図の保存・家族への連絡） */
+  prep?: Prep;
+  /** 予約した小屋（夜ごと。null はその夜は予約なし）。なければ、予約の仕組みを使わない */
+  book?: (string | null)[];
+  /** この時刻（初日の 0 時からの時間）までに着かなければ引き返す */
+  turn?: { place: string; at: number } | null;
 }
 
 export function newGame(o: NewGameOptions): GameState {
@@ -139,6 +149,8 @@ export function newGame(o: NewGameOptions): GameState {
     collapses: [],
     detour: null,
     rescue: null,
+    app: newApp(o.prep, route, startHour), readPosts: [],
+    filed: o.prep?.file || undefined,
     helis: [],
     heliCheck: 20,
     heliMet: [],
@@ -197,6 +209,8 @@ export function newGame(o: NewGameOptions): GameState {
     }
   }
   if (!has(s.gear, 'water')) say(s, '水を持っていない！ 小屋で買えるまでのどが渇く', 'warn');
+  if (o.book) s.app.book = o.book.flatMap((hut, night) => (hut ? [{ hut, night, state: 'held' as const, called: false }] : []));
+  if (o.turn) s.app.turn = { ...o.turn, state: 'wait', near: false };
   // 冬の行程・残雪期の上級者向けコース：その日の泊まる所に着いていなければ引き返す時刻と、難しい区間の手前の小屋
   const course = courseById(o.course ?? ''), back = seasonId === 'spring' ? course?.spring?.back : undefined;
   const turnBack = course && seasonPlan(course, seasonId).turnBack;
@@ -221,10 +235,22 @@ function checkBackHut(s: GameState) {
   say(s, `この先は残雪期の難所：${b.why}。技術・アイゼン・ピッケル・天気のどれかに不安があれば、${b.to}へ引き返そう`, 'warn', 2);
 }
 
+/** 間違えやすい分岐の道標：読めたら知らせる。ガスの中では、近づかないと気づかない（1 回の山行で 1 度だけ） */
+function readPost(s: GameState) {
+  const p = s.player;
+  if (p.mode !== 'walk' || s.inside) return;
+  for (const q of guideposts(s.terrain)) {
+    if (!q.tricky || s.readPosts.includes(q.id) || Math.hypot(q.x - p.x, q.z - p.z) > readRange(s.weather.now.fog)) continue;
+    s.readPosts.push(q.id);
+    say(s, `間違えやすい分岐。${q.tricky}。道標：${q.arms.slice(0, 3).map((a) => `${a.name} ${a.km.toFixed(1)}km`).join('、')}`, 'warn', 2);
+  }
+}
+
 /** 冬の行程の「引き返す時刻」を過ぎても、泊まれる所の外を歩いていたら 1 日 1 回だけ知らせる */
 function checkTurnBack(s: GameState) {
   const tb = (s as TurnBackState).turnBack;
-  if (!tb || tb.warned === s.day || s.clock < tb.at || s.clock > 20) return;
+  // 自分で決めた時刻があるときは、そちらで知らせる（safety.ts）
+  if (!tb || (s.app.turn && s.day === 0) || tb.warned === s.day || s.clock < tb.at || s.clock > 20) return;
   if (s.player.mode !== 'walk' || s.atHut) return;
   tb.warned = s.day;
   say(s, `引き返す時刻（${tb.at}時）を過ぎた。今日の泊まる所まで遠ければ、引き返すか近くの小屋・テント場に泊まろう`, 'warn', 2);
@@ -258,6 +284,7 @@ export function step(s: GameState, input: Input, dtReal: number) {
   }
   checkTurnBack(s);
   checkBackHut(s);
+  readPost(s);
   const reason = urgentReason(s);
   s.slowReason = reason;
   // ヘリが近くで降りてくる・吊り上げているときは、早送りを弱めて見せる
@@ -416,7 +443,9 @@ function substep(s: GameState, input: Input, dt: number) {
   s.stats.maxKg = Math.max(s.stats.maxKg, carriedKg(s));
   // ヘルメット必携の区間にいた時間・かぶっていなかった時間
   if (s.zone?.level === 2) { s.stats.zoneT += dt; if (!p.helmetOn) s.stats.helmetBad += dt; }
-  s.env.signal = signalAt(t, p.x, p.z);
+  s.env.signal = signalOf(s);
+  stepApp(s, dt, say);
+  if (s.app.t === 0 && !s.sandbox) stepSafety(s, say);
   s.env.surfName = SURFACES[g.surf].name + (g.snow > 0.12 && g.onTrail ? '（雪の登山道）' : '');
   s.env.slopeDeg = Math.atan(slope) * 57.3;
   s.env.exposure = exposure;
@@ -897,7 +926,7 @@ function physiology(s: GameState, dt: number, kg: number, exposure: number) {
 
   // ---- 電池
   if (has(s.gear, 'phone') && p.phone > 0) {
-    const drain = (2.5 + (s.env.signal < 0.2 ? 2 : 0)) * (air < 0 ? 1.7 : 1) * (p.fit.phoneMul ?? 1);
+    const drain = (s.app.airplane ? 0.8 : 2.5 + (s.env.signal < 0.2 ? 2 : 0)) * (air < 0 ? 1.7 : 1) * (p.fit.phoneMul ?? 1);
     p.phone = Math.max(0, p.phone - drain * (dt / 3600));
     if (p.phone <= 0) say(s, 'スマートフォンの電池が切れた', 'warn', 2);
   }
@@ -1190,9 +1219,11 @@ function thunder(s: GameState, dt: number, exposure: number) {
 /** 救助を呼べない理由（呼べるなら null）：スマホ・電池・電波 */
 export function rescueBlock(s: GameState): string | null {
   const p = s.player;
+  if (s.app.near) return null;
   if (!has(s.gear, 'phone')) return 'スマートフォンを持っていない';
   if (p.phone <= 3) return 'スマートフォンの電池がない';
-  const sig = signalAt(s.terrain, p.x, p.z);
+  if (s.app.airplane) return '機内モードになっている（📱 の Mt.app で切れる）';
+  const sig = signalOf(s);
   if (sig < 0.4) return `圏外（電波 ${Math.round(sig * 100)}%）。見晴らしのよい尾根や小屋の前へ動けば入るかも`;
   return null;
 }
@@ -1419,8 +1450,9 @@ function doAction(s: GameState, a: Action) {
     if (s.rescue) { say(s, `救助を待っている（あと約 ${Math.ceil(s.rescue.eta / 60)} 分・ヘリが飛べるとき）`, 'info'); return; }
     const why = rescueBlock(s);
     if (why) { say(s, why, 'warn', 2); return; }
-    s.rescue = { eta: range(s.rng, 3600, 6000) * (p.fit.rescueMul ?? 1) * (s.filed ? 0.85 : 1), waitingMsg: false };
-    p.phone -= 3;
+    s.rescue = { eta: range(s.rng, 3600, 6000) * (p.fit.rescueMul ?? 1) * (s.filed ? 0.85 : 1) * (s.app.near ? 0.4 : 1), waitingMsg: false };
+    s.app.called = s.hours;
+    p.phone = Math.max(0, p.phone - 3);
     say(s, '救助につながった。ヘリが向かう。その場で待て（約 1〜2 時間）', 'good', 3);
     return;
   }
@@ -1428,6 +1460,19 @@ function doAction(s: GameState, a: Action) {
   if (a === 'enter') { enterHut(s); return; }
   if (a === 'leave') { if (leaveHut(s)) say(s, '小屋の外に出た', 'info'); return; }
   if (a.startsWith('go:')) { if (s.inside) goSpot(s.inside, a.slice(3) as SpotId); return; }
+  if (a === 'airplane') {
+    s.app.airplane = !s.app.airplane;
+    say(s, s.app.airplane ? '機内モードにした（電池の減りがゆっくりになる。現在地は分かるが、連絡も緊急地震速報も届かない）' : '機内モードを切った', 'info', 2);
+    return;
+  }
+  if (a === 'family') { tellFamily(s, say); return; }
+  if (a === 'cancelHut') { cancelHut(s, say); return; }
+  if (a === 'saveMap') {
+    if (signalOf(s) < 0.3) { say(s, '電波が弱く、地図を保存できない', 'warn', 2); return; }
+    s.app.map = true;
+    say(s, '地図を保存した。圏外でも見られる', 'good');
+    return;
+  }
   if (a === 'file') {
     if (s.filed) { say(s, '登山届はもう出してある', 'info'); return; }
     s.filed = true;
@@ -1658,6 +1703,16 @@ function stay(s: GameState, kind: 'lodge' | 'tent' | 'bivy' | 'winter') {
     const crowd = s.season.crowd * (s.clock > 14 ? 1 : 0.8);
     quality = 0.92 - 0.25 * crowd * (h.cap && h.cap > 300 ? 1 : 0.6);
     if (crowd > 0.8) notes.push('混雑していて、布団 1 枚に 2 人の窮屈な夜');
+    // 予約（19-2）：予約なしでも断られないが、すみの寝床で眠りが浅い
+    if (s.app.book) {
+      const b = tonight(s);
+      if (b?.hut === h.name) { b.state = 'stayed'; notes.push('予約していたので、寝床が用意されていた'); }
+      else {
+        quality -= 0.18;
+        notes.push('予約がなく、通路のわきの寝床。人が通るたびに目が覚めた');
+        say(s, `小屋の人：「予約がないのですね。安全のためにお泊めしますが、次からは予約をお願いします」`, 'warn', 3);
+      }
+    }
     dinner = 900; breakfast = 700;
     if (h.charge === 'guest' || typeof h.charge === 'number') { p.phone = 100; notes.push('館内でスマートフォンを充電'); }
     say(s, `${h.name}に泊まる（1 泊 2 食 ${hutPrice(s, h.lodge).toLocaleString()} 円）。夕食 17:30・消灯 20:00`, 'good', 2);
