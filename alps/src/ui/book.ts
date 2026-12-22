@@ -168,6 +168,7 @@ export function createBookUi(o: {
         ['登った山', `${Object.keys(cr.climbed).length} 座（のべ ${Object.values(cr.climbed).reduce((a, b) => a + b, 0)} 回）`],
         ['泊まった小屋', `${cr.huts.length} 軒・${cr.hutNights} 泊`], ['勲章', `${Object.keys(cr.medals).length} / ${MEDALS.length}`],
         ['写真', `${cr.photos} 枚`], ['あいさつ', `${cr.greeted} 回`],
+        ...(cr.plants ? [['傷めた高山植物', `約 ${cr.plants.toLocaleString()} m`] as [string, string]] : []),
       ];
       add(`<table class="kvt">${rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('')}</table>`);
       add(`<p class="note">経験値は、山頂に立つ・コースを歩き通す・泊まる・写真を撮る・勲章をもらうと入ります。初めての山とコースは多め。季節が厳しいほど多く（冬は 1.8 倍）、「疲れない」「早送り」の遊び方では少なめ。レベルが上がると、新しいコース・特殊スキルの枠・店の品物が増えます。</p>`);

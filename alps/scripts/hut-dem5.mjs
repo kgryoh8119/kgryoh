@@ -7,7 +7,7 @@ import { PNG } from 'pngjs';
 
 const CACHE = process.argv[2] ?? '.cache/gsi';
 mkdirSync(CACHE, { recursive: true });
-const J = JSON.parse(readFileSync('public/data/core.json', 'utf8'));
+const J = JSON.parse(readFileSync('public/data/alps/core.json', 'utf8'));
 const Z = 15, STEP = 3, N = 256 * 2 ** Z;
 // [名前, 中心の緯度, 経度, 半分の幅（m）]。DEM5A のない所（燕山荘・大天荘・常念小屋など常念山脈の北側）は入れない
 const SITES = [

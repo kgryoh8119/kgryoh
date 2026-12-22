@@ -10,7 +10,7 @@ import Pbf from 'pbf';
 const CACHE = process.argv[2] ?? '.cache/gsi';
 const Z = 16, R = 110;
 mkdirSync(CACHE, { recursive: true });
-const J = JSON.parse(readFileSync('public/data/core.json', 'utf8'));
+const J = JSON.parse(readFileSync('public/data/alps/core.json', 'utf8'));
 const huts = J.places.filter((p) => (p.kind === 'hut' || p.kind === 'shelter') && !/岩小屋/.test(p.name));
 const toLL = (x, z) => [J.latN - z / J.mLat, J.lonW + x / J.mLon];
 const N = 2 ** Z;
