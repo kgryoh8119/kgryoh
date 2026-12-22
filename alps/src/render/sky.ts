@@ -5,6 +5,7 @@ import type { WeatherKind } from '../sim/weather.ts';
 import type { GameState } from '../sim/state.ts';
 import { LAYER_FAR, LAYER_NEAR, SKY_GLSL, U } from './shared.ts';
 import { createStars, type Stars } from './stars.ts';
+import { limitMag, meteorRate, moonAt, moonlight, NIGHT } from '../sim/moon.ts';
 import { applyM, eqToLocal, eqVec, GAL_CENTER, GAL_POLE, localSidereal } from '../sim/stars.ts';
 
 const NOISE_GLSL = /* glsl */ `
@@ -51,10 +52,13 @@ export function createSky(): Sky {
   const group = new THREE.Group();
   const galN = { value: new THREE.Vector3(0, 1, 0) }, galC = { value: new THREE.Vector3(0, 0, 1) };
   const stars = createStars();
+  const moonD = { value: new THREE.Vector3(0, -1, 0) }, moonL = { value: 0 }, milky = { value: 1 };
+  const town = { value: [new THREE.Vector3(), new THREE.Vector3()] };
+  let lastT = -1;
 
   // ---- 空の球
   const skyMat = new THREE.ShaderMaterial({
-    uniforms: { ...U, uGalN: galN, uGalC: galC },
+    uniforms: { ...U, uGalN: galN, uGalC: galC, uMoonDir: moonD, uMoonL: moonL, uMilky: milky, uTown: town },
     vertexShader: /* glsl */ `
       varying vec3 vDir;
       void main() {
@@ -69,6 +73,10 @@ export function createSky(): Sky {
       uniform float uStars;
       uniform vec3 uGalN;
       uniform vec3 uGalC;
+      uniform vec3 uMoonDir;
+      uniform float uMoonL;
+      uniform float uMilky;
+      uniform vec3 uTown[2];
       ${SKY_GLSL}
       ${NOISE_GLSL}
       void main() {
@@ -77,6 +85,24 @@ export function createSky(): Sky {
         float cs = dot(d, uSunDir);
         float sunVis = (1.0 - 0.9 * uOvercast) * smoothstep(-0.03, 0.01, uSunDir.y + d.y * 0.0);
         c += vec3(1.0, 0.86, 0.62) * smoothstep(0.99968, 0.99988, cs) * 40.0 * sunVis;
+        // 街明かり：その方角の低い空がほんのり明るい（xy が向き、z が強さ）
+        vec2 hd = normalize(d.xz + vec2(1e-5));
+        for (int i = 0; i < 2; i++) c += vec3(0.034, 0.027, 0.018) * uTown[i].z * exp(-max(d.y, 0.0) * 7.0) * pow(max(dot(hd, uTown[i].xy), 0.0), 3.0) * uStars * (1.0 - 0.5 * uOvercast);
+        // 月：丸い球に太陽の光が当たった形（満ち欠けと傾きがそのまま出る）。大きさは太陽と同じく見やすいように少し大きめ
+        float cm = dot(d, uMoonDir);
+        if (uMoonDir.y > -0.02) {
+          float moonVis = (1.0 - 0.95 * uOvercast) * smoothstep(-0.02, 0.04, uMoonDir.y);
+          c += vec3(0.05, 0.06, 0.08) * uMoonL * (pow(max(cm, 0.0), 300.0) + 0.25 * pow(max(cm, 0.0), 8.0)) * (1.0 - uDay) * moonVis;
+          if (cm > 0.9998) {
+            vec3 off = (d - uMoonDir * cm) / 0.0175;
+            float r2 = dot(off, off);
+            vec3 ma = normalize(cross(vec3(0.0, 1.0, 0.0), uMoonDir));
+            vec3 n = off - uMoonDir * sqrt(max(0.0, 1.0 - r2));
+            float li = smoothstep(-0.04, 0.12, dot(n, uSunDir)) * (0.72 + 0.28 * smoothstep(0.35, 0.6, vn(vec2(dot(off, ma), dot(off, cross(uMoonDir, ma))) * 2.2 + 5.0)));
+            float edge = smoothstep(1.0, 0.9, r2);
+            c += (vec3(1.0, 0.97, 0.88) * mix(1.5, 0.35, uDay) * li + vec3(0.006, 0.007, 0.01) * (1.0 - uDay)) * edge * moonVis;
+          }
+        }
         // 天の川：銀河面（uGalN が北銀極、uGalC が銀河中心の向き）に沿った帯。中心（いて座）ほど明るく太く、暗黒帯で割れる。
         // 星は render/stars.ts の点で描く
         if (uStars > 0.01 && d.y > -0.02) {
@@ -90,7 +116,7 @@ export function createSky(): Sky {
           float mott = 0.35 + 1.1 * fbm(vec2(gl * 7.0, gb * 9.0) + 3.1) * fbm(vec2(gl * 13.0, gb * 17.0) + 8.7);
           float rift = 1.0 - 0.55 * exp(-pow((gb - 0.02 + 0.02 * sin(gl * 5.0)) / 0.035, 2.0)) * smoothstep(-0.3, 0.7, cl) * smoothstep(0.3, 0.7, fbm(vec2(gl * 6.0, gb * 12.0)));
           float horizon = smoothstep(-0.01, 0.3, d.y);
-          c += vec3(0.042, 0.042, 0.05) * band * bright * mott * rift * horizon * uStars * (1.0 - uOvercast);
+          c += vec3(0.042, 0.042, 0.05) * band * bright * mott * rift * horizon * uMilky * uStars * (1.0 - uOvercast);
         }
         // 雲（高さ 6 km の板に描いた模様）
         if (d.y > 0.0) {
@@ -115,7 +141,7 @@ export function createSky(): Sky {
   dome.renderOrder = -10;
   dome.frustumCulled = false;
   dome.layers.set(LAYER_FAR);
-  group.add(dome, stars.points, ...stars.lines);
+  group.add(dome, stars.trail, stars.points, ...stars.lines);
 
   // ---- 雲海（谷を埋める雲の海。朝に多い）
   const rectNear = { value: new THREE.Vector4() };
@@ -210,6 +236,20 @@ export function createSky(): Sky {
       stars.setFrame(M, cam);
       galN.value.set(...applyM(M, eqVec(...GAL_POLE)));
       galC.value.set(...applyM(M, eqVec(...GAL_CENTER)));
+      // 月と、空の暗さ（山域の街明かり・月明かり・目の慣れ）
+      const doy = o.doy ?? 217, mo = s ? s.moon : moonAt(doy, o.hour);
+      const ml = moonlight(mo, o.cloud), nt = NIGHT[s?.terrain.region.id ?? 'alps'];
+      moonD.value.set(...mo.v);
+      moonL.value = mo.lit ** 2;
+      const lim = U.uLim.value = limitMag(nt.mag, ml, s ? s.eye : 1);
+      milky.value = smoothstep(4.4, 6.2, lim);
+      // 雲海の上では、街明かりが雲に隠れる
+      nt.glow.forEach(([a, k], i) => { const r = THREE.MathUtils.degToRad(a); town.value[i].set(Math.sin(r), -Math.cos(r), k * (api.seaY > 0 ? 0.35 : 1)); });
+      if (s && U.uStars.value > 0.9 && over < 0.5) {
+        const g = lastT >= 0 ? s.t - lastT : 0;
+        if (g > 0 && g < 120 && Math.random() < meteorRate(doy, o.hour, lim, at) * (g / 3600)) stars.meteor(cam);
+      }
+      lastT = s ? s.t : -1;
       // 見通し：晴れでも昼過ぎは少しかすむ
       const haze = 1 + 0.6 * smoothstep(10, 15, o.hour) - 0.3 * smoothstep(16, 19, o.hour);
       U.uFogDen.value = Math.max(o.fog, 1 / 110000) * haze;
@@ -228,8 +268,9 @@ export function createSky(): Sky {
       hemi.groundColor.setRGB(0.5, 0.45, 0.38);
       // 月明かり（夜でも稜線がうっすら見える）
       const night = 1 - day;
-      moon.intensity = 0.22 * night * (1 - 0.75 * over);
-      moon.position.copy(p).add(new THREE.Vector3(-60, 120, 80));
+      // 月が出ていれば月の向きから。出ていなければ、星明かりだけが上から弱く
+      moon.intensity = (0.1 + 0.5 * ml) * night * (1 - 0.75 * over);
+      if (ml > 0.03) moon.position.copy(p).addScaledVector(moonD.value, 160); else moon.position.copy(p).add(new THREE.Vector3(-60, 120, 80));
       moon.target.position.copy(p);
       // 雲海：晴れか曇りの朝、プレイヤーより十分下にあるときだけ
       let seaY = -1;

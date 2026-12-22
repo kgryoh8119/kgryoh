@@ -18,6 +18,7 @@ import { slipRate, triggerSlip, forceFall, slideStep, endSlide, pressArrest, sta
 import { BOIL_G, FIRE_NOTE, blockWall, burn, meltSnow, pitchMin, poleBreak, tentOf } from './camp.ts';
 import { brace, feelsLike, gustOn, newWind, pushOf, stepWind, windNow, windPace } from './wind.ts';
 import { crackBlock, newSnowState, snowMoved, stepSnow, traceAt, wadeMul, whiteout } from './snowpack.ts';
+import { moonAt, moonlight } from './moon.ts';
 import { removeLeech, stepLeech } from './leech.ts';
 import { stepToilet, TOILET_YEN, useKit } from './toilet.ts';
 import { cancelHut, stepSafety, tonight } from './safety.ts';
@@ -47,7 +48,7 @@ import { SOUVENIRS, souvenirsAt } from './souvenir.ts';
 export type Action =
   | 'airplane' | 'family' | 'saveMap' | 'cancelHut'
   | 'quake' | 'slip' | 'drill' | 'rescueDrill' | 'arrest' | 'aid' | 'bivouac' | 'rescue' | 'weather' | 'autoquake'
-  | 'down' | 'rain' | 'careful' | 'lamp' | 'pace' | 'rest' | 'auto' | 'eat' | 'drink' | 'cook' | 'battery' | 'toiletkit' | 'leech'
+  | 'down' | 'rain' | 'careful' | 'lamp' | 'pace' | 'rest' | 'auto' | 'eat' | 'drink' | 'cook' | 'battery' | 'toiletkit' | 'leech' | 'lampred'
   | 'offgo' | 'brace' | 'stay:lodge' | 'stay:tent' | 'stay:bivy' | 'stay:winter' | 'helmet' | 'photo' | `repel:${string}`
   /** 小屋の中（interior.ts）：入る・出る・その所へ行く、売店・ストーブ・登山届・受付で天気を聞く */
   | `help:${string}` | 'enter' | 'leave' | `go:${string}` | 'buy:noodle' | 'buy:warmer' | 'buy:map' | `souvenir:${string}` | 'dry' | 'file' | 'askWeather'
@@ -124,7 +125,7 @@ export function newGame(o: NewGameOptions): GameState {
   const player: Player = {
     ...freshBody(fit.bodyKg ?? TUNE.bodyKg),
     x: start.x, z: start.z, y: heightAt(terrain, start.x, start.z), heading: 0,
-    mode: 'walk', modeT: 0, pace: 'normal', careful: false, wearDown: false, wearRain: false, helmetOn: false, lampOn: false,
+    mode: 'walk', modeT: 0, pace: 'normal', careful: false, wearDown: false, wearRain: false, helmetOn: false, lampOn: false, lampRed: false,
     fracture: o.chara?.injury ?? 0, bleeding: 0, lost: false, wet: 0, slide: null,
     speed: 0, grade: 0, moving: false, blocked: null, hypo: null, gasp: 0,
     phone: 100, money: o.money ?? 40000, fit, fitId,
@@ -165,6 +166,7 @@ export function newGame(o: NewGameOptions): GameState {
     day: 0,
     hours: startHour,
     sun: sunPosition(dayOfYear(season.month, season.day), startHour, terrain.region.sun),
+    moonYear: Math.abs(seed) % 19, moon: moonAt(dayOfYear(season.month, season.day), startHour, terrain.region.sun, Math.abs(seed) % 19), eye: 0,
     light: 0,
     rng: mulberry32(seed * 7 + 1),
     events: [],
@@ -316,6 +318,7 @@ export function setHour(s: GameState, hour: number) {
   s.hours = Math.floor(s.hours / 24) * 24 + h;
   s.clock = h;
   s.sun = sunPosition(doyOf(s), s.clock, s.terrain.region.sun);
+  s.moon = moonAt(doyOf(s), s.clock, s.terrain.region.sun, s.moonYear);
   s.light = daylight(s.sun.elev);
 }
 
@@ -325,6 +328,7 @@ function advanceClock(s: GameState, dt: number) {
   s.clock = s.hours % 24;
   s.day = Math.floor(s.hours / 24);
   s.sun = sunPosition(doyOf(s), s.clock, s.terrain.region.sun);
+  s.moon = moonAt(doyOf(s), s.clock, s.terrain.region.sun, s.moonYear);
   s.light = daylight(s.sun.elev);
   stepGround(s, dt);
   stepSnow(s, dt);
@@ -383,7 +387,7 @@ function substep(s: GameState, input: Input, dt: number) {
   // ---- 足を滑らせる判定
   if (p.mode === 'walk' || p.mode === 'bivouac' || p.mode === 'rest') {
     const wind = windNow(s, exposure) * (p.mode === 'bivouac' ? 0.15 : 1) * (s.wind.brace > 0 ? 0.3 : 1);
-    const dark = lampLight(s) < 0.4 ? (p.lampOn && s.gear.lampHours > 0 ? 0.2 : 1) * (1 - s.light) : 0;
+    const dark = lampLight(s) < 0.4 ? (p.lampOn && s.gear.lampHours > 0 ? (p.lampRed ? 0.45 : 0.2) : 1) * (1 - s.light) : 0;
     const rocky = g.surf === S.ROCK || g.surf === S.SCREE;
     // ハシゴの上とその両端の踊り場では、ハシゴや鎖をつかんでいる。±3 m で測る傾きはハシゴの高さを拾って
     // 足場そのものより急になるので、45° までとして扱う
@@ -465,7 +469,7 @@ function substep(s: GameState, input: Input, dt: number) {
 }
 
 /** ヘッドランプなしでの明るさ（月明かりを少し足す） */
-const lampLight = (s: GameState) => Math.max(s.light, 0.05);
+const lampLight = (s: GameState) => Math.max(s.light, 0.05 + 0.15 * moonlight(s.moon, s.weather.now.cloud));
 
 /** 自動で歩くときの向き（経路を数 m 先までたどった点へ） */
 /**
@@ -742,7 +746,7 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
   if (p.hurt) v *= (1 - 0.45 * p.hurt.ankle) * (1 - 0.2 * p.hurt.head);
   v *= p.core < 34 ? 0.55 : p.core < 35.5 ? 0.8 : 1;
   const dark = 1 - lampLight(s);
-  if (dark > 0.5) v *= p.lampOn && s.gear.lampHours > 0 ? 0.8 : 0.3;
+  if (dark > 0.5) v *= p.lampOn && s.gear.lampHours > 0 ? (p.lampRed ? 0.6 : 0.8) : 0.3;
   if (p.careful) v *= 0.6;
   if (s.play === 'fast') v *= 2.5;
   // 自分と仲間の力に合わせて速さを抑える（重い荷物・急な登り・疲れ・高い所で遅くなる）
@@ -939,6 +943,9 @@ function physiology(s: GameState, dt: number, kg: number, exposure: number) {
     p.phone = Math.max(0, p.phone - drain * (dt / 3600));
     if (p.phone <= 0) say(s, 'スマートフォンの電池が切れた', 'warn', 2);
   }
+  // 目の慣れ：暗い所で 25 分ほどかけて慣れ、白い明かりを見ると 1 分ほどで戻る。赤い光なら保てる
+  const bright = s.light > 0.12 || !!s.inside || (p.lampOn && !p.lampRed && s.gear.lampHours > 0);
+  s.eye = clamp(s.eye + dt * (bright ? -1 / 60 : 1 / 1500), 0, 1);
   if (p.lampOn) {
     if (s.light > 0.6) p.lampOn = false;
     else if (s.gear.lampHours > 0) {
@@ -1389,6 +1396,11 @@ function doAction(s: GameState, a: Action) {
     return;
   }
   if (a === 'careful') { p.careful = !p.careful; say(s, p.careful ? '慎重に歩く（三点支持・足もとを確かめる）' : 'ふつうに歩く', 'info'); return; }
+  if (a === 'lampred') {
+    p.lampRed = !p.lampRed;
+    say(s, p.lampRed ? 'ヘッドランプを赤い光にした。暗さに慣れた目が保てる。足もとは見えにくい' : 'ヘッドランプを白い光に戻した', 'info');
+    return;
+  }
   if (a === 'lamp') {
     if (!has(s.gear, 'lamp')) { say(s, 'ヘッドランプを持っていない', 'warn'); return; }
     p.lampOn = !p.lampOn;

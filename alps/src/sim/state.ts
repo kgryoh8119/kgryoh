@@ -120,6 +120,8 @@ export interface Player extends Body {
   /** ヘルメットをかぶっている（かぶっていないときは帽子） */
   helmetOn: boolean;
   lampOn: boolean;
+  /** ヘッドランプの赤い光（目の慣れを保つ。足もとは見えにくい） */
+  lampRed: boolean;
   /** 0 なし / 1 骨折（未処置）/ 2 固定済み */
   fracture: 0 | 1 | 2;
   /** 骨折の部位（なければ足） */
@@ -349,6 +351,7 @@ export type GameEvent =
   | { type: 'sleep'; report: SleepReport }
   | { type: 'end'; mode: Mode };
 
+import type { Moon } from './moon.ts';
 export interface GameState {
   terrain: Terrain;
   gear: Loadout;
@@ -403,6 +406,11 @@ export interface GameState {
   hours: number;
   /** 太陽の高度・方位（度） */
   sun: { elev: number; azim: number };
+  /** 月（moon.ts）と、2026 年から何年あとの月か（出発ごとに変わる） */
+  moon: Moon;
+  moonYear: number;
+  /** 暗さへの目の慣れ 0〜1 */
+  eye: number;
   /** 明るさ 0〜1 */
   light: number;
   rng: Rng;

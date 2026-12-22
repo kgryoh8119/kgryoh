@@ -30,6 +30,8 @@ import { dateText } from './sim/season.ts';
 import { peakDef } from './sim/mountains.ts';
 import { ANIMAL_NAME } from './sim/party.ts';
 import type { GameEvent } from './sim/state.ts';
+import { darkYear } from './sim/moon.ts';
+import { boltText, caption, createCues } from './ui/cues.ts';
 import { applyText, comfort, setComfort, WIDTH_DEG } from './ui/comfort.ts';
 import { createTuner, notice, skipFrame, watchContext } from './ui/power.ts';
 import { clockOf, closeBookings, turnResult } from './sim/safety.ts';
@@ -72,6 +74,7 @@ let fxMode: FxMode = (() => { try { return (localStorage.getItem('alps-fx') as F
 /** 演出・撮影・ハイライトのあいだは山の時間を止める */
 let paused = false;
 const sound = createSound();
+const cues = createCues((x, y, z) => sound.rustle(x, y, z));
 const hints = createHints();
 // チュートリアル（photoOn・view は下で決まるので、関数で後から読む）
 const tut = createTutorial({
@@ -105,6 +108,11 @@ for (const b of Array.from(document.querySelectorAll<HTMLButtonElement>('[data-g
 applyText();
 view.setComfort(comfort.calm, WIDTH_DEG[comfort.width]);
 view.setSaver(comfort.saver);
+view.onBolt = (d) => {
+  sound.thunder(d);
+  // 字幕は、音が届くころに（1 秒に約 340 m）
+  if (comfort.cues) setTimeout(() => { if (state && !state.inside && !document.hidden) caption(boltText(d)); }, (d / 340) * 1000);
+};
 const hud = createHud({
   act: (a) => queued.push(a),
   look: () => {
@@ -451,6 +459,9 @@ function startCheck(sp: Spot, season: SeasonId, hour: number) {
     cineQueue.length = 0;
   }
   const s = state!;
+  // 確認モードの夜は、星がよく見える月のない晩にする
+  s.moonYear = darkYear(dayOfYear(s.season.month, s.season.day), s.terrain.region.sun);
+  s.eye = 1;
   setHour(s, hour);
   if (sp.stand) {
     const p = s.player;
@@ -1047,6 +1058,7 @@ function frame(now: number) {
     pumpCine(s, dt);
     if (!isEnded(s)) tut.update(s, paused ? 0 : dt);
     { const c = photoCam(); if (c) sound.listen({ x: s.player.x * 0.7 + c.x * 0.3, y: s.player.y + 1.6, z: s.player.z * 0.7 + c.z * 0.3, dx: c.dx, dy: c.dy, dz: c.dz }); }
+    if (!paused && !isEnded(s) && !tut.holds()) cues.step(s, dt, view.cam.yaw, comfort.cues);
     sound.update(s, dt, paused || view.cineActive() || tut.holds());
     hud.update(s, dt);
     stepSpots(s);

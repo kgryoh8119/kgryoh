@@ -27,6 +27,10 @@ export interface Sound {
   click(): void;
   /** 写真 */
   shutter(): void;
+  /** 雷：dist（m）離れた所で光った */
+  thunder(dist: number): void;
+  /** やぶを分ける音と鼻息（姿の見えないクマ） */
+  rustle(x: number, y: number, z: number): void;
   /** 図鑑の鳥・けものの声 */
   voice(id: string): void;
 }
@@ -54,7 +58,7 @@ export function createSound(): Sound {
   let quake: { f: BiquadFilterNode; g: GainNode } | null = null;
   // ヘリ：回転翼の「バタバタ」（低いノイズを羽根の数だけ揺らす）と、エンジンの「キーン」
   let rotor: { pan: PannerNode; f: BiquadFilterNode; g: GainNode; am: OscillatorNode; whine: GainNode; wo: OscillatorNode } | null = null;
-  let stepAcc = 0, stepSide = 0, bellAcc = 0, birdT = 3, thunderT = 8, gust = 0, gustT = 0;
+  let stepAcc = 0, stepSide = 0, bellAcc = 0, birdT = 3, gust = 0, gustT = 0;
   let wasSlide = false, wasQuake = false;
 
   const ensure = () => {
@@ -479,11 +483,6 @@ export function createSound(): Sound {
         if (o) bird(o);
       }
     }
-    // 雷雨：遠くでゴロゴロ
-    if (s.weather.kind === 'thunder') {
-      thunderT -= dt;
-      if (thunderT <= 0) { thunderT = 6 + Math.random() * 16; thunder(800 + Math.random() * 5000); }
-    }
     // 落石：転がっている石の場所から
     rockT -= dt;
     if (rockT <= 0) {
@@ -570,6 +569,13 @@ export function createSound(): Sound {
     },
     click() { if (ok()) tone({ freq: 1500, type: 'triangle', gain: 0.03, a: 0.002, d: 0.04 }); },
     voice(id) { if (ok()) voice(id); },
+    thunder,
+    rustle(x, y, z) {
+      const o = from(x, y, z, 14, 140);
+      if (!o) return;
+      for (let i = 0, t = 0; i < 4; i++) { burst({ type: 'bandpass', freq: 2600 + Math.random() * 1400, q: 0.8, gain: 0.3, a: 0.03, d: 0.16, out: o.out, at: o.at + t }); t += 0.16 + Math.random() * 0.25; }
+      burst({ type: 'lowpass', freq: 500, q: 2, gain: 0.3, a: 0.05, d: 0.35, to: 250, rate: 0.6, out: o.out, at: o.at + 1.3 });
+    },
     shutter,
   };
 }

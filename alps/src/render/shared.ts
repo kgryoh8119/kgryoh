@@ -27,6 +27,8 @@ export const U = {
   uWindV: { value: new THREE.Vector2() },
   /** 星の見え方 */
   uStars: { value: 0 },
+  /** 見える星の限界の等級 */
+  uLim: { value: 6.3 },
   /** 夕焼け・朝焼けの強さ */
   uGlow: { value: 0 },
   /** カメラが追っている人の頭の位置（間にある木を透かす） */

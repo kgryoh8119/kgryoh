@@ -94,6 +94,8 @@ export interface View {
   setSaver(on: boolean): void;
   /** 描画が落ちて戻ったあと、影と大きさを作り直す */
   contextBack(): void;
+  /** 稲妻が光ったとき（距離 m）。音と字幕はここから */
+  onBolt: ((dist: number) => void) | null;
   /** 酔いにくくする（揺れを切り、向きの変わり方をゆっくりに）・視野の広さ（足す角度） */
   setComfort(calm: boolean, fovAdd: number): void;
   quality: Quality;
@@ -220,7 +222,8 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
   let time = 0;
   let shake = 0;
   let calm = false, fovAdd = 0;
-  let flash = 0;
+  let flash = 0, flashK = 1;
+  let onBolt: ((dist: number) => void) | null = null;
 
   // 人
   let me: Person | null = null;
@@ -1094,9 +1097,15 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     if (roomOn || cam.mode !== 'follow' || !s || cine || photo || camOverride.pos) U.uTarget.value.y = -1e6;
     U.uCamFade.value = cam.mode === 'look' ? 1.3 : 4.5;
     // 雷の光
-    if (s && s.weather.kind === 'thunder' && Math.random() < dt * 0.12) flash = 0.18;
+    sky.stars.step(dt);
+    if (s && s.weather.kind === 'thunder' && Math.random() < dt * 0.1) {
+      const d = 700 + Math.random() * 6300;
+      flash = 0.18;
+      flashK = clamp(1.3 - d / 7000, 0.3, 1.2);
+      onBolt?.(d);
+    }
     flash = Math.max(0, flash - dt);
-    if (flash > 0) sky.hemi.intensity += 3 * (flash / 0.18);
+    if (flash > 0) sky.hemi.intensity += 3 * flashK * (flash / 0.18);
     // 影は近景の四角の中だけ。昼・晴れのときだけ
     const shadows = quality !== 'low' && !saver && sky.sun.intensity > 0.6;
     // ヘッドランプ
@@ -1104,7 +1113,8 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       me.headWorld(lamp.position);
       const hx = Math.sin(s.player.heading), hz = Math.cos(s.player.heading);
       lamp.target.position.set(lamp.position.x + hx * 8, lamp.position.y - 2.6, lamp.position.z + hz * 8);
-      lamp.intensity = 260 * (1 - day / 0.6);
+      lamp.color.set(s.player.lampRed ? 0xff3020 : 0xfff2dc);
+      lamp.intensity = (s.player.lampRed ? 110 : 260) * (1 - day / 0.6);
     } else lamp.intensity = 0;
     if (s) {
       syncHelis(s, dt);
@@ -1261,6 +1271,8 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     },
     setQuality(q) { quality = q; resize(); },
     setSaver(on) { if (saver !== on) { saver = on; resize(); } },
+    get onBolt() { return onBolt; },
+    set onBolt(f) { onBolt = f; },
     contextBack() { renderer.shadowMap.needsUpdate = true; resize(); },
     setComfort(c, f) { calm = c; fovAdd = f; resize(); },
     setLabels(on) { labels.setVisible(on); },

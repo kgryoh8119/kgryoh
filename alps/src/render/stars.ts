@@ -60,7 +60,7 @@ function createLines() {
   return [new THREE.LineSegments(lg, mk(false)), new THREE.Points(ng, mk(true))];
 }
 
-export interface Stars { points: THREE.Points; lines: THREE.Object3D[]; /** 星座線を出す */ showLines: boolean; setFrame(m: number[], cam: THREE.Vector3): void }
+export interface Stars { points: THREE.Points; lines: THREE.Object3D[]; /** 星座線を出す */ showLines: boolean; setFrame(m: number[], cam: THREE.Vector3): void; /** 流れ星を 1 つ流す */ meteor(cam: THREE.Vector3): void; /** 流れ星を進める */ step(dt: number): void; trail: THREE.Object3D }
 export function createStars(): Stars {
   const st = makeStars();
   const R = 900;
@@ -81,6 +81,7 @@ export function createStars(): Stars {
       attribute vec3 aCol;
       uniform float uPx;
       uniform float uTime;
+      uniform float uLim;
       varying vec3 vCol;
       varying float vA;
       varying vec3 vDir;
@@ -92,6 +93,8 @@ export function createStars(): Stars {
         // 等級：5 等級で明るさ 100 倍。3 等より明るい星は点を大きく、暗い星は薄く
         float a = clamp(pow(10.0, -0.4 * (aMag - 3.0)), 0.07, 1.0);
         float sz = clamp(1.5 + max(0.0, 3.2 - aMag) * 1.2, 1.5, 7.5);
+        // 空の明るさ・目の慣れで、暗い星から見えなくなる
+        a *= smoothstep(uLim + 0.25, uLim - 0.9, aMag);
         // 地平線の近くは大気で暗く（高度 15° より下で弱まる）
         a *= smoothstep(-0.01, 0.26, vDir.y);
         // またたき（明るい星ほど目立つ）
@@ -138,9 +141,36 @@ export function createStars(): Stars {
   points.renderOrder = -9;
   points.layers.set(LAYER_FAR);
   const lines = createLines();
+  // 流れ星：短い線が 0.4〜0.9 秒で走って消える
+  const tg = new THREE.BufferGeometry();
+  tg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
+  tg.setAttribute('color', new THREE.BufferAttribute(new Float32Array([0, 0, 0, 1, 1, 0.95]), 3));
+  const tm = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+  const trail = new THREE.Line(tg, tm);
+  trail.frustumCulled = false; trail.renderOrder = -9; trail.layers.set(LAYER_FAR); trail.visible = false;
+  const m0 = new THREE.Vector3(), m1 = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3();
+  let mt = 1, ml = 1;
   for (const o of lines) { o.frustumCulled = false; o.matrixAutoUpdate = false; o.renderOrder = -9; o.layers.set(LAYER_FAR); }
   return {
-    points, lines, showLines: false,
+    points, lines, showLines: false, trail,
+    meteor(cam) {
+      const az = Math.random() * Math.PI * 2, el = 0.35 + Math.random() * 0.8, d = Math.random() * Math.PI * 2;
+      m0.set(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el));
+      m1.copy(m0).add(new THREE.Vector3(Math.cos(d) * 0.25, -0.12 - Math.random() * 0.12, Math.sin(d) * 0.25)).normalize();
+      mt = 0; ml = 0.4 + Math.random() * 0.5;
+      trail.position.copy(cam);
+    },
+    step(dt) {
+      if (mt >= 1) { trail.visible = false; return; }
+      mt += dt / ml;
+      const u = Math.min(1, mt);
+      a.lerpVectors(m0, m1, Math.max(0, u - 0.35)).normalize().multiplyScalar(880);
+      b.lerpVectors(m0, m1, u).normalize().multiplyScalar(880);
+      const p = tg.attributes.position as THREE.BufferAttribute;
+      p.setXYZ(0, a.x, a.y, a.z); p.setXYZ(1, b.x, b.y, b.z); p.needsUpdate = true;
+      tm.opacity = Math.sin(Math.PI * u) * U.uStars.value * (1 - U.uOvercast.value);
+      trail.visible = tm.opacity > 0.02;
+    },
     setFrame(m, cam) {
       points.matrix.set(m[0], m[1], m[2], cam.x, m[3], m[4], m[5], cam.y, m[6], m[7], m[8], cam.z, 0, 0, 0, 1);
       points.matrixWorldNeedsUpdate = true;
