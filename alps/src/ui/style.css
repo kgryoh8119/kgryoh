@@ -1067,6 +1067,11 @@ body:has(#tell:not(.hidden)) #banner { visibility: hidden; }
 .planEvent b { display: block; }
 .planEvent small { display: block; color: var(--sub); }
 
+.realWx { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.12); }
+.realWx h4 { margin: 0 0 4px; font-size: calc(14px * var(--fs)); }
+.realWx input { font: inherit; color: inherit; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 10px; padding: 9px 10px; min-height: 44px; color-scheme: dark; }
+.realWx textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; color: inherit; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 10px; padding: 8px; }
+.realWx a { color: #9fd0ff; }
 .fc { width: 100%; border-collapse: collapse; margin: 6px 0 2px; font-size: calc(12.5px * var(--fs)); text-align: center; table-layout: fixed; }
 .fc caption { text-align: left; font-weight: 700; padding: 2px 0 4px; }
 .fc caption b { margin-left: 8px; padding: 1px 9px; border-radius: 99px; font-size: calc(11.5px * var(--fs)); color: #10202c; background: #9fd3a0; }

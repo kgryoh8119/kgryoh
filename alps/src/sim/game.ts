@@ -35,10 +35,11 @@ import { giveHelp, helpTarget, leafCrowd } from './folk.ts';
 import { makeParty, stepParty, stepNpcs, stepAnimals, memberMetW } from './party.ts';
 import { planRoute, progressOn, advanceProgress, type Route } from './route.ts';
 import { seasonOf } from './regions.ts';
-import { dayOfYear, sunPosition, daylight, withFall, type Fall, type SeasonId } from './season.ts';
+import { dayOfYear, sunPosition, daylight, withDate, withFall, type Fall, type SeasonId } from './season.ts';
 import { hutOpen, clinicOpen, PARK_RULE, type HutInfo } from './huts.ts';
 import { say, clockText } from './log.ts';
 import { glare, nearLight } from './moon.ts';
+import { pourWx, wxDate, wxMoonYear, type RealWx } from './realwx.ts';
 import { ENDED, type GameState, type Player, type PlayMode, type SleepReport, type Body } from './state.ts';
 import { zoneAt } from './zones.ts';
 import { topDist } from './yari.ts';
@@ -113,6 +114,8 @@ export interface NewGameOptions {
   after?: TripEvent['what'] | null;
   /** 虫・ヒルのできごとを出すか */
   bugs?: boolean;
+  /** 本物の天気（realwx.ts）。日付もその日になる */
+  real?: RealWx;
   /** この時刻（初日の 0 時からの時間）までに着かなければ引き返す */
   turn?: { place: string; at: number } | null;
 }
@@ -120,8 +123,9 @@ export interface NewGameOptions {
 export function newGame(o: NewGameOptions): GameState {
   const terrain = o.terrain;
   const seasonId = o.season ?? 'summer';
-  const want = withFall(seasonOf(terrain.region, seasonId), o.fall);
-  if (terrain.season.id !== seasonId || terrain.season.month !== want.month || terrain.season.day !== want.day) applySeason(terrain, seasonId, o.fall);
+  const rd = o.real ? wxDate(o.real.date) : null, on = rd ? { month: rd.m, day: rd.d } : undefined;
+  const want = withDate(withFall(seasonOf(terrain.region, seasonId), o.fall), on);
+  if (terrain.season.id !== seasonId || terrain.season.month !== want.month || terrain.season.day !== want.day) applySeason(terrain, seasonId, o.fall, on);
   const season = terrain.season;
   const seed = o.seed ?? 3180;
   const stopNames = o.stops?.length ? o.stops : ['槍ヶ岳山荘'];
@@ -144,6 +148,7 @@ export function newGame(o: NewGameOptions): GameState {
     charaId: o.chara?.id ?? 'salaryman', charaName: o.chara?.name ?? 'ふつうの会社員',
     baby: fit.skills?.includes('baby') ? 80 : undefined,
   };
+  const moonYear = o.real ? wxMoonYear(o.real.date) : Math.abs(seed) % 19;
   const s: GameState = {
     terrain,
     gear: makeLoadout(o.packing ?? rec.packing, o.pack ?? rec.pack, { kgAdj: (o.kgAdj ?? 0) - (fit.camKgMinus && o.packing?.camera ? fit.camKgMinus : 0), lampMul: fit.lampMul }),
@@ -178,7 +183,7 @@ export function newGame(o: NewGameOptions): GameState {
     day: 0,
     hours: startHour,
     sun: sunPosition(dayOfYear(season.month, season.day), startHour, terrain.region.sun),
-    moonYear: Math.abs(seed) % 19, moon: moonAt(dayOfYear(season.month, season.day), startHour, terrain.region.sun, Math.abs(seed) % 19), eye: 0,
+    moonYear, moon: moonAt(dayOfYear(season.month, season.day), startHour, terrain.region.sun, moonYear), eye: 0,
     light: 0,
     rng: mulberry32(seed * 7 + 1),
     events: [],
@@ -208,6 +213,7 @@ export function newGame(o: NewGameOptions): GameState {
     snow: newSnowState(seasonId, season.day % 7 >= 5),
     wind: newWind(seed, seasonId),
   };
+  if (o.real) pourWx(s.weather, o.real, startHour);
   if (o.quiet) s.hazardLevel = o.hazard ?? 0;
   (s as GameState & { quiet?: boolean }).quiet = !!o.quiet;
   s.light = daylight(s.sun.elev);
@@ -216,6 +222,7 @@ export function newGame(o: NewGameOptions): GameState {
   const goal = stops[stops.length - 1];
   const aim = s.targets.length ? `${s.targets.join('・')}を目指し、` : '';
   say(s, `${stops[0].name}から出発。季節は${season.label}。${route ? `${aim}${goal.kind === 'trailhead' ? `下山口は${goal.name}` : `目的地は${goal.name}`}（${(route.length / 1000).toFixed(1)} km）` : '自由に歩く'}`, 'info');
+  if (rd) say(s, `${rd.y}年${rd.m}月${rd.d}日の、本物の天気で歩く`, 'info');
   if (s.light < 0.3) say(s, `${startHour % 24 < 12 ? 'まだ暗い' : '日が暮れて暗い'}。ヘッドランプをつけて歩こう`, 'info');
   // 富士山：通行料を払って入る
   if (terrain.region.id === 'fuji' && !o.quiet) {

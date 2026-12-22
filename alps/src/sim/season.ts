@@ -61,6 +61,12 @@ export const FALLS: { label: string; short: string; note: string; def: Partial<S
 ];
 export const withFall = (se: SeasonDef, f: Fall | undefined): SeasonDef => (se.id === 'autumn' && f !== undefined && f !== 1 ? { ...se, ...FALLS[f].def, label: FALLS[f].label } : se);
 
+/** 決まった日付にする（本物の天気で、選んだ日を歩くとき） */
+export type OnDate = { month: number; day: number };
+export const withDate = (se: SeasonDef, on: OnDate | undefined): SeasonDef => (on ? { ...se, ...on, label: `${se.label.replace(/（.*/, '')}（${on.month}月${on.day}日）` } : se);
+/** その日付に近い「秋の日付」 */
+export const fallOfDate = (m: number, d: number): Fall => { const x = m * 100 + d; return x >= 1028 ? 3 : x >= 1011 ? 2 : x >= 924 ? 1 : 0; };
+
 const sm = (a: number, b: number, x: number) => { const k = clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
 /**
  * 木の葉の秋の進み具合。turn：色づき 0〜1、drop：散った割合 0〜1。y は標高（山域のずれを足したもの）、later は遅れる日数（カラマツは 12 日ほど遅い）。

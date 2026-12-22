@@ -1,5 +1,6 @@
 // 山の天気予報（指示書 13-7）：出発前の計画の画面に、稜線の風・気温・体感・雷のおそれを 3 時間ごとに出す。
 // もとは、出発してから使う天気の予定（weather.ts）と同じ。予報は 5 回に 1 回ほど外れる（割合は推定）
+import { pourWx, type RealWx } from './realwx.ts';
 import { airTemp, makeWeather, WEATHER, type Weather, type WeatherKind } from './weather.ts';
 import { feelsLike } from './wind.ts';
 import type { SeasonId } from './season.ts';
@@ -15,7 +16,7 @@ export function forecastOf(w: Weather, doy: number, alt: number, days: number, s
   const out: FcDay[] = [];
   for (let d = 0; d < days; d++) {
     const slots: FcSlot[] = FC_HOURS.map((h) => {
-      const at = d * 24 + h, kind = w.forecast[Math.min(w.forecast.length - 1, Math.floor(at / 3))], q = WEATHER[kind];
+      const at = d * 24 + h, real = w.real?.[at], kind = w.forecast[Math.min(w.forecast.length - 1, Math.floor(at / 3))], q = real ?? WEATHER[kind];
       const cold = w.cold && at >= w.cold.from && at < w.cold.until ? w.cold.dT : 0;
       const temp = airTemp(doy + d, h, alt, { ...w, now: { ...w.now, temp: q.temp + cold } }), wind = q.wind * RIDGE;
       return { h, kind, temp, wind, feel: feelsLike(temp, wind) };
@@ -38,5 +39,9 @@ export function forecastOf(w: Weather, doy: number, alt: number, days: number, s
 }
 
 export interface FcInput { season: SeasonId; seed: number; first?: WeatherKind; startHour: number; area?: Parameters<typeof makeWeather>[4]; doy: number; alt: number; days: number }
-export const planForecast = (o: FcInput): FcDay[] => forecastOf(makeWeather(o.season, o.seed, o.first, o.startHour, o.area), o.doy, o.alt, o.days, o.startHour);
+export function planForecast(o: FcInput & { real?: RealWx }): FcDay[] {
+  const w = makeWeather(o.season, o.seed, o.first, o.startHour, o.area);
+  if (o.real) pourWx(w, o.real, o.startHour);
+  return forecastOf(w, o.doy, o.alt, o.days, o.startHour);
+}
 export const FC_ADVICE = ['おだやかな予報です。それでも、山の天気は急に変わります。', '注意のいる予報です。早く着いて、早く引き返せる計画に。', '荒れる予報です。日をのばす・行き先を変えるのも、りっぱな判断です。'];

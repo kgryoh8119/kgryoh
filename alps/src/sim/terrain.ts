@@ -5,7 +5,7 @@ import { applyFeatures, type Bench, type Bridge, type Helipad, type TrailFeat } 
 import { clamp, lerp, smoothstep, makeNoise2, type Noise2 } from './noise.ts';
 import { mulberry32, range } from './rng.ts';
 import type { CoreData, CoreJson, RawPlace, LineKind } from './data.ts';
-import { withFall, type Fall, type SeasonDef, type SeasonId } from './season.ts';
+import { withDate, withFall, type Fall, type OnDate, type SeasonDef, type SeasonId } from './season.ts';
 import { regionById, seasonOf, type RegionDef } from './regions.ts';
 import { graniteAt, granitePillars } from './granite.ts';
 import { KAMI_BLDS } from './kamiblds.ts';
@@ -1023,8 +1023,8 @@ function addShelter(t: Terrain, s: Shelter) {
 }
 
 /** 季節の積雪を計算する（冬は全面、残雪期は高い所と北向き・沢、夏は雪渓だけ） */
-export function applySeason(t: Terrain, id: SeasonId, fall?: Fall) {
-  const se = withFall(seasonOf(t.region, id), fall);
+export function applySeason(t: Terrain, id: SeasonId, fall?: Fall, on?: OnDate) {
+  const se = withDate(withFall(seasonOf(t.region, id), fall), on);
   t.season = se;
   const { nx, nz, h, flags, snow, exposure } = t;
   for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) {

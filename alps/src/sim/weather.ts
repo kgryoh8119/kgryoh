@@ -64,7 +64,11 @@ export interface Weather {
   override: { kind: WeatherKind; until: number } | null;
   /** 寒冷前線が通ったあと・冬型で冷え込む間（時）と、下がる気温（°C） */
   cold: { from: number; until: number; dT: number; kind: 'front' | 'winter' } | null;
+  /** 本物の天気（realwx.ts）：出発日 0 時から 1 時間ごとの値。temp は、その時刻のふつうの気温との差 */
+  real?: (Weather['now'] & { kind: WeatherKind })[];
 }
+/** 本物の天気の、その時刻の値（なければ null） */
+export const realAt = (w: Weather, hours: number) => (w.override && hours < w.override.until ? null : w.real?.[Math.floor(hours)] ?? null);
 
 /**
  * 季節の天気の型（指示書 14-3）。通る割合・長さ・下がる気温は推定。
@@ -129,13 +133,13 @@ export function makeWeather(season: SeasonId, seed: number, first?: WeatherKind,
 /** 経過時間（時、出発日 0 時から）の予定の天気 */
 export function plannedKind(w: Weather, hours: number): WeatherKind {
   if (w.override && hours < w.override.until) return w.override.kind;
-  return w.plan[clamp(Math.floor(hours / 3), 0, w.plan.length - 1)];
+  return w.real?.[Math.floor(hours)]?.kind ?? w.plan[clamp(Math.floor(hours / 3), 0, w.plan.length - 1)];
 }
 
 /** 目標の天気へ移る（ゲーム時間で約 20 分） */
 export function stepWeather(w: Weather, hours: number, dt: number) {
   w.kind = plannedKind(w, hours);
-  const target = WEATHER[w.kind];
+  const target: Weather['now'] = realAt(w, hours) ?? WEATHER[w.kind];
   const k = clamp(dt / 1200, 0, 1);
   w.now.wind = lerp(w.now.wind, target.wind, k);
   w.now.windMin = lerp(w.now.windMin ?? target.windMin, target.windMin, k);
