@@ -134,11 +134,9 @@ export const WALL_MAX = 3.5;
  * 地図の道と外形は別々のデータで 1〜3 m 食い違う所があるので、道にかかる棟だけ道から離れる向きに寄せる（最大 6 m。だめなら縮め、別棟なら置かない）
  */
 export function prepareHutSites(meta: { lonW: number; latN: number; mLon: number; mLat: number }, width: number, depth: number,
-  places: { name: string; kind: string; x: number; z: number }[], paths: Line[], base: (x: number, z: number) => number, alps = true): HutGround {
+  places: { name: string; kind: string; x: number; z: number }[], paths: Line[], base: (x: number, z: number) => number, region = 'alps'): HutGround {
   const mx = Math.ceil(width / CELL) + 1, mz = Math.ceil(depth / CELL) + 1;
-  // 細かい標高は北アルプスの座標で持っているので、ほかの山域では使わない
-  const S: HutGround = { dems: (alps ? HUT_DEM : []).map((d) => ({ x0: d.x0, z0: d.z0, n: d.n, h: decode(d.b64) })), pads: [], cells: new Array(mx * mz), mx, mz, boxes: new Map() };
-  if (!alps) return S;
+  const S: HutGround = { dems: HUT_DEM.filter((d) => d.region === region).map((d) => ({ x0: d.x0, z0: d.z0, n: d.n, h: decode(d.b64) })), pads: [], cells: new Array(mx * mz), mx, mz, boxes: new Map() };
   /** 升の表を作り直す（敷地を足す・並べ替えるたびに） */
   const reach = (x0: number, z0: number, x1: number, z1: number, f: (c: { dems: Dem[]; pads: Pad[] }) => void) => {
     for (let j = Math.max(0, Math.floor(z0 / CELL)); j <= Math.min(mz - 1, Math.floor(z1 / CELL)); j++) {
@@ -151,6 +149,8 @@ export function prepareHutSites(meta: { lonW: number; latN: number; mLon: number
     reach(p.x - w, p.z - d, p.x + w, p.z + d, (c) => c.pads.push(p));
   };
   for (const d of S.dems) reach(d.x0, d.z0, d.x0 + d.n * HUT_DEM_STEP, d.z0 + d.n * HUT_DEM_STEP, (c) => c.dems.push(d));
+  // 棟の表・ヘリポートは北アルプスだけ。練習の山は建物の外形（buildings.ts）で建てる
+  if (region !== 'alps') return S;
   /** 整地する前の、敷地の自然な地面 */
   const nat = (x: number, z: number) => { let y = base(x, z); for (const d of S.dems) y = demHeight(d, x, z, y); return y; };
   const add = (p: Omit<Pad, 'cs' | 'sn'> & { rot: number }) => {

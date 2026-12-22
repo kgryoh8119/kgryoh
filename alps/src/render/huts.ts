@@ -19,6 +19,10 @@ interface Style {
   stone: boolean;
   /** 正面は石畳の広場（デッキの代わり）と、入口の透明な波板の風よけ */
   plaza?: boolean;
+  /** 屋根の傾き（tan）。なければ壁の種類で決める */
+  pitch?: number;
+  /** 名前の横長の看板を付けない（尊仏山荘は妻の縦書き。render/tonodake.ts） */
+  noBoard?: boolean;
   /** 別棟の一部を焦げ茶の板張りにする */
   brown?: THREE.Color;
 }
@@ -39,7 +43,7 @@ const KNOWN: Record<string, Partial<Style>> = {
   '南岳小屋': { kind: 'siding', wall: C(118, 48, 40), roof: C(150, 50, 42), stone: true },
   // 丹沢：赤茶の板壁に濃い色の切妻（鍋割山荘）、茶色の木造 2 階（尊仏山荘）。屋根の赤茶は空中写真、細かい色は推定
   '鍋割山荘': { kind: 'board', wall: C(122, 62, 44), roof: C(82, 48, 44), trim: C(58, 98, 70), stone: false },
-  '尊仏山荘': { kind: 'board', wall: C(104, 76, 54), roof: C(124, 58, 50), stone: false },
+  '尊仏山荘': { kind: 'board', wall: C(112, 86, 62), roof: C(164, 88, 74), stone: false, pitch: 0.36, noBoard: true },
   // 上高地バスターミナルのまわりの建物（想定）：焦げ茶の板張りに濃い緑の屋根、石垣は低く
   '上高地バスターミナル': { kind: 'board', wall: C(92, 70, 52), roof: C(58, 78, 62), trim: C(214, 206, 190), stone: false },
 };
@@ -57,6 +61,8 @@ function styleOf(hb: HutBox, winter: boolean): Style {
     stone: k.stone ?? hb.yTop - hb.y > 2,
     plaza: k.plaza,
     brown: k.brown,
+    pitch: k.pitch,
+    noBoard: k.noBoard,
   };
   if (winter) st.roof = C(232, 236, 244);
   return st;
@@ -306,7 +312,7 @@ export function hutGeometry(hb: HutBox, t: Terrain): HutBuild {
   // ---- 本館
   walls(W, wallH, Lm, F, zc);
   windowsOn(W, Lm, F, zc, floors);
-  const pitch = st.kind === 'chalet' ? 0.95 : st.kind === 'siding' ? 0.32 : 0.62;
+  const pitch = st.pitch ?? (st.kind === 'chalet' ? 0.95 : st.kind === 'siding' ? 0.32 : 0.62);
   const rise = roof(W, Lm, F + wallH, zc, pitch, 'z');
   // 正面の扉と、ひさし・石段（広場のある小屋は、入口に透明な波板の風よけ）
   const EN = st.plaza ? 2.1 : 0;
@@ -444,6 +450,7 @@ export function hutGeometry(hb: HutBox, t: Terrain): HutBuild {
       P.box(0.12, 0.05, 0.05, x + f * 0.32, gy + 0.18, zz, C(170, 170, 170));
     }
   }
+  if (st.noBoard) return { geo: P.merge() };
   // 看板の板（名前は別の面に描く）
   // 広場のある小屋は、入口の風よけのすぐ上に
   const bw = st.plaza ? 3.6 : Math.min(Lm * 0.6, floors > 1 ? 5.5 : 3.6), bh = st.plaza ? 0.72 : floors > 1 ? 0.9 : 0.6;

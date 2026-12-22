@@ -1542,12 +1542,23 @@
   },
   {
    "id": "tonodake_top",
-   "name": "塔ノ岳の裸地・標識・ロープ柵・石碑・石仏",
+   "name": "塔ノ岳の山頂の広場",
    "sure": "estimated",
    "sources": [
-    "https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/18/{x}/{y}.jpg (国土地理院 空中写真。見て確かめただけ)"
+    "https://cyberjapandata.gsi.go.jp/xyz/nendophoto2016/18/{x}/{y}.png (国土地理院 空中写真。見て確かめただけ)",
+    "https://cyberjapandata.gsi.go.jp/xyz/dem5a_png/15/{x}/{y}.png (国土地理院 DEM5A)"
    ],
-   "note": "裸地は半径23×30 m。標識は高さ約4 m。数と細かい位置は推定。"
+   "note": "空中写真で確かめた物：木のない広場は東西約20〜25 m・南北約60 m（北は山荘の前まで）、段の弧の向きと範囲（広場の南半分、2 つのまとまり）、西のふちの道、方位盤と石碑らしい白い物の位置、山頂標らしい影の位置。起伏は DEM5A。推定：石の大きさ（写真から5〜40cm）と量、段の数（上6・下3）・奥行き1.1 m・高さ、段の途中の岩と西の石積みの大きさ、山頂標の寸法（中4 m・直径50cm、右2.9 m、左2 m）、ベンチ4台の位置と寸法（長さ2 m・高さ40cm）、杭（高さ0.9 m・間隔2.5 m）とロープ、石仏・三角点・距離標源・温度計の柱の位置と大きさ、低木の高さ（1〜3 m）。"
+  },
+  {
+   "id": "sonbutsu_shape",
+   "name": "尊仏山荘の形と別棟",
+   "sure": "estimated",
+   "sources": [
+    "https://cyberjapandata.gsi.go.jp/xyz/nendophoto2016/18/{x}/{y}.png (国土地理院 空中写真。見て確かめただけ)",
+    "https://cyberjapandata.gsi.go.jp/xyz/experimental_bvmap/ (国土地理院 建物の外形)"
+   ],
+   "note": "母屋は空中写真の赤茶の屋根から長さ14.6×幅8.5 m、長い辺は北から東へ20度（南北に長い）、南の妻に煙突。地理院の外形（18×13 m）は張り出しも含むので、母屋には使わない。南に縞の金属屋根の低い棟（8.2×4.2 m）、西に金属屋根の棟（10×7 m。地理院の外形）。推定：階の高さ、屋根の傾き、煙突の高さ、アンテナ、看板の大きさ、壁の色、西の棟が公衆トイレであること。"
   },
   {
    "id": "deer_fence",
@@ -1576,7 +1587,7 @@
   },
   {
    "id": "tono_dikes",
-   "name": "塔ノ岳・鍋割山の広場の丸太の土止め",
+   "name": "鍋割山の広場の丸太の土止め",
    "sure": "estimated",
    "sources": [],
    "note": "本数・位置・長さは推定。ゆるい斜面の等高線に沿わせ、道・建物・標識・柵をよけて置く（src/sim/landmarks.ts の dikes）。"

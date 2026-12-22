@@ -3,10 +3,11 @@
 // 高さ・本数・色など、資料で確かめられなかったものは「推定」と書く。形は render/landmarks.ts。ロゴや看板の文字は写さない
 import type { CoreJson } from './data.ts';
 import { clamp, smoothstep } from './noise.ts';
-import { practiceOf } from './practice.ts';
+import { TONO_AT, practiceOf } from './practice.ts';
+import { layoutTono, tonoOpen, type Tono } from './tonodake.ts';
 import type { RegionId } from './regions.ts';
 import { bldsNear, seat, type BldKind } from './buildings.ts';
-import { F, S, V, altOf, heightBase, insideHut, nearestTrailInside, trailDistAt, type HutBox, type Terrain } from './terrain.ts';
+import { F, S, V, heightBase, insideHut, trailDistAt, type HutBox, type Terrain } from './terrain.ts';
 
 type LL = [number, number];
 type XZ = { x: number; z: number };
@@ -25,7 +26,7 @@ export const plazaIn = (t: Terrain, x: number, z: number) => (t.marks ? t.marks.
 /** 舗装の広場の中か（道の帯・道ばたの草を描かない） */
 export const onPlaza = (t: Terrain, x: number, z: number) => !!t.marks && t.marks.plazas.some((q) => q.kind !== 'field' && plazaU(q, x, z) < 0.82);
 /** 山頂の、一面に踏まれて土の出た所か（道と広場の区別がないので、登山道の帯・道ばたの草を描かない） */
-export const onBare = (t: Terrain, x: number, z: number) => onPlaza(t, x, z) || (!!t.marks && t.marks.worn.some((q) => q.k >= 0.5 && Math.hypot(q.x - x, q.z - z) < q.r * 0.7));
+export const onBare = (t: Terrain, x: number, z: number) => onPlaza(t, x, z) || (!!t.marks?.tono && tonoOpen(t.marks.tono, x, z)) || (!!t.marks && t.marks.worn.some((q) => q.k >= 0.5 && Math.hypot(q.x - x, q.z - z) < q.r * 0.7));
 
 const towns = new WeakMap<Terrain, Uint8Array>();
 /** 建物のまわり（駐車場・庭・路地）の濃さ 0〜255。地面の色に使う。北アルプスでは null */
@@ -71,11 +72,9 @@ export interface Marks {
   /** 机とベンチ。yaw は長い向き */
   tables: (XZ & { yaw: number })[];
   benches: (XZ & { yaw: number })[];
-  /** 木の段（腰かけにもなる階段状の広場）。(x, z) は上の段のまん中、yaw は下る向き */
-  tiers: (XZ & { yaw: number; w: number; n: number; d: number })[];
+  /** 塔ノ岳の山頂の広場 */
+  tono: Tono | null;
   fences: XZ[][];
-  /** ロープの柵（杭と 1 本のロープ） */
-  ropeFences: XZ[][];
   /** 丸太の土止め：等高線に沿って並ぶ点。(nx, nz) は山側の向き */
   dikes: (XZ & { nx: number; nz: number })[][];
   /** 板に名前を書いた標識。h は板のまん中の高さ（地面・床から）、post は柱つき（自立）、w・th は板の大きさ */
@@ -93,8 +92,8 @@ export interface Marks {
   bridge: { a: XZ & { y: number }; b: XZ & { y: number }; tower: number } | null;
   /** シカよけの柵 */
   deer: XZ[][];
-  /** 石碑・石仏、風向計の柱、太陽光パネル */
-  bits: (XZ & { kind: 'stele' | 'buddha' | 'vane' | 'solar'; yaw: number })[];
+  /** 風向計の柱、太陽光パネル */
+  bits: (XZ & { kind: 'vane' | 'solar'; yaw: number })[];
   statue: (XZ & { yaw: number }) | null;
   /** 稜線の岩。s は大きさ（m） */
   crops: (XZ & { s: number; seed: number })[];
@@ -110,12 +109,12 @@ interface Def {
   rails?: { pts: LL[]; tunnels: [LL, LL][]; note: string }[];
   ropes?: { kind: Rope['kind']; gap: number; posts: LL[]; h: number; every: number; speed: number; note: string }[];
   plazas?: { at: LL; r: number; kind: PlazaKind; rect?: [number, number, number] }[];
-  /** 山頂の草地の、土の出る割合（推定） */
   /** 山頂の裸地の丸太の土止め：山頂からの低さ（m）ごとに、等高線に沿って */
   dikes?: { peak: string; drops: number[]; r: [number, number] }[];
+  /** 山頂の草地の、土の出る割合（推定） */
   worn?: { peak: string; r: number; k: number; red?: boolean }[];
-  /** 山頂の埋まった石の数、ふちのロープ柵の半径、大きな標識（どれも推定） */
-  top?: { peak: string; stones: number; rope: [number, number]; sign: string }[];
+  /** 塔ノ岳の山頂の広場（tonodake.ts） */
+  tono?: LL;
   deer?: LL[][];
   bits?: { kind: Marks['bits'][number]['kind']; peak: string; dx: number; dz: number }[];
   bridge?: { a: LL; b: LL; tower: number };
@@ -124,7 +123,6 @@ interface Def {
   terminal?: { island: LL; hw: number; hd: number; yaw: number; stop: LL; box: LL; greens: { at: LL; r: number }[]; rows: { a: LL; b: LL; yaw: number }[]; gate: LL; post: LL; wash: LL };
   /** 山頂・茶屋のまわりの机とベンチの数（推定） */
   seats?: { at: LL; r: number; tables: number; benches: number }[];
-  tiers?: { peak: string; w: number; n: number; d: number }[];
   fences?: LL[][];
   statue?: { peak: string };
   /** 建物の使い方を決める（いちばん近い外形） */
@@ -184,25 +182,21 @@ const DEFS: Partial<Record<RegionId, Def>> = {
       [[35.45437, 139.16372], [35.4542, 139.16384], [35.45398, 139.16387], [35.45378, 139.16381]],
       [[35.44492, 139.1429], [35.44494, 139.1435], [35.44495, 139.1441], [35.44492, 139.1445]],
     ],
-    // 石碑・石仏、鍋割山荘の風向計と太陽光パネル（山頂からの東西・南北 m。細かい位置と大きさは推定）
+    // 鍋割山荘の風向計と太陽光パネル（山頂からの東西・南北 m。細かい位置と大きさは推定）
     bits: [
-      { kind: 'stele', peak: '塔ノ岳', dx: -4, dz: -9 }, { kind: 'buddha', peak: '塔ノ岳', dx: -1.6, dz: -9.5 }, { kind: 'buddha', peak: '塔ノ岳', dx: -0.4, dz: -9.6 },
       { kind: 'vane', peak: '鍋割山', dx: 3, dz: 6 }, { kind: 'solar', peak: '鍋割山', dx: 16, dz: 12 },
     ],
     // 風の吊り橋：長さ 267 m。両端は OSM way 212260551。塔の高さは推定
     bridge: { a: [35.40484, 139.170248], b: [35.40616, 139.172675], tower: 22 },
     // 丸太の土止め。段の数・位置・長さは推定（裸地のゆるい斜面で、道・建物・段・柵にかからない所を地形から選ぶ）
-    dikes: [{ peak: '塔ノ岳', drops: [0.7, 1.5, 2.4], r: [6, 25] }, { peak: '鍋割山', drops: [0.6, 1.3], r: [6, 20] }],
-    top: [{ peak: '塔ノ岳', stones: 150, rope: [19, 27], sign: '塔ノ岳' }],
+    dikes: [{ peak: '鍋割山', drops: [0.6, 1.3], r: [6, 20] }],
+    tono: TONO_AT,
     worn: [{ peak: '塔ノ岳', r: 44, k: 1.5, red: true }, { peak: '鍋割山', r: 27, k: 0.8 }, { peak: '丹沢山', r: 24, k: 0.6 }],
     seats: [
-      { at: [35.45407, 139.16332], r: 26, tables: 3, benches: 6 },
       { at: [35.44385, 139.14153], r: 26, tables: 4, benches: 6 },
       { at: [35.47436, 139.16269], r: 18, tables: 3, benches: 2 },
       { at: [35.44571, 139.16246], r: 22, tables: 3, benches: 4 },
     ],
-    // 塔ノ岳の山頂の、階段状の木のベンチ。段の数・幅は推定。向きは、道にかからず緩く下る側を地形から選ぶ
-    tiers: [{ peak: '塔ノ岳', w: 13, n: 6, d: 1.3 }],
 // 大倉：バスの転回場は、地図の輪になった道（半径 16 m ほど）。建物は地理院の外形、使い方は OpenStreetMap の停留所・トイレ・食堂の点から
     // 広場・駐車場・畑・植え込みの形は、国土地理院の空中写真を見て決めた（数 m の読み取りの誤差がある）
     plazas: [
@@ -336,7 +330,7 @@ export function applyCover(t: Terrain) {
         if (t.veg[i] !== V.WASTE || t.flags[i] & (F.ROCK | F.CLIFF | F.GRAVEL | F.EARTH)) continue;
         t.veg[i] = hash(Math.floor(ix / 3), Math.floor(iz / 3), 41) * 0.7 + hash(ix, iz, 42) * 0.3 < (q.pine ?? 0) ? V.CONIFER : V.BROAD;
         t.ground[i] = S.FOREST;
-      } else if (q.kind === 'shrub') { t.veg[i] = V.BROAD; t.ground[i] = S.FOREST; t.shrub[i] = 1; }
+      } else if (q.kind === 'shrub') { t.veg[i] = V.BROAD; t.ground[i] = S.FOREST; t.shrub[i] = q.low ? 2 : 1; }
       else { t.ground[i] = S.MEADOW; t.shrub[i] = 0; }
     }
   }
@@ -346,7 +340,7 @@ export function addLandmarks(t: Terrain) {
   const def = DEFS[t.region.id];
   if (!def) return;
   const xz = toXZ(t);
-  const M: Marks = { rails: [], ropes: [], plazas: [], worn: [], tables: [], benches: [], tiers: [], fences: [], ropeFences: [], dikes: [], boards: [], terminal: null, bridge: null, deer: [], bits: [], statue: null, crops: [], noTree: new Set() };
+  const M: Marks = { rails: [], ropes: [], plazas: [], worn: [], tables: [], benches: [], tono: null, fences: [], dikes: [], boards: [], terminal: null, bridge: null, deer: [], bits: [], statue: null, crops: [], noTree: new Set() };
   t.marks = M;
   const peak = (n: string) => t.places.find((p) => p.name === n && p.kind === 'peak');
   const inBox = (x: number, z: number, m: number) => t.huts.some((hb) => insideHut(hb, x, z, m)) || bldsNear(t, x, z, m).some((hb) => insideHut(hb, x, z, m));
@@ -358,27 +352,6 @@ export function addLandmarks(t: Terrain) {
   for (const q of def.worn ?? []) { const p = peak(q.peak); if (p) M.worn.push({ x: p.x, z: p.z, r: q.r, k: q.k, red: !!q.red }); }
   for (const q of def.fences ?? []) M.fences.push(q.map(xz));
 
-  // 木の段：山頂から 6〜16 m の所で、道と建物にかからず、いちばん素直に下る向き
-  for (const q of def.tiers ?? []) {
-    const p = peak(q.peak);
-    if (!p) continue;
-    let best: Marks['tiers'][number] | null = null, bs = -Infinity;
-    for (let k = 0; k < 24; k++) for (const r of [5, 8, 11, 14]) for (let j = 0; j < 12; j++) {
-      const a = (k * Math.PI) / 12, x = p.x + Math.sin(a) * r, z = p.z + Math.cos(a) * r, yaw = (j * Math.PI) / 6;
-      const dx = Math.sin(yaw), dz = Math.cos(yaw), L = q.n * q.d;
-      let gap = Infinity;
-      for (let u = 0; u <= 4; u++) for (let v = -2; v <= 2; v++) {
-        const px = x + (dx * L * u) / 4 + (dz * q.w * v) / 4, pz = z + (dz * L * u) / 4 - (dx * q.w * v) / 4;
-        gap = Math.min(gap, trailDistAt(t, px, pz) - 1.5, inBox(px, pz, 2) ? -1 : 9);
-      }
-      if (gap < 0) continue;
-      const g = (heightBase(t, x, z) - heightBase(t, x + dx * L, z + dz * L)) / L;
-      const side = Math.abs(heightBase(t, x + dz * q.w / 2, z - dx * q.w / 2) - heightBase(t, x - dz * q.w / 2, z + dx * q.w / 2)) / q.w;
-      const s = -Math.abs(g - 0.22) * 6 - side * 6 - r * 0.03;
-      if (s > bs) { bs = s; best = { x, z, yaw, w: q.w, n: q.n, d: q.d }; }
-    }
-    if (best) M.tiers.push(best);
-  }
   if (def.statue) {
     // 陣馬山の白馬の像：山頂のまん中（細かい位置は、道から 4 m 離した推定）。町のある東を向ける（推定）
     const p = peak(def.statue.peak)!;
@@ -402,43 +375,15 @@ export function addLandmarks(t: Terrain) {
       if (td < 2.2 || slopeAt(x, z) > 0.28 || inBox(x, z, 1.8)) continue;
       if ([...M.tables, ...M.benches].some((b) => Math.hypot(b.x - x, b.z - z) < 3.4)) continue;
       if (M.statue && Math.hypot(M.statue.x - x, M.statue.z - z) < 6) continue;
-      if (M.tiers.some((b) => Math.hypot(b.x + Math.sin(b.yaw) * 4 - x, b.z + Math.cos(b.yaw) * 4 - z) < 9.5)) continue;
       if (left > 0) { M.tables.push({ x, z, yaw: hash(i, 7, 3) * Math.PI }); left--; }
       else { M.benches.push({ x, z, yaw: a }); lb--; } // 外（景色）を向く
     }
   }
-  for (const q of def.top ?? []) {
-    const p = peak(q.peak);
-    if (!p) continue;
-    for (let i = 0, n = 0; i < 900 && n < q.stones; i++) {
-      const a = hash(i, 3, 51) * Math.PI * 2, rr = 40 * Math.sqrt(hash(i, 4, 51)), x = p.x + Math.sin(a) * rr, z = p.z + Math.cos(a) * rr, s = 0.16 + 0.55 * hash(i, 5, 51) ** 2.5;
-      if (trailDistAt(t, x, z) < 1 + s || inBox(x, z, 0.5) || M.tiers.some((b) => Math.hypot(b.x + Math.sin(b.yaw) * 4 - x, b.z + Math.cos(b.yaw) * 4 - z) < 8.5) || [...M.tables, ...M.benches].some((b) => Math.hypot(b.x - x, b.z - z) < 1.6)) continue;
-      M.crops.push({ x, z, s, seed: i + 7000 }); n++;
-    }
-    // ふちのロープ柵：道と建物の所はあける
-    let run: XZ[] = [];
-    const flush = () => { if (run.length > 2) M.ropeFences.push(run); run = []; };
-    const N = Math.round((2 * Math.PI * ((q.rope[0] + q.rope[1]) / 2)) / 2.5);
-    for (let k = 0; k <= N; k++) {
-      const a = (k / N) * Math.PI * 2, rr = 1.2 * Math.sin(a * 5), x = p.x + Math.sin(a) * (q.rope[0] + rr), z = p.z + 4 + Math.cos(a) * (q.rope[1] + rr);
-      if (trailDistAt(t, x, z) < 3 || inBox(x, z, 2)) flush(); else run.push({ x, z });
-    }
-    flush();
-    // 大きな標識：道の、山頂にいちばん近い所から 4〜7 m、道と段から離す。南（写真を撮る側）を向ける
-    const o = nearestTrailInside(t, p.x, p.z, 40) ?? p;
-    let best: XZ | null = null, bs = -Infinity;
-    for (let k = 0; k < 24; k++) for (const rr of [4, 5.5, 7]) {
-      const a = (k / 24) * Math.PI * 2, x = o.x + Math.sin(a) * rr, z = o.z + Math.cos(a) * rr;
-      if (inBox(x, z, 2) || M.tiers.some((b) => Math.hypot(b.x + Math.sin(b.yaw) * 4 - x, b.z + Math.cos(b.yaw) * 4 - z) < 9) || [...M.tables, ...M.benches].some((b) => Math.hypot(b.x - x, b.z - z) < 2.5)) continue;
-      const s = Math.min(3, trailDistAt(t, x, z)) - rr * 0.1 - Math.hypot(x - p.x, z - p.z) * 0.05;
-      if (s > bs) { bs = s; best = { x, z }; }
-    }
-    if (best) M.boards.push({ ...best, yaw: 0, y: null, h: 3.1, w: 2.3, th: 0.7, post: true, text: q.sign, sub: `${altOf(p)} m` });
-  }
+  if (def.tono) M.tono = layoutTono(t, xz(def.tono), (p, hw, hd) => solid(t, p, hw, hd), hash);
   for (const q of def.dikes ?? []) {
     const p = peak(q.peak);
     if (!p) continue;
-    const top = heightBase(t, p.x, p.z), tierAt = (x: number, z: number) => M.tiers.some((b) => { const dx = Math.sin(b.yaw), dz = Math.cos(b.yaw), a = (x - b.x) * dx + (z - b.z) * dz, s = (x - b.x) * dz - (z - b.z) * dx; return a > -2 && a < b.n * b.d + 1.5 && Math.abs(s) < b.w / 2 + 1; });
+    const top = heightBase(t, p.x, p.z);
     for (const [n, drop] of q.drops.entries()) {
       let run: Marks['dikes'][number] = [];
       const flush = () => { if (run.length >= 3) M.dikes.push(run); run = []; };
@@ -449,9 +394,9 @@ export function addLandmarks(t: Terrain) {
         while (r < q.r[1] && heightBase(t, p.x + sx * r, p.z + sz * r) > top - drop) r += 0.25;
         const x = p.x + sx * r, z = p.z + sz * r;
         const gx = (heightBase(t, x + 1.5, z) - heightBase(t, x - 1.5, z)) / 3, gz = (heightBase(t, x, z + 1.5) - heightBase(t, x, z - 1.5)) / 3, g = Math.hypot(gx, gz);
-        const ok = r > q.r[0] && r < q.r[1] && g > 0.09 && g < 0.55 && trailDistAt(t, x, z) > 2.4 && !inBox(x, z, 2) && !tierAt(x, z)
+        const ok = r > q.r[0] && r < q.r[1] && g > 0.09 && g < 0.55 && trailDistAt(t, x, z) > 2.4 && !inBox(x, z, 2)
           && ![...M.tables, ...M.benches].some((b) => Math.hypot(b.x - x, b.z - z) < 1.8) && !M.boards.some((b) => b.post && Math.hypot(b.x - x, b.z - z) < 2.2)
-          && !M.bits.some((b) => Math.hypot(b.x - x, b.z - z) < 1.5) && !M.ropeFences.some((f) => f.some((c) => Math.hypot(c.x - x, c.z - z) < 1.4));
+          && !M.bits.some((b) => Math.hypot(b.x - x, b.z - z) < 1.5);
         if (!ok || (last && Math.hypot(last.x - x, last.z - z) > 3)) { flush(); last = null; if (!ok) continue; }
         // 丸太 1 本は 1.9 m。5 本ごとに 1 本分あける（水を逃がし、人が通る）
         if (last && Math.hypot(last.x - x, last.z - z) < 1.9) continue;
@@ -515,6 +460,7 @@ export function addLandmarks(t: Terrain) {
     for (let k = 0; k <= n; k++) clear(a.x + ((b.x - a.x) * k) / n, a.z + ((b.z - a.z) * k) / n, r.kind === 'gondola' ? 10 : 6);
   }
   for (const q of M.plazas) for (let dz = -q.r; dz <= q.r; dz += 4) for (let dx = -q.r; dx <= q.r; dx += 4) if (plazaU(q, q.x + dx, q.z + dz) < 1) M.noTree.add(cut(q.x + dx, q.z + dz));
+  if (M.tono) for (let dz = -45; dz <= 32; dz += 2.5) for (let dx = -20; dx <= 20; dx += 2.5) if (tonoOpen(M.tono, M.tono.x + dx, M.tono.z + dz)) M.noTree.add(cut(M.tono.x + dx, M.tono.z + dz));
   for (const g of M.terminal?.greens ?? []) clear(g.x, g.z, 6);
   for (const q of def.clear ?? []) {
     const a = xz(q.a), b = xz(q.b), n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 8) || 1;
@@ -528,6 +474,7 @@ function solid(t: Terrain, p: XZ & { yaw: number }, hw: number, hd: number) {
   t.blds.push(hb);
   const k = Math.floor(p.x / 64) + Math.floor(p.z / 64) * 8192;
   t.bldIndex.set(k, [...(t.bldIndex.get(k) ?? []), hb]);
+  return hb;
 }
 
 /** 線路：10 m ごとの点。地面をならした高さ（切り通しと盛り土） */

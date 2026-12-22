@@ -294,6 +294,8 @@ function makeYariSummit(pl: Place, t: Terrain): THREE.Group {
 
 function makeSign(pl: Place, t: Terrain): THREE.Group {
   if (pl.name === '槍ヶ岳') return makeYariSummit(pl, t);
+  // 塔ノ岳は丸太の山頂標などを render/tonodake.ts で描く
+  if (pl.name === '塔ノ岳') return new THREE.Group();
   const g = new THREE.Group();
   const top = pl.top ?? pl;
   // 道の真ん中をふさがないよう、山頂の点から少しずらす

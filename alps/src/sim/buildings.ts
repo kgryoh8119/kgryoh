@@ -1,6 +1,6 @@
 // 練習の山の建物：地理院の地図（ベクトルタイル）の建物の外形から、登山口の町・駅・茶屋・山小屋を本当の位置・大きさ・向きで置く。
 // 外形は scripts/build-data.mjs が長方形にして core.json の blds に入れる。高さの資料はないので、階数は床の広さからの推定
-import { practiceOf } from './practice.ts';
+import { TONO_AT, practiceOf } from './practice.ts';
 import { heightBase, insideHut, setHutFloor, trailDistAt, type HutBox, type Place, type Terrain } from './terrain.ts';
 
 const B = 64;
@@ -84,6 +84,11 @@ export function realHut(t: Terrain, p: Place): HutBox | null {
   }
   if (!best) return null;
   const hb: HutBox = { ...best, placeId: p.id, name: p.name, height: TWO.has(p.name) ? 7 : 5, annex: undefined, label: undefined, roof: (p.name.charCodeAt(0) * 7) % 4 };
+  if (q.box) {
+    const o = q.box;
+    hb.x = (TONO_AT[1] - t.meta.lonW) * t.meta.mLon + o.dx; hb.z = (t.meta.latN - TONO_AT[0]) * t.meta.mLat + o.dz;
+    hb.hw = o.W / 2; hb.hd = o.L / 2; hb.rot = ((180 - o.az) * Math.PI) / 180;
+  }
   // 地図の道が建物にかかる所（山頂の広場など）は、道から離れる向きへ少しずらす
   const at = { x: hb.x, z: hb.z };
   for (let r = 0; r <= 8 && trailGap(t, hb) < 1.6; r += 1) {

@@ -65,7 +65,8 @@ export function treeAt(t: Terrain, gx: number, gz: number): Tree | null {
   const broad = t.veg[i] === V.BROAD && !(yv > 2300);
   const kind = treeKind(t, x, z, y, broad, gx, gz, i);
   // 丹沢の尾根（1,000 m より上）の木は、風で低く 6〜12 m。山頂のふちは 2〜5 m の低木
-  const h = t.shrub?.[i] ? 2 + 3 * hash2(gx, gz, 4)
+  const h = t.shrub?.[i] === 2 ? 1 + 2 * hash2(gx, gz, 4)
+    : t.shrub?.[i] ? 2 + 3 * hash2(gx, gz, 4)
     : t.shrub && y > 1000 ? 6 + 6 * hash2(gx, gz, 4)
     : kind === 'sugi' ? 1.45 * tall * (0.85 + 0.25 * hash2(gx, gz, 4)) // 植林は高さがそろう
     : (kind === 'willow' ? 1.25 : kind === 'larch' ? 1.15 : 1) * tall * (0.65 + 0.6 * hash2(gx, gz, 4)) * (hash2(gx, gz, 9) < 0.12 ? 0.4 : 1);

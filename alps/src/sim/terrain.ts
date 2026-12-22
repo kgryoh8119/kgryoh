@@ -261,7 +261,7 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
   const PL = rg?.places ?? J.places, PATH = rg?.paths ?? J.lines.path;
   t.ridge = rg?.ridge ?? null;
   // 小屋の敷地：実物の棟の位置に床を決め、まわりを細かい標高と整地で合わせる。15 m 格子の点もその高さにする（遠景用）
-  const sites = prepareHutSites(J, t.width, t.depth, PL, PATH, (x, z) => heightBase(t, x, z), alps);
+  const sites = prepareHutSites(J, t.width, t.depth, PL, PATH, (x, z) => heightBase(t, x, z), region.id);
   for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) h[iz * nx + ix] = siteHeight(sites, ix * cell, iz * cell, h[iz * nx + ix]);
   t.sites = sites;
   // 池・川のほとりの建物：外形にかかる升の頂点は水面から外す（建物は測量の位置。水面は 15 m 格子で、岸より広く出ている）

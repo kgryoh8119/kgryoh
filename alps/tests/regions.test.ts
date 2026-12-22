@@ -1,4 +1,5 @@
 // 練習の山（高尾・陣馬、丹沢、谷川岳）：地形が読める、山頂の高さが公表の標高に近い、コースがつながり標準の時間とかけ離れない、歩き切れる
+import { HUT_DEM } from '../src/sim/hutdem.ts';
 import { describe, it, expect, beforeAll } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { decodeCore } from '../src/sim/data.ts';
@@ -56,7 +57,11 @@ for (const R of PRACTICE) {
 
     it('山域の印と、北アルプスだけの物（穂先・ヘリポート）がないこと', () => {
       // 北アルプスの小屋の敷地（細かい標高・整地）が、座標だけでほかの山域の地形に混ざらない
-      expect([t.sites?.dems.length, t.sites?.pads.length, t.sites?.boxes.size]).toEqual([0, 0, 0]);
+      // （丹沢は、塔ノ岳の山頂の分だけを持つ）
+      const own = HUT_DEM.filter((d) => d.region === R.id);
+      expect(own.map((d) => d.name)).toEqual(R.id === 'tanzawa' ? ['塔ノ岳'] : []);
+      expect(t.sites?.dems.map((d) => [d.x0, d.z0])).toEqual(own.map((d) => [d.x0, d.z0]));
+      expect([t.sites?.pads.length, t.sites?.boxes.size]).toEqual([0, 0]);
       expect(t.region.id).toBe(R.id);
       expect(t.yari ?? null).toBeNull();
       expect(t.spires?.length ?? 0).toBe(0);

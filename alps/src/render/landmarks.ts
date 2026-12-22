@@ -9,8 +9,9 @@ import { plazaU, ropeY, type Marks, type Rail, type Rope } from '../sim/landmark
 import { S, heightBase, type HutBox, type Terrain } from '../sim/terrain.ts';
 import { hash2 } from '../sim/trees.ts';
 import { LAYER_FAR, LAYER_NEAR, patchMaterial } from './shared.ts';
+import { createTono } from './tonodake.ts';
 
-type V3 = [number, number, number];
+export type V3 = [number, number, number];
 type Surf = (x: number, z: number) => number;
 const C = (r: number, g: number, b: number) => new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
 
@@ -18,12 +19,12 @@ const DETAIL_R = 150;
 const WALLS = [C(226, 220, 206), C(208, 200, 184), C(196, 190, 180), C(178, 160, 136), C(214, 206, 196), C(150, 128, 106), C(232, 230, 224), C(186, 176, 164)];
 const ROOFS = [C(74, 78, 84), C(92, 74, 62), C(66, 72, 86), C(104, 60, 50), C(86, 88, 88), C(60, 62, 66), C(84, 92, 84), C(110, 100, 90)];
 const GLASS = C(58, 70, 82), CONC = C(170, 168, 160), CONC_D = C(132, 130, 124), STEEL = C(150, 154, 158), STEEL_D = C(84, 88, 92);
-const WOOD = C(148, 118, 86), WOOD_D = C(100, 78, 58), WOOD_OLD = C(140, 130, 112), VERM = C(178, 62, 44), PLASTER = C(232, 226, 212), SNOW = C(232, 236, 244), ROPE = C(206, 190, 150), GRASS = C(104, 122, 66), HEDGE = C(62, 92, 48), STONE = C(136, 134, 126), WHITE = C(240, 240, 236);
+const WOOD = C(148, 118, 86), WOOD_D = C(100, 78, 58), WOOD_OLD = C(140, 130, 112), VERM = C(178, 62, 44), PLASTER = C(232, 226, 212), SNOW = C(232, 236, 244), GRASS = C(104, 122, 66), HEDGE = C(62, 92, 48), STONE = C(136, 134, 126), WHITE = C(240, 240, 236);
 
 const CARS = [C(236, 236, 234), C(196, 200, 204), C(44, 46, 50), C(120, 126, 132), C(60, 84, 124), C(138, 48, 44)];
 
 /** 面を足していく入れ物。陰は面ごと（flatShading）なので法線は持たない */
-class Buf {
+export class Buf {
   pos: number[] = [];
   col: number[] = [];
   glow: number[] = [];
@@ -263,9 +264,7 @@ function span(b: Buf, q: NonNullable<Marks['bridge']>, k: number, n: number, t: 
 /** 石碑・石仏・風向計・太陽光パネル（大きさは推定） */
 function bit(b: Buf, q: Marks['bits'][number], y: number) {
   const { x, z } = q;
-  if (q.kind === 'stele') { b.box([x, y + 0.1, z], [0.5, 0, 0], [0, 0.2, 0], [0, 0, 0.35], STONE, 0.9); b.box([x, y + 0.95, z], [0.26, 0, 0.02], [0.01, 0.68, 0], [0, 0, 0.13], STONE); }
-  else if (q.kind === 'buddha') { b.box([x, y + 0.12, z], [0.24, 0, 0], [0, 0.18, 0], [0, 0, 0.2], STONE, 0.85); b.tube([[x, y + 0.28, z], [x, y + 0.45, z], [x, y + 0.68, z], [x, y + 0.72, z]], [0.2, 0.19, 0.12, 0.07], 7, STONE); b.tube([[x, y + 0.7, z], [x, y + 0.8, z], [x, y + 0.92, z]], [0.06, 0.1, 0.02], 7, STONE); }
-  else if (q.kind === 'vane') { b.bar([x, y - 0.2, z], [x, y + 5, z], 0.045, STEEL); b.bar([x - 0.5, y + 4.9, z], [x + 0.5, y + 4.9, z], 0.025, STEEL_D); b.box([x + 0.45, y + 4.95, z], [0.16, 0, 0], [0, 0.14, 0], [0, 0, 0.01], STEEL_D, 1, true); }
+  if (q.kind === 'vane') { b.bar([x, y - 0.2, z], [x, y + 5, z], 0.045, STEEL); b.bar([x - 0.5, y + 4.9, z], [x + 0.5, y + 4.9, z], 0.025, STEEL_D); b.box([x + 0.45, y + 4.95, z], [0.16, 0, 0], [0, 0.14, 0], [0, 0, 0.01], STEEL_D, 1, true); }
   else for (const o of [-1.1, 1.1]) { b.box([x + o, y + 1, z], [1, 0, 0], [0, 0.03, 0.02], [0, -0.35, 0.7], C(34, 46, 78), 1, true); for (const u of [-0.8, 0.8]) b.bar([x + o + u, y - 0.2, z - 0.4], [x + o + u, y + 1.15, z - 0.4], 0.04, STEEL); }
 }
 
@@ -353,11 +352,12 @@ function boardMat(text: string, sub: string | undefined, ratio: number) {
   return patchMaterial(new THREE.MeshLambertMaterial({ map }), { key: 'lm-board' });
 }
 
+const CROP = C(116, 114, 104), CROP_D = C(142, 132, 116), PALE = C(218, 213, 202), PALE_D = C(168, 164, 154);
 const ICO = (() => { const g = new THREE.IcosahedronGeometry(1, 0), p = g.attributes.position, v: V3[] = [], idx: number[] = []; for (let i = 0; i < p.count; i++) { const q: V3 = [p.getX(i), p.getY(i), p.getZ(i)]; let k = v.findIndex((w) => Math.hypot(w[0] - q[0], w[1] - q[1], w[2] - q[2]) < 1e-3); if (k < 0) { k = v.length; v.push(q); } idx.push(k); } return { v, idx }; })();
 /** 稜線の岩：角ばった塊。半分ほど地面に埋める */
-function crop(b: Buf, x: number, y: number, z: number, s: number, seed: number) {
+function crop(b: Buf, x: number, y: number, z: number, s: number, seed: number, white = false) {
   const i0 = b.pos.length / 3, a = hash2(seed, 1, 5) * 6.28, cs = Math.cos(a), sn = Math.sin(a), tall = 0.6 + 0.5 * hash2(seed, 2, 5), tint = hash2(seed, 3, 5);
-  const col = new THREE.Color().copy(C(116, 114, 104)).lerp(C(142, 132, 116), tint).multiplyScalar(0.85 + 0.3 * hash2(seed, 4, 5));
+  const col = new THREE.Color().copy(white ? PALE : CROP).lerp(white ? PALE_D : CROP_D, tint).multiplyScalar(0.85 + 0.3 * hash2(seed, 4, 5));
   ICO.v.forEach((v, i) => {
     const k = 0.72 + 0.5 * hash2(seed, i, 6), vx = v[0] * k * s * 0.8, vz = v[2] * k * s * 0.55, vy = v[1] * k * s * tall * 0.75;
     b.v([x + vx * cs + vz * sn, y + vy + s * 0.12, z - vx * sn + vz * cs], col, 0.8 + 0.25 * v[1]);
@@ -394,7 +394,8 @@ export function createLandmarks(): Landmarks {
   let M: Marks | null = null, T: Terrain | null = null;
   let movers: { near: THREE.InstancedMesh; far: THREE.InstancedMesh; rope?: Rope; rail?: Rail; n: number; s: number; cum: number[]; len: number }[] = [];
   let boards: { q: Marks['boards'][number]; mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshLambertMaterial> }[] = [];
-  let tiers: { x: number; z: number; dx: number; dz: number; w: number; d: number; ys: number[] }[] = [];
+  const tono = createTono();
+  group.add(tono.group);
 
   /** 土止めの上の平らな土（足の高さ用） */
   let dikes: { x: number; z: number; ux: number; uz: number; L: number; nx: number; nz: number; ya: number; yb: number; r: number }[] = [];
@@ -427,8 +428,9 @@ export function createLandmarks(): Landmarks {
     for (const m of far) { group.remove(m); m.geometry.dispose(); }
     for (const m of movers) { group.remove(m.near, m.far); m.near.geometry.dispose(); m.near.dispose(); m.far.dispose(); }
     for (const q of boards) { group.remove(q.mesh); q.mesh.geometry.dispose(); q.mesh.material.map?.dispose(); q.mesh.material.dispose(); }
-    far = []; movers = []; tiers = []; dikes = []; boards = [];
+    far = []; movers = []; dikes = []; boards = [];
     M = t.marks; T = t;
+    tono.setTerrain(t);
     near.visible = over.visible = false;
     if (!M) return;
     // 遠くの形：512 m 四方ごと
@@ -440,6 +442,7 @@ export function createLandmarks(): Landmarks {
     if (M.bridge) for (let k = 0; k < 34; k++) span(at(M.bridge.a.x, M.bridge.a.z), M.bridge, k, 34, t, 0);
     if (M.statue) statue(at(M.statue.x, M.statue.z), M.statue.x, heightBase(t, M.statue.x, M.statue.z), M.statue.z, M.statue.yaw);
     for (const c of M.crops) if (c.s > 1.5) crop(at(c.x, c.z), c.x, heightBase(t, c.x, c.z), c.z, c.s, c.seed);
+    if (M.tono) tono.buildings(at(M.tono.x, M.tono.z), M.tono, snowAt(t, M.tono.x, M.tono.z));
     for (const b of tiles.values()) { const m = new THREE.Mesh(b.geometry(), matF); m.layers.set(LAYER_FAR); far.push(m); group.add(m); }
     boards = M.boards.map((q) => {
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(q.w, q.th), boardMat(q.text, q.sub, q.w / q.th));
@@ -482,15 +485,6 @@ export function createLandmarks(): Landmarks {
       const at = (k: number, h: number): V3 => { const x = p.x + ((q.x - p.x) * k) / n, z = p.z + ((q.z - p.z) * k) / n; return [x, surf(x, z) + h, z]; };
       for (let k = 0; k <= n; k++) { b.bar(at(k, -0.2), at(k, 1.1), 0.06, WOOD_D); if (k) for (const h of [0.55, 1.05]) b.bar(at(k - 1, h), at(k, h), 0.045, WOOD_OLD); }
     }
-    for (const f of M.ropeFences) f.forEach((p, i) => {
-      if (!vis(p)) return;
-      const y = surf(p.x, p.z);
-      b.bar([p.x, y - 0.2, p.z], [p.x, y + 0.85, p.z], 0.045, WOOD_D);
-      const q = f[i - 1];
-      if (!q) return;
-      const mx = (p.x + q.x) / 2, mz = (p.z + q.z) / 2, y0 = surf(q.x, q.z) + 0.75, ym = (y0 + y + 0.75) / 2 - 0.12;
-      b.bar([q.x, y0, q.z], [mx, ym, mz], 0.016, ROPE); b.bar([mx, ym, mz], [p.x, y + 0.75, p.z], 0.016, ROPE);
-    });
     // 丸太の土止め：杭で留めた 2 段の丸太と、その山側にたまった平らな土
     dikes = [];
     for (const f of M.dikes) for (let i = 1; i < f.length; i++) {
@@ -524,22 +518,10 @@ export function createLandmarks(): Landmarks {
       b.box([p.x, y, p.z], [sx * (p.w / 2 + 0.03), 0, sz * (p.w / 2 + 0.03)], [0, p.th / 2 + 0.03, 0], [fx * 0.04, 0, fz * 0.04], WOOD_D, 1, true);
       if (p.post) for (const s of [-1, 1]) { const o = s * (p.w / 2 - 0.2), px2 = p.x + sx * o - fx * 0.09, pz2 = p.z + sz * o - fz * 0.09; b.bar([px2, surf(px2, pz2) - 0.3, pz2], [px2, y + p.th / 2 + 0.2, pz2], 0.085, WOOD_OLD); }
     }
-    tiers = [];
-    for (const q of M.tiers) {
-      if (!vis(q)) continue;
-      const dx = Math.sin(q.yaw), dz = Math.cos(q.yaw), ys: number[] = [];
-      for (let k = 0; k < q.n; k++) {
-        // その段の下でいちばん高い地面の上に、板 4 枚の踏み面と、前の土留めの角材
-        let y = -Infinity;
-        for (const u of [0, 0.5, 1]) for (let v = -2; v <= 2; v++) y = Math.max(y, surf(q.x + dx * (k + u) * q.d + (dz * q.w * v) / 4, q.z + dz * (k + u) * q.d - (dx * q.w * v) / 4));
-        y += 0.1; if (k && y > ys[k - 1] - 0.12) y = Math.max(y, ys[k - 1] - 0.12);
-        ys.push(y);
-        const s: V3 = [dz * q.w / 2, 0, -dx * q.w / 2];
-        for (let m = 0; m < 4; m++) { const o = (k + (m + 0.5) / 4) * q.d, w = hash2(k, m, 21) * 0.2 + 0.88; b.box([q.x + dx * o, y - 0.03, q.z + dz * o], s, [0, 0.03, 0], [dx * q.d * 0.115, 0, dz * q.d * 0.115], WOOD_OLD, w); }
-        const o = (k + 1) * q.d, low = Math.min(surf(q.x + dx * o + s[0], q.z + dz * o + s[2]), surf(q.x + dx * o - s[0], q.z + dz * o - s[2]), surf(q.x + dx * o, q.z + dz * o)) - 0.2;
-        b.box([q.x + dx * (o - 0.05), (y - 0.06 + low) / 2, q.z + dz * (o - 0.05)], s, [0, Math.max(0.05, (y - 0.06 - low) / 2), 0], [dx * 0.06, 0, dz * 0.06], WOOD_D);
-      }
-      tiers.push({ x: q.x, z: q.z, dx, dz, w: q.w / 2, d: q.d, ys });
+    if (M.tono) {
+      const snowy = snowAt(t, M.tono.x, M.tono.z);
+      if (inNear(M.tono.x, M.tono.z, -6)) tono.buildings(b, M.tono, snowy);
+      tono.rebuild(b, surf, vis, snowy, (x, y, z, s, seed, white) => crop(b, x, y, z, s, seed, white));
     }
     near.geometry.dispose(); near.geometry = b.geometry(); near.visible = b.idx.length > 0;
     overlay(t, inNear, surf, D);
@@ -652,10 +634,8 @@ export function createLandmarks(): Landmarks {
     group, setTerrain, rebuild, update,
     setNight(k) { glow.value = k; },
     groundY(x, z) {
-      for (const q of tiers) {
-        const a = (x - q.x) * q.dx + (z - q.z) * q.dz, s = (x - q.x) * q.dz - (z - q.z) * q.dx;
-        if (Math.abs(s) < q.w && a >= 0 && a < q.d * q.ys.length) return q.ys[Math.floor(a / q.d)];
-      }
+      const ty = tono.groundY(x, z);
+      if (ty !== null) return ty;
       for (const q of dikes) {
         const dx = x - q.x, dz = z - q.z, a = dx * q.ux + dz * q.uz, s = dx * q.nx + dz * q.nz;
         if (a >= 0 && a <= q.L && s >= -0.09 && s < q.r) return q.ya + (q.yb - q.ya) * (a / q.L);

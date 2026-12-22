@@ -7,13 +7,16 @@ import { PNG } from 'pngjs';
 
 const CACHE = process.argv[2] ?? '.cache/gsi';
 mkdirSync(CACHE, { recursive: true });
-const J = JSON.parse(readFileSync('public/data/alps/core.json', 'utf8'));
 const Z = 15, STEP = 3, N = 256 * 2 ** Z;
-// [名前, 中心の緯度, 経度, 半分の幅（m）]。DEM5A のない所（燕山荘・大天荘・常念小屋など常念山脈の北側）は入れない
+const core = (r) => JSON.parse(readFileSync(`public/data/${r}/core.json`, 'utf8'));
+const META = { alps: core('alps'), tanzawa: core('tanzawa') };
+// [名前, 中心の緯度, 経度, 半分の幅（m）, 山域（なければ北アルプス）]。DEM5A のない所（燕山荘・大天荘・常念小屋など常念山脈の北側）は入れない
 const SITES = [
   ['槍ヶ岳山荘', 36.3406, 137.6456, 105], ['北穂高小屋', 36.30372, 137.6528, 66], ['穂高岳山荘', 36.29375, 137.6476, 84],
   ['涸沢ヒュッテ', 36.29375, 137.6629, 84], ['涸沢小屋', 36.29555, 137.66058, 60], ['南岳小屋', 36.3169, 137.6505, 72],
   ['西穂山荘', 36.26545, 137.6177, 66], ['岳沢小屋', 36.27652, 137.64722, 60],
+  // 塔ノ岳の山頂の広場
+  ['塔ノ岳', 35.45403, 139.16335, 84, 'tanzawa'],
 ];
 const tiles = new Map();
 async function tile(tx, ty) {
@@ -42,7 +45,8 @@ async function at(lat, lon) {
   return ((await px(i, j)) * (1 - u) + (await px(i + 1, j)) * u) * (1 - v) + ((await px(i, j + 1)) * (1 - u) + (await px(i + 1, j + 1)) * u) * v;
 }
 const out = [];
-for (const [name, lat, lon, R] of SITES) {
+for (const [name, lat, lon, R, region = 'alps'] of SITES) {
+  const J = META[region];
   const x0 = Math.round((lon - J.lonW) * J.mLon - R), z0 = Math.round((J.latN - lat) * J.mLat - R), n = Math.round((2 * R) / STEP) + 1;
   const a = new Int16Array(n * n);
   let holes = 0;
@@ -53,7 +57,7 @@ for (const [name, lat, lon, R] of SITES) {
   }
   console.log(name, `${n}×${n}`, '欠け', holes);
   const b64 = Buffer.from(a.buffer).toString('base64').match(/.{1,150}/g).map((s) => `'${s}'`).join(' +\n    ');
-  out.push(`  { name: '${name}', x0: ${x0}, z0: ${z0}, n: ${n}, b64:\n    ${b64} },`);
+  out.push(`  { name: '${name}', region: '${region}', x0: ${x0}, z0: ${z0}, n: ${n}, b64:\n    ${b64} },`);
 }
 writeFileSync('src/sim/hutdem.ts', `// 自動生成（scripts/hut-dem5.mjs）。手で直さない
 // 山小屋の敷地のまわりの標高。出典：国土地理院（標高タイル DEM5A）
@@ -62,7 +66,7 @@ writeFileSync('src/sim/hutdem.ts', `// 自動生成（scripts/hut-dem5.mjs）。
 /** 格子の間隔（m） */
 export const HUT_DEM_STEP = ${STEP};
 
-export const HUT_DEM: { name: string; x0: number; z0: number; n: number; b64: string }[] = [
+export const HUT_DEM: { name: string; region: string; x0: number; z0: number; n: number; b64: string }[] = [
 ${out.join('\n')}
 ];
 `);

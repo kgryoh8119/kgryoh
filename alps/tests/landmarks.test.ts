@@ -7,6 +7,7 @@ import { buildTerrain } from '../src/sim/terrain.ts';
 import { PRACTICE } from '../src/sim/practice.ts';
 import { treesNear } from '../src/sim/trees.ts';
 import { onPlaza } from '../src/sim/landmarks.ts';
+import { rowAt } from '../src/sim/tonodake.ts';
 import { buildRivers } from '../src/render/structs.ts';
 import { creekLine, forgetCreeks } from '../src/render/creek.ts';
 
@@ -40,10 +41,10 @@ describe('建物と目印', () => {
     expect(h.z).toBeLessThan(p.z - 15);
     expect(Math.hypot(h.x - p.x, h.z - p.z)).toBeLessThan(100);
   });
-  it('ベンチ・標識・ロープ柵が道をふさがない', () => {
+  it('ベンチ・標識が道をふさがない', () => {
     for (const t of Object.values(T)) {
       const M = t.marks!;
-      for (const q of [...M.tables, ...M.benches, ...M.ropeFences.flat(), ...M.boards.filter((b) => b.post), ...(M.statue ? [M.statue] : [])]) expect(trailDistAt(t, q.x, q.z)).toBeGreaterThan(1.2);
+      for (const q of [...M.tables, ...M.benches, ...M.boards.filter((b) => b.post), ...(M.statue ? [M.statue] : [])]) expect(trailDistAt(t, q.x, q.z)).toBeGreaterThan(1.2);
     }
   });
   it('ケーブルカーは高低差 270 m ほど・最急 608‰ まで。索は地面より上', () => {
@@ -140,16 +141,49 @@ describe('沢の水と土止め', () => {
       if (i % 3 === 1) expect(P.getY(i) - heightAt(t, P.getX(i), P.getZ(i))).toBeCloseTo(0.07, 1);
     }
   });
-  it('塔ノ岳の土止めは裸地にあり、道・建物をふさがない', () => {
-    const t = load('tanzawa'), D = t.marks!.dikes, p = t.places.find((q) => q.name === '塔ノ岳')!;
-    const near = D.filter((f) => Math.hypot(f[0].x - p.x, f[0].z - p.z) < 30);
-    console.log(D.map((f) => f.length).join(','), near.length);
-    expect(near.length).toBeGreaterThanOrEqual(4);
+  it('鍋割山の土止めは道・建物をふさがず、山側のほうが高い', () => {
+    const t = T.tanzawa, D = t.marks!.dikes;
+    expect(D.length).toBeGreaterThan(0);
     for (const f of D) for (const q of f) {
       expect(trailDistAt(t, q.x, q.z)).toBeGreaterThan(2);
       expect(t.huts.some((h) => insideHut(h, q.x, q.z, 1))).toBe(false);
-      // 山側のほうが高い
       expect(heightBase(t, q.x + q.nx * 2, q.z + q.nz * 2)).toBeGreaterThan(heightBase(t, q.x, q.z));
+    }
+  });
+});
+
+describe('塔ノ岳の山頂の広場', () => {
+  it('山荘は空中写真の屋根の位置と大きさで、平らな尾根に建つ', () => {
+    const t = T.tanzawa, q = t.marks!.tono!, h = q.hut!;
+    expect(h.hd * 2).toBeCloseTo(14.6, 1); expect(h.hw * 2).toBeCloseTo(8.5, 1);
+    expect(Math.hypot(h.x - q.x - 9.8, h.z - q.z + 42.8)).toBeLessThan(1.5);
+    expect(h.yTop - h.y).toBeLessThan(1.6);
+    expect(q.sheds.length).toBe(2);
+  });
+  it('段は南へ下る弧で、道と山頂標をふさがない', () => {
+    const t = T.tanzawa, q = t.marks!.tono!;
+    expect(q.rows.length).toBeGreaterThanOrEqual(6);
+    for (const w of q.rows) {
+      expect(w.n * w.da * w.r1).toBeGreaterThan(5);
+      for (let k = 0; k <= w.n; k++) for (const r of [w.r0, w.r1]) {
+        const a = w.a0 + k * w.da, x = q.arc.x + Math.sin(a) * r, z = q.arc.z + Math.cos(a) * r;
+        expect(trailDistAt(t, x, z)).toBeGreaterThan(2);
+        expect(Math.hypot(x - q.marker.x, z - q.marker.z)).toBeGreaterThan(3);
+        const m = rowAt(q, q.arc.x + Math.sin(a) * (w.r0 + w.r1) / 2, q.arc.z + Math.cos(a) * (w.r0 + w.r1) / 2, 0.01);
+        if (k > 0 && k < w.n) expect(m?.u).toBeCloseTo(0.5, 3);
+      }
+    }
+    const y = (r: number) => heightBase(t, q.arc.x, q.arc.z + r);
+    expect(y(q.rows[0].r0) - y(q.rows[q.rows.length - 1].r1)).toBeGreaterThan(1);
+  });
+  it('ベンチは西の道の内がわに 4 台、柵は外がわ。小物は道にも建物にもかからない', () => {
+    const t = T.tanzawa, q = t.marks!.tono!;
+    expect(q.benches.length).toBe(4);
+    expect(q.fence.length).toBeGreaterThan(8);
+    for (const b of q.benches) expect(Math.min(...q.fence.map((f) => Math.abs(f.z - b.z) < 2 ? b.x - f.x : 9))).toBeGreaterThan(2);
+    for (const p of [...q.benches, ...q.fence, ...q.wall, q.rock, q.marker, q.disc, q.stele, ...q.buddhas, q.trig, q.origin, q.thermo]) {
+      expect(trailDistAt(t, p.x, p.z)).toBeGreaterThan(1);
+      expect(t.huts.some((h) => insideHut(h, p.x, p.z, 0.5))).toBe(false);
     }
   });
 });

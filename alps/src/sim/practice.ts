@@ -8,6 +8,9 @@ import type { ZoneDef } from './zones.ts';
 import type { PlaceKind } from './terrain.ts';
 import type { RegionId } from './regions.ts';
 
+/** 塔ノ岳の山頂（OpenStreetMap の点）。広場の物はここからの東・南 m で置く（tonodake.ts） */
+export const TONO_AT: [number, number] = [35.45407, 139.163317];
+
 /** 根拠の確かさ。verified：公式・地図で確かめた、estimated：記録からの推定 */
 export type Sure = 'verified' | 'estimated';
 
@@ -22,7 +25,8 @@ export interface PracticeRegion {
   /** 山頂。map は地図の注記の名前（違うとき）。open は木のない広場・草地の半径（m、推定） */
   peaks: (PeakDef & At & { kana?: string; map?: string; open?: number })[];
   /** 小屋・茶屋（避難小屋は shelter） */
-  huts: (HutInfo & At & { kind?: 'hut' | 'shelter'; map?: string })[];
+  /** box は空中写真の屋根から決めた外形（山頂の点からの東・南 m、長さ・幅、長い辺の方位）。地理院の外形の代わりに使う */
+  huts: (HutInfo & At & { kind?: 'hut' | 'shelter'; map?: string; box?: { dx: number; dz: number; L: number; W: number; az: number } })[];
   /** 登山口・下山口（駅・バス停） */
   heads: (At & { name: string; note: string })[];
   /** 峠・分かれ道など、コースや道標で使う地点 */
@@ -33,10 +37,10 @@ export interface PracticeRegion {
   /**
    * 植生の上書き（地図の植生記号は 260 m まで広げて塗ってあるので、違う所だけ直す）。上から順にかける。at を中心に東西 rx・南北 rz m の楕円。
    * - forest：荒地の記号が広がった草地を林に戻す（pine はマツなど針葉樹の割合）
-   * - shrub：背の低い木（2〜5 m）と草
+   * - shrub：背の低い木（2〜5 m。low なら 1〜3 m）と草
    * - open：草地。bare：土と石の裸地
    */
-  cover?: { kind: 'forest' | 'shrub' | 'open' | 'bare'; at: [number, number]; rx: number; rz: number; pine?: number; note: string }[];
+  cover?: { kind: 'forest' | 'shrub' | 'open' | 'bare'; at: [number, number]; rx: number; rz: number; pine?: number; low?: boolean; note: string }[];
   segs?: { kind: 'stairs' | 'board' | 'rope' | 'chain'; a: [number, number]; b: [number, number]; len: number; sure: Sure }[];
   /** 地点のまわりの勾配で決める設備（features.ts と同じ決め方。区間の資料がない所。推定） */
   spots: Spot[];
@@ -168,7 +172,7 @@ const TANZAWA: PracticeRegion = {
     chaya('駒止茶屋', 35.42839, 139.16564, 'verified', '長い階段の上の茶屋。開くのは休日が中心'),
     chaya('堀山の家', 35.43627, 139.16235, 'verified', '尾根の途中の小屋。休んでいることが多い', { water: null, shop: false, meal: undefined }),
     chaya('花立山荘', 35.44571, 139.16246, 'verified', '急な階段を登り切った所の山荘。かき氷やおしるこで一息つける'),
-    { name: '尊仏山荘', lat: 35.45447, lon: 139.16335, sure: 'verified', lodge: 9000, cap: 150, water: 300, shop: true, meal: 1000, signal: true, open: [1, 1, 12, 31], verified: [], note: '塔ノ岳の山頂の山小屋。通年営業（料金はゲームの目安）' },
+    { name: '尊仏山荘', box: { dx: 9.8, dz: -42.8, L: 14.6, W: 8.5, az: 20 }, lat: 35.45447, lon: 139.16335, sure: 'verified', lodge: 9000, cap: 150, water: 300, shop: true, meal: 1000, signal: true, open: [1, 1, 12, 31], verified: [], note: '塔ノ岳の山頂の山小屋。通年営業（料金はゲームの目安）' },
     { name: 'みやま山荘', lat: 35.47449, lon: 139.16313, sure: 'verified', lodge: 9500, cap: 40, water: 300, shop: true, meal: 1000, signal: true, open: [1, 1, 12, 31], verified: [], note: '丹沢山の山頂の山小屋（料金・定員はゲームの目安）。予約制' },
     chaya('鍋割山荘', 35.44392, 139.14161, 'verified', '名物は鍋焼きうどん。混む日は売り切れることがある', { meal: 1500 }),
   ],
@@ -190,8 +194,8 @@ const TANZAWA: PracticeRegion = {
     { kind: 'forest', at: [35.44385, 139.14153], rx: 900, rz: 900, pine: 0.22, note: '鍋割山のまわり：後沢乗越からの尾根も鍋割山稜も林' },
     { kind: 'shrub', at: [35.4434, 139.1419], rx: 60, rz: 62, note: '鍋割山の広場のふちと、南東の斜面の低木' },
     { kind: 'open', at: [35.44384, 139.14155], rx: 27, rz: 25, note: '鍋割山の山頂の広場' },
-    { kind: 'shrub', at: [35.45402, 139.16332], rx: 48, rz: 55, note: '塔ノ岳の広場の外の低木' },
-    { kind: 'bare', at: [35.45403, 139.16331], rx: 23, rz: 30, note: '塔ノ岳の山頂の裸地' },
+    { kind: 'shrub', at: [35.45402, 139.16332], rx: 60, rz: 70, low: true, note: '塔ノ岳の広場の外の低木' },
+    { kind: 'bare', at: [35.4541, 139.16332], rx: 23, rz: 36, note: '塔ノ岳の山頂の裸地' },
   ],
   // 大倉尾根の階段と木道（台帳の区間。細かい位置は推定）
   segs: [
