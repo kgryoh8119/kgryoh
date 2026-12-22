@@ -63,6 +63,8 @@ function leafTexture(): THREE.Texture | null {
 
 // ---------------------------------------------------------------- 地面の絵（赤：砂礫の明るさ、緑：草の明るさ、青：ゆるいむら）
 
+/** 細かい模様を出す距離（m）。画質が低いときは短くして、画素の負担を減らす */
+export const gndR = { value: 55 };
 let gndTex: THREE.Texture | null = null;
 export function groundTexture(): THREE.Texture {
   if (gndTex) return gndTex;
@@ -127,17 +129,18 @@ export function groundTexture(): THREE.Texture {
 export function closeGround<T extends THREE.Material>(mat: T): T {
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uGndTex = { value: groundTexture() };
+    sh.uniforms.uGndR = gndR;
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', 'uniform sampler2D uGndTex;\n#include <common>')
+      .replace('#include <common>', 'uniform sampler2D uGndTex; uniform float uGndR;\n#include <common>')
       .replace('#include <color_fragment>', `#include <color_fragment>
 {
   float gd = length(vW - cameraPosition);
   vec2 gx = dFdx(vW.xz), gy = dFdy(vW.xz);
   // 遠い画素では絵を引かない
-  if (gd < 55.0) {
+  if (gd < uGndR) {
   vec3 ga = textureGrad(uGndTex, vW.xz * 0.62, gx * 0.62, gy * 0.62).rgb;
   vec3 gb = textureGrad(uGndTex, vec2(vW.z, -vW.x) * 0.117 + 0.37, vec2(gx.y, -gx.x) * 0.117, vec2(gy.y, -gy.x) * 0.117).rgb;
-  float gk = 1.0 - smoothstep(12.0, 55.0, gd);
+  float gk = 1.0 - smoothstep(uGndR * 0.25, uGndR, gd);
   vec3 gc = diffuseColor.rgb;
   float gGreen = smoothstep(0.02, 0.22, (gc.g - max(gc.r * 0.96, gc.b)) / max(gc.g, 1e-3));
   float gHigh = smoothstep(2250.0, 2450.0, vW.y);
@@ -164,16 +167,21 @@ export function needleSkin(mat: THREE.Material) {
   mat.onBeforeCompile = (sh, r) => {
     prev(sh, r);
     sh.uniforms.uGndTex = { value: groundTexture() };
-    sh.fragmentShader = 'uniform sampler2D uGndTex;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    sh.uniforms.uGndR = gndR;
+    sh.fragmentShader = 'uniform sampler2D uGndTex; uniform float uGndR;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
 {
-  vec3 nn = abs(normalize(cross(dFdx(vW), dFdy(vW))));
-  vec2 sd = nn.y > 0.55 ? vW.xz : nn.x > nn.z ? vW.zy : vW.xy;
-  float a = texture2D(uGndTex, sd * 0.8).g;
-  float b = texture2D(uGndTex, sd * 0.29 + 0.2).r;
-  float nk = 1.0 - smoothstep(60.0, 200.0, length(vW - cameraPosition));
-  float nv = (0.25 + 1.5 * a) * (0.35 + 1.3 * b);
-  vec3 nc = diffuseColor.rgb * nv + vec3(0.075, 0.085, 0.030) * smoothstep(0.62, 0.95, a) * smoothstep(0.45, 0.8, b);
-  if (min(diffuseColor.r, diffuseColor.b) < 0.5) diffuseColor.rgb = mix(diffuseColor.rgb, nc, nk);
+  float nd = length(vW - cameraPosition);
+  vec3 dx = dFdx(vW), dy = dFdy(vW);
+  if (nd < uGndR * 2.5) {
+    vec3 nn = abs(cross(dx, dy));
+    bool top = nn.y > 0.8 * (nn.x + nn.z);
+    vec2 sd = top ? vW.xz : nn.x > nn.z ? vW.zy : vW.xy, sx = top ? dx.xz : nn.x > nn.z ? dx.zy : dx.xy, sy = top ? dy.xz : nn.x > nn.z ? dy.zy : dy.xy;
+    float a = textureGrad(uGndTex, sd * 0.8, sx * 0.8, sy * 0.8).g;
+    float b = textureGrad(uGndTex, sd * 0.29 + 0.2, sx * 0.29, sy * 0.29).r;
+    float nk = 1.0 - smoothstep(uGndR, uGndR * 2.5, nd);
+    vec3 nc = diffuseColor.rgb * (0.25 + 1.5 * a) * (0.35 + 1.3 * b) + vec3(0.075, 0.085, 0.030) * smoothstep(0.62, 0.95, a) * smoothstep(0.45, 0.8, b);
+    diffuseColor.rgb = mix(diffuseColor.rgb, nc, nk);
+  }
 }`);
   };
 }
@@ -239,6 +247,9 @@ function leafMat(tex: THREE.Texture | null, key: string): THREE.Material {
 
 export interface Alpine {
   group: THREE.Group;
+  /** 確認用 */
+  tex: () => THREE.Texture;
+  range: { value: number };
   /** q：0.35〜1（画質）。force：地形が変わったとき */
   update(t: Terrain, px: number, pz: number, surf: (x: number, z: number) => number, inNear: (x: number, z: number, m?: number) => boolean, q: number, force: boolean): void;
 }
@@ -267,8 +278,14 @@ export function createAlpine(): Alpine {
   };
   let lx = 1e9, lz = 1e9, lt: Terrain | null = null, lq = 0;
   return {
-    group,
+    group, tex: groundTexture, range: gndR,
     update(t, px, pz, surf, inNear, k, force) {
+      if (k !== lq) {
+        // 画質に合わせて、模様の範囲と、絵の引き方の細かさを変える
+        gndR.value = k < 0.5 ? 20 : k < 0.9 ? 38 : 55;
+        const g = groundTexture(), an = k < 0.9 ? 1 : 4;
+        if (g.anisotropy !== an) { g.anisotropy = an; g.minFilter = an === 1 ? THREE.LinearMipmapNearestFilter : THREE.LinearMipmapLinearFilter; g.needsUpdate = true; }
+      }
       if (!force && t === lt && k === lq && Math.hypot(px - lx, pz - lz) < 2.5) return;
       lx = px; lz = pz; lt = t; lq = k;
       const all = [...pines, grass, dwarf];
