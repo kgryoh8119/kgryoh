@@ -28,6 +28,7 @@ import { moonAt, moonlight } from './moon.ts';
 import { removeLeech, stepLeech } from './leech.ts';
 import { coolDown, heatSpeed, hotDay, newHeat, stepHeat } from './heat.ts';
 import { nightMul, queueGate, stepQueue, tentFull, weekOf, weekOfDate, type DayPick } from './crowd.ts';
+import { seaForecast, seaWord, stepSkyShow } from './cloudsea.ts';
 import { careFoot, legsMoved, legsRest, legsSlept, legsSpeed, legsTired, newLegs } from './legs.ts';
 import { hiveQuiet, placeHives, stepHives, stungSpeed } from './hive.ts';
 import { stepToilet, TOILET_YEN, useKit } from './toilet.ts';
@@ -195,6 +196,7 @@ export function newGame(o: NewGameOptions): GameState {
     realDate: o.real?.date, trip: newTrip(route, startHour), koyari: null,
     moonYear, moon: moonAt(dayOfYear(season.month, season.day), startHour, terrain.region.sun, moonYear), eye: 0,
     light: 0,
+    skySeed: Math.abs(seed) % 9973,
     rng: mulberry32(seed * 7 + 1),
     events: [],
     log: [],
@@ -383,6 +385,7 @@ function substep(s: GameState, input: Input, dt: number) {
   advanceClock(s, dt);
   stepWeather(s.weather, s.hours, dt);
   if (s.player.fit.skills?.includes('forecast')) readSky(s);
+  if (Math.floor(s.t / 4) !== Math.floor((s.t - dt) / 4)) stepSkyShow(s, (x) => say(s, x, 'good', 3));
 
   // ハプニング（地震）。ほかのできごとの最中や、そのすぐあとには起こさない
   stepCalm(s, dt);
@@ -1660,6 +1663,8 @@ function doAction(s: GameState, a: Action) {
       const at = (d: number) => s.weather.forecast[Math.min(s.weather.forecast.length - 1, Math.max(0, Math.floor((s.hours + d) / 3)))];
       const list = [3, 6, 12, 24].map((d) => `${d === 24 ? '明日の今ごろ' : `${clockText((s.clock + d) % 24)}ごろ`} ${WEATHER[at(d)].icon}${WEATHER[at(d)].label}`);
       say(s, `受付で天気予報を教えてもらった：${list.join('、')}（予報は外れることもある）`, 'info', 2.5);
+      const early = s.clock < 4;
+      say(s, `${early ? '今朝' : 'あすの朝'}の雲海は、${seaWord(seaForecast(s.weather, Math.floor(s.hours / 24) + (early ? 0 : 1), s.season.id))}`, 'info', 2);
       return;
     }
     if (a === 'buy:snack') {

@@ -28,6 +28,8 @@ export interface SkyOpts {
   py: number;
   /** タイトル画面などで雲海を出す（雲海の高さを決める数 0〜1） */
   sea?: number | null;
+  /** いまの雲海（sim/cloudsea.ts）：上の面の高さと濃さ */
+  seaNow?: { y: number; a: number } | null;
   /** 日付（1 月 1 日が 1）。星の向きに使う。ないときは 8 月 5 日 */
   doy?: number;
 }
@@ -273,22 +275,17 @@ export function createSky(): Sky {
       moon.intensity = (0.1 + 0.5 * ml) * night * (1 - 0.75 * over);
       if (ml > 0.03) moon.position.copy(p).addScaledVector(moonD.value, 160); else moon.position.copy(p).add(new THREE.Vector3(-60, 120, 80));
       moon.target.position.copy(p);
-      // 雲海：晴れか曇りの朝、プレイヤーより十分下にあるときだけ
+      // 雲海：晴れか曇りの朝、プレイヤーより十分下にあるときだけ。出る日と時刻は sim/cloudsea.ts
       let seaY = -1;
-      if (s && (o.kind === 'clear' || o.kind === 'cloudy')) {
-        const dayIdx = s.day + 1;
-        const r = Math.abs(Math.sin(dayIdx * 12.9898 + s.season.month * 78.233) * 43758.5453) % 1;
-        const morning = 1 - smoothstep(9.5, 11.5, o.hour) + smoothstep(17, 19, o.hour) * 0.5;
-        if (r < (s.season.id === 'winter' ? 0.35 : 0.65) && morning > 0.05) {
-          seaY = 1500 + r * 900;
-          seaA.value = clamp(morning, 0, 1) * (0.94 - 0.4 * (o.kind === 'cloudy' ? 1 : 0)) * smoothstep(seaY + 60, seaY + 260, o.py);
-        }
+      if (o.seaNow) {
+        seaY = o.seaNow.y;
+        seaA.value = 0.94 * o.seaNow.a * smoothstep(seaY + 60, seaY + 260, o.py);
       }
       if (!s && o.sea != null) {
         seaY = 1650 + o.sea * 300;
         seaA.value = 0.92 * smoothstep(seaY + 60, seaY + 260, o.py);
       }
-      if (seaY < 0) seaA.value = 0;
+      if (seaY < 0 || seaA.value < 0.01) { seaY = -1; seaA.value = 0; }
       api.seaY = seaY;
       seaFar.visible = seaNear.visible = seaA.value > 0.01;
       seaFar.position.set(cam.x, seaY, cam.z);

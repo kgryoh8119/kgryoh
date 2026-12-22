@@ -3877,5 +3877,19 @@
 "コピーしました。このまま貼り付けて渡せます": "Copied. You can paste it to share",
 "コピーできませんでした": "Could not copy",
 "メモと根拠": "Notes and sources",
-"📝 メモ・根拠": "📝 Notes"
+"📝 メモ・根拠": "📝 Notes",
+"・雲海": " · Sea of clouds",
+"・ブロッケン現象": " · Brocken spectre",
+"雲海": "Sea of Clouds",
+"雲海を写真に撮って下山する（雨やガスのあと、晴れて風の弱い朝に出やすい）": "Photograph a sea of clouds and get down safely (likely on clear, calm mornings after rain or fog)",
+"ブロッケン現象": "Brocken Spectre",
+"自分の影のまわりの虹の輪を写真に撮って下山する（低い太陽を背に、谷側に霧があるとき）": "Photograph the rainbow ring around your shadow and get down safely (low sun behind you, mist on the valley side)",
+"出やすい": "likely",
+"出るかもしれない": "possible",
+"出にくい": "unlikely",
+"谷が雲で埋まっている。雲海だ！ 日が高くなると消えていく": "Clouds fill the valleys: a sea of clouds! It will fade as the sun climbs",
+"太陽と反対の谷側の霧に、自分の影と虹の輪が見える。ブロッケン現象だ！": "In the mist on the valley side, away from the sun, you see your shadow with a rainbow ring. A Brocken spectre!",
+"{}の雲海は、{}": "Sea of clouds {0}: {1}",
+"今朝": "this morning",
+"あすの朝": "tomorrow morning"
 }

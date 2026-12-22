@@ -850,7 +850,10 @@ $('phShot').addEventListener('click', () => {
   const f = $('flash');
   f.classList.add('snap');
   requestAnimationFrame(() => requestAnimationFrame(() => f.classList.remove('snap')));
-  const ph: Photo = { id: `p${Date.now()}`, src, caption: `${where}${inShot()}${longShot ? `・${LONG_TEXT[longShot]}の露光` : ''}`, when: whenText(s), kind: 'photo', course: s.courseId ?? undefined };
+  const sky = view.skyShot();
+  if (sky.sea) (s.stats.shots ??= {}).sea = true;
+  if (sky.brocken) (s.stats.shots ??= {}).brocken = true;
+  const ph: Photo = { id: `p${Date.now()}`, src, caption: `${where}${inShot()}${sky.sea ? '・雲海' : ''}${sky.brocken ? '・ブロッケン現象' : ''}${longShot ? `・${LONG_TEXT[longShot]}の露光` : ''}`, when: whenText(s), kind: 'photo', course: s.courseId ?? undefined };
   const ok = savePhoto(ph);
   highlights.push({ ...ph, src: longShot ? src : view.snap({ maxW: 720, q: 0.72 }), kind: 'highlight' });
   queued.push('photo');
@@ -926,7 +929,7 @@ function settleTrip(s: GameState, courseId: string | null): string {
     courseId, outcome, summits: st.summits, season: s.season.id, play: s.play, nights: st.nights,
     walkHours: st.walkT / 3600, ct: s.route ? s.route.dryH?.at(-1) ?? s.route.hours : null, endClock: s.clock, days: s.day + 1,
     slips: st.slips, slides: st.slides, rockHits: st.rockHits, maxKg: st.maxKg, zoneT: st.zoneT, helmetBad: st.helmetBad, zones: st.zones,
-    animals: st.animals, repelled: st.repelled, guarded: st.guarded, koyari: st.koyari, disturbed: st.disturbed, greeted: st.greeted, helped: st.helped, manner: (st.yielded ?? 0) + (st.tipped ?? 0), photos: st.photos, sunrise: st.sunrise,
+    animals: st.animals, repelled: st.repelled, guarded: st.guarded, koyari: st.koyari, disturbed: st.disturbed, greeted: st.greeted, helped: st.helped, manner: (st.yielded ?? 0) + (st.tipped ?? 0), photos: st.photos, sunrise: st.sunrise, shots: st.shots,
     charaId: p.charaId, hazard: s.hazardLevel, party: s.party.length + 1, exp: s.off.exp, plants: s.off.plants,
     turnKept: turnResult(s) === 'kept', noshow: s.app.book?.filter((b) => b.state === 'noshow').map((b) => b.hut),
   };

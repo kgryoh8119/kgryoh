@@ -27,6 +27,8 @@ import { gustShape } from '../sim/wind.ts';
 import { LAYER_FAR, LAYER_NEAR, U, setLayer } from './shared.ts';
 import { createGround, NEAR_H } from './ground.ts';
 import { createSky } from './sky.ts';
+import { createGlory } from './glory.ts';
+import { brocken, cloudSea } from '../sim/cloudsea.ts';
 import { createProps } from './props.ts';
 import { createLandmarks } from './landmarks.ts';
 import { createAlpine } from './alpine.ts';
@@ -127,6 +129,8 @@ export interface View {
   /** 星座線を出す・隠す */
   setStarLines(on: boolean): void;
   /** いまの夜空：赤道座標からの回転と、星の見え方 0〜1 */
+  /** いま画面に入っている空の現象（写真の勲章） */
+  skyShot(): { sea: boolean; brocken: boolean };
   starSky(): { m: number[] | null; clear: number };
   dbg: Record<string, unknown>;
 }
@@ -161,6 +165,8 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
 
   const ground = createGround();
   const sky = createSky();
+  const glory = createGlory(), gloryAt = new THREE.Vector3();
+  const seen: { sea: ReturnType<typeof cloudSea>; gl: ReturnType<typeof brocken> } = { sea: null, gl: null };
   const props = createProps();
   const marks = createLandmarks();
   // 人の足は、描いている地面（登山道の段の上なら段）に合わせる
@@ -223,7 +229,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
   const lamps = createLamps(), hives = createHives();
   const snowFx = createSnowFx();
   const rime = createRime();
-  scene.add(rime.group);
+  scene.add(rime.group, glory.mesh);
   scene.add(lamps.group, snowFx.group, hives.group);
 
   const cam: CamState = { yaw: 0, pitch: 0.32, dist: 9, mode: 'follow', manual: 0, focus: { x: 0, y: 0, z: 0 } };
@@ -1098,7 +1104,12 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       props.hideHut(i?.placeId ?? null);
       const d = i && ROOMS[i.room];
       if (i && d) { U.uRoom.value.set(i.cx, i.cz, Math.sin(i.yaw), Math.cos(i.yaw)); U.uRoomH.value.set(d.hw + 0.12, d.hd + 0.12, 1); } else U.uRoomH.value.z = 0;
-      labels.setGate(i ? (x, y, z) => interior.through(farCam.position, x, y, z) : null);
+      const g = seen.gl;
+      // 小屋の中は窓ごしの札だけ。ブロッケンの霧の向こうの札は隠す
+      labels.setGate(i ? (x, y, z) => interior.through(farCam.position, x, y, z) : g && glory.a > 0.2 ? (x, y, z) => {
+        const c = farCam.position, dx = x - c.x, dy = y - c.y, dz = z - c.z, l = Math.hypot(dx, dy, dz);
+        return l < 60 || (dx * g.x + dy * g.y + dz * g.z) / l < 0.95;
+      } : null);
     }
     placeCamera(s, dt, title);
     const cp = farCam.position;
@@ -1130,13 +1141,16 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       elev = sp.elev; azim = sp.azim;
     }
     const w = s?.weather;
+    const seaNow = s ? cloudSea(s) : null, gl = s ? brocken(s) : null;
+    seen.sea = seaNow; seen.gl = gl;
     sky.update(s, cp, {
       hour: hour + (shutter?.h ?? 0), sunElev: elev, sunAzim: azim, kind: w ? w.kind : title!.weather,
       fog: w ? w.now.fog : 0.000012, cloud: w ? w.now.cloud : 0.1, py: s ? s.player.y : cp.y,
-      sea: s ? null : title!.sea ? 1 : null,
+      sea: s ? null : title!.sea ? 1 : null, seaNow,
       doy: s ? dayOfYear(s.season.month, s.season.day) + s.day : title!.doy,
     });
     const day = U.uDay.value;
+    if (s) glory.update(gl, gloryAt.set(s.player.x, s.player.y + 1.6, s.player.z), dt, day); else glory.mesh.visible = false;
     // 小屋の窓：消灯のあとは入口の明かりだけ。閉まっている小屋のまわりでは灯らない
     props.setNight(smoothstep(0.55, 0.1, day) * (s ? nearLight(terrain, px, pz, hour, ...monthDay(s)).lit : 1));
     marks.setNight(smoothstep(0.55, 0.1, day));
@@ -1345,6 +1359,13 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     ready: ready.then(() => undefined),
     preload(ids) { for (const id of ids) void loadModel(CHARA_MODEL[id] ?? 'Josh'); },
     setStarLines(on) { sky.stars.showLines = on; },
+    skyShot: () => {
+      const d = farCam.getWorldDirection(new THREE.Vector3()), q = seen.sea, b = seen.gl;
+      return {
+        sea: !!q && q.a > 0.4 && U.uDay.value > 0.15 && farCam.position.y > q.y + 150 && d.y > -0.75 && d.y < 0.25,
+        brocken: !!b && glory.a > 0.25 && d.x * b.x + d.y * b.y + d.z * b.z > 0.88,
+      };
+    },
     starSky: () => ({ m: sky.eq, clear: U.uStars.value * (1 - U.uOvercast.value) }),
     dbg: { interior, folk, alpine, scene, ground, props, sky, labels, farCam, nearCam, THREE, people: () => ({ me, members, npcs }), camOverride, helis, animals, groundOf },
     visit(s, o) { visitors.show({ ...o, winter: s.season.id === 'winter' || s.season.id === 'spring' }, s.terrain, farCam, (x, z) => props.groundY(x, z) ?? ground.surfaceY(x, z)); },

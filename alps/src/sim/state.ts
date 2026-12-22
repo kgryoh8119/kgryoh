@@ -379,6 +379,8 @@ export interface GameState {
   animals: Animal[];
   weather: Weather;
   season: SeasonDef;
+  /** 雲海の日と高さを決める数（cloudsea.ts） */
+  skySeed: number;
   /** 本物の天気で歩いているとき、出発の日（YYYY-MM-DD） */
   realDate?: string;
   /** 歩いた道と、地点に着いた時刻（trip.ts） */
@@ -471,6 +473,8 @@ export interface GameState {
     koyari?: { top?: boolean; down?: boolean; dance?: boolean; lead?: boolean };
     /** ご来光を見た山頂 */
     sunrise: string | null;
+    /** 雲海・ブロッケン現象を見た・写真に撮った（cloudsea.ts） */
+    sea?: boolean; brocken?: boolean; shots?: { sea?: boolean; brocken?: boolean };
   };
   /** 通った地点の名前（難所を越えたかの判定） */
   touched: Set<string>;

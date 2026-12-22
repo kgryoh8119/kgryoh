@@ -49,6 +49,8 @@ export interface TripSummary {
   photos: number;
   /** ご来光を見た山頂 */
   sunrise: string | null;
+  /** 雲海・ブロッケン現象を写真に撮った */
+  shots?: { sea?: boolean; brocken?: boolean };
   charaId: string;
   hazard: number;
   party: number;
@@ -63,7 +65,7 @@ export interface TripSummary {
 // ---------------------------------------------------------------- 勲章
 
 export type MedalId =
-  | 'first' | 'yari' | 'okuho' | 'hyaku' | 'm3000' | 'kiretto' | 'jandarm' | 'omote' | 'yariho' | 'goraiko' | 'raicho' | 'bear' | 'bearguard'
+  | 'first' | 'yari' | 'okuho' | 'hyaku' | 'm3000' | 'kiretto' | 'jandarm' | 'omote' | 'yariho' | 'goraiko' | 'unkai' | 'brocken' | 'raicho' | 'bear' | 'bearguard'
   | 'winter' | 'noslip' | 'retreat' | 'huts' | 'tent' | 'early' | 'fast' | 'photo' | 'greet' | 'helmet' | 'bokka' | 'family' | 'rescue' | 'flora' | 'helper' | 'manner' | 'samaritan' | 'rock' | 'koyari';
 
 export interface MedalDef {
@@ -87,6 +89,8 @@ export const MEDALS: MedalDef[] = [
   { id: 'omote', name: '表銀座 縦走', icon: '🌉', how: '表銀座コースを完登する', xp: 150 },
   { id: 'yariho', name: '槍・穂高 完全縦走', icon: '👑', how: '槍・穂高 完全縦走を完登する', xp: 400 },
   { id: 'goraiko', name: 'ご来光', icon: '🌅', how: '山頂で日の出を迎える', xp: 80 },
+  { id: 'unkai', name: '雲海', icon: '🌊', how: '雲海を写真に撮って下山する（雨やガスのあと、晴れて風の弱い朝に出やすい）', xp: 60 },
+  { id: 'brocken', name: 'ブロッケン現象', icon: '🌈', how: '自分の影のまわりの虹の輪を写真に撮って下山する（低い太陽を背に、谷側に霧があるとき）', xp: 100 },
   { id: 'raicho', name: 'ライチョウとの出会い', icon: '🐦', how: 'ライチョウに会う', xp: 30 },
   { id: 'bear', name: 'クマを追い払った', icon: '🐻', how: 'クマを撃退して、無事に下山する', xp: 80 },
   { id: 'bearguard', name: '防御姿勢で耐えた', icon: '🛡', how: 'クマに襲われたとき、うつ伏せで顔と頭を守り、無事に下山する', xp: 60 },
@@ -390,6 +394,8 @@ export function settleCareer(cr: CareerSave, t: TripSummary, levelUpMsg = true):
   give('omote', t.outcome === 'full' && t.courseId === 'omote');
   give('yariho', t.outcome === 'full' && t.courseId === 'yariho');
   give('goraiko', !!t.sunrise);
+  give('unkai', ok && !!t.shots?.sea);
+  give('brocken', ok && !!t.shots?.brocken);
   give('raicho', t.animals.includes('ライチョウ'));
   give('bear', ok && t.repelled.includes('クマ'));
   give('bearguard', ok && !!t.guarded);
