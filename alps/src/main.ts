@@ -2,7 +2,7 @@
 // 入力 → シミュレーション（src/sim）→ 描画（src/render）と表示（src/ui）
 import { fetchData } from './sim/data.ts';
 import { buildTerrain, cloneTerrain, placeByName, heightAt, inField, nearestTrailInside, type Terrain } from './sim/terrain.ts';
-import { newGame, step, isEnded, setHour, enterHut, type Action, type Input } from './sim/game.ts';
+import { urgentReason, newGame, step, isEnded, setHour, enterHut, type Action, type Input } from './sim/game.ts';
 import { SEASONS, dayOfYear, withFall, type Fall } from './sim/season.ts';
 import { forceWeather } from './sim/weather.ts';
 import { STAY_LABEL, recommendPacking } from './sim/gear.ts';
@@ -38,6 +38,7 @@ import { ANIMAL_NAME } from './sim/party.ts';
 import type { GameEvent } from './sim/state.ts';
 import { darkYear } from './sim/moon.ts';
 import { review } from './sim/lost.ts';
+import { createBirdQuiz } from './ui/birdquiz.ts';
 import { boltText, caption, createCues } from './ui/cues.ts';
 import { applyText, comfort, setComfort, WIDTH_DEG } from './ui/comfort.ts';
 import { createTuner, notice, skipFrame, watchContext } from './ui/power.ts';
@@ -81,6 +82,7 @@ let fxMode: FxMode = (() => { try { return (localStorage.getItem('alps-fx') as F
 /** 演出・撮影・ハイライトのあいだは山の時間を止める */
 let paused = false;
 const sound = createSound();
+const bird = createBirdQuiz({ zukan: () => zukanOf(charaUi.save()), commit: () => charaUi.commit(), sing: (id, x, y, z) => sound.sing(id, x, y, z), soundOff: () => sound.mode() === 'off' });
 const cues = createCues((x, y, z) => sound.rustle(x, y, z));
 const hints = createHints();
 // チュートリアル（photoOn・view は下で決まるので、関数で後から読む）
@@ -1143,14 +1145,14 @@ function frame(now: number) {
   if (s) {
     // 演出・撮影のあいだは山の時間を止める（押したボタンは止まっているあいだも取っておく）
     if (check?.drone) droneStep(dt);
-    else if (!paused && !view.cineActive()) {
+    else if (!paused && !(state && bird.open(state)) && !view.cineActive()) {
       const input = readInput();
       // 板やお知らせを開いているときは歩かない
       if (hud.modalOpen()) { input.mx = 0; input.mz = 0; }
       // てびきを読んでいるあいだは、山の時間を止める
       if (!tut.holds() && hud.sheet() !== 'guide') step(s, input, dt);
       if (!isEnded(s) && !tut.active() && !check) hints.update(s, dt);
-      if (!isEnded(s) && !tut.active() && !check && !s.sandbox) { zukanStep(s, dt); starStep(s, dt); viewStep(s, dt); }
+      if (!isEnded(s) && !tut.active() && !check && !s.sandbox) { zukanStep(s, dt); starStep(s, dt); viewStep(s, dt); bird.step(s, dt, view.cam.yaw, !!urgentReason(s) || !!s.rescue || photoOn || document.body.classList.contains('helping') || hud.sheetOpen()); }
     }
     for (const e of s.events) {
       sound.event(e, s);
@@ -1260,6 +1262,7 @@ boot().catch((e) => {
 // ---------------------------------------------------------------- 確認用（開発者ツール・自動テストから触れる）
 
 (window as unknown as { __alps: unknown }).__alps = {
+  bird,
   get state() { return state; },
   get world() { return world; },
   view,

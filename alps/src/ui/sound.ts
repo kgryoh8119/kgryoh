@@ -3,6 +3,7 @@
 //   害獣対策の道具・カメラ・登頂・演出・ボタンの音。
 // 場所のある音（沢・ヘリ・落石・雷・動物・鳥・登山者）は、その向きと距離から聞こえる（計算は sim/acoustics.ts）。
 // ブラウザは、画面に触れるまで音を出せないので、最初のタップで鳴らし始める。
+import { SONGS } from '../sim/birdsong.ts';
 import { clamp } from '../sim/noise.ts';
 import { GUST } from '../sim/wind.ts';
 import { BROOK_RANGE, brooksNear, fade, muffle, occlusion, soundDelay, spaceAt, type Space, type Src } from '../sim/acoustics.ts';
@@ -36,6 +37,8 @@ export interface Sound {
   rustle(x: number, y: number, z: number): void;
   /** 図鑑の鳥・けものの声 */
   voice(id: string): void;
+  /** 場所のある鳥の声 */
+  sing(id: string, x: number, y: number, z: number): void;
 }
 
 export interface Ear { x: number; y: number; z: number; dx: number; dy: number; dz: number }
@@ -339,13 +342,11 @@ export function createSound(): Sound {
     }
   }
   /** 図鑑の鳥・けものの声（高さ・長さは聞こえの感じに寄せた推定） */
-  function voice(id: string) {
-    const t = (freq: number, to: number, at: number, d: number, gain = 0.05) => tone({ freq, to, gain, a: 0.01, d, at, out: amb });
-    if (id === 'hoshigarasu') for (let i = 0; i < 3; i++) burst({ type: 'bandpass', freq: 1700, q: 4, gain: 0.12, a: 0.01, d: 0.2, at: i * 0.3 });
+  function voice(id: string, o: { out: AudioNode; at: number } = { out: amb, at: 0 }) {
+    const t = (freq: number, to: number, at: number, d: number, gain = 0.05) => tone({ freq, to, gain, a: 0.01, d, at: o.at + at, out: o.out });
+    const q = SONGS[id];
+    if (q) for (const n of q.notes) { if (n.n) burst({ type: 'bandpass', freq: n.f, q: 4, gain: n.g, a: 0.01, d: n.d, at: o.at + n.at, out: o.out }); else t(n.f, n.to, n.at, n.d, n.g); }
     else if (id === 'inuwashi' || id === 'kumataka') for (let i = 0; i < 3; i++) t(2300, 1900, i * 0.4, 0.2, 0.035);
-    else if (id === 'uso') for (let i = 0; i < 2; i++) t(2150, 1950, i * 0.6, 0.35);
-    else if (id === 'meboso') for (let i = 0; i < 9; i++) t(i % 3 ? 4600 : 3500, i % 3 ? 3500 : 4700, i * 0.13, 0.09, 0.04);
-    else if (id === 'ruribitaki') [3000, 3500, 4000, 3600, 3100].forEach((f, i) => t(f, f * 0.9, i * 0.14, 0.12));
     else if (id === 'ocojo') for (let i = 0; i < 2; i++) t(3900, 3300, i * 0.18, 0.06, 0.03);
     else for (let i = 0; i < 9; i++) t(3600 + 1500 * Math.sin(i * 2.4), 4200 + 900 * Math.cos(i * 1.7), i * 0.11, 0.08, 0.04);
   }
@@ -639,6 +640,7 @@ export function createSound(): Sound {
     },
     click() { if (ok()) tone({ freq: 1500, type: 'triangle', gain: 0.03, a: 0.002, d: 0.04 }); },
     voice(id) { if (ok()) voice(id); },
+    sing(id, x, y, z) { const o = from(x, y, z, 16, 110, 6); if (o) voice(id, o); },
     thunder,
     rustle(x, y, z) {
       const o = from(x, y, z, 14, 140);

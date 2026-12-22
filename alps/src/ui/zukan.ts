@@ -27,7 +27,7 @@ export function createZukanUi(o: { zukan: () => ZukanSave; career: () => CareerS
 
   function card(sp: Species, z: ZukanSave): string {
     const e = z.e[sp.id];
-    const hint = `${CAT_LABEL[sp.cat]}・標高 ${sp.alt[0].toLocaleString()}〜${sp.alt[1].toLocaleString()} m・${MONTHS(sp.months)}`;
+    const hint = `${CAT_LABEL[sp.cat]}・標高 ${sp.alt[0].toLocaleString()}〜${sp.alt[1].toLocaleString()} m・${MONTHS(sp.months)}${sp.voice ? '・声で見つける' : ''}`;
     if (!e) return shadow('', sp.cat, hint);
     const z0 = sp.size;
     let rec = '';
@@ -41,8 +41,8 @@ export function createZukanUi(o: { zukan: () => ZukanSave; career: () => CareerS
     return `<div class="zc">
       ${ph ? `<img class="zp" src="${ph.src}" alt="${esc(sp.name)}の写真" data-ph="${esc(ph.id)}">` : `<span class="zi">${ICON[sp.cat]}</span>`}
       <b>${esc(sp.name)}</b>${sp.sci ? `<em>${esc(sp.sci)}</em>` : ''}
-      <small class="zf">初めて：${esc(e.first.when)}・${esc(e.first.where)}・${SEASON_JA[e.first.season] ?? ''}${e.first.how === 'photo' ? '（写真）' : ''}</small>
-      <small>見た回数 ${e.n} 回・標高 ${sp.alt[0].toLocaleString()}〜${sp.alt[1].toLocaleString()} m・${MONTHS(sp.months)}</small>
+      <small class="zf">初めて：${esc(e.first.when)}・${esc(e.first.where)}・${SEASON_JA[e.first.season] ?? ''}${e.first.how === 'photo' ? '（写真）' : e.first.how === 'listen' ? '（声）' : ''}</small>
+      <small>${sp.voice ? '聞き分けた回数' : '見た回数'} ${e.n} 回・標高 ${sp.alt[0].toLocaleString()}〜${sp.alt[1].toLocaleString()} m・${MONTHS(sp.months)}</small>
       ${rec}
       <p>${esc(sp.note)}</p>
       <small class="zs">${sp.region === 'estimated' ? '北アルプス南部での分布は推定' : '北アルプス南部：出典で確認'}</small>

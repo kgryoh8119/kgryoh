@@ -51,6 +51,8 @@ export interface Species {
   size?: SizeSpec;
   /** ゲームの中に出る動物（動くもの）か、鳴き声・飛んでいく姿だけのもの */
   ambient?: boolean;
+  /** 声を聞き分けて見つける鳥（姿は出ない） */
+  voice?: boolean;
   /** 花の見た目 */
   flower?: { shape: 'star5' | 'star6' | 'bell' | 'spike' | 'cluster'; color: [number, number, number]; height: number; size: number; petals: number };
   src: string[];
@@ -114,6 +116,49 @@ export const SPECIES: Species[] = [
     size: S1('全長', 'cm', 14.5, 15.5, 16.5, 0.4, 'estimated', 1),
     note: 'オスは頬とのどが桃色。「フィー」と口笛のように鳴く。（北アルプス南部にいるかは要確認）',
     src: ['EST-birds'],
+  },
+  // ---- 声で見つける鳥（birdsong.ts）
+  {
+    id: 'uguisu', cat: 'bird', name: 'ウグイス', sci: 'Horornis diphone', region: 'estimated', alt: [0, 2500], months: [3, 8], habitat: ['forest'], voice: true,
+    size: S1('全長', 'cm', 13.5, 15, 16.5, 0.5, 'estimated', 1),
+    note: '「ホーホケキョ」と鳴く。やぶの中にいて、姿はなかなか見えない。高い山では夏のさかりまで鳴く。',
+    src: ['KIKI-shimane', 'EST-birds'],
+  },
+  {
+    id: 'komadori', cat: 'bird', name: 'コマドリ', sci: 'Larvivora akahige', region: 'estimated', alt: [1200, 2500], months: [5, 8], habitat: ['forest'], voice: true,
+    size: S1('全長', 'cm', 13.5, 14, 15, 0.3, 'estimated', 1),
+    note: '馬のいななきのような「ヒンカラカラ」という声が名前のもと。ササやぶにいて見つけにくい。',
+    src: ['YK-kamikochi', 'EST-birds'],
+  },
+  {
+    id: 'ooruri', cat: 'bird', name: 'オオルリ', sci: 'Cyanoptila cyanomelana', region: 'estimated', alt: [200, 1700], months: [4, 8], habitat: ['forest'], voice: true,
+    size: S1('全長', 'cm', 15.5, 16.5, 17, 0.3, 'estimated', 1),
+    note: 'オスは背中がつやのある青。沢ぞいの木のてっぺんで、ゆっくりと美しく鳴く。',
+    src: ['YK-kamikochi', 'EST-birds'],
+  },
+  {
+    id: 'kibitaki', cat: 'bird', name: 'キビタキ', sci: 'Ficedula narcissina', region: 'estimated', alt: [200, 1800], months: [4, 8], habitat: ['forest'], voice: true,
+    size: S1('全長', 'cm', 13, 13.5, 14, 0.25, 'estimated', 1),
+    note: 'オスは黄色いのどとまゆが目立つ。明るい広葉樹の森で鳴く夏鳥。',
+    src: ['EST-birds'],
+  },
+  {
+    id: 'misosazai', cat: 'bird', name: 'ミソサザイ', sci: 'Troglodytes troglodytes', region: 'estimated', alt: [500, 2500], months: [3, 8], habitat: ['forest'], voice: true,
+    size: S1('全長', 'cm', 10, 10.5, 11, 0.2, 'estimated', 1),
+    note: '日本でいちばん小さい鳥のひとつ。沢ぞいの森で、体に似合わない大きな声で長くさえずる。',
+    src: ['KIKI-shimane', 'EST-birds'],
+  },
+  {
+    id: 'kakkou', cat: 'bird', name: 'カッコウ', sci: 'Cuculus canorus', region: 'estimated', alt: [300, 2000], months: [5, 7], habitat: ['forest'], voice: true,
+    size: S1('全長', 'cm', 33, 35, 36, 0.6, 'estimated', 1),
+    note: '声がそのまま名前になった夏鳥。草原や明るい林に来る。ほかの鳥の巣に卵を産む。',
+    src: ['NG-natsudori', 'EST-birds'],
+  },
+  {
+    id: 'hototogisu', cat: 'bird', name: 'ホトトギス', sci: 'Cuculus poliocephalus', region: 'estimated', alt: [200, 1900], months: [5, 7], habitat: ['forest'], voice: true,
+    size: S1('全長', 'cm', 26, 27.5, 29, 0.6, 'estimated', 1),
+    note: '山地の林に来る夏鳥。飛びながらよく鳴き、夜にも鳴く。ウグイスの巣に卵を産む。',
+    src: ['NG-natsudori', 'CN-birds', 'EST-birds'],
   },
   // ---- けもの
   {
@@ -378,7 +423,7 @@ export interface ZEntry {
   /** 見た回数（観察の登録 1 回で 1） */
   n: number;
   /** 初めて見た日（ゲームの中の日付）・場所・季節 */
-  first: { when: string; where: string; season: SeasonId; how: 'watch' | 'photo' };
+  first: { when: string; where: string; season: SeasonId; how: 'watch' | 'photo' | 'listen' };
   /** 最大記録（大きさ）と、その日・場所 */
   max?: number;
   maxWhen?: string;
@@ -417,7 +462,7 @@ export interface Seen {
 }
 
 /** 観察を登録する。size があれば最大記録を調べる。同じ見かけを何度も数えないのは呼ぶ側で（観察 1 回＝1 回） */
-export function observe(z: ZukanSave, id: string, o: { when: string; where: string; season: SeasonId; how: 'watch' | 'photo'; size?: number; photoId?: string }): Seen {
+export function observe(z: ZukanSave, id: string, o: { when: string; where: string; season: SeasonId; how: 'watch' | 'photo' | 'listen'; size?: number; photoId?: string }): Seen {
   let e = z.e[id];
   const first = !e;
   if (!e) { e = { n: 0, first: { when: o.when, where: o.where, season: o.season, how: o.how } }; z.e[id] = e; }
@@ -508,7 +553,7 @@ const AMBIENT_LINE: Record<string, string> = {
   ocojo: '目の前を、オコジョがすばやく走り抜けていく',
 };
 
-export interface ZNote { id: string; seen: Seen; sp: Species; how: 'watch' | 'photo' | 'ambient'; size?: number }
+export interface ZNote { id: string; seen: Seen; sp: Species; how: 'watch' | 'photo' | 'ambient' | 'listen'; size?: number }
 
 /** 1 フレームの観察。1 秒に 1 回だけ調べる。登録したものを返す */
 export function zukanTick(s: GameState, z: ZukanSave, run: ZukanRun, dt: number, rng: () => number = s.rng): ZNote[] {

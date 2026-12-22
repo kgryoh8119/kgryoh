@@ -1093,3 +1093,14 @@ body:has(#tell:not(.hidden)) #banner { visibility: hidden; }
 .tcBox { width: min(560px, 100%); margin: auto; }
 .tcImg canvas { width: 100%; height: auto; display: block; border-radius: 12px; }
 .tcBox .btnRow { flex-wrap: wrap; }
+
+/* 鳥の声の聞き分け */
+#songChip { position: fixed; z-index: 12; left: 50%; transform: translateX(-50%); bottom: calc(var(--sb) + 104px); padding: 7px 16px; border-radius: 18px; line-height: 1.25; background: rgba(20, 44, 34, 0.88); border: 1px solid rgba(150, 220, 170, 0.6); }
+#songChip small { display: block; font-size: calc(11px * var(--fs)); color: var(--sub); }
+#song { position: fixed; z-index: 30; left: 50%; transform: translateX(-50%); bottom: calc(var(--sb) + 14px); width: min(94vw, 520px); padding: 12px 14px; border-radius: 16px; background: rgba(12, 20, 28, 0.985); pointer-events: auto; }
+#songTitle p { margin: 6px 0 0; font-size: calc(13px * var(--fs)); line-height: 1.5; color: var(--sub); }
+#songBtns { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-top: 10px; }
+#songBtns button { min-height: 44px; border-radius: 12px; font-weight: 700; }
+#songBtns button.sub { font-weight: 400; font-size: calc(13px * var(--fs)); background: rgba(255, 255, 255, 0.06); }
+#songChip.hidden, #song.hidden, body.photo #songChip { display: none; }
+@media (orientation: landscape) and (max-height: 520px) { #song { width: min(66vw, 620px); } #songBtns { grid-template-columns: repeat(4, 1fr); } #songBtns button { font-size: calc(13px * var(--fs)); padding: 6px 4px; } #songChip { bottom: calc(var(--sb) + 76px); } }

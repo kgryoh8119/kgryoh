@@ -41,6 +41,14 @@
 - `ruribitaki`（bird・ルリビタキ）：出典は `zukan.ts` の src の略号。数字は estimated のもの（全長・体長・高さ・花の数・標高・月）は図鑑の一般値からの推定で、要確認。
 - `meboso`（bird・メボソムシクイ）：出典は `zukan.ts` の src の略号。数字は estimated のもの（全長・体長・高さ・花の数・標高・月）は図鑑の一般値からの推定で、要確認。
 - `uso`（bird・ウソ）：出典は `zukan.ts` の src の略号。数字は estimated のもの（全長・体長・高さ・花の数・標高・月）は図鑑の一般値からの推定で、要確認。
+- `uguisu`（bird・ウグイス）：声で見つける鳥。KIKI-shimane（「ホーホケキョ」）。大きさ・標高・月は図鑑の一般値からの推定で、要確認。
+- `komadori`（bird・コマドリ）：声で見つける鳥。YK-kamikochi（「ヒンカラカラ」、上高地では 5〜8 月頃、ササやぶ）。大きさ・標高・月は図鑑の一般値からの推定で、要確認。
+- `ooruri`（bird・オオルリ）：声で見つける鳥。YK-kamikochi（「ピィーポーリィー ジジ」）。大きさ・標高・月は図鑑の一般値からの推定で、要確認。
+- `kibitaki`（bird・キビタキ）：声で見つける鳥。聞きなしは一般に言われるもの（推定）。大きさ・標高・月は図鑑の一般値からの推定で、要確認。
+- `misosazai`（bird・ミソサザイ）：声で見つける鳥。KIKI-shimane（「ピピスクスケスチルチル…ピリリリ」）。大きさ・標高・月は図鑑の一般値からの推定で、要確認。
+- `kakkou`（bird・カッコウ）：声で見つける鳥。NG-natsudori（草原や明るい林、5 月中旬〜）。大きさ・標高・月は図鑑の一般値からの推定で、要確認。
+- `hototogisu`（bird・ホトトギス）：声で見つける鳥。NG-natsudori（山地の林、5 月下旬〜）、CN-birds（5〜7 月、飛びながら鳴く。「てっぺん…」ほか聞きなしが多い）。大きさ・標高・月は図鑑の一般値からの推定で、要確認。
+- 鳴き声の聞きなしの出どころ（どれも検索結果の抜き書きで確かめた。ページの全文は読めていない）：KIKI-shimane＝島根県「鳥の鳴き声（聞きなし）」 https://www.pref.shimane.lg.jp/infra/nature/shizen/shimane/sizennkansatu/kikinashi.html ／ YK-kamikochi＝山と溪谷オンライン https://www.yamakei-online.com/yama-ya/detail.php?id=4771 ・ id=3143（ルリビタキ「キッキョキョキョロリ」も） ／ CN-birds＝キヤノンバードブランチ（ホトトギス、メボソムシクイ「ゼニトリ」） ／ NG-natsudori＝長野県環境保全研究所 夏鳥の初認・初鳴き調査 https://www.pref.nagano.lg.jp/kanken/chosa/kenkyu/coolearth/natsudori/2011.html 。ウソ・ホシガラス・キビタキの聞きなしと、すべての節回し（音の高さ・長さ）は推定。
 - `tsukinowa`（mammal・ツキノワグマ）：出典は `zukan.ts` の src の略号。数字は estimated のもの（全長・体長・高さ・花の数・標高・月）は図鑑の一般値からの推定で、要確認。
 - `kamoshika`（mammal・ニホンカモシカ）：出典は `zukan.ts` の src の略号。数字は estimated のもの（全長・体長・高さ・花の数・標高・月）は図鑑の一般値からの推定で、要確認。
 - `saru`（mammal・ニホンザル）：出典は `zukan.ts` の src の略号。数字は estimated のもの（全長・体長・高さ・花の数・標高・月）は図鑑の一般値からの推定で、要確認。
