@@ -1522,5 +1522,57 @@
   "note": "このファイルの座標・道・建物外形は OpenStreetMap のデータを基にした派生データベース（ODbL）。再配布・改変時は同じ ODbL で出典を明記すること。標高は国土地理院の数値標高モデルを読み取った値（出典：国土地理院）。"
  },
  "sourceTiles": "https://cyberjapandata.gsi.go.jp/xyz/dem5a/15/{x}/{y}.txt (国土地理院 基盤地図情報 数値標高モデル 5m、無い所は dem 10m)",
- "generated": "2026-12-21"
+ "generated": "2026-12-21",
+ "scenery": [
+  {
+   "id": "nabewari_cover",
+   "name": "鍋割山の林と広場",
+   "sure": "estimated",
+   "sources": [
+    "https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/18/{x}/{y}.jpg (国土地理院 空中写真。見て確かめただけ)"
+   ],
+   "note": "開けた広場は東西27×南北25 m（半径）、南東の斜面とふちは低木、ほかは林。範囲・木の高さ（低木2〜5 m、尾根の木6〜12 m）は推定。"
+  },
+  {
+   "id": "nabewari_steps",
+   "name": "鍋割山の短い木道と丸太の階段",
+   "sure": "estimated",
+   "sources": [],
+   "note": "南の尾根と鍋割山稜。あることは調べた結果によるが、区間と長さは推定。"
+  },
+  {
+   "id": "tonodake_top",
+   "name": "塔ノ岳の裸地・標識・ロープ柵・石碑・石仏",
+   "sure": "estimated",
+   "sources": [
+    "https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/18/{x}/{y}.jpg (国土地理院 空中写真。見て確かめただけ)"
+   ],
+   "note": "裸地は半径23×30 m。標識は高さ約4 m。数と細かい位置は推定。"
+  },
+  {
+   "id": "deer_fence",
+   "name": "シカよけの柵",
+   "sure": "estimated",
+   "sources": [],
+   "note": "高さ1.8 m、位置とも推定。"
+  },
+  {
+   "id": "okura_plaza",
+   "name": "大倉の転回場・敷石の広場・駐車場・畑",
+   "sure": "estimated",
+   "sources": [
+    "https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/18/{x}/{y}.jpg (国土地理院 空中写真。見て確かめただけ)"
+   ],
+   "note": "空中写真からの読み取り（数 m の誤差）。車の数、登山届のポスト・赤いポスト・靴洗い場・ゲートの位置、建物の階数と色は推定。"
+  },
+  {
+   "id": "kaze_bridge",
+   "name": "風の吊り橋",
+   "sure": "verified",
+   "sources": [
+    "https://www.openstreetmap.org/way/212260551"
+   ],
+   "note": "両端の位置は OSM、長さ267 m。塔の高さ22 m（橋げたから上）とケーブルの形は推定。渡ることはできない（景色だけ）。"
+  }
+ ]
 }

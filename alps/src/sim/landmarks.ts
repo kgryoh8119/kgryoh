@@ -507,7 +507,11 @@ function rail(t: Terrain, line: XZ[], tunnels: [XZ, XZ][]): Rail {
       pts.push({ x, z, y: heightBase(t, x, z), tunnel: x0.some(([p, q]) => x > p + 1 && x < q - 1) });
     }
   }
-  const raw = pts.map((p) => p.y);
+  // 斜面を横切る所では、山側の地面が路盤にかぶさらないよう、両ふちの高いほうに合わせる
+  const raw = pts.map((p, i) => {
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1, nx = (-(b.z - a.z) / l) * 1.7, nz = ((b.x - a.x) / l) * 1.7;
+    return Math.max(p.y, heightBase(t, p.x + nx, p.z + nz), heightBase(t, p.x - nx, p.z - nz));
+  });
   pts.forEach((p, i) => {
     let s = 0, w = 0;
     for (let k = -4; k <= 4; k++) { const j = clamp(i + k, 0, raw.length - 1), q = 5 - Math.abs(k); s += raw[j] * q; w += q; }
