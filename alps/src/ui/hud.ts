@@ -34,7 +34,7 @@ import { bearingOf } from '../sim/mapread.ts';
 import { createRing } from './ring.ts';
 import { tentOf } from '../sim/camp.ts';
 import { GUST, gustOn } from '../sim/wind.ts';
-import { comfort, TEXT_LABEL, WIDTH_LABEL, type Comfort } from './comfort.ts';
+import { HAND_LABEL, comfort, TEXT_LABEL, WIDTH_LABEL, type Comfort } from './comfort.ts';
 import { clockOf, escapes, nextBooking, quickestDown } from '../sim/safety.ts';
 import { TOILET_NOTE } from '../sim/toilet.ts';
 import { appMap, courseH, dueText, lagOf, lagText, miniMode, OFF_CLEAR, phoneOn, toSunset } from '../sim/app.ts';
@@ -627,6 +627,7 @@ export function createHud(o: HudOpts): Hud {
         sec('音の字幕', pick([['on', '出す'], ['off', '出さない']], comfort.cues ? 'on' : 'off', (v) => o.comfort({ cues: v === 'on' })), '<p class="note">雷鳴の距離や、やぶの音の向きを文字でも出す。</p>'),
         sec('視野の広さ', pick(WIDTH_LABEL, comfort.width, (v) => o.comfort({ width: v }))),
         sec('文字の大きさ', pick(TEXT_LABEL, comfort.text, (v) => o.comfort({ text: v }))),
+        sec('操作する手', pick(HAND_LABEL, comfort.hand, (v) => o.comfort({ hand: v })), '<p class="note">「右手だけ」「左手だけ」にすると、スティックとボタンが同じ側に集まる。</p>'),
         sec('🌐 言葉 / Language', pick(LANG_LABEL, lang(), setLang), '<p class="note">英語は下訳です。小屋や山の名前は、読みのローマ字で出します。</p>'),
         sec('', grid('grid2',
           btn('山の名前', o.labelsOn() ? '表示している' : '隠している', () => { o.labels(!o.labelsOn()); syncLabels(); renderSheet(s); }, o.labelsOn()),

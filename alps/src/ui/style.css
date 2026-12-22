@@ -1178,3 +1178,29 @@ body.watch #vitals, body.watch #joy, body.watch #aRing, body.watch #aHut, body.w
 #watchCard button { margin-top: 8px; padding: 8px 14px; font-size: calc(13.5px * var(--fs)); }
 body.watchStop #ticker, body.watchStop #banner { display: none; }
 @media (orientation: portrait) { #watchCard { width: calc(100vw - 118px - var(--sl) - var(--sr)); box-sizing: border-box; } }
+
+/* ---------- 片手での操作：スティックをボタンの真上に置き、両方を持っている手の側に集める */
+body.hand1 { --hb: 192px; }
+body.hand1 #joy { left: auto; right: 0; bottom: calc(var(--sb) + var(--hb)); width: 50vw; height: 142px; }
+body.hand1 #joyBase { left: auto; right: calc(var(--sr) + 34px); bottom: 12px; width: 104px; height: 104px; }
+body.handL #joy { left: 0; right: auto; }
+body.handL #joyBase { left: calc(var(--sl) + 34px); right: auto; }
+body.handL #acts { right: auto; left: calc(var(--sl) + 10px); }
+body.handL #acts #aAuto { right: auto; left: 0; }
+body.handL #acts #aRing { right: auto; left: calc(var(--B) / 2 + var(--g) - var(--S) / 2); }
+body.handL #acts .s0 { right: auto; left: calc(var(--B) / 2 - var(--S) / 2); }
+body.handL #acts .s1 { right: auto; left: calc(var(--B) / 2 + var(--g) * 0.73 - var(--S) / 2); }
+body.handL #acts .s2 { right: auto; left: calc(var(--B) / 2 + var(--g) * 1.4 - var(--S) / 2); }
+body.handL #watchCard { left: auto; right: calc(var(--sr) + 12px); }
+@media (orientation: landscape) and (max-height: 520px) {
+  body.hand1 { --hb: 160px; }
+  body.hand1 #joy { height: 112px; }
+  body.hand1 #joyBase { width: 88px; height: 88px; bottom: 8px; }
+  body.handL #joyBase { left: calc(var(--sl) + 116px); }
+  body.handL #ticker { left: calc(var(--sl) + 240px); right: calc(var(--sr) + 140px); }
+}
+@media (orientation: portrait) and (max-width: 600px) {
+  /* お知らせは、スティックの横の空いた所に（主人公に重ねない） */
+  body.hand1 #ticker { bottom: calc(var(--sb) + var(--hb) + 14px); right: calc(var(--sr) + 150px); }
+  body.handL #ticker { left: calc(var(--sl) + 150px); right: calc(var(--sr) + 10px); }
+}

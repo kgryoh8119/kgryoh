@@ -3903,5 +3903,10 @@
 "名物は{}": "known for {0}",
 "{}で泊まった": "Stayed at {0}",
 "日が暮れたので、朝まで時間を進めた": "It got dark, so time moved on to morning",
-"{}。朝 5 時に出発": "{0}. Off again at 5:00"
+"{}。朝 5 時に出発": "{0}. Off again at 5:00",
+"操作する手": "Hand used",
+"両手": "Both",
+"右手だけ": "Right only",
+"左手だけ": "Left only",
+"「右手だけ」「左手だけ」にすると、スティックとボタンが同じ側に集まる。": "With one hand only, the stick and the buttons sit on the same side."
 }

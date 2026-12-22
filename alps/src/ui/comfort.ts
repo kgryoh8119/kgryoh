@@ -1,7 +1,10 @@
 // 見やすさの設定（指示書 19-4）：酔いにくくする・視野の広さ・文字の大きさ。端末に覚えておく
 export type TextSize = 'm' | 'l' | 'xl';
 export type ViewWidth = 'narrow' | 'mid' | 'wide';
-export interface Comfort { calm: boolean; width: ViewWidth; text: TextSize; /** 省電力（指示書 19-6） */ saver: boolean; /** 虫・ヒルのできごと（16-4） */ bugs: boolean; /** 音の字幕（15-4） */ cues: boolean; /** 現在地を出さない：紙の地図とコンパスで歩く（13-5） */ nogps: boolean }
+/** 片手での操作（10-9）：スティックとボタンを、持っている手の側に寄せる */
+export type Hand = 'both' | 'right' | 'left';
+export const HAND_LABEL: [Hand, string][] = [['both', '両手'], ['right', '右手だけ'], ['left', '左手だけ']];
+export interface Comfort { hand: Hand; calm: boolean; width: ViewWidth; text: TextSize; /** 省電力（指示書 19-6） */ saver: boolean; /** 虫・ヒルのできごと（16-4） */ bugs: boolean; /** 音の字幕（15-4） */ cues: boolean; /** 現在地を出さない：紙の地図とコンパスで歩く（13-5） */ nogps: boolean }
 
 /** 視野（画角）に足す角度 */
 export const WIDTH_DEG: Record<ViewWidth, number> = { narrow: -7, mid: 0, wide: 9 };
@@ -12,10 +15,10 @@ const FS: Record<TextSize, [number, number]> = { m: [1, 1], l: [1.14, 1.1], xl: 
 const KEY = 'alps-comfort';
 
 function load(): Comfort {
-  const def: Comfort = { calm: false, width: 'mid', text: 'm', saver: false, bugs: true, cues: true, nogps: false };
+  const def: Comfort = { hand: 'both', calm: false, width: 'mid', text: 'm', saver: false, bugs: true, cues: true, nogps: false };
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<Comfort> | null;
-    if (v) return { nogps: v.nogps === true, cues: v.cues !== false, bugs: v.bugs !== false, saver: v.saver === true, calm: v.calm === true, width: v.width && v.width in WIDTH_DEG ? v.width : 'mid', text: v.text && v.text in FS ? v.text : 'm' };
+    if (v) return { hand: v.hand === 'right' || v.hand === 'left' ? v.hand : 'both', nogps: v.nogps === true, cues: v.cues !== false, bugs: v.bugs !== false, saver: v.saver === true, calm: v.calm === true, width: v.width && v.width in WIDTH_DEG ? v.width : 'mid', text: v.text && v.text in FS ? v.text : 'm' };
     // 端末の「視差効果を減らす」を選んでいる人には、はじめから揺れを切る
     def.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   } catch { /* 読めない */ }
@@ -31,6 +34,8 @@ export function applyText() {
   st.setProperty('--fs-hud', String(b));
   document.body.classList.toggle('calm', comfort.calm);
   document.body.dataset.text = comfort.text;
+  document.body.classList.toggle('hand1', comfort.hand !== 'both');
+  document.body.classList.toggle('handL', comfort.hand === 'left');
 }
 
 export function setComfort(p: Partial<Comfort>) {
