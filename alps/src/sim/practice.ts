@@ -30,6 +30,13 @@ export interface PracticeRegion {
   /** 地理院の地図の道が途中で切れている所をつなぐ線（緯度・経度）。OpenStreetMap の道の形から */
   links?: { note: string; sure: Sure; pts: [number, number][] }[];
   /** 階段・木道・鎖の区間（両端の緯度・経度と長さ m）。台帳の features から */
+  /**
+   * 植生の上書き（地図の植生記号は 260 m まで広げて塗ってあるので、違う所だけ直す）。上から順にかける。at を中心に東西 rx・南北 rz m の楕円。
+   * - forest：荒地の記号が広がった草地を林に戻す（pine はマツなど針葉樹の割合）
+   * - shrub：背の低い木（2〜5 m）と草
+   * - open：草地。bare：土と石の裸地
+   */
+  cover?: { kind: 'forest' | 'shrub' | 'open' | 'bare'; at: [number, number]; rx: number; rz: number; pine?: number; note: string }[];
   segs?: { kind: 'stairs' | 'board' | 'rope' | 'chain'; a: [number, number]; b: [number, number]; len: number; sure: Sure }[];
   /** 地点のまわりの勾配で決める設備（features.ts と同じ決め方。区間の資料がない所。推定） */
   spots: Spot[];
@@ -152,8 +159,8 @@ const OKURA = '大倉バス停';
 const TANZAWA: PracticeRegion = {
   id: 'tanzawa',
   peaks: [
-    { name: '塔ノ岳', alt: 1491, area: '丹沢', note: '表丹沢の中心の山。広い山頂から富士山と相模湾が見える', kana: 'とうのだけ', lat: 35.45407, lon: 139.16332, sure: 'verified', open: 45 },
-    { name: '鍋割山', alt: 1272, area: '丹沢', note: '鍋焼きうどんで知られる鍋割山荘が立つ、草地の山頂', kana: 'なべわりやま', lat: 35.44385, lon: 139.14153, sure: 'verified', open: 45 },
+    { name: '塔ノ岳', alt: 1491, area: '丹沢', note: '表丹沢の中心の山。広い山頂から富士山と相模湾が見える', kana: 'とうのだけ', lat: 35.45407, lon: 139.16332, sure: 'verified' },
+    { name: '鍋割山', alt: 1272, area: '丹沢', note: '鍋焼きうどんで知られる鍋割山荘が立つ、山頂だけが開けた草地で、手前の尾根は広葉樹とマツの林', kana: 'なべわりやま', lat: 35.44385, lon: 139.14153, sure: 'verified' },
     { name: '丹沢山', alt: 1567, rank: '百名山', area: '丹沢', note: '丹沢の山なみの中央。山頂にみやま山荘がある', kana: 'たんざわさん', lat: 35.47436, lon: 139.16269, sure: 'verified', open: 25 },
   ],
   huts: [
@@ -178,6 +185,14 @@ const TANZAWA: PracticeRegion = {
   ],
   // 丹沢山の山頂の広場（地理院の地図では、山頂の道とみやま山荘の前の道が切れている）
   links: [{ note: '丹沢山の山頂〜みやま山荘', sure: 'estimated', pts: [[35.47436, 139.16269], [35.47468, 139.16307]] }],
+  // 範囲は国土地理院の空中写真（seamlessphoto）を見て決めた。半径は読み取りの推定。花立の肩〜金冷シは地図どおり開けたまま
+  cover: [
+    { kind: 'forest', at: [35.44385, 139.14153], rx: 900, rz: 900, pine: 0.22, note: '鍋割山のまわり：後沢乗越からの尾根も鍋割山稜も林' },
+    { kind: 'shrub', at: [35.4434, 139.1419], rx: 60, rz: 62, note: '鍋割山の広場のふちと、南東の斜面の低木' },
+    { kind: 'open', at: [35.44384, 139.14155], rx: 27, rz: 25, note: '鍋割山の山頂の広場' },
+    { kind: 'shrub', at: [35.45402, 139.16332], rx: 48, rz: 55, note: '塔ノ岳の広場の外の低木' },
+    { kind: 'bare', at: [35.45403, 139.16331], rx: 23, rz: 30, note: '塔ノ岳の山頂の裸地' },
+  ],
   // 大倉尾根の階段と木道（台帳の区間。細かい位置は推定）
   segs: [
     { kind: 'stairs', a: [35.40848, 139.16467], b: [35.41298, 139.16167], len: 570, sure: 'estimated' }, // 階段（登山口〜観音茶屋）
@@ -188,12 +203,17 @@ const TANZAWA: PracticeRegion = {
     { kind: 'stairs', a: [35.43986, 139.16331], b: [35.44524, 139.16270], len: 601, sure: 'estimated' }, // 階段（天神尾根分岐〜花立山荘）
     { kind: 'stairs', a: [35.44602, 139.16256], b: [35.44920, 139.16161], len: 363, sure: 'estimated' }, // 階段（花立山荘〜金冷シ）
     { kind: 'stairs', a: [35.45171, 139.16191], b: [35.45420, 139.16317], len: 300, sure: 'estimated' }, // 階段（金冷シ〜塔ノ岳）
+    // 鍋割山の手前の尾根（後沢乗越の側）の丸太の階段。短い木道はその間の緩い所。どちらも細かい位置は推定
+    { kind: 'stairs', a: [35.44104, 139.14164], b: [35.44173, 139.14145], len: 80, sure: 'estimated' },
+    { kind: 'board', a: [35.44205, 139.14126], b: [35.44238, 139.14115], len: 38, sure: 'estimated' }, // 短い木道
+    { kind: 'stairs', a: [35.44275, 139.14123], b: [35.44362, 139.14144], len: 100, sure: 'estimated' },
     { kind: 'board', a: [35.44994, 139.16102], b: [35.45148, 139.16178], len: 183, sure: 'estimated' }, // 木道（金冷シの先）
   ],
   spots: [
     { at: '丹沢山', r: 1700, y: [1430, 1566], kind: 'board', gMax: 0.05 },
     { at: '丹沢山', r: 1700, y: [1430, 1566], kind: 'stairs', g: 0.32 },
-    { at: '鍋割山', r: 1500, y: [1215, 1340], kind: 'board', gMax: 0.04 },
+    // 鍋割山稜のブナ林の、丸太の階段
+    { at: '鍋割山', r: 1500, y: [1200, 1340], kind: 'stairs', g: 0.26 },
   ],
   zones: [],
   courses: [

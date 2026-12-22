@@ -12,7 +12,7 @@ import { carriedKg, hutAt, monthDay, TIME_SCALES, type Action } from '../sim/gam
 import { hm } from '../sim/route.ts';
 import { reliefImage } from '../sim/mapimage.ts';
 import { PLAY_MODES, type GameState, type GameEvent, type PlayMode, type SleepReport } from '../sim/state.ts';
-import type { Terrain, Place } from '../sim/terrain.ts';
+import { altOf, type Terrain, type Place } from '../sim/terrain.ts';
 import type { Quality } from '../render/view.ts';
 import { threatNear, weaponsReady, ANIMAL_NAME } from '../sim/party.ts';
 import type { SoundMode } from './sound.ts';
@@ -414,7 +414,7 @@ export function createHud(o: HudOpts): Hud {
         .slice(0, 14);
       for (const { q, d } of cands) {
         const b = document.createElement('button');
-        b.innerHTML = `<span>${esc(q.name)}${q.kind === 'peak' ? ` <small>${Math.round(q.y)} m</small>` : ''}</span><small>${(d / 1000).toFixed(1)} km・目的地にする</small>`;
+        b.innerHTML = `<span>${esc(q.name)}${q.kind === 'peak' ? ` <small>${altOf(q)} m</small>` : ''}</span><small>${(d / 1000).toFixed(1)} km・目的地にする</small>`;
         b.addEventListener('click', () => { o.act(`goal:${q.id}`); refreshSoon(); });
         list.appendChild(b);
       }

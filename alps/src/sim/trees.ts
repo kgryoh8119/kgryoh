@@ -1,6 +1,8 @@
 // 森の木の位置と大きさ。描画（render/props.ts）と、ぶつかる判定（game.ts）で同じものを使う。
 // 7 m 間隔の格子に 1 本ずつ、少しずらして置く。登山道には枝がかからないように離す
 import { smoothstep } from './noise.ts';
+import { bldsNear } from './buildings.ts';
+import { noTreeAt } from './landmarks.ts';
 import { siteRough } from './hutplace.ts';
 import { F, S, V, heightBase, insideHut, trailDistAt, type Terrain } from './terrain.ts';
 
@@ -20,8 +22,9 @@ export const hash2 = (x: number, z: number, k = 0) => {
  * - willow：ケショウヤナギ（梓川の河原の木。細長い樹形）
  * - beech：ブナ・ミズナラ・ハルニレなど山地帯の広葉樹
  * - birch：ダケカンバ（亜高山帯の白い幹の木）
+ * - sugi：スギ・ヒノキの植林（高尾・丹沢の低い所。まっすぐな幹の下半分に枝がなく、上に細い枝ぶり）
  */
-export type TreeKind = 'fir' | 'hemlock' | 'larch' | 'willow' | 'beech' | 'birch';
+export type TreeKind = 'fir' | 'hemlock' | 'larch' | 'willow' | 'beech' | 'birch' | 'sugi';
 
 export interface Tree {
   gx: number;
@@ -52,7 +55,7 @@ export function treeAt(t: Terrain, gx: number, gz: number): Tree | null {
   if (x < 0 || z < 0 || x > t.width || z > t.depth) return null;
   const ix = Math.min(t.nx - 1, Math.round(x / t.cell)), iz = Math.min(t.nz - 1, Math.round(z / t.cell));
   const i = iz * t.nx + ix;
-  if (t.ground[i] !== S.FOREST || t.trailDist[i] < 4) return null;
+  if (t.ground[i] !== S.FOREST || (t.trailDist[i] < 4 && !(t.region && t.region.id !== 'alps'))) return null;
   // 水の色がかかる所（川原・池のふち）には立てない。木の格子点そのものは森でも、となりの格子点が水面だと、地面は水色に塗られて木が水に立って見える
   if (waterShade(t, x, z) > 0.35) return null;
   const y = heightBase(t, x, z);
@@ -61,28 +64,35 @@ export function treeAt(t: Terrain, gx: number, gz: number): Tree | null {
   const tall = 15 - 11 * smoothstep(alps ? 1700 : 2050, 2450, yv);
   const broad = t.veg[i] === V.BROAD && !(yv > 2300);
   const kind = treeKind(t, x, z, y, broad, gx, gz, i);
-  const h = (kind === 'willow' ? 1.25 : kind === 'larch' ? 1.15 : 1) * tall * (0.65 + 0.6 * hash2(gx, gz, 4)) * (hash2(gx, gz, 9) < 0.12 ? 0.4 : 1);
+  // 丹沢の尾根（1,000 m より上）の木は、風で低く 6〜12 m。山頂のふちは 2〜5 m の低木
+  const h = t.shrub?.[i] ? 2 + 3 * hash2(gx, gz, 4)
+    : t.shrub && y > 1000 ? 6 + 6 * hash2(gx, gz, 4)
+    : kind === 'sugi' ? 1.45 * tall * (0.85 + 0.25 * hash2(gx, gz, 4)) // 植林は高さがそろう
+    : (kind === 'willow' ? 1.25 : kind === 'larch' ? 1.15 : 1) * tall * (0.65 + 0.6 * hash2(gx, gz, 4)) * (hash2(gx, gz, 9) < 0.12 ? 0.4 : 1);
   // 形（props.ts の木の形に合わせる）
   const C = CANOPY[kind];
   const canopyR = C[0] * h, canopyY = C[1] * h;
   // 小屋の建物に枝がかからないように（ワサビ平小屋・徳沢ロッヂが木に隠れていた）。小屋は道のそばにしかないので、道から遠い木は見ない
   if (t.trailDist[i] < 80 && t.huts.some((hb) => insideHut(hb, x, z, canopyR + 1.5))) return null;
+  if (t.blds.length && bldsNear(t, x, z, canopyR + 1.5).some((hb) => insideHut(hb, x, z, canopyR + 1))) return null;
+  if (noTreeAt(t, x, z)) return null;
   // テラス・ヘリポートのならした所にも立てない
   // （枝先も、広場や建物の上にかからないように、枝の届く四方まで見る）
   if (t.sites && [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => siteRough(t.sites!, x + a * canopyR, z + b * canopyR) < 1)) return null;
   // 登山道に枝がかからないように（人の背の高さより下に枝がある木は、とくに離す）
   if (t.trailDist[i] < 30) {
-    const need = (canopyY < 2.6 ? canopyR : canopyR * 0.6) + 1.3;
+    // 練習の山：枝が頭より上の木は、幹だけを離す（枝が道にかぶさる林の道）
+    const need = canopyY < 2.6 ? canopyR + 1.3 : t.region && t.region.id !== 'alps' ? (broad ? 0.05 : 0.03) * h + 1.2 : canopyR * 0.6 + 1.3;
     if (trailDistAt(t, x, z) < need) return null;
   }
-  const trunkR = broad ? 0.05 * h : 0.04 * h;
+  const trunkR = broad ? 0.05 * h : kind === 'sugi' ? 0.018 * h : 0.04 * h;
   const hitR = Math.max(trunkR, canopyY < 1.6 ? canopyR * 0.55 : 0) + 0.3;
   return { gx, gz, x, z, y, r1, h, broad, kind, canopyR, canopyY, hitR };
 }
 
 /** 枝の広がりの半径と、いちばん下の枝の高さ（木の高さに対する割合） */
 const CANOPY: Record<TreeKind, [number, number]> = {
-  fir: [0.17, 0.22], hemlock: [0.21, 0.24], larch: [0.17, 0.28], willow: [0.19, 0.38], beech: [0.36, 0.3], birch: [0.2, 0.45],
+  fir: [0.17, 0.22], hemlock: [0.21, 0.24], larch: [0.17, 0.28], willow: [0.19, 0.38], beech: [0.36, 0.3], birch: [0.2, 0.45], sugi: [0.13, 0.42],
 };
 
 /**
@@ -91,9 +101,14 @@ const CANOPY: Record<TreeKind, [number, number]> = {
  * - 針葉樹：1,900 m までの低い所にカラマツを 1/4 ほど混ぜる。コメツガは急な所・岩の多い所と、高い所で増える。残りはシラビソ・オオシラビソ
  */
 export function treeKind(t: Terrain, x: number, z: number, y: number, broad: boolean, gx: number, gz: number, i: number): TreeKind {
-  // 練習の山：広葉樹はブナ・ミズナラ・コナラなど（谷川岳の森林限界の近くだけダケカンバ）。低い山の針葉樹はスギ・ヒノキの植林で、
-  // とがった円錐の形（fir）を使う。ケショウヤナギ・カラマツ・コメツガは生えていない
-  if (t.region && t.region.id !== 'alps') return broad ? (y + t.region.vegShift > 2150 + 100 * hash2(gx, gz, 32) ? 'birch' : 'beech') : 'fir';
+  // 練習の山：広葉樹はブナ・ミズナラ・コナラなど（谷川岳の森林限界の近くだけダケカンバ）。高尾・丹沢の低い所の針葉樹はスギ・ヒノキの植林
+  // （1,000 m ほどまで。境目は推定。モミが 1 割ほど混じる）、ほかはモミなど（fir）。ケショウヤナギ・カラマツは生えていない
+  if (t.region && t.region.id !== 'alps') {
+    if (broad) return y + t.region.vegShift > 2150 + 100 * hash2(gx, gz, 32) ? 'birch' : 'beech';
+    // 丹沢の尾根のツガ・マツ：枝が横に張る形（hemlock の形を借りる）
+    if (t.region.id === 'tanzawa' && y > 1050 && hash2(gx, gz, 31) < 0.6) return 'hemlock';
+    return t.region.id !== 'tanigawa' && y < 950 + 150 * hash2(gx, gz, 32) && hash2(gx, gz, 31) > 0.08 ? 'sugi' : 'fir';
+  }
   const r = hash2(gx, gz, 31);
   if (broad) {
     if (y > 1650 + 150 * hash2(gx, gz, 32)) return 'birch';

@@ -92,6 +92,20 @@ export function firGeo(lo: boolean) {
   return shadeByHeight(mergeGeometries(parts), 0.15, 1.0, 0.5, 1.1);
 }
 
+// ---------------------------------------------------------------- スギ・ヒノキ（植林）
+/** まっすぐな幹が見え、上半分に細くこんもりした枝ぶり。てっぺんは少し丸い */
+export function sugiGeo(lo: boolean) {
+  const parts: THREE.BufferGeometry[] = [];
+  const n = lo ? 3 : 8, radial = lo ? 6 : 9;
+  for (let i = 0; i < n; i++) {
+    const f = i / n;
+    const r = 0.125 * Math.pow(1 - f * 0.86, 0.8) * (0.85 + 0.3 * hash2(i, 9, 80));
+    parts.push(tier(r, lo ? 0.27 : 0.16, 0.4 + f * 0.5, radial, 20 + i, lo ? 0.01 : 0.03));
+  }
+  if (lo) parts.push(colored(new THREE.CylinderGeometry(0.008, 0.016, 0.45, 3, 1, true).translate(0, 0.225, 0), srgb(150, 112, 88)));
+  return shadeByHeight(mergeGeometries(parts), 0.35, 1.0, 0.5, 1.1);
+}
+
 // ---------------------------------------------------------------- コメツガ
 /** 枝が横に張り、層が平たく重なる。てっぺんは丸く、少し傾く */
 export function hemlockGeo(lo: boolean) {

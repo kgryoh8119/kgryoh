@@ -4,7 +4,7 @@
 // 出典：国土地理院（標高タイル DEM10B、地理院地図Vector 提供実験のベクトルタイル）
 // 出力（public/data/<山域>/）
 //   core.bin   遊ぶ範囲の高さ（15 m 間隔、Uint16 の 0.1 m 単位。src/sim/heightcode.ts で差に詰める）、地物の印（Uint8）、植生（Uint8）
-//   core.json  範囲・地点（小屋・山・登山口…）。登山道・林道・車道・川の線は core.bin の最後に詰めて入れる
+//   core.json  範囲・地点（小屋・山・登山口…）と、練習の山だけ建物の外形（blds）。登山道・林道・車道・川の線は core.bin の最後に詰めて入れる
 //   near.bin   遊ぶ範囲のすぐ外 ±13 km の高さ（100 m 間隔、Int16 の m。海は -1。同じく差に詰める）
 //   mid.bin    周り ±45 km の高さ（250 m 間隔、同上）
 //   far.bin    周り ±170 km の高さ（1 km 間隔、同上）
@@ -17,6 +17,7 @@ import { VectorTile } from '@mapbox/vector-tile';
 import Pbf from 'pbf';
 
 import { REGIONS } from '../src/sim/regions.ts';
+import { practiceOf } from '../src/sim/practice.ts';
 
 const CACHE = process.env.GSI_CACHE ?? '.cache/gsi';
 const id = process.argv.slice(2).find((a) => !a.startsWith('--'));
@@ -182,9 +183,37 @@ function clipLine(pts, ext) {
   return out;
 }
 
+/**
+ * 建物の外形を、向きのあるいちばん小さい長方形にする：[x, z, 長辺, 短辺（0.1 m 単位）, 長辺の向き（度。x 東・z 南の面で sin/cos）]。
+ * 中庭（逆回りの輪）と 9 m² より小さい物は除く。くぼみの多い形は、面積が合うように長方形を縮める
+ */
+function fitBox(pts) {
+  let area = 0;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) area += pts[j][0] * pts[i][1] - pts[i][0] * pts[j][1];
+  area /= 2;
+  if (area < 9) return null;
+  let best = null;
+  for (let i = 1; i < pts.length; i++) {
+    const ex = pts[i][0] - pts[i - 1][0], ez = pts[i][1] - pts[i - 1][1], l = Math.hypot(ex, ez);
+    if (l < 0.5) continue;
+    const ux = ex / l, uz = ez / l;
+    let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
+    for (const [x, z] of pts) { const a = x * ux + z * uz, b = -x * uz + z * ux; a0 = Math.min(a0, a); a1 = Math.max(a1, a); b0 = Math.min(b0, b); b1 = Math.max(b1, b); }
+    const A = (a1 - a0) * (b1 - b0);
+    if (best && A >= best.A) continue;
+    const ca = (a0 + a1) / 2, cb = (b0 + b1) / 2;
+    best = { A, x: ca * ux - cb * uz, z: ca * uz + cb * ux, L: a1 - a0, W: b1 - b0, ux, uz };
+  }
+  if (!best) return null;
+  let { L, W, ux, uz } = best;
+  if (W > L) { [L, W] = [W, L]; [ux, uz] = [-uz, ux]; }
+  const k = area / best.A < 0.75 ? Math.sqrt(area / best.A) : 1;
+  const deg = ((Math.round((Math.atan2(ux, uz) * 180) / Math.PI) % 180) + 180) % 180;
+  return [Math.round(best.x * 10), Math.round(best.z * 10), Math.round(L * k * 10), Math.round(W * k * 10), deg];
+}
+
 const segs = { path: [], track: [], road: [], river: [] };
 const labels = [];
-const buildings = [];
 for (let x = bvT.x0; x <= bvT.x1; x++) for (let y = bvT.y0; y <= bvT.y1; y++) {
   const buf = readFileSync(`${CACHE}/experimental_bvmap_14_${x}_${y}.pbf`);
   if (!buf.length) continue;
@@ -212,12 +241,6 @@ for (let x = bvT.x0; x <= bvT.x1; x++) for (let y = bvT.y0; y <= bvT.y1; y++) {
       } else if (name === 'landforml' && (code === 7509 || code === 7501 || code === 7502 || code === 7521)) {
         const bit = code === 7521 ? FLAG.earthCliff : code === 7509 ? FLAG.rock | FLAG.cliff : FLAG.cliff;
         for (const ring of f.loadGeometry()) for (const part of clipLine(ring.map((p) => [p.x, p.y]), layer.extent)) markLine(part.map(([px, py]) => toLL({ x: px, y: py }, layer.extent)), bit);
-      } else if (name === 'building') {
-        for (const ring of f.loadGeometry()) {
-          const pts = ring.map((p) => toLL(p, layer.extent));
-          const cx = pts.reduce((q, p) => q + p[0], 0) / pts.length, cz = pts.reduce((q, p) => q + p[1], 0) / pts.length;
-          buildings.push({ x: cx, z: cz, r: Math.max(4, ...pts.map((p) => Math.hypot(p[0] - cx, p[1] - cz))) });
-        }
       } else if (name === 'waterarea' || (name === 'landforma' && (code === 7401 || code === 7402))) {
         // 7402 万年雪（雪渓）、7401 砂礫地（河原など）
         const bit = name === 'waterarea' ? FLAG.water : code === 7402 ? FLAG.snowfield : FLAG.gravel;
@@ -238,6 +261,48 @@ for (let x = bvT.x0; x <= bvT.x1; x++) for (let y = bvT.y0; y <= bvT.y1; y++) {
   }
 }
 for (const k of Object.keys(segs)) console.log(k, segs[k].length);
+
+// 建物の外形（練習の山だけ。登山口の町・駅・茶屋の形に使う）。z14 には大きい建物しか入っていないので z15 から取る。
+// ゲームで近づく所だけ：登山口（practice.ts の heads）から 900 m、または山の中（townY より上）の登山道から 90 m 以内
+const buildings = [];
+if (CORE.id !== 'alps') {
+  const t15 = await fetchTiles('experimental_bvmap', 15, CORE.lonW, CORE.latS, CORE.lonE, CORE.latN);
+  const heads = practiceOf(CORE.id).heads.map((h) => toLocal(h.lon, h.lat));
+  const near = new Set();
+  for (const l of segs.path) for (let i = 1; i < l.length; i++) {
+    const [ax, az] = l[i - 1], [bx, bz] = l[i], n = Math.ceil(Math.hypot(bx - ax, bz - az) / 15) || 1;
+    for (let k = 0; k <= n; k++) near.add(`${Math.round((ax + ((bx - ax) * k) / n) / 30)},${Math.round((az + ((bz - az) * k) / n) / 30)}`);
+  }
+  const byPath = (x, z) => { for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) if (near.has(`${Math.round(x / 30) + i},${Math.round(z / 30) + j}`)) return true; return false; };
+  for (let x = t15.x0; x <= t15.x1; x++) for (let y = t15.y0; y <= t15.y1; y++) {
+    const buf = readFileSync(`${CACHE}/experimental_bvmap_15_${x}_${y}.pbf`);
+    if (!buf.length) continue;
+    const layer = new VectorTile(new Pbf(buf)).layers.building;
+    for (let k = 0; layer && k < layer.length; k++) {
+      const f = layer.feature(k);
+      if (f.type !== 3) continue; // 同じ建物が線（type 2）でも入っている
+      for (const ring of f.loadGeometry()) {
+        // となりのタイルとの重なりは、まん中が入るタイルだけで数える
+        const cx = ring.reduce((q, p) => q + p.x, 0) / ring.length, cy = ring.reduce((q, p) => q + p.y, 0) / ring.length;
+        if (cx < 0 || cy < 0 || cx >= layer.extent || cy >= layer.extent) continue;
+        const b = fitBox(ring.map((p) => {
+          const n = 2 ** 15, lat = (Math.atan(Math.sinh(Math.PI * (1 - (2 * (y + p.y / layer.extent)) / n))) * 180) / Math.PI;
+          return toLocal(((x + p.x / layer.extent) / n) * 360 - 180, lat);
+        }));
+        if (!b) continue;
+        const bx = b[0] / 10, bz = b[1] / 10;
+        if (bx < 10 || bz < 10 || bx > width - 10 || bz > depth - 10) continue;
+        const elev = hdm[Math.round(bz / CORE.cell) * nx + Math.round(bx / CORE.cell)] / 10;
+        if ((elev > (CORE.townY ?? 0) && byPath(bx, bz)) || heads.some((h) => Math.hypot(h[0] - bx, h[1] - bz) < 900)) {
+          // 壁のない建物（無壁舎 3111：あずまや・ホームの屋根など）は向きに 180 を足して区別する
+          if (f.properties.ftCode === 3111) b[4] += 180;
+          buildings.push(b);
+        }
+      }
+    }
+  }
+  console.log('建物', buildings.length);
+}
 
 /** 切れた線をつなぐ（端点が 1.5 m 以内なら同じ点） */
 function joinLines(lines) {
@@ -434,6 +499,7 @@ const core = {
   lonW: CORE.lonW, lonE: CORE.lonE, latN: CORE.latN, latS: CORE.latS, lat0: LAT0, mLat: M_LAT, mLon: M_LON,
   nx, nz, cell: CORE.cell, width, depth, flagBits: FLAG, vegCodes: VEG,
   places, enc: 'pz1', lineKinds: LINE_KINDS,
+  ...(buildings.length ? { blds: buildings.flat() } : {}),
 };
 writeFileSync(`${OUT}/core.json`, JSON.stringify(core));
 // 線は文字より詰めた形のほうがずっと小さいので、core.bin の植生のあとに入れる

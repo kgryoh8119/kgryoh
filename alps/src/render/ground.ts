@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { clamp, smoothstep } from '../sim/noise.ts';
 import { bareAt } from '../sim/bare.ts';
 import { S, V, F, heightAt, heightBase, detailAt, type Terrain } from '../sim/terrain.ts';
+import { townMap } from '../sim/landmarks.ts';
 import { patchWeight } from '../sim/yari.ts';
 import type { RingData } from '../sim/data.ts';
 
@@ -75,6 +76,12 @@ function cellColor(t: Terrain, pal: Pal, i: number, slope: number, out: number[]
   } else if (g === S.HAIMATSU) c = pal.haimatsu;
   else if (g === S.MEADOW) c = v === V.SASA ? pal.sasa : pal.meadow;
   else c = pal.meadow;
+  if (t.region.id !== 'alps') {
+    // 低い山の草地は、草と土と踏み跡の混ざり。建物のまわりは舗装や砂利
+    if (g === S.MEADOW && v !== V.SASA) c = mix3(LOW_GRASS[t.season.id] ?? LOW_GRASS.summer, LOW_SOIL, 0.12 + 0.4 * hash(i + 4241));
+    const town = townMap(t);
+    if (town && town[i]) c = mix3(c, pal.town, (town[i] / 255) * 0.8);
+  }
   const k = 0.9 + r * 0.2;
   out[0] = c[0] * k; out[1] = c[1] * k; out[2] = c[2] * k;
   // 岩：格子ごとに少し茶色・紫がかった灰色に振る（一色の岩壁にしない）
@@ -99,9 +106,14 @@ function cellColor(t: Terrain, pal: Pal, i: number, slope: number, out: number[]
 
 /** 秋の林の地面（落ち葉と下草） */
 const AUTUMN_FLOOR: RGB = C(98, 96, 60);
-/** 森の地面（苔・落ち葉・土）の色。足もとの四角で木の下に混ぜる */
+/** 低い山の草地の土と草の色 */
+const LOW_SOIL: RGB = C(138, 118, 88);
+const LOW_GRASS: Record<string, RGB> = { summer: C(112, 124, 70), spring: C(124, 128, 82), autumn: C(144, 126, 80), winter: C(156, 140, 106) };
+/** 低い山の林の地面：落ち葉と土（スギ林は枯れ葉、広葉樹林は落ち葉が一年中残る） */
+const FLOOR_LOW: Record<string, RGB> = { summer: C(92, 80, 54), spring: C(108, 92, 64), autumn: C(124, 92, 56), winter: C(122, 100, 74) };
 /** 踏まれた砂れき（花こう岩・砂利）の色 */
 const BARE = C(174, 166, 150);
+/** 森の地面（苔・落ち葉・土）の色。足もとの四角で木の下に混ぜる */
 const FLOOR: Record<string, RGB> = { summer: C(58, 70, 40), spring: C(72, 76, 48), autumn: C(104, 82, 52), winter: C(88, 80, 68) };
 
 const mix3 = (a: RGB, b: RGB, k: number): RGB => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
@@ -336,7 +348,7 @@ export function createGround(): Ground {
         const dc = Math.max(Math.abs(pos[o] - cx), Math.abs(pos[o + 2] - cz));
         const mott = 0.5 + 0.5 * tt.noiseA(pos[o] / 6.1, pos[o + 2] / 6.1);
         const kf = fw * (0.62 + 0.3 * mott) * (1 - smoothstep(NEAR_H * 0.45, NEAR_H * 0.9, dc));
-        const fc = FLOOR[tt.season.id] ?? FLOOR.summer;
+        const FL = tt.region.id === 'alps' ? FLOOR : FLOOR_LOW, fc = FL[tt.season.id] ?? FL.summer;
         const lit = 0.85 + 0.3 * (0.5 + 0.5 * tt.noiseB(pos[o] / 2.3, pos[o + 2] / 2.3));
         acc[0] += (fc[0] * lit - acc[0]) * kf; acc[1] += (fc[1] * lit - acc[1]) * kf; acc[2] += (fc[2] * lit - acc[2]) * kf;
       }

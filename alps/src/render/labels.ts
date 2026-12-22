@@ -2,7 +2,7 @@
 // しゃべった言葉の吹き出しも
 import * as THREE from 'three';
 import { clamp } from '../sim/noise.ts';
-import type { Terrain, Place } from '../sim/terrain.ts';
+import { altOf, type Terrain, type Place } from '../sim/terrain.ts';
 import type { RingData } from '../sim/data.ts';
 
 const R_EFF = 6371000 / (1 - 0.13);
@@ -120,7 +120,7 @@ export function createLabels(host: HTMLElement): Labels {
       const pls: Place[] = nt.places.filter((p) => KIND_D[p.kind]);
       for (const p of pls) {
         const [maxD, prio] = KIND_D[p.kind];
-        const sub = p.kind === 'peak' ? `${Math.round(p.y)} m` : p.kind === 'hut' ? '山小屋' : p.kind === 'tentsite' ? 'テント場' : '';
+        const sub = p.kind === 'peak' ? `${altOf(p)} m` : p.kind === 'hut' ? '山小屋' : p.kind === 'tentsite' ? 'テント場' : '';
         const big = p.kind === 'peak' && FAMOUS.test(p.name) ? 4 : p.kind === 'peak' && p.y > 2850 && !/独標|小槍|ピーク/.test(p.name) ? 3 : prio;
         labels.push({ el: make(p.name, sub, p.kind), x: p.x, y: p.y + (p.kind === 'peak' ? 6 : 12), z: p.z, name: p.name, kind: p.kind, maxD: p.kind === 'peak' && p.y > 2850 ? 60000 : maxD, prio: big, visible: false, occluded: false, far: false });
       }

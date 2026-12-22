@@ -10,10 +10,12 @@ import { LAYER_FAR, LAYER_NEAR, patchMaterial, srgb } from './shared.ts';
 
 import { hash2, treeAt, TREE_SP, type TreeKind } from '../sim/trees.ts';
 import { makeNoise2 } from '../sim/noise.ts';
-import { beechGeo, birchCrownGeo, birchTrunkGeo, blob, colored, firGeo, hemlockGeo, larchGeo, limbsGeo, shadeByHeight, trunkGeo, willowGeo } from './treegeo.ts';
+import { beechGeo, birchCrownGeo, birchTrunkGeo, blob, colored, firGeo, hemlockGeo, larchGeo, limbsGeo, shadeByHeight, sugiGeo, trunkGeo, willowGeo } from './treegeo.ts';
 import { tentSpots } from '../sim/tents.ts';
 import { buildTrailDetail, DETAIL_R, type DecoList, type TrailDetail } from './trail.ts';
 import { boardTexture, hutGeometry } from './huts.ts';
+import { addRoads } from './roadribbon.ts';
+import { onBare } from '../sim/landmarks.ts';
 
 function withGlow(g: THREE.BufferGeometry, v: number) {
   const n = g.attributes.position.count;
@@ -130,7 +132,7 @@ function fernGeo() {
 
 // ---------------------------------------------------------------- 散らす物（木など）
 
-type TreeShape = 'fir' | 'hemlock' | 'larch' | 'larchBare' | 'beech' | 'beechBare' | 'willow' | 'willowBare' | 'birchT' | 'birchC' | 'limbs';
+type TreeShape = 'fir' | 'hemlock' | 'larch' | 'larchBare' | 'beech' | 'beechBare' | 'willow' | 'willowBare' | 'birchT' | 'birchC' | 'limbs' | 'sugi';
 
 interface Scatter {
   near: THREE.InstancedMesh;
@@ -138,9 +140,9 @@ interface Scatter {
   cap: number;
 }
 
-function makeScatter(geo: THREE.BufferGeometry, cap: number, key: string, shadow = false, fade = false): Scatter {
+function makeScatter(geo: THREE.BufferGeometry, cap: number, key: string, shadow = false, fade = false, crown?: number): Scatter {
   const mk = (layer: number) => {
-    const mat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: `sc-${key}-${layer}`, fade: fade && layer === LAYER_NEAR });
+    const mat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: `sc-${key}-${layer}`, fade: fade && layer === LAYER_NEAR, fadeCrown: layer === LAYER_NEAR ? crown : undefined });
     const m = new THREE.InstancedMesh(geo, mat, cap);
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
@@ -176,17 +178,19 @@ export function createProps(): Props {
   const TREE_GEO: Record<TreeShape, (lo: boolean) => THREE.BufferGeometry> = {
     fir: firGeo, hemlock: hemlockGeo, larch: (lo) => larchGeo(lo), larchBare: (lo) => larchGeo(lo, true),
     beech: (lo) => beechGeo(lo), beechBare: (lo) => beechGeo(lo, true), willow: (lo) => willowGeo(lo), willowBare: (lo) => willowGeo(lo, true),
-    birchT: birchTrunkGeo, birchC: birchCrownGeo, limbs: () => limbsGeo(),
+    birchT: birchTrunkGeo, birchC: birchCrownGeo, limbs: () => limbsGeo(), sugi: sugiGeo,
   };
-  const LO_CAP: Record<TreeShape, number> = { fir: 9000, hemlock: 6000, larch: 3000, larchBare: 3000, beech: 6000, beechBare: 6000, willow: 1500, willowBare: 1500, birchT: 5000, birchC: 5000, limbs: 1 };
+  const LO_CAP: Record<TreeShape, number> = { fir: 9000, hemlock: 6000, larch: 3000, larchBare: 3000, beech: 6000, beechBare: 6000, willow: 1500, willowBare: 1500, birchT: 5000, birchC: 5000, limbs: 1, sugi: 9000 };
+  // 枝の広がり（木の高さに対する割合。sim/trees.ts の CANOPY）：カメラと人のあいだの木を、まるごと消すのに使う
+  const CROWN: Record<TreeShape, number> = { fir: 0.17, hemlock: 0.21, larch: 0.17, larchBare: 0.17, beech: 0.36, beechBare: 0.36, willow: 0.19, willowBare: 0.19, birchT: 0.2, birchC: 0.2, limbs: 0.36, sugi: 0.14 };
   const treeHi = {} as Record<TreeShape, Scatter>, treeLo = {} as Record<TreeShape, Scatter>;
   for (const k of Object.keys(TREE_GEO) as TreeShape[]) {
-    treeHi[k] = makeScatter(TREE_GEO[k](false), 2500, `t-${k}-hi`, false, true);
-    treeLo[k] = makeScatter(TREE_GEO[k](true), LO_CAP[k], `t-${k}-lo`, false, true);
+    treeHi[k] = makeScatter(TREE_GEO[k](false), 2500, `t-${k}-hi`, false, true, CROWN[k]);
+    treeLo[k] = makeScatter(TREE_GEO[k](true), LO_CAP[k], `t-${k}-lo`, false, true, CROWN[k]);
     group.add(treeHi[k].near, treeLo[k].near, treeLo[k].far);
   }
   // 近くの針葉樹の幹と切り株
-  const trunk = makeScatter(trunkGeo(), 5000, 'trunk', false, true);
+  const trunk = makeScatter(trunkGeo(), 5000, 'trunk', false, true, 0.25);
   group.add(trunk.near);
   const treeScatters = [...Object.values(treeHi), ...Object.values(treeLo), trunk];
   const shrub = makeScatter(shrubGeo(), 9000, 'shrub');
@@ -362,6 +366,13 @@ export function createProps(): Props {
         if (hi) { col.copy(C(104, 92, 80)).multiplyScalar(0.8 + 0.3 * tilt); put(trunk, true, x, y, z, rot, h * 0.02, h * 0.75, h * 0.02, col); }
         return;
       }
+      case 'sugi': {
+        // スギ・ヒノキ：濃い緑。秋から冬は赤茶色がかる
+        col.copy(winter ? C(78, 84, 52) : tilt < 0.6 ? C(52, 84, 46) : C(60, 92, 56)).multiplyScalar(jit);
+        P('sugi', w, h);
+        if (hi) { col.copy(C(122, 92, 72)).multiplyScalar(0.8 + 0.3 * tilt); put(trunk, true, x, y, z, rot, h * 0.016, h * 0.85, h * 0.016, col); }
+        return;
+      }
       case 'larch': {
         // カラマツ：春は明るい新緑（高い所はまだ芽吹き前）、秋は金色、冬は葉を落とす
         if (winter || (spring && y + late > 1750)) {
@@ -440,7 +451,7 @@ export function createProps(): Props {
       if (Math.hypot(x - px, z - pz) > R || x < 0 || z < 0 || x > t.width || z > t.depth) continue;
       const i = cellAt(x, z);
       if (t.ground[i] !== S.FOREST || t.trailDist[i] < 2.2 || t.snow[i] > 0.35) continue;
-      if (!inNear(x, z, 2) || inOpen(x, z, 55)) continue;
+      if (!inNear(x, z, 2) || inOpen(x, z, 55) || onBare(t, x, z)) continue;
       const y0 = heightAt(t, x, z);
       const r = hash2(gx, gz, 63);
       const patch = patchN(x / 22, z / 22) + 0.35 * patchN(x / 7, z / 7);
@@ -606,13 +617,13 @@ export function createProps(): Props {
       if (sc.near.instanceColor) sc.near.instanceColor.needsUpdate = true;
       if (sc.far.instanceColor) sc.far.instanceColor.needsUpdate = true;
     }
-    buildTrailRibbon(t, px, pz, inNear);
+    buildTrailRibbon(t, px, pz, inNear, surf ?? ((x, z) => heightAt(t, x, z)));
   }
 
   // ---- 登山道の帯
-  function buildTrailRibbon(t: Terrain, px: number, pz: number, inNear: (x: number, z: number, m?: number) => boolean) {
+  function buildTrailRibbon(t: Terrain, px: number, pz: number, inNear: (x: number, z: number, m?: number) => boolean, surf: (x: number, z: number) => number) {
     const pos: number[] = [], nor: number[] = [], cols: number[] = [], idx: number[] = [];
-    const cPath = srgb(150, 128, 98), cRoad = srgb(140, 136, 128), cRock = srgb(130, 118, 104), cSnow = srgb(220, 222, 228);
+    const cPath = srgb(150, 128, 98), cRock = srgb(130, 118, 104), cSnow = srgb(220, 222, 228);
     const addStrip = (pts: { x: number; z: number; chain?: boolean }[], width: number, c0: THREE.Color, lift: number) => {
       if (pts.length < 2) return;
       const base = pos.length / 3;
@@ -639,20 +650,20 @@ export function createProps(): Props {
         }
       }
     };
+    addRoads(t, { pos, nor, cols, idx }, inNear, surf, (x, z) => !!detail && detail.featAt(x, z) === 'bridge');
     for (const tr of t.trails) {
+      if (tr.kind !== 'path') continue; // 車道・林道は roadribbon.ts
       let seg: { x: number; z: number; chain?: boolean }[] = [];
-      const width = tr.kind === 'path' ? 0.55 : 1.5;
-      const c0 = tr.kind === 'path' ? cPath : cRoad;
-      const flush = () => { addStrip(seg, width, c0, 0.05); seg = []; };
+      const flush = () => { addStrip(seg, 0.55, cPath, 0.05); seg = []; };
       // 近くの登山道は trail.ts で細かく作る（同じ条件の区間はここでは描かない）
       const det = (i: number) => {
-        if (tr.kind !== 'path' || i < 0 || i + 1 >= tr.pts.length) return false;
+        if (i < 0 || i + 1 >= tr.pts.length) return false;
         const a = tr.pts[i], b = tr.pts[i + 1];
         return Math.min(Math.hypot(a.x - px, a.z - pz), Math.hypot(b.x - px, b.z - pz)) < DETAIL_R && inNear(a.x, a.z, 3) && inNear(b.x, b.z, 3);
       };
       for (let i = 0; i < tr.pts.length; i++) {
         const p = tr.pts[i];
-        if (!inNear(p.x, p.z, 3)) { flush(); continue; }
+        if (!inNear(p.x, p.z, 3) || onBare(t, p.x, p.z)) { flush(); continue; }
         const dPrev = det(i - 1), dNext = det(i);
         const nxp = tr.pts[i + 1];
         if (dPrev && dNext) { flush(); continue; }

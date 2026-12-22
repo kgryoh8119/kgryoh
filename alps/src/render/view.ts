@@ -4,6 +4,7 @@ import { boxHit, cameraLift, ease, type CamBox } from './motion.ts';
 import * as THREE from 'three';
 import { clamp, smoothstep } from '../sim/noise.ts';
 import { gradAt, heightAt, heightBase, inField, type Terrain } from '../sim/terrain.ts';
+import { bldsNear } from '../sim/buildings.ts';
 import { has, packKg, WEAPONS } from '../sim/gear.ts';
 import { shakeAmp } from '../sim/rockfall.ts';
 import type { Rings } from './ground.ts';
@@ -15,6 +16,7 @@ import { LAYER_FAR, LAYER_NEAR, U, setLayer } from './shared.ts';
 import { createGround, NEAR_H } from './ground.ts';
 import { createSky } from './sky.ts';
 import { createProps } from './props.ts';
+import { createLandmarks } from './landmarks.ts';
 import { createPrecip } from './fx.ts';
 import { createLabels } from './labels.ts';
 import { createSigns } from './signs.ts';
@@ -89,7 +91,7 @@ const OUTFIT_COLORS = [0xc8322b, 0x2f6fb5, 0x3d8a4a, 0xe08a1e, 0x7a3fa0, 0x2a2f3
 /** (x, z) から r m 以内の小屋を、カメラがよける箱にする。高さは石垣の下から屋根の上まで */
 function hutBoxesNear(t: Terrain, x: number, z: number, r: number): CamBox[] {
   const out: CamBox[] = [];
-  for (const h of t.huts) {
+  for (const h of t.blds.length ? t.huts.concat(bldsNear(t, x, z, r).filter((b) => b.label !== 'open' && b.label !== 'gate')) : t.huts) {
     if (Math.abs(h.x - x) > r + h.hd || Math.abs(h.z - z) > r + h.hd) continue;
     out.push({ x: h.x, z: h.z, rot: h.rot, hw: h.hw, hd: h.hd, y0: h.y - 1.2, y1: h.floor + h.height + 0.5 * h.hw });
   }
@@ -115,14 +117,15 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
   const ground = createGround();
   const sky = createSky();
   const props = createProps();
+  const marks = createLandmarks();
   // 人の足は、描いている地面（登山道の段の上なら段）に合わせる
-  setPeopleGround((x, z) => props.groundY(x, z) ?? ground.surfaceY(x, z));
+  setPeopleGround((x, z) => props.groundY(x, z) ?? marks.groundY(x, z) ?? ground.surfaceY(x, z));
   setPeopleFeat((x, z) => props.featAt(x, z));
   const precip = createPrecip();
   const labels = createLabels(labelsEl);
   const signs = createSigns();
   const crags = createCrags(), ridgeCrags = createRidgeCrags();
-  scene.add(ground.group, sky.group, props.group, precip.group, signs.group, crags.group, ridgeCrags.group);
+  scene.add(ground.group, sky.group, props.group, marks.group, precip.group, signs.group, crags.group, ridgeCrags.group);
   // 追い払うときの煙・光
   const puffs: { m: THREE.Mesh; t: number; life: number; v: THREE.Vector3; grow: number }[] = [];
   const puffGeo = new THREE.SphereGeometry(0.5, 10, 8);
@@ -219,6 +222,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     terrain = t;
     ground.setTerrain(t);
     props.setTerrain(t);
+    marks.setTerrain(t);
     if (rings) labels.setTerrain(t, rings.mid, rings.far);
   }
 
@@ -838,6 +842,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     const moved = ground.update(cp, px, pz);
     if (moved || Math.hypot(px - props.lastCenter.x, pz - props.lastCenter.y) > 90) {
       props.rebuild(terrain, px, pz, ground.inNear, ground.surfaceY);
+      marks.rebuild(terrain, px, pz, ground.inNear, ground.surfaceY);
       ridgeCrags.rebuild(terrain, px, pz, ground.surfaceY);
       crags.rebuild(terrain, px, pz, ground.inNear, ground.surfaceY);
     }
@@ -860,6 +865,8 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     });
     const day = U.uDay.value;
     props.setNight(smoothstep(0.55, 0.1, day));
+    marks.setNight(smoothstep(0.55, 0.1, day));
+    marks.update(dt, hour, ground.inNear, px, pz);
     renderer.toneMappingExposure = 1.12 + 0.85 * (1 - day);
     U.uTarget.value.copy(target);
     // カメラと自分のあいだの岩を透かすのは、ふだんの追うカメラだけ（確認モード・決め打ちのカメラでは透かさない）

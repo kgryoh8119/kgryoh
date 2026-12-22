@@ -47,7 +47,7 @@ export function addPracticePlaces(t: Terrain, raw: RawPlace[]) {
         const y = heightBase(t, x0 + dx, z0 + dz);
         if (y > best) { best = y; x = x0 + dx; z = z0 + dz; }
       }
-      add(q.name, 'peak', x, z, q.kana);
+      add(q.name, 'peak', x, z, q.kana).alt = q.alt;
       if (q.open) clear(t, x, z, q.open);
     }
     for (const q of def.huts) {
