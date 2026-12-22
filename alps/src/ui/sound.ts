@@ -10,6 +10,7 @@ import type { GameEvent, GameState } from '../sim/state.ts';
 import { WEATHER } from '../sim/weather.ts';
 import { groundAt, S } from '../sim/terrain.ts';
 import { heliPose } from '../sim/heli.ts';
+import { bodySound, hutMood, stepExtras, type StepExtra } from '../sim/bodysound.ts';
 
 export type SoundMode = 'on' | 'low' | 'off';
 
@@ -269,7 +270,7 @@ export function createSound(): Sound {
     }
   }
   /** 小屋の中：板の間を歩く音と、薪のはぜる音 */
-  let roomStep = 0, crackT = 1;
+  let roomStep = 0, crackT = 1, stepN = 0, breathT = 1, heartT = 1;
   function roomSound(i: { moving: boolean; speed: number; manned: boolean }, fire: boolean, dt: number) {
     if (i.moving) {
       roomStep += i.speed * dt;
@@ -277,6 +278,50 @@ export function createSound(): Sound {
     }
     crackT -= dt;
     if (fire && i.manned && crackT <= 0) { crackT = 0.15 + Math.random() * 1.6; burst({ type: 'highpass', freq: 1800 + Math.random() * 2400, q: 1, gain: 0.012 + 0.03 * Math.random() ** 2, a: 0.001, d: 0.03 }); }
+  }
+  /** 小屋の人の気配（15-3）：食堂のざわめき（言葉にはしない）・食器・発電機・消灯のあとのいびき */
+  let chatT = 1, dishT = 2, motorT = 0, snoreT = 2;
+  function hutPeople(clock: number, manned: boolean, dt: number) {
+    const m = hutMood(clock, manned);
+    chatT -= dt; dishT -= dt; motorT -= dt; snoreT -= dt;
+    if (m.chat > 0 && chatT <= 0) {
+      chatT = (0.18 + Math.random() * 0.5) / m.chat;
+      const f = (Math.random() < 0.5 ? 130 : 210) * (0.85 + Math.random() * 0.4);
+      for (let i = 0, t = 0; i < 3; i++) { burst({ type: 'bandpass', freq: 450 + Math.random() * 700, q: 4, gain: 0.02 + 0.02 * m.chat, a: 0.04, d: 0.12, at: t, out: amb }); tone({ freq: f, to: f * (0.85 + Math.random() * 0.25), type: 'triangle', gain: 0.008, a: 0.04, d: 0.12, at: t, out: amb }); t += 0.15 + Math.random() * 0.1; }
+    }
+    if (m.dishes > 0 && dishT <= 0) { dishT = (0.8 + Math.random() * 3) / m.dishes; for (let i = 0; i < 1 + Math.random() * 2; i++) tone({ freq: 2600 + Math.random() * 2600, type: 'triangle', gain: 0.012, a: 0.001, d: 0.09 + Math.random() * 0.1, at: i * 0.09, out: amb }); }
+    // 発電機：外で低く回っている（継ぎ目が重なるように、少しずつ鳴らす）
+    if (m.motor > 0 && motorT <= 0) { motorT = 0.9; burst({ type: 'lowpass', freq: 110, q: 3, gain: 0.05 * m.motor, a: 0.5, d: 1.1, rate: 0.5, out: amb }); }
+    if (m.snore > 0 && snoreT <= 0) { snoreT = 3.6 + Math.random() * 1.6; burst({ type: 'bandpass', freq: 170, q: 5, gain: 0.07, a: 0.7, d: 0.6, to: 240, rate: 0.4, out: amb }); burst({ type: 'bandpass', freq: 700, q: 1, gain: 0.012, a: 0.3, d: 0.7, at: 1.7, out: amb }); }
+  }
+  /** 息：吸う・吐く。荒いほど大きく高い */
+  function breathe(k: number, every: number) {
+    burst({ type: 'bandpass', freq: 1500 + 500 * k, q: 1.2, gain: 0.012 + 0.05 * k, a: every * 0.22, d: every * 0.12, to: 2000 + 500 * k });
+    burst({ type: 'bandpass', freq: 1000 + 300 * k, q: 0.9, gain: 0.016 + 0.07 * k, a: every * 0.08, d: every * 0.36, to: 520, at: every * 0.45 });
+  }
+  /** 心臓（どく、どく） */
+  function heartbeat(k: number) {
+    tone({ freq: 62, to: 42, gain: 0.3 * k + 0.02, a: 0.012, d: 0.13 });
+    tone({ freq: 54, to: 38, gain: 0.2 * k + 0.02, a: 0.012, d: 0.12, at: 0.19 });
+  }
+  /** 装備の音（1 歩ごと） */
+  function gearStep(q: StepExtra) {
+    if (q === 'creak') tone({ freq: 210 + Math.random() * 60, to: 330 + Math.random() * 60, type: 'sawtooth', gain: 0.007, a: 0.05, d: 0.1, at: 0.08 });
+    else if (q === 'pole') { burst({ type: 'bandpass', freq: 3000, q: 3, gain: 0.07, a: 0.001, d: 0.03, at: 0.12 }); tone({ freq: 1900, type: 'triangle', gain: 0.01, a: 0.001, d: 0.05, at: 0.12 }); }
+    else if (q === 'cramponRock') for (let i = 0; i < 3; i++) { tone({ freq: 2300 + Math.random() * 1800, type: 'triangle', gain: 0.02, a: 0.001, d: 0.05, at: i * 0.025 }); burst({ type: 'highpass', freq: 3800, q: 1, gain: 0.05, a: 0.002, d: 0.05, at: i * 0.03 }); }
+    else if (q === 'cramponSnow') burst({ type: 'bandpass', freq: 3300, to: 1800, q: 1.4, gain: 0.09, a: 0.004, d: 0.09 });
+    else if (q === 'axe') { burst({ type: 'bandpass', freq: 2100, to: 900, q: 1.2, gain: 0.1, a: 0.004, d: 0.1, at: 0.15 }); tone({ freq: 1500, type: 'triangle', gain: 0.008, a: 0.001, d: 0.09, at: 0.15 }); }
+    else if (q === 'rainwear') burst({ type: 'highpass', freq: 4200, q: 0.5, gain: 0.018, a: 0.05, d: 0.09 });
+    else burst({ type: 'lowpass', freq: 190 + Math.random() * 40, q: 3, gain: 0.26, a: 0.004, d: 0.12 }); // 橋の床板
+  }
+  /** テントに入る：ジッパー、バーナー、風ではためく布、隣のテントの小声 */
+  function tentNight(windMs: number) {
+    burst({ type: 'bandpass', freq: 1700, to: 4200, q: 2.5, gain: 0.09, a: 0.05, d: 0.55 });
+    burst({ type: 'bandpass', freq: 900, q: 0.6, gain: 0.07, a: 0.25, d: 2.6, at: 0.9 });
+    burst({ type: 'highpass', freq: 3000, q: 0.5, gain: 0.02, a: 0.25, d: 2.4, at: 0.9 });
+    const k = clamp((windMs - 3) / 12, 0, 1);
+    for (let i = 0; i < 3 + k * 9; i++) burst({ type: 'lowpass', freq: 420 + Math.random() * 300, q: 1, gain: 0.03 + 0.15 * k, a: 0.01, d: 0.07, at: 1.6 + i * (0.14 + Math.random() * 0.22), rate: 0.6 });
+    for (let i = 0; i < 4; i++) burst({ type: 'bandpass', freq: 500 + Math.random() * 500, q: 5, gain: 0.015, a: 0.04, d: 0.12, at: 2.6 + i * 0.22 });
   }
   /** 熊鈴（りん…） */
   function bell(gain = 0.05, o?: { out: AudioNode; at: number }) {
@@ -426,7 +471,7 @@ export function createSound(): Sound {
     if (gustT <= 0) { gustT = 1.5 + Math.random() * 4; gust = Math.random(); }
     // 小屋の中では、外の風と雨は壁の向こうでくぐもって聞こえる
     const room = s.inside, wall = room ? 0.35 : 1;
-    if (room) roomSound(room, s.env.airC < 13, dt);
+    if (room) { roomSound(room, s.env.airC < 13, dt); if (!paused) hutPeople(s.clock, room.manned && s.season.id !== 'winter', dt); }
     // 突風は、来る前から低い音が近づいてくる
     const gq = s.wind.gust, rise = gq ? gq.add * 0.9 * Math.min(1, gq.t / GUST.warn) * (gq.t < GUST.warn ? 0.8 : 0.4) : 0;
     const wv = (s.env.windOut * (0.75 + 0.5 * gust) + rise) * wall;
@@ -470,10 +515,19 @@ export function createSound(): Sound {
       if (stepAcc >= 1) {
         stepAcc -= 1;
         footstep(g0.surf, 10, g0.snow);
+        stepN++;
+        for (const q of stepExtras(s, stepN, g0.surf === S.ROCK || g0.surf === S.CHAIN || g0.surf === S.SCREE, g0.snow)) gearStep(q);
         // 熊鈴：歩くと揺れて鳴る
         if (s.gear.n.bell > 0 && (bellAcc += 1) >= 2) { bellAcc = Math.random() < 0.5 ? 0 : 1; bell(0.03 + Math.random() * 0.02); }
       }
     } else stepAcc = 0.7;
+    // 息と心臓（早送りでは鳴らさない）
+    breathT -= dt; heartT -= dt;
+    if (breathT <= 0 || heartT <= 0) {
+      const b = bodySound(s), on = s.timeScale <= 3;
+      if (breathT <= 0) { breathT = b.breathEvery; if (on && b.breath > 0.05) breathe(b.breath, b.breathEvery); }
+      if (heartT <= 0) { heartT = b.heartEvery; if (on && b.heart > 0.08) heartbeat(b.heart); }
+    }
     // 小鳥：明るい朝・昼の樹林と草地
     birdT -= dt;
     if (birdT <= 0) {
@@ -519,7 +573,7 @@ export function createSound(): Sound {
         break;
       case 'repel': weapon(e.weapon, e.ok); break;
       case 'act': if (e.what === 'drink') burst({ type: 'bandpass', freq: 700, q: 3, gain: 0.08, a: 0.05, d: 0.3 }); break;
-      case 'sleep': chord([0, 7], { gain: 0.025, arp: 0.4, d: 2, type: 'sine' }); break;
+      case 'sleep': chord([0, 7], { gain: 0.025, arp: 0.4, d: 2, type: 'sine' }); if (e.report.style === 'tent') tentNight(s.env.windOut); break;
       case 'app':
         chord(e.what === 'family' ? [0, -2, -5] : [12, 7, 12], { gain: 0.05, arp: 0.13, d: 0.25, type: 'triangle' });
         break;
