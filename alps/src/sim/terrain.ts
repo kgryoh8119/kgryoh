@@ -10,6 +10,7 @@ import { regionById, seasonOf, type RegionDef } from './regions.ts';
 import { addPracticePlaces, practiceLinks } from './regionplaces.ts';
 import { hutInfo, type HutInfo } from './huts.ts';
 import { levelPads, sculptSpires, type SpireInfo } from './spire.ts';
+import { buildRidge, ridgeDelta, ridgeWeight, type Ridge } from './ridge.ts';
 import { buildYari, patchHeight, patchWeight, topDist, type Patch, type Yari } from './yari.ts';
 import { placeTentSites } from './tents.ts';
 
@@ -196,6 +197,8 @@ export interface Terrain {
   patch: Patch | null;
   /** 槍ヶ岳の穂先のルート・山頂の形（yari.ts） */
   yari: Yari | null;
+  /** 岩稜（大キレット〜西穂独標・前穂）の細かい地形 */
+  ridge: Ridge | null;
   /** 小屋の敷地の細かい地形と整地 */
   sites: HutGround | null;
   places: Place[];
@@ -235,14 +238,18 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
     trails: [], trailIndex: new Map(),
     graph: { n: 0, x: new Float32Array(0), z: new Float32Array(0), y: new Float32Array(0), trail: new Uint16Array(0), pt: new Uint32Array(0), links: new Map() },
     rivers: J.lines.river,
-    bridges: [], benches: [], helipads: [], spires, patch: null, yari: null, sites: null,
+    bridges: [], benches: [], helipads: [], spires, patch: null, yari: null, ridge: null, sites: null,
     places: [], shelters: [], shelterIndex: new Map(), huts: [], craters: [],
     season: seasonOf(region, seasonId),
     noiseA: makeNoise2(31), noiseB: makeNoise2(77),
     rev: 0,
   };
+  // 岩稜：細かい標高を入れ、地図の道を稜線・岩棚へ寄せる
+  const rg = alps ? buildRidge(h, nx, nz, cell, (x, z) => heightBase(t, x, z), J.lines.path, J.places) : null;
+  const PL = rg?.places ?? J.places, PATH = rg?.paths ?? J.lines.path;
+  t.ridge = rg?.ridge ?? null;
   // 小屋の敷地：実物の棟の位置に床を決め、まわりを細かい標高と整地で合わせる。15 m 格子の点もその高さにする（遠景用）
-  const sites = prepareHutSites(J, t.width, t.depth, J.places, J.lines.path, (x, z) => heightBase(t, x, z), alps);
+  const sites = prepareHutSites(J, t.width, t.depth, PL, PATH, (x, z) => heightBase(t, x, z), alps);
   for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) h[iz * nx + ix] = siteHeight(sites, ix * cell, iz * cell, h[iz * nx + ix]);
   t.sites = sites;
   // 池・川のほとりの建物：外形にかかる升の頂点は水面から外す（建物は測量の位置。水面は 15 m 格子で、岸より広く出ている）
@@ -258,12 +265,12 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
   classifyGround(t);
   computeExposure(t);
   // 槍ヶ岳の穂先：細かい格子と、登り専用・下り専用のルート（地図の道は分岐までにする）
-  const ya = !alps ? null : buildYari(spires, (x, z) => heightBase(t, x, z), J.lines.path, t.noiseA, t.noiseB);
+  const ya = !alps ? null : buildYari(spires, (x, z) => heightBase(t, x, z), PATH, t.noiseA, t.noiseB);
   if (ya) { t.patch = ya.patch; t.yari = ya.yari; }
   buildTrails(t, ya ? { ...J.lines, path: ya.paths } : alps ? J.lines : { ...J.lines, path: [...J.lines.path, ...practiceLinks(t)] });
   computeTrailDist(t);
   computeRough(t);
-  if (alps) buildPlaces(t, J.places);
+  if (alps) buildPlaces(t, PL);
   else { addPracticePlaces(t, J.places); nameTrails(t); }
   placeHuts(t);
   // ハシゴ・クサリ・階段・木道・橋（道の通りやすさに効くので、経路網より先に）
@@ -1055,7 +1062,8 @@ export function heightBase(t: Terrain, x: number, z: number): number {
     const r = ci(iz + k, nz) * nx;
     rows[k + 1] = cr(h[r + ci(ix - 1, nx)], h[r + ix], h[r + ci(ix + 1, nx)], h[r + ci(ix + 2, nx)], u);
   }
-  const y = cr(rows[0], rows[1], rows[2], rows[3], v);
+  let y = cr(rows[0], rows[1], rows[2], rows[3], v);
+  if (t.ridge) y += ridgeDelta(t.ridge, x, z);
   return t.sites ? siteHeight(t.sites, x, z, y) : y;
 }
 
