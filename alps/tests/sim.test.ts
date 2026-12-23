@@ -331,7 +331,7 @@ describe('遭難と救助', () => {
     p.x = h.x + dx; p.z = h.z + dz; p.y = heightAt(s.terrain, p.x, p.z);
     s.auto = false;
   };
-  const NO_SIGNAL: [number, number] = [-540, 560], SIGNAL: [number, number] = [-600, -440];
+  const NO_SIGNAL: [number, number] = [-540, 560], SIGNAL: [number, number] = [-1000, -500];
   const ended = (s: GameState, mode: string) => s.events.some((e) => e.type === 'end' && e.mode === mode);
 
   it('（前提）選んだ 2 か所は、どちらも道から大きく外れ、片方は圏外・片方は電波が入る', () => {
@@ -1009,7 +1009,7 @@ describe('ヘリ（荷揚げ・救助）', () => {
   });
 
   it('救助を呼ぶとヘリが来て、隊員がワイヤーで降り、一緒に吊り上げられて生還する（そのあいだは動けない）', () => {
-    const s = game({ stops: ['槍ヶ岳山荘', '殺生ヒュッテ'], startHour: 10, weather: 'clear' });
+    const s = game({ stops: ['槍ヶ岳山荘', '殺生小屋'], startHour: 10, weather: 'clear' });
     s.rescue = { eta: 200, waitingMsg: false };
     const walk: Input = { ...idle, mx: 1, mz: 0 };
     let held = false, sawHeli = false;

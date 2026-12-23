@@ -29,7 +29,7 @@ describe('テント場', () => {
   it('連休は昼、週末は 14 時に埋まり、平日と日曜の夜は埋まらない。ほかの小屋は埋まらない', () => {
     expect([tentFullAt(summer('holiday'), 0), tentFullAt(summer('end'), 0), tentFullAt(summer('end'), 1), tentFullAt(summer('week'), 0)]).toEqual([12, 14, null, null]);
     const s = newGame({ terrain: t, stops: ['槍ヶ岳山荘'], startHour: 13, dayPick: 'holiday', quiet: true });
-    expect(tentFull(s, '槍ヶ岳山荘')).toBe(true); expect(tentFull(s, '殺生ヒュッテ')).toBe(false);
+    expect(tentFull(s, '槍ヶ岳山荘')).toBe(true); expect(tentFull(s, '殺生小屋')).toBe(false);
   });
   it('満杯のときは張れず、お金も時間もかからない', () => {
     const s = newGame({ terrain: t, stops: ['槍ヶ岳山荘'], startHour: 13, dayPick: 'holiday', quiet: true, weather: 'clear' });
@@ -37,7 +37,7 @@ describe('テント場', () => {
     const m = s.player.money;
     step(s, { ...NO_INPUT, actions: ['stay:tent'] }, 0.05);
     expect(s.player.money).toBe(m); expect(s.day).toBe(0);
-    expect(s.log.some((l) => /満杯.*殺生ヒュッテ/.test(l.text))).toBe(true);
+    expect(s.log.some((l) => /満杯.*殺生小屋/.test(l.text))).toBe(true);
   });
 });
 

@@ -62,9 +62,9 @@ export const HUTS: HutInfo[] = [
     name: '槍ヶ岳山荘', lodge: LODGE, cap: 650, tent: { price: TENT }, water: RIDGE_WATER, shop: true, meal: MEAL,
     clinic: '夏山のあいだだけ（ゲーム上の設定）', winterRoom: WINTER_ROOM, signal: true, cafe: '飲み物と軽食',
     verified: ['lodge', 'tent', 'winterRoom', 'clinic', 'signal'],
-    note: 'テント場は小屋の南に約 40 張。満杯のときは殺生ヒュッテのテント場へ',
+    note: 'テント場は小屋の南に約 40 張。満杯のときは殺生小屋のテント場へ',
   },
-  { name: '殺生ヒュッテ', lodge: LODGE, cap: 100, tent: { price: TENT }, water: RIDGE_WATER, shop: true, signal: true, verified: ['lodge'] },
+  { name: '殺生小屋', lodge: LODGE, cap: 100, tent: { price: TENT }, water: RIDGE_WATER, shop: true, signal: true, verified: ['lodge'] },
   { name: 'ヒュッテ大槍', lodge: LODGE, cap: 80, water: RIDGE_WATER, shop: true, signal: true, verified: ['lodge'] },
   {
     name: '南岳小屋', lodge: LODGE, cap: 100, tent: { price: TENT }, water: RIDGE_WATER, shop: true, signal: true,

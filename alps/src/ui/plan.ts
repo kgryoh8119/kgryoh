@@ -768,7 +768,7 @@ export function createPlanUi(opts: {
       const sec = section('出発する日と混雑', grid(false, auto, ...(theDay(plan) ? [] : PICKS).map((d) => opt(`<b>${esc(d.label)}</b><small>${esc(d.note)}</small>`, plan.dayPick === d.id, () => { plan.dayPick = d.id; }))));
       const now = { ...season(), week: theDay(plan) ? cal.week : weekOf(plan.dayPick) };
       const full = planStops(plan).some((n) => n.includes('槍')) && region === 'alps' ? [0, 1, 2, 3].slice(0, plan.nights + 1).filter((d) => tentFullAt(now, d) !== null) : [];
-      if (full.length && plan.stay === 'tent') sec.insertAdjacentHTML('beforeend', `<p class="note">槍ヶ岳山荘のテント場（39 張）は、${full.length > 1 ? `${full[0] + 1}〜${full.at(-1)! + 1}` : full[0] + 1} 日目は ${Math.min(...full.map((d) => tentFullAt(now, d)!))} 時ごろに埋まりそうです。間に合わなければ、殺生ヒュッテのテント場へ下ります。</p>`);
+      if (full.length && plan.stay === 'tent') sec.insertAdjacentHTML('beforeend', `<p class="note">槍ヶ岳山荘のテント場（39 張）は、${full.length > 1 ? `${full[0] + 1}〜${full.at(-1)! + 1}` : full[0] + 1} 日目は ${Math.min(...full.map((d) => tentFullAt(now, d)!))} 時ごろに埋まりそうです。間に合わなければ、殺生小屋のテント場へ下ります。</p>`);
       body.appendChild(sec);
     }
     const ev = eventOf(plan);

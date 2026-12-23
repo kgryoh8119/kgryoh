@@ -1906,7 +1906,7 @@ function stay(s: GameState, kind: 'lodge' | 'tent' | 'bivy' | 'winter', slow = f
     const tent = tentOf(g);
     if (!tent) { say(s, 'テントを持っていない', 'warn'); return; }
     if (here!.open && tentFull(s, h?.name)) {
-      say(s, `${h!.name}のテント場は満杯（39 張）。小屋の人：「殺生ヒュッテのテント場まで下りてください。小屋の中なら泊まれます」`, 'warn', 3.5);
+      say(s, `${h!.name}のテント場は満杯（39 張）。小屋の人：「殺生小屋のテント場まで下りてください。小屋の中なら泊まれます」`, 'warn', 3.5);
       return;
     }
     const price = h?.tent?.price ?? 2000;
