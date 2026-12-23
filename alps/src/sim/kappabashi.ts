@@ -70,7 +70,7 @@ function lerpV(T: number[], v: number): number {
 /** 上流・下流の端で、もとの地図の形へつなぐ */
 const along = (v: number) => 1 - smoothstep(46, 64, Math.abs(v));
 
-export interface Shore { /** この形を使う強さ */ k: number; /** 水・川原・土手（石積みの斜面）の割合。残りは岸の上 */ water: number; gravel: number; bank: number; /** 水ぎわからの距離（水の中は負） */ d: number }
+export interface Shore { /** この形を使う強さ */ k: number; /** 水・川原・土手（石積みの斜面）の割合。残りは岸の上 */ water: number; gravel: number; bank: number; /** 水ぎわからの距離（水の中は負） */ d: number; /** 岸の上を草地の色にする割合（標準は 0.8。林の中では小さく） */ lawn?: number }
 /** 岸の様子。橋のまわりの外は null */
 export function kappaShore(x: number, z: number): Shore | null {
   if (!kappaNear(x, z)) return null;

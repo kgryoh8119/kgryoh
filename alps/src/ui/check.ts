@@ -1,6 +1,8 @@
 // 確認モード：山・小屋・登山口・槍の穂先の見どころを一覧から選んで、空から自由に見て回る
 import { kappaXZ } from '../sim/kappabashi.ts';
 import { myoXZ } from '../sim/myojin.ts';
+import { yokXZ } from '../sim/yokoo.ts';
+import { shiXZ } from '../sim/shinmura.ts';
 import { TAISHO } from '../sim/taisho.ts';
 import { DAM, ICHI_LOTS, ichiXZ } from '../sim/ichi.ts';
 import { TRIPLE } from '../sim/alpsgear.ts';
@@ -235,6 +237,35 @@ export function checkSpots(t: Terrain): Spot[] {
       bridge('欄干とケーブル', [-28.5, 3.4, 1.9], [-6, 0.4, 1.1], [-22, 0]);
       bridge('右岸のたもと', [35, -7, 1.2], [25, 0, 2.4], [29, 0]);
       bridge('下流の川原から', [2, -30, -1.6], [1, 0, 1.6], [0, 0]);
+    }
+    if (t.yokoo) {
+      // 横尾大橋（u 山荘側の塔→対岸の塔、v 下流→上流、山荘側の床からの高さ）
+      const K = t.yokoo, bridge = (name: string, a: [number, number, number], b: [number, number, number], on: [number, number]) => {
+        const p = yokXZ(a[0], a[1]), q = yokXZ(b[0], b[1]), dx = q[0] - p[0], dz = q[1] - p[1], dy = b[2] - a[2], d = Math.hypot(dx, dy, dz), s = yokXZ(...on);
+        out.push({ group: '横尾', name: `横尾大橋：${name}`, focus: { x: q[0], y: K.y0 + b[2], z: q[1] }, yaw: Math.atan2(dx, dz), pitch: Math.asin(-dy / d), dist: d, place: '横尾山荘', stand: { x: s[0], z: s[1] } });
+      };
+      bridge('広場から石段と塔', [-31, 3.5, -2.4], [0, 0, 3], [-14, 6.4]);
+      bridge('石段の下から', [-13, 7.5, -2.2], [-3, 0.5, -0.4], [-9.4, 4.4]);
+      bridge('橋の上から対岸', [-3.6, 0.3, 2], [30, 0, 1.4], [6, 0]);
+      bridge('橋の真ん中から', [36, 0.2, 2], [72, 0, 2.6], [40, 0]);
+      bridge('欄干とケーブル', [20, 4.2, 1.6], [40, 0, 0.9], [30, 0]);
+      bridge('石の籠の護岸', [14, -13, -3.4], [1, -3, -1.4], [2, 0]);
+      bridge('川原から見上げる', [52, 22, -4.6], [72, 0, 0], [60, 0]);
+      bridge('対岸のたもと', [92, 6, -0.6], [71, 0, 1.4], [76, 0]);
+      bridge('上から', [-34, -52, 30], [34, 2, -4], [-14, 6.4]);
+    }
+    if (t.shin) {
+      // 新村橋（架け替え前の吊り橋。u 左岸の塔→右岸の塔、v 下流→上流、左岸側の床からの高さ）
+      const K = t.shin, bridge = (name: string, a: [number, number, number], b: [number, number, number], on: [number, number]) => {
+        const p = shiXZ(a[0], a[1]), q = shiXZ(b[0], b[1]), dx = q[0] - p[0], dz = q[1] - p[1], dy = b[2] - a[2], d = Math.hypot(dx, dy, dz), s = shiXZ(...on);
+        out.push({ group: '新村橋', name: `新村橋（架け替え前）：${name}`, focus: { x: q[0], y: K.y0 + b[2], z: q[1] }, yaw: Math.atan2(dx, dz), pitch: Math.asin(-dy / d), dist: d, place: '新村橋', stand: { x: s[0], z: s[1] } });
+      };
+      bridge('左岸のたもとから', [-17, 0.2, 2.6], [0, 0, 2.8], [-6, 0]);
+      bridge('橋の上から前穂高', [24, 0.1, 2.1], [80, 0, 3], [30, 0]);
+      bridge('ワイヤーの欄干と床板', [36, 2.6, 2], [42, 0, 0.5], [40, 0]);
+      bridge('右岸のたもとから', [92, -0.4, 2.4], [80, 0, 2.6], [84, 0]);
+      bridge('川原から見上げる', [34, -20, -2], [62, 0, 2], [40, 0]);
+      bridge('上から', [-14, -48, 32], [40, 2, -3], [0, 0]);
     }
     kami('ビジターセンターと小梨平', 36.24975, 137.6395, 2.4, 0.5, 90);
     kami('赤い三角屋根のホテル', 36.24272, 137.62842, 2.4, 0.45, 110);

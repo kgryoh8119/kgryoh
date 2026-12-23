@@ -3,6 +3,8 @@
 // 手を貸すと、何が危ないのかが分かり、コネや勲章になる。割合はすべてゲーム上の推定
 import { KAPPA, KAPPA_PEOPLE, kappaXZ } from './kappabashi.ts';
 import { MYO, MYO_PEOPLE, myoXZ } from './myojin.ts';
+import { YOK, YOK_PEOPLE, yokXZ } from './yokoo.ts';
+import { SHI, SHI_PEOPLE, shiXZ } from './shinmura.ts';
 import { chance, pick } from './rng.ts';
 import { signalOf } from './app.ts';
 import { type Terrain } from './terrain.ts';
@@ -95,6 +97,8 @@ export function crowdsOf(t: Terrain): (Crowd & { x: number; z: number })[] {
     return [
       { name: '河童橋', at: [0, 0], r: 32, n: KAPPA_PEOPLE.length, spots: on(KAPPA_PEOPLE, kappaXZ), x: KAPPA.x, z: KAPPA.z },
       { name: '明神橋', at: [0, 0], r: 36, n: MYO_PEOPLE.length, spots: on(MYO_PEOPLE, myoXZ), x: MYO.x, z: MYO.z },
+      { name: '横尾大橋', at: [0, 0], r: 60, n: YOK_PEOPLE.length, spots: on(YOK_PEOPLE, yokXZ), x: YOK.x, z: YOK.z },
+      { name: '新村橋', at: [0, 0], r: 60, n: SHI_PEOPLE.length, spots: on(SHI_PEOPLE, shiXZ), x: SHI.x, z: SHI.z },
     ];
   }
   return (CROWDS[t.region.id] ?? []).map((c) => {

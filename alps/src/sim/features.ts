@@ -8,6 +8,8 @@ import { applyRidgeGear } from './ridgegear.ts';
 import { practiceOf } from './practice.ts';
 import { kappaBridge } from './kappabashi.ts';
 import { myoBridge } from './myojin.ts';
+import { yokBridge } from './yokoo.ts';
+import { shiBridge } from './shinmura.ts';
 import { ICHI_BENCHES, ICHI_SPOTS } from './ichi.ts';
 import { pierDist, pierSpans } from './taisho.ts';
 import { F, heightBase, nearestTrail, placeByName, waterNear, type Terrain, type TrailPt } from './terrain.ts';
@@ -65,9 +67,9 @@ const BENCHES: { name: string; y: number }[] = [
 const NAMED_BRIDGES: { name: string; at: string; r: number; kind: BridgeKind; len: number }[] = [
   { name: '河童橋', at: '河童橋', r: 160, kind: 'suspension', len: 37 },
   { name: '明神橋', at: '明神橋', r: 160, kind: 'suspension', len: 52 },
-  { name: '新村橋', at: '新村橋', r: 200, kind: 'suspension', len: 50 },
+  { name: '新村橋', at: '新村橋', r: 200, kind: 'suspension', len: 80 },
   { name: '田代橋', at: '田代橋', r: 160, kind: 'road', len: 30 },
-  { name: '横尾大橋', at: '横尾山荘', r: 320, kind: 'suspension', len: 50 },
+  { name: '横尾大橋', at: '横尾山荘', r: 320, kind: 'suspension', len: 72 },
 ];
 
 export type BridgeKind = 'suspension' | 'log' | 'stones' | 'road' | 'board';
@@ -90,7 +92,7 @@ export interface Bridge {
   len: number;
   /** 幅（m） */
   w: number;
-  /** 真ん中の反り（m）。河童橋・明神橋だけ：床の高さは地面からでなく y0・y1 と反りで決める（kappabashi.ts・myojin.ts） */
+  /** 真ん中の反り（m）。河童橋・明神橋・横尾大橋・新村橋だけ：床の高さは地面からでなく y0・y1 と反りで決める（kappabashi.ts・myojin.ts・yokoo.ts・shinmura.ts） */
   camber?: number;
 }
 
@@ -174,6 +176,8 @@ export function applyFeatures(t: Terrain) {
   if (t.kappa) t.bridges = [...t.bridges.filter((b) => pierDist(b.x, b.z) > 20), ...pierSpans().map((q): Bridge => ({ name: '', kind: 'board', camber: 0, w: 1.8, y0: q.y, y1: q.y, ...q }))];
   if (t.kappa) { const kb = t.bridges.find((b) => b.name === '河童橋'); if (kb) kappaBridge(t.kappa, kb); }
   if (t.myojin) { const mb = t.bridges.find((b) => b.name === '明神橋'); if (mb) myoBridge(t.myojin, mb); }
+  if (t.yokoo) { const yb = t.bridges.find((b) => b.name === '横尾大橋'); if (yb) yokBridge(yb); }
+  if (t.shin) { const sb = t.bridges.find((b) => b.name === '新村橋'); if (sb) shiBridge(sb); }
   t.benches = alps ? findBenches(t) : [];
   // 一ノ沢：大滝と、胸突八丁の上のベンチ（道の右わき 1.8 m。どちら側かは推定）
   if (t.ichi) for (const q of [...ICHI_SPOTS.filter((c) => c.bench), ...ICHI_BENCHES]) {

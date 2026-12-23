@@ -20,6 +20,8 @@ import { levelPads, sculptSpires, type SpireInfo } from './spire.ts';
 import { buildRidge, ridgeDelta, ridgeWeight, type Ridge } from './ridge.ts';
 import { buildYari, patchHeight, patchWeight, topDist, type Patch, type Yari } from './yari.ts';
 import { placeTentSites } from './tents.ts';
+import { YOK, makeYokoo, warpPath, yokHeight, yokPath, yokShore, yokWalkY, type Yokoo } from './yokoo.ts';
+import { SHI, makeShinmura, shiHeight, shiNear, shiShore, shiWalkY, shiWarp, type Shinmura } from './shinmura.ts';
 import { MYO, makeMyojin, myoHeight, myoShore, myoWalkY, myoWarp, type Myojin } from './myojin.ts';
 import { TAISHO, inMarsh, inTaishoFan, inTaishoWood, taishoEdge, taishoHeight, taishoShore } from './taisho.ts';
 import { TAISHO_BLDS } from './taishoblds.ts';
@@ -228,6 +230,10 @@ export interface Terrain {
   kappa: Kappa | null;
   /** 明神橋とそのまわり（北アルプスだけ） */
   myojin: Myojin | null;
+  /** 横尾大橋とそのまわり（北アルプスだけ） */
+  yokoo: Yokoo | null;
+  /** 新村橋（架け替え前の吊り橋）とそのまわり（北アルプスだけ） */
+  shin: Shinmura | null;
   /** 一ノ沢登山口の広場・駐車場・堰堤（北アルプスだけ） */
   ichi: Ichi | null;
   places: Place[];
@@ -277,7 +283,7 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
     trails: [], trailIndex: new Map(),
     graph: { n: 0, x: new Float32Array(0), z: new Float32Array(0), y: new Float32Array(0), trail: new Uint16Array(0), pt: new Uint32Array(0), links: new Map() },
     rivers: J.lines.river,
-    bridges: [], benches: [], helipads: [], spires, patch: null, yari: null, ridge: null, sites: null, kappa: null, myojin: null, ichi: null,
+    bridges: [], benches: [], helipads: [], spires, patch: null, yari: null, ridge: null, sites: null, kappa: null, myojin: null, yokoo: null, shin: null, ichi: null,
     places: [], shelters: [], shelterIndex: new Map(), huts: [], blds: [], bldIndex: new Map(), marks: null, shrub: null, craters: [],
     season: seasonOf(region, seasonId),
     noiseA: makeNoise2(31), noiseB: makeNoise2(77),
@@ -285,7 +291,7 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
   };
   // 岩稜：細かい標高を入れ、地図の道を稜線・岩棚へ寄せる
   const rg = alps ? buildRidge(h, nx, nz, cell, (x, z) => heightBase(t, x, z), J.lines.path, J.places) : null;
-  const PL = rg?.places ?? J.places, PATH = rg?.paths ?? J.lines.path;
+  const PL = rg?.places ?? J.places, PATH = alps ? (rg?.paths ?? J.lines.path).map((l) => warpPath(yokPath(l), shiNear, shiWarp)) : J.lines.path;
   t.ridge = rg?.ridge ?? null;
   // 小屋の敷地：実物の棟の位置に床を決め、まわりを細かい標高と整地で合わせる。15 m 格子の点もその高さにする（遠景用）
   const sites = prepareHutSites(J, t.width, t.depth, PL, PATH, (x, z) => heightBase(t, x, z), region.id);
@@ -306,13 +312,15 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
   if (alps) {
     t.kappa = makeKappa((x, z) => heightBase(t, x, z));
     t.myojin = makeMyojin((x, z) => heightBase(t, x, z));
+    t.yokoo = makeYokoo();
+    t.shin = makeShinmura();
     const by = (x: number, z: number) => heightBase(t, x, z);
     t.rivers = [...t.rivers, ...ichiRills(([lat, lon]) => { const [x, z] = fromLonLat(t, lon, lat); return { x, z }; }, by, t.rivers)];
     t.ichi = makeIchi(by);
     for (let iz = 0; iz < nz; iz++) {
-      if (Math.abs(iz * cell - KAPPA.z) > 110 && Math.abs(iz * cell - MYO.z) > 120) continue;
+      if (Math.abs(iz * cell - KAPPA.z) > 110 && Math.abs(iz * cell - MYO.z) > 120 && Math.abs(iz * cell - YOK.z) > 150 && Math.abs(iz * cell - SHI.z) > 150) continue;
       for (let ix = 0; ix < nx; ix++) {
-        const k = iz * nx + ix, s = kappaShore(ix * cell, iz * cell) ?? myoShore(ix * cell, iz * cell);
+        const k = iz * nx + ix, s = kappaShore(ix * cell, iz * cell) ?? myoShore(ix * cell, iz * cell) ?? yokShore(ix * cell, iz * cell) ?? shiShore(ix * cell, iz * cell);
         if (!s || s.k < 0.5) continue;
         t.flags[k] &= ~(F.WATER | F.GRAVEL);
         if (s.water > 0.5) t.flags[k] |= F.WATER; else if (s.gravel + s.bank > 0.5) t.flags[k] |= F.GRAVEL;
@@ -1144,13 +1152,13 @@ export function heightBase(t: Terrain, x: number, z: number): number {
   let y = cr(rows[0], rows[1], rows[2], rows[3], v);
   if (t.ridge) y += ridgeDelta(t.ridge, x, z);
   if (t.sites) y = siteHeight(t.sites, x, z, y);
-  if (t.myojin) y = taishoHeight(x, z, myoHeight(x, z, y));
+  if (t.myojin) y = taishoHeight(x, z, shiHeight(x, z, yokHeight(x, z, myoHeight(x, z, y))));
   if (t.ichi) y = stepHeight(x, z, tripleHeight(x, z, ichiHeight(t.ichi, x, z, y)));
   return t.kappa ? kappaHeight(x, z, y) : y;
 }
 
 /** 河童橋・明神橋の床・踊り場・階段の上なら、その高さ */
-export const bridgeWalkY = (t: Terrain, x: number, z: number) => (t.kappa && kappaWalkY(t.kappa, x, z)) ?? (t.myojin && myoWalkY(t.myojin, x, z));
+export const bridgeWalkY = (t: Terrain, x: number, z: number) => (t.kappa && kappaWalkY(t.kappa, x, z)) ?? (t.myojin && myoWalkY(t.myojin, x, z)) ?? (t.yokoo && yokWalkY(x, z)) ?? (t.shin && shiWalkY(x, z));
 /** 歩く急さを見るときの高さ：河童橋・明神橋の上は床の高さ（下の川原の高さで見ると、橋の両端が急な坂になる） */
 export const walkBase = (t: Terrain, x: number, z: number) => bridgeWalkY(t, x, z) ?? heightBase(t, x, z);
 /** 人が立つ高さ（河童橋の床・踊り場・階段の上も） */
@@ -1177,7 +1185,7 @@ const bilerpF = (arr: Float32Array, t: Terrain, x: number, z: number) => {
 /** 細かな凹凸（m） */
 export function detailAt(t: Terrain, x: number, z: number): number {
   let amp = bilerpU8(t.rough, t, x, z) / 100;
-  if (t.kappa) { const s = kappaShore(x, z) ?? myoShore(x, z) ?? taishoShore(x, z); if (s) amp *= 1 - s.k * 0.85; }
+  if (t.kappa) { const s = kappaShore(x, z) ?? myoShore(x, z) ?? yokShore(x, z) ?? shiShore(x, z) ?? taishoShore(x, z); if (s) amp *= 1 - s.k * 0.85; }
   // 穂先の細かい格子の中は、格子が岩のでこぼこを持つ
   if (t.patch) amp *= 1 - patchWeight(t.patch, x, z);
   if (t.sites) amp *= siteRough(t.sites, x, z);

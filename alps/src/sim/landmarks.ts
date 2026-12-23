@@ -3,6 +3,8 @@
 // 高さ・本数・色など、資料で確かめられなかったものは「推定」と書く。形は render/landmarks.ts。ロゴや看板の文字は写さない
 import { KAPPA_WILLOWS, kappaPaved, kappaXZ } from './kappabashi.ts';
 import { myoXZ } from './myojin.ts';
+import { yokClear, yokXZ } from './yokoo.ts';
+import { shiClear, shiXZ } from './shinmura.ts';
 import type { CoreJson } from './data.ts';
 import { clamp, smoothstep } from './noise.ts';
 import { TONO_AT, practiceOf } from './practice.ts';
@@ -635,6 +637,10 @@ export function addLandmarks(t: Terrain) {
     for (const s of [-1, 1]) for (let u = 26; u <= 41; u += 2.5) for (let v = -6; v <= 6; v += 3) { const [x, z] = myoXZ(s * u, v); clear(x, z, 3); }
     for (let v = -24; v <= 24; v += 3) { const [x, z] = myoXZ(32, v); clear(x, z, 5); }
   }
+  // 横尾大橋：石段と広場、橋の下の草地、川原
+  if (t.yokoo) for (const [u, v, r] of yokClear()) { const [x, z] = yokXZ(u, v); clear(x, z, r); }
+  // 新村橋：川原と流れ、たもとの道
+  if (t.shin) for (const [u, v, r] of shiClear()) { const [x, z] = shiXZ(u, v); clear(x, z, r); }
   for (const q of M.plazas) for (let dz = -q.r; dz <= q.r; dz += 4) for (let dx = -q.r; dx <= q.r; dx += 4) if (plazaU(q, q.x + dx, q.z + dz) < 1) M.noTree.add(cut(q.x + dx, q.z + dz));
   if (M.tono) for (let dz = -45; dz <= 32; dz += 2.5) for (let dx = -20; dx <= 20; dx += 2.5) if (tonoOpen(M.tono, M.tono.x + dx, M.tono.z + dz)) M.noTree.add(cut(M.tono.x + dx, M.tono.z + dz));
   for (const g of M.terminal?.greens ?? []) clear(g.x, g.z, 6);

@@ -2,6 +2,8 @@
 import { fenceHit } from './yardfence.ts';
 import { kappaBlock } from './kappabashi.ts';
 import { myoBlock } from './myojin.ts';
+import { yokBlock } from './yokoo.ts';
+import { shiBlock } from './shinmura.ts';
 import { taishoBlock } from './taisho.ts';
 import { guideposts, readRange } from './guideposts.ts';
 import { stepGhost, type Ghost } from './ghost.ts';
@@ -897,13 +899,13 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
   if (hutsNear(t, nx, nz, 10).some((h) => insideHut(h, nx, nz, 0.39))) { nx = p.x; nz = p.z; p.blocked = '山小屋の壁'; }
   // 槍ヶ岳山荘の広場の柵
   if (fenceHit(t, p.x, p.z, nx, nz)) { nx = p.x; nz = p.z; p.blocked = '柵'; }
-  // 河童橋・明神橋：欄干・塔の柱・橋台の縁
+  // 河童橋・明神橋・横尾大橋・新村橋：欄干・塔の柱・橋台の縁
   if (t.kappa) {
     const q = kappaBlock(t.kappa, p.x, p.z, nx, nz);
     if (q) { nx = q.x; nz = q.z; if (q.why) p.blocked = q.why; }
   }
   if (t.myojin) {
-    const q = myoBlock(p.x, p.z, nx, nz) ?? taishoBlock(p.x, p.z, nx, nz);
+    const q = myoBlock(p.x, p.z, nx, nz) ?? yokBlock(p.x, p.z, nx, nz) ?? shiBlock(p.x, p.z, nx, nz) ?? taishoBlock(p.x, p.z, nx, nz);
     if (q) { nx = q.x; nz = q.z; if (q.why) p.blocked = q.why; }
   }
   // 槍の穂先：道（ペンキの印）の外は切り立った岩壁。道を外れては登り下りできない（滑り落ちたあとは、道へ戻る向きだけ）
