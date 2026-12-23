@@ -5,7 +5,7 @@ import { decodeCore } from '../src/sim/data.ts';
 import { applySeason, buildTerrain, cloneTerrain, heightAt, snowAt, trailDistAt, F, type Terrain } from '../src/sim/terrain.ts';
 import { newGame, step, NO_INPUT, type NewGameOptions } from '../src/sim/game.ts';
 import { forceWeather } from '../src/sim/weather.ts';
-import { breakPerM, breakCornice, corniceAt, corniceWeak, crackAt, crackBlock, edgeSeen, newSnowState, packOf, snowMoved, stepSnow, traceAt, wadeMul, type Cornice } from '../src/sim/snowpack.ts';
+import { breakPerM, breakCornice, corniceAt, corniceWeak, bridgeThin, corniceW, crackAt, crackBlock, crackDims, MIN_W, seasonOpen, edgeSeen, newSnowState, packOf, snowMoved, stepSnow, traceAt, wadeMul, type Cornice } from '../src/sim/snowpack.ts';
 import { offLanding } from '../src/sim/offcourse.ts';
 import type { GameState } from '../src/sim/state.ts';
 
@@ -28,18 +28,42 @@ describe('雪庇のできる場所', () => {
   it('夏と秋にはなく、冬と残雪期に、張り出しは風下（東〜南東）へ', () => {
     expect(packOf(T.summer).cornices.length + packOf(T.autumn).cornices.length).toBe(0);
     for (const id of ['winter', 'spring']) {
-      const L = packOf(T[id]).cornices;
+      const L = packOf(T[id]).cornices.filter((c) => c.w > 0);
       expect(L.length).toBeGreaterThan(500);
       expect(L.filter((c) => c.dx + c.dz > 0).length / L.length).toBeGreaterThan(0.97);
       for (const c of L) expect(c.w).toBeLessThanOrEqual(5.5);
     }
   });
+  it('山行のあいだの風で育つ側が変わる：南風で雪が付けば北側に、北西の風なら南東側に。暖かいと縮む', () => {
+    const s = game({ season: 'winter' }), L = packOf(s.terrain).cornices, north = L.filter((c) => c.w === 0 && c.dz < -0.6), lee = L.filter((c) => c.w > 0 && c.dx > 0.6 && c.dz > 0.6);
+    expect(north.length).toBeGreaterThan(100); expect(lee.length).toBeGreaterThan(100);
+    const sum = (a: Cornice[]) => a.reduce((n, c) => n + corniceW(c, s.snow), 0) / a.length;
+    const at = (c: Cornice) => corniceAt(s.terrain, c.x + c.dx * 0.6, c.z + c.dz * 0.6, s.snow)?.c;
+    const pick = [...north].sort((a, b) => b.cap - a.cap)[0], n0 = sum(north), l0 = sum(lee);
+    expect(at(pick)).not.toBe(pick);
+    forceWeather(s.weather, 'blizzard', s.hours); s.env.airC = -12; s.off.newSnow = 30;
+    s.wind.dir = Math.PI; // 南風（北へ吹く）
+    for (let k = 0; k < 600; k++) stepSnow(s, 60);
+    expect(sum(north)).toBeGreaterThan(n0 + 0.4);
+    expect(sum(lee)).toBeCloseTo(l0, 5);
+    expect(at(pick)).toBe(pick);
+    s.wind.dir = 0.78; // 北西の風
+    const n1 = sum(north);
+    for (let k = 0; k < 600; k++) stepSnow(s, 60);
+    expect(sum(lee)).toBeGreaterThan(l0 + 0.4);
+    expect(sum(north)).toBeCloseTo(n1, 5);
+    for (const c of L) expect(corniceW(c, s.snow)).toBeLessThanOrEqual(c.cap * 1.8 + 1e-9);
+    const l1 = sum(lee); forceWeather(s.weather, 'clear', s.hours); s.env.airC = 6; s.off.newSnow = 0;
+    for (let k = 0; k < 600; k++) stepSnow(s, 60);
+    expect(sum(lee)).toBeLessThan(l1);
+    expect(MIN_W).toBeLessThan(0.8);
+  });
   it('注意の出ている尾根では、ほかより大きい', () => {
-    const L = packOf(T.winter).cornices, avg = (k: boolean) => { const a = L.filter((c) => c.known === k); return a.reduce((n, c) => n + c.w, 0) / a.length; };
+    const L = packOf(T.winter).cornices, avg = (k: boolean) => { const a = L.filter((c) => c.known === k && c.w > 0); return a.reduce((n, c) => n + c.w, 0) / a.length; };
     expect(avg(true)).toBeGreaterThan(avg(false) * 1.25);
   });
   it('登山道の真上には張り出さない（道をたどれば踏み抜かない）', () => {
-    for (const c of packOf(T.winter).cornices) for (const k of [0.4, c.w * 0.5, c.w]) expect(trailDistAt(T.winter, c.x + c.dx * k, c.z + c.dz * k)).toBeGreaterThan(1.2);
+    for (const c of packOf(T.winter).cornices) for (const k of [0.4, c.cap * 0.5, c.cap]) expect(trailDistAt(T.winter, c.x + c.dx * k, c.z + c.dz * k)).toBeGreaterThan(1.2);
   });
 });
 
@@ -106,9 +130,24 @@ describe('雪渓の割れ目と雪の橋', () => {
       expect(trailDistAt(T[id], c.x, c.z)).toBeGreaterThan(3);
       if (c.kind === 'bridge') expect(snowAt(T[id], c.x, c.z)).toBeGreaterThan(0.5);
     }
-    const w = (id: string) => { const a = packOf(T[id]).cracks.filter((c) => c.kind !== 'bridge'); return a.reduce((n, c) => n + c.w, 0) / a.length; };
+    const w = (id: string) => { const a = packOf(T[id]).cracks.filter((c) => c.kind !== 'bridge'); return a.reduce((n, c) => n + crackDims(packOf(T[id]), c).w, 0) / a.length; };
     expect(w('summer')).toBeGreaterThan(w('spring') * 1.5);
     expect(F.SNOWFIELD).toBe(16);
+  });
+  it('割れ目は、雪がとけるにつれて少しずつ広がる。寒いあいだは広がらず、縮むこともない', () => {
+    const O = [[5, 4], [5, 20], [6, 25], [7, 20], [8, 5]].map(([m, d]) => seasonOpen(m, d));
+    for (let i = 1; i < O.length; i++) { expect(O[i]).toBeGreaterThan(O[i - 1]); expect(O[i] - O[i - 1]).toBeLessThan(0.35); }
+    const s = game({ season: 'summer', stops: ['涸沢小屋', '北穂高小屋'] }), P = packOf(s.terrain), c = P.cracks.find((q) => q.kind === 'crack')!, w = () => crackDims(P, c, s.snow).w;
+    const a = w(); s.env.airC = -3; for (let k = 0; k < 600; k++) stepSnow(s, 60);
+    expect(w()).toBe(a);
+    s.env.airC = 9; let last = a; for (let h = 0; h < 10; h++) { for (let k = 0; k < 60; k++) stepSnow(s, 60); expect(w()).toBeGreaterThan(last); last = w(); }
+    expect(last).toBeGreaterThan(a * 1.03); expect(last).toBeLessThan(a * 1.2);
+  });
+  it('雪の橋は、季節が進むほど・暖かい午後ほど薄い', () => {
+    expect(bridgeThin(1, 0)).toBeGreaterThan(bridgeThin(0.45, 0) * 2);
+    expect(bridgeThin(0.45, 60)).toBeGreaterThan(bridgeThin(0.45, 0) * 1.5);
+    const P = packOf(T.spring), c = P.cracks.find((q) => q.kind === 'bridge')!;
+    expect(crackDims(P, c, { ...newSnowState('spring', false), open: 0.3 }).half).toBeLessThan(crackDims(P, c).half);
   });
   it('見えている割れ目には歩いて入らない。新雪で隠れると落ちる', () => {
     const s = game({ season: 'summer', stops: ['涸沢小屋', '北穂高小屋'] });

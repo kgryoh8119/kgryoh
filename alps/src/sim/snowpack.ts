@@ -11,18 +11,21 @@ import { avalancheAt, cellNow, offGear, startAvalanche, techOf, type OffCell } f
 import { startSlide } from './hazards.ts';
 import { markIncident } from './incident.ts';
 import { say } from './log.ts';
+import { dayOfYear } from './season.ts';
+import { windToward } from './wind.ts';
 import type { GameState } from './state.ts';
 
-/** 雪庇の 1 か所。(x, z) は稜線の縁、(dx, dz) は風下、w は張り出し（m） */
-export interface Cornice { x: number; z: number; dx: number; dz: number; w: number; half: number; known: boolean }
-/** 割れ目：(x, z) が中心、(ax, az) は割れ目の伸びる向き */
+/**
+ * 雪庇の 1 か所。(x, z) は稜線の縁、(dx, dz) は張り出す向き、cap はその尾根の形で育つ張り出し（m）。
+ * w は、山行の前の冬型の風（北西）で育っていた張り出し。風上だった側は 0 で、山行のあいだに反対の風で雪が付くと育つ
+ */
+export interface Cornice { x: number; z: number; dx: number; dz: number; w: number; cap: number; half: number; known: boolean }
+/** 割れ目：(x, z) が中心、(ax, az) は割れ目の伸びる向き。w は真夏（8 月上旬）の幅。いまの幅は crackDims */
 export interface Crack { kind: 'crack' | 'schrund' | 'bridge'; x: number; z: number; ax: number; az: number; half: number; w: number; depth: number }
 /** 間違った尾根へ続く踏み跡 */
 export interface Stray { pts: [number, number][] }
-export interface Pack { cornices: Cornice[]; cracks: Crack[]; strays: Stray[]; grid: Map<number, number[]>; cgrid: Map<number, number[]> }
+export interface Pack { cornices: Cornice[]; cracks: Crack[]; strays: Stray[]; grid: Map<number, number[]>; cgrid: Map<number, number[]>; /** 季節の日付での割れ目の開き（真夏が 1） */ open: number }
 
-/** 風下：冬の季節風は北西なので、南東（x は東、z は南） */
-const LEE = Math.SQRT1_2;
 const CELL = 30, key = (x: number, z: number) => Math.floor(z / CELL) * 4096 + Math.floor(x / CELL);
 
 /** 雪庇が大きくなりやすい尾根（緯度・経度の折れ線）。both は両側にできる */
@@ -36,21 +39,21 @@ const KNOWN: { name: string; pts: [number, number][]; both?: boolean }[] = [
 /** 荒天で道を失いやすく、間違った尾根へ入りやすい所（同じ岐阜県の注意） */
 const LOSE: [number, number][] = [[36.2721, 137.5975], [36.2678, 137.6210], [36.3790, 137.5860]];
 
-const cache = new WeakMap<Terrain, { rev: number; season: string; pack: Pack }>();
+const cache = new WeakMap<Terrain, { key: string; pack: Pack }>();
 /** その季節の雪庇・割れ目。1 回だけ調べて覚えておく */
 export function packOf(t: Terrain): Pack {
-  const c = cache.get(t);
-  if (c && c.season === t.season.id) return c.pack;
+  const c = cache.get(t), key = `${t.season.id}${t.season.month}/${t.season.day}`;
+  if (c && c.key === key) return c.pack;
   const pack = build(t);
-  cache.set(t, { rev: t.rev, season: t.season.id, pack });
+  cache.set(t, { key, pack });
   return pack;
 }
 
 function build(t: Terrain): Pack {
-  const out: Pack = { cornices: [], cracks: [], strays: [], grid: new Map(), cgrid: new Map() };
+  const out: Pack = { cornices: [], cracks: [], strays: [], grid: new Map(), cgrid: new Map(), open: seasonOpen(t.season.month, t.season.day) };
   const id = t.season.id;
   if (id === 'winter' || id === 'spring') findCornices(t, out);
-  if (id === 'spring' || id === 'summer') findCracks(t, out);
+  if (id === 'spring' || id === 'rainy' || id === 'summer') findCracks(t, out);
   if (id === 'winter' || id === 'spring') findStrays(t, out);
   const put = (g: Map<number, number[]>, x: number, z: number, i: number) => { const k = key(x, z), a = g.get(k); if (a) a.push(i); else g.set(k, [i]); };
   out.cornices.forEach((c, i) => put(out.grid, c.x, c.z, i));
@@ -72,20 +75,23 @@ function findCornices(t: Terrain, out: Pack) {
   const { nx, nz, h, cell, snow, exposure } = t, H = (ix: number, iz: number) => h[iz * nx + ix];
   const known = t.region.id === 'alps' ? KNOWN.map((k) => ({ ...k, pts: k.pts.map(xzOf(t)) })) : [];
   const spring = t.season.id === 'spring';
+  // 山行の前の冬に雪を運んだ風（wind.ts の、雪の日の風の向き）。その風下の側には、はじめから雪庇がある
+  const past = windToward('snow', t.season.id), px = Math.sin(past), pz = Math.cos(past), fresh: Cornice[] = [];
   for (let iz = 3; iz < nz - 3; iz++) for (let ix = 3; ix < nx - 3; ix++) {
     const i = iz * nx + ix;
     if (snow[i] < 0.3 || exposure[i] < 110 || t.ground[i] === S.FOREST) continue;
     const y = h[i], x = ix * cell, z = iz * cell;
     let kn: (typeof known)[number] | undefined;
-    // 稜線：風の向き（北西〜南東、北〜南、西〜東）の両どなりより高い
-    for (const [ox, oz] of [[1, 1], [0, 1], [1, 0]]) {
+    // 稜線：向かい合う両どなりより高い
+    let made = false, late = false;
+    for (const [ox, oz] of [[1, 1], [0, 1], [1, 0], [1, -1]]) {
       const l = Math.hypot(ox, oz), A = H(ix - ox, iz - oz), B = H(ix + ox, iz + oz), B2 = H(ix + 2 * ox, iz + 2 * oz);
-      if (A > y || B >= y) continue;
+      if (A > y || B > y || (A === y && B === y)) continue;
       const lee = (y - B2) / (2 * l * cell), wind = (y - A) / (l * cell);
       kn ??= known.find((k) => lineDist(k.pts, x, z) < 220);
-      const sides = kn?.both ? [1, -1] : [1];
-      let made = false;
-      for (const s of sides) {
+      for (const s of [1, -1]) {
+        const lees = ((ox * px + oz * pz) / l) * s > 0.5 || (!!kn?.both && Math.abs((ox * px + oz * pz) / l) > 0.5);
+        if (lees ? made && !kn?.both : late) continue;
         const drop = s > 0 ? lee : (y - H(ix - 2 * ox, iz - 2 * oz)) / (2 * l * cell), up = s > 0 ? wind : (y - B) / (l * cell);
         // 風上はなだらかで、風下が急に落ちる所に張り出す。岩の切り立った稜線（風上も急）では小さい
         if (drop < (kn ? 0.45 : 0.6) || up > 0.95) continue;
@@ -105,17 +111,19 @@ function findCornices(t: Terrain, out: Pack) {
         while (half < cell * 0.62 && clear(half) && clear(-half)) half += 1.5;
         half = Math.min(half - 1.5, cell * 0.62);
         if (half < 3) continue;
-        out.cornices.push({ x: cx, z: cz, dx, dz, w: Math.min(w, 5.5), half, known: !!kn });
-        made = true;
+        const cap = Math.min(w, 5.5);
+        if (lees) { out.cornices.push({ x: cx, z: cz, dx, dz, w: cap, cap, half, known: !!kn }); made = true; } else { fresh.push({ x: cx, z: cz, dx, dz, w: 0, cap, half, known: !!kn }); late = true; }
       }
-      if (made) break;
     }
   }
+  out.cornices.push(...fresh);
 }
 
+/** 割れ目の開き：雪がとけるにつれて広がる（5 月上旬 0.45、梅雨の終わり 0.76、8 月上旬 1。推定） */
+export const seasonOpen = (month: number, day: number) => clamp(0.45 + (0.55 * (dayOfYear(month, day) - 124)) / 93, 0.25, 1.1);
+
 function findCracks(t: Terrain, out: Pack) {
-  const { nx, nz, h, cell, flags, snow } = t, summer = t.season.id === 'summer';
-  const grow = summer ? 1 : 0.45;
+  const { nx, nz, h, cell, flags, snow } = t;
   const add = (kind: Crack['kind'], x: number, z: number, ax: number, az: number, half: number, w: number, depth: number) => {
     if (!inField(t, x, z, 12)) return;
     // 登山道の上には置かない（夏道・雪渓の道は、割れ目をよけて付けられている）
@@ -131,10 +139,10 @@ function findCracks(t: Terrain, out: Pack) {
     const ux = gx / g, uz = gz / g, u = hash2(ix, iz, 31), jx = x + 6 * (u - 0.5), jz = z + 6 * (hash2(ix, iz, 32) - 0.5);
     // 上の縁：岩との境目のすき間（シュルンド）
     const ex = Math.round(ix + ux * 1.4), ez = Math.round(iz + uz * 1.4);
-    if (!(flags[ez * nx + ex] & F.SNOWFIELD) && t.ground[ez * nx + ex] === S.ROCK && u < 0.7) { add('schrund', jx + ux * 5, jz + uz * 5, -uz, ux, 6 + 4 * u, (0.7 + 0.8 * u) * grow, 3 + 5 * hash2(ix, iz, 33)); continue; }
+    if (!(flags[ez * nx + ex] & F.SNOWFIELD) && t.ground[ez * nx + ex] === S.ROCK && u < 0.7) { add('schrund', jx + ux * 5, jz + uz * 5, -uz, ux, 6 + 4 * u, 0.7 + 0.8 * u, 3 + 5 * hash2(ix, iz, 33)); continue; }
     // 傾きが下で急になる所（引きのばされる）
     const yu = heightBase(t, x + ux * 15, z + uz * 15), yd = heightBase(t, x - ux * 15, z - uz * 15), bend = (h[i] - yd) / 15 - (yu - h[i]) / 15;
-    if (bend > 0.06 && u < 0.45) add('crack', jx, jz, -uz, ux, 5 + 6 * u, (0.5 + 0.9 * hash2(ix, iz, 34)) * grow, 1.5 + 5 * hash2(ix, iz, 35));
+    if (bend > 0.06 && u < 0.45) add('crack', jx, jz, -uz, ux, 5 + 6 * u, 0.5 + 0.9 * hash2(ix, iz, 34), 1.5 + 5 * hash2(ix, iz, 35));
   }
   // 沢の上に残った雪の橋：川の線が、深い残雪の下をくぐる所
   const ponds = t.places.filter((p) => p.kind === 'pond');
@@ -185,8 +193,12 @@ function findStrays(t: Terrain, out: Pack) {
 // ---------------------------------------------------------------- 山行の間の状態
 
 export interface SnowState {
-  /** 山行のあいだに育った（崩れた）分の倍率 */
+  /** 前からの雪庇の、とけた残りの割合（0.7〜1） */
   grow: number;
+  /** 山行のあいだに風が運んで付いた雪：吹いていく向き（45°ごと、0 が南、2 が東）の 8 つに分けて積む。1 で、その尾根の形なりの大きさ */
+  drift: number[];
+  /** 山行のあいだにとけて、割れ目が広がった分 */
+  open: number;
   /** 登山道の踏み跡 0（消えた）〜1（よく踏まれて固い） */
   trace: number;
   /** 自分の足跡（新しい順ではなく、歩いた順。x・z・向き） */
@@ -199,7 +211,7 @@ export interface SnowState {
 }
 /** 人の多さから、出発のときの踏み跡（推定：週末は濃い） */
 export const newSnowState = (season: string, weekend: boolean, busy = 1): SnowState => ({
-  grow: 1, trace: season === 'winter' ? clamp((weekend ? 0.85 : 0.6) * busy, 0, 1) : season === 'spring' ? 0.9 : 1, prints: [], gone: new Set(), goneCrack: new Set(), seen: {}, strayM: 0,
+  grow: 1, drift: [0, 0, 0, 0, 0, 0, 0, 0], open: 0, trace: season === 'winter' ? clamp((weekend ? 0.85 : 0.6) * busy, 0, 1) : season === 'spring' ? 0.9 : 1, prints: [], gone: new Set(), goneCrack: new Set(), seen: {}, strayM: 0,
 });
 
 const PRINTS = 900;
@@ -209,12 +221,31 @@ const once = (s: GameState, k: string, gap: number, text: string, level: 'info' 
   say(s, text, level, banner);
 };
 
+const DIRS = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => [Math.sin((k * Math.PI) / 4), Math.cos((k * Math.PI) / 4)]);
+/** いまの張り出し（m）：前からの分と、この山行の風で付いた分。風の真下の側ほどよく育つ */
+export function corniceW(c: Cornice, q?: SnowState): number {
+  if (!q) return c.w;
+  let add = 0;
+  for (let k = 0; k < 8; k++) if (q.drift[k]) add += q.drift[k] * Math.max(0, DIRS[k][0] * c.dx + DIRS[k][1] * c.dz) ** 2;
+  return Math.min(c.w * q.grow + c.cap * add, c.cap * 1.8);
+}
+/** いまの割れ目の幅と長さ。とけるほど広がり、雪の橋は短くなる */
+export function crackDims(P: Pack, c: Crack, q?: SnowState): { w: number; half: number } {
+  const open = Math.min(P.open + (q?.open ?? 0), 1.4);
+  return c.kind === 'bridge' ? { w: c.w, half: c.half * (1.2 - 0.35 * open) } : { w: c.w * open, half: c.half * (0.85 + 0.15 * open) };
+}
+
 /** 雪と風で、雪庇が育ち、踏み跡が消える。人が歩けば踏み跡は戻る（1 時間あたり。推定） */
 export function stepSnow(s: GameState, dt: number) {
   const q = s.snow, h = dt / 3600, w = s.weather.now;
+  // 気温の分だけ雪渓がとけて、割れ目が広がる（暖かい 1 日で 6% ほど。推定）
+  if (s.env.airC > 0) q.open = Math.min(0.4, q.open + s.env.airC * h * 0.0008);
   if (s.season.id !== 'winter' && s.season.id !== 'spring') return;
   const blow = smoothstep(7, 18, w.wind);
-  q.grow = clamp(q.grow + w.snowfall * (0.3 + blow) * 0.03 * h - (s.env.airC > 2 ? 0.01 * h : 0), 0.7, 1.8);
+  // 降る雪と、積もった新雪が風で運ばれて、風下の側に付く
+  const load = (w.snowfall * (0.3 + blow) * 0.03 + blow * smoothstep(5, 20, s.off.newSnow) * 0.012) * h;
+  if (load > 0) { const k = ((Math.round(s.wind.dir / (Math.PI / 4)) % 8) + 8) % 8; q.drift[k] = Math.min(0.9, q.drift[k] + load); }
+  if (s.env.airC > 2) { q.grow = Math.max(0.7, q.grow - 0.01 * h); for (let k = 0; k < 8; k++) q.drift[k] = Math.max(0, q.drift[k] - 0.01 * h); }
   const day = s.clock > 6 && s.clock < 15 ? 1 : 0, people = s.season.id === 'winter' ? 0.03 : 0.1;
   q.trace = clamp(q.trace * Math.exp(-h * (w.snowfall * 0.55 + (w.snowfall > 0.05 || s.off.newSnow > 5 ? blow * 0.35 : 0))) + day * people * h * (1 - w.snowfall), 0, 1);
   if (w.snowfall > 0.3 && q.prints.length) q.prints.splice(0, 3 * Math.ceil((q.prints.length / 3) * Math.min(1, w.snowfall * h * 0.8)));
@@ -226,6 +257,8 @@ const near = (g: Map<number, number[]>, x: number, z: number) => {
   return out;
 };
 
+/** これより小さい張り出しは、ないのと同じ（m） */
+export const MIN_W = 0.5;
 /** 雪庇の上か：over は縁から何 m 風下へ出ているか（負なら稜線の側） */
 export function corniceAt(t: Terrain, x: number, z: number, q?: SnowState): { i: number; c: Cornice; over: number; w: number } | null {
   const P = packOf(t);
@@ -233,8 +266,8 @@ export function corniceAt(t: Terrain, x: number, z: number, q?: SnowState): { i:
   let best: { i: number; c: Cornice; over: number; w: number } | null = null;
   for (const i of near(P.grid, x, z)) {
     if (q?.gone.has(i)) continue;
-    const c = P.cornices[i], rx = x - c.x, rz = z - c.z, side = Math.abs(rx * c.dz - rz * c.dx), over = rx * c.dx + rz * c.dz, w = c.w * (q?.grow ?? 1);
-    if (side > c.half || over < -12 || over > w + 1.5) continue;
+    const c = P.cornices[i], rx = x - c.x, rz = z - c.z, side = Math.abs(rx * c.dz - rz * c.dx), over = rx * c.dx + rz * c.dz, w = corniceW(c, q);
+    if (w < MIN_W || side > c.half || over < -12 || over > w + 1.5) continue;
     if (!best || Math.abs(over) < Math.abs(best.over)) best = { i, c, over, w };
   }
   return best;
@@ -244,8 +277,8 @@ export function crackAt(t: Terrain, x: number, z: number, q?: SnowState, pad = 0
   if (!P.cracks.length) return null;
   for (const i of near(P.cgrid, x, z)) {
     if (q?.goneCrack.has(i)) continue;
-    const c = P.cracks[i], rx = x - c.x, rz = z - c.z;
-    if (Math.abs(rx * c.ax + rz * c.az) < c.half + pad && Math.abs(rx * c.az - rz * c.ax) < c.w / 2 + pad) return { i, c };
+    const c = P.cracks[i], rx = x - c.x, rz = z - c.z, d = crackDims(P, c, q);
+    if (Math.abs(rx * c.ax + rz * c.az) < d.half + pad && Math.abs(rx * c.az - rz * c.ax) < d.w / 2 + pad) return { i, c };
   }
   return null;
 }
@@ -254,6 +287,8 @@ export function crackAt(t: Terrain, x: number, z: number, q?: SnowState, pad = 0
 export function corniceWeak(hard: number, thaw: number, newSnow: number): number {
   return 0.45 + 2.6 * (1 - hard) ** 1.5 + 1.2 * smoothstep(10, 60, thaw) + 0.5 * smoothstep(10, 40, newSnow);
 }
+/** 雪の橋の薄さ：季節が進むほど、暖かい日の午後ほど薄い（1 が、6 月ごろの朝。推定） */
+export const bridgeThin = (open: number, thaw: number) => clamp(0.7 + 1.64 * (open - 0.45), 0.4, 2) * (1 + 0.8 * smoothstep(10, 60, thaw));
 /** 張り出しの上を 1 m 歩いて踏み抜く確率（推定） */
 export const breakPerM = (over: number, w: number, load: number, weak: number) => clamp(0.09 * weak * (load / 80) ** 1.5 * (0.25 + over / w) ** 1.3, 0, 0.95);
 
@@ -316,7 +351,7 @@ export function snowMoved(s: GameState, moved: number, kg: number, busy: boolean
   const c = busy ? null : crackAt(t, p.x, p.z, q);
   if (c) {
     const soft = 1 - (cellNow(s, p.x, p.z).hard || 0.6), load = ((p.kg + kg) / 80) ** 1.3;
-    const pm = c.c.kind === 'bridge' ? 0.05 * (0.3 + 2.4 * soft) * load * (s.season.id === 'summer' ? 1.6 : 0.7) : crackHidden(s) ? 0.7 : 0.25;
+    const pm = c.c.kind === 'bridge' ? 0.05 * (0.3 + 2.4 * soft) * load * bridgeThin(packOf(t).open + q.open, s.off.thaw) : crackHidden(s) ? 0.7 : 0.25;
     if (r() < 1 - (1 - clamp(pm * lv, 0, 0.95)) ** (moved * 2)) fallCrack(s, c.i, c.c);
   } else if (snow > 0.5) {
     const b = crackAt(t, p.x, p.z, q, 7);

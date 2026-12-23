@@ -1,7 +1,7 @@
 // 雪庇・雪渓の割れ目・スノーブリッジ・雪の上の足跡を描く。場所と大きさは sim/snowpack.ts が決める
 import * as THREE from 'three';
 import { snowAt, type Terrain } from '../sim/terrain.ts';
-import { crackHidden, packOf, type Cornice } from '../sim/snowpack.ts';
+import { corniceW, crackDims, crackHidden, MIN_W, packOf, type Cornice } from '../sim/snowpack.ts';
 import { hash2 } from '../sim/trees.ts';
 import type { GameState } from '../sim/state.ts';
 import { LAYER_NEAR, patchMaterial, srgb } from './shared.ts';
@@ -38,7 +38,7 @@ export function createSnowFx() {
   /** 雪庇：断面（背・縁・先・下側のえぐれ）を、となりの雪庇までつなぐ */
   function buildLips(s: GameState, surf: Y, inNear: InNear) {
     const t = s.terrain, P: number[] = [], C: number[] = [], I: number[] = [];
-    const list = packOf(t).cornices.map((c, i) => ({ c, i })).filter((q) => !s.snow.gone.has(q.i) && inNear(q.c.x, q.c.z, 14));
+    const list = packOf(t).cornices.map((c, i) => ({ c, i })).filter((q) => !s.snow.gone.has(q.i) && inNear(q.c.x, q.c.z, 14)).map((q) => ({ i: q.i, c: { ...q.c, w: corniceW(q.c, s.snow) } })).filter((q) => q.c.w >= MIN_W);
     const ring = (x: number, z: number, dx: number, dz: number, w: number) => {
       const v = P.length / 3, top = surf(x, z) + 0.2 + 0.1 * w;
       const at = (k: number, y: number, col: THREE.Color) => { P.push(x + dx * k, y, z + dz * k); C.push(col.r, col.g, col.b); };
@@ -72,7 +72,7 @@ export function createSnowFx() {
           dx = a.dx; dz = a.dz; x = a.x - dz * side * u * a.half; z = a.z + dx * side * u * a.half;
           w = a.w * Math.sqrt(Math.max(0.01, 1 - u * u));
         }
-        const v = ring(x, z, dx, dz, w * s.snow.grow);
+        const v = ring(x, z, dx, dz, w);
         if (prev >= 0) join(prev, v);
         prev = v;
       }
@@ -116,8 +116,10 @@ export function createSnowFx() {
         prev = v;
       }
     };
-    packOf(t).cracks.forEach((c, i) => {
-      if (!inNear(c.x, c.z, 14)) return;
+    const pk = packOf(t);
+    pk.cracks.forEach((c0, i) => {
+      if (!inNear(c0.x, c0.z, 14)) return;
+      const c = { ...c0, ...crackDims(pk, c0, s.snow) };
       if (c.kind !== 'bridge') { strip(c.x, c.z, c.ax, c.az, c.half, c.w, i); return; }
       if (s.snow.goneCrack.has(i)) { strip(c.x, c.z, c.ax, c.az, c.half + 1, c.w * 1.3, i); return; }
       // 橋の部分は、少しくぼんで青く透ける
@@ -174,7 +176,7 @@ export function createSnowFx() {
     const id = s.season.id;
     group.visible = id !== 'autumn';
     if (!group.visible) return;
-    const q = s.snow, now = `${id}${s.terrain.region.id}${q.gone.size}/${q.goneCrack.size}/${crackHidden(s)}/${Math.round(q.grow * 8)}`;
+    const q = s.snow, now = `${id}${s.terrain.region.id}${q.gone.size}/${q.goneCrack.size}/${crackHidden(s)}/${Math.round(q.grow * 8)}/${q.drift.map((d) => Math.round(d * 8)).join('')}/${Math.round(q.open * 25)}`;
     if (redo || now !== sig) {
       sig = now;
       lip.geometry.dispose(); lip.geometry = buildLips(s, surf, inNear);

@@ -6,6 +6,8 @@ import { readFileSync } from 'node:fs';
 import { decodeCore } from '../src/sim/data.ts';
 import { buildTerrain, heightAt, hutGroundMax, hutParts, hutWaterFrac, insideHut, placeByName, waterNear, type Terrain } from '../src/sim/terrain.ts';
 import { tentSpots } from '../src/sim/tents.ts';
+import { COURSES, regionOfCourse } from '../src/sim/mountains.ts';
+import { hutInfo } from '../src/sim/huts.ts';
 import { HELIPADS } from '../src/sim/hutsites.ts';
 import { HUT_GSI } from '../src/sim/hutgsi.ts';
 import { HUT_TRAIL_GAP, WALL_MAX } from '../src/sim/hutplace.ts';
@@ -21,10 +23,18 @@ beforeAll(() => {
 const xz = (lat: number, lon: number) => [(lon - t.meta.lonW) * t.meta.mLon, (t.meta.latN - lat) * t.meta.mLat] as const;
 const label = (hb: { name: string; annex?: number }) => hb.name + (hb.annex ? `（別棟 ${hb.annex}）` : '');
 
-/** 実物の登山口（ヤマケイオンラインの登山口情報）。ゲームの点がここから 200 m 以内にあること */
+/**
+ * 実物の登山口。三股・新穂高はヤマケイオンラインの登山口情報、ほかは OpenStreetMap（登山口・バス停・駅の点）と、
+ * 地理院の登山道の線で確かめた位置。ゲームの点がここから 100 m 以内にあること
+ */
 const HEADS: { name: string; lat: number; lon: number }[] = [
   { name: '三股登山口', lat: 36.30359, lon: 137.75846 },
   { name: '新穂高温泉', lat: 36.28477, lon: 137.57465 },
+  { name: '上高地バスターミナル', lat: 36.24621, lon: 137.63528 },
+  { name: '中房温泉（燕岳登山口）', lat: 36.39277, lon: 137.74714 },
+  { name: '一ノ沢登山口', lat: 36.33266, lon: 137.77666 },
+  { name: '大正池バス停', lat: 36.22839, lon: 137.61969 },
+  { name: '西穂高口駅（新穂高ロープウェイ）', lat: 36.26805, lon: 137.60174 },
 ];
 
 describe('小屋の置き方', () => {
@@ -187,16 +197,37 @@ describe('ヘリポートとテント場', () => {
 
 describe('登山口', () => {
   for (const h of HEADS) {
-    it(`${h.name}：実物の登山口から 200 m 以内`, () => {
+    it(`${h.name}：実物の登山口から 100 m 以内`, () => {
       const p = placeByName(t, h.name)!;
       const [x, z] = xz(h.lat, h.lon);
-      expect(Math.hypot(p.x - x, p.z - z)).toBeLessThan(200);
+      expect(Math.hypot(p.x - x, p.z - z)).toBeLessThan(100);
     });
   }
+  it('コースの出発点と終点は、どれも上の登山口か、練習の山の登山口', () => {
+    const names = new Set(HEADS.map((h) => h.name));
+    const bad = COURSES.filter((c) => regionOfCourse(c.id) === 'alps').flatMap((c) => [c.stops[0], c.stops[c.stops.length - 1]]).filter((n) => placeByName(t, n)?.kind === 'trailhead' && !names.has(n));
+    expect([...new Set(bad)]).toEqual([]);
+  });
   it('三股登山口は駐車場の高さ（実物は約 1,330 m）', () => {
     const p = placeByName(t, '三股登山口')!;
     expect(p.y).toBeLessThan(1450);
     expect(p.y).toBeGreaterThan(1250);
+  });
+});
+
+/** 小屋の公式の書き方（指示書 16-4・18-7：小屋の公式サイトと長野県の山小屋の一覧で、本人の側が確かめた表から） */
+const NAMES = ['槍沢ロッヂ', '徳澤園', '徳沢ロッヂ', '北穂高小屋', '槍ヶ岳山荘', '涸沢小屋', '涸沢ヒュッテ', '蝶ヶ岳ヒュッテ', 'ヒュッテ西岳', 'ヒュッテ大槍', '南岳小屋', '岳沢小屋', '晴嵐荘', '水晶小屋', '穂高岳山荘',
+  '西穂山荘', '三俣山荘', '大天井ヒュッテ', '大天荘', '常念小屋', '横尾山荘', '燕山荘', '雲ノ平山荘', '大滝山荘'];
+describe('小屋の名前', () => {
+  it('公式の書き方のとおりで、地図の注記の書き方（ロッジ・徳沢園など）が残っていない', () => {
+    const have = new Set(t.huts.map((h) => h.name));
+    expect(NAMES.filter((n) => !have.has(n))).toEqual([]);
+    expect(t.places.filter((p) => /ロッジ|徳沢園|穂高小屋$/.test(p.name) && p.name !== '北穂高小屋').map((p) => p.name)).toEqual([]);
+  });
+  it('同じ名前の小屋が 2 つない・涸沢ヒュッテの定員は公式の 140 人', () => {
+    const main = t.huts.filter((h) => !h.annex).map((h) => h.name);
+    expect(main.filter((n, i) => main.indexOf(n) !== i)).toEqual([]);
+    expect(hutInfo('涸沢ヒュッテ')?.cap).toBe(140);
   });
 });
 
