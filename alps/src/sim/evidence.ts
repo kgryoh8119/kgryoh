@@ -4,6 +4,7 @@ import { PRACTICE } from './practice.ts';
 import { RIDGE_GEAR } from './ridgegear.ts';
 import { koyariRail } from './koyari.ts';
 import { ridgeWeight } from './ridge.ts';
+import { DAM, ICHI, ICHI_LOTS, ICHI_SPOTS } from './ichi.ts';
 import { fromLonLat, placeByName, type Terrain } from './terrain.ts';
 
 export type Sure = 'verified' | 'estimated';
@@ -67,6 +68,12 @@ function all(t: Terrain): Omit<Evidence, 'd'>[] {
       if (k) put(k[0], k[2], ['小槍', 'estimated', '塔の形は標高から 4 m 高くした。登る道・段・懸垂下降の線は推定', ['dem5', 'hutinfo']]);
     }
     for (const h of HUTS) { const p = placeByName(t, h.name); if (p) put(p.x, p.z, HUT[h.name] ?? HUT_REST); }
+    if (t.ichi) {
+      put(ICHI.x, ICHI.z, ['一ノ沢登山口', 'verified', '位置は地図の道の終点と、記録の写真の座標。建物の形は写真から。寸法と細かい位置は推定', ['vector', 'yamap']]);
+      for (const q of ICHI_SPOTS) { const p = ll(...q.at); put(p.x, p.z, [q.name, 'verified', '位置は記録の写真の座標、標高と距離は現地の標識から。標識が道のどちら側かは推定', ['yamap', 'vector']]); }
+      for (const q of ICHI_LOTS) put(q.at.x, q.at.z, [q.name, 'verified', '位置と広さは空中写真から。車の数と色は推定', ['photo']]);
+      put((DAM.a.x + DAM.b.x) / 2, (DAM.a.z + DAM.b.z) / 2, ['砂防の堰堤', 'verified', '位置と向きは空中写真から。高さと水通しの幅は推定', ['photo']]);
+    }
     for (const q of t.helipads) {
       let best: string | null = null, bd = 200;
       for (const n of Object.keys(PAD)) { const p = placeByName(t, n), d = p ? Math.hypot(p.x - q.x, p.z - q.z) : 1e9; if (d < bd) { bd = d; best = n; } }

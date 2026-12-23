@@ -3992,5 +3992,9 @@
 "一ノ沢登山口：広場": "Ichinosawa Trailhead: yard",
 "一ノ沢登山口：上から": "Ichinosawa Trailhead: from above",
 "砂防の堰堤": "Check dam",
-"一ノ沢の道：{}": "Ichinosawa trail: {0}"
+"一ノ沢の道：{}": "Ichinosawa trail: {0}",
+"位置は地図の道の終点と、記録の写真の座標。建物の形は写真から。寸法と細かい位置は推定": "Position from the road end on the map and photo coordinates in trip records. Building shapes from photos. Dimensions and exact placement are estimates",
+"位置は記録の写真の座標、標高と距離は現地の標識から。標識が道のどちら側かは推定": "Position from photo coordinates in trip records; elevation and distance from on-site signs. Which side of the trail the sign stands on is an estimate",
+"位置と広さは空中写真から。車の数と色は推定": "Position and size from aerial photos. The number and colors of cars are estimates",
+"位置と向きは空中写真から。高さと水通しの幅は推定": "Position and direction from aerial photos. Height and spillway width are estimates"
 }
