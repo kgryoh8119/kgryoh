@@ -4036,5 +4036,7 @@
 "火星": "Mars",
 "木星": "Jupiter",
 "土星": "Saturn",
-"一番星が見える：{}（{}の空）": "The evening star is out: {0} (in the {1} sky)"
+"一番星が見える：{}（{}の空）": "The evening star is out: {0} (in the {1} sky)",
+"単位": "Units",
+"道標や看板は、日本の山と同じくメートルのままです。": "Signposts and signs in the mountains stay in meters, as in Japan."
 }

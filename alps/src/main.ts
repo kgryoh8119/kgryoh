@@ -1,6 +1,7 @@
 // 起動：地形データを読み込み → タイトル（燕山荘からの朝の景色）→ 計画・パッキング → 山行。
 // 入力 → シミュレーション（src/sim）→ 描画（src/render）と表示（src/ui）
-import { installLang, lang, setLang } from './i18n/index.ts';
+import { installLang, lang, setLang, setUnits } from './i18n/index.ts';
+import { units } from './i18n/units.ts';
 import { fetchData } from './sim/data.ts';
 import { buildTerrain, cloneTerrain, placeByName, heightAt, inField, nearestTrailInside, standY, type Terrain } from './sim/terrain.ts';
 import { doyOf, urgentReason, newGame, step, isEnded, setHour, enterHut, type Action, type Input } from './sim/game.ts';
@@ -438,7 +439,12 @@ function openCheck() {
 }
 $('tCheck').addEventListener('click', () => openCheck());
 $('tLang').addEventListener('click', () => { setLang(lang() === 'en' ? 'ja' : 'en'); syncLang(); });
-const syncLang = () => { $('tLang').textContent = lang() === 'en' ? '🌐 日本語' : '🌐 English'; };
+$('tUnit').addEventListener('click', () => { setUnits(units() === 'us' ? 'metric' : 'us'); syncLang(); });
+const syncLang = () => {
+  $('tLang').textContent = lang() === 'en' ? '🌐 日本語' : '🌐 English';
+  $('tUnit').classList.toggle('hidden', lang() !== 'en');
+  $('tUnit').textContent = units() === 'us' ? 'Units: ft / mi / °F' : 'Units: m / km / °C';
+};
 syncLang();
 $('ckBack').addEventListener('click', () => (check && state ? screen(null) : screen('title')));
 $('ckList').addEventListener('click', () => openCheck());

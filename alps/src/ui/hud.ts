@@ -1,7 +1,8 @@
 // 歩いているときの表示：時刻・天気・標高、体の状態の棒、小さな地図、次の目的地、仲間、できごと、滑落の操作、
 // 下から出る板（持ち物と体・山小屋の設備・地図・記録・メニュー）
 import { dinnerAt } from '../sim/hutday.ts';
-import { lang, LANG_LABEL, setLang, tr } from '../i18n/index.ts';
+import { height, lang, LANG_LABEL, setLang, setUnits, tr } from '../i18n/index.ts';
+import { UNIT_LABEL, units } from '../i18n/units.ts';
 import { koyariSection } from './koyari.ts';
 import { wbgtLabel } from '../sim/heat.ts';
 import { HOT, legNotes } from '../sim/legs.ts';
@@ -630,6 +631,7 @@ export function createHud(o: HudOpts): Hud {
         sec('文字の大きさ', pick(TEXT_LABEL, comfort.text, (v) => o.comfort({ text: v }))),
         sec('操作する手', pick(HAND_LABEL, comfort.hand, (v) => o.comfort({ hand: v })), '<p class="note">「右手だけ」「左手だけ」にすると、スティックとボタンが同じ側に集まる。</p>'),
         sec('🌐 言葉 / Language', pick(LANG_LABEL, lang(), setLang), '<p class="note">英語は下訳です。小屋や山の名前は、読みのローマ字で出します。</p>'),
+        ...(lang() === 'en' ? [sec('単位', pick(UNIT_LABEL, units(), setUnits), '<p class="note">道標や看板は、日本の山と同じくメートルのままです。</p>')] : []),
         sec('', grid('grid2',
           btn('山の名前', o.labelsOn() ? '表示している' : '隠している', () => { o.labels(!o.labelsOn()); syncLabels(); renderSheet(s); }, o.labelsOn()),
           btn('星座線（夜）', o.starLines() ? '表示している' : '隠している', () => { o.setStarLines(!o.starLines()); renderSheet(s); }, o.starLines()),
@@ -854,7 +856,7 @@ export function createHud(o: HudOpts): Hud {
       const w = WEATHER[s.weather.kind];
       $('wxIcon').textContent = s.light < 0.25 && s.weather.kind === 'clear' ? '🌙' : w.icon;
       $('wxTxt').innerHTML = `${esc(w.label)} ${s.env.airC.toFixed(0)}℃<br><small>体感 ${s.env.feelOut.toFixed(0)}℃・風 ${s.env.windOut.toFixed(0)} m/s</small>`;
-      $('alt').textContent = Math.round(p.y).toLocaleString();
+      [$('alt').textContent, $('altU').textContent] = height(p.y);
       const sc = $('btnScale');
       sc.textContent = s.slowReason ? '×1 ⚠' : s.scaleCap && s.scaleCap < s.timeScale ? `×${s.scaleCap} ${helpTarget(s, 22) ? '🙋' : s.hives.some((h) => h.stage === 1 || h.stage === 2) ? '🐝' : s.koyari ? '🧗' : '🚁'}` : `×${s.timeScale}`;
       sc.title = s.slowReason ?? (s.scaleCap && s.scaleCap < s.timeScale ? 'まわりのようすが分かるように、早送りを弱めている' : '時間の早さ');

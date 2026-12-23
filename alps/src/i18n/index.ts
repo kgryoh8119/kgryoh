@@ -3,6 +3,7 @@
 // 辞書の {} は入れかわる所。英語では {0} {1} … で順番を入れかえられる
 import EN from './en.json';
 import PLACES from './places.json';
+import { saveUnits, toUS, units, type Units } from './units.ts';
 
 export type Lang = 'ja' | 'en';
 const KEY = 'alps.lang';
@@ -157,7 +158,22 @@ export function toEn(s: string): string {
   return r;
 }
 /** 今の言葉で出す文（キャンバスに書く文字など） */
-export const tr = (s: string): string => (lang() === 'en' && JA.test(s) ? toEn(s) : s);
+export const tr = (s: string): string => (lang() === 'en' ? show(s) : s);
+/** 英語の画面に出す文：日本語なら訳し、単位の設定に合わせる */
+const show = (s: string): string => { const t = JA.test(s) ? toEn(s) : s; return units() === 'us' ? toUS(t) : t; };
+/** 高さの数字と単位を分けて出す所（画面の右上） */
+export function height(m: number): [string, string] {
+  const us = lang() === 'en' && units() === 'us';
+  return [Math.round(us ? m * 3.28084 : m).toLocaleString(), us ? 'ft' : 'm'];
+}
+/** 単位を変える。英語で出しているときは、その場で書きかえる */
+export function setUnits(u: Units) {
+  if (u === units()) return;
+  const en = lang() === 'en';
+  if (en) turnOff();
+  saveUnits(u);
+  if (en) { turnOn(); for (const f of subs) f(); }
+}
 
 const ATTRS = ['title', 'aria-label', 'placeholder', 'alt'];
 /** 訳す前の文字（日本語に戻すときに使う） */
@@ -170,13 +186,13 @@ function keep(n: Node, k: string, ja: string, en: string) {
 function apply(n: Node) {
   if (n.nodeType === 3) {
     const v = n.nodeValue!;
-    if (JA.test(v)) { const t = toEn(v); if (t !== v) { keep(n, '', v, t); n.nodeValue = t; } }
+    if (JA.test(v) || units() === 'us') { const t = show(v); if (t !== v) { keep(n, '', v, t); n.nodeValue = t; } }
     return;
   }
   if (n.nodeType !== 1) return;
   const e = n as HTMLElement;
   if (e.tagName === 'SCRIPT' || e.tagName === 'STYLE' || e.tagName === 'TEXTAREA' || e.dataset?.ja !== undefined) return;
-  for (const a of ATTRS) { const v = e.getAttribute(a); if (v && JA.test(v)) { const t = toEn(v); if (t !== v) { keep(e, a, v, t); e.setAttribute(a, t); } } }
+  for (const a of ATTRS) { const v = e.getAttribute(a); if (v && (JA.test(v) || units() === 'us')) { const t = show(v); if (t !== v) { keep(e, a, v, t); e.setAttribute(a, t); } } }
   for (let c = e.firstChild; c; c = c.nextSibling) apply(c);
 }
 function undo(n: Node) {

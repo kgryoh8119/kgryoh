@@ -418,7 +418,7 @@ export function createPlanUi(opts: {
       <tr><th></th>${q.slots.map((s) => `<th>${s.h}時</th>`).join('')}</tr>
       <tr><th>天気</th>${q.slots.map((s) => `<td>${WEATHER[s.kind].icon}<small>${WEATHER[s.kind].label.replace(/（.*/, '')}</small></td>`).join('')}</tr>
       <tr><th>気温</th>${q.slots.map((s) => `<td>${Math.round(s.temp)}℃</td>`).join('')}</tr>
-      <tr><th>風</th>${q.slots.map((s) => `<td${s.wind >= 12 ? ' class="hot"' : ''}>${Math.round(s.wind)} m</td>`).join('')}</tr>
+      <tr><th>風</th>${q.slots.map((s) => `<td${s.wind >= 12 ? ' class="hot"' : ''}>${Math.round(s.wind)} m/s</td>`).join('')}</tr>
       <tr><th>体感</th>${q.slots.map((s) => `<td${s.feel <= -20 ? ' class="hot"' : ''}>${Math.round(s.feel)}℃</td>`).join('')}</tr></table>
       ${q.why.length ? `<p class="fcWhy">${q.why.map(esc).join('<br>')}</p>` : ''}`;
     const lv = Math.max(...days.map((q) => q.level)) as 0 | 1 | 2;

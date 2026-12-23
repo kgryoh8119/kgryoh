@@ -1149,6 +1149,7 @@ body:has(#sheet:not(.hidden)) #offc { display: none; }
 
 /* 言葉の切り替え（16-6） */
 .titleBox #tLang { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 10px); right: calc(env(safe-area-inset-right, 0px) + 12px); width: auto; padding: 8px 14px; font-size: calc(13px * var(--fs)); border-radius: 999px; z-index: 2; }
+.titleBox #tUnit { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 10px); left: calc(env(safe-area-inset-left, 0px) + 12px); width: auto; padding: 8px 14px; font-size: calc(13px * var(--fs)); border-radius: 999px; z-index: 2; }
 body.en #banner.danger::before { content: '▲ Danger '; }
 body.en .titleBox h1 { letter-spacing: 0.01em; }
 @media (max-height: 520px) { body.en #repelBtns button.far span::after { content: '(out of reach)'; } }
