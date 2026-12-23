@@ -1853,6 +1853,12 @@ function fromHash() {
   // #cam=km,横,高さ,見るkm,見る横,見る高さ ：コースの上の決まった所から決まった所を見る（リンクで場面を共有できる）
   const cm = q.get('cam')?.split(',').map(Number);
   if (cm && cm.length >= 5) setCamMode('fixed', { name: '指定のカメラ', pos: () => posX(course, cm[0] * 1000 * SCALE, cm[1], cm[2]), look: () => posX(course, cm[3] * 1000 * SCALE, cm[4], cm[5] ?? 1.5) });
+  // #xy=x,y,高さ,見るx,見るy,見る高さ ：地図の座標（m）で決めたカメラ（スタートの待機場所などコースの外を見る）
+  const xy = q.get('xy')?.split(',').map(Number);
+  if (xy && xy.length >= 5 && xy.every(Number.isFinite)) {
+    const at = (x: number, y: number, h: number) => new THREE.Vector3(x, G.stand(x, y) + h, -y);
+    setCamMode('fixed', { name: '指定のカメラ', pos: () => at(xy[0], xy[1], xy[2]), look: () => at(xy[3], xy[4], xy[5] ?? 1.5) });
+  }
   const tvShot = q.get('shot') as keyof typeof TV | null; // #shot=bike など：中継のカメラに固定
   if (tvShot && TV[tvShot]) setCamMode('fixed', TV[tvShot]());
   if (q.get('hl') !== null) { startHighlight(); sceneIdx = +(q.get('hl') || 0); } // #hl=0 でハイライトを最初から（数字はその場面から）
