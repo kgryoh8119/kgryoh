@@ -23,6 +23,7 @@ import { placeTentSites } from './tents.ts';
 import { MYO, makeMyojin, myoHeight, myoShore, myoWalkY, myoWarp, type Myojin } from './myojin.ts';
 import { TAISHO, inMarsh, inTaishoFan, inTaishoWood, taishoEdge, taishoHeight, taishoShore } from './taisho.ts';
 import { TAISHO_BLDS } from './taishoblds.ts';
+import { TRIPLE, tripleHeight } from './alpsgear.ts';
 import { ICHI_LOTS, ICHI_SPOTS, ichiHeight, ichiRills, makeIchi, type Ichi } from './ichi.ts';
 import { KAPPA, kappaHeight, kappaShore, kappaWalkY, kappaWarp, makeKappa, type Kappa } from './kappabashi.ts';
 
@@ -402,6 +403,8 @@ function classifyGround(t: Terrain) {
     if (t.kappa && g === S.FOREST && inMarsh(ix * t.cell, iz * t.cell)) g = (ix * 7 + iz * 13) % 17 === 0 ? S.FOREST : S.MEADOW; // ところどころに木立が残る
     // 大正池の西の岸：地図の記号は荒れ地だが、写真では林。上堀沢の土砂の押し出しだけが白い
     else if (t.kappa && (g === S.MEADOW || g === S.FOREST) && inTaishoWood(ix * t.cell, iz * t.cell)) g = inTaishoFan(ix * t.cell, iz * t.cell) ? S.SCREE : S.FOREST;
+    // 東鎌尾根の三連ハシゴの壁は、茶色い岩
+    if (t.kappa && Math.hypot(ix * t.cell - TRIPLE.x, iz * t.cell - TRIPLE.z) < 24) g = S.ROCK;
     ground[i] = g;
   }
 }
@@ -1138,7 +1141,7 @@ export function heightBase(t: Terrain, x: number, z: number): number {
   if (t.ridge) y += ridgeDelta(t.ridge, x, z);
   if (t.sites) y = siteHeight(t.sites, x, z, y);
   if (t.myojin) y = taishoHeight(x, z, myoHeight(x, z, y));
-  if (t.ichi) y = ichiHeight(t.ichi, x, z, y);
+  if (t.ichi) y = tripleHeight(x, z, ichiHeight(t.ichi, x, z, y));
   return t.kappa ? kappaHeight(x, z, y) : y;
 }
 

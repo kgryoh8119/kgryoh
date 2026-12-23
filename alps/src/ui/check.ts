@@ -3,10 +3,11 @@ import { kappaXZ } from '../sim/kappabashi.ts';
 import { myoXZ } from '../sim/myojin.ts';
 import { TAISHO } from '../sim/taisho.ts';
 import { DAM, ICHI_LOTS, ichiXZ } from '../sim/ichi.ts';
+import { TRIPLE } from '../sim/alpsgear.ts';
 import { koyariRail, railAt } from '../sim/koyari.ts';
 import type { Terrain, Place } from '../sim/terrain.ts';
 import { guideposts } from '../sim/guideposts.ts';
-import { fromLonLat, heightAt, nearestTrailInside, placeByName } from '../sim/terrain.ts';
+import { fromLonLat, heightAt, nearestTrail, nearestTrailInside, placeByName } from '../sim/terrain.ts';
 import { roomBox, roomFor } from '../sim/interior.ts';
 import { treesNear } from '../sim/trees.ts';
 import { SEASONS, type Fall, type SeasonId } from '../sim/season.ts';
@@ -232,6 +233,11 @@ export function checkSpots(t: Terrain): Spot[] {
     kami('ビジターセンターと小梨平', 36.24975, 137.6395, 2.4, 0.5, 90);
     kami('赤い三角屋根のホテル', 36.24272, 137.62842, 2.4, 0.45, 110);
     kami('ウェストン碑', 36.24706, 137.62664, 2.9, 0.3, 18);
+    // 梓川の右岸の木道：木にさえぎられないよう、道の上の目の高さから
+    for (const [name, lat, lon] of [['梓川右岸の木道（岳沢の湿原）', 36.2546, 137.63795], ['梓川右岸の木道（明神の手前）', 36.25228, 137.6612]] as const) {
+      const [x, z] = fromLonLat(t, lon, lat), h = nearestTrail(t, x, z), P = h.trail.pts, a = P[Math.max(0, h.index - 1)], b = P[Math.min(P.length - 1, h.index + 3)];
+      out.push({ group: '上高地', name, ...aim([a.x, a.z, heightAt(t, a.x, a.z) + 2.3], [b.x, b.z, heightAt(t, b.x, b.z) + 0.6]), place: '明神', stand: { x: a.x, z: a.z } });
+    }
     kami('明神', 36.25005, 137.6673, 2.6, 0.5, 70);
     kami('明神池と嘉門次小屋', 36.25276, 137.66443, 2.8, 0.5, 80);
     kami('徳沢', 36.2655, 137.6903, 2.8, 0.5, 100);
@@ -247,6 +253,16 @@ export function checkSpots(t: Terrain): Spot[] {
     lake('大正池：上から', [5000, 21900, 190], [5020, 21540, 0], [5118, 21590]);
     lake('田代池', [5520, 20860, 7], [5570, 20800, 4], [5480, 20800]);
     lake('田代湿原', [5432, 20822, 6.2], [5480, 20750, 5.2], [5440, 20800]);
+    // 東鎌尾根の三連ハシゴ（鞍部から見上げる・横から）、西岳の下、ザイテングラート
+    const gear = (name: string, a: [number, number, number], b: [number, number, number], place: string) => {
+      const s = nearestTrailInside(t, a[0], a[1], 40, 1);
+      out.push({ group: '難所・名所', name, ...aim([a[0], a[1], heightAt(t, a[0], a[1]) + a[2]], [b[0], b[1], heightAt(t, b[0], b[1]) + b[2]]), place, stand: s ? { x: s.x, z: s.z } : undefined });
+    };
+    const T = (s: number, r: number): [number, number] => [TRIPLE.x + TRIPLE.dx * s - TRIPLE.dz * r, TRIPLE.z + TRIPLE.dz * s + TRIPLE.dx * r];
+    gear('東鎌尾根の三連ハシゴ（鞍部から）', [...T(-19, 1.5), 1.8], [...T(1, 0), 1], '水俣乗越');
+    gear('東鎌尾根の三連ハシゴ（横から）', [...T(-10, 24), 14], [...T(0, 0), 0.5], '水俣乗越');
+    gear('西岳の下の長いハシゴ', [10290, 9592, 2.2], [10306, 9611, 1], '西岳');
+    gear('ザイテングラートの鎖場と短いハシゴ', [7946, 14313, 2.5], [7930, 14316, 1], 'ザイテングラード');
     // 一ノ沢登山口：見る所と見る先（座標と、その地面からの高さ）
     const ichi = (name: string, a: [number, number, number], b: [number, number, number]) => {
       const s = nearestTrailInside(t, b[0], b[1], 80, 4);

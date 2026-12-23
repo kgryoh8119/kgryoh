@@ -3,6 +3,7 @@
 // その中で勾配が条件に合う所に置く（ハシゴはいちばん急な所、木道は平らな所）。
 import { clamp } from './noise.ts';
 import { HELIPADS, type PadSite } from './hutsites.ts';
+import { ALPS_SEGS } from './alpsgear.ts';
 import { applyRidgeGear } from './ridgegear.ts';
 import { practiceOf } from './practice.ts';
 import { kappaBridge } from './kappabashi.ts';
@@ -35,24 +36,15 @@ export const SPOTS: Spot[] = [
   // ---- クサリとハシゴ
   // 槍ヶ岳の穂先は yari.ts（調べた位置にハシゴ・鎖・足場を置く）
   // 穂高・大キレットの岩稜は ridgegear.ts（区間の表）
-  // ザイテングラート
-  { at: 'ザイテングラード', r: 500, y: [2600, 2960], kind: 'chain', g: 0.65 },
-  // 東鎌尾根：ヒュッテ大槍〜水俣乗越〜ヒュッテ西岳はハシゴが続く
-  { at: '水俣乗越', r: 1800, y: [2480, 2880], kind: 'chain', g: 0.6 },
-  { at: '水俣乗越', r: 1800, y: [2480, 2880], kind: 'ladder', g: 0.95 },
+  // 東鎌尾根・ザイテングラートも ridgegear.ts
   // ---- 木の階段
   // 合戦尾根の下のほう（中房温泉の登山口から）
   { at: '中房温泉（燕岳登山口）', r: 1300, y: [1460, 1780], kind: 'stairs', g: 0.3 },
-  // 燕山荘の直下
-  { at: '燕山荘', r: 450, y: [2560, 2695], kind: 'stairs', g: 0.35 },
   // 西穂高口駅から西穂山荘への樹林
   { at: '西穂高口駅（新穂高ロープウェイ）', r: 900, y: [2150, 2330], kind: 'stairs', g: 0.35 },
   // 三股からの登り
   { at: '三股', r: 1200, y: [1380, 1700], kind: 'stairs', g: 0.4 },
-  // ---- 木道
-  // 上高地（梓川沿い・明神池・岳沢湿原）
-  { at: '河童橋', r: 2600, y: [1490, 1600], kind: 'board', gMax: 0.1 },
-  { at: '明神', r: 900, y: [1500, 1600], kind: 'board', gMax: 0.1 },
+  // ---- 木道（上高地・小池新道・燕山荘の直下の階段は、調べた位置：alpsgear.ts）
   // 鏡平の池のまわり・雲ノ平・双六池
   { at: '鏡平', r: 230, y: [2250, 2310], kind: 'board', gMax: 0.15 },
   { at: '雲ノ平', r: 1500, y: [2400, 2650], kind: 'board', gMax: 0.15 },
@@ -139,18 +131,22 @@ export function applyFeatures(t: Terrain) {
     .filter((q) => !!q.p);
   // 練習の山：始点と終点（緯度・経度）と長さで決めた区間。道の上の点のうち、両端からの距離の和が長さと同じくらいのもの
   const ll = ([lat, lon]: [number, number]) => ({ x: (lon - t.meta.lonW) * t.meta.mLon, z: (t.meta.latN - lat) * t.meta.mLat });
-  const segs = (practiceOf(t.region.id)?.segs ?? []).map((s) => ({ s, a: ll(s.a), b: ll(s.b) }));
+  const segs = (alps ? ALPS_SEGS : practiceOf(t.region.id)?.segs ?? []).map((s) => ({ s, a: ll(s.a), b: ll(s.b) }));
   const sand = (practiceOf(t.region.id)?.sand ?? []).map((L) => L.map(ll));
   if (alps) applyRidgeGear(t, paths);
-  for (const tr of paths) {
+  // 梓川の右岸の道は地形図では幅のある道（track）。木道の区間だけ、そこにも付ける
+  for (const tr of alps ? t.trails.filter((q) => q.kind !== 'road') : paths) {
     if (tr.oneway) continue;
+    const wide = tr.kind !== 'path';
     for (const { s, a, b } of segs) for (const p of tr.pts) {
+      if (wide && s.kind !== 'board') continue;
       if (Math.hypot(p.x - a.x, p.z - a.z) + Math.hypot(p.x - b.x, p.z - b.z) > s.len + 10) continue;
       // 推定の長い区間は、階段は急な所・木道はゆるい所だけ
       if (s.sure === 'estimated' && (s.kind === 'stairs' ? Math.abs(p.grade) < 0.16 : s.kind === 'board' && Math.abs(p.grade) > 0.16)) continue;
       if (s.kind === 'chain') p.chain = true;
       else p.feat = s.kind;
     }
+    if (wide) { tidyRuns(tr.pts); continue; }
     for (const L of sand) for (const p of tr.pts) if (nearLine(L, p.x, p.z, 14)) p.sand = true;
     for (const p of tr.pts) {
       const g = Math.abs(p.grade);

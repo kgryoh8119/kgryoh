@@ -28,6 +28,7 @@ export function addRoads(
     for (let i = 0; i + 1 < P.length; i++) {
       const p1 = P[i], p2 = P[i + 1];
       if (!inNear(p1.x, p1.z, 3) || !inNear(p2.x, p2.z, 3)) { prev = -1; continue; }
+      if (p1.feat === 'board' && p2.feat === 'board') { prev = -1; continue; } // 木道は trail.ts
       const p0 = P[Math.max(0, i - 1)], p3 = P[Math.min(P.length - 1, i + 2)];
       const L = Math.hypot(p2.x - p1.x, p2.z - p1.z), n = Math.max(1, Math.ceil(L / STEP));
       // 折れ線の角だけを丸める（点は必ず通る）。m は接線の長さ

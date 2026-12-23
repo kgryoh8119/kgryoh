@@ -7445,58 +7445,62 @@
   {
    "id": "hg_ladder",
    "kind": "ladder",
-   "name": "東鎌尾根のハシゴの続く所",
+   "name": "東鎌尾根の三連ハシゴ",
    "route": "higashigama",
    "start": {
-    "lat": 36.337925,
-    "lon": 137.657397,
-    "ele": 2804
+    "lat": 36.33727,
+    "lon": 137.66481
    },
-   "end": {
-    "lat": 36.337447,
-    "lon": 137.664689,
-    "ele": 2583
-   },
-   "distAlongRouteM": [
-    300,
-    1100
+   "lengthM": 16,
+   "basis": "写真の座標 5 件が 15 m 以内でそろう",
+   "sure": "verified",
+   "sources": [
+    "https://yamap.com/activities/7681882",
+    "https://yamap.com/activities/34456323",
+    "https://yamap.com/activities/4170683",
+    "https://yamap.com/activities/25996976",
+    "https://yamap.com/activities/26077475"
    ],
-   "lengthM": 800,
-   "basis": "DEM の斜度と区間の並び（ヒュッテ大槍〜水俣乗越はハシゴが続くと言われる）",
-   "sure": "estimated",
-   "note": "OSM にこの区間の ladder / safety_rope / assisted_trail の記載が無い（この範囲で 0 件）ため、位置・長さはルートの標高の形（国土地理院 DEM）と、一般に知られた区間の並びからの推定。現地・出典での確認が要る。",
-   "eleRange": [
-    2583,
-    2804
-   ]
+   "note": "公開の山行記録の写真に付いた座標（2026-12-23 に確認）。写真と文は使わない。長さと傾きは地形の高さの差（鞍部と岩の頭で約 16 m）からの推定。"
+  },
+  {
+   "id": "hg_ladder2",
+   "kind": "ladder",
+   "name": "西岳の下の長いハシゴ",
+   "route": "higashigama",
+   "start": {
+    "lat": 36.33685,
+    "lon": 137.67745
+   },
+   "lengthM": 8,
+   "basis": "写真の座標 2 件が 5 m 以内でそろう",
+   "sure": "verified",
+   "sources": [
+    "https://yamap.com/activities/34456323",
+    "https://yamap.com/activities/4170683"
+   ],
+   "note": "公開の山行記録の写真に付いた座標（2026-12-23 に確認）。写真と文は使わない。長さは推定。"
   },
   {
    "id": "hg_chain",
    "kind": "chain",
-   "name": "東鎌尾根の鎖",
+   "name": "西岳の下の鎖場",
    "route": "higashigama",
    "start": {
-    "lat": 36.337746,
-    "lon": 137.667187,
-    "ele": 2539
+    "lat": 36.33718,
+    "lon": 137.67708
    },
    "end": {
-    "lat": 36.336892,
-    "lon": 137.670093,
-    "ele": 2477
+    "lat": 36.337,
+    "lon": 137.67727
    },
-   "distAlongRouteM": [
-    1383,
-    1683
-   ],
-   "lengthM": 300,
-   "basis": "同上",
+   "lengthM": 26,
+   "basis": "写真の座標 1 件",
    "sure": "estimated",
-   "note": "OSM にこの区間の ladder / safety_rope / assisted_trail の記載が無い（この範囲で 0 件）ため、位置・長さはルートの標高の形（国土地理院 DEM）と、一般に知られた区間の並びからの推定。現地・出典での確認が要る。",
-   "eleRange": [
-    2478,
-    2541
-   ]
+   "sources": [
+    "https://yamap.com/activities/26077475"
+   ],
+   "note": "公開の山行記録の写真に付いた座標（2026-12-23 に確認）。写真と文は使わない。始まりと終わりは推定。"
   },
   {
    "id": "jt_ladder",
@@ -7585,30 +7589,42 @@
   {
    "id": "st_chain",
    "kind": "chain",
-   "name": "ザイテングラートの岩尾根",
+   "name": "ザイテングラートの鎖場",
    "route": "seiten",
    "start": {
-    "lat": 36.295167,
-    "lon": 137.653634,
-    "ele": 2625
+    "lat": 36.29451,
+    "lon": 137.65113
    },
    "end": {
-    "lat": 36.294304,
-    "lon": 137.649855,
-    "ele": 2873
+    "lat": 36.29436,
+    "lon": 137.6507
    },
-   "distAlongRouteM": [
-    800,
-    1300
+   "lengthM": 42,
+   "basis": "写真の座標 3 件が 20 m 以内でそろう",
+   "sure": "verified",
+   "sources": [
+    "https://yamap.com/activities/26130960",
+    "https://yamap.com/activities/4743743",
+    "https://yamap.com/activities/12274163"
    ],
-   "lengthM": 500,
-   "basis": "区間の並び",
-   "sure": "estimated",
-   "note": "OSM にこの区間の ladder / safety_rope / assisted_trail の記載が無い（この範囲で 0 件）ため、位置・長さはルートの標高の形（国土地理院 DEM）と、一般に知られた区間の並びからの推定。現地・出典での確認が要る。",
-   "eleRange": [
-    2625,
-    2873
-   ]
+   "note": "公開の山行記録の写真に付いた座標（2026-12-23 に確認）。写真と文は使わない。始まりと終わりは推定。"
+  },
+  {
+   "id": "st_ladder",
+   "kind": "ladder",
+   "name": "ザイテングラートの短いハシゴ",
+   "route": "seiten",
+   "start": {
+    "lat": 36.29444,
+    "lon": 137.65085
+   },
+   "lengthM": 5,
+   "basis": "写真の座標 1 件（鎖場の 3 件と同じ所）",
+   "sure": "verified",
+   "sources": [
+    "https://yamap.com/activities/4743743"
+   ],
+   "note": "公開の山行記録の写真に付いた座標（2026-12-23 に確認）。写真と文は使わない。実物は 2.5〜3 m ほど。道の点が 5 m おきなので、ゲームでは 5 m。"
   },
   {
    "id": "ks_ladder",

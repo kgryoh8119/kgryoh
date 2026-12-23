@@ -3996,5 +3996,18 @@
 "位置は地図の道の終点と、記録の写真の座標。建物の形は写真から。寸法と細かい位置は推定": "Position from the road end on the map and photo coordinates in trip records. Building shapes from photos. Dimensions and exact placement are estimates",
 "位置は記録の写真の座標、標高と距離は現地の標識から。標識が道のどちら側かは推定": "Position from photo coordinates in trip records; elevation and distance from on-site signs. Which side of the trail the sign stands on is an estimate",
 "位置と広さは空中写真から。車の数と色は推定": "Position and size from aerial photos. The number and colors of cars are estimates",
-"位置と向きは空中写真から。高さと水通しの幅は推定": "Position and direction from aerial photos. Height and spillway width are estimates"
+"位置と向きは空中写真から。高さと水通しの幅は推定": "Position and direction from aerial photos. Height and spillway width are estimates",
+"位置は、何件かの記録の写真の座標がそろう所。長さと傾きは写真と地形からの推定": "Placed where photo coordinates from several trip records agree. Length and angle are estimated from photos and terrain",
+"ザイテングラートの鎖場": "Chains on Seitengrat",
+"ザイテングラートの短いハシゴ": "Short ladder on Seitengrat",
+"東鎌尾根の三連ハシゴ": "Triple ladder on Higashi-Kama Ridge",
+"西岳の下の長いハシゴ": "Long ladder below Mt. Nishi",
+"西岳の下の鎖場": "Chains below Mt. Nishi",
+"大天荘と大天井ヒュッテのあいだのハシゴ": "Ladder between Daitenso and Otensho Hutte",
+"左俣岳のやせた所の鎖": "Chain on the narrow part of Mt. Hidarimata",
+"梓川右岸の木道（岳沢の湿原）": "Boardwalk on the right bank (Dakesawa marsh)",
+"梓川右岸の木道（明神の手前）": "Boardwalk on the right bank (near Myojin)",
+"東鎌尾根の三連ハシゴ（鞍部から）": "Triple ladder on Higashi-Kama Ridge (from the saddle)",
+"東鎌尾根の三連ハシゴ（横から）": "Triple ladder on Higashi-Kama Ridge (from the side)",
+"ザイテングラートの鎖場と短いハシゴ": "Chains and short ladder on Seitengrat"
 }
