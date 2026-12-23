@@ -197,7 +197,7 @@ export function prepareHutSites(meta: { lonW: number; latN: number; mLon: number
         else { hd -= 0.4; const [wx, wz] = world(0, -Math.sign(gv) * 0.4); x = wx; z = wz; }
       }
       if (!ok && !def.main) continue;
-      if (hw < 1.2 || hd < 1.2) continue;
+      if (!def.bit && (hw < 1.2 || hd < 1.2)) continue;
       // 床：床の中のいちばん高い地面に合わせる。急な斜面では山側を少し（1.5 m まで）切る
       let lo = Infinity, hi = -Infinity;
       for (let i = 0; i <= 8; i++) for (let j = 0; j <= 12; j++) { const y = nat(...world((i / 4 - 1) * hw, (j / 6 - 1) * hd)); lo = Math.min(lo, y); hi = Math.max(hi, y); }
@@ -211,7 +211,8 @@ export function prepareHutSites(meta: { lonW: number; latN: number; mLon: number
     for (const d of site.decks ?? []) {
       const k: Deck = { x: ax + d.e, z: az + d.s, rot: azRot(d.az), hw: d.W / 2, hd: d.L / 2, y: main.floor + (d.dy ?? -0.15), def: d };
       main.info.decks.push(k);
-      add({ x: k.x, z: k.z, rot: k.rot, hw: k.hw, hd: k.hd, y: k.y, kind: 'flat', r: 0 });
+      const m = d.inset ?? 0;
+      add({ x: k.x, z: k.z, rot: k.rot, hw: k.hw - m, hd: k.hd - m, y: k.y, kind: 'flat', r: 0 });
     }
     for (const b of out) cuts.push(() => add({ x: b.x, z: b.z, rot: b.rot, hw: b.hw, hd: b.hd, y: b.floor - 0.15, kind: 'cut', r: 0 }));
     S.boxes.set(siteKey(pl), out);

@@ -4,13 +4,14 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { decodeCore } from '../src/sim/data.ts';
-import { buildTerrain, heightAt, hutGroundMax, hutParts, hutWaterFrac, insideHut, placeByName, waterNear, type Terrain } from '../src/sim/terrain.ts';
+import { buildTerrain, heightAt, hutGroundMax, hutParts, hutWaterFrac, insideHut, placeByName, trailDistAt, waterNear, type Terrain } from '../src/sim/terrain.ts';
 import { tentSpots } from '../src/sim/tents.ts';
 import { COURSES, regionOfCourse } from '../src/sim/mountains.ts';
 import { hutInfo } from '../src/sim/huts.ts';
 import { HELIPADS } from '../src/sim/hutsites.ts';
 import { HUT_GSI } from '../src/sim/hutgsi.ts';
 import { HUT_TRAIL_GAP, WALL_MAX } from '../src/sim/hutplace.ts';
+import { fenceHit, yardFences } from '../src/sim/yardfence.ts';
 import { TREE_SP, treeAt, treesNear } from '../src/sim/trees.ts';
 
 const D = new URL('../public/data/alps/', import.meta.url);
@@ -187,6 +188,27 @@ describe('ヘリポートとテント場', () => {
     }
     expect(n).toBeGreaterThan(100);
     expect(bad).toEqual([]);
+  });
+
+  it('槍ヶ岳山荘：表の棟がどれも表の位置に立ち、本館が最初にある', () => {
+    const hs = t.huts.filter((h) => h.name === '槍ヶ岳山荘' && h.block), defs = hs[0].block!.site.blocks;
+    expect(hs.map((h) => h.block!.def)).toEqual(defs);
+    expect(defs.filter((d) => !d.bit).length).toBe(20);
+    // 棟どうしの位置の差が、表の差と同じ（道や水をよけて動かされていない）
+    const [m] = hs;
+    for (const h of hs) expect(Math.hypot(h.x - m.x - (h.block!.def.e - defs[0].e), h.z - m.z - (h.block!.def.s - defs[0].s))).toBeLessThan(0.3);
+  });
+
+  it('槍ヶ岳山荘の広場の柵：登山道をふさがず、すり抜けられない', () => {
+    const f = yardFences(t);
+    expect(f.length).toBe(1);
+    const [ax, az, bx, bz] = f[0], l = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / l, uz = (bz - az) / l;
+    expect(l).toBeGreaterThan(6);
+    for (let q = 0; q <= l; q += 0.5) expect(trailDistAt(t, ax + ux * q, az + uz * q)).toBeGreaterThan(1.2);
+    const mx = (ax + bx) / 2, mz = (az + bz) / 2;
+    expect(fenceHit(t, mx - uz, mz + ux, mx + uz, mz - ux)).toBe(true);
+    expect(fenceHit(t, mx + uz, mz - ux, mx - uz, mz + ux)).toBe(true);
+    expect(fenceHit(t, mx - uz, mz + ux, mx - uz + ux, mz + ux + uz)).toBe(false);
   });
 
   it('槍ヶ岳山荘のテント場にテントが張られる', () => {

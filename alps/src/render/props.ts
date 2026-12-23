@@ -243,7 +243,7 @@ export function createProps(): Props {
 
   const glow = { value: 0 };
   const hutMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: 'hut', glow });
-  let hutMeshes: { mesh: THREE.Mesh; hb: HutBox }[] = [];
+  let hutMeshes: { mesh: THREE.Mesh; hb: HutBox; reach: number }[] = [];
 
   // 登山道の帯・鎖・ルートの目印
   const trailMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), { key: 'trail' });
@@ -321,8 +321,25 @@ export function createProps(): Props {
       h.mesh.geometry.dispose();
       for (const c of h.mesh.children) { const m = c as THREE.Mesh; m.geometry.dispose(); const mm = m.material as THREE.MeshLambertMaterial; mm.map?.dispose(); mm.dispose(); }
     }
-    hutMeshes = t.huts.map((hb) => {
+    // 実物の外形から置いた小屋は、別棟の形も本館の 1 つにまとめる（描画の回数を減らす）
+    const owner = new Map<string, HutBox>();
+    for (const hb of t.huts) if (hb.block && !hb.annex) owner.set(hb.placeId, hb);
+    const kids = new Map<HutBox, HutBox[]>();
+    for (const hb of t.huts) { const o = hb.block && hb.annex ? owner.get(hb.placeId) : undefined; if (o) kids.set(o, [...(kids.get(o) ?? []), hb]); }
+    const merged = new Set([...kids.values()].flat());
+    hutMeshes = t.huts.filter((hb) => !merged.has(hb)).map((hb) => {
       const b = hutGeometry(hb, t);
+      let reach = Math.max(hb.hw, hb.hd);
+      const inv = new THREE.Matrix4().makeRotationY(hb.rot).setPosition(hb.x, 0, hb.z).invert(), geos = [b.geo], clears = b.clear ? [b.clear] : [];
+      for (const k of kids.get(hb) ?? []) {
+        const c = hutGeometry(k, t), m = new THREE.Matrix4().makeRotationY(k.rot).setPosition(k.x, 0, k.z).premultiply(inv);
+        geos.push(c.geo.applyMatrix4(m));
+        if (c.clear) clears.push(c.clear.applyMatrix4(m));
+        if (c.board) { const p = new THREE.Vector3(c.board.x, c.board.y, c.board.z).applyMatrix4(m); b.board = { ...c.board, x: p.x, y: p.y, z: p.z, ry: c.board.ry + k.rot - hb.rot }; }
+        reach = Math.max(reach, Math.hypot(k.x - hb.x, k.z - hb.z) + Math.max(k.hw, k.hd));
+      }
+      if (geos.length > 1) { b.geo = mergeGeometries(geos); for (const q of geos) q.dispose(); }
+      if (clears.length > 1) b.clear = mergeGeometries(clears); else b.clear = clears[0];
       const mesh = new THREE.Mesh(b.geo, hutMat);
       mesh.position.set(hb.x, 0, hb.z);
       mesh.rotation.y = hb.rot;
@@ -331,7 +348,7 @@ export function createProps(): Props {
       mesh.layers.set(LAYER_FAR);
       // 名前の看板
       if (hb.name && b.board) {
-        const plane = new THREE.Mesh(new THREE.PlaneGeometry(b.board.w, b.board.h), patchMaterial(new THREE.MeshLambertMaterial({ map: boardTexture(hb.name) }), { key: 'hut-board' }));
+        const plane = new THREE.Mesh(new THREE.PlaneGeometry(b.board.w, b.board.h), patchMaterial(new THREE.MeshLambertMaterial({ map: boardTexture(hb.name, b.board.wood) }), { key: 'hut-board' }));
         plane.position.set(b.board.x, b.board.y, b.board.z);
         plane.rotation.y = b.board.ry;
         plane.layers.set(LAYER_FAR);
@@ -344,7 +361,7 @@ export function createProps(): Props {
         mesh.add(cm);
       }
       group.add(mesh);
-      return { mesh, hb };
+      return { mesh, hb, reach };
     });
   }
 
@@ -722,7 +739,7 @@ export function createProps(): Props {
     const t = s.terrain;
     // 小屋：近景の四角の中なら近景で描く
     for (const h of hutMeshes) {
-      const near = inNear(h.hb.x, h.hb.z, Math.max(h.hb.hw, h.hb.hd) + 2);
+      const near = inNear(h.hb.x, h.hb.z, h.reach + 2);
       h.mesh.layers.set(near ? LAYER_NEAR : LAYER_FAR);
       for (const c of h.mesh.children) c.layers.set(near ? LAYER_NEAR : LAYER_FAR);
     }

@@ -10,6 +10,7 @@ import { clamp } from '../sim/noise.ts';
 import { S, F, hutsNear, insideHut, groundAt, trailDistAt, type Terrain } from '../sim/terrain.ts';
 import type { TrailFeat } from '../sim/features.ts';
 import { onBare } from '../sim/landmarks.ts';
+import { cutAtYard, yardY } from '../sim/yardfence.ts';
 import { hash2 } from '../sim/trees.ts';
 import { FLOWER_SHAPES, flowerAt } from '../sim/zukan.ts';
 import { buildHosaki } from './hosaki.ts';
@@ -117,14 +118,14 @@ export function buildTrailDetail(
     // 幅のある道（track）は roadribbon.ts。木道の区間だけここで作る
     const wide = tr.kind !== 'path';
     if (tr.oneway || (wide && !tr.pts.some((p) => p.feat === 'board'))) continue;
-    const P = tr.pts;
+    const P = cutAtYard(t, tr.pts);
     // 範囲の中の区間ごとにつなぐ
     let run: RunPt[] = [];
     const flush = () => { if (run.length >= 2) buildRun(run, tr.id); run = []; };
     for (let i = 0; i + 1 < P.length; i++) {
       const a = P[i], b = P[i + 1];
       const near = Math.min(Math.hypot(a.x - px, a.z - pz), Math.hypot(b.x - px, b.z - pz)) < DETAIL_R && inNear(a.x, a.z, 3) && inNear(b.x, b.z, 3);
-      if (!near || (wide && !(a.feat === 'board' && b.feat === 'board')) || (!a.feat && !b.feat && onBare(t, a.x, a.z) && onBare(t, b.x, b.z))) { flush(); continue; }
+      if (!near || (wide && !(a.feat === 'board' && b.feat === 'board')) || (!a.feat && !b.feat && ((onBare(t, a.x, a.z) && onBare(t, b.x, b.z)) || (yardY(t, a.x, a.z) !== null && yardY(t, b.x, b.z) !== null)))) { flush(); continue; }
       if (!run.length) run.push({ x: a.x, z: a.z, chain: !!a.chain, feat: undefined });
       // 区間の設備：両端が同じ設備のときだけ
       run.push({ x: b.x, z: b.z, chain: !!(a.chain && b.chain), feat: a.feat && a.feat === b.feat ? a.feat : undefined });
@@ -511,6 +512,8 @@ export function buildTrailDetail(
     const ky = bridgeWalkY(t, x, z);
     if (ky !== null) return ky;
     for (const p of pads) if ((x - p.x) ** 2 + (z - p.z) ** 2 < p.r * p.r) return p.y;
+    const yy = yardY(t, x, z);
+    if (yy !== null) return Math.max(yy, surf(x, z));
     const ty = siteDeckY(t.sites, x, z);
     if (ty !== null) return ty;
     const l = grid.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));

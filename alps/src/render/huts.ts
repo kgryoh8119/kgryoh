@@ -104,7 +104,7 @@ const masonry = (base: THREE.Color) => (_x: number, _y: number, _z: number, tri:
 export interface HutBuild {
   geo: THREE.BufferGeometry;
   /** 名前の看板を貼る場所（小屋の座標）。別棟にはない */
-  board?: { x: number; y: number; z: number; ry: number; w: number; h: number };
+  board?: { x: number; y: number; z: number; ry: number; w: number; h: number; /** 白木の板に黒い字 */ wood?: boolean };
   /** 透ける所（入口の風よけの波板） */
   clear?: THREE.BufferGeometry;
 }
@@ -461,17 +461,17 @@ export function hutGeometry(hb: HutBox, t: Terrain): HutBuild {
   };
 }
 
-/** 小屋の名前の看板（焦げ茶の板に白い字） */
-export function boardTexture(name: string): THREE.CanvasTexture {
+/** 小屋の名前の看板（焦げ茶の板に白い字。wood は白木の板に黒い字） */
+export function boardTexture(name: string, wood = false): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 512; c.height = 96;
   const g = c.getContext('2d')!;
-  g.fillStyle = '#3a2a1e';
+  g.fillStyle = wood ? '#b98552' : '#3a2a1e';
   g.fillRect(0, 0, c.width, c.height);
   g.globalAlpha = 0.15;
-  for (let i = 0; i < 9; i++) { g.fillStyle = i % 2 ? '#20160e' : '#5a4430'; g.fillRect(0, i * 11, c.width, 3); }
+  for (let i = 0; i < 9; i++) { g.fillStyle = i % 2 ? '#20160e' : wood ? '#e2b483' : '#5a4430'; g.fillRect(0, i * 11, c.width, 3); }
   g.globalAlpha = 1;
-  g.fillStyle = '#f4efe4';
+  g.fillStyle = wood ? '#1d1712' : '#f4efe4';
   const size = Math.min(70, Math.floor(480 / Math.max(1, [...name].length)));
   g.font = `bold ${size}px "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif`;
   g.textAlign = 'center';

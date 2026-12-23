@@ -5,10 +5,9 @@ import { heightAt, trailDistAt, type HutBox, type Terrain } from '../sim/terrain
 import type { BlockInfo, Deck } from '../sim/hutplace.ts';
 import { hash2 } from '../sim/trees.ts';
 import { Parts, stairPlan, type HutBuild } from './huts.ts';
+import { C, P0 } from './hutcolor.ts';
+import { sansoGeometry } from './yarisanso.ts';
 
-const C = (r: number, g: number, b: number) => new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
-/** 表の色（写真・空中写真で見た色）。画面の明るさの処理で鮮やかになりすぎるぶん、灰色へ寄せて少し暗くする */
-const P0 = (c: [number, number, number]) => { const m = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11; return C(...(c.map((v) => (v + (m - v) * 0.22) * 0.84) as [number, number, number])); };
 const GLASS = C(46, 56, 66), DOOR = C(84, 58, 40), STONE = C(126, 122, 114), PLANK = C(132, 112, 92), TABLE = C(176, 118, 66), FRAME = C(128, 52, 40), BLACK = C(34, 34, 38);
 const tmp = new THREE.Color();
 const masonry = (_x: number, _y: number, _z: number, tri: number) => tmp.copy(STONE).multiplyScalar(0.78 + 0.4 * hash2(tri >> 1, 7, 41));
@@ -19,6 +18,7 @@ type P3 = [number, number, number];
 
 export function blockGeometry(hb: HutBox, info: BlockInfo, t: Terrain): HutBuild {
   const { site, def, front, lower } = info;
+  if (site.style === 'sanso') return sansoGeometry(hb, info, t);
   const P = new Parts();
   const winter = t.season.id === 'winter';
   const cs = Math.cos(hb.rot), sn = Math.sin(hb.rot);
@@ -172,7 +172,7 @@ export function blockGeometry(hb: HutBox, info: BlockInfo, t: Terrain): HutBuild
 }
 
 /** テラス（板張り・石畳）：地面はテラスの高さにならしてある。低い側は石垣と柱、落差のあるふちに手すり */
-function deckGeometry(P: Parts, hb: HutBox, d: Deck, t: Terrain) {
+export function deckGeometry(P: Parts, hb: HutBox, d: Deck, t: Terrain) {
   const c0 = Math.cos(hb.rot), s0 = Math.sin(hb.rot), rel = d.rot - hb.rot, cs = Math.cos(d.rot), sn = Math.sin(d.rot);
   const world = (u: number, v: number): [number, number] => [d.x + u * cs + v * sn, d.z - u * sn + v * cs];
   const loc = (u: number, v: number): [number, number] => { const [x, z] = world(u, v); const dx = x - hb.x, dz = z - hb.z; return [dx * c0 - dz * s0, dx * s0 + dz * c0]; };
@@ -184,12 +184,14 @@ function deckGeometry(P: Parts, hb: HutBox, d: Deck, t: Terrain) {
   };
   const td = (u: number, v: number) => trailDistAt(t, ...world(u, v));
   const T = 1.2, nu = Math.max(1, Math.round((d.hw * 2) / T)), nv = Math.max(1, Math.round((d.hd * 2) / T)), tu = (d.hw * 2) / nu, tv = (d.hd * 2) / nv;
-  const FLAG = C(160, 154, 144);
+  const FLAG = C(160, 154, 144), YARD = t.season.id === 'winter' ? C(226, 231, 240) : C(172, 168, 160);
   for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
     const u = -d.hw + (i + 0.5) * tu, v = -d.hd + (j + 0.5) * tv;
     if (inHut(u, v, -0.3)) continue;
     const k = hash2(i + Math.round(d.x), j + Math.round(d.z), 51);
-    if (d.def.kind === 'stone') box(tu - 0.07, 0.2, tv - 0.07, u, d.y - 0.05, v, FLAG.clone().multiplyScalar(0.78 + 0.34 * k));
+    if (d.def.kind === 'gravel') { /* 地面のまま */ }
+    else if (d.def.kind === 'yard') box(tu, 0.14, tv, u, d.y - 0.03, v, YARD.clone().multiplyScalar(0.9 + 0.12 * hash2((i + Math.round(d.x)) >> 1, (j + Math.round(d.z)) >> 1, 53) + 0.05 * k));
+    else if (d.def.kind === 'stone') box(tu - 0.07, 0.2, tv - 0.07, u, d.y - 0.05, v, FLAG.clone().multiplyScalar(0.78 + 0.34 * k));
     else for (let q = 0; q < 4; q++) box(tu - 0.01, 0.12, tv / 4 - 0.02, u, d.y - 0.01, v + ((q + 0.5) / 4 - 0.5) * tv, PLANK.clone().multiplyScalar(0.84 + 0.26 * hash2(i, j * 4 + q, 52)));
     // ふちの下：石垣（ならした土の面を隠す）
     for (const [eu, ev, on] of [[1, 0, i === nu - 1], [-1, 0, i === 0], [0, 1, j === nv - 1], [0, -1, j === 0]] as [number, number, boolean][]) {
@@ -207,7 +209,7 @@ function deckGeometry(P: Parts, hb: HutBox, d: Deck, t: Terrain) {
   }
   if (d.def.bare || t.season.id === 'winter') return;
   // テーブルと長いす
-  const [dv, du] = d.def.kind === 'stone' ? [5.4, 5] : [2.6, 3.2];
+  const [dv, du] = d.def.kind === 'stone' ? [5.4, 5] : d.def.kind === 'gravel' ? [1.85, 3.2] : [2.6, 3.2];
   for (let v = -d.hd + 1.6; v <= d.hd - 1.4; v += dv) for (let u = -d.hw + 1.5; u <= d.hw - 1.3; u += du) {
     if (td(u, v) < 1.9 || inHut(u, v, 1.7)) continue;
     box(1.7, 0.06, 0.62, u, d.y + 0.72, v, TABLE);

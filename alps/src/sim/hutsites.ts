@@ -39,6 +39,23 @@ export interface SiteBlock {
   small?: boolean;
   /** 名前の看板を付ける棟（なければ本館） */
   board?: boolean;
+  // ---- ここから下は、棟ごとに作り分ける小屋（HutSite.style）だけ。描き方は render/yarisanso.ts
+  /** 壁の材：panel 平らなパネル・board 横板・vboard 縦板・tin トタン・block コンクリートブロック */
+  mat?: 'panel' | 'board' | 'vboard' | 'tin' | 'block';
+  /** 寄棟：斜めに落とす端（L+ は az の向きの端、L- は反対の端）。both で長さと幅が近ければ方形 */
+  hip?: 'L+' | 'L-' | 'both';
+  /** 扉を付けない（渡り・裾屋根など） */
+  door?: false;
+  /** 窓：band 上の階に間をつめて並べる・high 軒下の小さな窓・none なし・数 正面だけに並べる。なければ 2.6 m ごと */
+  win?: 'band' | 'high' | 'none' | number;
+  /** 石垣を見せず、壁を地面まで下ろす */
+  skirt?: boolean;
+  /** 壁の高さ（m）。なければ階の数から */
+  h?: number;
+  /** 軒先の白っぽい雨どい */
+  gutter?: boolean;
+  /** 建物に付く小さな造り：porch 玄関・bay 張り出し部屋と階段室・lean 風よけの差し掛け・tanks 貯水タンクの列 */
+  bit?: 'porch' | 'bay' | 'lean' | 'tanks';
 }
 
 export interface SiteDeck {
@@ -47,7 +64,10 @@ export interface SiteDeck {
   L: number;
   W: number;
   az: number;
-  kind: 'wood' | 'stone';
+  /** wood 板張り・stone 石畳・yard 砂利とコンクリートの広場・gravel 砂利のまま（テーブルだけ） */
+  kind: 'wood' | 'stone' | 'yard' | 'gravel';
+  /** 整地する範囲を、ふちから内へどれだけ縮めるか（m）。すぐ外が急な斜面の所 */
+  inset?: number;
   /** 床の高さ：本館の入口の階から（m）。既定は -0.15 */
   dy?: number;
   /** 手すりを付けない */
@@ -73,27 +93,49 @@ export interface HutSite {
   tanks?: number;
   /** 屋根に太陽光パネルを載せる棟の番号 */
   solar?: number[];
+  /** 棟ごとに材と屋根の形を作り分ける小屋（render/yarisanso.ts） */
+  style?: 'sanso';
 }
 
 const WHITE: Rgb = [232, 228, 218], DARK: Rgb = [58, 46, 40], ALU: Rgb = [198, 200, 202];
 
 /** 写真で形を確かめた小屋 */
 const DETAILED: Record<string, HutSite> = {
-  // 稜線に沿って南北 85 m。えんじの金属の壁と屋根。入口は東（登山道の側）。北の別棟は冬期小屋（公式「山荘正面の北側の建物」）
+  // 稜線に沿って南北 85 m。増築を重ねて、棟ごとに壁の材と色がちがう：本館だけサーモン色に塗ったパネル、ほかはオレンジ寄りの茶の板壁、
+  // 南の端はこげ茶のトタン。屋根はどれも明るい赤の金属（別館がいちばん濃い）。入口は東（登山道の側）。いちばん北の高い棟（別館）は冬期小屋。
+  // 色は 2023〜2026 年の写真を砂利の灰色にそろえて読んだ値。床と軒の高さ・小さな棟の用途・西の面は推定（根拠は data/sources/huts.json）
   槍ヶ岳山荘: {
-    lat: 36.3408, lon: 137.64565, kind: 'metal', wall: [150, 74, 68], trim: ALU, roof: [150, 48, 50], solar: [1],
+    lat: 36.3408, lon: 137.64565, kind: 'metal', wall: [200, 104, 86], trim: ALU, roof: [206, 80, 72], solar: [1, 3], style: 'sanso',
     blocks: [
-      { e: 11, s: -20.5, L: 17, W: 10, az: 17, fl: 2, main: true, front: 107, pitch: 0.3 },
-      { e: 5.5, s: -1, L: 25, W: 12.5, az: 18, fl: 2, front: 108, pitch: 0.28, below: 1 },
-      { e: 14.5, s: -35.5, L: 13, W: 10.5, az: 17, fl: 1, front: 107, pitch: 0.28 },
-      { e: -2.5, s: -31, L: 27, W: 9.5, az: 14, fl: 2, pitch: 0.3, below: 1 },
-      { e: -5, s: -12.5, L: 9.5, W: 6, az: 98, fl: 1, pitch: 0.25 },
-      { e: -4.5, s: 0, L: 14, W: 6.5, az: 170, fl: 1, pitch: 0.25, below: 1 },
-      { e: 12, s: -51.5, L: 16, W: 7, az: 91, fl: 2, pitch: 0.3 },
-      { e: 4, s: 21.5, L: 12, W: 5.5, az: 3, fl: 1, pitch: 0.3 },
-      { e: 24, s: -46.5, L: 12, W: 5, az: 35, fl: 1, small: true },
-      { e: -3, s: 41.5, L: 5.5, W: 4.5, az: 8, fl: 1, small: true },
-      { e: -8.5, s: 63, L: 5, W: 4.6, az: 12, fl: 1, small: true, y: 3073.8 },
+      { e: 9.5, s: -20, L: 17, W: 10, az: 20, fl: 2, main: true, front: 110, pitch: 0.3, y: 3080.5, mat: 'panel', win: 'band', door: false, gutter: true }, // 本館
+      { e: 4, s: -2, L: 21, W: 12, az: 20, fl: 2, front: 110, pitch: 0.28, y: 3079.3, mat: 'board', hip: 'L-', skirt: true, door: false, gutter: true, wall: [170, 106, 76] }, // 南館
+      { e: 14, s: -35, L: 14, W: 10.8, az: 19, fl: 1, front: 109, pitch: 0.28, y: 3082.2, mat: 'board', hip: 'L+', skirt: true, door: false, wall: [170, 106, 76], roof: [200, 102, 84] }, // 北館
+      { e: -2, s: -30.5, L: 26, W: 9.6, az: 15, fl: 2, pitch: 0.3, below: 1, mat: 'board', hip: 'L+', wall: [170, 106, 76], roof: [204, 92, 76] }, // 西館
+      { e: -5, s: -12.5, L: 9.5, W: 6, az: 98, fl: 1, pitch: 0.25, mat: 'board', wall: [170, 106, 76] }, // トイレ棟
+      { e: -6.5, s: 1.5, L: 9, W: 6, az: 20, fl: 1, pitch: 0.2, below: 1, shed: 290, mat: 'vboard', wall: [160, 98, 80] }, // 南館の西の低い棟
+      { e: 12.3, s: -51.5, L: 16.5, W: 7, az: 91, fl: 2, pitch: 0.3, y: 3084.7, mat: 'vboard', win: 'high', wall: [172, 96, 66], roof: [194, 62, 52] }, // 別館（冬期小屋）
+      { e: 3.9, s: 20.5, L: 9, W: 5.8, az: 2, fl: 1, pitch: 0.3, mat: 'vboard', hip: 'both', skirt: true, wall: [160, 98, 80] }, // 南の端の棟
+      { e: 24, s: -46.2, L: 12.5, W: 4.6, az: 32, fl: 1, small: true, mat: 'board', win: 2, wall: [164, 92, 64] }, // 北館の北東の細長い棟
+      { e: -3, s: 41.5, L: 5.5, W: 4.5, az: 8, fl: 1, small: true, mat: 'board', hip: 'both', win: 'none', wall: [185, 112, 82] }, // 外トイレ
+      { e: -8.5, s: 63, L: 5, W: 4.6, az: 12, fl: 1, small: true, y: 3073.8, mat: 'board', win: 1, wall: [185, 112, 82] },
+      { e: 23.7, s: -37.2, L: 9, W: 4, az: 37, fl: 1, small: true, front: 127, mat: 'board', hip: 'both', win: 3, wall: [164, 97, 70] }, // 診療所。実物は 3 m 東（道に近すぎるので寄せてある）
+      { e: -7.1, s: -42.5, L: 9.6, W: 4.5, az: 96, fl: 1, pitch: 0.25, mat: 'board', wall: [170, 106, 76] }, // 西館の北西の張り出し
+      { e: 17, s: -45, L: 6, W: 2.7, az: 0, fl: 1, small: true, h: 3.6, y: 3083.6, mat: 'board', win: 'none', door: false, wall: [206, 158, 104] }, // 北館と別館の渡り（階段室）
+      { e: 21.6, s: -53, L: 2.6, W: 2.6, az: 1, fl: 1, small: true, y: 3084.5, mat: 'vboard', win: 'none', wall: [172, 96, 66], roof: [194, 62, 52] }, // 別館の下屋
+      { e: 0.1, s: 9.1, L: 12, W: 4.5, az: 110, fl: 1, small: true, shed: 200, pitch: 0.25, skirt: true, mat: 'tin', win: 'none', door: false, wall: [130, 78, 62] }, // 南館の南の裾屋根
+      { e: 7.1, s: 12.6, L: 6.5, W: 2.6, az: 0, fl: 1, small: true, shed: 90, skirt: true, mat: 'tin', win: 'none', door: false, wall: [130, 78, 62] }, // 南館と南の端の棟の渡り
+      { e: 15.3, s: 21.9, L: 4.3, W: 4.3, az: 0, fl: 1, small: true, flat: true, mat: 'block', win: 'none', wall: [128, 128, 125] }, // 道の東の石の小屋
+      { e: 4.2, s: 26.9, L: 4, W: 5, az: 0, fl: 1, small: true, mat: 'tin', win: 'none', wall: [130, 52, 50] }, // 赤いトタンの物置
+      { e: 5.4, s: -33, L: 16, W: 2.8, az: 17, fl: 1, small: true, flat: true, y: 3082.2, mat: 'block', win: 'none', door: false, wall: [150, 146, 140], roof: [186, 184, 180] }, // 北館と西館のあいだの中庭の、灰色の平らな屋根（通路と見た。推定）
+      // 本館の正面に付く造り（床は本館と同じ高さ）と、南館の前の貯水タンク
+      { e: 15.3, s: -18.9, L: 3, W: 1.7, az: 20, fl: 1, small: true, front: 110, y: 3080.45, bit: 'porch', board: true },
+      { e: 14.45, s: -13.75, L: 3.8, W: 3.6, az: 20, fl: 1, small: true, front: 110, y: 3080.5, bit: 'bay' },
+      { e: 18.8, s: -25.7, L: 8.4, W: 3.4, az: 20, fl: 1, small: true, front: 110, y: 3080.3, bit: 'lean' },
+      { e: 11, s: 2.9, L: 10.6, W: 1.7, az: 21, fl: 1, small: true, front: 111, bit: 'tanks' },
+    ],
+    decks: [
+      { e: 19.6, s: -19.7, L: 18, W: 7.8, az: 22, kind: 'yard', dy: -0.35, inset: 1.7, rail: false, bare: true },
+      { e: 18.1, s: 2.8, L: 9.2, W: 3, az: 16, kind: 'gravel', dy: -3.6, inset: 0.8, rail: false },
     ],
   },
   // 山頂の北の、崖の上の狭い棚。茶色の横板張りの 2 階建てで、入口は北東（テラスの側）。北の棟は高い石垣の上

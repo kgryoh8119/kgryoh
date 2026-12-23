@@ -5,7 +5,8 @@
   "building": "国土地理院 地理院地図Vector（提供実験）ベクトルタイル z16 の建物の外形。scripts/hut-buildings.mjs で取得 → hut-buildings.json、src/sim/hutgsi.ts",
   "photo": "国土地理院 シームレス空中写真（seamlessphoto）、年度別空中写真 2014・2020 年（nendophoto）",
   "dem5a": "国土地理院 標高タイル DEM5A（航空レーザ測量、5 m 格子）。scripts/hut-dem5.mjs で取得 → src/sim/hutdem.ts",
-  "yamap": "YAMAP の山行記録の写真（撮影位置つき）"
+  "yamap": "YAMAP の山行記録の写真（撮影位置つき）",
+  "note": "note の山行記録の写真（記事 n5e51eebc205c・nddba1973f3de）。穂先の途中から見下ろした全景と、正面の広場。見て確かめただけで、画像は取り込んでいない（2026-12-23 に確認）"
  },
  "common_estimates": [
   "階の高さ 2.7 m、屋根の傾き、窓の数と並び、手すり・テーブルの形",
@@ -20,9 +21,11 @@
    ],
    "look": [
     "photo",
+    "note",
     "yamap"
    ],
-   "sure": "棟の数・位置・向き・屋根の色は verified。階数の一部・別棟の用途は estimated"
+   "sure": "大きな棟の数・並び・向き、屋根の形（切妻・寄棟・方形）と赤い縦はぜ、本館の壁（サーモンがかったパネル）、玄関・張り出し部屋・風よけ・板石・東のふちの板の柵と長い机、柵の下の段の石積みは verified。床と軒の高さ、西側の見た目、小さな棟の用途、色の数値、小物の寸法、貯水タンクの数は estimated",
+   "moved": "診療所は登山道に近すぎるので実物より 3 m ほど西。柵は登山道から 1.25 m あけたので実物（約 14 m）より短い"
   },
   "北穂高小屋": {
    "outline": [
