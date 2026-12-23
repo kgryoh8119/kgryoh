@@ -11,7 +11,8 @@ import { FUJI_RULE, fujiEntry } from '../sim/fujirules.ts';
 import { REGIONS, regionById, seasonOf, type RegionId } from '../sim/regions.ts';
 import { planRoute, hm, type Route } from '../sim/route.ts';
 import { recommendForRoute, supplyNeed, type SupplyNeed } from '../sim/supply.ts';
-import { parseWx, WX_CREDIT, wxDate, wxRange, wxUrl, type RealWx } from '../sim/realwx.ts';
+import { decodeWxTable, WX_CREDIT, WX_URL, wxDate, wxOn, wxRange, type RealWx, type WxTable } from '../sim/realwx.ts';
+import { fetchBytes } from '../sim/data.ts';
 import { jst, seasonOfDate } from '../sim/gpx.ts';
 import { fitTrack, type Ghost, type TrackFit } from '../sim/ghost.ts';
 import { addPhotos, importGpx, loadTracks, removeTrack, trackById, type Track } from './tracks.ts';
@@ -27,7 +28,7 @@ import type { FitnessId, Fitness } from '../sim/body.ts';
 import { PLAY_MODES, type PlayMode } from '../sim/state.ts';
 import { WEATHER, type WeatherKind } from '../sim/weather.ts';
 import { wayFor, waysTo, type WayId } from '../sim/access.ts';
-import { FC_ADVICE, planForecast, type FcDay } from '../sim/forecast.ts';
+import { FC_ADVICE, REAL_ADVICE, planForecast, type FcDay } from '../sim/forecast.ts';
 import { placeByName, type Terrain, type Place } from '../sim/terrain.ts';
 import { routeHelmetLevel } from '../sim/zones.ts';
 import { DAY_LABEL, DOW, PICKS, dayOf, tentFullAt, weekOf, weekOfDate, type DayPick } from '../sim/crowd.ts';
@@ -320,7 +321,8 @@ export function createPlanUi(opts: {
     const { m, d } = wxDate(day);
     plan.season = seasonOfDate(m, d);
     if (plan.season === 'autumn') plan.fall = fallOfDate(m, d);
-    if (plan.real && plan.real.date !== day) plan.real = undefined;
+    // 前の版の天気のデータ（気象庁の記録でないもの）は使わず、日付だけ残す
+    if (plan.real && (plan.real.date !== day || plan.real.src !== 'jma')) plan.real = undefined;
     plan.day = day; plan.dayPick = undefined; plan.turn = undefined;
   }
   function pickMemory(m: Memory) {
@@ -424,7 +426,7 @@ export function createPlanUi(opts: {
     const lv = Math.max(...days.map((q) => q.level)) as 0 | 1 | 2;
     const rd = plan.real && wxDate(plan.real.date);
     const sec = section(rd ? `${rd.y}年${rd.m}月${rd.d}日の本物の天気（稜線・${Math.round(alt / 10) * 10} m）` : `山の天気予報（稜線・${Math.round(alt / 10) * 10} m）`, days.map(row).join(''),
-      `<p class="note">${FC_ADVICE[lv]}<br>${rd ? `${WX_CREDIT}をゲーム用に直した値です。雷とガスの見分け方、稜線の風の強さは推定です。本当の登山の判断には使わないでください。` : 'ゲームの中の予報で、外れることもあります。'}</p>`);
+      `<p class="note">${(rd ? REAL_ADVICE : FC_ADVICE)[lv]}<br>${rd ? `出典：${WX_CREDIT}（<a class="wxSrc" href="${WX_URL}" target="_blank" rel="noopener noreferrer">気象庁のページ</a>）。山の上の天気は、ふもとと上空の観測からの推定です。本当の登山の判断には使わないでください。` : 'ゲームの中の予報で、外れることもあります。'}</p>`);
     if (plan.real) { sec.appendChild(realBox(rt)); return sec; }
     const b = document.createElement('button');
     b.textContent = '🗓 今回は見送って、1 日のばす';
@@ -436,57 +438,59 @@ export function createPlanUi(opts: {
     return sec;
   }
 
-  /** 本物の天気で歩く（10-1）：日付を選んで、その日の天気を読み込む */
-  let realDay = '', realMsg = '', realUrl = '', realBusy = false;
+  /** 本物の天気で歩く（10-1）：日付を選んで、気象庁の観測の記録（同梱）から、その日の天気を作る */
+  let realDay = '', realMsg = '';
+  const wxTables = new Map<RegionId, WxTable | 'wait' | 'none'>();
   function realBox(rt: Route): HTMLElement {
-    const box = document.createElement('div'), n = jst(Date.now()), p2 = (v: number) => String(v).padStart(2, '0');
-    const today = `${n.y}-${p2(n.m)}-${p2(n.d)}`, range = wxRange(today);
+    const box = document.createElement('div'), p2 = (v: number) => String(v).padStart(2, '0');
     box.className = 'realWx';
     if (plan.real) {
       const b = document.createElement('button');
       b.textContent = '↩ ゲームの季節の天気に戻す';
-      b.addEventListener('click', () => { noDate(); realUrl = ''; realMsg = ''; render(); });
+      b.addEventListener('click', () => { noDate(); realMsg = ''; render(); });
       const r = document.createElement('div');
       r.className = 'seg'; r.appendChild(b); box.appendChild(r);
       return box;
     }
-    // 自分の記録を選んでいれば、その日から
-    const t0 = plan.course === 'custom' && plan.track ? trackById(plan.track.id)?.gpx.pts[0][3] ?? null : null, j = t0 !== null ? jst(t0) : null;
-    const day = realDay || (j ? `${j.y}-${p2(j.m)}-${p2(j.d)}` : today);
-    const apply = (text: string, date: string): boolean => {
-      const r = parseWx(text, date);
-      if (!r.ok) { realMsg = `⚠ ${r.why}`; return false; }
+    const head = `<h4>🌏 本物の天気で歩く</h4>
+      <p class="note">気象庁の観測の記録から、実際にあったあの日の天気で歩けます。季節・日の出・月の形もその日に合わせます。</p>`;
+    const at = region, table = wxTables.get(at);
+    if (!table || typeof table === 'string') {
+      box.innerHTML = `${head}<div class="btnRow"><button class="get"${table === 'wait' ? ' disabled' : ''}>${table === 'wait' ? '読み込み中…' : '日付を選ぶ'}</button></div>${table === 'none' ? '<p class="note">⚠ 天気の記録を読み込めませんでした。通信を確かめて、もう一度押してください</p>' : ''}`;
+      box.querySelector('.get')!.addEventListener('click', () => {
+        wxTables.set(at, 'wait'); render();
+        fetchBytes(`data/wx/${at}.bin.gz`).then((b) => { wxTables.set(at, decodeWxTable(b)); }).catch(() => { wxTables.set(at, 'none'); }).then(() => render());
+      });
+      return box;
+    }
+    const range = wxRange(table), inRange = (d: string) => d >= range.min && d <= range.max;
+    // 思い出の日か、自分の記録の日から。どちらもなければ、記録のある最後の年の、いまの季節の日
+    const t0 = plan.course === 'custom' && plan.track ? trackById(plan.track.id)?.gpx.pts[0][3] ?? null : null, j = t0 !== null ? jst(t0) : null, se = season();
+    const last = +range.max.slice(0, 4), md = `-${p2(se.month)}-${p2(se.day)}`;
+    const day = realDay || [plan.day ?? '', j ? `${j.y}-${p2(j.m)}-${p2(j.d)}` : '', `${last}${md}`].find((d) => d && inRange(d)) || `${last - 1}${md}`;
+    const use = (date: string) => {
+      const r = wxOn(table, date, Math.max(...rt.pts.map((q) => q.y)));
+      realDay = date;
+      if (!r.ok) { realMsg = `⚠ ${r.why}`; render(); return; }
       const { m, d } = wxDate(date);
       plan.real = r.wx; plan.weather = 'auto'; plan.season = seasonOfDate(m, d);
       if (plan.season === 'autumn') plan.fall = fallOfDate(m, d);
       plan.huts = undefined; plan.turn = undefined;
       if (!packTouched) resetPacking();
-      realMsg = ''; realUrl = '';
-      return true;
+      realMsg = ''; render();
     };
-    box.innerHTML = `<h4>🌏 本物の天気で歩く</h4>
-      <p class="note">日付を選ぶと、その日の実際の天気（1940 年から）か、今日からの予報で歩けます。季節・日の出・月の形もその日に合わせます。
-      天気のサイト（Open-Meteo）には、日付と、コースのいちばん高い所の位置だけを送ります。</p>
-      <div class="btnRow"><input type="date" min="${range.min}" max="${range.max}" value="${day}" aria-label="歩く日"><button class="get"${realBusy ? ' disabled' : ''}>${realBusy ? '読み込み中…' : 'この日の天気を読み込む'}</button></div>
+    box.innerHTML = `${head}
+      <div class="btnRow"><input type="date" min="${range.min}" max="${range.max}" value="${day}" aria-label="歩く日"><button class="get">この日の天気で歩く</button><button class="any">🎲 この季節のどこかの日</button></div>
       ${realMsg ? `<p class="note">${esc(realMsg)}</p>` : ''}
-      ${realUrl ? `<p class="note">① <a href="${esc(realUrl)}" target="_blank" rel="noopener noreferrer">天気のページを開く</a>　② 出てきた文字を全部コピー　③ 下に貼る</p>
-        <textarea rows="3" placeholder="{ から始まる文字をまるごと貼る" aria-label="天気のデータ"></textarea><div class="btnRow"><button class="use">⬇ 貼った天気を使う</button></div>` : ''}`;
+      <p class="note">選べるのは ${range.min.replace(/-/g, '/')} から ${range.max.replace(/-/g, '/')} までです。</p>`;
     const inp = box.querySelector('input')!;
-    inp.addEventListener('change', () => { realDay = inp.value; realUrl = ''; realMsg = ''; });
-    box.querySelector('.get')!.addEventListener('click', () => {
-      const date = inp.value;
-      if (!/^\d{4}-\d\d-\d\d$/.test(date) || date < range.min || date > range.max) { realMsg = `⚠ ${range.min.slice(0, 4)}年から ${range.max.replace(/-/g, '/')} までの日を選んでください`; render(); return; }
-      const top = rt.pts.reduce((a, q) => (q.y > a.y ? q : a)), mt = terrain!.meta;
-      const url = wxUrl(date, today, { lat: mt.latN - top.z / mt.mLat, lon: mt.lonW + top.x / mt.mLon, alt: top.y });
-      realDay = date; realBusy = true; realMsg = ''; render();
-      const at = region;
-      // 選び直して山域が変わっていたら、使わない
-      fetch(url, { signal: AbortSignal.timeout(12000), credentials: 'omit', referrerPolicy: 'no-referrer' }).then((r) => r.text()).then((t) => { realBusy = false; if (region === at) apply(t, date); }, () => {
-        // claude.ai の中では、外のサイトを直接読めない
-        realBusy = false; realUrl = url; realMsg = 'この画面からは直接読み込めませんでした。次の手順で読み込めます。';
-      }).then(() => render());
+    inp.addEventListener('change', () => { realDay = inp.value; realMsg = ''; });
+    box.querySelector('.get')!.addEventListener('click', () => use(inp.value));
+    box.querySelector('.any')!.addEventListener('click', () => {
+      const a = Date.parse(`${range.min}T00:00:00Z`), n = (Date.parse(`${range.max}T00:00:00Z`) - a) / 864e5 + 1, days: string[] = [];
+      for (let i = 0; i < n; i++) { const d = new Date(a + i * 864e5); if (seasonOfDate(d.getUTCMonth() + 1, d.getUTCDate()) === plan.season) days.push(d.toISOString().slice(0, 10)); }
+      use(days[Math.floor(Math.random() * days.length)]);
     });
-    box.querySelector('.use')?.addEventListener('click', () => { apply(box.querySelector('textarea')!.value, realDay); render(); });
     return box;
   }
 

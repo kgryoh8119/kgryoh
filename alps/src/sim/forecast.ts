@@ -45,3 +45,5 @@ export function planForecast(o: FcInput & { real?: RealWx }): FcDay[] {
   return forecastOf(w, o.doy, o.alt, o.days, o.startHour);
 }
 export const FC_ADVICE = ['おだやかな予報です。それでも、山の天気は急に変わります。', '注意のいる予報です。早く着いて、早く引き返せる計画に。', '荒れる予報です。日をのばす・行き先を変えるのも、りっぱな判断です。'];
+/** 実際にあった日の天気（realwx.ts）に添える文。過去の記録なので、予報とは書かない */
+export const REAL_ADVICE = ['おだやかな日でした。それでも、山の天気は急に変わります。', '注意のいる日でした。早く着いて、早く引き返せる計画に。', '荒れた日でした。別の日や、別の行き先を選ぶのも、りっぱな判断です。'];
