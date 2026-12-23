@@ -2,6 +2,8 @@
 // 指でずらし、印をつけて、自分で現在地を探す。コンパスで地図の北を合わせられる
 import { lang, tr } from '../i18n/index.ts';
 import { altOf, heightAt, S, type Terrain } from '../sim/terrain.ts';
+import { comfort } from './comfort.ts';
+import { drawCliffs, drawZones } from './cliffdraw.ts';
 import type { GameState } from '../sim/state.ts';
 import { bearingOf, clues, DECLINATION, dirName, guessPlace, type GuessResult } from '../sim/mapread.ts';
 
@@ -82,6 +84,9 @@ function paint(t: Terrain, cx: number, cz: number, px: number, mpp: number, dpr:
       }
     }
   }
+  // 崖の記号（くしの形）
+  const half = (px / 2) * mpp, vw = { x0: cx - half, x1: cx + half, z0: cz - half, z1: cz + half, X, Z, mpp, u: 1 };
+  if (comfort.cliff !== 'off') drawCliffs(g, t, vw, '#5b4636', 'rgba(251,248,238,.7)');
   // 道
   g.lineCap = 'round';
   for (const tr of t.trails) {
@@ -95,6 +100,7 @@ function paint(t: Terrain, cx: number, cz: number, px: number, mpp: number, dpr:
     g.strokeStyle = tr.kind === 'path' ? '#c0392b' : '#7a7468'; g.lineWidth = tr.kind === 'path' ? 1.6 : 2.4; g.setLineDash(tr.kind === 'path' ? [6, 3] : []); g.stroke();
   }
   g.setLineDash([]);
+  drawZones(g, t, vw, '#7a1f14');
   // 地点
   g.textAlign = 'left'; g.textBaseline = 'middle'; g.font = '11px sans-serif';
   for (const p of t.places) {
@@ -167,7 +173,7 @@ export function renderPaperMap(body: HTMLElement, s: GameState, noGps: boolean) 
     out.innerHTML = r
       ? `<h3 class="pmRes ${r.grade}">${esc(r.text)}</h3>${r.why.length ? `<ul>${r.why.map((q) => `<li>${esc(q)}</li>`).join('')}</ul>` : ''}<p class="note">${r.exp ? `読図の経験 +${r.exp}` : '同じ所では、もう経験は増えない'}（これまで ${s.read.n} 回中 ${s.read.hit} 回ぴったり）</p>`
       : `<h3>手がかり</h3><ul>${clues(s).map((q) => `<li>${esc(q)}</li>`).join('')}<li>体は${dirName(face)}を向いている（コンパス）</li></ul>`;
-    out.insertAdjacentHTML('beforeend', `<p class="note">細い線は ${iv[0]} m ごと、太い線は ${iv[1]} m ごとの等高線。線が詰まった所ほど急。右上のコンパスを押すと、見ている向きに地図を回す（整置）。磁針の北は、真北より約 ${Math.abs(DECLINATION)}° 西を指す（およその値）。</p>`);
+    out.insertAdjacentHTML('beforeend', `<p class="note">細い線は ${iv[0]} m ごと、太い線は ${iv[1]} m ごとの等高線。線が詰まった所ほど急。くしの形は進めない崖（歯の向きが下り側）、しま模様の道はヘルメット必携の難所。右上のコンパスを押すと、見ている向きに地図を回す（整置）。磁針の北は、真北より約 ${Math.abs(DECLINATION)}° 西を指す（およその値）。</p>`);
   };
   el.querySelectorAll<HTMLButtonElement>('[data-z]').forEach((b) => b.addEventListener('click', () => {
     mem.mpp = Number(b.dataset.z);

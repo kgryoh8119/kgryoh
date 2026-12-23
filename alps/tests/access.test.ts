@@ -27,5 +27,14 @@ test('帰り：最終バス・タクシー・もう 1 泊。上高地のほか�
   expect(waysTo(N, 'winter')[0].note).toContain('宮城ゲート');
   expect(waysTo(N, 'spring').some((w) => w.id === 'car')).toBe(true);
   expect(homeFrom(N, 'winter', 14)!.text).toContain('歩いて');
+  // 一ノ沢・三股への林道も冬は通行止め。新穂高は冬も車とバスで入れる
+  for (const [head, gate] of [['一ノ沢登山口', '入口のゲート'], ['三股登山口', '須砂渡']]) {
+    expect(waysTo(head, 'winter').map((w) => w.id)).toEqual(['walk']);
+    expect(waysTo(head, 'winter')[0].note).toContain(gate);
+    expect(homeFrom(head, 'winter', 14)!.text).toContain(gate);
+    for (const s of ['spring', 'summer', 'autumn'] as const) { expect(waysTo(head, s).some((w) => w.id === 'car')).toBe(true); expect(homeFrom(head, s, 14)).toBeNull(); }
+  }
+  expect(waysTo('新穂高温泉', 'winter').map((w) => w.id)).toEqual(['car', 'bus']);
+  expect(waysTo('新穂高温泉', 'winter')[0].note).not.toBe(waysTo('新穂高温泉', 'summer')[0].note);
   expect(spaAt('中房温泉（燕岳登山口）', 'alps').name).toContain('中房');
 });

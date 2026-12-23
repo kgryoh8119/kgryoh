@@ -132,6 +132,7 @@ for (const b of Array.from(document.querySelectorAll<HTMLButtonElement>('[data-g
 applyText();
 view.setComfort(comfort.calm, WIDTH_DEG[comfort.width]);
 view.setSaver(comfort.saver);
+view.setCliffEdge(comfort.cliff === 'foot');
 view.onBolt = (d) => {
   sound.thunder(d);
   // 字幕は、音が届くころに（1 秒に約 340 m）
@@ -152,7 +153,7 @@ const hud = createHud({
   setStarLines: (on) => setStarPref(on),
   quit: () => { dropWalk(); toTitle(); },
   getQuality: () => view.quality,
-  comfort: (p) => { setComfort(p); view.setComfort(comfort.calm, WIDTH_DEG[comfort.width]); view.setSaver(comfort.saver); },
+  comfort: (p) => { setComfort(p); view.setComfort(comfort.calm, WIDTH_DEG[comfort.width]); view.setSaver(comfort.saver); view.setCliffEdge(comfort.cliff === 'foot'); },
   photo: () => openPhoto(),
   fx: () => fxMode,
   setFx: (m) => { fxMode = m; try { localStorage.setItem('alps-fx', m); } catch { /* 保存できない */ } },

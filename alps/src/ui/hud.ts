@@ -36,7 +36,8 @@ import { bearingOf } from '../sim/mapread.ts';
 import { createRing } from './ring.ts';
 import { tentOf } from '../sim/camp.ts';
 import { GUST, gustOn } from '../sim/wind.ts';
-import { HAND_LABEL, comfort, TEXT_LABEL, WIDTH_LABEL, type Comfort } from './comfort.ts';
+import { drawCliffs, drawZones } from './cliffdraw.ts';
+import { CLIFF_LABEL, HAND_LABEL, comfort, TEXT_LABEL, WIDTH_LABEL, type Comfort } from './comfort.ts';
 import { clockOf, escapes, nextBooking, quickestDown } from '../sim/safety.ts';
 import { TOILET_NOTE } from '../sim/toilet.ts';
 import { appMap, courseH, dueText, lagOf, lagText, miniMode, OFF_CLEAR, phoneOn, toSunset } from '../sim/app.ts';
@@ -238,6 +239,9 @@ export function createHud(o: HudOpts): Hud {
     const rs = t.cell * 2;
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(rel, px(0), pz(0), (rel.width * rs) / mPerPx, (rel.height * rs) / mPerPx);
+    // 崖（進めない所）：くしの形。小さい地図は 1 px が細かいので、その分だけ大きく描く
+    const vw = { x0: cx - (W / 2) * mPerPx, x1: cx + (W / 2) * mPerPx, z0: cz - (H / 2) * mPerPx, z1: cz + (H / 2) * mPerPx, X: px, Z: pz, mpp: mPerPx, u: opts.round ? Math.max(1, W / (mini.clientWidth || W)) : 1 };
+    if (opts.trails && comfort.cliff !== 'off') drawCliffs(ctx, t, vw);
     if (opts.trails) {
       ctx.lineCap = 'round';
       for (const tr of t.trails) {
@@ -272,6 +276,8 @@ export function createHud(o: HudOpts): Hud {
       s.route.pts.forEach((p, i) => (i ? ctx.lineTo(px(p.x), pz(p.z)) : ctx.moveTo(px(p.x), pz(p.z))));
       ctx.stroke();
     }
+    // ヘルメット必携の難所：道をしま模様にする
+    if (opts.trails) drawZones(ctx, t, { ...vw, u: Math.min(vw.u, 1.25) });
     // 鎖・ハシゴの所：色だけでなく、はしごの形の横線で示す（詳しい地図だけ）
     if (opts.trails && opts.labels && mPerPx < 14) {
       ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
@@ -522,7 +528,7 @@ export function createHud(o: HudOpts): Hud {
         list.appendChild(b);
       }
       const r = s.route;
-      sheetBody.append(sec('', r ? `<p class="note">いまのルート：${esc(r.stops.map((q) => q.name).join(' → '))}（${(r.length / 1000).toFixed(1)} km・↑${Math.round(r.up)} m ↓${Math.round(r.down)} m・コースタイム約${hm(r.hours)}）。地図の地点をタップすると目的地にできる。<br>太い線＝ルート、横線＝鎖・ハシゴ、青い破線＝途中で下りられる道（濃いのが、いまの所からいちばん早い）、✕＝崩落。</p>` : ''), sec('近くの地点', list), sec('下山口へ（ゴール）', heads));
+      sheetBody.append(sec('', r ? `<p class="note">いまのルート：${esc(r.stops.map((q) => q.name).join(' → '))}（${(r.length / 1000).toFixed(1)} km・↑${Math.round(r.up)} m ↓${Math.round(r.down)} m・コースタイム約${hm(r.hours)}）。地図の地点をタップすると目的地にできる。<br>太い線＝ルート、横線＝鎖・ハシゴ、青い破線＝途中で下りられる道（濃いのが、いまの所からいちばん早い）、✕＝崩落。<br>しま模様の道＝ヘルメット必携の難所、くしの形＝進めない崖（歯の向きが下り側）。どちらも「近く」「周り」の地図に出る。</p>` : ''), sec('近くの地点', list), sec('下山口へ（ゴール）', heads));
       if (paper) sheetBody.append(gpsRow());
     } else if (sheetKind === 'app') {
       sheetTitle.textContent = '⛰ Mt.app';
@@ -627,6 +633,7 @@ export function createHud(o: HudOpts): Hud {
         sec('省電力', pick([['off', '切'], ['on', '入']], comfort.saver ? 'on' : 'off', (v) => o.comfort({ saver: v === 'on' })), '<p class="note">動きを 1 秒 30 コマに抑え、遠くの木と影を減らす。電池が長もちし、熱くなりにくい。</p>'),
         sec('酔いにくくする', pick([['off', '切'], ['on', '入']], comfort.calm ? 'on' : 'off', (v) => o.comfort({ calm: v === 'on' })), '<p class="note">カメラの上下の揺れ・地震や高い所の揺れをなくし、向きの変わり方をゆっくりにする。地平線はいつも水平。</p>'),
         sec('音の字幕', pick([['on', '出す'], ['off', '出さない']], comfort.cues ? 'on' : 'off', (v) => o.comfort({ cues: v === 'on' })), '<p class="note">雷鳴の距離や、やぶの音の向きを文字でも出す。</p>'),
+        sec('崖の印', pick(CLIFF_LABEL, comfort.cliff, (v) => o.comfort({ cliff: v })), '<p class="note">進めない崖を、くしの形で示す（歯の向きが下り側）。「足もとにも出す」にすると、コース外で崖に近づいたとき、境に白黒のしまの線が出る。</p>'),
         sec('視野の広さ', pick(WIDTH_LABEL, comfort.width, (v) => o.comfort({ width: v }))),
         sec('文字の大きさ', pick(TEXT_LABEL, comfort.text, (v) => o.comfort({ text: v }))),
         sec('操作する手', pick(HAND_LABEL, comfort.hand, (v) => o.comfort({ hand: v })), '<p class="note">「右手だけ」「左手だけ」にすると、スティックとボタンが同じ側に集まる。</p>'),

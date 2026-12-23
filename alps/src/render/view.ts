@@ -20,6 +20,7 @@ import { createHives } from './hives.ts';
 import { createKoyari } from './koyari.ts';
 import { leaderAt } from '../sim/koyari.ts';
 import { createSnowFx } from './snowfx.ts';
+import { createCliffEdge } from './cliffedge.ts';
 import { createRime } from './rime.ts';
 import { tentOf } from '../sim/camp.ts';
 import { gustShape } from '../sim/wind.ts';
@@ -107,6 +108,8 @@ export interface View {
   setQuality(q: Quality): void;
   /** 省電力：解像度・遠くの木・影を減らす */
   setSaver(on: boolean): void;
+  /** 足もとの崖の印（19-4）を出すか */
+  setCliffEdge(on: boolean): void;
   /** 描画が落ちて戻ったあと、影と大きさを作り直す */
   contextBack(): void;
   /** 稲妻が光ったとき（距離 m）。音と字幕はここから */
@@ -227,7 +230,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
   scene.add(lamp, lamp.target);
 
   const lamps = createLamps(), hives = createHives();
-  const snowFx = createSnowFx();
+  const snowFx = createSnowFx(), cliffs = createCliffEdge(scene);
   const rime = createRime();
   scene.add(rime.group, glory.mesh);
   scene.add(lamps.group, snowFx.group, hives.group);
@@ -1130,6 +1133,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     if (s) visitors.update(dt, px, pz);
     if (s) hives.update(s, dt, (x, z) => ground.surfaceY(x, z));
     if (s) snowFx.update(s, px, pz, ground.surfaceY, ground.inNear, redo);
+    cliffs.update(terrain, px, pz, !!s && !roomOn, ground.surfaceY, redo);
     alpine.update(terrain, px, pz, ground.surfaceY, ground.inNear, quality === 'low' ? 0.35 : quality === 'mid' ? 0.65 : 1, redo);
     const nc = ground.nearCenter;
     sky.setNearRect(new THREE.Vector4(nc.x - NEAR_H, nc.y - NEAR_H, nc.x + NEAR_H, nc.y + NEAR_H));
@@ -1352,6 +1356,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       if (mode === 'view') { cam.mode = 'look'; cam.pitch = -0.05; if (s) cam.yaw = s.inside ? s.inside.heading + s.inside.yaw : s.player.heading; }
     },
     setQuality(q) { quality = q; resize(); },
+    setCliffEdge(on) { cliffs.set(on); },
     setSaver(on) { if (saver !== on) { saver = on; resize(); } },
     get onBolt() { return onBolt; },
     set onBolt(f) { onBolt = f; },

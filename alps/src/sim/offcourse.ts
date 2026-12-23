@@ -100,9 +100,20 @@ const sharpen = (g: number, surf: number) => g * (surf === S.ROCK ? 1.15 : surf 
 const cellIx = (t: Terrain, x: number, z: number) =>
   clamp(Math.round(z / t.cell), 0, t.nz - 1) * t.nx + clamp(Math.round(x / t.cell), 0, t.nx - 1);
 
+/**
+ * 平らな所に付いた崖の線（地図の landforml 7501。川岸の護岸や道ばたの土手で、傾きのまん中の値は 5°）。
+ * 上高地の川べりや登山口が「岩の崖」で通れなくなるので、となりのマスとの高さの差がどれも 3.2 m（12°）より小さいときは崖としない。
+ * 岩がけ（7509、岩の印もつく）と土がけ（7521）は、緩く見えても崖のまま
+ */
+export function lowBank(t: Terrain, i: number): boolean {
+  if ((t.flags[i] & (F.CLIFF | F.EARTH | F.ROCK)) !== F.CLIFF) return false;
+  const { nx, h, cell } = t, lim = cell * 0.2126;
+  return [1, -1, nx, -nx, nx + 1, nx - 1, -nx + 1, -nx - 1].every((d) => Math.abs((h[i + d] ?? h[i]) - h[i]) < lim);
+}
+
 /** 進めないマス：地図の岩崖・土崖の印か、60° 以上。マスの中では一定（入れる・入れないの境がはっきりする） */
 function cliffCell(t: Terrain, i: number): boolean {
-  if (t.flags[i] & (F.CLIFF | F.EARTH)) return true;
+  if (t.flags[i] & (F.CLIFF | F.EARTH) && !lowBank(t, i)) return true;
   const { nx, nz, h, cell } = t, ix = i % nx, iz = (i - ix) / nx;
   const x0 = Math.max(0, ix - 1), x1 = Math.min(nx - 1, ix + 1), z0 = Math.max(0, iz - 1), z1 = Math.min(nz - 1, iz + 1);
   const g = Math.hypot((h[iz * nx + x1] - h[iz * nx + x0]) / ((x1 - x0) * cell), (h[z1 * nx + ix] - h[z0 * nx + ix]) / ((z1 - z0) * cell));
@@ -137,7 +148,7 @@ export function cellAt(t: Terrain, x: number, z: number, hard = 0.6): OffCell {
   // 土崖のとなりは崩れやすい
   if (((t.flags[i - 1] ?? 0) | (t.flags[i + 1] ?? 0) | (t.flags[i - t.nx] ?? 0) | (t.flags[i + t.nx] ?? 0)) & F.EARTH) loose = Math.min(1, loose + 0.4);
   const onSnow = snow > 0.12;
-  let kind = f & F.CLIFF ? '岩の崖' : f & F.EARTH ? '土の崖' : cliff ? '岩壁' : onSnow ? (f & F.SNOWFIELD ? '雪渓' : hard > 0.6 ? '硬い雪' : '柔らかい雪') : f & F.GRAVEL ? 'ガレ' : SURFACES[base].name;
+  let kind = !cliff && lowBank(t, i) ? '低い段差' : f & F.CLIFF ? '岩の崖' : f & F.EARTH ? '土の崖' : cliff ? '岩壁' : onSnow ? (f & F.SNOWFIELD ? '雪渓' : hard > 0.6 ? '硬い雪' : '柔らかい雪') : f & F.GRAVEL ? 'ガレ' : SURFACES[base].name;
   if (crater) kind = '崩れた跡';
   let g: Grade;
   // 印だけの崖は、格子の傾きが緩く出ていても 45° 以上とみなす

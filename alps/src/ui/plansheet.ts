@@ -71,7 +71,7 @@ export function drawPlanSheet(t: Terrain, r: Route, o: SheetInfo): HTMLCanvasEle
   }
   // ---- 高低図
   y = top + boxH + 44;
-  head('高低図（赤い所は、ハシゴ・鎖・岩登りの区間）', PAD, y, mw);
+  head('高低図（斜線の所は、ハシゴ・鎖・岩登りの区間）', PAD, y, mw);
   profile(PAD, y + 26, mw, 190);
   // ---- 危ない所（左）と、小屋・水（右）
   y += 292;
@@ -144,14 +144,18 @@ export function drawPlanSheet(t: Terrain, r: Route, o: SheetInfo): HTMLCanvasEle
     g.restore();
     g.strokeStyle = LINE; g.lineWidth = 1.5; g.strokeRect(x, y, w, h);
   }
-  /** 距離と標高の線。難所は赤 */
+  /** 距離と標高の線。難所は赤い斜線 */
   function profile(x: number, y: number, w: number, h: number) {
     const P = r.pts, ys = P.map((p) => p.y), lo = Math.floor(Math.min(...ys) / 100) * 100, hi = Math.max(Math.max(...ys) + (Math.max(...ys) - lo) * 0.14, lo + 300), gx = x + 62, gw = w - 66;
     const X = (s: number) => gx + (s / r.length) * gw, Y = (v: number) => y + h - ((v - lo) / (hi - lo)) * h, st = hi - lo > 1600 ? 500 : hi - lo > 700 ? 250 : 100;
     font(16);
     for (let v = Math.ceil(lo / st) * st; v <= hi; v += st) { rule(gx, gx + gw, Y(v), '#e3e8ed', 1.2); put(`${v.toLocaleString()} m`, gx - 8, Y(v) + 6, 60, 'right', SUB); }
     g.beginPath(); g.moveTo(gx, y + h); P.forEach((p) => g.lineTo(X(p.s), Y(p.y))); g.lineTo(gx + gw, y + h); g.closePath(); g.fillStyle = 'rgba(196,72,12,.10)'; g.fill();
-    for (const q of d.bands) { g.fillStyle = 'rgba(179,38,30,.28)'; const a = X(q.s), b = Math.max(X(q.s1), a + 4); g.fillRect(a, y, b - a, h); }
+    for (const q of d.bands) { g.fillStyle = 'rgba(179,38,30,.28)'; const a = X(q.s), b = Math.max(X(q.s1), a + 4); g.fillRect(a, y, b - a, h);
+      // 白黒で印刷しても分かるように、斜めの線を重ねる
+      g.save(); g.beginPath(); g.rect(a, y, b - a, h); g.clip(); g.strokeStyle = 'rgba(120,20,12,.75)'; g.lineWidth = 1.6; g.beginPath();
+      for (let v = Math.floor((a - h) / 9) * 9; v < b; v += 9) { g.moveTo(v, y + h); g.lineTo(v + h, y); }
+      g.stroke(); g.restore(); }
     g.beginPath(); P.forEach((p, i) => (i ? g.lineTo(X(p.s), Y(p.y)) : g.moveTo(X(p.s), Y(p.y)))); g.strokeStyle = ROUTE; g.lineWidth = 3; g.lineJoin = 'round'; g.stroke();
     let last = -1e9;
     font(17, true);

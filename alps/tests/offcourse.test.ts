@@ -10,7 +10,7 @@ import { mulberry32 } from '../src/sim/rng.ts';
 import { FITNESS, type Fitness } from '../src/sim/body.ts';
 import { emptyCareer, settleCareer, applyCareer, type CareerSave, type TripSummary } from '../src/sim/career.ts';
 import {
-  avalancheAt, avySlope, avyWeather, cellAt, cellNow, cliffAt, collapseAt, collapseRisk, condNow, isOff, lacking, lambda, newOff, offFall, offGear,
+  avalancheAt, avySlope, avyWeather, cellAt, cellNow, cliffAt, collapseAt, collapseRisk, condNow, isOff, lacking, lambda, lowBank, newOff, offFall, offGear,
   reachable, riskOver, snowHardness, stepGround, techOf, type OffCell, type OffCond, type OffGear,
 } from '../src/sim/offcourse.ts';
 import type { GameState } from '../src/sim/state.ts';
@@ -151,13 +151,13 @@ describe('足りるかの判定', () => {
     expect(lacking(c(38, 'D', { surf: S.SNOW, snow: 1, hard: 0.8 }), tech(80), GEAR)).toEqual(['アイゼン', 'ピッケル']);
   });
 
-  it('地図の岩崖・土崖の印と 60° 以上は進めない', () => {
+  it('地図の岩崖・土崖の印と 60° 以上は進めない（平らな所の低い土手の線は除く）', () => {
     const t = base;
     let n = 0;
     for (let i = 5000; i < t.nx * t.nz - 5000; i += 501) {
       const ix = i % t.nx, iz = Math.floor(i / t.nx);
       const c = cellAt(t, ix * t.cell, iz * t.cell);
-      if (t.flags[i] & (F.CLIFF | F.EARTH)) { n++; expect(c.grade).toBe('X'); expect(c.deg).toBeGreaterThanOrEqual(45); }
+      if (t.flags[i] & (F.CLIFF | F.EARTH) && !lowBank(t, i)) { n++; expect(c.grade).toBe('X'); expect(c.deg).toBeGreaterThanOrEqual(45); }
       if (c.grade !== 'X') expect(c.deg).toBeLessThan(60);
     }
     expect(n).toBeGreaterThan(50);

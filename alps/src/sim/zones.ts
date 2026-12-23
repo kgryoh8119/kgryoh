@@ -76,6 +76,14 @@ export function zoneAt(t: Terrain, x: number, z: number): ZoneDef | null {
   return v ? zonesOf(t)[v - 1] : null;
 }
 
+const levels = new WeakMap<object, Uint8Array>();
+/** 経路網の点ごとの区間の段階（2 必携・1 推奨・0 なし）。地図の模様に使う */
+export function zoneLevels(t: Terrain): Uint8Array {
+  let v = levels.get(t.graph);
+  if (!v) { const Z = zonesOf(t); levels.set(t.graph, v = Uint8Array.from(zoneMap(t), (k) => (k ? Z[k - 1].level : 0))); }
+  return v;
+}
+
 /** 難所を越えた：両端の地点に立った */
 export const zonePassed = (z: ZoneDef, touched: Set<string>) => touched.has(z.from) && touched.has(z.to);
 
