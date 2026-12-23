@@ -36,9 +36,9 @@ export function plazaD(q: Marks['plazas'][number], x: number, z: number) {
   return Math.min(hw - Math.abs(dx * c - dz * s), hd - Math.abs(dx * s + dz * c));
 }
 /** 広場のふち（外 0 〜 中 1）。道の帯はここで地面の下へもぐる */
-export const plazaIn = (t: Terrain, x: number, z: number) => (t.marks ? t.marks.plazas.reduce((m, q) => q.kind === 'field' ? m : Math.max(m, q.own || q.c ? smoothstep(-0.4, 0.8, plazaD(q, x, z)) : q.rect ? smoothstep(2.5, 4, plazaD(q, x, z)) : smoothstep(0.97, 0.83, plazaU(q, x, z))), 0) : 0);
+export const plazaIn = (t: Terrain, x: number, z: number) => (t.marks ? t.marks.plazas.reduce((m, q) => q.kind === 'field' ? m : Math.max(m, q.own || q.c ? smoothstep(q.own ? -0.4 : 0.8, q.own ? 0.8 : 2, plazaD(q, x, z)) : q.rect ? smoothstep(2.5, 4, plazaD(q, x, z)) : smoothstep(0.97, 0.83, plazaU(q, x, z))), 0) : 0);
 /** 舗装の広場の中か（道の帯・道ばたの草を描かない） */
-export const onPlaza = (t: Terrain, x: number, z: number) => !!t.marks && t.marks.plazas.some((q) => q.kind !== 'field' && (q.own || q.c ? plazaD(q, x, z) > 0.3 : plazaU(q, x, z) < 0.82));
+export const onPlaza = (t: Terrain, x: number, z: number) => !!t.marks && t.marks.plazas.some((q) => q.kind !== 'field' && (q.own || q.c ? plazaD(q, x, z) > (q.own ? 0.3 : 1.6) : plazaU(q, x, z) < 0.82));
 /** 山頂の、一面に踏まれて土の出た所か（道と広場の区別がないので、登山道の帯・道ばたの草を描かない） */
 export const onBare = (t: Terrain, x: number, z: number) => onPlaza(t, x, z) || (!!t.marks?.tono && tonoOpen(t.marks.tono, x, z)) || (!!t.marks && t.marks.worn.some((q) => q.k >= 0.5 && Math.hypot(q.x - x, q.z - z) < q.r * 0.7));
 
