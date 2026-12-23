@@ -398,7 +398,7 @@ export function createPlanUi(opts: {
   /** 登山口までの乗り物（13-2）。選んだ物に間に合わない出発時刻なら、時刻のほうを合わせる */
   function waySection(): HTMLElement {
     const head = planStops(plan)[0], ways = waysTo(head, plan.season), cur = wayFor(head, plan.season, plan.startHour, plan.way);
-    const sec = section(`${short(head)}までの行き方`, grid(false, ...ways.map((w) => opt(
+    const sec = section(`${short(head)}までの行き方`, grid(ways.length === 1, ...ways.map((w) => opt(
       `<b>${esc(w.name)}</b><small>${w.yen ? `${yen(w.yen)}・` : ''}${w.from ? `${hhmm(w.from)} から歩ける・` : ''}${esc(w.note)}</small>`, w.id === cur.id,
       () => { plan.way = w.id; if (plan.startHour < w.from) { plan.startHour = w.from; plan.turn = undefined; } }))));
     sec.insertAdjacentHTML('beforeend', `<p class="note">${hhmm(plan.startHour)} に歩き出します。値段はゲームの値です。バスの時刻と道路の規制は年ごとに変わるので、本当に行くときは公式の案内で確かめてください。</p>`);

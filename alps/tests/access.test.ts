@@ -21,5 +21,11 @@ test('帰り：最終バス・タクシー・もう 1 泊。上高地のほか�
   expect(homeFrom(K, 'autumn', 19.5)!.text).toContain('もう 1 泊');
   expect(homeFrom(K, 'winter', 14)!.text).toContain('歩いて');
   expect(homeFrom('中房温泉（燕岳登山口）', 'summer', 22)).toBeNull();
+  // 中房温泉への県道も冬は通行止め（宮城ゲートから 12.2 km）
+  const N = '中房温泉（燕岳登山口）';
+  expect(waysTo(N, 'winter').map((w) => w.id)).toEqual(['walk']);
+  expect(waysTo(N, 'winter')[0].note).toContain('宮城ゲート');
+  expect(waysTo(N, 'spring').some((w) => w.id === 'car')).toBe(true);
+  expect(homeFrom(N, 'winter', 14)!.text).toContain('歩いて');
   expect(spaAt('中房温泉（燕岳登山口）', 'alps').name).toContain('中房');
 });
