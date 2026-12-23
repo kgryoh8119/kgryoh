@@ -12,7 +12,8 @@ export interface KmBoard {
 
 const CELL = 256, COLS = 8;
 
-export function makeBoards(list: KmBoard[]): { material: THREE.Material; uv: (i: number) => [number, number, number, number] } {
+// 帯の文字は呼び出し側が大会ごとに必ず渡す（既定値に特定の大会名を置かない）
+export function makeBoards(list: KmBoard[], headerLeft: string, headerRight: string): { material: THREE.Material; uv: (i: number) => [number, number, number, number] } {
   const rows = Math.ceil(list.length / COLS);
   const cv = document.createElement('canvas'); cv.width = CELL * COLS; cv.height = CELL * rows;
   const x = cv.getContext('2d')!;
@@ -22,8 +23,8 @@ export function makeBoards(list: KmBoard[]): { material: THREE.Material; uv: (i:
     const hh = CELL * 0.13;
     x.fillStyle = b.header ?? '#2f8a5f'; x.fillRect(X, Y, CELL, hh);
     x.fillStyle = '#fff'; x.textBaseline = 'middle';
-    x.font = 'bold 9px sans-serif'; x.textAlign = 'left'; x.fillText('Shonan International Marathon', X + 8, Y + hh / 2);
-    x.textAlign = 'right'; x.fillText('Take Action, Be Better', X + CELL - 8, Y + hh / 2);
+    x.font = 'bold 9px sans-serif'; x.textAlign = 'left'; x.fillText(headerLeft, X + 8, Y + hh / 2);
+    x.textAlign = 'right'; x.fillText(headerRight, X + CELL - 8, Y + hh / 2);
     // 大きい数字と km（数字の下に揃える）
     x.fillStyle = '#33262a'; x.textBaseline = 'alphabetic';
     // 板の幅に収まる大きさまで字を小さくする

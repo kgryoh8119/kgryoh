@@ -170,6 +170,19 @@ export function buildRoadside(scene: THREE.Scene, G: Ground, map: MapData, cours
     }
   }
 
+  // コース中心から 10.5m 以内の柱・柵・標識は置かない（交差する別の道の設備が動線内に立っていた）
+  const distCourse = (x: number, y: number) => {
+    let best = Infinity;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++)
+      for (const d of grid.get((Math.floor(x / cell) + i) * 100000 + Math.floor(y / cell) + j) ?? []) {
+        course.at(d, P); best = Math.min(best, Math.hypot(P[0] - x, P[1] - y));
+      }
+    return best;
+  };
+  const clearOfCourse = (arr: Spot[]) => arr.filter((sp) => distCourse(sp.x, sp.y) >= 10.5);
+  const lampsC = clearOfCourse(lamps), tallC = clearOfCourse(tall), railsC = clearOfCourse(rails),
+    fencesC = clearOfCourse(fences), signalsC = clearOfCourse(signals), blueC = clearOfCourse(blue), greenC = clearOfCourse(green);
+
   // 形
   const matPole = new THREE.MeshLambertMaterial({ color: 0x9aa1a8 });
   const lampGeo = mergeGeometries([cyl(0.13, 0.09, 8.5), box(2.4, 0.12, 0.14, 1.2, 8.35), box(0.7, 0.16, 0.32, 2.3, 8.25)]);
@@ -185,21 +198,35 @@ export function buildRoadside(scene: THREE.Scene, G: Ground, map: MapData, cours
   const bluePanel = box(3.6, 2.0, 0.12, 3.4, 4.6);
   const greenGeo = mergeGeometries([cyl(0.1, 0.1, 2.0, -0.9), cyl(0.1, 0.1, 2.0, 0.9)]);
   const greenPanel = box(2.6, 1.5, 0.1, 0, 2.0);
-  instanced(scene, lampGeo, matPole, lamps, true);
-  instanced(scene, tallGeo, matPole, tall, true);
-  instanced(scene, railGeo, new THREE.MeshLambertMaterial({ color: 0xd4d8dc }), rails);
+  instanced(scene, lampGeo, matPole, lampsC, true);
+  instanced(scene, tallGeo, matPole, tallC, true);
+  instanced(scene, railGeo, new THREE.MeshLambertMaterial({ color: 0xd4d8dc }), railsC);
   // コーンは片づける時刻の遅い順に並べ、表示する数（count）だけで時刻に合わせて消せるように
   const coneT = cones.map((c) => clearAt ? clearAt(c.x, c.y) : Infinity);
   const ord = cones.map((_, i) => i).sort((a, b) => coneT[b] - coneT[a]);
   const conesS = ord.map((i) => cones[i]), coneTS = ord.map((i) => coneT[i]);
   const coneMeshes = [instanced(scene, coneGeo, new THREE.MeshLambertMaterial({ color: 0xf06a1e }), conesS), instanced(scene, coneBand, new THREE.MeshLambertMaterial({ color: 0xf4f4f4 }), conesS)].filter(Boolean) as THREE.InstancedMesh[];
-  instanced(scene, fenceGeo, new THREE.MeshLambertMaterial({ color: 0xeef0f2 }), fences);
-  instanced(scene, sigGeo, matPole, signals, true);
-  instanced(scene, sigHead, new THREE.MeshLambertMaterial({ color: 0x2b2e33 }), signals);
-  instanced(scene, blueGeo, matPole, blue, true);
-  instanced(scene, bluePanel, new THREE.MeshLambertMaterial({ color: 0x1f5fb0 }), blue, true);
-  instanced(scene, greenGeo, matPole, green);
-  instanced(scene, greenPanel, new THREE.MeshLambertMaterial({ color: 0x1e7b4a }), green, true);
+  instanced(scene, fenceGeo, new THREE.MeshLambertMaterial({ color: 0xeef0f2 }), fencesC);
+  instanced(scene, sigGeo, matPole, signalsC, true);
+  const signTex = (bg: string, draw: (x: CanvasRenderingContext2D) => void) => {
+    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 144;
+    const x = cv.getContext('2d')!; x.fillStyle = bg; x.fillRect(0, 0, 256, 144); draw(x);
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return new THREE.MeshLambertMaterial({ map: t });
+  };
+  const sigMat = signTex('#22252a', (x) => { // 赤・黄・青の灯
+    ['#5a2320', '#6b5a1e', '#1f7a4d'].forEach((c, i) => { x.fillStyle = c; x.beginPath(); x.arc(48 + i * 80, 72, 30, 0, 6.29); x.fill(); });
+  });
+  instanced(scene, sigHead, sigMat, signalsC);
+  instanced(scene, blueGeo, matPole, blueC, true);
+  const guideMat = (bg: string) => signTex(bg, (x) => { // 白い枠・矢印・文字の代わりの線（地名は描かない）
+    x.strokeStyle = '#fff'; x.lineWidth = 5; x.strokeRect(8, 8, 240, 128);
+    x.fillStyle = '#fff';
+    x.beginPath(); x.moveTo(196, 28); x.lineTo(232, 64); x.lineTo(196, 100); x.lineTo(196, 78); x.lineTo(160, 78); x.lineTo(160, 50); x.lineTo(196, 50); x.closePath(); x.fill();
+    for (const [lx, ly, lw] of [[24, 34, 96], [24, 62, 72], [24, 102, 120]] as const) x.fillRect(lx, ly, lw, 13);
+  });
+  instanced(scene, bluePanel, guideMat('#1f5fb0'), blueC, true);
+  instanced(scene, greenGeo, matPole, greenC);
+  instanced(scene, greenPanel, guideMat('#1e7b4a'), greenC, true);
   const flat = (arr: number[], color: number) => {
     if (!arr.length) return;
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3)); g.computeVertexNormals();
@@ -210,5 +237,5 @@ export function buildRoadside(scene: THREE.Scene, G: Ground, map: MapData, cours
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(wall, 3)); g.computeVertexNormals();
     const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: 0xbdb9ae, side: THREE.DoubleSide })); m.castShadow = true; m.receiveShadow = true; scene.add(m);
   }
-  return { junctions, coneMeshes, coneT: coneTS, cones: cones.length, rails: rails.length, lamps: lamps.length, tall: tall.length, fences: fences.length, signals: signals.length / 2 };
+  return { junctions, coneMeshes, coneT: coneTS, cones: cones.length, rails: railsC.length, lamps: lampsC.length, tall: tallC.length, fences: fencesC.length, signals: signalsC.length / 2 };
 }

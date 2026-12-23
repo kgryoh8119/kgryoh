@@ -6,6 +6,7 @@ import results from '../../data/results2025.json';
 import mapJson from '../../data/map.json';
 import far from '../../data/far.json';
 import { buildLandmarks, dropOverlaps } from '../../src/landmarks';
+import { META } from './meta';
 
 const hm = (s: string) => { const [h, m] = s.split(':').map(Number); return h * 3600 + m * 60; };
 const map = mapJson as unknown as MapData;
@@ -60,10 +61,12 @@ for (const [a, b, k0, k1, known] of WATER_BLOCKS) for (let n = a; n <= b; n++) {
 }
 
 const EVENT: MarathonEvent = {
-  id: 'shonan2025',
-  title: '第20回 湘南国際マラソン',
+  id: META.id,
+  title: META.title,
   date: '2025年12月7日（日）',
   route: '大磯〜江の島〜二宮',
+  sub: META.sub,
+  tenName: META.tenName,
   results: results as unknown as Results,
   map,
   gun: hm('9:00'), limit: hm('15:30'), startClose: hm('9:30'),
@@ -131,6 +134,10 @@ const EVENT: MarathonEvent = {
     [[-7808, -866], [-7750, -858], [-7700, -856], [-7668, -858], [-7664, -866], [-7700, -867], [-7750, -873], [-7808, -881]],
   ],
   start: { kind: 'tower', side: -9.5 }, // 写真：道の右（海側）の白い台。上にスターターと来賓
+  // 初期カメラ：スタートの 240m 先・海側 110m・高さ 80m から、スタート台と後ろの列を望む。
+  // 以前は右前方 330m の式で、縦画面ではスタート台が画角の右外（NDC x≈1.16）だった。
+  // 縦画面でスタート台・スタートライン・列の 300m 先までが画角内に入ることを投影計算で確認した位置
+  startCam: { cam: [240, -110, 80], look: [-100, 0, 10] },
   cams: [['花水川橋', '花水川橋'], ['湘南大橋', '湘南大橋（相模川）'], ['柳島スポーツ公園', '柳島'], ['辻堂海浜公園', '辻堂海浜公園'], ['鵠沼海浜公園', '鵠沼海浜公園'], ['新江ノ島水族館', '新江ノ島水族館前']],
   views: [{ label: '茅ヶ崎', d: 10800, dist: 600, polar: 0.95, az: -0.3 }, { label: '江の島', turn: 0, dist: 700, polar: 0.95, az: -0.4 }, { label: '二宮', turn: 1, dist: 600, polar: 0.95, az: 0.4 }],
   turnNames: ['折り返し① 江の島入口', '折り返し② 西湘二宮IC'], turnNames10: ['10km 折り返し 虹ケ浜'], turnShort: ['江の島', '二宮'],

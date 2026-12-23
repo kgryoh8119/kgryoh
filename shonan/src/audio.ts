@@ -2,7 +2,9 @@
 //   足音：カメラ（耳）の近くを走る・歩く人の数だけ、短い「タッ」を鳴らす。多いときはざわざわした下地に。
 //   応援：近くの沿道の人が声を出す・手をたたく（ざわめき・「わー」・拍手）。
 //   まわり：波（湘南の海沿い）・風（高いところほど強く）・ヘリの音（上から撮るとき・近くを飛ぶとき）。
+//   街の音：交通の低い低なり（都市の大会で強く）と、たまに遠くのサイレン。
 //   号砲：スタートで「パン」と、そのあとの歓声。遠いほど小さく遅れて届く。
+//   歓声のうねり（フィニッシュ・先頭の通過）と、関門閉鎖のアナウンス風チャイム。
 // 録画のときは、この音も一緒に入れる（dest.stream）。
 
 export interface Ear {
@@ -14,6 +16,7 @@ export interface Ear {
   coast: number;  // 海の近さ 0〜1
   moving: boolean; // 時間が進んでいるか
   heli: number;    // ヘリの音の大きさ 0〜0.5（ヘリの画面・近くを飛ぶヘリ）
+  city: number;    // 街の音の強さ 0〜1（都市の大会は 1、海沿いは弱く）
 }
 
 export class Sound {
@@ -23,9 +26,9 @@ export class Sound {
   clock: (() => number) | null = null;
   private master: GainNode;
   private noise: AudioBuffer;
-  private murmur: GainNode; private bed: GainNode; private waves: GainNode; private wind: GainNode; private rotor: GainNode;
-  private stepAcc = 0; private clapAcc = 0; private yayAt = 0;
-  private vol = 1.8;
+  private murmur: GainNode; private bed: GainNode; private waves: GainNode; private wind: GainNode; private rotor: GainNode; private traffic: GainNode;
+  private stepAcc = 0; private clapAcc = 0; private yayAt = 0; private sirenAt = 20 + Math.random() * 40;
+  private vol = 1.4; // 音量は控えめに
 
   constructor(ctx: BaseAudioContext = new AudioContext()) {
     this.ctx = ctx;
@@ -57,6 +60,7 @@ export class Sound {
     const lfo = ctx.createOscillator(); lfo.frequency.value = 0.12;
     const lg = ctx.createGain(); lg.gain.value = 0.5; lfo.connect(lg); lg.connect(w.fl.frequency); lg.gain.value = 260; lfo.start();
     this.wind = loop(bn, 'lowpass', 900).g;
+    this.traffic = loop(bn, 'lowpass', 220).g; // 交通の低いうなり
     // ヘリ：回転翼のバタバタ（17Hz で音量をゆらす）
     const r = loop(bn, 'lowpass', 260); this.rotor = ctx.createGain(); this.rotor.gain.value = 0;
     r.g.disconnect(); r.g.gain.value = 0.6; r.g.connect(this.rotor); this.rotor.connect(this.master);
@@ -112,6 +116,40 @@ export class Sound {
     for (let i = 0; i < 60; i++) this.burst(at + 0.4 + Math.random() * 4, 'highpass', 1200 + Math.random() * 1200, 0.8, 0.012, 0.25 * a, Math.random() * 1.6 - 0.8);
   }
 
+  /** 歓声のうねり：フィニッシュや先頭の通過で、わっと盛り上がる。a は大きさ 0〜1 */
+  cheerSwell(a = 1) {
+    if (a < 0.03) return;
+    const at = this.now();
+    for (let i = 0; i < 22; i++) this.yay(at + Math.random() * 1.8, 0.1 * a);
+    for (let i = 0; i < 70; i++) this.burst(at + Math.random() * 3.2, 'highpass', 1100 + Math.random() * 1400, 0.8, 0.012, 0.22 * a, Math.random() * 1.6 - 0.8);
+  }
+
+  /** アナウンス風チャイム（関門閉鎖など）：2 音のサイン波 */
+  chime() {
+    const ctx = this.ctx, at = this.now();
+    for (const [f, t0] of [[880, 0], [659.25, 0.38]] as const) {
+      const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = f;
+      const g = ctx.createGain(); g.gain.setValueAtTime(0, at + t0);
+      g.gain.linearRampToValueAtTime(0.07, at + t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.0005, at + t0 + 0.7);
+      o.connect(g); g.connect(this.master); o.start(at + t0); o.stop(at + t0 + 0.75);
+    }
+  }
+
+  /** 遠くのサイレン：2 音をゆっくり往復、小さく・こもらせて */
+  private siren() {
+    const ctx = this.ctx, at = this.now(), dur = 4.5;
+    const o = ctx.createOscillator(); o.type = 'sine';
+    o.frequency.setValueAtTime(700, at);
+    for (let t = 0.45; t < dur; t += 0.45) o.frequency.linearRampToValueAtTime((t / 0.45) % 2 < 1 ? 920 : 700, at + t);
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1100;
+    const g = ctx.createGain(); g.gain.setValueAtTime(0, at);
+    g.gain.linearRampToValueAtTime(0.012, at + 0.8); g.gain.setValueAtTime(0.012, at + dur - 1);
+    g.gain.linearRampToValueAtTime(0, at + dur);
+    const p = ctx.createStereoPanner(); p.pan.value = Math.random() * 1.6 - 0.8;
+    o.connect(f); f.connect(g); g.connect(p); p.connect(this.master);
+    o.start(at); o.stop(at + dur + 0.1);
+  }
+
   update(e: Ear, dt: number) {
     const now = this.now(), tc = 0.25;
     const far = Math.max(0, 1 - e.height / 220); // 高いところでは人の音はとどかない
@@ -131,6 +169,8 @@ export class Sound {
     this.waves.gain.setTargetAtTime(0.1 * e.coast * (0.4 + 0.6 * Math.max(0, 1 - e.height / 400)), now, 1);
     this.wind.gain.setTargetAtTime(0.025 + Math.min(0.1, e.height / 2500), now, 1);
     this.rotor.gain.setTargetAtTime(e.heli, now, 0.6);
+    this.traffic.gain.setTargetAtTime(0.055 * e.city * (0.35 + 0.65 * Math.max(0, 1 - e.height / 350)), now, 1);
+    if (e.city > 0.3 && e.moving && now > this.sirenAt) { this.siren(); this.sirenAt = now + 50 + Math.random() * 70; }
   }
 }
 

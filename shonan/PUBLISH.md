@@ -2,8 +2,37 @@
 
 ## 1. ページを公開する
 
-`npm run shonan:build` で、`dist-shonan/index.html` の **1 ファイル**ができる（約 7MB。地図・記録・動きのデータもすべて中に入っている）。
-サーバの設定は要らず、置くだけで動く。
+### 現在の公開形（GitHub Pages・分割ビルド）
+
+公開先は `kgryoh8119/marathon-sim`（トップ＝大会選択、`tokyo2026/`、`shonan2025/`）。
+1 ファイル版は 8〜10MB あり公開用コネクタの上限（約 4MB/回）に当たるため、データを分けた分割ビルドを使う。
+設定はリポジトリ直下の `vite.pages.config.ts` に固定してある（公開のたびに作り直さない）。
+
+```bash
+npm run shonan:pages   # dist-pages-tokyo2026/ と dist-pages-shonan2025/ を作る
+npm run shonan:check   # 大会の取り違えチェック（必須。下記）
+```
+
+公開前チェック（全部通ること）:
+
+1. `npm run typecheck` と `npx vitest run tests/shonan-race.test.ts tests/tokyo-realism.test.ts`
+2. `npm run shonan:check`：東京の成果物に湘南の名前・地名が、湘南の成果物に東京のものが
+   混ざっていないか走査する。**2026-12-12 に「東京を選んだのに読み込み中に湘南と出る」事故があった。**
+   原因は共有 `shonan/index.html` に湘南の大会名が直書きされていたことと、
+   一般車のジオメトリ結合失敗で初回描画が例外になり、画面が真っ黒のまま止まっていたこと。
+   対策として、大会名は `shonan/events/<id>/meta.ts` を単一の情報源としてビルド時に HTML へ入れ、
+   大会分岐はビルド時定数（`__EVENT_ID__`）にして相手大会のコードを成果物から消し、このチェックで裏付ける。
+3. 両大会を実際に開き、読み込み画面の大会名、時計が進むこと、コンソールエラーが無いことを確認する。
+   （ヘッドレスでも可。時計が止まっていたら描画例外を疑う）
+4. 反映は変わったファイルだけ（`index.html` と新しいハッシュの `assets/index-*.js`、必要なら `sw.js`）。
+   航空写真（`data-ortho-*`）は初回描画後に遅延読み込みするので、初回転送量には入らない。
+   `sw.js`（Service Worker）がハッシュ付き部品を端末に残すので、2 回目以降は速い。
+   HTML はネットワーク優先なので、公開し直した版が古いまま出ることはない。
+
+### 1 ファイル版
+
+`npm run shonan:build` で、`dist-shonan/index.html` の **1 ファイル**ができる（約 9MB。地図・記録・動きのデータもすべて中に入っている）。
+サーバの設定は要らず、置くだけで動く。東京は `EVENT=tokyo2026 npm run shonan:build` → `dist-tokyo2026/index.html`。
 
 ### GitHub Pages（無料）
 1. GitHub に公開用のリポジトリ（例 `shonan-marathon-sim`）を作る。

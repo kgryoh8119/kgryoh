@@ -1,7 +1,7 @@
 // 服装の割り振り。当日の写真（ランナーのブログ・会場）から：
 // 参加賞のベージュの T シャツが 4 割ほど、黒いタイツ・アームカバー・白黒のキャップ・手袋・ランニングベスト・ウエストポーチが多い。
 // 野球やサッカーのユニフォーム、オレンジのアフロ、サンタなどの仮装も少し。ボランティアは黄緑のジャンパー。
-import { F_ARMW, F_BELT, F_BIB, F_CALF, F_COAT, F_DARKSOLE, F_GLOVE, F_LONGSOCK, F_SCARF, F_VEST, type Style } from './people';
+import { F_ARMW, F_BELT, F_BIB, F_CALF, F_COAT, F_DARKSOLE, F_GLOVE, F_LONGSOCK, F_SCARF, F_TOWEL, F_VEST, type Style } from './people';
 
 function rng(seed: number) {
   let a = seed >>> 0;
@@ -30,14 +30,14 @@ const COATS: [number, number][] = [[0x1b1d22, 18], [0x2b3550, 12], [0x6b6f75, 9]
 const PANTS: [number, number][] = [[0x34466e, 30], [0x18181a, 30], [0xb8a684, 12], [0x5a5d63, 14], [0x3e4a32, 6], [0x7a6a58, 6]];
 
 interface RunnerInfo { sex: number; age: number; elite: boolean; ten: boolean }
-/** ランナーの服装 */
-export function runnerStyle(i: number, r: RunnerInfo, s: Style) {
+/** ランナーの服装。tokyo：仮装は顔を覆う着ぐるみ禁止・ワンポイント中心（サンタ全身は出さない）、ゴール後のメダル・タオル付き */
+export function runnerStyle(i: number, r: RunnerInfo, s: Style, tokyo = false) {
   const R = rng(i * 7919 + 17);
   s.female = r.sex;
   s.height = (r.sex ? 1.585 + 0.055 * gauss(R) : 1.71 + 0.06 * gauss(R)) / 1.72;
   s.skin = 0.12 + R() * 0.3 + (R() < 0.04 ? 0.4 : 0);
   s.hair = r.age >= 5 && R() < 0.3 ? 0.9 : R() * (r.sex ? 0.45 : 0.25);
-  s.flags = F_BIB;
+  s.flags = F_BIB | (tokyo ? F_TOWEL : 0);
   if (r.elite) {
     // 上位の選手：ランシャツ・短パン・帽子なし（またはサンバイザー）
     s.top.setHex(pick(R, [[0x1f4fb5, 3], [0xd8312f, 3], [0xf4f4f2, 2], [0x1b1b1d, 2], [0x15a39a, 1], [0xff7a2a, 1], [0x7b4fc8, 1]]));
@@ -62,8 +62,15 @@ export function runnerStyle(i: number, r: RunnerInfo, s: Style) {
   if (s.legs < 2 && R() < 0.06) s.flags |= F_LONGSOCK;
   if (R() < 0.12) s.flags |= F_VEST;
   if (R() < 0.25) s.flags |= F_BELT;
-  // 仮装
+  // 仮装（東京はワンポイントのみ約3%：耳カチューシャ・アフロ・チュチュ・マント。サンタ全身は湘南の12月向け）
   const c = R();
+  if (tokyo) {
+    if (c < 0.014) { s.costume = 4; s.accent.setHex(pick(R, [[0x2a2a2a, 2], [0xf7c8d8, 2], [0xe6a23a, 1], [0xffffff, 1]])); }
+    else if (c < 0.020) { s.costume = 5; s.accent.setHex(pick(R, [[0xff7a1a, 3], [0x2a2a2a, 1], [0xffd23a, 1], [0x3ad06a, 1]])); }
+    else if (c < 0.025) { s.costume = 2; s.accent.setHex(pick(R, [[0xff8ac4, 3], [0xffffff, 1], [0x8fd3ff, 1]])); }
+    else if (c < 0.030) { s.costume = 3; s.accent.setHex(pick(R, [[0xd21f26, 3], [0x1f3fb5, 1], [0x1b1b1d, 1]])); }
+    return;
+  }
   if (c < 0.022) { // サンタ（12 月 7 日）
     s.costume = 1; s.top.setHex(0xd21f26); s.sleeve = 2; s.bottom.setHex(0xd21f26); s.legs = R() < 0.5 ? 3 : 0; s.flags |= F_GLOVE;
   } else if (c < 0.036) { s.costume = 4; s.accent.setHex(pick(R, [[0x2a2a2a, 2], [0xf7c8d8, 2], [0xe6a23a, 1], [0xffffff, 1]])); }
@@ -94,6 +101,15 @@ export function staffStyle(i: number, s: Style) {
   s.top.setHex(0x6fd14a); s.flags &= ~F_COAT; s.flags &= ~F_SCARF;
   s.bottom.setHex(pick(rng(i), [[0x18181a, 2], [0x1e2a45, 1]]));
   if (s.head === 1) s.accent.setHex(0x6fd14a);
+}
+
+/** 東京のボランティア（帽子は黄）。kind 3 = スポーツドリンク・給食（青）、4 = 水（エメラルドグリーン）、それ以外は黄 */
+export function tokyoStaffStyle(i: number, s: Style, kind: number) {
+  spectatorStyle(i, s);
+  if (s.height < 0.85 && i % 4) s.height /= 0.7; // 子どもは少なめに
+  s.top.setHex(kind === 3 ? 0x1e7fd9 : kind === 4 ? 0x12a594 : 0xf2c230); s.flags &= ~F_COAT; s.flags &= ~F_SCARF;
+  s.bottom.setHex(pick(rng(i), [[0x22242a, 2], [0x1e2a45, 1]]));
+  s.head = 1; s.accent.setHex(0xf7d117); // 黄色い帽子
 }
 
 /** スタート台の上の来賓（大人だけ・身長をそろえる）。濃い色のコートかジャンパー、帽子なし */

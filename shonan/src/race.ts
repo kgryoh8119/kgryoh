@@ -50,6 +50,9 @@ export interface Runner {
   evD: number[]; evDur: number[]; evRate: number[]; evKind: number[];
   evE: Float32Array; evR: Float32Array; // 予定の始まりの「走った時間」と実際の経過時間（finalize で計算）
   netRun: number; // 予定を除いた走る時間（τ の基準）
+  // 予定で失う時間の累積キャッシュ（pre[i] = 先頭 i 件分）。evD/evDur/evRate の参照が変わったら作り直すので、
+  // 予定を変えるときは中身を直接書き換えず配列ごと差し替えること（planEvents・関門救済の絞り込みはそうしている）
+  evLost?: { d: number[]; dur: number[]; rate: number[]; pre: Float64Array } | null;
   hue: number; // 服の色
   seedRank: number; // スタート位置の順（0 が先頭）
 }
@@ -184,7 +187,7 @@ export function buildRace(res: Results, course: CourseInfo): Race {
   const nFin = res.net.length;
   for (let i = 0; i < nFin; i++) {
     runners.push({
-      ev: Ev.Full, evD: [], evDur: [], evRate: [], evKind: [], evE: new Float32Array(0), evR: new Float32Array(0), netRun: 0, sex: res.sex[i] === 'F' ? 1 : 0, age: +res.age[i], net: res.net[i], // タイムは公式のまま（地図のコースが少し長い分は、速さのほうで合わせる）
+      ev: Ev.Full, evD: [], evDur: [], evRate: [], evKind: [], evE: new Float32Array(0), evR: new Float32Array(0), netRun: 0, evLost: null, sex: res.sex[i] === 'F' ? 1 : 0, age: +res.age[i], net: res.net[i], // タイムは公式のまま（地図のコースが少し長い分は、速さのほうで合わせる）
       cross: 0, prof: 0, stopD: Infinity, stopT: Infinity, lane: R() * 2 - 1, dnfAt: '', planDnf: false, hue: R(), seedRank: res.seed[i] + (R() - 0.5) * 900,
     });
   }
@@ -198,7 +201,7 @@ export function buildRace(res: Results, course: CourseInfo): Race {
     const capable = u < 0.3;
     const net = capable ? q(0.25 + 0.75 * R()) : 21900 + Math.pow(R(), 1.4) * 4200;
     runners.push({
-      ev: Ev.Full, evD: [], evDur: [], evRate: [], evKind: [], evE: new Float32Array(0), evR: new Float32Array(0), netRun: 0, sex: k < dnfM ? 0 : 1, age: 3 + Math.floor(R() * 4), net, cross: 0, prof: 0,
+      ev: Ev.Full, evD: [], evDur: [], evRate: [], evKind: [], evE: new Float32Array(0), evR: new Float32Array(0), netRun: 0, evLost: null, sex: k < dnfM ? 0 : 1, age: 3 + Math.floor(R() * 4), net, cross: 0, prof: 0,
       stopD: capable ? L * (0.08 + 0.85 * Math.pow(R(), 0.8)) : Infinity, stopT: Infinity,
       lane: R() * 2 - 1, dnfAt: capable ? '体調不良などでリタイア' : '', planDnf: true, hue: R(), seedRank: net * 0.8 + 4000 * R() + 2500,
     });
@@ -221,48 +224,73 @@ export function buildRace(res: Results, course: CourseInfo): Race {
     r.prof = profIndex(r.planDnf && r.dnfAt === '' ? 0.30 : fadeOf(r.net, L), jam);
   });
 
-  // 途中の予定
+  // 途中の予定（finalize は関門判定のあと最後に 1 回だけ：判定は evE/evR/netRun を使わない）
   const RE = rng(1207);
   for (const r of full) planEvents(r, L, scale, RE);
-  for (const r of full) finalize(r, profiles[r.prof]);
 
   // 関門と収容バス：その時刻にまだ着いていない人は止められる。完走者が引っかかるときは失速を弱めて救う（記録は事実）。
   const dnfByGate: Record<string, number> = {};
   let rescued = 0;
-  const firstBad = (r: Runner, pi: number): Gate | null => {
-    const p = profiles[pi];
-    for (const g of gates) {
+  // 関門判定の高速化：τ（プロファイル×関門）は全ランナー共通、失う時間（関門ごと）と走る時間は
+  // プロファイルによらないので、どちらも先に表にしておく。式は clockAtD と同じ順序で計算する
+  const gateTau = profiles.map((p) => {
+    const a = new Float64Array(gates.length);
+    for (let i = 0; i < gates.length; i++) a[i] = tauAt(p, gates[i].d);
+    return a;
+  });
+  const profA = profiles.map((_, pi) => Math.floor(pi / JAM_LV)), profC = profiles.map((_, pi) => pi % JAM_LV);
+  type GateInfo = { netRun: number; lost: Float64Array } | null;
+  const gateInfoOf = (r: Runner): GateInfo => {
+    const pre = lostPrefix(r);
+    if (!pre) return null;
+    const lost = new Float64Array(gates.length);
+    for (let i = 0; i < gates.length; i++) lost[i] = pre[lostCount(r, gates[i].d)];
+    return { netRun: r.net - pre[r.evD.length], lost };
+  };
+  const firstBad = (r: Runner, pi: number, info: GateInfo): Gate | null => {
+    if (!info) { // 予定が距離順でないとき（通常は起きない）は元の計算のまま
+      const p = profiles[pi];
+      for (const g of gates) {
+        if (g.d > r.stopD) break;
+        if (clockAtD(r, p, g.d) > g.close) return g;
+      }
+      return null;
+    }
+    const taus = gateTau[pi];
+    for (let i = 0; i < gates.length; i++) {
+      const g = gates[i];
       if (g.d > r.stopD) break;
-      if (clockAtD(r, p, g.d) > g.close) return g;
+      if (r.cross + info.netRun * taus[i] + info.lost[i] > g.close) return g;
     }
     return null;
   };
   for (const r of full) {
     const isFinisher = !r.planDnf;
-    const bad = firstBad(r, r.prof);
+    let info = gateInfoOf(r);
+    const bad = firstBad(r, r.prof, info);
     if (bad && isFinisher) {
       // 記録は事実なので、関門に間に合うペース配分のうち元の型にいちばん近いものを選ぶ
       const a0 = Math.floor(r.prof / JAM_LV), c0 = r.prof % JAM_LV;
       let best = -1, bestCost = Infinity;
       for (let pi = 0; pi < profiles.length; pi++) {
-        const cost = Math.abs(Math.floor(pi / JAM_LV) - a0) + 2 * Math.abs((pi % JAM_LV) - c0);
-        if (cost < bestCost && !firstBad(r, pi)) { best = pi; bestCost = cost; }
+        const cost = Math.abs(profA[pi] - a0) + 2 * Math.abs(profC[pi] - c0);
+        if (cost < bestCost && !firstBad(r, pi, info)) { best = pi; bestCost = cost; }
       }
       for (let k = 0; best < 0 && k < 200 && r.cross > GUN + 1; k++) { // それでも無理ならスタートを早める（グロスとの差は分からない）
         r.cross = Math.max(GUN + 1, r.cross - 15);
         for (let pi = 0; pi < profiles.length; pi++) {
-          const cost = Math.abs(Math.floor(pi / JAM_LV) - a0) + 2 * Math.abs((pi % JAM_LV) - c0);
-          if (cost < bestCost && !firstBad(r, pi)) { best = pi; bestCost = cost; }
+          const cost = Math.abs(profA[pi] - a0) + 2 * Math.abs(profC[pi] - c0);
+          if (cost < bestCost && !firstBad(r, pi, info)) { best = pi; bestCost = cost; }
         }
       }
       if (best < 0 && r.evD.length) { // それでも無理なら、歩き・トイレの予定をやめる
         const keep = r.evKind.map((k) => k === Kind.Water || k === Kind.Food);
         r.evD = r.evD.filter((_, i) => keep[i]); r.evDur = r.evDur.filter((_, i) => keep[i]);
         r.evRate = r.evRate.filter((_, i) => keep[i]); r.evKind = r.evKind.filter((_, i) => keep[i]);
-        finalize(r, profiles[r.prof]);
+        info = gateInfoOf(r);
         for (let pi = 0; pi < profiles.length; pi++) {
-          const cost = Math.abs(Math.floor(pi / JAM_LV) - a0) + 2 * Math.abs((pi % JAM_LV) - c0);
-          if (cost < bestCost && !firstBad(r, pi)) { best = pi; bestCost = cost; }
+          const cost = Math.abs(profA[pi] - a0) + 2 * Math.abs(profC[pi] - c0);
+          if (cost < bestCost && !firstBad(r, pi, info)) { best = pi; bestCost = cost; }
         }
       }
       if (best >= 0) { r.prof = best; rescued++; }
@@ -299,7 +327,7 @@ export function buildRace(res: Results, course: CourseInfo): Race {
     net = Math.max(F10.best.M + k * 0.6, Math.min(res.fun10k.limitMin * 60 - 60, net));
     const sex: 0 | 1 = R() < 0.47 ? 1 : 0;
     if (sex === 1) net = Math.max(F10.best.F, net * 1.06);
-    ten.push({ ev: Ev.Ten, evD: [], evDur: [], evRate: [], evKind: [], evE: new Float32Array(0), evR: new Float32Array(0), netRun: 0, sex, age: 2 + Math.floor(R() * 5), net: net * (L10 / D10), cross: 0, prof: 0, stopD: Infinity, stopT: Infinity, lane: R() * 2 - 1, dnfAt: '', planDnf: false, hue: R(), seedRank: net + R() * 600 });
+    ten.push({ ev: Ev.Ten, evD: [], evDur: [], evRate: [], evKind: [], evE: new Float32Array(0), evR: new Float32Array(0), netRun: 0, evLost: null, sex, age: 2 + Math.floor(R() * 5), net: net * (L10 / D10), cross: 0, prof: 0, stopD: Infinity, stopT: Infinity, lane: R() * 2 - 1, dnfAt: '', planDnf: false, hue: R(), seedRank: net + R() * 600 });
   }
   ten.sort((a, b) => a.seedRank - b.seedRank);
   ten.forEach((r, i) => {
@@ -346,28 +374,62 @@ export function runnerAt(race: Race, r: Runner, t: number): RunnerState {
   return ST;
 }
 
+/** 予定で失う時間の累積（pre[i] = 先頭 i 件分）。同じランナーへの繰り返し計算を避けるため
+ *  Runner に覚えておく。足し算の順序は元の全件走査と同じなので値はビット単位で同じ。
+ *  予定が距離順でないときは累積で代用できないので null（呼び出し側は元の走査に戻る） */
+function lostPrefix(r: Runner): Float64Array | null {
+  const c = r.evLost;
+  if (c && c.d === r.evD && c.dur === r.evDur && c.rate === r.evRate) return c.pre;
+  const n = r.evD.length;
+  for (let i = 1; i < n; i++) if (r.evD[i] < r.evD[i - 1]) { r.evLost = null; return null; }
+  const pre = new Float64Array(n + 1);
+  for (let i = 0; i < n; i++) pre[i + 1] = pre[i] + r.evDur[i] * (1 - r.evRate[i]);
+  r.evLost = { d: r.evD, dur: r.evDur, rate: r.evRate, pre };
+  return pre;
+}
+/** 距離 d より前にある予定の件数（evD は距離順） */
+function lostCount(r: Runner, d: number): number {
+  let lo = 0, hi = r.evD.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (r.evD[mid] < d) lo = mid + 1; else hi = mid; }
+  return lo;
+}
+
 /** 距離 d を通る時刻（予定の分を足す） */
 export function clockAtD(r: Runner, p: Profile, d: number): number {
-  const netRun = r.net - lostOf(r);
+  const pre = lostPrefix(r);
+  if (!pre) { // 予定が距離順でないとき（通常は起きない）は元の計算のまま
+    const netRun = r.net - lostOf(r);
+    const eff = netRun * tauAt(p, d);
+    let lost = 0;
+    for (let i = 0; i < r.evD.length; i++) if (r.evD[i] < d) lost += r.evDur[i] * (1 - r.evRate[i]);
+    return r.cross + eff + lost;
+  }
+  const netRun = r.net - pre[r.evD.length];
   const eff = netRun * tauAt(p, d);
-  let lost = 0;
-  for (let i = 0; i < r.evD.length; i++) if (r.evD[i] < d) lost += r.evDur[i] * (1 - r.evRate[i]);
-  return r.cross + eff + lost;
+  return r.cross + eff + pre[lostCount(r, d)];
 }
-function lostOf(r: Runner): number { let l = 0; for (let i = 0; i < r.evD.length; i++) l += r.evDur[i] * (1 - r.evRate[i]); return l; }
+function lostOf(r: Runner): number {
+  const pre = lostPrefix(r);
+  if (pre) return pre[r.evD.length];
+  let l = 0; for (let i = 0; i < r.evD.length; i++) l += r.evDur[i] * (1 - r.evRate[i]); return l;
+}
 
 /** 予定から、走る時間と各予定の始まりを計算する */
 export function finalize(r: Runner, p: Profile) {
-  r.netRun = r.net - lostOf(r);
+  const pre = lostPrefix(r);
+  r.netRun = r.net - (pre ? pre[r.evD.length] : lostOf(r));
   const n = r.evD.length;
   r.evE = new Float32Array(n); r.evR = new Float32Array(n);
   let lost = 0;
   for (let i = 0; i < n; i++) {
     r.evE[i] = r.netRun * tauAt(p, r.evD[i]);
-    r.evR[i] = r.evE[i] + lost;
-    lost += r.evDur[i] * (1 - r.evRate[i]);
+    r.evR[i] = r.evE[i] + (pre ? pre[i] : lost);
+    if (!pre) lost += r.evDur[i] * (1 - r.evRate[i]);
   }
 }
+
+/** 給水位置（m）。scale が同じ間は全ランナーで使い回す（東京は 150 か所ある） */
+let waterCache: { scale: number; ws: number[] } | null = null;
 
 /** ランナーごとの予定（推定）。速い人ほど止まらない、遅い人ほど給食・歩きが多い */
 function planEvents(r: Runner, L: number, scale: number, R: () => number) {
@@ -376,13 +438,14 @@ function planEvents(r: Runner, L: number, scale: number, R: () => number) {
   if (r.net < 9600) return; // 招待・上位の選手は止まらない（スペシャルドリンク等は描かない）
   // 給水：マイボトルにジャグから注ぐ（止まる 6〜22 秒）。回数は 2〜7
   const nW = Math.round(2 + slow * 4 + R() * 1.5);
-  const ws = WATER_KM.map((k) => k * 1000 * scale).filter(() => true);
+  if (!waterCache || waterCache.scale !== scale) waterCache = { scale, ws: WATER_KM.map((k) => k * 1000 * scale) };
+  const ws = waterCache.ws;
   for (let k = 0; k < nW; k++) {
     const d = ws[Math.min(ws.length - 1, Math.floor((k + 0.3 + R() * 0.6) * ws.length / nW))];
     if (!ev.some((e) => Math.abs(e[0] - d) < 30)) ev.push([d - 4.5 + R() * 9, 6 + R() * 10 + slow * 6, 0, Kind.Water]); // 机（給水ポイントの前後 ±4.5m）の前で止まる
   }
   // 給食：歩きながら食べる（ゆっくり歩く 8〜40 秒）
-  for (const f of FOOD) if (R() < 0.15 + slow * 0.7) ev.push([f.km * 1000 * scale + 2 + R() * 25, 8 + R() * 20 + slow * 12, 0.25, Kind.Food]);
+  for (const f of FOOD) if (R() < 0.15 + slow * 0.7) ev.push([f.km * 1000 * scale + (EVENT.foodOffsetM ?? 0) + 2 + R() * 25, 8 + R() * 20 + slow * 12, 0.25, Kind.Food]);
   // トイレ：1 割ほどが 1 回（並んで 1.5〜5 分）
   if (R() < 0.11 + slow * 0.05) {
     const k = TOILET_KM[Math.floor(R() * TOILET_KM.length)];

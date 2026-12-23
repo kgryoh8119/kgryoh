@@ -3,7 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>湘南国際マラソン 2025 再現シミュレーション</title>
+<meta name="description" content="__EVENT_SUB__">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8F%83%3C/text%3E%3C/svg%3E">
+<!-- 大会名などはビルド時に shonan/events/<id>/meta.ts から入る（tools/event-html.ts）。
+     ここに大会名を直接書かないこと。書くと、ほかの大会の読み込み中にその名前が出る。 -->
+<title>__EVENT_TITLE__</title>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1520; font-family: "Noto Sans JP", "Hiragino Sans", "Yu Gothic", sans-serif; color: #eef3fa; }
   #c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
@@ -66,6 +70,22 @@ button.on { background: #e8343a !important; color: #fff; }
 #notice h2 { font-size: 16px; margin: 0 0 6px; }
 #quality { background: #0f1a28; color: #fff; border: 1px solid #34496a; border-radius: 6px; padding: 4px; font-family: inherit; }
 body.export #notice, body.export #menuBtn { display: none !important; }
+/* 読み込み中画面：JS の読み込みと街の構築が終わるまで出す。回転は CSS なので、
+   メインスレッドが構築で塞がっていても止まらない */
+#loading { position: fixed; inset: 0; z-index: 20; background: #0d1520; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; padding: 24px; transition: opacity .4s; }
+#loading.done { opacity: 0; pointer-events: none; }
+#loading .lt { font-size: 19px; font-weight: 700; letter-spacing: .02em; }
+#loading .ls { font-size: 12px; color: #9fb3c8; line-height: 1.7; max-width: 420px; }
+#loading .spin { width: 42px; height: 42px; border-radius: 50%; border: 4px solid rgba(255,255,255,.15); border-top-color: #4aa3ff; animation: lspin .9s linear infinite; }
+@keyframes lspin { to { transform: rotate(360deg); } }
+#loadBarWrap { width: min(360px, 82vw); height: 8px; border-radius: 4px; background: rgba(255,255,255,.14); overflow: hidden; }
+#loadBar { height: 100%; width: 0%; background: #4aa3ff; border-radius: 4px; transition: width .25s; }
+#loadStage { font-size: 12px; color: #cfe0f2; font-variant-numeric: tabular-nums; }
+/* プレビュー表示後の進捗ピル：シーンを見せながら残りの構築を伝える */
+#buildPill { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 86px); transform: translateX(-50%); z-index: 15; display: none; align-items: center; gap: 10px; background: rgba(14,22,34,.86); border: 1px solid rgba(255,255,255,.12); border-radius: 999px; padding: 7px 14px; font-size: 12px; color: #eef3fa; box-shadow: 0 6px 24px rgba(0,0,0,.3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+#buildPill .bar { width: 110px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.16); overflow: hidden; }
+#buildPill .bar i { display: block; height: 100%; width: 0%; background: #4aa3ff; transition: width .25s; }
+body.clean #buildPill { display: none !important; }
 @media (max-width: 760px) {
   #menuBtn { display: block; }
   body.menu #right { display: block; top: 58px; left: 12px; right: 12px; width: auto; max-height: calc(100% - 175px); overflow: auto; z-index: 5; }
@@ -77,26 +97,44 @@ body.export #notice, body.export #menuBtn { display: none !important; }
 </style>
 </head>
 <body>
+<div id="loading">
+  <div class="spin"></div>
+  <div class="lt">__EVENT_TITLE__</div>
+  <div class="ls" id="loadingMsg">読み込み中…<br>地図・公式記録・街並みを組み立てています。初回は少し時間がかかります。</div>
+  <div id="loadBarWrap"><div id="loadBar"></div></div>
+  <div id="loadStage"></div>
+</div>
+<script>
+  // 読み込み・初期化で失敗したら、真っ黒のままにせず理由を出す
+  addEventListener('error', function (e) {
+    var m = document.getElementById('loadingMsg');
+    if (m && document.getElementById('loading')) m.textContent = '読み込みで問題が起きました。再読み込みしても直らない場合は、通信環境をご確認ください。(' + (e.message || 'error') + ')';
+  });
+  // Service Worker は使わない（以前の版が登録されている端末では、公開側の sw.js が
+  // 自己消去してキャッシュを消す。ここでは新規登録しない）
+</script>
 <canvas id="c"></canvas>
+<div id="buildPill"><span id="buildPillText">街並みを組み立てています…</span><span class="bar"><i id="buildPillBar"></i></span></div>
 <div id="labels"></div>
 <button id="menuBtn">☰</button>
 <div id="notice" class="panel">
   <h2>ご覧になる前に</h2>
   <div id="noticeText">これは公開されている公式記録と地図をもとに作った<b>非公式の再現シミュレーション</b>です。大会の主催者・関係者とは関係ありません。
-  一人ひとりの位置・動き・服装、スタートの並び方、建物の形などには<b>推定</b>が多く含まれ、実際とは違います。個人の氏名・ゼッケンは使っていません。</div>
+  一人ひとりの位置・動き・服装、スタートの並び方、建物の形などには<b>推定</b>が多く含まれ、実際とは違います。個人の氏名・ゼッケンは使っていません。<br>
+  <span lang="en">This is an <b>unofficial re-creation</b> built from published official records and maps. It is not affiliated with the race organisers, and much of it is estimated. No runner names or bib numbers are used. (UI in Japanese.)</span></div>
   <div style="text-align:right;margin-top:10px"><button id="noticeOk">わかりました</button></div>
 </div>
 <div id="countdown"></div>
 <div id="top" class="panel">
   <a id="home" href="../index.html">← 大会を選ぶ</a>
-  <h1>第20回 湘南国際マラソン 再現シミュレーション</h1>
-  <div class="sub">2025年12月7日（日）大磯〜江の島〜二宮　公式記録 16,142 人分から再現</div>
-  <div id="clock">8:50:00</div>
+  <h1>__EVENT_TITLE__</h1>
+  <div class="sub">__EVENT_SUB__</div>
+  <div id="clock">__EVENT_CLOCK__</div>
   <div id="since"></div>
   <div class="grid">
     <div></div><div class="h">待機</div><div class="h">走行中</div><div class="h">完走</div><div class="h">リタイア</div>
     <div class="h">フル</div><b id="nWait">0</b><b id="nRun">0</b><b id="nFin">0</b><b id="nDnf">0</b>
-    <div class="h">10km</div><b id="nWait10">0</b><b id="nRun10">0</b><b id="nFin10">0</b><b>—</b>
+    <div class="h">__EVENT_TEN__</div><b id="nWait10">0</b><b id="nRun10">0</b><b id="nFin10">0</b><b>—</b>
   </div>
   <div class="kv">先頭 <span id="lead">—</span>　最後尾の収容バス <span id="busd">—</span></div>
   <div id="gate"></div>
@@ -114,11 +152,11 @@ body.export #notice, body.export #menuBtn { display: none !important; }
   <div class="views">
     <select id="camSel" style="flex:1"><option value="">定点カメラを選ぶ…</option></select>
     <button id="tvOn">📺 中継モード</button><button id="hlOn">🎬 ハイライト</button><button id="camFree">自由に動かす</button>
-    <button id="cleanOn">撮影モード（文字を隠す）</button><button id="recBtn">● 録画</button><button id="sndBtn">🔇 音を出す</button>
+    <button id="cleanOn">撮影モード（文字を隠す）</button><button id="recBtn">● 録画</button><button id="sndBtn">🔇 音を出す</button><button id="voiceBtn">🎙 実況を出す</button>
   </div>
   <div class="t">自分の記録で追体験（その人の目線で走る）</div>
   <div class="views me">
-    <select id="meEv"><option value="0">フル</option><option value="1">10km</option></select>
+    <select id="meEv"><option value="0">フル</option><option value="1">__EVENT_TEN__</option></select>
     <select id="meSex"><option value="-1">性別</option><option value="0">男子</option><option value="1">女子</option></select>
     <input id="meNet" placeholder="ネット 4:12:34">
     <input id="meGross" placeholder="グロス（任意）">

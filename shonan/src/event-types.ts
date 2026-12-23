@@ -3,7 +3,7 @@ import type { MapData } from './world';
 import type { Results } from './race';
 import type * as THREE from 'three';
 import type { Course } from './course';
-import type { Ground } from './world';
+import type { Ground, DeferFn } from './world';
 import type { FarData } from './sky';
 
 export interface StartBlock {
@@ -27,7 +27,11 @@ export interface StartQueue {
  *  間に合うように route を歩いてスタートラインへ。path は待つ場所の中心線（先頭 → 最後尾、地図の座標 m）、w は幅、
  *  route は先頭からスタートラインまでの道（先頭の点から始める）。人数は場所の広さの割合で分ける */
 export interface Corral { name: string; path: [number, number][]; w: number; route: [number, number][]; ten?: boolean }
-export interface DecorateCtx { scene: THREE.Scene; G: Ground; map: MapData; course: Course; nearSigns: THREE.Object3D[] }
+export interface DecorateCtx {
+  scene: THREE.Scene; G: Ground; map: MapData; course: Course; nearSigns: THREE.Object3D[];
+  /** 段階構築の登録口：at（地図の座標）に近いものから作る。書き出し時はその場で実行される */
+  defer: DeferFn;
+}
 
 export interface MarathonEvent {
   id: string;
@@ -41,8 +45,10 @@ export interface MarathonEvent {
   waterKm: number[];
   /** 給水ポイントの番号（waterKm と同じ並び）と、資料で分かる所は置いてある飲み物（12L ボトル本数・20L ジャグ個数） */
   waterInfo?: { n: number; known: boolean; drinks?: string }[];
-  /** 給水所の机を道の両側に置く（東京） */
-  waterBoth?: boolean;
+  /** 東京式の給水所（片側に番号区画の長い机列）で描く */
+  waterTokyo?: boolean;
+  /** 給食机を公式 km 地点から先へずらす距離（m。東京は給水区画の先） */
+  foodOffsetM?: number;
   /** 給水タンク車を止めておく所（km） */
   waterTanks?: number[];
   food: { km: number; name: string; items: string }[];
@@ -63,6 +69,11 @@ export interface MarathonEvent {
   terraces?: { name: string; ring: [number, number][]; wall: number[] }[];
   /** スタートの形：'tower' 道の横の台（湘南）・'arch' 道をまたぐゲート。side は台の横の位置（m、左が＋） */
   start: { kind: 'tower' | 'arch'; side: number };
+  /** 初期表示（＝「スタート」ボタン）のカメラ：スタートラインを原点に、進む向きを＋とする
+   *  [前後 m（後ろは−）, 横 m（左が＋）, 地面からの高さ m] でカメラ位置と注視点。
+   *  スマホ縦画面でゲート・待機ブロック・目印の建物が画角に入り、建物に遮られない位置を
+   *  幾何計算で決める（式で機械的に決めると、東京では都庁の壁面で画面が埋まった） */
+  startCam?: { cam: [number, number, number]; look: [number, number, number] };
   /** 定点カメラにする地名（地図の注記の名前）と表示名 */
   cams: [string, string][];
   /** 「見る場所」のボタン：名前と、コース上の距離（m、地図の上）か特別な場所 */
@@ -86,6 +97,16 @@ export interface MarathonEvent {
   /** 応援の多い所（緯度・経度、何倍か、広がり m）。コースがその近くを通るたびに多くする。cheerBase は 1m あたりの基本の人数 */
   cheerSpots?: { lat: number; lon: number; w: number; r: number }[];
   cheerBase?: number;
+  /** 市民ランナー向けペースセッター：設定タイム（分）の並びと、グロスタイム基準の上限（分。これ以下は号砲基準、それより遅い設定はネット基準） */
+  paceSetters?: { settingsMin: number[]; grossUntilMin: number };
+  /** 街路灯フラッグの掲出区間（中心の緯度・経度と、コース沿いの長さ m） */
+  streetFlags?: { lat: number; lon: number; span: number; label: string }[];
+  /** 先頭車列の編成（先導車・パトカー・時計車・中継車・白バイ）を再現する */
+  convoy?: boolean;
+  /** 中継ヘリの飛行時間帯（0:00 からの秒）。指定すると先頭上空の 1 機だけがこの時間帯に飛ぶ */
+  heliWindow?: [number, number];
+  /** コース回廊の縦断プロファイルを平滑化して公式高低図の形に寄せる（DEM の凹凸・橋の段差消し） */
+  smoothProfile?: boolean;
   /** 太陽の計算：緯度・経度・大会の日（1 月 1 日からの日数） */
   sun: { lat: number; lon: number; doy: number };
   /** 遠くの山（tools/build_far.py） */

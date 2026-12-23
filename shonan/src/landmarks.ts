@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Course } from './course';
-import type { Ground, MapData } from './world';
+import type { Ground, MapData, DeferFn } from './world';
 import shopsJson from '../data/shops.json';
 
 const LAT0 = 35.31, LON0 = 139.37, KY = 111320, KX = 111320 * Math.cos(LAT0 * Math.PI / 180);
@@ -155,33 +155,35 @@ const GENERIC: [string, string][] = [
   ['ベーカリー', 'cafe'], ['サーフショップ', 'surf'], ['ガソリンスタンド', 'fuel'], ['中古車', 'car'], ['不動産', 'shop'], ['歯科', 'shop'],
   ['クリーニング', 'shop'], ['釣具', 'surf'], ['ドラッグストア', 'super'], ['コンビニ', 'conv'], ['ファミレス', 'food'], ['居酒屋', 'food'], ['美容室', 'shop'],
 ];
-interface Deps { scene: THREE.Scene; G: Ground; map: MapData; course: Course; nearSigns: THREE.Object3D[] }
+interface Deps { scene: THREE.Scene; G: Ground; map: MapData; course: Course; nearSigns: THREE.Object3D[]; defer?: DeferFn }
 
-export function buildLandmarks({ scene, G, map, course }: Deps) {
+export function buildLandmarks({ scene, G, map, course, defer: deferIn }: Deps) {
+  const defer: DeferFn = deferIn ?? ((_at, fn) => fn());
   const P = [0, 0, 0, 0];
   const put = (o: THREE.Object3D, x: number, y: number, faceX: number, faceY: number, h?: number) => {
     o.position.set(x, h ?? G.terrain(x, y), -y);
     o.rotation.y = Math.atan2(faceX, -faceY); // local +z → 地図の向き (faceX, faceY)
     scene.add(o);
   };
-  // 水族館：道（コース）の方を向ける
-  {
+  // 段階構築：目じるしごとに後回しにする（位置の近さで先に作られる）
+  defer(AQUARIUM, () => { // 水族館：道（コース）の方を向ける
     const n = nearest(course, AQUARIUM[0], AQUARIUM[1]); course.at(n.d, P);
     const s = n.side > 0 ? -1 : 1; // 道の方へ
     put(aquarium(), AQUARIUM[0], AQUARIUM[1], -P[3] * s, P[2] * s, Math.max(0.3, G.terrain(AQUARIUM[0], AQUARIUM[1])));
-  }
-  { // 駅：境川の方（北）を向く
+  });
+  defer(STATION, () => { // 駅：境川の方（北）を向く
     put(station(), STATION[0], STATION[1], 0, 1, Math.max(0.3, G.terrain(STATION[0], STATION[1])));
-  }
-  put(candle(), CANDLE[0], CANDLE[1], 0, 1, G.terrain(CANDLE[0], CANDLE[1]) - 0.5);
+  });
+  defer(CANDLE, () => put(candle(), CANDLE[0], CANDLE[1], 0, 1, G.terrain(CANDLE[0], CANDLE[1]) - 0.5));
   { // 会場（テント・キッチンカー）：フィニッシュの通路の先、左（海側）の駐車場の端
     course.at(course.L, P);
     const fx = P[2], fy = P[3], lx = -fy, ly = fx;
     const x = P[0] + fx * 80 + lx * 29, y = P[1] + fy * 80 + ly * 29;
-    put(venue(), x, y, -lx, -ly, G.stand(x, y));
+    defer([x, y], () => put(venue(), x, y, -lx, -ly, G.stand(x, y)));
   }
 
-  // ---- 看板 ----
+  // ---- 看板（生成と配置をまとめて後回し） ----
+  defer(null, () => {
   const shops = shopsJson as [string, string, number, number][];
   const items: { text: string; cat: string; d: number; side: number }[] = shops.map(([text, cat, d, side]) => ({ text, cat, d, side }));
   // 名前のない店：コースから 22〜45m に建物がある所へ、ときどき種類だけの看板
@@ -252,7 +254,8 @@ export function buildLandmarks({ scene, G, map, course }: Deps) {
     scene.add(new THREE.Mesh(mergeGeometries(boards), new THREE.MeshLambertMaterial({ map: tex })));
     const pm = new THREE.Mesh(mergeGeometries(poles), lam(0x8d9196)); pm.castShadow = true; scene.add(pm);
   }
-  return { signs: items.length };
+  console.log('[landmarks] signs', items.length);
+  });
 }
 
 /** 水族館・駅の場所の地図の建物（形だけの箱）は、作った建物と重なるので除く */

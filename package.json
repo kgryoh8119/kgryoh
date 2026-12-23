@@ -12,7 +12,9 @@
     "verify": "node scripts/play.mjs && node scripts/term.mjs",
     "check:sandbox": "node scripts/sandbox-check.mjs",
     "shonan:dev": "vite --config vite.shonan.config.ts",
-    "shonan:build": "tsc --noEmit && vite build --config vite.shonan.config.ts"
+    "shonan:build": "tsc --noEmit && vite build --config vite.shonan.config.ts",
+    "shonan:pages": "tsc --noEmit && EVENT=tokyo2026 vite build --config vite.pages.config.ts && vite build --config vite.pages.config.ts",
+    "shonan:check": "node shonan/tools/check-event-mixup.mjs dist-pages-tokyo2026 dist-pages-shonan2025"
   },
   "dependencies": {
     "three": "^0.186.1"
