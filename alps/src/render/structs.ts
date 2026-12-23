@@ -116,8 +116,19 @@ export function buildLadder(g: GeoBuf, R: RunArrays, a: number, b: number, surf:
       }
     }
   };
+  if (!summit) {
+    // 途中の地面や石の段がふくらんでいる所では、埋まらない分だけ面の外側へ浮かせる（60 cm まで）
+    const h = Math.hypot(p1[0] - p0[0], p1[2] - p0[2]) || 1;
+    let up = 0;
+    for (let k = a; k <= b; k++) {
+      const f = Math.min(1, Math.max(0, ((R.X[k] - p0[0]) * (p1[0] - p0[0]) + (R.Z[k] - p0[2]) * (p1[2] - p0[2])) / (h * h)));
+      for (const sd of [-HW, 0, HW]) up = Math.max(up, (Math.max(R.walk[k], surf(R.X[k] - R.DZ[k] * sd, R.Z[k] + R.DX[k] * sd)) + 0.3 - (p0[1] + (p1[1] - p0[1]) * f)) * n[1]);
+    }
+    up = Math.min(0.6, up);
+    one(add(p0, n, up), add(p1, n, up), true);
+    return;
+  }
   one(p0, p1, true);
-  if (!summit) return;
   // 並んだもう 1 本（下り用）：横に 0.8 m。地面に埋まらない側に、埋まらない高さで
   const side = (sd: number) => {
     let lift = 0, dev = 0;

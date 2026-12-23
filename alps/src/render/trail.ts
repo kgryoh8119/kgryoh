@@ -454,7 +454,7 @@ export function buildTrailDetail(
               if (rr(71) < 0.55) {
                 const sp = flowerAt(t, gx, gz, alt, t.season.month, rr(72));
                 const fl = sp?.flower;
-                if (sp && fl) {
+                if (sp && fl && (fl.shape !== 'spike' || rr(83) < 0.4)) {
                   const si = FLOWER_SHAPES.indexOf(fl.shape);
                   const fc = C(fl.color[0], fl.color[1], fl.color[2]);
                   const n = fl.shape === 'spike' ? 1 : fl.shape === 'cluster' ? 2 : 3;

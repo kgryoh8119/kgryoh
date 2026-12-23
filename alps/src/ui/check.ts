@@ -261,8 +261,8 @@ export function checkSpots(t: Terrain): Spot[] {
     const T = (s: number, r: number): [number, number] => [TRIPLE.x + TRIPLE.dx * s - TRIPLE.dz * r, TRIPLE.z + TRIPLE.dz * s + TRIPLE.dx * r];
     gear('東鎌尾根の三連ハシゴ（鞍部から）', [...T(-19, 1.5), 1.8], [...T(1, 0), 1], '水俣乗越');
     gear('東鎌尾根の三連ハシゴ（横から）', [...T(-10, 24), 14], [...T(0, 0), 0.5], '水俣乗越');
-    gear('西岳の下の長いハシゴ', [10290, 9592, 2.2], [10306, 9611, 1], '西岳');
-    gear('ザイテングラートの鎖場と短いハシゴ', [7946, 14313, 2.5], [7930, 14316, 1], 'ザイテングラード');
+    gear('西岳の下の長いハシゴ', [10287, 9588, 2.4], [10297, 9596.5, 0.6], '西岳');
+    gear('ザイテングラートの鎖場と短いハシゴ', [7951.5, 14321.5, 6], [7942.8, 14318.6, 0.6], 'ザイテングラード');
     // 一ノ沢登山口：見る所と見る先（座標と、その地面からの高さ）
     const ichi = (name: string, a: [number, number, number], b: [number, number, number]) => {
       const s = nearestTrailInside(t, b[0], b[1], 80, 4);

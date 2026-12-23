@@ -46,14 +46,26 @@ function build(shape: Shape): THREE.BufferGeometry {
       for (let i = 0; i < 6; i++) col.push(i < 3 ? 1 : 0.85, i < 3 ? 1 : 0.85, i < 3 ? 1 : 0.85);
     }
   } else {
-    // 穂（コバイケイソウ）：下が太く先が細い 6 角の円すい（y 0〜1、半径 1 → 0.2）
-    const n = 6;
-    for (let k = 0; k < n; k++) {
-      const a0 = (k / n) * Math.PI * 2, a1 = ((k + 1) / n) * Math.PI * 2;
-      pos.push(Math.cos(a0), 0, Math.sin(a0), 0, 1, 0, Math.cos(a1), 0, Math.sin(a1));
-      const k2 = 0.8 + 0.2 * (k % 2);
-      col.push(k2, k2, k2, 1, 1, 1, k2, k2, k2);
+    // コバイケイソウ：茎のまわりの大きな葉と、下で枝分かれする白い穂（y 0〜1、横の 1 は穂の太さ）
+    const tri = (p: number[][], c: number[]) => { for (const q of p) { pos.push(...q); col.push(...c); } };
+    const GREEN = [0.3, 0.46, 0.2], DARK = [0.23, 0.37, 0.16];
+    for (let k = 0; k < 7; k++) {
+      const a = k * 2.4, y = 0.04 + k * 0.055, r = 3.6 - k * 0.28, c = Math.cos(a), s = Math.sin(a), m = r * 0.5, w = 1.05 - k * 0.06;
+      const L = [c * m - s * w, y + 0.13, s * m + c * w], R = [c * m + s * w, y + 0.13, s * m - c * w], T = [c * r, y + 0.1, s * r], O = [0, y, 0];
+      tri([O, L, T], GREEN); tri([O, T, R], DARK);
     }
+    const cone = (x: number, y: number, z: number, r: number, tx: number, ty: number, tz: number, n: number) => {
+      for (let k = 0; k < n; k++) {
+        const a0 = (k / n) * Math.PI * 2, a1 = ((k + 1) / n) * Math.PI * 2, d = 0.82 + 0.18 * (k % 2);
+        tri([[x + Math.cos(a0) * r, y, z + Math.sin(a0) * r], [tx, ty, tz], [x + Math.cos(a1) * r, y, z + Math.sin(a1) * r]], [d, d, d]);
+      }
+    };
+    for (let k = 0; k < 3; k++) { // 茎
+      const a0 = (k / 3) * Math.PI * 2, a1 = ((k + 1) / 3) * Math.PI * 2, r = 0.2, p = [Math.cos(a0) * r, 0, Math.sin(a0) * r], q = [Math.cos(a1) * r, 0, Math.sin(a1) * r];
+      tri([p, [p[0], 0.6, p[2]], q], GREEN); tri([q, [p[0], 0.6, p[2]], [q[0], 0.6, q[2]]], GREEN);
+    }
+    cone(0, 0.58, 0, 0.62, 0, 1, 0, 6);
+    for (let k = 0; k < 6; k++) { const a = k * 2.4 + 0.5, y = 0.55 + k * 0.035, c = Math.cos(a), s = Math.sin(a); cone(c * 0.35, y, s * 0.35, 0.36, c * (1.75 - k * 0.14), y + 0.13, s * (1.75 - k * 0.14), 3); }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
