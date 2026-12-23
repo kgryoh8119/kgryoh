@@ -44,14 +44,18 @@ export interface SiteBlock {
   mat?: 'panel' | 'board' | 'vboard' | 'tin' | 'block';
   /** 寄棟：斜めに落とす端（L+ は az の向きの端、L- は反対の端）。both で長さと幅が近ければ方形 */
   hip?: 'L+' | 'L-' | 'both';
-  /** 扉を付けない（渡り・裾屋根など） */
-  door?: false;
+  /** false は扉なし（渡り・裾屋根など）。glass は暗いガラスの引き戸 */
+  door?: false | 'glass';
   /** 窓：band 上の階に間をつめて並べる・high 軒下の小さな窓・none なし・数 正面だけに並べる。なければ 2.6 m ごと */
   win?: 'band' | 'high' | 'none' | number;
   /** 石垣を見せず、壁を地面まで下ろす */
   skirt?: boolean;
   /** 壁の高さ（m）。なければ階の数から */
   h?: number;
+  /** 平らな屋根が、白っぽい波板のような板 */
+  sheet?: boolean;
+  /** az の向きの端の、床の下が開いた物置になっている長さ（m） */
+  open?: number;
   /** 軒先の白っぽい雨どい */
   gutter?: boolean;
   /** 建物に付く小さな造り：porch 玄関・bay 張り出し部屋と階段室・lean 風よけの差し掛け・tanks 貯水タンクの列 */
@@ -64,8 +68,8 @@ export interface SiteDeck {
   L: number;
   W: number;
   az: number;
-  /** wood 板張り・stone 石畳・yard 砂利とコンクリートの広場・gravel 砂利のまま（テーブルだけ） */
-  kind: 'wood' | 'stone' | 'yard' | 'gravel';
+  /** wood 板張り・stone 石畳・yard 砂利とコンクリートの広場・gravel 砂利のまま（テーブルだけ）・stilt 地面をならさず、柱で支える板のデッキ */
+  kind: 'wood' | 'stone' | 'yard' | 'gravel' | 'stilt';
   /** 整地する範囲を、ふちから内へどれだけ縮めるか（m）。すぐ外が急な斜面の所 */
   inset?: number;
   /** 床の高さ：本館の入口の階から（m）。既定は -0.15 */
@@ -115,7 +119,7 @@ const DETAILED: Record<string, HutSite> = {
       { e: -6.5, s: 1.5, L: 9, W: 6, az: 20, fl: 1, pitch: 0.2, below: 1, shed: 290, mat: 'vboard', wall: [160, 98, 80] }, // 南館の西の低い棟
       { e: 12.3, s: -51.5, L: 16.5, W: 7, az: 91, fl: 2, pitch: 0.3, y: 3084.7, mat: 'vboard', win: 'high', wall: [172, 96, 66], roof: [194, 62, 52] }, // 別館（冬期小屋）
       { e: 3.9, s: 20.5, L: 9, W: 5.8, az: 2, fl: 1, pitch: 0.3, mat: 'vboard', hip: 'both', skirt: true, wall: [160, 98, 80] }, // 南の端の棟
-      { e: 24, s: -46.2, L: 12.5, W: 4.6, az: 32, fl: 1, small: true, mat: 'board', win: 2, wall: [164, 92, 64] }, // 北館の北東の細長い棟
+      { e: 24, s: -46.2, L: 12.5, W: 4.6, az: 32, fl: 1, small: true, front: 122, mat: 'board', win: 2, open: 3.2, wall: [164, 92, 64] }, // 北館の北東の細長い棟。北東の端の下は開いた物置
       { e: -3, s: 41.5, L: 5.5, W: 4.5, az: 8, fl: 1, small: true, mat: 'board', hip: 'both', win: 'none', wall: [185, 112, 82] }, // 外トイレ
       { e: -8.5, s: 63, L: 5, W: 4.6, az: 12, fl: 1, small: true, y: 3073.8, mat: 'board', win: 1, wall: [185, 112, 82] },
       { e: 23.7, s: -37.2, L: 9, W: 4, az: 37, fl: 1, small: true, front: 127, mat: 'board', hip: 'both', win: 3, wall: [164, 97, 70] }, // 診療所。実物は 3 m 東（道に近すぎるので寄せてある）
@@ -127,6 +131,10 @@ const DETAILED: Record<string, HutSite> = {
       { e: 15.3, s: 21.9, L: 4.3, W: 4.3, az: 0, fl: 1, small: true, flat: true, mat: 'block', win: 'none', wall: [128, 128, 125] }, // 道の東の石の小屋
       { e: 4.2, s: 26.9, L: 4, W: 5, az: 0, fl: 1, small: true, mat: 'tin', win: 'none', wall: [130, 52, 50] }, // 赤いトタンの物置
       { e: 5.4, s: -33, L: 16, W: 2.8, az: 17, fl: 1, small: true, flat: true, y: 3082.2, mat: 'block', win: 'none', door: false, wall: [150, 146, 140], roof: [186, 184, 180] }, // 北館と西館のあいだの中庭の、灰色の平らな屋根（通路と見た。推定）
+      { e: 12.9, s: -5.3, L: 2.4, W: 2.6, az: 110, fl: 1, small: true, front: 20, pitch: 0.42, y: 3078.05, mat: 'board', win: 'none', door: 'glass', skirt: true, wall: [150, 88, 64] }, // 南館の東の壁に付く、切妻の小屋（本館との間）
+      { e: -7.85, s: -38.2, L: 5.5, W: 4.3, az: 96, fl: 1, small: true, flat: true, sheet: true, y: 3082.2, h: 3.1, skirt: true, mat: 'board', win: 'none', door: false, wall: [170, 106, 76], roof: [202, 214, 220] }, // 西館の張り出しの南の、青白い平らな屋根（壁と用途は推定）
+      { e: 8.6, s: -46.7, L: 6, W: 2.5, az: 91, fl: 1, small: true, flat: true, sheet: true, y: 3084, h: 1.5, mat: 'block', win: 'none', door: false, wall: [176, 170, 156], roof: [220, 212, 190] }, // 別館の南の、白っぽい平らな屋根（真上の写真だけ。高さと用途は推定）
+      { e: 13.2, s: -46.7, L: 2.8, W: 2.6, az: 91, fl: 1, small: true, flat: true, sheet: true, y: 3084, h: 1.8, mat: 'panel', win: 'none', door: false, wall: [214, 212, 204], roof: [236, 236, 230] }, // その東の、いちばん白い所
       // 本館の正面に付く造り（床は本館と同じ高さ）と、南館の前の貯水タンク
       { e: 15.3, s: -18.9, L: 3, W: 1.7, az: 20, fl: 1, small: true, front: 110, y: 3080.45, bit: 'porch', board: true },
       { e: 14.45, s: -13.75, L: 3.8, W: 3.6, az: 20, fl: 1, small: true, front: 110, y: 3080.5, bit: 'bay' },
@@ -136,6 +144,10 @@ const DETAILED: Record<string, HutSite> = {
     decks: [
       { e: 19.6, s: -19.7, L: 18, W: 7.8, az: 22, kind: 'yard', dy: -0.35, inset: 1.7, rail: false, bare: true },
       { e: 18.1, s: 2.8, L: 9.2, W: 3, az: 16, kind: 'gravel', dy: -3.6, inset: 0.8, rail: false },
+      // 南の端の棟の西と南を囲む、柱で支えた板のデッキ（筋かいの手すり）。山行記録の写真のメモと真上の写真から。広さと高さは推定
+      { e: 0.1, s: 24.6, L: 8.7, W: 1.6, az: 2, kind: 'stilt', dy: -8.2 },
+      { e: 1.2, s: 26.95, L: 4, W: 1, az: 0, kind: 'stilt', dy: -8.2 },
+      { e: 2.4, s: 29.9, L: 1.9, W: 6, az: 0, kind: 'stilt', dy: -8.2 },
     ],
   },
   // 山頂の北の、崖の上の狭い棚。茶色の横板張りの 2 階建てで、入口は北東（テラスの側）。北の棟は高い石垣の上

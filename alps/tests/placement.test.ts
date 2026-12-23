@@ -11,7 +11,7 @@ import { hutInfo } from '../src/sim/huts.ts';
 import { HELIPADS } from '../src/sim/hutsites.ts';
 import { HUT_GSI } from '../src/sim/hutgsi.ts';
 import { HUT_TRAIL_GAP, WALL_MAX } from '../src/sim/hutplace.ts';
-import { fenceHit, yardFences } from '../src/sim/yardfence.ts';
+import { deckEdges, fenceHit, stiltDecks, yardFences } from '../src/sim/yardfence.ts';
 import { TREE_SP, treeAt, treesNear } from '../src/sim/trees.ts';
 
 const D = new URL('../public/data/alps/', import.meta.url);
@@ -193,7 +193,7 @@ describe('ヘリポートとテント場', () => {
   it('槍ヶ岳山荘：表の棟がどれも表の位置に立ち、本館が最初にある', () => {
     const hs = t.huts.filter((h) => h.name === '槍ヶ岳山荘' && h.block), defs = hs[0].block!.site.blocks;
     expect(hs.map((h) => h.block!.def)).toEqual(defs);
-    expect(defs.filter((d) => !d.bit).length).toBe(20);
+    expect(defs.filter((d) => !d.bit).length).toBe(24);
     // 棟どうしの位置の差が、表の差と同じ（道や水をよけて動かされていない）
     const [m] = hs;
     for (const h of hs) expect(Math.hypot(h.x - m.x - (h.block!.def.e - defs[0].e), h.z - m.z - (h.block!.def.s - defs[0].s))).toBeLessThan(0.3);
@@ -201,7 +201,6 @@ describe('ヘリポートとテント場', () => {
 
   it('槍ヶ岳山荘の広場の柵：登山道をふさがず、すり抜けられない', () => {
     const f = yardFences(t);
-    expect(f.length).toBe(1);
     const [ax, az, bx, bz] = f[0], l = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / l, uz = (bz - az) / l;
     expect(l).toBeGreaterThan(6);
     for (let q = 0; q <= l; q += 0.5) expect(trailDistAt(t, ax + ux * q, az + uz * q)).toBeGreaterThan(1.2);
@@ -209,6 +208,17 @@ describe('ヘリポートとテント場', () => {
     expect(fenceHit(t, mx - uz, mz + ux, mx + uz, mz - ux)).toBe(true);
     expect(fenceHit(t, mx + uz, mz - ux, mx - uz, mz + ux)).toBe(true);
     expect(fenceHit(t, mx - uz, mz + ux, mx - uz + ux, mz + ux + uz)).toBe(false);
+  });
+
+  it('槍ヶ岳山荘の南の端のデッキ：登山道から離れ、手すりをすり抜けられず、床は地面より上', () => {
+    const e = deckEdges(t);
+    expect(e.length).toBeGreaterThan(10);
+    for (const [ax, az, bx, bz] of e) {
+      const mx = (ax + bx) / 2, mz = (az + bz) / 2, l = Math.hypot(bx - ax, bz - az), nx = -(bz - az) / l / 2, nz = (bx - ax) / l / 2;
+      expect(trailDistAt(t, mx, mz)).toBeGreaterThan(1.3);
+      expect(fenceHit(t, mx - nx, mz - nz, mx + nx, mz + nz)).toBe(true);
+    }
+    for (const d of stiltDecks(t)) expect(d.y).toBeGreaterThan(heightAt(t, d.x, d.z));
   });
 
   it('槍ヶ岳山荘のテント場にテントが張られる', () => {

@@ -29,7 +29,7 @@ type Row = [name: string, sure: Sure, text: string, from: SourceId[]];
 
 /** 小屋：建物の外形と見た目 */
 const HUT: Record<string, Row> = {
-  槍ヶ岳山荘: ['建物', 'verified', '棟の数・並び・屋根の形と色、正面の玄関・柵・風よけは空中写真と山行記録の写真で確かめた。床と軒の高さ、西側、小さな棟の用途、細かい寸法は推定', ['vector', 'photo', 'yamap']],
+  槍ヶ岳山荘: ['建物', 'verified', '棟の数・並び・屋根の形と色、正面の玄関・柵・風よけは空中写真と山行記録の写真で確かめた。床と軒の高さ、西側、南の端のデッキ、小さな棟の用途、細かい寸法は推定', ['vector', 'photo', 'yamap']],
   北穂高小屋: ['建物', 'verified', '棟の並び・色・北東のテラスは確かめた。北の棟の下の階は推定', ['vector', 'photo', 'yamap']],
   穂高岳山荘: ['建物', 'verified', '棟・石畳の広場・色は確かめた。テーブルの数は推定', ['vector', 'photo', 'yamap']],
   涸沢小屋: ['建物', 'verified', '3 階建て・色・長いテラスは確かめた。山側の掘り込みと床の高さは推定', ['vector', 'photo', 'yamap']],

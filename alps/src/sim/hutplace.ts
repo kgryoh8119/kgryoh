@@ -211,10 +211,16 @@ export function prepareHutSites(meta: { lonW: number; latN: number; mLon: number
     for (const d of site.decks ?? []) {
       const k: Deck = { x: ax + d.e, z: az + d.s, rot: azRot(d.az), hw: d.W / 2, hd: d.L / 2, y: main.floor + (d.dy ?? -0.15), def: d };
       main.info.decks.push(k);
+      if (d.kind === 'stilt') continue;
       const m = d.inset ?? 0;
       add({ x: k.x, z: k.z, rot: k.rot, hw: k.hw - m, hd: k.hd - m, y: k.y, kind: 'flat', r: 0 });
     }
     for (const b of out) cuts.push(() => add({ x: b.x, z: b.z, rot: b.rot, hw: b.hw, hd: b.hd, y: b.floor - 0.15, kind: 'cut', r: 0 }));
+    // 床の下が開いた物置（表の open）：その端だけ、床より低く切る
+    for (const b of out) if (b.info.def.open) cuts.push(() => {
+      const q = b.info.def.open! / 2, v = b.hd - q;
+      add({ x: b.x + v * Math.sin(b.rot), z: b.z + v * Math.cos(b.rot), rot: b.rot, hw: b.hw, hd: q, y: b.floor - 1.2, kind: 'cut', r: 0 });
+    });
     S.boxes.set(siteKey(pl), out);
     // 正面：表の方位、なければ道に近く、地面が床の高さに近い側（長い辺を先に）
     for (const b of out) cuts.push(() => {

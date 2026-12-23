@@ -1,4 +1,4 @@
-// 槍ヶ岳山荘の広場と、東のふちの柵。描画（render/yarisanso.ts・trail.ts）と、すり抜けの防止（game.ts）で同じ形を使う
+// 槍ヶ岳山荘の広場と東のふちの柵、南の端のデッキの手すり。描画（render/yarisanso.ts・trail.ts）と、すり抜けの防止（game.ts）で同じ形を使う
 import { trailDistAt, type HutBox, type Terrain } from './terrain.ts';
 import type { Deck } from './hutplace.ts';
 
@@ -50,9 +50,33 @@ export function cutAtYard<T extends { x: number; z: number }>(t: Terrain, pts: T
   return out;
 }
 
+/** 柱で支えたデッキ（南の端） */
+export const stiltDecks = (t: Terrain): Deck[] => t.huts.filter((h) => h.block?.site.style === 'sanso' && !h.annex).flatMap((h) => h.block!.decks.filter((d) => d.def.kind === 'stilt'));
+const inBox = (o: { x: number; z: number; rot: number; hw: number; hd: number }, x: number, z: number, m: number) => {
+  const dx = x - o.x, dz = z - o.z, c = Math.cos(o.rot), s = Math.sin(o.rot);
+  return Math.abs(dx * c - dz * s) < o.hw + m && Math.abs(dx * s + dz * c) < o.hd + m;
+};
+/** デッキの外まわり：建物にも、となりのデッキにも接していないふち。1 区切りが 1 本（世界の座標） */
+export function deckEdges(t: Terrain): Seg[] {
+  const all = stiltDecks(t), out: Seg[] = [];
+  for (const d of all) {
+    const c = Math.cos(d.rot), s = Math.sin(d.rot), at = (u: number, v: number): [number, number] => [d.x + u * c + v * s, d.z - u * s + v * c];
+    for (const [eu, ev] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const half = eu ? d.hd : d.hw, n = Math.max(1, Math.round((half * 2) / 1.25));
+      for (let i = 0; i < n; i++) {
+        const p = (q: number, o: number) => { const a = -half + (2 * half * q) / n; return eu ? at(eu * (d.hw + o), a) : at(a, ev * (d.hd + o)); };
+        const [mx, mz] = p(i + 0.5, 0.25);
+        if (all.some((o) => o !== d && inBox(o, mx, mz, 0.02)) || t.huts.some((o) => inBox(o, mx, mz, 0.15))) continue;
+        out.push([...p(i, 0), ...p(i + 1, 0)]);
+      }
+    }
+  }
+  return out;
+}
+
 type Seg = [number, number, number, number];
 const cache = new WeakMap<HutBox[], Seg[]>();
-/** 柵の線分（世界の座標） */
+/** 柵とデッキの手すりの線分（世界の座標）。広場の柵が最初 */
 export function yardFences(t: Terrain): Seg[] {
   let v = cache.get(t.huts);
   if (!v) {
@@ -61,6 +85,7 @@ export function yardFences(t: Terrain): Seg[] {
       const r = fenceRun(t, D);
       if (r) { const { at } = yardAxes(D), E = fenceOut(D); v.push([...at(r[0], E), ...at(r[1], E)]); }
     }
+    v.push(...deckEdges(t));
     cache.set(t.huts, v);
   }
   return v;

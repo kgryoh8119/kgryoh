@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { heightAt, insideHut, trailDistAt, type HutBox, type Terrain } from '../sim/terrain.ts';
 import type { BlockInfo } from '../sim/hutplace.ts';
 import { hash2 } from '../sim/trees.ts';
-import { fenceOut, fenceRun, yardAxes } from '../sim/yardfence.ts';
+import { deckEdges, fenceOut, fenceRun, stiltDecks, yardAxes } from '../sim/yardfence.ts';
 import { Parts, stairPlan, type HutBuild } from './huts.ts';
 import { deckGeometry } from './hutblock.ts';
 import { C, P0 } from './hutcolor.ts';
@@ -17,7 +17,7 @@ interface Rect { u0: number; u1: number; v0: number; v1: number }
 
 const GLASS = C(52, 62, 72), BROWN = P0([112, 84, 66]), ALU = P0([204, 204, 202]), FIN = P0([178, 58, 50]), DOOR = P0([104, 80, 66]);
 const STONE = C(134, 130, 122), DRY = C(156, 150, 138), CONC = C(168, 164, 156), PALE = P0([222, 214, 200]), STEEL = P0([172, 176, 180]);
-const FENCE = P0([174, 102, 77]), PLANK = P0([136, 84, 62]), PIPE = P0([124, 62, 52]), WOOD = P0([190, 112, 64]);
+const FENCE = P0([174, 102, 77]), PLANK = P0([136, 84, 62]), PIPE = P0([124, 62, 52]), WOOD = P0([190, 112, 64]), TARP = P0([58, 128, 214]);
 const FLOOR = 2.7, TH = 0.14, SEAM = 0.45;
 const tmp = new THREE.Color();
 const mul = (c: THREE.Color, k: number) => c.clone().multiplyScalar(k);
@@ -153,7 +153,9 @@ export function sansoGeometry(hb: HutBox, info: BlockInfo, t: Terrain): HutBuild
   if (def.bit) return bit(def.bit);
 
   const h = def.h ?? (def.small ? 2.3 : def.fl * FLOOR + 0.3), top = F + h;
-  const doorAt: number | null = def.door === false ? null : typeof def.win === 'number' ? ((front[0] ? hd : hw) * 2 * def.win) / (def.win + 1) / 2 : 0;
+  // 床の下が開いた物置になっている端（表の open）を除いた、ふつうの壁の範囲
+  const OP = def.open ?? 0, B: Rect = OP ? { ...full, v1: hd - OP } : full, Bv = (B.v0 + B.v1) / 2;
+  const doorAt: number | null = def.door === false ? null : typeof def.win === 'number' ? ((front[0] ? (B.v1 - B.v0) / 2 : hw) * 2 * def.win) / (def.win + 1) / 2 : 0;
   // ---- 土台と下の階
   let R = full, y = F;
   for (const low of lower) {
@@ -166,21 +168,21 @@ export function sansoGeometry(hb: HutBox, info: BlockInfo, t: Terrain): HutBuild
     R = low; y = low.y;
   }
   const lo = Math.min(ground(R, 0.3)[0], y) - 0.8;
-  if (def.skirt) { walls(R, lo, y - lo); if (y - lo > 3) windows(R, y - FLOOR, 1, false); } else stone(R, y, lo);
-  walls(full, F, h);
+  if (OP) openStore(); else { if (def.skirt) { walls(R, lo, y - lo); if (y - lo > 3) windows(R, y - FLOOR, 1, false); } else stone(R, y, lo); walls(full, F, h); }
   if (!def.small) windows(full, F, def.fl, true);
 
   // ---- 正面だけに窓を並べる小さな棟と、扉
   if (typeof def.win === 'number') {
-    const len = (front[0] ? hd : hw) * 2, s = len / (def.win + 1);
-    for (let k = 0; k < def.win; k++) window1(full, front, -len / 2 + s * (k + 0.5), F + 1.35, Math.min(1.2, s - 0.5), 0.85, true);
+    const len = front[0] ? B.v1 - B.v0 : hw * 2, s = len / (def.win + 1);
+    for (let k = 0; k < def.win; k++) window1(B, front, -len / 2 + s * (k + 0.5), F + 1.35, Math.min(1.2, s - 0.5), 0.85, true);
   }
   if (doorAt !== null) {
-    const wide = def.small ? (def.win === 3 ? 1.5 : 0.95) : 1.6;
-    panel(full, front, doorAt, F + 1.02, wide + 0.16, 2.1, 0.03, corner);
-    panel(full, front, doorAt, F + 0.98, wide, 1.96, 0.05, DOOR);
-    if (wide > 1.2) { panel(full, front, doorAt, F + 0.98, 0.04, 1.96, 0.06, corner); for (const s of [-1, 1]) panel(full, front, doorAt + (s * wide) / 4, F + 1.45, wide / 2 - 0.2, 0.75, 0.06, GLASS, 1); }
-    const sg = front[0] || front[1], half = front[0] ? hw : hd, at = (a: number, b: number): [number, number] => (front[0] ? [a, b + doorAt] : [b + doorAt, a]);
+    const glass = def.door === 'glass', wide = glass ? 1.8 : def.small ? (def.win === 3 ? 1.5 : 0.95) : 1.6;
+    panel(B, front, doorAt, F + 1.02, wide + 0.16, 2.1, 0.03, corner);
+    panel(B, front, doorAt, F + 0.98, wide, 1.96, 0.05, glass ? BROWN : DOOR);
+    if (glass) for (let i = 0; i < 4; i++) for (const [q, l] of [[1.38, 0.96], [0.46, 0.7]]) panel(B, front, doorAt + (i - 1.5) * (wide / 4), F + q, wide / 4 - 0.07, l, 0.065, GLASS, 1);
+    else if (wide > 1.2) { panel(B, front, doorAt, F + 0.98, 0.04, 1.96, 0.06, corner); for (const s of [-1, 1]) panel(B, front, doorAt + (s * wide) / 4, F + 1.45, wide / 2 - 0.2, 0.75, 0.06, GLASS, 1); }
+    const sg = front[0] || front[1], half = front[0] ? hw : hd, at = (a: number, b: number): [number, number] => (front[0] ? [a, b + doorAt + Bv] : [b + doorAt, a]);
     for (const st of stairPlan(sg, half * 2, 0, 0, F, (a, b) => g(...at(a, b)), (a, b) => trailDistAt(t, ...world(...at(a, b))))) {
       const [u, v] = at(st.x, st.z), [su, sv] = front[0] ? [st.sx, st.sz] : [st.sz, st.sx];
       P.box(su, st.top - st.bot, sv, u, (st.top + st.bot) / 2, v, rubble);
@@ -219,7 +221,15 @@ export function sansoGeometry(hb: HutBox, info: BlockInfo, t: Terrain): HutBuild
     for (let i = 0; i < n; i++) { const a = -hw + (2 * hw * i) / n, b = -hw + (2 * hw * (i + 1)) / n; W.poly([[a, top, e], [b, top, e], [b, yAt(b), e], [a, yAt(a), e]], [0, 0, Math.sign(e)], (mat === 'vboard' || mat === 'tin') && i % 2 ? dark : wall); }
   };
   if (def.flat) {
-    P.box(hw * 2 + 0.5, 0.22, hd * 2 + 0.5, 0, top + 0.11, 0, roofC);
+    P.box(hw * 2 + 0.5, 0.22, hd * 2 + 0.5, 0, top + 0.11, 0, def.sheet ? mul(roofC, 0.82) : roofC);
+    // 波板のような板：継ぎ目ごとに明るさを少し変え、細い影の筋を入れる
+    if (def.sheet) {
+      const n = Math.max(2, Math.round((hd * 2 + 0.5) / 0.62)), w = (hd * 2 + 0.5) / n, S = hw + 0.25;
+      for (let i = 0; i < n; i++) for (const [a, b, k] of [[0, 0.06, 0.8], [0.06, 1, 0.95 + 0.09 * hash2(i, Math.round(hb.x), 27)]]) {
+        const v0 = -hd - 0.25 + (i + a) * w, v1 = -hd - 0.25 + (i + b) * w;
+        W.poly([[-S, top + 0.225, v0], [S, top + 0.225, v0], [S, top + 0.225, v1], [-S, top + 0.225, v1]], [0, 1, 0], mul(roofC, winter ? 1 : k));
+      }
+    }
   } else if (def.shed !== undefined) {
     const a = (def.shed * Math.PI) / 180, s = Math.sin(a) * cs + Math.cos(a) * sn >= 0 ? 1 : -1, H = hd + OV, S = hw + OV;
     const at = (v: number, b: number, dy: number): P3 => [s * b, top + (hw - b) * pitch + TH + dy, v];
@@ -271,6 +281,27 @@ export function sansoGeometry(hb: HutBox, info: BlockInfo, t: Terrain): HutBuild
   if (def.main) yard(P, W, hb, info, t);
   W.flush(P);
   return { geo: P.merge()! };
+
+  // ---- 端の床の下が開いた物置：奥の壁と片がわだけ囲い、角の柱で上の壁を受ける。中にガスボンベ・木箱・棚
+  function openStore() {
+    const v0 = hd - OP, slab = F - 1.14, lin = F + 0.75, end: Rect = { ...full, v0 }, s = front[0] ? front[0] : -1, H = lin - slab, my = (lin + slab) / 2, vm = (v0 + hd) / 2;
+    stone(B, F, lo);
+    stone(end, slab, lo);
+    walls(B, F, h);
+    walls(end, lin, h - 0.75);
+    P.box(0.12, H, OP, -s * (hw - 0.06), my, vm, mul(wall, 0.8));
+    const inside = mul(wall, 0.4), W1 = hw - 0.125;
+    W.poly([[-hw, slab, v0 + 0.02], [hw, slab, v0 + 0.02], [hw, lin, v0 + 0.02], [-hw, lin, v0 + 0.02]], [0, 0, 1], inside);
+    W.poly([[-s * W1, slab, v0], [-s * W1, slab, hd], [-s * W1, lin, hd], [-s * W1, lin, v0]], [s, 0, 0], inside);
+    W.poly([[-hw, lin - 0.01, v0], [hw, lin - 0.01, v0], [hw, lin - 0.01, hd], [-hw, lin - 0.01, hd]], [0, -1, 0], mul(wall, 0.32));
+    W.poly([[-hw, slab + 0.015, v0], [hw, slab + 0.015, v0], [hw, slab + 0.015, hd], [-hw, slab + 0.015, hd]], [0, 1, 0], mul(CONC, 0.62));
+    for (const [u, v] of [[s * (hw - 0.07), hd - 0.07], [s * (hw - 0.07), vm], [0, hd - 0.07]]) P.box(0.13, H, 0.13, u, my, v, corner);
+    P.box(0.15, 0.17, OP, s * (hw - 0.06), lin + 0.02, vm, corner);
+    P.box(hw * 2, 0.17, 0.15, 0, lin + 0.02, hd - 0.06, corner);
+    for (const q of [0.75, 1.3]) P.box(0.45, 0.04, OP - 0.4, -s * (hw - 0.4), slab + q, vm, mul(PLANK, 0.8));
+    for (let i = 0; i < 4; i++) P.add(new THREE.CylinderGeometry(0.16, 0.16, 1.15, 10).translate(s * (hw - 0.45 - 0.36 * (i % 2)), slab + 0.6, v0 + 0.3 + 0.36 * (i >> 1)), mul(STEEL, 0.72));
+    for (const [u, y0, v, c] of [[-0.4, 0, hd - 0.75, WOOD], [-0.4, 0.42, hd - 0.75, BROWN], [-0.4, 0.79, vm, TARP], [-0.4, 0.79, vm + 0.8, WOOD]] as [number, number, number, THREE.Color][]) P.box(0.42, 0.36, 0.55, s * (hw * u - 0.35), slab + y0 + 0.2, v, mul(c, 0.7));
+  }
 
   // ---- 建物に付く小さな造り（正面は u の front の側）
   function bit(kind: NonNullable<typeof def.bit>): HutBuild {
@@ -365,7 +396,8 @@ function yard(P: Parts, W: Faces, hb: HutBox, info: BlockInfo, t: Terrain) {
   const def = info.def, ax = hb.x - def.e, az = hb.z - def.s;
   /** 表の基準点からの東・南（m）→ 世界の座標（本館は動かされていない前提） */
   const free = (x: number, z: number, m: number, tr = 1.3) => trailDistAt(t, x, z) >= tr && !t.huts.some((o) => insideHut(o, x, z, m));
-  for (const d of info.decks) deckGeometry(P, hb, d, t);
+  for (const d of info.decks) if (d.def.kind !== 'stilt') deckGeometry(P, hb, d, t);
+  stilts();
   const D = info.decks[0];
   if (!D) return;
   // 広場の座標：k は北へ、o は東へ
@@ -470,6 +502,29 @@ function yard(P: Parts, W: Faces, hb: HutBox, info: BlockInfo, t: Terrain) {
     }
   }
 
+  // ---- 青いシートで包んだ筒：穂先へ向かう道の西わき（写真 2 枚から求めた位置）と、南の端のデッキの上
+  const roll = (e: number, s: number, azim: number, L: number, r: number, y?: number) => {
+    const x = ax + e, z = az + s, a = (azim * Math.PI) / 180, kx = Math.sin(a), kz = -Math.cos(a);
+    if (winter || (y === undefined && !free(x, z, 1.2, 1.4))) return;
+    const g = new THREE.CylinderGeometry(r, r, L, 14, 7), q = g.attributes.position;
+    // しわとたるみ：下は地面でつぶれ、縛った所は細い
+    for (let i = 0; i < q.count; i++) {
+      const X = q.getX(i), Y = q.getY(i), Z = q.getZ(i), tie = Math.min(Math.abs(Y - L * 0.22), Math.abs(Y + L * 0.22)), k = Math.hypot(X, Z) < 0.01 ? 1 : (tie < L * 0.05 ? 0.88 : 1) * (0.94 + 0.12 * hash2(Math.round(X * 40) + 7, Math.round((Y + Z) * 40), 91));
+      q.setXYZ(i, X * k, Y, Math.max(Z * k, -r * 0.78));
+    }
+    // 筒の軸（y）を寝かせ、下（-z）を地面へ
+    const [u, v] = loc(x, z), [u1, v1] = loc(x + kx, z + kz), ax1 = new THREE.Vector3(u1 - u, 0, v1 - v).normalize(), up = new THREE.Vector3(0, 1, 0);
+    g.applyMatrix4(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(ax1, up), ax1, up));
+    g.computeVertexNormals();
+    const y0 = (y ?? Math.min(heightAt(t, x + kx * L * 0.4, z + kz * L * 0.4), heightAt(t, x - kx * L * 0.4, z - kz * L * 0.4))) + r * 0.74;
+    g.translate(u, y0, v);
+    P.add(g, TARP);
+    for (const m of [-0.22, 0.22]) P.add(new THREE.TorusGeometry(r * 0.9, 0.018, 5, 14).applyMatrix4(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(ax1, up), up, ax1.clone().negate())).translate(u + ax1.x * L * m, y0, v + ax1.z * L * m), PALE);
+  };
+  roll(34, -62.6, 335, 2.2, 0.46);
+  const SD = info.decks.find((d) => d.def.kind === 'stilt');
+  if (SD) roll(4, 29.9, 5, 1.6, 0.4, SD.y + 0.05);
+
   // ---- 小物：診療所のわきの赤いドラム缶、南の赤茶の縦型タンクと黒い樽、南の小屋の白いタンク
   const drum = (e: number, s: number, r: number, h: number, c: THREE.Color) => {
     const x = ax + e, z = az + s;
@@ -482,4 +537,46 @@ function yard(P: Parts, W: Faces, hb: HutBox, info: BlockInfo, t: Terrain) {
   drum(7.9, 17.6, 0.62, 1.9, TANK);
   for (const s of [21.6, 22.8, 24]) drum(8.1, s, 0.44, 1.05, BLACK);
   if (!winter) for (const s of [61.6, 63.2]) { const x = ax - 4.6, z = az + s; if (free(x, z, 0.7)) { const [u, v] = loc(x, z); P.box(1.1, 1.1, 1.2, u, heightAt(t, x, z) + 0.5, v, PALE, 0, 0.2); } }
+
+  /** 南の端の、柱で支えたデッキ：板の床、赤茶の鉄パイプの脚、外まわりに筋かいの入った木の手すり */
+  function stilts() {
+    const RAIL = mul(FENCE, 0.94), wz = (d: { x: number; z: number; rot: number }, u: number, v: number): [number, number] => [d.x + u * Math.cos(d.rot) + v * Math.sin(d.rot), d.z - u * Math.sin(d.rot) + v * Math.cos(d.rot)];
+    for (const d of info.decks) {
+      if (d.def.kind !== 'stilt') continue;
+      const long = d.hd > d.hw, n = Math.round(((long ? d.hw : d.hd) * 2) / 0.19), w = ((long ? d.hw : d.hd) * 2) / n, L = (long ? d.hd : d.hw) * 2;
+      for (let i = 0; i < n; i++) {
+        const o = -(long ? d.hw : d.hd) + (i + 0.5) * w, [u, v] = loc(...wz(d, long ? o : 0, long ? 0 : o));
+        P.box(long ? w - 0.015 : L, 0.05, long ? L : w - 0.015, u, d.y + 0.005, v, winter ? C(226, 231, 240) : mul(PLANK, 0.95 + 0.25 * hash2(i, Math.round(d.x), 93)), 0, d.rot - hb.rot);
+      }
+      // 床を受ける横木
+      const m = Math.max(2, Math.round(L / 1.25) + 1);
+      for (let i = 0; i < m; i++) {
+        const q = -L / 2 + 0.06 + ((L - 0.12) * i) / (m - 1), a = wz(d, long ? -d.hw : q, long ? q : -d.hd), b = wz(d, long ? d.hw : q, long ? q : d.hd);
+        beam(P, L3(a[0], d.y - 0.1, a[1]), L3(b[0], d.y - 0.1, b[1]), 0.08, 0.14, mul(PLANK, 0.7));
+      }
+    }
+    const Y0 = stiltDecks(t)[0]?.y, posts = new Set<string>();
+    if (Y0 === undefined) return;
+    deckEdges(t).forEach(([x0, z0, x1, z1], i) => {
+      for (const [x, z] of [[x0, z0], [x1, z1]]) {
+        const key = `${Math.round(x * 4)},${Math.round(z * 4)}`;
+        if (posts.has(key)) continue;
+        posts.add(key);
+        const gy = heightAt(t, x, z), [u, v] = loc(x, z);
+        P.box(0.09, 1.12, 0.09, u, Y0 + 0.52, v, RAIL, 0, 0);
+        if (Y0 - gy > 0.1) P.box(0.075, Y0 - gy + 0.3, 0.075, u, (Y0 + gy - 0.3) / 2, v, PIPE);
+      }
+      const at3 = (q: number, y: number) => L3(x0 + (x1 - x0) * q, y, z0 + (z1 - z0) * q);
+      beam(P, at3(0, Y0 + 1.06), at3(1, Y0 + 1.06), 0.11, 0.05, RAIL);
+      beam(P, at3(0, Y0 + 0.56), at3(1, Y0 + 0.56), 0.04, 0.09, RAIL);
+      beam(P, at3(0, Y0 + 0.12), at3(1, Y0 + 0.12), 0.04, 0.09, RAIL);
+      beam(P, at3(0, Y0 - 0.09), at3(1, Y0 - 0.09), 0.07, 0.16, mul(PLANK, 0.78));
+      // 手すりの筋かい：1 区切りごとに向きを変える
+      const [a, b] = i % 2 ? [Y0 + 0.14, Y0 + 1.02] : [Y0 + 1.02, Y0 + 0.14];
+      beam(P, at3(0, a), at3(1, b), 0.045, 0.08, mul(RAIL, 0.9));
+      // 脚の筋かい：高い所だけ
+      const g0 = heightAt(t, x0, z0), g1 = heightAt(t, x1, z1);
+      if (Y0 - Math.max(g0, g1) > 1.3) beam(P, at3(0, i % 2 ? g0 + 0.25 : Y0 - 0.25), at3(1, i % 2 ? Y0 - 0.25 : g1 + 0.25), 0.05, 0.05, PIPE);
+    });
+  }
 }
