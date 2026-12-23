@@ -699,7 +699,8 @@ body.cinema #hud, body.cinema #labels, body.photo #hud, body.reel #hud { display
 .hintAt { outline: 3px solid #ffd27a !important; outline-offset: 3px; animation: hintPulse 1.2s infinite !important; }
 @keyframes hintPulse { 50% { outline-color: rgba(255, 210, 122, 0.25); } }
 @media (orientation: landscape) and (max-height: 520px) {
-  #hint { top: calc(var(--st) + 46px); width: min(calc(100vw - 260px), 460px); padding: 8px 10px; }
+  /* 「次の小屋まで」の案内の下に出す（隠さない。指示書 18-9） */
+  #hint { top: calc(var(--st) + 78px); width: min(calc(100vw - 260px), 460px); padding: 8px 10px; }
   #hint .hText { font-size: calc(12px * var(--fs)); line-height: 1.45; }
   #hint .hBtns { margin-top: 5px; }
 }

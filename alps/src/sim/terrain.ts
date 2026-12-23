@@ -640,7 +640,7 @@ const EXTRA_PEAKS: { name: string; kana: string; x: number; z: number }[] = [
 /** テント場の場所（小屋から離れているもの。名前は地図の地名） */
 const TENT_AREAS: Record<string, string> = { 槍沢ロッヂ: 'ババ平', 横尾山荘: '横尾', 徳澤園: '徳沢' };
 
-const OFFICIAL_NAME: Record<string, string> = { 槍沢ロッジ: '槍沢ロッヂ', 徳沢園: '徳澤園' };
+const OFFICIAL_NAME: Record<string, string> = { 槍沢ロッジ: '槍沢ロッヂ', 徳沢園: '徳澤園', ザイテングラード: 'ザイテングラート' };
 
 function buildPlaces(t: Terrain, raw: RawPlace[]) {
   const used = new Map<string, number>();

@@ -79,7 +79,7 @@ export const HUTS: HutInfo[] = [
     signal: true, verified: ['lodge', 'signal'],
   },
   { name: '涸沢小屋', lodge: LODGE, cap: 300, tent: { price: TENT, where: '涸沢テント場' }, water: 0, shop: true, meal: MEAL, signal: true, verified: ['lodge'] },
-  { name: '涸沢ヒュッテ', lodge: LODGE, cap: 400, tent: { price: TENT, where: '涸沢テント場' }, water: 0, shop: true, meal: MEAL, signal: true, cafe: '飲み物と軽食', verified: ['lodge'] },
+  { name: '涸沢ヒュッテ', lodge: LODGE, /* 定員は公式の 140 人（指示書 18-10） */ cap: 140, tent: { price: TENT, where: '涸沢テント場' }, water: 0, shop: true, meal: MEAL, signal: true, cafe: '飲み物と軽食', verified: ['lodge'] },
   {
     name: '槍沢ロッヂ', lodge: LODGE, cap: 200, tent: { price: TENT, where: 'ババ平テント場' }, water: 0, shop: true, meal: MEAL,
     bath: '夕方', signal: false, verified: ['lodge', 'bath'],

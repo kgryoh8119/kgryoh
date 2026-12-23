@@ -554,7 +554,7 @@ export function createPlanUi(opts: {
     const mark = (have: number, want: number, many: number) => have < want
       ? `<span class="sLack">⚠ 足りないかも</span>`
       : have >= want + many ? `<span class="sMany">多め（重くなる）</span>` : `<span class="sOk">✓ 足りる</span>`;
-    const leg = need.legH > 0 ? `水を足せない最長の区間：${esc(short(need.legFrom))} → ${esc(short(need.legTo))}（約${hm(need.legH)}）` : '';
+    const leg = need.legH > 0 ? `水を足せない最長の区間：${esc(short(need.legFrom))} → ${esc(short(need.legTo))}（歩く時間 約${hm(need.legH)}）` : '';
     const refill = need.melt ? 'バーナーで雪を溶かして水を作れる' : need.refill.length ? `途中で水を買える：${esc(need.refill.map(short).join('・'))}` : '途中で水を買える小屋はない';
     return `<div class="supply"><b>足りる？</b>
       <div class="sRow"><span>💧 水</span><span class="sv">${w.toFixed(1)} L ／ 目安 ${need.waterL.toFixed(1)} L</span>${mark(w, need.waterL, 1.5)}</div>
@@ -1071,7 +1071,7 @@ export function createPlanUi(opts: {
       case 'water': {
         const nd = curNeed();
         if (nd?.melt) return '冬は凍りにくい量だけ。足りなければ雪を溶かして作る';
-        if (nd && nd.legH > 0) return `水を足せない最長の区間（${short(nd.legFrom)} → ${short(nd.legTo)}・約${hm(nd.legH)}）の分と予備${nd.refill.length ? '。途中の小屋で買い足せる' : ''}`;
+        if (nd && nd.legH > 0) return `水を足せない最長の区間（${short(nd.legFrom)} → ${short(nd.legTo)}・歩く時間 約${hm(nd.legH)}）の分と予備${nd.refill.length ? '。途中の小屋で買い足せる' : ''}`;
         return plan.season === 'summer' ? '夏は汗が多い。小屋で買い足せる' : '1 時間に 0.3 L ほどが目安。小屋で買い足せる';
       }
       case 'snack': {

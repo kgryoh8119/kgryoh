@@ -904,7 +904,7 @@ export function createHud(o: HudOpts): Hud {
           const dy = r.pts[r.stopIdx[k]].y - p.y;
           const hrs = (rem / r.length) * r.hours * (r.hours > 0 ? 1 : 0);
           // 現在地を出さないときは、残りの距離や時間も出さない（自分で地図から読む）
-          goal = comfort.nogps && has(s.gear, 'map') ? `▶ 次は ${stop.name}（地図とコンパスで）` : `▶ ${stop.name}まで ${(rem / 1000).toFixed(1)} km・${dy >= 0 ? '↑' : '↓'}${Math.abs(Math.round(dy))} m・約${hm(Math.max(0.05, hrs))}`;
+          goal = comfort.nogps && has(s.gear, 'map') ? `▶ 次は ${stop.name}（地図とコンパスで）` : `▶ ${stop.name}まで ${(rem / 1000).toFixed(1)} km・${dy >= 0 ? '↑' : '↓'}${Math.abs(Math.round(dy))} m・歩く時間 約${hm(Math.max(0.05, hrs))}`;
         }
       }
       const lead = goal && s.ghost ? ghostLead(s) : null;
