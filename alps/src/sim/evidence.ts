@@ -51,7 +51,7 @@ const PAD: Record<string, Row> = {
 /** 岩稜の鎖・ハシゴ：あることを確かめた区間と、位置まで決めきれない区間 */
 const GEAR_SURE = /獅子鼻の長いハシゴ|穂高岳山荘のすぐ上/;
 /** 写真に付いた座標が、何件かの記録でそろう所 */
-const GEAR_AT = /前常念岳の手前|三連ハシゴ|西岳の下の長い|ザイテングラートの/;
+const GEAR_AT = /前常念岳の手前|燕山荘の手前|西岳の下|東鎌尾根の三連ハシゴ|ザイテングラートの/;
 
 const cache = new WeakMap<object, Omit<Evidence, 'd'>[]>();
 function all(t: Terrain): Omit<Evidence, 'd'>[] {

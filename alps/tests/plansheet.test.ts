@@ -27,12 +27,15 @@ describe('予習のまとめ', () => {
       expect(d.hazards.length).toBeLessThanOrEqual(9);
     }
   });
-  it('大キレットには長谷川ピークの前後の岩場と、下りる道のない区間が出る。燕岳には鎖もハシゴも出ない', () => {
+  it('大キレットには長谷川ピークの前後の岩場と、下りる道のない区間が出る。燕岳は燕山荘の手前の短い鎖 1 か所だけ', () => {
     const k = sheet('kiretto').d;
     expect(k.hazards.some((q) => q.kinds.includes('ladder') && q.kinds.includes('chain') && q.len > 100)).toBe(true);
     expect(k.gaps.map((q) => q.name)).toContain('南岳小屋〜北穂高小屋');
     expect(hazardText(k.hazards[0])).toMatch(/約 \d+ m$/);
-    expect(sheet('enzan').d.hazards).toEqual([]);
+    // 燕山荘の手前の鎖（公開の記録 3 件：北アルプスの台帳の ez_chain）
+    const ez = sheet('enzan').d.hazards;
+    expect(ez.map((q) => q.kinds)).toEqual([['chain']]);
+    expect(hazardText(ez[0])).toMatch(/約 [1-4]?\d m$/);
     expect(sheet('enzan').d.water.map((q) => q.name)).toEqual(['合戦小屋', '燕山荘']);
   });
 });

@@ -7459,7 +7459,9 @@
     "https://yamap.com/activities/34456323",
     "https://yamap.com/activities/4170683",
     "https://yamap.com/activities/25996976",
-    "https://yamap.com/activities/26077475"
+    "https://yamap.com/activities/26077475",
+    "https://yamap.com/activities/2194329",
+    "https://yamap.com/activities/12933633"
    ],
    "note": "公開の山行記録の写真に付いた座標（2026-12-23 に確認）。写真と文は使わない。長さと傾きは地形の高さの差（鞍部と岩の頭で約 16 m）からの推定。"
   },
@@ -7477,9 +7479,11 @@
    "sure": "verified",
    "sources": [
     "https://yamap.com/activities/34456323",
-    "https://yamap.com/activities/4170683"
+    "https://yamap.com/activities/4170683",
+    "https://yamap.com/activities/2194329",
+    "https://yamap.com/activities/12933633"
    ],
-   "note": "公開の山行記録の写真に付いた座標（2026-12-23 に確認）。写真と文は使わない。長さは推定。"
+   "note": "公開の山行記録の写真に付いた座標（2026-12-23 に確認）。写真と文は使わない。長さは推定。長さ約 10 m・傾き 70 度くらいは記録 1 件（12933633）の説明から。"
   },
   {
    "id": "hg_chain",
@@ -7495,10 +7499,11 @@
     "lon": 137.67727
    },
    "lengthM": 26,
-   "basis": "写真の座標 1 件",
-   "sure": "estimated",
+   "basis": "写真の座標 2 件",
+   "sure": "verified",
    "sources": [
-    "https://yamap.com/activities/26077475"
+    "https://yamap.com/activities/26077475",
+    "https://yamap.com/activities/12933633"
    ],
    "note": "公開の山行記録の写真に付いた座標（2026-12-23 に確認）。写真と文は使わない。始まりと終わりは推定。"
   },
@@ -7862,12 +7867,13 @@
     "lat": 36.30195,
     "lon": 137.74329
    },
-   "basis": "写真の座標 4 件",
+   "basis": "写真の座標 5 件",
    "sure": "verified",
    "sources": [
     "https://yamap.com/activities/33234176",
     "https://yamap.com/activities/4819608",
-    "https://yamap.com/activities/26534040"
+    "https://yamap.com/activities/26534040",
+    "https://yamap.com/activities/25905659"
    ],
    "note": "公開の山行記録の写真の座標と説明（2026-12-23 に確認）。写真と文は使わない。区間の端と段の数は推定。"
   },
@@ -7883,7 +7889,7 @@
     "lat": 36.28913,
     "lon": 137.72967
    },
-   "basis": "写真の座標 6 件",
+   "basis": "写真の座標 8 件",
    "sure": "verified",
    "sources": [
     "https://yamap.com/activities/34538349",
@@ -7891,7 +7897,9 @@
     "https://yamap.com/activities/33234176",
     "https://yamap.com/activities/40949183",
     "https://yamap.com/activities/26534040",
-    "https://yamap.com/activities/7718873"
+    "https://yamap.com/activities/7718873",
+    "https://yamap.com/activities/25905659",
+    "https://yamap.com/activities/40874945"
    ],
    "note": "公開の山行記録の写真の座標と説明（2026-12-23 に確認）。写真と文は使わない。区間の端と段の数は推定。"
   },
@@ -8039,11 +8047,146 @@
     "lat": 36.3972,
     "lon": 137.71922
    },
-   "basis": "写真の座標 1 件と、近くに 1 か所あるという記述",
-   "sure": "estimated",
+   "basis": "写真の座標 2 件が 5 m でそろい、ほかに「1 か所だけ鎖場」という記述 1 件",
+   "sure": "verified",
    "sources": [
     "https://yamap.com/activities/26105582",
+    "https://yamap.com/activities/25808887",
     "https://yamap.com/activities/36109626"
+   ],
+   "note": "公開の山行記録の写真の座標と説明（2026-12-23 に確認）。写真と文は使わない。長さは推定。"
+  },
+  {
+   "id": "kd_board3",
+   "kind": "board",
+   "name": "雲ノ平の木道（アラスカ庭園の先〜山荘の手前）",
+   "start": {
+    "lat": 36.42096,
+    "lon": 137.56355
+   },
+   "end": {
+    "lat": 36.42119,
+    "lon": 137.57489
+   },
+   "basis": "写真の座標 5 件",
+   "sure": "verified",
+   "sources": [
+    "https://yamap.com/activities/2133145",
+    "https://yamap.com/activities/7029148",
+    "https://yamap.com/activities/25708196",
+    "https://yamap.com/activities/26590195",
+    "https://yamap.com/activities/18930112"
+   ],
+   "note": "公開の山行記録の写真の座標と説明（2026-12-23 に確認）。写真と文は使わない。区間の端は推定。木道は傷んでいるという記録がある（ゲームでは傷みを描いていない）。"
+  },
+  {
+   "id": "hg_stairs",
+   "kind": "stairs",
+   "name": "東鎌尾根のハイマツ帯の木の階段",
+   "start": {
+    "lat": 36.33729,
+    "lon": 137.66553
+   },
+   "end": {
+    "lat": 36.33742,
+    "lon": 137.66599
+   },
+   "basis": "写真の座標 2 件",
+   "sure": "verified",
+   "sources": [
+    "https://yamap.com/activities/12933633",
+    "https://yamap.com/activities/2194329"
+   ],
+   "note": "公開の山行記録の写真の座標と説明（2026-12-23 に確認）。写真と文は使わない。区間の端は推定。段の数は推定。"
+  },
+  {
+   "id": "hg_ladder3",
+   "kind": "ladder",
+   "name": "三連ハシゴの先のハシゴ",
+   "start": {
+    "lat": 36.33797,
+    "lon": 137.66273
+   },
+   "basis": "写真の座標 1 件（約 5 m という説明）",
+   "sure": "estimated",
+   "sources": [
+    "https://yamap.com/activities/12933633"
+   ],
+   "note": "公開の山行記録の写真の座標と説明（2026-12-23 に確認）。写真と文は使わない。"
+  },
+  {
+   "id": "mn_chain",
+   "kind": "chain",
+   "name": "水俣乗越の東のトラバースの鎖",
+   "start": {
+    "lat": 36.33688,
+    "lon": 137.67042
+   },
+   "end": {
+    "lat": 36.33698,
+    "lon": 137.67068
+   },
+   "basis": "写真の座標 1 件",
+   "sure": "estimated",
+   "sources": [
+    "https://yamap.com/activities/12933633"
+   ],
+   "note": "公開の山行記録の写真の座標と説明（2026-12-23 に確認）。写真と文は使わない。長さは推定。"
+  },
+  {
+   "id": "dt_stairs",
+   "kind": "stairs",
+   "name": "大天荘の下の丸太の階段",
+   "start": {
+    "lat": 36.36281,
+    "lon": 137.69898
+   },
+   "end": {
+    "lat": 36.36266,
+    "lon": 137.69877
+   },
+   "basis": "写真の座標 1 件",
+   "sure": "estimated",
+   "sources": [
+    "https://yamap.com/activities/12933633"
+   ],
+   "note": "公開の山行記録の写真の座標と説明（2026-12-23 に確認）。写真と文は使わない。区間の端は推定。段の数は推定。"
+  },
+  {
+   "id": "tb_rope2",
+   "kind": "rope",
+   "name": "燕岳から大天井岳への稜線のロープ",
+   "start": {
+    "lat": 36.37767,
+    "lon": 137.70819
+   },
+   "end": {
+    "lat": 36.37717,
+    "lon": 137.70857
+   },
+   "basis": "写真の座標 1 件（36.37749, 137.70837）",
+   "sure": "estimated",
+   "sources": [
+    "https://yamap.com/activities/2194329"
+   ],
+   "note": "公開の山行記録の写真の座標と説明（2026-12-23 に確認）。写真と文は使わない。長さは推定。"
+  },
+  {
+   "id": "ht_rope",
+   "kind": "rope",
+   "name": "東天井岳の広場のロープ",
+   "start": {
+    "lat": 36.3505,
+    "lon": 137.7211
+   },
+   "end": {
+    "lat": 36.35092,
+    "lon": 137.72065
+   },
+   "basis": "写真の座標 1 件（36.35075, 137.72094）",
+   "sure": "estimated",
+   "sources": [
+    "https://yamap.com/activities/4170683"
    ],
    "note": "公開の山行記録の写真の座標と説明（2026-12-23 に確認）。写真と文は使わない。長さは推定。"
   }

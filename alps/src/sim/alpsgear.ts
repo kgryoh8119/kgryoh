@@ -22,15 +22,20 @@ export const ALPS_SEGS: { kind: 'stairs' | 'board'; a: LL; b: LL; len: number; s
 
 /**
  * 公開の山行記録（YAMAP）の写真の説明と座標から分かった階段・木道。両端は写真の座標で、同じ道の上の a〜b の間に付ける（端は推定）。
- * 階段は急な所（傾き g より上）、木道はゆるい所（g より下）だけ。verified は 2 件以上の記録の座標が同じ区間でそろう所。
+ * 階段は急な所（傾き g より上）、木道・ロープの柵はゆるい所（g より下）だけ。verified は 2 件以上の記録の座標が同じ区間でそろう所。
  * 2026-12-23 に確かめた。記録の番号は data/sources/north-alps-spots.json。写真と文は使わない
  */
-export const ALPS_RUNS: { name: string; kind: 'stairs' | 'board'; a: LL; b: LL; g: number; sure: 'verified' | 'estimated' }[] = [
+export const ALPS_RUNS: { name: string; kind: 'stairs' | 'board' | 'rope'; a: LL; b: LL; g: number; sure: 'verified' | 'estimated' }[] = [
   { name: '三股から蝶ヶ岳への階段（下）', kind: 'stairs', a: [36.30118, 137.75056], b: [36.30195, 137.74329], g: 0.35, sure: 'verified' },
   { name: '蝶沢の上の階段', kind: 'stairs', a: [36.29026, 137.73421], b: [36.28913, 137.72967], g: 0.4, sure: 'verified' },
   { name: '燕岳の山頂の下の階段', kind: 'stairs', a: [36.40605, 137.7128], b: [36.40633, 137.71274], g: 0.3, sure: 'verified' },
   { name: '雲ノ平の木道（テント場〜山荘の先）', kind: 'board', a: [36.4191, 137.58392], b: [36.41416, 137.58822], g: 0.16, sure: 'verified' },
   { name: '雲ノ平の木道（祖父岳の側）', kind: 'board', a: [36.41335, 137.58718], b: [36.41049, 137.58586], g: 0.16, sure: 'verified' },
+  { name: '雲ノ平の木道（アラスカ庭園の先〜山荘の手前）', kind: 'board', a: [36.42096, 137.56355], b: [36.42119, 137.57489], g: 0.16, sure: 'verified' },
+  { name: '東鎌尾根のハイマツ帯の木の階段', kind: 'stairs', a: [36.33729, 137.66553], b: [36.33742, 137.66599], g: 0.25, sure: 'verified' },
+  { name: '大天荘の下の丸太の階段', kind: 'stairs', a: [36.36281, 137.69898], b: [36.36266, 137.69877], g: 0.2, sure: 'estimated' },
+  { name: '燕岳から大天井岳への稜線のロープ', kind: 'rope', a: [36.37767, 137.70819], b: [36.37717, 137.70857], g: 0.3, sure: 'estimated' },
+  { name: '東天井岳の広場のロープ', kind: 'rope', a: [36.3505, 137.7211], b: [36.35092, 137.72065], g: 0.3, sure: 'estimated' },
   { name: '双六池の木道', kind: 'board', a: [36.36659, 137.60109], b: [36.36758, 137.6013], g: 0.16, sure: 'verified' },
   { name: '西穂高口から西穂山荘への木道', kind: 'board', a: [36.26794, 137.61401], b: [36.26795, 137.61362], g: 0.3, sure: 'estimated' },
 ];
@@ -56,21 +61,24 @@ export function tripleHeight(x: number, z: number, y: number): number {
 
 /**
  * 1 本のハシゴを立てかける小さな岩の段（x, z：ハシゴのまん中、dx, dz：上る向き、up：下と上へずらす高さ）。
- * 15 m 間隔の地形ではゆるい坂になってハシゴが寝てしまうので、前後 9 m の中で坂を段に寄せる。前後の高さは変わらない。段の高さは推定
+ * 15 m 間隔の地形ではゆるい坂になってハシゴが寝てしまうので、前後 9 m（half の長いものは 11 m）の中で坂を段に寄せる。前後の高さは変わらない。段の高さは推定
  */
-export const STEPS = [
+export const STEPS: readonly { x: number; z: number; dx: number; dz: number; up: number; half?: number }[] = [
   { x: 15977.4, z: 11568.1, dx: -0.923, dz: -0.384, up: 1.5 }, // 前常念岳の手前
   { x: 14215.9, z: 13263.2, dx: -0.168, dz: 0.986, up: 1.5 }, // 蝶槍の北
   { x: 11630.2, z: 7301.8, dx: -0.019, dz: -1, up: 1 }, // 大天荘と大天井ヒュッテのあいだ
-] as const;
+  { x: 10290.5, z: 9592.6, dx: 0.879, dz: 0.476, up: 1.6, half: 4.6 }, // 西岳の下（約 10 m、傾き 70 度くらいという記録）
+  { x: 8984.9, z: 9490.2, dx: -0.951, dz: 0.309, up: 1.8 }, // 三連ハシゴの先（約 5 m）
+];
 export function stepHeight(x: number, z: number, y: number): number {
   for (const q of STEPS) {
     const ox = x - q.x, oz = z - q.z;
-    if (Math.abs(ox) > 11 || Math.abs(oz) > 11) continue;
+    if (Math.abs(ox) > 13 || Math.abs(oz) > 13) continue;
     const s = ox * q.dx + oz * q.dz, a = Math.abs(s), r = Math.abs(ox * q.dz - oz * q.dx);
-    if (a >= 9 || r >= 7) continue;
+    const h = q.half ?? 2.4, end = h + 6.6;
+    if (a >= end || r >= 7) continue;
     const k = clamp((7 - r) / 5, 0, 1);
-    return y + Math.sign(s) * q.up * (a < 2.4 ? a / 2.4 : (9 - a) / 6.6) * k * k * (3 - 2 * k);
+    return y + Math.sign(s) * q.up * (a < h ? a / h : (end - a) / 6.6) * k * k * (3 - 2 * k);
   }
   return y;
 }

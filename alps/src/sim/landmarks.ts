@@ -573,8 +573,8 @@ export function addLandmarks(t: Terrain) {
     // 1 本のハシゴの岩の段：両わきと上のふちの岩（形と数は推定）
     STEPS.forEach((q, j) => {
       for (let i = 0; i < 22; i++) {
-        const s = -2.6 + 5.6 * hash(i, j, 91), r = (1.1 + 4.2 * hash(i, j, 92) ** 1.2) * (i & 1 ? 1 : -1);
-        M.crops.push({ x: q.x + q.dx * s - q.dz * r, z: q.z + q.dz * s + q.dx * r, s: 0.45 + 0.75 * hash(i, j, 93), seed: 1000 + j * 40 + i });
+        const h = q.half ?? 2.4, k = 0.45 + 0.75 * hash(i, j, 93), s = -h - 0.2 + (2 * h + 0.8) * hash(i, j, 91), r = (0.7 + k + 3.8 * hash(i, j, 92) ** 1.2) * (i & 1 ? 1 : -1); // ハシゴにかからないよう、大きい岩ほど離す
+        M.crops.push({ x: q.x + q.dx * s - q.dz * r, z: q.z + q.dz * s + q.dx * r, s: k, seed: 1000 + j * 40 + i });
       }
     });
     // 東鎌尾根の三連ハシゴの壁：ハシゴの両わきの角ばった岩と、上の岩の塔（形と数は推定）
