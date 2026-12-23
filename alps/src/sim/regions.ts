@@ -71,7 +71,7 @@ export const REGIONS: RegionDef[] = [
   {
     id: 'alps', name: '北アルプス', note: '燕岳・常念岳・槍ヶ岳・穂高。日本の高い山の本番',
     // 中房温泉・北燕岳・燕岳〜槍ヶ岳〜穂高〜上高地、西は新穂高温泉・双六岳・三俣蓮華岳まで。南は大正池・焼岳のまわりまで（あとから広げた）
-    lonW: 137.5625, lonE: 137.7675, latN: 36.4235, latS: 36.21, lat0: 36.33175, fine: [{ x0: 3900, x1: 6300, z0: 20430, z1: 22500, blend: 180 }], cell: 15, dem: { kind: 'dem_png', z: 14 },
+    lonW: 137.5625, lonE: 137.7905, latN: 36.4235, latS: 36.21, lat0: 36.33175, fine: [{ x0: 3900, x1: 6300, z0: 20430, z1: 22500, blend: 180 }], cell: 15, dem: { kind: 'dem_png', z: 14 },
     sun: { lat: 36.33, lon: 137.68 }, vegShift: 0, above: 'haimatsu', signalY: [2250, 2950], signalDir: [1, 0], ridgeY: 2400,
   },
   {

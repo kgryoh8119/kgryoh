@@ -7,8 +7,9 @@ import { applyRidgeGear } from './ridgegear.ts';
 import { practiceOf } from './practice.ts';
 import { kappaBridge } from './kappabashi.ts';
 import { myoBridge } from './myojin.ts';
+import { ICHI_BENCHES, ICHI_SPOTS } from './ichi.ts';
 import { pierDist, pierSpans } from './taisho.ts';
-import { F, heightBase, placeByName, waterNear, type Terrain, type TrailPt } from './terrain.ts';
+import { F, heightBase, nearestTrail, placeByName, waterNear, type Terrain, type TrailPt } from './terrain.ts';
 
 /** 道の点ごとの設備（クサリは TrailPt.chain） */
 export type TrailFeat = 'ladder' | 'stairs' | 'board' | 'rope';
@@ -171,6 +172,12 @@ export function applyFeatures(t: Terrain) {
   if (t.kappa) { const kb = t.bridges.find((b) => b.name === '河童橋'); if (kb) kappaBridge(t.kappa, kb); }
   if (t.myojin) { const mb = t.bridges.find((b) => b.name === '明神橋'); if (mb) myoBridge(t.myojin, mb); }
   t.benches = alps ? findBenches(t) : [];
+  // 一ノ沢：大滝と、胸突八丁の上のベンチ（道の右わき 1.8 m。どちら側かは推定）
+  if (t.ichi) for (const q of [...ICHI_SPOTS.filter((c) => c.bench), ...ICHI_BENCHES]) {
+    const c = ll(q.at), hit = nearestTrail(t, c.x, c.z), P = hit.trail.pts, a = P[Math.max(0, hit.index - 1)], b = P[Math.min(P.length - 1, hit.index + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+    const nx = -(b.z - a.z) / l, nz = (b.x - a.x) / l;
+    t.benches.push({ name: q.name, x: hit.pt.x + nx * 1.8, z: hit.pt.z + nz * 1.8, y: hit.pt.y, yaw: Math.atan2(-nx, -nz) });
+  }
   t.helipads = alps ? findHelipads(t) : [];
 }
 

@@ -23,6 +23,7 @@ import { placeTentSites } from './tents.ts';
 import { MYO, makeMyojin, myoHeight, myoShore, myoWalkY, myoWarp, type Myojin } from './myojin.ts';
 import { TAISHO, inMarsh, inTaishoFan, inTaishoWood, taishoEdge, taishoHeight, taishoShore } from './taisho.ts';
 import { TAISHO_BLDS } from './taishoblds.ts';
+import { ICHI_LOTS, ICHI_SPOTS, ichiHeight, ichiRills, makeIchi, type Ichi } from './ichi.ts';
 import { KAPPA, kappaHeight, kappaShore, kappaWalkY, kappaWarp, makeKappa, type Kappa } from './kappabashi.ts';
 
 /** 地物の印（core.bin の flags） */
@@ -226,6 +227,8 @@ export interface Terrain {
   kappa: Kappa | null;
   /** 明神橋とそのまわり（北アルプスだけ） */
   myojin: Myojin | null;
+  /** 一ノ沢登山口の広場・駐車場・堰堤（北アルプスだけ） */
+  ichi: Ichi | null;
   places: Place[];
   shelters: Shelter[];
   shelterIndex: Map<number, number[]>;
@@ -273,7 +276,7 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
     trails: [], trailIndex: new Map(),
     graph: { n: 0, x: new Float32Array(0), z: new Float32Array(0), y: new Float32Array(0), trail: new Uint16Array(0), pt: new Uint32Array(0), links: new Map() },
     rivers: J.lines.river,
-    bridges: [], benches: [], helipads: [], spires, patch: null, yari: null, ridge: null, sites: null, kappa: null, myojin: null,
+    bridges: [], benches: [], helipads: [], spires, patch: null, yari: null, ridge: null, sites: null, kappa: null, myojin: null, ichi: null,
     places: [], shelters: [], shelterIndex: new Map(), huts: [], blds: [], bldIndex: new Map(), marks: null, shrub: null, craters: [],
     season: seasonOf(region, seasonId),
     noiseA: makeNoise2(31), noiseB: makeNoise2(77),
@@ -302,6 +305,9 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
   if (alps) {
     t.kappa = makeKappa((x, z) => heightBase(t, x, z));
     t.myojin = makeMyojin((x, z) => heightBase(t, x, z));
+    const by = (x: number, z: number) => heightBase(t, x, z);
+    t.rivers = [...t.rivers, ...ichiRills(([lat, lon]) => { const [x, z] = fromLonLat(t, lon, lat); return { x, z }; }, by, t.rivers)];
+    t.ichi = makeIchi(by);
     for (let iz = 0; iz < nz; iz++) {
       if (Math.abs(iz * cell - KAPPA.z) > 110 && Math.abs(iz * cell - MYO.z) > 120) continue;
       for (let ix = 0; ix < nx; ix++) {
@@ -433,7 +439,12 @@ function buildTrails(t: Terrain, lines: CoreJson['lines']) {
   let node = 0;
   for (const kind of kinds) {
     lines[kind].forEach((line, li) => {
-      const pts: TrailPt[] = [];
+      // 範囲の外の部分は切り捨てる（前は端に沿わせていて、端の崖を上り下りする、ない道ができていた）
+      const runs: TrailPt[][] = [[]];
+      const put = (x: number, z: number, s: number) => {
+        if (x < -E || z < -E || x > t.width + E || z > t.depth + E) { if (runs[runs.length - 1].length) runs.push([]); return; }
+        runs[runs.length - 1].push({ x: inX(x), z: inZ(z), y: 0, s, grade: 0, chain: false });
+      };
       let s = 0;
       for (let i = 0; i < line.length; i++) {
         const [x, z] = line[i];
@@ -444,15 +455,16 @@ function buildTrails(t: Terrain, lines: CoreJson['lines']) {
           for (let k = 1; k <= n; k++) {
             const qx = px + ((x - px) * k) / n, qz = pz + ((z - pz) * k) / n;
             s += L / n;
-            pts.push({ x: inX(qx), z: inZ(qz), y: 0, s, grade: 0, chain: false });
+            put(qx, qz, s);
           }
-        } else pts.push({ x: inX(x), z: inZ(z), y: 0, s: 0, grade: 0, chain: false });
+        } else put(x, z, 0);
       }
-      // 範囲の外へはみ出す部分は、範囲の端に沿わせる（歩けない所に道を残さない）
-      if (pts.length < 2) return;
-      const tr: Trail = { id: `${kind[0]}${li}`, kind, name: '', pts, length: s, node0: node };
-      node += pts.length;
-      t.trails.push(tr);
+      for (const [n, pts] of runs.filter((q) => q.length >= 2).entries()) {
+        const s0 = pts[0].s;
+        for (const q of pts) q.s -= s0;
+        t.trails.push({ id: `${kind[0]}${li}${n ? `-${n}` : ''}`, kind, name: '', pts, length: pts[pts.length - 1].s, node0: node });
+        node += pts.length;
+      }
     });
   }
   // 槍の穂先のルート：ハシゴは上と下の端だけ、ほかは 2 m ごと
@@ -573,7 +585,7 @@ const KINDS: Record<string, PlaceKind> = {
 };
 
 /**
- * 下山口。一ノ沢は本当の登山口が地形データの範囲の外にあるので、登山道が範囲の端から出るところに置く。
+ * 下山口。
  * 西穂高口駅は新穂高ロープウェイの山頂駅（ここからロープウェイで下る）
  * 座標は、範囲の北西の角を東経 137.5935°・北緯 36.4235° としたときのもの（範囲を広げても ORIGIN からずらして使う）
  * lat・lon があるものは、実物の登山口の位置（ヤマケイオンラインの登山口情報）。範囲の中なら、そこにいちばん近い登山道の上に置く
@@ -582,7 +594,7 @@ const KINDS: Record<string, PlaceKind> = {
  */
 const ORIGIN = { lonW: 137.5935, latN: 36.4235 };
 const EDGE_HEADS: { name: string; x: number; z: number; note: string; noteIn?: string; lat?: number; lon?: number }[] = [
-  { name: '一ノ沢登山口', x: 15480, z: 9860, note: '常念岳の東の登山口。この先は沢沿いを下ってヒエ平の駐車場へ（ゲームではここが下山口）' },
+  { name: '一ノ沢登山口', x: 16425, z: 10079, lat: 36.33268, lon: 137.77666, note: '常念岳の東の登山口。登山相談所とお手洗いがある。登山者の駐車場は、林道を約 1.1 km 下った所' },
   {
     name: '三股登山口', x: 15590, z: 16290, lat: 36.30359, lon: 137.75846,
     note: '蝶ヶ岳・常念岳の東の登山口（三股の駐車場）',
@@ -697,6 +709,12 @@ function buildPlaces(t: Terrain, raw: RawPlace[]) {
     }
     const at = nearestTrail(t, h.x + ox, h.z + oz).pt;
     t.places.push({ id: h.name, name: h.name, kind: 'trailhead', kana: '', x: at.x, z: at.z, y: at.y, headNote: h.note });
+  }
+  // 一ノ沢の地点（標識のある所）と、林道の駐車場
+  if (t.ichi) {
+    const add = (name: string, x: number, z: number) => { const at = nearestTrail(t, x, z).pt; t.places.push({ id: `一ノ沢:${name}`, name, kind: 'landmark', kana: '', x: at.x, z: at.z, y: at.y }); };
+    for (const q of ICHI_SPOTS) { const [x, z] = fromLonLat(t, q.at[1], q.at[0]); add(q.name, x, z); }
+    for (const q of ICHI_LOTS) add(q.name, q.at.x, q.at.z);
   }
   // テント場（小屋とは別の場所にあるもの）
   for (const p of t.places.slice()) {
@@ -1120,6 +1138,7 @@ export function heightBase(t: Terrain, x: number, z: number): number {
   if (t.ridge) y += ridgeDelta(t.ridge, x, z);
   if (t.sites) y = siteHeight(t.sites, x, z, y);
   if (t.myojin) y = taishoHeight(x, z, myoHeight(x, z, y));
+  if (t.ichi) y = ichiHeight(t.ichi, x, z, y);
   return t.kappa ? kappaHeight(x, z, y) : y;
 }
 

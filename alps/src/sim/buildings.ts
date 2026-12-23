@@ -7,7 +7,7 @@ const B = 64;
 const key = (x: number, z: number) => Math.floor(x / B) + Math.floor(z / B) * 8192;
 
 /** 建物の使い方（形と色を変える。render/landmarks.ts） */
-export type BldKind = 'house' | 'big' | 'shed' | 'open' | 'lodge' | 'station' | 'temple' | 'gate' | 'statue' | 'rest' | 'alpine';
+export type BldKind = 'house' | 'big' | 'shed' | 'open' | 'lodge' | 'station' | 'temple' | 'gate' | 'statue' | 'rest' | 'alpine' | 'guide' | 'wc';
 
 /** 階数の分かっている小屋（花立山荘は OpenStreetMap、ほかは台帳の推定） */
 const TWO = new Set(['花立山荘', '尊仏山荘', '鍋割山荘']);

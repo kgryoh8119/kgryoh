@@ -2,6 +2,7 @@
 import { kappaXZ } from '../sim/kappabashi.ts';
 import { myoXZ } from '../sim/myojin.ts';
 import { TAISHO } from '../sim/taisho.ts';
+import { DAM, ICHI_LOTS, ichiXZ } from '../sim/ichi.ts';
 import { koyariRail, railAt } from '../sim/koyari.ts';
 import type { Terrain, Place } from '../sim/terrain.ts';
 import { guideposts } from '../sim/guideposts.ts';
@@ -246,6 +247,25 @@ export function checkSpots(t: Terrain): Spot[] {
     lake('大正池：上から', [5000, 21900, 190], [5020, 21540, 0], [5118, 21590]);
     lake('田代池', [5520, 20860, 7], [5570, 20800, 4], [5480, 20800]);
     lake('田代湿原', [5432, 20822, 6.2], [5480, 20750, 5.2], [5440, 20800]);
+    // 一ノ沢登山口：見る所と見る先（座標と、その地面からの高さ）
+    const ichi = (name: string, a: [number, number, number], b: [number, number, number]) => {
+      const s = nearestTrailInside(t, b[0], b[1], 80, 4);
+      out.push({ group: '一ノ沢登山口', name, ...aim([a[0], a[1], heightAt(t, a[0], a[1]) + a[2]], [b[0], b[1], heightAt(t, b[0], b[1]) + b[2]]), place: '一ノ沢登山口', stand: s ? { x: s.x, z: s.z } : undefined });
+    };
+    const Q = (s: number, r: number): [number, number] => { const p = ichiXZ(s, r); return [p.x, p.z]; };
+    ichi('一ノ沢登山口：広場', [...Q(-27, -1.5), 2.2], [...Q(-6, 1), 1.6]);
+    ichi('一ノ沢登山口：登山相談所', [...Q(-19, -4), 2.2], [...Q(-9, 7), 1.6]);
+    ichi('一ノ沢登山口：お手洗い', [...Q(-13, 1.5), 2.2], [...Q(-3, -7.5), 1.6]);
+    ichi('一ノ沢登山口：上から', [...Q(-52, 14), 34], [...Q(-8, 0), 0]);
+    const D = (u: number, d: number): [number, number] => [DAM.a.x + DAM.ex * u + DAM.dx * d, DAM.a.z + DAM.ez * u + DAM.dz * d];
+    ichi('砂防の堰堤', [...D(22, 30), 4], [...D(DAM.u, 2), 2]);
+    for (const q of ICHI_LOTS) ichi(q.name, [q.at.x - Math.sin(q.a) * (q.hd + 4), q.at.z - Math.cos(q.a) * (q.hd - 3), 5], [q.at.x, q.at.z, 0.5]);
+    for (const n of ['山の神', '大滝', '笠原沢', '胸突八丁', '最終水場']) {
+      const m = t.marks!.boards.find((b) => b.text === n), g = n === '山の神' ? t.marks!.bits.find((b) => b.kind === 'shrine') : null;
+      if (!m) continue;
+      const p = g ?? m, k = g ? 6.5 : 4.2, f = [Math.sin(p.yaw + 0.35), Math.cos(p.yaw + 0.35)];
+      ichi(`一ノ沢の道：${n}`, [p.x + f[0] * k, p.z + f[1] * k, g ? 2 : 1.8], [p.x, p.z, g ? 2 : 1.2]);
+    }
   }
   // 間違えやすい分岐と道標（指示書 16-1）
   for (const q of guideposts(t)) if (q.tricky) {
@@ -259,7 +279,7 @@ export function checkSpots(t: Terrain): Spot[] {
     out.push({ group: '小屋の中', name: p.name, focus: { x: p.x, y: p.y + 3, z: p.z }, yaw: sw, pitch: 0.42, dist: 75, place: p.name, stand: on ? { x: on.x, z: on.z } : { x: p.x, z: p.z }, inside: p.id });
   }
   fromPlaces('登山口・下山口', named('trailhead'), 110, 0.5, 2);
-  fromPlaces('難所・名所', t.places.filter((p) => p.kind === 'col' || p.kind === 'rock' || p.kind === 'ridge' || p.kind === 'landmark'), 110, 0.45, 2);
+  fromPlaces('難所・名所', t.places.filter((p) => p.kind === 'col' || p.kind === 'rock' || p.kind === 'ridge' || (p.kind === 'landmark' && !p.id.startsWith('一ノ沢:'))), 110, 0.45, 2);
   return out;
 }
 

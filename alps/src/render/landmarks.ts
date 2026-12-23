@@ -5,7 +5,7 @@
 // - ケーブルカー・リフト・ロープウェイは動く（並べた物 1 組ずつ）
 import * as THREE from 'three';
 import { clamp, smoothstep } from '../sim/noise.ts';
-import { plazaU, ropeY, type Marks, type Rail, type Rope } from '../sim/landmarks.ts';
+import { plazaD, ropeY, type Marks, type Rail, type Rope } from '../sim/landmarks.ts';
 import { S, heightBase, type HutBox, type Terrain } from '../sim/terrain.ts';
 import { hash2 } from '../sim/trees.ts';
 import { LAYER_FAR, LAYER_NEAR, patchMaterial } from './shared.ts';
@@ -16,6 +16,8 @@ import { MYO } from '../sim/myojin.ts';
 import { buildMyojin } from './myojin.ts';
 import { buildDeadTree } from './taisho.ts';
 import { deadTrees } from '../sim/taisho.ts';
+import { DAM } from '../sim/ichi.ts';
+import { buildDam, buildGuide, buildShrine, buildTap, buildWc } from './ichi.ts';
 
 export type V3 = [number, number, number];
 type Surf = (x: number, z: number) => number;
@@ -90,7 +92,9 @@ export class Buf {
 // ---------------------------------------------------------------- 建物
 
 /** 0：遠く（箱と屋根）、1：近く（窓・柱・ひさし） */
-function building(b: Buf, hb: HutBox, lod: 0 | 1, snow: boolean) {
+function building(b: Buf, hb: HutBox, lod: 0 | 1, snow: boolean, ground: Surf) {
+  if (hb.label === 'guide') return buildGuide(b, hb, lod, snow, ground);
+  if (hb.label === 'wc') return buildWc(b, hb, lod, snow);
   const cs = Math.cos(hb.rot), sn = Math.sin(hb.rot), W = hb.hw, L = hb.hd, F = hb.floor, kind = hb.label ?? 'house';
   const P = (u: number, y: number, v: number): V3 => [hb.x + u * cs + v * sn, y, hb.z - u * sn + v * cs];
   const seed = Math.round(hb.x * 10) ^ Math.round(hb.z * 10), r = (k: number) => hash2(seed, hb.roof, k);
@@ -317,6 +321,15 @@ function busAt(b: Buf, bus: { x: number; z: number; yaw: number }, surf: Surf) {
   for (const u of [-1.1, 1.1]) for (const v of [-2.9, 2.9]) b.tube([P(u - 0.14, 0.48, v), P(u + 0.14, 0.48, v)], [0.48, 0.48], 10, C(34, 34, 36)), b.quad(P(u + Math.sign(u) * 0.142, 0.2, v - 0.28), P(u + Math.sign(u) * 0.142, 0.76, v - 0.28), P(u + Math.sign(u) * 0.142, 0.76, v + 0.28), P(u + Math.sign(u) * 0.142, 0.2, v + 0.28), STEEL);
 }
 
+/** 停まっている車 */
+function carAt(b: Buf, l: { x: number; z: number; yaw: number; c: number }, surf: Surf) {
+  const sx = Math.cos(l.yaw), sz = -Math.sin(l.yaw), fx = Math.sin(l.yaw), fz = Math.cos(l.yaw), y0 = surf(l.x, l.z), col = CARS[l.c % CARS.length];
+  b.box([l.x, y0 + 0.62, l.z], [sx * 0.84, 0, sz * 0.84], [0, 0.34, 0], [fx * 2.1, 0, fz * 2.1], col, 1, true);
+  b.box([l.x - fx * 0.2, y0 + 1.2, l.z - fz * 0.2], [sx * 0.72, 0, sz * 0.72], [0, 0.26, 0], [fx * 1.15, 0, fz * 1.15], GLASS);
+  b.box([l.x - fx * 0.2, y0 + 1.48, l.z - fz * 0.2], [sx * 0.7, 0, sz * 0.7], [0, 0.03, 0], [fx * 1.05, 0, fz * 1.05], col);
+  for (const u of [-0.8, 0.8]) for (const v of [-1.35, 1.35]) b.box([l.x + sx * u + fx * v, y0 + 0.31, l.z + sz * u + fz * v], [sx * 0.08, 0, sz * 0.08], [0, 0.31, 0], [fx * 0.31, 0, fz * 0.31], C(34, 34, 36));
+}
+
 /** 大倉のターミナル：転回場の島と白線、停まっているバス、停留所の柱、登山届のポスト。会社の色や印は写さない */
 function terminal(b: Buf, q: NonNullable<Marks['terminal']>, surf: Surf) {
   const { island: c, bus, stop, box } = q, n = 20;
@@ -342,13 +355,7 @@ function terminal(b: Buf, q: NonNullable<Marks['terminal']>, surf: Surf) {
     const at = (u: number, v: number): V3 => { const x = l.x + sx * u + fx * v, z = l.z + sz * u + fz * v; return [x, surf(x, z) + 0.05, z]; };
     b.quad(at(o - 0.06, -2.4), at(o - 0.06, 2.4), at(o + 0.06, 2.4), at(o + 0.06, -2.4), WHITE);
   }
-  for (const l of q.cars) {
-    const sx = Math.cos(l.yaw), sz = -Math.sin(l.yaw), fx = Math.sin(l.yaw), fz = Math.cos(l.yaw), y0 = surf(l.x, l.z), col = CARS[l.c % CARS.length];
-    b.box([l.x, y0 + 0.62, l.z], [sx * 0.84, 0, sz * 0.84], [0, 0.34, 0], [fx * 2.1, 0, fz * 2.1], col, 1, true);
-    b.box([l.x - fx * 0.2, y0 + 1.2, l.z - fz * 0.2], [sx * 0.72, 0, sz * 0.72], [0, 0.26, 0], [fx * 1.15, 0, fz * 1.15], GLASS);
-    b.box([l.x - fx * 0.2, y0 + 1.48, l.z - fz * 0.2], [sx * 0.7, 0, sz * 0.7], [0, 0.03, 0], [fx * 1.05, 0, fz * 1.05], col);
-    for (const u of [-0.8, 0.8]) for (const v of [-1.35, 1.35]) b.box([l.x + sx * u + fx * v, y0 + 0.31, l.z + sz * u + fz * v], [sx * 0.08, 0, sz * 0.08], [0, 0.31, 0], [fx * 0.31, 0, fz * 0.31], C(34, 34, 36));
-  }
+  for (const l of q.cars) carAt(b, l, surf);
   // 駐車場の入口のゲート、赤いポスト、靴洗い場
   {
     const g = q.gate, gy = surf(g.x, g.z), sx = Math.cos(g.yaw), sz = -Math.sin(g.yaw);
@@ -388,7 +395,13 @@ function boardMat(text: string, sub: string | undefined, ratio: number) {
   const size = Math.min(sub ? 70 : 84, (c.width * 0.88) / [...text].length);
   g.font = `bold ${size}px "Hiragino Sans", "Noto Sans JP", sans-serif`;
   g.fillText(text, c.width / 2, sub ? 48 : 66);
-  if (sub) { g.font = 'bold 32px "Hiragino Sans", "Noto Sans JP", sans-serif'; g.fillText(sub, c.width / 2, 103); }
+  if (sub) {
+    // 板の幅に入る大きさに縮める
+    const f = (px: number) => { g.font = `bold ${px}px "Hiragino Sans", "Noto Sans JP", sans-serif`; };
+    f(32);
+    f(Math.min(32, (32 * c.width * 0.9) / g.measureText(sub).width));
+    g.fillText(sub, c.width / 2, 103);
+  }
   const map = new THREE.CanvasTexture(c);
   map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
   return patchMaterial(new THREE.MeshLambertMaterial({ map }), { key: 'lm-board' });
@@ -481,7 +494,7 @@ export function createLandmarks(): Landmarks {
     // 遠くの形：512 m 四方ごと
     const tiles = new Map<number, Buf>(), G = 512;
     const at = (x: number, z: number) => { const k = Math.floor(x / G) + Math.floor(z / G) * 1024; let b = tiles.get(k); if (!b) tiles.set(k, (b = new Buf())); return b; };
-    for (const hb of t.blds) if (hb.label !== 'shed' && hb.label !== 'statue') building(at(hb.x, hb.z), hb, 0, snowAt(t, hb.x, hb.z));
+    for (const hb of t.blds) if (hb.label !== 'shed' && hb.label !== 'statue') building(at(hb.x, hb.z), hb, 0, snowAt(t, hb.x, hb.z), (x, z) => heightBase(t, x, z));
     for (const r of M.rails) for (let i = 1; i < r.pts.length; i++) railPiece(at(r.pts[i].x, r.pts[i].z), r, i, t, 0);
     for (const r of M.ropes) r.posts.forEach((p, i) => { ropePost(at(p.x, p.z), r, i, t); if (i) for (let k = 0; k < 6; k++) cable(at(p.x, p.z), r, i, k, 0); });
     if (t.kappa) buildKappa(at(KAPPA.x, KAPPA.z), t.kappa, t, 0, (x, z) => heightBase(t, x, z));
@@ -516,7 +529,7 @@ export function createLandmarks(): Landmarks {
   function rebuild(t: Terrain, px: number, pz: number, inNear: (x: number, z: number, m?: number) => boolean, surf: Surf) {
     if (!M || t !== T) return;
     const b = new Buf(), D = (p: { x: number; z: number }) => Math.hypot(p.x - px, p.z - pz);
-    for (const hb of t.blds) if (hb.label !== 'statue' && inNear(hb.x, hb.z, -6)) building(b, hb, D(hb) < DETAIL_R + hb.hd ? 1 : 0, snowAt(t, hb.x, hb.z));
+    for (const hb of t.blds) if (hb.label !== 'statue' && inNear(hb.x, hb.z, -6)) building(b, hb, D(hb) < DETAIL_R + hb.hd ? 1 : 0, snowAt(t, hb.x, hb.z), surf);
     for (const r of M.rails) for (let i = 1; i < r.pts.length; i++) if (inNear(r.pts[i].x, r.pts[i].z, -6)) railPiece(b, r, i, t, D(r.pts[i]) < DETAIL_R ? 1 : 0);
     for (const r of M.ropes) r.posts.forEach((p, i) => {
       if (inNear(p.x, p.z, -4)) ropePost(b, r, i, t);
@@ -560,7 +573,13 @@ export function createLandmarks(): Landmarks {
     if (t.kappa && inNear(KAPPA.x, KAPPA.z, 30)) buildKappa(b, t.kappa, t, D(KAPPA) < 260 ? 1 : 0, surf);
     if (t.myojin && inNear(MYO.x, MYO.z, 40)) buildMyojin(b, t.myojin, t, D(MYO) < 260 ? 1 : 0, surf);
     if (t.kappa) for (const q of deadTrees()) if (inNear(q.x, q.z)) buildDeadTree(b, q, D(q) < 200);
-    for (const q of M.bits) if (vis(q)) bit(b, q, surf(q.x, q.z));
+    for (const q of M.bits) if (vis(q)) {
+      if (q.kind === 'shrine') buildShrine(b, q.x, q.z, q.yaw, surf, snowAt(t, q.x, q.z) ? null : t.season.id === 'autumn' ? C(196, 160, 62) : t.season.id === 'winter' ? null : C(104, 142, 56));
+      else if (q.kind === 'tap') buildTap(b, q.x, q.z, q.yaw, surf);
+      else bit(b, q, surf(q.x, q.z));
+    }
+    for (const q of M.cars) if (vis(q, 300)) carAt(b, q, surf);
+    if (t.ichi && inNear(DAM.a.x, DAM.a.z, 40)) buildDam(b, t, t.ichi, D(DAM.a) < 260 ? 1 : 0);
     if (M.bridge) { const n = 34, q = M.bridge; for (let k = 0; k < n; k++) { const u = (k + 0.5) / n; if (inNear(q.a.x + (q.b.x - q.a.x) * u, q.a.z + (q.b.z - q.a.z) * u, -6)) span(b, q, k, n, t, 1); } }
     if (M.terminal && vis(M.terminal.island, 300)) terminal(b, M.terminal, surf);
     for (const q of boards) {
@@ -583,7 +602,7 @@ export function createLandmarks(): Landmarks {
   /** 広場の舗装と、山頂の踏み跡（土）。足もとの 3 m 格子の三角形を半分に割った面で、地面にぴったり重ねる */
   function overlay(t: Terrain, inNear: (x: number, z: number, m?: number) => boolean, surf: Surf, D: (p: { x: number; z: number }) => number) {
     const pos: number[] = [], nor: number[] = [], col: number[] = [], idx: number[] = [];
-    const st = 1.5, dirt = C(150, 126, 96), dirt2 = C(122, 100, 74), red = C(136, 106, 82), red2 = C(112, 86, 68), slab = C(186, 180, 168), joint = C(128, 122, 112), asph = C(116, 116, 114), brick = C(158, 140, 128);
+    const st = 1.5, dirt = C(150, 126, 96), dirt2 = C(122, 100, 74), red = C(136, 106, 82), red2 = C(112, 86, 68), slab = C(186, 180, 168), joint = C(128, 122, 112), asph = C(116, 116, 114), grav = C(158, 152, 140), brick = C(158, 140, 128);
     const tmp = new THREE.Color();
     const patch = (cx: number, cz: number, r: number, f: (x: number, z: number, d: number, i: number, j: number) => number) => {
       const i0 = Math.floor((cx - r) / st), i1 = Math.ceil((cx + r) / st), j0 = Math.floor((cz - r) / st), j1 = Math.ceil((cz + r) / st), W = i1 - i0 + 1, base = pos.length / 3, al: number[] = [];
@@ -615,7 +634,7 @@ export function createLandmarks(): Landmarks {
     for (const q of M!.plazas) {
       if (D(q) > 340 + q.r || !inNear(q.x, q.z, q.r + 4)) continue;
       const edge = (x: number, z: number, d: number) => {
-        if (q.rect) return smoothstep(1, 1 - 1.5 / Math.min(q.rect[0], q.rect[1]), plazaU(q, x, z));
+        if (q.rect) return smoothstep(0, 1.5, plazaD(q, x, z));
         const a = Math.atan2(x - q.x, z - q.z);
         return smoothstep(0, -1.6, d - q.r * (0.86 + 0.1 * Math.sin(a * 3 + q.x) + 0.04 * Math.sin(a * 7)));
       };
@@ -625,8 +644,8 @@ export function createLandmarks(): Landmarks {
         patch(q.x, q.z, q.r, (x, z, d) => { const u = (x - q.x) * cs - (z - q.z) * sn, g = Math.floor(u / 6 + 50) % 3 === 0 && crop > 0.4; tmp.copy(g ? GRASS : dirt2).multiplyScalar(0.92 + 0.16 * (Math.floor(u / 1.5 + 200) & 1)); return edge(x, z, d) * 0.92; });
         continue;
       }
-      patch(q.x, q.z, q.r, (x, z, d) => { if (t.snow[cellOf(x, z)] > 0.15) return 0; tmp.copy(q.kind === 'asphalt' ? asph : joint).multiplyScalar(0.95 + 0.1 * t.noiseA(x / 5, z / 5)); return edge(x, z, d); });
-      if (q.kind === 'asphalt' || t.snow[cellOf(q.x, q.z)] > 0.15) continue;
+      patch(q.x, q.z, q.r, (x, z, d) => { if (t.snow[cellOf(x, z)] > 0.15) return 0; tmp.copy(q.kind === 'asphalt' ? asph : q.kind === 'gravel' ? grav : joint).multiplyScalar(0.95 + 0.1 * t.noiseA(x / 5, z / 5) + (q.kind === 'gravel' ? 0.14 * t.noiseB(x / 1.7, z / 1.7) : 0)); return edge(x, z, d); });
+      if (q.kind === 'asphalt' || q.kind === 'gravel' || t.snow[cellOf(q.x, q.z)] > 0.15) continue;
       // 敷石：1.5 m 角、目地 5 cm。1 枚ごとに明るさを変える
       const sc = q.kind === 'brick' ? brick : slab;
       const n = Math.ceil(q.r / st), i0 = Math.round(q.x / st), j0 = Math.round(q.z / st);
