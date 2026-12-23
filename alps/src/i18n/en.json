@@ -4063,5 +4063,20 @@
 "林道は冬の通行止め。須砂渡のゲートまで、2 時間半ほど林道を歩いて帰った": "The forest road is closed for winter. You walked some 2.5 hours back to the Susado gate",
 "冬も新穂高温泉まで車で入れる。雪の間は使えない駐車場があるので、先に確かめる": "You can drive to Shinhotaka Onsen in winter too. Some car parks are closed while there is snow, so check first.",
 "登山口の近くの駐車場に置く。林道は大雨で崩れて長く通れなくなることがある。本当に行くときは、安曇野市の道路情報で確かめる": "Park near the trailhead. Heavy rain can wash out the forest road and close it for a long time. For a real trip, check the Azumino City road information.",
-"運転しなくてよい。冬は便が変わることがあるので、公式の時刻表で確かめる": "No driving. Winter services can differ, so check the official timetable."
+"運転しなくてよい。冬は便が変わることがあるので、公式の時刻表で確かめる": "No driving. Winter services can differ, so check the official timetable.",
+"雷雨の槍ヶ岳山荘（稲妻と雷鳴）": "Yarigatake-Sanso in a thunderstorm (lightning and thunder)",
+"⚡ 雷：すぐそばに落ちた": "⚡ Thunder: a strike right beside you",
+"⚡ 雷：約 1 km 先": "⚡ Thunder: about 1 km away",
+"⚡ 雷：約 5 km 先": "⚡ Thunder: about 5 km away",
+"🐦 ウグイス：近くのやぶ（約 10 m）": "🐦 Bush warbler: nearby thicket (about 10 m)",
+"🐦 ウグイス：離れた林（約 50 m）": "🐦 Bush warbler: trees farther off (about 50 m)",
+"いまのは録音の音です": "That was the recorded sound",
+"いまのは合成の音です（画質「低」か省電力のとき、または録音を読めなかったとき）": "That was a synthesized sound (used at Low graphics, in power saving, or when the recording can't be loaded)",
+"音が「なし」になっています。上の「音」で変えてください": "Sound is off. Change it with Sound above",
+"音を出せませんでした。もう一度押してください": "The sound couldn't be played. Press the button again",
+"音": "Sound",
+"音を聞く": "Listen to sounds",
+"天気や季節に関係なく、歩いているときと同じ鳴らし方で聞けます。スマホの消音は切ってください。": "Hear these in any weather or season, played the same way as on the trail. Turn off silent mode on your phone.",
+"読み込んでいます…": "Loading…",
+"⏹ 止める": "⏹ Stop"
 }

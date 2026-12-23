@@ -12,6 +12,7 @@ import { roomBox, roomFor } from '../sim/interior.ts';
 import { treesNear } from '../sim/trees.ts';
 import { SEASONS, type Fall, type SeasonId } from '../sim/season.ts';
 import type { WeatherKind } from '../sim/weather.ts';
+import type { Heard, SoundMode } from './sound.ts';
 
 export interface Spot {
   group: string;
@@ -197,6 +198,11 @@ export function checkSpots(t: Terrain): Spot[] {
     leaf('涸沢（10 月 18 日・落葉）', 36.2937, 137.6625, '涸沢ヒュッテ', 2, -1.9, 0.18, 110);
     leaf('上高地・小梨平のカラマツ（11 月 1 日）', 36.2503, 137.6405, '上高地バスターミナル', 3, 2.45, 0.12, 60);
   }
+  // 雷雨：稲妻が光り、遅れて雷鳴が届く（10 秒に 1 回ほど）
+  if (t.region.id === 'alps') {
+    const h = out.find((s) => s.group === '山小屋' && s.name === '槍ヶ岳山荘');
+    if (h) out.push({ ...h, group: '雷雨', name: '雷雨の槍ヶ岳山荘（稲妻と雷鳴）', season: 'summer', weather: 'thunder' });
+  }
   // 上高地の建物（指示書 17-1）
   if (t.region.id === 'alps') {
     const kami = (name: string, lat: number, lon: number, yaw: number, pitch: number, dist: number) => {
@@ -320,10 +326,57 @@ export function checkSpots(t: Terrain): Spot[] {
 export const CHECK_HOURS = [5, 7, 9, 12, 15, 17, 19, 22];
 export const hourText = (h: number) => `${Math.floor(h)}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
 
+/** 試しに聞ける音：なかなか出会えない雷とウグイス。距離は、歩いているときに起こる範囲から */
+export const EAR_TESTS: { name: string; id: 'bolt' | 'uguisu'; dist: number }[] = [
+  { name: '⚡ 雷：すぐそばに落ちた', id: 'bolt', dist: 90 },
+  { name: '⚡ 雷：約 1 km 先', id: 'bolt', dist: 1000 },
+  { name: '⚡ 雷：約 5 km 先', id: 'bolt', dist: 5000 },
+  { name: '🐦 ウグイス：近くのやぶ（約 10 m）', id: 'uguisu', dist: 10 },
+  { name: '🐦 ウグイス：離れた林（約 50 m）', id: 'uguisu', dist: 50 },
+];
+const HEARD: Record<Heard, string> = {
+  rec: 'いまのは録音の音です',
+  synth: 'いまのは合成の音です（画質「低」か省電力のとき、または録音を読めなかったとき）',
+  off: '音が「なし」になっています。上の「音」で変えてください',
+  none: '音を出せませんでした。もう一度押してください',
+};
+export interface EarBox { mode(): SoundMode; setMode(m: SoundMode): void; play(id: 'bolt' | 'uguisu', dist: number): Promise<Heard>; stop(): void }
+
+/** 「音を聞く」の欄 */
+function earBox(o: EarBox): HTMLElement[] {
+  const h = document.createElement('h2'), box = document.createElement('div'), note = document.createElement('p');
+  h.className = 'ckGroup';
+  h.textContent = '音を聞く';
+  box.className = 'ckGrid';
+  note.className = 'ckIntro ckEar';
+  note.setAttribute('role', 'status');
+  const first = '天気や季節に関係なく、歩いているときと同じ鳴らし方で聞けます。スマホの消音は切ってください。';
+  note.textContent = first;
+  let n = 0;
+  for (const q of EAR_TESTS) {
+    const b = document.createElement('button');
+    b.className = 'earBtn';
+    b.textContent = q.name;
+    b.addEventListener('click', () => {
+      const k = ++n;
+      note.textContent = '読み込んでいます…';
+      void o.play(q.id, q.dist).then((r) => { if (k === n) note.textContent = HEARD[r]; });
+    });
+    box.append(b);
+  }
+  const stop = document.createElement('button');
+  stop.className = 'earBtn';
+  stop.textContent = '⏹ 止める';
+  stop.addEventListener('click', () => { n++; o.stop(); note.textContent = first; });
+  box.append(stop);
+  return [h, note, box];
+}
+
 /** 一覧の画面を作る */
 export function renderCheckList(
   el: HTMLElement, spots: Spot[], sel: { season: SeasonId; hour: number },
   onPick: (sp: Spot, season: SeasonId, hour: number) => void,
+  ear?: EarBox,
 ) {
   el.innerHTML = '';
   const intro = document.createElement('p');
@@ -340,7 +393,14 @@ export function renderCheckList(
   hourSel.addEventListener('change', () => { sel.hour = +hourSel.value; });
   const lab = (t: string, c: HTMLElement) => { const l = document.createElement('label'); l.append(t, c); return l; };
   row.append(lab('季節 ', seasonSel), lab('時刻 ', hourSel));
+  if (ear) {
+    const snd = document.createElement('select');
+    for (const [k, l] of [['on', '大きめ'], ['low', '小さめ'], ['off', 'なし']] as [SoundMode, string][]) snd.add(new Option(l, k, false, k === ear.mode()));
+    snd.addEventListener('change', () => ear.setMode(snd.value as SoundMode));
+    row.append(lab('音 ', snd));
+  }
   el.append(row);
+  if (ear) el.append(...earBox(ear));
   const groups = [...new Set(spots.map((s) => s.group))];
   for (const gname of groups) {
     const h = document.createElement('h2');

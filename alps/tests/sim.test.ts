@@ -743,6 +743,7 @@ describe('確認モード', () => {
       expect(Number.isFinite(q.yaw + q.pitch + q.dist + q.focus.y)).toBe(true);
     }
     expect(sp.some((q) => q.group === '山頂' && q.name === '奥穂高岳')).toBe(true);
+    expect(sp.find((q) => q.group === '雷雨')?.weather).toBe('thunder');
   });
 
   it('道から大きく離れても道迷いにならず、時刻を直接変えられる', () => {

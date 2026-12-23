@@ -1337,7 +1337,7 @@ function thunder(s: GameState, dt: number, exposure: number) {
       a.thunderMsg = s.t;
       say(s, '雷鳴が近い！ 稜線や山頂から離れ、くぼ地で姿勢を低く', 'danger', 3);
     }
-    if (!incidentBusy(s) && s.rng() < dt * 2e-5 * exposure * (p.mode === 'rest' || p.careful ? 0.3 : 1)) {
+    if (!s.sandbox && !incidentBusy(s) && s.rng() < dt * 2e-5 * exposure * (p.mode === 'rest' || p.careful ? 0.3 : 1)) {
       markIncident(s);
       p.hp -= 55;
       p.mental -= 30;

@@ -44,7 +44,14 @@ export interface Sound {
   recorded(on: boolean): void;
   /** 場所のある鳥の声 */
   sing(id: string, x: number, y: number, z: number): void;
+  /** 試しに聞く（確認モード）。天気や季節によらず、dist（m）離れた所の音を、歩いているときと同じ鳴らし方で鳴らす */
+  audition(id: 'bolt' | 'uguisu', dist: number): Promise<Heard>;
+  /** 試しに鳴らしている音を止める */
+  hush(): void;
 }
+
+/** 試しに聞いた結果：録音で鳴らした・合成の音で鳴らした・音を「なし」にしている・鳴らせなかった */
+export type Heard = 'rec' | 'synth' | 'off' | 'none';
 
 export interface Ear { x: number; y: number; z: number; dx: number; dy: number; dz: number }
 
@@ -68,7 +75,7 @@ export function createSound(audioDir = ''): Sound {
   let brooks: { f: BiquadFilterNode; g: GainNode; pan: PannerNode; src: Src | null; rec: RecLoop | null }[] = [];
   // 録音素材
   type RecLoop = { f: BiquadFilterNode; g: GainNode };
-  let rec: Samples | null = null, recWant = true, recBusy = false, recFail = 0;
+  let rec: Samples | null = null, recWant = true, recBusy = false, recFail = 0, recLoad: Promise<void> | null = null;
   let recWind: RecLoop | null = null, recRain: RecLoop | null = null;
   const useRec = () => (recWant ? rec : null);
   // 響き：岩壁（長め）と、場所のある音の送り
@@ -176,16 +183,20 @@ export function createSound(audioDir = ''): Sound {
     if (!ok() || !cur) return null;
     const d = Math.hypot(x - ear.x, y - ear.y, z - ear.z), v = fade(d, ref, max);
     if (v < 0.01) return null;
-    const occ = occlusion(cur.terrain, ear.x, ear.y, ear.z, x, y, z), at = soundDelay(d);
+    const at = soundDelay(d);
+    return { out: outlet(x, y, z, d, v, occlusion(cur.terrain, ear.x, ear.y, ear.z, x, y, z), space.forest, cur.inside ? 0.25 : 1, life + at).f, at };
+  }
+  /** 場所のある音の通り道：こもり → 音量 → 向き。life 秒たったら片づける */
+  function outlet(x: number, y: number, z: number, d: number, v: number, occ: number, forest: number, room: number, life: number) {
     const f = ctx!.createBiquadFilter(), g = ctx!.createGain(), p = panner();
     f.type = 'lowpass';
-    f.frequency.value = muffle(occ, d) * (1 - 0.35 * space.forest);
-    g.gain.value = v * (1 - 0.65 * occ) * (cur.inside ? 0.25 : 1);
+    f.frequency.value = muffle(occ, d) * (1 - 0.35 * forest);
+    g.gain.value = v * (1 - 0.65 * occ) * room;
     move(p, x, y, z);
     f.connect(g).connect(p).connect(sfx);
     g.connect(echo!);
-    setTimeout(() => { p.disconnect(); g.disconnect(); f.disconnect(); }, (life + at) * 1000 + 500);
-    return { out: f, at };
+    setTimeout(() => { p.disconnect(); g.disconnect(); f.disconnect(); }, life * 1000 + 500);
+    return { f, g };
   }
   const loop = (type: BiquadFilterType, freq: number, q: number) => {
     const src = ctx!.createBufferSource();
@@ -224,7 +235,7 @@ export function createSound(audioDir = ''): Sound {
   const loadRec = () => {
     if (rec || recBusy || !recWant || recFail >= 3 || !audioDir || !ctx) return;
     recBusy = true;
-    loadSamples(ctx, audioDir).then((q) => {
+    recLoad = loadSamples(ctx, audioDir).then((q) => {
       rec = q;
       recWind = recLoop('wind', amb, true);
       recRain = recLoop('rain', amb, true);
@@ -444,6 +455,9 @@ export function createSound(audioDir = ''): Sound {
     if (!cur) return;
     const a = Math.random() * Math.PI * 2, o = from(ear.x + Math.sin(a) * dist, ear.y + dist * 0.5 + 60, ear.z + Math.cos(a) * dist, 500, 9000, 15);
     if (!o) return;
+    bolt(dist, o);
+  }
+  function bolt(dist: number, o: { out: AudioNode; at: number }) {
     const near = clamp(1 - dist / 1500, 0, 1), r = useRec();
     if (r) {
       // 近ければ割れる音から、遠ければあとの響きだけを、低くこもらせて
@@ -456,6 +470,30 @@ export function createSound(audioDir = ''): Sound {
     if (near > 0) burst({ type: 'highpass', freq: 1500, q: 0.5, gain: 0.5 * near + 0.001, a: 0.002, d: 0.25, ...o });
     burst({ type: 'lowpass', freq: 200 + 400 * near, q: 0.5, gain: 0.8, a: 0.01 + 0.5 * (1 - near), d: 3, to: 60, rate: 0.5, out: o.out, at: o.at + 0.05 });
     burst({ type: 'lowpass', freq: 160, q: 0.6, gain: 0.4, a: 0.3, d: 2.4, rate: 0.35, out: o.out, at: o.at + 1 });
+  }
+  // ---- 試しに聞く（確認モードの一覧）。山にいないので、開けた所で、正面から届く音として鳴らす
+  let trial: GainNode | null = null;
+  function hush() {
+    if (trial && ctx) set(trial.gain, 0, 0.06);
+    trial = null;
+  }
+  async function audition(id: 'bolt' | 'uguisu', dist: number): Promise<Heard> {
+    if (mode === 'off') return 'off';
+    hush();
+    unlock();
+    if (!ctx) return 'none';
+    const wait = (ms: number) => new Promise<void>((r) => { setTimeout(r, ms); });
+    if (ctx.state !== 'running') await Promise.race([ctx.resume().catch(() => {}), wait(1500)]);
+    loadRec();
+    if (!rec && recBusy && recLoad) await Promise.race([recLoad, wait(15_000)]);
+    if (!ok()) return 'none';
+    hush();
+    const up = id === 'bolt' ? dist * 0.5 + 60 : 4, [ref, max, life] = id === 'bolt' ? [500, 9000, 15] : [16, 110, 6], d = Math.hypot(dist, up);
+    const q = outlet(ear.x + ear.dx * dist, ear.y + up, ear.z + ear.dz * dist, d, fade(d, ref, max), 0, 0, 1, life);
+    trial = q.g;
+    // 光ってから届くまでの間（1 km で約 3 秒）は省く
+    if (id === 'bolt') bolt(dist, { out: q.f, at: 0.05 }); else voice(id, { out: q.f, at: 0.05 });
+    return useRec() ? 'rec' : 'synth';
   }
   /** 他の登山者：ストックと足音、熊鈴、話し声のざわめき（言葉にはしない） */
   function people(s: GameState) {
@@ -738,6 +776,8 @@ export function createSound(audioDir = ''): Sound {
     recorded(on) { recWant = on; },
     sing(id, x, y, z) { const o = from(x, y, z, 16, 110, 6); if (o) voice(id, o); },
     thunder,
+    audition,
+    hush,
     rustle(x, y, z) {
       const o = from(x, y, z, 14, 140);
       if (!o) return;

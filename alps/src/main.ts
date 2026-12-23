@@ -114,7 +114,7 @@ const tut = createTutorial({
 // iPhone の Safari は user-scalable=no を無視して 2 本指で画面ごと拡大するので、それを止める（景色の寄り・引きは自前で扱う）
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 // ボタンを押した音（画面のどのボタンでも）
-document.addEventListener('click', (ev) => { if ((ev.target as HTMLElement | null)?.closest?.('button')) sound.click(); }, true);
+document.addEventListener('click', (ev) => { if ((ev.target as HTMLElement | null)?.closest?.('button:not(.earBtn)')) sound.click(); }, true);
 
 // ---------------------------------------------------------------- 画面の切り替え
 
@@ -467,7 +467,7 @@ function openCheck() {
   if (!world) return;
   if (!spots.length) spots = checkSpots(world);
   if (check) { ckSel.season = check.season; ckSel.hour = check.hour; }
-  renderCheckList($('checkBody'), spots, ckSel, (sp, season, hour) => startCheck(sp, season, hour));
+  renderCheckList($('checkBody'), spots, ckSel, (sp, season, hour) => { sound.hush(); startCheck(sp, season, hour); }, { mode: () => sound.mode(), setMode: (m) => sound.setMode(m), play: (id, d) => sound.audition(id, d), stop: () => sound.hush() });
   // 山域を変える（地形を読み直して、一覧を作り直す）
   const sel = document.createElement('select');
   for (const r of REGIONS.filter((q) => coursesOf(q.id).length)) sel.add(new Option(r.name, r.id, false, r.id === world.region.id));
@@ -486,6 +486,7 @@ const syncLang = () => {
   $('tUnit').textContent = units() === 'us' ? 'Units: ft / mi / °F' : 'Units: m / km / °C';
 };
 syncLang();
+$('ckBack').addEventListener('click', () => sound.hush());
 $('ckBack').addEventListener('click', () => (check && state ? screen(null) : screen('title')));
 $('ckList').addEventListener('click', () => openCheck());
 $('ckEnd').addEventListener('click', () => toTitle());
