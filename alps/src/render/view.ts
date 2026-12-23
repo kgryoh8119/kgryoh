@@ -131,7 +131,7 @@ export interface View {
   /** いまの夜空：赤道座標からの回転と、星の見え方 0〜1 */
   /** いま画面に入っている空の現象（写真の勲章） */
   skyShot(): { sea: boolean; brocken: boolean };
-  starSky(): { m: number[] | null; clear: number };
+  starSky(): { m: number[] | null; clear: number; /** 雲のなさ 0〜1（夕方も） */ air: number };
   dbg: Record<string, unknown>;
 }
 
@@ -1371,7 +1371,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
         brocken: !!b && glory.a > 0.25 && d.x * b.x + d.y * b.y + d.z * b.z > 0.88,
       };
     },
-    starSky: () => ({ m: sky.eq, clear: U.uStars.value * (1 - U.uOvercast.value) }),
+    starSky: () => ({ m: sky.eq, clear: U.uStars.value * (1 - U.uOvercast.value), air: 1 - U.uOvercast.value }),
     dbg: { interior, folk, alpine, scene, ground, props, sky, labels, farCam, nearCam, THREE, people: () => ({ me, members, npcs }), camOverride, helis, animals, groundOf },
     visit(s, o) { visitors.show({ ...o, winter: s.season.id === 'winter' || s.season.id === 'spring' }, s.terrain, farCam, (x, z) => props.groundY(x, z) ?? ground.surfaceY(x, z)); },
     visitor: () => visitors.current(),

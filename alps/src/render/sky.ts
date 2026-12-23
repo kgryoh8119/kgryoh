@@ -235,6 +235,7 @@ export function createSky(): Sky {
       const at = s?.terrain.region.sun;
       const M = eqToLocal(localSidereal(o.doy ?? 217, o.hour, at?.lon), at?.lat);
       api.eq = M;
+      stars.setPlanets(o.doy ?? 217, o.hour, s?.moonYear ?? 0);
       stars.setFrame(M, cam);
       galN.value.set(...applyM(M, eqVec(...GAL_POLE)));
       galC.value.set(...applyM(M, eqVec(...GAL_CENTER)));

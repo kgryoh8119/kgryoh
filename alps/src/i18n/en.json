@@ -2909,11 +2909,11 @@
 "初めて：{}・{}・{}": "First: {0} · {1} · {2}",
 "見えたいちばん遠い距離 {} km{}": "Seen from as far as {0} km{1}",
 "標高 {} m・まだ見ていません": "{0} m · not seen yet",
-"晴れた夜に空を見上げ、星座を画面のまん中に 2 秒ほどとらえると載ります。メニューの「星座線」で線と名前を出せます。星の位置は日付と時刻から計算した本物の空です。": "Look up on a clear night and hold a constellation in the middle of the screen for about 2 seconds. “Constellation lines” in the menu shows lines and names. Star positions are the real sky for the date and time.",
+"晴れた夜に空を見上げ、星座や惑星を画面のまん中に 2 秒ほどとらえると載ります。メニューの「星座線」で線と名前を出せます。星と惑星の位置は日付と時刻から計算した本物の空です。": "Look up on a clear night and hold a constellation or planet in the middle of the screen for about 2 seconds to add it. Turn on constellation lines in the menu to see lines and names. Stars and planets are placed as in the real sky, worked out from the date and time.",
 "まだ見つけていません": "Not found yet",
 "撮影モードの「ポーズ」で使えます。勲章をもらうと増えます。": "Use them with “Pose” in photo mode. Medals bring more.",
 "まだ覚えていません：{}": "Not learned yet: {0}",
-"✨ 星座 {}/{}": "✨ Constellations {0}/{1}",
+"✨ 星座・惑星 {}/{}": "✨ Constellations & planets {0}/{1}",
 "🔭 見た山 {}": "🔭 Mountains seen {0}",
 "💃 動き {}/{}": "💃 Moves {0}/{1}",
 "{} 大きさは本物の幅の中で出会うたびに決まり、大きい個体ほどまれです。最大記録を更新すると知らせます。": "{0} Size is decided at each meeting within the real range, and large ones are rarer. You are told when you beat the record.",
@@ -4031,5 +4031,10 @@
 "三連ハシゴの先のハシゴ": "Ladder past the triple ladder",
 "水俣乗越の東のトラバースの鎖": "Chain on the traverse east of Minamata-nokkoshi",
 "東鎌尾根の木の階段": "Wooden stairs on Higashi-kama Ridge",
-"アラスカ庭園の先の木道": "Boardwalk past Alaska Garden"
+"アラスカ庭園の先の木道": "Boardwalk past Alaska Garden",
+"金星": "Venus",
+"火星": "Mars",
+"木星": "Jupiter",
+"土星": "Saturn",
+"一番星が見える：{}（{}の空）": "The evening star is out: {0} (in the {1} sky)"
 }

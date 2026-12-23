@@ -3,6 +3,7 @@
 import { onLang, tr } from '../i18n/index.ts';
 import * as THREE from 'three';
 import { constellations, makeStars } from '../sim/stars.ts';
+import { PLANETS, planetsAt, type Planet } from '../sim/planets.ts';
 import { LAYER_FAR, U } from './shared.ts';
 
 const bvColor = (bv: number): [number, number, number] => {
@@ -16,7 +17,8 @@ const bvColor = (bv: number): [number, number, number] => {
 
 /** 星座線と名前。名前は 1 枚の絵に並べて、点として貼る */
 function createLines() {
-  const R = 890, cons = constellations(), N = 10, CELL = 128;
+  // 惑星の名前は、星座のうしろに並べる（位置は setPlanets が入れる）
+  const R = 890, cons = [...constellations(), ...PLANETS.map((p) => ({ id: p.id, name: p.name, v: [0, 0, -1] as [number, number, number], seg: [] as [number, number, number][] }))], N = 10, CELL = 128;
   const seg = new Float32Array(cons.reduce((n, c) => n + c.seg.length, 0) * 3);
   let k = 0;
   for (const c of cons) for (const q of c.seg) { seg[k++] = q[0] * R; seg[k++] = q[1] * R; seg[k++] = q[2] * R; }
@@ -64,10 +66,12 @@ function createLines() {
   return [new THREE.LineSegments(lg, mk(false)), new THREE.Points(ng, mk(true))];
 }
 
-export interface Stars { points: THREE.Points; lines: THREE.Object3D[]; /** 星座線を出す */ showLines: boolean; setFrame(m: number[], cam: THREE.Vector3): void; /** 流れ星を 1 つ流す */ meteor(cam: THREE.Vector3): void; /** 流れ星を進める */ step(dt: number): void; trail: THREE.Object3D }
+export interface Stars { points: THREE.Points; lines: THREE.Object3D[]; /** 星座線を出す */ showLines: boolean; setFrame(m: number[], cam: THREE.Vector3): void; /** 惑星をその日時の所へ */ setPlanets(doy: number, hour: number, year: number): void; planets: Planet[]; /** 流れ星を 1 つ流す */ meteor(cam: THREE.Vector3): void; /** 流れ星を進める */ step(dt: number): void; trail: THREE.Object3D }
 export function createStars(): Stars {
-  const st = makeStars();
+  // 最後の 4 つは惑星（位置と明るさは setPlanets が入れる）
+  const fixed = makeStars(), st = [...fixed, ...PLANETS.map((p) => ({ v: [0, 0, -1] as [number, number, number], mag: 9, bv: p.bv }))];
   const R = 900;
+  const still = new Float32Array(st.length).fill(0, 0, fixed.length).fill(1, fixed.length);
   const pos = new Float32Array(st.length * 3), mag = new Float32Array(st.length), col = new Float32Array(st.length * 3);
   st.forEach((q, i) => {
     pos.set([q.v[0] * R, q.v[1] * R, q.v[2] * R], i * 3);
@@ -78,11 +82,15 @@ export function createStars(): Stars {
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('aMag', new THREE.BufferAttribute(mag, 1));
   geo.setAttribute('aCol', new THREE.BufferAttribute(col, 3));
+  geo.setAttribute('aStill', new THREE.BufferAttribute(still, 1));
   const mat = new THREE.ShaderMaterial({
     uniforms: { ...U, uPx: { value: Math.min(2, typeof devicePixelRatio === 'number' ? devicePixelRatio : 1) } },
     vertexShader: /* glsl */ `
       attribute float aMag;
       attribute vec3 aCol;
+      attribute float aStill;
+      uniform float uStars;
+      uniform vec3 uSunDir;
       uniform float uPx;
       uniform float uTime;
       uniform float uLim;
@@ -104,14 +112,15 @@ export function createStars(): Stars {
         a *= smoothstep(-0.01, 0.26, vDir.y);
         // 湿気の多い夜は、低い星から消える（いちばん湿った夜で高度 25° ほどまで）
         a *= mix(1.0, smoothstep(0.02, 0.45, vDir.y), uDamp);
-        // またたき（明るい星ほど目立つ）
-        a *= 0.85 + 0.15 * sin(uTime * 3.1 + position.x * 0.37 + position.z * 0.21);
-        vA = a;
+        // またたき（明るい星ほど目立つ。惑星はほとんどまたたかない）
+        a *= 1.0 - mix(0.15, 0.02, aStill) + mix(0.15, 0.02, aStill) * sin(uTime * 3.1 + position.x * 0.37 + position.z * 0.21);
+        // 明るい星と惑星は、空が暗くなりきる前から見える（始まる高さは sim/planets.ts の duskElev と同じ）
+        float el = degrees(asin(clamp(uSunDir.y, -1.0, 1.0))), e0 = -1.5 - max(0.0, aMag + 4.4);
+        vA = a * max(uStars, aMag < 1.6 ? smoothstep(e0, e0 - 4.0, el) : 0.0);
         vCol = aCol;
         gl_PointSize = sz * uPx;
       }`,
     fragmentShader: /* glsl */ `
-      uniform float uStars;
       uniform float uOvercast;
       uniform float uCloud;
       uniform float uTime;
@@ -132,7 +141,7 @@ export function createStars(): Stars {
           vec2 p = d.xz / (d.y + 0.06) * 1.6 + vec2(uTime * 0.0012, uTime * 0.0005);
           cov = smoothstep(1.02 - uCloud * 0.75, 1.22 - uCloud * 0.6, fbm(p) + 0.25) * smoothstep(0.0, 0.1, d.y) * (1.0 - 0.5 * uOvercast);
         }
-        float a = vA * disc * uStars * (1.0 - uOvercast) * (1.0 - cov);
+        float a = vA * disc * (1.0 - uOvercast) * (1.0 - cov);
         if (a < 0.003) discard;
         gl_FragColor = vec4(vCol * a * 2.2, 1.0);
         #include <tonemapping_fragment>
@@ -156,10 +165,27 @@ export function createStars(): Stars {
   const trail = new THREE.Line(tg, tm);
   trail.frustumCulled = false; trail.renderOrder = -9; trail.layers.set(LAYER_FAR); trail.visible = false;
   const m0 = new THREE.Vector3(), m1 = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3();
-  let mt = 1, ml = 1;
+  let mt = 1, ml = 1, pk = NaN;
   for (const o of lines) { o.frustumCulled = false; o.matrixAutoUpdate = false; o.renderOrder = -9; o.layers.set(LAYER_FAR); }
   return {
-    points, lines, showLines: false, trail,
+    points, lines, showLines: false, trail, planets: [],
+    setPlanets(doy, hour, year) {
+      // 惑星は 1 時間に 0.1° も動かないので、30 分ごとに計算し直す
+      const k = year * 1e5 + doy * 48 + Math.floor(hour * 2);
+      if (k === pk) return;
+      pk = k;
+      this.planets = planetsAt(doy, hour, year);
+      const names = (lines[1] as THREE.Points).geometry.attributes.position as THREE.BufferAttribute, n0 = names.count - PLANETS.length;
+      this.planets.forEach((p, i) => {
+        const [x, y, z] = p.eq, j = fixed.length + i;
+        geo.attributes.position.setXYZ(j, x * R, y * R, z * R);
+        geo.attributes.aMag.setX(j, p.mag);
+        // 名前は点に重ならないよう、少し北へずらす
+        const q = new THREE.Vector3(x, y, z + 0.06).normalize().multiplyScalar(890);
+        names.setXYZ(n0 + i, q.x, q.y, q.z);
+      });
+      geo.attributes.position.needsUpdate = geo.attributes.aMag.needsUpdate = names.needsUpdate = true;
+    },
     meteor(cam) {
       const az = Math.random() * Math.PI * 2, el = 0.35 + Math.random() * 0.8, d = Math.random() * Math.PI * 2;
       m0.set(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el));
@@ -181,7 +207,7 @@ export function createStars(): Stars {
     setFrame(m, cam) {
       points.matrix.set(m[0], m[1], m[2], cam.x, m[3], m[4], m[5], cam.y, m[6], m[7], m[8], cam.z, 0, 0, 0, 1);
       points.matrixWorldNeedsUpdate = true;
-      points.visible = U.uStars.value > 0.01;
+      points.visible = U.uSunDir.value.y < -0.02;
       for (const o of lines) { o.matrix.copy(points.matrix); o.matrixWorldNeedsUpdate = true; o.visible = points.visible && this.showLines; }
     },
   };

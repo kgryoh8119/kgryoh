@@ -6,6 +6,7 @@ import {
 } from '../sim/zukan.ts';
 import { FAR_PEAKS } from '../sim/farpeaks.ts';
 import { constellations, seenFrom } from '../sim/stars.ts';
+import { PLANETS } from '../sim/planets.ts';
 import type { CareerSave } from '../sim/career.ts';
 import { learned, MOVES } from '../sim/moves.ts';
 import { loadAlbum } from './album.ts';
@@ -76,7 +77,12 @@ export function createZukanUi(o: { zukan: () => ZukanSave; career: () => CareerS
   }
 
   function stars(z: ZukanSave): string {
-    let html = '<p class="note">晴れた夜に空を見上げ、星座を画面のまん中に 2 秒ほどとらえると載ります。メニューの「星座線」で線と名前を出せます。星の位置は日付と時刻から計算した本物の空です。</p><div class="zgrid">';
+    let html = '<p class="note">晴れた夜に空を見上げ、星座や惑星を画面のまん中に 2 秒ほどとらえると載ります。メニューの「星座線」で線と名前を出せます。星と惑星の位置は日付と時刻から計算した本物の空です。</p><div class="zgrid">';
+    for (const p of PLANETS) {
+      const e = z.e[`con:${p.id}`];
+      html += e ? `<div class="zc"><span class="zi">🪐</span><b>${esc(p.name)}</b><small class="zf">初めて：${esc(e.first.when)}・${esc(e.first.where)}・${SEASON_JA[e.first.season] ?? ''}</small></div>`
+        : `<div class="zc shadow"><span class="zi">🪐</span><b>${esc(p.name)}</b><small>まだ見つけていません</small></div>`;
+    }
     for (const c of STARS.slice().sort((a, b) => Number(!!z.e[`con:${b.id}`]) - Number(!!z.e[`con:${a.id}`]))) {
       const e = z.e[`con:${c.id}`];
       html += e ? `<div class="zc"><span class="zi">✨</span><b>${esc(c.name)}</b><small class="zf">初めて：${esc(e.first.when)}・${esc(e.first.where)}・${SEASON_JA[e.first.season] ?? ''}</small></div>`
@@ -100,7 +106,7 @@ export function createZukanUi(o: { zukan: () => ZukanSave; career: () => CareerS
         const total = c === 'peak' ? peakEntries().length : SPECIES.filter((s) => s.cat === c).length;
         const have = c === 'peak' ? peakEntries().filter((p) => cr.climbed[p.name] || z.e[p.id]).length : seenCount(z, c);
         return `<button data-c="${c}" class="${c === cat ? 'on' : ''}">${ICON[c]} ${CAT_LABEL[c]} ${have}/${total}</button>`;
-      }).join('') + `<button data-c="star" class="${cat === 'star' ? 'on' : ''}">✨ 星座 ${STARS.filter((c) => z.e[`con:${c.id}`]).length}/${STARS.length}</button><button data-c="view" class="${cat === 'view' ? 'on' : ''}">🔭 見た山 ${Object.keys(z.e).filter((k) => k.startsWith('view:')).length}</button><button data-c="move" class="${cat === 'move' ? 'on' : ''}">💃 動き ${learned(cr.medals).length}/${MOVES.length}</button>`;
+      }).join('') + `<button data-c="star" class="${cat === 'star' ? 'on' : ''}">✨ 星座・惑星 ${[...STARS, ...PLANETS].filter((c) => z.e[`con:${c.id}`]).length}/${STARS.length + PLANETS.length}</button><button data-c="view" class="${cat === 'view' ? 'on' : ''}">🔭 見た山 ${Object.keys(z.e).filter((k) => k.startsWith('view:')).length}</button><button data-c="move" class="${cat === 'move' ? 'on' : ''}">💃 動き ${learned(cr.medals).length}/${MOVES.length}</button>`;
       host.insertAdjacentHTML('beforeend', `<div class="ztabs">${tabs}</div>`);
       const body = document.createElement('div');
       body.className = 'zbody';

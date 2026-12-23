@@ -18,7 +18,7 @@ export const DECLINATION = -7.5;
 
 /** 体の向き（rad）→ 真北からの方位（度、東回り） */
 export const bearingOf = (heading: number) => ((180 - (heading * 180) / Math.PI) % 360 + 360) % 360;
-const DIRS = ['北', '北東', '東', '南東', '南', '南西', '西', '北西'];
+export const DIRS = ['北', '北東', '東', '南東', '南', '南西', '西', '北西'];
 export const dirName = (deg: number) => DIRS[Math.round(deg / 45) % 8];
 
 /** 通った地点を覚える（小屋・山頂・登山口・分岐の道標は、見れば場所が分かる） */

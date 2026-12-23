@@ -3,7 +3,7 @@
 import { installLang, lang, setLang } from './i18n/index.ts';
 import { fetchData } from './sim/data.ts';
 import { buildTerrain, cloneTerrain, placeByName, heightAt, inField, nearestTrailInside, standY, type Terrain } from './sim/terrain.ts';
-import { urgentReason, newGame, step, isEnded, setHour, enterHut, type Action, type Input } from './sim/game.ts';
+import { doyOf, urgentReason, newGame, step, isEnded, setHour, enterHut, type Action, type Input } from './sim/game.ts';
 import { SEASONS, dayOfYear, withFall, type Fall } from './sim/season.ts';
 import { forceWeather } from './sim/weather.ts';
 import { STAY_LABEL, recommendPacking } from './sim/gear.ts';
@@ -59,6 +59,8 @@ import { addSouvenir } from './sim/souvenir.ts';
 import { zukanTick, newRun, photograph, observePeak, observeStar, observeView, noteText, type ZukanRun, type ZNote, type Cam } from './sim/zukan.ts';
 import { say } from './sim/log.ts';
 import { constellationAt } from './sim/stars.ts';
+import { DIRS } from './sim/mapread.ts';
+import { duskElev, eveningStar, planetNear } from './sim/planets.ts';
 
 const $ = (id: string) => document.getElementById(id)!;
 installLang();
@@ -776,11 +778,23 @@ function viewStep(s: GameState, dt: number) {
   fresh.sort((a, b) => b.km - a.km);
   say(s, `🔭 図鑑の「見た山」に載った：${fresh.slice(0, 3).map((q) => `${q.name}（${q.km.toFixed(q.km < 10 ? 1 : 0)} km）`).join('・')}${fresh.length > 3 ? ` ほか ${fresh.length - 3} 山` : ''}`, 'good', 2.5);
 }
-/** 星座：晴れた夜に、画面のまん中に 2 秒とらえると図鑑に載る */
+/** 一番星：晴れた夕方に、明るい惑星が見え始めたら 1 日 1 回だけ知らせる */
+let duskDay = -1, duskGame: GameState | null = null;
+function duskStep(s: GameState) {
+  if (duskGame !== s) { duskGame = s; duskDay = -1; }
+  if (s.inside || s.day === duskDay || s.clock < 15 || s.weather.now.cloud > 0.45 || s.weather.now.fog > 0.3) return;
+  const p = eveningStar(doyOf(s), s.clock, s.moonYear, s.sun.elev, s.terrain.region.sun);
+  if (!p) return;
+  duskDay = s.day;
+  say(s, `一番星が見える：${p.name}（${DIRS[(Math.round(Math.atan2(p.v[0], -p.v[2]) / (Math.PI / 4)) + 8) % 8]}の空）`, 'info', 1.5);
+}
+/** 星座と惑星：晴れた夜に、画面のまん中に 2 秒とらえると図鑑に載る */
 let starAt = '', starT = 0;
 function starStep(s: GameState, dt: number) {
-  const q = view.starSky(), cam = q.clear > 0.55 && q.m && !s.inside ? photoCam() : null;
-  const c = cam ? constellationAt(q.m!, [cam.dx, cam.dy, cam.dz]) : null;
+  // 惑星は、星座がそろう前の夕方から見つけられる
+  const q = view.starSky(), cam = q.air > 0.55 && s.sun.elev < -3 && q.m && !s.inside ? photoCam() : null;
+  const pl = cam ? planetNear(doyOf(s), s.clock, s.moonYear, q.m!, [cam.dx, cam.dy, cam.dz]) : null;
+  const c = pl && s.sun.elev < duskElev(pl.mag) - 1.5 ? pl : cam && q.clear > 0.55 ? constellationAt(q.m!, [cam.dx, cam.dy, cam.dz]) : null;
   if (!c) { starAt = ''; return; }
   if (c.id !== starAt) { starAt = c.id; starT = 0; }
   const before = starT;
@@ -1209,7 +1223,7 @@ function frame(now: number) {
       // てびきを読んでいるあいだは、山の時間を止める
       if (!tut.holds() && hud.sheet() !== 'guide') step(s, input, dt);
       if (!isEnded(s) && !tut.active() && !check && !s.watch) hints.update(s, dt);
-      if (!isEnded(s) && !tut.active() && !check && !s.sandbox) { zukanStep(s, dt); starStep(s, dt); viewStep(s, dt); bird.step(s, dt, view.cam.yaw, !!urgentReason(s) || !!s.rescue || !!s.koyari || photoOn || document.body.classList.contains('helping') || hud.sheetOpen()); }
+      if (!isEnded(s) && !tut.active() && !check && !s.sandbox) { zukanStep(s, dt); starStep(s, dt); duskStep(s); viewStep(s, dt); bird.step(s, dt, view.cam.yaw, !!urgentReason(s) || !!s.rescue || !!s.koyari || photoOn || document.body.classList.contains('helping') || hud.sheetOpen()); }
     }
     for (const e of s.events) {
       sound.event(e, s);

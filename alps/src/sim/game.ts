@@ -306,7 +306,7 @@ function checkTurnBack(s: GameState) {
   say(s, `引き返す時刻（${tb.at}時）を過ぎた。今日の泊まる所まで遠ければ、引き返すか近くの小屋・テント場に泊まろう`, 'warn', 2);
 }
 
-const doyOf = (s: GameState) => dayOfYear(s.season.month, s.season.day) + s.day;
+export const doyOf = (s: GameState) => dayOfYear(s.season.month, s.season.day) + s.day;
 
 /** 事故の最中など、早送りしてはいけないとき */
 export function urgentReason(s: GameState): string | null {
