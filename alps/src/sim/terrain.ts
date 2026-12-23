@@ -24,7 +24,7 @@ import { YOK, makeYokoo, warpPath, yokHeight, yokPath, yokShore, yokWalkY, type 
 import { tasHeight, tasPath, tasRoad, tasShore, tasWalkY } from './tashiro.ts';
 import { azusaCell, azusaIn, azusaShore } from './azusa.ts';
 import { SHI, makeShinmura, shiHeight, shiNear, shiShore, shiWalkY, shiWarp, type Shinmura } from './shinmura.ts';
-import { KAMI_OWN } from './kamiterm.ts';
+import { KAMI_OWN, vcLevels, vcWalkY, type VcLevels } from './kamiterm.ts';
 import { OKU, OKU_BLDS, okuDist, okuHeight, okuShore, okuWalkY } from './okumiya.ts';
 import { MYO, makeMyojin, myoHeight, myoShore, myoWalkY, myoWarp, type Myojin } from './myojin.ts';
 import { TAISHO, inMarsh, inTaishoFan, inTaishoWood, taishoEdge, taishoHeight, taishoShore } from './taisho.ts';
@@ -238,6 +238,8 @@ export interface Terrain {
   sites: HutGround | null;
   /** 河童橋とそのまわり（北アルプスだけ） */
   kappa: Kappa | null;
+  /** 上高地ビジターセンターの縁側・石段の高さ */
+  vc: VcLevels | null;
   /** 明神橋とそのまわり（北アルプスだけ） */
   myojin: Myojin | null;
   /** 横尾大橋とそのまわり（北アルプスだけ） */
@@ -293,7 +295,7 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
     trails: [], trailIndex: new Map(),
     graph: { n: 0, x: new Float32Array(0), z: new Float32Array(0), y: new Float32Array(0), trail: new Uint16Array(0), pt: new Uint32Array(0), links: new Map() },
     rivers: J.lines.river,
-    bridges: [], benches: [], helipads: [], spires, patch: null, yari: null, ridge: null, sites: null, kappa: null, myojin: null, yokoo: null, shin: null, ichi: null,
+    bridges: [], benches: [], helipads: [], spires, patch: null, yari: null, ridge: null, sites: null, kappa: null, vc: null, myojin: null, yokoo: null, shin: null, ichi: null,
     places: [], shelters: [], shelterIndex: new Map(), huts: [], blds: [], bldIndex: new Map(), marks: null, shrub: null, craters: [],
     season: seasonOf(region, seasonId),
     noiseA: makeNoise2(31), noiseB: makeNoise2(77),
@@ -377,7 +379,7 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
   placeHuts(t);
   // 上高地〜明神〜徳沢の建物（外観だけ。小屋と重なる棟は小屋の方を残す）
   // 新穂高温泉・中房温泉・一ノ沢・三股・西穂高口の建物も同じ
-  if (alps) { addBuildings(t, KAMI_BLDS); addBuildings(t, TAISHO_BLDS); addBuildings(t, HEAD_BLDS); addHeadHuts(t); styleBuildings(t); ownBuildings(t, [...OKU_BLDS, ...KAMI_OWN]); }
+  if (alps) { addBuildings(t, KAMI_BLDS); addBuildings(t, TAISHO_BLDS); addBuildings(t, HEAD_BLDS); addHeadHuts(t); styleBuildings(t); ownBuildings(t, [...OKU_BLDS, ...KAMI_OWN]); t.vc = vcLevels(t.blds.find((q) => q.own === 'vcw')!.floor, (x, z) => heightAt(t, x, z)); }
   if (blds || alps) pruneBuildings(t);
   // ハシゴ・クサリ・階段・木道・橋（道の通りやすさに効くので、経路網より先に）
   applyFeatures(t);
@@ -1183,8 +1185,8 @@ export function heightBase(t: Terrain, x: number, z: number): number {
   return t.kappa ? kappaHeight(x, z, y) : y;
 }
 
-/** 河童橋・明神橋の床・踊り場・階段の上なら、その高さ */
-export const bridgeWalkY = (t: Terrain, x: number, z: number) => (t.kappa && kappaWalkY(t.kappa, x, z)) ?? (t.myojin && myoWalkY(t.myojin, x, z)) ?? (t.yokoo && yokWalkY(x, z)) ?? (t.shin && (shiWalkY(x, z) ?? tasWalkY(x, z) ?? okuWalkY(x, z)));
+/** 橋・桟橋の床や階段、ビジターセンターの縁側・石段・坂の上なら、その高さ */
+export const bridgeWalkY = (t: Terrain, x: number, z: number) => (t.kappa && kappaWalkY(t.kappa, x, z)) ?? (t.myojin && myoWalkY(t.myojin, x, z)) ?? (t.yokoo && yokWalkY(x, z)) ?? (t.shin && (shiWalkY(x, z) ?? tasWalkY(x, z) ?? okuWalkY(x, z))) ?? (t.vc ? vcWalkY(t.vc, x, z) : null);
 /** 歩く急さを見るときの高さ：河童橋・明神橋の上は床の高さ（下の川原の高さで見ると、橋の両端が急な坂になる） */
 export const walkBase = (t: Terrain, x: number, z: number) => bridgeWalkY(t, x, z) ?? heightBase(t, x, z);
 /** 人が立つ高さ（河童橋の床・踊り場・階段の上も） */

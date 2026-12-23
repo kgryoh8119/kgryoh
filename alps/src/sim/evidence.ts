@@ -14,7 +14,7 @@ import { fromLonLat, placeByName, type Terrain } from './terrain.ts';
 
 export type Sure = 'verified' | 'estimated';
 export const SURE_LABEL: Record<Sure, string> = { verified: '確かめた', estimated: '推定' };
-export type SourceId = 'dem5' | 'dem1' | 'dem10' | 'vector' | 'photo' | 'osm' | 'yamap' | 'spire' | 'search' | 'hutinfo';
+export type SourceId = 'dem5' | 'dem1' | 'dem10' | 'vector' | 'photo' | 'osm' | 'yamap' | 'pics' | 'spire' | 'search' | 'hutinfo';
 export const SOURCES: Record<SourceId, { label: string; url?: string }> = {
   dem1: { label: '国土地理院の 1 m 間隔の標高', url: 'https://maps.gsi.go.jp/development/ichiran.html' },
   dem5: { label: '国土地理院の 5 m 間隔の標高', url: 'https://maps.gsi.go.jp/development/ichiran.html' },
@@ -23,6 +23,7 @@ export const SOURCES: Record<SourceId, { label: string; url?: string }> = {
   photo: { label: '国土地理院の空中写真', url: 'https://maps.gsi.go.jp/' },
   osm: { label: 'OpenStreetMap', url: 'https://www.openstreetmap.org/copyright' },
   yamap: { label: '山行記録の写真（見て確かめただけ）' },
+  pics: { label: '外観の写真（見て確かめただけ）' },
   spire: { label: '穂先のルートの紹介ページ', url: 'https://souraku.jp/' },
   search: { label: '登山記録・案内の検索の要約（本文は未確認）' },
   hutinfo: { label: '山小屋の案内（検索の要約）' },
@@ -81,10 +82,10 @@ function all(t: Terrain): Omit<Evidence, 'd'>[] {
     if (t.kappa) put(TAS.x, TAS.z, ['穂高橋と田代橋', 'verified', '中州をはさんで並ぶ 2 本の橋。位置・長さ・幅は空中写真、岸と中州の高さは測量の標高で測った。床の高さ、桁の厚み、欄干の寸法は写真からの推定', ['photo', 'dem5']]);
     if (t.kappa) {
       put(HAISHO.x, HAISHO.z, ['穂高神社奥宮', 'estimated', '社務所・休憩所・本殿の位置と大きさは地図の外形から、拝所・本殿・狛犬・社務所の形は旅の記録の写真から。拝所の細かい位置、高さ、色は推定', ['vector', 'photo', 'search']]);
-      put(TORII.x, TORII.z, ['奥宮の鳥居', 'estimated', '柱・笠木・金具の形は写真から。位置（8 m ほどのずれがありうる）と高さは推定', ['photo', 'search']]);
+      put(TORII.x, TORII.z, ['奥宮の鳥居', 'estimated', '位置は地図の点、柱・笠木・金具の形は写真から。高さは推定', ['osm', 'pics']]);
       put(OKU.x, OKU.z, ['明神池', 'verified', '岸の形・浅い砂地・岩の小島・桟橋・御船の位置は空中写真、水面の高さは測量の標高で測った。水の深さ、小島の木、流木と立ち枯れの木の形は推定', ['photo', 'dem5']]);
       put(6543, 19668, ['上高地バスターミナル', 'estimated', '駐車場の区画線・舗装・屋根の形・テーブルの並びは空中写真、建物の位置は地図の外形、インフォメーションセンターと観光センターの形は旅の記録の写真から。高さ・色・お手洗いと郵便局の細かい形、停まっているバスと車の数は推定', ['photo', 'vector', 'search']]);
-      put(6885, 19290, ['上高地ビジターセンター', 'estimated', '屋根の形・明かり取り・前のテラスは空中写真から。壁・窓・縁側・石の腰は、外から撮った写真が見つからず推定', ['photo', 'vector']]);
+      put(6885, 19290, ['上高地ビジターセンター', 'estimated', '北東の高い棟と南西の低い棟、玄関、縁側の石段、丸石の塀、手すりのテラス、壁の色分けは外観の写真と見比べた。屋根の外形・棟の線・塀の位置・前のテラスは空中写真から。高さ全般、北東の妻、南東の窓、三角の窓の位置、お手洗いは推定', ['pics', 'photo', 'vector']]);
     }
     if (t.shin) put(...shiXZ(40, 0), ['新村橋（架け替え前の吊り橋）', 'verified', '本物は 2022 年の秋から通行止めで、アーチ橋に架け替えている途中。ゲームでは前の吊り橋のまま渡れる。長さ（塔から塔まで 80 m）と柱の間隔は空中写真で、塔の高さは記録の写真で測った。床の標高と部材の太さは推定', ['photo', 'dem5', 'yamap', 'search']]);
     if (t.ichi) {

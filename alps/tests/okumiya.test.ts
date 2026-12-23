@@ -72,7 +72,7 @@ describe('歩く', () => {
   it('鳥居の間を通って、社務所の前から拝所の前まで行ける', () => {
     const q = t.marks!.okuTorii!;
     expect(nearestTrail(t, q.x, q.z).dist).toBeLessThan(0.6);
-    expect(Math.hypot(q.x - TORII.x, q.z - TORII.z)).toBeLessThan(4);
+    expect(Math.hypot(q.x - TORII.x, q.z - TORII.z)).toBeLessThan(0.1);
     const f: [number, number] = [q.x + Math.sin(q.yaw) * 8, q.z + Math.cos(q.yaw) * 8], b: [number, number] = [q.x - Math.sin(q.yaw) * 8, q.z - Math.cos(q.yaw) * 8], w = walk(b, f, 20);
     expect(Math.hypot(w.x - f[0], w.z - f[1])).toBeLessThan(1);
     const h = walk([9147, 18902], haiXZ(0, 2), 40);

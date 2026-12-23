@@ -1,15 +1,17 @@
 // 上高地バスターミナルとビジターセンターの形：黒っぽい切妻の屋根、三角のガラスの妻、丸石の柱、×の手すりのベランダ、
 // 柱だけのバス乗り場、駐車場の白線、石積みの植え込み。寸法は sim/kamiterm.ts。写真は形の参考だけで、店の名前や看板の字は写さない
 import * as THREE from 'three';
-import { BUS_POSTS, KAMI_FONT, KAMI_OWN, KAMI_PAVE, KERB, ROW_AZ, STALLS, VC_BEDS, offAz } from '../sim/kamiterm.ts';
+import { BUS_POSTS, KAMI_FONT, KAMI_OWN, KAMI_PAVE, KERB, ROW_AZ, STALLS, VC, VC_BEDS, offAz, vcLevels, vcRampY, vcStepY } from '../sim/kamiterm.ts';
 import { snowAt, type HutBox, type Terrain } from '../sim/terrain.ts';
 import { hash2 } from '../sim/trees.ts';
-import { C, SNOW, kit, type Kit, type Q } from './kit.ts';
+import { C, GLASS, SNOW, kit, type Kit, type Q } from './kit.ts';
 import type { Buf } from './landmarks.ts';
 
 const ROOF = C(62, 60, 62), ROOF_WC = C(172, 174, 174), ROOF_VC = C(106, 98, 92), FASCIA = C(48, 40, 36), REDWOOD = C(98, 60, 47), PLASTER = C(226, 220, 204), STONE = C(140, 134, 126), DECK = C(168, 158, 144);
 const HONEY = C(178, 104, 52), HONEY_D = C(146, 84, 44), GREYP = C(146, 146, 144), GREYW = C(176, 172, 164), POSTW = C(70, 50, 38), TIMBER = C(66, 48, 38), BOARD = C(142, 96, 73), CREAM = C(222, 208, 178), BRICK = C(158, 104, 84);
 const LIGHT = C(196, 206, 212), SKYL = C(112, 146, 172), LINE = C(214, 214, 208), POSTBOX = C(188, 36, 30), LEAF = C(70, 110, 50), PLATE = C(206, 208, 200), BENCH = C(150, 122, 88);
+// ビジターセンター：黒に近い炭色の丸太、白い塗り壁、焦げ茶の板、灰色の床板、石段、塀の上の丸太
+const LOGC = C(62, 61, 63), WHITEW = C(224, 222, 214), DARKB = C(76, 54, 43), PLANK = C(150, 146, 140), STEP = C(166, 162, 154), CAPLOG = C(104, 88, 74), CUT = C(164, 138, 104);
 
 type Surf = (x: number, z: number) => number;
 type K2 = Kit & { hi: boolean };
@@ -190,63 +192,156 @@ function post(K: K2, W: number, L: number, F: number, y0: number, snow: boolean)
   K.beam([3.5, y0, L + 1], [3.5, F + 0.75, L + 1], 0.06, 0.06, GREYP); K.box(3.5, F + 1.08, L + 1, 0.25, 0.36, 0.22, POSTBOX, 1, true); K.box(3.5, F + 1.28, L + 1.225, 0.17, 0.02, 0.006, C(30, 28, 28));
 }
 
-/** 丸太の柱・梁と筋かい、下は赤茶の横板、上は塗り壁：ビジターセンターの壁 1 面 */
-function vcWall(K: K2, u0: number, v0: number, u1: number, v1: number, F: number, y0: number, E: number, bays: number, win: (i: number) => boolean, seed: number) {
-  const w = K.on(u0, v0, u1, v1, 0), mid = F + 1.95, step = w.l / bays, o = K.on(u0, v0, u1, v1, 0.06), hi = E - F > 4;
-  K.wall(u0, v0, u1, v1, y0, mid, BOARD, 1); K.wall(u0, v0, u1, v1, mid, E, CREAM, 1);
-  K.cobble(u0, v0, u1, v1, y0, F + 0.95, STONE, 0.46, seed);
-  for (let i = 0; i < bays; i++) if (win(i)) { K.glass(o, i * step + step * 0.16, (i + 1) * step - step * 0.16, F + 1.05, Math.min(E - 0.35, F + 2.5), 3, TIMBER); if (hi) K.glass(o, i * step + step * 0.24, (i + 1) * step - step * 0.24, F + 3.5, F + 4.6, 2, TIMBER); }
+// ---------------------------------------------------------------- ビジターセンター
+/** 高さ y を u の関数で決めた帯を、妻の面 v に張る。side は面の向き（−1 は南西、1 は北東） */
+const rake = (K: K2, v: number, side: number, us: number[], lo: (u: number) => number, up: (u: number) => number, col: THREE.Color, k = 1) => {
+  for (let i = 1; i < us.length; i++) {
+    const [a, c] = side < 0 ? [us[i - 1], us[i]] : [us[us.length - i], us[us.length - i - 1]];
+    K.quad([a, lo(a), v], [a, up(a), v], [c, up(c), v], [c, lo(c), v], col, k);
+  }
+};
+/** 屋根の勾配：棟 r、軒 p0・p1 の高さ R・E */
+const pitch = (R: number, E: number, r: number, p0: number, p1: number) => (p: number) => p < r ? R - ((R - E) * (r - p)) / (r - p0) : R - ((R - E) * (p - r)) / (p1 - r);
+interface Face { y0: number; F: number; top: number; bays: number; stone: number; low: THREE.Color; split: number; up: THREE.Color; win?: (i: number) => [number, number][]; rails: number[]; seed: number; /** 丸石の腰を張らない、終わりの長さ */ gap?: number }
+/** 軒の側の壁 1 面：丸石の腰、横板、塗り壁、丸太の柱と横木 */
+function vcFace(K: K2, u0: number, v0: number, u1: number, v1: number, o: Face) {
+  const w = K.on(u0, v0, u1, v1, 0), q = K.on(u0, v0, u1, v1, 0.06), st = w.l / o.bays;
+  K.wall(u0, v0, u1, v1, o.y0, o.split, o.low); K.wall(u0, v0, u1, v1, o.split, o.top, o.up);
+  if (o.stone > 0) K.cobble(u0, v0, ...(w.at(w.l - (o.gap ?? 0), 0).filter((_, i) => i !== 1) as [number, number]), o.y0, o.F + o.stone, STONE, 0.46, o.seed);
+  if (o.win) for (let i = 0; i < o.bays; i++) for (const [a, c] of o.win(i)) K.glass(q, (i + 0.17) * st, (i + 0.83) * st, o.F + a, o.F + c, 3, LOGC);
   if (!K.hi) return;
-  for (let y = F + 1.05; y < mid; y += 0.2) K.beam(w.at(0, y), w.at(w.l, y), 0.012, 0.02, BOARD, 0.8); // 横板の重なり
-  for (let i = 0; i <= bays; i++) K.log(w.at(i * step, y0), w.at(i * step, E), 0.17, 0.16, TIMBER, 7);
-  for (const y of hi ? [F + 2.95, E - 0.1] : [E - 0.1]) K.log(w.at(0, y), w.at(w.l, y), 0.15, 0.15, TIMBER, 7);
-  if (hi) for (let i = 0; i < bays; i++) if (!win(i)) { K.beam(o.at(i * step + 0.1, F + 3.05), o.at((i + 1) * step - 0.1, E - 0.2), 0.07, 0.05, TIMBER); }
+  boards(K, w, o.F + o.stone + 0.1, o.split, o.low);
+  for (let i = 0; i <= o.bays; i++) K.log(w.at(i * st, o.y0), w.at(i * st, o.top), 0.17, 0.16, LOGC, 7);
+  for (const y of o.rails) K.log(w.at(0, y), w.at(w.l, y), 0.13, 0.13, LOGC, 7);
 }
-/** 屋根の棟に沿った明かり取りの帯 */
-const strip = (K: K2, ru: number, f: (u: number) => number, v0: number, v1: number, w = 1.75) => { for (const s of [-1, 1]) K.quad([ru + s * 0.04, f(ru) + 0.07, v0], [ru + s * 0.04, f(ru) + 0.07, v1], [ru + s * w, f(ru + s * w) + 0.07, v1], [ru + s * w, f(ru + s * w) + 0.07, v0], LIGHT); };
+/** 横板の重なり */
+const boards = (K: K2, w: ReturnType<Kit['on']>, y0: number, y1: number, col: THREE.Color, s0 = 0, s1 = w.l) => { for (let y = y0; y < y1 - 0.05; y += 0.2) K.beam(w.at(s0, y), w.at(s1, y), 0.012, 0.02, col, 0.78); };
+/** 棟に沿った明かり取りの帯：南東の斜面だけ（正面からは見えない） */
+const strip = (K: K2, ru: number, f: (u: number) => number, v0: number, v1: number, w = 4.7) => K.quad([ru + 0.12, f(ru + 0.12) + 0.07, v0], [ru + 0.12, f(ru + 0.12) + 0.07, v1], [ru + w, f(ru + w) + 0.07, v1], [ru + w, f(ru + w) + 0.07, v0], LIGHT);
+/** 丸太の手すり：柱・上下の横木と、間ごとに斜めの材 */
+function logRail(K: K2, a: [number, number], c: [number, number], y: number, foot: number) {
+  const l = Math.hypot(c[0] - a[0], c[1] - a[1]), n = Math.max(1, Math.round(l / 2)), at = (i: number, dy: number): Q => [a[0] + ((c[0] - a[0]) * i) / n, y + dy, a[1] + ((c[1] - a[1]) * i) / n];
+  for (const [h, r] of [[1, 0.085], [0.2, 0.06]]) K.log(at(0, h), at(n, h), r, r, LOGC, 7);
+  for (let i = 0; i <= n; i++) { K.log(at(i, foot), at(i, 1.04), 0.1, 0.095, LOGC, 7); if (i && K.hi) K.log(at(i & 1 ? i - 1 : i, 0.24), at(i & 1 ? i : i - 1, 0.96), 0.05, 0.05, LOGC, 6); }
+}
+/** 丸太の柱：上が Y の字に開いて梁を受ける。d は枝の開く向き（u, v） */
+function yPost(K: K2, u: number, v: number, y0: number, y1: number, d: [number, number], r = 0.19) {
+  K.log([u, y0, v], [u, y1, v], r, r * 0.9, LOGC, K.hi ? 10 : 5);
+  if (K.hi) for (const s of [-1, 1]) K.log([u, y1 - 1.05, v], [u + d[0] * s, y1 - 0.02, v + d[1] * s], 0.1, 0.09, LOGC, 7);
+}
+/** 切り口の見える丸太：管の両端を細くすぼめてふさぐ */
+function capLog(K: K2, a: Q, c: Q, ra: number, rc: number, col: THREE.Color) {
+  const l = Math.hypot(c[0] - a[0], c[1] - a[1], c[2] - a[2]), at = (t: number): Q => [a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t, a[2] + (c[2] - a[2]) * t], e = 0.004 / l, n = K.hi ? 12 : 6;
+  K.b.tube([K.P(...at(0)), K.P(...at(1))], [ra, rc], n, col); K.b.tube([K.P(...at(0)), K.P(...at(e))], [0.002, ra], n, CUT); K.b.tube([K.P(...at(1 - e)), K.P(...at(1))], [rc, 0.002], n, CUT);
+}
+/** 板張りの床：板は長い向き（v）。継ぎ目は細い線 */
+function plankDeck(K: K2, u0: number, u1: number, v0: number, v1: number, y: number) {
+  K.box((u0 + u1) / 2, y - 0.06, (v0 + v1) / 2, (u1 - u0) / 2, 0.06, (v1 - v0) / 2, PLANK, 1, true);
+  if (K.hi) for (let u = u0 + 0.19; u < u1 - 0.05; u += 0.19) K.quad([u - 0.008, y + 0.006, v0], [u - 0.008, y + 0.006, v1], [u + 0.008, y + 0.006, v1], [u + 0.008, y + 0.006, v0], PLANK, 0.55);
+}
 
-/** ビジターセンター：西の棟（u は南東、v は東北東）。屋根の軒は −9.7…9.7、棟は 2.3 */
-function vcw(K: K2, L: number, F: number, y0: number, snow: boolean) {
-  const g = F - 0.5, E = g + 5.2, R = g + 9.5, ru = 2.3, f = (u: number) => u < ru ? R - ((R - E) / 12) * (ru - u) : R - ((R - E) / 7.4) * (u - ru), a = -8.7, c = 8.7;
-  K.roof({ ru, ry: R, ul: -9.9, yl: f(-9.9), ur: 9.8, yr: f(9.8), v0: -L - 1.5, v1: L + 0.6, col: ROOF_VC, under: TIMBER, seam: 0.55, snow, th: 0.24 });
-  vcWall(K, a, L, a, -L, F, y0, f(a), 5, (i) => i !== 0, 41); vcWall(K, c, -L, c, L, F, y0, f(c), 6, (i) => i % 2 === 1, 42);
-  vcWall(K, a, -L, c, -L, F, y0, F + 4.6, 5, (i) => i > 0 && i < 4, 43); vcWall(K, c, L, a, L, F, y0, F + 4.6, 5, () => false, 44);
-  for (const s of [-1, 1]) gable(K, s * L, a, f(a), ru, R - 0.05, c, f(c), F + 4.5, CREAM);
-  if (!snow) strip(K, ru, f, -8.3, 8.7);
-  // 北西の屋根の小さな三角の窓
-  const B = (u: number) => f(-u);
-  glassGable(K, -1, 8.4, -1.5, 2.6, f(-8.4) + 2.4, B, -(ru - (R - (f(-8.4) + 2.4)) * (12 / (R - E))), ROOF_VC, TIMBER, snow);
+/** 南西の低い棟：北西の軒の下が縁側。奥の壁は上が白、下が焦げ茶の板。南西の妻は深い軒を丸太の柱が受ける。突き当たりが玄関 */
+function vcw(K: K2, W: number, L: number, F: number, y0: number, surf: Surf, snow: boolean) {
+  const { low: B, deck: D, steps: S, ramp: M, fence: N, door } = VC, pm = (B.p[0] + B.p[1]) / 2, am = (B.a[0] + B.a[1]) / 2, U = (p: number) => p - pm, V = (a: number) => a - am;
+  const R = F + 6.8, E = F + 2.8, f = pitch(R, E, U(B.ridge), U(B.roof[2]), U(B.roof[3])), ru = U(B.ridge), h = (a: number, p: number) => { const q = K.P(U(p), 0, V(a)); return surf(q[0], q[2]); }, lv = vcLevels(F, surf);
+  K.roof({ ru, ry: R, ul: U(B.roof[2]), yl: E, ur: U(B.roof[3]), yr: E, v0: V(B.roof[0]), v1: V(B.roof[1]), col: ROOF_VC, under: LOGC, seam: 0.55, snow, th: 0.24 });
+  if (!snow) strip(K, ru, f, V(-7.3), V(7.4), 4.8);
+  // 縁側の奥の壁（s は北東の玄関から南西へ）と、南東の壁
+  vcFace(K, -W, L, -W, -L, { y0: F - 0.1, F, top: f(-W) - 0.14, bays: 6, stone: 0, low: DARKB, split: F + 1.15, up: WHITEW, win: (i) => i > 1 && i < 5 ? [[1.26, 2.6], [3.1, 4.05]] : i ? [[3.1, 4.05]] : [], rails: [F + 1.15, F + 2.85, f(-W) - 0.4], seed: 51 });
+  vcFace(K, W, -L, W, L, { y0, F, top: f(W) - 0.14, bays: 6, stone: 0.95, low: DARKB, split: F + 1.4, up: WHITEW, win: (i) => i % 2 ? [[1.55, 2.75]] : [], rails: [F + 1.4, f(W) - 0.4], seed: 52 });
+  // 南西の妻：下は丸石、上は白い壁と丸太の骨組み
+  rake(K, -L, -1, [-W, ru, W], () => y0, f, WHITEW); K.cobble(-W, -L, W, -L, y0, F + 1.35, STONE, 0.46, 53);
+  // 床・石段・玄関への赤れんがの坂
+  const d0 = U(D.p[0]), d1 = U(D.p[1]);
+  plankDeck(K, d0, d1, -L, L, F);
+  K.cobble(d0, -L, d0, V(S.a[1]) + 0.1, y0 - 0.2, F - 0.12, STONE, 0.4, 56);
+  for (let k = 1; k <= S.n; k++) {
+    const p0 = d0 - (k - 1) * S.tread, p1 = p0 - S.tread, [q0, q1] = [S.a[0], S.a[1]].map((a) => [V(a), vcStepY(lv, a, k)] as const), lo = y0 - 0.5, top = snow && k > 1 ? SNOW : STEP;
+    K.quad([p1, q0[1], q0[0]], [p1, q1[1], q1[0]], [p0, q1[1], q1[0]], [p0, q0[1], q0[0]], top);
+    K.quad([p1, lo, q0[0]], [p1, q0[1], q0[0]], [p1, q1[1], q1[0]], [p1, lo, q1[0]], STEP, 0.86); K.quad([p1, lo, q0[0]], [p0, lo, q0[0]], [p0, q0[1], q0[0]], [p1, q0[1], q0[0]], STEP, 0.8); K.quad([p1, lo, q1[0]], [p1, q1[1], q1[0]], [p0, q1[1], q1[0]], [p0, lo, q1[0]], STEP, 0.8);
+  }
+  K.wall(d1, -L - 0.01, d0, -L - 0.01, y0, F - 0.1, STONE, 0.6); K.cobble(d0, -L - 0.01, d1, -L - 0.01, y0, F - 0.12, STONE, 0.4, 54);
+  const b0 = V(M.a[0]) - 0.05, b1 = L - 0.02, t0 = U(M.p[0]), t1 = U(M.p[1]), yr = (u: number, v: number) => vcRampY(lv, v + am, u + pm) - 0.005, hu = V(8.65), brick = snow ? SNOW : BRICK;
+  K.quad([t0, yr(t0, b0), b0], [t0, yr(t0, b1), b1], [t1, yr(t1, b1), b1], [t1, yr(t1, b0), b0], brick, snow ? 1 : 0.78); K.quad([t0, y0 - 0.4, b1], [t0, yr(t0, b1), b1], [t1, yr(t1, b1), b1], [t1, y0 - 0.4, b1], BRICK, 0.7);
+  if (K.hi && !snow) for (let i = 0, nu = 11, nv = 8; i < nu; i++) for (let j = 0; j < nv; j++) { const g = 0.02, p = t0 + ((t1 - t0) * i) / nu + g, q = t0 + ((t1 - t0) * (i + 1)) / nu - g, r = b0 + ((b1 - b0) * j) / nv + g, s = b0 + ((b1 - b0) * (j + 1)) / nv - g; K.quad([p, yr(p, r) + 0.005, r], [p, yr(p, s) + 0.005, s], [q, yr(q, s) + 0.005, s], [q, yr(q, r) + 0.005, r], BRICK, 0.94 + 0.16 * hash2(i, j, 197)); }
+  // 石段と坂を分ける、丸石の低い塀。上に太い丸太
+  const n0 = U(N.p[0]), n1 = U(N.p[1]), nv = V(N.a), nh = N.half, nb = h(N.a, N.p[0]) - 0.35, nt = F + 0.2;
+  for (const [a, c, d, e] of [[n0, nv - nh, n1, nv - nh], [n1, nv - nh, n1, nv + nh], [n1, nv + nh, n0, nv + nh], [n0, nv + nh, n0, nv - nh]] as const) K.cobble(a, c, d, e, nb, nt, STONE, 0.4, 55);
+  K.quad([n0, nt, nv - nh], [n0, nt, nv + nh], [n1, nt, nv + nh], [n1, nt, nv - nh], STONE);
+  capLog(K, [n0 - 0.2, nt + 0.14, nv], [n1 + 0.15, nt + 0.16, nv], 0.21, 0.19, CAPLOG);
+  // 軒の柱：縁側の 4 本と、南西の妻の前の 5 本（石の上に立つ）
+  const pu = U(-11.9), tie = f(pu) - 0.32, fv = V(-14.7);
+  for (const [a, p] of VC.posts) {
+    if (a > -14) { yPost(K, U(p), V(a), F - 0.05, tie, [0, 1.05]); continue; }
+    const g = h(a, p); K.box(U(p), g + 0.05, fv, 0.3, 0.2, 0.3, STONE, 1); yPost(K, U(p), fv, g + 0.2, tie, [1.05, 0], 0.21);
+  }
+  K.log([pu, tie, V(B.roof[0]) + 0.15], [pu, tie, L], 0.16, 0.16, LOGC, K.hi ? 9 : 5); K.log([pu - 0.3, tie, fv], [U(7.3), tie, fv], 0.17, 0.17, LOGC, K.hi ? 9 : 5);
+  // 玄関：突き当たりの、高い棟の壁。白い壁と太い横木、ガラスのはまった大きな木の戸
+  const e0 = U(D.p[0]) + 0.05, dv = hu - 0.05, x0 = U(door.p[0]), x1 = U(door.p[1]);
+  rake(K, dv, -1, [e0, -W], () => F + 2.35, (u) => f(u) - 0.1, WHITEW, 0.98); rake(K, dv, -1, [e0, x0], () => F, () => F + 2.35, DARKB); rake(K, dv, -1, [x1, -W], () => F, () => F + 2.35, WHITEW);
+  K.box((e0 - W) / 2, F + 2.45, dv - 0.05, (-W - e0) / 2, 0.17, 0.1, LOGC, 1, true);
+  for (const [i, c] of [x0, (x0 + x1) / 2].entries()) {
+    const w = (x1 - x0) / 2; K.box(c + w / 2, F + 1.14, dv - 0.02, w / 2 - 0.02, 1.13, 0.035, HONEY_D, 0.95);
+    K.quad([c + 0.2, F + 0.75, dv - 0.065], [c + 0.2, F + 2.08, dv - 0.065], [c + w - 0.2, F + 2.08, dv - 0.065], [c + w - 0.2, F + 0.75, dv - 0.065], GLASS, 1, 0.7);
+    if (!K.hi) continue;
+    K.beam([c + w / 2, F + 0.75, dv - 0.075], [c + w / 2, F + 2.08, dv - 0.075], 0.025, 0.025, HONEY_D); const k = i ? c + 0.1 : c + w - 0.1; K.beam([k, F + 0.95, dv - 0.12], [k, F + 1.45, dv - 0.12], 0.025, 0.025, LOGC);
+  }
+  for (const c of [x0 - 0.06, x1 + 0.06]) K.box(c, F + 1.15, dv - 0.04, 0.07, 1.15, 0.07, LOGC);
   if (!K.hi) return;
-  // 西の妻の木組み
-  const o = -L - 0.1;
-  for (const u of [-5.2, -1.7, ru, 5.6]) K.log([u, F + 4.55, o], [u, f(u) - 0.3, o], 0.14, 0.13, TIMBER, 7);
-  K.log([a, F + 4.55, o], [c, F + 4.55, o], 0.17, 0.17, TIMBER, 7); for (const s of [-1, 1]) K.beam([ru, R - 1.2, o], [ru + s * 2.6, F + 4.7, o], 0.09, 0.07, TIMBER);
-  const w = K.on(a, -L, c, -L, 0.08); for (const u of [0.3, 4]) K.glass(w, u - 0.8 - a, u + 0.8 - a, F + 5, F + 6.3, 2, TIMBER);
-  // 妻の前の、丸太の手すりのテラス
-  const T = -L - 2.5; K.box(-1, F - 0.16, -L - 1.25, 6.6, 0.09, 1.25, DECK, 1, true);
-  for (let i = 0; i <= 6; i++) { const u = -7.5 + (13 * i) / 6; K.log([u, y0, T], [u, F + 0.95, T], 0.11, 0.11, TIMBER, 7); }
-  for (const h of [0.45, 0.88]) { K.log([-7.6, F + h, T], [5.6, F + h, T], 0.075, 0.075, TIMBER, 6); for (const u of [-7.5, 5.5]) K.log([u, F + h, T], [u, F + h, -L], 0.075, 0.075, TIMBER, 6); }
+  K.beam([e0 + 0.3, F + 2.65, dv - 0.05], [-W - 0.15, f(-W) - 0.75, dv - 0.05], 0.09, 0.06, LOGC);
+  logRail(K, [d0 + 0.12, -L + 0.06], [d1 - 0.1, -L + 0.06], F, -0.3);
+  for (let v = -L + 0.4; v <= L - 0.2; v += 1.3) K.beam([-W, f(-W) - 0.32, v], [U(B.roof[2]) + 0.1, E - 0.27, v], 0.07, 0.055, LOGC, 1.2);
+  // 縁側の丸太の長いす
+  capLog(K, [-W - 0.55, F + 0.4, V(-9.8)], [-W - 0.55, F + 0.4, V(-3.4)], 0.19, 0.19, BENCH); for (const a of [-9, -4.2]) K.log([-W - 0.55, F, V(a)], [-W - 0.55, F + 0.25, V(a)], 0.15, 0.15, LOGC, 7);
+  // 南西の妻の骨組み、軒の下の束と母屋
+  const o = -L - 0.08; for (const p of [B.p[0], -5.4, B.ridge, 1.6, B.p[1]]) K.log([U(p), F + 1.35, o], [U(p), f(U(p)) - 0.25, o], 0.15, 0.14, LOGC, 7);
+  for (const y of [F + 1.4, F + 3.1]) K.log([-W, y, o], [W, y, o], 0.15, 0.15, LOGC, 7);
+  for (const s of [-1, 1]) K.beam([ru, f(ru) - 0.7, o], [ru + s * 3, F + 3.2, o], 0.09, 0.07, LOGC);
+  for (const p of [-7, B.ridge, 2.6]) { K.log([U(p), tie, fv], [U(p), f(U(p)) - 0.3, fv], 0.13, 0.12, LOGC, 7); K.log([U(p), f(U(p)) - 0.42, V(B.roof[0]) + 0.15], [U(p), f(U(p)) - 0.42, -L], 0.13, 0.13, LOGC, 7); }
 }
-/** 東の棟：北西の軒を深く出した縁側。屋根の軒は −15.3…12.6、棟は −1.1 */
-function vce(K: K2, L: number, F: number, y0: number, surf: Surf, snow: boolean) {
-  const g = F - 0.5, E = g + 3.35, R = g + 7.6, ru = -1.1, f = (u: number) => u < ru ? R - ((R - E) / 14.2) * (ru - u) : R - ((R - E) / 13.7) * (u - ru), a = -11.8, c = 11.8;
-  K.roof({ ru, ry: R, ul: -15.4, yl: f(-15.4), ur: 12.8, yr: f(12.8), v0: -L - 0.6, v1: L + 0.8, col: ROOF_VC, under: TIMBER, seam: 0.55, snow, th: 0.24 });
-  vcWall(K, a, L, a, -L, F, F - 0.2, f(a) - 0.2, 6, () => true, 51); vcWall(K, c, -L, c, L, F, y0, f(c), 6, (i) => i % 2 === 0, 52);
-  const e = Math.min(f(a), f(c));
-  vcWall(K, c, L, a, L, F, y0, e, 6, (i) => i % 2 === 0, 53); vcWall(K, a, -L, c, -L, F, y0, e, 6, () => false, 54);
-  for (const s of [-1, 1]) gable(K, s * L, a, f(a), ru, R - 0.05, c, f(c), e - 0.05, CREAM);
-  if (!snow) strip(K, ru, f, -7.8, 9.2);
-  // 縁側：床と丸太の柱、長いベンチ、5 段の石段
-  K.box(-13.3, F - 0.12, 0.6, 1.5, 0.1, L - 0.8, DECK, 1, true);
-  for (let i = 0; i <= 5; i++) { const v = -L + 1.5 + ((2 * L - 1.8) * i) / 5, p = K.P(-14.6, 0, v); K.log([-14.6, surf(p[0], p[2]) - 0.3, v], [-14.6, f(-14.6) - 0.22, v], 0.17, 0.16, TIMBER); }
-  K.log([-14.6, f(-14.6) - 0.3, -L], [-14.6, f(-14.6) - 0.3, L + 0.4], 0.16, 0.16, TIMBER);
+/** 北東の高い棟：赤茶の横板と、軒のすぐ下だけクリーム色の帯。玄関側の妻に屋根の傾きどおりの窓、角に自然な形の丸太、北西の前に手すりのテラス */
+function vce(K: K2, W: number, L: number, F: number, y0: number, surf: Surf, snow: boolean) {
+  const { high: B, terrace: T } = VC, pm = (B.p[0] + B.p[1]) / 2, am = (B.a[0] + B.a[1]) / 2, U = (p: number) => p - pm, V = (a: number) => a - am;
+  const R = F + 9, E = F + 4.7, ru = U(B.ridge), f = pitch(R, E, ru, U(B.roof[2]), U(B.roof[3])), gy = (u: number, v: number) => { const q = K.P(u, 0, v); return surf(q[0], q[2]); };
+  K.roof({ ru, ry: R, ul: U(B.roof[2]), yl: E, ur: U(B.roof[3]), yr: E, v0: V(B.roof[0]), v1: V(B.roof[1]), col: ROOF_VC, under: LOGC, seam: 0.55, snow, th: 0.24 });
+  if (!snow) strip(K, ru, f, V(10.3), V(27.6));
+  // 北西（テラスの側。s は北東の端から）と南東の壁
+  vcFace(K, -W, L, -W, -L, { y0, F, top: f(-W) - 0.14, bays: 5, stone: 0.95, low: BOARD, split: f(-W) - 0.95, up: CREAM, win: (i) => i < 4 ? [[1.05, 2.5], [3.45, 4.6]] : [], rails: [F + 2.95, f(-W) - 0.95, f(-W) - 0.4], seed: 41, gap: 2 });
+  vcFace(K, W, -L, W, L, { y0, F, top: f(W) - 0.14, bays: 6, stone: 0.95, low: BOARD, split: f(W) - 0.8, up: CREAM, win: (i) => i % 2 ? [[1.05, 2.4], [3, 3.95]] : [], rails: [F + 2.75, f(W) - 0.8], seed: 42 });
+  for (const s of [-1, 1]) { rake(K, s * L, s, [-W, ru, W], () => y0, (u) => f(u) - 0.75, BOARD); rake(K, s * L, s, [-W, ru, W], (u) => f(u) - 0.75, (u) => f(u) - 0.02, CREAM); }
+  K.cobble(-W + 1.7, -L, U(-12.3), -L, y0, F + 0.95, STONE, 0.46, 43); K.cobble(W, L, -W, L, y0, F + 0.95, STONE, 0.46, 44);
+  // 三角の窓屋根
+  const s = (R - E) / (ru - U(B.roof[2])), uf = 11.2, hy = f(-uf) + 2.1;
+  glassGable(K, -1, uf, V(17.75), 2.6, hy, (u) => f(-u), -(ru - (R - hy) / s), ROOF_VC, LOGC, snow);
+  // 玄関側の妻の窓：棟の左に 5 枚、右に 1 枚。上と下の線は屋根の傾きどおり
+  const o = -L - 0.05, P = [-15, -13.72, -12.44, -11.16, -9.88, -8.6], pane = (a: number, c: number, lo: (u: number) => number, up: (u: number) => number) => K.quad([a, lo(a), o], [a, up(a), o], [c, up(c), o], [c, lo(c), o], GLASS, 1, 0.7);
+  const up = (u: number) => f(u) - 0.85, lo = (u: number) => f(u) - 2.75;
+  for (let i = 1; i < P.length; i++) pane(U(P[i - 1]) + 0.1, U(P[i]) - 0.1, lo, up);
+  pane(U(-8.2) + 0.1, U(-6.9) - 0.1, lo, up);
+  // 角の両わきの、床から上まである縦長の窓
+  const c0 = -W + 0.5, c1 = -W + 1.6, side = K.on(-W, L, -W, -L, 0.06); pane(c0, c1, () => F + 0.12, (u) => f(u) - 0.85);
+  K.glass(side, side.l - 1.9, side.l - 0.6, F + 0.12, f(-W) - 0.2, 2, LOGC);
+  // 角の柱：曲がりと根張りのある太い丸太
+  const cu = U(-17.2), cv = V(8.45), cy = gy(cu, cv);
+  K.b.tube(([[0, -0.3, 0], [0, 0.25, 0], [0.07, 1.6, -0.05], [-0.04, 3.2, 0.03], [0.05, 4.9, 0], [0, f(cu) - 0.2 - cy, 0.02]] as Q[]).map(([a, y, c]) => K.P(cu + a, cy + y, cv + c)), [0.5, 0.42, 0.36, 0.34, 0.31, 0.3], K.hi ? 13 : 7, LOGC);
+  // 北西の前の、丸太の手すりのテラスと、軒を受ける柱
+  const t0 = U(T.p[0]), v0 = V(T.a[0]), v1 = V(T.a[1]), pl = f(t0 + 0.1) - 0.32;
+  plankDeck(K, t0, -W, v0, v1, F - 0.04);
+  for (const [a, c, d, e] of [[t0, v1, t0, v0], [t0, v0, -W, v0], [-W, v1, t0, v1]] as const) K.wall(a, c, d, e, F - 1.2, F - 0.14, DARKB, 0.55);
+  logRail(K, [t0 + 0.12, v0 + 0.1], [t0 + 0.12, v1 - 0.1], F - 0.04, -0.75); logRail(K, [t0 + 0.12, v0 + 0.1], [-W - 0.1, v0 + 0.1], F - 0.04, -0.75); logRail(K, [t0 + 0.12, v1 - 0.1], [-W - 0.1, v1 - 0.1], F - 0.04, -0.75);
+  for (let i = 0; i < 4; i++) yPost(K, t0 + 0.1, v0 + 0.15 + ((v1 - v0 - 0.3) * i) / 3, F - 1, pl, [0, 1.2], 0.21);
+  K.log([t0 + 0.1, pl, V(B.roof[0]) + 0.2], [t0 + 0.1, pl, V(B.roof[1]) - 0.2], 0.17, 0.17, LOGC, K.hi ? 9 : 5);
+  // 北東の妻の窓（推定）
+  const ne = K.on(W, L, -W, L, 0.06); for (const c of [5, 11.8, 18.6]) K.glass(ne, c - 1.2, c + 1.2, F + 1.05, F + 2.5, 3, LOGC); for (const c of [11.8, 16.6]) K.glass(ne, c - 1, c + 1, F + 3.6, F + 4.8, 2, LOGC);
   if (!K.hi) return;
-  for (let v = -L + 0.4; v <= L; v += 1.3) K.beam([a, f(a) - 0.34, v], [-15.2, f(-15.2) - 0.3, v], 0.06, 0.06, TIMBER, 1.1);
-  K.log([-12.35, F + 0.4, 1.6], [-12.35, F + 0.4, 8.6], 0.2, 0.2, BENCH, 8); for (const v of [2.4, 7.8]) K.log([-12.35, F - 0.05, v], [-12.35, F + 0.25, v], 0.16, 0.16, TIMBER, 7);
-  const p = K.P(-16.4, 0, -3.4), gy = surf(p[0], p[2]), n = Math.max(3, Math.min(5, Math.round((F - gy) / 0.17)));
-  for (let i = 0; i < n; i++) K.box(-15 - 0.34 * i, F - 0.06 - ((F - gy) * (i + 0.5)) / n, -3.4, 0.24, (F - gy) / n / 2 + 0.05, 2.1, STONE, 0.95 + 0.1 * hash2(i, 5, 191));
-  // 入口（西の棟との内側の角）：ガラスの戸と、丸太の柱の小さな庇
-  const d = K.on(a, -L, c, -L, 0.1); K.glass(d, 0.6, 3.6, F + 0.02, F + 2.25, 5, TIMBER);
+  const w = K.on(-W, -L, W, -L, 0); boards(K, w, F + 1.05, F + 3.6, BOARD, 0, U(-12.2) + W); boards(K, ne, F + 1.05, f(W) - 0.8, BOARD);
+  // 妻の窓のあいだの丸太、窓の上下の横木、階の横木
+  for (const p of [-15, -13.72, -12.44, -11.16, -9.88, B.ridge, -6.9]) K.log([U(p), lo(U(p)), o], [U(p), f(U(p)) - 0.1, o], 0.11, 0.11, LOGC, 7);
+  for (const g of [lo, (u: number) => f(u) - 0.8]) for (const [a, c] of [[-16.2, B.ridge], [B.ridge, -6.8]]) K.log([U(a), g(U(a)), o], [U(c), g(U(c)), o], 0.1, 0.1, LOGC, 7);
+  K.log([-W, F + 2.95, o], [U(-12.2), F + 2.95, o], 0.13, 0.13, LOGC, 7); for (const c of [c0, c1]) K.beam([c, F + 0.1, o - 0.02], [c, f(c) - 0.85, o - 0.02], 0.06, 0.05, LOGC);
+  for (const y of [2.1, 4]) { K.beam([c0, F + y, o - 0.02], [c1, F + y, o - 0.02], 0.04, 0.04, LOGC); K.beam(side.at(side.l - 1.9, F + y, 0.02), side.at(side.l - 0.6, F + y, 0.02), 0.04, 0.04, LOGC); }
+  for (const [p, q] of [[-W, W]]) { const y = F + 2.95; K.log([p, y, L + 0.05], [q, y, L + 0.05], 0.13, 0.13, LOGC, 7); }
+  for (const u of [-W, -5.5, ru, 5, W]) K.log([u, y0, L + 0.05], [u, f(u) - 0.2, L + 0.05], 0.15, 0.14, LOGC, 7);
 }
 
 /** 地図の外形を使う棟 */
@@ -258,8 +353,8 @@ export function buildKamiHouse(b: Buf, hb: HutBox, hi: boolean, snow: boolean, s
   else if (hb.own === 'termwc') toilet(K, W, L, F, y0, 2.9, ROOF_WC, snow);
   else if (hb.own === 'vcwc') toilet(K, W, L, F, y0, 2.7, ROOF_VC, snow);
   else if (hb.own === 'post') post(K, W, L, F, y0, snow);
-  else if (hb.own === 'vcw') vcw(K, L, F, y0, snow);
-  else if (hb.own === 'vce') vce(K, L, F, y0, surf, snow);
+  else if (hb.own === 'vcw') vcw(K, W, L, F, y0, surf, snow);
+  else if (hb.own === 'vce') vce(K, W, L, F, y0, surf, snow);
 }
 
 /** 駐車場の縁石、石積みの丸い植え込み、ビジターセンターの前の植え込み */

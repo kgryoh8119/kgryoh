@@ -652,9 +652,9 @@ export function addLandmarks(t: Terrain) {
     const hit = nearestTrail(t, TORII.x, TORII.z), P = hit.trail.pts, a = P[Math.max(0, hit.index - 2)], b = P[Math.min(P.length - 1, hit.index + 2)];
     // 拝所の側（北）を向く
     const f = b.z < a.z ? 1 : -1, yaw = Math.atan2((b.x - a.x) * f, (b.z - a.z) * f);
-    M.okuTorii = { x: hit.pt.x, z: hit.pt.z, yaw };
-    for (const s of [-1, 1]) solid(t, { x: hit.pt.x + Math.cos(yaw) * s * TORII.half, z: hit.pt.z - Math.sin(yaw) * s * TORII.half, yaw }, 0.25, 0.25);
-    clear(hit.pt.x, hit.pt.z, 6);
+    M.okuTorii = { x: TORII.x, z: TORII.z, yaw };
+    for (const s of [-1, 1]) solid(t, { x: TORII.x + Math.cos(yaw) * s * TORII.half, z: TORII.z - Math.sin(yaw) * s * TORII.half, yaw }, 0.25, 0.25);
+    clear(TORII.x, TORII.z, 6);
     for (const q of OKU_YARD) M.plazas.push({ x: q.x, z: q.z, r: Math.hypot(q.hw, q.hd) + 1, kind: 'gravel', rect: [q.hw + 0.7, q.hd + 0.7, ((180 - q.az) * Math.PI) / 180] });
     for (const [x, z, az, hw, hd] of okuSolids()) solid(t, { x, z, yaw: ((180 - az) * Math.PI) / 180 }, hw, hd);
   }

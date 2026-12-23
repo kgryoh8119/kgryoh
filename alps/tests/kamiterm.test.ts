@@ -3,11 +3,11 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { decodeCore } from '../src/sim/data.ts';
 import { bldsNear } from '../src/sim/buildings.ts';
-import { buildTerrain, cloneTerrain, heightAt, insideHut, trailDistAt, type Terrain } from '../src/sim/terrain.ts';
+import { buildTerrain, cloneTerrain, heightAt, insideHut, standY, trailDistAt, type Terrain } from '../src/sim/terrain.ts';
 import { NO_INPUT, newGame, step } from '../src/sim/game.ts';
 import { stepNpcs } from '../src/sim/party.ts';
 import { treesNear } from '../src/sim/trees.ts';
-import { KAMI_BUSES, KAMI_OWN, KAMI_PAVE, KAMI_TABLES, OWN_BOARD, ROW_AZ, STALLS, TERM_PEOPLE, VC_PEOPLE, kamiNoPlant, kamiSolids } from '../src/sim/kamiterm.ts';
+import { KAMI_BUSES, KAMI_OWN, KAMI_PAVE, KAMI_TABLES, OWN_BOARD, ROW_AZ, STALLS, TERM_PEOPLE, VC, VC_PEOPLE, kamiNoPlant, kamiSolids, vcUV, vcXZ } from '../src/sim/kamiterm.ts';
 
 const D = new URL('../public/data/alps/', import.meta.url);
 let t: Terrain, w: Terrain;
@@ -26,7 +26,7 @@ function walk(P: [number, number][], sec = 60) {
     step(s, { ...NO_INPUT, mx: dx / d, mz: dz / d }, 0.05);
   }
   const e = P[P.length - 1];
-  return { gap: Math.hypot(p.x - e[0], p.z - e[1]), hp: p.hp };
+  return { gap: Math.hypot(p.x - e[0], p.z - e[1]), hp: p.hp, y: p.y, at: [p.x, p.z] as [number, number] };
 }
 
 describe('建物', () => {
@@ -67,7 +67,29 @@ describe('駐車場と広場', () => {
     expect(walk([[6510, 19652], [6527, 19662.5], [6536, 19661.5], [6545, 19660.6], [6560, 19656.6]]).gap).toBeLessThan(0.8);
     expect(walk([[6510, 19690], [6527, 19676.5], [6540.2, 19677.6], [6551, 19676.4]]).gap).toBeLessThan(0.8);
   });
-  it('ビジターセンターの前のテラスを、道から玄関の前まで歩ける', () => { const q = walk([[6861, 19294], [6878, 19284.6], [6886.4, 19288.6]]); expect(q.gap).toBeLessThan(0.8); expect(q.hp).toBeGreaterThan(99); });
+  it('ビジターセンター：テラスから石段を上がって縁側を通り、突き当たりの玄関の戸の前まで歩ける', () => {
+    const q = walk([[6861, 19294], vcXZ(-3, -16), vcXZ(-3, -10.2), vcXZ(8, -10.4)]);
+    expect(q.gap).toBeLessThan(0.8); expect(q.hp).toBeGreaterThan(99); expect(q.y).toBeCloseTo(t.vc!.f, 1);
+  });
+  it('ビジターセンター：赤れんがの坂からも玄関へ上がれる。途中に段差がない', () => {
+    const q = walk([vcXZ(6, -21), vcXZ(6, -13), vcXZ(8, -10.4)]);
+    expect(q.gap).toBeLessThan(0.8); expect(q.y).toBeCloseTo(t.vc!.f, 1); expect(q.hp).toBeGreaterThan(99);
+    let y = standY(t, ...vcXZ(6, -20.5));
+    for (let p = -20.4; p < -9; p += 0.1) { const n = standY(t, ...vcXZ(6, p)); expect(Math.abs(n - y), `${p}`).toBeLessThan(0.06); y = n; }
+  });
+  it('ビジターセンター：石段は 4 段で、柱 2 間分より長い。塀・手すりのテラス・壁は通り抜けられない', () => {
+    const ys = new Set<string>(); for (let p = -13.62; p < -12.2; p += 0.05) ys.add(standY(t, ...vcXZ(-4, p)).toFixed(3));
+    expect(ys.size).toBe(VC.steps.n); expect(VC.steps.a[1] - VC.steps.a[0]).toBeGreaterThan(8.6);
+    // 塀をまたげない
+    expect(vcUV(...walk([vcXZ(1, -16.5), vcXZ(6.5, -16.5)], 6).at)[0]).toBeLessThan(VC.fence.a);
+    // 手すりのテラスへは外から上がれない。縁側から建物の中へも入れない
+    expect(vcUV(...walk([vcXZ(20, -24), vcXZ(20, -18)], 8).at)[1]).toBeLessThan(VC.terrace.p[0]);
+    expect(vcUV(...walk([vcXZ(-6, -10.6), vcXZ(-6, -5)], 6).at)[1]).toBeLessThan(VC.low.p[0]);
+  });
+  it('ビジターセンター：北東の棟が高く、南西の棟が低い', () => {
+    const [lo, hi] = ['vcw', 'vce'].map((o) => t.blds.find((h) => h.own === o)!);
+    expect(hi.height).toBeGreaterThan(lo.height + 1); expect(vcUV(hi.x, hi.z)[0]).toBeGreaterThan(vcUV(lo.x, lo.z)[0] + 15);
+  });
   it('舗装の上と軒下に、木も下草も生えない', () => {
     for (const [x, z] of [[6480, 19670], [6530, 19668], [6552, 19668], [6558, 19642], [6877, 19288], [6890, 19300]]) expect(kamiNoPlant(x, z), `${x},${z}`).toBe(true);
     expect(kamiNoPlant(6600, 19640)).toBe(false);

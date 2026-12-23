@@ -1,7 +1,7 @@
 // 穂高神社奥宮と明神池（上高地・明神）：池の岸の線・水面・底の深さ、岩の小島、桟橋、境内の砂利、建物と鳥居の位置と寸法。
 // 出典：池の岸・小島・浅い砂地・桟橋・御船の位置は国土地理院の空中写真、建物の位置と大きさは国土地理院の地図の外形、
 // 地面と水面の高さは国土地理院の標高タイル（DEM5A。水面は 1,524.1 m）から読み取った。建物の形は旅の記録の写真で見比べた（写真は形の参考だけ）。
-// 推定：高さ全般（鳥居・拝所・本殿・屋根）、鳥居と拝所の細かい位置（±8 m ほど）、色、水の深さ、桟橋の先の屋根の寸法
+// 推定：高さ全般（鳥居・拝所・本殿・屋根）、拝所の細かい位置（±4 m ほど）、色、水の深さ、桟橋の先の屋根の寸法
 import { clamp, smoothstep } from './noise.ts';
 import { shoreField, type ShoreField } from './sdf.ts';
 import type { Shore } from './kappabashi.ts';
@@ -123,8 +123,8 @@ export function okuBlock(x0: number, z0: number, x1: number, z1: number): { x: n
 export const HAISHO = { x: 9135.7, z: 18880.6, az: 144 } as const;
 /** 本殿（拝所の後ろ） */
 export const HONDEN = { x: 9132.8, z: 18876.6, az: 144 } as const;
-/** 鳥居：参道（地図の道）の、この点にいちばん近い所。柱の間は 4 m */
-export const TORII = { x: 9172, z: 18961.5, half: 2.05 } as const;
+/** 鳥居：OpenStreetMap の点（© OpenStreetMap contributors）。参道（地図の道）の線の上にある。柱の間は 4 m */
+export const TORII = { x: 9173.7, z: 18964.7, half: 2.05 } as const;
 /** 拝所から見た位置（u は右、v は参道の方へ）→ ゲームの座標 */
 export const haiXZ = (u: number, v: number): [number, number] => {
   const a = HAISHO.az * rad;

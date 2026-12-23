@@ -1,7 +1,9 @@
 // 上高地バスターミナルとビジターセンター：建物の位置と大きさ、駐車場の区画、広場、停まっているバス、看板と人の立つ所。
 // 出典：駐車場の区画線・屋根の形・明るい敷石の広場は国土地理院の空中写真、建物の位置は国土地理院の地図の外形。
 // インフォメーションセンター・観光センター・バス乗り場の形は旅の記録の写真で見比べた（写真は形の参考だけ）。
-// 推定：高さ全般、色、階の割り方、郵便局とお手洗いの細かい形、ビジターセンターの外観（空中写真の屋根から起こした。壁の写真は見つかっていない）
+// ビジターセンターは、棟の役・玄関・石段・塀・手すりのテラス・壁の色分けを外観の写真（2000〜2026 年に掲載）との見比べから、
+// 屋根の外形・棟の線・塀の位置を空中写真から決めた（写真は形の参考だけ）。
+// 推定：高さ全般、色、階の割り方、郵便局とお手洗いの細かい形、ビジターセンターの北東の妻・南東の窓・三角の窓の位置
 import type { OwnBld } from './buildings.ts';
 import type { PlazaKind } from './landmarks.ts';
 
@@ -9,9 +11,45 @@ const rad = Math.PI / 180;
 /** 方位 az の線の上に v、右へ u ずらした点 */
 export const offAz = (x: number, z: number, az: number, u: number, v: number): [number, number] => { const a = az * rad; return [x + Math.cos(a) * u + Math.sin(a) * v, z + Math.sin(a) * u - Math.cos(a) * v]; };
 
-// ビジターセンターの屋根の座標：along は棟の向き（方位 62°）、perp は南東。西の棟の明かり取りのまん中が原点
-const vc = (along: number, perp: number) => offAz(6891.1, 19303.9, 62, perp, along);
-const W = vc(-3.4, -2.3), EA = vc(19.25, -5.2);
+/** ビジターセンターの座標：along は棟の向き（方位 62°）、perp は南東。南西の棟の明るい帯のまん中が原点 */
+export const vcXZ = (along: number, perp: number) => offAz(6891.1, 19303.9, 62, perp, along);
+export const vcUV = (x: number, z: number): [number, number] => { const a = 62 * rad, dx = x - 6891.1, dz = z - 19303.9; return [dx * Math.sin(a) - dz * Math.cos(a), dx * Math.cos(a) + dz * Math.sin(a)]; };
+const vc = vcXZ;
+/**
+ * ビジターセンターの寸法（along・perp の m）。low＝縁側のある南西の低い棟、high＝北東の高い棟。roof は屋根の外形 [along0, along1, perp0, perp1]、ridge は棟の perp、
+ * deck は縁側の床、steps は石段（4 段）、ramp は玄関へ上がる赤れんがの坂、fence は石段と坂のあいだの低い塀、terrace は高い棟の前の手すりのテラス、door は玄関の戸、posts は軒を受ける柱
+ */
+export const VC = {
+  low: { a: [-11.8, 8.65], p: [-8.4, 6.4], ridge: -2.2, roof: [-15.2, 8.6, -12.7, 7.5] },
+  high: { a: [8.65, 29.85], p: [-17, 6.6], ridge: -8.4, roof: [7, 30.6, -20.7, 7.6] },
+  deck: { a: [-11.8, 8.65], p: [-12.2, -8.4] }, steps: { a: [-11.8, 2.95], n: 4, tread: 0.36 }, ramp: { a: [3.6, 8.4], p: [-18.6, -12.2] },
+  fence: { a: 3.3, p: [-18.7, -12.5], half: 0.27 }, terrace: { a: [10.6, 30.5], p: [-20.1, -17] }, door: { p: [-11.7, -9.1] },
+  posts: [...[-10.4, -6.1, -1.8, 2.5].map((a) => [a, -11.9]), ...[-11.9, -7, -2.2, 2.6, 7].map((q) => [-14.7, q])] as [number, number][],
+} as const;
+/** 床と、石段の下・坂の下の高さ（南西の端・北東の端。地面が北東へゆるく上がるので、端で違う） */
+export interface VcLevels { f: number; g: [number, number]; r: [number, number] }
+export const vcLevels = (f: number, h: (x: number, z: number) => number): VcLevels => ({ f, g: [h(...vc(VC.steps.a[0], -13.7)), h(...vc(VC.steps.a[1], -13.7))], r: [h(...vc(VC.ramp.a[0], -18.6)) + 0.02, h(...vc(VC.ramp.a[1], -18.6)) + 0.02] });
+const along = (q: [number, number], b: readonly [number, number], a: number) => q[0] + (q[1] - q[0]) * Math.min(1, Math.max(0, (a - b[0]) / (b[1] - b[0])));
+/** 上から k 段めの石段の高さ、坂の高さ */
+export const vcStepY = (L: VcLevels, a: number, k: number) => L.f - ((L.f - along(L.g, VC.steps.a, a)) * k) / (VC.steps.n + 1);
+export const vcRampY = (L: VcLevels, a: number, p: number) => { const r = along(L.r, VC.ramp.a, a), q = VC.ramp.p; return r + (L.f - r) * ((p - q[0]) / (q[1] - q[0])); };
+/** ビジターセンターの縁側・石段・坂の上なら、その高さ */
+export function vcWalkY(L: VcLevels, x: number, z: number): number | null {
+  if (x < 6868 || x > 6905 || z < 19278 || z > 19318) return null;
+  const [a, p] = vcUV(x, z), { deck: D, steps: S, ramp: R } = VC;
+  if (a > D.a[0] && a < D.a[1] && p > D.p[0] && p < D.p[1] + 0.1) return L.f;
+  if (p > D.p[0] || p < R.p[0]) return null;
+  if (a > R.a[0] - 0.05 && a < D.a[1]) return vcRampY(L, a, p);
+  const k = Math.ceil((D.p[0] - p) / S.tread);
+  return a > S.a[0] && a < S.a[1] && k <= S.n ? vcStepY(L, a, k) : null;
+}
+/** 木の床（縁側）の上か */
+export const vcOnDeck = (x: number, z: number) => { const [a, p] = vcUV(x, z), D = VC.deck; return a > D.a[0] && a < D.a[1] && p > D.p[0] && p < D.p[1]; };
+const mid = (q: readonly [number, number]) => (q[0] + q[1]) / 2, W = vc(mid(VC.low.a), mid(VC.low.p)), EA = vc(mid(VC.high.a), mid(VC.high.p));
+/** 玄関へ上がる坂と、その手前の赤れんがの上か */
+const onRamp = (x: number, z: number) => { const [a, p] = vcUV(x, z); return a > 3 && a < 9 && p > -21 && p < -12; };
+/** 屋根の外形から m だけ外までの中か */
+const underVc = (x: number, z: number, m: number) => { const [a, p] = vcUV(x, z); return [VC.low.roof, VC.high.roof].some((r) => a > r[0] - m && a < r[1] + m && p > r[2] - m && p < r[3] + m); };
 /** 専用の形で描く建物。from は、置きかえる地図の外形のまん中 */
 export const KAMI_OWN: OwnBld[] = [
   // 屋根は空中写真で、地図の外形より東へ 6 m ほど長い
@@ -20,14 +58,14 @@ export const KAMI_OWN: OwnBld[] = [
   { own: 'busroof', x: 6530.5, z: 19668.8, L: 25, W: 14, az: 167, h: 2.8, open: true },
   { own: 'termwc', x: 6534.8, z: 19624.2, L: 11.5, W: 14, az: 75, h: 2.9 },
   { own: 'post', x: 6585.5, z: 19679.3, L: 13, W: 15, az: 166, h: 3.2 },
-  { own: 'vcw', x: W[0], z: W[1], L: 21.2, W: 17.4, az: 62, h: 5.2, from: [6895.9, 19297.7] },
-  { own: 'vce', x: EA[0], z: EA[1], L: 21.2, W: 23.6, az: 62, h: 3.4, from: [6897.3, 19281.8] },
+  { own: 'vcw', x: W[0], z: W[1], L: VC.low.a[1] - VC.low.a[0], W: VC.low.p[1] - VC.low.p[0], az: 62, h: 3.4, from: [6895.9, 19297.7] },
+  { own: 'vce', x: EA[0], z: EA[1], L: VC.high.a[1] - VC.high.a[0], W: VC.high.p[1] - VC.high.p[0], az: 62, h: 5.2, from: [6897.3, 19281.8] },
   { own: 'vcwc', x: 6890.8, z: 19239, L: 10, W: 9, az: 35, h: 2.7 },
 ];
 /** 看板：建物の中の位置 [右, 前]・床からの高さ・向き（方位） */
 export const OWN_BOARD: Record<string, { at: [number, number]; h: number; face: number }> = {
   info: { at: [10.32, -1.2], h: 2.72, face: 166 }, kanko: { at: [-12.72, -5], h: 3.86, face: 347 }, busroof: { at: [7.95, 0], h: 2.36, face: 257 },
-  termwc: { at: [7.24, 0], h: 1.85, face: 165 }, post: { at: [0, 6.72], h: 2.6, face: 166 }, vcw: { at: [-8.92, 5.4], h: 3.1, face: 332 }, vcwc: { at: [4.72, 0], h: 1.75, face: 125 },
+  termwc: { at: [7.24, 0], h: 1.85, face: 165 }, post: { at: [0, 6.72], h: 2.6, face: 166 }, vcw: { at: [-7.5, 8.52], h: 1.98, face: 332 }, vcwc: { at: [4.72, 0], h: 1.75, face: 125 },
 };
 
 type P2 = [number, number];
@@ -49,9 +87,11 @@ export const KAMI_PAVE: Pave[] = [
   slab(rect(...offAz(6585.5, 19679.3, 166, 0, 9), 4.4, 2.6, 166), 76),
   slab(rect(...offAz(6534.8, 19624.2, 75, 8.8, 0), 1.9, 6.4, 75), 75),
   // ビジターセンター：明るい敷石のテラス（植え込みを回りこむ細い腕がある）、南西の広がり、玄関の前のれんが
-  pale([[6862.6, 19291.2], [6871.6, 19285.5], [6878.6, 19280.8], [6880.9, 19277.1], [6881.7, 19274.6], [6883, 19275], [6882.2, 19279], [6883.9, 19282.1], [6887, 19282.6], [6889.2, 19280.4], [6890, 19277.4], [6891.4, 19277.8], [6890.8, 19281], [6888.6, 19284], [6889.6, 19293.6], [6875.1, 19300], [6871.6, 19292.9], [6867.6, 19291.7]], 62),
+  pale([[6862.6, 19291.2], [6871.6, 19285.5], [6878.6, 19280.8], [6880.9, 19277.1], [6881.7, 19274.6], [6883, 19275], [6882.2, 19279], [6883.9, 19282.1], [6887, 19282.6], [6889.2, 19280.4], [6890, 19277.4], [6891.4, 19277.8], [6890.8, 19281], [6888.6, 19284], vc(8.4, -18.6), vc(3.3, -18.6), vc(3.3, -9.8), [6875.1, 19300], [6871.6, 19292.9], [6867.6, 19291.7]], 62),
   pale([[6848, 19310.2], [6853.9, 19305.8], [6859.5, 19314], [6858.2, 19315.5], [6848.9, 19315.2]], 45),
-  brick(rect(...vc(5.4, -13.2), 2.6, 3.4, 62), 62),
+  brick(rect(...vc(6, -19.3), 1.4, 2.7, 62), 62),
+  // 南西の妻の深い軒の下：草の生えない土
+  { p: rect(...vc(-13.4, -2.6), 9.7, 1.7, 62), az: 62, st: 0, c: [126, 120, 110] },
 ];
 /** 駐車場のふちの縁石 */
 export const KERB: P2[] = [[6449.5, 19722.1], [6431.5, 19647], [6520.5, 19634.4]];
@@ -65,9 +105,9 @@ export const KAMI_PLAZA: { x: number; z: number; hw: number; hd: number; az: num
 ];
 const inRect = (q: { x: number; z: number; az: number }, hw: number, hd: number, x: number, z: number) => { const a = q.az * rad, dx = x - q.x, dz = z - q.z; return Math.abs(dx * Math.cos(a) + dz * Math.sin(a)) < hw && Math.abs(dx * Math.sin(a) - dz * Math.cos(a)) < hd; };
 /** 下草・倒木を置かない所（舗装の上と、建物の中・軒下） */
-export const kamiNoPlant = (x: number, z: number) => x > 6400 && x < 6960 && z > 19200 && z < 19760 && (KAMI_PLAZA.some((q) => inRect(q, q.hw + 0.4, q.hd + 0.4, x, z)) || KAMI_OWN.some((q) => inRect(q, q.W / 2 + 1.4, q.L / 2 + 1.4, x, z)));
+export const kamiNoPlant = (x: number, z: number) => x > 6400 && x < 6960 && z > 19200 && z < 19760 && (KAMI_PLAZA.some((q) => inRect(q, q.hw + 0.4, q.hd + 0.4, x, z)) || KAMI_OWN.some((q) => inRect(q, q.W / 2 + 1.4, q.L / 2 + 1.4, x, z)) || underVc(x, z, 0.5) || onRamp(x, z));
 /** 木を置かない所（建物のまわり 4〜6.5 m。枝が屋根に刺さらない） */
-export const kamiNoTree = (x: number, z: number) => x > 6400 && x < 6960 && z > 19200 && z < 19760 && (KAMI_PLAZA.some((q) => inRect(q, q.hw + 1, q.hd + 1, x, z)) || KAMI_OWN.some((q) => { const m = q.own === 'vcw' || q.own === 'vce' ? 6.5 : 4.2; return inRect(q, q.W / 2 + m, q.L / 2 + m, x, z); }));
+export const kamiNoTree = (x: number, z: number) => x > 6400 && x < 6960 && z > 19200 && z < 19760 && (KAMI_PLAZA.some((q) => inRect(q, q.hw + 1, q.hd + 1, x, z)) || KAMI_OWN.some((q) => inRect(q, q.W / 2 + 4.2, q.L / 2 + 4.2, x, z)) || underVc(x, z, 5));
 /** 駐車場の白線：列のまん中・列の長さ・区画の奥行き（列の向き 77°、区画は 3.2 m おき） */
 export const STALLS = [{ x: 6460.5, z: 19660.7, len: 38, d: 11.5 }, { x: 6478.7, z: 19668.8, len: 70, d: 12 }, { x: 6485.3, z: 19693.3, len: 68, d: 10.6 }] as const;
 export const ROW_AZ = 77;
@@ -99,6 +139,11 @@ export function kamiSolids(): [number, number, number, number, number][] {
     [...offAz(k.x, k.z, k.az, -2, -20.6), k.az + 90, 0.65, 4.4],
     [KAMI_FONT.x, KAMI_FONT.z, 77, 1.15, 1.15],
     ...VC_BEDS.map((q) => [q.x, q.z, q.az, q.a * 0.75, q.b * 0.75] as [number, number, number, number, number]),
+    // ビジターセンター：軒の柱、玄関の角の柱、塀、高い棟の前のテラス、縁側の南西の端の手すり
+    ...VC.posts.map(([a, p]) => [...vc(a, p), 62, 0.2, 0.2] as [number, number, number, number, number]), [...vc(8.45, -17.2), 62, 0.36, 0.36],
+    [...vc(VC.fence.a, mid(VC.fence.p)), 62, (VC.fence.p[1] - VC.fence.p[0]) / 2, VC.fence.half],
+    [...vc(mid(VC.terrace.a), mid(VC.terrace.p)), 62, (VC.terrace.p[1] - VC.terrace.p[0]) / 2, (VC.terrace.a[1] - VC.terrace.a[0]) / 2],
+    [...vc(VC.deck.a[0], mid(VC.deck.p)), 62, 1.9, 0.08],
   ];
 }
 const who = (p: [number, number], to: [number, number]) => ({ x: p[0], z: p[1], to });

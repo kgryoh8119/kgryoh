@@ -6,6 +6,7 @@ import { has } from './gear.ts';
 import type { GameState } from './state.ts';
 import { kappaUV, KAPPA, kappaNear } from './kappabashi.ts';
 import { MYO, myoUV } from './myojin.ts';
+import { vcOnDeck } from './kamiterm.ts';
 import { okuWalkY } from './okumiya.ts';
 import { YOK, yokUV } from './yokoo.ts';
 import { SHI, shiUV } from './shinmura.ts';
@@ -38,7 +39,7 @@ export function stepExtras(s: GameState, n: number, rock: boolean, snow: number)
   if (p.wearRain) out.push('rainwear');
   if (s.terrain.kappa && kappaNear(p.x, p.z)) { const [u, v] = kappaUV(p.x, p.z); if (u > KAPPA.u0 && u < KAPPA.u1 && Math.abs(v) < KAPPA.w / 2) out.push('plank'); }
   if (s.terrain.myojin) { const [u, v] = myoUV(p.x, p.z); if (Math.abs(u) < MYO.u1 && Math.abs(v) < MYO.w / 2) out.push('plank'); }
-  if (s.terrain.kappa && okuWalkY(p.x, p.z) !== null) out.push('plank');
+  if (s.terrain.kappa && (okuWalkY(p.x, p.z) !== null || vcOnDeck(p.x, p.z))) out.push('plank');
   if (s.terrain.yokoo) { const [u, v] = yokUV(p.x, p.z); if (u > 0 && u < YOK.len && Math.abs(v) < YOK.w / 2) out.push('plank'); }
   if (s.terrain.shin) { const [u, v] = shiUV(p.x, p.z); if (u > 0 && u < SHI.len && Math.abs(v) < SHI.w / 2) out.push('plank'); }
   return out;
