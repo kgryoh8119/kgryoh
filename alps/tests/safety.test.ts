@@ -93,6 +93,11 @@ describe('途中で下りられる道', () => {
   it('どの小屋からも、いちばん早く下りられる登山口が出る', () => {
     const q = quickestDown(t, placeByName(t, '燕山荘')!.x, placeByName(t, '燕山荘')!.z)!;
     expect(q.place.name).toBe(NAKA);
+    // 湯俣の小屋からは、地図の外の高瀬ダムへ下りる
+    const yu = quickestDown(t, placeByName(t, '晴嵐荘')!.x, placeByName(t, '晴嵐荘')!.z)!;
+    expect(yu.place.name).toContain('高瀬ダム');
+    expect(yu.h).toBeGreaterThan(2);
+    expect(yu.h).toBeLessThan(3.5);
     for (const p of t.places.filter((k) => k.kind === 'hut')) { const d = quickestDown(t, p.x, p.z); expect(d, p.name).toBeTruthy(); expect(d!.h, p.name).toBeLessThan(17); }
   });
   it('大キレットは、下りる道のない区間として出る', () => {

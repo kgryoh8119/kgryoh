@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { decodeCore } from '../src/sim/data.ts';
-import { ALPS_SEGS, TRIPLE } from '../src/sim/alpsgear.ts';
+import { ALPS_RUNS, ALPS_SEGS, STEPS, TRIPLE } from '../src/sim/alpsgear.ts';
 import { buildTerrain, fromLonLat, heightBase, placeByName, type Terrain } from '../src/sim/terrain.ts';
 
 const D = new URL('../public/data/alps/', import.meta.url);
@@ -20,6 +20,16 @@ describe('木道と階段', () => {
       if (feats((ax + bx) / 2, (az + bz) / 2, g.len / 2 + 10, g.kind) >= 3) on++;
     }
     expect(on / all).toBeGreaterThan(0.6);
+  });
+  it('記録の写真の座標の所に、階段・木道が付いている', () => {
+    for (const g of ALPS_RUNS) {
+      const [ax, az] = fromLonLat(t, g.a[1], g.a[0]), [bx, bz] = fromLonLat(t, g.b[1], g.b[0]);
+      expect(feats((ax + bx) / 2, (az + bz) / 2, Math.hypot(ax - bx, az - bz) / 2 + 25, g.kind), g.name).toBeGreaterThanOrEqual(3);
+    }
+    const [lx, lz] = fromLonLat(t, 137.74076, 36.31919);
+    expect(feats(lx, lz, 15, 'ladder')).toBeGreaterThanOrEqual(2);
+    // ハシゴは岩の段に立てかける：寝ていない（45 度くらいより急）
+    for (const q of STEPS) expect(heightBase(t, q.x + q.dx * 2.2, q.z + q.dz * 2.2) - heightBase(t, q.x - q.dx * 2.2, q.z - q.dz * 2.2)).toBeGreaterThan(4.2);
   });
   it('徳沢・横尾の砂利の道には、木道がない', () => {
     for (const n of ['徳澤園', '横尾山荘']) { const p = placeByName(t, n)!; expect(feats(p.x, p.z, 400, 'board'), n).toBe(0); }

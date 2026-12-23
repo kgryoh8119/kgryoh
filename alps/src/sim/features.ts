@@ -3,7 +3,7 @@
 // その中で勾配が条件に合う所に置く（ハシゴはいちばん急な所、木道は平らな所）。
 import { clamp } from './noise.ts';
 import { HELIPADS, type PadSite } from './hutsites.ts';
-import { ALPS_SEGS } from './alpsgear.ts';
+import { ALPS_RUNS, ALPS_SEGS } from './alpsgear.ts';
 import { applyRidgeGear } from './ridgegear.ts';
 import { practiceOf } from './practice.ts';
 import { kappaBridge } from './kappabashi.ts';
@@ -42,9 +42,7 @@ export const SPOTS: Spot[] = [
   { at: '中房温泉（燕岳登山口）', r: 1300, y: [1460, 1780], kind: 'stairs', g: 0.3 },
   // 西穂高口駅から西穂山荘への樹林
   { at: '西穂高口駅（新穂高ロープウェイ）', r: 900, y: [2150, 2330], kind: 'stairs', g: 0.35 },
-  // 三股からの登り
-  { at: '三股', r: 1200, y: [1380, 1700], kind: 'stairs', g: 0.4 },
-  // ---- 木道（上高地・小池新道・燕山荘の直下の階段は、調べた位置：alpsgear.ts）
+  // ---- 木道（上高地・小池新道・双六池の北などと、三股・燕山荘・燕岳の階段は、調べた位置：alpsgear.ts）
   // 鏡平の池のまわり・雲ノ平・双六池
   { at: '鏡平', r: 230, y: [2250, 2310], kind: 'board', gMax: 0.15 },
   { at: '雲ノ平', r: 1500, y: [2400, 2650], kind: 'board', gMax: 0.15 },
@@ -134,6 +132,15 @@ export function applyFeatures(t: Terrain) {
   const segs = (alps ? ALPS_SEGS : practiceOf(t.region.id)?.segs ?? []).map((s) => ({ s, a: ll(s.a), b: ll(s.b) }));
   const sand = (practiceOf(t.region.id)?.sand ?? []).map((L) => L.map(ll));
   if (alps) applyRidgeGear(t, paths);
+  // 写真の座標で分かった区間：両端が同じ道に乗るとき、その間の急な所（階段）・ゆるい所（木道）に付ける
+  if (alps) for (const r of ALPS_RUNS) {
+    const a = ll(r.a), b = ll(r.b), ha = nearestTrail(t, a.x, a.z), hb = nearestTrail(t, b.x, b.z);
+    if (ha.trail !== hb.trail || ha.dist > 25 || hb.dist > 25) continue;
+    for (let i = Math.min(ha.index, hb.index); i <= Math.max(ha.index, hb.index); i++) {
+      const p = ha.trail.pts[i], g = Math.abs(p.grade);
+      if ((r.kind === 'stairs' ? g > r.g : g < r.g) && !p.feat) p.feat = r.kind;
+    }
+  }
   // 梓川の右岸の道は地形図では幅のある道（track）。木道の区間だけ、そこにも付ける
   for (const tr of alps ? t.trails.filter((q) => q.kind !== 'road') : paths) {
     if (tr.oneway) continue;

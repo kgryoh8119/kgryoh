@@ -263,6 +263,21 @@ export function checkSpots(t: Terrain): Spot[] {
     gear('東鎌尾根の三連ハシゴ（横から）', [...T(-10, 24), 14], [...T(0, 0), 0.5], '水俣乗越');
     gear('西岳の下の長いハシゴ', [10287, 9588, 2.4], [10297, 9596.5, 0.6], '西岳');
     gear('ザイテングラートの鎖場と短いハシゴ', [7951.5, 14321.5, 6], [7942.8, 14318.6, 0.6], 'ザイテングラード');
+    // 記録の座標から分かった階段・木道・ハシゴ：道の上の目の高さから、少し先の道を見る（step は見る所と見る先の点の差）
+    for (const [name, lat, lon, place, back, fwd, up] of [
+      ['三股から蝶ヶ岳への階段', 36.30118, 137.75056, '三股登山口', 3, -2, 2.2],
+      ['蝶沢の上の階段', 36.29026, 137.73421, '蝶ヶ岳', 3, -2, 2.2],
+      ['燕岳の山頂の下の階段', 36.40617, 137.71277, '燕岳', 4, -2, 2.4],
+      ['雲ノ平の木道', 36.41966, 137.58593, '雲ノ平山荘', 2, -5, 2.4],
+      ['双六池の木道', 36.3671, 137.6012, '双六小屋', 2, -5, 2.4],
+      ['前常念岳の手前のハシゴ', 36.31919, 137.74076, '前常念岳', 1, 4, 2.4],
+      ['蝶槍の北のハシゴ', 36.30395, 137.72104, '蝶槍', 4, 0, 2.4],
+    ] as const) {
+      const [x, z] = fromLonLat(t, lon, lat), h = nearestTrail(t, x, z), P = h.trail.pts;
+      const at = (i: number) => P[Math.max(0, Math.min(P.length - 1, h.index + i))];
+      const lo = at(back).y > at(fwd).y && /階段|ハシゴ/.test(name) ? [at(fwd), at(back)] : [at(back), at(fwd)];
+      gear(name, [lo[0].x, lo[0].z, up], [lo[1].x, lo[1].z, 0.6], place);
+    }
     // 一ノ沢登山口：見る所と見る先（座標と、その地面からの高さ）
     const ichi = (name: string, a: [number, number, number], b: [number, number, number]) => {
       const s = nearestTrailInside(t, b[0], b[1], 80, 4);

@@ -21,6 +21,21 @@ export const ALPS_SEGS: { kind: 'stairs' | 'board'; a: LL; b: LL; len: number; s
 ] as ['stairs' | 'board', number, number, number, number, number][]).map(([kind, a0, a1, b0, b1, len]) => ({ kind, a: [a0, a1], b: [b0, b1], len, sure: 'verified' }));
 
 /**
+ * 公開の山行記録（YAMAP）の写真の説明と座標から分かった階段・木道。両端は写真の座標で、同じ道の上の a〜b の間に付ける（端は推定）。
+ * 階段は急な所（傾き g より上）、木道はゆるい所（g より下）だけ。verified は 2 件以上の記録の座標が同じ区間でそろう所。
+ * 2026-12-23 に確かめた。記録の番号は data/sources/north-alps-spots.json。写真と文は使わない
+ */
+export const ALPS_RUNS: { name: string; kind: 'stairs' | 'board'; a: LL; b: LL; g: number; sure: 'verified' | 'estimated' }[] = [
+  { name: '三股から蝶ヶ岳への階段（下）', kind: 'stairs', a: [36.30118, 137.75056], b: [36.30195, 137.74329], g: 0.35, sure: 'verified' },
+  { name: '蝶沢の上の階段', kind: 'stairs', a: [36.29026, 137.73421], b: [36.28913, 137.72967], g: 0.4, sure: 'verified' },
+  { name: '燕岳の山頂の下の階段', kind: 'stairs', a: [36.40605, 137.7128], b: [36.40633, 137.71274], g: 0.3, sure: 'verified' },
+  { name: '雲ノ平の木道（テント場〜山荘の先）', kind: 'board', a: [36.4191, 137.58392], b: [36.41416, 137.58822], g: 0.16, sure: 'verified' },
+  { name: '雲ノ平の木道（祖父岳の側）', kind: 'board', a: [36.41335, 137.58718], b: [36.41049, 137.58586], g: 0.16, sure: 'verified' },
+  { name: '双六池の木道', kind: 'board', a: [36.36659, 137.60109], b: [36.36758, 137.6013], g: 0.16, sure: 'verified' },
+  { name: '西穂高口から西穂山荘への木道', kind: 'board', a: [36.26794, 137.61401], b: [36.26795, 137.61362], g: 0.3, sure: 'estimated' },
+];
+
+/**
  * 東鎌尾根の三連ハシゴ（槍ヶ岳へ向かうと、岩の頭から鞍部へ下る）。位置は 5 件の記録の写真の座標が 15 m 以内でそろう。
  * 15 m 間隔の地形では岩の壁がならされてゆるい坂になるので、ハシゴ 3 本（合わせて約 16 m）の高さの壁に戻す。
  * 壁の高さは地形の鞍部と岩の頭の差、傾きは推定
@@ -37,4 +52,25 @@ export function tripleHeight(x: number, z: number, y: number): number {
   while (LIFT[i][0] < s) i++;
   const [s0, d0] = LIFT[i - 1], [s1, d1] = LIFT[i], k = clamp((17 - r) / 13, 0, 1);
   return y + (d0 + ((d1 - d0) * (s - s0)) / (s1 - s0)) * k * k * (3 - 2 * k);
+}
+
+/**
+ * 1 本のハシゴを立てかける小さな岩の段（x, z：ハシゴのまん中、dx, dz：上る向き、up：下と上へずらす高さ）。
+ * 15 m 間隔の地形ではゆるい坂になってハシゴが寝てしまうので、前後 9 m の中で坂を段に寄せる。前後の高さは変わらない。段の高さは推定
+ */
+export const STEPS = [
+  { x: 15977.4, z: 11568.1, dx: -0.923, dz: -0.384, up: 1.5 }, // 前常念岳の手前
+  { x: 14215.9, z: 13263.2, dx: -0.168, dz: 0.986, up: 1.5 }, // 蝶槍の北
+  { x: 11630.2, z: 7301.8, dx: -0.019, dz: -1, up: 1 }, // 大天荘と大天井ヒュッテのあいだ
+] as const;
+export function stepHeight(x: number, z: number, y: number): number {
+  for (const q of STEPS) {
+    const ox = x - q.x, oz = z - q.z;
+    if (Math.abs(ox) > 11 || Math.abs(oz) > 11) continue;
+    const s = ox * q.dx + oz * q.dz, a = Math.abs(s), r = Math.abs(ox * q.dz - oz * q.dx);
+    if (a >= 9 || r >= 7) continue;
+    const k = clamp((7 - r) / 5, 0, 1);
+    return y + Math.sign(s) * q.up * (a < 2.4 ? a / 2.4 : (9 - a) / 6.6) * k * k * (3 - 2 * k);
+  }
+  return y;
 }

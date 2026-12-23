@@ -7849,6 +7849,203 @@
     2875,
     2919
    ]
+  },
+  {
+   "id": "mm_stairs1",
+   "kind": "stairs",
+   "name": "三股から蝶ヶ岳への階段（下）",
+   "start": {
+    "lat": 36.30118,
+    "lon": 137.75056
+   },
+   "end": {
+    "lat": 36.30195,
+    "lon": 137.74329
+   },
+   "basis": "写真の座標 4 件",
+   "sure": "verified",
+   "sources": [
+    "https://yamap.com/activities/33234176",
+    "https://yamap.com/activities/4819608",
+    "https://yamap.com/activities/26534040"
+   ],
+   "note": "公開の山行記録の写真の座標と説明（2026-12-23 に確認）。写真と文は使わない。区間の端と段の数は推定。"
+  },
+  {
+   "id": "mm_stairs2",
+   "kind": "stairs",
+   "name": "蝶沢の上の階段",
+   "start": {
+    "lat": 36.29026,
+    "lon": 137.73421
+   },
+   "end": {
+    "lat": 36.28913,
+    "lon": 137.72967
+   },
+   "basis": "写真の座標 6 件",
+   "sure": "verified",
+   "sources": [
+    "https://yamap.com/activities/34538349",
+    "https://yamap.com/activities/4819608",
+    "https://yamap.com/activities/33234176",
+    "https://yamap.com/activities/40949183",
+    "https://yamap.com/activities/26534040",
+    "https://yamap.com/activities/7718873"
+   ],
+   "note": "公開の山行記録の写真の座標と説明（2026-12-23 に確認）。写真と文は使わない。区間の端と段の数は推定。"
+  },
+  {
+   "id": "tb_stairs",
+   "kind": "stairs",
+   "name": "燕岳の山頂の下の階段",
+   "start": {
+    "lat": 36.40605,
+    "lon": 137.7128
+   },
+   "end": {
+    "lat": 36.40633,
+    "lon": 137.71274
+   },
+   "basis": "写真の座標 2 件が 5 m でそろう",
+   "sure": "verified",
+   "sources": [
+    "https://yamap.com/activities/4537493",
+    "https://yamap.com/activities/32926778"
+   ],
+   "note": "公開の山行記録の写真の座標と説明（2026-12-23 に確認）。写真と文は使わない。区間の端と段の数は推定。"
+  },
+  {
+   "id": "kd_board1",
+   "kind": "board",
+   "name": "雲ノ平の木道（テント場〜山荘の先）",
+   "start": {
+    "lat": 36.4191,
+    "lon": 137.58392
+   },
+   "end": {
+    "lat": 36.41416,
+    "lon": 137.58822
+   },
+   "basis": "写真の座標 5 件",
+   "sure": "verified",
+   "sources": [
+    "https://yamap.com/activities/51259278",
+    "https://yamap.com/activities/12973769",
+    "https://yamap.com/activities/26414959",
+    "https://yamap.com/activities/33123083"
+   ],
+   "note": "公開の山行記録の写真の座標と説明（2026-12-23 に確認）。写真と文は使わない。区間の端と段の数は推定。"
+  },
+  {
+   "id": "kd_board2",
+   "kind": "board",
+   "name": "雲ノ平の木道（祖父岳の側）",
+   "start": {
+    "lat": 36.41335,
+    "lon": 137.58718
+   },
+   "end": {
+    "lat": 36.41049,
+    "lon": 137.58586
+   },
+   "basis": "写真の座標 2 件",
+   "sure": "verified",
+   "sources": [
+    "https://yamap.com/activities/51259278",
+    "https://yamap.com/activities/12973769"
+   ],
+   "note": "公開の山行記録の写真の座標と説明（2026-12-23 に確認）。写真と文は使わない。区間の端と段の数は推定。"
+  },
+  {
+   "id": "sg_board",
+   "kind": "board",
+   "name": "双六池の木道",
+   "start": {
+    "lat": 36.36659,
+    "lon": 137.60109
+   },
+   "end": {
+    "lat": 36.36758,
+    "lon": 137.6013
+   },
+   "basis": "写真の座標 2 件",
+   "sure": "verified",
+   "sources": [
+    "https://yamap.com/activities/7674643",
+    "https://yamap.com/activities/51259278"
+   ],
+   "note": "公開の山行記録の写真の座標と説明（2026-12-23 に確認）。写真と文は使わない。区間の端と段の数は推定。"
+  },
+  {
+   "id": "nh_board",
+   "kind": "board",
+   "name": "西穂高口から西穂山荘への木道",
+   "start": {
+    "lat": 36.26794,
+    "lon": 137.61401
+   },
+   "end": {
+    "lat": 36.26795,
+    "lon": 137.61362
+   },
+   "basis": "写真の座標 1 件",
+   "sure": "estimated",
+   "sources": [
+    "https://yamap.com/activities/4274428"
+   ],
+   "note": "公開の山行記録の写真の座標と説明（2026-12-23 に確認）。写真と文は使わない。区間の長さは推定。"
+  },
+  {
+   "id": "mj_ladder",
+   "kind": "ladder",
+   "name": "前常念岳の手前のハシゴ",
+   "start": {
+    "lat": 36.31919,
+    "lon": 137.74076
+   },
+   "basis": "写真の座標 2 件が 2 m でそろう",
+   "sure": "verified",
+   "sources": [
+    "https://yamap.com/activities/40949183",
+    "https://yamap.com/activities/7718873"
+   ],
+   "note": "公開の山行記録の写真の座標と説明（2026-12-23 に確認）。写真と文は使わない。長さは推定。"
+  },
+  {
+   "id": "cy_ladder",
+   "kind": "ladder",
+   "name": "蝶槍の北のハシゴ",
+   "start": {
+    "lat": 36.30395,
+    "lon": 137.72104
+   },
+   "basis": "写真の座標 1 件",
+   "sure": "estimated",
+   "sources": [
+    "https://yamap.com/activities/7773452"
+   ],
+   "note": "公開の山行記録の写真の座標と説明（2026-12-23 に確認）。写真と文は使わない。長さは推定。"
+  },
+  {
+   "id": "ez_chain",
+   "kind": "chain",
+   "name": "燕山荘の手前の短い鎖場",
+   "start": {
+    "lat": 36.39726,
+    "lon": 137.71932
+   },
+   "end": {
+    "lat": 36.3972,
+    "lon": 137.71922
+   },
+   "basis": "写真の座標 1 件と、近くに 1 か所あるという記述",
+   "sure": "estimated",
+   "sources": [
+    "https://yamap.com/activities/26105582",
+    "https://yamap.com/activities/36109626"
+   ],
+   "note": "公開の山行記録の写真の座標と説明（2026-12-23 に確認）。写真と文は使わない。長さは推定。"
   }
  ],
  "routes": [

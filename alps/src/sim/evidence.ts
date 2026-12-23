@@ -4,7 +4,7 @@ import { PRACTICE } from './practice.ts';
 import { RIDGE_GEAR } from './ridgegear.ts';
 import { koyariRail } from './koyari.ts';
 import { ridgeWeight } from './ridge.ts';
-import { ALPS_SEGS } from './alpsgear.ts';
+import { ALPS_RUNS, ALPS_SEGS } from './alpsgear.ts';
 import { DAM, ICHI, ICHI_LOTS, ICHI_SPOTS } from './ichi.ts';
 import { fromLonLat, placeByName, type Terrain } from './terrain.ts';
 
@@ -51,7 +51,7 @@ const PAD: Record<string, Row> = {
 /** 岩稜の鎖・ハシゴ：あることを確かめた区間と、位置まで決めきれない区間 */
 const GEAR_SURE = /獅子鼻の長いハシゴ|穂高岳山荘のすぐ上/;
 /** 写真に付いた座標が、何件かの記録でそろう所 */
-const GEAR_AT = /三連ハシゴ|西岳の下の長い|ザイテングラートの/;
+const GEAR_AT = /前常念岳の手前|三連ハシゴ|西岳の下の長い|ザイテングラートの/;
 
 const cache = new WeakMap<object, Omit<Evidence, 'd'>[]>();
 function all(t: Terrain): Omit<Evidence, 'd'>[] {
@@ -71,6 +71,7 @@ function all(t: Terrain): Omit<Evidence, 'd'>[] {
       if (k) put(k[0], k[2], ['小槍', 'estimated', '塔の形は標高から 4 m 高くした。登る道・段・懸垂下降の線は推定', ['dem5', 'hutinfo']]);
     }
     for (const g of ALPS_SEGS) { const a = ll(...g.a); put(a.x, a.z, [g.kind === 'stairs' ? '階段' : '木道', 'verified', '区間は地図で確かめた。段の数と形は推定', ['osm']]); }
+    for (const g of ALPS_RUNS) { const a = ll(...g.a); put(a.x, a.z, [g.name, g.sure, g.sure === 'verified' ? '何件かの記録の写真の座標と説明から。区間の端と段の数は推定' : '記録 1 件の写真の座標から。区間の長さは推定', ['yamap', 'dem10']]); }
     for (const h of HUTS) { const p = placeByName(t, h.name); if (p) put(p.x, p.z, HUT[h.name] ?? HUT_REST); }
     if (t.ichi) {
       put(ICHI.x, ICHI.z, ['一ノ沢登山口', 'verified', '位置は地図の道の終点と、記録の写真の座標。建物の形は写真から。寸法と細かい位置は推定', ['vector', 'yamap']]);

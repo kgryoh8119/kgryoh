@@ -12,7 +12,7 @@ interface Gear {
   /** 鎖：区間の終わり */
   b?: LL;
   /** ハシゴ：長さ（m）。a のそば（25 m）のいちばん急な所に掛ける */
-  len?: number;
+  len?: number; r?: number;
 }
 
 export const RIDGE_GEAR: Gear[] = [
@@ -58,6 +58,10 @@ export const RIDGE_GEAR: Gear[] = [
   { name: '東鎌尾根の三連ハシゴ', kind: 'ladder', a: [36.33727, 137.66481], len: 15 },
   { name: '西岳の下の長いハシゴ', kind: 'ladder', a: [36.33685, 137.67745], len: 5 },
   { name: '西岳の下の鎖場', kind: 'chain', a: [36.33718, 137.67708], b: [36.337, 137.67727] },
+  // ---- 前常念岳・蝶槍・燕山荘の手前（前常念は写真の座標 2 件が 2 m でそろう。ほかは 1 件）
+  { name: '前常念岳の手前のハシゴ', kind: 'ladder', a: [36.31919, 137.74076], len: 5, r: 9 },
+  { name: '蝶槍の北のハシゴ', kind: 'ladder', a: [36.30395, 137.72104], len: 5, r: 9 },
+  { name: '燕山荘の手前の短い鎖場', kind: 'chain', a: [36.39726, 137.71932], b: [36.3972, 137.71922] },
   // ---- 大天井岳・左俣岳（それぞれ記録 1 件の写真の座標）
   { name: '大天荘と大天井ヒュッテのあいだのハシゴ', kind: 'ladder', a: [36.35788, 137.69208], len: 5 },
   { name: '左俣岳のやせた所の鎖', kind: 'chain', a: [36.35837, 137.62262], b: [36.35828, 137.62252] },
@@ -88,7 +92,7 @@ export function applyRidgeGear(t: Terrain, paths: { pts: TrailPt[]; oneway?: unk
     let best: TrailPt[] | null = null, bg = 0;
     for (const tr of list) for (let i = 0; i + n < tr.pts.length; i++) {
       const m = tr.pts[i];
-      if (Math.hypot(m.x - a.x, m.z - a.z) > 25) continue;
+      if (Math.hypot(m.x - a.x, m.z - a.z) > (g.r ?? 25)) continue;
       const k = Math.abs(tr.pts[i + n].y - m.y) / Math.max(1, tr.pts[i + n].s - m.s);
       if (k > bg) { bg = k; best = tr.pts.slice(i, i + n + 1); }
     }

@@ -8,7 +8,7 @@ import { clamp, smoothstep } from './noise.ts';
 import { TONO_AT, practiceOf } from './practice.ts';
 import { layoutTono, tonoOpen, type Tono } from './tonodake.ts';
 import type { RegionId } from './regions.ts';
-import { TRIPLE } from './alpsgear.ts';
+import { STEPS, TRIPLE } from './alpsgear.ts';
 import { DAM, ICHI, ICHI_BLDS, ICHI_LOTS, ICHI_SPOTS, ichiXZ } from './ichi.ts';
 import { addBuildings, bldsNear, seat, type BldKind } from './buildings.ts';
 import { F, S, V, heightBase, insideHut, nearestTrail, trailDistAt, type HutBox, type Terrain } from './terrain.ts';
@@ -570,6 +570,13 @@ export function addLandmarks(t: Terrain) {
   for (const q of def.buses ?? []) { const b = { ...xz(q.at), yaw: q.yaw }; M.buses.push(b); solid(t, b, 1.25, 5.2); }
   if (t.ichi) {
     ichiMarks(t, M);
+    // 1 本のハシゴの岩の段：両わきと上のふちの岩（形と数は推定）
+    STEPS.forEach((q, j) => {
+      for (let i = 0; i < 22; i++) {
+        const s = -2.6 + 5.6 * hash(i, j, 91), r = (1.1 + 4.2 * hash(i, j, 92) ** 1.2) * (i & 1 ? 1 : -1);
+        M.crops.push({ x: q.x + q.dx * s - q.dz * r, z: q.z + q.dz * s + q.dx * r, s: 0.45 + 0.75 * hash(i, j, 93), seed: 1000 + j * 40 + i });
+      }
+    });
     // 東鎌尾根の三連ハシゴの壁：ハシゴの両わきの角ばった岩と、上の岩の塔（形と数は推定）
     for (let i = 0; i < 84; i++) {
       const s = -7 + 17 * hash(i, 7, 81), r = (1.5 + 8 * hash(i, 7, 82) ** 1.3) * (i & 1 ? 1 : -1);

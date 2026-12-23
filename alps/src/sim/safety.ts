@@ -6,7 +6,7 @@ import { hutStaffed } from './huts.ts';
 import { edgeCost, neighbors, outsideCost, Heap, type Route } from './route.ts';
 import { sunTimes, type SeasonDef } from './season.ts';
 import type { GameState } from './state.ts';
-import { nearestTrail, type Place, type Terrain } from './terrain.ts';
+import { fromLonLat, nearestTrail, type Place, type Terrain } from './terrain.ts';
 
 /** 休憩を入れた、コースタイムの倍率 */
 const REST = 1.3;
@@ -87,6 +87,12 @@ export function placeH(r: Route, p: Place): number {
 
 // ---------------------------------------------------------------- 途中で下りられる道
 
+/**
+ * 地図の範囲の外の下山口。範囲の端で道が切れる所と、そこから先の時間（休憩を除く、推定：直線 5.9 km の平らな道を約 7 km とみて）。
+ * ゲームではそこまで歩けないので、場所の一覧には入れず、下りられる道の案内だけに使う
+ */
+const OUT_HEADS = [{ region: 'alps', name: '高瀬ダム（地図の外）', at: [36.42141, 137.68333], h: 1.8 }] as const;
+
 const trees = new WeakMap<object, Down>();
 interface Down { sec: Float64Array; next: Int32Array; head: Int32Array; heads: Place[] }
 /** すべての道の点から、登山口までの時間と、次に進む点 */
@@ -99,6 +105,13 @@ function downTree(t: Terrain): Down {
     const hit = nearestTrail(t, p.x, p.z), k = hit.trail.node0 + hit.index;
     sec[k] = 0; head[k] = i; heap.push(k, 0);
   });
+  for (const o of OUT_HEADS) {
+    if (o.region !== t.region.id) continue;
+    const [x, z] = fromLonLat(t, o.at[1], o.at[0]), hit = nearestTrail(t, x, z), k = hit.trail.node0 + hit.index;
+    if (hit.dist > 40 || !(sec[k] > o.h * 3600)) continue;
+    heads.push({ id: o.name, name: o.name, kind: 'trailhead', kana: '', x: hit.pt.x, z: hit.pt.z, y: hit.pt.y });
+    sec[k] = o.h * 3600; head[k] = heads.length - 1; heap.push(k, sec[k]);
+  }
   const done = new Uint8Array(g.n);
   while (heap.size) {
     const k = heap.pop();
