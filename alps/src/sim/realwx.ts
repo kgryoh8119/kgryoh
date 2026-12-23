@@ -84,7 +84,7 @@ export function wxOn(t: WxTable, date: string, alt: number): { ok: true; wx: Rea
     const hourly = t.cols.h1?.def.step === 1;
     const gas = !wet && f > 0.5 && h1 !== null && (h1 >= (hourly ? 93 : 85) || (!hourly && h1 >= 60 && sun !== null && sun < 0.5 && clock >= 11 && month >= 6 && month <= 9));
     const cold = temp <= 1;
-    hours.push({ temp: +temp.toFixed(1), hum: Math.round(clamp(hum, 0, 100)), rain: cold ? 0 : rain, snow: cold ? rain : 0, cloud: Math.round(cloud), gas, wind: +wind.toFixed(1) });
+    hours.push({ temp: +temp.toFixed(1), hum: Math.round(clamp(wet || gas ? Math.max(hum, 92) : hum, 0, 100)), rain: cold ? 0 : rain, snow: cold ? rain : 0, cloud: Math.round(cloud), gas, wind: +wind.toFixed(1) });
   }
   if (hours.length < 24) return no('この日は、観測の記録が欠けています。別の日を選んでください');
   return { ok: true, wx: { src: 'jma', date, alt, hours } };

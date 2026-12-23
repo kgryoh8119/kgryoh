@@ -842,7 +842,7 @@ export function createPlanUi(opts: {
     pro.open = planPro;
     const st = STAY_LABEL[plan.stay] + (plan.nights ? ` ${plan.nights}泊` : '');
     pro.innerHTML = `<summary><b>⚙ くわしい設定</b><small>人数・泊まり方・出発時刻・遊び方・天気・ハプニング（詳しい人向け）</small>
-      <span class="now">${plan.party === 1 ? 'ソロ' : `${plan.party}人`}・${esc(st)}・${hhmm(plan.startHour)} 出発・${esc(PLAY_MODES[plan.play].label)}・天気${plan.weather === 'auto' ? 'は季節どおり' : `：${esc(WEATHER[plan.weather].label)}`}・ハプニング${['なし', 'ふつう', '多い'][plan.hazard]}</span></summary>`;
+      <span class="now">${plan.party === 1 ? 'ソロ' : `${plan.party}人`}・${esc(st)}・${hhmm(plan.startHour)} 出発・${esc(PLAY_MODES[plan.play].label)}・天気${plan.real ? `：${plan.real.date.replace(/-/g, '/')} の記録` : plan.weather === 'auto' ? 'は季節どおり' : `：${esc(WEATHER[plan.weather].label)}`}・ハプニング${['なし', 'ふつう', '多い'][plan.hazard]}</span></summary>`;
     pro.addEventListener('toggle', () => { planPro = pro.open; try { localStorage.setItem('alps-planpro', planPro ? '1' : '0'); } catch { /* 保存できない */ } });
     const body2 = document.createElement('div');
     pro.appendChild(body2);
