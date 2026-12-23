@@ -9,6 +9,7 @@ import { DAM, ICHI, ICHI_LOTS, ICHI_SPOTS } from './ichi.ts';
 import { yokXZ } from './yokoo.ts';
 import { shiXZ } from './shinmura.ts';
 import { TAS } from './tashiro.ts';
+import { HAISHO, OKU, TORII } from './okumiya.ts';
 import { fromLonLat, placeByName, type Terrain } from './terrain.ts';
 
 export type Sure = 'verified' | 'estimated';
@@ -78,6 +79,13 @@ function all(t: Terrain): Omit<Evidence, 'd'>[] {
     for (const h of HUTS) { const p = placeByName(t, h.name); if (p) put(p.x, p.z, HUT[h.name] ?? HUT_REST); }
     if (t.yokoo) put(...yokXZ(36, 0), ['横尾大橋', 'verified', '位置・長さ（塔から塔まで 72 m）・吊り材の間隔・石段の形は空中写真で、塔の高さと段の数は記録の写真で測った。床と水面の標高、対岸の坂、部材の太さは推定', ['photo', 'dem5', 'osm']]);
     if (t.kappa) put(TAS.x, TAS.z, ['穂高橋と田代橋', 'verified', '中州をはさんで並ぶ 2 本の橋。位置・長さ・幅は空中写真、岸と中州の高さは測量の標高で測った。床の高さ、桁の厚み、欄干の寸法は写真からの推定', ['photo', 'dem5']]);
+    if (t.kappa) {
+      put(HAISHO.x, HAISHO.z, ['穂高神社奥宮', 'estimated', '社務所・休憩所・本殿の位置と大きさは地図の外形から、拝所・本殿・狛犬・社務所の形は旅の記録の写真から。拝所の細かい位置、高さ、色は推定', ['vector', 'photo', 'search']]);
+      put(TORII.x, TORII.z, ['奥宮の鳥居', 'estimated', '柱・笠木・金具の形は写真から。位置（8 m ほどのずれがありうる）と高さは推定', ['photo', 'search']]);
+      put(OKU.x, OKU.z, ['明神池', 'verified', '岸の形・浅い砂地・岩の小島・桟橋・御船の位置は空中写真、水面の高さは測量の標高で測った。水の深さ、小島の木、流木と立ち枯れの木の形は推定', ['photo', 'dem5']]);
+      put(6543, 19668, ['上高地バスターミナル', 'estimated', '駐車場の区画線・舗装・屋根の形・テーブルの並びは空中写真、建物の位置は地図の外形、インフォメーションセンターと観光センターの形は旅の記録の写真から。高さ・色・お手洗いと郵便局の細かい形、停まっているバスと車の数は推定', ['photo', 'vector', 'search']]);
+      put(6885, 19290, ['上高地ビジターセンター', 'estimated', '屋根の形・明かり取り・前のテラスは空中写真から。壁・窓・縁側・石の腰は、外から撮った写真が見つからず推定', ['photo', 'vector']]);
+    }
     if (t.shin) put(...shiXZ(40, 0), ['新村橋（架け替え前の吊り橋）', 'verified', '本物は 2022 年の秋から通行止めで、アーチ橋に架け替えている途中。ゲームでは前の吊り橋のまま渡れる。長さ（塔から塔まで 80 m）と柱の間隔は空中写真で、塔の高さは記録の写真で測った。床の標高と部材の太さは推定', ['photo', 'dem5', 'yamap', 'search']]);
     if (t.ichi) {
       put(ICHI.x, ICHI.z, ['一ノ沢登山口', 'verified', '位置は地図の道の終点と、記録の写真の座標。建物の形は写真から。寸法と細かい位置は推定', ['vector', 'yamap']]);

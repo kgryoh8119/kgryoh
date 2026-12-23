@@ -8,6 +8,7 @@ import { treesNear } from '../src/sim/trees.ts';
 import { AZUSA, AZUSA_AL, AZUSA_RLE } from '../src/sim/azusa-bed.ts';
 import { azusaAt, azusaIn, azusaShore } from '../src/sim/azusa.ts';
 import { TAS, TAS_SPANS, tasShore, tasUV, tasWalkY, tasXZ } from '../src/sim/tashiro.ts';
+import { okuNear } from '../src/sim/okumiya.ts';
 
 const D = new URL('../public/data/alps/', import.meta.url);
 let t: Terrain;
@@ -37,7 +38,7 @@ describe('梓川の形', () => {
   it('升の印と、足もとの岸の線がそろう。林の中に水面の升が残らない', () => {
     let water = 0, bad = 0;
     for (let z = 14010; z < 20600; z += 15) for (let x = 4905; x < 12600; x += 15) {
-      if (!azusaIn(x, z) || tasShore(x, z)) continue;
+      if (!azusaIn(x, z) || tasShore(x, z) || okuNear(x, z)) continue; // 田代池・明神池は、それぞれの岸の線で確かめる
       const k = Math.round(z / t.cell) * t.nx + Math.round(x / t.cell);
       if (!(t.flags[k] & F.WATER)) continue;
       water++;

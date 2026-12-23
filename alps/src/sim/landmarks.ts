@@ -6,6 +6,8 @@ import { myoXZ } from './myojin.ts';
 import { yokClear, yokXZ } from './yokoo.ts';
 import { shiClear, shiXZ } from './shinmura.ts';
 import { tasClear } from './tashiro.ts';
+import { OKU_YARD, TORII, okuSolids } from './okumiya.ts';
+import { KAMI_BUSES, KAMI_CARS, KAMI_FENCES, KAMI_PLAZA, KAMI_TABLES, OWN_BOARD, kamiSolids, offAz } from './kamiterm.ts';
 import type { CoreJson } from './data.ts';
 import { clamp, smoothstep } from './noise.ts';
 import { TONO_AT, practiceOf } from './practice.ts';
@@ -34,9 +36,9 @@ export function plazaD(q: Marks['plazas'][number], x: number, z: number) {
   return Math.min(hw - Math.abs(dx * c - dz * s), hd - Math.abs(dx * s + dz * c));
 }
 /** 広場のふち（外 0 〜 中 1）。道の帯はここで地面の下へもぐる */
-export const plazaIn = (t: Terrain, x: number, z: number) => (t.marks ? t.marks.plazas.reduce((m, q) => q.kind === 'field' ? m : Math.max(m, q.rect ? smoothstep(2.5, 4, plazaD(q, x, z)) : smoothstep(0.97, 0.83, plazaU(q, x, z))), 0) : 0);
+export const plazaIn = (t: Terrain, x: number, z: number) => (t.marks ? t.marks.plazas.reduce((m, q) => q.kind === 'field' ? m : Math.max(m, q.own || q.c ? smoothstep(-0.4, 0.8, plazaD(q, x, z)) : q.rect ? smoothstep(2.5, 4, plazaD(q, x, z)) : smoothstep(0.97, 0.83, plazaU(q, x, z))), 0) : 0);
 /** 舗装の広場の中か（道の帯・道ばたの草を描かない） */
-export const onPlaza = (t: Terrain, x: number, z: number) => !!t.marks && t.marks.plazas.some((q) => q.kind !== 'field' && plazaU(q, x, z) < 0.82);
+export const onPlaza = (t: Terrain, x: number, z: number) => !!t.marks && t.marks.plazas.some((q) => q.kind !== 'field' && (q.own || q.c ? plazaD(q, x, z) > 0.3 : plazaU(q, x, z) < 0.82));
 /** 山頂の、一面に踏まれて土の出た所か（道と広場の区別がないので、登山道の帯・道ばたの草を描かない） */
 export const onBare = (t: Terrain, x: number, z: number) => onPlaza(t, x, z) || (!!t.marks?.tono && tonoOpen(t.marks.tono, x, z)) || (!!t.marks && t.marks.worn.some((q) => q.k >= 0.5 && Math.hypot(q.x - x, q.z - z) < q.r * 0.7));
 
@@ -78,11 +80,12 @@ export interface Marks {
   rails: Rail[];
   ropes: Rope[];
   /** 舗装の広場 */
-  plazas: (XZ & { r: number; kind: PlazaKind; rect?: [number, number, number] })[];
+  /** c は敷石の色（sRGB。なければ種類の色） */
+  plazas: (XZ & { r: number; kind: PlazaKind; rect?: [number, number, number]; c?: [number, number, number]; /** 舗装は kamiterm.ts が描く（ふちがくっきりしている） */ own?: boolean })[];
   /** 踏まれて土の出た草地（山頂の広場） */
   worn: (XZ & { r: number; k: number; red: boolean })[];
   /** 机とベンチ。yaw は長い向き */
-  tables: (XZ & { yaw: number })[];
+  tables: (XZ & { yaw: number; /** 焦げ茶（上高地の広場） */ dark?: boolean })[];
   benches: (XZ & { yaw: number })[];
   /** 塔ノ岳の山頂の広場 */
   tono: Tono | null;
@@ -113,6 +116,8 @@ export interface Marks {
   statue: (XZ & { yaw: number }) | null;
   /** 稜線の岩。s は大きさ（m） */
   crops: (XZ & { s: number; seed: number })[];
+  /** 穂高神社奥宮の鳥居（yaw は通る向き） */
+  okuTorii: (XZ & { yaw: number }) | null;
   /** 木を生やさない所（線路と索道の下、見晴らし）。5 m 四方の番号 */
   noTree: Set<number>;
 }
@@ -169,8 +174,7 @@ const DEFS: Partial<Record<RegionId, Def>> = {
       { note: '新穂高ロープウェイの第 1 区間（OSM way 60671889）。箱の間隔・支柱の高さは推定', kind: 'gondola', gap: 7, h: 16, every: 600, speed: 5, posts: [[36.285849, 137.5753], [36.284962, 137.576844], [36.284413, 137.577801], [36.283612, 137.579195], [36.283179, 137.57995]] },
       { note: '同じく第 2 区間（OSM way 60671890）', kind: 'gondola', gap: 7, h: 30, every: 2700, speed: 7, posts: [[36.282313, 137.580751], [36.278986, 137.585908], [36.274871, 137.591837], [36.269927, 137.599], [36.268049, 137.601736]] },
     ],
-    plazas: [{ at: [36.24592, 137.63508], r: 24, kind: 'asphalt' }, { at: [36.24618, 137.6348], r: 24, kind: 'asphalt' },
-      { at: [36.28638, 137.57559], r: 16, kind: 'asphalt' }, { at: [36.2827, 137.57486], r: 17, kind: 'asphalt' }, { at: [36.28383, 137.57482], r: 11, kind: 'asphalt' }, { at: [36.27888, 137.57274], r: 26, kind: 'asphalt' }, { at: [36.27774, 137.57244], r: 14, kind: 'asphalt' },
+    plazas: [{ at: [36.28638, 137.57559], r: 16, kind: 'asphalt' }, { at: [36.2827, 137.57486], r: 17, kind: 'asphalt' }, { at: [36.28383, 137.57482], r: 11, kind: 'asphalt' }, { at: [36.27888, 137.57274], r: 26, kind: 'asphalt' }, { at: [36.27774, 137.57244], r: 14, kind: 'asphalt' },
       { at: [36.39252, 137.74707], r: 17, kind: 'asphalt' }, { at: [36.30397, 137.76531], r: 24, kind: 'asphalt' }],
     styles: [
       { at: [36.24272, 137.62842], kind: 'alpine', h: 8.6, roof: 3, all: 45 },
@@ -197,8 +201,7 @@ const DEFS: Partial<Record<RegionId, Def>> = {
       { at: [36.28583, 137.5752], text: 'ロープウェイのりば' }, { at: [36.28361, 137.57489], text: '登山センター' }, { at: [36.28418, 137.57475], text: '日帰り温泉' }, { at: [36.28512, 137.57494], text: '宿' }, { at: [36.28393, 137.57365], text: '宿' }, { at: [36.27788, 137.57131], text: '宿' },
       { at: [36.26806, 137.60175], text: '西穂高口駅' }, { at: [36.39408, 137.74637], text: '宿' }, { at: [36.39287, 137.74695], text: '日帰り温泉' },
     ],
-    buses: [{ at: [36.24606, 137.63493], yaw: 0.7 }, { at: [36.24612, 137.63484], yaw: 0.7 }, { at: [36.24618, 137.63475], yaw: 0.7 }],
-    posts: [{ at: [36.24703, 137.62666], text: 'ウェストン碑' }, { at: [36.24884, 137.63814], text: '河童橋', sub: '標高 1,505 m' }, { at: [36.2497, 137.6702], text: '明神', sub: '徳沢・横尾へ' }, { at: [36.25332, 137.6644], text: '明神池' },
+    posts: [{ at: [36.24703, 137.62666], text: 'ウェストン碑' }, { at: [36.24884, 137.63814], text: '河童橋', sub: '標高 1,505 m' }, { at: [36.2497, 137.6702], text: '明神', sub: '徳沢・横尾へ' }, { at: [36.25345, 137.66411], text: '明神池' },
       { at: [36.2834, 137.57482], text: '登山届ポスト', sub: '出発前に提出を' }, { at: [36.39262, 137.74722], text: '登山届ポスト', sub: '出発前に提出を' }, { at: [36.30378, 137.75836], text: '登山届ポスト', sub: '出発前に提出を' }],
     heads: [{ near: '三股登山口', what: ['登山相談所', 'お手洗い'] }, { near: '中房温泉', what: ['お手洗い'], at: [36.39283, 137.74706] }, { near: '雲ノ平キャンプ場', what: ['お手洗い'], at: [36.41705, 137.58592] }],
     stones: [{ at: [36.24712, 137.6266], s: 3.4 }],
@@ -465,7 +468,7 @@ export function addLandmarks(t: Terrain) {
   const def = DEFS[t.region.id];
   if (!def) return;
   const xz = toXZ(t);
-  const M: Marks = { rails: [], ropes: [], plazas: [], worn: [], tables: [], benches: [], tono: null, fences: [], dikes: [], boards: [], terminal: null, bridge: null, deer: [], bits: [], cars: [], buses: [], statue: null, crops: [], noTree: new Set() };
+  const M: Marks = { rails: [], ropes: [], plazas: [], worn: [], tables: [], benches: [], tono: null, fences: [], dikes: [], boards: [], terminal: null, bridge: null, deer: [], bits: [], cars: [], buses: [], statue: null, crops: [], okuTorii: null, noTree: new Set() };
   t.marks = M;
   const peak = (n: string) => t.places.find((p) => p.name === n && p.kind === 'peak');
   const inBox = (x: number, z: number, m: number) => t.huts.some((hb) => insideHut(hb, x, z, m)) || bldsNear(t, x, z, m).some((hb) => insideHut(hb, x, z, m));
@@ -601,6 +604,12 @@ export function addLandmarks(t: Terrain) {
     const look = Math.hypot(pl.x - p.x, pl.z - p.z) < 70 && pl !== p ? pl : nearestTrail(t, p.x, p.z).pt;
     const hb = bldsNear(t, p.x, p.z, 12).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
     if (!hb) continue;
+    const ob = hb.own ? OWN_BOARD[hb.own] : undefined;
+    if (ob) {
+      const [x, z] = offAz(hb.x, hb.z, 180 - (hb.rot * 180) / Math.PI, ...ob.at);
+      M.boards.push({ x, z, yaw: ((180 - ob.face) * Math.PI) / 180, y: hb.floor, h: ob.h, w: Math.min(4.4, 0.36 * q.text.length + 0.4), th: 0.46, post: false, text: q.text });
+      continue;
+    }
     let by = hb.rot, bh = hb.hd, bd = -Infinity;
     for (let k = 0; k < 4; k++) {
       const y = hb.rot + (k * Math.PI) / 2, d = Math.sin(y) * (look.x - hb.x) + Math.cos(y) * (look.z - hb.z);
@@ -637,6 +646,27 @@ export function addLandmarks(t: Terrain) {
   if (t.myojin) {
     for (const s of [-1, 1]) for (let u = 26; u <= 41; u += 2.5) for (let v = -6; v <= 6; v += 3) { const [x, z] = myoXZ(s * u, v); clear(x, z, 3); }
     for (let v = -24; v <= 24; v += 3) { const [x, z] = myoXZ(32, v); clear(x, z, 5); }
+  }
+  // 穂高神社奥宮：参道をまたぐ鳥居、砂利の境内、拝所・狛犬・柵
+  if (t.kappa) {
+    const hit = nearestTrail(t, TORII.x, TORII.z), P = hit.trail.pts, a = P[Math.max(0, hit.index - 2)], b = P[Math.min(P.length - 1, hit.index + 2)];
+    // 拝所の側（北）を向く
+    const f = b.z < a.z ? 1 : -1, yaw = Math.atan2((b.x - a.x) * f, (b.z - a.z) * f);
+    M.okuTorii = { x: hit.pt.x, z: hit.pt.z, yaw };
+    for (const s of [-1, 1]) solid(t, { x: hit.pt.x + Math.cos(yaw) * s * TORII.half, z: hit.pt.z - Math.sin(yaw) * s * TORII.half, yaw }, 0.25, 0.25);
+    clear(hit.pt.x, hit.pt.z, 6);
+    for (const q of OKU_YARD) M.plazas.push({ x: q.x, z: q.z, r: Math.hypot(q.hw, q.hd) + 1, kind: 'gravel', rect: [q.hw + 0.7, q.hd + 0.7, ((180 - q.az) * Math.PI) / 180] });
+    for (const [x, z, az, hw, hd] of okuSolids()) solid(t, { x, z, yaw: ((180 - az) * Math.PI) / 180 }, hw, hd);
+  }
+  // 上高地バスターミナルとビジターセンター：舗装、バスと車、テーブル、柵
+  if (t.kappa) {
+    const yaw = (az: number) => ((180 - az) * Math.PI) / 180;
+    for (const q of KAMI_PLAZA) M.plazas.push({ x: q.x, z: q.z, r: Math.hypot(q.hw, q.hd) + 1, kind: q.kind, rect: q.own ? [q.hw, q.hd, yaw(q.az)] : [q.hw + 0.7, q.hd + 0.7, yaw(q.az)], c: q.c, own: q.own });
+    for (const q of KAMI_BUSES) { const b = { x: q.x, z: q.z, yaw: yaw(q.az) }; M.buses.push(b); solid(t, b, 1.25, 5.2).summer = true; }
+    for (const q of KAMI_CARS) { const c = { x: q.x, z: q.z, yaw: yaw(q.az), c: q.c }; M.cars.push(c); solid(t, c, 0.9, 2.15).summer = true; }
+    for (const q of KAMI_TABLES) M.tables.push({ x: q.x, z: q.z, yaw: yaw(q.az) + Math.PI / 2, dark: true });
+    for (const f of KAMI_FENCES) M.fences.push(f.map(([x, z]) => ({ x, z })));
+    for (const [x, z, az, hw, hd] of kamiSolids()) solid(t, { x, z, yaw: yaw(az) }, hw, hd);
   }
   // 横尾大橋：石段と広場、橋の下の草地、川原
   if (t.yokoo) for (const [u, v, r] of yokClear()) { const [x, z] = yokXZ(u, v); clear(x, z, r); }

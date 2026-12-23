@@ -3,6 +3,8 @@
 // 手を貸すと、何が危ないのかが分かり、コネや勲章になる。割合はすべてゲーム上の推定
 import { KAPPA, KAPPA_PEOPLE, kappaXZ } from './kappabashi.ts';
 import { MYO, MYO_PEOPLE, myoXZ } from './myojin.ts';
+import { OKU_PEOPLE } from './okumiya.ts';
+import { TERM_PEOPLE, VC_PEOPLE } from './kamiterm.ts';
 import { YOK, YOK_PEOPLE, yokXZ } from './yokoo.ts';
 import { SHI, SHI_PEOPLE, shiXZ } from './shinmura.ts';
 import { chance, pick } from './rng.ts';
@@ -94,9 +96,13 @@ const xz = (t: Terrain, [lat, lon]: [number, number]) => ({ x: (lon - t.meta.lon
 export function crowdsOf(t: Terrain): (Crowd & { x: number; z: number })[] {
   if (t.kappa) {
     const on = (P: typeof KAPPA_PEOPLE, f: typeof kappaXZ) => P.map((p) => { const [x, z] = f(p.u, p.v), [ax, az] = f(p.u + p.to[0], p.v + p.to[1]); return { x, z, heading: Math.atan2(ax - x, az - z) }; });
+    const see = (P: readonly { x: number; z: number; to: [number, number] }[]) => P.map((p) => ({ x: p.x, z: p.z, heading: Math.atan2(p.to[0] - p.x, p.to[1] - p.z) }));
     return [
       { name: '河童橋', at: [0, 0], r: 32, n: KAPPA_PEOPLE.length, spots: on(KAPPA_PEOPLE, kappaXZ), x: KAPPA.x, z: KAPPA.z },
       { name: '明神橋', at: [0, 0], r: 36, n: MYO_PEOPLE.length, spots: on(MYO_PEOPLE, myoXZ), x: MYO.x, z: MYO.z },
+      { name: '穂高神社奥宮', at: [0, 0], r: 40, n: OKU_PEOPLE.length, spots: see(OKU_PEOPLE), x: 9127, z: 18873 },
+      { name: '上高地バスターミナル', at: [0, 0], r: 45, n: TERM_PEOPLE.length, spots: see(TERM_PEOPLE), x: 6543, z: 19668 },
+      { name: '上高地ビジターセンター', at: [0, 0], r: 30, n: VC_PEOPLE.length, spots: see(VC_PEOPLE), x: 6876, z: 19283 },
       { name: '横尾大橋', at: [0, 0], r: 60, n: YOK_PEOPLE.length, spots: on(YOK_PEOPLE, yokXZ), x: YOK.x, z: YOK.z },
       { name: '新村橋', at: [0, 0], r: 60, n: SHI_PEOPLE.length, spots: on(SHI_PEOPLE, shiXZ), x: SHI.x, z: SHI.z },
     ];

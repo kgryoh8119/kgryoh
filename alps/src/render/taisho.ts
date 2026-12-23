@@ -7,8 +7,9 @@ import { hash2 } from '../sim/trees.ts';
 
 const GREY = new THREE.Color().setRGB(132 / 255, 126 / 255, 116 / 255, THREE.SRGBColorSpace);
 
-export function buildDeadTree(b: Buf, q: DeadTree, near: boolean) {
-  const y0 = taishoHeight(q.x, q.z, TAISHO.level) - 0.4, top = TAISHO.level + q.h, H = top - y0;
+/** at：ほかの池（明神池）の水面と底の高さ */
+export function buildDeadTree(b: Buf, q: DeadTree, near: boolean, w?: { level: number; bed: number }) {
+  const L = w?.level ?? TAISHO.level, y0 = (w?.bed ?? taishoHeight(q.x, q.z, L)) - 0.4, top = L + q.h, H = top - y0;
   const dx = Math.cos(q.yaw) * q.lean, dz = Math.sin(q.yaw) * q.lean;
   const at = (f: number): V3 => {
     const w = (hash2(q.seed, Math.round(f * 8), 5) - 0.5) * 0.12 * f;
@@ -21,8 +22,8 @@ export function buildDeadTree(b: Buf, q: DeadTree, near: boolean) {
   const n = 2 + Math.floor(hash2(q.seed, 1, 6) * 5);
   for (let i = 0; i < n; i++) {
     const f = 0.5 + 0.46 * hash2(q.seed, i, 7), p = at(f);
-    if (p[1] < TAISHO.level + 0.4) continue;
-    const a = hash2(q.seed, i, 8) * Math.PI * 2, L = 0.15 + 0.75 * hash2(q.seed, i, 9) ** 2;
-    b.bar(p, [p[0] + Math.cos(a) * L, p[1] + L * (0.15 + 0.4 * hash2(q.seed, i, 10)), p[2] + Math.sin(a) * L], 0.012 + q.r * 0.1, GREY, 0.92);
+    if (p[1] < L + 0.4) continue;
+    const a = hash2(q.seed, i, 8) * Math.PI * 2, l = 0.15 + 0.75 * hash2(q.seed, i, 9) ** 2;
+    b.bar(p, [p[0] + Math.cos(a) * l, p[1] + l * (0.15 + 0.4 * hash2(q.seed, i, 10)), p[2] + Math.sin(a) * l], 0.012 + q.r * 0.1, GREY, 0.92);
   }
 }

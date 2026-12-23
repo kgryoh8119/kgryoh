@@ -5,7 +5,9 @@ import { leafCrowd } from '../sim/folk.ts';
 import { nightMul } from '../sim/crowd.ts';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { clamp, smoothstep } from '../sim/noise.ts';
-import { S, V, heightAt, heightBase, insideHut, type Terrain, type HutBox } from '../sim/terrain.ts';
+import { okuNoPlant } from '../sim/okumiya.ts';
+import { kamiNoPlant } from '../sim/kamiterm.ts';
+import { S, trailDistAt, V, heightAt, heightBase, insideHut, type Terrain, type HutBox } from '../sim/terrain.ts';
 import type { GameState } from '../sim/state.ts';
 import { LAYER_FAR, LAYER_NEAR, patchMaterial, srgb } from './shared.ts';
 
@@ -486,7 +488,7 @@ export function createProps(): Props {
       if (Math.hypot(x - px, z - pz) > R || x < 0 || z < 0 || x > t.width || z > t.depth) continue;
       const i = cellAt(x, z);
       if (t.ground[i] !== S.FOREST || t.trailDist[i] < 2.2 || t.snow[i] > 0.35) continue;
-      if (!inNear(x, z, 2) || inOpen(x, z, 55) || onBare(t, x, z)) continue;
+      if (!inNear(x, z, 2) || inOpen(x, z, 55) || onBare(t, x, z) || (t.kappa && (okuNoPlant(x, z) || kamiNoPlant(x, z))) || (t.trailDist[i] < 14 && trailDistAt(t, x, z) < 1.3)) continue;
       const y0 = heightAt(t, x, z);
       const r = hash2(gx, gz, 63);
       const patch = patchN(x / 22, z / 22) + 0.35 * patchN(x / 7, z / 7);
@@ -515,7 +517,7 @@ export function createProps(): Props {
       const x = (gx + hash2(gx, gz, 72)) * SP2, z = (gz + hash2(gx, gz, 73)) * SP2;
       if (Math.hypot(x - px, z - pz) > R || x < 4 || z < 4 || x > t.width - 4 || z > t.depth - 4) continue;
       const i = cellAt(x, z);
-      if (t.ground[i] !== S.FOREST || t.trailDist[i] < 5 || t.snow[i] > 0.5 || !inNear(x, z, 6) || inOpen(x, z, 45)) continue;
+      if (t.ground[i] !== S.FOREST || t.trailDist[i] < 5 || t.snow[i] > 0.5 || !inNear(x, z, 6) || inOpen(x, z, 45) || (t.kappa && (okuNoPlant(x, z) || kamiNoPlant(x, z)))) continue;
       const len = 3 + 4 * hash2(gx, gz, 74), rad = 0.12 + 0.18 * hash2(gx, gz, 75);
       // 等高線の向き（斜面を転がらない向き）に寝かせる
       const dhx = heightAt(t, x + 1, z) - heightAt(t, x - 1, z), dhz = heightAt(t, x, z + 1) - heightAt(t, x, z - 1);

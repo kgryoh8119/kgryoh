@@ -24,6 +24,20 @@ export function seat(t: Terrain, hb: HutBox) {
   return hb;
 }
 
+/** 専用の形で描く建物：地図の外形のうち近いものを、この位置・大きさ・向き（長い辺の方位、度）にする。open は壁のない屋根 */
+export interface OwnBld { own: string; x: number; z: number; L: number; W: number; az: number; h: number; open?: boolean; /** 置きかえる外形のまん中（位置が離れているとき） */ from?: [number, number] }
+export function ownBuildings(t: Terrain, list: readonly OwnBld[]) {
+  for (const q of list) {
+    let hb: HutBox | null = null, bd = 6;
+    const [fx, fz] = q.from ?? [q.x, q.z];
+    for (const o of bldsNear(t, fx, fz, 6)) { const d = Math.hypot(o.x - fx, o.z - fz); if (d < bd && !o.own) { bd = d; hb = o; } }
+    if (!hb) t.blds.push((hb = { placeId: '', name: '', x: 0, z: 0, y: 0, yTop: 0, floor: 0, hw: 0, hd: 0, height: 0, rot: 0, roof: 0, annex: 2 }));
+    Object.assign(hb, { x: q.x, z: q.z, hw: q.W / 2, hd: q.L / 2, rot: ((180 - q.az) * Math.PI) / 180, height: q.h, own: q.own, label: q.open ? 'open' : 'alpine', tone: undefined });
+    seat(t, hb);
+  }
+  index(t);
+}
+
 export function addBuildings(t: Terrain, blds: number[]) {
   const town = t.region.townY ?? 0;
   for (let i = 0; i + 4 < blds.length; i += 5) {
@@ -56,7 +70,7 @@ function index(t: Terrain) {
 export function bldsNear(t: Terrain, x: number, z: number, r: number): HutBox[] {
   const out: HutBox[] = [];
   for (let bz = Math.floor((z - r) / B); bz <= Math.floor((z + r) / B); bz++) for (let bx = Math.floor((x - r) / B); bx <= Math.floor((x + r) / B); bx++) {
-    for (const hb of t.bldIndex.get(bx + bz * 8192) ?? []) if (!out.includes(hb) && Math.hypot(hb.x - x, hb.z - z) < r + hb.hw + hb.hd) out.push(hb);
+    for (const hb of t.bldIndex.get(bx + bz * 8192) ?? []) if (!out.includes(hb) && !(hb.summer && t.season.id === 'winter') && Math.hypot(hb.x - x, hb.z - z) < r + hb.hw + hb.hd) out.push(hb);
   }
   return out;
 }

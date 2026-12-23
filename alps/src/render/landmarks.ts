@@ -22,6 +22,9 @@ import { buildYokoo } from './yokoo.ts';
 import { SHI } from '../sim/shinmura.ts';
 import { buildShinmura } from './shinmura.ts';
 import { buildDeadTree } from './taisho.ts';
+import { OKU } from '../sim/okumiya.ts';
+import { buildOkuHouse, buildOkumiya } from './okumiya.ts';
+import { KAMI_NAMES, buildKamiGround, buildKamiHouse, buildKamiPave } from './kamiterm.ts';
 import { deadTrees } from '../sim/taisho.ts';
 import { DAM } from '../sim/ichi.ts';
 import { buildDam, buildGuide, buildShrine, buildTap, buildWc } from './ichi.ts';
@@ -100,6 +103,7 @@ export class Buf {
 
 /** 0：遠く（箱と屋根）、1：近く（窓・柱・ひさし） */
 function building(b: Buf, hb: HutBox, lod: 0 | 1, snow: boolean, ground: Surf) {
+  if (hb.own) return (KAMI_NAMES.has(hb.own) ? buildKamiHouse : buildOkuHouse)(b, hb, lod === 1, snow, ground);
   if (hb.label === 'guide') return buildGuide(b, hb, lod, snow, ground);
   if (hb.label === 'wc') return buildWc(b, hb, lod, snow);
   const cs = Math.cos(hb.rot), sn = Math.sin(hb.rot), W = hb.hw, L = hb.hd, F = hb.floor, kind = hb.label ?? 'house';
@@ -250,17 +254,18 @@ function cable(b: Buf, r: Rope, i: number, k: number, lod: 0 | 1) {
 
 // ---------------------------------------------------------------- 広場の物
 
-function bench(b: Buf, x: number, y: number, z: number, yaw: number) {
+const TABLE_D = C(98, 70, 50);
+function bench(b: Buf, x: number, y: number, z: number, yaw: number, col = WOOD) {
   const a: V3 = [Math.cos(yaw), 0, -Math.sin(yaw)], f: V3 = [Math.sin(yaw), 0, Math.cos(yaw)];
-  b.box([x, y + 0.43, z], [a[0] * 0.9, 0, a[2] * 0.9], [0, 0.03, 0], [f[0] * 0.19, 0, f[2] * 0.19], WOOD, 1, true);
+  b.box([x, y + 0.43, z], [a[0] * 0.9, 0, a[2] * 0.9], [0, 0.03, 0], [f[0] * 0.19, 0, f[2] * 0.19], col, 1, true);
   for (const s of [-0.7, 0.7]) b.box([x + a[0] * s, y + 0.18, z + a[2] * s], [a[0] * 0.05, 0, a[2] * 0.05], [0, 0.24, 0], [f[0] * 0.16, 0, f[2] * 0.16], WOOD_D);
 }
 
-function table(b: Buf, x: number, y: number, z: number, yaw: number) {
+function table(b: Buf, x: number, y: number, z: number, yaw: number, col = WOOD) {
   const a: V3 = [Math.cos(yaw), 0, -Math.sin(yaw)], f: V3 = [Math.sin(yaw), 0, Math.cos(yaw)];
-  b.box([x, y + 0.7, z], [a[0] * 0.95, 0, a[2] * 0.95], [0, 0.03, 0], [f[0] * 0.38, 0, f[2] * 0.38], WOOD, 1, true);
+  b.box([x, y + 0.7, z], [a[0] * 0.95, 0, a[2] * 0.95], [0, 0.03, 0], [f[0] * 0.38, 0, f[2] * 0.38], col, 1, true);
   for (const s of [-0.7, 0.7]) b.box([x + a[0] * s, y + 0.3, z + a[2] * s], [a[0] * 0.05, 0, a[2] * 0.05], [0, 0.38, 0], [f[0] * 0.3, 0, f[2] * 0.3], WOOD_D);
-  for (const s of [-0.72, 0.72]) bench(b, x + f[0] * s, y, z + f[2] * s, yaw);
+  for (const s of [-0.72, 0.72]) bench(b, x + f[0] * s, y, z + f[2] * s, yaw, col);
 }
 
 /** 白い馬の像：台の上で前足を上げ、首を空へ伸ばして鳴く姿。全体の高さ約 5 m・台の形は推定 */
@@ -318,14 +323,31 @@ function bit(b: Buf, q: Marks['bits'][number], y: number) {
 
 /** 停まっているバス */
 function busAt(b: Buf, bus: { x: number; z: number; yaw: number }, surf: Surf) {
-  // バス：長さ 10.5 m の路線バスの大きさ（ありふれた寸法の推定）
-  const s: V3 = [Math.cos(bus.yaw), 0, -Math.sin(bus.yaw)], f: V3 = [Math.sin(bus.yaw), 0, Math.cos(bus.yaw)], y = surf(bus.x, bus.z);
+  // バス：長さ 10.5 m の路線バスの大きさ（ありふれた寸法の推定）。+u が乗り口のある左側、+v が前
+  const s: V3 = [Math.cos(bus.yaw), 0, -Math.sin(bus.yaw)], f: V3 = [Math.sin(bus.yaw), 0, Math.cos(bus.yaw)], y = surf(bus.x, bus.z), DARK = C(34, 34, 36), GREEN = C(96, 128, 120), LAMP = C(236, 236, 226), TAIL = C(168, 40, 34);
   const P = (u: number, h: number, v: number): V3 => [bus.x + s[0] * u + f[0] * v, y + h, bus.z + s[2] * u + f[2] * v];
-  b.box(P(0, 1.68, 0), [s[0] * 1.22, 0, s[2] * 1.22], [0, 1.3, 0], [f[0] * 5.2, 0, f[2] * 5.2], WHITE, 0.95, true);
-  b.box(P(0, 0.75, 0), [s[0] * 1.235, 0, s[2] * 1.235], [0, 0.3, 0], [f[0] * 5.215, 0, f[2] * 5.215], C(96, 128, 120));
-  for (const u of [-1.235, 1.235]) for (let i = 0; i < 6; i++) b.quad(P(u, 1.45, -4.7 + i * 1.6), P(u, 2.5, -4.7 + i * 1.6), P(u, 2.5, -3.25 + i * 1.6), P(u, 1.45, -3.25 + i * 1.6), GLASS);
-  for (const v of [-5.215, 5.215]) b.quad(P(-1.08, 1.3, v), P(-1.08, 2.6, v), P(1.08, 2.6, v), P(1.08, 1.3, v), GLASS);
-  for (const u of [-1.1, 1.1]) for (const v of [-2.9, 2.9]) b.tube([P(u - 0.14, 0.48, v), P(u + 0.14, 0.48, v)], [0.48, 0.48], 10, C(34, 34, 36)), b.quad(P(u + Math.sign(u) * 0.142, 0.2, v - 0.28), P(u + Math.sign(u) * 0.142, 0.76, v - 0.28), P(u + Math.sign(u) * 0.142, 0.76, v + 0.28), P(u + Math.sign(u) * 0.142, 0.2, v + 0.28), STEEL);
+  const box = (u: number, h: number, v: number, hu: number, hh: number, hv: number, c: THREE.Color, k = 1, under = false) => b.box(P(u, h, v), [s[0] * hu, 0, s[2] * hu], [0, hh, 0], [f[0] * hv, 0, f[2] * hv], c, k, under);
+  box(0, 0.72, 0, 1.21, 0.36, 5.2, GREEN, 1, true); box(0, 2.04, 0, 1.2, 0.96, 5.19, WHITE, 0.95); box(0, 3.03, 0, 1.08, 0.06, 5, WHITE, 0.9); box(0, 3.16, -1.4, 0.72, 0.1, 1.3, STEEL);
+  const side = (u: number, v0: number, v1: number, h0: number, h1: number, c: THREE.Color, k = 1) => b.quad(P(u, h0, v0), P(u, h1, v0), P(u, h1, v1), P(u, h0, v1), c, k);
+  for (const e of [-1, 1]) {
+    // 窓の帯と細い柱
+    side(e * 1.207, -4.95, 4.2, 1.5, 2.55, GLASS);
+    for (let i = 0; i <= 6; i++) side(e * 1.212, -5 + i * 1.5, -4.9 + i * 1.5, 1.5, 2.55, WHITE, 0.9);
+    side(e * 1.214, -5.2, 5.2, 1.16, 1.24, GREEN);
+    // 車輪：黒い輪、銀色の円い板、上の泥よけ
+    for (const v of [-2.75, 2.95]) for (const [r, h, o, c, n] of [[0.6, 0.5, 1.213, DARK, 7], [0.48, 0.48, 1.235, C(44, 44, 46), 14], [0.25, 0.48, 1.24, STEEL, 12]] as const) for (let i = 0; i < n; i++) {
+      const a0 = (i / n) * Math.PI * (n === 7 ? 1 : 2), a1 = ((i + 1) / n) * Math.PI * (n === 7 ? 1 : 2);
+      b.tri(P(e * o, h, v), P(e * o, h + Math.sin(a0) * r, v + Math.cos(a0) * r), P(e * o, h + Math.sin(a1) * r, v + Math.cos(a1) * r), c);
+    }
+    for (const v of [-2.75, 2.95]) box(e * 1.08, 0.3, v, 0.14, 0.3, 0.3, DARK);
+    b.bar(P(e * 1.1, 2.7, 5.15), P(e * 1.32, 2.6, 5.5), 0.025, DARK); box(e * 1.32, 2.35, 5.5, 0.09, 0.2, 0.04, DARK);
+    for (const [v, c, h] of [[5.215, LAMP, 0.8], [-5.215, TAIL, 1.15]] as const) b.quad(P(e * 1.08, h - 0.13, v), P(e * 1.08, h + 0.13, v), P(e * 0.74, h + 0.13, v), P(e * 0.74, h - 0.13, v), c);
+  }
+  // 前と中ほどの乗り口
+  for (const [v0, v1] of [[4.1, 5], [-0.9, 0.3]] as const) { side(1.217, v0, v1, 0.45, 2.6, DARK); side(1.221, v0 + 0.07, (v0 + v1) / 2 - 0.02, 0.6, 2.5, GLASS); side(1.221, (v0 + v1) / 2 + 0.02, v1 - 0.07, 0.6, 2.5, GLASS); }
+  const end = (v: number, w: number, h0: number, h1: number, c: THREE.Color) => b.quad(P(-w, h0, v), P(-w, h1, v), P(w, h1, v), P(w, h0, v), c);
+  end(5.205, 1.12, 1.12, 2.55, GLASS); end(5.207, 0.72, 2.62, 2.88, DARK); end(-5.205, 0.9, 1.6, 2.55, GLASS); end(-5.207, 0.45, 2.62, 2.84, DARK);
+  for (const v of [-5.24, 5.24]) box(0, 0.45, v, 1.18, 0.1, 0.05, DARK);
 }
 
 /** 停まっている車 */
@@ -509,6 +531,7 @@ export function createLandmarks(): Landmarks {
     if (t.yokoo) buildYokoo(at(YOK.x, YOK.z), t.yokoo, t, 0, (x, z) => heightBase(t, x, z));
     if (t.shin) buildShinmura(at(SHI.x, SHI.z), t.shin, t, 0, (x, z) => heightBase(t, x, z));
     if (t.kappa) buildTashiro(at(TAS.x, TAS.z), t, 0, (x, z) => heightBase(t, x, z));
+    if (t.kappa) buildOkumiya(at(OKU.x, OKU.z), t, 0, (x, z) => heightBase(t, x, z));
     if (t.kappa) for (const q of deadTrees()) buildDeadTree(at(q.x, q.z), q, false);
     if (M.bridge) for (let k = 0; k < 34; k++) span(at(M.bridge.a.x, M.bridge.a.z), M.bridge, k, 34, t, 0);
     if (M.statue) statue(at(M.statue.x, M.statue.z), M.statue.x, heightBase(t, M.statue.x, M.statue.z), M.statue.z, M.statue.yaw);
@@ -546,11 +569,12 @@ export function createLandmarks(): Landmarks {
       if (i) for (let k = 0; k < 6; k++) { const a = r.posts[i - 1], u = (k + 0.5) / 6; if (inNear(a.x + (p.x - a.x) * u, a.z + (p.z - a.z) * u, -30)) cable(b, r, i, k, 1); }
     });
     const vis = (p: { x: number; z: number }, r = 220) => D(p) < r && inNear(p.x, p.z, 3);
-    for (const q of M.tables) if (vis(q)) table(b, q.x, surf(q.x, q.z), q.z, q.yaw);
+    for (const q of M.tables) if (vis(q)) table(b, q.x, surf(q.x, q.z), q.z, q.yaw, q.dark ? TABLE_D : WOOD);
     for (const q of M.benches) if (vis(q)) bench(b, q.x, surf(q.x, q.z), q.z, q.yaw);
     crops.length = 0;
     for (const q of M.crops) if (vis(q, q.s > 1.5 ? 500 : 220)) crops.push({ x: q.x, z: q.z, s: q.s, from: b.idx.length }), crop(b, q.x, surf(q.x, q.z), q.z, q.s, q.seed, false, t.region.above === 'lava');
-    for (const q of M.buses) if (inNear(q.x, q.z, 3)) busAt(b, q, surf);
+    const shut = !!t.kappa && t.season.id === 'winter'; // 上高地は冬、バスが来ない
+    if (!shut) for (const q of M.buses) if (inNear(q.x, q.z, 3)) busAt(b, q, surf);
     if (M.statue && inNear(M.statue.x, M.statue.z, 3)) statue(b, M.statue.x, surf(M.statue.x, M.statue.z), M.statue.z, M.statue.yaw);
     for (const f of M.fences) for (let i = 1; i < f.length; i++) {
       const p = f[i - 1], q = f[i], n = Math.ceil(Math.hypot(q.x - p.x, q.z - p.z) / 1.8);
@@ -586,13 +610,15 @@ export function createLandmarks(): Landmarks {
     if (t.yokoo && inNear(YOK.x, YOK.z, 60)) buildYokoo(b, t.yokoo, t, D(YOK) < 260 ? 1 : 0, surf);
     if (t.shin && inNear(SHI.x, SHI.z, 60)) buildShinmura(b, t.shin, t, D(SHI) < 260 ? 1 : 0, surf);
     if (t.kappa && inNear(TAS.x, TAS.z, 40)) buildTashiro(b, t, D(TAS) < 260 ? 1 : 0, surf);
+    if (t.kappa) buildKamiGround(b, t, surf, vis);
+    if (t.kappa && inNear(OKU.x, OKU.z, 40)) buildOkumiya(b, t, D(OKU) < 260 ? 1 : 0, surf, px, pz);
     if (t.kappa) for (const q of deadTrees()) if (inNear(q.x, q.z)) buildDeadTree(b, q, D(q) < 200);
     for (const q of M.bits) if (vis(q)) {
       if (q.kind === 'shrine') buildShrine(b, q.x, q.z, q.yaw, surf, snowAt(t, q.x, q.z) ? null : t.season.id === 'autumn' ? C(196, 160, 62) : t.season.id === 'winter' ? null : C(104, 142, 56));
       else if (q.kind === 'tap') buildTap(b, q.x, q.z, q.yaw, surf);
       else bit(b, q, surf(q.x, q.z));
     }
-    for (const q of M.cars) if (vis(q, 300)) carAt(b, q, surf);
+    if (!shut) for (const q of M.cars) if (vis(q, 300)) carAt(b, q, surf);
     if (t.ichi && inNear(DAM.a.x, DAM.a.z, 40)) buildDam(b, t, t.ichi, D(DAM.a) < 260 ? 1 : 0);
     if (M.bridge) { const n = 34, q = M.bridge; for (let k = 0; k < n; k++) { const u = (k + 0.5) / n; if (inNear(q.a.x + (q.b.x - q.a.x) * u, q.a.z + (q.b.z - q.a.z) * u, -6)) span(b, q, k, n, t, 1); } }
     if (M.terminal && vis(M.terminal.island, 300)) terminal(b, M.terminal, surf);
@@ -646,7 +672,7 @@ export function createLandmarks(): Landmarks {
       });
     }
     for (const q of M!.plazas) {
-      if (D(q) > 340 + q.r || !inNear(q.x, q.z, q.r + 4)) continue;
+      if (q.own || D(q) > 340 + q.r || !inNear(q.x, q.z, q.r + 4)) continue;
       const edge = (x: number, z: number, d: number) => {
         if (q.rect) return smoothstep(0, 1.5, plazaD(q, x, z));
         const a = Math.atan2(x - q.x, z - q.z);
@@ -658,10 +684,11 @@ export function createLandmarks(): Landmarks {
         patch(q.x, q.z, q.r, (x, z, d) => { const u = (x - q.x) * cs - (z - q.z) * sn, g = Math.floor(u / 6 + 50) % 3 === 0 && crop > 0.4; tmp.copy(g ? GRASS : dirt2).multiplyScalar(0.92 + 0.16 * (Math.floor(u / 1.5 + 200) & 1)); return edge(x, z, d) * 0.92; });
         continue;
       }
-      patch(q.x, q.z, q.r, (x, z, d) => { if (t.snow[cellOf(x, z)] > 0.15) return 0; tmp.copy(q.kind === 'asphalt' ? asph : q.kind === 'gravel' ? grav : joint).multiplyScalar(0.95 + 0.1 * t.noiseA(x / 5, z / 5) + (q.kind === 'gravel' ? 0.14 * t.noiseB(x / 1.7, z / 1.7) : 0)); return edge(x, z, d); });
+      const tint = q.c ? C(...q.c) : null;
+      patch(q.x, q.z, q.r, (x, z, d) => { if (t.snow[cellOf(x, z)] > 0.15) return 0; tmp.copy(tint && q.kind === 'gravel' ? tint : q.kind === 'asphalt' ? asph : q.kind === 'gravel' ? grav : joint).multiplyScalar(0.95 + 0.1 * t.noiseA(x / 5, z / 5) + (q.kind === 'gravel' ? 0.14 * t.noiseB(x / 1.7, z / 1.7) : 0)); return edge(x, z, d); });
       if (q.kind === 'asphalt' || q.kind === 'gravel' || t.snow[cellOf(q.x, q.z)] > 0.15) continue;
       // 敷石：1.5 m 角、目地 5 cm。1 枚ごとに明るさを変える
-      const sc = q.kind === 'brick' ? brick : slab;
+      const sc = tint ?? (q.kind === 'brick' ? brick : slab);
       const n = Math.ceil(q.r / st), i0 = Math.round(q.x / st), j0 = Math.round(q.z / st);
       for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) {
         const x = (i0 + i) * st, z = (j0 + j) * st;
@@ -673,6 +700,7 @@ export function createLandmarks(): Landmarks {
         if (odd) idx.push(b0, b0 + 2, b0 + 1, b0 + 1, b0 + 2, b0 + 3); else idx.push(b0, b0 + 2, b0 + 3, b0, b0 + 3, b0 + 1);
       }
     }
+    if (t.kappa && !snowAt(t, 6543, 19668)) buildKamiPave({ pos, nor, col, idx }, surf, inNear, D);
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));

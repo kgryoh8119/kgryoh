@@ -16,6 +16,7 @@ import { shiShore } from '../sim/shinmura.ts';
 import { azusaIn, azusaShore } from '../sim/azusa.ts';
 import { tasEdge, tasShore } from '../sim/tashiro.ts';
 import { inMarsh, taishoShore } from '../sim/taisho.ts';
+import { okuShore } from '../sim/okumiya.ts';
 import { patchWeight } from '../sim/yari.ts';
 import type { RingData } from '../sim/data.ts';
 
@@ -136,6 +137,8 @@ function cellColor(t: Terrain, pal: Pal, i: number, slope: number, out: number[]
 const KAPPA_WATER: RGB = C(62, 108, 112), KAPPA_SHALLOW: RGB = C(120, 146, 132), KAPPA_GRAVEL: RGB = C(176, 173, 164), KAPPA_BANK: RGB = C(134, 130, 116), KAPPA_PAVE: RGB = C(158, 152, 142);
 /** 大正池・田代池の底（水面は別の面で描くので、ここは水の底の色） */
 const BED: RGB = C(150, 142, 118), BED_DEEP: RGB = C(74, 88, 80);
+/** 明神池の底：褐色の泥と落ち葉、奥は暗い緑 */
+const OKU_BED: RGB = C(126, 122, 94), OKU_DEEP: RGB = C(58, 72, 56);
 /** 湿原：スゲの枯れ葉、水のしみた泥 */
 const SEDGE: RGB = C(150, 142, 88), BOG: RGB = C(74, 82, 50);
 /** 富士山の赤い砂れき（スコリア）と黒い砂れき */
@@ -400,13 +403,13 @@ export function createGround(): Ground {
       const gr = tt.season.id === 'winter' ? 0 : graniteAt(tt, pos[o], pos[o + 2]);
       if (gr > 0) for (let q = 0; q < 3; q++) acc[q] += (GRANITE[q] * (0.96 + 0.07 * tt.noiseB(pos[o] / 2.7, pos[o + 2] / 2.7)) - acc[q]) * smoothstep(0.3, 0.6, gr) * 0.9;
       // 河童橋・明神橋のまわり：岸の線は 15 m 格子より細かく決める（水・川原の白い石・石積みの土手・岸の草）
-      const tai = tt.kappa ? taishoShore(pos[o], pos[o + 2]) : null, near = tt.kappa && !tai ? kappaShore(pos[o], pos[o + 2]) ?? myoShore(pos[o], pos[o + 2]) ?? yokShore(pos[o], pos[o + 2]) ?? shiShore(pos[o], pos[o + 2]) ?? tasShore(pos[o], pos[o + 2]) : null;
+      const oku = tt.kappa ? okuShore(pos[o], pos[o + 2]) : null, tai = oku ?? (tt.kappa ? taishoShore(pos[o], pos[o + 2]) : null), bed = oku ? OKU_BED : BED, deep = oku ? OKU_DEEP : BED_DEEP, near = tt.kappa && !tai ? kappaShore(pos[o], pos[o + 2]) ?? myoShore(pos[o], pos[o + 2]) ?? yokShore(pos[o], pos[o + 2]) ?? shiShore(pos[o], pos[o + 2]) ?? tasShore(pos[o], pos[o + 2]) : null;
       // 梓川のほかの所は、測量と空中写真から読んだ 5 m 間隔の形。橋のまわりの細かい線は、その上に重ねる
       for (const sh of tai || !tt.kappa ? [tai] : [near && near.k > 0.98 ? null : azusaShore(pos[o], pos[o + 2], 1 - tasEdge(pos[o], pos[o + 2])), near]) if (sh) {
         const sn = smoothstep(0.1, 0.4, tt.snow[iz * nx + ix]), land = 1 - sh.water - sh.gravel - sh.bank, pv = Math.max(kappaPaved(pos[o], pos[o + 2]), myoPaved(pos[o], pos[o + 2]), yokPaved(pos[o], pos[o + 2])) * land;
         const m1 = 0.5 + 0.5 * tt.noiseB(pos[o] / 3.7, pos[o + 2] / 3.7), shal = 1 - smoothstep(0.5, 6, -sh.d);
         for (let q = 0; q < 3; q++) {
-          const wat = tai ? (BED[q] + (BED_DEEP[q] - BED[q]) * smoothstep(0.2, 1.8, tai.bed)) * (0.82 + 0.3 * m1) : KAPPA_WATER[q] + (KAPPA_SHALLOW[q] - KAPPA_WATER[q]) * shal * (0.6 + 0.4 * m1);
+          const wat = tai ? (bed[q] + (deep[q] - bed[q]) * smoothstep(0.2, 1.8, tai.bed)) * (0.82 + 0.3 * m1) : KAPPA_WATER[q] + (KAPPA_SHALLOW[q] - KAPPA_WATER[q]) * shal * (0.6 + 0.4 * m1);
           const dry = (sh.gravel * KAPPA_GRAVEL[q] * (0.9 + 0.16 * m1) + sh.bank * KAPPA_BANK[q] * (0.85 + 0.25 * m1) + (land - pv) * (pal.meadow[q] * (sh.lawn ?? 0.8) + acc[q] * (1 - (sh.lawn ?? 0.8))) + pv * KAPPA_PAVE[q] * (0.96 + 0.08 * m1)) / Math.max(1e-3, 1 - sh.water);
           const c = sh.water * wat + (1 - sh.water) * (dry + (pal.snow[q] - dry) * sn);
           acc[q] += (c - acc[q]) * sh.k;

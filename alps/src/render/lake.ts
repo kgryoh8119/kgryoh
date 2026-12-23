@@ -1,14 +1,39 @@
-// 大正池・田代池と、そのあいだの梓川の水面：水の底が透け、岸の林・焼岳・穂高が映る 1 枚の面。
+// 大正池・田代池と、そのあいだの梓川・明神池の水面：水の底が透け、岸の林・焼岳・穂高が映る 1 枚の面。
 // 映り込みは、水面で折り返したカメラで小さく描いた絵を使う（池のそばにいて、水面が画面に入るときだけ）。遠くや軽い画質では空と山の色で代える
 import * as THREE from 'three';
 import type { Terrain } from '../sim/terrain.ts';
 import { TAISHO, taishoDist, taishoHeight, taishoLevel, inTaisho } from '../sim/taisho.ts';
+import { OKU, okuDist, okuHeight } from '../sim/okumiya.ts';
 import { smoothstep } from '../sim/noise.ts';
 import { LAYER_FAR, LAYER_NEAR, U, patchMaterial } from './shared.ts';
 
-const STEP = 5;
-/** 映り込みを描く、池からの距離（m） */
-const NEAR_LAKE = 650;
+/** 1 つの水面：範囲と升の大きさ、平らな所の高さ、水の深さ、映り込みを描く距離 */
+export interface LakeSpec {
+  key: string;
+  x0: number; z0: number; x1: number; z1: number; step: number;
+  /** 映り込みの水面の高さ */
+  level: number;
+  /** 映り込みを描く、池からの距離（m） */
+  near: number;
+  /** この升に水面を張るか（升の真ん中） */
+  has(x: number, z: number): boolean;
+  /** 水面の高さ・深さ・流れの速さ */
+  at(x: number, z: number): [number, number, number];
+  /** 深い所の水の色 */
+  body: string;
+}
+export const TAISHO_LAKE: LakeSpec = {
+  key: 'lake', x0: TAISHO.x0, z0: TAISHO.z0, x1: TAISHO.x1, z1: TAISHO.z1, step: 5, level: TAISHO.level, near: 650, body: '0.030, 0.082, 0.070',
+  has: (x, z) => z > TAISHO.z0 + 45 && z <= 21872 && taishoDist(x, z) <= 4,
+  // 深さは、岸の外でも少しあることにする（ふちは地面が隠す）
+  at: (x, z) => { const y = taishoLevel(x, z); return [y, Math.max(0, y - taishoHeight(x, z, y + 0.4)), inTaisho(z) ? 1 - smoothstep(21190, 21290, z) : 1]; },
+};
+/** 明神池：湧き水で澄んでいる。二之池の小島のまわりまで細かい升で張る */
+export const OKU_LAKE: LakeSpec = {
+  key: 'oku', x0: OKU.x0, z0: OKU.z0, x1: OKU.x1, z1: OKU.z1, step: 2, level: OKU.level, near: 260, body: '0.034, 0.066, 0.046',
+  has: (x, z) => okuDist(x, z) <= 2,
+  at: (x, z) => [OKU.level, Math.max(0, OKU.level - okuHeight(x, z, OKU.level + 0.4)), 0],
+};
 
 export interface Lake {
   group: THREE.Group;
@@ -19,7 +44,7 @@ export interface Lake {
   mirror(renderer: THREE.WebGLRenderer, scene: THREE.Scene, far: THREE.PerspectiveCamera, near: THREE.PerspectiveCamera, scale: number, every: number): void;
 }
 
-function makeMat(rect: { value: THREE.Vector4 }, near: boolean, mir: { t: { value: THREE.Texture | null }; m: { value: THREE.Matrix4 }; k: { value: number } }) {
+function makeMat(rect: { value: THREE.Vector4 }, near: boolean, spec: LakeSpec, mir: { t: { value: THREE.Texture | null }; m: { value: THREE.Matrix4 }; k: { value: number } }) {
   const mat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false });
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uMirT = mir.t; sh.uniforms.uMirM = mir.m; sh.uniforms.uMirK = mir.k;
@@ -51,21 +76,22 @@ function makeMat(rect: { value: THREE.Vector4 }, near: boolean, mir: { t: { valu
     refl = mix(refl, texture2D(uMirT, clamp(uv, 0.002, 0.998)).rgb, uMirK);
   }
   float ab = 1.0 - exp(-vWater.x * 0.55 / max(V.y, 0.22));
-  vec3 body = vec3(0.030, 0.082, 0.070) * light;
+  vec3 body = vec3(${spec.body}) * light;
   float a = 1.0 - (1.0 - F) * (1.0 - ab);
   vec3 c = (refl * F + body * ab * (1.0 - F)) / max(a, 1e-3);
   diffuseColor = vec4(c, a * smoothstep(0.0, 0.1, vWater.x));
 }`);
   };
-  return patchMaterial(mat, { key: near ? 'lake-near' : 'lake-far', curv: !near, ...(near ? { keep: rect } : { hole: rect }) });
+  return patchMaterial(mat, { key: `${spec.key}-${near ? 'near' : 'far'}`, curv: !near, ...(near ? { keep: rect } : { hole: rect }) });
 }
 
-export function createLake(): Lake {
+export function createLake(spec: LakeSpec = TAISHO_LAKE): Lake {
+  const { step: STEP, near: NEAR_LAKE, level: LEVEL } = spec;
   const group = new THREE.Group();
   const rect = { value: new THREE.Vector4() };
   const mir = { t: { value: null as THREE.Texture | null }, m: { value: new THREE.Matrix4() }, k: { value: 0 } };
   const geo = new THREE.BufferGeometry();
-  const nearM = new THREE.Mesh(geo, makeMat(rect, true, mir)), farM = new THREE.Mesh(geo, makeMat(rect, false, mir));
+  const nearM = new THREE.Mesh(geo, makeMat(rect, true, spec, mir)), farM = new THREE.Mesh(geo, makeMat(rect, false, spec, mir));
   nearM.layers.set(LAYER_NEAR); farM.layers.set(LAYER_FAR);
   nearM.frustumCulled = farM.frustumCulled = false;
   group.add(nearM, farM);
@@ -80,22 +106,20 @@ export function createLake(): Lake {
     group.visible = !!t.kappa;
     if (!t.kappa || geo.index) return;
     const pos: number[] = [], w: number[] = [], idx: number[] = [], id = new Map<number, number>();
-    const nx = Math.floor((TAISHO.x1 - TAISHO.x0) / STEP), nz = Math.floor((TAISHO.z1 - TAISHO.z0) / STEP);
+    const nx = Math.floor((spec.x1 - spec.x0) / STEP), nz = Math.floor((spec.z1 - spec.z0) / STEP);
     const vert = (ix: number, iz: number) => {
       const k = iz * (nx + 1) + ix;
       let i = id.get(k);
       if (i === undefined) {
-        const x = TAISHO.x0 + ix * STEP, z = TAISHO.z0 + iz * STEP, y = taishoLevel(x, z);
+        const x = spec.x0 + ix * STEP, z = spec.z0 + iz * STEP, [y, depth, flow] = spec.at(x, z);
         id.set(k, (i = pos.length / 3));
         pos.push(x, y, z);
-        // 深さは、岸の外でも少しあることにする（ふちは地面が隠す）
-        w.push(Math.max(0, y - taishoHeight(x, z, y + 0.4)), inTaisho(z) ? 1 - smoothstep(21190, 21290, z) : 1);
+        w.push(depth, flow);
       }
       return i;
     };
-    for (let iz = 9; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) {
-      const x = TAISHO.x0 + (ix + 0.5) * STEP, z = TAISHO.z0 + (iz + 0.5) * STEP;
-      if (z > 21872 || taishoDist(x, z) > STEP * 0.8) continue;
+    for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) {
+      if (!spec.has(spec.x0 + (ix + 0.5) * STEP, spec.z0 + (iz + 0.5) * STEP)) continue;
       const a = vert(ix, iz), b = vert(ix + 1, iz), c = vert(ix, iz + 1), d = vert(ix + 1, iz + 1);
       idx.push(a, c, b, b, c, d);
     }
@@ -108,7 +132,7 @@ export function createLake(): Lake {
 
   /** 水面で折り返したカメラ。水面より下は切る（three.js の Reflector と同じやり方） */
   function flip(v: THREE.PerspectiveCamera, c: THREE.PerspectiveCamera) {
-    const L = TAISHO.level;
+    const L = LEVEL;
     v.position.set(c.position.x, 2 * L - c.position.y, c.position.z);
     fwd.set(0, 0, -1).applyQuaternion(c.quaternion);
     at.set(c.position.x + fwd.x, 2 * L - (c.position.y + fwd.y), c.position.z + fwd.z);
@@ -135,7 +159,7 @@ export function createLake(): Lake {
       mir.k.value = 0;
       if (!scale || !group.visible || !geo.index) return;
       const c = far.position, away = box.distanceToPoint(c);
-      if (away > NEAR_LAKE || c.y < TAISHO.level + 0.3) return;
+      if (away > NEAR_LAKE || c.y < LEVEL + 0.3) return;
       far.updateMatrixWorld(); near.updateMatrixWorld();
       if (!frustum.setFromProjectionMatrix(pm.multiplyMatrices(near.projectionMatrix, pm.copy(near.matrixWorld).invert())).intersectsBox(box)) return;
       renderer.getDrawingBufferSize(sz);

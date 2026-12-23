@@ -2,6 +2,7 @@
 // 橋のまわり（kappabashi.ts・myojin.ts・yokoo.ts・shinmura.ts）と大正池（taisho.ts）は、それぞれの細かい線を上に重ねる
 import { AZUSA, AZUSA_AL, AZUSA_RLE } from './azusa-bed.ts';
 import type { Shore } from './kappabashi.ts';
+import { okuNear } from './okumiya.ts';
 import { REGIONS } from './regions.ts';
 
 const { x0: X0, z0: Z0, step: ST, nx: NX, nz: NZ, r: R } = AZUSA;
@@ -44,6 +45,7 @@ export function azusaCell(x: number, z: number): 0 | 1 | 2 {
 const ss = (a: number, b: number, v: number) => { const f = Math.max(0, Math.min(1, (v - a) / (b - a))); return f * f * (3 - 2 * f); };
 /** 川岸の様子（なめらかに）。川から離れた所は null。f：濃さ */
 export function azusaShore(x: number, z: number, f = 1): Shore | null {
+  if (okuNear(x, z)) return null; // 明神池のまわりは okumiya.ts の岸の線だけを使う（ここの点には、池の岸の林も混じる）
   const u = (x - X0) / ST, v = (z - Z0) / ST;
   if (u < 4 || v < 4 || u > NX - 5 || v > NZ - 5) return null;
   const g = bed(), i0 = Math.floor(u), j0 = Math.floor(v);
