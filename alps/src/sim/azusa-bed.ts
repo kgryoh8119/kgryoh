@@ -1,0 +1,85 @@
+// 自動生成（scripts/azusa-bed.mjs）。手で直さない
+// 梓川（大正池の上〜横尾）の水面と白い川原の形。5 m 間隔。出典：国土地理院（標高タイル DEM5A の測れていない所＝水面、年度別空中写真 2019 年の明るい所＝川原）
+
+/** 格子の北西の角（ゲームの座標）・間隔・点の数・谷の真ん中の線から調べた幅 */
+export const AZUSA = { x0: 4800, z0: 13980, step: 5, nx: 1580, nz: 1384, r: 450 };
+export const AZUSA_AL = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!#%&()*+,-./:;<=>?@[]^';
+export const AZUSA_RLE =
+  'bkk5bS(5bS(5fbS#4gbS!c5fbS9c5fbS9c6ebS!d4gbS!c5ebS#6dbS&5bS(5bS%d6cbS!d5dbS!d5dbS!d5dbS9e5dbS9e5dbS9c7dbS9c7dbS9c6ebS9c6ebS9c6dbS88dbS96AebS87BdbS87BdbS84cbS(4cbS(4bS)4cbS&5cbS&5bS' +
+  '(5bS(5bS)4bS)4bk(dbS(dbA)4cbR@dbA+5bR>dLcbA55bR>eJdbA55bR=gIebA45bR=hHebA45bR<hJdbA46bR:iJdbA46bR:iDdEdbA35bR<iBfDdbA35bR<dBjEdbA35bR;eChAcDdbA35bR;eDfGfbA15bR]hChbA15bR^qbA05bSBob' +
+  'A05bSCobAz5bSEobAx5bSGnbAv6bSIeAibAu6bSJcChbAu6bSKkbAt7bSKkbAu4bSMeCebAu4bSLeEdbAu4bSMcFdbAu4bSTdbAt5bSOcCebAt5bSOjbAs5bSOjbAs5bSPibAr6bSPibAr6bSPibAr6bSPjbAp6bSRibAo7bSRibAo7bSRhb' +
+  'An8bSRibAn8bSRjbAl8bSSkbAk8bSTjbAjc8bSTkbAi8bSUkbAh8bSVkbAg7bSXjbAg8bSXjbAe9bSXjbAf9bSXkbAd8bSZka9cbSajY9dbSbjY9cbSdjV9ebSdjV9dbSfiSc9ebSgiS!ebShhR!gbShhOd!ebSjiMd!dbSliLd!ebSljKc!' +
+  'eAdbSjkFg9eBdbSjfBeEg9ebSofEl9dbSpeFk!cbSueBj!cbStgBi!dbSsgDh!cbSsgDg!cbSugEcAd!bSvhBdC9cbSwlB9cbSxl9dbSjdMl9dbSjdNj8ebSkdNh8gbSkeLh8gbSlfJi8gbSlfHi7ibSmfGj7ibSmfFj7jbSmeFj6kbSneDk' +
+  '6mbSls6mbSlr6nbSmp6nbSno6nbSom6obSpl6obSpm6nbSql6mbSrl6mbSrk7mbSrj8mbSrk8lbSrk7nbSqk7nbSqj8nbSnc5j8nbSnd5j8mbSnc5k8mbSn5l8mbSm7l6nbSm6m6nbSm6m6nbSmc6m6mbSmc6l7nbSm6l7nbSmc6k7obSmc6' +
+  'j7AobSmc6j7AobSlc7i7ApbSkd7h7BobSld7g7CpbSje7f7cDnbSke7e7eCmbSle7e7eClbSme7d7eEkbSme7c7eEkbSmf6c6eGjbSnf6c6dHibSpe8eKgbSof8eKfbSpe8eMdbSqe7eNcbSt7fF7bSy7eG7BcbSv6fD5AhbSv6fC5BibSu6' +
+  'gB5BdCdbSv6gB5FdbSv7gJcbSw7fJdbSw6gJdbSv7fbS86hbS76fbS85kbS4c5ibS4d6ibS3e6hbS3e6hbS4e6hbS4e5hbS4e6hbS3f5ibS2g5ibS2f5jbS1g5jbS0g6jbSzh5kbSyh6kbSxi6fCebSvj5fDebStk6fCfbSsl5gCebStk6mb' +
+  'Ssl6mBdbSnm6mBebSmm5rbSnl6qbSn5k5pbSp5j6obSq5j6nbSr5j5nbSs5i6mbSt5i5mbSu5h6mbSu5h5mbSv5h5mbSxg6lbSyg6lbSze6lbS1d6kbS2c6jbS4c6ibS5c6hbS68fbS78ebS88ebS69ebS78ebS88dbS98cbS!6dbS#6dbS#' +
+  '6dbS97ebS97ebS97ebS78fbS78fbS68fbS78ebS5#dbS6#dbS3d!ebS3d!ebS3c#ebS4c#dbS3%ebS4%dbS3&dbS2(ebS1&bS6&bS6&bS4&bS5&bS6#bS8!bS9!bS6d!bS6d9bS7d9bS7e7bS9e7bS#7cbS#6dbS98dbS88dbS98dbS98cbS' +
+  '!7cbS99cbS89ebS79ebS79ebS79ebS6!dbS78ebS88dbS98dbS89ebS75A5gbS64B5gbS64B5gbS55B5dBcbS55B5dbS84C5fbS64C5gbS54C6fbS54Bc6AfbS44Be4AgbS34Be4BfbS34Be4cAfbS5f4cAgbS14Bf4cAhbS04Bf4cAibSz4' +
+  'Bf4cAkbSx4Bf4cAkbSx4Bf4cAkbSx4Bf4lbSw5Cf4ebS35Cf4ebS36Ae6eKcbSt4Ae6fJdbSs4Ae6fJdbSs4Ae6eJfbSr4Ae6eJfbSr5e6iFebSs5e5iFfbSs5e5hGebSt6f4fDibSt6f4gChbSu6f4hBhbStc#gBhbSte9gBibSte9fCgbS' +
+  'vf8gAgbSwg7lbSxg7c5ibSxg7c5jbSwf8c5ibSxf8c5hbSyf8c5hbSye9lbSxe9i4dbSxe7j4ebSxe7h5c4cbSye7h5c4cbSye7i6dbSwf7j5dbSwf7g7fbSvf7h4ibSuf7h4hbSvf9g4fbSwf9g5c5bSvg9h8bSug9h8bSvf9l5bSve9l5b' +
+  'Su4e9dAi5cbSt6c9dBh6cbSs&dCfB5cbSs&dCfB5dbSs%dCfC6bSs%dCgB6bStc!eCfC5bStc#dCgC5bSt#dChB5cbSs#eBhB5dbSr&cBiB4dbSs%lB5dbSs#n5ebSr#n5ebSt!n4ebSt!n4ebSu9n4fbSv8m4fbSw7l4fbSx7l4cbS26k4b' +
+  'S36j5cbS1c6j4hbSvcAc6j4hbSth5i4hbSuh5i4gbSwg5i4gbSwh5g5gbSxg5g5gbSxg5g5gbSyf6g5ebSzf6g5ebSze7f5ebS0e7f7cbS1e5g7cbS1e5g7dbS0f4j4ebSzf5j4ebSyf5j5gbSvf5k6gbStf7j5gbStf7j5hbSsf7l4gbSsf' +
+  '7l5gbSrf7m6ebSreA7o6dbSpeB7o6dbSpeB7r4cbSoeC7r4dbSmfC7s4cbSlgBc7s4dbSjgCc7s4dbSihA4d7vbShj!t5bSgk!t5bSgi6c8t5bSgi6c8t5cbSel4d7t5cbSel5c7fBn5cbSem4c7eCn5cbSem4c8cEpbSen9cDeAj5cbSdo9' +
+  'cDeBi5cbScq8EeCh5cbSVeAu8DeCh5cbST17fAeCg5cbSS27fAfCf5cbSR3Ae5kCf5cbSR3Ae5kCf5cbSR3Ae6jCe6cbSR3Ae6jDd4ebSR3Ae6jDd4ebSQsCm6kCd4ebSLcDpGl6lBc5ebSJfCoIk6fCgA5fbSIfCoIk6eDgA4gbSIuJk6eC' +
+  'gB4fbSHpQk5gBfC4gbSCrSk5mC4gbSBpVk4iAgB4gbR]rWk4jAgA5fbR[lbAfj4jBg5fbR?mbAhi4jCf5fbR<mbAlf6kCd6fbR/obAne6lBd6fbR,nbArd6nBc6gbR)kbAxc6nC5hbR&kbAzc6oB5gbR&gbA4c6q5gbR#e4dbA5c6q6AebR1' +
+  '7Ec6bA8c6q6BdbRw!A4B7bA%6h4j4c4CcbRw!A4B7bA%6h4j4c4cbSu6i4i4fA4bSr6i4i4g4bSr6i6g4f5bSs6i5g4g5bSr6k5e4h5bSq6k5e4h5bSq7j6d4i5bSpd5j6d4j4bSr6j5d5j4bSq5c4j4d5j4bSq6l4d4j5bSp6l4d4j5bSq7' +
+  'j5l5bSq8k4c4i5bSq9m8d5bSq%f4g!AdbSn%f4g!AdbSm4Ac!g4j6AdbSm4e#e4k5AdbSm5e%c4k5AdbSlc5f4e8m4AdbSlc4c4e5d!k4AdbSkd4c4e5d!k4AdbSkd4g5e9k4ebSkg4d5f9j4dbSmg4c5f8c5dBd5cbSmg4c5f8c5dCc5cbS' +
+  'mh5h8d4cCc5cbSmh5gA8d4cCc5cbSmh4hA8d5Ae5cbSlh5hB6cB5Ae5cbSlh5dCdA6cB5g5bSlh5cEcA6cB5g5cbSji4cI6B4h5cbSji4cI6B4h5cbSii5cJ5d4h6cbShi5cJ5d4h6cbShg6dJ7j4dbSgh6eI7j4cbShg7fHc6j4bSig7hG7' +
+  'i4bSie8jG6i5bShe8jG6i5bSge!hH6i5bSge!gI6i5bSfe7e4fI7i5bSfe7e4dK4d4i5bSfe4h4dJc4d4i5bSef4h4dJc4d4i5bSef4c5c5eJc4d5i4bSdg4c5c5dKc4d5i4cbScg8fKf5i4cbScg8fJg5i4cbScg5iJg6h4cbSdf5hKg6h4' +
+  'bSef4hLg6h4bSfd5gMg5i4bSfd5fNg5hA4bSfd5fNg5gB4bSfd5eOg5gB4bSfd5eOd4d5fB4bSgc7dOd4d9bSid5c4cPd4d9bShf4d5Od#bSif4d5KdBd#bSig4eKh8bSlh4eIh5d4bSlj6Hi4c5bSml4Hh4c6bSnk4cFi4c6bSnk5cDi4c5' +
+  'bSpl4cDh4d5bSpl5Bj7bSpn4k8bSoo5i8bSop5i8bSnq5h8bSop5i8bStj6i7bSuj6dBe7bSqdCf4d4fB8cbSrk4d4eC8bSsj4c5fB9bSsk6eB9bSti8dB9cbSti8dB9bStc5f4d4eB!bStc5e4d5dB9cbSuc5c5d5c5A8ebSv8d6B9dbSw6' +
+  'e7Ac7fbSw6e7d7ebSwc5f6c8ebSwc6e%ebSwd6e#ebSwe6e#cbSxe5g!cbSxf5g!bSxg5d#cbSxh4c%dbSxg&ebSxh&dbSyg6c9ebSxg5g7dbSvg7h7bSwh7h7bSwe7i5dA4bSvf7i5dA4bSve7i6cB5bSuc7k6C4bSuc7k4dB5bSud7jA4D' +
+  '5bSud6iB4D4bSve6hA5bS1c8g5bS2d8fA5bS1d9eA4bS3d9dB4bS4c7f5bS5c7e6bS5c7e6bS48f4dbS3c8f4dbS2d8e5dbS1d9e5dbS0e9e5dbSze!e4ebSze!e4dbS0e!e4dbS0e8g4dbS0f7g5cbS1f6g5cbS1f6g5bS2f6g5bS1g5h5c' +
+  'bS0f6h5cbS0f6h5bS0g6h4cbSzh6h4cbSyh7h4bSzi6h4bSyj7g4bSyj7e5cbSyjA6e5cbSxkA6e5cbSxjB6e5bSxjC6d6bSxhE#bSxgF#bSxfG#bSvhFc#bSvgFd9cbSvgGd9bSwhFd9bSwhEe9bSxfFe8cbSxeFe9bSyeEf9bSyeEf9bSy' +
+  'eDf4e6bSyeCg4e6bSyeBf5f6bSyj#cbSyk#bSzk#bSzi6ibSzi6ibSyi6jbSyi!fbSyh!fbSyi!fbSxh!hbSxh9hbSxh!hbSwi!gbSwj8ibSvk8ibSul7jbStk9ibSrm!ibSqn!ibSpfBi9jbSofCi7lbSnfCj6lbSoeCi8eAhbSui8DhbSu' +
+  'i8DhbSvg7EhbSwg7DibSxf6EhbSyf6EgbSzf6EgbSze7DhbSze7cChbSyg6cB6fbSxh6C7dbSyh6C7dbSyh6C7dbSxi4dC7dbSwj4g7cbSwk4g6dbSwk4g6dbSvk5lbSul5lbSul4lbSum4lbStl6lbSsm6kbSsm7kbSsm7kbSrn7jbShdIn' +
+  '7jbShdIl8kbSgfDeBk8kbSfgCp7lbSgx7lbSffAs7mbSfeBs7lbSfeDr7g5ebSfdFq7g5ebSno7h6dbSoo7h6dbSjdEm9f6dbSjdFl9f6dbSjdEm9f6dbSjt9e5ebSmr9e5ebSmr9e5ebSkjBdCg5g7bSliHg5g7bSmhHg5d!bSlhIg4e7db' +
+  'SmhIg5d7dbSlhKf5d7dbSlhKg4d6dbSmgKh4d6dbSnfHcAi9dbSvcCcAi9dbSudBl9cbSvp9cbSvo8ebSvo8dbSscBq7cbSsr5c7cbSsr5c7cbSrhAl5d6bSrhCk5d5cbSrgDj6d5cbSrgDj4e6bSsgCk4e6bSsfDk4e6bSsgBp6bSss4d5b' +
+  'Svr4d4bSwr4d4bSvt6bSuu6bSut7bSur9bSvp!bSvp!bSuq9bSvq9bSvq7bSyp7bSyp7bSyp7bSxq7bSxq6bSxr6bSws6bSws6bSws6bSws6bSwcAq6bSzp4bS0q4bS0o6bS0o5bS0p5bSzq5bSzp6bSyq6bSvs5dbSvq6cbSxp7cbSxp7cb' +
+  'Swo8cbSxj4e7dbSyj4d7ebSxi!fbSxl7gbSxl7hbSwi!ibSuj9jbSuj9jbSuh9lbSuh9lbSuh9lbSuh9lbSti9kbSti9hBcbSui9gCcbSui9gBebSti7hBfbSuh7gCfbSvg7gAhbSvg7fAhbSwg6nbSwg6nbSwg6nbSvh6nbSvh6nbSui6nb' +
+  'Stj6nbStj6c6jbStj!jbSsk!jbSrk8mbSrk8mbSqj9nbSqj9fBhbSqj7hCgbSqfBd7hCgbSqfAd7kCebSqfAd7kCebSqeAc8kDdbSvc8kDdbSv7mbS17mbS07nbSy6f6jbSy6f5j6ebSt6f5j6fbSr4h4i6ibSr4h4i6hbSq6h4qbSr6h4e6' +
+  'lbSq6f6e4nbSq6f6e4nbSn8g9kbSr6h!lbSp7g4fC4AjbSnc7f5hC5ibSm7rD6ebSlc7sC6ebSkd6uE5cbSjd7uE6bSj9vbSpc9wbSnd8t6cbSkg6h4o7bSjg7e6p6bSjg8e4Bp4cbSke9e4BpbSmf9e4BnbSng7e6AlbSjk!e5AlbSim8f4' +
+  'CkbSgm9f6BjbScs9f6BibSao5g9f6AgbSbp4i8f6c!bSZo5j6g#cbSao5k7d#ebSZo5lA7d#ebSYp5gF7d#dbSYp4gG)ebSZn4e5dF+dbSZk6d5fG*ebSZk6d5fFc*dbSam4d8E)hbSYo4d8cCc)ebSao4c7eD(fbSao5m%hbSbl6eEf9lbS' +
+  'bl6Fh9kbSbg7cIh9kbSbh7Jh9jbSbh6cKg8kbSce4d4dKf9kbScd5c5dKg8kbSce5c5dHj8jbScf5fBcEj8jbSde5c4dBdDi9jbSdf4d4cCeFf8jbSdg4d4CfEg8ibSdj5BhBh9g6bScj5cAgBi9g6bSbk5hBi8i5bSci6gEf!g5bSdi6iBe' +
+  '9c5f7bScj6n9c5f7bSc6d9m9d5e6bSd5c4d!f&k5bSd4d4c;h4e6bSe4d4c;h4e6bSb*m4k7dbSc*m4k7cbSc6c#m5k5ebSc5d5c5c5j8k6dbSb6d5d4d)m6dbSc6d5d4d)m6dbSb:r5dbSb#26dbSb83Af5dbSa83Ag4ebSZ93Af6dbSa93' +
+  'Af6cbSZ!c53Ac4ebSZ%17ebSZ#18dbSa#07fbSb#07ebSb917fbSb906gbSc9x8hbSc!v8jbSW8C!p9lbSX8C!p9kbSW6G6p#lbSW4eB4d7n8d5lbSX5g9m8mBebSW6e5c7m6nbSc6e4d7k6nbSbf6e4d7k6mbSbf9e7c%nbSdd6d4f8c5tb' +
+  'Sdd6e4e6ybSde6e4e6ubSccB8e5e7d5obSdg8e5e7d5nbSai!c&d4obSa#eEc4g6d4jbSe8iGf6d4jbSf8iHe6d4dBebSbeA7kHe6gCdbSbe6nCh7fDdbSae5AcDr8fbSff5Es8eFcbSZc6cCv8eAcDebSXc6yA8dAeBfbSWc6yA5c6cAeCf' +
+  'bSV6zB5d6BcCfbSV60B4e5BdCebSW6zBc4e5CcAfbSW6zC5e4EgbSV51Bc6c5EfbSV51Bd8GdbSW51Bd8FcbSX51Be7EebSX51Be7DfbSW52Ag6CfbSW53Ai6AfbSY53Ai5AfbSZ51Bh5ebSa5gAwBh5dbSb5fBvCg6bSd4gAmDgCh5bSe4f' +
+  'AmFfCh5bSe5dBlGfCg6bSe5dFgGhBg6cbScc5dFfGf5cBg5AcbScd5dFeFd6eBf6bSed5dGdB6c6m6bSed6eF%m6bSee6eE7f7eCe6bSee6eE7f7cFd6bSee6dE7e!Ed6cbSfd7D7g7B4Ec6cbSfe7Bc#eE5D7bSfe8d!hE!bShe8d!hE!bS' +
+  'hd5c&jbSt*kbSs6A6c8gbSy4B6d6fbS04B5d7fbS14B5d7ebS14B5d7ebS27d8dbS27d8ebS27d8ebS26e7fbS16e9dbS26d!cbS37d5d6bS25g5e5bS25g5e5bS16f5g4bS07f5f4cbSz7f5g4bS07f5g4bSz7f6f4cbSz7f6f4cbSy7g5f' +
+  '5bSz6g5g4bS05g6f4cbS05g6f4cbS04g6g4cbSy5Af6g5cbSx6f5i4dbSx6f5i4dbSw4Be6h5dbSx4Af6h5dbSw4Bf5i5dbSw4Ae7h5fbSu4Be7h4gbSu4Af7h4cAebSr6i5h4cbSw6i5h4bSw6j5g5bSw6j5f4bSw8k5B4bSwc8k5B4bSvf' +
+  '5l7bSwf4m5bSxg4l5bSxf5l5cbMTebGbf5l6GcbL?mDhbGYg5l6FdbL>k)eCcbGSg5l6EebL<l8G8fbGRf6l6cDebL;i7CfFd8dbD.5bCaf6m5dBfbL/c4i5B6jCe9bD+9bCZd7n4dBfbL.d4i5B6lAe9cbD*9bCac7n4jbL.c4e!D6nB8cB' +
+  'dbD9&bCYc7n4ibLqcL6O5c8d#c5mC9fbDn9L7D9bCU8p4hbLsc*gJ%g&kE9ebDm!E4A9K8bCO4Ad6o4hbLr#GhG)i%iJ9N6dBcbDN&C!P7bCL4Bc!k5hbLr#AeCiF)i%hK9N6hbDM&C!P7bCL4Bc!k5hbLn.cBhD,hC!fO-A9eEebDD#E8W4' +
+  'bCL4c#k4jbLk7iB^AceB7dF9eS#D4g%fbDB#D8bCk5c#k4kbLi6jDd>AeE6cGc7AdbAkeA5e8cbC;.C7bCm8c8k4jbLj4kEg7C(CeG5dEd7AcbAgcHi7bC.?bCo#d4k4kbLi4jEh7C(CcI5eEc7bAgeHi7cbC-?bCo#d4k4fBdbLj4hFi5E7' +
+  'Td5c4cCd7bAffA4Fk6bC*@C6bCj6c7d4k5ebLWcAcBdBcE5hGi4WeCf7cCd7bAeh4MdA5bC&]B8bCi5e8l5dbLWeAjD5iFiWn5c4cCc8bAegA4O4A5bC!^AkbCh5f7c4k5cbLWcCjD6jCh5WkD4B5Cc5c4bAfg5Lc6bC#^AlbCh4f9l5bLbi' +
+  'D7r4XfBeE4D5Bc5A5bAff5Kd4c5E5bCz^AobCh4d6c6m5bLbiD7r4cAdSfK4D5C5A5bAge5If4c5E5bCz^AobCh4d6c6m5bLakA8s6eRdT4B5Ac5bAge4Ig4I5bCx^AobCh4c8p5cbLXl!q!c4F8bAc4C5e4bAfeA4Ie6J4bCw^AlB4bCgc4' +
+  'c4d4Cn5bLXj&o5C8F5bAh4B5f5bAdeB4Hf5K4bCu+C;bCkc8DnbLYk&o5C8F5bAh4B5f5bAeeA4Hf5K4bCu+C;bCkc8DmbLZd(D5Al6bAy6A5fA5bAdeJfL5bCv)E/bCicAc7DmbLZe(D5Bk6dbAw6A5fA5AcbAceIgK5bCv)E/bCgeAc7ob' +
+  'Lc)G4Dg6ebAw6B4fB5dbAceHhK4bCv*E-bCgfAc6obLc&J8B7AfbAx6A5eC4eagHfL4bCu)F,bCgi5nbLc%P!bA49Ec4fYhHeL5bCs*H)bChi5mbLcc%P!bA49Ec4fXiHfK5bCs*H)bChi5lbLc!bBE7Bd4AdXjGgM5bCa5K,M5bCmg6kbLe' +
+  '!bBE7D4bAccAhGgL5bCa5K,M5bCmg6jbLd9bBJ7C4bAfgGgM6bCW6K+bC2g7hbLdc9bBJ7C4AdbAdfGhAhE6bCW6K+bC2g7fbK56bAc4Yc8bBP8ebAdfEm#E6bCR6L%bC5f7c5dbK66bAc4Xd8bBP8gZgFl#g6bCR6L%bC4g7c5cbK58bAd5' +
+  'Vd7bBS!eYeCdDt)RdbB:8L7bC6h8dbK7)X4T!bBV!cYcBfD4h4h:OebB-!bC:g9cbK76bAi4Sc9bBY#cUm4h5g>IibB+!bC/h!bK86bAi4T9bBY#eGeAdEn4h5g>GlbB*!bC/h8bKy&bAl5cP!dbBf&B4f7Bk%c#u#BmCcbB95G5bC,f!bKz' +
+  '&bAl5Q!cbBg&B4D7Di%c#u#sbB95G5bC+g8bKx*bAm5NdA!bBi8fA4A4CdC4De.Bz&nbB75I5bC(f6e4bKv)bAq5Mc#dbBk8dC8cC4C=B0)kbB64K4bC%f6gbKv4bA16BcJd9fbBk7dBc-Dd9g7Cz*ibB28bC:e6d6bKx4bA16BeGe9ebBl7' +
+  'E-F9Af7Dy*jbB18bC+j6d5bKx5bAx8lCf8fbBo>F5K7DsBc=bBz!bC)jA8cbKy5bAu7pBdC6hbBr)H5C4P8Af!H[bBv9bC+hB5dbK05bAr7rBdC6hbBu8O6U+N;bBt9bC-eD4dbK15bAq5tCcB8ibCk=bBo8bC>c4cbK25bAh&tCcC6kbCr;' +
+  'bBk4bBPd8bB6dbK45bAh&sGc6fCdbCr;bBk4bBKi8cCebBydbK55bAdf9vGc6fDdbCw/bCrd.ebBRcbAdcbK75a5e7xGd6eFcbC1.bCjcAd9e*cbBD4d6dDdbAccbK94Z4e6eDsGd7eFcbC8&bCj9h.bA^8hBfZcbK!4Z4e6dInGe7dbC*&b' +
+  'Cj9h.EdAcbA/c8nbLF4W9gKlGd7ebC;(bCZcA8h;cChbA,c&kbLE4T6AjBcJkGd7ebC@,bCCdLc8d7B6p!CibA%6h8jbLE4T6AiDcGmFe7dG4bC<+bCAdEeBc)A9q(hbA97eD!gbLE4TdDgGcDdBhFc!dG4cbC[(bB[dCg#M6Bn.cbA4!dB-' +
+  'bLD4Q6HeFcJe5Ed9dF5dbDB&bB?i%P5BeCg^AebAp7hIc*bLA4Q6IdEeIe5cCe9eE5dbDB&bB@h%P5Hg^AePcRcAdAc7lF*AeCdBcbLG5PfFg6dAe8gD4ebDF&bB<f%U6Dh^AveDo!mFh/bLH5ScDh4f%AgDc5bDJ(bB#eEe#Z6Cg]f:p&hA' +
+  'fGk*bK;5O5Sh-dCfCc4bDP&bB5dBeCd#bAf5Ac^Ahd=g,iFdCm&bK=5O6Q:gEeA4dbDR9d7bB0fAe)bAj^AnJ^AclCs#dbK>5O6Pc:hDcC4bDT9d7bBukBe)bAj^AnJ^Ac3Ae#bK@5O5fFi!e#jF8bDT9d6bBqmB*bAo^AhO[3Af6fbK[5O5' +
+  'gFe6c6f9C9c!A6bDY7eA6bBll.bAq^AeTc:3AeCibK]5O6hCe4f5f7F6c*bDa6eD4bBgm.dbAu?fSi(2HgbLA5O6iBc5i+CfbDk6fF6bBak/gbAv5Ah)hRhH7BgAfAcBlGhbLA6O5jBg#OdbDn5eG9bBWfB8c)jbAw4Bg8pPhKc6AeLjFhbL' +
+  'B6O5gAk#bD45eG9bBc8c)ibAx4Cf8pOhM6AdNiCibLD6O5eDe4d!bD77bBcdG#Be!BibAz5CvCdIiO5RiBfbLG4P4BdF%cbD!6bBQgF.Bd%BhbA80EfU4PhFcbLH4P4AdFc9fbD!6bBOh=cA!dEhbA%fDqDcbAokbLM4P4AeDd9fbD!6SebA' +
+  ';i=B!FhbA.rbAspbLH4N6AgAd8gbD)4RibA2d6Ge[cRhbA/rbAn6ApbLI4N6k8fbD*4SibAyg6cBi[gMhbA?mbAn6AnbLK4N6c)AdbD,6QjbAwd7Cj+dGlLhbA^kbAp5hAebLL4N)dBdbD.6QibAw5Ej)fImJgbBCkbL#4M&fbD?4RhbAv4E' +
+  'l!jMiJgbBEkbL!4M&ebD@4ShbAu4Dm!dBgMgKebBHjbL95J9kbD]6QgbAyg%dBcUgJ4bBMibL95J9kbD]6RfbAsdAj%cZdL4bBMibL95H8mbD^6SfRlAcLk&cbAp5bBNibL85H8mbD^6SgOrJk&bAq5bBNibL85G6obED4ShK,eEcAc4e*fb' +
+  'Ap5bBOibL85G6nbEE4RjEg,fDe4e*ebApc5bBOibL85F5obEF4Rq^AsgbAmf4bBPibL84G5obEG5DfIm(g^AcibAne5bBPibL75G5nbELhBdEl#n=kbAnf4bBPjbL75G5nbELmFj#n=kbAmg4bBRibL65E7l6bEI7pCe9wA8oAhbAe%f4bBS' +
+  'ibL65E7l6bEI7rAe9wA8nBebAh%eA4bBThbL74E9j6bEI!oD7BvCc7lBebAf9hbBYhbL75D9j5bEM+eA9GqCe8iCdbAd9jbBZgbL85D9lbEN<MmCf8gZ,kbBYgbL85D9mbEM<PiDf8fa,kbBYgbL94BcA!h4d4bEP!C!RgFg6ebAodbBigbL' +
+  '94Ae9h7cbE!g6ebB;gbL95e5c7g4c5bE*c5dNebB8fbL95Ad5c7g4c5cbE*5PdbB9fbL!4Ad!e5d5dbE*6K7bB!fbL!4Ad!e5d5ebE)6K7bB!ebL#4Ad!i5AdbE+6E8bB&ebL#4AcA7d4i5AdbE-!bB+dbL(cAcA#f5bE=4cbB-cbL)cC#f5' +
+  'bE=4bN35BcA!f5cbSw5BcB9f6bSy4dB9f6bSz7B7f6bS66f6bS66f6bS68d6bS69c6bS87c6bS9!cbS8!cbS8!bS9!dbS7!dbS79ebS77fbS87fbS87fbS87gbS77gbS77hbS58ibS48hbS38AhbS48AgbS47CfbS4c7CfbS39BgbS2c9Bhb' +
+  'S0c!BgbSze!AeAcbSzc!cBdbS2d!bS5e#bS3e%bS3e#bS3g#bS1(cbS2d(bS2c)bS2d)bSudA-bSwf-bSug,bSwd-bSxc-bS0-bSu/bSy/bSw/bSw8e#bSy8e#cbSwe8e#bSwc9e!bSy9d!bSz+bS0+bS0+bS1c+bSzc*bS1*bS1*bS0+bS2' +
+  '+bSxd,bSgcMc/bRUcbBNfHc:bRQ6cAfBcbBHe]bRQ#ibBE^AebRT#jbBCc^AebRT&ibA^^AcbRY(ibA?[bRYcB6g!hbA;=bRfcB6g!ibA:=bRg7gAd8ibA+-bRr7fD8jbA*-bRr7eG7ibA(,bRr!dF!ibA#*bRt%cHc9hbA8*cbRv%J9ibA7' +
+  '*bRu%cLcA8hbA2)cbRy%O8ibA1)bRx&P!ibAx(bR0&P!jbAw(bRx)S%gbAs&cbR0)S%hbAr&bR0(cU!jbAo&cbRz)cV!lbAk&bR1*X#kGcY&bR3*X#lDgVc&bR27e7dac8vR&ebR37e7cbAd8uS&dbR29e7cbAd8uQ&ebR39e7bAe8vP&dbR' +
+  '37h4dbAg9uK)ebR47h4cbAh9zAdC)dbR39f5cbAk71+ebR39f4dbAl7z-dbR47e6ebAl8u/ebR57e6ebAl8u/AcbR39c6gbAo6d7c^AcbR79c6fbAp6d7c^AcbR7&ebAs4g^AdbR7#BebAt4g]cbR6%G4bAr8c+c&bR9%G4bAr8A+c&bR9!I' +
+  '4bAs5B&g&bR9#G6bAu5A7l#bR#!H5bAv7m#bR&!H5bAx:bR)!G4bA1c*cbR+!G4bA2*bR,!G4bS19bS8#bS89bS!9bS!9bS!9C4bS69B4bS6%bS7!bS9!bS85C6bS84D6bS66D6bS66D6bS65D6bS75D6bS66D6bS64F6bS46F6bS46F6bS3' +
+  '7D6bS57D6bS57D5bS67AdA5bS57D4bS77D4bS75C6bS6%bS7!bS9!bS69bS!9bS!8bS#8bS89bS!9bS9!bS99bS!9bS!9bS!7bS%7bS#8bS99bS!9bS!9bS!7bS#7bS!9bS!8bS!7bS%7bS#8bS9!bS99bS98bS#8bS9!bS8!bS7#bS89bS9' +
+  '!bS9!bS8!bS7!bS9!bS9!bS6!bS9!bS9!bS99bS99bS!9bS89bS9!bS8!bS9!bS7!bS9!bS99bS99bS!8bS#8bS99bS!9bS!8bS#8bS!7cbS#7cbS#7cbS!7cbS#7cbS#7cbS!6ebS!6dbS!7dbS!7dbS98dbS98cbS8!bS99bS!9bS9!bS9' +
+  '!bS9!bS7#bS8#bS8!bS9!bS9!bS8!bS8#bS6%bS7!cbS8!bS9!bS8#bS6%bS7%bS7%bS6#bS7%bS7#bS7#bS7!bS9!bS8!bS7!bS8#bS8#bS6#bS8#bS6%bS5&bS3)bS4)bSX-Ed.cbSb-Ah.bST5E^AqbST5E^AqbST6B9EgC;bSY6B9M;b' +
+  'SY5C7Y#bSa5B7bS75B7cbS75B7bS84B7bS94Ac7bS94Ac7bS94Ac7bS94Ac7bS94d7bS9!bS9!bS8#bS85c7bS95Ac6bS95Ac6bS95Ac6bS95B6bS!4C6bS95B7bS85B7bS95A7cbS95A6cbS!9cbS!9cbS!8dbS98dbS!8dbS!8dbS99dbS' +
+  '89ebS89ebS88fbS79fbS78gbS78gbS68hbS58hbS68dbS!8cbS!8eAdbS7!ebS6!fbS5&bS8%bS9%bS7%bS!#bS8#bS!%bS7%bS9%bS7%bS9#bS9#bA@5bR%9bA@5bR%9bA@5bR&9bA<6bR)9bA<6bR*9bA:!bR&9bA=4B4bR)8bA?7bR%8b' +
+  'A?5bR(8bS%7bS%8bS%7bS%8bS#8bS%8bS#8bS#8bS%9bS!9bR?';

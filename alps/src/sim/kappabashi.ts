@@ -59,8 +59,8 @@ const BR = [-44, -36, -28, -18.5, -15.6, -15, -14.6, -14.5, -16, -18.5, -21];
 const WR = [-36, -29, -19, -11, -6.5, -4.5, -3, -4, -7.5, -12, -15];
 const WL = [9, 7, 3.5, 3, 10, 17, 17.8, 19, 17.8, 14.5, 11];
 const BL = [25, 24, 23, 21, 20.2, 20.6, 20.4, 22.2, 21, 17.8, 14.5];
-/** 水面の高さ：もとの標高の川の真ん中から 60 cm 下げる（橋の下で床から水面まで約 3 m） */
-const WY = [1506.95, 1506.55, 1506.1, 1505.6, 1505.45, 1505.35, 1505.25, 1505.15, 1505.15, 1505.2, 1505.3];
+/** 水面の高さ：DEM5A で測れている水ぎわの川原（橋の下で 1,502.0 m、下流の端で 1,501.5 m）より 20 cm ほど低く、上流へ 120 m で 1 m 上がる（推定） */
+const WY = [1502.4, 1502.25, 1502.1, 1501.98, 1501.86, 1501.75, 1501.64, 1501.53, 1501.42, 1501.3, 1501.2];
 function lerpV(T: number[], v: number): number {
   const q = clamp((v + 70) / 14, 0, 9.999), i = Math.floor(q), f = q - i;
   const p = (k: number) => T[clamp(k, 0, T.length - 1)];
@@ -117,8 +117,9 @@ export function makeKappa(height: (x: number, z: number) => number): Kappa {
     for (let i = 0; i < 4; i++) { const [x, z] = kappaXZ(u + s * (KAPPA.land + steps * KAPPA.tread + 0.4), 0); foot = height(x, z); steps = clamp(Math.round((y - foot) / 0.175), 2, 9); }
     return { u, s, y, foot, steps, ramp };
   };
+  // たもとの地面は両岸とも 1,504.1 m（DEM5A）。階段 8 段ぶん上が床（橋の標高は約 1,505 m と案内されている）
   const K: Kappa = {
-    ends: [end(KAPPA.u0, -1, 1507.75, -1), end(KAPPA.u1, 1, 1508.4, 1)],
+    ends: [end(KAPPA.u0, -1, 1505.55, -1), end(KAPPA.u1, 1, 1505.5, 1)],
   };
   return K;
 }

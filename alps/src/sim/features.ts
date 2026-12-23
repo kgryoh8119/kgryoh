@@ -12,6 +12,7 @@ import { yokBridge } from './yokoo.ts';
 import { shiBridge } from './shinmura.ts';
 import { ICHI_BENCHES, ICHI_SPOTS } from './ichi.ts';
 import { pierDist, pierSpans } from './taisho.ts';
+import { TAS, tasBridges } from './tashiro.ts';
 import { F, heightBase, nearestTrail, placeByName, waterNear, type Terrain, type TrailPt } from './terrain.ts';
 
 /** 道の点ごとの設備（クサリは TrailPt.chain） */
@@ -68,7 +69,6 @@ const NAMED_BRIDGES: { name: string; at: string; r: number; kind: BridgeKind; le
   { name: '河童橋', at: '河童橋', r: 160, kind: 'suspension', len: 37 },
   { name: '明神橋', at: '明神橋', r: 160, kind: 'suspension', len: 52 },
   { name: '新村橋', at: '新村橋', r: 200, kind: 'suspension', len: 80 },
-  { name: '田代橋', at: '田代橋', r: 160, kind: 'road', len: 30 },
   { name: '横尾大橋', at: '横尾山荘', r: 320, kind: 'suspension', len: 72 },
 ];
 
@@ -174,6 +174,8 @@ export function applyFeatures(t: Terrain) {
   t.bridges = findBridges(t);
   // 大正池の入り江を渡る木道（地図では徒歩道の橋）。川の線との交わりから作った橋は外す
   if (t.kappa) t.bridges = [...t.bridges.filter((b) => pierDist(b.x, b.z) > 20), ...pierSpans().map((q): Bridge => ({ name: '', kind: 'board', camber: 0, w: 1.8, y0: q.y, y1: q.y, ...q }))];
+  // 穂高橋・田代橋：空中写真から読んだ位置。そばで川の線と交わってできた橋は外す
+  if (t.kappa) t.bridges = [...t.bridges.filter((b) => Math.hypot(b.x - TAS.x, b.z - TAS.z) > 300), ...tasBridges()];
   if (t.kappa) { const kb = t.bridges.find((b) => b.name === '河童橋'); if (kb) kappaBridge(t.kappa, kb); }
   if (t.myojin) { const mb = t.bridges.find((b) => b.name === '明神橋'); if (mb) myoBridge(t.myojin, mb); }
   if (t.yokoo) { const yb = t.bridges.find((b) => b.name === '横尾大橋'); if (yb) yokBridge(yb); }
@@ -267,7 +269,7 @@ function findBridges(t: Terrain): Bridge[] {
         if (Math.abs(ux * (dz - cz) - uz * (dx - cx)) / rl < 0.5) continue;
         // 川幅：地図の水面の印が続く長さ（なければ沢）
         let wet = 0;
-        for (let s = -30; s <= 30; s += 1.5) if (waterAt(t, x + ux * s, z + uz * s)) wet += 1.5;
+        for (let s = -30; s <= 30; s += 1.5) if (waterAt(t, x + ux * s, z + uz * s, t.creeks ?? t.flags)) wet += 1.5;
         const y0 = groundAtTrail(t, x - ux * (wet / 2 + 3), z - uz * (wet / 2 + 3)), y1 = groundAtTrail(t, x + ux * (wet / 2 + 3), z + uz * (wet / 2 + 3));
         const nm = named.find((q) => Math.hypot(q.p!.x - x, q.p!.z - z) < q.n.r && (q.n.kind !== 'suspension' || wet >= 4 || tr.kind === 'path'));
         let kind: BridgeKind;
@@ -335,7 +337,7 @@ function crossing(ax: number, az: number, bx: number, bz: number, cx: number, cz
 function cellIndex(t: Terrain, x: number, z: number) {
   return clamp(Math.round(z / t.cell), 0, t.nz - 1) * t.nx + clamp(Math.round(x / t.cell), 0, t.nx - 1);
 }
-const waterAt = (t: Terrain, x: number, z: number) => (t.flags[cellIndex(t, x, z)] & F.WATER) !== 0;
+const waterAt = (t: Terrain, x: number, z: number, flags = t.flags) => (flags[cellIndex(t, x, z)] & F.WATER) !== 0;
 
 /** 両岸の高さ：格子の高さを双一次で（細かな凹凸は入れない） */
 function groundAtTrail(t: Terrain, x: number, z: number) {

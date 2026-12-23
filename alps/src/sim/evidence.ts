@@ -8,6 +8,7 @@ import { ALPS_RUNS, ALPS_SEGS } from './alpsgear.ts';
 import { DAM, ICHI, ICHI_LOTS, ICHI_SPOTS } from './ichi.ts';
 import { yokXZ } from './yokoo.ts';
 import { shiXZ } from './shinmura.ts';
+import { TAS } from './tashiro.ts';
 import { fromLonLat, placeByName, type Terrain } from './terrain.ts';
 
 export type Sure = 'verified' | 'estimated';
@@ -76,6 +77,7 @@ function all(t: Terrain): Omit<Evidence, 'd'>[] {
     for (const g of ALPS_RUNS) { const a = ll(...g.a); put(a.x, a.z, [g.name, g.sure, g.sure === 'verified' ? '何件かの記録の写真の座標と説明から。区間の端と段の数は推定' : '記録 1 件の写真の座標から。区間の長さは推定', ['yamap', 'dem10']]); }
     for (const h of HUTS) { const p = placeByName(t, h.name); if (p) put(p.x, p.z, HUT[h.name] ?? HUT_REST); }
     if (t.yokoo) put(...yokXZ(36, 0), ['横尾大橋', 'verified', '位置・長さ（塔から塔まで 72 m）・吊り材の間隔・石段の形は空中写真で、塔の高さと段の数は記録の写真で測った。床と水面の標高、対岸の坂、部材の太さは推定', ['photo', 'dem5', 'osm']]);
+    if (t.kappa) put(TAS.x, TAS.z, ['穂高橋と田代橋', 'verified', '中州をはさんで並ぶ 2 本の橋。位置・長さ・幅は空中写真、岸と中州の高さは測量の標高で測った。床の高さ、桁の厚み、欄干の寸法は写真からの推定', ['photo', 'dem5']]);
     if (t.shin) put(...shiXZ(40, 0), ['新村橋（架け替え前の吊り橋）', 'verified', '本物は 2022 年の秋から通行止めで、アーチ橋に架け替えている途中。ゲームでは前の吊り橋のまま渡れる。長さ（塔から塔まで 80 m）と柱の間隔は空中写真で、塔の高さは記録の写真で測った。床の標高と部材の太さは推定', ['photo', 'dem5', 'yamap', 'search']]);
     if (t.ichi) {
       put(ICHI.x, ICHI.z, ['一ノ沢登山口', 'verified', '位置は地図の道の終点と、記録の写真の座標。建物の形は写真から。寸法と細かい位置は推定', ['vector', 'yamap']]);

@@ -6,6 +6,7 @@ import { clamp } from '../sim/noise.ts';
 import { F, type Terrain } from '../sim/terrain.ts';
 import type { Bridge } from '../sim/features.ts';
 import { taishoDist } from '../sim/taisho.ts';
+import { azusaAt } from '../sim/azusa.ts';
 import { shiShore } from '../sim/shinmura.ts';
 import { hash2 } from '../sim/trees.ts';
 
@@ -492,7 +493,7 @@ export function buildRivers(t: Terrain, px: number, pz: number, R: number, inNea
       for (const { x, z, dx, dz } of line2) {
         if (Math.hypot(x - px, z - pz) > R || !inNear(x, z, 4)) { flush(); continue; }
         // 帯にするのは細い沢（1.2〜2 m）だけ。広い川は地面の水色の塗りに任せる（重ねると、明るい筋が水面に浮いて見える）
-        if (painted(x, z, dx, dz) || snowAt(x, z) > 0.3 || (t.kappa && taishoDist(x, z) < 3) || (t.shin && (shiShore(x, z)?.k ?? 0) > 0.3)) { // 大正池のまわりの水面は lake.ts、新村橋の川は空中写真から読んだ形（shinmura.ts）
+        if (painted(x, z, dx, dz) || snowAt(x, z) > 0.3 || (t.kappa && taishoDist(x, z) < 3) || (t.shin && ((shiShore(x, z)?.k ?? 0) > 0.3 || azusaAt(x, z)))) { // 大正池のまわりの水面は lake.ts、梓川は測量と空中写真から読んだ形（azusa.ts）
           flush(); continue; }
         const w = 1.2 + 0.8 * hash2(Math.round(x / 50), Math.round(z / 50), 2);
         const hc = surf(x, z), hl = surf(x + dz * w / 2, z - dx * w / 2), hr = surf(x - dz * w / 2, z + dx * w / 2);

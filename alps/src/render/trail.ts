@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { bridgeWalkY } from '../sim/terrain.ts';
 import { yokOpen } from '../sim/yokoo.ts';
 import { shiWalkY } from '../sim/shinmura.ts';
+import { tasWalkY } from '../sim/tashiro.ts';
 import { fallAt } from '../sim/season.ts';
 import { clamp } from '../sim/noise.ts';
 import { S, F, hutsNear, insideHut, groundAt, trailDistAt, type Terrain } from '../sim/terrain.ts';
@@ -168,7 +169,7 @@ export function buildTrailDetail(
       }
     }
     // 横尾の広場と石段・対岸の坂：砂利と石の面のままにする（土の道・丸太の段・ササを描かない）
-    if (t.yokoo) for (let k = 0; k < n; k++) if (yokOpen(X[k], Zs[k]) || shiWalkY(X[k], Zs[k]) !== null) ft[k] = 4;
+    if (t.yokoo) for (let k = 0; k < n; k++) if (yokOpen(X[k], Zs[k]) || (shiWalkY(X[k], Zs[k]) ?? tasWalkY(X[k], Zs[k])) !== null) ft[k] = 4;
     // 階段・木道・橋の下の地面は段にしない
     const flatUnder = (k: number) => ft[k] === 2 || ft[k] === 3 || ft[k] === 4;
     // 道の場所を通しで決める（同じ所はいつも同じ形）

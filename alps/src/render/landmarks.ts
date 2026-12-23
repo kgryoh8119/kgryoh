@@ -11,7 +11,10 @@ import { hash2 } from '../sim/trees.ts';
 import { LAYER_FAR, LAYER_NEAR, patchMaterial } from './shared.ts';
 import { createTono } from './tonodake.ts';
 import { KAPPA } from '../sim/kappabashi.ts';
+import { buildRiverStones } from './azusa.ts';
 import { buildKappa } from './kappabashi.ts';
+import { TAS } from '../sim/tashiro.ts';
+import { buildTashiro } from './tashiro.ts';
 import { MYO } from '../sim/myojin.ts';
 import { buildMyojin } from './myojin.ts';
 import { YOK } from '../sim/yokoo.ts';
@@ -505,6 +508,7 @@ export function createLandmarks(): Landmarks {
     if (t.myojin) buildMyojin(at(MYO.x, MYO.z), t.myojin, t, 0, (x, z) => heightBase(t, x, z));
     if (t.yokoo) buildYokoo(at(YOK.x, YOK.z), t.yokoo, t, 0, (x, z) => heightBase(t, x, z));
     if (t.shin) buildShinmura(at(SHI.x, SHI.z), t.shin, t, 0, (x, z) => heightBase(t, x, z));
+    if (t.kappa) buildTashiro(at(TAS.x, TAS.z), t, 0, (x, z) => heightBase(t, x, z));
     if (t.kappa) for (const q of deadTrees()) buildDeadTree(at(q.x, q.z), q, false);
     if (M.bridge) for (let k = 0; k < 34; k++) span(at(M.bridge.a.x, M.bridge.a.z), M.bridge, k, 34, t, 0);
     if (M.statue) statue(at(M.statue.x, M.statue.z), M.statue.x, heightBase(t, M.statue.x, M.statue.z), M.statue.z, M.statue.yaw);
@@ -576,10 +580,12 @@ export function createLandmarks(): Landmarks {
       const at = (k: number, h: number): V3 => { const x = p.x + ((q.x - p.x) * k) / n, z = p.z + ((q.z - p.z) * k) / n; return [x, surf(x, z) + h, z]; };
       for (let k = 0; k <= n; k++) { b.bar(at(k, -0.2), at(k, 1.85), 0.03, STEEL_D); if (k) for (let h = 0.15; h < 1.85; h += 0.28) b.bar(at(k - 1, h), at(k, h), 0.008, STEEL_D); }
     }
+    buildRiverStones(b, t, px, pz, inNear, surf);
     if (t.kappa && inNear(KAPPA.x, KAPPA.z, 30)) buildKappa(b, t.kappa, t, D(KAPPA) < 260 ? 1 : 0, surf);
     if (t.myojin && inNear(MYO.x, MYO.z, 40)) buildMyojin(b, t.myojin, t, D(MYO) < 260 ? 1 : 0, surf);
     if (t.yokoo && inNear(YOK.x, YOK.z, 60)) buildYokoo(b, t.yokoo, t, D(YOK) < 260 ? 1 : 0, surf);
     if (t.shin && inNear(SHI.x, SHI.z, 60)) buildShinmura(b, t.shin, t, D(SHI) < 260 ? 1 : 0, surf);
+    if (t.kappa && inNear(TAS.x, TAS.z, 40)) buildTashiro(b, t, D(TAS) < 260 ? 1 : 0, surf);
     if (t.kappa) for (const q of deadTrees()) if (inNear(q.x, q.z)) buildDeadTree(b, q, D(q) < 200);
     for (const q of M.bits) if (vis(q)) {
       if (q.kind === 'shrine') buildShrine(b, q.x, q.z, q.yaw, surf, snowAt(t, q.x, q.z) ? null : t.season.id === 'autumn' ? C(196, 160, 62) : t.season.id === 'winter' ? null : C(104, 142, 56));

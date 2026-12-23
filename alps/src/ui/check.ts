@@ -3,6 +3,7 @@ import { kappaXZ } from '../sim/kappabashi.ts';
 import { myoXZ } from '../sim/myojin.ts';
 import { yokXZ } from '../sim/yokoo.ts';
 import { shiXZ } from '../sim/shinmura.ts';
+import { TAS, TAS_SPANS, tasXZ } from '../sim/tashiro.ts';
 import { TAISHO } from '../sim/taisho.ts';
 import { DAM, ICHI_LOTS, ichiXZ } from '../sim/ichi.ts';
 import { TRIPLE } from '../sim/alpsgear.ts';
@@ -237,6 +238,17 @@ export function checkSpots(t: Terrain): Spot[] {
       bridge('欄干とケーブル', [-28.5, 3.4, 1.9], [-6, 0.4, 1.1], [-22, 0]);
       bridge('右岸のたもと', [35, -7, 1.2], [25, 0, 2.4], [29, 0]);
       bridge('下流の川原から', [2, -30, -1.6], [1, 0, 1.6], [0, 0]);
+    }
+    // 穂高橋・田代橋（空中写真から読んだ位置。見る所と見る先は橋ごとの [どちらの橋, 右岸の端から, 下流へ, 床からの高さ]）
+    const pair = (name: string, a: [0 | 1, number, number, number], b: [0 | 1, number, number, number], on: [0 | 1, number]) => {
+      const p = tasXZ(TAS_SPANS[a[0]], a[1], a[2]), q = tasXZ(TAS_SPANS[b[0]], b[1], b[2]), dx = q[0] - p[0], dz = q[1] - p[1], dy = b[3] - a[3], d = Math.hypot(dx, dy, dz), s = tasXZ(TAS_SPANS[on[0]], on[1], 0);
+      out.push({ group: '上高地', name, focus: { x: q[0], y: TAS.y + b[3], z: q[1] }, yaw: Math.atan2(dx, dz), pitch: Math.asin(-dy / d), dist: d, place: '田代橋', stand: { x: s[0], z: s[1] } });
+    };
+    if (t.kappa) {
+      pair('田代橋：左岸のたもと', [1, 31, 1.2, 1.9], [1, 12, 0, 0.7], [1, 25]);
+      pair('田代橋：上流の川原から', [1, 17, -30, -2.6], [1, 12, 0, -0.2], [1, 12]);
+      pair('穂高橋：中州から右岸へ', [1, -2, 0.6, 2], [0, 6, 0, 0.8], [0, 19]);
+      pair('穂高橋と田代橋：上から', [1, 20, 46, 34], [1, -5, 0, 0], [1, 5]);
     }
     if (t.yokoo) {
       // 横尾大橋（u 山荘側の塔→対岸の塔、v 下流→上流、山荘側の床からの高さ）

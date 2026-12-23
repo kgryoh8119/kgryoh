@@ -50,7 +50,7 @@ describe('歩く', () => {
     const go = walk([-24, 0], [27.5, 0]), back = walk([27.5, 0], [-24, 0]);
     expect(go.u).toBeGreaterThan(26.5);
     expect(back.u).toBeLessThan(-23);
-    expect(go.y1).toBeGreaterThan(1508);
+    expect(go.y1).toBeGreaterThan(1505.4);
     expect(go.hp).toBeGreaterThan(95);
   });
   it('横の坂からも踊り場に上がれる', () => {

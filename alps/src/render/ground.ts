@@ -13,6 +13,8 @@ import { kappaPaved, kappaShore } from '../sim/kappabashi.ts';
 import { myoPaved, myoShore } from '../sim/myojin.ts';
 import { yokPaved, yokShore } from '../sim/yokoo.ts';
 import { shiShore } from '../sim/shinmura.ts';
+import { azusaIn, azusaShore } from '../sim/azusa.ts';
+import { tasEdge, tasShore } from '../sim/tashiro.ts';
 import { inMarsh, taishoShore } from '../sim/taisho.ts';
 import { patchWeight } from '../sim/yari.ts';
 import type { RingData } from '../sim/data.ts';
@@ -78,7 +80,7 @@ function cellColor(t: Terrain, pal: Pal, i: number, slope: number, out: number[]
     for (const d of [-t.nx - 1, -t.nx, -t.nx + 1, -1, 1, t.nx - 1, t.nx, t.nx + 1]) if (t.ground[i + d] === S.WATER) n++;
     c = n >= 5 ? pal.water : mix3(pal.water, pal.meadow, 0.7);
   } else if (g === S.WATER) c = pal.water;
-  else if (f & F.GRAVEL) c = pal.gravel;
+  else if (f & F.GRAVEL) c = t.kappa && y < 1660 && azusaIn((i % t.nx) * t.cell, Math.floor(i / t.nx) * t.cell) ? KAPPA_GRAVEL : pal.gravel;
   else if (g === S.ROCK) c = (f & F.CLIFF) || slope > 1.4 ? pal.cliff : pal.rock;
   else if (g === S.SCREE) c = pal.scree;
   else if (g === S.FOREST) {
@@ -398,8 +400,9 @@ export function createGround(): Ground {
       const gr = tt.season.id === 'winter' ? 0 : graniteAt(tt, pos[o], pos[o + 2]);
       if (gr > 0) for (let q = 0; q < 3; q++) acc[q] += (GRANITE[q] * (0.96 + 0.07 * tt.noiseB(pos[o] / 2.7, pos[o + 2] / 2.7)) - acc[q]) * smoothstep(0.3, 0.6, gr) * 0.9;
       // 河童橋・明神橋のまわり：岸の線は 15 m 格子より細かく決める（水・川原の白い石・石積みの土手・岸の草）
-      const tai = tt.kappa ? taishoShore(pos[o], pos[o + 2]) : null, sh = tai ?? (tt.kappa ? kappaShore(pos[o], pos[o + 2]) ?? myoShore(pos[o], pos[o + 2]) ?? yokShore(pos[o], pos[o + 2]) ?? shiShore(pos[o], pos[o + 2]) : null);
-      if (sh) {
+      const tai = tt.kappa ? taishoShore(pos[o], pos[o + 2]) : null, near = tt.kappa && !tai ? kappaShore(pos[o], pos[o + 2]) ?? myoShore(pos[o], pos[o + 2]) ?? yokShore(pos[o], pos[o + 2]) ?? shiShore(pos[o], pos[o + 2]) ?? tasShore(pos[o], pos[o + 2]) : null;
+      // 梓川のほかの所は、測量と空中写真から読んだ 5 m 間隔の形。橋のまわりの細かい線は、その上に重ねる
+      for (const sh of tai || !tt.kappa ? [tai] : [near && near.k > 0.98 ? null : azusaShore(pos[o], pos[o + 2], 1 - tasEdge(pos[o], pos[o + 2])), near]) if (sh) {
         const sn = smoothstep(0.1, 0.4, tt.snow[iz * nx + ix]), land = 1 - sh.water - sh.gravel - sh.bank, pv = Math.max(kappaPaved(pos[o], pos[o + 2]), myoPaved(pos[o], pos[o + 2]), yokPaved(pos[o], pos[o + 2])) * land;
         const m1 = 0.5 + 0.5 * tt.noiseB(pos[o] / 3.7, pos[o + 2] / 3.7), shal = 1 - smoothstep(0.5, 6, -sh.d);
         for (let q = 0; q < 3; q++) {

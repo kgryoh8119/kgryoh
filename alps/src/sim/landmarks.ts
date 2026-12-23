@@ -5,6 +5,7 @@ import { KAPPA_WILLOWS, kappaPaved, kappaXZ } from './kappabashi.ts';
 import { myoXZ } from './myojin.ts';
 import { yokClear, yokXZ } from './yokoo.ts';
 import { shiClear, shiXZ } from './shinmura.ts';
+import { tasClear } from './tashiro.ts';
 import type { CoreJson } from './data.ts';
 import { clamp, smoothstep } from './noise.ts';
 import { TONO_AT, practiceOf } from './practice.ts';
@@ -639,6 +640,7 @@ export function addLandmarks(t: Terrain) {
   }
   // 横尾大橋：石段と広場、橋の下の草地、川原
   if (t.yokoo) for (const [u, v, r] of yokClear()) { const [x, z] = yokXZ(u, v); clear(x, z, r); }
+  if (t.kappa) for (const [x, z, r] of tasClear()) clear(x, z, r);
   // 新村橋：川原と流れ、たもとの道
   if (t.shin) for (const [u, v, r] of shiClear()) { const [x, z] = shiXZ(u, v); clear(x, z, r); }
   for (const q of M.plazas) for (let dz = -q.r; dz <= q.r; dz += 4) for (let dx = -q.r; dx <= q.r; dx += 4) if (plazaU(q, q.x + dx, q.z + dz) < 1) M.noTree.add(cut(q.x + dx, q.z + dz));

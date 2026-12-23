@@ -106,15 +106,27 @@ const width = (CORE.lonE - CORE.lonW) * M_LON, depth = (CORE.latN - CORE.latS) *
 const nx = Math.floor(width / CORE.cell) + 1, nz = Math.floor(depth / CORE.cell) + 1;
 if (!RINGS_ONLY) {
 const hdm = new Uint16Array(nx * nz);
-// 谷の底がずれている所（大正池は dem_png が湖面より 8 m ほど高い）だけ、航空レーザ測量の 5 m の標高（DEM5A）に差し替える
-const fine = [];
-for (const q of CORE.fine ?? []) {
+// 谷の底がずれている所（大正池は dem_png が湖面より 8 m ほど高い。上高地〜横尾の谷は 2〜10 m 高い）は、航空レーザ測量の 5 m の標高（DEM5A）に差し替える
+const fine = [], C5 = CORE.cell, L5 = CORE.fineLine;
+/** 谷に沿う帯は、線分ごとの長円に分ける（dist は線分までの距離） */
+const caps = !L5 ? [] : L5.line.slice(1).map(([bx, bz], i) => {
+  const [ax, az] = L5.line[i], ex = bx - ax, ez = bz - az, lo = (a, b) => Math.floor((Math.min(a, b) - L5.r) / C5) * C5, hi = (a, b) => Math.ceil((Math.max(a, b) + L5.r) / C5) * C5;
+  const dist = (x, z) => { const f = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez))); return Math.hypot(ax + ex * f - x, az + ez * f - z); };
+  return { x0: lo(ax, bx), x1: hi(ax, bx), z0: lo(az, bz), z1: hi(az, bz), blend: L5.blend, dist, r: L5.r };
+});
+for (const q of [...caps, ...(CORE.fine ?? [])]) {
   const [w, n] = fromLocal(q.x0, q.z0), [e, s] = fromLocal(q.x1, q.z1);
   const d = demMosaic(await fetchTiles('dem5a_png', 15, w, s, e, n));
   const fx = Math.ceil((q.x1 - q.x0) / CORE.cell) + 1, fz = Math.ceil((q.z1 - q.z0) / CORE.cell) + 1;
   // 測れていない所（水面）は、まわりの低い値から広げて埋める
   let g = new Float32Array(fx * fz), holes = 0;
-  for (let j = 0; j < fz; j++) for (let i = 0; i < fx; i++) g[j * fx + i] = d.at(...fromLocal(q.x0 + i * CORE.cell, q.z0 + j * CORE.cell));
+  for (let j = 0; j < fz; j++) for (let i = 0; i < fx; i++) {
+    const x = q.x0 + i * CORE.cell, z = q.z0 + j * CORE.cell;
+    if (!q.dist) { g[j * fx + i] = d.at(...fromLocal(x, z)); continue; }
+    let sum = 0, n = 0;
+    for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const v = d.at(...fromLocal(x + a * 5, z + b * 5)); if (!Number.isNaN(v)) { sum += v; n++; } }
+    g[j * fx + i] = n ? sum / n : NaN;
+  }
   for (;;) {
     const o = g.slice(); let left = 0;
     for (let j = 0; j < fz; j++) for (let i = 0; i < fx; i++) if (Number.isNaN(g[j * fx + i])) {
@@ -131,8 +143,9 @@ for (const q of CORE.fine ?? []) {
 /** 細かい標高の値と重み（ふちの blend m で、もとの標高へなめらかにつなぐ） */
 const fineAt = (x, z, h) => {
   for (const q of fine) {
-    const e = Math.min(x - q.x0, q.x1 - x, z - q.z0, q.z1 - z);
+    let e = Math.min(x - q.x0, q.x1 - x, z - q.z0, q.z1 - z);
     if (e <= 0) continue;
+    if (q.dist && (e = q.r - q.dist(x, z)) <= 0) continue;
     const w = Math.min(1, e / q.blend), k = w * w * (3 - 2 * w);
     h += (q.g[Math.round((z - q.z0) / CORE.cell) * q.fx + Math.round((x - q.x0) / CORE.cell)] - h) * k;
   }
