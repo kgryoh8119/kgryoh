@@ -56,19 +56,26 @@ export function notice(text: string, sec = 6, action?: { label: string; run: () 
   if (sec > 0) setTimeout(() => d.remove(), sec * 1000);
 }
 
-/** 描画（WebGL）が落ちたとき：山の時間を止め、戻ったら歩いていた所から続ける。戻らなければ読み直しを勧める */
-export function watchContext(canvas: HTMLCanvasElement, onBack: () => void) {
+/**
+ * 描画（WebGL）が落ちたとき：山の時間を止め、戻ったら歩いていた所から続ける。8 秒戻らなければ、歩いていた所を書き残してあれば
+ * 自動で読み直して続ける（arm が true）。続けて落ちるときや、書き残しがないときは、読み直すボタンを出す
+ */
+export function watchContext(canvas: HTMLCanvasElement, o: { back: () => void; lost: () => void; arm: () => boolean }) {
   let lost = false, timer = 0;
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault();
     lost = true;
+    o.lost();
     notice('画面を立て直しています…', 0);
-    timer = window.setTimeout(() => notice('画面を立て直せませんでした。', 0, { label: '読み直す', run: () => location.reload() }), 8000);
+    timer = window.setTimeout(() => {
+      if (o.arm()) location.reload();
+      else notice('画面を立て直せませんでした。', 0, { label: '読み直す', run: () => location.reload() });
+    }, 8000);
   });
   canvas.addEventListener('webglcontextrestored', () => {
     clearTimeout(timer);
     lost = false;
-    onBack();
+    o.back();
     notice('画面が戻りました。続きから歩けます');
   });
   return { get lost() { return lost; } };

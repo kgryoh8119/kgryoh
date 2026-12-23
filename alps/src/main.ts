@@ -49,6 +49,9 @@ import { boltText, caption, createCues } from './ui/cues.ts';
 import { memoryOf } from './ui/memories.ts';
 import { applyText, comfort, setComfort, WIDTH_DEG } from './ui/comfort.ts';
 import { createTuner, notice, skipFrame, watchContext } from './ui/power.ts';
+import { armWalk, dropWalk, readWalk, takeAuto, writeWalk, type WalkSave } from './ui/walksave.ts';
+import { canPack, pack, unpack } from './sim/resume.ts';
+import type { Route } from './sim/route.ts';
 import { clockOf, closeBookings, turnResult } from './sim/safety.ts';
 import { counsel, READY, RESCUE_FACT, rescueWeight, type Prep } from './sim/app.ts';
 import { charaSave, effectiveFitness, rewardFor, rescueBill, applyReward, charaById, careerOf, lockerOf, zukanOf, souvenirsOf, type CharaDef } from './sim/chara.ts';
@@ -147,7 +150,7 @@ const hud = createHud({
   labelsOn: () => labelsPref,
   starLines: () => starPref,
   setStarLines: (on) => setStarPref(on),
-  quit: () => toTitle(),
+  quit: () => { dropWalk(); toTitle(); },
   getQuality: () => view.quality,
   comfort: (p) => { setComfort(p); view.setComfort(comfort.calm, WIDTH_DEG[comfort.width]); view.setSaver(comfort.saver); },
   photo: () => openPhoto(),
@@ -263,11 +266,15 @@ $('pvClose').addEventListener('click', () => { $('photoView').classList.add('hid
 $('tPlan').addEventListener('click', () => screen('chara'));
 $('tTut').addEventListener('click', () => startTutorial());
 $('tutGo').addEventListener('click', () => startTutorial());
+$('tCont').addEventListener('click', () => { const w = readWalk(); if (w) resumeWalk(w); else updateTut(); });
 $('tutSkip').addEventListener('click', () => { tut.markSkipped(); updateTut(); });
 /** はじめて開いたときだけ、タイトルに「はじめての方へ」を出す */
 function updateTut() {
   const first = !tut.seen() && !career().trips;
   $('tutBox').classList.toggle('hidden', !first);
+  const w = readWalk(), on = !!w && w.chara === charaUi.current().id;
+  $('tCont').classList.toggle('hidden', !on);
+  if (on) $('tCont').textContent = `▶ 前の続きから歩く（${w!.label.near ? `${w!.label.near.replace(/（.*/, '')}・` : ''}${w!.label.day + 1}日目 ${hourText(w!.label.clock)}）`;
 }
 function startTutorial() {
   const rec = defaultPlan();
@@ -355,11 +362,29 @@ function ready(p: Plan) {
 $('readyGo').addEventListener('click', () => readyPlan && start(readyPlan));
 $('readyBack').addEventListener('click', () => $('toPack').click());
 
-function start(p: Plan, tutorial = false, watch = false) {
+/** 歩いている途中の記録（walksave.ts）：出発したときの道と、次に書くまでの秒 */
+let firstRoute: Route | null = null, saveIn = 0, savable = false, triedAt: number | undefined;
+function saveWalk() {
+  saveIn = 20;
+  const s = state;
+  if (!s || !savable || !lastPlan || !canPack(s)) return;
+  try {
+    const near = courseById(lastPlan.course)?.name ?? s.targets[0] ?? s.route?.stops[1]?.name ?? '';
+    writeWalk({ plan: lastPlan, chara: s.player.charaId, packed: pack(s, firstRoute), at: Date.now(), label: { near, day: s.day, clock: s.clock }, tried: triedAt });
+  } catch (e) { console.warn('resume: save failed', e); }
+}
+/** 書き残した所から続ける */
+function resumeWalk(w: WalkSave) {
+  triedAt = w.tried;
+  if (w.chara !== who().c.id) { notice('続きは、歩いていた主人公を選ぶと始められます'); return; }
+  start(w.plan, false, false, w);
+}
+
+function start(p: Plan, tutorial = false, watch = false, back?: WalkSave) {
   if (!world) return;
   // ほかの山域の地形を開いているとき（練習の山のあとの「すぐに歩く」など）は、読み込んでから始める
   const rid = planRegion(p);
-  if (world.region.id !== rid) { void withRegion(rid, () => start(p, tutorial, watch)); return; }
+  if (world.region.id !== rid) { void withRegion(rid, () => start(p, tutorial, watch, back)); return; }
   lastPlan = p;
   const safety = planUi.safetyOf(p);
   if (tutorial) tut.begin(); else tut.stop();
@@ -382,10 +407,23 @@ function start(p: Plan, tutorial = false, watch = false) {
   if (watch) { beginWatch(state); state.timeScale = 10; }
   p.wx = undefined;
   rewarded = false;
+  firstRoute = state.route;
+  saveIn = 5;
+  // 山行記録（GPX）で歩くときと、チュートリアル・眺めるモードは書き残さない
+  savable = !tutorial && !watch && !p.track;
+  if (back) {
+    try { unpack(state, back.packed); } catch (e) {
+      console.warn('resume: load failed', e);
+      dropWalk();
+      toTitle();
+      notice('前の続きを読み込めませんでした。はじめから計画してください');
+      return;
+    }
+  } else { triedAt = undefined; dropWalk(); }
   const mem = p.day ? memoryOf(p.day) : null;
-  if (mem && !tutorial) say(state, `📔 ${mem.title}（${mem.day.replace(/-0?/g, '/')}）${mem.note ? `「${mem.note}」` : ''}`, 'good', 3);
-  if (way?.tired) state.player.mental = Math.max(40, state.player.mental - way.tired);
-  if (way && (way.yen || way.tired)) say(state, `${way.name}で${planStops(p)[0].replace(/（.*/, '')}へ${way.yen ? `（${way.yen.toLocaleString()} 円）` : ''}`, 'info');
+  if (mem && !tutorial && !back) say(state, `📔 ${mem.title}（${mem.day.replace(/-0?/g, '/')}）${mem.note ? `「${mem.note}」` : ''}`, 'good', 3);
+  if (!back && way?.tired) state.player.mental = Math.max(40, state.player.mental - way.tired);
+  if (!back && way && (way.yen || way.tired)) say(state, `${way.name}で${planStops(p)[0].replace(/（.*/, '')}へ${way.yen ? `（${way.yen.toLocaleString()} 円）` : ''}`, 'info');
   placeSpots(state, p);
   state.events.length = 0;
   view.cam.mode = 'follow';
@@ -394,7 +432,7 @@ function start(p: Plan, tutorial = false, watch = false) {
   const r = state.route;
   if (r && r.pts.length > 3) {
     const a = r.pts[0], b = r.pts[Math.min(r.pts.length - 1, 12)];
-    state.player.heading = Math.atan2(b.x - a.x, b.z - a.z);
+    if (!back) state.player.heading = Math.atan2(b.x - a.x, b.z - a.z);
     view.cam.yaw = view.clearYaw(state, state.player.heading);
   }
   hud.reset(state);
@@ -407,6 +445,7 @@ function start(p: Plan, tutorial = false, watch = false) {
   seenKinds.clear();
   closePhoto();
   const s0 = state;
+  if (back) { say(s0, '歩いていた所から続ける', 'good', 2.5); return; }
   const c = courseById(p.course);
   const first = s0.route?.stops[0]?.name ?? '';
   // 出発：空から主人公へ降りてくる
@@ -986,6 +1025,7 @@ function settle(s: GameState): string {
   const p = s.player;
   if (p.mode !== 'goal' && p.mode !== 'rescued' && p.mode !== 'dead') return '';
   rewarded = true;
+  dropWalk();
   const sv = charaUi.save();
   const c = charaById(p.charaId);
   const cs = charaSave(sv, c);
@@ -1203,7 +1243,13 @@ let fpsT = 0, fpsN = 0, fps = 60;
 const tuner = createTuner();
 /** 自動テストの遅い描画では、画質を勝手に変えない */
 let autoTune = !navigator.webdriver;
-const gl = watchContext(canvas, () => { view.contextBack(); last = performance.now(); tuner.hold(); });
+const gl = watchContext(canvas, { back: () => { view.contextBack(); last = performance.now(); tuner.hold(); }, lost: () => saveWalk(), arm: () => {
+  if (!state || !savable || !armWalk()) return false;
+  savable = false; // 読み直すときの pagehide で、続ける印を書きつぶさない
+  return true;
+} });
+window.addEventListener('pagehide', () => saveWalk());
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveWalk(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { last = performance.now(); fpsT = 0; fpsN = 0; tuner.hold(3); } });
 function frame(now: number) {
   // 裏にあるあいだ・描画が落ちているあいだは、描画も山の時間も止める
@@ -1228,6 +1274,7 @@ function frame(now: number) {
       if (hud.modalOpen()) { input.mx = 0; input.mz = 0; }
       // てびきを読んでいるあいだは、山の時間を止める
       if (!tut.holds() && hud.sheet() !== 'guide') step(s, input, dt);
+      if ((saveIn -= dt) <= 0) saveWalk();
       if (!isEnded(s) && !tut.active() && !check && !s.watch) hints.update(s, dt);
       if (!isEnded(s) && !tut.active() && !check && !s.sandbox) { zukanStep(s, dt); starStep(s, dt); duskStep(s); viewStep(s, dt); bird.step(s, dt, view.cam.yaw, !!urgentReason(s) || !!s.rescue || !!s.koyari || photoOn || document.body.classList.contains('helping') || hud.sheetOpen()); }
     }
@@ -1332,6 +1379,9 @@ async function boot() {
   // 自分のモデルは、タイトルを見ているあいだに読み込んでおく（すれ違う人は山の中で 1 人ずつ）
   view.preload([charaUi.current().id]);
   requestAnimationFrame(frame);
+  // 描画が落ちて読み直したときは、聞かずに続ける
+  const w = takeAuto();
+  if (w) resumeWalk(w);
 }
 
 boot().catch((e) => {
