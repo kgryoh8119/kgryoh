@@ -21,8 +21,8 @@
 | 足音：雪 | snow footstep | Ryding | CC0 1.0 | https://freesound.org/people/Ryding/sounds/94337/ | パッケージの記録 |
 | 足音：土・草 | footstep-grass.wav | swuing | CC BY 3.0（元のページは 4.0） | https://freesound.org/people/swuing/sounds/38874/ | パッケージの記録＋元のページの記載（検索結果） |
 | 足音：木道・橋・小屋の床 | wood footstep | swuing | CC BY 3.0 | https://freesound.org/people/swuing/sounds/38876/ | パッケージの記録（3 つのページがまとめて書かれているので、木がこの番号というのは推定） |
-| 雷 | Thunder Close | Fission9 | CC0 1.0 | https://freesound.org/people/Fission9/sounds/505113/ | 別の作業で、元のページの写しを見て確認（2026-12-23） |
-| ウグイス | Japanese bush warbler (Uguisu) in a city ambiance | warukunai | CC0 1.0 | https://freesound.org/people/warukunai/sounds/524526/ | 別の作業で、元のページの写しを見て確認（2026-12-23）。横浜での録音 |
+| 雷 | Thunder Close | Fission9 | CC0 1.0 | https://freesound.org/people/Fission9/sounds/505113/ | 2026年12月23日に本人が元ページでCC0を確認 |
+| ウグイス | Japanese bush warbler (Uguisu) in a city ambiance | warukunai | CC0 1.0 | https://freesound.org/people/warukunai/sounds/524526/ | 2026年12月23日に本人が元ページでCC0を確認。横浜での録音 |
 
 - CC0：https://creativecommons.org/publicdomain/zero/1.0/
 - CC BY 3.0：https://creativecommons.org/licenses/by/3.0/ ／ CC BY 4.0：https://creativecommons.org/licenses/by/4.0/
