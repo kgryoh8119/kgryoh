@@ -1,0 +1,40 @@
+# 録音素材の出どころとライセンス
+
+ゲームで使っている録音は、下の表のものだけです。**商用で使えるもの（CC0・CC BY）だけ**を選びました。
+非商用だけのもの（NC）、同じライセンスでの配布を求めるもの（SA）、出どころの分からないものは使っていません。
+
+- 手に入れた所：Ubuntu の公式パッケージ（`blanket` 0.8.0-2、`minetest-data` 5.6.1+dfsg+~1.9.0mt8+dfsg-4build3、`cdogs-sdl-data` 2.0.0+dfsg-1）。
+  素材サイト（Freesound・OpenGameArt）は自動の取得を断っているので、サイトからは取っていない。
+- 作り方：`python3 -I scripts/build-sounds.py <blanket の音> <minetest の音> <cdogs の足音>`。切り出し・低い音の削り・大きさ合わせ・モノラル化・MP3 への変換をした（CC BY の「変更した」の表示にあたる）。
+- 出力：`public/audio/` の 4 ファイル（合わせて約 0.5 MB）と `src/ui/stepslots.ts`。
+
+| 使う所 | 題名など | 作者 | ライセンス | 元のページ | ライセンスの根拠 |
+|---|---|---|---|---|---|
+| 風 | wind | felix.blume | CC0 1.0 | https://freesound.org/people/felix.blume/sounds/217506/ | パッケージの記録 |
+| 雨 | rain | alex36917 | CC BY 4.0 | https://freesound.org/people/alex36917/sounds/524605/ | パッケージの記録 |
+| 沢 | stream2.wav | gluckose | CC0 1.0 | https://freesound.org/people/gluckose/sounds/333987/ | パッケージの記録＋元のページの記載（検索結果） |
+| 足音：砂利 | Gravel Footsteps | Ali_6868 | CC0 1.0 | https://freesound.org/people/Ali_6868/packs/21608/ | パッケージの記録 |
+| 足音：ガレ | Gravel Impacts and Falls.wav | lolamadeus | CC0 1.0 | https://freesound.org/people/lolamadeus/sounds/179341/ | パッケージの記録＋元のページの記載（検索結果） |
+| 足音：砂（富士山） | sand footstep | worthahep88 | CC0 1.0 | https://freesound.org/people/worthahep88/sounds/319224/ | パッケージの記録 |
+| 足音：岩 | hard footstep | Erdie | CC BY 3.0 | https://freesound.org/people/Erdie/sounds/41579/ | パッケージの記録 |
+| 足音：雪 | snow footstep | Ryding | CC0 1.0 | https://freesound.org/people/Ryding/sounds/94337/ | パッケージの記録 |
+| 足音：土・草 | footstep-grass.wav | swuing | CC BY 3.0（元のページは 4.0） | https://freesound.org/people/swuing/sounds/38874/ | パッケージの記録＋元のページの記載（検索結果） |
+| 足音：木道・橋・小屋の床 | wood footstep | swuing | CC BY 3.0 | https://freesound.org/people/swuing/sounds/38876/ | パッケージの記録（3 つのページがまとめて書かれているので、木がこの番号というのは推定） |
+
+- CC0：https://creativecommons.org/publicdomain/zero/1.0/
+- CC BY 3.0：https://creativecommons.org/licenses/by/3.0/ ／ CC BY 4.0：https://creativecommons.org/licenses/by/4.0/
+- 「パッケージの記録」は、各パッケージの `copyright` ファイルか、`minetest_game/mods/default/README.txt` の記載。
+
+## 売り出す前に確かめること
+
+- 「パッケージの記録」だけの 7 件は、元のページを人が開いて、いまのライセンスを見ておく（自動では開けない）。
+- CC BY の 4 件は、作者名・ライセンス・変更したことの表示がいる。ゲームの中では、タイトル画面と登山手帳の「この作品について」に出している。
+- CC BY は、受け取った人の権利を技術で縛ることを禁じている。コピー防止のかかるアプリストアで配るときは、4 件を CC0 の録音に替えるほうが安全。
+
+## 使わなかったもの
+
+- 雷（digifishmusic「Infinite Storm.wav」41739、CC BY 4.0）：ほかの人の音を加工したもので、元の音のライセンスを確かめられない。
+- 鳥の声（kvgarlic 156826、CC0）：日本の山の鳥かどうか分からない。
+- 食堂のざわめき（SoundBible 1664）：何を話しているか確かめられない。
+- テントのはためき・アイゼン・ライチョウ：条件に合う録音が見つからなかった。
+- これらと、熊鈴・ヘリ・動物・道具・ボタンの音は、これまでどおり合成。

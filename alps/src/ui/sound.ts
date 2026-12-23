@@ -1,4 +1,6 @@
-// 音（Web Audio で、その場で合成する。音のファイルは使わない）
+// 音（Web Audio）。足音・風・雨・沢は録音素材（ui/samples.ts）を使い、ほかはその場で合成する。
+//   録音は歩き始めてから読む。読めないとき・画質「低」・省電力では、これまでどおり全部を合成で鳴らす。
+//   録音の風・雨・沢の下にも合成の音を薄く敷いて、くり返しを目立たなくする。
 //   風・雨・足音・熊鈴・小鳥・沢・雷・地震・落石などの山の音と、
 //   害獣対策の道具・カメラ・登頂・演出・ボタンの音。
 // 場所のある音（沢・ヘリ・落石・雷・動物・鳥・登山者）は、その向きと距離から聞こえる（計算は sim/acoustics.ts）。
@@ -11,7 +13,8 @@ import type { GameEvent, GameState } from '../sim/state.ts';
 import { WEATHER } from '../sim/weather.ts';
 import { groundAt, S } from '../sim/terrain.ts';
 import { heliPose } from '../sim/heli.ts';
-import { bodySound, hutMood, stepExtras, type StepExtra } from '../sim/bodysound.ts';
+import { bodySound, hutMood, onWood, stepExtras, stepSound, type StepExtra } from '../sim/bodysound.ts';
+import { loadSamples, type LoopName, type Samples } from './samples.ts';
 
 export type SoundMode = 'on' | 'low' | 'off';
 
@@ -37,6 +40,8 @@ export interface Sound {
   rustle(x: number, y: number, z: number): void;
   /** 図鑑の鳥・けものの声 */
   voice(id: string): void;
+  /** 録音素材を使うか（軽くしたい端末では使わない） */
+  recorded(on: boolean): void;
   /** 場所のある鳥の声 */
   sing(id: string, x: number, y: number, z: number): void;
 }
@@ -46,7 +51,12 @@ export interface Ear { x: number; y: number; z: number; dx: number; dy: number; 
 const KEY = 'alps-sound';
 const VOL: Record<SoundMode, number> = { on: 0.8, low: 0.32, off: 0 };
 
-export function createSound(): Sound {
+/** 録音の大きさ。合成の音と同じくらいに聞こえるように、大きさを測って決めた値 */
+const STEP_VOL = 0.22, WIND_VOL = 3.6, RAIN_VOL = 0.5, STREAM_VOL = 0.6;
+/** 録音があるときの、下に敷く合成の音の割合 */
+const UNDER = 0.3;
+
+export function createSound(audioDir = ''): Sound {
   let mode: SoundMode = (() => { try { return (localStorage.getItem(KEY) as SoundMode) || 'on'; } catch { return 'on'; } })();
   let ctx: AudioContext | null = null;
   let master: GainNode, sfx: GainNode, amb: GainNode;
@@ -55,7 +65,12 @@ export function createSound(): Sound {
   let wind: { f: BiquadFilterNode; g: GainNode } | null = null;
   let rain: { f: BiquadFilterNode; g: GainNode } | null = null;
   // 沢：近い音源 3 つまで（向き・距離・尾根の遮り）
-  let brooks: { f: BiquadFilterNode; g: GainNode; pan: PannerNode; src: Src | null }[] = [];
+  let brooks: { f: BiquadFilterNode; g: GainNode; pan: PannerNode; src: Src | null; rec: RecLoop | null }[] = [];
+  // 録音素材
+  type RecLoop = { f: BiquadFilterNode; g: GainNode };
+  let rec: Samples | null = null, recWant = true, recBusy = false, recFail = 0;
+  let recWind: RecLoop | null = null, recRain: RecLoop | null = null;
+  const useRec = () => (recWant ? rec : null);
   // 響き：岩壁（長め）と、場所のある音の送り
   let echo: GainNode | null = null;
   let ear: Ear = { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 1 };
@@ -114,7 +129,7 @@ export function createSound(): Sound {
       l.g.disconnect();
       l.g.connect(pan);
       pan.connect(amb);
-      return { ...l, pan, src: null };
+      return { ...l, pan, src: null, rec: null };
     });
     quake = loop('lowpass', 120, 1);
     {
@@ -187,6 +202,36 @@ export function createSound(): Sound {
     src.start();
     return { f, g };
   };
+  /** 録音のくり返し。wide は、速さと場所をずらした 2 つを左右に置いて、広がりを出す */
+  const recLoop = (name: LoopName, out: AudioNode, wide: boolean, rate = 1): RecLoop => {
+    const c = ctx!, buf = rec!.loops[name], f = c.createBiquadFilter(), g = c.createGain();
+    f.type = 'lowpass';
+    f.frequency.value = 12000;
+    f.Q.value = 0.3;
+    g.gain.value = 0;
+    f.connect(g).connect(out);
+    for (const [k, side] of wide ? [[1, -0.7], [0.83, 0.7]] : [[1, 0]]) {
+      const src = c.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      src.playbackRate.value = k * rate;
+      if (wide && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = side; src.connect(p).connect(f); } else src.connect(f);
+      src.start(0, Math.random() * buf.duration);
+    }
+    return { f, g };
+  };
+  /** 録音素材を読む（歩き始めてから 1 回。失敗したら 30 秒おきに 3 回まで） */
+  const loadRec = () => {
+    if (rec || recBusy || !recWant || recFail >= 3 || !audioDir || !ctx) return;
+    recBusy = true;
+    loadSamples(ctx, audioDir).then((q) => {
+      rec = q;
+      recWind = recLoop('wind', amb, true);
+      recRain = recLoop('rain', amb, true);
+      brooks.forEach((b, i) => { b.rec = recLoop('stream', b.pan, false, 0.86 + i * 0.09); });
+      recBusy = false;
+    }).catch(() => { recFail++; setTimeout(() => { recBusy = false; }, 30_000); });
+  };
   const unlock = () => {
     ensure();
     if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
@@ -253,10 +298,27 @@ export function createSound(): Sound {
 
   // ---------------------------------------------------------------- 音の種類
 
+  /** 録音の足音。鳴らせたら true */
+  function recStep(kind: Parameters<Samples['step']>[0], gain: number, out: AudioNode = sfx, at = 0): boolean {
+    const r = useRec();
+    if (!r || !ok()) return false;
+    const q = r.step(kind), src = ctx!.createBufferSource(), g = ctx!.createGain(), t0 = now() + at;
+    src.buffer = q.buf;
+    src.playbackRate.value = 0.93 + Math.random() * 0.14;
+    g.gain.value = gain * (0.85 + Math.random() * 0.3);
+    src.connect(g).connect(out);
+    src.start(t0, q.at, q.dur);
+    return true;
+  }
   /** 足音（地面で変わる） */
-  function footstep(surf: number, kg: number, snow: number) {
+  function footstep(surf: number, kg: number, snow: number, y: number, wood: boolean, sandy: boolean) {
     const heavy = Math.min(1.4, 0.8 + kg / 40);
     const side = (stepSide ^= 1) ? 1 : 0.85;
+    const q = stepSound(surf, snow, y, wood, sandy);
+    if (q && recStep(q.kind, STEP_VOL * q.gain * heavy * side)) {
+      if (surf === S.CHAIN && Math.random() < 0.3) chink();
+      return;
+    }
     if (snow > 0.3 || surf === S.SNOW) {
       burst({ type: 'lowpass', freq: 900, q: 0.7, gain: 0.22 * heavy * side, a: 0.02, d: 0.16, rate: 0.6 });
       burst({ type: 'bandpass', freq: 2500, q: 2, gain: 0.05 * side, a: 0.03, d: 0.1 });
@@ -265,7 +327,7 @@ export function createSound(): Sound {
       burst({ type: 'bandpass', freq: 3800, q: 3, gain: 0.08 * side, a: 0.002, d: 0.06, at: 0.05 });
     } else if (surf === S.ROCK || surf === S.CHAIN) {
       burst({ type: 'bandpass', freq: 1400, q: 2.5, gain: 0.16 * heavy * side, a: 0.002, d: 0.05 });
-      if (surf === S.CHAIN && Math.random() < 0.3) for (let i = 0; i < 3; i++) tone({ freq: 2900 + Math.random() * 900, type: 'triangle', gain: 0.025, a: 0.002, d: 0.08, at: 0.03 * i });
+      if (surf === S.CHAIN && Math.random() < 0.3) chink();
     } else if (surf === S.ROAD) {
       burst({ type: 'bandpass', freq: 1700, q: 1.5, gain: 0.12 * heavy * side, a: 0.003, d: 0.07 });
     } else {
@@ -274,12 +336,14 @@ export function createSound(): Sound {
       burst({ type: 'bandpass', freq: 1900, q: 1.2, gain: 0.04 * side, a: 0.005, d: 0.06, at: 0.02 });
     }
   }
+  /** 鎖が鳴る */
+  const chink = () => { for (let i = 0; i < 3; i++) tone({ freq: 2900 + Math.random() * 900, type: 'triangle', gain: 0.025, a: 0.002, d: 0.08, at: 0.03 * i }); };
   /** 小屋の中：板の間を歩く音と、薪のはぜる音 */
   let roomStep = 0, crackT = 1, stepN = 0, breathT = 1, heartT = 1;
   function roomSound(i: { moving: boolean; speed: number; manned: boolean }, fire: boolean, dt: number) {
     if (i.moving) {
       roomStep += i.speed * dt;
-      if (roomStep > 0.72) { roomStep = 0; burst({ type: 'lowpass', freq: 260 + Math.random() * 60, q: 2.2, gain: 0.16, a: 0.004, d: 0.09 }); }
+      if (roomStep > 0.72) { roomStep = 0; if (!recStep('wood', STEP_VOL * 1.3)) burst({ type: 'lowpass', freq: 260 + Math.random() * 60, q: 2.2, gain: 0.16, a: 0.004, d: 0.09 }); }
     }
     crackT -= dt;
     if (fire && i.manned && crackT <= 0) { crackT = 0.15 + Math.random() * 1.6; burst({ type: 'highpass', freq: 1800 + Math.random() * 2400, q: 1, gain: 0.012 + 0.03 * Math.random() ** 2, a: 0.001, d: 0.03 }); }
@@ -383,7 +447,7 @@ export function createSound(): Sound {
       if (!o) continue;
       const h = (q.gid * 7919) % 10, talk = q.party > 1 && q.nth === 0;
       if (q.wait <= 0 && !q.still) {
-        for (let i = 0; i < 2; i++) burst({ type: 'bandpass', freq: 1500, q: 1.2, gain: 0.12, a: 0.004, d: 0.08, out: o.out, at: o.at + i * 0.55 });
+        for (let i = 0; i < 2; i++) if (!recStep(q.y > 2400 ? 'gravel' : 'soil', STEP_VOL * 0.8, o.out, o.at + i * 0.55)) burst({ type: 'bandpass', freq: 1500, q: 1.2, gain: 0.12, a: 0.004, d: 0.08, out: o.out, at: o.at + i * 0.55 });
         if (h < 4) tone({ freq: 2700, type: 'triangle', gain: 0.03, a: 0.002, d: 0.05, out: o.out, at: o.at + 0.1 });
         if (h > 6) bell(0.05, o);
       }
@@ -443,11 +507,13 @@ export function createSound(): Sound {
     if (!ctx || mode === 'off') return;
     if (!s) {
       cur = null;
-      for (const l of [wind, rain, quake, ...brooks]) if (l) set(l.g.gain, 0, 0.6);
+      for (const l of [wind, rain, quake, recWind, recRain, ...brooks, ...brooks.map((b) => b.rec)]) if (l) set(l.g.gain, 0, 0.6);
       if (rotor) { set(rotor.g.gain, 0, 0.6); set(rotor.whine.gain, 0, 0.6); }
       return;
     }
     cur = s;
+    loadRec();
+    const r = useRec(), under = r ? UNDER : 1;
     const p = s.player, w = WEATHER[s.weather.kind];
     // まわりの響き・沢の音源・遮りは、ときどき調べ直す
     spaceT -= dt;
@@ -461,12 +527,14 @@ export function createSound(): Sound {
       for (const b of brooks) {
         const same = b.src && near.find((q) => Math.hypot(b.src!.x - q.x, b.src!.z - q.z) < 1);
         const src = same ?? rest.shift() ?? null;
-        if (!src) { b.src = null; set(b.g.gain, 0, 0.5); continue; }
+        if (!src) { b.src = null; set(b.g.gain, 0, 0.5); if (b.rec) set(b.rec.g.gain, 0, 0.5); continue; }
         b.src = src;
         const d = Math.hypot(src.x - ear.x, src.y - ear.y, src.z - ear.z), occ = occlusion(s.terrain, ear.x, ear.y, ear.z, src.x, src.y, src.z);
         move(b.pan, src.x, src.y, src.z);
-        set(b.g.gain, 0.32 * src.gain * fade(d, 10, BROOK_RANGE) * (1 - 0.75 * occ) * (s.inside ? 0.25 : 1), 0.5);
+        const v = src.gain * fade(d, 10, BROOK_RANGE) * (1 - 0.75 * occ) * (s.inside ? 0.25 : 1);
+        set(b.g.gain, 0.32 * under * v, 0.5);
         set(b.f.frequency, Math.min(1000, muffle(occ, d)), 0.5);
+        if (b.rec) { set(b.rec.g.gain, r ? STREAM_VOL * v : 0, 0.5); set(b.rec.f.frequency, muffle(occ, d) * (s.inside ? 0.3 : 1), 0.5); }
       }
     }
     // 風：強さ・標高・突風
@@ -479,10 +547,14 @@ export function createSound(): Sound {
     const gq = s.wind.gust, rise = gq ? gq.add * 0.9 * Math.min(1, gq.t / GUST.warn) * (gq.t < GUST.warn ? 0.8 : 0.4) : 0;
     const wv = (s.env.windOut * (0.75 + 0.5 * gust) + rise) * wall;
     const alt = Math.min(1, Math.max(0, (p.y - 1800) / 1200));
-    set(wind!.g.gain, Math.min(0.5, 0.02 + wv * wv * 0.0016 + alt * 0.04), 0.8);
+    const wg = Math.min(0.5, 0.02 + wv * wv * 0.0016 + alt * 0.04);
+    set(wind!.g.gain, wg * under, 0.8);
+    if (recWind) { set(recWind.g.gain, r ? WIND_VOL * wg * (0.8 + wv * 0.05) : 0, 0.8); set(recWind.f.frequency, (500 + wv * 160 + alt * 500) * (room ? 0.4 : 1), 0.8); }
     set(wind!.f.frequency, (250 + wv * 55 + alt * 200) * (room ? 0.55 : 1), 0.8);
     // 雨・雪
-    set(rain!.g.gain, (w.rain * 0.22 + (w.snowfall ? 0.02 : 0)) * wall, 1);
+    set(rain!.g.gain, (w.rain * 0.22 * under + (w.snowfall ? 0.02 : 0)) * wall, 1);
+    // 雨の録音は、雨具のフードの中・小屋の屋根の下でこもり方を変える（こもり方は推定）
+    if (recRain) { set(recRain.g.gain, r && !w.snowfall ? RAIN_VOL * w.rain * wall : 0, 1); set(recRain.f.frequency, room ? 900 : p.wearRain ? 4200 : 12000, 0.4); }
     set(rain!.f.frequency, w.snowfall ? 3500 : 1800, 1);
     const g0 = groundAt(s.terrain, p.x, p.z);
     // 地震の地鳴り
@@ -517,9 +589,11 @@ export function createSound(): Sound {
       stepAcc += dt * (1.1 + p.speed * 0.75) * Math.min(1, s.timeScale);
       if (stepAcc >= 1) {
         stepAcc -= 1;
-        footstep(g0.surf, 10, g0.snow);
+        const wood = g0.board || onWood(s);
+        footstep(g0.surf, 10, g0.snow, p.y, wood, g0.sand || s.terrain.region.id === 'fuji');
         stepN++;
-        for (const q of stepExtras(s, stepN, g0.surf === S.ROCK || g0.surf === S.CHAIN || g0.surf === S.SCREE, g0.snow)) gearStep(q);
+        // 橋の床板は、録音の木の足音が鳴るときは重ねない
+        for (const q of stepExtras(s, stepN, g0.surf === S.ROCK || g0.surf === S.CHAIN || g0.surf === S.SCREE, g0.snow)) if (q !== 'plank' || !wood || !r) gearStep(q);
         // 熊鈴：歩くと揺れて鳴る
         if (s.gear.n.bell > 0 && (bellAcc += 1) >= 2) { bellAcc = Math.random() < 0.5 ? 0 : 1; bell(0.03 + Math.random() * 0.02); }
       }
@@ -640,6 +714,7 @@ export function createSound(): Sound {
     },
     click() { if (ok()) tone({ freq: 1500, type: 'triangle', gain: 0.03, a: 0.002, d: 0.04 }); },
     voice(id) { if (ok()) voice(id); },
+    recorded(on) { recWant = on; },
     sing(id, x, y, z) { const o = from(x, y, z, 16, 110, 6); if (o) voice(id, o); },
     thunder,
     rustle(x, y, z) {

@@ -88,7 +88,7 @@ const queued: Action[] = [];
 let fxMode: FxMode = (() => { try { return (localStorage.getItem('alps-fx') as FxMode) || 'on'; } catch { return 'on'; } })();
 /** 演出・撮影・ハイライトのあいだは山の時間を止める */
 let paused = false;
-const sound = createSound();
+const sound = createSound(`${base}audio/`);
 const canAlpen = () => learned(career().medals).some((m) => m.id === 'alpen');
 const koyariCard = createKoyariCard({ act: (a) => queued.push(a), canDance: canAlpen, face: (yaw) => { Object.assign(view.cam, { yaw, pitch: 0.12, dist: Math.min(view.cam.dist, 8) }); }, dance: () => { if (!canAlpen()) return false; view.pose('alpen'); sound.alpen(); return true; } });
 const bird = createBirdQuiz({ zukan: () => zukanOf(charaUi.save()), commit: () => charaUi.commit(), sing: (id, x, y, z) => sound.sing(id, x, y, z), soundOff: () => sound.mode() === 'off' });
@@ -1234,6 +1234,7 @@ function frame(now: number) {
     if (!isEnded(s)) tut.update(s, paused ? 0 : dt);
     { const c = photoCam(); if (c) sound.listen({ x: s.player.x * 0.7 + c.x * 0.3, y: s.player.y + 1.6, z: s.player.z * 0.7 + c.z * 0.3, dx: c.dx, dy: c.dy, dz: c.dz }); }
     if (!paused && !isEnded(s) && !tut.holds()) cues.step(s, dt, view.cam.yaw, comfort.cues);
+    sound.recorded(view.quality !== 'low' && !comfort.saver);
     sound.update(s, dt, paused || view.cineActive() || tut.holds());
     hud.update(s, dt);
     koyariCard(s);

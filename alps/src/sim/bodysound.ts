@@ -6,6 +6,7 @@ import { has } from './gear.ts';
 import type { GameState } from './state.ts';
 import { kappaUV, KAPPA, kappaNear } from './kappabashi.ts';
 import { MYO, myoUV } from './myojin.ts';
+import { S } from './terrain.ts';
 
 export interface BodySound {
   /** 息の荒さ（0 は聞こえない〜1）と、1 回の息の長さ（秒） */
@@ -35,6 +36,30 @@ export function stepExtras(s: GameState, n: number, rock: boolean, snow: number)
   if (s.terrain.kappa && kappaNear(p.x, p.z)) { const [u, v] = kappaUV(p.x, p.z); if (u > KAPPA.u0 && u < KAPPA.u1 && Math.abs(v) < KAPPA.w / 2) out.push('plank'); }
   if (s.terrain.myojin) { const [u, v] = myoUV(p.x, p.z); if (Math.abs(u) < MYO.u1 && Math.abs(v) < MYO.w / 2) out.push('plank'); }
   return out;
+}
+
+/** 木の床の上か：つり橋・丸太橋・木道（石や車道の橋は入れない） */
+export function onWood(s: GameState): boolean {
+  const p = s.player;
+  for (const b of s.terrain.bridges) {
+    if (b.kind === 'stones' || b.kind === 'road') continue;
+    const x = p.x - b.x, z = p.z - b.z;
+    if (Math.abs(x * b.dx + z * b.dz) < b.len / 2 && Math.abs(x * b.dz - z * b.dx) < Math.max(0.5, b.w / 2)) return true;
+  }
+  return false;
+}
+export type StepSound = 'gravel' | 'scree' | 'sand' | 'rock' | 'snow' | 'soil' | 'wood';
+/** 録音の足音の種類と大きさ。合う録音がないとき（沢の中）は null で、合成の音を使う。割り当てと大きさは推定（ゲームの値） */
+export function stepSound(surf: number, snow: number, y: number, wood: boolean, sandy: boolean): { kind: StepSound; gain: number } | null {
+  if (snow > 0.3 || surf === S.SNOW) return { kind: 'snow', gain: 1 };
+  if (wood) return { kind: 'wood', gain: 1.7 };
+  if (surf === S.WATER) return null;
+  if (surf === S.SCREE) return sandy ? { kind: 'sand', gain: 1 } : { kind: 'scree', gain: 1 };
+  if (surf === S.ROCK || surf === S.CHAIN) return { kind: 'rock', gain: 1.6 };
+  if (surf === S.ROAD) return { kind: 'gravel', gain: 0.8 };
+  // 登山道は、森林限界より上では砂利まじり
+  if (surf === S.TRAIL && y > 2400) return { kind: sandy ? 'sand' : 'gravel', gain: 0.9 };
+  return { kind: 'soil', gain: 0.9 };
 }
 
 /** 小屋の中の様子：食堂のざわめきと食器、発電機、消灯のあとのいびき（人のいる小屋だけ。強さ 0〜1） */

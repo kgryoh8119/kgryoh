@@ -25,4 +25,4 @@ function pack(dir) {
     console.log(`${rel}${SERVED.test(f) ? '' : '.txt'}`);
   }
 }
-for (const dir of ['data', 'models']) pack(dir);
+for (const dir of ['data', 'models', 'audio']) pack(dir);

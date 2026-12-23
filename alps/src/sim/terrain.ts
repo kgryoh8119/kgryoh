@@ -1276,6 +1276,8 @@ export interface Ground {
   crater: boolean;
   /** 砂走り */
   sand: boolean;
+  /** 木道の上 */
+  board: boolean;
 }
 
 /** 足もとの様子 */
@@ -1303,7 +1305,7 @@ export function groundAt(t: Terrain, x: number, z: number): Ground {
     const l = Math.hypot(b.x - a.x, b.z - a.z);
     if (l > 1e-6) wayDir = { dx: (b.x - a.x) / l, dz: (b.z - a.z) / l, name: hit.trail.name };
   }
-  return { surf, onTrail, chain: onTrail && hit!.pt.chain, ladder, nearLadder, way: wayDir, road: onTrail && hit!.trail.kind !== 'path', snow, crater, sand: onTrail && !!hit!.pt.sand };
+  return { surf, onTrail, chain: onTrail && hit!.pt.chain, ladder, nearLadder, way: wayDir, road: onTrail && hit!.trail.kind !== 'path', snow, crater, sand: onTrail && !!hit!.pt.sand, board: onTrail && hit!.pt.feat === 'board' };
 }
 
 /** 槍の穂先の岩壁：穂先のまわりの急な岩（3112 m より上。山頂の岩場は除く）。道（ペンキの印）を外れては登り下りできない */
