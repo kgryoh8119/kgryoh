@@ -11,26 +11,27 @@
 
 | 使う所 | 題名など | 作者 | ライセンス | 元のページ | ライセンスの根拠 |
 |---|---|---|---|---|---|
-| 風 | wind | felix.blume | CC0 1.0 | https://freesound.org/people/felix.blume/sounds/217506/ | パッケージの記録 |
-| 雨 | rain | alex36917 | CC BY 4.0 | https://freesound.org/people/alex36917/sounds/524605/ | パッケージの記録 |
-| 沢 | stream2.wav | gluckose | CC0 1.0 | https://freesound.org/people/gluckose/sounds/333987/ | パッケージの記録＋元のページの記載（検索結果） |
-| 足音：砂利 | Gravel Footsteps | Ali_6868 | CC0 1.0 | https://freesound.org/people/Ali_6868/packs/21608/ | パッケージの記録 |
-| 足音：ガレ | Gravel Impacts and Falls.wav | lolamadeus | CC0 1.0 | https://freesound.org/people/lolamadeus/sounds/179341/ | パッケージの記録＋元のページの記載（検索結果） |
-| 足音：砂（富士山） | sand footstep | worthahep88 | CC0 1.0 | https://freesound.org/people/worthahep88/sounds/319224/ | パッケージの記録 |
-| 足音：岩 | hard footstep | Erdie | CC BY 3.0 | https://freesound.org/people/Erdie/sounds/41579/ | パッケージの記録 |
-| 足音：雪 | snow footstep | Ryding | CC0 1.0 | https://freesound.org/people/Ryding/sounds/94337/ | パッケージの記録 |
-| 足音：土・草 | footstep-grass.wav | swuing | CC BY 3.0（元のページは 4.0） | https://freesound.org/people/swuing/sounds/38874/ | パッケージの記録＋元のページの記載（検索結果） |
-| 足音：木道・橋・小屋の床 | wood footstep | swuing | CC BY 3.0 | https://freesound.org/people/swuing/sounds/38876/ | パッケージの記録（3 つのページがまとめて書かれているので、木がこの番号というのは推定） |
+| 風 | wind | felix.blume | CC0 1.0 | https://freesound.org/people/felix.blume/sounds/217506/ | 元のページの保存された写し（別の会話で確認、2026年10〜12月の写し） |
+| 雨 | rain ambience | alex36917 | CC BY 4.0 | https://freesound.org/people/alex36917/sounds/524605/ | 元のページの保存された写し（別の会話で確認、2026年10〜12月の写し） |
+| 沢 | stream2.wav | gluckose | CC0 1.0 | https://freesound.org/people/gluckose/sounds/333987/ | 元のページの保存された写し（別の会話で確認、2026年10〜12月の写し） |
+| 足音：砂利 | Gravel Footsteps | Ali_6868 | CC0 1.0 | https://freesound.org/people/Ali_6868/packs/21608/ | パッケージの記録。使った音の番号は分からない。同じシリーズの 384890 が CC0 なのは、保存された写しで確認（別の会話） |
+| 足音：ガレ | Gravel Impacts and Falls.wav | lolamadeus | CC0 1.0 | https://freesound.org/people/lolamadeus/sounds/179341/ | 元のページの保存された写し（別の会話で確認、写しの日付は不明） |
+| 足音：砂（富士山） | sand footstep | worthahep88 | CC0 1.0 | https://freesound.org/people/worthahep88/sounds/319224/ | 元のページの保存された写し（別の会話で確認、2026年10〜12月の写し） |
+| 足音：岩 | steps-on-stone01.ogg | Erdie | CC BY 4.0（パッケージの記録は 3.0） | https://freesound.org/people/Erdie/sounds/41579/ | 元のページの保存された写し（別の会話で確認、2026年10〜12月の写し） |
+| 足音：雪 | snow footstep | Ryding | CC0 1.0 | https://freesound.org/people/Ryding/sounds/94337/ | 元のページの保存された写し（別の会話で確認、2026年10〜12月の写し） |
+| 足音：土・草 | footstep-grass.wav | swuing | CC BY 4.0（パッケージの記録は 3.0） | https://freesound.org/people/swuing/sounds/38874/ | 元のページの保存された写し（別の会話で確認、2026年10〜12月の写し） |
+| 足音：木道・橋・小屋の床 | footstep-wood.wav | swuing | CC BY 4.0（パッケージの記録は 3.0） | https://freesound.org/people/swuing/sounds/38876/ | 元のページの保存された写し（別の会話で確認、2026年10〜12月の写し）。説明が「footstep on wood」で、木がこの番号なのも確かめた |
 | 雷 | Thunder Close | Fission9 | CC0 1.0 | https://freesound.org/people/Fission9/sounds/505113/ | 2026年12月23日に本人が元ページでCC0を確認。同じ日に、入れた音を本人が耳で確かめた |
 | ウグイス | Japanese bush warbler (Uguisu) in a city ambiance | warukunai | CC0 1.0 | https://freesound.org/people/warukunai/sounds/524526/ | 2026年12月23日に本人が元ページでCC0を確認。横浜での録音。同じ日に、入れた音を本人が耳で確かめた |
 
 - CC0：https://creativecommons.org/publicdomain/zero/1.0/
-- CC BY 3.0：https://creativecommons.org/licenses/by/3.0/ ／ CC BY 4.0：https://creativecommons.org/licenses/by/4.0/
+- CC BY 4.0：https://creativecommons.org/licenses/by/4.0/
 - 「パッケージの記録」は、各パッケージの `copyright` ファイルか、`minetest_game/mods/default/README.txt` の記載。
 
 ## 売り出す前に確かめること
 
-- 「パッケージの記録」だけの 7 件は、元のページを人が開いて、いまのライセンスを見ておく（自動では開けない）。
+- 「保存された写し」で確かめた 9 件は、写しの日付のころの表示。売り出す直前に、元のページを人が開いて、いまのライセンスを見ておく（自動では開けない）。
+- 砂利（Ali_6868）は、使った音の番号が分からない。番号まではっきりさせたいときは、番号の分かる CC0 の音に替える。
 - CC BY の 4 件は、作者名・ライセンス・変更したことの表示がいる。ゲームの中では、タイトル画面と登山手帳の「この作品について」に出している。
 - CC BY は、受け取った人の権利を技術で縛ることを禁じている。コピー防止のかかるアプリストアで配るときは、4 件を CC0 の録音に替えるほうが安全。
 
