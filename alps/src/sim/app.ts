@@ -175,6 +175,8 @@ export function counsel(o: { p: Packing; season: string; needL?: number; needSna
 
 /** 長野県警「令和 6 年 山岳遭難発生状況」 */
 export const RESCUE_FACT = '2024 年の長野県では、321 件の遭難に、延べ 3,400 人が救助に出ました（長野県警の発表）。';
+/** 警察庁「令和 7 年における山岳遭難の概況等」（2026 年 6 月 18 日） */
+export const CAUSE_FACT = '2025 年の全国の遭難は 3,122 件・3,623 人。原因は道迷いが 30.9%、転倒が 19.2%、滑落が 17.3% でした（警察庁の発表）。';
 /** 救助されたときに動いた人・時間・家族（人数はゲームの目安） */
 export function rescueWeight(s: GameState): [string, string][] {
   const a = s.app, wait = a.called !== null ? s.hours - a.called : null, searched = a.search !== null;

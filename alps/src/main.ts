@@ -53,7 +53,7 @@ import { armWalk, dropWalk, readWalk, takeAuto, writeWalk, type WalkSave } from 
 import { canPack, pack, unpack } from './sim/resume.ts';
 import type { Route } from './sim/route.ts';
 import { clockOf, closeBookings, turnResult } from './sim/safety.ts';
-import { counsel, READY, RESCUE_FACT, rescueWeight, type Prep } from './sim/app.ts';
+import { CAUSE_FACT, counsel, READY, RESCUE_FACT, rescueWeight, type Prep } from './sim/app.ts';
 import { charaSave, effectiveFitness, rewardFor, rescueBill, applyReward, charaById, careerOf, lockerOf, zukanOf, souvenirsOf, type CharaDef } from './sim/chara.ts';
 import { courseById, courseLevel, coursesOf } from './sim/mountains.ts';
 import { settleCareer, medalDef, specialDef, connDef, levelTitle, type TripSummary, waitOut } from './sim/career.ts';
@@ -1121,7 +1121,7 @@ function showEnd(s: GameState) {
   // 遭難の重さ（17-2）：動いた人・時間・家族
   const bad = (p.mode === 'rescued' || p.mode === 'dead') && !s.sandbox;
   $('endWeight').classList.toggle('hidden', !bad);
-  if (bad) $('endWeight').innerHTML = (p.mode === 'rescued' ? `<table>${rescueWeight(s).map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('')}</table>` : '') + `<p class="note">${RESCUE_FACT}</p>`;
+  if (bad) $('endWeight').innerHTML = (p.mode === 'rescued' ? `<table>${rescueWeight(s).map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('')}</table>` : '') + `<p class="note">${RESCUE_FACT}</p><p class="note">${CAUSE_FACT}</p>`;
   // 振り返り（16-2）
   const rv = s.sandbox ? { good: [], bad: [] } : review(s);
   $('endReview').classList.toggle('hidden', !rv.good.length && !rv.bad.length);
