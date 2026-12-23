@@ -4,9 +4,10 @@
 非商用だけのもの（NC）、同じライセンスでの配布を求めるもの（SA）、出どころの分からないものは使っていません。
 
 - 手に入れた所：Ubuntu の公式パッケージ（`blanket` 0.8.0-2、`minetest-data` 5.6.1+dfsg+~1.9.0mt8+dfsg-4build3、`cdogs-sdl-data` 2.0.0+dfsg-1）。
-  素材サイト（Freesound・OpenGameArt）は自動の取得を断っているので、サイトからは取っていない。
+  素材サイト（Freesound・OpenGameArt）は自動の取得を断っているので、自動では取っていない。雷とウグイスの 2 件だけは、持ち主が Freesound に入って手で落とした（2026-12-23）。
 - 作り方：`python3 -I scripts/build-sounds.py <blanket の音> <minetest の音> <cdogs の足音>`。切り出し・低い音の削り・大きさ合わせ・モノラル化・MP3 への変換をした（CC BY の「変更した」の表示にあたる）。
-- 出力：`public/audio/` の 4 ファイル（合わせて約 0.5 MB）と `src/ui/stepslots.ts`。
+  雷とウグイスは `python3 -I scripts/build-calls.py <505113 の wav> <524526 の wav>`。雷は終わりの鳥の声の手前で消し、大きい所を抑えた。ウグイスは鳴き声 3 回を切り出し、1 kHz より下（車・街の音）を削り、残りの雑音を弱めた。
+- 出力：`public/audio/` の 6 ファイル（合わせて約 0.6 MB）と `src/ui/stepslots.ts`。
 
 | 使う所 | 題名など | 作者 | ライセンス | 元のページ | ライセンスの根拠 |
 |---|---|---|---|---|---|
@@ -20,6 +21,8 @@
 | 足音：雪 | snow footstep | Ryding | CC0 1.0 | https://freesound.org/people/Ryding/sounds/94337/ | パッケージの記録 |
 | 足音：土・草 | footstep-grass.wav | swuing | CC BY 3.0（元のページは 4.0） | https://freesound.org/people/swuing/sounds/38874/ | パッケージの記録＋元のページの記載（検索結果） |
 | 足音：木道・橋・小屋の床 | wood footstep | swuing | CC BY 3.0 | https://freesound.org/people/swuing/sounds/38876/ | パッケージの記録（3 つのページがまとめて書かれているので、木がこの番号というのは推定） |
+| 雷 | Thunder Close | Fission9 | CC0 1.0 | https://freesound.org/people/Fission9/sounds/505113/ | 別の作業で、元のページの写しを見て確認（2026-12-23） |
+| ウグイス | Japanese bush warbler (Uguisu) in a city ambiance | warukunai | CC0 1.0 | https://freesound.org/people/warukunai/sounds/524526/ | 別の作業で、元のページの写しを見て確認（2026-12-23）。横浜での録音 |
 
 - CC0：https://creativecommons.org/publicdomain/zero/1.0/
 - CC BY 3.0：https://creativecommons.org/licenses/by/3.0/ ／ CC BY 4.0：https://creativecommons.org/licenses/by/4.0/

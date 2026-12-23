@@ -1,4 +1,4 @@
-// 音（Web Audio）。足音・風・雨・沢は録音素材（ui/samples.ts）を使い、ほかはその場で合成する。
+// 音（Web Audio）。足音・風・雨・沢・雷・ウグイスは録音素材（ui/samples.ts）を使い、ほかはその場で合成する。
 //   録音は歩き始めてから読む。読めないとき・画質「低」・省電力では、これまでどおり全部を合成で鳴らす。
 //   録音の風・雨・沢の下にも合成の音を薄く敷いて、くり返しを目立たなくする。
 //   風・雨・足音・熊鈴・小鳥・沢・雷・地震・落石などの山の音と、
@@ -14,7 +14,7 @@ import { WEATHER } from '../sim/weather.ts';
 import { groundAt, S } from '../sim/terrain.ts';
 import { heliPose } from '../sim/heli.ts';
 import { bodySound, hutMood, onWood, stepExtras, stepSound, type StepExtra } from '../sim/bodysound.ts';
-import { loadSamples, type LoopName, type Samples } from './samples.ts';
+import { FAR_BOLT, loadSamples, type LoopName, type Samples } from './samples.ts';
 
 export type SoundMode = 'on' | 'low' | 'off';
 
@@ -52,7 +52,7 @@ const KEY = 'alps-sound';
 const VOL: Record<SoundMode, number> = { on: 0.8, low: 0.32, off: 0 };
 
 /** 録音の大きさ。合成の音と同じくらいに聞こえるように、大きさを測って決めた値 */
-const STEP_VOL = 0.22, WIND_VOL = 3.6, RAIN_VOL = 0.5, STREAM_VOL = 0.6;
+const STEP_VOL = 0.22, WIND_VOL = 3.6, RAIN_VOL = 0.5, STREAM_VOL = 0.6, BOLT_VOL = 0.95, CALL_VOL = 0.26;
 /** 録音があるときの、下に敷く合成の音の割合 */
 const UNDER = 0.3;
 
@@ -405,9 +405,22 @@ export function createSound(audioDir = ''): Sound {
       tone({ freq: f, to: f * (Math.random() < 0.5 ? 1.35 : 0.7), gain: 0.05, a: 0.01, d: 0.08 + Math.random() * 0.06, at: o.at + i * (0.12 + Math.random() * 0.06), out: o.out });
     }
   }
+  /** 録音の一発。d 秒かけて立ち上げる */
+  function recOnce(q: { buf: AudioBuffer; at: number; dur: number }, gain: number, o: { out: AudioNode; at: number }, d = 0, low = 0) {
+    const src = ctx!.createBufferSource(), g = ctx!.createGain(), t0 = now() + o.at;
+    src.buffer = q.buf;
+    src.playbackRate.value = low ? 0.9 + Math.random() * 0.1 : 0.98 + Math.random() * 0.04;
+    g.gain.setValueAtTime(d ? 0.0001 : gain, t0);
+    if (d) g.gain.linearRampToValueAtTime(gain, t0 + d);
+    if (low) { const f = ctx!.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = low; f.Q.value = 0.4; src.connect(f).connect(g); } else src.connect(g);
+    g.connect(o.out);
+    src.start(t0, q.at, q.dur);
+  }
   /** 図鑑の鳥・けものの声（高さ・長さは聞こえの感じに寄せた推定） */
   function voice(id: string, o: { out: AudioNode; at: number } = { out: amb, at: 0 }) {
     const t = (freq: number, to: number, at: number, d: number, gain = 0.05) => tone({ freq, to, gain, a: 0.01, d, at: o.at + at, out: o.out });
+    const r = id === 'uguisu' && ok() ? useRec() : null;
+    if (r) { recOnce(r.uguisu(), CALL_VOL, o); return; }
     const q = SONGS[id];
     if (q) for (const n of q.notes) { if (n.n) burst({ type: 'bandpass', freq: n.f, q: 4, gain: n.g, a: 0.01, d: n.d, at: o.at + n.at, out: o.out }); else t(n.f, n.to, n.at, n.d, n.g); }
     else if (id === 'inuwashi' || id === 'kumataka') for (let i = 0; i < 3; i++) t(2300, 1900, i * 0.4, 0.2, 0.035);
@@ -429,9 +442,17 @@ export function createSound(audioDir = ''): Sound {
   /** 雷：dist（m）離れた所で光った。光ってから距離の分だけ遅れて届き、遠いほど低くこもる */
   function thunder(dist: number) {
     if (!cur) return;
-    const a = Math.random() * Math.PI * 2, o = from(ear.x + Math.sin(a) * dist, ear.y + dist * 0.5 + 60, ear.z + Math.cos(a) * dist, 500, 9000, 9);
+    const a = Math.random() * Math.PI * 2, o = from(ear.x + Math.sin(a) * dist, ear.y + dist * 0.5 + 60, ear.z + Math.cos(a) * dist, 500, 9000, 15);
     if (!o) return;
-    const near = clamp(1 - dist / 1500, 0, 1);
+    const near = clamp(1 - dist / 1500, 0, 1), r = useRec();
+    if (r) {
+      // 近ければ割れる音から、遠ければあとの響きだけを、低くこもらせて
+      const b = r.thunder;
+      if (near > 0) recOnce({ buf: b, at: 0, dur: b.duration }, BOLT_VOL, o, 0, 900 + 11000 * near);
+      // 響きを少し遅らせて重ね、ごろごろと長く続くように
+      else for (const [w, k] of [[0, 1.7], [1.3, 1.3], [3.1, 1]] as const) recOnce({ buf: b, at: FAR_BOLT, dur: b.duration - FAR_BOLT }, BOLT_VOL * k, { out: o.out, at: o.at + w }, 0.7, 320);
+      return;
+    }
     if (near > 0) burst({ type: 'highpass', freq: 1500, q: 0.5, gain: 0.5 * near + 0.001, a: 0.002, d: 0.25, ...o });
     burst({ type: 'lowpass', freq: 200 + 400 * near, q: 0.5, gain: 0.8, a: 0.01 + 0.5 * (1 - near), d: 3, to: 60, rate: 0.5, out: o.out, at: o.at + 0.05 });
     burst({ type: 'lowpass', freq: 160, q: 0.6, gain: 0.4, a: 0.3, d: 2.4, rate: 0.35, out: o.out, at: o.at + 1 });

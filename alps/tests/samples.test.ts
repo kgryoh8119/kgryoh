@@ -1,7 +1,7 @@
 // 録音素材（15-2）：継ぎ目・足音の切り分け・地面との割り当て・出どころの一覧
 import { describe, it, expect, beforeAll } from 'vitest';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { onsets, pickStep, seamless } from '../src/ui/samples.ts';
+import { CALLS, CALL_SLOT, onsets, pickStep, seamless } from '../src/ui/samples.ts';
 import { STEP_SLOTS, STEP_SLOT, type StepKind } from '../src/ui/stepslots.ts';
 import { onWood, stepSound } from '../src/sim/bodysound.ts';
 import { decodeCore } from '../src/sim/data.ts';
@@ -65,9 +65,9 @@ describe('地面と足音', () => {
 });
 
 describe('出どころ', () => {
-  it('音のファイルは 4 つだけで軽く、一覧とクレジットに作者がそろっている', () => {
+  it('音のファイルは 6 つだけで軽く、一覧とクレジットに作者がそろっている', () => {
     const dir = new URL('public/audio/', root), files = readdirSync(dir).sort();
-    expect(files).toEqual(['rain.mp3', 'steps.mp3', 'stream.mp3', 'wind.mp3']);
+    expect(files).toEqual(['rain.mp3', 'steps.mp3', 'stream.mp3', 'thunder.mp3', 'uguisu.mp3', 'wind.mp3']);
     expect(files.reduce((a, f) => a + statSync(new URL(f, dir)).size, 0)).toBeLessThan(700_000);
     // 足音のファイルの長さが、並びの表と合う（64 kbps）
     const slots = Object.values(STEP_SLOTS).reduce((a, [, n]) => a + n, 0);
@@ -75,7 +75,9 @@ describe('出どころ', () => {
     const list = new URL('data/sources/sounds.md', root);
     expect(existsSync(list)).toBe(true);
     const md = readFileSync(list, 'utf8'), rows = md.split('\n').filter((l) => /^\|.*freesound\.org/.test(l));
-    expect(rows.length).toBe(10);
+    expect(rows.length).toBe(12);
+    // ウグイスのファイルの長さが、回数と合う（64 kbps）
+    expect(statSync(new URL('uguisu.mp3', dir)).size / 8000).toBeCloseTo(CALLS * CALL_SLOT, 0);
     const html = readFileSync(new URL('index.html', root), 'utf8'), guide = readFileSync(new URL('src/ui/guide.ts', root), 'utf8');
     for (const r of rows) {
       const [, , , who, lic] = r.split('|').map((q) => q.trim());
