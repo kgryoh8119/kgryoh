@@ -401,7 +401,7 @@ function advanceClock(s: GameState, dt: number) {
 function substep(s: GameState, input: Input, dt: number) {
   const p = s.player, t = s.terrain;
   advanceClock(s, dt);
-  stepWeather(s.weather, s.hours, dt);
+  stepWeather(s.weather, s.hours, dt, s.player.y < s.terrain.region.ridgeY);
   if (s.player.fit.skills?.includes('forecast')) readSky(s);
   if (Math.floor(s.t / 4) !== Math.floor((s.t - dt) / 4)) stepSkyShow(s, (x) => say(s, x, 'good', 3));
 
@@ -1175,7 +1175,7 @@ function passTime(s: GameState, sec: number, o: { sleeping?: boolean; feelC?: (a
   const dt = 60;
   for (let k = 0; k < sec / dt; k++) {
     advanceClock(s, dt);
-    stepWeather(s.weather, s.hours, dt);
+    stepWeather(s.weather, s.hours, dt, s.player.y < s.terrain.region.ridgeY);
     const air = airTemp(doyOf(s), s.clock, p.y, s.weather);
     const wind = windAt(s.weather, exposureAt(s.terrain, p.x, p.z), s.t);
     const feel = o.feelC ? o.feelC(air, wind) : windChill(air, wind);

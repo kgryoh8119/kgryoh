@@ -128,15 +128,18 @@ export function daylight(elev: number): number {
   return clamp((elev + 7) / 13, 0, 1);
 }
 
-/** 標高 2000 m の月平均気温（°C、北アルプスの山小屋の記録を参考にした目安） */
-const MONTH_T2000 = [-9, -9, -5, 1, 6, 10, 14, 15.5, 11, 5, -1, -6];
+/**
+ * 標高 2000 m の月平均気温（°C）と、1,000 m 上がるごとに下がる気温。
+ * 気象庁の記録（2022〜26 年。松本・富士山頂・上空の観測）との差が、春〜秋でおおむね ±1.5℃ になる値。10 月はじめの富士山頂だけ約 2℃ 低い
+ */
+const MONTH_T2000 = [-8, -8, -4, 3.5, 8.5, 12.5, 16.5, 18, 13.5, 7.5, 1.5, -5], LAPSE = 5.6;
+/** 一日の気温差の半分（°C）：高い所ほど小さい */
+export const dayRange = (elev: number) => (elev < 1600 ? 4.5 : elev < 2500 ? 4.5 - 1.3 * (elev - 1600) / 900 : Math.max(2.6, 3.2 - 0.6 * (elev - 2500) / 500));
 
 /** 気温（°C）：月平均 + 日変化。日の出前が最も低く、14 時ごろ最も高い */
 export function baseTemp(doy: number, hour: number, elev: number): number {
-  // 月の中ごろの値を線形にならす
-  const m = clamp((doy - 15) / 30.4, 0, 11.99);
-  const i = Math.floor(m), f = m - i;
-  const mean = MONTH_T2000[i] * (1 - f) + MONTH_T2000[Math.min(11, i + 1)] * f;
-  const diurnal = 4.5 * Math.cos((2 * Math.PI * (hour - 14)) / 24);
-  return mean + diurnal - (6.2 * (elev - 2000)) / 1000;
+  // 月の中ごろの値を線形にならす（年をまたいでつなぐ）
+  const m = (((doy - 15) / 30.4167) % 12 + 12) % 12, i = Math.floor(m), f = m - i;
+  const mean = MONTH_T2000[i] * (1 - f) + MONTH_T2000[(i + 1) % 12] * f;
+  return mean + dayRange(elev) * Math.cos((2 * Math.PI * (hour - 14)) / 24) - (LAPSE * (elev - 2000)) / 1000;
 }

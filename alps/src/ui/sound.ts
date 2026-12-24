@@ -6,6 +6,8 @@
 // 場所のある音（沢・ヘリ・落石・雷・動物・鳥・登山者）は、その向きと距離から聞こえる（計算は sim/acoustics.ts）。
 // ブラウザは、画面に触れるまで音を出せないので、最初のタップで鳴らし始める。
 import { SONGS } from '../sim/birdsong.ts';
+import { birdRhythm } from '../sim/chorus.ts';
+import { gameDoy, monthOfDoy } from '../sim/zukan.ts';
 import { clamp } from '../sim/noise.ts';
 import { GUST } from '../sim/wind.ts';
 import { BROOK_RANGE, brooksNear, fade, muffle, occlusion, soundDelay, spaceAt, type Space, type Src } from '../sim/acoustics.ts';
@@ -409,7 +411,9 @@ export function createSound(audioDir = ''): Sound {
     for (const [k, gk, dk] of [[1, 1, 0.9], [2.76, 0.5, 0.5], [5.4, 0.25, 0.3]] as const) tone({ freq: f * k, gain: gain * gk, a: 0.003, d: dk, ...o });
   }
   /** 小鳥のさえずり（ウグイス・コマドリのような、短い上がり下がり） */
-  function bird(o: { out: AudioNode; at: number }) {
+  function bird(o: { out: AudioNode; at: number }, chip = false) {
+    // 秋と冬は、上がり下がりのない短い「チッ」だけ
+    if (chip) { const f = 4200 + Math.random() * 1600; for (let i = 0; i < 1 + Math.floor(Math.random() * 2); i++) tone({ freq: f, gain: 0.035, a: 0.004, d: 0.035, at: o.at + i * 0.22, out: o.out }); return; }
     const base = 2600 + Math.random() * 1400, n = 2 + Math.floor(Math.random() * 4);
     for (let i = 0; i < n; i++) {
       const f = base * (0.85 + Math.random() * 0.3);
@@ -667,10 +671,11 @@ export function createSound(audioDir = ''): Sound {
     // 小鳥：明るい朝・昼の樹林と草地
     birdT -= dt;
     if (birdT <= 0) {
-      birdT = 3 + Math.random() * 9;
-      if (s.light > 0.4 && p.y < 2500 && w.rain < 0.5 && (g0.surf === S.FOREST || g0.surf === S.MEADOW || g0.surf === S.TRAIL || g0.surf === S.ROAD)) {
+      const q = birdRhythm(monthOfDoy(gameDoy(s)), s.clock, s.env.snow, w.fog);
+      birdT = (3 + Math.random() * 9) * q.every;
+      if (s.light > (s.clock < 8 ? 0.25 : 0.4) && p.y < 2500 && w.rain < 0.5 && (g0.surf === S.FOREST || g0.surf === S.MEADOW || g0.surf === S.TRAIL || g0.surf === S.ROAD)) {
         const a = Math.random() * Math.PI * 2, d = 10 + Math.random() * 35, o = from(p.x + Math.sin(a) * d, p.y + 5, p.z + Math.cos(a) * d, 12, 90, 3);
-        if (o) bird(o);
+        if (o) bird(o, q.chip);
       }
     }
     // 落石：転がっている石の場所から

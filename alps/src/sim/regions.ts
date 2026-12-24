@@ -2,7 +2,7 @@
 // 北アルプス（alps）は最初からある山域で、値を変えると地形も遊びの結果も変わるので動かさない。
 // ほかの山域は「練習の山」（指示書 8 章）。山・小屋・コースの中身は practice.ts
 import { SEASONS, type SeasonDef, type SeasonId } from './season.ts';
-import type { WeatherKind } from './weather.ts';
+import { LOW_THUNDER, type Storms, type WeatherKind } from './weather.ts';
 
 export type RegionId = 'alps' | 'takao' | 'tanzawa' | 'tanigawa' | 'fuji';
 
@@ -52,18 +52,18 @@ export interface RegionDef {
   /** 季節の違い（雪の付き方・説明） */
   season?: Partial<Record<SeasonId, Partial<SeasonDef>>>;
   /** 天気の出やすさの違いと、変わりやすさ（3 時間ごとに変わる割合。北アルプスは 0.35） */
-  climate?: { weights: Record<SeasonId, Partial<Record<WeatherKind, number>>>; change: number };
+  climate?: { weights: Record<SeasonId, Partial<Record<WeatherKind, number>>>; change: number; /** 夏の午後の雷（なければ北アルプス） */ storms?: Storms };
   /** おまかせの持ち物をどの季節のものにするか（雪のない低い山の春・冬に、アイゼンを持たせない） */
   gear?: Partial<Record<SeasonId, SeasonId>>;
 }
 
 /** 関東の低い山の天気（雪はまれ。目安＝推定） */
 const KANTO: RegionDef['climate'] = {
-  change: 0.35,
+  change: 0.3, storms: LOW_THUNDER,
   weights: {
     spring: { clear: 5.5, cloudy: 3, fog: 1, rain: 1.5 },
-    rainy: { clear: 1.5, cloudy: 4, fog: 1.5, rain: 4, thunder: 0.4 },
-    summer: { clear: 4.5, cloudy: 3.5, fog: 1, rain: 1.2, thunder: 1 },
+    rainy: { clear: 1.5, cloudy: 5, fog: 1.5, rain: 2, thunder: 0.1 },
+    summer: { clear: 5, cloudy: 4.5, fog: 0.2, rain: 0.9, thunder: 0.05, storm: 0.15 },
     autumn: { clear: 5, cloudy: 3, fog: 1, rain: 1.5, storm: 0.2 },
     winter: { clear: 8, cloudy: 2, snow: 0.2 },
   },
@@ -121,13 +121,13 @@ export const REGIONS: RegionDef[] = [
     },
     // 日本海と太平洋の境の山で、天気が急に変わりやすい（指示書 8 章「天候急変を強めに」。割合は推定）
     climate: {
-      change: 0.55,
+      change: 0.55, storms: LOW_THUNDER,
       weights: {
         spring: { clear: 3.5, cloudy: 3, fog: 2.5, rain: 1.5, snow: 1, blizzard: 0.3 },
-        rainy: { clear: 1, cloudy: 3, fog: 3.5, rain: 4, thunder: 0.6 },
-        summer: { clear: 3.5, cloudy: 3, fog: 3, rain: 1.8, thunder: 1.4, storm: 0.3 },
+        rainy: { clear: 1, cloudy: 3, fog: 3.5, rain: 4, thunder: 0.12 },
+        summer: { clear: 3.5, cloudy: 3.2, fog: 3, rain: 1.8, thunder: 0.1, storm: 0.3 },
         autumn: { clear: 4, cloudy: 3, fog: 2.5, rain: 1.6, storm: 0.4, snow: 0.3 },
-        winter: { clear: 1.6, cloudy: 2, snow: 4, blizzard: 2, fog: 0.8 },
+        winter: { clear: 2.2, cloudy: 2.6, snow: 3, blizzard: 1.3, fog: 1.2 },
       },
     },
   },
@@ -150,7 +150,7 @@ export const REGIONS: RegionDef[] = [
       weights: {
         spring: { clear: 4, cloudy: 2.5, fog: 1.5, rain: 1, snow: 1, storm: 0.8, blizzard: 0.5 },
         rainy: { clear: 1.5, cloudy: 3, fog: 3, rain: 3.5, storm: 0.6 },
-        summer: { clear: 4.5, cloudy: 2.5, fog: 2.2, rain: 1.2, thunder: 1.1, storm: 0.3 },
+        summer: { clear: 4, cloudy: 2.6, fog: 4.2, rain: 1.1, thunder: 0.1, storm: 0.2 },
         autumn: { clear: 5, cloudy: 2.5, fog: 1.2, rain: 1, storm: 0.9, snow: 0.3 },
         winter: { clear: 5, cloudy: 2, snow: 1.2, blizzard: 2 },
       },

@@ -45,11 +45,11 @@ export const WEATHER: Record<WeatherKind, WeatherParams> = {
 
 export const WEATHER_ORDER: WeatherKind[] = ['clear', 'cloudy', 'fog', 'rain', 'storm', 'thunder', 'snow', 'blizzard'];
 
-/** 季節ごとの天気の出やすさ（重み） */
+/** 季節ごとの天気の出やすさ（重み）。夏の雷の日の数は、気象庁の 2022〜26 年の記録（約 20%）に合わせた。梅雨の値は推定 */
 const CLIMATE: Record<SeasonId, Partial<Record<WeatherKind, number>>> = {
   spring: { clear: 5, cloudy: 3, fog: 2, rain: 1, snow: 1.2, blizzard: 0.3 },
-  rainy: { clear: 1.2, cloudy: 3.2, fog: 3, rain: 4, thunder: 0.4, storm: 0.3 },
-  summer: { clear: 5, cloudy: 3, fog: 2, rain: 1.2, thunder: 0.8, storm: 0.25 },
+  rainy: { clear: 2.5, cloudy: 3.2, fog: 2.4, rain: 2.6, thunder: 0.1, storm: 0.2 },
+  summer: { clear: 6, cloudy: 2.4, fog: 1.8, rain: 1.1, thunder: 0.1, storm: 0.15 },
   autumn: { clear: 6, cloudy: 3, fog: 1.6, rain: 1, storm: 0.3, snow: 0.3 },
   winter: { clear: 3.5, cloudy: 2.5, snow: 2.5, blizzard: 1.2, fog: 0.8 },
 };
@@ -66,6 +66,8 @@ export interface Weather {
   forecast: WeatherKind[];
   /** テストなどで決めた天気（plan より優先、時刻まで） */
   override: { kind: WeatherKind; until: number } | null;
+  /** 夏の昼に稜線だけにかかるガス（plan の番号）。低い所ではくもり */
+  gas?: number[];
   /** 寒冷前線が通ったあと・冬型で冷え込む間（時）と、下がる気温（°C） */
   cold: { from: number; until: number; dT: number; kind: 'front' | 'winter' } | null;
   /** 本物の天気（realwx.ts）：出発日 0 時から 1 時間ごとの値。temp は、その時刻のふつうの気温との差 */
@@ -81,8 +83,16 @@ export const realAt = (w: Weather, hours: number) => (w.override && hours < w.ov
 const PATTERN: Record<SeasonId, { p: number; dT: number }> = {
   spring: { p: 0.2, dT: -6 }, rainy: { p: 0.1, dT: -4 }, summer: { p: 0.12, dT: -6 }, autumn: { p: 0.3, dT: -8 }, winter: { p: 0.4, dT: -4 },
 };
-/** 夏の午後の雷：気象庁の雷の観測を新聞社が集計すると、年の 4 割あまりが 7・8 月の 14〜18 時台。3 時間ごとの割合は推定 */
-const THUNDER_AT: Record<number, number> = { 12: 0.2, 15: 0.42, 18: 0.12 };
+/**
+ * 夏の午後の雷が起こる割合（3 時間ごと）。15〜18 時がいちばん多い。
+ * 雷の鳴る日の数が、気象庁の 2022〜26 年の雨と日照の記録から見分けた割合（北アルプス 20%、富士山 16%、谷川岳・高尾・丹沢 10〜11%）に近くなる値
+ */
+export type Storms = Record<number, number>;
+const THUNDER_AT: Storms = { 12: 0.05, 15: 0.14, 18: 0.05 };
+/** 低い山（高尾・丹沢・谷川岳）の午後の割合 */
+export const LOW_THUNDER: Storms = { 12: 0.015, 15: 0.06, 18: 0.03 };
+/** 夏の霧の、時刻による出やすさ：朝は晴れやすく、昼は稜線に雲がわく（値は推定） */
+const FOG_AM = 0.5, FOG_NOON = 1.6;
 export function applyPattern(plan: WeatherKind[], season: SeasonId, seed: number, snowy: boolean): Weather['cold'] {
   const r = mulberry32(seed * 29 + 11), q = PATTERN[season];
   if (r() >= q.p || (season === 'winter' && !snowy)) return null;
@@ -108,30 +118,35 @@ const pickW = (r: Rng, w: Partial<Record<WeatherKind, number>>): WeatherKind => 
   return ks[0];
 };
 
-/** 天気の予定を作る（似た天気が続きやすい。夏は午後に雷雨が出やすい） */
+/** 天気の予定を作る（似た天気が続きやすい。夏は午後に雷雨が出やすく、昼は稜線にガスがかかりやすい） */
 export function makeWeather(season: SeasonId, seed: number, first?: WeatherKind, startHour = 0,
-  area?: { weights: Record<SeasonId, Partial<Record<WeatherKind, number>>>; change: number }): Weather {
+  area?: { weights: Record<SeasonId, Partial<Record<WeatherKind, number>>>; change: number; storms?: Storms }): Weather {
   // 山域ごとの出やすさ（regions.ts）。なければ北アルプス
   const W = area?.weights[season] ?? CLIMATE[season], change = area?.change ?? 0.35;
   const r = mulberry32(seed * 13 + 5);
-  const plan: WeatherKind[] = [];
+  const plan: WeatherKind[] = [], gas: number[] = [], at = area?.storms ?? THUNDER_AT, r2 = mulberry32(seed * 41 + 17);
+  const all = Object.values(W).reduce((a, b) => a + b, 0), foggy = (W.fog ?? 0) / all, dry = ((W.clear ?? 0) + (W.cloudy ?? 0)) / all;
   let cur: WeatherKind = first ?? pickW(r, W);
   for (let b = 0; b < 8 * 6; b++) {
     const hour = (b % 8) * 3;
     if (b > 0 && r() < change) cur = pickW(r, W);
     let k = cur;
-    if (season === 'summer' && THUNDER_AT[hour] && (k === 'cloudy' || k === 'clear') && r() < THUNDER_AT[hour]) k = 'thunder';
+    if (season === 'summer' && at[hour] && (k === 'cloudy' || k === 'clear') && r() < at[hour]) k = 'thunder';
+    if (season === 'summer') {
+      if (k === 'fog' && hour < 9 && r2() > FOG_AM) k = 'clear';
+      else if (hour === 12 && (k === 'clear' || k === 'cloudy') && r2() < (FOG_NOON - 1) * foggy / dry) { k = 'fog'; gas.push(b); }
+    }
     if (season === 'winter' && k === 'rain') k = 'snow';
     plan.push(k);
   }
-  const cold = applyPattern(plan, season, seed, !!W.snow);
+  const cold = applyPattern(plan, season, seed, !!W.snow), gasOk = gas.filter((b) => plan[b] === 'fog');
   // 出発の時刻から 9 時間は、選んだ天気にする
   const b0 = clamp(Math.floor(startHour / 3), 0, plan.length - 3);
   if (first) { plan[b0] = plan[b0 + 1] = plan[b0 + 2] = first; }
   const forecast = plan.map((k) => (r() < 0.2 ? pickW(r, W) : k));
   // 出発のときの天気から始める（夜中の天気が残らないように）
   const { label: _l, icon: _i, ...now } = WEATHER[plan[b0]];
-  return { kind: plan[b0], now: { ...now }, plan, forecast, override: null, cold };
+  return { kind: plan[b0], now: { ...now }, plan, forecast, override: null, cold, ...(gasOk.length ? { gas: gasOk } : {}) };
 }
 
 /** 経過時間（時、出発日 0 時から）の予定の天気 */
@@ -140,10 +155,12 @@ export function plannedKind(w: Weather, hours: number): WeatherKind {
   return w.real?.[Math.floor(hours)]?.kind ?? w.plan[clamp(Math.floor(hours / 3), 0, w.plan.length - 1)];
 }
 
-/** 目標の天気へ移る（ゲーム時間で約 20 分） */
-export function stepWeather(w: Weather, hours: number, dt: number) {
+/** 目標の天気へ移る（ゲーム時間で約 20 分）。low：稜線より下にいる（昼に稜線にわいたガスは、下からは雲に見える） */
+export function stepWeather(w: Weather, hours: number, dt: number, low = false) {
   w.kind = plannedKind(w, hours);
-  const target: Weather['now'] = realAt(w, hours) ?? WEATHER[w.kind];
+  const real = realAt(w, hours);
+  if (low && !real && w.kind === 'fog' && w.gas?.includes(Math.floor(hours / 3)) && !(w.override && hours < w.override.until)) w.kind = 'cloudy';
+  const target: Weather['now'] = real ?? WEATHER[w.kind];
   const k = clamp(dt / 1200, 0, 1);
   w.now.wind = lerp(w.now.wind, target.wind, k);
   w.now.windMin = lerp(w.now.windMin ?? target.windMin, target.windMin, k);
