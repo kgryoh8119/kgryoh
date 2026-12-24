@@ -91,6 +91,10 @@ button.pill { padding: 6px 10px; border-radius: 999px; font-size: calc(13px * va
 #top > * { pointer-events: auto; }
 /* 山名のボタン：出している＝明るい緑の縁と山の印、隠している＝暗く打ち消し線 */
 #btnLabels { display: flex; align-items: center; gap: 4px; }
+/* できごとで ×1 に留めているときの、わけと戻し方 */
+#btnScale.held { border-color: #ffd98a; color: #ffe9b8; background: rgba(255, 200, 90, 0.24); }
+#top > #heldTxt { position: fixed; top: calc(var(--st) + 151px); right: calc(var(--sr) + 6px); padding: 0 8px; line-height: 16px; border-radius: 8px; white-space: nowrap; pointer-events: none;
+  font-size: calc(11px * var(--fs)); color: #ffe9b8; background: rgba(12, 18, 24, 0.72); }
 #btnLabels::before { content: ""; width: 14px; height: 10px; background: currentColor;
   clip-path: polygon(0 100%, 35% 20%, 55% 55%, 72% 0, 100% 100%); }
 #btnLabels.on { border-color: #8fd18f; color: #d8ffd8; background: rgba(110, 190, 110, 0.22); }
@@ -390,6 +394,7 @@ td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
 @media (orientation: landscape) and (max-height: 520px) {
   #vitals { width: 104px; top: calc(var(--st) + 46px); gap: 2px; padding: 4px 6px; }
   #mini { width: 78px; height: 78px; top: calc(var(--st) + 46px); }
+  #top > #heldTxt { top: calc(var(--st) + 126px); }
   #party { top: calc(var(--st) + 130px); }
   #goal { top: calc(var(--st) + 46px); }
   #acts { --B: 66px; --S: 48px; --g: 80px; width: 180px; height: 156px; }
@@ -426,6 +431,7 @@ td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
   .vb i { font-size: calc(13px * var(--fs)); width: 18px; }
   .vb .track { height: 9px; }
   #mini { width: 150px; height: 150px; border-radius: 16px; }
+  #top > #heldTxt { top: calc(var(--st) + 208px); }
   #party { top: calc(var(--st) + 214px); }
   #ticker { font-size: calc(14px * var(--fs)); }
   #joy { display: none; }

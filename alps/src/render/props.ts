@@ -15,6 +15,7 @@ import { LAYER_FAR, LAYER_NEAR, patchMaterial, srgb } from './shared.ts';
 import { hash2, treeAt, treeOutside, TREE_SP, type TreeKind } from '../sim/trees.ts';
 import { needleSkin } from './alpine.ts';
 import { inScrub, scrubAt, SCRUB_SP } from '../sim/scrub.ts';
+import { onYard } from '../sim/yards.ts';
 import { makeNoise2 } from '../sim/noise.ts';
 import { beechGeo, birchCrownGeo, birchTrunkGeo, blob, colored, firGeo, hemlockGeo, larchGeo, limbsGeo, shadeByHeight, sugiGeo, trunkGeo, willowGeo } from './treegeo.ts';
 import { tentSpots } from '../sim/tents.ts';
@@ -622,7 +623,7 @@ export function createProps(): Props {
         // まとまって生える。高い所ほど少ない
         const patch = patchN(x / 34 + 9, z / 34) + 0.4 * patchN(x / 9, z / 9);
         if (patch < 0.02 + 0.5 * clamp((y0 - 2350) / 270, 0, 1) || hash2(gx, gz, 93) > 0.55 + 0.35 * density) continue;
-        if (huts.some((p) => Math.hypot(p.x - x, p.z - z) < 26) || inScrub(t, x, z, 0.2)) continue;
+        if (huts.some((p) => Math.hypot(p.x - x, p.z - z) < 26) || inScrub(t, x, z, 0.2) || onYard(t, x, z)) continue;
         const f = fallAt(t.season, y0, (hash2(gx, gz, 94) - 0.5) * 8);
         const bare = hash2(gx, gz, 95) < f.drop, near = inNear(x, z, 3), q = hash2(gx, gz, 96);
         const w = 1.7 + 1.7 * hash2(gx, gz, 97), h = (0.9 + 0.9 * hash2(gx, gz, 98)) * (bare ? 0.6 : 1);

@@ -9,7 +9,7 @@ import { inScrub } from './scrub.ts';
 import { FITNESS, pandolf, tobler, TUNE, type FitnessId } from './body.ts';
 import { freshBody, stepBody } from './physio.ts';
 import { has } from './gear.ts';
-import { say } from './log.ts';
+import { say, holdFor } from './log.ts';
 import { KINDS, KIND_NAME, isWeekend, crowdMul, crowdsOf, greeting, pickKind, pickTrouble, troubleDef, type NpcKind } from './folk.ts';
 import { incidentBusy, markIncident } from './incident.ts';
 import type { GameState, Member, Npc, Animal } from './state.ts';
@@ -628,6 +628,8 @@ export function stepAnimals(s: GameState, dt: number) {
       const first = !s.stats.animals.includes(ANIMAL_NAME[a.kind]);
       if (first) s.stats.animals.push(ANIMAL_NAME[a.kind]);
       s.events.push({ type: 'animal', id: a.id, kind: a.kind, what: 'seen' });
+      // はじめて会った動物と、気をつける動物は、見る時間を取る
+      if (first || THREAT.includes(a.kind)) holdFor(s, `seen${a.id}`, a.kind === 'raicho' ? 15 : 10, '🐾', ANIMAL_NAME[a.kind]);
       if (!first && !THREAT.includes(a.kind)) { if (chance(s.rng, 0.3)) say(s, `また${ANIMAL_NAME[a.kind]}に会えた`, 'info'); }
       else if (a.kind === 'raicho') { say(s, 'ライチョウだ！ ハイマツの近くをゆっくり歩いている（国の特別天然記念物）', 'good', 2.5); p.mental = Math.min(100, p.mental + 6); }
       else if (a.kind === 'kamoshika') { say(s, 'ニホンカモシカがこちらをじっと見ている（特別天然記念物）', 'good', 2); p.mental = Math.min(100, p.mental + 4); }

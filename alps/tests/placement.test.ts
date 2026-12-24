@@ -11,7 +11,7 @@ import { hutInfo } from '../src/sim/huts.ts';
 import { HELIPADS } from '../src/sim/hutsites.ts';
 import { HUT_GSI } from '../src/sim/hutgsi.ts';
 import { HUT_TRAIL_GAP, WALL_MAX } from '../src/sim/hutplace.ts';
-import { deckEdges, fenceHit, stiltDecks, yardFences } from '../src/sim/yardfence.ts';
+import { deckEdges, fenceHit, fenceSlide, stiltDecks, yardFences } from '../src/sim/yardfence.ts';
 import { TREE_SP, treeAt, treesNear } from '../src/sim/trees.ts';
 
 const D = new URL('../public/data/alps/', import.meta.url);
@@ -202,12 +202,20 @@ describe('ヘリポートとテント場', () => {
   it('槍ヶ岳山荘の広場の柵：登山道をふさがず、すり抜けられない', () => {
     const f = yardFences(t);
     const [ax, az, bx, bz] = f[0], l = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / l, uz = (bz - az) / l;
-    expect(l).toBeGreaterThan(6);
+    // 柵の内側の長い机と長いす：石の道の入り口から南の端まで、一列に 12 m（空中写真で約 13 m）
+    expect(l).toBeGreaterThan(11.8);
+    const [bx0, bz0, bx1, bz1] = f[1];
+    for (let q = 0; q <= 1; q += 0.05) expect(trailDistAt(t, bx0 + (bx1 - bx0) * q, bz0 + (bz1 - bz0) * q)).toBeGreaterThan(0.4);
+    // 机の側から来ても通り抜けられず、斜めに当たれば沿って進める
+    const ix = (bx0 + bx1) / 2, iz = (bz0 + bz1) / 2;
+    expect(fenceHit(t, ix + uz, iz - ux, ix - uz, iz + ux) ?? fenceHit(t, ix - uz, iz + ux, ix + uz, iz - ux)).not.toBeNull();
+    const g = fenceSlide(t, ix - uz * 0.35, iz + ux * 0.35, ix - uz * 0.2 + ux * 0.1, iz + ux * 0.2 + uz * 0.1) ?? fenceSlide(t, ix + uz * 0.35, iz - ux * 0.35, ix + uz * 0.2 + ux * 0.1, iz - ux * 0.2 + uz * 0.1);
+    expect(g).not.toBeNull();
     for (let q = 0; q <= l; q += 0.5) expect(trailDistAt(t, ax + ux * q, az + uz * q)).toBeGreaterThan(1.2);
     const mx = (ax + bx) / 2, mz = (az + bz) / 2;
-    expect(fenceHit(t, mx - uz, mz + ux, mx + uz, mz - ux)).toBe(true);
-    expect(fenceHit(t, mx + uz, mz - ux, mx - uz, mz + ux)).toBe(true);
-    expect(fenceHit(t, mx - uz, mz + ux, mx - uz + ux, mz + ux + uz)).toBe(false);
+    expect(fenceHit(t, mx - uz, mz + ux, mx + uz, mz - ux)).not.toBeNull();
+    expect(fenceHit(t, mx + uz, mz - ux, mx - uz, mz + ux)).not.toBeNull();
+    expect(fenceHit(t, mx - uz, mz + ux, mx - uz + ux, mz + ux + uz)).toBeNull();
   });
 
   it('槍ヶ岳山荘の南の端のデッキ：登山道から離れ、手すりをすり抜けられず、床は地面より上', () => {
@@ -216,7 +224,7 @@ describe('ヘリポートとテント場', () => {
     for (const [ax, az, bx, bz] of e) {
       const mx = (ax + bx) / 2, mz = (az + bz) / 2, l = Math.hypot(bx - ax, bz - az), nx = -(bz - az) / l / 2, nz = (bx - ax) / l / 2;
       expect(trailDistAt(t, mx, mz)).toBeGreaterThan(1.3);
-      expect(fenceHit(t, mx - nx, mz - nz, mx + nx, mz + nz)).toBe(true);
+      expect(fenceHit(t, mx - nx, mz - nz, mx + nx, mz + nz)).not.toBeNull();
     }
     for (const d of stiltDecks(t)) expect(d.y).toBeGreaterThan(heightAt(t, d.x, d.z));
   });

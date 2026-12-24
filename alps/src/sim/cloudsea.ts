@@ -2,6 +2,7 @@
 // 雲海：前の日に雨やガスで空気が湿り、夜に晴れて冷え、風の弱い朝に谷へ雲がたまる。日が高くなると上がって消える。
 // ブロッケン：低い太陽を背にして、足もとの谷側に霧があるとき、自分の影のまわりに虹色の輪が出る。
 // 起きるしくみはよく知られたとおり。割合・雲の高さ・時刻の細かい値はゲームの値（推定）
+import { holdFor } from './log.ts';
 import { clamp, smoothstep } from './noise.ts';
 import { dayOfYear, sunPosition, type SeasonId } from './season.ts';
 import { heightAt } from './terrain.ts';
@@ -82,10 +83,10 @@ export function stepSkyShow(s: GameState, say: (text: string) => void) {
   const st = s.stats;
   if (!st.sea && s.light > 0.12) {
     const c = cloudSea(s);
-    if (c && c.a > 0.5 && s.player.y > c.y + 150 && !s.inside) { st.sea = true; s.player.mental = Math.min(100, s.player.mental + 8); say('谷が雲で埋まっている。雲海だ！ 日が高くなると消えていく'); }
+    if (c && c.a > 0.5 && s.player.y > c.y + 150 && !s.inside) { st.sea = true; holdFor(s, 'sea', 15, '☁', '雲海'); s.player.mental = Math.min(100, s.player.mental + 8); say('谷が雲で埋まっている。雲海だ！ 日が高くなると消えていく'); }
   }
   if (!st.brocken) {
     const b = brocken(s);
-    if (b && b.a > 0.35) { st.brocken = true; s.player.mental = Math.min(100, s.player.mental + 12); say('太陽と反対の谷側の霧に、自分の影と虹の輪が見える。ブロッケン現象だ！'); }
+    if (b && b.a > 0.35) { st.brocken = true; holdFor(s, 'brocken', 15, '🌈', 'ブロッケン現象'); s.player.mental = Math.min(100, s.player.mental + 12); say('太陽と反対の谷側の霧に、自分の影と虹の輪が見える。ブロッケン現象だ！'); }
   }
 }

@@ -5,6 +5,14 @@ import type { CoreJson } from './data.ts';
 import { decodeDem, edgeDist, matchGrid, packDelta, sm, type FineDem } from './finedem.ts';
 import { ROUTE_DEM } from './routedem.ts';
 
+/**
+ * 1 m 標高に段が出ない所を、写真と空中写真に合わせた線：[山域, 線の番号, 入れかえる点の番号, 新しい点]。
+ * 槍ヶ岳山荘：槍沢から上がる石の道は、東のふちの長い机の北の端の先で広場へ入る
+ */
+const TOUCH: [region: string, index: number, at: number, was: [number, number], pts: [number, number][]][] = [
+  ['alps', 131, 1, [7480.5, 9155.8], [[7479.5, 9152.3], [7482, 9150], [7487, 9144.7], [7490.3, 9141.1]]],
+];
+
 /** 道の線を、実物の道の段に乗せた線へ置きかえる。もとの地図のデータが変わって合わない線は、そのまま */
 export function routeLines(lines: CoreJson['lines'], region: string): CoreJson['lines'] {
   const D = ROUTE_DEM[region];
@@ -17,6 +25,10 @@ export function routeLines(lines: CoreJson['lines'], region: string): CoreJson['
     let a = 0, b = 0;
     for (let k = 0; k < v.length; k += 2) { a += v[k]; b += v[k + 1]; P.push([a / 10, b / 10]); }
     out[kind][i] = P;
+  }
+  for (const [r, i, k, was, pts] of TOUCH) {
+    const p = r === region ? out.path[i]?.[k] : undefined;
+    if (p && Math.hypot(p[0] - was[0], p[1] - was[1]) < 0.2) out.path[i] = [...out.path[i].slice(0, k), ...pts, ...out.path[i].slice(k + 1)];
   }
   return out;
 }

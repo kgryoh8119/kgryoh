@@ -11,12 +11,17 @@ export function yardAxes(D: Deck) {
 /** 柵の線の、広場のまん中からの距離 */
 export const fenceOut = (D: Deck) => D.hw - 0.25;
 
-/** 柵が立つ範囲（k の始まりと終わり）。登山道から 1.25 m、内側の長いすも道から 0.55 m あける。立てられなければ null */
+/** 長いすの内側のふちの、柵からの距離 */
+export const BENCH_IN = 1.42;
+/**
+ * 柵と、その内側の長い机・長いすが立つ範囲（k の始まりと終わり）。実物は南の端の張り出しの前から、石の道の入り口まで約 13 m（空中写真）。
+ * 登山道から 1.25 m、長いすも道から 0.45 m（人が曲がって入る北の端は 0.9 m）あける。立てられなければ null
+ */
 export function fenceRun(t: Terrain, D: Deck): [number, number] | null {
   const { at } = yardAxes(D), E = fenceOut(D);
   let a: number | null = null, b = 0;
-  for (let k = -D.hd - 1.8; k < D.hd - 0.4; k += 0.4) {
-    if (trailDistAt(t, ...at(k, E - 1.1)) > 0.55 && trailDistAt(t, ...at(k, E)) > 1.25) { a ??= k; b = k; } else if (a !== null) break;
+  for (let k = -D.hd + 0.4; k < D.hd - 3.3; k += 0.2) {
+    if (trailDistAt(t, ...at(k, E - BENCH_IN)) > (k > 0 ? 0.9 : 0.45) && trailDistAt(t, ...at(k, E)) > 1.25) { a ??= k; b = k; } else if (a !== null) break;
   }
   return a !== null && b - a > 1.5 ? [a, b] : null;
 }
@@ -76,14 +81,16 @@ export function deckEdges(t: Terrain): Seg[] {
 
 type Seg = [number, number, number, number];
 const cache = new WeakMap<HutBox[], Seg[]>();
-/** 柵とデッキの手すりの線分（世界の座標）。広場の柵が最初 */
+/** 柵とデッキの手すりの線分（世界の座標）。広場の柵が最初で、次に長いすの内側と両端 */
 export function yardFences(t: Terrain): Seg[] {
   let v = cache.get(t.huts);
   if (!v) {
     v = [];
     for (const D of yardDecks(t)) {
       const r = fenceRun(t, D);
-      if (r) { const { at } = yardAxes(D), E = fenceOut(D); v.push([...at(r[0], E), ...at(r[1], E)]); }
+      if (!r) continue;
+      const { at } = yardAxes(D), E = fenceOut(D), I = E - BENCH_IN;
+      v.push([...at(r[0], E), ...at(r[1], E)], [...at(r[0], I), ...at(r[1], I)], [...at(r[0], I), ...at(r[0], E)], [...at(r[1], I), ...at(r[1], E)]);
     }
     v.push(...deckEdges(t));
     cache.set(t.huts, v);
@@ -91,14 +98,23 @@ export function yardFences(t: Terrain): Seg[] {
   return v;
 }
 
-/** (x0, z0) から (x1, z1) へ動くと柵に当たるか */
-export function fenceHit(t: Terrain, x0: number, z0: number, x1: number, z1: number): boolean {
-  for (const [ax, az, bx, bz] of yardFences(t)) {
+/** 柵・長いすに当たるときの行き先：線に沿って滑る。滑った先でも当たるなら動かない。当たらなければ null */
+export function fenceSlide(t: Terrain, x0: number, z0: number, x1: number, z1: number): [number, number] | null {
+  const q = fenceHit(t, x0, z0, x1, z1);
+  if (!q) return null;
+  const l = Math.hypot(q[2] - q[0], q[3] - q[1]), ux = (q[2] - q[0]) / l, uz = (q[3] - q[1]) / l, k = (x1 - x0) * ux + (z1 - z0) * uz;
+  const x = x0 + ux * k, z = z0 + uz * k;
+  return fenceHit(t, x0, z0, x, z) ? [x0, z0] : [x, z];
+}
+/** (x0, z0) から (x1, z1) へ動くと当たる柵の線（当たらなければ null） */
+export function fenceHit(t: Terrain, x0: number, z0: number, x1: number, z1: number): Seg | null {
+  for (const q of yardFences(t)) {
+    const [ax, az, bx, bz] = q;
     const l = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / l, uz = (bz - az) / l;
     const side = (x: number, z: number) => (x - ax) * uz - (z - az) * ux, along = (x: number, z: number) => (x - ax) * ux + (z - az) * uz;
     const s0 = side(x0, z0), s1 = side(x1, z1), k = along(x1, z1);
     if (k < -0.25 || k > l + 0.25) continue;
-    if (s0 * s1 < 0 || (Math.abs(s1) < 0.3 && Math.abs(s1) < Math.abs(s0))) return true;
+    if (s0 * s1 < 0 || (Math.abs(s1) < 0.3 && Math.abs(s1) < Math.abs(s0) - 1e-9)) return q;
   }
-  return false;
+  return null;
 }

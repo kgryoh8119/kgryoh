@@ -223,8 +223,6 @@ export interface Npc {
   /** 困っていること・危なっかしいこと（folk.ts）と、声をかけたか */
   trouble?: TroubleId;
   helped?: boolean;
-  /** 早送りを弱めて見せた秒数（実時間） */
-  shownT?: number;
   speech: string | null;
   speechT: number;
 }
@@ -366,6 +364,7 @@ export type GameEvent =
   | { type: 'end'; mode: Mode };
 
 import type { newSpell } from './spell.ts';
+import type { Held, HoldState } from './hold.ts';
 import type { newLost } from './lost.ts';
 import type { BearState } from './bear.ts';
 import type { Moon } from './moon.ts';
@@ -394,6 +393,12 @@ export interface GameState {
   timeScale: number;
   /** 事故などで ×1 に落としている */
   slowReason: string | null;
+  /** 見る・選ぶできごとのあいだ、×1 に留めている（hold.ts） */
+  held: Held | null;
+  hold: HoldState;
+  /** ×1 の歩きを早める倍率（hold.ts の strollRate）と、いまの実際の早さ（1 実秒あたりのゲーム秒） */
+  stroll: number;
+  rate: number;
   route: Route | null;
   /** 経路の上の進み（pts の番号） */
   routeIdx: number;

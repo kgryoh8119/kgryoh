@@ -398,7 +398,7 @@ describe('遭難と救助', () => {
       step(s, { ...idle, actions: ['bivouac'] }, 0.05);
       expect(s.player.mode).toBe('bivouac');
       s.rescue!.eta = 60;
-      run(s, 90);
+      run(s, 150);
       return s;
     };
     const night = wait({ startHour: 22 });
@@ -1013,7 +1013,7 @@ describe('ヘリ（荷揚げ・救助）', () => {
 
   it('救助を呼ぶとヘリが来て、隊員がワイヤーで降り、一緒に吊り上げられて生還する（そのあいだは動けない）', () => {
     const s = game({ stops: ['槍ヶ岳山荘', '殺生小屋'], startHour: 10, weather: 'clear' });
-    s.rescue = { eta: 200, waitingMsg: false };
+    s.rescue = { eta: 200, waitingMsg: false, told: true };
     const walk: Input = { ...idle, mx: 1, mz: 0 };
     let held = false, sawHeli = false;
     for (let i = 0; i < 4000 && s.player.mode !== 'rescued'; i++) {

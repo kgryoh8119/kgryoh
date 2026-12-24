@@ -15,6 +15,7 @@ import { S, F, hutsNear, insideHut, groundAt, trailDistAt, type Terrain } from '
 import type { TrailFeat } from '../sim/features.ts';
 import { onBare } from '../sim/landmarks.ts';
 import { cutAtYard, yardY } from '../sim/yardfence.ts';
+import { mayTread } from '../sim/yards.ts';
 import { hash2 } from '../sim/trees.ts';
 import { FORMS, TWIN_HALF, TWIN_OFF, wayAt, wayHalf, type Way } from '../sim/ways.ts';
 import { FLOWER_SHAPES, flowerAt } from '../sim/zukan.ts';
@@ -624,7 +625,7 @@ export function buildTrailDetail(
           const o = side * (wide + (row ? 0.8 + 1.4 * rr(60) : 0.45 * rr(60)));
           const gx = x + nx * o, gz = z + nz * o;
           // 小屋の前の広場や建物のまわりには生やさない
-          if (huts.some((hb) => insideHut(hb, gx, gz, hb.annex ? 0.8 : 11)) || (w?.ruddy && rr(58) < 0.85)) continue;
+          if (huts.some((hb) => insideHut(hb, gx, gz, hb.annex ? 0.8 : 11)) || (w?.ruddy && rr(58) < 0.85) || mayTread(t, gx, gz)) continue;
           const gy = surf(gx, gz);
           const alt = gy;
           if (zn === Z.SNOW || (season === 'winter' && alt > 1500)) continue;

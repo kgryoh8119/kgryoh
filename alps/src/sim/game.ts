@@ -1,5 +1,5 @@
 // ゲームの進行：入力を受けて進める（描画・DOM には依存しない）。時間はゲーム内の秒で、早送りできる
-import { fenceHit } from './yardfence.ts';
+import { fenceSlide } from './yardfence.ts';
 import { kappaBlock } from './kappabashi.ts';
 import { myoBlock } from './myojin.ts';
 import { yokBlock } from './yokoo.ts';
@@ -53,7 +53,8 @@ import { planRoute, progressOn, advanceProgress, type Route } from './route.ts';
 import { seasonOf } from './regions.ts';
 import { dayOfYear, sunPosition, daylight, withDate, withFall, type Fall, type SeasonId } from './season.ts';
 import { hutStaffed, clinicOpen, PARK_RULE, type HutInfo } from './huts.ts';
-import { say, clockText } from './log.ts';
+import { say, clockText, holdFor } from './log.ts';
+import { heldNow, newHold, skipHold, stepHold, strollRate } from './hold.ts';
 import { glare, nearLight } from './moon.ts';
 import { newTrip, stepTrip } from './trip.ts';
 import { koyariAct, railStep } from './koyari.ts';
@@ -79,7 +80,7 @@ export type Action =
   /** 小屋の中（interior.ts）：入る・出る・その所へ行く、売店・ストーブ・登山届・受付で天気を聞く */
   | `help:${string}` | 'enter' | 'leave' | `go:${string}` | 'buy:noodle' | 'buy:warmer' | 'buy:map' | `souvenir:${string}` | 'dry' | 'file' | 'askWeather'
   | 'buy:water' | 'buy:snack' | 'buy:meal' | 'buy:beer' | 'charge' | 'bath' | 'clinic' | 'toilet' | 'continue'
-  | `warp:${string}` | `scale:${number}` | `goal:${string}`;
+  | `warp:${string}` | `scale:${number}` | 'scale:skip' | `goal:${string}`;
 
 export interface Input {
   /** 進みたい向き（ワールド座標の x・z）。長さ 0 なら止まる */
@@ -183,7 +184,7 @@ export function newGame(o: NewGameOptions): GameState {
     season,
     play: o.play ?? 'real',
     timeScale: o.timeScale ?? 10,
-    slowReason: null,
+    slowReason: null, held: null, hold: newHold(), stroll: 1, rate: 1,
     route,
     ghost: o.track?.ghost,
     routeIdx: 0,
@@ -349,28 +350,27 @@ export function step(s: GameState, input: Input, dtReal: number) {
   if (s.koyari?.pend) { const w = s.koyari.pend; s.koyari.pend = 0; passTime(s, w); }
   const reason = urgentReason(s);
   s.slowReason = reason;
-  // ヘリが近くで降りてくる・吊り上げているときは、早送りを弱めて見せる
+  // 見る・選ぶできごとのあいだは ×1 に留め、終わったら元の早さに戻す（hold.ts）
+  s.held = stepHold(s, dtReal, !!reason);
+  // ヘリが近くで降りてくる・吊り上げているあいだと、ハチの巣のそばは、そのあとも早送りを弱めておく
   s.scaleCap = reason ? null : heliCap(s);
-  // 困っている人のそばでは、声をかけられるように早送りを弱める（1 人につき実時間で 12 秒まで）
-  const near = helpTarget(s, 20);
-  if (near && !reason && (near.shownT ?? 0) < 12) { near.shownT = (near.shownT ?? 0) + dtReal; s.scaleCap = Math.min(s.scaleCap ?? Infinity, 1.5); }
-  // 救助の電話で場所を伝えるあいだも
-  if (!reason && s.hives.some((h) => (h.stage === 1 || h.stage === 2) && Math.hypot(h.x - p.x, h.z - p.z) < 25)) s.scaleCap = Math.min(s.scaleCap ?? Infinity, 1.5);
+  if (!reason && s.hives.some((h) => (h.stage === 1 || h.stage === 2) && Math.hypot(h.x - p.x, h.z - p.z) < 25)) s.scaleCap = Math.min(s.scaleCap ?? Infinity, 3);
   // 小槍の岩場では、手の操作が間に合うように
   if (!reason && (s.koyari?.stage === 'up' || s.koyari?.stage === 'down')) s.scaleCap = Math.min(s.scaleCap ?? Infinity, 3);
-  if (s.rescue && !s.rescue.told) s.scaleCap = Math.min(s.scaleCap ?? Infinity, 1.5);
   // 小屋の中を歩いているあいだに、何時間もたってしまわないようにする
   // ハシゴ待ちの列では、待つあいだだけ早送りにする
-  const scale = reason ? 1 : s.queue && p.blocked?.startsWith('順番') ? Math.max(s.timeScale, 60) : Math.min(s.timeScale, s.scaleCap ?? Infinity, s.inside ? 10 : Infinity);
+  const walk = strollRate(s, dtReal);
+  const scale = reason ? 1 : s.held ? walk : s.queue && p.blocked?.startsWith('順番') ? Math.max(s.timeScale, 60) : s.inside ? Math.min(s.timeScale, 10) : Math.min(walk, s.scaleCap ?? Infinity);
+  s.rate = scale;
   let remain = Math.min(dtReal, 0.1) * scale;
-  const maxSub = scale <= 1 ? 0.05 : 0.5;
+  const maxSub = scale <= 1 ? 0.05 : scale <= 3 ? 0.1 : 0.5;
   let guard = 0;
   while (remain > 1e-6 && guard++ < 600) {
     const h = Math.min(remain, maxSub);
     substep(s, input, h);
     remain -= h;
     if (ENDED.includes(p.mode)) break;
-    if (scale > 1 && urgentReason(s)) break;
+    if (scale > 1 && (urgentReason(s) || (!s.held && heldNow(s)))) break;
   }
 }
 
@@ -909,7 +909,8 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
   // 棟どうしがつながる小屋では、押し出した先が別の棟の中になることがある
   if (hutsNear(t, nx, nz, 10).some((h) => insideHut(h, nx, nz, 0.39))) { nx = p.x; nz = p.z; p.blocked = '山小屋の壁'; }
   // 槍ヶ岳山荘の広場の柵
-  if (fenceHit(t, p.x, p.z, nx, nz)) { nx = p.x; nz = p.z; p.blocked = '柵'; }
+  const slid = fenceSlide(t, p.x, p.z, nx, nz);
+  if (slid) { [nx, nz] = slid; if (nx === p.x && nz === p.z) p.blocked = '柵'; }
   // 河童橋・明神橋・横尾大橋・新村橋：欄干・塔の柱・橋台の縁
   if (t.kappa) {
     const q = kappaBlock(t.kappa, p.x, p.z, nx, nz);
@@ -1240,6 +1241,7 @@ function checkPlace(s: GameState) {
           s.stats.summits.push(pl.name);
           p.mental = Math.min(100, p.mental + 15);
           s.events.push({ type: 'summit', name: pl.name, y: altOf(pl) });
+          holdFor(s, `summit${pl.id}`, 12, '⛰', '山頂');
           const left = s.targets.filter((n) => !s.stats.summits.includes(n));
           const goal = s.route?.stops[s.route.stops.length - 1];
           const next = s.targets.includes(pl.name)
@@ -1261,6 +1263,7 @@ function checkPlace(s: GameState) {
             s.stats.sunrise = pl.name;
             p.mental = Math.min(100, p.mental + 20);
             s.events.push({ type: 'sunrise', peak: pl.name });
+            holdFor(s, 'sunrise', 20, '🌅', 'ご来光');
             say(s, `${pl.name}でご来光！ 雲の向こうから太陽が昇る`, 'good', 3);
           }
         }
@@ -1288,7 +1291,7 @@ function checkPlace(s: GameState) {
       // 自動歩行は小屋で止まる（泊まるか、先へ進むか決める）
       if (s.auto && !s.watch && s.route && pl.kind !== 'trailhead') {
         const idx = s.route.stops.findIndex((q) => q.id === hut);
-        if (idx > 0 && idx < s.route.stops.length - 1) { s.auto = false; say(s, '小屋で自動歩行を止めた。泊まるか、先へ進むか', 'info'); }
+        if (idx > 0 && idx < s.route.stops.length - 1) { s.auto = false; holdFor(s, `stop:${hut}`, 20, '🏠', '小屋に着いた'); say(s, '小屋で自動歩行を止めた。泊まるか、先へ進むか', 'info'); }
       }
     }
   }
@@ -1310,6 +1313,7 @@ function checkPlace(s: GameState) {
       } else {
         s.freeRoam = true;
         s.auto = false;
+        holdFor(s, `stop:${goal.id}`, 20, '🚩', '次の目的地を選ぶ');
         say(s, `${goal.name}に着いた。ゴールは下山口。地図で次の目的地か下山口を選ぼう`, 'info', 2.5);
       }
     }
@@ -1460,6 +1464,7 @@ function pay(s: GameState, yen: number, what: string): boolean {
 
 function doAction(s: GameState, a: Action) {
   const p = s.player;
+  if (a === 'scale:skip') { skipHold(s); return; }
   if (a.startsWith('scale:')) { s.timeScale = clamp(Number(a.slice(6)) || 1, 1, 240); return; }
   if (a === 'weather') { cycleWeather(s); return; }
   if (a === 'continue') {

@@ -3,7 +3,7 @@
 import { S, trailDistAt, type Terrain } from './terrain.ts';
 import { hash2 } from './trees.ts';
 import { siteRough } from './hutplace.ts';
-import { bareAt } from './bare.ts';
+import { onYard } from './yards.ts';
 import { graniteAt } from './granite.ts';
 
 export const SCRUB_SP = 4;
@@ -34,7 +34,7 @@ export function scrubAt(t: Terrain, gx: number, gz: number): Scrub | null {
   // 小屋の敷地（建物・テラス・ヘリポートのならした所）と裸地には、生やさない・置かない
   if (g !== S.HAIMATSU && g !== S.SCREE && g !== S.ROCK) return null;
   if (t.sites && siteRough(t.sites, x, z) < 0.6) return null;
-  if (bareAt(t, x, z) > 0.4 || (g === S.HAIMATSU && graniteAt(t, x, z) > 0.45)) return null;
+  if (onYard(t, x, z) || (g === S.HAIMATSU && graniteAt(t, x, z) > 0.45)) return null;
   if (g === S.HAIMATSU && r1 < 0.72) {
     if (t.snow[i] > 0.6) return null; // 冬は雪の下
     let s = 1.3 + 1.9 * hash2(gx, gz, 15);

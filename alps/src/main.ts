@@ -29,7 +29,7 @@ import { createSound } from './ui/sound.ts';
 import { createHints } from './ui/hints.ts';
 import { createTutorial, TUTORIAL_COURSE } from './ui/tutorial.ts';
 import { createCloud } from './ui/cloud.ts';
-import { clockText } from './sim/log.ts';
+import { clockText, holdFor } from './sim/log.ts';
 import { homeFrom, SPA_XP, spaAt, wayFor } from './sim/access.ts';
 import { dateText } from './sim/season.ts';
 import { tripDay0, tripGpx, tripName } from './sim/trip.ts';
@@ -851,6 +851,7 @@ function duskStep(s: GameState) {
   const p = eveningStar(doyOf(s), s.clock, s.moonYear, s.sun.elev, s.terrain.region.sun);
   if (!p) return;
   duskDay = s.day;
+  holdFor(s, 'dusk', 10, '⭐', '一番星');
   say(s, `一番星が見える：${p.name}（${DIRS[(Math.round(Math.atan2(p.v[0], -p.v[2]) / (Math.PI / 4)) + 8) % 8]}の空）`, 'info', 1.5);
 }
 /** 星座と惑星：晴れた夜に、画面のまん中に 2 秒とらえると図鑑に載る */

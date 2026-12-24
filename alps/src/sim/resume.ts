@@ -10,7 +10,7 @@ export const RESUME_V = 1;
 export interface Packed { v: number; body: unknown; routes: unknown[]; craters: Terrain['craters'] }
 
 /** 続けるときに作り直す物（作ったばかりの状態のまま使う） */
-const SKIP = new Set(['terrain', 'season', 'events', 'npcs', 'animals', 'rocks', 'helis', 'inside']);
+const SKIP = new Set(['terrain', 'season', 'events', 'npcs', 'animals', 'rocks', 'helis', 'inside', 'held', 'hold', 'stroll', 'rate']);
 
 /** いま書き残してよいか：滑落・地震・救助・演出のさなかは書かず、その前の記録を残す */
 export function canPack(s: GameState): boolean {

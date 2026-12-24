@@ -463,8 +463,8 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
 
   function syncPeople(s: GameState, dt: number) {
     if (!peopleReady()) return;
-    // 実際の早送り（クマ・落石などで ×1 に落ちている、ヘリを見せるために弱めている）
-    const scale = s.slowReason ? 1 : Math.min(s.timeScale, s.scaleCap ?? Infinity);
+    // 実際の早さ（できごとで ×1 に留めている・歩きを少し早めている、なども入った値）
+    const scale = s.rate;
     const anim = Math.min(dt * Math.min(scale, 3), 0.25);
     // 動きの時間に入れていない早送りの分（歩く動きだけ、この分だけ速める）
     const fast = scale / Math.min(scale, 3);

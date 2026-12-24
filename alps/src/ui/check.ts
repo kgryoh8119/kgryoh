@@ -1,4 +1,5 @@
 // 確認モード：山・小屋・登山口・槍の穂先の見どころを一覧から選んで、空から自由に見て回る
+import { yardFences } from '../sim/yardfence.ts';
 import { kappaXZ } from '../sim/kappabashi.ts';
 import { myoXZ } from '../sim/myojin.ts';
 import { yokXZ } from '../sim/yokoo.ts';
@@ -160,6 +161,15 @@ export function checkSpots(t: Terrain): Spot[] {
       const dx = Y.x - hut.x, dz = Y.z - hut.z, l = Math.hypot(dx, dz) || 1;
       const x = hut.x + (dx / l) * 30 - (dz / l) * 6, z = hut.z + (dz / l) * 30 + (dx / l) * 6;
       add('山荘の前の広場から', [x, z, g(x, z) + 1.6], [Y.x, Y.z, Y.y - 22], [x + (dx / l) * 3, z + (dz / l) * 3]);
+      // 広場の東のふち：柵の内側の長い机と長いす。北の端の先から、机に沿って南を見る
+      const [f, b] = yardFences(t);
+      if (f && b) {
+        const L = Math.hypot(f[2] - f[0], f[3] - f[1]) || 1, ux = (f[2] - f[0]) / L, uz = (f[3] - f[1]) / L;
+        // 柵から見て長いすの側（広場の内側）へ
+        const w = Math.hypot(b[0] - f[0], b[1] - f[1]) || 1, ix = (b[0] - f[0]) / w, iz = (b[1] - f[1]) / w;
+        const ex = f[2] + ux * 1.6 + ix * 3.6, ez = f[3] + uz * 1.6 + iz * 3.6;
+        add('山荘の前の長い机と長いす（常念岳の側）', [ex, ez, g(ex, ez) + 1.9], [f[0] + ux * L * 0.35 + ix, f[1] + uz * L * 0.35 + iz, g(b[0], b[1]) + 0.9], [ex, ez]);
+      }
     }
     // 穂先のルート（sim/yari.ts）：取り付き（u 1.5, r 96）→ A ポイント → 1 本目のハシゴ → ハシゴ小 → 6 本の鉄杭 → 鎖場 → 2 段のハシゴ。
     // 下りは 2 段のハシゴ → ガレ場 → 15 m の鎖 → ハシゴ小 2 台 → 岩溝の鎖 → 約 5 m のハシゴ → 岩壁の根もとの長い鎖

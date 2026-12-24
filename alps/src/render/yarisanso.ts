@@ -17,7 +17,9 @@ interface Rect { u0: number; u1: number; v0: number; v1: number }
 
 const GLASS = C(52, 62, 72), BROWN = P0([112, 84, 66]), ALU = P0([204, 204, 202]), FIN = P0([178, 58, 50]), DOOR = P0([104, 80, 66]);
 const STONE = C(134, 130, 122), DRY = C(156, 150, 138), CONC = C(168, 164, 156), PALE = P0([222, 214, 200]), STEEL = P0([172, 176, 180]);
-const FENCE = P0([174, 102, 77]), PLANK = P0([136, 84, 62]), PIPE = P0([124, 62, 52]), WOOD = P0([190, 112, 64]), TARP = P0([58, 128, 214]);
+const FENCE = P0([174, 102, 77]), PLANK = P0([136, 84, 62]), PIPE = P0([124, 62, 52]), WOOD = P0([190, 112, 64]), TARP = P0([58, 128, 214]), TOP = P0([172, 124, 92]), SNOW = C(236, 241, 248);
+/** 長いすに置いたザックの色 */
+const PACKS = [C(150, 62, 54), C(58, 84, 118), C(168, 132, 62), C(70, 92, 78), C(74, 74, 80)];
 const FLOOR = 2.7, TH = 0.14, SEAM = 0.45;
 const tmp = new THREE.Color();
 const mul = (c: THREE.Color, k: number) => c.clone().multiplyScalar(k);
@@ -405,32 +407,54 @@ function yard(P: Parts, W: Faces, hb: HutBox, info: BlockInfo, t: Terrain) {
   const Y = D.y, E = fenceOut(D), yaw = Math.atan2(nx, nz) - hb.rot;
   const box = (w: number, h: number, l: number, k: number, y: number, o: number, c: Shade) => { const [u, v] = loc(...at(k, o)); P.box(w, h, l, u, y, v, c, 0, yaw); };
 
-  // ---- 東のふち：赤茶の板の柵と、内側の長い机と長いす（場所は sim/yardfence.ts）
+  // ---- 東のふち：赤茶の板の柵と、その内側に一列に続く長い机と長いす。机に向かうと、常念岳の方の山々を向く（場所は sim/yardfence.ts）
   const run = fenceRun(t, D);
   if (run) {
     const [a, b] = run, m = (a + b) / 2, len = b - a;
     box(0.07, 1.05, len, m, Y + 0.68, E, FENCE);
     for (let y = 0.36; y < 1.2; y += 0.26) box(0.075, 0.02, len, m, Y + y, E, mul(FENCE, 0.8));
-    box(0.1, 0.09, len + 0.1, m, Y + 1.25, E, PIPE);
-    const n = Math.max(2, Math.round(len / 1.7));
+    box(0.12, 0.09, len + 0.1, m, Y + 1.25, E, PIPE);
+    const n = Math.max(2, Math.round(len / 1.7)), L = len / n;
     for (let i = 0; i <= n; i++) {
-      const k = a + (len * i) / n;
-      const gy = Math.min(Y, heightAt(t, ...at(k, E - 0.1)), heightAt(t, ...at(k, E - 1.25))) - 0.1;
-      box(0.09, Y + 1.22 - gy, 0.09, k, (Y + 1.22 + gy) / 2, E - 0.1, PIPE);
-      if (winter) continue;
-      box(0.06, Y + 0.94 - gy, 0.06, k, (Y + 0.94 + gy) / 2, E - 0.68, PIPE);
-      box(0.06, Y + 0.62 - gy, 0.06, k, (Y + 0.62 + gy) / 2, E - 1.25, PIPE);
-      const p = at(k, E - 0.12), q = at(k, E - 1.25);
-      beam(P, L3(p[0], Y + 0.2, p[1]), L3(q[0], Y + 0.62, q[1]), 0.05, 0.05, PIPE);
+      const k = a + L * i, g = (o: number) => Math.min(Y, heightAt(t, ...at(k, o))) - 0.1;
+      const leg = (o: number, top: number, w: number) => { const y0 = g(o); box(w, top - y0, w, k, (top + y0) / 2, o, PIPE); };
+      leg(E - 0.1, Y + 1.22, 0.09);
+      leg(E - 0.66, Y + 0.94, 0.07);
+      for (const o of [E - 1.06, E - 1.34]) leg(o, Y + 0.56, 0.06);
+      // 机と長いすを受ける横木と、柵からの筋かい
+      box(0.6, 0.07, 0.06, k, Y + 0.9, E - 0.42, PIPE);
+      box(0.4, 0.06, 0.06, k, Y + 0.52, E - 1.2, PIPE);
+      const p = at(k, E - 0.12), q = at(k, E - 0.66);
+      beam(P, L3(p[0], Y + 0.3, p[1]), L3(q[0], Y + 0.88, q[1]), 0.05, 0.05, PIPE);
     }
-    if (!winter) {
-      for (let j = 0; j < 3; j++) box(0.18, 0.045, len, m, Y + 0.97, E - 0.2 - j * 0.195, mul(PLANK, 0.92 + 0.08 * (j % 2)));
-      for (let j = 0; j < 2; j++) box(0.14, 0.045, len, m, Y + 0.64, E - 1.17 - j * 0.155, mul(PLANK, 0.95 + 0.08 * (j % 2)));
+    // 天板は 4 枚、座面は 2 枚の厚い板。1 区切りごとに継ぎ、日に焼けて柵より白っぽい
+    for (let i = 0; i < n; i++) {
+      const k = a + L * (i + 0.5), l = L - 0.015;
+      const tone = (j: number) => mul(TOP, 0.86 + 0.22 * hash2(i, j, 171));
+      for (let j = 0; j < 4; j++) box(0.152, 0.055, l, k, Y + 0.96, E - 0.13 - j * 0.162, tone(j));
+      box(0.035, 0.12, l, k, Y + 0.9, E - 0.71, mul(TOP, 0.72));
+      for (let j = 0; j < 2; j++) box(0.172, 0.055, l, k, Y + 0.58, E - 1.11 - j * 0.182, tone(j + 5));
+      box(0.03, 0.09, l, k, Y + 0.53, E - 1.375, mul(TOP, 0.72));
+      if (winter) { box(0.62, 0.16, l, k, Y + 1.06, E - 0.38, SNOW); box(0.34, 0.13, l, k, Y + 0.67, E - 1.2, SNOW); continue; }
+      // 机の上のカップと、長いすに置いたザック
+      for (let j = 0; j < 2; j++) {
+        if (hash2(i, j, 172) > 0.45) continue;
+        const [u, v] = loc(...at(k + (hash2(i, j, 173) - 0.5) * l * 0.8, E - 0.3 - 0.2 * hash2(i, j, 174)));
+        P.add(new THREE.CylinderGeometry(0.042, 0.034, 0.1, 8).translate(u, Y + 1.037, v), hash2(i, j, 175) < 0.5 ? C(236, 236, 232) : C(206, 148, 52));
+      }
+      if (hash2(i, 3, 176) < 0.36) {
+        const c = PACKS[Math.floor(hash2(i, 4, 176) * PACKS.length)], q = k + (hash2(i, 5, 176) - 0.5) * 0.7;
+        // 本体・ふた・外のポケット・両わきのポケット（底は座面の上）
+        box(0.24, 0.44, 0.3, q, Y + 0.83, E - 1.16, c);
+        box(0.2, 0.1, 0.25, q, Y + 1.09, E - 1.16, mul(c, 0.74));
+        box(0.08, 0.22, 0.2, q, Y + 0.76, E - 1.31, mul(c, 0.84));
+        for (const e of [-0.17, 0.17]) box(0.13, 0.18, 0.05, q + e, Y + 0.72, E - 1.17, mul(c, 0.64));
+      }
     }
   }
   // 石の道の北がわ：赤茶のパイプの手すり
   let last: number | null = null;
-  for (let k = 1; k <= D.hd - 0.3; k += 1.3) {
+  for (let k = run ? run[1] + 0.1 : 1; k <= D.hd - 0.3; k += 1.3) {
     if (!free(...at(k, E), 0.3, 1.4)) { last = null; continue; }
     box(0.07, 1.05, 0.07, k, Y + 0.5, E, PIPE);
     if (last !== null) for (const y of [0.35, 0.68, 1.02]) box(0.055, 0.055, k - last, (k + last) / 2, Y + y, E, PIPE);
@@ -452,6 +476,16 @@ function yard(P: Parts, W: Faces, hb: HutBox, info: BlockInfo, t: Terrain) {
       for (let q = 0; q < m; q++) { const w = (q / m) * Math.PI * 2 + hash2(i, j, 64), r = 0.2 + 0.07 * hash2(i * 9 + q, j, 65); const A = a + Math.cos(w) * r * 1.12, B = b + Math.sin(w) * r; pts.push(L3(px + nx * A + ex * B, top + 0.02, pz + nz * A + ez * B)); }
       W.poly(pts, [0, 1, 0], mul(tones[Math.floor(hash2(i, j, 66) * 5)], 0.86 + 0.24 * hash2(i, j, 67)));
     }
+  }
+
+  // ---- 玄関の両わきの壁ぎわ：赤茶の小さな机と長いす（山行記録の写真）
+  if (porch && !winter) for (const q of [-1, 1]) {
+    const at2 = (a: number, o: number): [number, number] => [porch.x + nx * (q * (porch.hd + 0.95) + a) + ex * (o - porch.hw), porch.z + nz * (q * (porch.hd + 0.95) + a) + ez * (o - porch.hw)];
+    if (!free(...at2(0, 1.4), 0.1, 1.1)) continue;
+    const put = (w: number, h: number, l: number, a: number, y: number, o: number, c: Shade) => { const [u, v] = loc(...at2(a, o)); P.box(w, h, l, u, Y + 0.05 + y, v, c, 0, yaw); };
+    for (let j = 0; j < 3; j++) put(0.17, 0.05, 1.3, 0, 0.68, 0.62 + j * 0.18, mul(PLANK, 0.95 + 0.12 * (j % 2)));
+    for (const o of [0.26, 1.34]) { put(0.24, 0.05, 1.3, 0, 0.42, o, PLANK); for (const a of [-0.5, 0.5]) put(0.06, 0.4, 0.06, a, 0.2, o, PIPE); }
+    for (const a of [-0.5, 0.5]) { put(0.5, 0.06, 0.06, a, 0.62, 0.8, PIPE); put(0.07, 0.64, 0.07, a, 0.32, 0.8, PIPE); }
   }
 
   // ---- 柵の下・テラスの下の斜面：石を詰めた低い段が、階段状に並ぶ

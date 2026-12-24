@@ -190,6 +190,8 @@ export function createHud(o: HudOpts): Hud {
   syncLabels();
   $('btnScale').addEventListener('click', () => {
     if (!state) return;
+    // できごとで ×1 に留めているときは、押すと元の早さに戻す
+    if (state.held && !state.slowReason && state.timeScale > 1) { o.act('scale:skip'); return; }
     const i = TIME_SCALES.indexOf(state.timeScale as (typeof TIME_SCALES)[number]);
     o.act(`scale:${TIME_SCALES[(i + 1) % TIME_SCALES.length]}`);
   });
@@ -625,7 +627,7 @@ export function createHud(o: HudOpts): Hud {
         snd.appendChild(b);
       }
       sheetBody.append(
-        sec('時間の早さ（ゲーム内の 1 秒が何秒か）', scale, `<p class="note">事故・地震・クマが近いときは自動で ×1 になる。</p>`),
+        sec('時間の早さ（ゲーム内の 1 秒が何秒か）', scale, `<p class="note">できごとのあいだは自動で ×1 になり、終わると元の早さに戻る。×1 では、歩いているあいだだけ、時間を最大 2.5 倍で進める（実際の登りの速さのままでは、止まって見えるため）。</p>`),
         sec('演出（登頂・ご来光・動物・難所のカメラとハイライト）', fx),
         sec('音（風・雨・足音・熊鈴・鳥・雷など）', snd),
         sec('遊び方', play, `<p class="note">${esc(PLAY_MODES[s.play].note)}</p>`),
@@ -865,8 +867,12 @@ export function createHud(o: HudOpts): Hud {
       $('wxTxt').innerHTML = `${esc(w.label)} ${s.env.airC.toFixed(0)}℃<br><small>体感 ${s.env.feelOut.toFixed(0)}℃・風 ${s.env.windOut.toFixed(0)} m/s</small>`;
       [$('alt').textContent, $('altU').textContent] = height(p.y);
       const sc = $('btnScale');
-      sc.textContent = s.slowReason ? '×1 ⚠' : s.scaleCap && s.scaleCap < s.timeScale ? `×${s.scaleCap} ${helpTarget(s, 22) ? '🙋' : s.hives.some((h) => h.stage === 1 || h.stage === 2) ? '🐝' : s.koyari ? '🧗' : '🚁'}` : `×${s.timeScale}`;
-      sc.title = s.slowReason ?? (s.scaleCap && s.scaleCap < s.timeScale ? 'まわりのようすが分かるように、早送りを弱めている' : '時間の早さ');
+      const cap = !s.slowReason && !s.held && !!s.scaleCap && s.scaleCap < s.timeScale, held = !s.slowReason && s.timeScale > 1 ? s.held : null;
+      sc.textContent = s.slowReason ? '×1 ⚠' : held ? `×1 ${held.icon}` : cap ? `×${s.scaleCap} ${s.koyari ? '🧗' : s.helis.length ? '🚁' : '🐝'}` : `×${s.timeScale}`;
+      sc.title = s.slowReason ?? (held ? `${held.text}：×1 に留めています。押すと ×${s.timeScale} に戻ります` : cap ? 'まわりのようすが分かるように、早送りを弱めている' : '時間の早さ');
+      sc.classList.toggle('held', !!held);
+      $('heldTxt').classList.toggle('hidden', !held);
+      if (held) $('heldTxt').textContent = `${held.text}・押すと×${s.timeScale}`;
       // 体
       const tp = thirstPct(p);
       setBar('hp', p.hp, 50, 25, `体力 ${Math.round(p.hp)}`);

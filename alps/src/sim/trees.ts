@@ -7,6 +7,7 @@ import { noTreeAt } from './landmarks.ts';
 import { kamiNoTree } from './kamiterm.ts';
 import { okuNoTree } from './okumiya.ts';
 import { siteRough } from './hutplace.ts';
+import { onYard } from './yards.ts';
 import { F, S, V, heightBase, insideHut, trailDistAt, type Terrain } from './terrain.ts';
 
 export const TREE_SP = 7;
@@ -84,6 +85,8 @@ export function treeAt(t: Terrain, gx: number, gz: number): Tree | null {
   // テラス・ヘリポートのならした所にも立てない
   // （枝先も、広場や建物の上にかからないように、枝の届く四方まで見る）
   if (t.sites && [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => siteRough(t.sites!, x + a * canopyR, z + b * canopyR) < 1)) return null;
+  // 森林限界の近くの小屋の庭・テント場にも立てない
+  if (alps && y > 2300 && onYard(t, x, z)) return null;
   // 登山道に枝がかからないように（人の背の高さより下に枝がある木は、とくに離す）
   if (t.trailDist[i] < 30) {
     // 練習の山：枝が頭より上の木は、幹だけを離す（枝が道にかぶさる林の道）

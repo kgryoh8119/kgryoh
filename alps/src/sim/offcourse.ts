@@ -18,6 +18,7 @@ import { airTemp } from './weather.ts';
 import { windNow } from './wind.ts';
 import { dayOfYear } from './season.ts';
 import { startSlide } from './hazards.ts';
+import { mayTread } from './yards.ts';
 import { pickSources, spawnRock } from './rockfall.ts';
 import type { Fitness } from './body.ts';
 import type { GameState } from './state.ts';
@@ -387,8 +388,8 @@ export function condNow(s: GameState, kg: number, dark: number, shake = 0): OffC
 /** 登山道のすぐ脇（m）。ここまでは登山道と同じ扱い（自動歩行が角を少し切るため） */
 export const EDGE_M = 4;
 
-/** コース外の扱いをする所か。d は登山道までの距離 */
-export const isOff = (s: GameState, x: number, z: number, d: number) => !s.sandbox && d > EDGE_M && !spireArea(s.terrain, x, z);
+/** コース外の扱いをする所か。d は登山道までの距離。小屋の前庭・広場・テント場・ヘリポート・山頂（yards.ts）は、道の続きとして扱う */
+export const isOff = (s: GameState, x: number, z: number, d: number) => !s.sandbox && d > EDGE_M && !spireArea(s.terrain, x, z) && !mayTread(s.terrain, x, z);
 
 const viewOf = (c: OffCell, lack: string[], risk: number): OffView => ({ grade: c.grade, deg: Math.round(c.deg), kind: c.kind, rope: c.rope, lack, risk });
 

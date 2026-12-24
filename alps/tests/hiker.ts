@@ -61,8 +61,10 @@ export function hike(t: Terrain, c: Course, o: { seed?: number; season?: SeasonI
   let walkSec = 0, nlog = 0, lastHalf = -1;
   const maxSteps = (o.maxDays ?? seasonPlan(c, o.season ?? 'summer').nights + 3) * 86400;
   for (let i = 0; i < maxSteps && p.mode !== 'goal' && p.mode !== 'dead' && p.mode !== 'rescued'; i++) {
+    const t0 = s.t;
     step(s, { ...NO_INPUT, actions: hikerActions(s, c) }, 1 / 30);
-    if (p.moving) walkSec++;
+    // できごとで ×1 に留まっているあいだは、1 回の歩みが 1 秒より短い
+    if (p.moving) walkSec += Math.min(1, s.t - t0);
     s.events.length = 0;
     while (nlog < s.log.length) {
       const e = s.log[nlog++];

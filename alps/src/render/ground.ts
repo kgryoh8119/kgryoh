@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { clamp, smoothstep } from '../sim/noise.ts';
 import { bareAt } from '../sim/bare.ts';
+import { yardAt } from '../sim/yards.ts';
 import { graniteAt } from '../sim/granite.ts';
 import { S, V, F, heightAt, heightBase, detailAt, type Terrain } from '../sim/terrain.ts';
 import { APRON, edgeCell, outDist, outsideY } from '../sim/outside.ts';
@@ -404,7 +405,7 @@ export function createGround(): Ground {
         acc[0] += (fc[0] * lit - acc[0]) * kf; acc[1] += (fc[1] * lit - acc[1]) * kf; acc[2] += (fc[2] * lit - acc[2]) * kf;
       }
       // 小屋の前庭・砂利のヘリポート：草の生えない砂れき
-      const bk = tt.season.id === 'winter' ? 0 : bareAt(tt, pos[o], pos[o + 2]);
+      const bk = tt.season.id === 'winter' ? 0 : tt.region.id === 'alps' && pos[o + 1] > 2100 ? yardAt(tt, pos[o], pos[o + 2]) : bareAt(tt, pos[o], pos[o + 2]);
       if (bk > 0) for (let q = 0; q < 3; q++) acc[q] += (BARE[q] * (0.92 + 0.12 * tt.noiseB(pos[o] / 3.1, pos[o + 2] / 3.1)) - acc[q]) * bk * 0.9;
       // 短い橋の下の沢の底と、くずれた鞍部
       const st = tt.season.id === 'winter' || !tt.spans.length ? 0 : spanStony(tt.spans, pos[o], pos[o + 2]);
