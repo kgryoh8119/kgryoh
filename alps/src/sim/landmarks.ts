@@ -15,7 +15,7 @@ import { TONO_AT, practiceOf } from './practice.ts';
 import { layoutTono, tonoOpen, type Tono } from './tonodake.ts';
 import type { RegionId } from './regions.ts';
 import { STEPS, TRIPLE } from './alpsgear.ts';
-import { terracesOf } from './routehuts.ts';
+import { SEAT_GAP, routeSolids, terracesOf } from './routehuts.ts';
 import { bitSolid, routeBits, type RouteBit } from './routebits.ts';
 import { DAM, ICHI, ICHI_BLDS, ICHI_LOTS, ICHI_SPOTS, ichiXZ } from './ichi.ts';
 import { addBuildings, bldsNear, seat, type BldKind } from './buildings.ts';
@@ -492,6 +492,8 @@ export function addLandmarks(t: Terrain) {
   // 2 つのルートの道ばたの小物
   M.things = routeBits(t);
   for (const q of M.things) { const s = bitSolid(q); if (s) solid(t, q, ...s); }
+  // 同じルートの小屋の前の机・ベンチ・デッキの手すり
+  for (const hb of [...t.huts, ...t.blds.filter((b) => b.own)]) for (const q of routeSolids(hb)) if (trailDistAt(t, q.x, q.z) > SEAT_GAP) solid(t, q, q.hw, q.hd);
   for (const q of def.worn ?? []) { const p = peak(q.peak); if (p) M.worn.push({ x: p.x, z: p.z, r: q.r, k: q.k, red: !!q.red }); }
   for (const q of def.fences ?? []) M.fences.push(q.map(xz));
 

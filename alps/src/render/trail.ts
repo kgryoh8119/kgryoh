@@ -73,7 +73,7 @@ function n1(s: number, k: number) {
 const C = (r: number, g: number, b: number) => new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
 const SOIL = [C(98, 78, 56), C(112, 94, 68), C(132, 124, 110), C(138, 130, 120), C(200, 194, 180), C(228, 230, 236)];
 /** 砕けた白っぽい石・石まじりの土・川原の砂 */
-const PALE = C(186, 178, 160), GRIT = C(140, 128, 110), SAND = C(160, 150, 128), CONC = C(158, 156, 150), STONY = C(128, 124, 114);
+const PALE = C(186, 178, 160), GRIT = C(140, 128, 110), SAND = C(160, 150, 128), CONC = C(158, 156, 150), STONY = C(128, 124, 114), DEBRIS = C(186, 180, 168);
 /** 富士山の溶岩と砂れきの道 */
 const SOIL_LAVA = [SOIL[0], C(112, 94, 82), C(108, 90, 82), C(106, 88, 80), C(110, 92, 84), SOIL[5]];
 const EDGE = [C(70, 86, 48), C(104, 116, 66), C(84, 100, 62), C(128, 122, 112), C(184, 178, 164), C(224, 226, 232)];
@@ -357,11 +357,13 @@ export function buildTrailDetail(
       const nx = -DZ[q], nz = DX[q]; // 右手（横）向き
       const rocky = chain[q] || zones[q].zone === Z.ROCK;
       const W = WH[q], even = stepped(q) || !!way[q]?.conc, flat = tidy(q) && zones[q].zone !== Z.SNOW;
-      const wl = W * (even ? 1 : rocky ? 0.8 + 0.6 * n1(SS[q] * 1.6, seed + 1) : 0.72 + 0.5 * n1(SS[q] * 0.9, seed + 1));
-      const wr = W * (even ? 1 : rocky ? 0.8 + 0.6 * n1(SS[q] * 1.6, seed + 2) : 0.72 + 0.5 * n1(SS[q] * 0.9, seed + 2));
+      // 広い道では、谷側の平場（tread.ts。道の幅 + 15 cm）からはみ出さない
+      const vary = W > 0.8 ? 0.3 : 0.5;
+      const wl = W * (even ? 1 : rocky ? 0.8 + 0.6 * n1(SS[q] * 1.6, seed + 1) : 0.72 + vary * n1(SS[q] * 0.9, seed + 1));
+      const wr = W * (even ? 1 : rocky ? 0.8 + 0.6 * n1(SS[q] * 1.6, seed + 2) : 0.72 + vary * n1(SS[q] * 0.9, seed + 2));
       hw[q] = Math.max(wl, wr) + 0.05;
       const zn = zones[q].zone;
-      const edgeC = EDGES[chain[q] ? Z.ROCK : zn];
+      const wf = way[q]?.form, edgeC = zn !== Z.SNOW && way[q]?.ruddy ? DEBRIS : zn !== Z.SNOW && zn !== Z.ROCK && (wf === 'sand' || wf === 'steps' || wf === 'scree') ? EDGES[Z.HAIMATSU].clone().lerp(SAND, 0.6) : EDGES[chain[q] ? Z.ROCK : zn];
       const gully = zn === Z.SNOW ? 0 : 0.035;
       const offs = [-wl - Math.min(wl * 0.45, 0.3), -wl, -wl * 0.38, wr * 0.38, wr, wr + Math.min(wr * 0.45, 0.3)];
       for (let s = 0; s < nv; s++) {

@@ -68,7 +68,7 @@ const SPAN_VIEWS: Record<string, { group: string; place: string; views: SpanView
 /** 階段・木道など、形を決めた区間（sim/ways.ts）：[区間の名前, 見る人の立つ所の割合, 見る先の割合, 目の高さ, 登りの右へずらす m] */
 const WAY_VIEWS: Record<string, { group: string; place: string; views: [string, number, number, number, number?][] }> = {
   alps: { group: '槍沢の道', place: '槍沢ロッヂ', views: [
-    ['一ノ俣の手前の石段', 0.45, 0.5, 2], ['一ノ俣橋の先の短い木道', 0, 0.4, 2], ['二ノ俣橋の先の石と丸太の道', 0.1, 0.3, 2], ['赤沢の押し出しのガレ場', 0.4, 0.5, 2.2], ['沢のわきの砂と平石の道', 0.5, 0.52, 2], ['岩と石くずのつづら折り', 0.3, 0.32, 2],
+    ['一ノ俣の手前の石段', 0.45, 0.5, 2], ['一ノ俣橋の先の短い木道', 0, 0.4, 2], ['二ノ俣橋の先の石と丸太の道', 0.1, 0.3, 2], ['赤沢の押し出しのガレ場', 0.4, 0.5, 2.2], ['沢のわきの砂と平石の道', 0.5, 0.52, 2], ['岩と石くずのつづら折り', 0.3, 0.315, 2.2],
   ] },
   tanzawa: { group: '大倉尾根', place: '花立山荘', views: [
     ['見晴茶屋の先の最初の階段', 0.3, 0.42, 2], ['モミジ坂の木道', 0.2, 0.36, 2], ['浮き石のガレ場', 0.2, 0.55, 2], ['駒止茶屋の手前の急な階段', 0.3, 0.38, 2],
@@ -81,8 +81,8 @@ type HutView = [name: string, key: string, front: [number, number] | null, eye: 
 const HUT_VIEWS: Record<string, { group: string; views: HutView[] }> = {
   alps: { group: '槍沢ルートの小屋', views: [
     ['槍沢ロッヂ：庭から', '槍沢ロッヂ', [0, 1], [-3, 32, 5], [-1, 6, 1.5]], ['槍沢ロッヂ：登山道から', '槍沢ロッヂ', [0, 1], [-24, 14, 4], [0, 2, 2.5]],
-    ['ババ平：石の小屋', 'babahut', null, [-8, 16, 4], [0, 0, 1.2]], ['ババ平：トイレ', 'babawc', null, [5, 12, 3], [0, 0, 1.5]],
-    ['横尾山荘：正面', '横尾山荘', [0, -1], [-7, 24, 4], [0, 3, 3]], ['横尾避難小屋', '横尾避難小屋', [1, 0], [9, 14, 3], [0, 0, 1.8]], ['横尾のトイレ', '横尾山荘#wc', [0, -1], [-7, 13, 3], [0, 0, 1.8]],
+    ['ババ平：石の小屋', 'babahut', null, [-6, 9.5, 2.6], [0, 0, 1.2]], ['ババ平：トイレ', 'babawc', null, [-6, 10, 2.8], [0, 0, 1.5]],
+    ['横尾山荘：正面', '横尾山荘', [0, -1], [-7, 24, 4], [0, 3, 3]], ['横尾避難小屋', '横尾避難小屋', [1, 0], [9, 14, 3], [0, 0, 1.8]], ['横尾のトイレ', '横尾山荘#wc', [0, -1], [6, 12, 2.8], [0, 0, 1.8]],
     ['徳澤園：本館', '徳澤園#honkan', [-1, 0], [-7, 19, 3.5], [0, 2, 2.5]], ['徳澤園：本館と別棟', '徳澤園#honkan', [-1, 0], [14, 22, 9], [0, -2, 2]], ['明神館', 'myojinkan', null, [-14, 22, 5], [0, 2, 2.5]],
   ] },
   tanzawa: { group: '大倉尾根の小屋', views: [
@@ -120,14 +120,15 @@ const BIT_VIEWS: Record<string, { group: string; place: string; views: BitView[]
 function bitViews(t: Terrain, out: Spot[]) {
   const V = BIT_VIEWS[t.region.id];
   for (const [name, at, eye, to] of V?.views ?? []) {
-    const w = ([off, on, h]: [number, number, number]): [number, number, number] => { const p = besideXZ(t.meta, at, off, on); return [p.x, p.z, heightAt(t, p.x, p.z) + h]; }, s = besideXZ(t.meta, at, 0, -4);
+    const w = ([off, on, h]: [number, number, number]): [number, number, number] => { const p = besideXZ(t.meta, at, off, on); return [p.x, p.z, heightAt(t, p.x, p.z) + h]; }, s = besideXZ(t.meta, at, 0, eye[1] - 4); // 立つ所はカメラの後ろ（見る物を隠さない）
     out.push({ group: V.group, name, ...aim(w(eye), w(to)), place: V.place, stand: { x: s.x, z: s.z } });
   }
 }
 function wayViews(t: Terrain, out: Spot[]) {
   const V = WAY_VIEWS[t.region.id], seen = new Set<string>();
   for (const [name, f, to, h, off = 0] of V?.views ?? []) {
-    const w = t.ways.find((q) => q.name === name);
+    // 道の分かれで分かれている区間は、いちばん長い所を見せる
+    const w = t.ways.filter((q) => q.name === name).sort((p, q) => q.s1 - q.s0 - p.s1 + p.s0)[0];
     if (!w) continue;
     const a = wayPoint(t, w, f), b = wayPoint(t, w, to), x = a.x - a.dz * off, z = a.z + a.dx * off;
     out.push({ group: V.group, name: seen.has(name) ? `${name}：上から見下ろす` : name, ...aim([x, z, heightAt(t, x, z) + h], [b.x, b.z, heightAt(t, b.x, b.z) + 0.6]), place: V.place, stand: { x: a.x - a.dx * 4, z: a.z - a.dz * 4 } });

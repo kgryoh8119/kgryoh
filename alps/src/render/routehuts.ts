@@ -3,7 +3,7 @@
 // 座標は「正面から見た図」：u は右、v は手前、原点は建物のまん中。最後に建物の向きへ回す
 import * as THREE from 'three';
 import { heightAt, trailDistAt, type HutBox, type Terrain } from '../sim/terrain.ts';
-import { ROUTE_HUTS, frontSide, routeBld } from '../sim/routehuts.ts';
+import { ROUTE_HUTS, SEATS, SEAT_GAP, frontSide, routeBld, seatKey } from '../sim/routehuts.ts';
 import { hash2 } from '../sim/trees.ts';
 import { Parts, stairPlan, type HutBuild } from './huts.ts';
 import { C, P0 } from './hutcolor.ts';
@@ -247,6 +247,10 @@ export class Carpenter {
     this.box(len, 0.07, 0.34, u, Y + 0.42, v, this.winter ? SNOWC : col, 0, a);
     for (const e of [-1, 1]) this.box(0.1, 0.42, 0.28, u + e * (len / 2 - 0.22) * c, Y + 0.2, v - e * (len / 2 - 0.22) * s, mul(col, 0.78), 0, a);
   }
+  /** 小屋の前の机とベンチ（場所は sim/routehuts.ts の SEATS。通れない所と同じ表） */
+  seats(col: THREE.Color, y?: number) {
+    for (const q of SEATS[seatKey(this.hb)](this.hu, this.hv)) if (this.td(q.u, q.v) > SEAT_GAP) this[q.kind](q.u, q.v, q.a, col, q.len, q.y === undefined ? y : this.F + q.y);
+  }
   /** ストーブの煙突（笠つき） */
   flue(u: number, v: number, y0: number, y1: number, col = SILVER, r = 0.1) { this.tube(u, v, y0, y1, r, col); this.P.add(new THREE.ConeGeometry(r * 2.2, r * 1.6, 8).translate(u, y1 + r * 1.6, v), mul(col, 0.92)); }
   /** 名前の板（字は別の面に描く） */
@@ -283,7 +287,7 @@ const DRAW: Record<string, Draw> = {
     K.steps(0.4, hv, F, STONE, 2.2);
     K.flue(-2.6, 2.4, F + 2.6, F + 5.4, SILVER, 0.12);
     // 広場のベンチ 4 台
-    for (const [u, v, a] of [[-4.6, 11.4, 0.1], [-2.2, 13.6, 0], [1.2, 13.4, 0], [2.8, 10.6, -0.12]] as const) K.bench(u, v, a, C(150, 118, 86), 1.9);
+    K.seats(C(150, 118, 86));
     // 広場の手前の丸太の段（杭で留める）
     for (const [i, v] of [15.1, 15.9, 16.7].entries()) {
       const u0 = -0.6 - i * 0.2, u1 = 3.4 - i * 0.2, y = (u: number) => K.g(u, v - 0.1) + 0.05;
@@ -306,7 +310,7 @@ const DRAW: Record<string, Draw> = {
     K.deck(dk, F - 0.1, { stone: true, rail: ['F', 'L', 'R'], gap: [['R', hv + 1.6, 99]], col: C(140, 116, 92), post: C(104, 78, 58) });
     // デッキの右の端から地面へ下りる段
     for (let i = 0; i < 4; i++) { const u = dk.u1 + 0.2 + i * 0.36, y = F - 0.1 - (i + 1) * 0.19, gy = K.g(u, dk.v1 - 0.7); if (y > gy + 0.02) K.box(0.38, y - gy + 0.3, 1.2, u, (y + gy - 0.3) / 2, dk.v1 - 0.75, mul(STONE, 0.9)); }
-    for (const u of [-4.4, -2]) K.table(u, dk.v1 - 1.15, 0, C(146, 112, 80), 1.6, F - 0.1);
+    K.seats(C(146, 112, 80));
     K.flue(3.6, -1.2, F + 5, F + 7.1, C(70, 70, 74));
     return K.sign(body, 'F', 0.6, F + 2.42, 2.4, 0.4, true);
   },
@@ -320,8 +324,7 @@ const DRAW: Record<string, Draw> = {
     K.wins(body, 'L', F + 1.45, 2, 1.3, 0.9, FR); K.wins(body, 'R', F + 1.45, 2, 1.3, 0.9, FR); K.wins(body, 'B', F + 1.45, 3, 1.2, 0.8, FR);
     K.steps(3.4, hv, F, STONE, 1.8);
     // 前の平らな所のベンチと机（位置は推定）
-    K.bench(-1.4, hv + 0.8, 0, C(136, 108, 80), 1.9); K.bench(-3.9, hv + 0.8, 0, C(136, 108, 80), 1.9);
-    K.table(-2.9, hv + 3.3, 0.1, C(136, 108, 80), 1.7);
+    K.seats(C(136, 108, 80));
     K.flue(-2.4, -0.8, F + 3.2, F + 5, C(96, 96, 98));
     return K.sign(body, 'F', 2.02, F + 1.8, 0.96, 0.32, true);
   },
@@ -344,8 +347,7 @@ const DRAW: Record<string, Draw> = {
     K.door(body, 'F', 0.4, F, 2.4, 2, FR, C(104, 82, 62), 4, 0.6); K.win(body, 'F', -4.9, F + 1.3, 2.4, 1.1, FR, 4); K.win(body, 'F', 5.7, F + 1.3, 1.9, 1.1, FR, 3); K.win(body, 'F', -2.4, F + 1.3, 1.5, 1.1, FR, 2);
     K.wins(body, 'L', F + 1.4, 2, 1.2, 0.9, FR); K.wins(body, 'R', F + 1.4, 2, 1.2, 0.9, FR); K.wins(body, 'B', F + 1.4, 4, 1.2, 0.8, FR);
     clock(K, 3.0, F + 1.5, hv, 0.46);
-    const y = ROUTE_HUTS['堀山の家'].yards[0];
-    for (let i = 0; i < 6; i++) K.table(-5.4 + (i % 3) * 4.6 + (i > 2 ? 1.1 : 0), i > 2 ? y.u + 1.7 : y.u - 0.55, (hash2(i, 3, 61) - 0.5) * 0.16, C(150, 122, 92), 1.8);
+    K.seats(C(150, 122, 92));
     K.flue(-5.2, -1, F + 3.4, F + 5.2, C(110, 100, 92));
     return K.sign({ ...body, v1: e - 0.08 }, 'F', 0.4, F + 1.96, 1.8, 0.32, true);
   },
@@ -413,7 +415,7 @@ const BLOCK: Record<string, (K: Carpenter, info: BlockInfo) => HutBuild['board']
     K.flue(2.4, -4, F + 6.5, F + 9.4);
     // 庭：焦げ茶の机 5 台と、石で囲った水場。庭の右（山側）に細長い棟、左に売店
     const y = K.g(0, hv + 11);
-    for (const [u, v] of [[-3.6, hv + 10], [-1.2, hv + 10.3], [-3.5, hv + 13.4], [-1, hv + 13.6], [-2.4, hv + 16.6]]) K.table(u, v, Math.PI / 2 + (hash2(Math.round(v * 3), 5, 62) - 0.5) * 0.1, T(96, 72, 56), 1.8, y);
+    K.seats(T(96, 72, 56), y);
     const w: Rect = { u0: -0.3, u1: 1.1, v0: hv + 5.2, v1: hv + 6 };
     K.stone(w, y + 0.62, 0.05); K.box(1.1, 0.05, 0.52, 0.4, y + 0.645, hv + 5.6, C(96, 128, 142)); K.tube(1.25, hv + 5.6, y, y + 1.15, 0.035, SILVER); K.bar([1.25, y + 1.12, hv + 5.6], [0.7, y + 1.05, hv + 5.6], 0.05, 0.05, SILVER);
     return K.sign(all, 'F', 0, F + 2.68 + 0.02, 2.6, 0.36, true);
@@ -462,7 +464,7 @@ const BLOCK: Record<string, (K: Carpenter, info: BlockInfo) => HutBuild['board']
       for (const u of [a0 + 0.08, a1 - 0.08]) K.tube(u, hv + 3.2, F - 0.1, F + 2.05, 0.035, PALE, 6);
     }
     for (const f of ['L', 'R', 'B'] as Side[]) for (const y of [1.5, 4.2]) K.wins(all, f, F + y, 4, 1.4, 1.1, PALE);
-    for (const [u, v] of [[-4.8, hv + 3.2], [4.2, hv + 2.7]]) K.table(u, v, 0, T(150, 116, 84), 1.7, F - 0.1);
+    K.seats(T(150, 116, 84));
     K.flue(3.4, -2.5, F + 6.4, F + 9.2);
     return K.sign(all, 'F', -0.2, F + 2.42, 2.4, 0.36, true);
   },
@@ -603,7 +605,7 @@ const OWN: Record<string, (K: Carpenter) => void> = {
     for (const f of ['L', 'R'] as Side[]) for (const y of [1.5, 4.3]) K.wins(r, f, F + y, 4, 1.4, 1.1, DUTCH);
     K.win(r, 'L', 0, F + 6.5, 1.8, 0.8, DUTCH); K.win(r, 'R', 0, F + 6.5, 1.8, 0.8, DUTCH);
     K.steps(-w, hv + 0.2, F, STONE, 4); K.steps(4 * w, hv + 0.2, F, STONE, 3);
-    for (const [u, v] of [[-7, hv + 5], [-3.4, hv + 5.4], [2.4, hv + 5.2], [6.2, hv + 5.6]]) if (K.td(u, v) > 2.4) K.table(u, v, 0.05, T(150, 118, 88), 1.8);
+    K.seats(T(150, 118, 88));
     K.flue(5, -2, F + 6.6, F + 9);
   },
   myojinkan2(K) { wing(K, T(136, 112, 106)); },
@@ -618,7 +620,7 @@ const OWN: Record<string, (K: Carpenter) => void> = {
     K.quad(r, 'F', -2.7, -0.2, F + 0.85, F + 2, 0.03, BLACK); K.box(2.8, 0.07, 0.5, -1.45, F + 0.85, hv + 0.2, WOOD);
     K.wins(r, 'L', F + 1.4, 1, 1.4, 0.8, FR); K.wins(r, 'R', F + 1.4, 1, 1.4, 0.8, FR);
     K.steps(1.6, hv, F, S, 1.6);
-    K.bench(-1.3, hv + 1.1, 0, WOOD, 1.8);
+    K.seats(WOOD);
     // 石段（小屋の右わきから奥へ）と祠
     const u = hu + 2.6, n = 9;
     for (let i = 0; i < n; i++) { const v = hv + 0.6 - i * 0.5; if (K.td(u, v) < 1.5) continue; K.box(1.3, 0.44, 0.52, u, K.g(u, v) + 0.06 - 0.22, v, mul(S, 0.88 + 0.2 * hash2(i, 9, 63))); }
@@ -642,7 +644,7 @@ const OWN: Record<string, (K: Carpenter) => void> = {
     K.box(2 * hu, 0.25, 2 * hv, 0, F - 0.13, 0, mul(FR, 0.9));
     for (const u of [-1.4, 1.4]) K.door(r, 'F', u, F, 0.95, 1.9, FR, mul(BR, 0.8), 1, 0);
     K.wins(r, 'B', F + 1.75, 2, 0.8, 0.35, FR); K.wins(r, 'L', F + 1.75, 1, 0.8, 0.35, FR);
-    K.bench(-hu - 3, -0.6, 0, RED, 1.9, F - 0.1); K.bench(-hu - 4.8, 0.4, Math.PI / 2, RED, 1.6, F - 0.1);
+    K.seats(RED);
   },
   // 丹沢ベース：板張りの小さな小屋と、前のベンチ
   tanbase(K) {
@@ -652,7 +654,7 @@ const OWN: Record<string, (K: Carpenter) => void> = {
     K.door(r, 'F', 0.9, F, 1.7, 2, FR, mul(BR, 0.85), 2, 0.55); K.win(r, 'F', -1.5, F + 1.45, 1.6, 0.95, FR);
     K.wins(r, 'L', F + 1.45, 1, 1.4, 0.9, FR); K.wins(r, 'R', F + 1.45, 1, 1.4, 0.9, FR);
     K.steps(0.9, hv, F, STONE, 1.8);
-    K.bench(-1.7, hv + 0.75, 0, WOOD, 1.9); K.bench(hu + 1.6, hv - 0.4, 0, WOOD, 1.9);
+    K.seats(WOOD);
   },
 };
 

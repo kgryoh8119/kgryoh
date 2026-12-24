@@ -315,13 +315,13 @@
     "https://cyberjapandata.gsi.go.jp/xyz/dem5a/ (標高)",
     "https://www.openstreetmap.org/ (位置・道)"
    ],
-   "note": "位置は OSM の点。",
+   "note": "位置は OSM の点。地理院の建物の外形（35.42854, 139.16538）は 27 m 北西の、長い階段の上にあり、地理院の地名の点とも合うので、ゲームでは外形の位置に建てる（2026-12-24）",
    "kind": "teahouse",
    "footprint": {
-    "longM": 8,
-    "shortM": 5,
-    "sure": "estimated",
-    "source": "推定"
+    "longM": 9.7,
+    "shortM": 7.5,
+    "sure": "verified",
+    "source": "国土地理院 地理院地図Vector の建物の外形"
    },
    "building": {
     "levels": 1,

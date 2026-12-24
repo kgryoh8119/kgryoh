@@ -7,7 +7,7 @@ import { evidenceNear } from '../src/sim/evidence.ts';
 import { guideposts } from '../src/sim/guideposts.ts';
 import { HORIYAMA_NOTE } from '../src/sim/practice.ts';
 import { NUMBERS, ROUTE_YARDS, besideXZ, bitSolid, type RouteBit } from '../src/sim/routebits.ts';
-import { ROUTE_BLDS, ROUTE_HUTS, bldXZ, frontSide } from '../src/sim/routehuts.ts';
+import { ROUTE_BLDS, ROUTE_HUTS, SEAT_GAP, bldXZ, frontSide, routeSolids, seatKey } from '../src/sim/routehuts.ts';
 import { buildTerrain, cloneTerrain, heightAt, insideHut, nearestTrail, placeByName, trailDistAt, type Terrain } from '../src/sim/terrain.ts';
 import { waySink } from '../src/sim/ways.ts';
 import { checkSpots } from '../src/ui/check.ts';
@@ -43,6 +43,21 @@ describe('2 つのルートの小屋', () => {
       const [fu, fv] = frontSide(q[0].rot, b.front);
       expect(Math.abs(fu) + Math.abs(fv), b.own).toBe(1);
     }
+  });
+  it('机・ベンチ・デッキの手すりは描いた所と同じ場所で通れず、登山道からは離れている', () => {
+    const n: Record<string, number> = {};
+    for (const t of [T.alps, T.tanzawa]) for (const hb of [...t.huts, ...t.blds.filter((b) => b.own)]) for (const q of routeSolids(hb)) {
+      const k = seatKey(hb);
+      n[k] = (n[k] ?? 0) + 1;
+      expect(trailDistAt(t, q.x, q.z), k).toBeGreaterThan(SEAT_GAP);
+      expect(t.blds.some((b) => b.label === 'statue' && insideHut(b, q.x, q.z)), k).toBe(true);
+      expect(insideHut(hb, q.x, q.z), k).toBe(false);
+      for (const tr of t.trails) for (const p of tr.pts) if (Math.abs(p.x - q.x) < 12 && Math.abs(p.z - q.z) < 12) {
+        const dx = p.x - q.x, dz = p.z - q.z, cs = Math.cos(q.yaw), sn = Math.sin(q.yaw);
+        expect(Math.abs(dx * cs - dz * sn) > q.hw + 0.45 || Math.abs(dx * sn + dz * cs) > q.hd + 0.45, `${k} ${tr.id} ${p.s.toFixed(0)}`).toBe(true);
+      }
+    }
+    expect(n).toEqual({ '槍沢ロッヂ:main': 5, '徳澤園:honkan': 2, myojinkan: 4, 見晴茶屋: 5, 駒止茶屋: 3, 堀山の家: 6, 花立山荘: 4, kannon: 2, kannonwc: 5, tanbase: 2 });
   });
   it('堀山の家に着くと、火災の前の姿だと知らせる。2 回目は出ない', () => {
     const s = newGame({ terrain: cloneTerrain(T.tanzawa), stops: ['見晴茶屋', '花立山荘'], season: 'summer', weather: 'clear', startHour: 9, seed: 3, hazard: 0 }), h = placeByName(T.tanzawa, '堀山の家')!;

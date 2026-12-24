@@ -112,9 +112,10 @@
     "photo"
    ],
    "look": [
-    "photo"
+    "photo",
+    "note"
    ],
-   "sure": "地理院の外形は今の建物と形も位置も違う（古い）ので、photo の屋根から。棟の並びと屋根の色は verified、階数・壁の色・入口・広場が石敷きかは estimated"
+   "sure": "地理院の外形は今の建物と形も位置も違う（古い）ので、photo の屋根から。棟の並びと屋根の色、赤茶の横板の壁と妻の飾りの木は verified、階数・窓・入口・広場が石敷きか・トイレがどの棟かは estimated"
   },
   "黒部五郎小舎": {
    "outline": [
@@ -130,6 +131,65 @@
     "photo"
    ],
    "sure": "白い砂れきの平地は photo（ふちの形は estimated）。石敷きのテラスとテーブルは estimated"
+  },
+  "横尾避難小屋": {
+   "outline": [
+    "building"
+   ],
+   "look": [
+    "note"
+   ],
+   "sure": "位置と大きさ、枯れた縦板の壁・丸太の柱・石積みは verified。窓と戸の並びは estimated"
+  },
+  "槍沢ロッヂ": {
+   "outline": [
+    "building",
+    "photo"
+   ],
+   "look": [
+    "note",
+    "yamap"
+   ],
+   "sure": "棟の並び、赤茶の横板・黒っぽい屋根・張り出し窓・売店の棟・砂利の庭は verified。床の高さ、庭の広さ、山側の細長い棟の使い方は estimated"
+  },
+  "ババ平（石の小屋とトイレ）": {
+   "outline": [
+    "photo"
+   ],
+   "look": [
+    "note",
+    "yamap"
+   ],
+   "sure": "位置、丸石とモルタルの平屋、赤い屋根のトイレ、低い石垣とホースの水場は verified。向き、床の高さ、石垣の並びは estimated"
+  },
+  "徳澤園": {
+   "outline": [
+    "building"
+   ],
+   "look": [
+    "note"
+   ],
+   "sure": "棟の位置と大きさ、本館の濃い板壁・白い窓枠・2 階のベランダは verified。本館のほかの棟の壁と窓の数は estimated。2025 年に新しくなったトイレは作っていない"
+  },
+  "明神館": {
+   "outline": [
+    "building",
+    "photo"
+   ],
+   "look": [
+    "note"
+   ],
+   "sure": "西の大きな棟と東へのびる 2 棟、白い壁に焦げ茶の柱、2 階の長いベランダは verified。高さと奥の 2 棟の形は estimated"
+  },
+  "大倉尾根（花立山荘・見晴茶屋・駒止茶屋・堀山の家・観音茶屋・丹沢ベース）": {
+   "outline": [
+    "building"
+   ],
+   "look": [
+    "note",
+    "yamap"
+   ],
+   "sure": "花立・見晴・駒止・堀山の位置と大きさは外形から。壁と屋根の色と階数は写真から（駒止茶屋の緑は文だけ）。床の高さ・窓・デッキと広場の広さは estimated。堀山の家は 2026 年 1 月の火災で焼失。ゲームは火災の前の姿。観音茶屋は photo の屋根から、丹沢ベースは道のりからで位置も estimated"
   }
  },
  "helipads": {
