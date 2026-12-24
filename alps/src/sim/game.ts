@@ -600,6 +600,9 @@ function boardAhead(s: GameState, i: number): boolean {
 /** 短い橋の上か、そのたもと。先の点へ斜めに向かうと、手すりに当たって進まなくなる */
 const spanAhead = (s: GameState) => s.terrain.spans.some((b) => { const [u, v] = spanUV(b, s.player.x, s.player.z); return u > -3 && u < b.len + 1 && Math.abs(v) < 3; });
 
+/** 石垣で囲んだ庭と、その石段のたもと（燕山荘）。4 m 先へ斜めに向かうと、石段のわきの石垣やテーブルに当たって進まなくなる */
+const yardAhead = (s: GameState) => { const { x, z } = s.player; return !!s.terrain.sites?.yards.some((y) => x > y.box[0] - 6 && z > y.box[1] - 6 && x < y.box[2] + 3 && z < y.box[3] + 3); };
+
 function autoDir(s: GameState): [number, number] | null {
   const r = s.route, p = s.player;
   if (!r) return null;
@@ -644,7 +647,7 @@ function autoDir(s: GameState): [number, number] | null {
   // 木道も同じ：板の幅は 60 cm ほどなので、4 m 先をめざして角を切ると板から 1 m も外れる
   const Y = s.terrain.yari;
   const nearYari = !!Y && Math.abs(p.x - Y.x) < 110 && Math.abs(p.z - Y.z) < 110;
-  if (nearYari || boardAhead(s, i0) || spanAhead(s)) {
+  if (nearYari || boardAhead(s, i0) || spanAhead(s) || yardAhead(s)) {
     let lim = cap;
     if (lim <= i0) {
       if (Math.hypot(P[lim].x - p.x, P[lim].z - p.z) >= 3) return [P[lim].x - p.x, P[lim].z - p.z];
