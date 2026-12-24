@@ -74,8 +74,8 @@ describe('2 つのルートの道ばたの物', () => {
   it('種類と数：番号標識は 0〜45 番の 46 本、ほかは写真で見た数', () => {
     expect(kinds('tanzawa')).toEqual({ num: 46, low: 4, pillar: 2, guide: 1, fence: 1, tap: 1 });
     const { paint, cable, ...rest } = kinds('alps');
-    // 後ろの 6 種類は合戦尾根と燕岳
-    expect(rest).toEqual({ gabion: 10, log: 2, wall: 1, plank: 1, mark: 1, postbox: 1, board: 4, nobori: 1, sankaku: 1, logrow: 8 });
+    // mark から logrow までは合戦尾根と燕岳（板は 4 枚）。残りの板 10 枚と stick・seat・desk は、横尾〜涸沢〜北穂高岳
+    expect(rest).toEqual({ gabion: 10, log: 2, wall: 1, plank: 1, mark: 1, postbox: 1, board: 14, nobori: 1, sankaku: 1, logrow: 8, stick: 2, seat: 2, desk: 1 });
     expect(cable).toBe(32);
     expect(paint).toBeGreaterThan(40);
     expect(things('tanzawa').filter((q) => q.kind === 'num').map((q) => Number(q.text))).toEqual(NUMBERS.map((n) => n[0]));
@@ -88,8 +88,8 @@ describe('2 つのルートの道ばたの物', () => {
       expect(d, n).toBeLessThan(7);
       if (q.kind !== 'plank') expect(d, n).toBeGreaterThan(0.8);
       expect([...t.huts, ...t.blds.filter((b) => b.label !== 'statue')].some((h) => insideHut(h, q.x, q.z)), n).toBe(false);
-      // 標高（1462M・2350米）は数字でよい
-      expect((q.text ?? '').replace(/\d+(M|米)/g, ''), n).not.toMatch(/\d{3}|電話|警察|消防|TEL/i);
+      // 標高（1462M・2350米・3000m）は数字でよい
+      expect((q.text ?? '').replace(/\d+(M|m|米)/g, ''), n).not.toMatch(/\d{3}|電話|警察|消防|TEL/i);
       // 通れない物の角も、道の幅（左右 0.6 m）に出ない
       const k = bitSolid(q);
       if (k) for (const a of [-1, 0, 1]) for (const c of [-1, 1]) {

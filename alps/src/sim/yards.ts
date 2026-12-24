@@ -38,6 +38,8 @@ function build(t: Terrain): Map<number, Zone[]> {
     const site = p.tentOf ? TENT_SITES[p.tentOf] : undefined;
     // 位置を確かめたテント場は全体。まだの所は、テントを張る所のまわりだけ（まわりの本物のハイマツまで消さない）
     if (site) disc(p.x, p.z, site.r + 2); else for (const q of tentSpots(t, p, 1)) disc(q.x, q.z, TENT);
+    // 決めた区画が、円の外まで並ぶ所（北穂高岳の南稜）
+    for (const [e, s] of site?.spots ?? []) if (Math.hypot(e, s) > site!.r) disc(p.x + e, p.z + s, TENT);
   }
   const grid = new Map<number, Zone[]>();
   for (const q of out) {
