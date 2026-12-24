@@ -36,7 +36,7 @@ export const HINTS: HintDef[] = [
   {
     // ×1 は実際の歩く速さなので、うしろ 9 m からだと遅く見える。視点を選べることを、歩き始めに一度だけ知らせる
     id: 'cam', icon: '🎥', title: '歩きが遅く感じたら', at: 'aCam', quiet: true,
-    text: '<b>「🎥 視点」</b>（Z キー）を押すと、カメラが近く低くなり、地面が速く流れて見えます。もう一度押すと元に戻ります。いつもは<b>「◎ 行動」</b>の中にあります。',
+    text: '<b>「🎥 視点」</b>（Z キー）で、カメラが近く低くなり、地面が速く流れて見えます。もう一度押すと戻ります。いつもは<b>「◎ 行動」</b>の中にあります。',
     when: (_s, _t, w) => comfort.cam === 'back' && w > 3,
   },
   {
@@ -98,7 +98,7 @@ export const HINTS: HintDef[] = [
 
 const KEY = 'alps-hints';
 /** 自分で消える長さと、教えたボタンを押してから消えるまでの長さ（秒） */
-const READ = 22, DONE = 5;
+const READ = 22, DONE = 3;
 
 export interface Hints {
   /** 山の中で毎フレーム（止まっているあいだは呼ばない） */

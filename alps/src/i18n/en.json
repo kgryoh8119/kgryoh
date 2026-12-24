@@ -4341,6 +4341,6 @@
 "歩くときのカメラの位置。「◎ 行動」の輪の 🎥 視点 でも切り替えられる。どちらでも、2 本指（ホイール）で寄る・引く。": "Where the camera sits while you walk. You can also switch with 🎥 Camera in the ◎ Act ring. In either view, use two fingers (or the wheel) to zoom.",
 "視点": "Camera",
 "歩きが遅く感じたら": "If walking feels slow",
-"（Z キー）を押すと、カメラが近く低くなり、地面が速く流れて見えます。もう一度押すと元に戻ります。いつもは": " (Z key) brings the camera closer and lower, so the ground seems to pass faster. Press it again to go back. You can always find it in ",
+"（Z キー）で、カメラが近く低くなり、地面が速く流れて見えます。もう一度押すと戻ります。いつもは": " (Z key) brings the camera closer and lower, so the ground seems to pass faster. Press it again to go back. You can always find it in ",
 "の中にあります。": "."
 }
