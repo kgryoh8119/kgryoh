@@ -1190,11 +1190,11 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       syncHelis(s, dt);
       syncPeople(s, dt);
       lamps.update(s, day < 0.45 && !roomOn, ground.inNear);
-      signs.update(s.terrain, s.player.x, s.player.z);
+      signs.update(s.terrain, s.player.x, s.player.z, ground.inNear, ground.surfaceY);
       rime.update(s, px, pz, [...props.stones, crags.group, ridgeCrags.group, tors.group], signs.group, marks.crops, props.trailMesh, redo);
       U.uWhite.value = snowAt(s.terrain, px, pz) > 0.2 && !roomOn ? smoothstep(0.009, 0.018, s.weather.now.fog) : 0;
       stepPuffs(dt);
-      props.update(s, dt, ground.inNear);
+      props.update(s, dt, ground.inNear, ground.surfaceY);
       const ww = s.weather.now;
       // 突風のあいだは、雪の上なら地吹雪が舞う
       const gs = s.wind.gust ? gustShape(s.wind.gust.t) * Math.min(1, s.wind.gust.add / 14) : 0, drift = s.env.snow > 0.15 ? Math.max(gs * 0.7, s.env.windOut > 14 ? 0.15 : 0) : 0;

@@ -24,12 +24,15 @@ export interface Rings { near: RingData; mid: RingData; far: RingData }
 import { fallAt, type SeasonId } from '../sim/season.ts';
 import { LAYER_FAR, LAYER_NEAR, patchMaterial, srgb } from './shared.ts';
 import { closeGround } from './alpine.ts';
+import { cutTread, treadY, SUB, type TreadCut } from './tread.ts';
 
 const CH = 128;
 /** 足もとの細かい地形：3 m 格子 × 256 */
 export const NEAR_CELL = 3;
 export const NEAR_N = 256;
 export const NEAR_H = (NEAR_CELL * NEAR_N) / 2;
+/** 登山道の平場を作る範囲（足もとの四角の中心から）。中心から 96 m 離れると作り直すので、いつも 130 m 先までは平場がある */
+const TREAD_R = 226, ROAD_R = 130;
 
 type RGB = [number, number, number];
 const C = (r: number, g: number, b: number): RGB => { const c = srgb(r, g, b); return [c.r, c.g, c.b]; };
@@ -223,7 +226,9 @@ export function createGround(): Ground {
   let chunks: Chunk[] = [];
   const nearCenter = new THREE.Vector2(-1e9, -1e9);
   let nearMesh: THREE.Mesh | null = null;
-  let nearRev = -1;
+  /** 登山道の平場：道のかかるマスだけを細かくした面 */
+  let treadMesh: THREE.Mesh | null = null, tread: TreadCut | null = null;
+  let nearRev = -1, nearIdx = new Uint32Array(0);
   let fineMesh: THREE.Mesh | null = null;
   let fineKey = '';
   let fineOn = false;
@@ -334,6 +339,7 @@ export function createGround(): Ground {
         else { idx[q++] = a; idx[q++] = c; idx[q++] = d; idx[q++] = a; idx[q++] = d; idx[q++] = b; }
       }
       g.setIndex(new THREE.BufferAttribute(idx, 1));
+      nearIdx = idx.slice();
       nearMesh = new THREE.Mesh(g, nearMat);
       nearMesh.layers.set(LAYER_NEAR);
       nearMesh.receiveShadow = true;
@@ -432,6 +438,7 @@ export function createGround(): Ground {
         col[o] *= m; col[o + 1] *= m; col[o + 2] *= m;
       }
     }
+    buildTread(tt, x0, z0, hs, g);
     g.attributes.position.needsUpdate = true;
     g.attributes.normal.needsUpdate = true;
     g.attributes.color.needsUpdate = true;
@@ -448,6 +455,66 @@ export function createGround(): Ground {
       holeFine.value.set(P!.x0, P!.z0, P!.x1, P!.z1);
     } else holeFine.value.set(1, 1, 0, 0);
     if (fineMesh) fineMesh.visible = fineOn;
+  }
+
+  /** 登山道の平場：道のかかるマスを細かい面に替える（足もとの格子からは、そのマスの三角形を抜く） */
+  function buildTread(tt: Terrain, x0: number, z0: number, hs: Float32Array, g: THREE.BufferGeometry) {
+    const N = NEAR_N + 1, V1 = SUB + 1, idx = g.index!, ia = idx.array as Uint32Array;
+    for (const c of tread?.cells ?? []) ia.set(nearIdx.subarray(c * 6, c * 6 + 6), c * 6);
+    tread = cutTread(tt, x0, z0, NEAR_CELL, NEAR_N, hs, lodK < 0.9 ? 130 : TREAD_R, lodK < 0.9 ? 80 : ROAD_R);
+    idx.needsUpdate = true;
+    if (treadMesh) treadMesh.visible = !!tread;
+    if (!tread) return;
+    const { cells, cell, y, d, e, u: ua, v: va } = tread, M = cells.length, VC = V1 * V1;
+    const nor0 = g.attributes.normal.array as Float32Array, col0 = g.attributes.color.array as Float32Array;
+    const pos = new Float32Array(M * VC * 3), nor = new Float32Array(M * VC * 3), col = new Float32Array(M * VC * 3), ix = new Uint32Array(M * SUB * SUB * 6);
+    const h = NEAR_CELL / SUB, soil = pal.trail, W = new Float64Array(4), K = new Int32Array(4);
+    let q = 0;
+    for (let c = 0; c < M; c++) {
+      const key = cells[c], i = key % NEAR_N, j = (key / NEAR_N) | 0, k0 = j * N + i, odd = (i + j) & 1;
+      ia.fill(k0, key * 6, key * 6 + 6);
+      K[0] = k0; K[1] = k0 + 1; K[2] = k0 + N; K[3] = k0 + N + 1;
+      // 隣のマスまで続けて引く、もとの地面との差（陰影をマスの境目でつなぐ）
+      const dAt = (a: number, b: number) => {
+        const di = a < 0 ? -1 : a > SUB ? 1 : 0, dj = b < 0 ? -1 : b > SUB ? 1 : 0, n = di || dj ? cell[(j + dj) * NEAR_N + i + di] : c;
+        return n < 0 ? 0 : d[n * VC + (b - dj * SUB) * V1 + a - di * SUB];
+      };
+      const gi = clamp(Math.round((z0 + (j + 0.5) * NEAR_CELL) / tt.cell), 0, tt.nz - 1) * tt.nx + clamp(Math.round((x0 + (i + 0.5) * NEAR_CELL) / tt.cell), 0, tt.nx - 1);
+      const wood = tt.ground[gi] === S.FOREST, bare = tt.ground[gi] === S.ROCK || tt.ground[gi] === S.SCREE || (tt.flags[gi] & F.GRAVEL) !== 0, wet = 1 - smoothstep(0.05, 0.3, tt.snow[gi]);
+      for (let b = 0; b < V1; b++) for (let a = 0; a < V1; a++) {
+        const v = c * VC + b * V1 + a, o = v * 3, u = ua[v] / SUB, w = va[v] / SUB, x = x0 + (i + u) * NEAR_CELL, z = z0 + (j + w) * NEAR_CELL;
+        pos[o] = x; pos[o + 1] = y[v]; pos[o + 2] = z;
+        // もとの格子の向きと色（三角形の上で補間）
+        if (odd) { if (u + w < 1) { W[0] = 1 - u - w; W[1] = u; W[2] = w; W[3] = 0; } else { W[0] = 0; W[1] = 1 - w; W[2] = 1 - u; W[3] = u + w - 1; } }
+        else if (w > u) { W[0] = 1 - w; W[1] = 0; W[2] = w - u; W[3] = u; } else { W[0] = 1 - u; W[1] = u - w; W[2] = 0; W[3] = w; }
+        let nx = 0, ny = 0, nz = 0, cr = 0, cg = 0, cb = 0;
+        for (let s = 0; s < 4; s++) { const p = K[s] * 3, f = W[s]; nx += nor0[p] * f; ny += nor0[p + 1] * f; nz += nor0[p + 2] * f; cr += col0[p] * f; cg += col0[p + 1] * f; cb += col0[p + 2] * f; }
+        const gx = -nx / ny + (dAt(a + 1, b) - dAt(a - 1, b)) / (2 * h), gz = -nz / ny + (dAt(a, b + 1) - dAt(a, b - 1)) / (2 * h), l = Math.hypot(gx, 1, gz);
+        nor[o] = -gx / l; nor[o + 1] = 1 / l; nor[o + 2] = -gz / l;
+        // 削った面には土（森は湿った暗い土、岩と砂れきの所はそのままの色を少し暗く）、盛った側はうっすら
+        const m = 0.8 + 0.4 * (0.5 + 0.5 * tt.noiseB(x / 1.1, z / 1.1)), cut = smoothstep(0.05, 0.3, -d[v]), fill = 0.45 * smoothstep(0.05, 0.25, d[v]), tr = e[v] === 0 && d[v] !== 0 ? 0.6 : 0;
+        const f = Math.max(cut * 0.8, fill, tr) * wet, sk = (wood ? 0.36 : 0.42) * m;
+        const sr = bare ? cr * 0.82 * m : soil[0] * sk, sg = bare ? cg * 0.8 * m : soil[1] * sk, sb = bare ? cb * 0.78 * m : soil[2] * sk;
+        col[o] = cr + (sr - cr) * f; col[o + 1] = cg + (sg - cg) * f; col[o + 2] = cb + (sb - cb) * f;
+        if (a === SUB || b === SUB) continue;
+        const A = v, B = v + 1, C2 = v + V1, D = v + V1 + 1;
+        if ((a + b) & 1) { ix[q++] = A; ix[q++] = C2; ix[q++] = B; ix[q++] = B; ix[q++] = C2; ix[q++] = D; } else { ix[q++] = A; ix[q++] = C2; ix[q++] = D; ix[q++] = A; ix[q++] = D; ix[q++] = B; }
+      }
+    }
+    treadMesh?.geometry.dispose();
+    const tg = new THREE.BufferGeometry();
+    tg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    tg.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    tg.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    tg.setIndex(new THREE.BufferAttribute(ix, 1));
+    tg.computeBoundingSphere();
+    if (!treadMesh) {
+      treadMesh = new THREE.Mesh(tg, nearMat);
+      treadMesh.layers.set(LAYER_NEAR);
+      treadMesh.receiveShadow = true;
+      treadMesh.userData.tread = true;
+      group.add(treadMesh);
+    } else treadMesh.geometry = tg;
   }
 
   /** 槍の穂先の細かい地面。ふちは足もとの 3 m 格子の辺にぴったり合わせる */
@@ -786,6 +853,8 @@ export function createGround(): Ground {
       const fx = (x - (nearCenter.x - NEAR_H)) / NEAR_CELL, fz = (z - (nearCenter.y - NEAR_H)) / NEAR_CELL;
       if (!nearMesh || !t || fx < 0 || fz < 0 || fx >= NEAR_N || fz >= NEAR_N) return t ? heightAt(t, x, z) : 0;
       const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
+      const tc = tread ? tread.cell[j * NEAR_N + i] : -1;
+      if (tc >= 0) return treadY(tread!, tc, u, v);
       const p = nearMesh.geometry.attributes.position.array as Float32Array;
       const ya = p[(j * N + i) * 3 + 1], yb = p[(j * N + i + 1) * 3 + 1], yc = p[((j + 1) * N + i) * 3 + 1], yd = p[((j + 1) * N + i + 1) * 3 + 1];
       // 三角形の分け方は buildNear と同じ（対角線の向きを交互に）
@@ -810,6 +879,7 @@ export function createGround(): Ground {
       for (const ch of chunks) for (const g of ch.cache.values()) g.dispose();
       for (const m of rings) m.geometry.dispose();
       nearMesh?.geometry.dispose();
+      treadMesh?.geometry.dispose();
       fineMesh?.geometry.dispose();
     },
   };

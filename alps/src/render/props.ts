@@ -170,7 +170,7 @@ export interface Props {
   setTerrain(t: Terrain): void;
   /** 足もとの四角が変わったとき・大きく動いたとき */
   rebuild(t: Terrain, px: number, pz: number, inNear: (x: number, z: number, m?: number) => boolean, surf?: (x: number, z: number) => number, outY?: (x: number, z: number) => number): void;
-  update(s: GameState, dt: number, inNear: (x: number, z: number, m?: number) => boolean): void;
+  update(s: GameState, dt: number, inNear: (x: number, z: number, m?: number) => boolean, surf: (x: number, z: number) => number): void;
   /** 小屋の窓の明かり（夜） */
   setNight(k: number): void;
   /** 木などの量（0.5〜1）。スマホでは少なめ */
@@ -475,7 +475,7 @@ export function createProps(): Props {
    * - 苔むした石
    * 冬は雪に埋もれる（雪が深いと置かない）
    */
-  function buildFloor(t: Terrain, px: number, pz: number, inNear: (x: number, z: number, m?: number) => boolean, season: string) {
+  function buildFloor(t: Terrain, px: number, pz: number, inNear: (x: number, z: number, m?: number) => boolean, season: string, surf: (x: number, z: number) => number) {
     const R = 50 + 30 * density, SP = 3;
     const { nx, cell } = t;
     const cellAt = (x: number, z: number) => clamp(Math.round(z / cell), 0, t.nz - 1) * nx + clamp(Math.round(x / cell), 0, nx - 1);
@@ -489,7 +489,8 @@ export function createProps(): Props {
       const i = cellAt(x, z);
       if (t.ground[i] !== S.FOREST || t.trailDist[i] < 2.2 || t.snow[i] > 0.35) continue;
       if (!inNear(x, z, 2) || inOpen(x, z, 55) || onBare(t, x, z) || (t.kappa && (okuNoPlant(x, z) || kamiNoPlant(x, z))) || (t.trailDist[i] < 14 && trailDistAt(t, x, z) < 1.3)) continue;
-      const y0 = heightAt(t, x, z);
+      // gy：描いている地面（道のそばは、山側を削って平らにしてある）
+      const y0 = heightAt(t, x, z), gy = t.trailDist[i] < 14 ? surf(x, z) : y0;
       const r = hash2(gx, gz, 63);
       const patch = patchN(x / 22, z / 22) + 0.35 * patchN(x / 7, z / 7);
       if (y0 < 2300 && patch > 0.22) {
@@ -498,16 +499,16 @@ export function createProps(): Props {
           const s = 0.6 + 0.7 * clamp(patch - 0.2, 0, 1) + 0.3 * hash2(gx, gz, 64);
           col.copy(C(74, 112, 46)).multiplyScalar(0.8 + 0.35 * hash2(gx, gz, 65));
           if (autumn) col.lerp(C(150, 140, 70), 0.25 * fallAt(t.season, y0).turn);
-          put(floorSasa, true, x, y0 - 0.05, z, r * 30, s * 1.4, s, s * 1.4, col);
+          put(floorSasa, true, x, gy - 0.05, z, r * 30, s * 1.4, s, s * 1.4, col);
         }
       } else if (r < 0.45) {
         const s = 0.35 + 0.35 * hash2(gx, gz, 66);
         col.copy(C(66, 106, 50)).lerp(C(176, 138, 66), fallAt(t.season, y0).turn).multiplyScalar(0.8 + 0.4 * hash2(gx, gz, 67));
-        put(floorFern, true, x, y0 - 0.02, z, r * 40, s, s, s, col);
+        put(floorFern, true, x, gy - 0.02, z, r * 40, s, s, s, col);
       } else if (r > 0.95) {
         const s = 0.25 + 0.5 * hash2(gx, gz, 68) ** 2;
         col.copy(C(96, 112, 74)).multiplyScalar(0.8 + 0.3 * hash2(gx, gz, 69));
-        put(floorStone, true, x, y0 - s * 0.25, z, r * 50, s, s * 0.8, s, col);
+        put(floorStone, true, x, gy - s * 0.25, z, r * 50, s, s * 0.8, s, col);
       }
     }
     // 倒木
@@ -574,7 +575,8 @@ export function createProps(): Props {
       const { x, z } = tr, out = x < 0 || z < 0 || x > t.width || z > t.depth;
       const i = cellAt(x, z);
       const near = inNear(x, z, 4);
-      const y = near && !out ? heightAt(t, x, z) - 0.2 : tr.y - 0.3;
+      // 道のそばの木は、削った面の下まで幹を伸ばす（根もとが浮かないように）
+      const y = near && !out ? Math.min(heightAt(t, x, z), surf && t.trailDist[i] < 14 ? surf(x, z) : Infinity) - 0.2 : tr.y - 0.3;
       const hgt = tr.h;
       const rot = r1 * 40;
       const snowy = t.snow[i] > 0.3 && winter;
@@ -588,7 +590,7 @@ export function createProps(): Props {
       putTree(tr.kind, sc, hi, near, x, y, z, rot, w, hgt, jit, tilt, snowy, season, gx, gz, season === 'spring' ? t.region.vegShift * 0.6 : season === 'autumn' ? t.region.vegShift * 0.5 : 0, t.season);
     }
     // 森の地面（足もとのまわり）
-    buildFloor(t, px, pz, inNear, season);
+    buildFloor(t, px, pz, inNear, season, surf ?? ((x, z) => heightAt(t, x, z)));
     // ハイマツ・岩（320 m 以内、4 m 間隔。位置は sim/scrub.ts。近くの針葉は alpine.ts がかぶせる）
     const R2 = Math.round(320 * (0.5 + 0.5 * density)), SP2 = SCRUB_SP;
     for (let gz = Math.floor((pz - R2) / SP2); gz <= Math.ceil((pz + R2) / SP2); gz++) for (let gx = Math.floor((px - R2) / SP2); gx <= Math.ceil((px + R2) / SP2); gx++) {
@@ -737,7 +739,7 @@ export function createProps(): Props {
     trailMesh.geometry = g;
   }
 
-  function update(s: GameState, _dt: number, inNear: (x: number, z: number, m?: number) => boolean) {
+  function update(s: GameState, _dt: number, inNear: (x: number, z: number, m?: number) => boolean, surf: (x: number, z: number) => number) {
     const t = s.terrain;
     // 小屋：近景の四角の中なら近景で描く
     for (const h of hutMeshes) {
@@ -779,7 +781,7 @@ export function createProps(): Props {
         acc = 0;
         if (!inNear(b.x, b.z, 2)) break;
         if (Math.hypot(b.x - s.player.x, b.z - s.player.z) > 160) break;
-        m4.makeTranslation(b.x, heightAt(t, b.x, b.z) + 0.12, b.z);
+        m4.makeTranslation(b.x, surf(b.x, b.z) + 0.12, b.z);
         marks.setMatrixAt(n++, m4);
       }
     }
@@ -789,7 +791,7 @@ export function createProps(): Props {
     if (s.detour) {
       for (let i = 0; i < s.detour.length && n < 120; i += 2) {
         const p = s.detour[i];
-        m4.makeTranslation(p.x, heightAt(t, p.x, p.z) + 0.15, p.z);
+        m4.makeTranslation(p.x, (inNear(p.x, p.z) ? surf(p.x, p.z) : heightAt(t, p.x, p.z)) + 0.15, p.z);
         detourMarks.setMatrixAt(n++, m4);
       }
     }

@@ -417,6 +417,7 @@ function makeGuidepost(hb: HutBox, t: Terrain): THREE.Group | null {
 function armPost(t: Terrain, x: number, z: number, arms: { name: string; km: number; dx: number; dz: number }[]): THREE.Group {
   const g = new THREE.Group();
   g.position.set(x, heightAt(t, x, z), z);
+  g.userData.post = true;
   const post = new THREE.Mesh(new THREE.BoxGeometry(0.13, 2.1, 0.13).translate(0, 1.05, 0), boardMat);
   g.add(post);
   arms.forEach((a, k) => {
@@ -444,7 +445,7 @@ function armPost(t: Terrain, x: number, z: number, arms: { name: string; km: num
 
 export interface Signs {
   group: THREE.Group;
-  update(t: Terrain, x: number, z: number): void;
+  update(t: Terrain, x: number, z: number, inNear: (x: number, z: number, m?: number) => boolean, surf: (x: number, z: number) => number): void;
   clear(): void;
 }
 
@@ -466,7 +467,7 @@ export function createSigns(): Signs {
   }
   return {
     group,
-    update(t, x, z) {
+    update(t, x, z, inNear, surf) {
       if (t !== lastT) { for (const k of [...live.keys()]) drop(k); lastT = t; }
       for (const pl of t.places) {
         if (pl.kind !== 'peak') continue;
@@ -487,6 +488,8 @@ export function createSigns(): Signs {
         if (d < 180 && !live.has(q.id)) { const g = armPost(t, q.x, q.z, q.arms); live.set(q.id, g); group.add(g); }
         else if (d > 260 && live.has(q.id)) drop(q.id);
       }
+      // 道ばたの道標は、描いている地面に立てる（車道のわきは、山側を削ってある）
+      for (const g of live.values()) if (g.userData.post && inNear(g.position.x, g.position.z)) g.position.y = surf(g.position.x, g.position.z);
     },
     clear() { for (const k of [...live.keys()]) drop(k); },
   };
