@@ -765,7 +765,7 @@ function director(e: GameEvent, s: GameState) {
       onEnd: () => { if (fxMode !== 'off' && highlights.length >= 3) setTimeout(() => playReel(highlights.slice(-8), `${e.name}までの道のり`, 1.9), 250); },
     });
   } else if (e.type === 'sunrise') {
-    play('sunrise', s, 'ご来光', `${e.peak}の山頂から`, { dur: 7, shot: `${e.peak}のご来光`, stamp: `${e.peak} ご来光` });
+    play('sunrise', s, 'ご来光', e.at === 'hut' ? `${e.peak}の前から` : e.at === 'ridge' ? '稜線から' : `${e.peak}の山頂から`, { dur: 7, shot: `${e.peak}のご来光`, stamp: `${e.peak} ご来光` });
   } else if (e.type === 'animal' && e.what === 'seen' && !seenKinds.has(e.kind)) {
     seenKinds.add(e.kind);
     const a = s.animals.find((q) => q.id === e.id);

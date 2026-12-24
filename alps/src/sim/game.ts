@@ -31,6 +31,7 @@ import { brace, feelsLike, gustOn, newWind, pushOf, stepWind, windNow, windPace 
 import { crackBlock, newSnowState, snowMoved, stepSnow, traceAt, wadeMul, whiteout } from './snowpack.ts';
 import { fordNow, newSpell, rimeAt, stepSpell, type TripEvent } from './spell.ts';
 import { newMapRead, stepMapRead } from './mapread.ts';
+import { dawnAt } from './dawn.ts';
 import { HUT_DAY, dinnerAt, lightsOut, sunriseNote } from './hutday.ts';
 import { astrayDir, astrayStuck, stepAstray, turnBack } from './astray.ts';
 import { newLost, stepLost, tellPlace, type Told } from './lost.ts';
@@ -1227,7 +1228,7 @@ function checkPlace(s: GameState) {
   }
   s.near = null;
   // いちばん近い小屋・テント場・登山口（小屋とテント場が並んでいるときは小屋を優先）
-  let hut: string | null = null, hutD = 1e9;
+  let hut: string | null = null, hutD = 1e9, topOf: string | null = null;
   for (const pl of t.places) {
     const d = Math.min(...(pl.tops ?? [pl]).map((q) => Math.hypot(q.x - p.x, q.z - p.z)));
     if (d > 90) continue;
@@ -1248,6 +1249,7 @@ function checkPlace(s: GameState) {
         ? dt2 < 6 && Math.abs(top.y - p.y) < 1.6 && topDist(t.yari!, p.x, p.z) < 0.6 && !groundAt(t, p.x, p.z).nearLadder
         : dt2 < 10 && Math.abs(top.y - p.y) < 20;
       if (onTop) {
+        topOf = pl.name;
         s.touched.add(pl.name);
         if (!s.stats.summits.includes(pl.name)) {
           s.stats.summits.push(pl.name);
@@ -1268,21 +1270,18 @@ function checkPlace(s: GameState) {
             say(s, `配信に投げ銭が届いた！ +${tip.toLocaleString()} 円「${pick(s.rng, ['絶景ありがとう！', '山頂おめでとう！', '景色やばい', '気をつけて下りてね'])}」`, 'good', 2);
           }
         }
-        // 山頂で日の出を迎える（ご来光）
-        if (!s.stats.sunrise && s.sun.elev > -0.8 && s.sun.elev < 4 && s.light > 0.05) {
-          const was = (s as GameState & { sunPrev?: number }).sunPrev ?? 99;
-          if (was <= 0.6 || s.sun.elev < 1.2) {
-            s.stats.sunrise = pl.name;
-            p.mental = Math.min(100, p.mental + 20);
-            s.events.push({ type: 'sunrise', peak: pl.name });
-            holdFor(s, 'sunrise', 20, '🌅', 'ご来光');
-            say(s, `${pl.name}でご来光！ 雲の向こうから太陽が昇る`, 'good', 3);
-          }
-        }
       }
     }
   }
-  (s as GameState & { sunPrev?: number }).sunPrev = s.sun.elev;
+  // 日の出を迎える（ご来光）
+  const dawn = dawnAt(s, topOf);
+  if (dawn) {
+    s.stats.sunrise = dawn.name;
+    p.mental = Math.min(100, p.mental + (dawn.at === 'top' ? 20 : 12));
+    s.events.push({ type: 'sunrise', peak: dawn.name, at: dawn.at });
+    holdFor(s, 'sunrise', 20, '🌅', 'ご来光');
+    say(s, `${dawn.name}でご来光！ 雲の向こうから太陽が昇る`, 'good', 3);
+  }
   if (hut !== s.atHut) {
     s.atHut = hut;
     if (hut) {

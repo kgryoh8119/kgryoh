@@ -88,7 +88,7 @@ export const MEDALS: MedalDef[] = [
   { id: 'koyari', name: '小槍のアルペン踊り', icon: '💃', how: '小槍の頂上でアルペン踊りをして、無事に下山する（ゲームのお遊びです。実際の小槍はロープとガイドが要ります）', xp: 220 },
   { id: 'omote', name: '表銀座 縦走', icon: '🌉', how: '表銀座コースを完登する', xp: 150 },
   { id: 'yariho', name: '槍・穂高 完全縦走', icon: '👑', how: '槍・穂高 完全縦走を完登する', xp: 400 },
-  { id: 'goraiko', name: 'ご来光', icon: '🌅', how: '山頂で日の出を迎える', xp: 80 },
+  { id: 'goraiko', name: 'ご来光', icon: '🌅', how: '山頂や稜線、小屋の前で日の出を迎える', xp: 80 },
   { id: 'unkai', name: '雲海', icon: '🌊', how: '雲海を写真に撮って下山する（雨やガスのあと、晴れて風の弱い朝に出やすい）', xp: 60 },
   { id: 'brocken', name: 'ブロッケン現象', icon: '🌈', how: '自分の影のまわりの虹の輪を写真に撮って下山する（低い太陽を背に、谷側に霧があるとき）', xp: 100 },
   { id: 'raicho', name: 'ライチョウとの出会い', icon: '🐦', how: 'ライチョウに会う', xp: 30 },

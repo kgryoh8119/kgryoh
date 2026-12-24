@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { clamp, smoothstep } from '../sim/noise.ts';
 import type { WeatherKind } from '../sim/weather.ts';
 import type { GameState } from '../sim/state.ts';
-import { LAYER_FAR, LAYER_NEAR, SKY_GLSL, U } from './shared.ts';
+import { LAYER_FAR, LAYER_NEAR, SKY_GLSL, SUNLIT_GLSL, U } from './shared.ts';
 import { createStars, type Stars } from './stars.ts';
 import { limitMag, meteorRate, moonAt, moonlight, NIGHT, nightDamp } from '../sim/moon.ts';
 import { applyM, eqToLocal, eqVec, GAL_CENTER, GAL_POLE, localSidereal } from '../sim/stars.ts';
@@ -164,6 +164,7 @@ export function createSky(): Sky {
     uniform vec4 uRect;
     uniform float uSeaA;
     ${SKY_GLSL}
+    ${SUNLIT_GLSL}
     ${NOISE_GLSL}
     void main() {
       bool inR = vW.x > uRect.x && vW.x < uRect.z && vW.z > uRect.y && vW.z < uRect.w;
@@ -173,7 +174,8 @@ export function createSky(): Sky {
       float a = smoothstep(0.28, 0.62, n) * uSeaA;
       vec3 sunc = mix(vec3(1.0), vec3(1.3, 0.75, 0.45), uGlow);
       float lit = 0.62 + 0.38 * smoothstep(0.35, 0.8, fbm(p * 7.0 + 2.0));
-      vec3 c = sunc * (0.05 + 0.95 * uDay) * lit * vec3(0.95, 0.96, 1.0);
+      // 日の当たらない所は、空の青い光だけ
+      vec3 c = mix(vec3(0.50, 0.58, 0.74), sunc, 0.25 + 0.75 * sunlit(vW)) * (0.05 + 0.95 * uDay) * lit * vec3(0.95, 0.96, 1.0);
       vec3 vd = vW - cameraPosition;
       float fd = length(vd);
       float f = 1.0 - exp(-pow(fd * uFogDen, 1.6));
@@ -259,10 +261,12 @@ export function createSky(): Sky {
       U.uFogDen.value = Math.max(o.fog, 1 / 110000) * haze;
       U.uFogLight.value = 1;
       // 太陽の光
-      const up = smoothstep(-2, 9, o.sunElev);
-      const warm = smoothstep(2, 25, o.sunElev);
-      sun.color.setRGB(1, 0.62 + 0.36 * warm, 0.38 + 0.56 * warm);
-      sun.intensity = 3.2 * up * (1 - 0.82 * over);
+      // 高い山には、太陽が地平線の下にあるうちから当たる。低い太陽ほど赤い：0° で (1, 0.45, 0.30)、3° で (1, 0.66, 0.42)（値は推定）
+      const up = smoothstep(-2.8, 9, o.sunElev);
+      const warm = smoothstep(3, 25, o.sunElev), dawn = clamp(o.sunElev / 3, 0, 1);
+      sun.color.setRGB(1, 0.45 + 0.21 * dawn + 0.32 * warm, 0.30 + 0.12 * dawn + 0.52 * warm);
+      // 日の出・日の入りの前後は、日の当たる岩壁が赤く浮き上がるように、少し強める（谷は山の陰になる）
+      sun.intensity = 3.2 * Math.max(up, 0.5 * smoothstep(-2.8, 0.8, o.sunElev)) * (1 - 0.82 * over);
       const p = s ? new THREE.Vector3(s.player.x, s.player.y, s.player.z) : cam;
       sun.position.copy(p).addScaledVector(sd, 200);
       sun.target.position.copy(p);

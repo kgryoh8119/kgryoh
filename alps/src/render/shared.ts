@@ -42,7 +42,39 @@ export const U = {
   /** 小屋の中にいるとき：部屋の中心と向き（x, z, sin, cos）と半分の広さ（w が 0 なら使わない）。部屋の中にかかる外の物を描かない */
   uRoom: { value: new THREE.Vector4(0, 0, 0, 1) },
   uRoomH: { value: new THREE.Vector3(0, 0, 0) },
+  /** 山の陰（render/shade.ts）：前と新しい陰の高さ、混ぜぐあい、格子の場所、効かせる強さ */
+  uShadeA: { value: null as THREE.Texture | null },
+  uShadeB: { value: null as THREE.Texture | null },
+  uShadeK: { value: 1 },
+  uShadeBox: { value: new THREE.Vector4(0, 0, 1, 1) },
+  uShadeOff: { value: new THREE.Vector2() },
+  uShadeOn: { value: 0 },
 };
+
+/** 日なた 0〜1：その点が、山の陰の高さより上か */
+export const SUNLIT_GLSL = /* glsl */ `
+uniform sampler2D uShadeA, uShadeB;
+uniform vec4 uShadeBox;
+uniform vec2 uShadeOff;
+uniform float uShadeK, uShadeOn;
+float sunlit(vec3 w) {
+  if (uShadeOn < 0.01) return 1.0;
+  vec2 q = (w.xz - uShadeBox.xy) * uShadeBox.zw + uShadeOff;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
+  float h = mix(texture2D(uShadeA, q).r, texture2D(uShadeB, q).r, uShadeK);
+  return mix(1.0, smoothstep(h - 8.0, h + 8.0, w.y + 12.0), uShadeOn);
+}
+`;
+/** 太陽（いちばん目の平行光）にだけ、日なたの値を掛ける。空の光と月には掛けない */
+const LIGHTS = THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', `getDirectionalLightInfo( directionalLight, directLight );
+		#if UNROLLED_LOOP_INDEX == 0
+		directLight.color *= sunlitK;
+		#endif`) + `
+#if defined( RE_IndirectDiffuse )
+// 陰は空の青い光だけになる
+irradiance *= mix(vec3(1.04, 1.13, 1.34), vec3(1.0), sunlitK);
+#endif
+`;
 
 /** 空の色（線形の HDR。最後にトーンマップされる） */
 export const SKY_GLSL = /* glsl */ `
@@ -158,6 +190,7 @@ ${o.glow ? 'uniform float uGlowAmt; varying float vGlow;' : ''}
 ${o.fade ? 'uniform vec3 uTarget; uniform float uCamFade;' : ''}
 ${o.fadeCrown ? 'varying float vTreeK;' : ''}
 ${SKY_GLSL}
+${SUNLIT_GLSL}
 float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash12(i), hash12(i + vec2(1, 0)), u.x), mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), u.x), u.y); }`)
@@ -191,6 +224,7 @@ ${o.rock ? `  float s1 = vnoise(vec2((vW.x + vW.z) * 0.16, vW.y * 1.6));
   float s2 = vnoise(vec2((vW.x - vW.z) * 0.8, vW.y * 0.8));
   diffuseColor.rgb *= mix(1.0, 0.8 + 0.28 * s1 + 0.14 * s2, k);` : ''}
 }` : ''}`)
+      .replace('#include <lights_fragment_begin>', `float sunlitK = sunlit(vW);\n${LIGHTS}`)
       .replace('#include <opaque_fragment>', `
 ${o.glow ? '// 窓：昼は暗いガラス、夜は暖かい明かり\noutgoingLight = mix(outgoingLight, vec3(1.0, 0.76, 0.42) * 1.7, clamp(vGlow * uGlowAmt, 0.0, 1.0));' : ''}
 {

@@ -350,8 +350,8 @@ export type GameEvent =
   /** ヘルメットの区間に入った・出た（level 2 必携・1 推奨） */
   | { type: 'zone'; name: string; level: 1 | 2; enter: boolean }
   | { type: 'helmet'; on: boolean }
-  /** 山頂で日の出 */
-  | { type: 'sunrise'; peak: string }
+  /** ご来光（山頂・小屋の前・稜線） */
+  | { type: 'sunrise'; peak: string; at?: 'top' | 'hut' | 'ridge' }
   /** 動物：見つけた・突進してきた・追い払った・襲われた */
   | { type: 'animal'; id: number; kind: AnimalKind; what: 'seen' | 'charge' | 'repelled' | 'attack' | 'steal' }
   /** 害獣対策の道具を使った */

@@ -115,11 +115,12 @@ export function sunPosition(doy: number, hour: number, at: { lat: number; lon: n
   return { elev: 90 - zen / RAD, azim: az };
 }
 
-/** 日の出・日の入り（時、地平線の高さ 0° で計算。稜線ではもう少し早く明るくなる） */
-export function sunTimes(doy: number): { rise: number; set: number } {
+/** 日の出・日の入り（時）。y は標高：高い所ほど地平線が低く見え、3,000 m で 7〜9 分早い（山にさえぎられる分は shade.ts） */
+export function sunTimes(doy: number, y = 0, at?: { lat: number; lon: number }): { rise: number; set: number } {
+  const low = -(0.83 + 0.0293 * Math.sqrt(Math.max(0, y)));
   let rise = 6, set = 18;
-  for (let h = 2; h < 12; h += 1 / 60) if (sunPosition(doy, h).elev > -0.83) { rise = h; break; }
-  for (let h = 22; h > 12; h -= 1 / 60) if (sunPosition(doy, h).elev > -0.83) { set = h; break; }
+  for (let h = 2; h < 12; h += 1 / 60) if (sunPosition(doy, h, at).elev > low) { rise = h; break; }
+  for (let h = 22; h > 12; h -= 1 / 60) if (sunPosition(doy, h, at).elev > low) { set = h; break; }
   return { rise, set };
 }
 

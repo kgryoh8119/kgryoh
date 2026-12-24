@@ -26,6 +26,7 @@ import { tentOf } from '../sim/camp.ts';
 import { gustShape } from '../sim/wind.ts';
 import { LAYER_FAR, LAYER_NEAR, U, setLayer } from './shared.ts';
 import { createGround, NEAR_H } from './ground.ts';
+import { createMountainShade } from './shade.ts';
 import { createSky } from './sky.ts';
 import { createGlory } from './glory.ts';
 import { brocken, cloudSea } from '../sim/cloudsea.ts';
@@ -251,6 +252,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
   let rings: Rings | null = null;
   /** 省電力（19-6） */
   let saver = false;
+  const mtShade = createMountainShade();
   let quality: Quality = mobile ? 'mid' : 'high';
   let time = 0;
   let shake = 0;
@@ -307,6 +309,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     oku.setTerrain(t);
     ponds.setTerrain(t);
     if (rings) labels.setTerrain(t, rings.mid, rings.far);
+    mtShade.setTerrain(t, rings);
   }
 
   /** 主人公の見た目：選んだ物（色・大きさ）と、かぶっているもの（ヘルメットか帽子か） */
@@ -1224,6 +1227,8 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     // 2 回描く
     renderer.setRenderTarget(null);
     renderer.info.reset();
+    mtShade.setQuality(quality === 'low');
+    mtShade.update(elev, azim, U.uOvercast.value, dt);
     // 大正池・明神池の水面に映る景色（池のそばだけ。2 つは 3 km 離れているので、同時には描かない）
     rectV.set(nc.x - NEAR_H + 2, nc.y - NEAR_H + 2, nc.x + NEAR_H - 2, nc.y + NEAR_H - 2);
     sky.sun.castShadow = false;
@@ -1249,6 +1254,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       if (shadows) renderer.shadowMap.needsUpdate = true;
       renderer.render(scene, nearCam);
     }
+    mtShade.off();
     if (roomOn && s) {
       interior.update(dt, {
         day, sun: U.uSunDir.value, sunI: sky.sun.intensity * (1 - U.uOvercast.value) * 0.35, exposure: renderer.toneMappingExposure, shadows: quality !== 'low',

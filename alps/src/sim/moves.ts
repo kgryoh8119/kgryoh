@@ -9,7 +9,7 @@ export const MOVES: MoveDef[] = [
   { id: 'cheer', name: 'よろこぶ', icon: '🙌', how: 'はじめから', note: '山頂に立つと、自然に出る。' },
   { id: 'wave', name: '手を振る', icon: '👋', how: 'はじめから', note: 'すれ違うときや、遠くの仲間に。' },
   { id: 'bow', name: 'おじぎ', icon: '🙇', how: 'はじめから', note: '道をゆずってもらったときに。' },
-  { id: 'banzai', name: '万歳', icon: '🌅', medal: 'goraiko', how: '山頂で日の出を迎えて下山する', note: '両手を 3 回上げて、最後は上げたまま止まる。' },
+  { id: 'banzai', name: '万歳', icon: '🌅', medal: 'goraiko', how: '山頂や稜線、小屋の前で日の出を迎えて下山する', note: '両手を 3 回上げて、最後は上げたまま止まる。' },
   { id: 'guts', name: 'ガッツポーズ', icon: '✊', medal: 'kiretto', how: '大キレットを越えて下山する', note: 'こぶしを引く。' },
   { id: 'alpen', name: 'アルペン踊り', icon: '💃', medal: 'yari', how: '槍ヶ岳に登頂して下山する', note: '腰に手を当てて、足を交互に上げる。ゲームのお遊びです。歌に出てくる小槍は、実際にはロープとガイドが要ります。' },
 ];
