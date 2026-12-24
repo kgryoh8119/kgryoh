@@ -29,8 +29,6 @@ import { createSound } from './ui/sound.ts';
 import { createHints } from './ui/hints.ts';
 import { createTutorial, TUTORIAL_COURSE } from './ui/tutorial.ts';
 import { createCloud } from './ui/cloud.ts';
-import { createPlays, renderPlays } from './ui/plays.ts';
-import { endKind, playRec, type PlayKind } from './sim/playcount.ts';
 import { clockText } from './sim/log.ts';
 import { homeFrom, SPA_XP, spaAt, wayFor } from './sim/access.ts';
 import { dateText } from './sim/season.ts';
@@ -120,7 +118,7 @@ document.addEventListener('click', (ev) => { if ((ev.target as HTMLElement | nul
 
 // ---------------------------------------------------------------- 画面の切り替え
 
-const SCREENS = ['loading', 'title', 'chara', 'plan', 'pack', 'book', 'shop', 'end', 'check', 'ready', 'plays'];
+const SCREENS = ['loading', 'title', 'chara', 'plan', 'pack', 'book', 'shop', 'end', 'check', 'ready'];
 function screen(id: string | null) {
   if (id === 'chara') charaUi.show();
   for (const s of SCREENS) $(s).classList.toggle('hidden', s !== id);
@@ -153,7 +151,7 @@ const hud = createHud({
   labelsOn: () => labelsPref,
   starLines: () => starPref,
   setStarLines: (on) => setStarPref(on),
-  quit: () => { if (state && lastPlan && savable && !rewarded && !isEnded(state)) plays.ended(() => recNow('quit')); dropWalk(); toTitle(); },
+  quit: () => { dropWalk(); toTitle(); },
   getQuality: () => view.quality,
   comfort: (p) => { setComfort(p); view.setComfort(comfort.calm, WIDTH_DEG[comfort.width]); view.setSaver(comfort.saver); view.setCliffEdge(comfort.cliff === 'foot'); },
   photo: () => openPhoto(),
@@ -213,26 +211,12 @@ const planUi = createPlanUi({
   onWait: () => { const first = waitOut(career()); charaUi.commit(); return first ? '荒れる予報を見て、出発を見送りました。勲章「撤退の勇気」をもらいました。' : '荒れる予報を見て、出発を見送りました。よい判断です。'; },
 });
 let bookBack = () => screen('title');
-// ---- 遊ばれ方の計測（同意した人の分だけ。この端末の中だけ）
-declare const __BUILT__: string;
-const plays = createPlays();
-const recNow = (k: PlayKind) => playRec(state!, k, lastPlan!.course, new Date().toLocaleDateString('sv').slice(0, 7), typeof __BUILT__ === 'string' ? __BUILT__ : '');
-let playsBack = () => toTitle();
-function openPlays(back: () => void) {
-  playsBack = back;
-  renderPlays($('playBody'), { plays, region: (id) => regionById(id).name.replace(/（.*/, ''), done: back });
-  screen('plays');
-  $('playBody').scrollTop = 0;
-}
-$('playBack').addEventListener('click', () => playsBack());
-$('playSee').addEventListener('click', () => openPlays(() => toTitle()));
-$('playNo').addEventListener('click', () => { plays.refuse(); updateTut(); });
 // ---- 記録をアカウントに保存（別の端末で続ける）。別の端末の新しい記録があれば、タイトルで聞く
 const cloud = createCloud({
   onStatus: () => setTimeout(() => book.refreshData()),
   onRemote: (r) => {
     const box = $('cloudAsk');
-    if (!r) { box.classList.add('hidden'); updateTut(); return; }
+    if (!r) { box.classList.add('hidden'); return; }
     box.innerHTML = '<b>☁ 別の端末の記録があります</b><p class="rs"></p><p class="ls"></p><div class="row2"><button class="primary">読み込む</button><button>この端末の記録を使う</button></div>';
     box.querySelector('.rs')!.textContent = `${new Date(r.at).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} に保存：${r.summary}`;
     box.querySelector('.ls')!.textContent = r.local ? `この端末：${r.local}（読み込むと置き換わります）` : '読み込むと、この端末の記録は置き換わります。';
@@ -243,7 +227,6 @@ const cloud = createCloud({
     });
     no.addEventListener('click', () => { cloud.keepLocal(); });
     box.classList.remove('hidden');
-    updateTut();
   },
 });
 const book = createBookUi({
@@ -255,7 +238,6 @@ const book = createBookUi({
   viewPhoto: (p, list) => showPhoto(p, list),
   onTutorial: () => startTutorial(),
   cloud: () => cloud,
-  plays: { state: plays.state, open: () => openPlays(() => book.showBook('data')) },
   zukan: () => zukanOf(charaUi.save()),
   souvenirs: () => souvenirsOf(charaUi.save()),
 });
@@ -291,8 +273,6 @@ $('tutSkip').addEventListener('click', () => { tut.markSkipped(); updateTut(); }
 function updateTut() {
   const first = !tut.seen() && !career().trips;
   $('tutBox').classList.toggle('hidden', !first);
-  // はじめての方への案内・別の端末の記録の問いと、重ねて出さない
-  $('playAsk').classList.toggle('hidden', first || plays.state() !== 'unset' || !$('cloudAsk').classList.contains('hidden'));
   const w = readWalk(), on = !!w && w.chara === charaUi.current().id;
   $('tCont').classList.toggle('hidden', !on);
   if (on) $('tCont').textContent = `▶ 前の続きから歩く（${w!.label.near ? `${w!.label.near.replace(/（.*/, '')}・` : ''}${w!.label.day + 1}日目 ${hourText(w!.label.clock)}）`;
@@ -392,7 +372,6 @@ function saveWalk() {
   try {
     const near = courseById(lastPlan.course)?.name ?? s.targets[0] ?? s.route?.stops[1]?.name ?? '';
     writeWalk({ plan: lastPlan, chara: s.player.charaId, packed: pack(s, firstRoute), at: Date.now(), label: { near, day: s.day, clock: s.clock }, tried: triedAt });
-    if (!rewarded && !isEnded(s)) plays.walking(() => recNow('quit'));
   } catch (e) { console.warn('resume: save failed', e); }
 }
 /** 書き残した所から続ける */
@@ -437,12 +416,11 @@ function start(p: Plan, tutorial = false, watch = false, back?: WalkSave) {
     try { unpack(state, back.packed); } catch (e) {
       console.warn('resume: load failed', e);
       dropWalk();
-      plays.ended(() => null);
       toTitle();
       notice('前の続きを読み込めませんでした。はじめから計画してください');
       return;
     }
-  } else { triedAt = undefined; dropWalk(); plays.dropped(); }
+  } else { triedAt = undefined; dropWalk(); }
   const mem = p.day ? memoryOf(p.day) : null;
   if (mem && !tutorial && !back) say(state, `📔 ${mem.title}（${mem.day.replace(/-0?/g, '/')}）${mem.note ? `「${mem.note}」` : ''}`, 'good', 3);
   if (!back && way?.tired) state.player.mental = Math.max(40, state.player.mental - way.tired);
@@ -1050,7 +1028,6 @@ function settle(s: GameState): string {
   if (p.mode !== 'goal' && p.mode !== 'rescued' && p.mode !== 'dead') return '';
   rewarded = true;
   dropWalk();
-  if (savable) plays.ended(() => { const k = endKind(s); return k && recNow(k); });
   const sv = charaUi.save();
   const c = charaById(p.charaId);
   const cs = charaSave(sv, c);
@@ -1400,7 +1377,6 @@ async function boot() {
   });
   bar.style.width = '100%';
   screen('title');
-  if (!readWalk()) plays.dropped(); // 続きを歩かないまま古くなった山行
   updateTut();
   // 自分のモデルは、タイトルを見ているあいだに読み込んでおく（すれ違う人は山の中で 1 人ずつ）
   view.preload([charaUi.current().id]);

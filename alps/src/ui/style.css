@@ -875,7 +875,7 @@ table.legs th:not(:first-child), table.legs td:not(:first-child) { text-align: r
 
 /* ---- 確認モード */
 #tCheck { font-size: calc(14px * var(--fs)); }
-#checkBody, #playBody { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 10px 14px calc(var(--sb) + 20px); }
+#checkBody { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 10px 14px calc(var(--sb) + 20px); }
 .ckIntro { margin: 0 0 8px; font-size: calc(13px * var(--fs)); color: var(--sub); line-height: 1.5; }
 .ckOpts { display: flex; flex-wrap: wrap; gap: 10px 16px; margin-bottom: 6px; font-size: calc(14px * var(--fs)); }
 .ckOpts select { font: inherit; color: inherit; background: rgba(255, 255, 255, 0.08); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
@@ -1216,17 +1216,3 @@ body.handL #watchCard { left: auto; right: calc(var(--sr) + 12px); }
 .memForm { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 8px 0; }
 .memForm label { display: flex; flex-direction: column; gap: 4px; font-size: calc(12px * var(--fs-page, 1)); color: var(--sub); }
 .memForm input { min-width: 0; width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; color: inherit; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 10px; padding: 9px 10px; min-height: 44px; color-scheme: dark; }
-
-/* ---------- 遊ばれ方の計測 */
-.playAsk .row2, .plays .choice { display: grid; grid-template-columns: 1fr 1fr; }
-.plays .lead2 { margin: 4px 0 0; font-size: calc(14px * var(--fs)); line-height: 1.7; }
-.plays ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; font-size: calc(13.5px * var(--fs)); line-height: 1.6; }
-.plays li b { color: #ffd27a; }
-.plays .choice button { padding: 13px 8px; font-size: calc(14.5px * var(--fs)); }
-.plays .choice .on { border-color: #ffd27a; color: #ffd27a; }
-.plays table { width: 100%; border-collapse: collapse; margin-bottom: 10px; font-size: calc(13px * var(--fs)); }
-.plays caption { text-align: left; font-weight: 700; padding: 4px 0; }
-.plays td { padding: 5px 4px; border-bottom: 1px solid var(--line); }
-.plays td:last-child { text-align: right; white-space: nowrap; }
-/* 縦の画面で案内を出すと題名が上がるので、角のボタンの下に収める */
-@media (orientation: portrait) { .titleBox:has(.tutBox:not(.hidden)) { padding-top: calc(var(--st) + 56px); } }

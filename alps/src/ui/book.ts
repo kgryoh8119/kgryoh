@@ -12,7 +12,6 @@ import { exportCode, readCode, applyCode, downloadCode, prepareDownload, describ
 import { loadTracks, restoreTracks, tracksText } from './tracks.ts';
 import { guideHtml } from './guide.ts';
 import type { Cloud } from './cloud.ts';
-import type { PlayState } from './plays.ts';
 import { createZukanUi } from './zukan.ts';
 import { KIND_LABEL, SOUVENIRS, type SouvenirKind, type SouvenirSave } from '../sim/souvenir.ts';
 import { souvenirCanvas } from '../render/souvenirart.ts';
@@ -42,8 +41,6 @@ export function createBookUi(o: {
   onTutorial: () => void;
   /** アカウントへの保存 */
   cloud: () => Cloud;
-  /** 遊ばれ方の計測：同意の状態と、説明の画面を開く */
-  plays: { state: () => PlayState; open: () => void };
   /** 図鑑 */
   zukan: () => ZukanSave;
   /** おみやげ */
@@ -162,12 +159,6 @@ export function createBookUi(o: {
       if (f) load(await f.text());
     });
     bookBody.appendChild(box);
-    const pl = document.createElement('div');
-    pl.className = 'dataBox';
-    pl.innerHTML = `<h2>📊 遊ばれ方の計測</h2><p class="note"></p><div class="btnRow"><button>内容を見る・変える</button></div>`;
-    pl.querySelector('p')!.textContent = { unset: 'まだ選んでいません（何も数えていません）。', yes: '数えています。この端末の中だけに置き、外へは送りません。', no: '数えていません。' }[o.plays.state()];
-    pl.querySelector('button')!.addEventListener('click', () => o.plays.open());
-    bookBody.appendChild(pl);
   }
 
   /** タブの続きが左右にあるときの印（端をぼかして矢印を出す） */
