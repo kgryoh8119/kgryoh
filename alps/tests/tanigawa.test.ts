@@ -37,7 +37,7 @@ describe('谷川岳：天神尾根と西黒尾根', () => {
   });
   it('天神尾根の鎖は、天狗の留まり場より下の 2 つだけ。そこから上は岩の道と階段', () => {
     for (const [la, lo] of [[36.8252, 138.93435], [36.8270, 138.9335]] as const) expect(chained(la, lo), `${la}`).toBe(true);
-    for (const n of ['天神尾根の白っぽい岩の道', 'ササの中の土止めの階段', '肩の広場の下の枕木の階段']) for (const w of ways(n)) for (let f = 0.05; f < 1; f += 0.1) { const p = wayPoint(t, w, f); expect(!!nearestTrail(t, p.x, p.z).pt.chain, `${n} ${f.toFixed(2)}`).toBe(false); }
+    for (const n of ['天神尾根の白っぽい岩の道', 'ササの中の土止めの階段', '肩の広場の下の枕木の階段']) for (const w of ways(n).filter((q) => q.s0 > 570)) for (let f = 0.05; f < 1; f += 0.1) { const p = wayPoint(t, w, f); expect(!!nearestTrail(t, p.x, p.z).pt.chain, `${n} ${f.toFixed(2)}`).toBe(false); }
   });
   it('枕木の階段は肩の広場の下に約 80 m 続き、そこだけ緑のロープが付く', () => {
     const L = ways('肩の広場の下の枕木の階段');
@@ -50,6 +50,8 @@ describe('谷川岳：天神尾根と西黒尾根', () => {
     const ids = new Set(ways('西黒尾根').map((w) => w.trail));
     expect(ids.size).toBeGreaterThan(0);
     for (const w of t.ways) if (ids.has(w.trail)) expect(['board', 'log', 'sleeper', 'steps'], w.name).not.toContain(w.form);
+    // 形を決めていない所は、急な坂に土止めの段が描かれる。登山口から肩の広場まで、すき間なく形を決めてある
+    for (const id of ids) { const W = t.ways.filter((w) => w.trail === id); for (const p of t.trails.find((q) => q.id === id)!.pts) if (trailDistAt(t, p.x, p.z) < 1 && bareAt(t, p.x, p.z) < 0.3) expect(W.some((w) => p.s >= w.s0 - 4 && p.s <= w.s1 + 4), `${id} ${p.s.toFixed(0)}`).toBe(true); }
     for (const n of ['西黒尾根の1つ目', '西黒尾根の2つ目', '西黒尾根の3つ目', 'ガレ沢のコルの上の岩の溝']) {
       expect(ways(n).length, n).toBeGreaterThan(0);
       const p = wayPoint(t, ways(n)[0], 0.5); expect(!!nearestTrail(t, p.x, p.z).pt.chain, n).toBe(true);

@@ -13,6 +13,7 @@ import { fallAt } from '../sim/season.ts';
 import { clamp } from '../sim/noise.ts';
 import { S, F, hutsNear, insideHut, groundAt, trailDistAt, type Terrain } from '../sim/terrain.ts';
 import type { TrailFeat } from '../sim/features.ts';
+import { bareAt } from '../sim/bare.ts';
 import { onBare } from '../sim/landmarks.ts';
 import { cutAtYard, yardY } from '../sim/yardfence.ts';
 import { graniteAt, graniteRidge } from '../sim/granite.ts';
@@ -126,6 +127,8 @@ export function buildTrailDetail(
     return { zone: Z.MEADOW, snow: sn, i };
   };
 
+  // 砂利の広場の中（谷川岳の肩の広場）は、道の形を描かず、砂利のままにする
+  const plain = (p: { x: number; z: number }) => onBare(t, p.x, p.z) || (t.region.id === 'tanigawa' && bareAt(t, p.x, p.z) > 0.6);
   for (const tr of t.trails) {
     // 槍の穂先の登り・下り専用の道は hosaki.ts で作る
     // 幅のある道（track）は roadribbon.ts。木道の区間だけここで作る
@@ -139,7 +142,7 @@ export function buildTrailDetail(
     for (let i = 0; i + 1 < P.length; i++) {
       const a = P[i], b = P[i + 1];
       const near = Math.min(Math.hypot(a.x - px, a.z - pz), Math.hypot(b.x - px, b.z - pz)) < DETAIL_R && inNear(a.x, a.z, 3) && inNear(b.x, b.z, 3);
-      if (!near || (wide && !(a.feat === 'board' && b.feat === 'board')) || (yardPlanY(t.sites, a.x, a.z) !== null && yardPlanY(t.sites, b.x, b.z) !== null) || (!a.feat && !b.feat && ((onBare(t, a.x, a.z) && onBare(t, b.x, b.z)) || (yardY(t, a.x, a.z) !== null && yardY(t, b.x, b.z) !== null)))) { flush(); continue; }
+      if (!near || (wide && !(a.feat === 'board' && b.feat === 'board')) || (yardPlanY(t.sites, a.x, a.z) !== null && yardPlanY(t.sites, b.x, b.z) !== null) || (!a.feat && !b.feat && ((plain(a) && plain(b)) || (yardY(t, a.x, a.z) !== null && yardY(t, b.x, b.z) !== null)))) { flush(); continue; }
       if (!run.length) run.push({ x: a.x, z: a.z, s: a.s, chain: !!a.chain, feat: undefined });
       // 区間の設備：両端が同じ設備のときだけ（形を決めた区間 ways の設備は、点を打つときに s で決める）
       run.push({ x: b.x, z: b.z, s: b.s, chain: !!(a.chain && b.chain), feat: a.feat && a.feat === b.feat && !formed(a.s) && !formed(b.s) ? a.feat : undefined });
