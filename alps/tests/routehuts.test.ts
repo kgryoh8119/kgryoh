@@ -13,7 +13,7 @@ import { waySink } from '../src/sim/ways.ts';
 import { checkSpots } from '../src/ui/check.ts';
 
 const load = (id: string): Terrain => { const D = new URL(`../public/data/${id}/`, import.meta.url); return buildTerrain(decodeCore(JSON.parse(readFileSync(new URL('core.json', D), 'utf8')), new Uint8Array(readFileSync(new URL('core.bin.gz', D)))), 'summer'); };
-const T: Record<string, Terrain> = { alps: load('alps'), tanzawa: load('tanzawa') };
+const T: Record<string, Terrain> = { alps: load('alps'), tanzawa: load('tanzawa'), tanigawa: load('tanigawa') };
 const things = (r: string) => T[r].marks!.things as RouteBit[];
 const kinds = (r: string) => { const n: Record<string, number> = {}; for (const q of things(r)) n[q.kind] = (n[q.kind] ?? 0) + 1; return n; };
 
@@ -46,7 +46,7 @@ describe('2 つのルートの小屋', () => {
   });
   it('机・ベンチ・デッキの手すりは描いた所と同じ場所で通れず、登山道からは離れている', () => {
     const n: Record<string, number> = {};
-    for (const t of [T.alps, T.tanzawa]) for (const hb of [...t.huts, ...t.blds.filter((b) => b.own)]) for (const q of routeSolids(hb)) {
+    for (const t of [T.alps, T.tanzawa, T.tanigawa]) for (const hb of [...t.huts, ...t.blds.filter((b) => b.own)]) for (const q of routeSolids(hb)) {
       const k = seatKey(hb);
       n[k] = (n[k] ?? 0) + 1;
       expect(trailDistAt(t, q.x, q.z), k).toBeGreaterThan(SEAT_GAP);
@@ -57,7 +57,7 @@ describe('2 つのルートの小屋', () => {
         expect(Math.abs(dx * cs - dz * sn) > q.hw + 0.45 || Math.abs(dx * sn + dz * cs) > q.hd + 0.45, `${k} ${tr.id} ${p.s.toFixed(0)}`).toBe(true);
       }
     }
-    expect(n).toEqual({ '合戦小屋:main': 4, nakabusa: 2, '槍沢ロッヂ:main': 5, '徳澤園:honkan': 2, myojinkan: 4, 見晴茶屋: 5, 駒止茶屋: 2, 堀山の家: 8, 花立山荘: 4, kannon: 2, kannonwc: 5, tanbase: 2 });
+    expect(n).toEqual({ '合戦小屋:main': 4, nakabusa: 2, '槍沢ロッヂ:main': 5, '徳澤園:honkan': 2, myojinkan: 4, 見晴茶屋: 5, 駒止茶屋: 2, 堀山の家: 8, 花立山荘: 4, kannon: 2, kannonwc: 5, tanbase: 2, 谷川岳肩ノ小屋: 2 });
   });
   it('堀山の家に着くと、火災の前の姿だと知らせる。2 回目は出ない', () => {
     const s = newGame({ terrain: cloneTerrain(T.tanzawa), stops: ['見晴茶屋', '花立山荘'], season: 'summer', weather: 'clear', startHour: 9, seed: 3, hazard: 0 }), h = placeByName(T.tanzawa, '堀山の家')!;
@@ -76,16 +76,18 @@ describe('2 つのルートの道ばたの物', () => {
     const { paint, cable, ...rest } = kinds('alps');
     // mark から logrow までは合戦尾根と燕岳（板は 4 枚）。残りの板 10 枚と stick・seat・desk は、横尾〜涸沢〜北穂高岳
     expect(rest).toEqual({ gabion: 10, log: 2, wall: 1, plank: 1, mark: 1, postbox: 1, board: 14, nobori: 1, sankaku: 1, logrow: 8, stick: 2, seat: 2, desk: 1 });
+    expect(kinds('tanigawa')).toEqual({ cairn: 1, drum: 3, stick: 4, natural: 1, pylon: 1, board: 7 });
     expect(cable).toBe(32);
     expect(paint).toBeGreaterThan(40);
     expect(things('tanzawa').filter((q) => q.kind === 'num').map((q) => Number(q.text))).toEqual(NUMBERS.map((n) => n[0]));
   });
   it('道から見える近さにあり、道の真ん中・建物・橋の中には立っていない。電話番号と団体名は書かない', () => {
-    for (const r of ['alps', 'tanzawa']) for (const q of things(r)) {
+    for (const r of ['alps', 'tanzawa', 'tanigawa']) for (const q of things(r)) {
       // 頭の上のケーブルと、テント場の土留めは道から離れている
       if (q.kind === 'cable' || q.kind === 'logrow') continue;
       const t = T[r], d = trailDistAt(t, q.x, q.z), n = `${q.kind} ${q.text ?? ''} ${q.x.toFixed(0)},${q.z.toFixed(0)} ${d.toFixed(2)}`;
-      expect(d, n).toBeLessThan(7);
+      // 谷川岳の肩の広場のケルン、小屋の壁の板とトイレは、道から離れている
+      expect(d, n).toBeLessThan(r === 'tanigawa' ? 25 : 7);
       if (q.kind !== 'plank') expect(d, n).toBeGreaterThan(0.8);
       expect([...t.huts, ...t.blds.filter((b) => b.label !== 'statue')].some((h) => insideHut(h, q.x, q.z)), n).toBe(false);
       // 標高（1462M・2350米・3000m）は数字でよい

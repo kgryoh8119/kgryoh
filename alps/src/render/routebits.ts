@@ -1,4 +1,4 @@
-// 2 つのルート（大倉尾根・槍沢）の道ばたの小物を描く：番号標識・ベンチ・門柱・案内板・柵と蛇口・護岸・石積み・渡し板・ペンキの印。
+// 2 つのルート（大倉尾根・槍沢）と谷川岳などの道ばたの小物を描く：番号標識・ベンチ・門柱・案内板・柵と蛇口・護岸・石積み・渡し板・ペンキの印。
 // 形は記録と案内の写真を見て作った。字は一般的な書体で、電話番号・団体名・ロゴは入れない。寸法は推定
 import * as THREE from 'three';
 import { hash2 } from '../sim/trees.ts';
@@ -25,8 +25,11 @@ function frame(q: RouteBit) {
 const BOARD: Record<BoardLook, { bg: string; ink: string; frame: THREE.Color }> = {
   green: { bg: '#23684a', ink: '#f2f2ea', frame: C(150, 126, 96) }, brown: { bg: '#3e2c1e', ink: '#f2ede2', frame: C(62, 44, 30) },
   wood: { bg: '#b8946a', ink: '#2a2018', frame: C(150, 120, 88) }, white: { bg: '#e6e4da', ink: '#26241f', frame: C(206, 204, 196) },
+  yellow: { bg: '#e2bc3c', ink: '#26241f', frame: C(120, 100, 60) }, red: { bg: '#a23b2c', ink: '#f2cf3e', frame: C(150, 56, 44) },
 };
 const up = (k: number): V3 => [0, k, 0];
+/** 水平の向き a に直角の、長さ k の向き */
+const fwdOf = (a: V3, k: number): V3 => [-a[2] * k, 0, a[0] * k];
 const seedOf = (q: RouteBit) => Math.round(q.x * 7 + q.z * 13);
 
 /** 石を 1 つ：角ばった六面体（面ごとに少しゆがませる） */
@@ -96,6 +99,52 @@ export function buildRouteBit(b: Buf, q: RouteBit, surf: Surf, near: boolean) {
       for (const [w, d] of [[0.06, 0.008], [0.008, 0.06]]) b.box(P(0, y + 0.182, 0), side(w), up(0.003), fwd(d), C(120, 116, 110));
       for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2, r = 0.46 + 0.07 * hash2(S, i, 7), o = Math.cos(a) * r, d = Math.sin(a) * r, k = 0.1 + 0.06 * hash2(S, i, 8); stone(b, P(o, g(o, d) + k * 0.4, d), k * 1.25, k, k, a, shade(C(206, 200, 188), 0.85 + 0.2 * hash2(S, i, 9)), S + i); }
       b.box(P(0.62, g(0.62, -0.3) + 0.42, -0.3), side(0.04), up(0.55), fwd(0.04), C(232, 232, 228));
+      return;
+    }
+    case 'cairn': {
+      // ケルン：平たい石を積んだ、上のすぼまる塔。黒い鉄の柱と、向きのちがう矢羽 5 枚
+      const H = q.h ?? 2.5, rows = near ? 13 : 5, lo = Math.min(g(-L, 0), g(L, 0), g(0, -L), g(0, L)) - 0.15, IRON = C(44, 40, 40);
+      for (let r = 0; r < rows; r++) {
+        const f = (r + 0.5) / rows, rad = L * (1 - 0.5 * f), n = near ? Math.max(6, Math.round(rad * 11)) : 6, hh = (y + H - lo) / rows / 2;
+        for (let i = 0; i < n; i++) { const a = ((i + (r & 1) * 0.5) / n) * Math.PI * 2, w = (rad * Math.PI) / n; stone(b, P(Math.cos(a) * (rad - 0.16), lo + ((y + H - lo) * (r + 0.5)) / rows, Math.sin(a) * (rad - 0.16)), 0.2, hh * 1.12, w * 1.1, q.yaw - a, shade(hash2(S + r, i, 3) < 0.6 ? ROCK2 : ROCK, 0.72 + 0.36 * hash2(S + r, i, 4)), S + r * 31 + i); }
+      }
+      b.tube([P(0, lo, 0), P(0, y + H - 0.05, 0)], [L * 0.8, L * 0.42], 8, shade(ROCK2, 0.6));
+      b.tube([P(0, y + H - 0.1, 0), P(0, y + H + 2.5, 0)], [0.045, 0.04], 8, IRON);
+      for (const [h, a, w] of [[2.05, 0.4, 0.8], [1.78, 2.2, 0.72], [1.5, 4.1, 0.76], [1.22, 5.4, 0.7], [0.95, 1.2, 0.62]]) { const c = Math.cos(a), s = Math.sin(a), ax = (k: number): V3 => { const p = P(c * k, 0, s * k); return [p[0] - q.x, 0, p[2] - q.z]; }; b.box(P(c * w * 0.45, y + H + h, s * w * 0.45), ax(w / 2), up(0.07), fwdOf(ax(1), 0.012), IRON); }
+      return;
+    }
+    case 'pylon': {
+      // 送電線の鉄塔：広がった 4 本の脚と筋かい、上に 3 段の腕。灰色の鉄（形は記録の写真、寸法は推定。電線は描かない）
+      const H = q.h ?? 34, G = C(132, 136, 138), half = (h: number) => (h < H * 0.72 ? L * (1 - (0.8 * h) / (H * 0.72)) : L * 0.2), m = near ? 9 : 4, C4 = [[-1, -1], [1, -1], [1, 1], [-1, 1]], at = (k: number, h: number): V3 => { const w = half(h); return P(C4[k % 4][0] * w, y + h, C4[k % 4][1] * w); };
+      for (let k = 0; k < 4; k++) {
+        const f = at(k, 0), gy = g(C4[k][0] * L, C4[k][1] * L);
+        b.box([f[0], gy + 0.1, f[2]], side(0.4), up(0.4), fwd(0.4), CONC);
+        b.bar([f[0], Math.min(gy, y) - 0.1, f[2]], at(k, H * 0.72), 0.09, G); b.bar(at(k, H * 0.72), at(k, H), 0.07, G);
+        for (let i = 0; i < m; i++) { const h0 = 2.6 + ((H - 2.6) * i) / m, h1 = 2.6 + ((H - 2.6) * (i + 1)) / m; b.bar(at(k, h0), at(k + 1, h1), 0.035, G); b.bar(at(k + 1, h0), at(k, h1), 0.035, G); b.bar(at(k, h1), at(k + 1, h1), 0.035, G); }
+      }
+      for (const [h, w] of [[0.74, 5.2], [0.85, 5.8], [0.96, 5.2]]) for (const s of [-1, 1]) {
+        const tip = P(s * w, y + H * h, 0);
+        for (const d of [-1, 1]) { b.bar(P(s * L * 0.2, y + H * h, d * L * 0.2), tip, 0.05, G); b.bar(P(s * L * 0.2, y + H * h + 1.3, d * L * 0.2), tip, 0.04, G); }
+        b.bar(tip, [tip[0], tip[1] - 1.5, tip[2]], 0.09, C(206, 208, 206));
+      }
+      return;
+    }
+    case 'drum': {
+      // 円筒のトイレ：クリーム色の胴、濃い緑の丸い屋根、戸。鎖で地面に止める
+      const H = q.h ?? 2.8, CR = C(222, 212, 184), GR = C(44, 78, 60), lo = Math.min(g(-L, 0), g(L, 0), g(0, -L), g(0, L)) - 0.2, n = near ? 20 : 10;
+      b.tube([P(0, lo, 0), P(0, y + 0.12, 0)], [L * 1.12, L * 1.12], n, CONC);
+      b.tube([P(0, y + 0.1, 0), P(0, y + H - 0.4, 0)], [L, L], n, CR);
+      b.tube([P(0, y + H - 0.42, 0), P(0, y + H - 0.3, 0), P(0, y + H - 0.12, 0), P(0, y + H - 0.02, 0), P(0, y + H, 0)], [L * 1.05, L * 1.02, L * 0.72, L * 0.34, 0.02], n, GR);
+      b.box(P(0, y + 1.1, L * 0.93), side(0.36), up(0.94), fwd(0.05), shade(CR, 0.86)); b.box(P(0.24, y + 1.1, L * 0.93 + 0.06), side(0.03), up(0.06), fwd(0.02), STEEL_D); b.box(P(0, y + 1.78, L * 0.93 + 0.055), side(0.16), up(0.07), fwd(0.004), shade(CR, 0.6));
+      if (near) for (const k of [0.8, 2.36, 3.93, 5.5]) { const o = Math.cos(k), d = Math.sin(k); b.bar(P(o * L, y + H - 0.6, d * L), P(o * (L + 0.75), g(o * (L + 0.75), d * (L + 0.75)), d * (L + 0.75)), 0.012, STEEL_D); }
+      return;
+    }
+    case 'natural': {
+      // 三角の自然石。手前の平らな面に、黒い板
+      const H = q.h ?? 1.1, K: [number, number][] = [[-L, -0.3], [L * 1.05, -0.3], [L * 0.62, H * 0.62], [L * 0.1, H], [-L * 0.45, H * 0.72]], F = K.map(([o, h]): V3 => P(o, y + h, 0.16 - 0.12 * (h / H))), B = K.map(([o, h]): V3 => P(o * 0.9, y + h * 0.94, -0.2 + 0.06 * (h / H))), GR = C(136, 134, 128);
+      for (let i = 1; i + 1 < K.length; i++) { b.tri(F[0], F[i], F[i + 1], GR, 1.02); b.tri(B[0], B[i + 1], B[i], GR, 0.8); }
+      for (let i = 0; i < K.length; i++) { const j = (i + 1) % K.length; b.quad(F[i], B[i], B[j], F[j], GR, 0.78 + 0.08 * (i % 3)); }
+      for (let i = 0; i < 7; i++) { const a = (i / 7) * Math.PI * 2, o = Math.cos(a) * L * 1.2, d = Math.sin(a) * 0.45, k = 0.12 + 0.08 * hash2(S, i, 8); stone(b, P(o, g(o, d) + k * 0.4, d), k * 1.2, k, k, a, shade(ROCK, 0.8 + 0.25 * hash2(S, i, 9)), S + i); }
       return;
     }
     case 'logrow': {
@@ -274,6 +323,7 @@ function signOf(q: RouteBit): { mesh: Sign; y: number; d: number } | null {
       g.font = `bold ${s}px ${FONT}`; L.forEach((l, i) => g.fillText(l, w / 2, h * ((i + 0.5) / L.length)));
     }, 'rb-board')), y: q.up ?? 1.35, d: 0.021 };
   }
+  if (q.kind === 'natural') return { mesh: new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.17), canvas(384, 105, (g) => { g.fillStyle = '#23211f'; g.fillRect(0, 0, 384, 105); g.fillStyle = '#f0eee6'; g.font = `bold 74px ${FONT}`; g.fillText(q.text ?? '', 192, 56); }, 'rb-natural')), y: (q.h ?? 1.1) * 0.42, d: 0.135 };
   if (q.kind === 'nobori') {
     const mat = canvas(96, 352, (g) => { g.fillStyle = '#1f56a8'; g.fillRect(0, 0, 96, 352); g.fillStyle = '#fbfbf6'; g.font = `bold 82px ${FONT}`; [...(q.text ?? '')].forEach((c, i, a) => g.fillText(c, 48, (352 * (i + 0.5)) / a.length)); }, 'rb-nobori');
     mat.side = THREE.DoubleSide;
@@ -309,7 +359,7 @@ function signOf(q: RouteBit): { mesh: Sign; y: number; d: number } | null {
   return null;
 }
 
-const LETTERED = new Set<RouteBit['kind']>(['num', 'guide', 'board', 'stick', 'mark', 'nobori', 'postbox']);
+const LETTERED = new Set<RouteBit['kind']>(['num', 'guide', 'board', 'stick', 'mark', 'nobori', 'postbox', 'natural']);
 /** 近くの字の板を、作ったり片付けたりする */
 export class RouteSigns {
   private live = new Map<RouteBit, Sign>();

@@ -55,6 +55,12 @@ export class GeoBuf {
     const F6 = [[0, 2, 6, 4], [1, 5, 7, 3], [0, 4, 5, 1], [2, 3, 7, 6], [0, 1, 3, 2], [4, 6, 7, 5]];
     for (const [p, q, r, t] of F6) this.idx.push(b + p, b + r, b + q, b + p, b + t, b + r); // 外向き（前は内向きで、上の面が透けて底が見えていた）
   }
+  /** 4 点の面（表から見て反時計回り） */
+  quad(a: V3, b: V3, c: V3, d: V3, color: THREE.Color, k = 1) {
+    const i = this.pos.length / 3;
+    for (const p of [a, b, c, d]) { this.pos.push(...p); this.col.push(color.r * k, color.g * k, color.b * k); }
+    this.idx.push(i, i + 1, i + 2, i, i + 2, i + 3);
+  }
   /** a から b への角柱（太さ r） */
   bar(a: V3, b: V3, r: number, color: THREE.Color, up: V3 = [0, 1, 0], flat = 1) {
     const d = sub(b, a);
@@ -361,6 +367,43 @@ export function buildFrameStairs(g: GeoBuf, R: RunArrays, a: number, b: number, 
     for (const j of [0, 1, 2]) { const p: V3 = [e0[0], y0 + 0.02 + j * 0.13, e0[2]], q: V3 = [e1[0], y1 + 0.02 + j * 0.13, e1[2]]; g.box([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2], sub(q, p), [0, 1, 0], len3(sub(q, p)) / 2 + 0.15, 0.06, 0.06, TIMBER_N, 0.8 + 0.2 * r(k, 50 + j)); }
     for (const f of [0.08, 0.5, 0.92]) { const x = e0[0] + (e1[0] - e0[0]) * f - R.DZ[m] * sd * 0.1, z = e0[2] + (e1[2] - e0[2]) * f + R.DX[m] * sd * 0.1, y = y0 + (y1 - y0) * f; g.bar([x, Math.min(y, surf(x, z)) - 0.25, z], [x, y + 0.48, z], 0.04, TIMBER_N); }
   }
+}
+const SLEEPER = C(150, 138, 112), STAKE_W = C(120, 104, 82);
+/** 枕木の階段：幅約 20 cm・厚さ約 8 cm の板を 2 枚ずつ横に並べて 1 段。手前を木の杭 2 本で留める。間は砂利（trail.ts の道の面） */
+export function buildSleeperStairs(g: GeoBuf, R: RunArrays, a: number, b: number, hw: number) {
+  for (let k = a + 1; k <= b; k++) {
+    if (Math.abs(R.walk[k] - R.walk[k - 1]) <= 0.04) continue;
+    const r = (n: number) => hash2(Math.round(R.X[k] * 7), Math.round(R.Z[k] * 7), n), up = R.walk[k] > R.walk[k - 1] ? 1 : -1, q = up > 0 ? k : k - 1, y = Math.max(R.walk[k], R.walk[k - 1]);
+    // 段の先（低い側の縁）から奥へ、板 2 枚
+    const across: V3 = [-R.DZ[q], 0, R.DX[q]], p0 = P(R, q, 0), into = (d: number, o = 0): [number, number] => [p0[0] + R.DX[q] * up * d - R.DZ[q] * o, p0[2] + R.DZ[q] * up * d + R.DX[q] * o];
+    for (const i of [0, 1]) { const [x, z] = into(-0.02 + i * 0.215, (r(50 + i) - 0.5) * 0.08); g.box([x, y - 0.032, z], across, [0, 1, 0], hw + 0.05 * (r(52 + i) - 0.5), 0.042, 0.098, SLEEPER, 0.82 + 0.3 * r(54 + i)); }
+    for (const o of [-hw * 0.72, hw * 0.72]) { const [x, z] = into(-0.15, o + (r(56) - 0.5) * 0.1); g.bar([x, y - 0.5, z], [x, y + 0.03, z], 0.032, STAKE_W); }
+  }
+}
+const LINE = C(214, 204, 176);
+/** 溝の中や一枚岩の上に垂れる、生成りのロープ 1 本。上の端は鉄の杭。5 m ほどごとに岩に触れて、少したるむ */
+export function buildHandLine(g: GeoBuf, R: RunArrays, a: number, b: number, surf: (x: number, z: number) => number, off: number) {
+  const at = (k: number, h: number): V3 => { const p = P(R, k, 0, off * (0.8 + 0.4 * hash2(k, a, 57))); return [p[0], Math.max(surf(p[0], p[2]), R.walk[k] - 0.1) + h, p[2]]; };
+  const top = R.H[b] > R.H[a] ? b : a, t0 = at(top, 0);
+  g.bar([t0[0], t0[1] - 0.2, t0[2]], [t0[0], t0[1] + 0.42, t0[2]], 0.022, STEEL_D);
+  let prev = at(a, a === top ? 0.38 : 0.05);
+  for (let k = a + 4; ; k += 4) {
+    const kk = Math.min(b, k), touch = (kk - a) % 24 < 4, q = at(kk, kk === top ? 0.38 : touch ? 0.05 : 0.16 + 0.1 * hash2(kk, a, 58));
+    g.bar(prev, q, 0.014, LINE); prev = q;
+    if (kk === b) break;
+  }
+}
+const YELLOW = C(226, 178, 34), DASH_ROCK = C(132, 126, 116);
+/** 黄色いペンキの短い線のある岩：低い岩の、上を向いた平らな面に 1 本。yaw は道の向き */
+export function buildPaintDash(g: GeoBuf, x: number, y: number, z: number, yaw: number, r: number) {
+  const f: V3 = [Math.sin(yaw), 0, Math.cos(yaw)], s: V3 = [f[2], 0, -f[0]], h = 0.16 + 0.14 * r, w = 0.3 + 0.12 * r, d = 0.36;
+  const V = (u: number, v: number, t: number): V3 => [x + s[0] * u + f[0] * v, y + t, z + s[2] * u + f[2] * v];
+  // 上の面は少し手前へ傾ける
+  const T: V3[] = [V(-w * 0.8, -d * 0.7, h * 0.72), V(w * 0.7, -d * 0.8, h * 0.8), V(w * 0.85, d * 0.6, h), V(-w * 0.65, d * 0.75, h * 1.05)], B: V3[] = [V(-w * 1.15, -d, -0.25), V(w * 1.1, -d * 1.1, -0.25), V(w * 1.2, d, -0.25), V(-w, d * 1.1, -0.25)];
+  g.quad(T[3], T[2], T[1], T[0], DASH_ROCK, 1.05);
+  for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; g.quad(B[i], T[i], T[j], B[j], DASH_ROCK, 0.78 + 0.07 * i); }
+  const m = (u: number, v: number): V3 => { const a = 0.5 + u, c = 0.5 + v, L = (p: V3, q: V3, k: number): V3 => [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k, p[2] + (q[2] - p[2]) * k], o = L(L(T[0], T[1], a), L(T[3], T[2], a), c); return [o[0], o[1] + 0.008, o[2]]; };
+  g.quad(m(-0.09, 0.36), m(0.07, 0.38), m(0.09, -0.34), m(-0.07, -0.32), YELLOW, 1);
 }
 const at2 = (R: RunArrays, k: number, side: number): [number, number] => [R.X[k] - R.DZ[k] * side, R.Z[k] + R.DX[k] * side];
 

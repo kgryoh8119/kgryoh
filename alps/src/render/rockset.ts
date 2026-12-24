@@ -1,8 +1,8 @@
-// 燕岳の決まった岩（イルカ岩・メガネ岩など。sim/granite.ts の ROCKS）の形：
+// 決まった岩（燕岳のイルカ岩・メガネ岩、谷川岳の天狗の留まり場など。sim/granite.ts の rocksOf）の形：
 // 先の細い柱と、横から見た輪郭の板をなめらかにつなぎ、穴をあけた立体の表面を、升目から取り出す（surface nets）。
 // 遠くは粗い升、近く（260 m 以内）は細かい升。細かいほうは、1 コマに 1 群れずつ作る
 import * as THREE from 'three';
-import { ROCKS, finsOf, graniteXZ, type Fin, type RockSet, type Slab } from '../sim/granite.ts';
+import { rocksOf, finsOf, rockMid, rockXZ, type Fin, type RockSet, type Slab } from '../sim/granite.ts';
 import { clamp, smoothstep } from '../sim/noise.ts';
 import { heightBase, type Terrain } from '../sim/terrain.ts';
 import { hash2 } from '../sim/trees.ts';
@@ -31,8 +31,8 @@ function polyDist(P: [number, number][], x: number, y: number): number {
 }
 
 interface Prim { x: number; z: number; y: number; R: number; top: number; f: (x: number, y: number, z: number) => number; cut?: (x: number, y: number, z: number, d: number) => number }
-function finPrim(t: Terrain, q: Fin): Prim {
-  const [e, s, a, b, az, h, de = 0, ds = 0, k = 0.38] = q, [x0, z0] = graniteXZ(t, e, s), w = (az * Math.PI) / 180, sn = Math.sin(w), cs = Math.cos(w), y0 = heightBase(t, x0, z0), m = Math.min(a, b);
+function finPrim(t: Terrain, set: RockSet, q: Fin): Prim {
+  const [e, s, a, b, az, h, de = 0, ds = 0, k = 0.38] = q, [x0, z0] = rockXZ(t, set, e, s), w = (az * Math.PI) / 180, sn = Math.sin(w), cs = Math.cos(w), y0 = heightBase(t, x0, z0), m = Math.min(a, b);
   return {
     x: x0, z: z0, y: y0, R: Math.max(a, b) + Math.hypot(de, ds) + 0.6, top: y0 + h, f(x, y, z) {
       const v = y - y0, r = clamp(v / h, -0.6, 1), dx = x - x0 - de * r, dz = z - z0 - ds * r, u = (dx * sn - dz * cs) / a, p = (dx * cs + dz * sn) / b;
@@ -42,8 +42,8 @@ function finPrim(t: Terrain, q: Fin): Prim {
     },
   };
 }
-function slabPrim(t: Terrain, q: Slab): Prim {
-  const [x0, z0] = graniteXZ(t, q.e, q.s), w = (q.az * Math.PI) / 180, sn = Math.sin(w), cs = Math.cos(w), H = Math.max(...q.line.map((p) => p[1])), U = q.line.map((p) => Math.abs(p[0]));
+function slabPrim(t: Terrain, set: RockSet, q: Slab): Prim {
+  const [x0, z0] = rockXZ(t, set, q.e, q.s), w = (q.az * Math.PI) / 180, sn = Math.sin(w), cs = Math.cos(w), H = Math.max(...q.line.map((p) => p[1])), U = q.line.map((p) => Math.abs(p[0]));
   const y0 = heightBase(t, x0, z0);
   return {
     x: x0, z: z0, y: y0, R: Math.max(...U) + 0.8, top: y0 + H, f(x, y, z) {
@@ -59,11 +59,11 @@ function slabPrim(t: Terrain, q: Slab): Prim {
   };
 }
 
-const PALE = srgb(188, 184, 173), GREY = srgb(150, 147, 139), LICHEN = srgb(82, 81, 78), SNOW = srgb(236, 240, 248);
+const PALE = srgb(188, 184, 173), GREY = srgb(150, 147, 139), LICHEN = srgb(82, 81, 78), SNOW = srgb(236, 240, 248), TONES = { dark: srgb(92, 90, 86), grey: srgb(142, 137, 127) };
 /** 1 つの群れの形。cell は升の大きさ（m） */
 function build(t: Terrain, set: RockSet, seed: number, fine: boolean): THREE.BufferGeometry | null {
-  const P = finsOf(t, set).map((f) => finPrim(t, f));
-  if (set.slab) P.push(slabPrim(t, set.slab));
+  const P = finsOf(t, set).map((f) => finPrim(t, set, f));
+  if (set.slab) P.push(slabPrim(t, set, set.slab));
   if (!P.length) return null;
   const x0 = Math.min(...P.map((p) => p.x - p.R)), x1 = Math.max(...P.map((p) => p.x + p.R)), z0 = Math.min(...P.map((p) => p.z - p.R)), z1 = Math.max(...P.map((p) => p.z + p.R)), y0 = Math.min(...P.map((p) => p.y)) - 1.6, y1 = Math.max(...P.map((p) => p.top)) + 0.8;
   const cell = clamp(Math.cbrt(((x1 - x0) * (y1 - y0) * (z1 - z0)) / 110000), set.slab ? 0.19 : 0.25, 0.42) * (fine ? 1 : 2.6);
@@ -117,11 +117,12 @@ function build(t: Terrain, set: RockSet, seed: number, fine: boolean): THREE.Buf
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
   // 色：日の当たる面は明るい灰白、北側と垂れた面は黒っぽい地衣でまだら
-  const nrm = g.attributes.normal, col = new Float32Array(pos.length), c = new THREE.Color(), winter = t.season.id === 'winter';
+  const nrm = g.attributes.normal, col = new Float32Array(pos.length), c = new THREE.Color(), winter = t.season.id === 'winter', tone = set.tone && TONES[set.tone];
   for (let i = 0; i < nrm.count; i++) {
     const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2], ny1 = nrm.getY(i), nz1 = nrm.getZ(i);
     const m = 0.5 + 0.5 * noise3(x * 0.8, y * 0.5, z * 0.8, seed + 51), s = 0.5 + 0.5 * noise3(x * 4.5, y * 4.5, z * 4.5, seed + 53);
     c.copy(PALE).lerp(GREY, clamp(0.25 + 0.6 * m - 0.25 * ny1, 0, 1));
+    if (tone) c.lerp(tone, 0.7);
     c.lerp(LICHEN, clamp(smoothstep(0.4, 0.72, m * 0.5 + s * 0.4 - nz1 * 0.14 + 0.08 * (1 - ny1)) * 0.8, 0, 0.8)).multiplyScalar(0.84 + 0.3 * s);
     if (winter) c.lerp(SNOW, smoothstep(0.45, 0.8, ny1) * 0.85);
     col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
@@ -145,11 +146,11 @@ export function createRockSets() {
   return {
     group,
     update(t: Terrain, px: number, pz: number) {
-      const [cx, cz] = graniteXZ(t, 0, 0), dist = t.region.id === 'alps' ? Math.hypot(px - cx, pz - cz) : Infinity;
+      const sets = rocksOf(t), dist = Math.min(Infinity, ...sets.map((q) => { const [x, z] = rockMid(t, q); return Math.hypot(px - x, pz - z); }));
       const k = dist < 4000 ? `${t.region.id}:${t.season.id}` : '';
       if (k !== key) {
         clear(); key = k;
-        if (k) items = ROCKS.map((set, i) => { const [e, s] = set.slab ? [set.slab.e, set.slab.s] : set.fins[0], [x, z] = graniteXZ(t, e, s); return { set, k: i, x, z, far: mesh(build(t, set, i * 7, false), false), near: null, tried: false }; });
+        if (k) items = sets.map((set, i) => { const [x, z] = rockMid(t, set); return { set, k: i, x, z, far: mesh(build(t, set, i * 7, false), false), near: null, tried: false }; });
       }
       // 近づいた群れを、1 コマに 1 つだけ細かくする
       let budget = 1;

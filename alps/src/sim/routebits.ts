@@ -1,4 +1,4 @@
-// 2 つのルート（大倉尾根・槍沢）の道ばたの小物：番号標識、ベンチ、登山口の門柱と案内板、配水場の柵と蛇口、
+// 2 つのルート（大倉尾根・槍沢）と谷川岳などの道ばたの小物：番号標識、ベンチ、登山口の門柱と案内板、配水場の柵と蛇口、
 // 石を詰めた護岸、低い石垣、渡し板、岩のペンキの印。並ぶ順と形は記録と案内の写真から、細かい位置（道のどちら側か、数 m のずれ）と寸法は推定。
 // 番号標識は、2026 年 5 月の記録の撮影時刻と県警の図から割り出した 25 本（±25 m）と、小屋や分岐で場所の分かる 0・2・5・13・22・28・32・38・43 番を置き、
 // 残り（1・3・4・6〜11・19・35・41 番）は両どなりの間を等間隔に割った。電話番号と団体名は入れない
@@ -38,15 +38,40 @@ const PAINT: readonly At[] = [
  * num 番号標識　low 背のない低いベンチ　log 半割りの丸太のベンチ　pillar 石の門柱　guide 案内板　fence 金網の柵　tap 蛇口
  * gabion 金網に石を詰めた護岸　wall 低い石積み　plank 渡し板　paint 岩のペンキの印（○ と ↑）
  * stick 石で囲んで立てた白木の棒と、小さな板　seat 背のない長い木のベンチ　desk 木の机
- * board 字の板（柱つき。hang は壁に掛けた、柱のない板）　mark 太い木の柱の名札　nobori のぼり　postbox 登山ポスト　sankaku 石で囲んだ三角点　logrow 土留めの丸太　cable 荷揚げケーブル（2 本の線）
+ * board 字の板（柱つき。hang は壁に掛けた、柱のない板）　mark 太い木の柱の名札　nobori のぼり　postbox 登山ポスト　sankaku 石で囲んだ三角点　logrow 土留めの丸太　cairn 石を積んだ塔の上に黒い鉄の柱と札　pylon 送電線の鉄塔（len は脚の間隔）　drum 円筒のトイレ　natural 自然石に板　cable 荷揚げケーブル（2 本の線）
  */
-export type RouteBitKind = 'stick' | 'seat' | 'desk' | 'board' | 'mark' | 'nobori' | 'postbox' | 'sankaku' | 'logrow' | 'cable' | 'num' | 'low' | 'log' | 'pillar' | 'guide' | 'fence' | 'tap' | 'gabion' | 'wall' | 'plank' | 'paint';
+export type RouteBitKind = 'stick' | 'seat' | 'desk' | 'board' | 'mark' | 'nobori' | 'postbox' | 'sankaku' | 'logrow' | 'cable' | 'num' | 'low' | 'log' | 'pillar' | 'guide' | 'fence' | 'tap' | 'gabion' | 'wall' | 'plank' | 'paint' | 'cairn' | 'pylon' | 'drum' | 'natural';
 /** yaw は正面の向き（道の側）。長い物（len）は、正面に向かって横に長い */
 export interface RouteBit { kind: RouteBitKind; x: number; z: number; yaw: number; len: number; text?: string; /** 壁に掛けた板（柱なし） */ hang?: boolean; /** 板の地の色 */ look?: BoardLook; /** 板の高さ（m）と、まん中の地面からの高さ */ h?: number; up?: number; /** ケーブル：両端の標高 */ y0?: number; y1?: number }
-export type BoardLook = 'green' | 'brown' | 'wood' | 'white';
+export type BoardLook = 'green' | 'brown' | 'wood' | 'white' | 'yellow' | 'red';
 
 interface Def { kind: RouteBitKind; at: At; /** 登りで右へ（負は左へ、m） */ off: number; /** 登りの先へ（m） */ on?: number; len?: number; text?: string; hang?: boolean; /** 正面を道の向きにそろえる（門柱・渡し板） */ along?: boolean; /** 正面の方位（度）。なければ道の側 */ face?: number; look?: BoardLook; h?: number; up?: number }
 const DEFS: Record<string, Def[]> = {
+  tanigawa: [
+    // 肩の広場のケルン（位置は空中写真の影から推定）。上の矢羽は 5 枚
+    { kind: 'cairn', at: [36.833202, 138.930376, 0], off: 0, len: 1.9, h: 2.5, face: 126 },
+    // 小屋の北西の、クリーム色の円筒のトイレ 3 基（並びは推定。建て替えの工事の様子は作らない）
+    ...[-2.1, 0, 2.1].map((on): Def => ({ kind: 'drum', at: [36.833109, 138.929599, 40], off: 0, on, len: 1.6, h: 2.8, face: 130 })),
+    // 肩の小屋の入口の縦の木札、避難小屋の壁の字
+    { kind: 'board', at: [36.8331, 138.9303, 0], off: -44.36, on: -6.16, len: 0.3, h: 1.6, up: 1.1, face: 56, look: 'wood', hang: true, text: '谷\n川\n岳\n肩\nの\n小\n屋' },
+    { kind: 'board', at: [36.823223, 138.936072, 0], off: -2.33, on: 2.2, len: 2.1, h: 0.42, up: 1.7, face: 311.8, look: 'red', hang: true, text: '← ロープウェイ' },
+    // 天神平駅の入口の上の茶色の札
+    { kind: 'board', at: [36.81831, 138.95031, 0], off: -15.05, on: -13.5, len: 4.2, h: 0.62, up: 5.1, face: 180, look: 'brown', hang: true, text: '谷川岳ロープウェイ 天神平駅' },
+    // 名前の白木の棒（石で囲む）
+    { kind: 'stick', at: [36.827690, 138.933171, 316], off: -3, on: -1, len: 0.62, h: 0.16, up: 1.1, face: 100, look: 'wood', text: '天狗の留まり場' },
+    { kind: 'stick', at: [36.830830, 138.930503, 355], off: 1.75, on: -1.5, len: 0.6, h: 0.16, up: 1.1, face: 215, look: 'wood', text: '天神ザンゲ' },
+    { kind: 'stick', at: [36.831760, 138.933470, 265], off: -1.7, on: 1, len: 0.5, h: 0.16, up: 1.1, face: 40, look: 'wood', text: 'ザンゲ岩' },
+    { kind: 'stick', at: [36.831283, 138.942078, 280], off: 1.6, len: 0.56, h: 0.16, up: 1.1, face: 100, look: 'wood', text: 'ラクダの背' },
+    // ガレ沢のコル：三角の自然石に「巌剛新道」
+    { kind: 'natural', at: [36.831440, 138.940930, 280], off: -1.9, len: 0.7, h: 1.15, face: 40, text: '巌剛新道' },
+    // 西黒尾根：送電線の鉄塔（道は 4 本の脚のあいだを通る）と、白木の矢羽
+    { kind: 'pylon', at: [36.838015, 138.958819, 268], off: 0, len: 6.4, h: 34, face: 178 },
+    { kind: 'board', at: [36.835249, 138.951057, 233], off: 1.6, len: 0.95, h: 0.19, up: 1.55, face: 143, look: 'wood', text: '← 谷川岳山頂 3時間' },
+    { kind: 'board', at: [36.835249, 138.951057, 233], off: 1.6, len: 0.8, h: 0.19, up: 1.3, face: 143, look: 'wood', hang: true, text: '土合 1時間 →' },
+    // 田尻尾根の分かれの白い紙札、天神峠の分かれの黄色い地図の板
+    { kind: 'board', at: [36.820339, 138.946780, 300], off: -2.4, on: -2.6, len: 0.42, h: 0.3, up: 1.05, face: 40, look: 'white', text: 'ロープウェイ\n10分' },
+    { kind: 'board', at: [36.819974, 138.943985, 300], off: 2.2, on: -1.4, len: 0.8, h: 0.55, up: 1.15, face: 200, look: 'yellow', text: '谷川岳\n天神尾根コース' },
+  ],
   tanzawa: [
     // 登山口：石の門柱と案内板、配水場の柵と蛇口
     { kind: 'pillar', at: [35.407915, 139.164866, 345], off: -3.1, along: true, text: '丹沢大山国定公園' }, { kind: 'pillar', at: [35.407915, 139.164866, 345], off: 3.1, along: true },
@@ -128,6 +153,9 @@ export function bitSolid(q: RouteBit): [hw: number, hd: number] | null {
     case 'mark': return [0.16, 0.16];
     case 'postbox': return [0.32, 0.24];
     case 'sankaku': return [0.55, 0.55];
+    case 'cairn': return [q.len / 2, q.len / 2];
+    case 'drum': return [q.len / 2, q.len / 2];
+    case 'natural': return [q.len / 2, 0.25];
     case 'board': return [q.len / 2 + 0.05, 0.08];
     case 'stick': return [0.4, 0.4];
     case 'seat': return [q.len / 2, 0.2];

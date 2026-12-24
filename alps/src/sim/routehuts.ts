@@ -1,4 +1,4 @@
-// 大倉尾根の茶屋・小屋の敷地：前の広場とデッキを平らにする所と、床の高さ。形は render/routehuts.ts で描く。
+// 大倉尾根の茶屋・小屋と、谷川岳の小屋の敷地：前の広場とデッキを平らにする所と、床の高さ。形は render/routehuts.ts で描く。
 // 建物の位置・大きさ・向きは地理院の外形（buildings.ts の realHut）。広場とデッキの位置は空中写真を見て決めた。床と広場の高さは 1 m 標高（花立山荘は 5 m 標高）で測った地面に合わせた。広さは推定
 import type { RegionId } from './regions.ts';
 
@@ -30,6 +30,10 @@ export const ROUTE_HUTS: Record<string, RouteHut> = {
   駒止茶屋: { region: 'tanzawa', x: 4569.1, z: 7040.8, rot: 1.5708, hw: 3.75, hd: 4.85, floor: 895.05, fl: 2, front: [1, 0], yards: [{ u: 5.8, v: 0, hw: 0.4, hd: 3.4, y: 894.9, kind: 'gravel' }] },
   // 尾根の道より 9 m 低い棚（1 m 標高で 946〜948 m）にある。南西の短い辺が正面で、前に机とベンチを並べる広場。登山道は谷側のわきから広場へ入る
   堀山の家: { region: 'tanzawa', x: 4295.3, z: 6183.1, rot: 2.0944, hw: 2.85, hd: 7.3, floor: 947.2, fl: 2, front: [0, -1], yards: [{ u: -0.6, v: -11.6, hw: 1.6, hd: 1.6, y: 947.05, kind: 'gravel', c: [142, 122, 98] }, { u: -4.75, v: 0.5, hw: 0.3, hd: 4.5, y: 946.3, kind: 'gravel', c: [142, 122, 98] }] },
+  // 谷川岳の肩の小屋：2 棟のうち南東の 2 階建て（位置・大きさは空中写真の屋根 ±1.5 m、床は 1 m 標高から）。登山道の来る北東の妻が入口で、前は砂利
+  谷川岳肩ノ小屋: { region: 'tanigawa', x: 3988.3, z: 6101.7, rot: 2.1642, hw: 3.1, hd: 4.8, floor: 1916.6, fl: 2, front: [0, 1], yards: [{ u: 0.3, v: 6.5, hw: 2.4, hd: 0.5, y: 1916.45, kind: 'gravel', c: [168, 156, 138] }] },
+  // 天神尾根の無人の避難小屋：茶色の石の土台に、赤い横板の壁と低い片流れの屋根。北西（登山道の側）が正面
+  熊穴沢避難小屋: { region: 'tanigawa', x: 4550, z: 7187, rot: -0.7295, hw: 2.5, hd: 3.5, floor: 1473.3, fl: 1, front: [-1, 0], yards: [] },
 };
 
 /** 平らにした所の、床の高さ（デッキは板の上）。なければ null */
@@ -66,10 +70,16 @@ export const ROUTE_BLDS: RouteBld[] = [
   { own: 'kannonwc', region: 'tanzawa', at: KANNON, e: 2.6, n: -8.8, L: 5, W: 3, az: 0, h: 2.4, front: 270, floor: 473.9, pads: [{ u: 0.6, v: -2.2, hw: 0.4, hd: 3, y: 473.65, kind: 'deck' }] },
   // 丹沢ベースの小屋
   { own: 'tanbase', region: 'tanzawa', at: [35.411395, 139.161858], e: 31.4, n: -13.9, L: 6, W: 4, az: 135, h: 2.5, front: 225, floor: 420.3 },
+  // 谷川岳の肩の小屋の北西の棟：黒い横板の平屋に、赤い四角すいの屋根（空中写真と記録の写真）
+  { own: 'katahut2', region: 'tanigawa', at: [36.8331, 138.9303], e: -54.4, n: -4.6, L: 9, W: 8.6, az: 56, h: 3, front: 56, floor: 1916.6 },
+  // 天神平駅：空中写真の屋根は L 字の 2 棟。南（登山道の側）が正面で、北は斜面に張り出す。色は 2025 年 10 月の記録から
+  { own: 'tenjin', region: 'tanigawa', at: [36.81831, 138.95031], e: -0.2, n: 0, L: 44.2, W: 26.7, az: 90, h: 8.5, front: 180, floor: 1311.9 },
 ];
 /** 上の建物に含めた、地図の外形（まん中。山域の座標） */
 export const ROUTE_DROP: { region: RegionId; x: number; z: number }[] = [
   { region: 'alps', x: 9411.5, z: 19251.2 }, { region: 'alps', x: 9418, z: 19253.1 },
+  // 熊穴沢の避難小屋の南の、18×10 m の外形：空中写真には建物がなく、低い木の茂みだけ
+  { region: 'tanigawa', x: 4544.9, z: 7204.3 },
 ];
 
 type Meta = { lonW: number; latN: number; mLon: number; mLat: number };
@@ -113,6 +123,8 @@ export const horiFence = (hu: number): [number, number, number, number] => [hu +
 const RAILS: Record<string, (hu: number, hv: number) => [number, number, number, number][]> = {
   見晴茶屋: (_, hv) => { const q = ROUTE_HUTS['見晴茶屋'].yards[0], a = q.v - q.hd - 2.4, b = q.v + q.hd + 2.4; return [[a, hv + 3, b, hv + 3], [a, hv, a, hv + 3], [b, hv, b, hv + 1.6]]; },
   堀山の家: (hu) => [horiFence(hu)],
+  // 肩の小屋：2 棟のあいだをふさぐ波板と、黄色いタンク
+  谷川岳肩ノ小屋: (hu) => [[hu, 2.2, hu + 1.6, 2.2], [hu + 0.35, 3.1, hu + 1.45, 3.1]],
   kannon: (hu, hv) => [[hu + 1.65, hv - 5.6, hu + 3.55, hv - 4]],
   kannonwc: (hu, hv) => [[-hu - 5.4, -hv + 0.2, -hu, -hv + 0.2], [-hu - 5.4, -hv + 0.2, -hu - 5.4, hv + 2.2], [hu + 0.6, hv, hu + 0.6, hv + 2.2]],
 };

@@ -12,7 +12,7 @@ import { TAS } from './tashiro.ts';
 import { spanXZ, type SpanStyle } from './spans.ts';
 import { wayPoint } from './ways.ts';
 import type { RouteBitKind } from './routebits.ts';
-import { ROCKS, graniteXZ } from './granite.ts';
+import { ROCKS, graniteXZ, rockMid, rocksOf } from './granite.ts';
 import { HAISHO, OKU, TORII } from './okumiya.ts';
 import { fromLonLat, placeByName, type Terrain } from './terrain.ts';
 
@@ -71,11 +71,18 @@ const HUT_OKURA: Record<string, Row> = {
   駒止茶屋: ['建物', 'verified', '位置と大きさは地図の外形から。2 階建てと平屋の物置、片流れの屋根、明るい緑の波板、窓・ひさし・戸の並びは 2019 年 3 月の写真から。前の地面 894.9 m は 1 m 標高で測った。2 階建てと物置の幅の分け方（±0.5 m）、軒の高さ、奥の面は推定。2019 年のあとに変わった所があるかは確かめていない', ['vector', 'dem1', 'yamap']],
   堀山の家: ['建物', 'estimated', '現実の小屋は 2026 年 1 月の火災で焼失した。ゲームの形は火災の前の写真から。位置と大きさは地図の外形。尾根の道より 9 m ほど低い棚に建つこと（地面 947 m）は 1 m 標高で測った。2 階の広さと屋根の傾き、小屋のまわりの道の線は推定', ['vector', 'dem1', 'pics']],
 };
+/** 谷川岳の小屋（routehuts.ts） */
+const HUT_TANIGAWA: Record<string, Row> = {
+  谷川岳肩ノ小屋: ['肩の小屋', 'verified', '2 棟の並び・向き・屋根の形は空中写真、黒い板の壁・赤い屋根・太陽光パネル・白っぽい石の土台・入口の縦の木札は 2025 年 10 月と 2026 年の写真から。地面の高さは 5 m 標高から。建物の寸法は ±1.5 m、窓の並びの一部は推定', ['photo', 'dem5', 'pics']],
+  熊穴沢避難小屋: ['熊穴沢避難小屋', 'verified', '赤い横板の壁、低い片流れの屋根、茶色の石の土台、壁の黄色い字は 2025 年 10 月の写真から。位置と大きさは地図の外形から（空中写真の赤い屋根は、約 8 m 西に写る）。戸の位置と壁の高さは推定', ['vector', 'dem1', 'pics']],
+};
 /** 専用の形で描く建物（routehuts.ts の ROUTE_BLDS。離れた棟は、まとめて 1 つに書く） */
 const OWN: Record<string, Row> = {
   babahut: ['ババ平の石の小屋とトイレ', 'estimated', '位置は空中写真、丸石の壁・赤い屋根・石垣・水場は記録の写真から。地面の高さ 1996.5 m は 1 m 標高で測った。向きと石垣の並びは推定', ['photo', 'dem1', 'pics']],
   myojinkan: ['明神館', 'estimated', '位置と大きさは地図の外形と空中写真、白い壁に焦げ茶の柱・2 階の長いベランダは記録の写真から。地面の高さは 1 m 標高で確かめた。軒の高さと、奥の 2 棟の形は推定', ['vector', 'photo', 'dem1', 'pics']],
   kannon: ['観音茶屋', 'estimated', '小屋は空中写真の屋根と案内記事の写真から。地面の高さ（道の西の平らな所、474 m）は 1 m 標高で測った。トイレ・デッキ・祠の細かい位置と大きさは推定', ['photo', 'dem1', 'pics']],
+  tenjin: ['天神平駅', 'estimated', '位置と L 字の屋根は空中写真、薄いベージュの横板の壁・焦げ茶の屋根・銀色のはしご・入口の上の茶色の札は 2025 年 10 月の写真から。窓の並びと軒の高さは推定', ['vector', 'photo', 'pics']],
+  katahut2: ['肩の小屋の北西の棟', 'verified', '黒い横板の壁と、赤い四角すいの屋根の形は写真と空中写真から。寸法は ±1.5 m', ['photo', 'dem5', 'pics']],
   tanbase: ['丹沢ベースの小屋', 'estimated', 'あることと道のりは記録から。道のどちら側か、大きさと形は推定。床の高さは、そこの 1 m 標高に合わせた', ['yamap', 'dem1']],
 };
 const OWN_ENZAN: Record<string, Row> = {
@@ -106,6 +113,37 @@ const WAY_SURE: Record<string, Row> = {
   南稜の新しい角材の階段: ['南稜の新しい角材の階段', 'estimated', '新しい木の色と、金具と土留めの角材があることは 2025 年 9 月の写真から。端（±30 m）は写真の撮影時刻と標高から。段の数と寸法は推定', ['yamap', 'dem1', 'pics']],
   北穂高小屋から北峰への石段: ['北穂高小屋から北峰への石段', 'verified', '小屋のわきから北峰へ、石を積んだ段で上がることは 2021・2024 年の写真から。線は空中写真（±3 m）から。段の数は推定', ['photo', 'yamap', 'dem1']],
   山頂直下の階段: ['山頂直下の階段', 'verified', '線と折れる所（±2 m）は空中写真から。幅と段の高さは推定', ['photo', 'pics']],
+};
+/** 谷川岳の区間（ways.ts）のうち、端や順番に書き分けがあるもの */
+const WAY_TANIGAWA: Record<string, Row> = {
+  天神平から熊穴沢への厚い板の木道: ['天神平から熊穴沢への厚い板の木道', 'estimated', '厚い縦板に滑り止めの細い横木を打った、幅の広い木道が大部分を占めることは 2025 年 10 月の写真から。木道の切れ目の位置は推定', ['yamap', 'pics']],
+  熊穴沢避難小屋の上の岩の溝: ['熊穴沢避難小屋の上の岩の溝', 'verified', '深くえぐれた白っぽい岩の溝と、中に垂れる 1 本のロープは 2026 年 7 月の写真から。深さと端の位置は推定', ['yamap', 'dem1']],
+  天神尾根の1つ目の鎖場: ['天神尾根の1つ目の鎖場', 'verified', '鎖があることは記録の写真から。端の位置は推定', ['yamap', 'dem1']],
+  天神尾根の2つ目の鎖場: ['天神尾根の2つ目の鎖場', 'verified', '天狗の留まり場の手前にあり、右が切れ落ちて鎖が山側にあることは記録の写真と標高から。端の位置は推定。ここから上に鎖はない', ['yamap', 'dem5']],
+  天狗の留まり場の先の短い木道: ['天狗の留まり場の先の短い木道', 'estimated', 'あることは写真から。位置は推定', ['pics']],
+  ササの中の土止めの階段: ['ササの中の土止めの階段', 'verified', '横木で土を止めた形は写真から。端の位置と段の数は推定', ['pics', 'dem5']],
+  肩の広場の下の枕木の階段: ['肩の広場の下の枕木の階段', 'verified', '板 2 枚で 1 段、木の杭、間の砂利、両わきの緑のロープは 2025 年 10 月の写真から。位置は空中写真でも板の列が見える。幅と段の寸法は推定', ['photo', 'pics']],
+  'ガレ沢のコルの上の岩の溝': ['ガレ沢のコルの上の岩の溝', 'verified', '両側を岩にはさまれた溝に約 30 m の鎖があることは記録の写真から。端の位置は推定', ['yamap', 'dem5']],
+  西黒尾根の岩の道: ['西黒尾根の岩の道', 'verified', '階段も木道もない岩の尾根で、岩に黄色い短い線の印が付くことは 2025〜2026 年の写真から。印の 1 つずつの位置は推定', ['yamap', 'pics']],
+  氷河の跡の滑らかな一枚岩: ['氷河の跡の滑らかな一枚岩', 'estimated', 'ガレ沢のコルとザンゲ岩の間にあることは記録の順番から。位置と大きさは推定', ['yamap']],
+  ササの中の石くずの道: ['ササの中の石くずの道', 'verified', 'ザンゲ岩から肩の広場まで、ササの中に石くずの道が続くことは 2025 年 10 月の写真から。幅は推定', ['pics']],
+};
+const CHAIN3: Row = ['西黒尾根の鎖場', 'estimated', 'ラクダの背の手前に鎖場が 3 つ並ぶことと、縦に割れた一枚岩・滑り台のような一枚岩の形は記録の写真から。位置は、傾きの急な所に合わせた推定（±40 m）', ['yamap', 'dem5']];
+/** 谷川岳の名前のある岩（granite.ts の ROCKS_TANIGAWA） */
+const ROCK_TANIGAWA: Record<string, Row> = {
+  天狗の留まり場: ['天狗の留まり場', 'estimated', '空中写真に写る大きな岩を、この岩とみなした（記録の標高は 1,665 m、国土地理院の標高ではここは約 1,678 m）。丸い形と高さ（約 5 m）は写真から。寸法と、道が岩のどちら側を通るかは推定', ['photo', 'yamap', 'dem5']],
+  天神ザンゲ岩: ['天神ザンゲ岩', 'verified', '1,820 m という標高の記録と、空中写真の岩の位置が合う。灰色の波打った一枚岩の形は写真から。寸法は推定', ['photo', 'yamap', 'dem5']],
+  ザンゲ岩: ['ザンゲ岩', 'verified', '道のすぐ左の丸い大岩。位置は空中写真、形と高さ（約 5 m）は写真から。寸法は推定', ['photo', 'pics']],
+  ラクダの背のこぶ: ['ラクダの背のこぶ', 'estimated', '岩のこぶが並ぶことは写真から。1 つずつの位置と大きさは推定', ['pics']],
+};
+/** 谷川岳の小物（同じ種類でも、ほかの山とは根拠がちがう） */
+const BIT_TANIGAWA: Partial<Record<RouteBitKind, Row>> = {
+  cairn: ['肩の広場のケルン', 'estimated', '平たい石を積んだ塔の上に黒い鉄の柱と細長い札が立つことは 2025 年 10 月の写真から。位置は空中写真の影から、高さは推定', ['photo', 'pics']],
+  drum: ['肩の小屋のトイレ', 'estimated', 'クリーム色の円筒のトイレが 3 基並ぶことは記録の写真から。並び方と寸法は推定。建て替えの工事が進むと変わる', ['pics', 'yamap']],
+  pylon: ['送電線の鉄塔', 'estimated', '道が 4 本の脚の間を通ることは写真と空中写真から。高さと腕の形は推定。電線は、向きが分からないので描いていない', ['photo', 'pics']],
+  natural: ['巌剛新道の石標', 'estimated', 'ガレ沢のコルに、三角の自然石に付けた板があることは写真から。向きと大きさは推定', ['pics']],
+  stick: ['岩の名前の白木の棒', 'estimated', '天狗の留まり場・天神ザンゲ・ザンゲ岩・ラクダの背に、石で囲んだ白木の棒の板があることは写真から。細かい位置は推定', ['pics']],
+  board: ['案内の板', 'estimated', '板があることと字は 2025 年 10 月の写真から。位置と大きさは推定', ['pics']],
 };
 /** 道ばたの小物（routebits.ts）：まとめて 1 か所に書く */
 const BIT: Partial<Record<RouteBitKind, Row>> = {
@@ -148,12 +186,18 @@ function all(t: Terrain): Omit<Evidence, 'd'>[] {
   const put = (x: number, z: number, [name, sure, text, from]: Row) => out.push({ name, sure, text, from, x, z });
   const ll = (lat: number, lon: number) => { const [x, z] = fromLonLat(t, lon, lat); return { x, z }; };
   for (const s of t.spans) { const e = SPAN_NOTE[s.style]; put(...spanXZ(s, s.len / 2, 0), [s.name || '徳沢の沢の橋', ...e]); }
-  for (const w of t.ways) if (w.form !== 'path') { const p = wayPoint(t, w, 0.5); put(p.x, p.z, WAY_SURE[w.name] ?? [w.name, 'estimated', '階段・木道・岩の形と、並ぶ順は記録の写真から。区間の端は 30〜80 m ずれている可能性がある。幅と段の高さは推定', ['yamap', 'pics']]); }
+  for (const w of t.ways) if (w.form !== 'path') { const p = wayPoint(t, w, 0.5); put(p.x, p.z, WAY_SURE[w.name] ?? WAY_TANIGAWA[w.name] ?? (/^西黒尾根の.つ目の鎖場/.test(w.name) ? CHAIN3 : null) ?? [w.name, 'estimated', '階段・木道・岩の形と、並ぶ順は記録の写真から。区間の端は 30〜80 m ずれている可能性がある。幅と段の高さは推定', ['yamap', 'pics']]); }
   for (const b of t.blds) if (b.own && (OWN[b.own] ?? OWN_ENZAN[b.own])) put(b.x, b.z, OWN[b.own] ?? OWN_ENZAN[b.own]);
   // 小物は、同じ種類の物が 150 m より離れるごとに 1 つ
-  for (const k of Object.keys(BIT) as RouteBitKind[]) {
+  const B = t.region.id === 'tanigawa' ? BIT_TANIGAWA : BIT;
+  for (const k of Object.keys(B) as RouteBitKind[]) {
     const at: { x: number; z: number }[] = [];
-    for (const q of t.marks?.things ?? []) if (q.kind === k && !at.some((p) => Math.hypot(p.x - q.x, p.z - q.z) < 150)) { at.push(q); put(q.x, q.z, BIT[k]!); }
+    for (const q of t.marks?.things ?? []) if (q.kind === k && !at.some((p) => Math.hypot(p.x - q.x, p.z - q.z) < 150)) { at.push(q); put(q.x, q.z, B[k]!); }
+  }
+  if (t.region.id === 'tanigawa') {
+    for (const q of rocksOf(t)) put(...rockMid(t, q), ROCK_TANIGAWA[q.name ?? 'ラクダの背のこぶ']);
+    const p = ll(36.833, 138.9306); put(p.x, p.z, ['肩の広場', 'verified', 'ササのない砂利の広場の形は、空中写真をなぞった（誤差 3〜5 m）。地面の高さは 5 m 標高から', ['photo', 'dem5']]);
+    for (const n of ['トマの耳', 'オキの耳']) { const k = placeByName(t, n), s = k?.top ?? k; if (s) put(s.x, s.z, [`${n}の柱`, 'estimated', '角材の柱に白い縦の字、黄色い頭と、まわりの岩・土の色は 2025 年 10 月と 2026 年 5 月の写真から。柱と岩の寸法、細かい位置は推定。山頂の高さは標識に合わせた', ['pics']]); }
   }
   if (t.region.id === 'alps') {
     for (const q of ROCKS) if (q.name && ROCK[q.name]) { const f = q.slab ?? { e: q.fins[0][0], s: q.fins[0][1] }; put(...graniteXZ(t, f.e, f.s), ROCK[q.name]); }
@@ -199,8 +243,8 @@ function all(t: Terrain): Omit<Evidence, 'd'>[] {
   } else {
     const R = PRACTICE.find((r) => r.id === t.region.id);
     const text = { verified: '位置は地図で確かめた。形と色の細かい所は推定', estimated: '位置も推定' };
-    for (const q of [...(R?.huts ?? []), ...(R?.points ?? []), ...(R?.heads ?? [])]) { const p = ll(q.lat, q.lon), h = HUT_OKURA[q.name]; put(p.x, p.z, h ?? [q.name, q.sure, text[q.sure], ['osm', 'photo']]); }
-    for (const g of R?.segs ?? []) { const a = ll(...g.a); put(a.x, a.z, [{ stairs: '階段', board: '木道', rope: 'ロープ', chain: '鎖' }[g.kind], g.sure, g.sure === 'verified' ? '区間は地図で確かめた。段の数と形は推定' : '区間も推定', ['osm']]); }
+    for (const q of [...(R?.huts ?? []), ...(R?.points ?? []), ...(R?.heads ?? [])]) { const p = ll(q.lat, q.lon), h = HUT_OKURA[q.name] ?? HUT_TANIGAWA[q.name]; if (!ROCK_TANIGAWA[q.name]) put(p.x, p.z, h ?? [q.name, q.sure, text[q.sure], ['osm', 'photo']]); }
+    for (const g of t.region.id === 'tanigawa' ? [] : R?.segs ?? []) { const a = ll(...g.a); put(a.x, a.z, [{ stairs: '階段', board: '木道', rope: 'ロープ', chain: '鎖' }[g.kind], g.sure, g.sure === 'verified' ? '区間は地図で確かめた。段の数と形は推定' : '区間も推定', ['osm']]); }
   }
   // 山頂の位置と高さ
   for (const p of t.places) if (p.kind === 'peak') put(p.x, p.z, ['山頂の位置と標高', 'verified', '地図の標高点と公表の標高から', ['vector', t.region.id === 'alps' ? 'dem10' : 'dem5']]);
@@ -219,6 +263,6 @@ export function groundEvidence(t: Terrain, x: number, z: number): { text: string
   if (t.yari && Math.hypot(x - t.yari.x, z - t.yari.z) < 100) return { text: '地形は 5 m 間隔の標高から、0.75 m の細かさで作り直した', from: ['dem5'] };
   const w5 = t.way.filter((w) => fineWeight(w, x, z) > 0.3);
   if (w5.length && w5.every((w) => w.dem5)) return { text: '地形は 5 m 間隔の標高（航空レーザ測量）から、3 m の細かさで作った。1 m 標高は、ここではまだ公開されていない', from: ['dem5'] };
-  if ((t.ridge && fineWeight(t.ridge, x, z) > 0.3) || w5.length) return t.region.id === 'tanzawa' ? { text: '地形は 1 m 間隔の標高（航空レーザ測量）から、3 m の細かさで作った。1 m 標高の無い花立から上は、5 m 間隔の標高で補った', from: ['dem1', 'dem5'] } : { text: '地形は 1 m 間隔の標高（航空レーザ測量）から、3 m の細かさで作った', from: ['dem1'] };
+  if ((t.ridge && fineWeight(t.ridge, x, z) > 0.3) || w5.length) return t.region.id === 'tanigawa' ? { text: '地形は 5 m 間隔の標高（航空レーザ測量）から、3 m の細かさで作った。熊穴沢のあたりは 1 m 間隔の標高がある', from: ['dem5', 'dem1'] } : t.region.id === 'tanzawa' ? { text: '地形は 1 m 間隔の標高（航空レーザ測量）から、3 m の細かさで作った。1 m 標高の無い花立から上は、5 m 間隔の標高で補った', from: ['dem1', 'dem5'] } : { text: '地形は 1 m 間隔の標高（航空レーザ測量）から、3 m の細かさで作った', from: ['dem1'] };
   return { text: `地形は ${t.cell} m の細かさ。それより小さい岩・段差・木の位置は、本物の写しではない`, from: ['dem10', 'vector'] };
 }

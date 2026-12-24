@@ -4,6 +4,7 @@ import { HELIPADS } from './hutsites.ts';
 import type { Terrain } from './terrain.ts';
 import { polyDist } from './hutplace.ts';
 
+
 /** 中心・長さ・幅（m）・長い辺の方位（度） */
 const YARDS: { lat: number; lon: number; L: number; W: number; az: number }[] = [
   // 燕山荘の西の前庭（花こう岩の白い砂れき）
@@ -59,10 +60,32 @@ export function gareAt(t: Terrain, x: number, z: number): number {
   return best;
 }
 
+/** 谷川岳の肩の広場：ササのない、砂利の平地（空中写真の輪郭。±3〜5 m）。緯度・経度 */
+const KATA: [number, number][] = [[36.833375, 138.930448], [36.833198, 138.930725], [36.832909, 138.930864], [36.832798, 138.931141], [36.832798, 138.930475], [36.833050, 138.930300]];
+/** 広場から小屋の前まで、天神尾根の道ぞいに続く砂利の帯（幅の半分と、道の点） */
+const KATA_BAND = { hw: 4.2, pts: [[36.832520, 138.930270], [36.832773, 138.930201], [36.832817, 138.930081], [36.832852, 138.929849], [36.832979, 138.929889], [36.833060, 138.929913]] as [number, number][] };
+const kataCache = new WeakMap<object, { poly: [number, number][]; band: [number, number][]; x: number; z: number }>();
+function kataAt(t: Terrain, x: number, z: number): number {
+  let q = kataCache.get(t.meta);
+  if (!q) {
+    const ll = ([lat, lon]: [number, number]): [number, number] => [(lon - t.meta.lonW) * t.meta.mLon, (t.meta.latN - lat) * t.meta.mLat], [cx, cz] = ll([36.833, 138.9304]);
+    kataCache.set(t.meta, (q = { poly: KATA.map(ll), band: KATA_BAND.pts.map(ll), x: cx, z: cz }));
+  }
+  if (Math.abs(x - q.x) > 90 || Math.abs(z - q.z) > 80) return 0;
+  let d = polyDist(q.poly, x, z);
+  for (let i = 1; i < q.band.length; i++) {
+    const [ax, az] = q.band[i - 1], [bx, bz] = q.band[i], L = (bx - ax) ** 2 + (bz - az) ** 2, k = Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / L));
+    d = Math.min(d, Math.hypot(x - ax - (bx - ax) * k, z - az - (bz - az) * k) - KATA_BAND.hw);
+  }
+  d += 1.6 * t.noiseA(x / 7, z / 7) + 0.7 * t.noiseB(x / 2.6, z / 2.6);
+  return Math.min(1, Math.max(0, 0.5 - d / 1.6));
+}
+
 const cache = new WeakMap<object, { x: number; z: number; c: number; s: number; L: number; W: number }[]>();
 
 /** 砂れきの効き方（0〜1） */
 export function bareAt(t: Terrain, x: number, z: number): number {
+  if (t.region.id === 'tanigawa') return kataAt(t, x, z);
   if (t.region.id !== 'alps') return 0;
   let list = cache.get(t.meta);
   if (!list) {

@@ -109,7 +109,8 @@ export function realHut(t: Terrain, p: Place): HutBox | null {
   const hb: HutBox = { ...best, placeId: p.id, name: p.name, height: TWO.has(p.name) ? 7 : 5, annex: undefined, label: undefined, roof: (p.name.charCodeAt(0) * 7) % 4 };
   if (q.box) {
     const o = q.box;
-    hb.x = (TONO_AT[1] - t.meta.lonW) * t.meta.mLon + o.dx; hb.z = (t.meta.latN - TONO_AT[0]) * t.meta.mLat + o.dz;
+    const at = o.at ?? TONO_AT;
+    hb.x = (at[1] - t.meta.lonW) * t.meta.mLon + o.dx; hb.z = (t.meta.latN - at[0]) * t.meta.mLat + o.dz;
     hb.hw = o.W / 2; hb.hd = o.L / 2; hb.rot = ((180 - o.az) * Math.PI) / 180;
   }
   // 地図の道が建物にかかる所（山頂の広場など）は、道から離れる向きへ少しずらす。場所を測って決めた小屋（routehuts.ts）は、道が壁に触れないかぎり動かさない

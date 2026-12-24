@@ -26,8 +26,8 @@ export interface PracticeRegion {
   /** 山頂。map は地図の注記の名前（違うとき）。open は木のない広場・草地の半径（m、推定） */
   peaks: (PeakDef & At & { kana?: string; map?: string; open?: number })[];
   /** 小屋・茶屋（避難小屋は shelter） */
-  /** box は空中写真の屋根から決めた外形（山頂の点からの東・南 m、長さ・幅、長い辺の方位）。地理院の外形の代わりに使う */
-  huts: (HutInfo & At & { kind?: 'hut' | 'shelter'; map?: string; box?: { dx: number; dz: number; L: number; W: number; az: number } })[];
+  /** box は空中写真の屋根から決めた外形（at から東・南 m、長さ・幅、長い辺の方位。at がなければ塔ノ岳の山頂の点から）。地理院の外形の代わりに使う */
+  huts: (HutInfo & At & { kind?: 'hut' | 'shelter'; map?: string; box?: { at?: [number, number]; dx: number; dz: number; L: number; W: number; az: number } })[];
   /** 登山口・下山口（駅・バス停） */
   heads: (At & { name: string; note: string })[];
   /** 峠・分かれ道など、コースや道標で使う地点 */
@@ -47,7 +47,7 @@ export interface PracticeRegion {
   ash?: [number, number][];
   /** 砂走り：道に沿った折れ線（この線から 14 m の内の道） */
   sand?: [number, number][][];
-  segs?: { kind: 'stairs' | 'board' | 'rope' | 'chain'; a: [number, number]; b: [number, number]; len: number; sure: Sure }[];
+  segs?: { kind: 'stairs' | 'board' | 'rope' | 'chain'; a: [number, number]; b: [number, number]; len: number; sure: Sure; /** 両端からの距離の和の、余りの長さ（m） */ tol?: number }[];
   /** 地点のまわりの勾配で決める設備（features.ts と同じ決め方。区間の資料がない所。推定） */
   spots: Spot[];
   /** ヘルメットの区間 */
@@ -286,7 +286,7 @@ const TANIGAWA: PracticeRegion = {
     { name: '一ノ倉岳', alt: 1974, area: '谷川岳', note: '一ノ倉沢の上の、ササの広がる丸い山頂', kana: 'いちのくらだけ', lat: 36.84711, lon: 138.92437, sure: 'verified' },
   ],
   huts: [
-    { name: '谷川岳肩ノ小屋', map: '肩ノ小屋', lat: 36.83304, lon: 138.92971, sure: 'verified', lodge: 9000, cap: 40, water: 300, shop: true, meal: 1000, signal: true, verified: [], note: 'トマの耳のすぐ下の小屋（料金・定員はゲームの目安）' },
+    { name: '谷川岳肩ノ小屋', map: '肩ノ小屋', lat: 36.83304, lon: 138.92971, sure: 'verified', box: { at: [36.8331, 138.9303], dx: -47.4, dz: 10.6, L: 9.6, W: 6.2, az: 56 }, lodge: 9000, cap: 40, water: 300, shop: true, meal: 1000, signal: true, verified: [], note: 'トマの耳のすぐ下の小屋（料金・定員はゲームの目安）' },
     { name: '熊穴沢避難小屋', kind: 'shelter', lat: 36.82325, lon: 138.93605, sure: 'verified', water: null, shop: false, signal: false, restOnly: true, verified: [], note: '天神尾根の無人の避難小屋。積雪の時期は雪に埋まる' },
   ],
   heads: [
@@ -295,46 +295,47 @@ const TANIGAWA: PracticeRegion = {
     { name: NISHIKURO, lat: 36.83666, lon: 138.96051, sure: 'verified', note: '西黒尾根の登り口。登山指導センターの少し上' },
   ],
   points: [
-    { name: '天狗の留まり場', kind: 'rock', lat: 36.82898, lon: 138.93155, sure: 'estimated' },
+    // 岩は、空中写真に写る大きな岩の所（天神ザンゲ岩は標高の記録 1,820 m と合う。天狗の留まり場は記録 1,665 m に対し約 1,678 m）
+    { name: '天狗の留まり場', kind: 'rock', lat: 36.827799, lon: 138.933079, sure: 'estimated' },
+    { name: '天神ザンゲ岩', kind: 'rock', lat: 36.830916, lon: 138.930510, sure: 'verified' },
     { name: '西黒尾根の分かれ', kind: 'landmark', lat: 36.83295, lon: 138.93100, sure: 'verified' },
-    { name: 'マチガ沢側の道の分かれ', kind: 'landmark', lat: 36.83145, lon: 138.94092, sure: 'estimated' },
+    { name: 'ラクダの背', kind: 'landmark', lat: 36.831283, lon: 138.942078, sure: 'verified' },
+    // 巌剛新道（マチガ沢の側の道）が分かれる
+    { name: 'ガレ沢のコル', kind: 'landmark', lat: 36.83145, lon: 138.94092, sure: 'verified' },
     // 東尾根と一ノ倉尾根のあいだで、地理院の地図の車道が終わる所（標高 879 m）
     { name: '一ノ倉沢出合', kind: 'landmark', lat: 36.84748, lon: 138.94279, sure: 'verified' },
   ],
-  // 天神尾根の鎖場（台帳の区間。細かい位置は推定）
+  // 鎖場：天神尾根は 2 つ（と、谷側の崩れた所の短い鎖）、西黒尾根はラクダの背の手前に 3 つと、ガレ沢のコルの上に 1 つ。
+  // 数と順番、長さは記録の写真で確かめた。端は推定（道の形は ways.ts）
   segs: [
-    { kind: 'chain', a: [36.82468, 138.93467], b: [36.82561, 138.93412], len: 114, sure: 'estimated' }, // 鎖場（熊穴沢避難小屋の先）
-    { kind: 'chain', a: [36.82758, 138.93330], b: [36.82847, 138.93212], len: 143, sure: 'estimated' }, // 鎖場（天狗の留まり場の手前）
-    { kind: 'chain', a: [36.82955, 138.93103], b: [36.83038, 138.93062], len: 100, sure: 'estimated' }, // 鎖場（天狗の留まり場の先）
-    { kind: 'chain', a: [36.83160, 138.93056], b: [36.83246, 138.93026], len: 100, sure: 'estimated' }, // 鎖場（肩ノ小屋の下）
+    { kind: 'chain', a: [36.821396, 138.941772], b: [36.821455, 138.941510], len: 25, tol: 2, sure: 'estimated' },
+    { kind: 'chain', a: [36.82468, 138.93467], b: [36.82561, 138.93412], len: 114, sure: 'estimated' },
+    { kind: 'chain', a: [36.826340, 138.933777], b: [36.827657, 138.933202], len: 160, sure: 'estimated' },
+    { kind: 'chain', a: [36.832136, 138.945374], b: [36.832102, 138.945251], len: 12, tol: 6, sure: 'estimated' },
+    { kind: 'chain', a: [36.832028, 138.944764], b: [36.831916, 138.944564], len: 22, tol: 4, sure: 'estimated' },
+    { kind: 'chain', a: [36.831395, 138.942904], b: [36.831357, 138.942779], len: 12, tol: 4, sure: 'estimated' },
+    { kind: 'chain', a: [36.831463, 138.940254], b: [36.831436, 138.939864], len: 35, tol: 4, sure: 'estimated' },
   ],
-  spots: [
-    // 熊穴沢避難小屋までは、木道と階段の多い道
-    { at: '熊穴沢避難小屋', r: 1300, y: [1310, 1475], kind: 'board', gMax: 0.12 },
-    { at: '熊穴沢避難小屋', r: 1300, y: [1310, 1475], kind: 'stairs', g: 0.3 },
-    // 肩ノ小屋の下のササの斜面の階段
-    { at: '谷川岳肩ノ小屋', r: 420, y: [1800, 1905], kind: 'stairs', g: 0.3 },
-    // 西黒尾根：ラクダの背からガレ沢のコルの上の、急な岩の尾根
-    { at: 'マチガ沢側の道の分かれ', r: 330, y: [1440, 1680], kind: 'chain', g: 0.45 },
-  ],
+  // 階段と木道は、標高では決めない（天神尾根の区間は ways.ts。西黒尾根にはどちらもない）
+  spots: [],
   zones: [
     { name: '天神尾根の鎖場', level: 1, from: '熊穴沢避難小屋', to: '谷川岳肩ノ小屋' },
-    { name: '西黒尾根の岩場', level: 1, from: 'マチガ沢側の道の分かれ', to: '西黒尾根の分かれ' },
+    { name: '西黒尾根の岩場', level: 1, from: 'ラクダの背', to: '西黒尾根の分かれ' },
   ],
   courses: [
     {
       id: 'tenjin', name: '谷川岳（天神尾根の往復）', kind: 'ピストン', stars: 3, area: '谷川岳', helmet: 'recommended',
       stops: [TENJIN, '熊穴沢避難小屋', '谷川岳肩ノ小屋', 'トマの耳', 'オキの耳', 'トマの耳', '谷川岳肩ノ小屋', '熊穴沢避難小屋', TENJIN], summits: ['トマの耳', 'オキの耳'],
       stay: 'day', nights: 0, start: 8.5, plan: '日帰り',
-      note: 'ロープウェイで 1,319 m まで上がり、鎖場と岩の道を登る。下りは肩ノ小屋の上で、西黒尾根へ入り込まないように', unlock: { level: 1 },
+      note: 'ロープウェイで 1,319 m まで上がり、木道の先で鎖場と岩の道を登る。下りは肩ノ小屋の上で、西黒尾根へ入り込まないように', unlock: { level: 1 },
       purpose: '鎖場・岩場の歩き方と、天気の急変。5 月は残雪の歩き方',
       std: { min: 146, km: 3.42, to: 'オキの耳', legs: [45, 83, 10, 8], src: 'YAMA HACK 谷川岳 天神尾根：往復 6.84 km、天神平→熊穴沢 45 分→肩ノ小屋 83 分→両耳 18 分' },
     },
     {
       id: 'nishikuro', name: '谷川岳（西黒尾根を登り天神平へ）', kind: '縦走', stars: 4, area: '谷川岳', helmet: 'recommended',
-      stops: [NISHIKURO, 'マチガ沢側の道の分かれ', 'トマの耳', 'オキの耳', 'トマの耳', '谷川岳肩ノ小屋', '熊穴沢避難小屋', TENJIN], summits: ['トマの耳', 'オキの耳'],
+      stops: [NISHIKURO, 'ガレ沢のコル', 'トマの耳', 'オキの耳', 'トマの耳', '谷川岳肩ノ小屋', '熊穴沢避難小屋', TENJIN], summits: ['トマの耳', 'オキの耳'],
       stay: 'day', nights: 0, start: 6, plan: '日帰り（長い）',
-      note: '標高差 1,100 m あまりの急な尾根。樹林を抜けると鎖場と、ぬれると滑る岩が続く', unlock: { level: 1 },
+      note: '標高差 1,100 m あまりの急な尾根。樹林を抜けるとラクダの背まで鎖場が 3 つ、その先も、ぬれると滑る岩が続く', unlock: { level: 1 },
       purpose: '急登と長い岩場。天神尾根に慣れてから',
     },
     {

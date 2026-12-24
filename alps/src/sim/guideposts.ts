@@ -20,7 +20,7 @@ const OSM_POSTS: LL[] = [
  * 現地の板の字に合わせる道標（記録と案内の写真で読めた字。道のりは板のまま）。az は板の向き（方位）。
  * 近く（r m）に計算で作った道標があれば、同じ向きの板の字を置きかえる。なければ、ここに立てる
  */
-const FIXED: { region: string; at: LL; r: number; yari?: boolean; blue?: boolean; tag?: string; arms?: [name: string, km: number, az: number][]; side?: 1 | -1 }[] = [
+const FIXED: { region: string; at: LL; r: number; yari?: boolean; blue?: boolean; ink?: 'black' | 'iron'; tag?: string; arms?: [name: string, km: number, az: number][]; side?: 1 | -1 }[] = [
   // 大倉尾根：雑事場ノ平、一本松、天神尾根分岐、金冷シ
   { region: 'tanzawa', at: [35.418070, 139.162257], r: 5, side: -1, arms: [['塔ノ岳', 4.7, 345]] },
   { region: 'tanzawa', at: [35.423386, 139.165253], r: 5, arms: [['塔ノ岳', 4, 22], ['大倉バス停', 3, 202]] },
@@ -45,6 +45,12 @@ const FIXED: { region: string; at: LL; r: number; yari?: boolean; blue?: boolean
   { region: 'alps', at: [36.295771, 137.660848], r: 12, side: -1, arms: [['北穂', 0, 27], ['奥穂', 0, 204]] },
   { region: 'alps', at: [36.302230, 137.652206], r: 25, blue: true, arms: [['北穂高岳', 0.2, 20], ['涸沢', 1.9, 164], ['奥穂高岳', 2.3, 240]] },
   { region: 'alps', at: [36.318205, 137.683330], r: 3, side: -1, yari: true, tag: '槍沢ロッヂ', arms: [['槍ヶ岳', 5.9, 306]] },
+  // 谷川岳（言葉は 2025 年 10 月と 2026 年の記録の写真から）：熊穴沢の避難小屋の角、田尻尾根と天神峠の分かれ、西黒尾根の登山口、肩の広場の東の端
+  { region: 'tanigawa', at: [36.823311, 138.936034], r: 25, ink: 'black', arms: [['谷川岳', 1.8, 296], ['天神平', 2.1, 111]] },
+  { region: 'tanigawa', at: [36.820339, 138.946780], r: 25, arms: [['熊穴沢小屋', 1.7, 247], ['土合（田尻尾根コース）', 0, 40]] },
+  { region: 'tanigawa', at: [36.819974, 138.943985], r: 25, arms: [['谷川岳山頂', 0, 306], ['天神平', 0, 104]] },
+  { region: 'tanigawa', at: [36.836656, 138.960512], r: 30, ink: 'black', arms: [['谷川岳山頂', 3.3, 285], ['土合駅', 0, 140], ['一ノ倉沢', 0, 30]] },
+  { region: 'tanigawa', at: [36.83295, 138.931], r: 25, ink: 'iron', arms: [['谷川岳山頂', 0, 306], ['西黒尾根', 0, 126]] },
 ];
 
 /** 間違えやすい分岐。avoid は入り込みやすい先の地名 */
@@ -79,6 +85,8 @@ export interface GuidePost {
   yari?: boolean;
   /** 青い矢羽の板 */
   blue?: boolean;
+  /** black 黒い柱と板、iron 赤茶の鉄の丸い柱に黒い板（谷川岳） */
+  ink?: 'black' | 'iron';
   tag?: string;
   tricky?: string;
 }
@@ -182,11 +190,11 @@ export function buildGuideposts(t: Terrain): GuidePost[] {
       q = { id: `post:${Math.round(c.x)}:${Math.round(c.z)}`, x: hit.pt.x - d.dz * w * s, z: hit.pt.z + d.dx * w * s, cx: c.x, cz: c.z, arms: f.arms.map(arm), sure: true };
       out.push(q);
     } else if (f.arms) {
-      // 書いてある向きの板は、その字に。ほかの向きの板は、計算のまま残す
-      const own = f.arms.map(arm), rest = q.arms.filter((a) => own.every((b) => a.name !== b.name && a.dx * b.dx + a.dz * b.dz < 0.8));
+      // 書いてある向きの板は、その字に。ほかの向きの板は、計算のまま残す（谷川岳の黒い柱は、写真にある板だけ）
+      const own = f.arms.map(arm), rest = f.ink ? [] : q.arms.filter((a) => own.every((b) => a.name !== b.name && a.dx * b.dx + a.dz * b.dz < 0.8));
       q.arms = [...own, ...rest].sort((a, b) => a.km - b.km);
     }
-    q.yari = f.yari; q.blue = f.blue; q.tag = f.tag;
+    q.yari = f.yari; q.blue = f.blue; q.ink = f.ink; q.tag = f.tag;
   }
   return out;
 }
