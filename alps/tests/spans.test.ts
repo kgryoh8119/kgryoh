@@ -16,7 +16,7 @@ const decks = all.filter(({ s }) => s.style !== 'ford');
 describe('形を調べた短い橋', () => {
   it('長さと幅が資料どおり', () => {
     const L = Object.fromEntries(all.map(({ s, n }) => [n, [Math.round(s.len), s.w]]));
-    expect(L).toEqual({ '徳沢 14 m': [14, 2.8], '徳沢 8 m': [8, 2.8], 槍見沢の橋: [5, 0.92], 本谷橋: [21, 0.9], 一ノ俣橋: [24, 2], 二ノ俣橋: [19, 1], やせた鞍部の橋: [18, 0.8], 勘七ノ沢の渡り: [8, 0.7], 本沢の細い橋: [5, 0.7], ミズヒ沢の橋: [6, 0.8] });
+    expect(L).toEqual({ '徳沢 14 m': [14, 2.8], '徳沢 8 m': [8, 2.8], 槍見沢の橋: [5, 0.92], 本谷橋: [21, 0.9], 一ノ俣橋: [24, 2], 二ノ俣橋: [19, 1], やせた鞍部の橋: [18, 0.8], ひょうたん池の板の橋: [30, 0.62], 勘七ノ沢の渡り: [8, 0.7], 本沢の細い橋: [5, 0.7], ミズヒ沢の橋: [6, 0.8] });
   });
   it('橋の一覧には、川の線から作った橋と重ならずに 1 本ずつ入る', () => {
     for (const { t, s, n } of all) {
@@ -38,7 +38,8 @@ describe('形を調べた短い橋', () => {
   it('床の上に土が出ず、真ん中の下は 70 cm より深く空いている', () => {
     for (const { t, s, n } of all) {
       for (let u = 0.2; u < s.len; u += 0.4) for (const v of [-s.w / 2, 0, s.w / 2]) expect(heightAt(t, ...spanXZ(s, u, v)), `${n} ${u}`).toBeLessThan(spanDeckY(s, u));
-      expect(spanDeckY(s, s.len / 2) - heightAt(t, ...spanXZ(s, s.len / 2, 0)), n).toBeGreaterThan(0.7);
+      // 低い橋：鏡平の池の板の橋は水面から 40 cm ほど
+      if (s.style !== 'ike') expect(spanDeckY(s, s.len / 2) - heightAt(t, ...spanXZ(s, s.len / 2, 0)), n).toBeGreaterThan(0.7);
     }
   });
   it('床の端から落ちず、横からは橋の下へ入れない', () => {

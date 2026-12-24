@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { bridgeWalkY } from '../sim/terrain.ts';
 import { yokOpen } from '../sim/yokoo.ts';
 import { spanNoPlant } from '../sim/spans.ts';
+import { pondNoPlant } from '../sim/ponds.ts';
 import { shiWalkY } from '../sim/shinmura.ts';
 import { tasWalkY } from '../sim/tashiro.ts';
 import { fallAt } from '../sim/season.ts';
@@ -112,7 +113,7 @@ export function buildTrailDetail(
   const key = (i: number, j: number) => (j + 4096) * 8192 + (i + 4096);
   const col = new THREE.Color();
   const deco = (L: DecoList, x: number, y: number, z: number, yaw: number, sx: number, sy: number, sz: number, c: THREE.Color) => {
-    if (!onBare(t, x, z) && !spanNoPlant(t.spans, x, z)) L.push(x, y, z, yaw, sx, sy, sz, c.r, c.g, c.b);
+    if (!onBare(t, x, z) && !spanNoPlant(t.spans, x, z) && !pondNoPlant(t.ponds, x, z)) L.push(x, y, z, yaw, sx, sy, sz, c.r, c.g, c.b);
   };
 
   const zoneAt = (x: number, z: number): { zone: Zone; snow: number; i: number } => {
@@ -654,7 +655,7 @@ export function buildTrailDetail(
           const o = side * (wide + (row ? 0.8 + 1.4 * rr(60) : 0.45 * rr(60)));
           const gx = x + nx * o, gz = z + nz * o;
           // 小屋の前の広場や建物のまわりには生やさない
-          if (huts.some((hb) => insideHut(hb, gx, gz, hb.annex ? 0.8 : 11)) || (w?.ruddy && rr(58) < 0.85) || mayTread(t, gx, gz)) continue;
+          if (huts.some((hb) => insideHut(hb, gx, gz, hb.annex ? 0.8 : 11)) || (w?.ruddy && rr(58) < 0.85) || mayTread(t, gx, gz) || pondNoPlant(t.ponds, gx, gz)) continue;
           const gy = surf(gx, gz);
           const alt = gy;
           if (zn === Z.SNOW || (season === 'winter' && alt > 1500)) continue;

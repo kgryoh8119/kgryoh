@@ -32,6 +32,7 @@ import { brocken, cloudSea } from '../sim/cloudsea.ts';
 import { createProps } from './props.ts';
 import { createLandmarks } from './landmarks.ts';
 import { createLake, OKU_LAKE } from './lake.ts';
+import { createPonds } from './ponds.ts';
 import { createAlpine } from './alpine.ts';
 import { createVisitors, type VisitorInfo } from './visitors.ts';
 import { createPrecip } from './fx.ts';
@@ -189,8 +190,8 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
   const labels = createLabels(labelsEl);
   const signs = createSigns();
   const crags = createCrags(), ridgeCrags = createRidgeCrags(), tors = createTors();
-  const alpine = createAlpine(), visitors = createVisitors(), lake = createLake(), oku = createLake(OKU_LAKE);
-  scene.add(lake.group, oku.group, visitors.group, alpine.group, ground.group, sky.group, props.group, marks.group, precip.group, signs.group, crags.group, ridgeCrags.group, tors.group);
+  const alpine = createAlpine(), visitors = createVisitors(), lake = createLake(), oku = createLake(OKU_LAKE), ponds = createPonds();
+  scene.add(lake.group, oku.group, ponds.group, visitors.group, alpine.group, ground.group, sky.group, props.group, marks.group, precip.group, signs.group, crags.group, ridgeCrags.group, tors.group);
   // 追い払うときの煙・光
   const puffs: { m: THREE.Mesh; t: number; life: number; v: THREE.Vector3; grow: number }[] = [];
   const puffGeo = new THREE.SphereGeometry(0.5, 10, 8);
@@ -304,6 +305,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     marks.setTerrain(t);
     lake.setTerrain(t);
     oku.setTerrain(t);
+    ponds.setTerrain(t);
     if (rings) labels.setTerrain(t, rings.mid, rings.far);
   }
 
@@ -1225,10 +1227,13 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     // 大正池・明神池の水面に映る景色（池のそばだけ。2 つは 3 km 離れているので、同時には描かない）
     rectV.set(nc.x - NEAR_H + 2, nc.y - NEAR_H + 2, nc.x + NEAR_H - 2, nc.y + NEAR_H - 2);
     sky.sun.castShadow = false;
+    const mirK = roomOn || quality === 'low' || saver ? 0 : quality === 'mid' ? 0.4 : 0.5, mirN = quality === 'mid' ? 3 : 2;
     for (const l of [lake, oku]) {
       l.setNearRect(rectV);
-      l.mirror(renderer, scene, farCam, nearCam, roomOn || quality === 'low' || saver ? 0 : quality === 'mid' ? 0.4 : 0.5, quality === 'mid' ? 3 : 2);
+      l.mirror(renderer, scene, farCam, nearCam, mirK, mirN);
     }
+    ponds.update(farCam);
+    ponds.mirror(rectV, renderer, scene, farCam, nearCam, mirK, mirN);
     renderer.clear();
     if (roomOn) {
       inCam.fov = farCam.fov; inCam.aspect = farCam.aspect; inCam.updateProjectionMatrix();

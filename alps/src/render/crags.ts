@@ -4,6 +4,7 @@
 // ・頂上は大きな角ばった岩の積み重なり（祠のまわり）
 // 登山道の上には置かない（ハシゴ・クサリの道は岩の間を通る）
 import * as THREE from 'three';
+import { onSummitThing } from '../sim/summits.ts';
 import { gradAt, nearestTrail, type Terrain } from '../sim/terrain.ts';
 import { ledgeDist, topDist } from '../sim/yari.ts';
 import type { SpireInfo } from '../sim/spire.ts';
@@ -146,7 +147,7 @@ export function createCrags(): Crags {
       // 道のすぐそば（6 m）は小さな岩だけ（登るときのカメラが岩に埋まらないように）
       const td = Y ? Math.min(nearestTrail(t, x, z).dist, routeD(x, z)) : nearestTrail(t, x, z).dist;
       const nearK = Math.min(1, Math.max(0.4, (td - 1.3) / 5));
-      if (td < 1.3 + Math.max(L, W) * 0.4 * nearK) continue;
+      if (td < 1.3 + Math.max(L, W) * 0.4 * nearK || onSummitThing(t, x, z, Math.max(L, W) * 0.4 * nearK)) continue;
       // 面の向き
       vn.set(-gxs, 1, -gzs).normalize();
       const kind = ledge ? 2 : hash2(gx, gz, 67) < 0.55 ? 0 : 1;

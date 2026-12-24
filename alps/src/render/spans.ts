@@ -3,6 +3,7 @@
 // nino：赤さびた鉄の桁、縦板の床、焦げ茶の角材の柱と横木、上に丸太
 // logs：白木の角材 5 本を縦に並べただけ　plank：車も通る幅の板の橋　ridge：やせた鞍部の板の橋（右に青い鉄パイプ、左に杭とロープ）
 // ford：橋のない沢の飛び石　yoko：縦の丸太に短い横木を並べた、手すりのない低い橋
+// ike：鏡平の池の橋。厚い板 2 枚を縦に並べ、両わきに丸太の杭と緑のロープ
 // wire：本谷橋。角材 2 列の上に赤茶の横板、両わきに角材、細い銀色の鉄の柱と横のワイヤ 3 段、上に太いワイヤ。左岸に灰色の角柱 2 本　spare：板 2 枚の仮の橋（オレンジの細い杭とロープ）
 import * as THREE from 'three';
 import { spanDeckY, spanWater, spanXZ, type Span } from '../sim/spans.ts';
@@ -152,6 +153,23 @@ export function buildSpan(b: Buf, s: Span, t: Terrain, lod: 0 | 1, surf: (x: num
     if (hi) for (let i = 0; i < m; i++) { const u = (L * (i + 0.5)) / m, q = hash2(i, 5, seed), e = 0.05 * (hash2(i, 6, seed) - 0.5), y = deck(u) - 0.045 + 0.012 * (q - 0.5); log(P(u, y, -hw + e), P(u + 0.02 * (q - 0.5), y, hw + e), 0.05 + 0.008 * q, 0.047, top(q > 0.7 ? GREY_D : GREY), GREY_END); }
     else cross(0.3, 0.05, 0, GREY, GREY_D);
     if (hi) for (const e of [0, 1]) for (let i = 0; i < 6; i++) { const u = (e ? L + 0.15 : -0.15) + 0.3 * (hash2(i, e, 171) - 0.5), v = -hw - 0.15 + (2 * hw + 0.3) * (i / 5), [x, z] = spanXZ(s, u, v), g = 0.16 + 0.12 * hash2(i, e + 2, 171); stone(x, Math.min(deck(u) - 0.25, gy(u, v) + 0.1), z, g, i + e * 9, STONES[(i + e) % 4], 0.7); }
+  } else if (s.style === 'ike') {
+    // ---- 鏡平の池の橋：厚い板 2 枚を縦に並べて継ぎ、3 m ごとの横木に載せる。両わきに白っぽい丸太の杭、緑のロープ
+    if (s.off) return;
+    lengthwise(2, 0.045, GREY, GREY_D);
+    const n = Math.round(L / 2.9), pale = C(196, 186, 166), green = C(52, 128, 84);
+    const last: (V3 | null)[] = [null, null];
+    for (let i = 0; i <= n; i++) {
+      const u = Math.min(L - 0.12, Math.max(0.12, (L * i) / n)), y = deck(u);
+      if (hi) log(P(u, y - 0.16, -hw - 0.22), P(u, y - 0.16, hw + 0.22), 0.07, 0.065, GREY_D, GREY_END);
+      for (const e of [0, 1]) {
+        const v = (e ? 1 : -1) * (hw + 0.17), lean = 0.05 * (hash2(i, e + 3, seed) - 0.5), top1 = P(u + lean, y + 0.62 + 0.08 * hash2(i, e, seed), v);
+        log(P(u, Math.min(y - 0.3, gy(u, v) - 0.3), v), top1, 0.045, 0.04, pale, GREY_END);
+        const knot: V3 = [top1[0], top1[1] - 0.07, top1[2]], q = last[e];
+        if (q) { const m: V3 = [(q[0] + knot[0]) / 2, (q[1] + knot[1]) / 2 - 0.12, (q[2] + knot[2]) / 2]; b.bar(q, m, hi ? 0.009 : 0.014, green); b.bar(m, knot, hi ? 0.009 : 0.014, green); }
+        last[e] = knot;
+      }
+    }
   } else if (s.style === 'plank') {
     // ---- 徳沢の 2 本：鉄の桁に厚い横板、両わきに低い角材の車止め
     for (const v of [-1.05, 0, 1.05]) beam(0, L, -0.3, v, 0.17, 0.08, RUST_D, 0.8);

@@ -179,7 +179,8 @@ describe('ヘリポートとテント場', () => {
       if (p.kind !== 'tentsite') continue;
       for (const s of tentSpots(t, p, 1)) {
         n++;
-        const hp = t.helipads.find((h) => Math.hypot(h.x - s.x, h.z - s.z) < h.clear);
+        // 西穂山荘だけは、ヘリポートの砂地がそのままテント場（朝までに撤収する）
+        const hp = t.helipads.find((h) => !HELIPADS[h.hut].shared && Math.hypot(h.x - s.x, h.z - s.z) < h.clear);
         if (hp) bad.push(`${p.name}：${hp.hut}のヘリポートから ${Math.hypot(hp.x - s.x, hp.z - s.z).toFixed(0)} m`);
         const hb = t.huts.find((h) => insideHut(h, s.x, s.z, 0.5));
         if (hb) bad.push(`${p.name}：${label(hb)}の建物の中`);

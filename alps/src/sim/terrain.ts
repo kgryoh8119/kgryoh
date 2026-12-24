@@ -5,7 +5,7 @@ import { applyFeatures, type Bench, type Bridge, type Helipad, type TrailFeat } 
 import { clamp, lerp, smoothstep, makeNoise2, type Noise2 } from './noise.ts';
 import { mulberry32, range } from './rng.ts';
 import type { CoreData, CoreJson, RawPlace, LineKind } from './data.ts';
-import { withDate, withFall, type Fall, type OnDate, type SeasonDef, type SeasonId } from './season.ts';
+import { dayOfYear, withDate, withFall, type Fall, type OnDate, type SeasonDef, type SeasonId } from './season.ts';
 import { regionById, seasonOf, type RegionDef } from './regions.ts';
 import { graniteAt, granitePillars, graniteRidge, rockBlocks } from './granite.ts';
 import { KAMI_BLDS } from './kamiblds.ts';
@@ -26,6 +26,7 @@ import { YOK, makeYokoo, warpPath, yokHeight, yokPath, yokShore, yokWalkY, type 
 import { tasHeight, tasPath, tasRoad, tasShore, tasWalkY } from './tashiro.ts';
 import { azusaCell, azusaIn, azusaShore } from './azusa.ts';
 import type { Way } from './ways.ts';
+import { makePonds, pondDist, pondHeight, pondSeason, pondShore, type PondSet } from './ponds.ts';
 import { makeSpans, spanHeight, spanLifted, spanPath, spanRivers, spanRough, spanWalkY, spanXZ, type Span } from './spans.ts';
 import { SHI, makeShinmura, shiHeight, shiNear, shiShore, shiWalkY, shiWarp, type Shinmura } from './shinmura.ts';
 import { KAMI_OWN, vcLevels, vcWalkY, type VcLevels } from './kamiterm.ts';
@@ -33,6 +34,7 @@ import { OKU, OKU_BLDS, okuDist, okuHeight, okuShore, okuWalkY } from './okumiya
 import { MYO, makeMyojin, myoHeight, myoShore, myoWalkY, myoWarp, type Myojin } from './myojin.ts';
 import { TAISHO, inMarsh, inTaishoFan, inTaishoWood, taishoEdge, taishoHeight, taishoShore } from './taisho.ts';
 import { TAISHO_BLDS } from './taishoblds.ts';
+import { PEAK_AT } from './summits.ts';
 import { STEPS, TRIPLE, stepHeight, tripleHeight } from './alpsgear.ts';
 import { ICHI_LOTS, ICHI_SPOTS, ichiHeight, ichiRills, makeIchi, type Ichi } from './ichi.ts';
 import { KAPPA, kappaHeight, kappaShore, kappaWalkY, kappaWarp, makeKappa, type Kappa } from './kappabashi.ts';
@@ -119,6 +121,8 @@ export interface Place {
   hut?: HutInfo;
   /** テント場（小屋の名前） */
   tentOf?: string;
+  /** 着いたと見る距離（m。書かなければ 32） */
+  reach?: number;
   /** 下山口の説明（データの範囲の端に置いた登山口・ロープウェイの駅） */
   headNote?: string;
   /** 山頂：登山道でいちばん近い点（ここに立てば登頂） */
@@ -258,6 +262,8 @@ export interface Terrain {
   ichi: Ichi | null;
   /** 形を調べた短い橋（spans.ts） */
   spans: Span[];
+  /** 岸の線を決めた山の池（ponds.ts。北アルプスだけ） */
+  ponds: PondSet | null;
   /** 登山道の区間ごとの形：丸太の階段・木道・岩の急登など（ways.ts） */
   ways: Way[];
   places: Place[];
@@ -307,7 +313,7 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
     trails: [], trailIndex: new Map(),
     graph: { n: 0, x: new Float32Array(0), z: new Float32Array(0), y: new Float32Array(0), trail: new Uint16Array(0), pt: new Uint32Array(0), links: new Map() },
     rivers: J.lines.river,
-    bridges: [], benches: [], helipads: [], spires, patch: null, yari: null, ridge: null, way: [], sites: null, kappa: null, vc: null, myojin: null, yokoo: null, shin: null, ichi: null, spans: [], ways: [],
+    bridges: [], benches: [], helipads: [], spires, patch: null, yari: null, ridge: null, way: [], sites: null, kappa: null, vc: null, myojin: null, yokoo: null, shin: null, ichi: null, spans: [], ponds: null, ways: [],
     places: [], shelters: [], shelterIndex: new Map(), huts: [], blds: [], bldIndex: new Map(), marks: null, shrub: null, craters: [],
     season: seasonOf(region, seasonId),
     noiseA: makeNoise2(31), noiseB: makeNoise2(77),
@@ -377,6 +383,14 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
     h[k] = okuHeight(ix * cell, iz * cell, h[k]);
     t.flags[k] &= ~(F.WATER | F.GRAVEL);
     if (d < -7) t.flags[k] |= F.WATER; // 岸に近い升は水にしない（岸の道まで水の中の扱いになる）。細かい岸の線は okuDist で見る
+  }
+  // 山の池：地図の水の印（15 m の升）を消して、岸の線で付け直す
+  t.ponds = makePonds(region.id, { ...meta, width: t.width, depth: t.depth });
+  for (const p of t.ponds?.list ?? []) for (let iz = Math.ceil((p.z0 - cell) / cell); iz * cell < p.z1 + cell; iz++) for (let ix = Math.ceil((p.x0 - cell) / cell); ix * cell < p.x1 + cell; ix++) {
+    const k = iz * nx + ix, x = ix * cell, z = iz * cell, d = Math.min(...t.ponds!.list.map((q) => pondDist(q, x, z)));
+    h[k] = pondHeight(t.ponds, x, z, h[k]);
+    t.flags[k] &= ~(F.WATER | F.GRAVEL);
+    if (d < -5) t.flags[k] |= F.WATER;
   }
   for (const k of rg?.cliffs ?? []) t.flags[k] |= F.CLIFF;
   classifyGround(t);
@@ -740,10 +754,16 @@ function buildPlaces(t: Terrain, raw: RawPlace[]) {
     // 彫り直した岩峰：地名の位置を、彫った頂上（登山道の登り着く所）にそろえる
     const sp = kind === 'peak' ? t.spires.find((q) => q.name === name) : undefined;
     if (sp && n === 0) { place.x = sp.x; place.z = sp.z; place.y = heightBase(t, sp.x, sp.z); }
+    if (kind === 'peak' && PEAK_AT[name]) { const [la, lo] = PEAK_AT[name]; place.x = (lo - t.meta.lonW) * t.meta.mLon; place.z = (t.meta.latN - la) * t.meta.mLat; place.y = heightBase(t, place.x, place.z); }
     if (kind === 'hut') place.hut = hutInfo(name);
     // 画面に出す高さは公表の標高（地形データの頂は 2〜3 m 低いことがある）
     if (kind === 'peak') place.alt = peakDef(name)?.alt;
     t.places.push(place);
+  }
+  // 岸の線を決めた池：地名も池のまん中へ
+  for (const p of t.ponds?.list ?? []) if (p.place) {
+    const q = t.places.find((k) => k.kind === 'pond' && k.name === p.place && Math.hypot(k.x - p.x, k.z - p.z) < 200);
+    if (q) { q.x = p.x; q.z = p.z; q.y = p.level; } else t.places.push({ id: p.place, name: p.place, kind: 'pond', kana: p.kana ?? '', x: p.x, z: p.z, y: p.level });
   }
   for (const e of EXTRA_PEAKS) {
     if (t.places.some((q) => q.name === e.name)) continue;
@@ -1189,11 +1209,11 @@ export function applySeason(t: Terrain, id: SeasonId, fall?: Fall, on?: OnDate) 
     }
     for (let i = 0; i < snow.length; i++) snow[i] = Math.max(snow[i], add[i]);
   }
+  pondSeason(t.ponds, dayOfYear(se.month, se.day), id === 'winter', (x, z) => snowAt(t, x, z));
   // 冬の前に外すつり橋：ない時期は、沢をうめた雪の上を渡る
   if (t.spans.some((s) => s.lift)) {
-    const off = spanLifted(se);
-    t.spans = t.spans.map((s) => (s.lift ? { ...s, off } : s));
-    for (const s of off ? t.spans : []) if (s.lift && s.bed) {
+    t.spans = t.spans.map((s) => (s.lift ? { ...s, off: spanLifted(se, s.lift) } : s));
+    for (const s of t.spans) if (s.off && s.bed) {
       const [x, z] = spanXZ(s, s.len / 2, 0), i = Math.round(x / t.cell), j = Math.round(z / t.cell);
       for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) { const k = (j + b) * nx + i + a; snow[k] = Math.max(snow[k], 1.6 - 0.3 * Math.max(Math.abs(a), Math.abs(b))); }
     }
@@ -1228,6 +1248,7 @@ export function heightBase(t: Terrain, x: number, z: number): number {
   for (const w of t.way) y += fineDelta(w, x, z);
   if (t.sites) y = siteHeight(t.sites, x, z, y);
   if (t.myojin) y = okuHeight(x, z, taishoHeight(x, z, tasHeight(x, z, shiHeight(x, z, yokHeight(x, z, myoHeight(x, z, y))))));
+  if (t.ponds) y = pondHeight(t.ponds, x, z, y);
   if (t.spans?.length) y = spanHeight(t.spans, x, z, y);
   if (t.ichi) y = stepHeight(x, z, tripleHeight(x, z, ichiHeight(t.ichi, x, z, y)));
   return t.kappa ? kappaHeight(x, z, y) : y;
@@ -1264,6 +1285,7 @@ export function detailAt(t: Terrain, x: number, z: number): number {
   if (t.kappa) { const s = kappaShore(x, z) ?? myoShore(x, z) ?? yokShore(x, z) ?? shiShore(x, z) ?? taishoShore(x, z) ?? tasShore(x, z) ?? okuShore(x, z) ?? azusaShore(x, z); if (s) amp *= 1 - s.k * 0.85; }
   // 穂先の細かい格子の中は、格子が岩のでこぼこを持つ
   if (t.patch) amp *= 1 - patchWeight(t.patch, x, z);
+  if (t.ponds) { const s = pondShore(t.ponds, x, z); if (s) amp *= 1 - s.k * 0.85; }
   if (t.sites) amp *= siteRough(t.sites, x, z);
   if (t.spans.length) amp *= spanRough(t.spans, x, z);
   if (amp < 0.01) return 0;

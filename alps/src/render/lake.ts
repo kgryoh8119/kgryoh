@@ -42,15 +42,17 @@ export interface Lake {
   setNearRect(r: THREE.Vector4): void;
   /** 映り込みを描く。scale は画面に対する絵の細かさ（0 なら描かない）、every は何コマに 1 回描き直すか */
   mirror(renderer: THREE.WebGLRenderer, scene: THREE.Scene, far: THREE.PerspectiveCamera, near: THREE.PerspectiveCamera, scale: number, every: number): void;
+  /** 水面を下げる（m。夏の後半に水の減る池） */
+  setDrop(d: number): void;
 }
 
-function makeMat(rect: { value: THREE.Vector4 }, near: boolean, spec: LakeSpec, mir: { t: { value: THREE.Texture | null }; m: { value: THREE.Matrix4 }; k: { value: number } }) {
+function makeMat(rect: { value: THREE.Vector4 }, near: boolean, spec: LakeSpec, uDrop: { value: number }, mir: { t: { value: THREE.Texture | null }; m: { value: THREE.Matrix4 }; k: { value: number } }) {
   const mat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false });
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uMirT = mir.t; sh.uniforms.uMirM = mir.m; sh.uniforms.uMirK = mir.k;
+    sh.uniforms.uMirT = mir.t; sh.uniforms.uMirM = mir.m; sh.uniforms.uMirK = mir.k; sh.uniforms.uDrop = uDrop;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', 'attribute vec2 aWater; varying vec2 vWater;\n#include <common>')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWater = aWater;');
+      .replace('#include <common>', 'attribute vec2 aWater; varying vec2 vWater; uniform float uDrop;\n#include <common>')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWater = vec2(aWater.x - uDrop, aWater.y); transformed.y -= uDrop;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', 'uniform sampler2D uMirT; uniform mat4 uMirM; uniform float uMirK; uniform vec2 uWindV; uniform float uTime; varying vec2 vWater;\n#include <common>')
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -86,12 +88,13 @@ function makeMat(rect: { value: THREE.Vector4 }, near: boolean, spec: LakeSpec, 
 }
 
 export function createLake(spec: LakeSpec = TAISHO_LAKE): Lake {
-  const { step: STEP, near: NEAR_LAKE, level: LEVEL } = spec;
+  const { step: STEP, near: NEAR_LAKE } = spec, uDrop = { value: 0 };
+  let LEVEL = spec.level;
   const group = new THREE.Group();
   const rect = { value: new THREE.Vector4() };
   const mir = { t: { value: null as THREE.Texture | null }, m: { value: new THREE.Matrix4() }, k: { value: 0 } };
   const geo = new THREE.BufferGeometry();
-  const nearM = new THREE.Mesh(geo, makeMat(rect, true, spec, mir)), farM = new THREE.Mesh(geo, makeMat(rect, false, spec, mir));
+  const nearM = new THREE.Mesh(geo, makeMat(rect, true, spec, uDrop, mir)), farM = new THREE.Mesh(geo, makeMat(rect, false, spec, uDrop, mir));
   nearM.layers.set(LAYER_NEAR); farM.layers.set(LAYER_FAR);
   nearM.frustumCulled = farM.frustumCulled = false;
   group.add(nearM, farM);
@@ -154,6 +157,7 @@ export function createLake(spec: LakeSpec = TAISHO_LAKE): Lake {
   return {
     group, setTerrain,
     setNearRect(r) { rect.value.copy(r); },
+    setDrop(d) { uDrop.value = d; LEVEL = spec.level - d; },
     mirror(renderer, scene, far, near, scale, every) {
       const was = mir.k.value;
       mir.k.value = 0;

@@ -11,7 +11,7 @@ type LL = readonly [number, number];
 type UV = readonly [number, number];
 /** ichi 角材の柱と丸太の手すりの木橋、nino 鉄の桁の木橋、logs 角材を並べただけの橋、plank 車も通る板の橋、ridge やせ尾根の板の橋　wire 細いつり橋　spare 沢の石に渡した仮の板 2 枚 */
 // ford 橋はなく、流れの中の飛び石を渡る　yoko 縦の丸太に短い横木を並べて打った、手すりのない低い橋
-export type SpanStyle = 'ichi' | 'nino' | 'logs' | 'plank' | 'ridge' | 'wire' | 'spare' | 'ford' | 'yoko';
+export type SpanStyle = 'ichi' | 'nino' | 'logs' | 'plank' | 'ridge' | 'wire' | 'spare' | 'ford' | 'yoko' | 'ike';
 
 interface SpanDef {
   name: string;
@@ -42,15 +42,18 @@ interface SpanDef {
   rill?: UV[];
   /** 真ん中のたわみ（m） */
   sag?: number;
-  /** 冬の前に外し、4 月下旬に架ける橋 */
-  lift?: boolean;
+  /** 冬の前に外し、4 月下旬に架ける橋。時期の違う橋は [架ける月日, 外す月日] */
+  lift?: boolean | [on: UV, off: UV];
   /** 地図の沢の線がずれている所：線のうち、始まりにいちばん近い所から先を、この線（緯度・経度）に置きかえる */
   flow?: LL[];
   /** 林道のわきの橋：歩く道は橋を通り、車の道は元の線のまま沢を渡る */
   aside?: boolean;
 }
 /** 冬の前に外す橋が、ない時期か（架けるのは 4 月下旬、外すのは 11 月上旬） */
-export const spanLifted = (se: Pick<SeasonDef, 'month' | 'day'>) => se.month < 4 || (se.month === 4 && se.day < 25) || (se.month === 11 && se.day > 5) || se.month === 12;
+export const spanLifted = (se: Pick<SeasonDef, 'month' | 'day'>, lift: SpanDef['lift'] = true) => {
+  const [on, off] = Array.isArray(lift) ? lift : [[4, 25], [11, 5]], d = se.month * 100 + se.day;
+  return d < on[0] * 100 + on[1] || d > off[0] * 100 + off[1];
+};
 
 /** 橋の座標：u は登りの手前の端 0 → 先の端、v は登りの右が正（m） */
 export interface Span extends SpanDef { x: number; z: number; dx: number; dz: number; len: number; y0: number; y1: number; reach: number; /** いまは外してある。沢は雪でうまり、その上を渡る */ off?: boolean; /** 橋へ寄せる前の、車の道の線 */ lane?: UV[] }
@@ -67,6 +70,8 @@ const DEFS: Record<string, SpanDef[]> = {
     // すぐ上流の、仮の板の橋 2 本
     { name: '', style: 'spare', a: [36.3073411, 137.6778129], b: [36.3072986, 137.6777943], w: 0.5, up: [0.16, 0.16], lift: true, rail: [0, 0], from: [0, 0], to: [0, 0] },
     { name: '', style: 'spare', a: [36.3073589, 137.6777841], b: [36.3073165, 137.6777655], w: 0.5, up: [0.16, 0.16], lift: true, rail: [0, 0], from: [0, 0], to: [0, 0] },
+    // 鏡平のひょうたん池と東の池のあいだ：厚い板 2 枚を並べた長い板の橋。両わきに白っぽい丸太の杭と緑のロープ。両端は空中写真、10 月の中ごろに外す（架ける日は推定）
+    { name: 'ひょうたん池の板の橋', style: 'ike', a: [36.346047, 137.603986], b: [36.346307, 137.604083], w: 0.62, up: [0, 0], y: [2277.08, 2277.1], lift: [[6, 20], [10, 15]], rail: [0, 0], from: [-5, 0], to: [35.5, 0] },
   ],
   tanzawa: [
     // 勘七ノ沢：橋は流されて、いまは飛び石だけ（2026 年 12 月の記録 2 件）。沢の底は 1 m 標高で 524.0 m
@@ -114,7 +119,7 @@ export function spanHeight(S: Span[], x: number, z: number, y: number): number {
     if (s.off) {
       // 橋のない時期：沢は雪でうまり、両岸の高さで渡れる
       if (s.style === 'spare') continue;
-      const k = smoothstep(-3, 0.5, u) * (1 - smoothstep(s.len - 0.5, s.len + 3, u)) * (1 - smoothstep(4, 17, a)), f = s.y0 + (s.y1 - s.y0) * clamp(u / s.len, 0, 1) - 0.12;
+      const k = smoothstep(-3, 0.5, u) * (1 - smoothstep(s.len - 0.5, s.len + 3, u)) * (s.style === 'ike' ? 1 - smoothstep(0.8, 2.4, a) : 1 - smoothstep(4, 17, a)), f = s.y0 + (s.y1 - s.y0) * clamp(u / s.len, 0, 1) - 0.12;
       y = Math.max(y, y + (f - y) * k);
       continue;
     }
@@ -129,7 +134,7 @@ export function spanHeight(S: Span[], x: number, z: number, y: number): number {
     const k = (1 - smoothstep(1, 6.5, out)) * smoothstep(-1.6, -0.2, out) * (1 - smoothstep(half, half + 3, a));
     if (k > 0) g += (end - 0.1 - g) * k;
     // 床の上には土を出さない（描く地面の升は 3 m）
-    if (out < 0 && a < half + 1.6) g = Math.min(g, spanDeckY(s, u) - 0.1 - 0.4 * clamp(-out, 0, 1.6));
+    if (out < 0 && a < half + 1.6) g = Math.min(g, spanDeckY(s, u) - 0.1 - (s.style === 'ike' ? 0.1 : 0.4) * clamp(-out, 0, 1.6));
     y = g;
   }
   return y;
@@ -259,6 +264,8 @@ export function spanBlock(S: Span[], x0: number, z0: number, x1: number, z1: num
   }
   return null;
 }
+/** 橋の床の上か、外してある橋の渡り場か（池の中でも、ここは通れる） */
+export const spanLine = (S: Span[], x: number, z: number) => S.some((s) => { if (!near(s, x, z)) return false; const [u, v] = spanUV(s, x, z); return u > -1 && u < s.len + 1 && Math.abs(v) <= s.w / 2 + (s.off ? 0.8 : 0.2); });
 /** 木の板の上か（足音） */
 export const spanOn = (S: Span[], x: number, z: number) => S.some((s) => s.style !== 'ford' && spanWalkY([s], x, z) !== null);
 /** 車の道の、橋へ寄せる前の線に戻す（帯を描くとき） */

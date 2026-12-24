@@ -4,11 +4,12 @@
 import { slopeAt, type Terrain } from './terrain.ts';
 import { TENT_SITES } from './hutsites.ts';
 import { bareAt } from './bare.ts';
-import { tentSpots } from './tents.ts';
+import { inTentSite, tentAreas, tentSpots } from './tents.ts';
 import { polyDist, yardPlanY } from './hutplace.ts';
+import { onSummitThing } from './summits.ts';
 
 /** 中心・向き・半分の幅と長さ（0 なら円）・外へ広げる幅（m） */
-interface Zone { x: number; z: number; c: number; s: number; hw: number; hd: number; m: number }
+interface Zone { x: number; z: number; c: number; s: number; hw: number; hd: number; m: number; /** 輪郭のあるテント場 */ poly?: [number, number][] }
 /** 建物のまわり・入口の前へ広げる幅（m） */
 const AROUND = 5, SMALL = 2.5, FRONT = 13, DECK = 2.5, SUMMIT = 7, TENT = 4.5;
 const CELL = 32;
@@ -35,6 +36,12 @@ function build(t: Terrain): Map<number, Zone[]> {
   for (const h of t.helipads) disc(h.x, h.z, Math.max(h.clear, h.r + 2));
   for (const p of t.places) {
     if (p.kind !== 'tentsite') continue;
+    const A = tentAreas(t, p.tentOf);
+    for (const poly of A) {
+      const xs = poly.map((q) => q[0]), zs = poly.map((q) => q[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+      out.push({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, c: 1, s: 0, hw: (x1 - x0) / 2, hd: (z1 - z0) / 2, m: 1, poly });
+    }
+    if (A.length) continue;
     const site = p.tentOf ? TENT_SITES[p.tentOf] : undefined;
     // 位置を確かめたテント場は全体。まだの所は、テントを張る所のまわりだけ（まわりの本物のハイマツまで消さない）
     if (site) disc(p.x, p.z, site.r + 2); else for (const q of tentSpots(t, p, 1)) disc(q.x, q.z, TENT);
@@ -62,7 +69,7 @@ export function yardAt(t: Terrain, x: number, z: number): number {
   for (const q of g.get(keyOf(x, z)) ?? []) {
     if (k >= 1) break;
     const dx = x - q.x, dz = z - q.z;
-    const d = Math.hypot(Math.max(0, Math.abs(dx * q.c - dz * q.s) - q.hw), Math.max(0, Math.abs(dx * q.s + dz * q.c) - q.hd)) - q.m;
+    const d = q.poly ? polyDist(q.poly, x, z) - q.m : Math.hypot(Math.max(0, Math.abs(dx * q.c - dz * q.s) - q.hw), Math.max(0, Math.abs(dx * q.s + dz * q.c) - q.hd)) - q.m;
     if (d < 1.6) k = Math.max(k, Math.min(1, (1.6 - d + 0.9 * t.noiseB(x / 2.9, z / 2.9)) / 2));
   }
   if (k <= 0) return 0;
@@ -71,6 +78,8 @@ export function yardAt(t: Terrain, x: number, z: number): number {
 }
 /** 小屋の庭・テント場・ヘリポート（岩やハイマツの株を置かない所） */
 export const onYard = (t: Terrain, x: number, z: number) => yardAt(t, x, z) > 0.4;
+/** 張る所の分かっているテント場の中（林の中のテント場では、木も生やさない） */
+export const onTentGround = (t: Terrain, x: number, z: number) => t.places.some((p) => p.kind === 'tentsite' && Math.abs(p.x - x) < 70 && Math.abs(p.z - z) < 70 && inTentSite(t, p, x, z, 1));
 /** 植物を生やさず、コース外の扱いもしない所：庭と、山頂のまわり */
 export const mayTread = (t: Terrain, x: number, z: number) =>
-  onYard(t, x, z) || t.places.some((p) => p.kind === 'peak' && (p.tops ?? [p.top ?? p]).some((q) => Math.abs(q.x - x) < SUMMIT && Math.abs(q.z - z) < SUMMIT) && slopeAt(t, x, z) < 0.5);
+  onYard(t, x, z) || onSummitThing(t, x, z) || t.places.some((p) => p.kind === 'peak' && (p.tops ?? [p.top ?? p]).some((q) => Math.abs(q.x - x) < SUMMIT && Math.abs(q.z - z) < SUMMIT) && slopeAt(t, x, z) < 0.5);

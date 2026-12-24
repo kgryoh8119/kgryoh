@@ -5,6 +5,7 @@ import { RIDGE_GEAR } from './ridgegear.ts';
 import { koyariRail } from './koyari.ts';
 import { fineWeight } from './finedem.ts';
 import { ALPS_RUNS, ALPS_SEGS } from './alpsgear.ts';
+import { TENT_SITES } from './hutsites.ts';
 import { DAM, ICHI, ICHI_LOTS, ICHI_SPOTS } from './ichi.ts';
 import { yokXZ } from './yokoo.ts';
 import { shiXZ } from './shinmura.ts';
@@ -15,6 +16,7 @@ import type { RouteBitKind } from './routebits.ts';
 import { ROCKS, graniteXZ, rockMid, rocksOf } from './granite.ts';
 import { HAISHO, OKU, TORII } from './okumiya.ts';
 import { fromLonLat, placeByName, type Terrain } from './terrain.ts';
+import { summitSpots } from './summits.ts';
 
 export type Sure = 'verified' | 'estimated';
 export const SURE_LABEL: Record<Sure, string> = { verified: '確かめた', estimated: '推定' };
@@ -45,6 +47,7 @@ const SPAN_NOTE: Record<SpanStyle, [Sure, string, SourceId[]]> = {
   wire: ['verified', '本谷橋。両端は空中写真に写った橋から、長さは約 21 m、床の標高（1787 m 前後）は 1 m 標高の両岸から。赤茶の横板の床、角材、銀色の柱と 3 段のワイヤ、左岸の灰色の角柱は記録の写真から。4 月下旬に架けて冬の前に外す。幅・たわみ・柱の間と、架ける日・外す日は推定', ['photo', 'dem1', 'pics']],
   spare: ['estimated', '本谷橋のすぐ上流の、板 2 枚の仮の橋。2019 年 10 月の写真から。位置と、いまもあるかは推定', ['pics']],
   ford: ['verified', '勘七ノ沢の渡り。橋が流されて、いまは飛び石で渡ることは 2026 年 12 月の記録 2 件から。流れの幅（約 8 m）と谷底の高さは 1 m 標高から。石の並びと大きさ、流れの中の細かい位置は推定', ['yamap', 'dem1']],
+  ike: ['verified', '鏡平のひょうたん池と東の池のあいだの橋。両端は空中写真から。厚い板 2 枚、白っぽい丸太の杭、緑のロープと、10 月の中ごろに外すことは記録の写真から。水面からの高さ、杭の間隔、架ける日は推定', ['photo', 'yamap', 'dem1']],
   yoko: ['verified', '丸太の台に横木を並べた、手すりのない低い橋があることと形は 2026 年 12 月の記録の写真から。沢の位置（±5 m）は 5 m 標高の谷底に合わせた。長さと幅、本沢の橋がわだちの上流側にあることは推定', ['yamap', 'dem5']],
   ridge: ['verified', '位置（±8 m）は、5 m 標高で尾根がいちばん低い所。板の床と滑り止めの横木、右の青い鉄パイプと網、左の杭とロープは写真から。長さと幅は推定', ['dem5', 'pics']],
 };
@@ -210,6 +213,26 @@ const GEAR_SURE = /獅子鼻の長いハシゴ|穂高岳山荘のすぐ上/;
 /** 写真に付いた座標が、何件かの記録でそろう所 */
 const GEAR_AT = /前常念岳の手前|燕山荘の手前|西岳の下|東鎌尾根の三連ハシゴ|ザイテングラートの/;
 
+/** 山の池とテント場 */
+/** 頂上に立つ物（sim/summits.ts） */
+const SUMMIT: Record<string, [Sure, string, SourceId[]]> = {
+  奥穂高岳: ['verified', '石を積んだ高い台の上に木の小さい祠、となりに方位盤があることは写真から。台と祠の寸法、道のどちら側かは推定', ['pics']],
+  常念岳: ['verified', '灰色の木の小さい祠（高さ約 1 m）、丸い石の台の方位盤と金属の輪 2 本、黒い矢羽の道標は写真から。並びと間隔は推定', ['pics']],
+  三俣蓮華岳: ['verified', '三角点の場所は国土地理院の地図から。前はゲームの頂上が約 65 m 西にあったので直した。木の頂上標の形は推定', ['vector', 'pics']],
+  双六岳: ['verified', '三角点の場所は国土地理院の地図から。道標があることは記録から。頂上標と道標の形と位置は推定', ['vector', 'pics']],
+  大喰岳: ['estimated', '小さい木の標識があることは記録の写真から。形と字は推定', ['pics']], 中岳: ['estimated', '小さい木の標識があることは記録の写真から。形と字は推定', ['pics']], 南岳: ['estimated', '小さい木の標識があることは記録の写真から。形と字は推定。三角点の場所は国土地理院の地図から', ['vector', 'pics']],
+  蝶ヶ岳: ['estimated', '木の頂上標があることは記録の写真から。柱か板かは推定', ['pics']],
+};
+const POND_REST: [Sure, string, SourceId[]] = ['verified', '岸の形は空中写真、水面の高さは 1 m 標高から。深さ、水の色、岸の泥の幅は推定', ['photo', 'dem1']];
+const POND: Record<string, [Sure, string, SourceId[]]> = {
+  鷲羽池: ['verified', '岸の形と青い水は空中写真から。水面の高さは 10 m 標高からなので推定。深さ、岸の砂の幅も推定', ['photo', 'dem10']],
+  妖精ノ池: ['verified', '岸の形は空中写真から。水面の高さは 10 m 標高からなので推定。深さ、夏の終わりに減る水の量も推定', ['photo', 'dem10']],
+  蝶ヶ池: ['estimated', '場所は地図の名前の位置と、1 m 標高に出る山荘の南のくぼ地から。空中写真に水は写っていないので、形、深さ、夏の終わりに減る水の量は推定', ['vector', 'dem1']],
+};
+const TENT: Record<'verified' | 'estimated', [Sure, string, SourceId[]]> = {
+  verified: ['verified', '場所は空中写真のテントや砂地から。張る範囲の端と、テント 1 つずつの場所は推定', ['photo']],
+  estimated: ['estimated', '場所は小屋の案内や記録と、空中写真の平らな所から決めた推定。張る範囲も推定', ['photo', 'yamap']],
+};
 const cache = new WeakMap<object, Omit<Evidence, 'd'>[]>();
 function all(t: Terrain): Omit<Evidence, 'd'>[] {
   const old = cache.get(t.places);
@@ -242,6 +265,7 @@ function all(t: Terrain): Omit<Evidence, 'd'>[] {
     put(tn.solar.x, tn.solar.z, ['太陽光パネルの台', 'estimated', '山荘の南東に、壁のない銀色の枠とパネル、黄色と青のタンクがあることは 2026 年の写真から。傾きと枚数は推定', ['yamap', 'pics']]);
     put(tn.x + 0.5, tn.z - 26, ['敷石の広場', 'estimated', '広場のまん中から山荘の前まで、平たい石を敷いてあることは 2026 年の写真から。敷いた範囲と、石の 1 つずつの形は推定', ['yamap', 'pics']]);
   }
+  if (t.region.id === 'fuji') { const p = placeByName(t, '剣ヶ峰'); if (p) { const q = summitSpots(t, p); put(q.x, q.z, ['剣ヶ峰の頂上', 'verified', '山の名前を彫った石の柱と三角点があることは写真から、三角点の場所は国土地理院の地図から。石の柱の寸法と、道からの向きは推定（ゲームの道は本当の頂上の約 17 m 東を通る）', ['vector', 'pics']]); } }
   if (t.region.id === 'alps') {
     for (const q of ROCKS) if (q.name && ROCK[q.name]) { const f = q.slab ?? { e: q.fins[0][0], s: q.fins[0][1] }; put(...graniteXZ(t, f.e, f.s), ROCK[q.name]); }
     put(...graniteXZ(t, -60, -100), ['燕岳の白い砂れき', 'verified', '白い花こう岩の砂の広がりは空中写真から測った（ふちの誤差は 3〜5 m）。日かげで見分けにくい所は推定。地形は 10 m 間隔の標高のまま', ['photo', 'dem10']]);
@@ -257,6 +281,9 @@ function all(t: Terrain): Omit<Evidence, 'd'>[] {
     for (const g of ALPS_SEGS) { const a = ll(...g.a); put(a.x, a.z, [g.kind === 'stairs' ? '階段' : '木道', 'verified', '区間は地図で確かめた。段の数と形は推定', ['osm']]); }
     for (const g of ALPS_RUNS) { const a = ll(...g.a); put(a.x, a.z, [g.name, g.sure, g.sure === 'verified' ? '何件かの記録の写真の座標と説明から。区間の端と段の数は推定' : '記録 1 件の写真の座標から。区間の長さは推定', ['yamap', 'dem10']]); }
     for (const h of HUTS) { const p = placeByName(t, h.name); if (p) put(p.x, p.z, HUT[h.name] ?? HUT_REST); }
+    for (const p of t.ponds?.list ?? []) put(p.x, p.z, [p.name, ...(POND[p.name] ?? POND_REST)]);
+    for (const n of Object.keys(SUMMIT)) { const p = placeByName(t, n); if (p) { const q = summitSpots(t, p); put(q.x, q.z, [n, ...SUMMIT[n]]); } }
+    for (const p of t.places) if (p.kind === 'tentsite' && p.tentOf && TENT_SITES[p.tentOf]) put(p.x, p.z, [p.name, ...TENT[TENT_SITES[p.tentOf].sure]]);
     if (t.yokoo) put(...yokXZ(36, 0), ['横尾大橋', 'verified', '位置・長さ（塔から塔まで 72 m）・吊り材の間隔・石段の形は空中写真で、塔の高さと段の数は記録の写真で測った。床と水面の標高、対岸の坂、部材の太さは推定', ['photo', 'dem5', 'osm']]);
     if (t.kappa) put(TAS.x, TAS.z, ['穂高橋と田代橋', 'verified', '中州をはさんで並ぶ 2 本の橋。位置・長さ・幅は空中写真、岸と中州の高さは測量の標高で測った。床の高さ、桁の厚み、欄干の寸法は写真からの推定', ['photo', 'dem5']]);
     if (t.kappa) {

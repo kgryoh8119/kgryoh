@@ -1,9 +1,11 @@
-// 山頂標柱（木の柱に山の名前と標高を縦書き）と、小さな石積み（ケルン）・三角点・祠。近くの山頂にだけ置く
+// 山頂標柱（木の柱に山の名前と標高を縦書き）と、小さな石積み（ケルン）。祠・方位盤・三角点などは render/summits.ts。近くの山頂にだけ置く
 // 小屋の前の道標（焦げ茶の板に白い字で「〇〇方面」）も、近くの小屋にだけ置く
 import * as THREE from 'three';
 import { guideposts } from '../sim/guideposts.ts';
 import { heightAt, trailDistAt, nearestTrail, type Terrain, type Place, type HutBox } from '../sim/terrain.ts';
 import { peakDef } from '../sim/mountains.ts';
+import { summitSpots } from '../sim/summits.ts';
+import { makeStone, makeSummitForm } from './summits.ts';
 import { LAYER_NEAR } from './shared.ts';
 
 function plateTexture(name: string, alt: number): THREE.CanvasTexture {
@@ -51,8 +53,6 @@ const benchMark = new THREE.MeshLambertMaterial({ color: 0xd6d2c8 });
 const shrineMat = new THREE.MeshLambertMaterial({ color: 0x5a4030 });
 const roofMat = new THREE.MeshLambertMaterial({ color: 0x6a6e72 });
 const boardMat = new THREE.MeshLambertMaterial({ color: 0x3a2a1e });
-/** 頂上に祠がある山（槍ヶ岳は別に作る） */
-const SHRINE = new Set(['奥穂高岳']);
 
 /**
  * 槍ヶ岳の頂上の祠の場所：登山道が登り着いた点から、登ってきた向きにまっすぐ 2.4 m 先
@@ -437,7 +437,16 @@ function makeNabewariSummit(pl: Place, t: Terrain): THREE.Group {
   return g;
 }
 
+/** 頂上の標識と、三角点の石（地理院の地図に三角点のある山だけ） */
 function makeSign(pl: Place, t: Terrain): THREE.Group {
+  const q = summitSpots(t, pl), g = new THREE.Group();
+  g.add(makeSummitForm(pl, t, q) ?? makePost(pl, t));
+  if (q.stone) g.add(makeStone(t, q.stone));
+  g.traverse((c) => { c.layers.set(LAYER_NEAR); (c as THREE.Mesh).castShadow = true; });
+  return g;
+}
+
+function makePost(pl: Place, t: Terrain): THREE.Group {
   if (pl.name === '鍋割山') return makeNabewariSummit(pl, t);
   if (pl.name === '槍ヶ岳') return makeYariSummit(pl, t);
   if (pl.name === '燕岳') return makeTsubakuroSummit(pl, t);
@@ -448,8 +457,7 @@ function makeSign(pl: Place, t: Terrain): THREE.Group {
   const g = new THREE.Group();
   const top = pl.top ?? pl;
   // 道の真ん中をふさがないよう、山頂の点から少しずらす
-  const ox = 1.4, oz = 0.9;
-  const x = top.x + ox, z = top.z + oz;
+  const { x, z } = summitSpots(t, pl);
   g.position.set(x, heightAt(t, x, z), z);
   const post = new THREE.Mesh(postGeo, postMat);
   const cap = new THREE.Mesh(capGeo, postMat);
@@ -471,26 +479,6 @@ function makeSign(pl: Place, t: Terrain): THREE.Group {
     st.position.set(Math.cos(a) * rr, 0.06 + (i > 5 ? 0.16 : 0), Math.sin(a) * rr);
     st.rotation.set(i, i * 2, i * 3);
     g.add(st);
-  }
-  // 三角点（白っぽい石の角柱。頭に十字）
-  {
-    const bm = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, 0.18).translate(0, 0.08, 0), benchMark);
-    bm.position.set(-1.1, heightAt(t, x - 1.1, z + 0.6) - g.position.y, 0.6);
-    g.add(bm);
-  }
-  // 祠（石を積んだ台の上）
-  if (SHRINE.has(pl.name)) {
-    const base = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.7, 0.8, 3, 2, 3).translate(0, 0.35, 0), stoneMat);
-    base.position.set(0.2, 0, -1.6);
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.38).translate(0, 0.91, 0), shrineMat);
-    body.position.copy(base.position);
-    g.add(base, body);
-    for (const sgn of [-1, 1]) {
-      const r = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.04, 0.56), roofMat);
-      r.position.set(base.position.x + sgn * 0.14, 1.2, base.position.z);
-      r.rotation.z = -sgn * 0.6;
-      g.add(r);
-    }
   }
   g.rotation.y = Math.atan2(top.x - x, top.z - z);
   g.traverse((c) => { c.layers.set(LAYER_NEAR); (c as THREE.Mesh).castShadow = true; });

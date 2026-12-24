@@ -61,6 +61,9 @@ const FIXED: { region: string; at: LL; r: number; yari?: boolean; blue?: boolean
   { region: 'tanigawa', at: [36.820339, 138.946780], r: 25, arms: [['熊穴沢小屋', 1.7, 247], ['土合（田尻尾根コース）', 0, 40]] },
   { region: 'tanigawa', at: [36.819974, 138.943985], r: 25, arms: [['谷川岳山頂', 0, 306], ['天神平', 0, 104]] },
   { region: 'tanigawa', at: [36.836656, 138.960512], r: 30, ink: 'black', arms: [['谷川岳山頂', 3.3, 285], ['土合駅', 0, 140], ['一ノ倉沢', 0, 30]] },
+  // 頂上の道標：常念岳は祠のとなりの黒い矢羽（写真）、双六岳は頂上標のわき（板の色と向かい合う側は推定）
+  { region: 'alps', at: [36.325465, 137.727548], r: 1, free: true, ink: 'black', arms: [['蝶ヶ岳', 0, 161], ['常念小屋', 0, 20]] },
+  { region: 'alps', at: [36.371958, 137.587368], r: 1, free: true, arms: [['双六小屋', 0, 152], ['三俣蓮華岳', 0, 2]] },
   { region: 'tanigawa', at: [36.83295, 138.931], r: 25, ink: 'iron', arms: [['谷川岳山頂', 0, 306], ['西黒尾根', 0, 126]] },
 ];
 
@@ -109,32 +112,59 @@ export interface GuidePost {
 const SHOWN = new Set(['peak', 'hut', 'trailhead', 'col', 'area', 'bridge']);
 const short = (n: string) => n.replace(/（.*?）/g, '');
 
+/**
+ * 道の網（一方通行を除く）。枝分かれも地名もない区間は 1 本にまとめてある（丹沢・高尾は点が 16 万を超え、1 点ずつたどると道標だけで 20〜30 秒かかる）。
+ * at・to は 1 点ずつのつながり、end・len・sec はその向きへ進んで次の分かれ目（key）に着くまで。chain はまとめた区間の番号（すぐ隣が分かれ目なら -1）、on は点が乗っている区間の番号
+ */
+interface Net { at: Int32Array; end: Int32Array; len: Float64Array; sec: Float64Array; chain: Int32Array; on: Int32Array; key: Uint8Array; to: Int32Array; dist: Float64Array; time: Float64Array; seen: Int32Array; done: Int32Array; run: number }
+function makeNet(t: Terrain, places: Map<number, Place>): Net {
+  const g = t.graph, n = g.n, at = new Int32Array(n + 1), T: number[] = [], L: number[] = [], C: number[] = [], nb: number[] = [];
+  for (let k = 0; k < n; k++) {
+    for (const j of neighbors(t, k, nb)) {
+      const tr = t.trails[g.trail[j]];
+      if (tr.oneway) continue;
+      const e = Math.hypot(g.x[j] - g.x[k], g.z[j] - g.z[k]);
+      T.push(j); L.push(e); C.push(edgeSeconds(Math.max(e, 0.5), g.y[j] - g.y[k], !!tr.pts[g.pt[j]].chain, tr.kind !== 'path'));
+    }
+    at[k + 1] = T.length;
+  }
+  const m = T.length, to = Int32Array.from(T), len = Float64Array.from(L), sec = Float64Array.from(C), end = Int32Array.from(T), chain = new Int32Array(m).fill(-1), on = new Int32Array(n).fill(-1), key = new Uint8Array(n);
+  for (let k = 0; k < n; k++) if (at[k + 1] - at[k] !== 2 || to[at[k]] === to[at[k] + 1] || places.has(k)) key[k] = 1;
+  let id = 0;
+  for (let k = 0; k < n; k++) if (key[k]) for (let e = at[k]; e < at[k + 1]; e++) {
+    let p = k, j = T[e], c = -1;
+    while (!key[j]) {
+      if (c < 0) c = on[j] >= 0 ? on[j] : id++;
+      on[j] = c;
+      const b = to[at[j]] === p ? at[j] + 1 : at[j];
+      p = j; j = to[b]; len[e] += L[b]; sec[e] += C[b];
+    }
+    end[e] = j; chain[e] = c;
+  }
+  return { at, to, end, len, sec, chain, on, key, dist: new Float64Array(n), time: new Float64Array(n), seen: new Int32Array(n), done: new Int32Array(n), run: 0 };
+}
+
 /** 分岐から 1 本の道をたどって、最初に着く地点（と、その先の大きな目的地） */
-function follow(t: Terrain, start: number, ban: Set<number>, places: Map<number, Place>, from: [number, number]): { name: string; km: number; h: number }[] {
-  const g = t.graph, dist = new Map<number, number>([[start, Math.hypot(g.x[start] - from[0], g.z[start] - from[1])]]), sec = new Map<number, number>([[start, 0]]);
-  const heap = new Heap(), out: { name: string; km: number; h: number }[] = [], nb: number[] = [], done = new Set<number>();
-  heap.push(start, 0);
+function follow(t: Terrain, q: Net, start: number, ban: Set<number>, shut: Set<number>, places: Map<number, Place>, from: [number, number]): { name: string; km: number; h: number }[] {
+  const g = t.graph, { at, to, end, dist, time, seen, done, key } = q, run = ++q.run, heap = new Heap(), out: { name: string; km: number; h: number }[] = [];
+  const go = (k: number, d: number, s: number) => { if (seen[k] === run && s >= time[k]) return; seen[k] = run; dist[k] = d; time[k] = s; heap.push(k, s); };
+  go(start, Math.hypot(g.x[start] - from[0], g.z[start] - from[1]), 0);
   while (heap.size && out.length < 2) {
-    const k = heap.pop(), d = dist.get(k)!;
-    if (done.has(k)) continue;
-    done.add(k);
+    const k = heap.pop(), d = dist[k];
+    if (done[k] === run) continue;
+    done[k] = run;
     if (d > 9000) continue;
     const pl = places.get(k);
     // 同じ地名の点が続くことがあるので、名前で 1 回だけ
     // 目の前の橋は行き先に書かない（渡った先の地名を書く）
     const here = pl?.kind === 'bridge' && Math.hypot(pl.x - from[0], pl.z - from[1]) < 100;
-    if (pl && !here && d > 60 && !out.some((q) => q.name === short(pl.name)) && (!out.length || pl.kind !== 'area')) out.push({ name: short(pl.name), km: d / 1000, h: sec.get(k)! / 3600 });
-    for (const j of neighbors(t, k, nb)) {
-      if (ban.has(j)) continue;
-      const tr = t.trails[g.trail[j]];
-      if (tr.oneway) continue;
-      // 早く着く順（急な登りの先より、同じ谷をまっすぐ行く先を先に書く）
-      const e = Math.hypot(g.x[j] - g.x[k], g.z[j] - g.z[k]);
-      const ns = sec.get(k)! + edgeSeconds(Math.max(e, 0.5), g.y[j] - g.y[k], !!tr.pts[g.pt[j]].chain, tr.kind !== 'path');
-      if (ns < (sec.get(j) ?? Infinity)) {
-        dist.set(j, d + e); sec.set(j, ns);
-        heap.push(j, ns);
-      }
+    if (pl && !here && d > 60 && !out.some((p) => p.name === short(pl.name)) && (!out.length || pl.kind !== 'area')) out.push({ name: short(pl.name), km: d / 1000, h: time[k] / 3600 });
+    // 早く着く順（急な登りの先より、同じ谷をまっすぐ行く先を先に書く）
+    for (let e = at[k]; e < at[k + 1]; e++) {
+      if (key[k]) { if (!shut.has(q.chain[e]) && !ban.has(end[e])) go(end[e], d + q.len[e], time[k] + q.sec[e]); continue; }
+      // 区間の途中から始めるときだけ、次の分かれ目まで 1 点ずつ
+      const j = to[e], tr = t.trails[g.trail[j]], w = Math.hypot(g.x[j] - g.x[k], g.z[j] - g.z[k]);
+      if (!ban.has(j)) go(j, d + w, time[k] + edgeSeconds(Math.max(w, 0.5), g.y[j] - g.y[k], !!tr.pts[g.pt[j]].chain, tr.kind !== 'path'));
     }
   }
   return out;
@@ -160,7 +190,7 @@ export function buildGuideposts(t: Terrain): GuidePost[] {
   const atHut = t.huts.filter((h) => !h.annex).map((h) => nearestTrail(t, h.x, h.z).pt);
   for (const k of [...g.links.keys()].sort((a, b) => a - b)) if (!t.trails[g.trail[k]].oneway) add(g.x[k], g.z[k], false, 60);
 
-  const out: GuidePost[] = [];
+  const out: GuidePost[] = [], net = makeNet(t, places);
   for (const c of cands) {
     const R = 22, near = trailPtsNear(t, c.x, c.z, R).filter(([ti]) => !t.trails[ti].oneway);
     if (!near.length || atHut.some((p) => Math.hypot(p.x - c.x, p.z - c.z) < 30)) continue;
@@ -170,7 +200,8 @@ export function buildGuideposts(t: Terrain): GuidePost[] {
     // 確かめた点は 2 方向でも立てる。推定は 3 方向以上に分かれ、車道だけの交差点でない所
     if (!c.sure && (exits.length < 3 || !near.some(([ti]) => t.trails[ti].kind === 'path'))) continue;
     // どの方向にも 1 枚。余れば、その先の目的地を足す（5 枚まで）
-    const dirs = exits.map((e) => ({ e, got: follow(t, e, ban, places, [c.x, c.z]) })).filter((q) => q.got.length);
+    const shut = new Set([...ban].map((k) => net.on[k]).filter((k) => k >= 0));
+    const dirs = exits.map((e) => ({ e, got: follow(t, net, e, ban, shut, places, [c.x, c.z]) })).filter((q) => q.got.length);
     const arms: Arm[] = [];
     // 近い順に、まだ書いていない地名を 1 つずつ（回り道で着く方向には書かない）
     const nearest = (name: string) => Math.min(...dirs.flatMap((d) => d.got.filter((q) => q.name === name).map((q) => q.h)));

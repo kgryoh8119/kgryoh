@@ -4,10 +4,11 @@ import { kappaBlock } from './kappabashi.ts';
 import { myoBlock } from './myojin.ts';
 import { yokBlock } from './yokoo.ts';
 import { shiBlock } from './shinmura.ts';
-import { spanBlock, spanOn, spanUV } from './spans.ts';
+import { spanBlock, spanLine, spanOn, spanUV } from './spans.ts';
 import { tasBlock } from './tashiro.ts';
 import { taishoBlock } from './taisho.ts';
 import { okuBlock } from './okumiya.ts';
+import { pondBlock } from './ponds.ts';
 import { guideposts, readRange } from './guideposts.ts';
 import { stepGhost, type Ghost } from './ghost.ts';
 import { stepHelis, makeHeli, flyable, hoisting, heliCap, FLY_IN, PLAYER_LIFTED } from './heli.ts';
@@ -930,6 +931,7 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
     const q = myoBlock(p.x, p.z, nx, nz) ?? yokBlock(p.x, p.z, nx, nz) ?? shiBlock(p.x, p.z, nx, nz) ?? tasBlock(p.x, p.z, nx, nz) ?? taishoBlock(p.x, p.z, nx, nz) ?? okuBlock(p.x, p.z, nx, nz);
     if (q) { nx = q.x; nz = q.z; if (q.why) p.blocked = q.why; }
   }
+  if (t.ponds && !spanLine(t.spans, nx, nz)) { const q = pondBlock(t.ponds, p.x, p.z, nx, nz); if (q) { nx = q.x; nz = q.z; if (q.why) p.blocked = q.why; } }
   if (t.spans.length) { const q = spanBlock(t.spans, p.x, p.z, nx, nz, s.auto); if (q) { nx = q.x; nz = q.z; if (q.why) p.blocked = q.why; } }
   // 槍の穂先：道（ペンキの印）の外は切り立った岩壁。道を外れては登り下りできない（滑り落ちたあとは、道へ戻る向きだけ）
   if (t.yari && !back && !rejoin && spireWallAt(t, nx, nz) && !groundAt(t, nx, nz).onTrail) {
@@ -1231,7 +1233,7 @@ function checkPlace(s: GameState) {
     if (d > 90) continue;
     if (d < 30) s.near = pl.name;
     if (d < 45) s.touched.add(pl.name);
-    if ((pl.kind === 'hut' || pl.kind === 'shelter' || pl.kind === 'tentsite' || pl.kind === 'trailhead') && d < 32) {
+    if ((pl.kind === 'hut' || pl.kind === 'shelter' || pl.kind === 'tentsite' || pl.kind === 'trailhead') && d < (pl.reach ?? 32)) {
       const score = d - (pl.kind === 'hut' || pl.kind === 'shelter' ? 15 : 0);
       if (score < hutD) { hutD = score; hut = pl.id; }
     }

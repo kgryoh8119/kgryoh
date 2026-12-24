@@ -19,6 +19,7 @@ import { azusaIn, azusaShore } from '../sim/azusa.ts';
 import { tasEdge, tasShore } from '../sim/tashiro.ts';
 import { inMarsh, taishoShore } from '../sim/taisho.ts';
 import { okuShore } from '../sim/okumiya.ts';
+import { pondShore, type PondTone } from '../sim/ponds.ts';
 import { patchWeight } from '../sim/yari.ts';
 import type { RingData } from '../sim/data.ts';
 
@@ -143,6 +144,13 @@ const KAPPA_WATER: RGB = C(62, 108, 112), KAPPA_SHALLOW: RGB = C(120, 146, 132),
 /** 大正池・田代池の底（水面は別の面で描くので、ここは水の底の色） */
 const BED: RGB = C(150, 142, 118), BED_DEEP: RGB = C(74, 88, 80);
 /** 明神池の底：褐色の泥と落ち葉、奥は暗い緑 */
+/** 山の池の底・深い所・岸の泥の色 */
+const pondCols = new Map<PondTone, [RGB, RGB, RGB]>();
+const pondRGB = (p: PondTone) => {
+  let c = pondCols.get(p);
+  if (!c) { const [r, g, b] = p.bed; pondCols.set(p, (c = [C(r, g, b), C(...p.deep), C(r * 0.72 + 44, g * 0.72 + 42, b * 0.72 + 40)])); }
+  return c;
+};
 const OKU_BED: RGB = C(126, 122, 94), OKU_DEEP: RGB = C(58, 72, 56);
 /** 湿原：スゲの枯れ葉、水のしみた泥 */
 const SEDGE: RGB = C(150, 142, 88), BOG: RGB = C(74, 82, 50);
@@ -422,14 +430,14 @@ export function createGround(): Ground {
       const gr = tt.season.id === 'winter' ? 0 : graniteAt(tt, pos[o], pos[o + 2]);
       if (gr > 0) for (let q = 0; q < 3; q++) acc[q] += (GRANITE[q] * (0.96 + 0.07 * tt.noiseB(pos[o] / 2.7, pos[o + 2] / 2.7)) - acc[q]) * smoothstep(0.3, 0.6, gr) * 0.9;
       // 河童橋・明神橋のまわり：岸の線は 15 m 格子より細かく決める（水・川原の白い石・石積みの土手・岸の草）
-      const oku = tt.kappa ? okuShore(pos[o], pos[o + 2]) : null, tai = oku ?? (tt.kappa ? taishoShore(pos[o], pos[o + 2]) : null), bed = oku ? OKU_BED : BED, deep = oku ? OKU_DEEP : BED_DEEP, near = tt.kappa && !tai ? kappaShore(pos[o], pos[o + 2]) ?? myoShore(pos[o], pos[o + 2]) ?? yokShore(pos[o], pos[o + 2]) ?? shiShore(pos[o], pos[o + 2]) ?? tasShore(pos[o], pos[o + 2]) : null;
+      const pnd = tt.ponds ? pondShore(tt.ponds, pos[o], pos[o + 2]) : null, oku = !pnd && tt.kappa ? okuShore(pos[o], pos[o + 2]) : null, tai = pnd ?? oku ?? (tt.kappa ? taishoShore(pos[o], pos[o + 2]) : null), pc = pnd ? pondRGB(pnd.tone) : null, bed = pc ? pc[0] : oku ? OKU_BED : BED, deep = pc ? pc[1] : oku ? OKU_DEEP : BED_DEEP, beach = pc ? pc[2] : KAPPA_GRAVEL, near = tt.kappa && !tai ? kappaShore(pos[o], pos[o + 2]) ?? myoShore(pos[o], pos[o + 2]) ?? yokShore(pos[o], pos[o + 2]) ?? shiShore(pos[o], pos[o + 2]) ?? tasShore(pos[o], pos[o + 2]) : null;
       // 梓川のほかの所は、測量と空中写真から読んだ 5 m 間隔の形。橋のまわりの細かい線は、その上に重ねる
       for (const sh of tai || !tt.kappa ? [tai] : [near && near.k > 0.98 ? null : azusaShore(pos[o], pos[o + 2], 1 - tasEdge(pos[o], pos[o + 2])), near]) if (sh) {
         const sn = smoothstep(0.1, 0.4, tt.snow[iz * nx + ix]), land = 1 - sh.water - sh.gravel - sh.bank, pv = Math.max(kappaPaved(pos[o], pos[o + 2]), myoPaved(pos[o], pos[o + 2]), yokPaved(pos[o], pos[o + 2])) * land;
         const m1 = 0.5 + 0.5 * tt.noiseB(pos[o] / 3.7, pos[o + 2] / 3.7), shal = 1 - smoothstep(0.5, 6, -sh.d);
         for (let q = 0; q < 3; q++) {
-          const wat = tai ? (bed[q] + (deep[q] - bed[q]) * smoothstep(0.2, 1.8, tai.bed)) * (0.82 + 0.3 * m1) : KAPPA_WATER[q] + (KAPPA_SHALLOW[q] - KAPPA_WATER[q]) * shal * (0.6 + 0.4 * m1);
-          const dry = (sh.gravel * KAPPA_GRAVEL[q] * (0.9 + 0.16 * m1) + sh.bank * KAPPA_BANK[q] * (0.85 + 0.25 * m1) + (land - pv) * (pal.meadow[q] * (sh.lawn ?? 0.8) + acc[q] * (1 - (sh.lawn ?? 0.8))) + pv * KAPPA_PAVE[q] * (0.96 + 0.08 * m1)) / Math.max(1e-3, 1 - sh.water);
+          const wat = tai ? (bed[q] + (deep[q] - bed[q]) * smoothstep(pnd ? 0.05 : 0.2, pnd ? 0.75 : 1.8, tai.bed)) * (0.82 + 0.3 * m1) : KAPPA_WATER[q] + (KAPPA_SHALLOW[q] - KAPPA_WATER[q]) * shal * (0.6 + 0.4 * m1);
+          const dry = (sh.gravel * beach[q] * (0.9 + 0.16 * m1) + sh.bank * KAPPA_BANK[q] * (0.85 + 0.25 * m1) + (land - pv) * (pal.meadow[q] * (sh.lawn ?? 0.8) + acc[q] * (1 - (sh.lawn ?? 0.8))) + pv * KAPPA_PAVE[q] * (0.96 + 0.08 * m1)) / Math.max(1e-3, 1 - sh.water);
           const c = sh.water * wat + (1 - sh.water) * (dry + (pal.snow[q] - dry) * sn);
           acc[q] += (c - acc[q]) * sh.k;
         }
