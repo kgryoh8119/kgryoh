@@ -49,7 +49,7 @@ async function phone(name, width, height) {
   // 演出（映像のインサート）は別に確かめるので、ここでは切っておく
   await page.addInitScript(() => localStorage.setItem('alps-fx', 'off'));
   await page.goto(url);
-  await page.waitForFunction(() => !document.getElementById('title').classList.contains('hidden'), null, { timeout: 120000 });
+  await page.waitForFunction(() => document.getElementById('title')?.classList.contains('hidden') === false, null, { timeout: 120000 });
   await wait(2500);
   await shot('0-title');
 
@@ -148,7 +148,7 @@ async function phone(name, width, height) {
     s.player.mode = 'goal';
     s.events.push({ type: 'end', mode: 'goal' });
   });
-  await page.waitForFunction(() => !document.getElementById('end').classList.contains('hidden'), null, { timeout: 30000 });
+  await page.waitForFunction(() => document.getElementById('end')?.classList.contains('hidden') === false, null, { timeout: 30000 });
   await wait(800);
   await shot('9-end');
   console.log(name, 'ごほうび', await page.evaluate(() => document.getElementById('endReward').innerText));
@@ -166,7 +166,7 @@ async function phone(name, width, height) {
   await wait(300);
   await shot('11-import');
   await page.evaluate(() => document.querySelector('.dataBox .ask .primary').click());
-  await page.waitForFunction(() => !document.getElementById('title').classList.contains('hidden'), null, { timeout: 120000 });
+  await page.waitForFunction(() => document.getElementById('title')?.classList.contains('hidden') === false, null, { timeout: 120000 });
   console.log(name, '読み込んだ記録が同じ', (await page.evaluate(() => localStorage.getItem('alps-save-v1'))) === before);
   await ctx.close();
 }
@@ -181,7 +181,7 @@ async function tutorial(name, width, height, device) {
   const shot = (n) => page.screenshot({ path: `${out}/${name}-${n}.png` });
   await page.addInitScript(() => localStorage.setItem('alps-fx', 'off'));
   await page.goto(url);
-  await page.waitForFunction(() => !document.getElementById('title').classList.contains('hidden'), null, { timeout: 120000 });
+  await page.waitForFunction(() => document.getElementById('title')?.classList.contains('hidden') === false, null, { timeout: 120000 });
   await wait(1500);
   console.log(name, 'はじめての方へ', await page.evaluate(() => !document.getElementById('tutBox').classList.contains('hidden')));
   await shot('T0-title');
@@ -230,7 +230,7 @@ async function tutorial(name, width, height, device) {
       continue;
     } else if (t.step === 'toEnd') {
       await page.evaluate(() => { const s = window.__alps.state; s.player.mode = 'goal'; s.events.push({ type: 'end', mode: 'goal' }); });
-      await page.waitForFunction(() => !document.getElementById('end').classList.contains('hidden'), null, { timeout: 30000 });
+      await page.waitForFunction(() => document.getElementById('end')?.classList.contains('hidden') === false, null, { timeout: 30000 });
       break;
     } else if (t.shown) await click('#coach .cNext');
     await wait(300);
@@ -252,7 +252,7 @@ async function weight(name, device) {
   page.on('pageerror', (e) => errors.push(`${name}: ${e}`));
   await page.addInitScript(() => localStorage.setItem('alps-fx', 'off'));
   await page.goto(url);
-  await page.waitForFunction(() => window.__alps && !document.getElementById('title').classList.contains('hidden'), null, { timeout: 120000 });
+  await page.waitForFunction(() => window.__alps && document.getElementById('title')?.classList.contains('hidden') === false, null, { timeout: 120000 });
   await page.evaluate(() => window.__alps.start({ weather: 'clear', startHour: 9 }));
   await page.waitForTimeout(4000);
   const over = [];
@@ -297,7 +297,7 @@ async function iphone(name) {
   await page.addInitScript(() => localStorage.setItem('alps-fx', 'off'));
   const t0 = Date.now();
   await page.goto(url);
-  await page.waitForFunction(() => !document.getElementById('title').classList.contains('hidden'), null, { timeout: 120000 });
+  await page.waitForFunction(() => document.getElementById('title')?.classList.contains('hidden') === false, null, { timeout: 120000 });
   ok('起動してタイトルが出る', true, `${((Date.now() - t0) / 1000).toFixed(1)} 秒`);
   await wait(1500); await shot('i0-title');
   await page.tap('#tPlan'); await wait(600);
@@ -346,7 +346,7 @@ async function iphone(name) {
   }
   // もう一度開いて、タイトルから確認モードへ
   await page.reload();
-  await page.waitForFunction(() => !document.getElementById('title').classList.contains('hidden'), null, { timeout: 120000 });
+  await page.waitForFunction(() => document.getElementById('title')?.classList.contains('hidden') === false, null, { timeout: 120000 });
   await wait(1000); await page.tap('#tCheck'); await wait(800);
   await fields('確認モード'); await shot('i5-check');
   await page.setViewportSize(L);
