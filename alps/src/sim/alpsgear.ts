@@ -4,7 +4,7 @@ import { clamp } from './noise.ts';
 
 type LL = [number, number];
 /** 始点・終点と長さ（m） */
-export const ALPS_SEGS: { kind: 'stairs' | 'board'; a: LL; b: LL; len: number; sure: 'verified' }[] = ([
+export const ALPS_SEGS: { kind: 'stairs' | 'board'; a: LL; b: LL; len: number; /** 道からのずれを許す幅（m。なければ 10） */ tol?: number; sure: 'verified' }[] = ([
   // 明神池・嘉門次小屋のまわり
   ['board', 36.25342, 137.66358, 36.25384, 137.66346, 52], ['board', 36.25363, 137.66363, 36.25344, 137.66384, 29], ['board', 36.25317, 137.66283, 36.25329, 137.66238, 43],
   // 梓川右岸の道（岳沢の湿原〜明神）
@@ -17,8 +17,8 @@ export const ALPS_SEGS: { kind: 'stairs' | 'board'; a: LL; b: LL; len: number; s
   // 小池新道（シシウドヶ原〜鏡平）
   ['board', 36.34325, 137.60043, 36.34339, 137.60055, 18], ['board', 36.34293, 137.60021, 36.34307, 137.6003, 19], ['board', 36.34696, 137.60378, 36.34708, 137.60376, 14], ['board', 36.34609, 137.60399, 36.34649, 137.60408, 52],
   // 燕山荘の直下
-  ['stairs', 36.3999, 137.71546, 36.39986, 137.71519, 24], ['stairs', 36.39986, 137.71519, 36.39971, 137.71522, 17],
-] as ['stairs' | 'board', number, number, number, number, number][]).map(([kind, a0, a1, b0, b1, len]) => ({ kind, a: [a0, a1], b: [b0, b1], len, sure: 'verified' }));
+  ['stairs', 36.3999, 137.71546, 36.39986, 137.71519, 24, 1.5], ['stairs', 36.39986, 137.71519, 36.39971, 137.71522, 17, 1.5],
+] as ['stairs' | 'board', number, number, number, number, number, number?][]).map(([kind, a0, a1, b0, b1, len, tol]) => ({ kind, a: [a0, a1], b: [b0, b1], len, tol, sure: 'verified' }));
 
 /**
  * 公開の山行記録（YAMAP）の写真の説明と座標から分かった階段・木道。両端は写真の座標で、同じ道の上の a〜b の間に付ける（端は推定）。

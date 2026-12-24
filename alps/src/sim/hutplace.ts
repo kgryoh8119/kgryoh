@@ -3,7 +3,7 @@
 import { HUT_DEM, HUT_DEM_STEP } from './hutdem.ts';
 import { ROUTE_BLDS, bldXZ, terracesOf } from './routehuts.ts';
 import { ROUTE_YARDS, besideXZ } from './routebits.ts';
-import { hutSite, HELIPADS, type HutSite, type SiteBlock, type SiteDeck } from './hutsites.ts';
+import { hutSite, HELIPADS, type HutSite, type SiteBlock, type SiteDeck, type SiteYard, type YardEdge } from './hutsites.ts';
 
 /** 入口の階より下の階（斜面の低い側だけ）。u は幅、v は長さの向きの範囲 */
 export interface LowerFloor { y: number; u0: number; u1: number; v0: number; v1: number }
@@ -17,17 +17,30 @@ export interface BlockInfo {
   /** 下の階（上から順） */
   lower: LowerFloor[];
   decks: Deck[];
+  yard?: YardPlan;
 }
 export interface Deck { x: number; z: number; rot: number; hw: number; hd: number; y: number; def: SiteDeck }
 
+/** 石垣で囲んだ庭（世界の座標）。steps は上の端から下の端へ */
+export interface YardPlan {
+  y: number;
+  poly: [number, number][];
+  edge: YardEdge[];
+  steps?: { x: number; z: number; dx: number; dz: number; len: number; w: number; n: number; y1: number };
+  def: SiteYard;
+  at: (e: number, s: number) => [number, number];
+  box: [number, number, number, number];
+}
+
 export interface SiteBox { x: number; z: number; rot: number; hw: number; hd: number; floor: number; info: BlockInfo }
 
-interface Pad { x: number; z: number; cs: number; sn: number; hw: number; hd: number; y: number; kind: 'flat' | 'cut' | 'fill'; r: number }
+interface Pad { x: number; z: number; cs: number; sn: number; hw: number; hd: number; y: number; kind: 'flat' | 'cut' | 'fill'; r: number; /** 多角形の整地：ふちと、内へ縮める幅 */ poly?: [number, number][]; m?: number; /** 長さの向きの傾き（石段の下） */ g?: number }
 interface Dem { x0: number; z0: number; n: number; h: Int16Array }
 
 export interface HutGround {
   dems: Dem[];
   pads: Pad[];
+  yards: YardPlan[];
   /** 16 m の升ごとの、関係する細かい標高と整地（なければ undefined）。順番は当てる順 */
   cells: ({ dems: Dem[]; pads: Pad[] } | undefined)[];
   mx: number;
@@ -62,8 +75,35 @@ function demHeight(d: Dem, x: number, z: number, y: number): number {
   return y + (q - y) * sm(0, DEM_EDGE, e);
 }
 
+/** 多角形のふちまでの距離（中は負） */
+export function polyDist(P: [number, number][], x: number, z: number): number {
+  let on = false, best = Infinity;
+  for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+    const [ax, az] = P[j], [bx, bz] = P[i], dx = bx - ax, dz = bz - az;
+    if (az > z !== bz > z && x < (dx * (z - az)) / dz + ax) on = !on;
+    const k = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+    best = Math.min(best, Math.hypot(ax + dx * k - x, az + dz * k - z));
+  }
+  return on ? -best : best;
+}
+
+/** 石垣で囲んだ庭と、その石段の、足の乗る高さ。外なら null */
+export function yardPlanY(S: HutGround | null, x: number, z: number): number | null {
+  for (const p of S?.yards ?? []) {
+    if (x < p.box[0] || z < p.box[1] || x > p.box[2] || z > p.box[3]) continue;
+    const q = p.steps;
+    if (q) {
+      const a = (x - q.x) * q.dx + (z - q.z) * q.dz, b = (x - q.x) * q.dz - (z - q.z) * q.dx;
+      if (a >= 0 && a <= q.len && Math.abs(b) <= q.w / 2) return p.y + ((q.y1 - p.y) * Math.min(q.n, Math.floor((a / q.len) * q.n) + 1)) / q.n + 0.02;
+    }
+    if (polyDist(p.poly, x, z) <= 0) return p.y + 0.05;
+  }
+  return null;
+}
+
 /** 整地した長方形のふちからの距離（中は 0） */
 function padDist(p: Pad, x: number, z: number): number {
+  if (p.poly) return Math.max(0, polyDist(p.poly, x, z) + p.m!);
   const dx = x - p.x, dz = z - p.z;
   if (p.r > 0) return Math.max(0, Math.hypot(dx, dz) - p.r);
   const u = Math.abs(dx * p.cs - dz * p.sn) - p.hw, v = Math.abs(dx * p.sn + dz * p.cs) - p.hd;
@@ -87,8 +127,8 @@ export function siteHeight(S: HutGround, x: number, z: number, y: number): numbe
       y = Math.max(y, p.y - Math.max(0, d - 0.6) * 2 - d * d * 0.25);
     } else if (p.kind === 'flat') {
       // ふちの外 2.4 m までは平らにする（地面を描く網目が 3 m 間隔なので、ふちが欠けて見えるのを避ける）
-      const q = Math.max(0, d - 2.4), k = q * 1.5 + q * q * 0.25;
-      y = Math.min(p.y + k, Math.max(p.y - k, y));
+      const q = Math.max(0, d - 2.4), k = q * 1.5 + q * q * 0.25, py = p.g ? p.y + p.g * Math.min(p.hd, Math.max(-p.hd, (x - p.x) * p.sn + (z - p.z) * p.cs)) : p.y;
+      y = Math.min(py + k, Math.max(py - k, y));
     } else {
       const q = Math.max(0, d - 2.2);
       y = Math.min(y, p.y + q * 1.3 + q * q * 0.25);
@@ -110,8 +150,10 @@ export function siteRough(S: HutGround, x: number, z: number): number {
 /** テラスの上なら、その床の高さ（歩く人の足もと） */
 export function siteDeckY(S: HutGround | null, x: number, z: number): number | null {
   if (!S) return null;
+  const yy = yardPlanY(S, x, z);
+  if (yy !== null) return yy;
   const c = S.cells[Math.floor(z / CELL) * S.mx + Math.floor(x / CELL)];
-  if (c) for (const p of c.pads) if (p.kind === 'flat' && p.r === 0 && padDist(p, x, z) <= 0) return p.y + 0.05;
+  if (c) for (const p of c.pads) if (p.kind === 'flat' && p.r === 0 && !p.poly && !p.g && padDist(p, x, z) <= 0) return p.y + 0.05;
   return null;
 }
 
@@ -138,7 +180,7 @@ export const WALL_MAX = 3.5;
 export function prepareHutSites(meta: { lonW: number; latN: number; mLon: number; mLat: number }, width: number, depth: number,
   places: { name: string; kind: string; x: number; z: number }[], paths: Line[], base: (x: number, z: number) => number, region = 'alps'): HutGround {
   const mx = Math.ceil(width / CELL) + 1, mz = Math.ceil(depth / CELL) + 1;
-  const S: HutGround = { dems: HUT_DEM.filter((d) => d.region === region).map((d) => ({ x0: d.x0, z0: d.z0, n: d.n, h: decode(d.b64) })), pads: [], cells: new Array(mx * mz), mx, mz, boxes: new Map() };
+  const S: HutGround = { dems: HUT_DEM.filter((d) => d.region === region).map((d) => ({ x0: d.x0, z0: d.z0, n: d.n, h: decode(d.b64) })), pads: [], yards: [], cells: new Array(mx * mz), mx, mz, boxes: new Map() };
   /** 升の表を作り直す（敷地を足す・並べ替えるたびに） */
   const reach = (x0: number, z0: number, x1: number, z1: number, f: (c: { dems: Dem[]; pads: Pad[] }) => void) => {
     for (let j = Math.max(0, Math.floor(z0 / CELL)); j <= Math.min(mz - 1, Math.floor(z1 / CELL)); j++) {
@@ -237,6 +279,25 @@ export function prepareHutSites(meta: { lonW: number; latN: number; mLon: number
       if (d.kind === 'stilt') continue;
       const m = d.inset ?? 0;
       add({ x: k.x, z: k.z, rot: k.rot, hw: k.hw - m, hd: k.hd - m, y: k.y, kind: 'flat', r: 0 });
+    }
+    if (site.yard) {
+      const Y = site.yard, at = (e: number, s: number): [number, number] => [ax + e, az + s], poly = Y.poly.map(([e, s]) => at(e, s));
+      const plan: YardPlan = { y: Y.y, poly, edge: Y.poly.map((q) => q[2]), def: Y, at, box: [Infinity, Infinity, -Infinity, -Infinity] };
+      const pts = poly.slice();
+      if (Y.steps) {
+        const [x0, z0] = at(...Y.steps.top), [x1, z1] = at(...Y.steps.foot), len = Math.hypot(x1 - x0, z1 - z0), y1 = nat(x1, z1);
+        plan.steps = { x: x0, z: z0, dx: (x1 - x0) / len, dz: (z1 - z0) / len, len, w: Y.steps.w, n: Math.max(1, Math.round((Y.y - y1) / 0.17)), y1 };
+        pts.push([x1 - 2, z1 - 2], [x1 + 2, z1 + 2]);
+      }
+      for (const [x, z] of pts) plan.box = [Math.min(plan.box[0], x), Math.min(plan.box[1], z), Math.max(plan.box[2], x), Math.max(plan.box[3], z)];
+      const [bx0, bz0, bx1, bz1] = plan.box;
+      // 石垣のすぐ外から地面が下がるように、平らにする範囲をふちから内へ縮める。庭の面は render/hutyard.ts が描く
+      add({ x: (bx0 + bx1) / 2, z: (bz0 + bz1) / 2, rot: 0, hw: (bx1 - bx0) / 2, hd: (bz1 - bz0) / 2, y: Y.y, kind: 'flat', r: 0, poly, m: 2.4 });
+      const q = plan.steps;
+      // 石段の下：段より低い坂にする（両わきは、地面の網目 1 つ分まで）
+      if (q) add({ x: q.x + (q.dx * q.len) / 2, z: q.z + (q.dz * q.len) / 2, rot: Math.atan2(q.dx, q.dz), hw: q.w / 2 + 0.6, hd: q.len / 2, y: (Y.y + q.y1) / 2 - 0.3, kind: 'flat', r: 0, g: (q.y1 - Y.y) / q.len });
+      main.info.yard = plan;
+      S.yards.push(plan);
     }
     for (const b of out) cuts.push(() => add({ x: b.x, z: b.z, rot: b.rot, hw: b.hw, hd: b.hd, y: b.floor - 0.15, kind: 'cut', r: 0 }));
     // 床の下が開いた物置（表の open）：その端だけ、床より低く切る

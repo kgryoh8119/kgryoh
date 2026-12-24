@@ -17,7 +17,7 @@ interface Rect { u0: number; u1: number; v0: number; v1: number }
 
 const GLASS = C(52, 62, 72), BROWN = P0([112, 84, 66]), ALU = P0([204, 204, 202]), FIN = P0([178, 58, 50]), DOOR = P0([104, 80, 66]);
 const STONE = C(134, 130, 122), DRY = C(156, 150, 138), CONC = C(168, 164, 156), PALE = P0([222, 214, 200]), STEEL = P0([172, 176, 180]);
-const FENCE = P0([174, 102, 77]), PLANK = P0([136, 84, 62]), PIPE = P0([124, 62, 52]), WOOD = P0([190, 112, 64]), TARP = P0([58, 128, 214]), TOP = P0([172, 124, 92]), SNOW = C(236, 241, 248);
+const FENCE = P0([150, 84, 64]), PLANK = P0([136, 84, 62]), PIPE = P0([124, 62, 52]), WOOD = P0([190, 112, 64]), TARP = P0([58, 128, 214]), TOP = P0([158, 104, 78]), SNOW = C(236, 241, 248);
 /** 長いすに置いたザックの色 */
 const PACKS = [C(150, 62, 54), C(58, 84, 118), C(168, 132, 62), C(70, 92, 78), C(74, 74, 80)];
 const FLOOR = 2.7, TH = 0.14, SEAM = 0.45;
@@ -427,13 +427,18 @@ function yard(P: Parts, W: Faces, hb: HutBox, info: BlockInfo, t: Terrain) {
       const p = at(k, E - 0.12), q = at(k, E - 0.66);
       beam(P, L3(p[0], Y + 0.3, p[1]), L3(q[0], Y + 0.88, q[1]), 0.05, 0.05, PIPE);
     }
-    // 天板は 4 枚、座面は 2 枚の厚い板。1 区切りごとに継ぎ、日に焼けて柵より白っぽい
+    // 天板は 4 枚、座面は 2 枚の厚い板。3〜4 m ごとに、となりの板とずらして継ぐ。日に焼けて柵より明るい
+    const plank = (w: number, h: number, y: number, o: number, j: number) => {
+      for (let i = j % 2 ? -1 : 0; i < n; i += 2) {
+        const p = Math.max(0, i), q = Math.min(n, i + 2);
+        box(w, h, L * (q - p) - 0.015, a + (L * (p + q)) / 2, y, o, mul(TOP, 0.86 + 0.22 * hash2(i + 1, j, 171)));
+      }
+    };
+    for (let j = 0; j < 4; j++) plank(0.152, 0.055, Y + 0.96, E - 0.13 - j * 0.162, j);
+    for (let j = 0; j < 2; j++) plank(0.172, 0.055, Y + 0.58, E - 1.11 - j * 0.182, j + 5);
     for (let i = 0; i < n; i++) {
       const k = a + L * (i + 0.5), l = L - 0.015;
-      const tone = (j: number) => mul(TOP, 0.86 + 0.22 * hash2(i, j, 171));
-      for (let j = 0; j < 4; j++) box(0.152, 0.055, l, k, Y + 0.96, E - 0.13 - j * 0.162, tone(j));
       box(0.035, 0.12, l, k, Y + 0.9, E - 0.71, mul(TOP, 0.72));
-      for (let j = 0; j < 2; j++) box(0.172, 0.055, l, k, Y + 0.58, E - 1.11 - j * 0.182, tone(j + 5));
       box(0.03, 0.09, l, k, Y + 0.53, E - 1.375, mul(TOP, 0.72));
       if (winter) { box(0.62, 0.16, l, k, Y + 1.06, E - 0.38, SNOW); box(0.34, 0.13, l, k, Y + 0.67, E - 1.2, SNOW); continue; }
       // 机の上のカップと、長いすに置いたザック
@@ -452,15 +457,6 @@ function yard(P: Parts, W: Faces, hb: HutBox, info: BlockInfo, t: Terrain) {
       }
     }
   }
-  // 石の道の北がわ：赤茶のパイプの手すり
-  let last: number | null = null;
-  for (let k = run ? run[1] + 0.1 : 1; k <= D.hd - 0.3; k += 1.3) {
-    if (!free(...at(k, E), 0.3, 1.4)) { last = null; continue; }
-    box(0.07, 1.05, 0.07, k, Y + 0.5, E, PIPE);
-    if (last !== null) for (const y of [0.35, 0.68, 1.02]) box(0.055, 0.055, k - last, (k + last) / 2, Y + y, E, PIPE);
-    last = k;
-  }
-
   // ---- 玄関の前：ふぞろいの平らな石を、灰色の目地にはめて敷く
   const porch = t.huts.find((o) => o.block?.def.bit === 'porch' && o.placeId === hb.placeId);
   if (porch && !winter) {

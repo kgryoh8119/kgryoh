@@ -4311,8 +4311,8 @@
 "北東の高い棟と南西の低い棟、玄関、縁側の石段、丸石の塀、手すりのテラス、壁の色分けは外観の写真と見比べた。屋根の外形・棟の線・塀の位置・前のテラスは空中写真から。地面の高さは 1 m 標高で確かめた。建物の高さ全般、北東の妻、南東の窓、三角の窓の位置、お手洗いは推定": "The tall northeast building and low southwest building, the entrance, the stone steps of the veranda, the cobblestone wall, the terrace with a railing and the wall colors were compared with exterior photos. The roof outline, building lines, wall position and front terrace are from aerial photos. The ground height was checked with the 1 m elevation data. All building heights, the northeast gable, the southeast windows, the position of the triangular window and the toilets are estimated",
 "地形は 1 m 間隔の標高（航空レーザ測量）から、3 m の細かさで作った。1 m 標高の無い花立から上は、5 m 間隔の標高で補った": "The terrain was built at a 3 m resolution from 1 m elevation data (airborne laser survey). Above Hanatate, where there is no 1 m data, it was filled in with 5 m elevation data",
 "一番星": "First star",
-"棟の数・並び・屋根の形と色、正面の玄関・柵・風よけ、東のふちの一列の長い机と長いすは空中写真と山行記録の写真で確かめた。敷地の地面は 1 m 標高で測り、棟の床の高さはそれに合わせた。軒の高さ、西側、南の端のデッキ、小さな棟の用途、机の板の数と厚さ、細かい寸法は推定": "The number and layout of the buildings, the roof shapes and colors, the front entrance, fence and windbreak, and the single long row of table and bench along the east edge were checked against aerial photos and photos in trip reports. The ground of the site was measured from the 1 m elevation data and the floors were set to match. Eave heights, the west side, the deck at the south end, the uses of the small buildings, the number and thickness of the table boards, and fine dimensions are estimated",
-"棟の並び・色・玄関の向き、入口の前が白い砂れきの広場であることは確かめた。敷地の高低は 15 m 間隔の地形のまま。入口の前のベンチは、まだ置いていない": "The layout and colors of the buildings, the direction of the entrance, and the open ground of white sand and gravel in front of it were checked. The rise and fall of the site still comes from the 15 m terrain grid. The benches in front of the entrance have not been placed yet",
+"棟の数・並び・屋根の形と色、正面の玄関・柵・風よけ、東のふちの一列の長い机と長いす（10 m 以上）は空中写真と山行記録の写真で確かめた。敷地の地面は 1 m 標高で測り、棟の床の高さはそれに合わせた。長い机の両端（いまは 14.5 m）、軒の高さ、西側、南の端のデッキ、小さな棟の用途、机の板の数と厚さ、細かい寸法は推定": "The number and layout of the buildings, the roof shapes and colors, the front entrance, fence and windbreak, and the single long row of table and bench along the east edge (at least 10 m) were checked against aerial photos and photos in trip reports. The ground of the site was measured from the 1 m elevation data and the floors were set to match. Where the long table begins and ends (14.5 m here), eave heights, the west side, the deck at the south end, the uses of the small buildings, the number and thickness of the table boards, and fine dimensions are estimated",
+"棟の並び・色・玄関の向き、入口の前が石垣で囲んだ白い砂れきの庭であること、庭の形、東の帯のテーブル 5 台と杭、北の石段は、空中写真と山行記録の写真で確かめた。敷地の東側の高さは 5 m 標高から。西側の高さ、庭の標高（2702.8 m）、テーブルと長いすの細かい位置と数、案内板・方位盤の位置と形、杭の間の綱は推定": "The layout and colors of the buildings, the direction of the entrance, the stone-walled yard of white sand and gravel in front of it, the shape of the yard, the five tables and the posts along the east strip, and the stone steps on the north side were checked against aerial photos and photos in trip reports. Heights on the east side of the site come from the 5 m elevation data. Heights on the west side, the height of the yard (2702.8 m), the exact positions and number of the tables and benches, the position and shape of the information board and the direction dial, and the ropes between the posts are estimated",
 "小屋に着いた": "Reached the hut",
 "次の目的地を選ぶ": "Choose where to go next",
 "救助の電話": "Rescue call",
@@ -4342,5 +4342,13 @@
 "視点": "Camera",
 "歩きが遅く感じたら": "If walking feels slow",
 "（Z キー）で、カメラが近く低くなり、地面が速く流れて見えます。もう一度押すと戻ります。いつもは": " (Z key) brings the camera closer and lower, so the ground seems to pass faster. Press it again to go back. You can always find it in ",
-"の中にあります。": "."
+"の中にあります。": ".",
+"山荘の前の庭": "Yards in front of the lodges",
+"燕山荘の玄関の前から北": "Enzanso: north from the entrance",
+"燕山荘の石段の上から玄関": "Enzanso: the entrance from the top of the stone steps",
+"燕山荘の庭を北の空から": "Enzanso: the yard from the air, from the north",
+"燕山荘の石段を下から": "Enzanso: the stone steps from below",
+"燕山荘の東の帯のテーブル": "Enzanso: the tables along the east strip",
+"槍ヶ岳山荘の玄関の前から東": "Yarigatake Sanso: east from the entrance",
+"槍ヶ岳山荘の下のテラス": "Yarigatake Sanso: the lower terrace"
 }

@@ -1,5 +1,6 @@
 // 確認モード：山・小屋・登山口・槍の穂先の見どころを一覧から選んで、空から自由に見て回る
 import { yardFences } from '../sim/yardfence.ts';
+import { hutSite } from '../sim/hutsites.ts';
 import { kappaXZ } from '../sim/kappabashi.ts';
 import { myoXZ } from '../sim/myojin.ts';
 import { yokXZ } from '../sim/yokoo.ts';
@@ -123,6 +124,23 @@ function bitViews(t: Terrain, out: Spot[]) {
   for (const [name, at, eye, to] of V?.views ?? []) {
     const w = ([off, on, h]: [number, number, number]): [number, number, number] => { const p = besideXZ(t.meta, at, off, on); return [p.x, p.z, heightAt(t, p.x, p.z) + h]; }, s = besideXZ(t.meta, at, 0, eye[1] - 4); // 立つ所はカメラの後ろ（見る物を隠さない）
     out.push({ group: V.group, name, ...aim(w(eye), w(to)), place: V.place, stand: { x: s.x, z: s.z } });
+  }
+}
+/** 山荘の前の庭：[一覧の名前, 小屋, 目の位置, 見る先, 立つ所]。小屋の表（hutsites.ts）の基準点からの東・南と、標高（m） */
+const YARD_VIEWS: [name: string, hut: string, eye: [number, number, number], to: [number, number, number], stand: [number, number]][] = [
+  ['燕山荘の玄関の前から北', '燕山荘', [-0.5, -47.8, 2704.6], [1, -60, 2703.4], [2.5, -46.7]],
+  ['燕山荘の石段の上から玄関', '燕山荘', [-2.2, -54.6, 2704.9], [3.4, -40, 2703.6], [-2.3, -57.8]],
+  ['燕山荘の石段を下から', '燕山荘', [-2.3, -69, 2701.5], [0, -46, 2704], [-2.3, -64]],
+  ['燕山荘の東の帯のテーブル', '燕山荘', [9.9, -48, 2704.6], [13.4, -29, 2702.7], [8.4, -50.2]],
+  ['燕山荘の庭を北の空から', '燕山荘', [-4, -84, 2719], [3, -48, 2702], [0, -50]],
+  ['槍ヶ岳山荘の玄関の前から東', '槍ヶ岳山荘', [17.4, -19.7, 3082], [30, -14.8, 3081.2], [16.4, -16.4]],
+  ['槍ヶ岳山荘の下のテラス', '槍ヶ岳山荘', [24, 3, 3080.5], [17.5, 2.6, 3076.9], [15.6, 1.5]],
+];
+function yardViews(t: Terrain, out: Spot[]) {
+  if (t.region.id !== 'alps') return;
+  for (const [name, hut, eye, to, stand] of YARD_VIEWS) {
+    const h = hutSite(hut)!, [x, z] = fromLonLat(t, h.lon, h.lat), w = (p: [number, number, number]): [number, number, number] => [x + p[0], z + p[1], p[2]];
+    out.push({ group: '山荘の前の庭', name, ...aim(w(eye), w(to)), place: hut, stand: { x: x + stand[0], z: z + stand[1] } });
   }
 }
 function wayViews(t: Terrain, out: Spot[]) {
@@ -313,6 +331,7 @@ export function checkSpots(t: Terrain): Spot[] {
     const h = out.find((s) => s.group === '山小屋' && s.name === '槍ヶ岳山荘');
     if (h) out.push({ ...h, group: '雷雨', name: '雷雨の槍ヶ岳山荘（稲妻と雷鳴）', season: 'summer', weather: 'thunder' });
   }
+  yardViews(t, out);
   wayViews(t, out);
   bitViews(t, out);
   hutViews(t, out);

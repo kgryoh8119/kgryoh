@@ -82,6 +82,21 @@ export interface SiteDeck {
   bare?: boolean;
 }
 
+/** 庭のふちの 1 辺：wall 石垣（外が低い）・rope 石垣の上に杭と綱・bank 外が高く、石垣で受ける・open 出入り口・step 石段の両わき・hid 建物の下 */
+export type YardEdge = 'wall' | 'rope' | 'bank' | 'open' | 'step' | 'hid';
+/** 庭に置く物。向き az は長い辺の方位。table 長いす付きのテーブル・bench 背もたれのない長いす・back 背もたれつき・sign 名前の案内板（az から右 90° が読む面）・dial 方位盤 */
+export interface YardGood { k: 'table' | 'bench' | 'back' | 'sign' | 'dial'; e: number; s: number; az: number; L?: number }
+/** 石垣で囲んだ庭（長方形でない前庭）。座標は小屋の基準点から東・南へ（m） */
+export interface SiteYard {
+  /** 庭の面の標高（m） */
+  y: number;
+  /** ふち（右回り）。3 つ目は、その点から次の点までの辺の種類 */
+  poly: [number, number, YardEdge][];
+  /** 庭へ上がる石段：上の端と下の端のまん中、幅（m） */
+  steps?: { top: [number, number]; foot: [number, number]; w: number };
+  goods: YardGood[];
+}
+
 export interface HutSite {
   /** 基準点 */
   lat: number;
@@ -93,6 +108,7 @@ export interface HutSite {
   roof: Rgb;
   blocks: SiteBlock[];
   decks?: SiteDeck[];
+  yard?: SiteYard;
   /** 屋根の重石 */
   weights?: boolean;
   /** 貯水タンクを並べる（棟の番号） */
@@ -145,7 +161,7 @@ const DETAILED: Record<string, HutSite> = {
     ],
     decks: [
       { e: 19.6, s: -19.7, L: 18, W: 7.8, az: 22, kind: 'yard', dy: -0.35, inset: 1.7, rail: false, bare: true },
-      { e: 18.1, s: 2.8, L: 9.2, W: 3, az: 16, kind: 'gravel', dy: -3.6, inset: 0.8, rail: false },
+      { e: 18.1, s: 2.8, L: 10.5, W: 3, az: 16, kind: 'gravel', dy: -3.6, inset: 0.8, rail: false },
       // 南の端の棟の西と南を囲む、柱で支えた板のデッキ（筋かいの手すり）。山行記録の写真のメモと真上の写真から。広さと高さは推定
       { e: 0.1, s: 24.6, L: 8.7, W: 1.6, az: 2, kind: 'stilt', dy: -8.2 },
       { e: 1.2, s: 26.95, L: 4, W: 1, az: 0, kind: 'stilt', dy: -8.2 },
@@ -202,23 +218,51 @@ const DETAILED: Record<string, HutSite> = {
     ],
     decks: [{ e: 21.5, s: 0, L: 25, W: 11, az: 55, kind: 'wood' }],
   },
-  // 稜線の少し東寄り。濃い茶の丸太に、妻は白い壁と黒い梁、赤い屋根。北の妻に小さな切妻の玄関。南に別館と棟が続く
+  // 稜線の少し東寄り。濃い茶の丸太に、妻は白い壁と黒い梁、赤い屋根。北の妻の西寄りに小さな切妻の玄関。南に別館と棟が続く。
+  // 本館と玄関は地図の外形から。床は、玄関と庭が 1 階、西の砂れきの地面が 2 階に当たる高さ（庭の標高は、東の壁ぞいの DEM5A 2701.8〜2703.1 m から）
   燕山荘: {
     lat: 36.39923, lon: 137.71525, kind: 'log', wall: [104, 74, 56], trim: WHITE, roof: [168, 78, 66],
     blocks: [
-      { e: 3, s: -32.5, L: 26, W: 14, az: 11, fl: 2, main: true, front: 11, pitch: 0.75, below: 1 },
-      { e: -2.5, s: -17.5, L: 23, W: 7, az: 102, fl: 2, pitch: 0.5 },
+      { e: 2, s: -31.6, L: 21.9, W: 15.2, az: 10.7, fl: 2, main: true, front: 11, pitch: 0.75, below: 1, y: 2705.7 },
+      { e: -2.5, s: -17.5, L: 23, W: 7, az: 102, fl: 2, pitch: 0.5, below: 1, y: 2706.8 }, // 床の高さは推定（東の端の石垣が、庭の面から 4 m になる高さ）
       { e: 2.5, s: 7.5, L: 22, W: 8, az: 167, fl: 2, pitch: 0.5, below: 1 },
       { e: 7.5, s: 24.5, L: 26, W: 8, az: 77, fl: 2, pitch: 0.45, below: 1 },
       { e: -14, s: 41.5, L: 16, W: 6, az: 92, fl: 1, pitch: 0.5 },
       { e: 32, s: 27.5, L: 11, W: 6.8, az: 4, fl: 1, flat: true, wall: [128, 122, 114], roof: [150, 146, 136] },
       { e: 5.5, s: 36, L: 10, W: 5, az: 80, fl: 1, pitch: 0.4 },
-      { e: 5.9, s: -47.1, L: 8, W: 3.6, az: 101, fl: 1, ridge: 'W', pitch: 0.55, front: 11, board: true },
+      { e: 1.1, s: -44.1, L: 8.6, W: 3.2, az: 100.7, fl: 1, ridge: 'W', pitch: 0.5, front: 11, board: true, y: 2703 },
     ],
-    // 西の前庭のうち、空中写真で色の違うならした所（まわりの白い砂れきは bare.ts）。石敷きとテーブルは推定
+    // 西の前庭のうち、空中写真で色の違うならした所（まわりの白い砂れきは bare.ts）。砂れきのままなのは推定
+    // 本館の西わきの一段高い所は、玄関の右の石垣が受ける土の台（高さは推定）
     decks: [
-      { e: -16.5, s: -31.5, L: 12, W: 11, az: 11, kind: 'stone', rail: false },
+      { e: -16.5, s: -31.5, L: 12, W: 11, az: 11, kind: 'gravel', rail: false, bare: true, dy: 0.1 },
+      { e: -7.6, s: -38.6, L: 11.5, W: 6, az: 11, kind: 'gravel', rail: false, bare: true, dy: -0.9, inset: 2.4 },
     ],
+    // 玄関の前から東の壁ぞいへ続く、石垣で囲んだ白い砂れきの庭。ふち・石段・テーブルの位置は空中写真（およそ 0.5 m）、
+    // 大きさと形は記録の写真から。案内板・方位盤・玄関の右の長いす・杭と綱の位置は推定
+    yard: {
+      y: 2702.8,
+      poly: [
+        [-8.4, -59, 'wall'], [-3.5, -59.5, 'step'], [-3.5, -53.4, 'open'], [-1.1, -53.4, 'step'], [-1.1, -59.9, 'wall'],
+        [4.5, -59.8, 'wall'], [6.2, -58.5, 'wall'], [7.9, -56.8, 'wall'], [8.9, -55, 'wall'], [9.6, -52.4, 'wall'],
+        [10.6, -49.6, 'rope'], [12, -44.8, 'rope'], [13.1, -39.5, 'rope'], [14.4, -33.5, 'rope'], [14.9, -26, 'rope'], [15.1, -18.6, 'rope'], [14.9, -12.2, 'bank'],
+        [8, -12.2, 'hid'], [6.2, -20, 'hid'], [9.6, -39, 'hid'], [4, -42.5, 'hid'], [-2.5, -44.4, 'bank'],
+        [-4.6, -46.1, 'bank'], [-6.3, -46.3, 'bank'], [-8.5, -45.6, 'bank'], [-10.3, -44.6, 'open'],
+        [-13.4, -44.4, 'wall'], [-13.2, -48.3, 'wall'], [-12.1, -50.8, 'wall'], [-11.3, -52.7, 'wall'], [-10.4, -54.7, 'wall'], [-8.9, -57.2, 'wall'],
+      ],
+      steps: { top: [-2.3, -53.4], foot: [-2.3, -62.2], w: 2.4 },
+      goods: [
+        // 北東のふち
+        { k: 'table', e: 8.3, s: -51.1, az: 65 }, { k: 'table', e: 7.5, s: -53.5, az: 62 }, { k: 'table', e: 6.1, s: -55.7, az: 50 }, { k: 'table', e: 4.7, s: -57.7, az: 40 },
+        // 東の壁ぞい（壁と平行に 5 台）
+        { k: 'table', e: 12.5, s: -33, az: 100.7 }, { k: 'table', e: 12, s: -30.4, az: 100.7 }, { k: 'table', e: 11.6, s: -27.8, az: 100.7 }, { k: 'table', e: 10.7, s: -24.6, az: 100.7 }, { k: 'table', e: 10.3, s: -22, az: 100.7 },
+        // 西のふち
+        { k: 'bench', e: -7.8, s: -56.8, az: 35 }, { k: 'table', e: -9.3, s: -54, az: 112 }, { k: 'table', e: -10.2, s: -51.9, az: 112 }, { k: 'table', e: -11, s: -49.8, az: 112 }, { k: 'bench', e: -12.4, s: -47, az: 3 },
+        // 玄関の右：石垣ぞいの長い板と、背もたれつき
+        { k: 'bench', e: -7.6, s: -46.9, az: 72, L: 4 }, { k: 'back', e: -4.1, s: -47.1, az: 100, L: 1.5 },
+        { k: 'sign', e: -5.7, s: -58, az: 96 }, { k: 'dial', e: 0.5, s: -58.8, az: 0 }, { k: 'bench', e: 2.5, s: -58.7, az: 90, L: 1.8 },
+      ],
+    },
   },
   // 南岳の南の砂礫の台地。濃い茶の横板張りの 2 階建てに平屋の玄関棟。北東に細長い別棟
   南岳小屋: {

@@ -9,10 +9,12 @@ import { scrubAt, SCRUB_SP } from '../src/sim/scrub.ts';
 import { treesNear } from '../src/sim/trees.ts';
 import { newGame, step, NO_INPUT } from '../src/sim/game.ts';
 import { tentSpots } from '../src/sim/tents.ts';
+import { polyDist, yardPlanY } from '../src/sim/hutplace.ts';
+import { fenceHit, goodHalf, yardFences } from '../src/sim/yardfence.ts';
 
-const load = (r: string): Terrain => {
+const load = (r: string, season = 'summer'): Terrain => {
   const D = new URL(`../public/data/${r}/`, import.meta.url);
-  return buildTerrain(decodeCore(JSON.parse(readFileSync(new URL('core.json', D), 'utf8')), new Uint8Array(readFileSync(new URL('core.bin.gz', D)))), 'summer');
+  return buildTerrain(decodeCore(JSON.parse(readFileSync(new URL('core.json', D), 'utf8')), new Uint8Array(readFileSync(new URL('core.bin.gz', D)))), season as 'summer');
 };
 /** 入口のある棟の正面、10 m 先まで・左右 5 m の点（建物の中と急な所は除く） */
 function front(t: Terrain, m: HutBox): [number, number][] {
@@ -68,5 +70,74 @@ describe('小屋の前庭', () => {
     let left = 0;
     for (let gz = Math.floor((m.z - 60) / SCRUB_SP); gz <= (m.z + 60) / SCRUB_SP; gz++) for (let gx = Math.floor((m.x - 60) / SCRUB_SP); gx <= (m.x + 60) / SCRUB_SP; gx++) if (scrubAt(t, gx, gz)?.kind === 'pine') left++;
     expect(left).toBeGreaterThan(20);
+  });
+});
+
+describe('山荘の前の庭', () => {
+  const sum = load('alps'), y = sum.sites!.yards[0];
+  const S0 = (e: number, s: number) => y.at(e, s);
+
+  it('燕山荘の庭：平らで、玄関の前から本館の東わきまで続き、植物の扱いにならない', () => {
+    // 玄関の前、東の帯（本館の東の壁ぞい）、西のふち
+    for (const [e, s] of [[-1, -48], [5, -50], [10.9, -42], [11.8, -36], [12.7, -30], [-9, -49]] as const) {
+      const [x, z] = S0(e, s);
+      expect(yardPlanY(sum.sites, x, z), `${e},${s}`).toBeCloseTo(y.y + 0.05, 2);
+      expect(Math.abs(heightAt(sum, x, z) - y.y), `${e},${s}`).toBeLessThan(0.35);
+      expect(mayTread(sum, x, z)).toBe(true);
+      expect(treesNear(sum, x, z, 1).length).toBe(0);
+    }
+  });
+
+  it('燕山荘の登山道：石段を上がって庭を通り、柵・石垣・置いた物に当たらない', () => {
+    let on = 0;
+    for (const tr of sum.trails) for (let i = 1; i < tr.pts.length; i++) {
+      const a = tr.pts[i - 1], b = tr.pts[i];
+      if (Math.hypot(a.x - S0(0, -50)[0], a.z - S0(0, -50)[1]) > 45) continue;
+      const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.3);
+      for (let k = 0; k < n; k++) {
+        const p = (q: number): [number, number] => [a.x + ((b.x - a.x) * q) / n, a.z + ((b.z - a.z) * q) / n];
+        expect(fenceHit(sum, ...p(k), ...p(k + 1)), `${tr.name} ${p(k)}`).toBeNull();
+        if (yardPlanY(sum.sites, ...p(k)) !== null) on++;
+      }
+    }
+    expect(on).toBeGreaterThan(50);
+  });
+
+  it('燕山荘のテーブルと長いす：庭の上にあり、建物に重ならず、道から離れ、冬は置かない', () => {
+    const goods = y.def.goods, tables = goods.filter((g) => g.k === 'table');
+    expect(tables.length).toBeGreaterThanOrEqual(12);
+    for (const g of goods) {
+      const [x, z] = y.at(g.e, g.s), a = (g.az * Math.PI) / 180, [h, w] = goodHalf(g);
+      for (const u of [-1, 0, 1]) for (const v of [-1, 1]) {
+        const px = x + Math.sin(a) * h * u + Math.cos(a) * w * v, pz = z - Math.cos(a) * h * u + Math.sin(a) * w * v, l = `${g.k} ${g.e},${g.s}`;
+        expect(polyDist(y.poly, px, pz), l).toBeLessThan(0.1);
+        expect(sum.huts.some((o) => insideHut(o, px, pz, 0)), l).toBe(false);
+        expect(trailDistAt(sum, px, pz), l).toBeGreaterThan(0.7);
+      }
+    }
+    const win = load('alps', 'winter');
+    expect(yardFences(win).length).toBeLessThan(yardFences(sum).length - goods.length * 3);
+  });
+
+  it('燕山荘の庭を 10 m 以上歩いても「高山植物」の知らせは出ない', () => {
+    const s = newGame({ terrain: sum, quiet: true, weather: 'clear', season: 'summer', seed: 3, stops: STOPS.alps, startHour: 9 });
+    s.autoQuake = false; s.timeScale = 1;
+    [s.player.x, s.player.z] = S0(-6, -48.5); s.player.y = heightAt(sum, s.player.x, s.player.z);
+    for (let i = 0; i < 260; i++) { s.calm = 14; step(s, { ...NO_INPUT, mx: 1, mz: 0 }, 0.1); s.events.length = 0; }
+    expect(s.stats.dist).toBeGreaterThan(10);
+    expect(s.off.plants).toBe(0);
+  });
+
+  it('槍ヶ岳山荘の広場：北の端の先は、机にも柵にも当たらずに外から入れる', () => {
+    const f = yardFences(sum);
+    for (const tr of sum.trails) for (let i = 1; i < tr.pts.length; i++) {
+      const a = tr.pts[i - 1], b = tr.pts[i];
+      if (Math.hypot(a.x - f[0][2], a.z - f[0][3]) > 25) continue;
+      const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.3);
+      for (let k = 0; k < n; k++) {
+        const p = (q: number): [number, number] => [a.x + ((b.x - a.x) * q) / n, a.z + ((b.z - a.z) * q) / n];
+        expect(fenceHit(sum, ...p(k), ...p(k + 1)), `${tr.name}`).toBeNull();
+      }
+    }
   });
 });

@@ -202,8 +202,8 @@ describe('ヘリポートとテント場', () => {
   it('槍ヶ岳山荘の広場の柵：登山道をふさがず、すり抜けられない', () => {
     const f = yardFences(t);
     const [ax, az, bx, bz] = f[0], l = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / l, uz = (bz - az) / l;
-    // 柵の内側の長い机と長いす：石の道の入り口から南の端まで、一列に 12 m（空中写真で約 13 m）
-    expect(l).toBeGreaterThan(11.8);
+    // 柵の内側の長い机と長いす：石の道の入り口から南の端まで、一列に 13 m 以上（写真で 10 m 以上は確か、両端は推定）
+    expect(l).toBeGreaterThan(13);
     const [bx0, bz0, bx1, bz1] = f[1];
     for (let q = 0; q <= 1; q += 0.05) expect(trailDistAt(t, bx0 + (bx1 - bx0) * q, bz0 + (bz1 - bz0) * q)).toBeGreaterThan(0.4);
     // 机の側から来ても通り抜けられず、斜めに当たれば沿って進める

@@ -5,6 +5,7 @@ import { slopeAt, type Terrain } from './terrain.ts';
 import { TENT_SITES } from './hutsites.ts';
 import { bareAt } from './bare.ts';
 import { tentSpots } from './tents.ts';
+import { polyDist, yardPlanY } from './hutplace.ts';
 
 /** 中心・向き・半分の幅と長さ（0 なら円）・外へ広げる幅（m） */
 interface Zone { x: number; z: number; c: number; s: number; hw: number; hd: number; m: number }
@@ -54,6 +55,8 @@ export function yardAt(t: Terrain, x: number, z: number): number {
   let g = cache.get(t.huts);
   if (!g) cache.set(t.huts, (g = build(t)));
   let k = bareAt(t, x, z);
+  // 石垣で囲んだ庭（すぐ外の斜面にはハイマツが生える）
+  for (const y of t.sites?.yards ?? []) if (x > y.box[0] - 3 && z > y.box[1] - 3 && x < y.box[2] + 3 && z < y.box[3] + 3 && (polyDist(y.poly, x, z) < 0.6 || yardPlanY(t.sites, x, z) !== null)) return 1;
   for (const q of g.get(keyOf(x, z)) ?? []) {
     if (k >= 1) break;
     const dx = x - q.x, dz = z - q.z;

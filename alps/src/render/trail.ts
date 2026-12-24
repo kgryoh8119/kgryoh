@@ -21,7 +21,7 @@ import { FORMS, TWIN_HALF, TWIN_OFF, wayAt, wayHalf, type Way } from '../sim/way
 import { FLOWER_SHAPES, flowerAt } from '../sim/zukan.ts';
 import { buildHosaki } from './hosaki.ts';
 import { buildHelipad } from './helipad.ts';
-import { siteDeckY } from '../sim/hutplace.ts';
+import { siteDeckY, yardPlanY } from '../sim/hutplace.ts';
 import { GeoBuf, buildLadder, buildStairs, buildBoardwalk, BOARD_HALF, buildRopeFence, buildBoxStairs, buildSlatWalk, buildStakeRope, buildHalfBars, buildChain, makeDeck, deckAt, buildBridge, buildRivers, buildBench, type Deck, type RunArrays } from './structs.ts';
 
 /** 細かく作る範囲（プレイヤーからの距離 m）。これより遠くは平らな帯 */
@@ -134,7 +134,7 @@ export function buildTrailDetail(
     for (let i = 0; i + 1 < P.length; i++) {
       const a = P[i], b = P[i + 1];
       const near = Math.min(Math.hypot(a.x - px, a.z - pz), Math.hypot(b.x - px, b.z - pz)) < DETAIL_R && inNear(a.x, a.z, 3) && inNear(b.x, b.z, 3);
-      if (!near || (wide && !(a.feat === 'board' && b.feat === 'board')) || (!a.feat && !b.feat && ((onBare(t, a.x, a.z) && onBare(t, b.x, b.z)) || (yardY(t, a.x, a.z) !== null && yardY(t, b.x, b.z) !== null)))) { flush(); continue; }
+      if (!near || (wide && !(a.feat === 'board' && b.feat === 'board')) || (yardPlanY(t.sites, a.x, a.z) !== null && yardPlanY(t.sites, b.x, b.z) !== null) || (!a.feat && !b.feat && ((onBare(t, a.x, a.z) && onBare(t, b.x, b.z)) || (yardY(t, a.x, a.z) !== null && yardY(t, b.x, b.z) !== null)))) { flush(); continue; }
       if (!run.length) run.push({ x: a.x, z: a.z, s: a.s, chain: !!a.chain, feat: undefined });
       // 区間の設備：両端が同じ設備のときだけ（形を決めた区間 ways の設備は、点を打つときに s で決める）
       run.push({ x: b.x, z: b.z, s: b.s, chain: !!(a.chain && b.chain), feat: a.feat && a.feat === b.feat && !formed(a.s) && !formed(b.s) ? a.feat : undefined });

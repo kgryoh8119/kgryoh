@@ -3,6 +3,7 @@
 // その中で勾配が条件に合う所に置く（ハシゴはいちばん急な所、木道は平らな所）。
 import { clamp } from './noise.ts';
 import { HELIPADS, type PadSite } from './hutsites.ts';
+import { polyDist, type YardPlan } from './hutplace.ts';
 import { ALPS_RUNS, ALPS_SEGS } from './alpsgear.ts';
 import { applyRidgeGear } from './ridgegear.ts';
 import { practiceOf } from './practice.ts';
@@ -153,7 +154,7 @@ export function applyFeatures(t: Terrain) {
     const wide = tr.kind !== 'path';
     for (const { s, a, b } of segs) for (const p of tr.pts) {
       if (wide && s.kind !== 'board') continue;
-      if (Math.hypot(p.x - a.x, p.z - a.z) + Math.hypot(p.x - b.x, p.z - b.z) > s.len + 10) continue;
+      if (Math.hypot(p.x - a.x, p.z - a.z) + Math.hypot(p.x - b.x, p.z - b.z) > s.len + ((s as { tol?: number }).tol ?? 10)) continue;
       // 推定の長い区間は、階段は急な所・木道はゆるい所だけ
       if (s.sure === 'estimated' && (s.kind === 'stairs' ? Math.abs(p.grade) < 0.16 : s.kind === 'board' && Math.abs(p.grade) > 0.16)) continue;
       if (s.kind === 'chain') p.chain = true;
@@ -174,6 +175,8 @@ export function applyFeatures(t: Terrain) {
       }
     }
     tidyRuns(tr.pts);
+    // 小屋の庭の平らな所には、階段もロープもない（石段の上は除く）
+    for (const y of t.sites?.yards ?? []) for (const p of tr.pts) if (p.feat && inYard(y, p.x, p.z)) p.feat = undefined;
   }
   t.ways = placeWays(t);
   t.bridges = findBridges(t);
@@ -385,6 +388,8 @@ function findBenches(t: Terrain): Bench[] {
 
 // ---------------------------------------------------------------- ヘリポート
 
+/** 庭の平らな面の上か（石段は含めない） */
+const inYard = (y: YardPlan, x: number, z: number) => x > y.box[0] && z > y.box[1] && x < y.box[2] && z < y.box[3] && polyDist(y.poly, x, z) < -0.3;
 /** 表（hutsites.ts の HELIPADS）にある小屋だけに置く。表にない小屋には描かない（平らな所を探して置くことはしない） */
 function findHelipads(t: Terrain): Helipad[] {
   const out: Helipad[] = [];

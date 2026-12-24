@@ -8,6 +8,7 @@ import { Parts, stairPlan, type HutBuild } from './huts.ts';
 import { C, P0 } from './hutcolor.ts';
 import { sansoGeometry } from './yarisanso.ts';
 import { routeBlock } from './routehuts.ts';
+import { yardGeometry } from './hutyard.ts';
 
 const GLASS = C(46, 56, 66), DOOR = C(84, 58, 40), STONE = C(126, 122, 114), PLANK = C(132, 112, 92), TABLE = C(176, 118, 66), FRAME = C(128, 52, 40), BLACK = C(34, 34, 38);
 const tmp = new THREE.Color();
@@ -170,11 +171,13 @@ export function blockGeometry(hb: HutBox, info: BlockInfo, t: Terrain): HutBuild
     for (let v = -hd + 0.7; v < hd - 0.5; v += 1.35) { const u = s * (hw + 0.62), yb = Math.max(F - 0.1, g(u, v)); stone({ u0: hw, u1: hw + 1.2, v0: v - 0.68, v1: v + 0.68 }, yb, g(u + 0.6, v) - 0.8, 0); P.add(new THREE.CylinderGeometry(0.5, 0.46, 1.1, 12).translate(u, yb + 0.55, v), BLACK); }
   }
   for (const d of info.decks) deckGeometry(P, hb, d, t);
-  return { geo: P.merge(), board };
+  const yard = info.yard ? yardGeometry(P, hb, info.yard, t) : undefined;
+  return { geo: P.merge(), board, ...yard };
 }
 
 /** テラス（板張り・石畳）：地面はテラスの高さにならしてある。低い側は石垣と柱、落差のあるふちに手すり */
 export function deckGeometry(P: Parts, hb: HutBox, d: Deck, t: Terrain) {
+  if (d.def.kind === 'gravel' && d.def.bare) return; // ならしただけの地面
   const c0 = Math.cos(hb.rot), s0 = Math.sin(hb.rot), rel = d.rot - hb.rot, cs = Math.cos(d.rot), sn = Math.sin(d.rot);
   const world = (u: number, v: number): [number, number] => [d.x + u * cs + v * sn, d.z - u * sn + v * cs];
   const loc = (u: number, v: number): [number, number] => { const [x, z] = world(u, v); const dx = x - hb.x, dz = z - hb.z; return [dx * c0 - dz * s0, dx * s0 + dz * c0]; };

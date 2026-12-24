@@ -1,6 +1,7 @@
 // 槍ヶ岳山荘の広場と東のふちの柵、南の端のデッキの手すり。描画（render/yarisanso.ts・trail.ts）と、すり抜けの防止（game.ts）で同じ形を使う
 import { trailDistAt, type HutBox, type Terrain } from './terrain.ts';
-import type { Deck } from './hutplace.ts';
+import { yardPlanY, type Deck, type YardPlan } from './hutplace.ts';
+import type { YardGood } from './hutsites.ts';
 
 /** 広場の座標：k は北へ、o は東へ（m） */
 export function yardAxes(D: Deck) {
@@ -14,13 +15,13 @@ export const fenceOut = (D: Deck) => D.hw - 0.25;
 /** 長いすの内側のふちの、柵からの距離 */
 export const BENCH_IN = 1.42;
 /**
- * 柵と、その内側の長い机・長いすが立つ範囲（k の始まりと終わり）。実物は南の端の張り出しの前から、石の道の入り口まで約 13 m（空中写真）。
+ * 柵と、その内側の長い机・長いすが立つ範囲（k の始まりと終わり）。実物は南の端の張り出しの前から、石の道の入り口まで約 14 m（10 m 以上は写真で確か。両端は推定）。
  * 登山道から 1.25 m、長いすも道から 0.45 m（人が曲がって入る北の端は 0.9 m）あける。立てられなければ null
  */
 export function fenceRun(t: Terrain, D: Deck): [number, number] | null {
   const { at } = yardAxes(D), E = fenceOut(D);
   let a: number | null = null, b = 0;
-  for (let k = -D.hd + 0.4; k < D.hd - 3.3; k += 0.2) {
+  for (let k = -D.hd + 0.05; k < D.hd - 3.4; k += 0.1) {
     if (trailDistAt(t, ...at(k, E - BENCH_IN)) > (k > 0 ? 0.9 : 0.45) && trailDistAt(t, ...at(k, E)) > 1.25) { a ??= k; b = k; } else if (a !== null) break;
   }
   return a !== null && b - a > 1.5 ? [a, b] : null;
@@ -34,6 +35,8 @@ const yardDecks = (t: Terrain): Deck[] => {
 };
 /** 広場の床の上なら、その高さ。登山道の石はここには敷かない */
 export function yardY(t: Terrain, x: number, z: number): number | null {
+  const yy = yardPlanY(t.sites, x, z);
+  if (yy !== null) return yy;
   for (const D of yardDecks(t)) {
     const dx = x - D.x, dz = z - D.z;
     if (Math.abs(dx) > 14 || Math.abs(dz) > 14) continue;
@@ -44,7 +47,7 @@ export function yardY(t: Terrain, x: number, z: number): number | null {
 }
 /** 道の線のうち広場にかかる区間を 0.4 m ごとに刻む（ふちでちょうど切るため） */
 export function cutAtYard<T extends { x: number; z: number }>(t: Terrain, pts: T[]): T[] {
-  if (!yardDecks(t).some((D) => pts.some((p) => Math.hypot(p.x - D.x, p.z - D.z) < 16))) return pts;
+  if (!yardDecks(t).some((D) => pts.some((p) => Math.hypot(p.x - D.x, p.z - D.z) < 16)) && !t.sites?.yards.some((y) => pts.some((p) => p.x > y.box[0] - 5 && p.z > y.box[1] - 5 && p.x < y.box[2] + 5 && p.z < y.box[3] + 5))) return pts;
   const out: T[] = [pts[0]];
   for (let i = 1; i < pts.length; i++) {
     const a = pts[i - 1], b = pts[i], n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.4);
@@ -80,6 +83,24 @@ export function deckEdges(t: Terrain): Seg[] {
 }
 
 type Seg = [number, number, number, number];
+
+/** 庭に置く物の、長さ・幅の半分（m）。テーブルは両わきの座面まで */
+export const goodHalf = (g: YardGood): [number, number] => (g.k === 'table' ? [0.9, 0.75] : g.k === 'dial' ? [0.55, 0.55] : g.k === 'sign' ? [1.25, 0.5] : [(g.L ?? 2.4) / 2, 0.22]);
+/** 石垣で囲んだ庭の、ふち（段差のある所）と置いた物の外まわり */
+function planSegs(t: Terrain, y: YardPlan): Seg[] {
+  const out: Seg[] = [];
+  y.poly.forEach(([ax, az], i) => {
+    const [bx, bz] = y.poly[(i + 1) % y.poly.length];
+    if (y.edge[i] !== 'open' && y.edge[i] !== 'hid') out.push([ax, az, bx, bz]);
+  });
+  if (t.season.id === 'winter') return out;
+  for (const g of y.def.goods) {
+    const [x, z] = y.at(g.e, g.s), a = (g.az * Math.PI) / 180, lx = Math.sin(a), lz = -Math.cos(a), [h, w] = goodHalf(g);
+    const p = (u: number, v: number): [number, number] => [x + lx * h * u - lz * w * v, z + lz * h * u + lx * w * v];
+    out.push([...p(-1, -1), ...p(1, -1)], [...p(1, -1), ...p(1, 1)], [...p(1, 1), ...p(-1, 1)], [...p(-1, 1), ...p(-1, -1)]);
+  }
+  return out;
+}
 const cache = new WeakMap<HutBox[], Seg[]>();
 /** 柵とデッキの手すりの線分（世界の座標）。広場の柵が最初で、次に長いすの内側と両端 */
 export function yardFences(t: Terrain): Seg[] {
@@ -93,6 +114,7 @@ export function yardFences(t: Terrain): Seg[] {
       v.push([...at(r[0], E), ...at(r[1], E)], [...at(r[0], I), ...at(r[1], I)], [...at(r[0], I), ...at(r[0], E)], [...at(r[1], I), ...at(r[1], E)]);
     }
     v.push(...deckEdges(t));
+    for (const y of t.sites?.yards ?? []) v.push(...planSegs(t, y));
     cache.set(t.huts, v);
   }
   return v;

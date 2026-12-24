@@ -13,7 +13,7 @@ import type { GameState } from '../sim/state.ts';
 import { LAYER_FAR, LAYER_NEAR, patchMaterial, srgb } from './shared.ts';
 
 import { hash2, treeAt, treeOutside, TREE_SP, type TreeKind } from '../sim/trees.ts';
-import { needleSkin } from './alpine.ts';
+import { closeGround, needleSkin } from './alpine.ts';
 import { inScrub, scrubAt, SCRUB_SP } from '../sim/scrub.ts';
 import { onYard } from '../sim/yards.ts';
 import { makeNoise2 } from '../sim/noise.ts';
@@ -357,6 +357,19 @@ export function createProps(): Props {
         plane.rotation.y = b.board.ry;
         plane.layers.set(LAYER_FAR);
         mesh.add(plane);
+      }
+      for (const q of hb.name ? b.signs ?? [] : []) {
+        const plane = new THREE.Mesh(new THREE.PlaneGeometry(q.w, q.h), patchMaterial(new THREE.MeshLambertMaterial({ map: boardTexture(hb.name, false, q.w / q.h) }), { key: 'hut-board' }));
+        plane.position.set(q.x, q.y, q.z);
+        plane.rotation.y = q.ry;
+        plane.layers.set(LAYER_FAR);
+        mesh.add(plane);
+      }
+      if (b.sand) {
+        const m = new THREE.Mesh(b.sand, patchMaterial(closeGround(new THREE.MeshLambertMaterial({ vertexColors: true })), { key: 'hut-sand', detail: true }));
+        m.receiveShadow = true;
+        m.layers.set(LAYER_FAR);
+        mesh.add(m);
       }
       // 透ける所（入口の風よけの波板）
       if (b.clear) {
