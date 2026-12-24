@@ -774,7 +774,7 @@ export function createHud(o: HudOpts): Hud {
     if (h.winterRoom) li('winterRoom', `${yen(h.winterRoom)}（小屋に人がいない季節に使える避難用の部屋）`);
     li('signal', h.signal ? '小屋の前で入る' : '入らない');
     if (h.cafe) li('cafe', h.cafe);
-    sheetBody.append(sec(open ? '小屋の設備' : 'いまの季節は無人（ゲームの設定）', '<p class="note official">最新の営業情報は各小屋の公式サイトで確認してください。</p>', `<ul class="fac" style="padding:0;margin:0">${rows.join('')}</ul>`, h.note ? `<p class="note">${esc(h.note)}</p>` : ''));
+    sheetBody.append(sec(open ? '小屋の設備' : 'いまの季節は無人（ゲームの設定）', '<p class="note official">最新の営業情報は各小屋の公式サイトで確認してください。</p>', `<ul class="fac" style="padding:0;margin:0">${rows.join('')}</ul>`, `${h.arrive ? `<p class="note">ℹ️ ${esc(h.arrive)}</p>` : ''}${h.note ? `<p class="note">${esc(h.note)}</p>` : ''}`));
     const p = s.player, g = s.gear;
     const checked = s.checkedIn === h.name;
     const btns: HTMLElement[] = [];

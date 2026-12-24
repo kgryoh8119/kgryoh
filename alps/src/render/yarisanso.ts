@@ -24,7 +24,7 @@ const mul = (c: THREE.Color, k: number) => c.clone().multiplyScalar(k);
 const rubble = (_x: number, _y: number, _z: number, tri: number) => tmp.copy(STONE).multiplyScalar(0.74 + 0.42 * hash2(tri >> 1, 7, 41));
 
 /** 四角や三角の面を直接ためる（箱より三角形が少なくてすむ所：壁の目地・窓・屋根の面） */
-class Faces {
+export class Faces {
   pos: number[] = []; nor: number[] = []; col: number[] = []; glow: number[] = [];
   /** 平らな多角形。want の向きが表になる */
   poly(pts: P3[], want: P3, c: THREE.Color, glow = 0) {
@@ -51,7 +51,7 @@ class Faces {
 }
 
 /** 2 点を結ぶ細い棒（手すり・筋かい・棟の押さえ） */
-function beam(P: Parts, a: P3, b: P3, w: number, h: number, c: Shade) {
+export function beam(P: Parts, a: P3, b: P3, w: number, h: number, c: Shade) {
   const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), l = d.length();
   if (l < 0.02) return;
   const g = new THREE.BoxGeometry(w, h, l);

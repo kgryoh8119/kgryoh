@@ -1,6 +1,8 @@
 // 小屋の敷地：実物の棟の位置（hutsites.ts）に床の高さを決め、まわりの地形を細かい標高（hutdem.ts）と整地で合わせる。
 // 地形・登山道を作る前に 1 回だけ計算し（prepareHutSites）、heightBase（terrain.ts）が siteHeight を通して使う
 import { HUT_DEM, HUT_DEM_STEP } from './hutdem.ts';
+import { ROUTE_BLDS, bldXZ, terracesOf } from './routehuts.ts';
+import { ROUTE_YARDS, besideXZ } from './routebits.ts';
 import { hutSite, HELIPADS, type HutSite, type SiteBlock, type SiteDeck } from './hutsites.ts';
 
 /** 入口の階より下の階（斜面の低い側だけ）。u は幅、v は長さの向きの範囲 */
@@ -149,8 +151,6 @@ export function prepareHutSites(meta: { lonW: number; latN: number; mLon: number
     reach(p.x - w, p.z - d, p.x + w, p.z + d, (c) => c.pads.push(p));
   };
   for (const d of S.dems) reach(d.x0, d.z0, d.x0 + d.n * HUT_DEM_STEP, d.z0 + d.n * HUT_DEM_STEP, (c) => c.dems.push(d));
-  // 棟の表・ヘリポートは北アルプスだけ。練習の山は建物の外形（buildings.ts）で建てる
-  if (region !== 'alps') return S;
   /** 整地する前の、敷地の自然な地面 */
   const nat = (x: number, z: number) => { let y = base(x, z); for (const d of S.dems) y = demHeight(d, x, z, y); return y; };
   const add = (p: Omit<Pad, 'cs' | 'sn'> & { rot: number }) => {
@@ -158,6 +158,29 @@ export function prepareHutSites(meta: { lonW: number; latN: number; mLon: number
     S.pads.push(k);
     putPad(k);
   };
+  // 地図に外形のない建物（routehuts.ts）：床より高い土を切り、前のデッキの下をならす
+  const routePads = () => {
+    for (const b of ROUTE_BLDS) if (b.region === region && b.floor !== undefined) {
+      const { x, z } = bldXZ(b, meta), rot = azRot(b.az), cs = Math.cos(rot), sn = Math.sin(rot);
+      for (const q of b.pads ?? []) add({ x: x + q.u * cs + q.v * sn, z: z - q.u * sn + q.v * cs, rot, hw: q.hw, hd: q.hd, y: q.y, kind: 'flat', r: 0 });
+      add({ x, z, rot, hw: b.W / 2, hd: b.L / 2, y: b.floor - 0.15, kind: 'cut', r: 0 });
+    }
+    // 道のわきの小さな広場（routebits.ts）
+    for (const q of ROUTE_YARDS) if (q.region === region) {
+      const c = besideXZ(meta, q.at, 0), p = besideXZ(meta, q.at, q.off, q.on);
+      add({ x: p.x, z: p.z, rot: Math.atan2(p.dx, p.dz), hw: q.hw, hd: q.hd, y: nat(c.x, c.z) + q.dy, kind: 'flat', r: 0 });
+    }
+  };
+  // 棟の表・ヘリポートは北アルプスだけ。練習の山は建物の外形（buildings.ts）で建てる（前の広場・デッキと、床の下に出る山側の土だけ、ここでならす）
+  if (region !== 'alps') {
+    for (const h of terracesOf(region)) {
+      const cs = Math.cos(h.rot), sn = Math.sin(h.rot);
+      add({ x: h.x, z: h.z, rot: h.rot, hw: h.hw, hd: h.hd, y: h.floor - 0.15, kind: 'cut', r: 0 });
+      for (const q of h.yards) add({ x: h.x + q.u * cs + q.v * sn, z: h.z - q.u * sn + q.v * cs, rot: h.rot, hw: q.hw, hd: q.hd, y: q.y, kind: 'flat', r: 0 });
+    }
+    routePads();
+    return S;
+  }
   const cuts: (() => void)[] = [];
   const used = new Map<string, number>();
   for (const pl of places) {
@@ -247,6 +270,7 @@ export function prepareHutSites(meta: { lonW: number; latN: number; mLon: number
     add({ x, z, rot: 0, hw: 0, hd: 0, y: ys[5], kind: 'flat', r: h.r + 0.7 });
   }
   for (const f of cuts) f();
+  routePads();
   // 下の階：整地が全部済んだ地面で、低い側に階を足せる所を探す
   const now = (x: number, z: number) => siteHeight(S, x, z, base(x, z));
   const fills: (Omit<Pad, 'cs' | 'sn'> & { rot: number })[] = [];

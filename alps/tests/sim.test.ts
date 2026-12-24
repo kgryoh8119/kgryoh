@@ -770,7 +770,9 @@ describe('山小屋', () => {
     expect(clinicOpen(hutInfo('槍ヶ岳山荘')!, SEASONS.summer)).toBe(true);
     expect(clinicOpen(hutInfo('槍ヶ岳山荘')!, SEASONS.autumn)).toBe(false);
     const all = [...HUTS, ...PRACTICE.flatMap((r) => r.huts)];
-    for (const h of all) expect(JSON.stringify(h), h.name).not.toMatch(/営業|予約|\d+月|\d+\/\d+|通年|休業/);
+    // 着いたときの知らせ（arrive）は、堀山の家の火災の注意書きだけ
+    expect(all.filter((h) => h.arrive).map((h) => h.name)).toEqual(['堀山の家']);
+    for (const h of all) expect(JSON.stringify({ ...h, arrive: undefined }), h.name).not.toMatch(/営業|予約|\d+月|\d+\/\d+|通年|休業/);
     expect(new Set(HUTS.map((h) => h.lodge).filter(Boolean)).size).toBe(1);
   });
 });

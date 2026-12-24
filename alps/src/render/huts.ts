@@ -8,6 +8,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { heightAt, trailDistAt, type Terrain, type HutBox } from '../sim/terrain.ts';
 import { hash2 } from '../sim/trees.ts';
 import { blockGeometry } from './hutblock.ts';
+import { isRouteHut, routeHut } from './routehuts.ts';
 
 type Kind = 'chalet' | 'siding' | 'board';
 interface Style {
@@ -165,6 +166,7 @@ export function deckFits(f: number, W: number, deckD: number, deckL: number, dzc
 /** 1 軒の小屋（小屋の座標。x は横＝登山道の側、z は長い向き） */
 export function hutGeometry(hb: HutBox, t: Terrain): HutBuild {
   if (hb.block) return blockGeometry(hb, hb.block, t);
+  if (isRouteHut(hb)) return routeHut(hb, t);
   const winter = t.season.id === 'winter';
   const st = styleOf(hb, winter);
   const P = new Parts();

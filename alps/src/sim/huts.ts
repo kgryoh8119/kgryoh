@@ -39,6 +39,8 @@ export interface HutInfo {
   /** 確かめられた項目 */
   verified: Facility[];
   note?: string;
+  /** はじめて着いたときに出す注意書き */
+  arrive?: string;
   /** 休憩だけの小屋 */
   restOnly?: boolean;
 }

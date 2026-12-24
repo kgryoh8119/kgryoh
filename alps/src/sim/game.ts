@@ -1266,6 +1266,7 @@ function checkPlace(s: GameState) {
         s.visited.add(hut);
         s.events.push({ type: 'arrive', placeId: hut });
         say(s, `${pl.name}に着いた（${clockText(s.clock)}）`, 'good', 2);
+        if (pl.hut?.arrive) say(s, pl.hut.arrive, 'info', 6);
         // 歩荷：人のいる小屋に荷を届けると運び賃
         const hi = pl.kind === 'hut' ? hutAt(s) : null;
         if (p.fit.skills?.includes('porter') && hi?.hut?.shop && hi.open) {

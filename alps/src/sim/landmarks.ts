@@ -15,6 +15,8 @@ import { TONO_AT, practiceOf } from './practice.ts';
 import { layoutTono, tonoOpen, type Tono } from './tonodake.ts';
 import type { RegionId } from './regions.ts';
 import { STEPS, TRIPLE } from './alpsgear.ts';
+import { terracesOf } from './routehuts.ts';
+import { bitSolid, routeBits, type RouteBit } from './routebits.ts';
 import { DAM, ICHI, ICHI_BLDS, ICHI_LOTS, ICHI_SPOTS, ichiXZ } from './ichi.ts';
 import { addBuildings, bldsNear, seat, type BldKind } from './buildings.ts';
 import { F, S, V, heightBase, insideHut, nearestTrail, trailDistAt, type HutBox, type Terrain } from './terrain.ts';
@@ -119,6 +121,8 @@ export interface Marks {
   crops: (XZ & { s: number; seed: number })[];
   /** 穂高神社奥宮の鳥居（yaw は通る向き） */
   okuTorii: (XZ & { yaw: number }) | null;
+  /** 2 つのルートの道ばたの小物（routebits.ts） */
+  things: RouteBit[];
   /** 木を生やさない所（線路と索道の下、見晴らし）。5 m 四方の番号 */
   noTree: Set<number>;
 }
@@ -268,7 +272,6 @@ const DEFS: Partial<Record<RegionId, Def>> = {
     seats: [
       { at: [35.44385, 139.14153], r: 26, tables: 4, benches: 6 },
       { at: [35.47436, 139.16269], r: 18, tables: 3, benches: 2 },
-      { at: [35.44571, 139.16246], r: 22, tables: 3, benches: 4 },
     ],
 // 大倉：バスの転回場は、地図の輪になった道（半径 16 m ほど）。建物は地理院の外形、使い方は OpenStreetMap の停留所・トイレ・食堂の点から
     // 広場・駐車場・畑・植え込みの形は、国土地理院の空中写真を見て決めた（数 m の読み取りの誤差がある）
@@ -472,7 +475,7 @@ export function addLandmarks(t: Terrain) {
   const def = DEFS[t.region.id];
   if (!def) return;
   const xz = toXZ(t);
-  const M: Marks = { rails: [], ropes: [], plazas: [], worn: [], tables: [], benches: [], tono: null, fences: [], dikes: [], boards: [], terminal: null, bridge: null, deer: [], bits: [], cars: [], buses: [], statue: null, crops: [], okuTorii: null, noTree: new Set() };
+  const M: Marks = { rails: [], ropes: [], plazas: [], worn: [], tables: [], benches: [], tono: null, fences: [], dikes: [], boards: [], terminal: null, bridge: null, deer: [], bits: [], cars: [], buses: [], statue: null, crops: [], okuTorii: null, things: [], noTree: new Set() };
   t.marks = M;
   const peak = (n: string) => t.places.find((p) => p.name === n && p.kind === 'peak');
   const inBox = (x: number, z: number, m: number) => t.huts.some((hb) => insideHut(hb, x, z, m)) || bldsNear(t, x, z, m).some((hb) => insideHut(hb, x, z, m));
@@ -481,6 +484,14 @@ export function addLandmarks(t: Terrain) {
   for (const q of def.rails ?? []) M.rails.push(rail(t, q.pts.map(xz), q.tunnels.map(([a, b]) => [xz(a), xz(b)])));
   for (const q of def.ropes ?? []) M.ropes.push(rope(t, q, q.posts.map(xz)));
   for (const q of def.plazas ?? []) M.plazas.push({ ...xz(q.at), r: q.r, kind: q.kind, rect: q.rect });
+  // 小屋の前の広場
+  for (const h of terracesOf(t.region.id)) for (const q of h.yards) if (q.kind === 'gravel') {
+    const cs = Math.cos(h.rot), sn = Math.sin(h.rot);
+    M.plazas.push({ x: h.x + q.u * cs + q.v * sn, z: h.z - q.u * sn + q.v * cs, r: Math.hypot(q.hw, q.hd) + 1, kind: 'gravel', rect: [q.hw + 0.6, q.hd + 0.6, h.rot], c: q.c });
+  }
+  // 2 つのルートの道ばたの小物
+  M.things = routeBits(t);
+  for (const q of M.things) { const s = bitSolid(q); if (s) solid(t, q, ...s); }
   for (const q of def.worn ?? []) { const p = peak(q.peak); if (p) M.worn.push({ x: p.x, z: p.z, r: q.r, k: q.k, red: !!q.red }); }
   for (const q of def.fences ?? []) M.fences.push(q.map(xz));
 
@@ -677,6 +688,7 @@ export function addLandmarks(t: Terrain) {
   if (t.kappa) for (const [x, z, r] of tasClear()) clear(x, z, r);
   // 新村橋：川原と流れ、たもとの道
   if (t.shin) for (const [u, v, r] of shiClear()) { const [x, z] = shiXZ(u, v); clear(x, z, r); }
+  for (const q of M.things) clear(q.x, q.z, q.kind === 'guide' || q.kind === 'wall' || q.kind === 'gabion' ? 3 : 1);
   // 短い橋：床とたもと、沢の底
   for (const [x, z, r] of spanClear(t.spans)) clear(x, z, r);
   for (const q of M.plazas) for (let dz = -q.r; dz <= q.r; dz += 4) for (let dx = -q.r; dx <= q.r; dx += 4) if (plazaU(q, q.x + dx, q.z + dz) < 1) M.noTree.add(cut(q.x + dx, q.z + dz));

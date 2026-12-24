@@ -39,6 +39,8 @@ export interface SiteBlock {
   small?: boolean;
   /** 名前の看板を付ける棟（なければ本館） */
   board?: boolean;
+  /** 棟の役（style: 'route' の描き分け。render/routehuts.ts） */
+  part?: string;
   // ---- ここから下は、棟ごとに作り分ける小屋（HutSite.style）だけ。描き方は render/yarisanso.ts
   /** 壁の材：panel 平らなパネル・board 横板・vboard 縦板・tin トタン・block コンクリートブロック */
   mat?: 'panel' | 'board' | 'vboard' | 'tin' | 'block';
@@ -97,8 +99,8 @@ export interface HutSite {
   tanks?: number;
   /** 屋根に太陽光パネルを載せる棟の番号 */
   solar?: number[];
-  /** 棟ごとに材と屋根の形を作り分ける小屋（render/yarisanso.ts） */
-  style?: 'sanso';
+  /** 棟ごとに材と屋根の形を作り分ける小屋（sanso は render/yarisanso.ts、route は render/routehuts.ts） */
+  style?: 'sanso' | 'route';
 }
 
 const WHITE: Rgb = [232, 228, 218], DARK: Rgb = [58, 46, 40], ALU: Rgb = [198, 200, 202];
@@ -242,17 +244,29 @@ const DETAILED: Record<string, HutSite> = {
   // 地理院の建物の外形は建て替え前のもので、空中写真の棟と形も位置も違う。棟と広場は空中写真（この場所では登山道のデータと合う）から。
   // 灰色の金属の屋根の大きな 2 棟、西に石敷きの広場。階数と壁の色は推定
   横尾山荘: {
-    lat: 36.29336, lon: 137.69929, kind: 'board', wall: [120, 88, 62], trim: DARK, roof: [104, 102, 108],
+    lat: 36.29336, lon: 137.69929, kind: 'board', wall: [168, 100, 70], trim: DARK, roof: [104, 102, 108], style: 'route',
     blocks: [
       { e: -9, s: 1.5, L: 25, W: 12.5, az: 119, fl: 2, main: true, front: 299, pitch: 0.35 },
       { e: 5.8, s: -23.1, L: 34, W: 12.5, az: 119, fl: 2, pitch: 0.35 },
       { e: -9.5, s: -19.4, L: 11, W: 8.6, az: 119, fl: 2, pitch: 0.35 },
       { e: -4, s: 24, L: 13, W: 10, az: 119, fl: 1, pitch: 0.35, roof: [168, 166, 164] },
       { e: 9.5, s: -6, L: 8, W: 6.5, az: 119, fl: 1, pitch: 0.3, roof: [70, 98, 92] },
-      { e: -25, s: 17, L: 8, W: 7, az: 119, fl: 1, small: true, pitch: 0.35, roof: [112, 104, 112] },
+      { e: -25, s: 17, L: 8, W: 7, az: 119, fl: 1, small: true, front: 299, pitch: 0.5, roof: [112, 104, 112], part: 'wc' },
       { e: -32.4, s: 25.8, L: 5, W: 4.6, az: 119, fl: 1, small: true, pitch: 0.35, roof: [88, 82, 92] },
     ],
     decks: [{ e: -27, s: -7, L: 16, W: 10, az: 29, kind: 'stone', rail: false }],
+  },
+  // 棟の並びは空中写真から：濃い灰色の切妻の本館、東に片流れ屋根の売店と砂利の庭、その山側の細長い棟、西の小さな棟。
+  // 壁・張り出し窓・玄関の柱・机は写真から。床の高さと奥行き、庭の広さは推定
+  槍沢ロッヂ: {
+    lat: 36.318267, lon: 137.683625, kind: 'board', wall: [142, 84, 62], trim: DARK, roof: [70, 68, 72], style: 'route',
+    blocks: [
+      { e: -2.08, s: -2.05, L: 27, W: 13, az: 103.6, fl: 2, main: true, front: 103.6, y: 1828.8, pitch: 0.42, part: 'main' },
+      { e: 15.6, s: 6.45, L: 6, W: 5, az: 103.6, fl: 1, small: true, front: 13.6, y: 1828.45, part: 'shop' },
+      { e: 22.8, s: -0.4, L: 16, W: 3.6, az: 103.6, fl: 1, small: true, front: 193.6, y: 1828.45, part: 'long' },
+      { e: -27, s: -2.3, L: 9, W: 6, az: 103.6, fl: 1, front: 193.6, pitch: 0.4, part: 'store' },
+    ],
+    decks: [{ e: 21.5, s: 6.3, L: 18, W: 6.4, az: 103.6, kind: 'gravel', dy: -0.4, rail: false, bare: true }],
   },
   // 地理院の建物の外形がないので、空中写真の屋根から（雪の時期の写真。赤い屋根の端が見える）。階数・壁の色・入口は推定
   黒部五郎小舎: {
@@ -275,7 +289,7 @@ const PLAIN: Record<string, { roof: Rgb; wall?: Rgb; fl?: number }> = {
   鏡平山荘: { roof: [172, 66, 76], fl: 2 }, ワサビ平小屋: { roof: [180, 78, 72], fl: 2 }, 槍平小屋: { roof: [172, 76, 74], fl: 2 },
   殺生小屋: { roof: [172, 62, 52], fl: 2 }, ヒュッテ大槍: { roof: [180, 88, 84], fl: 2 }, 岳沢小屋: { roof: [172, 60, 58] },
   晴嵐荘: { roof: [104, 124, 134] }, ヒュッテ西岳: { roof: [186, 88, 90], fl: 2 }, 湯俣山荘: { roof: [150, 74, 66] },
-  大天井ヒュッテ: { roof: [186, 84, 58] }, 槍沢ロッヂ: { roof: [64, 62, 68], fl: 2 },
+  大天井ヒュッテ: { roof: [186, 84, 58] }, 
   徳澤園: { roof: [150, 86, 74], fl: 2 }, 徳沢ロッヂ: { roof: [92, 88, 98], fl: 2 }, 大天荘: { roof: [178, 92, 66], fl: 2 },
   合戦小屋: { roof: [48, 104, 90], wall: [64, 50, 42] }, 常念小屋: { roof: [184, 92, 64], fl: 2 }, 蝶ヶ岳ヒュッテ: { roof: [188, 96, 70], fl: 2 },
   大滝山荘: { roof: [112, 90, 78] },
@@ -283,24 +297,36 @@ const PLAIN: Record<string, { roof: Rgb; wall?: Rgb; fl?: number }> = {
 };
 const WALLS: Rgb[] = [[112, 80, 54], [118, 62, 48], [92, 70, 54], [138, 104, 74]];
 /** 地理院の注記の名前 → 小屋の名前 */
-const GSI_NAME: Record<string, string> = { 槍沢ロッヂ: '槍沢ロッジ', 徳澤園: '徳沢園' };
+const GSI_NAME: Record<string, string> = { 槍沢ロッヂ: '槍沢ロッジ', 徳澤園: '徳沢園', 横尾避難小屋: '避難小屋#1' };
+
+/** 外形は地理院のデータのまま、棟ごとの形と色だけを作り分ける小屋（番号は外形の順） */
+const OWN_LOOK: Record<string, { site: Partial<HutSite>; parts: Record<number, Partial<SiteBlock>> }> = {
+  // 本館（西の広い切妻の棟）：黒に近い焦げ茶の板壁、白い窓枠、2 階のベランダ、前に白い日よけとデッキ。ほかの棟は赤い屋根
+  徳澤園: { site: { style: 'route', decks: [{ e: -21.6, s: -1.9, L: 13, W: 4.4, az: 159.3, kind: 'wood', dy: -0.12, rail: false, bare: true }] }, parts: { 0: { part: 'long' }, 1: { part: 'honkan', front: 249.3, pitch: 0.42, roof: [122, 62, 50] } } },
+  // 灰色に枯れた縦板と丸太の柱、石積みの土台
+  横尾避難小屋: { site: { style: 'route' }, parts: {} },
+};
 
 /** 小屋の表を引く（地図の注記の名前でも、小屋の公式の名前でも） */
 export function hutSite(name: string): HutSite | null {
-  if (DETAILED[name]) return DETAILED[name];
+  /** 公式の名前 */
+  const key = Object.keys(GSI_NAME).find((k) => GSI_NAME[k] === name) ?? name;
+  if (DETAILED[key]) return DETAILED[key];
   const g = HUT_GSI[GSI_NAME[name] ?? name];
   if (!g) return null;
-  const pl = PLAIN[Object.keys(GSI_NAME).find((k) => GSI_NAME[k] === name) ?? name];
+  const pl = PLAIN[key];
   const shelter = /避難小屋/.test(name);
   const [lat, lon] = g[0];
   const kLon = 111320 * Math.cos((lat * Math.PI) / 180);
   let h = 0;
   for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  const own = OWN_LOOK[key];
   return {
+    ...own?.site,
     lat, lon, kind: shelter ? 'metal' : 'board', wall: pl?.wall ?? WALLS[h % 4], trim: h % 2 ? WHITE : DARK, roof: pl?.roof ?? [120, 70, 62],
     blocks: g.slice(0, 8).map(([la, lo, L, W, az], i) => ({
       e: (lo - lon) * kLon, s: (lat - la) * 110950, L, W, az,
-      fl: L * W >= 90 ? pl?.fl ?? 1 : 1, main: i === 0, small: i > 0 && L * W < 45, below: i === 0 || L * W > 60 ? 1 : 0, pitch: 0.4,
+      fl: L * W >= 90 ? pl?.fl ?? 1 : 1, main: i === 0, small: i > 0 && L * W < 45, below: own ? 0 : i === 0 || L * W > 60 ? 1 : 0, pitch: 0.4, ...own?.parts[i],
     })),
   };
 }

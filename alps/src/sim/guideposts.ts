@@ -16,6 +16,24 @@ const OSM_POSTS: LL[] = [
   [36.2938, 137.6478], [36.29537, 137.66041], [36.29419, 137.66275], [36.29382, 137.66345], [36.25264, 137.66618], [36.24982, 137.6672],
 ];
 
+/**
+ * 現地の板の字に合わせる道標（記録と案内の写真で読めた字。道のりは板のまま）。az は板の向き（方位）。
+ * 近く（r m）に計算で作った道標があれば、同じ向きの板の字を置きかえる。なければ、ここに立てる
+ */
+const FIXED: { region: string; at: LL; r: number; yari?: boolean; tag?: string; arms?: [name: string, km: number, az: number][]; side?: 1 | -1 }[] = [
+  // 大倉尾根：雑事場ノ平、一本松、天神尾根分岐、金冷シ
+  { region: 'tanzawa', at: [35.418070, 139.162257], r: 5, side: -1, arms: [['塔ノ岳', 4.7, 345]] },
+  { region: 'tanzawa', at: [35.423386, 139.165253], r: 5, arms: [['塔ノ岳', 4, 22], ['大倉バス停', 3, 202]] },
+  { region: 'tanzawa', at: [35.439760, 139.163290], r: 30, arms: [['塔ノ岳', 1.8, 350], ['大倉バス停', 5.2, 179]] },
+  { region: 'tanzawa', at: [35.449831, 139.160924], r: 30, arms: [['塔ノ岳', 0.6, 32], ['鍋割山', 2.2, 216], ['大倉', 6.4, 138]] },
+  // 槍沢：槍見河原、一ノ俣、二ノ俣、大曲り（字は計算、見た目だけ）と、槍沢ロッヂの下の広場
+  { region: 'alps', at: [36.31067, 137.70067], r: 20, yari: true, tag: '槍見河原' },
+  { region: 'alps', at: [36.31464, 137.6985], r: 20, yari: true, tag: '一ノ俣' },
+  { region: 'alps', at: [36.31616, 137.6951], r: 20, yari: true, tag: '二ノ俣' },
+  { region: 'alps', at: [36.33055, 137.67053], r: 20, yari: true, tag: '大曲り' },
+  { region: 'alps', at: [36.318205, 137.683330], r: 3, side: -1, yari: true, tag: '槍沢ロッヂ', arms: [['槍ヶ岳', 5.9, 306]] },
+];
+
 /** 間違えやすい分岐。avoid は入り込みやすい先の地名 */
 const TRICKY: { region: string; at: LL; why: string }[] = [
   { region: 'tanigawa', at: [36.83295, 138.931], why: '下りでは、天神平へ下る道と西黒尾根を取り違えやすい' },
@@ -44,6 +62,9 @@ export interface GuidePost {
   arms: Arm[];
   /** 位置を地図のデータで確かめた */
   sure: boolean;
+  /** 槍沢の道標：焦げ茶の柱と板に白い字、下に黄色の帯。tag は柱の黄色い地名札 */
+  yari?: boolean;
+  tag?: string;
   tricky?: string;
 }
 
@@ -134,6 +155,23 @@ export function buildGuideposts(t: Terrain): GuidePost[] {
     if (best.d < 0.2) continue;
     const tr = TRICKY.find((q) => q.region === t.region.id && Math.hypot(ll(q.at).x - c.x, ll(q.at).z - c.z) < 40);
     out.push({ id: `post:${Math.round(c.x)}:${Math.round(c.z)}`, x: best.x, z: best.z, cx: c.x, cz: c.z, arms, sure: c.sure, tricky: tr?.why });
+  }
+  for (const f of FIXED) if (f.region === t.region.id) {
+    const c = ll(f.at), dir = (az: number) => ({ dx: Math.sin((az * Math.PI) / 180), dz: -Math.cos((az * Math.PI) / 180) });
+    // かかる時間は、登り 2 km/h・下り 3.5 km/h の目安
+    const arm = ([name, km, az]: [string, number, number], i: number): Arm => ({ name, km, h: km / (i ? 3.5 : 2), ...dir(az) });
+    let q = out.filter((p) => Math.hypot(p.cx - c.x, p.cz - c.z) < f.r).sort((a, b) => Math.hypot(a.cx - c.x, a.cz - c.z) - Math.hypot(b.cx - c.x, b.cz - c.z))[0];
+    if (!q) {
+      if (!f.arms) continue;
+      const hit = nearestTrail(t, c.x, c.z), d = dir(f.arms[0][2]), s = f.side ?? 1, w = hit.trail.kind === 'path' ? 1.7 : 2.8;
+      q = { id: `post:${Math.round(c.x)}:${Math.round(c.z)}`, x: hit.pt.x - d.dz * w * s, z: hit.pt.z + d.dx * w * s, cx: c.x, cz: c.z, arms: f.arms.map(arm), sure: true };
+      out.push(q);
+    } else if (f.arms) {
+      // 書いてある向きの板は、その字に。ほかの向きの板は、計算のまま残す
+      const own = f.arms.map(arm), rest = q.arms.filter((a) => own.every((b) => a.name !== b.name && a.dx * b.dx + a.dz * b.dz < 0.8));
+      q.arms = [...own, ...rest].sort((a, b) => a.km - b.km);
+    }
+    q.yari = f.yari; q.tag = f.tag;
   }
   return out;
 }

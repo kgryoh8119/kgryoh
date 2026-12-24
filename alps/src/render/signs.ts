@@ -350,7 +350,7 @@ function makeSign(pl: Place, t: Terrain): THREE.Group {
 }
 
 /** 道標の板の字（焦げ茶に白） */
-function armTexture(text: string): THREE.CanvasTexture {
+function armTexture(text: string, yari = false): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 384; c.height = 72;
   const g = c.getContext('2d')!;
@@ -360,7 +360,9 @@ function armTexture(text: string): THREE.CanvasTexture {
   const size = Math.min(44, Math.floor(360 / Math.max(1, [...text].length)));
   g.font = `bold ${size}px "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif`;
   g.textBaseline = 'middle';
-  g.fillText(text, 14, c.height / 2 + 2);
+  g.fillText(text, 14, yari ? 30 : c.height / 2 + 2);
+  // 槍沢の道標：字の下に黄色の帯
+  if (yari) { g.fillStyle = '#e8b722'; g.fillRect(0, 58, c.width, 14); }
   const tx = new THREE.CanvasTexture(c);
   tx.colorSpace = THREE.SRGBColorSpace;
   tx.anisotropy = 4;
@@ -413,19 +415,39 @@ function makeGuidepost(hb: HutBox, t: Terrain): THREE.Group | null {
   return armPost(t, p0.x + nx * 1.3, p0.z + nz * 1.3, arms);
 }
 
+/** 柱の黄色い地名札（縦書き）。柱の 2 つの面（道の前後から見える向き）に付ける */
+function tagPlates(text: string, yaw: number): THREE.Mesh[] {
+  const c = document.createElement('canvas'), t = [...text], H = 0.13 * t.length + 0.06;
+  c.width = 64; c.height = Math.round((64 * H) / 0.12);
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#ecbd2a'; g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = '#221a10'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = 'bold 50px "Hiragino Sans", "Noto Sans JP", sans-serif';
+  t.forEach((q, i) => g.fillText(q, 32, c.height * ((i + 0.5) / t.length) * 0.94 + c.height * 0.03));
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
+  return [0, 1, 2, 3].map((k) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.12, H), new THREE.MeshLambertMaterial({ map })), a = yaw + (k * Math.PI) / 2;
+    m.position.set(Math.sin(a) * 0.068, 0.6 + H / 2, Math.cos(a) * 0.068); m.rotation.y = a;
+    return m;
+  });
+}
+
 /** 柱と、行き先の板 */
-function armPost(t: Terrain, x: number, z: number, arms: { name: string; km: number; dx: number; dz: number }[]): THREE.Group {
+function armPost(t: Terrain, x: number, z: number, arms: { name: string; km: number; dx: number; dz: number }[], o: { yari?: boolean; tag?: string } = {}): THREE.Group {
   const g = new THREE.Group();
   g.position.set(x, heightAt(t, x, z), z);
   g.userData.post = true;
-  const post = new THREE.Mesh(new THREE.BoxGeometry(0.13, 2.1, 0.13).translate(0, 1.05, 0), boardMat);
+  const post = new THREE.Mesh(new THREE.BoxGeometry(0.13, o.yari ? 2.45 : 2.1, 0.13).translate(0, o.yari ? 1.225 : 1.05, 0), boardMat);
   g.add(post);
+  if (o.tag) g.add(...tagPlates(o.tag, Math.atan2(-arms[0].dz, arms[0].dx)));
+  if (o.yari) post.rotation.y = Math.atan2(-arms[0].dz, arms[0].dx);
   arms.forEach((a, k) => {
     const arm = new THREE.Group();
-    arm.position.y = 1.75 - k * 0.3;
+    arm.position.y = (o.yari ? 2.2 : 1.75) - k * (o.yari ? 0.27 : 0.3);
     // 板の向き：x を行き先へ
     arm.rotation.y = Math.atan2(-a.dz, a.dx);
-    const tex = armTexture(`${a.name} ${a.km.toFixed(1)}km`);
+    const tex = armTexture(`${a.name} ${a.km.toFixed(1)}km`, o.yari);
     const mat = new THREE.MeshLambertMaterial({ map: tex });
     const L = 1.15, H = 0.2;
     const board = new THREE.Mesh(new THREE.BoxGeometry(L, H, 0.035).translate(L / 2 + 0.05, 0, 0), boardMat);
@@ -485,7 +507,7 @@ export function createSigns(): Signs {
       }
       for (const q of guideposts(t)) {
         const d = Math.hypot(q.x - x, q.z - z);
-        if (d < 180 && !live.has(q.id)) { const g = armPost(t, q.x, q.z, q.arms); live.set(q.id, g); group.add(g); }
+        if (d < 180 && !live.has(q.id)) { const g = armPost(t, q.x, q.z, q.arms, q); live.set(q.id, g); group.add(g); }
         else if (d > 260 && live.has(q.id)) drop(q.id);
       }
       // 道ばたの道標は、描いている地面に立てる（車道のわきは、山側を削ってある）

@@ -11,6 +11,7 @@ import { shiXZ } from './shinmura.ts';
 import { TAS } from './tashiro.ts';
 import { spanXZ, type SpanStyle } from './spans.ts';
 import { wayPoint } from './ways.ts';
+import type { RouteBitKind } from './routebits.ts';
 import { HAISHO, OKU, TORII } from './okumiya.ts';
 import { fromLonLat, placeByName, type Terrain } from './terrain.ts';
 
@@ -53,8 +54,36 @@ const HUT: Record<string, Row> = {
   燕山荘: ['建物', 'verified', '棟の並び・色・玄関の向きは確かめた。敷地の高低は 15 m 間隔の地形のまま', ['vector', 'photo', 'yamap']],
   南岳小屋: ['建物', 'verified', '棟の並び・色は確かめた。別棟の用途は推定', ['vector', 'photo', 'yamap']],
   西穂山荘: ['建物', 'verified', '棟の並び・色・本館の 3 階建ては確かめた', ['vector', 'photo', 'yamap']],
-  横尾山荘: ['建物', 'estimated', '屋根の並びと色は空中写真から。階数・壁の色・入口は推定', ['photo']],
+  横尾山荘: ['建物', 'estimated', '屋根の並びと色は空中写真、赤茶の板壁と妻の飾りの木は記録の写真から。階数・窓・入口、トイレがどの棟かは推定', ['photo', 'pics']],
+  横尾避難小屋: ['建物', 'estimated', '位置と大きさは地図の外形、枯れた縦板・丸太の柱・石積みは記録の写真から。窓と戸の並びは推定', ['vector', 'pics']],
+  槍沢ロッヂ: ['建物', 'estimated', '棟の位置と大きさは地図の外形と空中写真、赤茶の横板・黒っぽい屋根・張り出し窓・売店の棟・砂利の庭は記録の写真から。床の高さ、庭の広さ、山側の細長い棟の使い方は推定', ['vector', 'photo', 'pics']],
+  徳澤園: ['建物', 'estimated', '棟の位置と大きさは地図の外形、本館の濃い板壁・白い窓枠・2 階のベランダは記録の写真から。本館のほかの棟の壁と、窓の数は推定', ['vector', 'pics']],
   黒部五郎小舎: ['建物', 'estimated', '屋根の並びは空中写真から（2 m ほどのずれ）。階数・壁・入口は推定', ['photo']],
+};
+/** 大倉尾根の小屋（routehuts.ts） */
+const HUT_OKURA: Record<string, Row> = {
+  花立山荘: ['建物', 'estimated', '位置と大きさは地図の外形、白い横板・朱色の屋根のふち・黒い窓・前の砂利の広場は記録の写真から。床の高さと奥の 2 階の広さは推定', ['vector', 'pics']],
+  見晴茶屋: ['建物', 'estimated', '位置と大きさは地図の外形、焦げ茶の横板・黒っぽい屋根・木のデッキは記録の写真から。デッキの広さと窓の並びは推定', ['vector', 'pics']],
+  駒止茶屋: ['建物', 'estimated', '位置と大きさは地図の外形から。緑の壁は文だけで確かめた。緑の濃さ、屋根の色、窓の並びは推定', ['vector', 'search']],
+  堀山の家: ['建物', 'estimated', '現実の小屋は 2026 年 1 月の火災で焼失した。ゲームの形は火災の前の写真から。位置と大きさは地図の外形。2 階の広さと屋根の傾きは推定', ['vector', 'pics']],
+};
+/** 専用の形で描く建物（routehuts.ts の ROUTE_BLDS。離れた棟は、まとめて 1 つに書く） */
+const OWN: Record<string, Row> = {
+  babahut: ['ババ平の石の小屋とトイレ', 'estimated', '位置は空中写真、丸石の壁・赤い屋根・石垣・水場は記録の写真から。向き、床の高さ、石垣の並びは推定', ['photo', 'pics']],
+  myojinkan: ['明神館', 'estimated', '位置と大きさは地図の外形と空中写真、白い壁に焦げ茶の柱・2 階の長いベランダは記録の写真から。高さと、奥の 2 棟の形は推定', ['vector', 'photo', 'pics']],
+  kannon: ['観音茶屋', 'estimated', '小屋は空中写真の屋根と案内記事の写真から。トイレ・デッキ・祠の細かい位置と大きさは推定', ['photo', 'pics']],
+  tanbase: ['丹沢ベースの小屋', 'estimated', 'あることと道のりは記録から。道のどちら側か、大きさと形は推定', ['yamap']],
+};
+/** 道ばたの小物（routebits.ts）：まとめて 1 か所に書く */
+const BIT: Partial<Record<RouteBitKind, Row>> = {
+  num: ['番号標識', 'estimated', '12 本の場所は記録から、あいだは等間隔に割った。道のどちら側かは推定。電話番号と団体名は入れていない', ['yamap', 'pics']],
+  pillar: ['登山口の門柱と案内板', 'estimated', '石の門柱と字、案内板があることは写真から。大きさ、向き、絵地図の中身は推定', ['pics']],
+  tap: ['配水場の柵と蛇口', 'estimated', 'あることは記録から。形と細かい位置は推定', ['yamap']],
+  low: ['低いベンチ', 'estimated', 'あることと台数は記録の写真から。向きと細かい位置は推定', ['pics']],
+  gabion: ['石を詰めた護岸', 'estimated', '川の側に約 30 m 続くことは記録の写真から。高さと厚みは推定', ['pics']],
+  wall: ['低い石積みの広場', 'estimated', '石積みと丸太のベンチがあることは写真から。広さと高さは推定', ['pics']],
+  plank: ['渡し板', 'estimated', '短い板を渡した所があることは写真から。位置と長さは推定', ['pics']],
+  paint: ['岩のペンキの印', 'estimated', '白い丸と矢印があることは写真から。1 つずつの位置は推定', ['pics']],
 };
 const HUT_REST: Row = ['建物', 'estimated', '外形・向き・棟の数は地図から、屋根の色は空中写真から。壁の色・階数・玄関の側は推定', ['vector', 'photo']];
 const PAD: Record<string, Row> = {
@@ -78,6 +107,12 @@ function all(t: Terrain): Omit<Evidence, 'd'>[] {
   const ll = (lat: number, lon: number) => { const [x, z] = fromLonLat(t, lon, lat); return { x, z }; };
   for (const s of t.spans) { const e = SPAN_NOTE[s.style]; put(...spanXZ(s, s.len / 2, 0), [s.name || '徳沢の沢の橋', ...e]); }
   for (const w of t.ways) if (w.form !== 'path') { const p = wayPoint(t, w, 0.5); put(p.x, p.z, [w.name, 'estimated', '階段・木道・岩の形と、並ぶ順は記録の写真から。区間の端は 30〜80 m ずれている可能性がある。幅と段の高さは推定', ['yamap', 'pics']]); }
+  for (const b of t.blds) if (b.own && OWN[b.own]) put(b.x, b.z, OWN[b.own]);
+  // 小物は、同じ種類の物が 150 m より離れるごとに 1 つ
+  for (const k of Object.keys(BIT) as RouteBitKind[]) {
+    const at: { x: number; z: number }[] = [];
+    for (const q of t.marks?.things ?? []) if (q.kind === k && !at.some((p) => Math.hypot(p.x - q.x, p.z - q.z) < 150)) { at.push(q); put(q.x, q.z, BIT[k]!); }
+  }
   if (t.region.id === 'alps') {
     const Y = t.yari;
     if (Y) {
@@ -120,7 +155,7 @@ function all(t: Terrain): Omit<Evidence, 'd'>[] {
   } else {
     const R = PRACTICE.find((r) => r.id === t.region.id);
     const text = { verified: '位置は地図で確かめた。形と色の細かい所は推定', estimated: '位置も推定' };
-    for (const q of [...(R?.huts ?? []), ...(R?.points ?? []), ...(R?.heads ?? [])]) { const p = ll(q.lat, q.lon); put(p.x, p.z, [q.name, q.sure, text[q.sure], ['osm', 'photo']]); }
+    for (const q of [...(R?.huts ?? []), ...(R?.points ?? []), ...(R?.heads ?? [])]) { const p = ll(q.lat, q.lon), h = HUT_OKURA[q.name]; put(p.x, p.z, h ?? [q.name, q.sure, text[q.sure], ['osm', 'photo']]); }
     for (const g of R?.segs ?? []) { const a = ll(...g.a); put(a.x, a.z, [{ stairs: '階段', board: '木道', rope: 'ロープ', chain: '鎖' }[g.kind], g.sure, g.sure === 'verified' ? '区間は地図で確かめた。段の数と形は推定' : '区間も推定', ['osm']]); }
   }
   // 山頂の位置と高さ

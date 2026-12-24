@@ -60,6 +60,9 @@ const chaya = (name: string, lat: number, lon: number, sure: Sure, note: string,
   name, lat, lon, sure, water: 200, shop: true, meal: 800, signal: true, restOnly: true, verified: [], note, ...o,
 });
 
+/** 堀山の家の注意書き。着いたとき・立ち寄ったときの説明と README に出す（本人の決定：建物は火災の前の姿で残す） */
+export const HORIYAMA_NOTE = '現実の堀山の家は、2026年1月の火災で焼失しました。ゲームでは、火災の前の姿を再現しています。';
+
 // ---------------------------------------------------------------- 高尾・陣馬
 
 const TAKAOGUCHI = '高尾山口駅', WADA = '和田峠', JINBASHITA = '陣馬高原下バス停', KOBOTOKE = '小仏バス停';
@@ -175,8 +178,8 @@ const TANZAWA: PracticeRegion = {
   ],
   huts: [
     chaya('見晴茶屋', 35.41982, 139.16198, 'verified', '大倉尾根の下の茶屋。相模湾が見える'),
-    chaya('駒止茶屋', 35.42839, 139.16564, 'verified', '長い階段の上の茶屋'),
-    chaya('堀山の家', 35.43627, 139.16235, 'verified', '尾根の途中の小屋。売店はない（ゲーム上の設定）', { water: null, shop: false, meal: undefined }),
+    chaya('駒止茶屋', 35.42854, 139.16538, 'verified', '長い階段の上の茶屋'),
+    chaya('堀山の家', 35.43627, 139.16235, 'verified', '尾根の途中の小屋。売店はない（ゲーム上の設定）', { water: null, shop: false, meal: undefined, arrive: HORIYAMA_NOTE }),
     chaya('花立山荘', 35.44571, 139.16246, 'verified', '急な階段を登り切った所の山荘。ここで一息つける'),
     { name: '尊仏山荘', box: { dx: 9.8, dz: -42.8, L: 14.6, W: 8.5, az: 20 }, lat: 35.45447, lon: 139.16335, sure: 'verified', lodge: 9000, cap: 150, water: 300, shop: true, meal: 1000, signal: true, verified: [], note: '塔ノ岳の山頂の山小屋（料金・定員はゲームの目安）' },
     { name: 'みやま山荘', lat: 35.47449, lon: 139.16313, sure: 'verified', lodge: 9000, cap: 40, water: 300, shop: true, meal: 1000, signal: true, verified: [], note: '丹沢山の山頂の山小屋（料金・定員はゲームの目安）' },

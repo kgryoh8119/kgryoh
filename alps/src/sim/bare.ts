@@ -13,6 +13,14 @@ const YARDS: { lat: number; lon: number; L: number; W: number; az: number }[] = 
   { lat: 36.341449, lon: 137.646187, L: 44, W: 17, az: 50 },
   // 槍ヶ岳山荘の南の棟とテント場のあいだの平地
   { lat: 36.34025, lon: 137.645665, L: 16, W: 13, az: 0 },
+  // 槍沢ロッヂの東の庭、ババ平の石の小屋のまわり、明神館の西の広場（どれも砂利）
+  { lat: 36.318217, lon: 137.683854, L: 25, W: 11, az: 103.6 },
+  { lat: 36.323209, lon: 137.675605, L: 30, W: 17, az: 143 },
+  { lat: 36.250039, lon: 137.667136, L: 34, W: 15, az: 164 },
+  // 槍沢の赤沢の押し出し（角ばった石のガレ場。道の上 200 m ほどを、沢の下る向きに横切る）
+  { lat: 36.320738, lon: 137.679334, L: 190, W: 70, az: 330 },
+  // 槍沢ロッヂの下の、石積みの広場
+  { lat: 36.318222, lon: 137.683231, L: 11, W: 7, az: 306 },
   // 雲ノ平のテント場（白っぽい砂利の平地）
   { lat: 36.41702, lon: 137.58638, L: 100, W: 44, az: 137 },
   // 印のない砂利のヘリポート
@@ -32,7 +40,7 @@ export function bareAt(t: Terrain, x: number, z: number): number {
   let best = 0;
   for (const y of list) {
     const dx = x - y.x, dz = z - y.z;
-    if (Math.abs(dx) > 80 || Math.abs(dz) > 80) continue;
+    if (Math.abs(dx) > 120 || Math.abs(dz) > 120) continue;
     const d = Math.hypot((dx * y.c + dz * y.s) / y.L, (dx * y.s - dz * y.c) / y.W) + 0.28 * t.noiseA(x / 7, z / 7) + 0.12 * t.noiseB(x / 2.6, z / 2.6);
     best = Math.max(best, Math.min(1, Math.max(0, (1.05 - d) / 0.35)));
   }

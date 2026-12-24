@@ -1,6 +1,7 @@
 // 練習の山の建物：地理院の地図（ベクトルタイル）の建物の外形から、登山口の町・駅・茶屋・山小屋を本当の位置・大きさ・向きで置く。
 // 外形は scripts/build-data.mjs が長方形にして core.json の blds に入れる。高さの資料はないので、階数は床の広さからの推定
 import { TONO_AT, practiceOf } from './practice.ts';
+import { ROUTE_BLDS, ROUTE_DROP, ROUTE_HUTS, bldXZ } from './routehuts.ts';
 import { heightBase, insideHut, setHutFloor, trailDistAt, type HutBox, type Place, type Terrain } from './terrain.ts';
 
 const B = 64;
@@ -25,7 +26,7 @@ export function seat(t: Terrain, hb: HutBox) {
 }
 
 /** 専用の形で描く建物：地図の外形のうち近いものを、この位置・大きさ・向き（長い辺の方位、度）にする。open は壁のない屋根 */
-export interface OwnBld { own: string; x: number; z: number; L: number; W: number; az: number; h: number; open?: boolean; /** 置きかえる外形のまん中（位置が離れているとき） */ from?: [number, number] }
+export interface OwnBld { own: string; x: number; z: number; L: number; W: number; az: number; h: number; open?: boolean; /** 床の標高（なければ地面に合わせる） */ floor?: number; /** 置きかえる外形のまん中（位置が離れているとき） */ from?: [number, number] }
 export function ownBuildings(t: Terrain, list: readonly OwnBld[]) {
   for (const q of list) {
     let hb: HutBox | null = null, bd = 6;
@@ -34,8 +35,15 @@ export function ownBuildings(t: Terrain, list: readonly OwnBld[]) {
     if (!hb) t.blds.push((hb = { placeId: '', name: '', x: 0, z: 0, y: 0, yTop: 0, floor: 0, hw: 0, hd: 0, height: 0, rot: 0, roof: 0, annex: 2 }));
     Object.assign(hb, { x: q.x, z: q.z, hw: q.W / 2, hd: q.L / 2, rot: ((180 - q.az) * Math.PI) / 180, height: q.h, own: q.own, label: q.open ? 'open' : 'alpine', tone: undefined });
     seat(t, hb);
+    if (q.floor !== undefined) hb.floor = q.floor;
   }
   index(t);
+}
+
+/** 2 つのルートの、専用の形で描く建物（routehuts.ts） */
+export function routeBuildings(t: Terrain) {
+  for (const q of ROUTE_DROP) if (q.region === t.region.id) { const hb = bldsNear(t, q.x, q.z, 3).find((o) => Math.hypot(o.x - q.x, o.z - q.z) < 3); if (hb) t.blds.splice(t.blds.indexOf(hb), 1); }
+  ownBuildings(t, ROUTE_BLDS.filter((b) => b.region === t.region.id).map((b) => ({ ...b, ...bldXZ(b, t.meta) })));
 }
 
 export function addBuildings(t: Terrain, blds: number[]) {
@@ -118,6 +126,9 @@ export function realHut(t: Terrain, p: Place): HutBox | null {
   t.blds.splice(t.blds.indexOf(best), 1);
   seat(t, hb);
   setHutFloor(t, hb, hb.yTop - hb.y > 2);
+  // 形を調べて作った小屋：床の高さと階数は表から
+  const own = ROUTE_HUTS[p.name];
+  if (own) { hb.floor = own.floor; hb.height = own.fl > 1 ? 7 : 5; }
   return hb;
 }
 

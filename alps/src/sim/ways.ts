@@ -32,6 +32,12 @@ export interface WayDef {
   gentle?: boolean;
   /** まわりが白っぽい砕けた石 */
   pale?: boolean;
+  /** コンクリートで固めた坂（段はない） */
+  conc?: boolean;
+  /** 赤茶の石がまじる（赤沢の押し出し） */
+  ruddy?: boolean;
+  /** 道がえぐれて、まわりより低い深さ（m）。両わきは土の壁になる（描く形だけ） */
+  sink?: number;
 }
 /** 道の上に置いた区間。s は道の起点からの距離（m） */
 export interface Way extends WayDef { trail: string; s0: number; s1: number; /** 登りで s が増えるか */ up: boolean }
@@ -80,10 +86,22 @@ const DEFS: Record<string, WayDef[]> = {
     { name: '山頂の手前の木道', form: 'board', a: [35.452438, 139.162242], b: [35.452723, 139.162351] },
     { name: '山頂直下の階段', form: 'box', ropeFrom: 0.55, a: [35.452723, 139.162351], b: [35.453779, 139.16344] },
     // 幅だけを決める所：登山口〜雑事場ノ平と、一本松〜駒止茶屋は広く、堀山の家から上のやせ尾根は人 1 人分
+    { name: 'コンクリートの坂', form: 'path', hw: 1.3, conc: true, a: [35.411000, 139.162395], b: [35.411459, 139.161765] },
+    { name: 'えぐれた土の道', form: 'path', hw: 0.75, sink: 0.72, a: [35.411800, 139.161885], b: [35.412505, 139.161745] },
     { name: '広い登山道', form: 'path', hw: 1.1, a: [35.411459, 139.161765], b: [35.414799, 139.161910] },
     { name: '広い登山道', form: 'path', hw: 1.1, a: [35.414799, 139.161910], b: [35.418070, 139.162257] },
     { name: '広い登山道', form: 'path', hw: 1.15, a: [35.424071, 139.165706], b: [35.426893, 139.166745] },
     { name: 'やせ尾根', form: 'path', hw: 0.42, a: [35.446964, 139.161979], b: [35.4493347, 139.1614588] },
+  ],
+  // 横尾〜槍ヶ岳山荘（槍沢）。鎖・ハシゴ・土留めの丸太の階段は無い
+  alps: [
+    { name: '一ノ俣の手前の石段', form: 'steps', a: [36.312391, 137.699573], b: [36.314121, 137.698699] },
+    { name: '一ノ俣橋の先の短い木道', form: 'board', a: [36.314672, 137.698432], b: [36.314749, 137.698093] },
+    { name: '二ノ俣橋の先の石と丸太の道', form: 'pave', a: [36.315739, 137.693563], b: [36.315657, 137.693136] },
+    { name: '赤沢の押し出しのガレ場', form: 'scree', ruddy: true, hw: 1.1, a: [36.320279, 137.680249], b: [36.321543, 137.678852] },
+    { name: '沢のわきの砂と平石の道', form: 'sand', a: [36.325700, 137.673724], b: [36.331634, 137.663886] },
+    { name: '岩と石くずのつづら折り', form: 'scree', hw: 0.55, a: [36.332639, 137.659912], b: [36.335455, 137.653560] },
+    { name: '岩と石くずのつづら折り', form: 'scree', hw: 0.55, a: [36.335490, 137.653440], b: [36.337770, 137.650340] },
   ],
 };
 
@@ -131,3 +149,9 @@ export function wayPoint(t: Terrain, w: Way, f: number): { x: number; z: number;
 export const wayAt = (W: Way[], s: number) => W.find((w) => s >= w.s0 && s <= w.s1);
 /** 道の幅の半分（m）。2 本並ぶ木道は、2 本目まで */
 export const wayHalf = (w: Way | undefined, base: number) => (w ? w.hw ?? (w.twin ? TWIN_OFF + TWIN_HALF : FORMS[w.form].hw) : base);
+/** えぐれた道の、s の所の深さ（m）。両端は 12 m かけて浅くする */
+export const waySink = (w: Way | undefined, s: number) => {
+  if (!w?.sink) return 0;
+  const k = Math.min(1, Math.max(0, Math.min(s - w.s0, w.s1 - s) / 12));
+  return w.sink * k * k * (3 - 2 * k);
+};

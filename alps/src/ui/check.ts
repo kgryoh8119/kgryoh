@@ -5,6 +5,8 @@ import { yokXZ } from '../sim/yokoo.ts';
 import { shiXZ } from '../sim/shinmura.ts';
 import { spanDeckY, spanXZ } from '../sim/spans.ts';
 import { wayPoint } from '../sim/ways.ts';
+import { frontSide, routeBld } from '../sim/routehuts.ts';
+import { besideXZ } from '../sim/routebits.ts';
 import { TAS, TAS_SPANS, tasXZ } from '../sim/tashiro.ts';
 import { vcXZ } from '../sim/kamiterm.ts';
 import { OKU, pierXZ } from '../sim/okumiya.ts';
@@ -65,12 +67,63 @@ const SPAN_VIEWS: Record<string, { group: string; place: string; views: SpanView
 };
 /** 階段・木道など、形を決めた区間（sim/ways.ts）：[区間の名前, 見る人の立つ所の割合, 見る先の割合, 目の高さ, 登りの右へずらす m] */
 const WAY_VIEWS: Record<string, { group: string; place: string; views: [string, number, number, number, number?][] }> = {
+  alps: { group: '槍沢の道', place: '槍沢ロッヂ', views: [
+    ['一ノ俣の手前の石段', 0.45, 0.5, 2], ['一ノ俣橋の先の短い木道', 0, 0.4, 2], ['二ノ俣橋の先の石と丸太の道', 0.1, 0.3, 2], ['赤沢の押し出しのガレ場', 0.4, 0.5, 2.2], ['沢のわきの砂と平石の道', 0.5, 0.52, 2], ['岩と石くずのつづら折り', 0.3, 0.32, 2],
+  ] },
   tanzawa: { group: '大倉尾根', place: '花立山荘', views: [
     ['見晴茶屋の先の最初の階段', 0.3, 0.42, 2], ['モミジ坂の木道', 0.2, 0.36, 2], ['浮き石のガレ場', 0.2, 0.55, 2], ['駒止茶屋の手前の急な階段', 0.3, 0.38, 2],
     ['堀山の東を巻く道', 0.3, 0.46, 2], ['堀山の家への登り返し', 0.35, 0.47, 2], ['堀山の家の上の岩の急登', 0.3, 0.38, 2], ['天神尾根分岐の下の階段', 0.4, 0.46, 2], ['茅場平の木道', 0.35, 0.45, 2.1],
     ['針葉樹のわきの階段', 0.4, 0.5, 2], ['花立の階段', 0.2, 0.27, 2], ['花立の階段', 0.72, 0.4, 2.6], ['花立ノ頭の木道', 0.1, 0.42, 2.2], ['笹原の階段', 0.2, 0.36, 2], ['山頂直下の階段', 0.35, 0.6, 2],
   ] },
 };
+/** 2 つのルートの建物：[一覧の名前, 地名（#棟の役）か own, 正面（建物の座標。null は表の向き）, 目の位置, 見る先]。正面から見て右 u、手前 v、高さは床から */
+type HutView = [name: string, key: string, front: [number, number] | null, eye: [number, number, number], to: [number, number, number]];
+const HUT_VIEWS: Record<string, { group: string; views: HutView[] }> = {
+  alps: { group: '槍沢ルートの小屋', views: [
+    ['槍沢ロッヂ：庭から', '槍沢ロッヂ', [0, 1], [-3, 32, 5], [-1, 6, 1.5]], ['槍沢ロッヂ：登山道から', '槍沢ロッヂ', [0, 1], [-24, 14, 4], [0, 2, 2.5]],
+    ['ババ平：石の小屋', 'babahut', null, [-8, 16, 4], [0, 0, 1.2]], ['ババ平：トイレ', 'babawc', null, [5, 12, 3], [0, 0, 1.5]],
+    ['横尾山荘：正面', '横尾山荘', [0, -1], [-7, 24, 4], [0, 3, 3]], ['横尾避難小屋', '横尾避難小屋', [1, 0], [9, 14, 3], [0, 0, 1.8]], ['横尾のトイレ', '横尾山荘#wc', [0, -1], [-7, 13, 3], [0, 0, 1.8]],
+    ['徳澤園：本館', '徳澤園#honkan', [-1, 0], [-7, 19, 3.5], [0, 2, 2.5]], ['徳澤園：本館と別棟', '徳澤園#honkan', [-1, 0], [14, 22, 9], [0, -2, 2]], ['明神館', 'myojinkan', null, [-14, 22, 5], [0, 2, 2.5]],
+  ] },
+  tanzawa: { group: '大倉尾根の小屋', views: [
+    ['丹沢ベースの小屋', 'tanbase', null, [-6, 9, 2.5], [0, 0, 1.2]], ['観音茶屋', 'kannon', null, [9, 7, 2.5], [3, -1, 1]], ['観音茶屋：デッキとトイレ', 'kannonwc', null, [-9, 8, 3], [-1, 0, 0.8]],
+    ['見晴茶屋：デッキの側', '見晴茶屋', [-1, 0], [7, 12, 3.5], [0, 1, 2]], ['見晴茶屋：登山道から', '見晴茶屋', [-1, 0], [-9, 12, 0.8], [0, 2, 1.6]], ['駒止茶屋：正面', '駒止茶屋', [1, 0], [7, 9, 1.8], [1, 0, 1.5]],
+    ['堀山の家：正面', '堀山の家', [1, 0], [-7, 15, 4], [0, 1, 2]], ['花立山荘：正面', '花立山荘', [0, 1], [-7, 20, 3], [0, 3, 1.6]],
+  ] },
+};
+function hutViews(t: Terrain, out: Spot[]) {
+  const V = HUT_VIEWS[t.region.id];
+  for (const [name, key, front, eye, to] of V?.views ?? []) {
+    const [nm, part] = key.split('#'), hb = t.blds.find((q) => q.own === nm) ?? t.huts.find((q) => q.name === nm && (part ? q.block?.def.part === part : !q.annex));
+    if (!hb) continue;
+    const [a, b] = front ?? frontSide(hb.rot, routeBld(hb.own)!.front), cs = Math.cos(hb.rot), sn = Math.sin(hb.rot);
+    const w = ([u, v, h]: [number, number, number]): [number, number, number] => { const x = u * b + v * a, z = -u * a + v * b; return [hb.x + x * cs + z * sn, hb.z - x * sn + z * cs, hb.floor + h]; };
+    const e = w(eye);
+    e[2] = Math.max(e[2], heightAt(t, e[0], e[1]) + 1.5);
+    const near = [...t.places].filter((p) => p.kind === 'hut' || p.kind === 'trailhead').sort((p, q) => Math.hypot(p.x - hb.x, p.z - hb.z) - Math.hypot(q.x - hb.x, q.z - hb.z))[0];
+    out.push({ group: V.group, name, ...aim(e, w(to)), place: near.name });
+  }
+}
+/** 道ばたの小物と道標：[一覧の名前, 道の点（緯度・経度・登りの方位）, 目の位置, 見る先]。登りで右 off、先 on、その点の地面からの高さ */
+type BitView = [name: string, at: [number, number, number], eye: [number, number, number], to: [number, number, number]];
+const BIT_VIEWS: Record<string, { group: string; place: string; views: BitView[] }> = {
+  alps: { group: '槍沢の道ばた', place: '槍沢ロッヂ', views: [
+    ['一ノ俣の道標', [36.31464, 137.6985, 320], [0.6, -4, 1.7], [0.8, 1, 1.2]], ['石を詰めた護岸', [36.315876, 137.693995, 270], [-6, -6, 1.6], [-1, 2, 0]], ['槍沢ロッヂの下の広場', [36.318249, 137.683258, 306], [1, -8, 2.2], [-2.5, 1, 0.4]],
+    ['赤沢の渡し板', [36.320738, 137.679334, 337], [0.6, -9, 2], [0, 3, 0.4]], ['大曲りの道標', [36.33055, 137.67053, 320], [0.6, -5, 1.7], [0, 1, 1.2]], ['岩のペンキの印', [36.333308, 137.658788, 270], [0.4, -6, 1.7], [0, 2, 0.2]],
+  ] },
+  tanzawa: { group: '大倉尾根の道ばた', place: '見晴茶屋', views: [
+    ['登山口の門柱と案内板', [35.407915, 139.164865, 343], [0.3, -9, 1.8], [1.2, 2, 1.1]], ['配水場の柵と蛇口', [35.409545, 139.163717, 20], [1, -6, 1.6], [-3, 1, 0.6]], ['えぐれた土の道', [35.412113, 139.162007, 340], [0, -7, 1.6], [0, 4, 0.3]],
+    ['雑事場ノ平のベンチと道標', [35.418070, 139.162257, 345], [-0.5, -6.5, 1.7], [0.6, 0, 0.6]], ['一本松の道標', [35.423386, 139.165253, 22], [-0.4, -4.5, 1.6], [1, 0.5, 1.1]], ['駒止茶屋の上のベンチ', [35.428977, 139.165087, 320], [0.2, -6, 1.7], [0, 1, 0.4]],
+    ['番号標識（37 番）', [35.443748, 139.162608, 9], [-0.4, -3, 1.5], [1.5, 0, 1]], ['金冷シの道標', [35.449831, 139.160924, 32], [-0.6, -6, 1.8], [0.2, 1, 1.2]],
+  ] },
+};
+function bitViews(t: Terrain, out: Spot[]) {
+  const V = BIT_VIEWS[t.region.id];
+  for (const [name, at, eye, to] of V?.views ?? []) {
+    const w = ([off, on, h]: [number, number, number]): [number, number, number] => { const p = besideXZ(t.meta, at, off, on); return [p.x, p.z, heightAt(t, p.x, p.z) + h]; }, s = besideXZ(t.meta, at, 0, -4);
+    out.push({ group: V.group, name, ...aim(w(eye), w(to)), place: V.place, stand: { x: s.x, z: s.z } });
+  }
+}
 function wayViews(t: Terrain, out: Spot[]) {
   const V = WAY_VIEWS[t.region.id], seen = new Set<string>();
   for (const [name, f, to, h, off = 0] of V?.views ?? []) {
@@ -250,6 +303,8 @@ export function checkSpots(t: Terrain): Spot[] {
     if (h) out.push({ ...h, group: '雷雨', name: '雷雨の槍ヶ岳山荘（稲妻と雷鳴）', season: 'summer', weather: 'thunder' });
   }
   wayViews(t, out);
+  bitViews(t, out);
+  hutViews(t, out);
   spanViews(t, out);
   // 上高地の建物（指示書 17-1）
   if (t.region.id === 'alps') {

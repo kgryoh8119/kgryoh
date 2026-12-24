@@ -7,6 +7,7 @@ import { hash2 } from '../sim/trees.ts';
 import { Parts, stairPlan, type HutBuild } from './huts.ts';
 import { C, P0 } from './hutcolor.ts';
 import { sansoGeometry } from './yarisanso.ts';
+import { routeBlock } from './routehuts.ts';
 
 const GLASS = C(46, 56, 66), DOOR = C(84, 58, 40), STONE = C(126, 122, 114), PLANK = C(132, 112, 92), TABLE = C(176, 118, 66), FRAME = C(128, 52, 40), BLACK = C(34, 34, 38);
 const tmp = new THREE.Color();
@@ -19,6 +20,7 @@ type P3 = [number, number, number];
 export function blockGeometry(hb: HutBox, info: BlockInfo, t: Terrain): HutBuild {
   const { site, def, front, lower } = info;
   if (site.style === 'sanso') return sansoGeometry(hb, info, t);
+  if (site.style === 'route') return routeBlock(hb, info, t);
   const P = new Parts();
   const winter = t.season.id === 'winter';
   const cs = Math.cos(hb.rot), sn = Math.sin(hb.rot);

@@ -1190,7 +1190,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       syncHelis(s, dt);
       syncPeople(s, dt);
       lamps.update(s, day < 0.45 && !roomOn, ground.inNear);
-      signs.update(s.terrain, s.player.x, s.player.z, ground.inNear, ground.surfaceY);
+      signs.update(s.terrain, px, pz, ground.inNear, ground.surfaceY);
       rime.update(s, px, pz, [...props.stones, crags.group, ridgeCrags.group, tors.group], signs.group, marks.crops, props.trailMesh, redo);
       U.uWhite.value = snowAt(s.terrain, px, pz) > 0.2 && !roomOn ? smoothstep(0.009, 0.018, s.weather.now.fog) : 0;
       stepPuffs(dt);

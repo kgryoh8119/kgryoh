@@ -28,6 +28,8 @@ import { buildOkuHouse, buildOkumiya } from './okumiya.ts';
 import { KAMI_NAMES, buildKamiGround, buildKamiHouse, buildKamiPave } from './kamiterm.ts';
 import { deadTrees } from '../sim/taisho.ts';
 import { DAM } from '../sim/ichi.ts';
+import { buildRouteBld, isRouteBld } from './routehuts.ts';
+import { RouteSigns, buildRouteBit } from './routebits.ts';
 import { buildDam, buildGuide, buildShrine, buildTap, buildWc } from './ichi.ts';
 
 export type V3 = [number, number, number];
@@ -103,7 +105,8 @@ export class Buf {
 // ---------------------------------------------------------------- 建物
 
 /** 0：遠く（箱と屋根）、1：近く（窓・柱・ひさし） */
-function building(b: Buf, hb: HutBox, lod: 0 | 1, snow: boolean, ground: Surf) {
+function building(b: Buf, hb: HutBox, lod: 0 | 1, snow: boolean, ground: Surf, t: Terrain) {
+  if (isRouteBld(hb.own)) return buildRouteBld(b, hb, lod === 1, t, snow);
   if (hb.own) return (KAMI_NAMES.has(hb.own) ? buildKamiHouse : buildOkuHouse)(b, hb, lod === 1, snow, ground);
   if (hb.label === 'guide') return buildGuide(b, hb, lod, snow, ground);
   if (hb.label === 'wc') return buildWc(b, hb, lod, snow);
@@ -484,6 +487,7 @@ export function createLandmarks(): Landmarks {
   let boards: { q: Marks['boards'][number]; mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshLambertMaterial> }[] = [];
   const tono = createTono();
   group.add(tono.group);
+  const signs = new RouteSigns(group);
 
   /** 土止めの上の平らな土（足の高さ用） */
   let dikes: { x: number; z: number; ux: number; uz: number; L: number; nx: number; nz: number; ya: number; yb: number; r: number }[] = [];
@@ -516,7 +520,7 @@ export function createLandmarks(): Landmarks {
     for (const m of far) { group.remove(m); m.geometry.dispose(); }
     for (const m of movers) { group.remove(m.near, m.far); m.near.geometry.dispose(); m.near.dispose(); m.far.dispose(); }
     for (const q of boards) { group.remove(q.mesh); q.mesh.geometry.dispose(); q.mesh.material.map?.dispose(); q.mesh.material.dispose(); }
-    far = []; movers = []; dikes = []; boards = [];
+    far = []; movers = []; dikes = []; boards = []; signs.clear();
     M = t.marks; T = t;
     tono.setTerrain(t);
     near.visible = over.visible = false;
@@ -524,7 +528,7 @@ export function createLandmarks(): Landmarks {
     // 遠くの形：512 m 四方ごと
     const tiles = new Map<number, Buf>(), G = 512;
     const at = (x: number, z: number) => { const k = Math.floor(x / G) + Math.floor(z / G) * 1024; let b = tiles.get(k); if (!b) tiles.set(k, (b = new Buf())); return b; };
-    for (const hb of t.blds) if (hb.label !== 'shed' && hb.label !== 'statue') building(at(hb.x, hb.z), hb, 0, snowAt(t, hb.x, hb.z), (x, z) => heightBase(t, x, z));
+    for (const hb of t.blds) if (hb.label !== 'shed' && hb.label !== 'statue') building(at(hb.x, hb.z), hb, 0, snowAt(t, hb.x, hb.z), (x, z) => heightBase(t, x, z), t);
     for (const r of M.rails) for (let i = 1; i < r.pts.length; i++) railPiece(at(r.pts[i].x, r.pts[i].z), r, i, t, 0);
     for (const r of M.ropes) r.posts.forEach((p, i) => { ropePost(at(p.x, p.z), r, i, t); if (i) for (let k = 0; k < 6; k++) cable(at(p.x, p.z), r, i, k, 0); });
     if (t.kappa) buildKappa(at(KAPPA.x, KAPPA.z), t.kappa, t, 0, (x, z) => heightBase(t, x, z));
@@ -564,7 +568,7 @@ export function createLandmarks(): Landmarks {
   function rebuild(t: Terrain, px: number, pz: number, inNear: (x: number, z: number, m?: number) => boolean, surf: Surf) {
     if (!M || t !== T) return;
     const b = new Buf(), D = (p: { x: number; z: number }) => Math.hypot(p.x - px, p.z - pz);
-    for (const hb of t.blds) if (hb.label !== 'statue' && inNear(hb.x, hb.z, -6)) building(b, hb, D(hb) < DETAIL_R + hb.hd ? 1 : 0, snowAt(t, hb.x, hb.z), surf);
+    for (const hb of t.blds) if (hb.label !== 'statue' && inNear(hb.x, hb.z, -6)) building(b, hb, D(hb) < DETAIL_R + hb.hd ? 1 : 0, snowAt(t, hb.x, hb.z), surf, t);
     for (const r of M.rails) for (let i = 1; i < r.pts.length; i++) if (inNear(r.pts[i].x, r.pts[i].z, -6)) railPiece(b, r, i, t, D(r.pts[i]) < DETAIL_R ? 1 : 0);
     for (const r of M.ropes) r.posts.forEach((p, i) => {
       if (inNear(p.x, p.z, -4)) ropePost(b, r, i, t);
@@ -621,6 +625,8 @@ export function createLandmarks(): Landmarks {
       else if (q.kind === 'tap') buildTap(b, q.x, q.z, q.yaw, surf);
       else bit(b, q, surf(q.x, q.z));
     }
+    for (const q of M.things) if (vis(q, q.kind === 'gabion' || q.kind === 'wall' ? 260 : 160)) buildRouteBit(b, q, surf, D(q) < 45);
+    signs.update(M.things, vis, surf, LAYER_NEAR);
     if (!shut) for (const q of M.cars) if (vis(q, 300)) carAt(b, q, surf);
     if (t.ichi && inNear(DAM.a.x, DAM.a.z, 40)) buildDam(b, t, t.ichi, D(DAM.a) < 260 ? 1 : 0);
     if (M.bridge) { const n = 34, q = M.bridge; for (let k = 0; k < n; k++) { const u = (k + 0.5) / n; if (inNear(q.a.x + (q.b.x - q.a.x) * u, q.a.z + (q.b.z - q.a.z) * u, -6)) span(b, q, k, n, t, 1); } }

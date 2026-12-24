@@ -14,6 +14,8 @@ import { SEASONS } from '../src/sim/season.ts';
 import { hutInfo } from '../src/sim/huts.ts';
 import { zoneMap } from '../src/sim/zones.ts';
 import { hike } from './hiker.ts';
+import { ROUTE_BLDS, bldXZ, terracesOf } from '../src/sim/routehuts.ts';
+import { ROUTE_YARDS, besideXZ } from '../src/sim/routebits.ts';
 
 const load = (id: string): Terrain => {
   const D = new URL(`../public/data/${id}/`, import.meta.url);
@@ -57,11 +59,14 @@ for (const R of PRACTICE) {
 
     it('山域の印と、北アルプスだけの物（穂先・ヘリポート）がないこと', () => {
       // 北アルプスの小屋の敷地（細かい標高・整地）が、座標だけでほかの山域の地形に混ざらない
-      // （丹沢は、塔ノ岳の山頂の分だけを持つ）
+      // （丹沢は、塔ノ岳の山頂の標高と、大倉尾根の小屋・道ばたの広場の整地だけを持つ）
       const own = HUT_DEM.filter((d) => d.region === R.id);
       expect(own.map((d) => d.name)).toEqual(R.id === 'tanzawa' ? ['塔ノ岳'] : []);
       expect(t.sites?.dems.map((d) => [d.x0, d.z0])).toEqual(own.map((d) => [d.x0, d.z0]));
-      expect([t.sites?.pads.length, t.sites?.boxes.size]).toEqual([0, 0]);
+      expect(t.sites?.boxes.size).toBe(0);
+      const near = [...terracesOf(R.id), ...ROUTE_BLDS.filter((b) => b.region === R.id).map((b) => bldXZ(b, t.meta)), ...ROUTE_YARDS.filter((q) => q.region === R.id).map((q) => besideXZ(t.meta, q.at, q.off, q.on))];
+      expect(t.sites!.pads.length > 0).toBe(R.id === 'tanzawa');
+      for (const p of t.sites!.pads) expect(near.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 14), `${p.x.toFixed(0)},${p.z.toFixed(0)}`).toBe(true);
       expect(t.region.id).toBe(R.id);
       expect(t.yari ?? null).toBeNull();
       expect(t.spires?.length ?? 0).toBe(0);

@@ -4,6 +4,7 @@ import { heightBase, insideHut, waterNear, type Place, type Terrain } from './te
 import { TENT_SITES } from './hutsites.ts';
 import { siteDeckY } from './hutplace.ts';
 import { hash2 } from './trees.ts';
+import { bldsNear } from './buildings.ts';
 
 /** 表にあるテント場（hutsites.ts の TENT_SITES）の点を、実物の位置へ動かす（terrain.ts の buildTerrain から） */
 export function placeTentSites(t: Terrain) {
@@ -45,7 +46,7 @@ export function tentSpots(t: Terrain, p: Place, crowd: number): TentSpot[] {
     const sl = Math.abs(heightBase(t, x + 1, z) - heightBase(t, x - 1, z)) + Math.abs(heightBase(t, x, z + 1) - heightBase(t, x, z - 1));
     // 位置を確かめたテント場は、斜面でも一張りずつ石を積んでならしてある
     if (sl > (p.tentOf && TENT_SITES[p.tentOf] ? 1.3 : 0.9)) continue;
-    if (huts.some((hb) => insideHut(hb, x, z, hb.annex ? 2.5 : 11))) continue;
+    if (huts.some((hb) => insideHut(hb, x, z, hb.annex ? 2.5 : 11)) || bldsNear(t, x, z, 4).some((hb) => insideHut(hb, x, z, 2.5))) continue;
     if ([[0, 0], [1.6, 0], [-1.6, 0], [0, 1.6], [0, -1.6]].some(([a, b]) => siteDeckY(t.sites, x + a, z + b) !== null)) continue;
     if (pads.some((h) => Math.hypot(h.x - x, h.z - z) < h.clear)) continue;
     out.push({ x, z, ang, a });
