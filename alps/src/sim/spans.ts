@@ -201,8 +201,12 @@ export function spanBlock(S: Span[], x0: number, z0: number, x1: number, z1: num
     if (u < 0 || u > s.len) continue;
     const to = (p: number, q: number, why?: string) => { const [x, z] = spanXZ(s, p, q); return { x, z, why }; };
     // 早送りの 1 歩（数 m）で端から入ってくるときは、少しくらい横にずれていても床の上へ。自動で歩いているときは、橋のすぐ横を沢底へ下りて行かないように、いつも
-    if ((auto || u0 < 0 || u0 > s.len) && Math.abs(v) > R && Math.abs(v) < s.w / 2 + 0.6) return to(u, sg * R);
-    if (Math.abs(v0) <= s.w / 2 && Math.abs(v) > R) return to(u, sg * R); // 端に沿って歩く
+    // 端に沿うときも、足の速さのまま進む（横へ押し戻された分だけ遅くすると、手すりに触れた 1 コマで速さが 0.2 m/s 飛び、ガクッとして見える）。
+    // 早送りの大きな 1 歩と、橋を横切る向きのときは、そのまま
+    const L = Math.hypot(u - u0, v - v0), dv = sg * R - v0;
+    const along = L < 0.3 && Math.abs(u - u0) > L * 0.6 && Math.abs(dv) < L ? u0 + Math.sign(u - u0) * Math.sqrt(L * L - dv * dv) : u;
+    if ((auto || u0 < 0 || u0 > s.len) && Math.abs(v) > R && Math.abs(v) < s.w / 2 + 0.6) return to(along, sg * R);
+    if (Math.abs(v0) <= s.w / 2 && Math.abs(v) > R) return to(along, sg * R); // 端に沿って歩く
     if (Math.abs(v0) > s.w / 2 && Math.abs(v) <= s.w / 2) {
       // たもとの脇からは、床へ寄せる。真ん中あたりの横からは入れない（自動で歩いているときは、橋の下で止まり続けないように上げる）
       if (auto || Math.min(u0, s.len - u0) < 0.7) return to(u, sg * R);

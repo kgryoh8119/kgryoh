@@ -879,7 +879,9 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
   // 壁や手すりに沿って横へ動いているあいだは、実際に進んだ速さではなく、足の速さから続ける（毎コマ遅くなって、止まってしまうため）
   const w = s as GameState & { gait?: [number, number] };
   const v0 = w.gait && w.gait[0] === p.speed ? w.gait[1] : p.speed;
-  v = clamp(v, v0 - 1.6 * dt, v0 + 1.0 * dt);
+  // ×1 で時間を早めている（hold.ts の strollRate）ときは、その分ゆるめて、画面の上の加減速が急にならないようにする
+  const ease = s.timeScale <= 1 || s.held ? 1 / Math.max(1, s.stroll) : 1;
+  v = clamp(v, v0 - 1.6 * dt * ease, v0 + 1.0 * dt * ease);
   let nx = p.x + dx * v * dt, nz = p.z + dz * v * dt;
   nx = clamp(nx, 3, t.width - 3);
   nz = clamp(nz, 3, t.depth - 3);
