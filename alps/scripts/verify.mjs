@@ -328,6 +328,15 @@ async function iphone(name) {
   const op = await open(); await shot('i3-ring');
   await page.tap('#aDrink'); await wait(400);
   ok('「行動」の輪を指で開き、「飲む」で閉じる', op && !(await open()));
+  // カメラの視点：輪の「視点」で、うしろ（9 m）と近く（4 m）を行き来する。景色を見て戻っても、選んだ視点のまま
+  const camTo = (d) => page.waitForFunction((q) => { const c = window.__alps.view.cam; return c.mode === 'follow' && Math.abs(c.dist - q) < 0.1; }, d, { timeout: 8000 }).then(() => true, () => false);
+  const ringTap = async (id) => { await page.tap('#aRing'); await wait(400); await page.tap(id); await wait(300); };
+  await ringTap('#aCam');
+  const nearOk = await camTo(4); await shot('i3-near');
+  await ringTap('#aLook'); await ringTap('#aLook');
+  ok('「視点」で近く低くなり、景色から戻っても残る', nearOk && await camTo(4));
+  await ringTap('#aCam');
+  ok('もう一度「視点」で、うしろの視点へ戻る', await camTo(9));
   // 向きの切り替え
   for (const [n, v] of [['横', L], ['縦', D.viewport]]) {
     await page.setViewportSize(v); await wait(1500);

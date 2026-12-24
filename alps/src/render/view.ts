@@ -116,6 +116,10 @@ export interface View {
   onBolt: ((dist: number) => void) | null;
   /** 酔いにくくする（揺れを切り、向きの変わり方をゆっくりに）・視野の広さ（足す角度） */
   setComfort(calm: boolean, fovAdd: number): void;
+  /** 歩くときのカメラの定位置（距離と見下ろす角度）。glide：いま歩いているなら、なめらかに移る */
+  setCamHome(h: { dist: number; pitch: number }, glide?: boolean): void;
+  /** カメラを定位置へ戻す */
+  homeCam(): void;
   quality: Quality;
   setLabels(on: boolean): void;
   /** 建物をよけて、カメラを引ける向き（yaw にいちばん近いもの） */
@@ -250,6 +254,8 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
   let time = 0;
   let shake = 0;
   let calm = false, fovAdd = 0;
+  /** カメラの定位置と、そこへ移っている途中（指で動かしたら、そこでやめる） */
+  let camHome = { dist: 9, pitch: 0.3 }, glide: { dist: number; pitch: number } | null = null;
   let flash = 0, flashK = 1;
   let onBolt: ((dist: number) => void) | null = null;
 
@@ -957,6 +963,14 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       target.x += (tmp.x - target.x) * ease(10, dt); target.z += (tmp.z - target.z) * ease(10, dt);
       target.y += dy * ease(1.6 + Math.abs(dy) * 2.5, dt);
     } else target.lerp(tmp, ease(10, dt));
+    if (glide) {
+      if (cam.mode !== 'follow' || photo || glide.dist !== cam.dist || glide.pitch !== cam.pitch) glide = null;
+      else {
+        const k = ease(7, dt);
+        cam.dist += (camHome.dist - cam.dist) * k; cam.pitch += (camHome.pitch - cam.pitch) * k;
+        if (Math.abs(cam.dist - camHome.dist) < 0.02) { Object.assign(cam, camHome); glide = null; } else glide = { dist: cam.dist, pitch: cam.pitch };
+      }
+    }
     const fx = Math.sin(cam.yaw), fz = Math.cos(cam.yaw);
     const pos = farCam.position;
     if (cam.mode === 'look') {
@@ -1355,7 +1369,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     pose(k) { me?.emote(k); },
     photoCam(mode, s) {
       photo = mode;
-      if (!mode) { cam.mode = 'follow'; cam.dist = 9; cam.pitch = 0.3; return; }
+      if (!mode) { cam.mode = 'follow'; Object.assign(cam, roomOn ? { dist: 9, pitch: 0.3 } : camHome); return; }
       if (mode === 'self' && s) { cam.mode = 'follow'; cam.yaw = (s.inside ? s.inside.heading + s.inside.yaw : s.player.heading) + Math.PI; cam.dist = 4.2; cam.pitch = 0.12; cam.manual = 999; }
       if (mode === 'view') { cam.mode = 'look'; cam.pitch = -0.05; if (s) cam.yaw = s.inside ? s.inside.heading + s.inside.yaw : s.player.heading; }
     },
@@ -1366,6 +1380,8 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     set onBolt(f) { onBolt = f; },
     contextBack() { renderer.shadowMap.needsUpdate = true; resize(); },
     setComfort(c, f) { calm = c; fovAdd = f; resize(); },
+    setCamHome(h, go) { camHome = { dist: h.dist, pitch: h.pitch }; if (go && cam.mode === 'follow' && !roomOn && !photo) glide = { dist: cam.dist, pitch: cam.pitch }; },
+    homeCam() { glide = null; Object.assign(cam, camHome); },
     setLabels(on) { labels.setVisible(on); },
     peaks: () => labels.peaks(),
     clearYaw: (s, yaw) => { const p = s.player; return clearYaw(p.x, p.y + 1.45, p.z, yaw, cam.pitch, cam.dist, hutBoxesNear(s.terrain, p.x, p.z, cam.dist + 25)); },

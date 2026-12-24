@@ -1482,7 +1482,7 @@
 "{}。カメラは自分で{}ときだけ回る": "{0}. The camera turns only when you {1} yourself",
 "▶ 自動で歩く": "▶ Auto walk",
 "{}：決めたルートをたどる。山小屋の前では止まる（泊まるか進むか決めるため）": "{0}: follows the planned route. It stops in front of huts (so you can decide to stay or go on)",
-"：休憩・食べる・飲む・持ち物・ペース・景色・撮る・かぶる の輪が開く。押して選ぶか、{}で選ぶ（上が「飲む」、右回りに 食べる・休憩…）。 水・食事・休憩などがいま要るときは、そのボタンが ▶ のまわりに出てくる": ": opens a ring with rest, eat, drink, gear, pace, view, shoot and helmet. Tap to choose, or choose by {0} (“Drink” is at the top, then clockwise eat, rest…). When you need water, food or rest now, that button appears around ▶",
+"：休憩・食べる・飲む・持ち物・ペース・景色・視点・撮る・かぶる の輪が開く。押して選ぶか、{}で選ぶ（上が「飲む」、右回りに 食べる・休憩…）。 水・食事・休憩などがいま要るときは、そのボタンが ▶ のまわりに出てくる": ": opens a ring with rest, eat, drink, gear, pace, view, camera, shoot and helmet. Tap to choose, or choose by {0} (“Drink” is at the top, then clockwise eat, rest…). When you need water, food or rest now, that button appears around ▶",
 "：右上の ×10 を押すと ×30・×120 に。地震・クマ・事故のときは自動で ×1 に戻る": ": press ×10 at the upper right for ×30 and ×120. It returns to ×1 by itself in an earthquake, a bear encounter or an accident",
 "🚶 ペース": "🚶 Pace",
 "：息が上がったらゆっくりに。": ": slow down when you are out of breath. ",
@@ -1656,7 +1656,7 @@
 "にしてみよう（このチュートリアルは ×30 で、実際の時間で 10 分ほど）。地震・クマ・事故のときは自動で ×1 に戻ります。": ": choose this (at ×30 this tutorial takes about 10 real minutes). It returns to ×1 by itself in an earthquake, a bear encounter or an accident.",
 "行動の輪": "Action ring",
 "右下の": "At the lower right, ",
-"に、休憩・食べる・飲む・持ち物・ペース・景色・撮る がまとまっています。": " holds rest, eat, drink, gear, pace, view and shoot. ",
+"に、休憩・食べる・飲む・持ち物・ペース・景色・視点・撮る がまとまっています。": " holds rest, eat, drink, gear, pace, view, camera and shoot. ",
 "押すと輪が開き": "Press it to open the ring",
 "、項目を押して選びます。慣れたら": " and tap an item. Once you are used to it, you can ",
 "押したまま指を払う": "hold and flick",
@@ -4332,5 +4332,12 @@
 "できごとのあいだは自動で ×1 になり、終わると元の早さに戻る。×1 は、実際に歩く速さ。": "During events it drops to ×1 by itself and returns to your speed when they end. ×1 is real walking speed.",
 "{}：×1 に留めています。押すと ×{} に戻ります": "{0}: held at ×1. Press to return to ×{1}",
 "{}・押すと×{}": "{0} · press for ×{1}",
-"にしてみよう（このチュートリアルは ×30 で、実際の時間で 10 分ほど）。できごとのあいだは自動で ×1 になり、終わると元の早さに戻ります。": ": choose this (at ×30 this tutorial takes about 10 real minutes). During events it drops to ×1 by itself and returns to your speed when they end."
+"にしてみよう（このチュートリアルは ×30 で、実際の時間で 10 分ほど）。できごとのあいだは自動で ×1 になり、終わると元の早さに戻ります。": ": choose this (at ×30 this tutorial takes about 10 real minutes). During events it drops to ×1 by itself and returns to your speed when they end.",
+"うしろから": "From behind",
+"近く・低く": "Close and low",
+"カメラをうしろへ戻す": "Move the camera back",
+"カメラを近く・低く": "Move the camera close and low",
+"カメラの視点": "Camera view",
+"歩くときのカメラの位置。「◎ 行動」の輪の 🎥 視点 でも切り替えられる。どちらでも、2 本指（ホイール）で寄る・引く。": "Where the camera sits while you walk. You can also switch with 🎥 Camera in the ◎ Act ring. In either view, use two fingers (or the wheel) to zoom.",
+"視点": "Camera"
 }

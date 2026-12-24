@@ -1,23 +1,24 @@
 // 「眺める」モードの札とカメラ：止まっているあいだ、まわりをゆっくり見回し、名前・解説・見える山を出す
 import type { GameState } from '../sim/state.ts';
-import { comfort } from './comfort.ts';
+import { CAM_HOME, comfort } from './comfort.ts';
 
 interface Opts { cam: { yaw: number; pitch: number; dist: number; manual?: number }; peaks(): { name: string; km: number }[]; next(s: GameState): void }
 const ICON = { peak: '⛰', hut: '🏠', view: '👀', spot: '📍' };
 
 export function createWatchCard(el: HTMLElement, o: Opts) {
-  let cur: object | null = null, back = { pitch: 0.3, dist: 9 }, seeT = 0;
+  let cur: object | null = null, back = { pitch: 0.3, dist: 9 }, view = comfort.cam, seeT = 0;
   const seen = new Map<string, number>();
   return {
     update(s: GameState, dt: number) {
       const st = s.watch?.stop ?? null;
       if (st !== cur) {
-        if (cur) { o.cam.pitch = back.pitch; o.cam.dist = back.dist; }
+        // 見回しているあいだに視点を選び直していたら、選んだ方へ
+        if (cur) { const b = view === comfort.cam ? back : CAM_HOME[comfort.cam]; o.cam.pitch = b.pitch; o.cam.dist = b.dist; }
         cur = st;
         el.classList.toggle('hidden', !st);
         document.body.classList.toggle('watchStop', !!st);
         if (!st) return;
-        back = { pitch: o.cam.pitch, dist: o.cam.dist };
+        back = { pitch: o.cam.pitch, dist: o.cam.dist }; view = comfort.cam;
         seen.clear(); seeT = 0;
         el.innerHTML = `<b></b><small></small><p class="wcT"></p><p class="wcSee"></p><button>先へ進む ▶</button>`;
         el.querySelector('b')!.textContent = `${ICON[st.kind]} ${st.name}`;

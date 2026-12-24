@@ -37,7 +37,7 @@ import { createRing } from './ring.ts';
 import { tentOf } from '../sim/camp.ts';
 import { GUST, gustOn } from '../sim/wind.ts';
 import { drawCliffs, drawZones } from './cliffdraw.ts';
-import { CLIFF_LABEL, HAND_LABEL, comfort, TEXT_LABEL, WIDTH_LABEL, type Comfort } from './comfort.ts';
+import { CAM_LABEL, CLIFF_LABEL, HAND_LABEL, comfort, TEXT_LABEL, WIDTH_LABEL, type Comfort } from './comfort.ts';
 import { clockOf, escapes, nextBooking, quickestDown } from '../sim/safety.ts';
 import { TOILET_NOTE } from '../sim/toilet.ts';
 import { appMap, courseH, dueText, lagOf, lagText, miniMode, OFF_CLEAR, phoneOn, toSunset } from '../sim/app.ts';
@@ -173,6 +173,9 @@ export function createHud(o: HudOpts): Hud {
     $('aRing').classList.toggle('hintAt', hidden && !ring.isOpen());
   }
   $('aLook').addEventListener('click', () => { o.look(); });
+  const syncCam = () => { const near = comfort.cam === 'near', b = $('aCam'); b.classList.toggle('on', near); b.dataset.name = near ? 'カメラをうしろへ戻す' : 'カメラを近く・低く'; };
+  $('aCam').addEventListener('click', () => { o.comfort({ cam: comfort.cam === 'near' ? 'back' : 'near' }); syncCam(); });
+  syncCam();
   $('aPhoto').addEventListener('click', () => o.photo());
   let repelKey = '';
   let helpKey = '';
@@ -636,6 +639,7 @@ export function createHud(o: HudOpts): Hud {
         sec('酔いにくくする', pick([['off', '切'], ['on', '入']], comfort.calm ? 'on' : 'off', (v) => o.comfort({ calm: v === 'on' })), '<p class="note">カメラの上下の揺れ・地震や高い所の揺れをなくし、向きの変わり方をゆっくりにする。地平線はいつも水平。</p>'),
         sec('音の字幕', pick([['on', '出す'], ['off', '出さない']], comfort.cues ? 'on' : 'off', (v) => o.comfort({ cues: v === 'on' })), '<p class="note">雷鳴の距離や、やぶの音の向きを文字でも出す。</p>'),
         sec('崖の印', pick(CLIFF_LABEL, comfort.cliff, (v) => o.comfort({ cliff: v })), '<p class="note">進めない崖を、くしの形で示す（歯の向きが下り側）。「足もとにも出す」にすると、コース外で崖に近づいたとき、境に白黒のしまの線が出る。</p>'),
+        sec('カメラの視点', pick(CAM_LABEL, comfort.cam, (v) => { o.comfort({ cam: v }); syncCam(); }), '<p class="note">歩くときのカメラの位置。「◎ 行動」の輪の 🎥 視点 でも切り替えられる。どちらでも、2 本指（ホイール）で寄る・引く。</p>'),
         sec('視野の広さ', pick(WIDTH_LABEL, comfort.width, (v) => o.comfort({ width: v }))),
         sec('文字の大きさ', pick(TEXT_LABEL, comfort.text, (v) => o.comfort({ text: v }))),
         sec('操作する手', pick(HAND_LABEL, comfort.hand, (v) => o.comfort({ hand: v })), '<p class="note">「右手だけ」「左手だけ」にすると、スティックとボタンが同じ側に集まる。</p>'),

@@ -47,7 +47,7 @@ import { createBirdQuiz } from './ui/birdquiz.ts';
 import { createKoyariCard } from './ui/koyari.ts';
 import { boltText, caption, createCues } from './ui/cues.ts';
 import { memoryOf } from './ui/memories.ts';
-import { applyText, comfort, setComfort, WIDTH_DEG } from './ui/comfort.ts';
+import { applyText, CAM_HOME, comfort, setComfort, WIDTH_DEG } from './ui/comfort.ts';
 import { createTuner, notice, skipFrame, watchContext } from './ui/power.ts';
 import { armWalk, dropWalk, readWalk, takeAuto, writeWalk, type WalkSave } from './ui/walksave.ts';
 import { canPack, pack, unpack } from './sim/resume.ts';
@@ -134,6 +134,7 @@ for (const b of Array.from(document.querySelectorAll<HTMLButtonElement>('[data-g
 
 applyText();
 view.setComfort(comfort.calm, WIDTH_DEG[comfort.width]);
+view.setCamHome(CAM_HOME[comfort.cam]);
 view.setSaver(comfort.saver);
 view.setCliffEdge(comfort.cliff === 'foot');
 view.onBolt = (d) => {
@@ -145,7 +146,7 @@ const hud = createHud({
   act: (a) => queued.push(a),
   look: () => {
     view.cam.mode = view.cam.mode === 'look' ? 'follow' : 'look';
-    view.cam.pitch = view.cam.mode === 'look' ? -0.05 : 0.32;
+    view.cam.pitch = view.cam.mode === 'look' ? -0.05 : CAM_HOME[state?.inside ? 'back' : comfort.cam].pitch + 0.02;
     $('aLook').classList.toggle('on', view.cam.mode === 'look');
   },
   lookOut: () => lookOut(),
@@ -156,7 +157,7 @@ const hud = createHud({
   setStarLines: (on) => setStarPref(on),
   quit: () => { dropWalk(); toTitle(); },
   getQuality: () => view.quality,
-  comfort: (p) => { setComfort(p); view.setComfort(comfort.calm, WIDTH_DEG[comfort.width]); view.setSaver(comfort.saver); view.setCliffEdge(comfort.cliff === 'foot'); },
+  comfort: (p) => { setComfort(p); if (p.cam) view.setCamHome(CAM_HOME[p.cam], !check?.drone); view.setComfort(comfort.calm, WIDTH_DEG[comfort.width]); view.setSaver(comfort.saver); view.setCliffEdge(comfort.cliff === 'foot'); },
   photo: () => openPhoto(),
   fx: () => fxMode,
   setFx: (m) => { fxMode = m; try { localStorage.setItem('alps-fx', m); } catch { /* 保存できない */ } },
@@ -185,8 +186,7 @@ function insideChanged(s: GameState, on: boolean) {
   f.classList.add('on');
   setTimeout(() => f.classList.remove('on'), 160);
   view.cam.mode = 'follow';
-  view.cam.dist = 9;
-  view.cam.pitch = on ? 0.2 : 0.3;
+  if (on) Object.assign(view.cam, { dist: 9, pitch: 0.2 }); else view.homeCam();
   if (on && s.inside) view.cam.yaw = s.inside.yaw;
   $('aLook').classList.remove('on');
   if (check && !on && !check.drone) ckTexts();
@@ -317,6 +317,7 @@ const controls = createControls(canvas, view.cam, (code) => {
   if (code === 'KeyH') hud.sheetOpen() ? hud.closeSheet() : hud.openSheet('hut');
   if (code === 'KeyF') { if (state.inside) hud.spotAct(); else if (state.atHut) queued.push('enter'); }
   if (code === 'KeyV') $('aLook').click();
+  if (code === 'KeyZ') $('aCam').click();
   if (code === 'KeyX' && world && view.starSky().clear > 0.3) { setStarPref(!starPref); return; }
   if (code === 'KeyN') { setLabelsPref(!labelsPref); hud.labelsChanged(); }
   if (code === 'KeyB' && !$('aPhoto').classList.contains('hidden')) $('aPhoto').click();
@@ -446,8 +447,7 @@ function start(p: Plan, tutorial = false, watch = false, back?: WalkSave) {
   placeSpots(state, p);
   state.events.length = 0;
   view.cam.mode = 'follow';
-  view.cam.dist = 9;
-  view.cam.pitch = 0.3;
+  view.homeCam();
   const r = state.route;
   if (r && r.pts.length > 3) {
     const a = r.pts[0], b = r.pts[Math.min(r.pts.length - 1, 12)];
@@ -629,8 +629,7 @@ function ckStand() {
   check.drone = false;
   document.body.classList.remove('drone');
   view.cam.mode = 'follow';
-  view.cam.dist = 9;
-  view.cam.pitch = 0.3;
+  view.homeCam();
   ckTexts();
 }
 /** 自分のまわりを空から見る */

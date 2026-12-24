@@ -7,7 +7,12 @@ export const HAND_LABEL: [Hand, string][] = [['both', '両手'], ['right', '右�
 /** 崖の印：出さない・地図だけ・地図と足もと */
 export type CliffMarks = 'off' | 'map' | 'foot';
 export const CLIFF_LABEL: [CliffMarks, string][] = [['map', '地図に出す'], ['foot', '足もとにも出す'], ['off', '出さない']];
-export interface Comfort { /** 崖の印（19-4） */ cliff: CliffMarks; hand: Hand; calm: boolean; width: ViewWidth; text: TextSize; /** 省電力（指示書 19-6） */ saver: boolean; /** 虫・ヒルのできごと（16-4） */ bugs: boolean; /** 音の字幕（15-4） */ cues: boolean; /** 現在地を出さない：紙の地図とコンパスで歩く（13-5） */ nogps: boolean }
+/** 歩くときのカメラの視点：うしろから（はじめの設定）・近く低く */
+export type CamView = 'back' | 'near';
+export const CAM_LABEL: [CamView, string][] = [['back', 'うしろから'], ['near', '近く・低く']];
+/** 視点ごとの、人からの距離（m）と見下ろす角度（rad）。ピンチや見回しで変えても、歩き出しや小屋を出たときにここへ戻る */
+export const CAM_HOME: Record<CamView, { dist: number; pitch: number }> = { back: { dist: 9, pitch: 0.3 }, near: { dist: 4, pitch: 0.1 } };
+export interface Comfort { /** 歩くときのカメラ */ cam: CamView; /** 崖の印（19-4） */ cliff: CliffMarks; hand: Hand; calm: boolean; width: ViewWidth; text: TextSize; /** 省電力（指示書 19-6） */ saver: boolean; /** 虫・ヒルのできごと（16-4） */ bugs: boolean; /** 音の字幕（15-4） */ cues: boolean; /** 現在地を出さない：紙の地図とコンパスで歩く（13-5） */ nogps: boolean }
 
 /** 視野（画角）に足す角度 */
 export const WIDTH_DEG: Record<ViewWidth, number> = { narrow: -7, mid: 0, wide: 9 };
@@ -18,10 +23,10 @@ const FS: Record<TextSize, [number, number]> = { m: [1, 1], l: [1.14, 1.1], xl: 
 const KEY = 'alps-comfort';
 
 function load(): Comfort {
-  const def: Comfort = { hand: 'both', calm: false, width: 'mid', text: 'm', saver: false, bugs: true, cues: true, nogps: false, cliff: 'map' };
+  const def: Comfort = { cam: 'back', hand: 'both', calm: false, width: 'mid', text: 'm', saver: false, bugs: true, cues: true, nogps: false, cliff: 'map' };
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<Comfort> | null;
-    if (v) return { cliff: v.cliff === 'off' || v.cliff === 'foot' ? v.cliff : 'map', hand: v.hand === 'right' || v.hand === 'left' ? v.hand : 'both', nogps: v.nogps === true, cues: v.cues !== false, bugs: v.bugs !== false, saver: v.saver === true, calm: v.calm === true, width: v.width && v.width in WIDTH_DEG ? v.width : 'mid', text: v.text && v.text in FS ? v.text : 'm' };
+    if (v) return { cam: v.cam === 'near' ? 'near' : 'back', cliff: v.cliff === 'off' || v.cliff === 'foot' ? v.cliff : 'map', hand: v.hand === 'right' || v.hand === 'left' ? v.hand : 'both', nogps: v.nogps === true, cues: v.cues !== false, bugs: v.bugs !== false, saver: v.saver === true, calm: v.calm === true, width: v.width && v.width in WIDTH_DEG ? v.width : 'mid', text: v.text && v.text in FS ? v.text : 'm' };
     // 端末の「視差効果を減らす」を選んでいる人には、はじめから揺れを切る
     def.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   } catch { /* 読めない */ }
