@@ -387,9 +387,9 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
   if (ya) { t.patch = ya.patch; t.yari = ya.yari; }
   // 調べた短い橋：両岸のたもとと沢の底、道と沢の線
   t.spans = makeSpans(region.id, meta, (x, z) => heightBase(t, x, z));
-  t.rivers = spanRivers(t.spans, t.rivers);
+  t.rivers = spanRivers(t.spans, t.rivers, meta);
   const over = (L: [number, number][]) => spanPath(t.spans, L);
-  buildTrails(t, ya ? { ...J2, path: ya.paths.map(over) } : alps ? { ...J2, path: PATH.map(over) } : { ...J.lines, path: [...J.lines.path, ...practiceLinks(t)].map(over) });
+  buildTrails(t, ya ? { ...J2, path: ya.paths.map(over) } : alps ? { ...J2, path: PATH.map(over) } : { ...J.lines, path: [...J.lines.path, ...practiceLinks(t)].map(over), road: J.lines.road.map(over), track: J.lines.track.map(over) });
   computeTrailDist(t);
   computeRough(t);
   if (alps) buildPlaces(t, PL);

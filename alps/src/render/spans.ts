@@ -2,6 +2,7 @@
 // ichi：横板の床、外へ張り出した控えのある太い角材の柱、低い丸太 1 本の手すり、両端はコンクリート
 // nino：赤さびた鉄の桁、縦板の床、焦げ茶の角材の柱と横木、上に丸太
 // logs：白木の角材 5 本を縦に並べただけ　plank：車も通る幅の板の橋　ridge：やせた鞍部の板の橋（右に青い鉄パイプ、左に杭とロープ）
+// ford：橋のない沢の飛び石　yoko：縦の丸太に短い横木を並べた、手すりのない低い橋
 // wire：本谷橋。角材 2 列の上に赤茶の横板、両わきに角材、細い銀色の鉄の柱と横のワイヤ 3 段、上に太いワイヤ。左岸に灰色の角柱 2 本　spare：板 2 枚の仮の橋（オレンジの細い杭とロープ）
 import * as THREE from 'three';
 import { spanDeckY, spanWater, spanXZ, type Span } from '../sim/spans.ts';
@@ -135,6 +136,22 @@ export function buildSpan(b: Buf, s: Span, t: Terrain, lod: 0 | 1, surf: (x: num
     }
     for (const u of [0.5, L - 0.5]) b.box(P(u, deck(u) - 2 * r - 0.07, 0), U(0.08), Y(0.07), W(hw + 0.12), FRESH, 0.8, true);
     if (hi) for (const e of [0, 1]) for (let i = 0; i < 7; i++) { const u = (e ? L - 0.1 : 0.1) + (e ? 0.35 : -0.35) * hash2(i, e, 161) , v = -0.95 + 1.9 * (i / 6), [x, z] = spanXZ(s, u, v), g = 0.2 + 0.14 * hash2(i, e + 2, 161); stone(x, Math.min(deck(u) - 2 * r - g * 0.55, surf(x, z) + 0.05), z, g, 1610 + i + e * 9, STONES[i % 4], 0.75); }
+  } else if (s.style === 'ford') {
+    // ---- 勘七ノ沢：流れの中の、上の平たい石を伝って渡る
+    const m = Math.round(L / 0.62);
+    for (let i = 0; i <= m; i++) {
+      const u = (L * i) / m, v = 0.16 * (i % 2 ? 1 : -1) + 0.14 * (hash2(i, 3, seed) - 0.5), r0 = 0.25 + 0.09 * hash2(i, 4, seed), y = deck(u) + 0.02, g = Math.min(gy(u, v), y - 0.12) - 0.15, n = hi ? 8 : 5, col = STONES[(i * 3) % 4], turn = hash2(i, 5, seed) * 6;
+      const ring = (k: number, h: number) => Array.from({ length: n }, (_, j) => { const a = turn + (j / n) * Math.PI * 2, q = r0 * k * (0.86 + 0.28 * hash2(i * 9 + j, 6, seed)); return P(u + Math.cos(a) * q, h, v + Math.sin(a) * q); });
+      const lo = ring(1.18, g), mid = ring(1.08, y - 0.06), up = ring(0.82, y), c = P(u, y + 0.01, v);
+      for (let j = 0; j < n; j++) { const k = (j + 1) % n, sh = 0.72 + 0.16 * hash2(i * 7 + j, 8, seed); b.quad(lo[j], lo[k], mid[k], mid[j], col, sh * 0.8); b.quad(mid[j], mid[k], up[k], up[j], top(col), sh); b.tri(up[j], up[k], c, top(col), 0.92); }
+    }
+  } else if (s.style === 'yoko') {
+    // ---- 本沢・ミズヒ沢：丸太 2 本を渡し、短い横木をすき間なく並べて打った低い橋。両端は岸の石に載せる
+    const m = Math.round(L / 0.135);
+    for (const v of [-hw * 0.55, hw * 0.55]) log(P(-0.35, deck(0) - 0.17, v), P(L + 0.35, deck(L) - 0.17, v), 0.1, 0.085, GREY_D, GREY_END);
+    if (hi) for (let i = 0; i < m; i++) { const u = (L * (i + 0.5)) / m, q = hash2(i, 5, seed), e = 0.05 * (hash2(i, 6, seed) - 0.5), y = deck(u) - 0.045 + 0.012 * (q - 0.5); log(P(u, y, -hw + e), P(u + 0.02 * (q - 0.5), y, hw + e), 0.05 + 0.008 * q, 0.047, top(q > 0.7 ? GREY_D : GREY), GREY_END); }
+    else cross(0.3, 0.05, 0, GREY, GREY_D);
+    if (hi) for (const e of [0, 1]) for (let i = 0; i < 6; i++) { const u = (e ? L + 0.15 : -0.15) + 0.3 * (hash2(i, e, 171) - 0.5), v = -hw - 0.15 + (2 * hw + 0.3) * (i / 5), [x, z] = spanXZ(s, u, v), g = 0.16 + 0.12 * hash2(i, e + 2, 171); stone(x, Math.min(deck(u) - 0.25, gy(u, v) + 0.1), z, g, i + e * 9, STONES[(i + e) % 4], 0.7); }
   } else if (s.style === 'plank') {
     // ---- 徳沢の 2 本：鉄の桁に厚い横板、両わきに低い角材の車止め
     for (const v of [-1.05, 0, 1.05]) beam(0, L, -0.3, v, 0.17, 0.08, RUST_D, 0.8);

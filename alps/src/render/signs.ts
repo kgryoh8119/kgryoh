@@ -318,7 +318,7 @@ function makeTsubakuroSummit(pl: Place, t: Terrain): THREE.Group {
 }
 
 /** 北穂高岳の北峰（標識のある山頂）：焦げ茶の鉄の丸い柱に、縦に「三一〇六m」の字と、矢羽の板「北穂高岳」。足もとは平たい角ばった石（2025 年 9 月と 2021 年 8 月の写真から。寸法は推定） */
-const ironPost = new THREE.MeshLambertMaterial({ color: 0x46352c }), rustPost = new THREE.MeshLambertMaterial({ color: 0x7a3f2a }), inkMat = new THREE.MeshLambertMaterial({ color: 0x26221f }), greyPost = new THREE.MeshLambertMaterial({ color: 0x6b6058 }), yellowTop = new THREE.MeshLambertMaterial({ color: 0xc9a02e });
+const ironPost = new THREE.MeshLambertMaterial({ color: 0x46352c }), rustPost = new THREE.MeshLambertMaterial({ color: 0x7a3f2a }), steelPost = new THREE.MeshLambertMaterial({ color: 0xb4b8ba }), inkMat = new THREE.MeshLambertMaterial({ color: 0x26221f }), greyPost = new THREE.MeshLambertMaterial({ color: 0x6b6058 }), yellowTop = new THREE.MeshLambertMaterial({ color: 0xc9a02e });
 function makeKitahoSummit(pl: Place, t: Terrain): THREE.Group {
   const g = new THREE.Group(), top = pl.top ?? pl, x = top.x + 1.2, z = top.z - 0.7, y = heightAt(t, x, z);
   g.position.set(x, y, z);
@@ -382,7 +382,7 @@ function makeTanigawaSummit(pl: Place, t: Terrain): THREE.Group {
   const rock = (px: number, pz: number, w: number, h: number, up: number, i: number, mat = stoneMat) => {
     if (Math.hypot(x + px - top.x, z + pz - top.z) < 0.8 + w * 0.6 || (i > 8 && trailDistAt(t, x + px, z + pz) < 0.55 + w * 0.5)) return;
     const st = new THREE.Mesh(new THREE.DodecahedronGeometry(0.62, 0).scale(w, h, w * (0.7 + (i % 5) * 0.1)), mat);
-    st.position.set(px, heightAt(t, x + px, z + pz) - y + h * 0.25 + up, pz); st.rotation.set(0.12 * ((i % 5) - 2), i * 1.3, 0.1 * ((i % 7) - 3)); g.add(st);
+    st.position.set(px, heightAt(t, x + px, z + pz) - y + h * 0.14 + up, pz); st.rotation.set(0.12 * ((i % 5) - 2), i * 1.3, 0.1 * ((i % 7) - 3)); g.add(st);
   };
   for (let i = 0; i < 9; i++) { const a = i * 2.4, rr = 0.24 + (i % 3) * 0.1; rock(Math.cos(a) * rr, Math.sin(a) * rr, 0.26 + (i % 3) * 0.06, 0.18, i > 5 ? 0.12 : 0, i, toma ? stoneMat : redStone); }
   for (let i = 9; i < (toma ? 40 : 26); i++) { const a = i * 2.4, rr = 0.9 + ((i * 7) % 13) * 0.26; rock(Math.cos(a) * rr, Math.sin(a) * rr, 0.5 + ((i * 5) % 7) * (toma ? 0.13 : 0.08), 0.24 + (i % 4) * (toma ? 0.1 : 0.05), 0, i, toma || i % 3 ? stoneMat : redStone); }
@@ -401,7 +401,44 @@ function makeTanigawaSummit(pl: Place, t: Terrain): THREE.Group {
   return g;
 }
 
+/**
+ * 鍋割山の柱（2026 年 12 月と 10 月の記録の写真）：灰色の角材に、白い字で「鍋割山」と「標高一二七二、五米」。まわりは白っぽい丸太と石で土を止めた段。
+ * 字は一般的な書体。寸法と、段の数・向きは推定（低い南の側に置く）
+ */
+function makeNabewariSummit(pl: Place, t: Terrain): THREE.Group {
+  const g = new THREE.Group(), top = pl.top ?? pl, x = top.x + 1.4, z = top.z + 0.9, y = heightAt(t, x, z), W = 0.18, H = 1.75;
+  g.position.set(x, y, z);
+  const yaw = Math.atan2(top.x - x, top.z - z), post = new THREE.Mesh(new THREE.BoxGeometry(W, H + 0.4, W).translate(0, (H - 0.4) / 2, 0), greyPost);
+  post.rotation.y = yaw; g.add(post);
+  const face = (text: string, size: number, step: number) => {
+    const c = document.createElement('canvas'); c.width = 80; c.height = 800;
+    const k = c.getContext('2d')!; k.fillStyle = '#7d7871'; k.fillRect(0, 0, 80, 800);
+    for (let i = 0; i < 24; i++) { k.fillStyle = i % 2 ? 'rgba(50,46,42,0.2)' : 'rgba(190,186,178,0.16)'; k.fillRect((i * 31) % 80, 0, 1 + (i % 3), 800); }
+    k.fillStyle = '#f3f1ea'; k.textAlign = 'center'; k.textBaseline = 'middle'; k.font = `bold ${size}px "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif`;
+    [...text].forEach((s, i) => k.fillText(s, s === '、' ? 58 : 40, 60 + i * step - (s === '、' ? step * 0.3 : 0)));
+    const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
+    return new THREE.MeshLambertMaterial({ map });
+  };
+  const name = face('鍋割山', 66, 100), alt = face('標高一二七二、五米', 56, 78);
+  for (let i = 0; i < 4; i++) { const r = yaw + (i * Math.PI) / 2, m = new THREE.Mesh(new THREE.PlaneGeometry(W * 0.95, H * 0.97), i % 2 ? alt : name); m.position.set(Math.sin(r) * (W / 2 + 0.004), H * 0.5, Math.cos(r) * (W / 2 + 0.004)); m.rotation.y = r; g.add(m); }
+  // 土止め：低い側へ 2 段。白っぽい丸太を杭で留め、すそに石
+  let ax = 0, az = 1, lo = Infinity;
+  for (let k = 0; k < 16; k++) { const a = (k * Math.PI) / 8, h = heightAt(t, x + Math.sin(a) * 4, z + Math.cos(a) * 4); if (h < lo) { lo = h; ax = Math.sin(a); az = Math.cos(a); } }
+  const pale = new THREE.MeshLambertMaterial({ color: 0xb9b0a0 }), at = (o: number, f: number): [number, number] => [ax * f + az * o, az * f - ax * o], hy = (o: number, f: number) => { const [p, q] = at(o, f); return heightAt(t, x + p, z + q) - y; };
+  for (const [j, f] of [1.15, 2.3].entries()) for (let i = 0; i < 3; i++) {
+    const o = (i - 1) * 1.75 + j * 0.3, [p, q] = at(o, f - Math.abs(i - 1) * 0.22);
+    if (trailDistAt(t, x + p, z + q) < 1 || Math.hypot(x + p - top.x, z + q - top.z) < 1) continue;
+    const a = hy(o - 0.85, f), b = hy(o + 0.85, f), log = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.095, 1.75, 8).rotateZ(Math.PI / 2), pale);
+    log.position.set(p, (a + b) / 2 + 0.06, q); log.rotation.order = 'YXZ'; log.rotation.set(0, Math.atan2(ax, az) + (i - 1) * 0.12, Math.atan2(b - a, 1.7)); g.add(log);
+    for (const e of [-0.6, 0.6]) { const [r, s] = at(o + e, f + 0.12), m = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.5, 6), pale); m.position.set(r, hy(o + e, f + 0.12) + 0.02, s); g.add(m); }
+    for (let k = 0; k < 4; k++) { const e = -0.7 + k * 0.45, [r, s] = at(o + e, f + 0.32 + 0.12 * (k % 2)), w = 0.22 + 0.08 * ((i + k + j) % 3), st = new THREE.Mesh(new THREE.DodecahedronGeometry(0.62, 0).scale(w, w * 0.62, w * 0.85), stoneMat); st.position.set(r, hy(o + e, f + 0.32) + 0.02, s); st.rotation.set(0.2 * (k - 1), k * 1.7 + i, 0.15 * (i - 1)); g.add(st); }
+  }
+  g.traverse((o) => { o.layers.set(LAYER_NEAR); (o as THREE.Mesh).castShadow = true; });
+  return g;
+}
+
 function makeSign(pl: Place, t: Terrain): THREE.Group {
+  if (pl.name === '鍋割山') return makeNabewariSummit(pl, t);
   if (pl.name === '槍ヶ岳') return makeYariSummit(pl, t);
   if (pl.name === '燕岳') return makeTsubakuroSummit(pl, t);
   if (pl.name === '北穂高岳') return makeKitahoSummit(pl, t);
@@ -527,12 +564,12 @@ function makeGuidepost(hb: HutBox, t: Terrain): THREE.Group | null {
 }
 
 /** 柱の黄色い地名札（縦書き）。柱の 2 つの面（道の前後から見える向き）に付ける */
-function tagPlates(text: string, yaw: number): THREE.Mesh[] {
+function tagPlates(text: string, yaw: number, paper = '#ecbd2a', ink = '#221a10'): THREE.Mesh[] {
   const c = document.createElement('canvas'), t = [...text], H = 0.13 * t.length + 0.06;
   c.width = 64; c.height = Math.round((64 * H) / 0.12);
   const g = c.getContext('2d')!;
-  g.fillStyle = '#ecbd2a'; g.fillRect(0, 0, c.width, c.height);
-  g.fillStyle = '#221a10'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = paper; g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle';
   g.font = 'bold 50px "Hiragino Sans", "Noto Sans JP", sans-serif';
   t.forEach((q, i) => g.fillText(q, 32, c.height * ((i + 0.5) / t.length) * 0.94 + c.height * 0.03));
   const map = new THREE.CanvasTexture(c);
@@ -544,21 +581,39 @@ function tagPlates(text: string, yaw: number): THREE.Mesh[] {
   });
 }
 
+/** 矢羽の上の、山の名前の板（焦げ茶に白い字。1 行目は大きく、2 行目はローマ字）。道の前後から読める */
+function namePlate(text: string, yaw: number): THREE.Object3D[] {
+  const c = document.createElement('canvas'), [a, b] = text.split('\n');
+  c.width = 384; c.height = 176;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#3a2a1e'; g.fillRect(0, 0, 384, 176); g.fillStyle = '#f4efe4'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = 'bold 62px "Hiragino Sans", "Noto Sans JP", sans-serif'; g.fillText(a, 192, 66, 360);
+  g.font = 'bold 34px "Hiragino Sans", "Noto Sans JP", sans-serif'; g.fillText(b ?? '', 192, 134);
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
+  const board = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.35, 0.03), inkMat), out: THREE.Object3D[] = [board];
+  board.position.set(0, 2.12, 0); board.rotation.y = yaw;
+  for (const r of [0, Math.PI]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(0.74, 0.33), new THREE.MeshLambertMaterial({ map })), q = yaw + r; m.position.set(Math.sin(q) * 0.055, 2.12, Math.cos(q) * 0.055); m.rotation.y = q; out.push(m); }
+  return out;
+}
+
 /** 柱と、行き先の板 */
-function armPost(t: Terrain, x: number, z: number, arms: { name: string; km: number; dx: number; dz: number }[], o: { yari?: boolean; blue?: boolean; ink?: 'black' | 'iron'; tag?: string } = {}): THREE.Group {
+function armPost(t: Terrain, x: number, z: number, arms: { name: string; km: number; dx: number; dz: number }[], o: { yari?: boolean; blue?: boolean; ink?: 'black' | 'iron' | 'steel'; tag?: string; pref?: string; plate?: string } = {}): THREE.Group {
   const g = new THREE.Group(), wood = o.ink ? inkMat : boardMat;
   g.position.set(x, heightAt(t, x, z), z);
   g.userData.post = true;
-  const post = o.ink === 'iron' ? new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.5, 12).translate(0, 1.05, 0), rustPost) : new THREE.Mesh(new THREE.BoxGeometry(0.13, o.yari ? 2.45 : 2.1, 0.13).translate(0, o.yari ? 1.225 : 1.05, 0), wood);
+  const post = o.ink === 'iron' || o.ink === 'steel' ? new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.5, 12).translate(0, 1.05, 0), o.ink === 'steel' ? steelPost : rustPost) : new THREE.Mesh(new THREE.BoxGeometry(0.13, o.yari ? 2.45 : 2.1, 0.13).translate(0, o.yari ? 1.225 : 1.05, 0), wood);
   g.add(post);
   if (o.tag) g.add(...tagPlates(o.tag, Math.atan2(-arms[0].dz, arms[0].dx)));
+  if (o.pref) g.add(...tagPlates(o.pref, Math.atan2(-arms[0].dz, arms[0].dx), '#8a6a4a', '#f4efe4'));
+  if (o.plate) g.add(...namePlate(o.plate, Math.atan2(-arms[0].dz, arms[0].dx)));
   if (o.yari) post.rotation.y = Math.atan2(-arms[0].dz, arms[0].dx);
   arms.forEach((a, k) => {
     const arm = new THREE.Group();
     arm.position.y = (o.yari ? 2.2 : 1.75) - k * (o.yari ? 0.27 : 0.3);
     // 板の向き：x を行き先へ
     arm.rotation.y = Math.atan2(-a.dz, a.dx);
-    const tex = armTexture(a.km ? `${a.name} ${a.km.toFixed(1)}km` : a.name, o.yari, o.blue ? '#1f4f94' : o.ink ? '#26221f' : undefined);
+    const tex = armTexture(a.km ? `${a.name} ${a.km.toFixed(1)}km` : a.name, o.yari, o.blue ? '#1f4f94' : o.ink === 'steel' ? '#3a2a1e' : o.ink ? '#26221f' : undefined);
     const mat = new THREE.MeshLambertMaterial({ map: tex });
     const L = 1.15, H = 0.2;
     const board = new THREE.Mesh(new THREE.BoxGeometry(L, H, 0.035).translate(L / 2 + 0.05, 0, 0), wood);

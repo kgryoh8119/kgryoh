@@ -158,7 +158,7 @@ describe('塔ノ岳の山頂の広場', () => {
     expect(h.hd * 2).toBeCloseTo(14.6, 1); expect(h.hw * 2).toBeCloseTo(8.5, 1);
     expect(Math.hypot(h.x - q.x - 9.8, h.z - q.z + 42.8)).toBeLessThan(1.5);
     expect(h.yTop - h.y).toBeLessThan(1.6);
-    expect(q.sheds.length).toBe(2);
+    expect(insideHut(q.solar, q.x + 7.6, q.z - 28.7)).toBe(true);
   });
   it('段は南へ下る弧で、道と山頂標をふさがない', () => {
     const t = T.tanzawa, q = t.marks!.tono!;
@@ -181,7 +181,7 @@ describe('塔ノ岳の山頂の広場', () => {
     expect(q.benches.length).toBe(4);
     expect(q.fence.length).toBeGreaterThan(8);
     for (const b of q.benches) expect(Math.min(...q.fence.map((f) => Math.abs(f.z - b.z) < 2 ? b.x - f.x : 9))).toBeGreaterThan(2);
-    for (const p of [...q.benches, ...q.fence, ...q.wall, q.rock, q.marker, q.disc, q.stele, ...q.buddhas, q.trig, q.origin, q.thermo]) {
+    for (const p of [...q.benches, ...q.fence, ...q.wall, q.rock, q.marker, q.disc, q.table, ...q.steles, ...q.buddhas, ...q.lamps, q.trig, q.origin, q.thermo]) {
       expect(trailDistAt(t, p.x, p.z)).toBeGreaterThan(1);
       expect(t.huts.some((h) => insideHut(h, p.x, p.z, 0.5))).toBe(false);
     }

@@ -25,7 +25,7 @@ import { FLOWER_SHAPES, flowerAt } from '../sim/zukan.ts';
 import { buildHosaki } from './hosaki.ts';
 import { buildHelipad } from './helipad.ts';
 import { siteDeckY, yardPlanY } from '../sim/hutplace.ts';
-import { GeoBuf, buildLadder, buildRustLadder, buildFrameStairs, buildSleeperStairs, buildHandLine, buildPaintDash, buildStairs, buildBoardwalk, BOARD_HALF, buildRopeFence, buildBoxStairs, buildPlankStairs, buildRailStairs, buildSlatWalk, buildStakeRope, buildHalfBars, buildChain, makeDeck, deckAt, buildBridge, buildRivers, buildBench, type Deck, type RunArrays } from './structs.ts';
+import { GeoBuf, buildLadder, buildRustLadder, buildFrameStairs, buildSleeperStairs, buildSlatStairs, buildHandLine, buildPaintDash, buildStairs, buildBoardwalk, BOARD_HALF, buildRopeFence, buildBoxStairs, buildPlankStairs, buildRailStairs, buildSlatWalk, buildStakeRope, buildHalfBars, buildChain, makeDeck, deckAt, buildBridge, buildRivers, buildBench, type Deck, type RunArrays } from './structs.ts';
 
 /** 細かく作る範囲（プレイヤーからの距離 m）。これより遠くは平らな帯 */
 export const DETAIL_R = 200;
@@ -77,13 +77,13 @@ function n1(s: number, k: number) {
 const C = (r: number, g: number, b: number) => new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
 const SOIL = [C(98, 78, 56), C(112, 94, 68), C(132, 124, 110), C(138, 130, 120), C(200, 194, 180), C(228, 230, 236)];
 /** 砕けた白っぽい石・石まじりの土・川原の砂 */
-const PALE = C(186, 178, 160), GRIT = C(140, 128, 110), SAND = C(160, 150, 128), CONC = C(158, 156, 150), STONY = C(128, 124, 114), SLAB = C(134, 132, 126), SLAB_BR = C(148, 122, 102), DEBRIS = C(186, 180, 168), PATH_SAND = C(206, 197, 176);
+const PALE = C(186, 178, 160), GRIT = C(140, 128, 110), SAND = C(160, 150, 128), CONC = C(158, 156, 150), STONY = C(128, 124, 114), SLAB = C(134, 132, 126), SLAB_BR = C(148, 122, 102), DEBRIS = C(186, 180, 168), PATH_SAND = C(206, 197, 176), EARTH = C(126, 98, 70);
 /** 富士山の溶岩と砂れきの道 */
 const SOIL_LAVA = [SOIL[0], C(112, 94, 82), C(108, 90, 82), C(106, 88, 80), C(110, 92, 84), SOIL[5]];
 const EDGE = [C(70, 86, 48), C(104, 116, 66), C(84, 100, 62), C(128, 122, 112), C(184, 178, 164), C(224, 226, 232)];
 
 /** 地面の上に組んだ物（道の土の幅は、ふつうのまま） */
-const BUILT = new Set(['board', 'box', 'plank', 'rail']);
+const BUILT = new Set(['board', 'box', 'plank', 'rail', 'slat']);
 export function buildTrailDetail(
   t: Terrain, px: number, pz: number, density: number,
   inNear: (x: number, z: number, m?: number) => boolean,
@@ -200,7 +200,7 @@ export function buildTrailDetail(
     /** 踏み面が土や石の階段（段の形そのものが道の面になる） */
     const stepped = (k: number) => ft[k] !== 4 && !!way[k] && !!FORMS[way[k]!.form].step;
     /** 色のはっきりした、なめらかな道（砂・コンクリート） */
-    const pale = (k: number) => !!way[k]?.pale && way[k]!.form === 'path';
+    const pale = (k: number) => (!!way[k]?.pale || !!way[k]?.earth) && way[k]!.form === 'path';
     const tidy = (k: number) => !!way[k]?.conc || way[k]?.form === 'sand' || way[k]?.form === 'slab' || pale(k);
     /** 段ごとに、その踏み面の下でいちばん高い地面に載せる（埋まらず、浮いても段の高さほど） */
     const treads = (a: number, b: number, G: ArrayLike<number>, rise: number, min: number, max: number, out: Float64Array, even = false) => {
@@ -332,7 +332,7 @@ export function buildTrailDetail(
         // 始めと終わりを直線で結ぶと、へこんだ斜面の上で階段が何 m も宙に浮くので、
         // 段ごとにその踏み面の下でいちばん高い地面に載せる（埋まらず、浮いても段の高さほど）
         if (stepped(a)) continue; // 丸太や石の階段は、道の面がそのまま段
-        if (way[a]?.form === 'plank') treads(a, b, HL, 0.22, 0.35, 0.85, walk); else if (way[a]?.form === 'rail') treads(a, b, HL, 0.2, 0.3, 0.8, walk); else treads(a, b, way[a] ? HL : H, 0.17, 0.3, 1.2, walk);
+        if (way[a]?.form === 'plank') treads(a, b, HL, 0.22, 0.35, 0.85, walk); else if (way[a]?.form === 'rail') treads(a, b, HL, 0.2, 0.3, 0.8, walk); else if (way[a]?.form === 'slat') treads(a, b, HL, 0.16, 0.38, 0.95, walk); else treads(a, b, way[a] ? HL : H, 0.17, 0.3, 1.2, walk);
         // 箱型の木の階段は、枠ごと土の上に載っている。ゆるい所でも踏み板が土に埋もれないように、少し浮かせる
         if (way[a]) for (let q = a + 1; q <= b; q++) walk[q] += way[a]!.form === 'plank' ? 0.14 : 0.08;
       } else if (f === 3) {
@@ -363,6 +363,7 @@ export function buildTrailDetail(
       const c = base.clone().multiplyScalar(0.88 + 0.24 * n1(SS[q] * 0.8, seed + 9));
       const w = way[q];
       if (w?.conc && zn !== Z.SNOW) c.lerp(CONC, 0.94);
+      if (w?.earth && w.form === 'path' && zn !== Z.SNOW) c.lerp(EARTH, 0.85);
       if (w?.pale && w.form === 'path' && zn !== Z.SNOW) c.lerp(PATH_SAND, white[q] > 0.4 ? 0.92 : 0.6);
       if (w && zn !== Z.SNOW && w.form !== 'path') {
         // 踏み面は土と石。ガレ場と砕けた石の所は、白っぽい石の色
@@ -447,7 +448,7 @@ export function buildTrailDetail(
       }
       else if (f === 2 && way[a]) {
         const w = way[a]!, h = w.hw ?? FORMS[w.form].hw;
-        if (w.form === 'plank') buildPlankStairs(sb, RA, a, b, surf, h); else if (w.form === 'rail') buildRailStairs(sb, RA, a, b, h); else if (w.form === 'frame') buildFrameStairs(sb, RA, a, b, surf, h, !!w.fresh); else if (w.form === 'sleeper') buildSleeperStairs(sb, RA, a, b, h); else if (!stepped(a)) buildBoxStairs(sb, RA, a, b, surf, h);
+        if (w.form === 'plank') buildPlankStairs(sb, RA, a, b, surf, h); else if (w.form === 'rail') buildRailStairs(sb, RA, a, b, h, !!w.brown); else if (w.form === 'slat') buildSlatStairs(sb, RA, a, b, h, (k) => wf[k] > 0.5); else if (w.form === 'frame') buildFrameStairs(sb, RA, a, b, surf, h, !!w.fresh); else if (w.form === 'sleeper') buildSleeperStairs(sb, RA, a, b, h); else if (!stepped(a)) buildBoxStairs(sb, RA, a, b, surf, h);
       }
       else if (f === 3 && way[a]) {
         const w = way[a]!;
@@ -657,6 +658,13 @@ export function buildTrailDetail(
           const gy = surf(gx, gz);
           const alt = gy;
           if (zn === Z.SNOW || (season === 'winter' && alt > 1500)) continue;
+          if (w?.susuki) {
+            // 背の高いススキ：枯れた黄土色（冬も立っている）
+            const h = 1.15 + 0.75 * rr(62), g = 0.75 + 0.4 * rr(65);
+            col.copy(C(198, 170, 112)).lerp(C(124, 136, 72), season === 'summer' ? 0.7 : 0).multiplyScalar(0.82 + 0.3 * rr(63));
+            deco(grass, gx, gy - 0.05, gz, rr(64) * 6, g, h, g, col);
+            continue;
+          }
           if ((zn === Z.FOREST || zn === Z.MEADOW) && alt < 2500 && t.veg[zones[q].i] !== 4) {
             // ササ（森と、森林限界の下の草地）。冬は雪の下
             if (rr(61) < (zn === Z.FOREST ? 0.75 : 0.5) * dens) {

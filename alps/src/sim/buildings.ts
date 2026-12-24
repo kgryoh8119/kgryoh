@@ -11,7 +11,7 @@ const key = (x: number, z: number) => Math.floor(x / B) + Math.floor(z / B) * 81
 export type BldKind = 'house' | 'big' | 'shed' | 'open' | 'lodge' | 'station' | 'temple' | 'gate' | 'statue' | 'rest' | 'alpine' | 'guide' | 'wc';
 
 /** 階数の分かっている小屋（花立山荘は OpenStreetMap、ほかは台帳の推定） */
-const TWO = new Set(['花立山荘', '尊仏山荘', '鍋割山荘']);
+const TWO = new Set(['花立山荘', '尊仏山荘']);
 
 /** 四隅の地面から、いちばん低い所・高い所を決める */
 export function seat(t: Terrain, hb: HutBox) {

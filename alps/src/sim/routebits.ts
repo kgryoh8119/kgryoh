@@ -39,13 +39,15 @@ const PAINT: readonly At[] = [
  * gabion 金網に石を詰めた護岸　wall 低い石積み　plank 渡し板　paint 岩のペンキの印（○ と ↑）
  * stick 石で囲んで立てた白木の棒と、小さな板　seat 背のない長い木のベンチ　desk 木の机
  * board 字の板（柱つき。hang は壁に掛けた、柱のない板）　mark 太い木の柱の名札　nobori のぼり　postbox 登山ポスト　sankaku 石で囲んだ三角点　logrow 土留めの丸太　cairn 石を積んだ塔の上に黒い鉄の柱と札　pylon 送電線の鉄塔（len は脚の間隔）　drum 円筒のトイレ　natural 自然石に板　cable 荷揚げケーブル（2 本の線）
+ * gate 林道の門（灰色の柱 2 本と、黄色い帯の低い鉄の扉）　net 青緑の獣よけの網　trisign 三角形の大きな木の看板　depot 小屋へ運ぶ水の置き場
+ * falls 岩の壁を落ちる細い滝　statue 台の上の銅像　treetag マツの幹に付けた札　stake 赤い杭
  */
-export type RouteBitKind = 'stick' | 'seat' | 'desk' | 'board' | 'mark' | 'nobori' | 'postbox' | 'sankaku' | 'logrow' | 'cable' | 'num' | 'low' | 'log' | 'pillar' | 'guide' | 'fence' | 'tap' | 'gabion' | 'wall' | 'plank' | 'paint' | 'cairn' | 'pylon' | 'drum' | 'natural';
+export type RouteBitKind = 'gate' | 'net' | 'trisign' | 'depot' | 'falls' | 'statue' | 'treetag' | 'stake' | 'stick' | 'seat' | 'desk' | 'board' | 'mark' | 'nobori' | 'postbox' | 'sankaku' | 'logrow' | 'cable' | 'num' | 'low' | 'log' | 'pillar' | 'guide' | 'fence' | 'tap' | 'gabion' | 'wall' | 'plank' | 'paint' | 'cairn' | 'pylon' | 'drum' | 'natural';
 /** yaw は正面の向き（道の側）。長い物（len）は、正面に向かって横に長い */
 export interface RouteBit { kind: RouteBitKind; x: number; z: number; yaw: number; len: number; text?: string; /** 壁に掛けた板（柱なし） */ hang?: boolean; /** 板の地の色 */ look?: BoardLook; /** 板の高さ（m）と、まん中の地面からの高さ */ h?: number; up?: number; /** ケーブル：両端の標高 */ y0?: number; y1?: number }
-export type BoardLook = 'green' | 'brown' | 'wood' | 'white' | 'yellow' | 'red';
+export type BoardLook = 'green' | 'brown' | 'wood' | 'white' | 'yellow' | 'red' | 'warn' | 'plate';
 
-interface Def { kind: RouteBitKind; at: At; /** 登りで右へ（負は左へ、m） */ off: number; /** 登りの先へ（m） */ on?: number; len?: number; text?: string; hang?: boolean; /** 正面を道の向きにそろえる（門柱・渡し板） */ along?: boolean; /** 正面の方位（度）。なければ道の側 */ face?: number; look?: BoardLook; h?: number; up?: number }
+interface Def { /** 道の曲がりに沿って置く（on は道の上の距離） */ bend?: boolean; kind: RouteBitKind; at: At; /** 登りで右へ（負は左へ、m） */ off: number; /** 登りの先へ（m） */ on?: number; len?: number; text?: string; hang?: boolean; /** 正面を道の向きにそろえる（門柱・渡し板） */ along?: boolean; /** 正面の方位（度）。なければ道の側 */ face?: number; look?: BoardLook; h?: number; up?: number }
 const DEFS: Record<string, Def[]> = {
   tanigawa: [
     // 肩の広場のケルン（位置は空中写真の影から推定）。上の矢羽は 5 枚
@@ -80,6 +82,29 @@ const DEFS: Record<string, Def[]> = {
     // 雑事場ノ平の低いベンチ 2 台、駒止茶屋の上の両側
     { kind: 'low', at: [35.418070, 139.162262, 356], off: 2.9, on: -1.3 }, { kind: 'low', at: [35.418070, 139.162262, 356], off: 2.9, on: 1.3 },
     { kind: 'low', at: [35.428986, 139.165108, 332], off: 1.9 }, { kind: 'low', at: [35.428986, 139.165108, 332], off: -1.9, on: 0.6 },
+    // 西山林道の門と、門の手前の杉林：丸太の土止めと、青緑の獣よけの網（2026 年 12 月の写真。網の続く長さと、道のどちら側かは推定）
+    { kind: 'gate', at: [35.406321, 139.159396, 335], off: -2.27, len: 3.1, along: true },
+    { kind: 'board', at: [35.406321, 139.159396, 335], off: 2.8, on: -2.3, len: 0.95, h: 0.2, up: 1.5, face: 262, text: '← 大倉バス停 20分' },
+    { kind: 'trisign', at: [35.406321, 139.159396, 335], off: 3.95, on: 1.4, len: 2.6, face: 172, text: '丹沢大山国定公園' },
+    ...Array.from({ length: 26 }, (_, i): Def => ({ kind: 'net', bend: true, at: [35.405700, 139.159800, 320], off: 1.75, on: -30 + i * 4, len: 4 })),
+    ...Array.from({ length: 26 }, (_, i): Def => ({ kind: 'logrow', bend: true, at: [35.405700, 139.159800, 320], off: 1, on: -30 + i * 4, len: 3.9 })),
+    // 二俣の手前の銅像と案内板、低いベンチ（位置は ±80 m の推定。像の姿は写さない）
+    { kind: 'statue', at: [35.425236, 139.156281, 254], off: -2.9 }, { kind: 'board', at: [35.425236, 139.156281, 254], off: -2.8, on: 1.9, len: 1.1, h: 0.75, up: 1.15, look: 'wood', text: 'ご案内' }, { kind: 'low', at: [35.425236, 139.156281, 254], off: -2.6, on: -2.2 },
+    // 西山林道の終点：小屋へ運ぶ水の置き場。うしろに白い案内の板
+    { kind: 'depot', at: [35.432053, 139.149226, 281], off: -3.1, len: 5.2 },
+    { kind: 'board', at: [35.432053, 139.149226, 281], off: -4.3, len: 1.7, h: 0.95, up: 1.75, look: 'white', text: '鍋割山荘へ運ぶ水です\nご協力をお願いします' },
+    // ミズヒ沢の先、右わきの岩の壁を落ちる細い滝（位置は推定）
+    { kind: 'falls', at: [35.431735, 139.148735, 217], off: 5.4, len: 4.4, h: 1.9 },
+    // 後沢乗越の赤い杭と、その上のマツの幹の黄色い札
+    { kind: 'stake', at: [35.430862, 139.143700, 5], off: 1.8, on: -0.6 }, { kind: 'treetag', at: [35.431119, 139.143619, 5], off: -1.7, face: 185, text: '分岐に注意' },
+    // 鍋割山荘の入口の右の、縦の木札
+    { kind: 'board', at: [35.44388, 139.14155, 0], off: 3.72, on: -2.44, len: 0.3, h: 1.4, up: 0.45, face: 223, look: 'wood', hang: true, text: '鍋\n割\n山\n荘' },
+    // 鍋割山の北の道標の左右：木の説明の板と、赤と黄の注意の札
+    { kind: 'board', at: [35.444289, 139.141820, 43], off: 1.75, on: -1.7, len: 0.95, h: 0.62, up: 1.2, face: 250, look: 'wood', text: '鍋割山' },
+    { kind: 'board', at: [35.444289, 139.141820, 43], off: 1.75, on: 1.5, len: 0.42, h: 0.56, up: 1.25, face: 250, look: 'warn', text: '注意' },
+    // 小丸の休み場：丸太の土止めの上に、低い板の台 2 つ。小丸尾根の分かれの注意の板
+    { kind: 'logrow', at: [35.444790, 139.150536, 86], off: -1.35, len: 4.4, face: 176 }, { kind: 'low', at: [35.444790, 139.150536, 86], off: -2.2, on: -1.15 }, { kind: 'low', at: [35.444790, 139.150536, 86], off: -2.2, on: 1.15 },
+    { kind: 'board', at: [35.445042, 139.154593, 61], off: 2.1, on: 1.6, len: 1, h: 0.66, up: 1.45, face: 275, look: 'warn', text: 'ご注意！\n小丸尾根方面は\n遭難の多い道です' },
   ],
   alps: [
     // 二ノ俣橋の先：川の側に、金網へ石を詰めた護岸 約 30 m
@@ -168,6 +193,14 @@ export function bitSolid(q: RouteBit): [hw: number, hd: number] | null {
     case 'tap': return [0.35, 0.3];
     case 'gabion': return [q.len / 2, 0.45];
     case 'wall': return [q.len / 2, 0.3];
+    case 'gate': return [q.len / 2 + 0.1, 0.12];
+    case 'net': return [q.len / 2, 0.06];
+    case 'trisign': return [q.len / 2, 0.15];
+    case 'depot': return [q.len / 2, 0.6];
+    case 'falls': return [q.len / 2 + 0.3, 0.7];
+    case 'statue': return [0.5, 0.5];
+    case 'treetag': return [0.2, 0.2];
+    case 'stake': return [0.05, 0.05];
     default: return null;
   }
 }
@@ -184,7 +217,7 @@ export function routeBits(t: Terrain): RouteBit[] {
   const out: RouteBit[] = [], R = t.region.id;
   const free = (x: number, z: number) => !t.huts.some((h) => insideHut(h, x, z, 0.6)) && !bldsNear(t, x, z, 1).some((h) => insideHut(h, x, z, 0.6));
   for (const q of DEFS[R] ?? []) {
-    const p = q.kind === 'gabion' ? along(t, q) : besideXZ(t.meta, q.at, q.off, q.on);
+    const p = q.kind === 'gabion' || q.bend ? along(t, q) : besideXZ(t.meta, q.at, q.off, q.on);
     // 正面：道の側。along は登ってくる人の側
     const f = q.face !== undefined ? [Math.sin((q.face * Math.PI) / 180), -Math.cos((q.face * Math.PI) / 180)] : q.along ? [-p.dx, -p.dz] : q.off > 0 ? [p.dz, -p.dx] : [-p.dz, p.dx];
     out.push({ kind: q.kind, x: p.x, z: p.z, yaw: Math.atan2(f[0], f[1]), len: q.len ?? 1.8, text: q.text, look: q.look, h: q.h, up: q.up, hang: q.hang });

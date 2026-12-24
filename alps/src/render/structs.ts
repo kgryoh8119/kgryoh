@@ -285,7 +285,7 @@ export function buildBoxStairs(g: GeoBuf, R: RunArrays, a: number, b: number, su
   }
 }
 
-const LOG_G = C(150, 136, 116), LOG_NEW = C(186, 156, 112), PIPE = C(188, 192, 194), PEEL = C(204, 194, 174), WIRE = C(92, 88, 82);
+const LOG_G = C(150, 136, 116), LOG_NEW = C(186, 156, 112), PIPE = C(188, 192, 194), RAIL_PEEL = C(204, 194, 174), RAIL_OLD = C(126, 100, 72), WIRE = C(92, 88, 82);
 /** 階段を、段ごとの区切り（踏み面の始めと終わりの点、上の段の側）に分ける */
 function eachTread(R: RunArrays, a: number, b: number, f: (k0: number, k1: number, y: number, i: number) => void) {
   for (let q0 = a, k = a + 1, i = 0; k <= b; k++) {
@@ -323,9 +323,9 @@ export function buildPlankStairs(g: GeoBuf, R: RunArrays, a: number, b: number, 
   });
 }
 /** 山頂の下の階段：皮をむいた白っぽい丸太 2 本を斜面に寝かせ、間に丸太の段を針金で留める。幅の広い所（hw > 0.8）は、丸太の縁のない角材の段 */
-export function buildRailStairs(g: GeoBuf, R: RunArrays, a: number, b: number, hw: number) {
+export function buildRailStairs(g: GeoBuf, R: RunArrays, a: number, b: number, hw: number, old = false) {
   const r = (k: number, n: number) => hash2(Math.round(R.X[k] * 7), Math.round(R.Z[k] * 7), n);
-  const wide = hw > 0.8;
+  const wide = hw > 0.8, PEEL = old ? RAIL_OLD : RAIL_PEEL;
   if (!wide) for (const sd of [-hw, hw]) for (let k = a; k < b; k += 12) {
     const k1 = Math.min(b, k + 12), p = P(R, k, meanWalk(R, a, b, k) - 0.01, sd), q = P(R, k1, meanWalk(R, a, b, k1) - 0.01, sd);
     g.log(p, q, 0.1, tone(PEEL, 0.86 + 0.16 * r(k, sd > 0 ? 31 : 32)), PEEL, 8);
@@ -337,12 +337,36 @@ export function buildRailStairs(g: GeoBuf, R: RunArrays, a: number, b: number, h
     for (let j = 0; j < m; j++) {
       const c = k0 + Math.round(((k1 - k0) * (j + 0.5)) / m);
       if (wide) { g.box(P(R, c, y - 0.08, 0.12 * (r(c, 35) - 0.5)), [-R.DZ[c], 0, R.DX[c]], [0, 1, 0], hw, 0.08, Math.min(0.13, (L / m) * 0.42), PEEL, 0.72 + 0.2 * r(c, 33)); continue; }
+      // 茶色く枯れた階段（後沢乗越の先）は、角材の段
+      if (old) { g.box(P(R, c, y - 0.05), [-R.DZ[c], 0, R.DX[c]], [0, 1, 0], hw - 0.02, 0.05, 0.075, PEEL, 0.8 + 0.3 * r(c, 34)); continue; }
       g.log(P(R, c, y - 0.075, -hw - 0.04), P(R, c, y - 0.075, hw + 0.04), 0.075, tone(PEEL, 0.78 + 0.22 * r(c, 34)), PEEL);
       // 針金の巻き
       for (const sd of [-hw, hw]) {
         const c1 = Math.min(b, c + 2), p = P(R, c, meanWalk(R, a, b, c) - 0.01, sd), q = P(R, c1, meanWalk(R, a, b, c1) - 0.01, sd), l = norm(sub(q, p));
         if (c1 > c) g.log(p, [p[0] + l[0] * 0.025, p[1] + l[1] * 0.025, p[2] + l[2] * 0.025], 0.108, WIRE, WIRE, 8);
       }
+    }
+  });
+}
+
+const SLAT_W = C(142, 124, 98);
+/** すのこの階段：段ごとに、横板を 3〜5 cm のすき間をあけて並べ、下に細い角材の桁を 2 本。stony の所は、板の間に石がまじる */
+export function buildSlatStairs(g: GeoBuf, R: RunArrays, a: number, b: number, hw: number, stony: (k: number) => boolean) {
+  const r = (k: number, n: number) => hash2(Math.round(R.X[k] * 7), Math.round(R.Z[k] * 7), n);
+  eachTread(R, a, b, (k0, k1, y) => {
+    const s0 = Math.min(R.S[k0], R.S[k1]), L = Math.abs(R.S[k1] - R.S[k0]), n = Math.max(1, Math.round(L / 0.19)), q = (k0 + k1) >> 1;
+    if (L < 0.05) return;
+    // 段の中では向きを変えない：板どうしが重ならないように
+    const c = P(R, q, y), at = (d: number, o: number, h: number): V3 => [c[0] + R.DX[q] * d - R.DZ[q] * o, y + h, c[2] + R.DZ[q] * d + R.DX[q] * o], mid = R.S[q] - s0;
+    for (const o of [-hw * 0.62, hw * 0.62]) g.bar(at(-mid, o, -0.09), at(L - mid, o, -0.09), 0.035, SLAT_W);
+    for (let j = 0; j < n; j++) {
+      const d = ((j + 0.5) * L) / n - mid, w = (L / n) * 0.41;
+      // 上の半分は、4 枚に 1 枚ほどが石に置きかわる
+      if (stony(q) && hash2(Math.round(R.X[q] * 7) + j, Math.round(R.Z[q] * 7), 61) < 0.3) {
+        for (const o of [-hw * 0.6, 0, hw * 0.6]) { const e = r(q, 62 + j + Math.round(o * 9)); g.box(at(d, o + (e - 0.5) * 0.12, -0.05), [-R.DZ[q], (e - 0.5) * 0.1, R.DX[q]], [0, 1, 0], hw * (0.22 + 0.1 * e), 0.05, w * 1.05, C(146, 141, 132), 0.76 + 0.3 * e); }
+        continue;
+      }
+      g.box(at(d, (r(q, 63 + j) - 0.5) * 0.05, -0.024), [-R.DZ[q], (r(q, 64 + j) - 0.5) * 0.012, R.DX[q]], [0, 1, 0], hw, 0.022, w, SLAT_W, 0.76 + 0.34 * r(q, 65 + j));
     }
   });
 }
@@ -737,9 +761,10 @@ export function buildRivers(t: Terrain, px: number, pz: number, R: number, inNea
       for (const { x, z, dx, dz } of line2) {
         if (Math.hypot(x - px, z - pz) > R || !inNear(x, z, 4)) { flush(); continue; }
         // 帯にするのは細い沢（1.2〜2 m）だけ。広い川は地面の水色の塗りに任せる（重ねると、明るい筋が水面に浮いて見える）
-        if (painted(x, z, dx, dz) || snowAt(x, z) > 0.3 || (t.spans.length && spanBuried(t.spans, x, z)) || (t.kappa && (taishoDist(x, z) < 3 || okuNoCreek(x, z))) || (t.shin && ((shiShore(x, z)?.k ?? 0) > 0.3 || azusaAt(x, z)))) { // 大正池のまわりの水面は lake.ts、梓川は測量と空中写真から読んだ形（azusa.ts）
+        const sw = spanWater(t.spans, x, z);
+        if ((sw === null && painted(x, z, dx, dz)) || snowAt(x, z) > 0.3 || (t.spans.length && spanBuried(t.spans, x, z)) || (t.kappa && (taishoDist(x, z) < 3 || okuNoCreek(x, z))) || (t.shin && ((shiShore(x, z)?.k ?? 0) > 0.3 || azusaAt(x, z)))) { // 大正池のまわりの水面は lake.ts、梓川は測量と空中写真から読んだ形（azusa.ts）
           flush(); continue; }
-        const w = spanWater(t.spans, x, z) ?? 1.2 + 0.8 * hash2(Math.round(x / 50), Math.round(z / 50), 2);
+        const w = sw ?? 1.2 + 0.8 * hash2(Math.round(x / 50), Math.round(z / 50), 2);
         const hc = surf(x, z), hl = surf(x + dz * w / 2, z - dx * w / 2), hr = surf(x - dz * w / 2, z + dx * w / 2);
         // まん中を必ず地面の上に出す。高い側は岸に潜らせ、低い側は地面に沿わせる（全体を低い側に合わせると、急な斜面で水が隠れる）
         const y = hc + 0.07, yl = Math.min(hc + 0.08, hl + 0.07), yr = Math.min(hc + 0.08, hr + 0.07);
@@ -753,7 +778,7 @@ export function buildRivers(t: Terrain, px: number, pz: number, R: number, inNea
         let prev = strip[strip.length - 1];
         // 川の線が急に折れ返す所や、水面の高さが跳ぶ所では帯を切る。
         // （幅の広い川だけ。細い沢は急でもそのまま流す）つないだままだと、幅 30 m の帯が裏返ったり立ち上がったりして、黒い三角の破片が宙に浮く
-        if (prev && w >= 6 && (prev.dx * dx + prev.dz * dz < 0.5 || Math.abs(y - prev.y) / Math.max(1, Math.hypot(x - prev.x, z - prev.z)) > 0.6)) { flush(); prev = undefined as never; }
+        if (prev && sw === null && w >= 6 && (prev.dx * dx + prev.dz * dz < 0.5 || Math.abs(y - prev.y) / Math.max(1, Math.hypot(x - prev.x, z - prev.z)) > 0.6)) { flush(); prev = undefined as never; }
         const g = prev ? Math.abs(y - prev.y) / Math.max(1, Math.hypot(x - prev.x, z - prev.z)) : 0;
         strip.push({ x, z, w, y, yl, yr, dx, dz, g });
       }

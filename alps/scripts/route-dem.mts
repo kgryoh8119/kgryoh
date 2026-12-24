@@ -58,7 +58,7 @@ interface Def {
   /** ここから先は、±3 m の中だけで寄せる（つづら折り。となりの段と 10 m ほどしか離れていない） */
   tight?: number;
   /** 地図の線が実物と違う所を、先に直しておく。数字の組は、もとの線の点を残す範囲（始め〜終わりの前） */
-  edit?: { line: number; pts: (LL | { keep: [number, number] })[] }[];
+  edit?: { line: number; kind?: 'path' | 'road'; pts: (LL | { keep: [number, number] })[] }[];
   /** 線を寄せない所（小屋のわきなど）。まん中と半径（m） */
   hold?: [LL, number][];
   /** 地面だけを 1 m 標高にする、道のほかの線（バス停の広場など） */
@@ -88,6 +88,15 @@ const DEFS: Def[] = [
   // 谷川岳：1 m 標高は熊穴沢のあたりだけ。ほかは 5 m 標高なので、線は動かさない。2 つの山頂は、標識の標高に合わせた形のまま（肩の広場まで）
   { id: 'tanigawa', name: '天神尾根（天神平駅〜肩の広場）', still: true, via: [[36.818286, 138.949142], [36.820339, 138.946780], [36.832779, 138.930197], [36.833375, 138.930448]], keep: [] },
   { id: 'tanigawa', name: '西黒尾根（登山口〜肩の広場）', still: true, via: [[36.836656, 138.960512], [36.832875, 138.931289]], keep: [] },
+  // 鍋割山への道：二俣の沢の渡り（1 m 標高がある）と、本沢〜ミズヒ沢〜後沢乗越の杉の急登（5 m 標高。もとの 10 m 標高とは 13 m ちがう所がある）
+  // 西山林道：地図の線は、実物の道の段から 10 m ほどずれる所がある（1 m 標高の段に寄せる）。勘七ノ沢の渡りのまわりと、1 m 標高のない本沢の手前は寄せない。
+  // 二俣の約 600 m 手前では、地図の線が急な斜面を 25 m 登って上の林道へ出ていたが、1 m 標高では、下の林道の段がそのまま北へ続いて、約 130 m 先で上の道と合わさる
+  { id: 'tanzawa', name: '西山林道（大倉〜本沢の手前）', via: [[35.404940, 139.160801], [35.4235, 139.158207], [35.424691, 139.157493], [35.426638, 139.155064], [35.431000, 139.151200]], keep: [[0, 60], [-30, 0]], hold: [[[35.427383, 139.155449], 30], [[35.426638, 139.155064], 10]], edit: [
+    { kind: 'road', line: 158, pts: [[35.424586, 139.157780], [35.424530, 139.157849], [35.424428, 139.157931], [35.424327, 139.158006], [35.424225, 139.158061], [35.424124, 139.158110], [35.424000, 139.158154], [35.423865, 139.158187], [35.423730, 139.158209], [35.423606, 139.158212], [35.4235, 139.158207], { keep: [2, 173] }] },
+    { kind: 'road', line: 207, pts: [{ keep: [0, 2] }, [35.424586, 139.157780], { keep: [2, 9] }] },
+  ] },
+  { id: 'tanzawa', name: '本沢〜後沢乗越', still: true, via: [[35.431000, 139.151200], [35.430848, 139.143680]], keep: [] },
+  { id: 'tanzawa', name: '後沢乗越〜鍋割山〜金冷シ', still: true, via: [[35.430848, 139.143680], [35.437163, 139.141420], [35.444082, 139.141497], [35.444790, 139.150536], [35.449829, 139.160922]], keep: [] },
   // 燕岳の合戦尾根：中房温泉の登山口から、燕山荘の庭の下まで。その先の稜線には 5 m 標高もない
   { id: 'alps', name: '合戦尾根（中房温泉〜燕山荘の下）', still: true, via: [[36.39277, 137.74714], [36.399500, 137.715760]], keep: [] },
 ];
@@ -96,9 +105,9 @@ const out: Record<string, string[]> = {};
 for (const D of DEFS) {
   const dir = `public/data/${D.id}/`;
   const J = decodeCore(JSON.parse(readFileSync(dir + 'core.json', 'utf8')), new Uint8Array(readFileSync(dir + 'core.bin.gz'))).json;
-  const orig = new Map(D.edit?.map(({ line: l }) => [l, J.lines.path[l]]));
+  const orig = new Map(D.edit?.map(({ line: l, kind = 'path' }) => [`${kind},${l}`, J.lines[kind][l]]));
   const xz = ([lat, lon]: LL): P2 => [(lon - J.lonW) * J.mLon, (J.latN - lat) * J.mLat];
-  for (const { line: l, pts } of D.edit ?? []) { const L = J.lines.path[l]; J.lines.path[l] = pts.flatMap((p) => (Array.isArray(p) ? [xz(p)] : L.slice(...p.keep))); }
+  for (const { line: l, kind = 'path', pts } of D.edit ?? []) { const L = J.lines[kind][l]; J.lines[kind][l] = pts.flatMap((p) => (Array.isArray(p) ? [xz(p)] : L.slice(...p.keep))); }
   let holes5 = 0, filled = 0;
   const memo = new Map<string, [number, boolean]>();
   /** 標高と、1 m 標高かどうか */
@@ -236,7 +245,7 @@ for (const D of DEFS) {
   const R1 = (v: number) => Math.round(v * 10), recs: string[] = [];
   const nearLine = (L: P2[]) => L.some(([x, z]) => moved.has(key(x, z)));
   if (!D.still) kinds.forEach((kind, k) => J.lines[kind].forEach((L, l) => {
-    const was = kind === 'path' ? orig.get(l) : undefined, L0 = was ?? L;
+    const was = orig.get(`${kind},${l}`), L0 = was ?? L;
     if (!nearLine(L) && !was) return;
     const own = on.get(`${k},${l}`), pts: P2[] = [];
     // もとの線を 4 m おきに分け、ルートの区間は新しい線の点を、ほかは近いつなぎ目のずれを弱めて足す

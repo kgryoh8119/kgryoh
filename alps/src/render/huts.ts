@@ -42,9 +42,9 @@ const KNOWN: Record<string, Partial<Style>> = {
   '穂高岳山荘': { kind: 'siding', wall: C(112, 56, 42), roof: C(146, 52, 42), stone: true },
   '北穂高小屋': { kind: 'board', wall: C(92, 64, 44), roof: C(140, 48, 40), stone: true },
   '南岳小屋': { kind: 'siding', wall: C(118, 48, 40), roof: C(150, 50, 42), stone: true },
-  // 丹沢：赤茶の板壁に濃い色の切妻（鍋割山荘）、茶色の木造 2 階（尊仏山荘）。屋根の赤茶は空中写真、細かい色は推定
-  '鍋割山荘': { kind: 'board', wall: C(122, 62, 44), roof: C(82, 48, 44), trim: C(58, 98, 70), stone: false },
-  '尊仏山荘': { kind: 'board', wall: C(112, 86, 62), roof: C(164, 88, 74), stone: false, pitch: 0.36, noBoard: true },
+  // 丹沢：赤さび色の波板の壁に赤い屋根の平屋（鍋割山荘。近くの形は routehuts.ts）、明るい橙茶の横板の 2 階（尊仏山荘）。屋根の赤茶は空中写真、壁は 2026 年 12 月の写真
+  '鍋割山荘': { kind: 'board', wall: C(120, 62, 44), roof: C(168, 66, 54), trim: C(58, 98, 70), stone: false },
+  '尊仏山荘': { kind: 'board', wall: C(168, 104, 66), roof: C(164, 88, 74), stone: false, pitch: 0.36, noBoard: true },
 };
 
 function styleOf(hb: HutBox, winter: boolean): Style {

@@ -30,6 +30,10 @@ export const ROUTE_HUTS: Record<string, RouteHut> = {
   駒止茶屋: { region: 'tanzawa', x: 4569.1, z: 7040.8, rot: 1.5708, hw: 3.75, hd: 4.85, floor: 895.05, fl: 2, front: [1, 0], yards: [{ u: 5.8, v: 0, hw: 0.4, hd: 3.4, y: 894.9, kind: 'gravel' }] },
   // 尾根の道より 9 m 低い棚（1 m 標高で 946〜948 m）にある。南西の短い辺が正面で、前に机とベンチを並べる広場。登山道は谷側のわきから広場へ入る
   堀山の家: { region: 'tanzawa', x: 4295.3, z: 6183.1, rot: 2.0944, hw: 2.85, hd: 7.3, floor: 947.2, fl: 2, front: [0, -1], yards: [{ u: -0.6, v: -11.6, hw: 1.6, hd: 1.6, y: 947.05, kind: 'gravel', c: [142, 122, 98] }, { u: -4.75, v: 0.5, hw: 0.3, hd: 4.5, y: 946.3, kind: 'gravel', c: [142, 122, 98] }] },
+  // 鍋割山荘：かぎの手の平屋。外形は地図どおりで、空中写真の赤い屋根（南東〜北西 約 13 m と、北東へ出た棟）と合う。登山道と広場のある南西が正面
+  鍋割山荘: { region: 'tanzawa', x: 2416.3, z: 5334.4, rot: 0.8203, hw: 6.65, hd: 8.15, floor: 1272.9, fl: 1, front: [-1, 0], yards: [{ u: -8.9, v: 0.9, hw: 0.4, hd: 4.4, y: 1272.72, kind: 'gravel', c: [150, 132, 104] }] },
+  // 尊仏山荘：位置と大きさは空中写真の屋根。広場のある南の妻が正面で、入口もここ（2023〜2026 年の記録の写真）
+  尊仏山荘: { region: 'tanzawa', x: 4392.05, z: 4165.53, rot: 2.7925, hw: 4.25, hd: 7.3, floor: 1489.42, fl: 2, front: [0, -1], yards: [] },
   // 谷川岳の肩の小屋：2 棟のうち南東の 2 階建て（位置・大きさは空中写真の屋根 ±1.5 m、床は 1 m 標高から）。登山道の来る北東の妻が入口で、前は砂利
   谷川岳肩ノ小屋: { region: 'tanigawa', x: 3988.3, z: 6101.7, rot: 2.1642, hw: 3.1, hd: 4.8, floor: 1916.6, fl: 2, front: [0, 1], yards: [{ u: 0.3, v: 6.5, hw: 2.4, hd: 0.5, y: 1916.45, kind: 'gravel', c: [168, 156, 138] }] },
   // 天神尾根の無人の避難小屋：茶色の石の土台に、赤い横板の壁と低い片流れの屋根。北西（登山道の側）が正面
@@ -51,7 +55,7 @@ export interface RouteBld {
   pads?: Terrace[];
 }
 
-const BABA: LL = [36.3232, 137.67575], KANNON: LL = [35.413765, 139.162473], MYOJIN: LL = [36.25012, 137.66732];
+const BABA: LL = [36.3232, 137.67575], TONO: LL = [35.45407, 139.163317], KANNON: LL = [35.413765, 139.162473], MYOJIN: LL = [36.25012, 137.66732];
 /** 高さは推定。位置は、ババ平・明神館が空中写真、観音茶屋が空中写真の屋根と案内記事、丹沢ベースが道のりからの推定 */
 export const ROUTE_BLDS: RouteBld[] = [
   // ババ平のテント場：丸石とモルタルの平屋と、赤い屋根のトイレ
@@ -68,6 +72,10 @@ export const ROUTE_BLDS: RouteBld[] = [
   // 観音茶屋：道の左（山側）に小屋、右（谷側）に板のデッキとトイレ
   { own: 'kannon', region: 'tanzawa', at: KANNON, e: -10.1, n: -7.8, L: 6, W: 4, az: 0, h: 2.4, front: 90, floor: 474, from: [4293.2, 8690.1] },
   { own: 'kannonwc', region: 'tanzawa', at: KANNON, e: 2.6, n: -8.8, L: 5, W: 3, az: 0, h: 2.4, front: 270, floor: 473.9, pads: [{ u: 0.6, v: -2.2, hw: 0.4, hd: 3, y: 473.65, kind: 'deck' }] },
+  // 尊仏山荘の西の新しい別館（2026 年 12 月は建設中。春ごろ完成の見込み）：前の西の棟の所に、約 8×10 m の 2 階建て。大きさと位置は ±1.5 m の推定
+  { own: 'sonannex', region: 'tanzawa', at: TONO, e: -4.3, n: 44.8, L: 9.8, W: 7.8, az: 20, h: 6.2, front: 200, floor: 1489.2, from: [4377.7, 4161] },
+  // 山荘の西の壁につながる公衆トイレ：茶色の平屋。大きさは 2023 年と 2026 年の写真で山荘の妻の幅と比べた推定
+  { own: 'sonwc', region: 'tanzawa', at: TONO, e: 2.85, n: 41.65, L: 5.6, W: 3.7, az: 20, h: 3, front: 200, floor: 1489.15 },
   // 丹沢ベースの小屋
   { own: 'tanbase', region: 'tanzawa', at: [35.411395, 139.161858], e: 31.4, n: -13.9, L: 6, W: 4, az: 135, h: 2.5, front: 225, floor: 420.3 },
   // 谷川岳の肩の小屋の北西の棟：黒い横板の平屋に、赤い四角すいの屋根（空中写真と記録の写真）
@@ -101,6 +109,8 @@ const benches = (len: number, L: [number, number, number][], y?: number): Seat[]
 /** 小屋の名前（棟ごとは 名前:役）か own → 正面の幅の半分 hu と奥行きの半分 hv から */
 export const SEATS: Record<string, (hu: number, hv: number) => Seat[]> = {
   花立山荘: () => benches(1.9, [[-4.6, 11.4, 0.1], [-2.2, 13.6, 0], [1.2, 13.4, 0], [2.8, 10.6, -0.12]]),
+  // 正面の右の壁ぎわに長いす 2 台
+  鍋割山荘: (_, hv) => benches(1.9, [[3.5, hv + 0.5, 0], [5.7, hv + 0.5, 0]]),
   見晴茶屋: (_, hv) => tables(1.6, [[-4.4, hv + 1.85, 0], [-2, hv + 1.85, 0]], -0.1),
   駒止茶屋: (_, hv) => [...benches(1.9, [[0.9, hv + 0.85, 0]]), ...tables(1.7, [[-2.9, hv + 3.3, 0.1]])],
   // 机つきのベンチ 6 組
@@ -117,12 +127,17 @@ export const SEATS: Record<string, (hu: number, hv: number) => Seat[]> = {
 };
 /** 登山道からこれより近い机は置かない（m） */
 export const SEAT_GAP = 1.6;
+/** 尊仏山荘の別館のまわりの工事の足場。完成したら false にすれば、足場と通れない所がなくなる */
+export const ANNEX_SCAFFOLD = true;
+/** 足場の、壁からの離れ（m） */
+export const SCAFFOLD_GAP = 0.75;
 /** 堀山の家の、谷側の低い柵（登山道の外側） */
 export const horiFence = (hu: number): [number, number, number, number] => [hu + 4, -5, hu + 4, 6.5];
 /** デッキの手すりと柵、観音茶屋の祠：[u0, v0, u1, v1] */
 const RAILS: Record<string, (hu: number, hv: number) => [number, number, number, number][]> = {
   見晴茶屋: (_, hv) => { const q = ROUTE_HUTS['見晴茶屋'].yards[0], a = q.v - q.hd - 2.4, b = q.v + q.hd + 2.4; return [[a, hv + 3, b, hv + 3], [a, hv, a, hv + 3], [b, hv, b, hv + 1.6]]; },
   堀山の家: (hu) => [horiFence(hu)],
+  sonannex: (hu, hv) => { const u = hu + SCAFFOLD_GAP, v = hv + SCAFFOLD_GAP; return ANNEX_SCAFFOLD ? [[-u, v, u, v], [-u, -v, u, -v], [-u, -v, -u, v], [u, -v, u, v]] : []; },
   // 肩の小屋：2 棟のあいだをふさぐ波板と、黄色いタンク
   谷川岳肩ノ小屋: (hu) => [[hu, 2.2, hu + 1.6, 2.2], [hu + 0.35, 3.1, hu + 1.45, 3.1]],
   kannon: (hu, hv) => [[hu + 1.65, hv - 5.6, hu + 3.55, hv - 4]],

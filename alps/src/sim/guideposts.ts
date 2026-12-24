@@ -18,14 +18,25 @@ const OSM_POSTS: LL[] = [
 
 /**
  * 現地の板の字に合わせる道標（記録と案内の写真で読めた字。道のりは板のまま）。az は板の向き（方位）。
+ * free は、道のわきでなく at の点にそのまま立てる（山頂の広場など）。
  * 近く（r m）に計算で作った道標があれば、同じ向きの板の字を置きかえる。なければ、ここに立てる
  */
-const FIXED: { region: string; at: LL; r: number; yari?: boolean; blue?: boolean; ink?: 'black' | 'iron'; tag?: string; arms?: [name: string, km: number, az: number][]; side?: 1 | -1 }[] = [
+const FIXED: { region: string; at: LL; r: number; yari?: boolean; blue?: boolean; ink?: 'black' | 'iron' | 'steel'; tag?: string; pref?: string; plate?: string; arms?: [name: string, km: number, az: number][]; side?: 1 | -1; free?: boolean }[] = [
   // 大倉尾根：雑事場ノ平、一本松、天神尾根分岐、金冷シ
   { region: 'tanzawa', at: [35.418070, 139.162257], r: 5, side: -1, arms: [['塔ノ岳', 4.7, 345]] },
   { region: 'tanzawa', at: [35.423386, 139.165253], r: 5, arms: [['塔ノ岳', 4, 22], ['大倉バス停', 3, 202]] },
   { region: 'tanzawa', at: [35.439760, 139.163290], r: 30, arms: [['塔ノ岳', 1.8, 350], ['大倉バス停', 5.2, 179]] },
   { region: 'tanzawa', at: [35.449831, 139.160924], r: 30, arms: [['塔ノ岳', 0.6, 32], ['鍋割山', 2.2, 216], ['大倉', 6.4, 138]] },
+  // 鍋割山側（2026 年 12 月の記録の写真で読めた字）：ミズヒ沢の先の黒い柱、後沢乗越、尾根の途中、鍋割山の北、大丸
+  { region: 'tanzawa', at: [35.431615, 139.148653], r: 10, side: -1, ink: 'black', arms: [['鍋割山', 0, 214], ['大倉・二俣', 0, 41]] },
+  { region: 'tanzawa', at: [35.430862, 139.143700], r: 25, arms: [['鍋割山', 1.7, 5], ['栗ノ木洞', 0, 185]] },
+  { region: 'tanzawa', at: [35.437163, 139.141420], r: 10, pref: '神奈川県', arms: [['鍋割山', 0.8, 354], ['大倉', 6.8, 174], ['二俣', 2.8, 174]] },
+  { region: 'tanzawa', at: [35.444289, 139.141820], r: 10, arms: [['雨山峠', 2, 290], ['金冷シ', 2.2, 43], ['塔ノ岳', 2.8, 43]] },
+  { region: 'tanzawa', at: [35.449011, 139.157609], r: 10, ink: 'steel', plate: '大丸 1,386m\nOmaru', arms: [['塔ノ岳', 0.9, 46], ['鍋割山', 1.9, 226]] },
+  // 塔ノ岳の山頂：方位盤の南の黒い柱 2 本と、丹沢山への道の分かれの黒い柱（2023 年と 2026 年の記録の写真で読めた字。位置は ±3 m の推定）
+  { region: 'tanzawa', at: [35.454221, 139.163291], r: 1, free: true, ink: 'black', arms: [['丹沢山・蛭ヶ岳', 0, 345], ['ユーシン・玄倉', 0, 290]] },
+  { region: 'tanzawa', at: [35.454222, 139.163309], r: 1, free: true, ink: 'black', arms: [['新大日・三ノ塔', 0, 110]] },
+  { region: 'tanzawa', at: [35.454384, 139.163181], r: 1, free: true, ink: 'black', arms: [['丹沢山', 2.6, 10], ['水場', 0.3, 285], ['大倉尾根・鍋割山', 0, 185]] },
   // 合戦尾根：こげ茶の柱と板に白い字、柱に黄色い札（第一・第三ベンチの数字は 2026 年の写真、第二・富士見は道のりから推定。中房温泉まで）
   { region: 'alps', at: [36.391240, 137.742644], r: 12, yari: true, tag: '第一ベンチ', arms: [['燕山荘', 4.5, 220], ['中房温泉口', 1, 40]] },
   { region: 'alps', at: [36.389757, 137.740561], r: 12, yari: true, tag: '第二ベンチ', arms: [['燕山荘', 3.9, 285], ['中房温泉口', 1.6, 105]] },
@@ -85,9 +96,13 @@ export interface GuidePost {
   yari?: boolean;
   /** 青い矢羽の板 */
   blue?: boolean;
-  /** black 黒い柱と板、iron 赤茶の鉄の丸い柱に黒い板（谷川岳） */
-  ink?: 'black' | 'iron';
+  /** black 黒い柱と板、iron 赤茶の鉄の丸い柱に黒い板（谷川岳）、steel 銀色の丸い柱に焦げ茶の板（大丸） */
+  ink?: 'black' | 'iron' | 'steel';
   tag?: string;
+  /** 柱に縦に書いた県の名前 */
+  pref?: string;
+  /** 矢羽の上の、山の名前の板 */
+  plate?: string;
   tricky?: string;
 }
 
@@ -186,6 +201,10 @@ export function buildGuideposts(t: Terrain): GuidePost[] {
     let q = out.filter((p) => Math.hypot(p.cx - c.x, p.cz - c.z) < f.r).sort((a, b) => Math.hypot(a.cx - c.x, a.cz - c.z) - Math.hypot(b.cx - c.x, b.cz - c.z))[0];
     if (!q) {
       if (!f.arms) continue;
+      if (f.free) out.push(q = { id: `post:${Math.round(c.x)}:${Math.round(c.z)}`, x: c.x, z: c.z, cx: c.x, cz: c.z, arms: f.arms.map(arm), sure: true });
+    }
+    if (!q) {
+      if (!f.arms) continue;
       const hit = nearestTrail(t, c.x, c.z), d = dir(f.arms[0][2]), s = f.side ?? 1, w = hit.trail.kind === 'path' ? 1.7 : 2.8;
       q = { id: `post:${Math.round(c.x)}:${Math.round(c.z)}`, x: hit.pt.x - d.dz * w * s, z: hit.pt.z + d.dx * w * s, cx: c.x, cz: c.z, arms: f.arms.map(arm), sure: true };
       out.push(q);
@@ -194,7 +213,7 @@ export function buildGuideposts(t: Terrain): GuidePost[] {
       const own = f.arms.map(arm), rest = f.ink ? [] : q.arms.filter((a) => own.every((b) => a.name !== b.name && a.dx * b.dx + a.dz * b.dz < 0.8));
       q.arms = [...own, ...rest].sort((a, b) => a.km - b.km);
     }
-    q.yari = f.yari; q.blue = f.blue; q.ink = f.ink; q.tag = f.tag;
+    q.yari = f.yari; q.blue = f.blue; q.ink = f.ink; q.tag = f.tag; q.pref = f.pref; q.plate = f.plate;
   }
   return out;
 }
