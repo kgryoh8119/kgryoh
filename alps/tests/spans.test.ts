@@ -5,14 +5,18 @@ import { decodeCore } from '../src/sim/data.ts';
 import { NO_INPUT, newGame, step } from '../src/sim/game.ts';
 import { spanBlock, spanDeckY, spanHeight, spanNoPlant, spanUV, spanWalkY, spanWater, spanXZ } from '../src/sim/spans.ts';
 import { buildTerrain, cloneTerrain, heightAt, nearestTrail, standY, trailDistAt, type Terrain } from '../src/sim/terrain.ts';
+import { checkSpots } from '../src/ui/check.ts';
 
 const load = (id: string): Terrain => { const D = new URL(`../public/data/${id}/`, import.meta.url); return buildTerrain(decodeCore(JSON.parse(readFileSync(new URL('core.json', D), 'utf8')), new Uint8Array(readFileSync(new URL('core.bin.gz', D)))), 'summer'); };
 const all = (['alps', 'tanzawa'] as const).flatMap((r) => { const t = load(r); return t.spans.filter((s) => s.style !== 'spare').map((s) => ({ t, s, n: s.name || `徳沢 ${s.len.toFixed(0)} m` })); }); // 本谷橋のわきの仮の板橋（spare）は、道にかからない飾り
 
+/** 床のある橋。勘七ノ沢の飛び石（ford）は、まわりの浅い流れも歩ける */
+const decks = all.filter(({ s }) => s.style !== 'ford');
+
 describe('形を調べた短い橋', () => {
   it('長さと幅が資料どおり', () => {
     const L = Object.fromEntries(all.map(({ s, n }) => [n, [Math.round(s.len), s.w]]));
-    expect(L).toEqual({ '徳沢 14 m': [14, 2.8], '徳沢 8 m': [8, 2.8], 槍見沢の橋: [5, 0.92], 本谷橋: [21, 0.9], 一ノ俣橋: [24, 2], 二ノ俣橋: [19, 1], やせた鞍部の橋: [18, 0.8] });
+    expect(L).toEqual({ '徳沢 14 m': [14, 2.8], '徳沢 8 m': [8, 2.8], 槍見沢の橋: [5, 0.92], 本谷橋: [21, 0.9], 一ノ俣橋: [24, 2], 二ノ俣橋: [19, 1], やせた鞍部の橋: [18, 0.8], 勘七ノ沢の渡り: [8, 0.7], 本沢の細い橋: [5, 0.7], ミズヒ沢の橋: [6, 0.8] });
   });
   it('橋の一覧には、川の線から作った橋と重ならずに 1 本ずつ入る', () => {
     for (const { t, s, n } of all) {
@@ -38,7 +42,7 @@ describe('形を調べた短い橋', () => {
     }
   });
   it('床の端から落ちず、横からは橋の下へ入れない', () => {
-    for (const { s, n } of all) {
+    for (const { s, n } of decks) {
       const m = s.len / 2, on = spanXZ(s, m, 0), off = spanXZ(s, m, s.w / 2 + 0.3), q = spanBlock([s], ...on, ...off)!;
       expect(spanWalkY([s], q.x, q.z), n).not.toBeNull();
       const [u, v] = spanUV(s, q.x, q.z);
@@ -49,8 +53,21 @@ describe('形を調べた短い橋', () => {
       expect(spanBlock([s], ...spanXZ(s, 1, 0), ...spanXZ(s, 1.3, 0)), n).toBeNull();
     }
   });
+  it('確認モードの橋の見どころは、名前どおりの橋の前に立つ', () => {
+    let n = 0;
+    for (const { t, s } of all) for (const v of checkSpots(t)) if (s.name && (v.group === '槍沢・徳沢の橋' || v.group === '大倉尾根') && v.name.startsWith(s.name) && v.stand) {
+      const [u, w] = spanUV(s, v.stand.x, v.stand.z);
+      expect(Math.hypot(u + 4, w), v.name).toBeLessThan(0.1); n++;
+    }
+    expect(n).toBeGreaterThanOrEqual(11);
+  });
+  it('飛び石の沢は、まわりの浅い流れへ下りても止められない', () => {
+    const F = all.filter(({ s }) => s.style === 'ford');
+    expect(F.map(({ n }) => n)).toEqual(['勘七ノ沢の渡り']);
+    for (const { s } of F) for (const [v0, v1] of [[0, 1], [1, 0]]) expect(spanBlock([s], ...spanXZ(s, s.len / 2, v0), ...spanXZ(s, s.len / 2, v1))).toBeNull();
+  });
   it('早送りの大きな 1 歩で端から少しずれて入っても床に乗り、自動歩行は橋の下で止まり続けない', () => {
-    for (const { s, n } of all) for (const sd of [-1, 1]) for (const [a, b] of [[-1.2, 1.3], [s.len + 1.2, s.len - 1.3]]) {
+    for (const { s, n } of decks) for (const sd of [-1, 1]) for (const [a, b] of [[-1.2, 1.3], [s.len + 1.2, s.len - 1.3]]) {
       for (const v of [s.w / 2 + 0.002, s.w / 2 + 0.4]) {
         const q = spanBlock([s], ...spanXZ(s, a, sd * 0.7), ...spanXZ(s, b, sd * v))!;
         expect(spanWalkY([s], q.x, q.z), `${n} ${v}`).not.toBeNull();

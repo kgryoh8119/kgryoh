@@ -53,7 +53,7 @@ describe('橋と小屋の高さ', () => {
     expect(Math.hypot(s.x + (s.dx * s.len) / 2 - x, s.z + (s.dz * s.len) / 2 - z)).toBeLessThan(10);
   });
   it('やせた鞍部の橋は、尾根のいちばん低い所（±8 m）', () => {
-    const t = T.tanzawa, s = t.spans[0], [x, z] = xz(t, 35.449446, 139.161311);
+    const t = T.tanzawa, s = t.spans.find((q) => q.name === 'やせた鞍部の橋')!, [x, z] = xz(t, 35.449446, 139.161311);
     expect(Math.hypot(s.x - x, s.z - z)).toBeLessThan(8);
     expect(Math.abs(s.y0 - 1358.4)).toBeLessThan(1.5);
   });
