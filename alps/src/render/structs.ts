@@ -21,6 +21,7 @@ const ROPE_Y = C(236, 196, 40), ROPE_K = C(30, 28, 26);
 const CONCRETE = C(176, 174, 166), RAIL = C(196, 200, 204);
 
 type V3 = [number, number, number];
+const tone = (c: THREE.Color, k: number) => c.clone().multiplyScalar(k);
 const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const add = (a: V3, b: V3, k = 1): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 const len3 = (a: V3) => Math.hypot(a[0], a[1], a[2]);
@@ -60,6 +61,19 @@ export class GeoBuf {
     const l = len3(d);
     if (l < 1e-4) return;
     this.box([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], d, up, l / 2, r * flat, r, color);
+  }
+  /** a から b への丸太（太さ r、n 角）。切り口は cut の色 */
+  log(a: V3, b: V3, r: number, color: THREE.Color, cut: THREE.Color, n = 7) {
+    const d = norm(sub(b, a)), s = norm(cross(d, Math.abs(d[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0])), u = cross(d, s), i0 = this.pos.length / 3;
+    const put = (p: V3, c: THREE.Color, k: number) => { this.pos.push(...p); this.col.push(c.r * k, c.g * k, c.b * k); };
+    for (const e of [a, b]) for (let k = 0; k < n; k++) { const t = (k / n) * Math.PI * 2, x = Math.cos(t) * r, y = Math.sin(t) * r; put([e[0] + s[0] * x + u[0] * y, e[1] + s[1] * x + u[1] * y, e[2] + s[2] * x + u[2] * y], color, 0.86 - 0.18 * Math.sin(t)); }
+    for (let k = 0; k < n; k++) { const q = (k + 1) % n; this.idx.push(i0 + k, i0 + q, i0 + n + q, i0 + k, i0 + n + q, i0 + n + k); }
+    for (const [e, o] of [[a, 0], [b, 1]] as [V3, number][]) {
+      const c0 = this.pos.length / 3;
+      put(e, cut, 1);
+      for (let k = 0; k < n; k++) { const j = (i0 + o * n + k) * 3; put([this.pos[j], this.pos[j + 1], this.pos[j + 2]], cut, 0.94); }
+      for (let k = 0; k < n; k++) { const q = (k + 1) % n; if (o) this.idx.push(c0, c0 + 1 + k, c0 + 1 + q); else this.idx.push(c0, c0 + 1 + q, c0 + 1 + k); }
+    }
   }
   geometry(): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry();
@@ -244,6 +258,68 @@ export function buildBoxStairs(g: GeoBuf, R: RunArrays, a: number, b: number, su
   }
 }
 
+const LOG_G = C(150, 136, 116), LOG_NEW = C(186, 156, 112), PIPE = C(188, 192, 194), PEEL = C(204, 194, 174), WIRE = C(92, 88, 82);
+/** 階段を、段ごとの区切り（踏み面の始めと終わりの点、上の段の側）に分ける */
+function eachTread(R: RunArrays, a: number, b: number, f: (k0: number, k1: number, y: number, i: number) => void) {
+  for (let q0 = a, k = a + 1, i = 0; k <= b; k++) {
+    if (Math.abs(R.walk[k] - R.walk[k - 1]) <= 0.04 && k !== b) continue;
+    f(q0, k, R.walk[Math.min(b, q0 + 1)], i++);
+    q0 = k;
+  }
+}
+/** 段をならした高さ（両わきの桁の線） */
+const meanWalk = (R: RunArrays, a: number, b: number, k: number) => { let s = 0, c = 0; for (let q = Math.max(a, k - 4); q <= Math.min(b, k + 4); q++) { s += R.walk[q]; c++; } return s / c; };
+
+/** 丸太に板をのせた階段：直径 25〜30 cm の横丸太の上に厚さ約 4 cm の板、両わきに丸太の桁。裏は抜けている。1〜2 段おきに、木の杭か銀色の鉄パイプ */
+export function buildPlankStairs(g: GeoBuf, R: RunArrays, a: number, b: number, surf: (x: number, z: number) => number, hw: number) {
+  const up = R.walk[b] >= R.walk[a] ? 1 : -1, r = (k: number, n: number) => hash2(Math.round(R.X[k] * 7), Math.round(R.Z[k] * 7), n);
+  for (let k = a; k < b; k += 10) {
+    const k1 = Math.min(b, k + 10);
+    for (const sd of [-hw + 0.08, hw - 0.08]) { const p = P(R, k, meanWalk(R, a, b, k) - 0.34, sd), q = P(R, k1, meanWalk(R, a, b, k1) - 0.34, sd); g.log(p, q, 0.1, tone(LOG_G, 0.72 + 0.16 * r(k, 21)), WOOD_D); }
+  }
+  eachTread(R, a, b, (k0, k1, y, i) => {
+    // 踏み面の、下りの側のふちに合わせる。奥行きが深い段は、丸太と板を 2 本に
+    const L = Math.abs(R.S[k1] - R.S[k0]), m = Math.max(1, Math.round(L / 0.42)), fresh = r(k0, 22) < 0.35 ? LOG_NEW : LOG_G;
+    if (L < 0.05) return;
+    for (let j = 0; j < m; j++) {
+      const f = (j + 0.5) / m, c = k0 + Math.round((k1 - k0) * f), rad = 0.125 + 0.025 * r(c, 23), w = hw + 0.06 * r(c, 24), d = Math.min(0.19, (L / m) * 0.46);
+      g.log(P(R, c, y - 0.04 - rad, -w), P(R, c, y - 0.04 - rad, w), rad, tone(fresh, 0.8 + 0.2 * r(c, 25)), WOOD_NEW);
+      g.box(P(R, c, y - 0.02), [-R.DZ[c], 0, R.DX[c]], [0, 1, 0], hw - 0.02, 0.02, d, r(c, 26) < 0.4 ? WOOD_NEW : WOOD, 0.84 + 0.24 * r(c, 27));
+    }
+    if (i % 2 && r(k0, 28) < 0.5) return;
+    // 下の側のふちで止める杭
+    const e = up > 0 ? k0 : k1, metal = r(k0, 29) < 0.45;
+    for (const sd of [-1, 1]) {
+      const p = P(R, e, y + 0.09, sd * (hw + 0.1)), gy = Math.min(surf(p[0], p[2]), y - 0.2) - 0.15;
+      g.log([p[0], gy, p[2]], p, metal ? 0.026 : 0.045, metal ? PIPE : tone(LOG_G, 0.8 + 0.2 * r(k0, 30 + sd)), metal ? STEEL_D : WOOD_NEW, 6);
+    }
+  });
+}
+/** 山頂の下の階段：皮をむいた白っぽい丸太 2 本を斜面に寝かせ、間に丸太の段を針金で留める。幅の広い所（hw > 0.8）は、丸太の縁のない角材の段 */
+export function buildRailStairs(g: GeoBuf, R: RunArrays, a: number, b: number, hw: number) {
+  const r = (k: number, n: number) => hash2(Math.round(R.X[k] * 7), Math.round(R.Z[k] * 7), n);
+  const wide = hw > 0.8;
+  if (!wide) for (const sd of [-hw, hw]) for (let k = a; k < b; k += 12) {
+    const k1 = Math.min(b, k + 12), p = P(R, k, meanWalk(R, a, b, k) - 0.01, sd), q = P(R, k1, meanWalk(R, a, b, k1) - 0.01, sd);
+    g.log(p, q, 0.1, tone(PEEL, 0.86 + 0.16 * r(k, sd > 0 ? 31 : 32)), PEEL, 8);
+  }
+  eachTread(R, a, b, (k0, k1, y) => {
+    const L = Math.abs(R.S[k1] - R.S[k0]);
+    if (L < 0.05) return;
+    const m = Math.max(1, Math.round(L / 0.34));
+    for (let j = 0; j < m; j++) {
+      const c = k0 + Math.round(((k1 - k0) * (j + 0.5)) / m);
+      if (wide) { g.box(P(R, c, y - 0.08, 0.12 * (r(c, 35) - 0.5)), [-R.DZ[c], 0, R.DX[c]], [0, 1, 0], hw, 0.08, Math.min(0.13, (L / m) * 0.42), PEEL, 0.72 + 0.2 * r(c, 33)); continue; }
+      g.log(P(R, c, y - 0.075, -hw - 0.04), P(R, c, y - 0.075, hw + 0.04), 0.075, tone(PEEL, 0.78 + 0.22 * r(c, 34)), PEEL);
+      // 針金の巻き
+      for (const sd of [-hw, hw]) {
+        const c1 = Math.min(b, c + 2), p = P(R, c, meanWalk(R, a, b, c) - 0.01, sd), q = P(R, c1, meanWalk(R, a, b, c1) - 0.01, sd), l = norm(sub(q, p));
+        if (c1 > c) g.log(p, [p[0] + l[0] * 0.025, p[1] + l[1] * 0.025, p[2] + l[2] * 0.025], 0.108, WIRE, WIRE, 8);
+      }
+    }
+  });
+}
+
 /** 木道：縦板を n 枚並べ、すべり止めの細い横木を 40 cm おきに打つ。off は道のまん中からの横の位置、half は幅の半分 */
 export function buildSlatWalk(g: GeoBuf, R: RunArrays, a: number, b: number, surf: (x: number, z: number) => number, off: number, half: number, n: number) {
   const w = half / n;
@@ -266,7 +342,7 @@ export function buildSlatWalk(g: GeoBuf, R: RunArrays, a: number, b: number, sur
 }
 
 /** 低い木の杭（2 m おき、高さ 50 cm）と、あいだに渡したロープ。off は道のまん中からの横の位置 */
-export function buildStakeRope(g: GeoBuf, R: RunArrays, a: number, b: number, surf: (x: number, z: number) => number, off: number) {
+export function buildStakeRope(g: GeoBuf, R: RunArrays, a: number, b: number, surf: (x: number, z: number) => number, off: number, color = ROPE_N) {
   let last: V3 | null = null;
   for (let k = a; ; k += 10) {
     const kk = Math.min(b, k), p = P(R, kk, 0, off), y = surf(p[0], p[2]);
@@ -276,7 +352,7 @@ export function buildStakeRope(g: GeoBuf, R: RunArrays, a: number, b: number, su
       let prev = last;
       for (let i = 1; i <= 4; i++) {
         const f = i / 4, q: V3 = [last[0] + (top[0] - last[0]) * f, last[1] + (top[1] - last[1]) * f - 0.32 * f * (1 - f), last[2] + (top[2] - last[2]) * f];
-        g.bar(prev, q, 0.013, ROPE_N);
+        g.bar(prev, q, 0.013, color);
         prev = q;
       }
     }
@@ -607,9 +683,16 @@ export function buildRivers(t: Terrain, px: number, pz: number, R: number, inNea
 
 // ---------------------------------------------------------------- ベンチ・ヘリポート
 
-export function buildBench(g: GeoBuf, x: number, y: number, z: number, yaw: number) {
+export function buildBench(g: GeoBuf, x: number, y: number, z: number, yaw: number, low?: number, surf?: (x: number, z: number) => number) {
   const ax: V3 = [Math.cos(yaw), 0, -Math.sin(yaw)];
   const fw: V3 = [Math.sin(yaw), 0, Math.cos(yaw)];
+  if (low) {
+    // 丸太の脚に、厚い板を渡した低い長いす。脚は、それぞれの地面から
+    const G = (o: number) => surf?.(x + ax[0] * o, z + ax[2] * o) ?? y, e = low / 2 - 0.3, top = Math.max(y, G(-e), G(e)) + 0.36, tint = 0.85 + 0.2 * hash2(Math.round(x * 5), Math.round(z * 5), 3);
+    for (const o of [-0.11, 0.11]) g.box([x + fw[0] * o, top - 0.035, z + fw[2] * o], ax, [0, 1, 0], low / 2, 0.035, 0.1, WOOD_OLD, tint);
+    for (const o of [-e, e]) g.log([x + ax[0] * o, G(o) - 0.15, z + ax[2] * o], [x + ax[0] * o, top - 0.06, z + ax[2] * o], 0.14, WOOD_D, WOOD, 8);
+    return;
+  }
   // 座面（板 2 枚）と脚
   for (const o of [-0.1, 0.1]) g.box([x + fw[0] * o, y + 0.43, z + fw[2] * o], ax, [0, 1, 0], 0.9, 0.025, 0.09, WOOD_OLD);
   for (const o of [-0.75, 0.75]) g.box([x + ax[0] * o, y + 0.2, z + ax[2] * o], fw, [0, 1, 0], 0.18, 0.22, 0.04, WOOD_D);

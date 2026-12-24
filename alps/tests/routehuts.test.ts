@@ -57,7 +57,7 @@ describe('2 つのルートの小屋', () => {
         expect(Math.abs(dx * cs - dz * sn) > q.hw + 0.45 || Math.abs(dx * sn + dz * cs) > q.hd + 0.45, `${k} ${tr.id} ${p.s.toFixed(0)}`).toBe(true);
       }
     }
-    expect(n).toEqual({ '槍沢ロッヂ:main': 5, '徳澤園:honkan': 2, myojinkan: 4, 見晴茶屋: 5, 駒止茶屋: 2, 堀山の家: 8, 花立山荘: 4, kannon: 2, kannonwc: 5, tanbase: 2 });
+    expect(n).toEqual({ '合戦小屋:main': 4, nakabusa: 2, '槍沢ロッヂ:main': 5, '徳澤園:honkan': 2, myojinkan: 4, 見晴茶屋: 5, 駒止茶屋: 2, 堀山の家: 8, 花立山荘: 4, kannon: 2, kannonwc: 5, tanbase: 2 });
   });
   it('堀山の家に着くと、火災の前の姿だと知らせる。2 回目は出ない', () => {
     const s = newGame({ terrain: cloneTerrain(T.tanzawa), stops: ['見晴茶屋', '花立山荘'], season: 'summer', weather: 'clear', startHour: 9, seed: 3, hazard: 0 }), h = placeByName(T.tanzawa, '堀山の家')!;
@@ -73,18 +73,23 @@ describe('2 つのルートの小屋', () => {
 describe('2 つのルートの道ばたの物', () => {
   it('種類と数：番号標識は 0〜45 番の 46 本、ほかは写真で見た数', () => {
     expect(kinds('tanzawa')).toEqual({ num: 46, low: 4, pillar: 2, guide: 1, fence: 1, tap: 1 });
-    const { paint, ...rest } = kinds('alps');
-    expect(rest).toEqual({ gabion: 10, log: 2, wall: 1, plank: 1 });
+    const { paint, cable, ...rest } = kinds('alps');
+    // 後ろの 6 種類は合戦尾根と燕岳
+    expect(rest).toEqual({ gabion: 10, log: 2, wall: 1, plank: 1, mark: 1, postbox: 1, board: 4, nobori: 1, sankaku: 1, logrow: 8 });
+    expect(cable).toBe(32);
     expect(paint).toBeGreaterThan(40);
     expect(things('tanzawa').filter((q) => q.kind === 'num').map((q) => Number(q.text))).toEqual(NUMBERS.map((n) => n[0]));
   });
   it('道から見える近さにあり、道の真ん中・建物・橋の中には立っていない。電話番号と団体名は書かない', () => {
     for (const r of ['alps', 'tanzawa']) for (const q of things(r)) {
+      // 頭の上のケーブルと、テント場の土留めは道から離れている
+      if (q.kind === 'cable' || q.kind === 'logrow') continue;
       const t = T[r], d = trailDistAt(t, q.x, q.z), n = `${q.kind} ${q.text ?? ''} ${q.x.toFixed(0)},${q.z.toFixed(0)} ${d.toFixed(2)}`;
       expect(d, n).toBeLessThan(7);
       if (q.kind !== 'plank') expect(d, n).toBeGreaterThan(0.8);
       expect([...t.huts, ...t.blds.filter((b) => b.label !== 'statue')].some((h) => insideHut(h, q.x, q.z)), n).toBe(false);
-      expect(q.text ?? '', n).not.toMatch(/\d{3}|電話|警察|消防|TEL/i);
+      // 標高（1462M・2350米）は数字でよい
+      expect((q.text ?? '').replace(/\d+(M|米)/g, ''), n).not.toMatch(/\d{3}|電話|警察|消防|TEL/i);
       // 通れない物の角も、道の幅（左右 0.6 m）に出ない
       const k = bitSolid(q);
       if (k) for (const a of [-1, 0, 1]) for (const c of [-1, 1]) {
@@ -94,7 +99,8 @@ describe('2 つのルートの道ばたの物', () => {
     }
   });
   it('ベンチの広場は平らで、道とつながる', () => {
-    for (const y of ROUTE_YARDS) {
+    // 燕山荘のテント場だけは、北へゆるく下る
+    for (const y of ROUTE_YARDS.filter((q) => !q.g)) {
       const t = T[y.region], Y = [-0.7, 0, 0.7].flatMap((a) => [-0.7, 0, 0.7].map((c) => { const p = besideXZ(t.meta, y.at, y.off + a * y.hw, y.on + c * y.hd); return heightAt(t, p.x, p.z); }));
       const p = besideXZ(t.meta, y.at, 0), road = heightAt(t, p.x, p.z);
       expect(Math.max(...Y) - Math.min(...Y), y.region).toBeLessThan(0.3);

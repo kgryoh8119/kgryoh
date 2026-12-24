@@ -293,8 +293,33 @@ function makeYariSummit(pl: Place, t: Terrain): THREE.Group {
   return g;
 }
 
+/** 燕岳の山頂：柱の標識はなく、「燕岳頂上」と彫った一辺約 30 cm の低い石と、三角点だけ */
+function makeTsubakuroSummit(pl: Place, t: Terrain): THREE.Group {
+  const g = new THREE.Group(), top = pl.top ?? pl, x = top.x + 0.9, z = top.z + 0.5, y = heightAt(t, x, z);
+  g.position.set(x, y, z);
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const q = c.getContext('2d')!;
+  q.fillStyle = '#b9b5ab'; q.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 420; i++) { q.fillStyle = ['#8d8a83', '#d6d2c8', '#a39f96'][i % 3]; q.fillRect((i * 37) % 128, (i * 71 + (i >> 4) * 13) % 128, 2, 2); }
+  q.fillStyle = '#2c2925'; q.textAlign = 'center'; q.textBaseline = 'middle'; q.font = 'bold 50px "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif';
+  q.fillText('燕岳', 64, 38); q.fillText('頂上', 64, 92);
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
+  const face = new THREE.MeshLambertMaterial({ map });
+  // 上の面が少し手前へ傾いた、低い石。字は上の面と正面
+  const s = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.24, 0.3).translate(0, 0.06, 0), [benchMark, benchMark, face, benchMark, face, benchMark]);
+  s.rotation.x = 0.1;
+  const bm = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.22, 0.17).translate(0, 0.05, 0), benchMark);
+  bm.position.set(-0.7, heightAt(t, x - 0.7, z - 0.2) - y, -0.2);
+  g.add(s, bm);
+  g.traverse((o) => { o.layers.set(LAYER_NEAR); (o as THREE.Mesh).castShadow = true; });
+  return g;
+}
+
 function makeSign(pl: Place, t: Terrain): THREE.Group {
   if (pl.name === '槍ヶ岳') return makeYariSummit(pl, t);
+  if (pl.name === '燕岳') return makeTsubakuroSummit(pl, t);
   // 塔ノ岳は丸太の山頂標などを render/tonodake.ts で描く
   if (pl.name === '塔ノ岳') return new THREE.Group();
   const g = new THREE.Group();
@@ -447,7 +472,7 @@ function armPost(t: Terrain, x: number, z: number, arms: { name: string; km: num
     arm.position.y = (o.yari ? 2.2 : 1.75) - k * (o.yari ? 0.27 : 0.3);
     // 板の向き：x を行き先へ
     arm.rotation.y = Math.atan2(-a.dz, a.dx);
-    const tex = armTexture(`${a.name} ${a.km.toFixed(1)}km`, o.yari);
+    const tex = armTexture(a.km ? `${a.name} ${a.km.toFixed(1)}km` : a.name, o.yari);
     const mat = new THREE.MeshLambertMaterial({ map: tex });
     const L = 1.15, H = 0.2;
     const board = new THREE.Mesh(new THREE.BoxGeometry(L, H, 0.035).translate(L / 2 + 0.05, 0, 0), boardMat);
@@ -499,7 +524,8 @@ export function createSigns(): Signs {
         else if (d > 650 && live.has(pl.id)) drop(pl.id);
       }
       for (const hb of t.huts) {
-        if (hb.annex) continue;
+        // 合戦小屋は、緑の案内の板（sim/routebits.ts）が道標のかわり
+        if (hb.annex || hb.name === '合戦小屋') continue;
         const k = `hut:${hb.placeId}`;
         const d = Math.hypot(hb.x - x, hb.z - z);
         if (d < 350 && !live.has(k)) { const g = makeGuidepost(hb, t) ?? new THREE.Group(); live.set(k, g); group.add(g); }

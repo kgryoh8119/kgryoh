@@ -37,12 +37,14 @@ const PAINT: readonly At[] = [
 /**
  * num 番号標識　low 背のない低いベンチ　log 半割りの丸太のベンチ　pillar 石の門柱　guide 案内板　fence 金網の柵　tap 蛇口
  * gabion 金網に石を詰めた護岸　wall 低い石積み　plank 渡し板　paint 岩のペンキの印（○ と ↑）
+ * board 字の板（柱つき）　mark 太い木の柱の名札　nobori のぼり　postbox 登山ポスト　sankaku 石で囲んだ三角点　logrow 土留めの丸太　cable 荷揚げケーブル（2 本の線）
  */
-export type RouteBitKind = 'num' | 'low' | 'log' | 'pillar' | 'guide' | 'fence' | 'tap' | 'gabion' | 'wall' | 'plank' | 'paint';
+export type RouteBitKind = 'board' | 'mark' | 'nobori' | 'postbox' | 'sankaku' | 'logrow' | 'cable' | 'num' | 'low' | 'log' | 'pillar' | 'guide' | 'fence' | 'tap' | 'gabion' | 'wall' | 'plank' | 'paint';
 /** yaw は正面の向き（道の側）。長い物（len）は、正面に向かって横に長い */
-export interface RouteBit { kind: RouteBitKind; x: number; z: number; yaw: number; len: number; text?: string }
+export interface RouteBit { kind: RouteBitKind; x: number; z: number; yaw: number; len: number; text?: string; /** 板の地の色 */ look?: BoardLook; /** 板の高さ（m）と、まん中の地面からの高さ */ h?: number; up?: number; /** ケーブル：両端の標高 */ y0?: number; y1?: number }
+export type BoardLook = 'green' | 'brown' | 'wood' | 'white';
 
-interface Def { kind: RouteBitKind; at: At; /** 登りで右へ（負は左へ、m） */ off: number; /** 登りの先へ（m） */ on?: number; len?: number; text?: string; /** 正面を道の向きにそろえる（門柱・渡し板） */ along?: boolean }
+interface Def { kind: RouteBitKind; at: At; /** 登りで右へ（負は左へ、m） */ off: number; /** 登りの先へ（m） */ on?: number; len?: number; text?: string; /** 正面を道の向きにそろえる（門柱・渡し板） */ along?: boolean; /** 正面の方位（度）。なければ道の側 */ face?: number; look?: BoardLook; h?: number; up?: number }
 const DEFS: Record<string, Def[]> = {
   tanzawa: [
     // 登山口：石の門柱と案内板、配水場の柵と蛇口
@@ -59,16 +61,41 @@ const DEFS: Record<string, Def[]> = {
     // 槍沢ロッヂの下：低い石積みの平らな広場と、丸太のベンチ
     { kind: 'log', at: [36.318227, 137.683238, 305], off: -4.3, on: -1.6 }, { kind: 'log', at: [36.318227, 137.683238, 305], off: -4.3, on: 1.6 },
     { kind: 'wall', at: [36.318227, 137.683238, 305], off: -5.4, on: 0, len: 7.6 },
+    // 中房温泉の登山口：太い木の柱の名札と、右に登山ポスト
+    { kind: 'mark', at: [36.392770, 137.747140, 270], off: 1.9, on: 1.5, face: 90, text: '燕岳登山口\n1462M' }, { kind: 'postbox', at: [36.392770, 137.747140, 270], off: 3, on: 1.7, len: 0.6, face: 100, text: '登山ポスト' },
+    // 第一ベンチの北側の水場、合戦小屋の手前の「あと 10 分・5 分」（位置は推定）
+    { kind: 'board', at: [36.391240, 137.742644, 220], off: 2.3, on: -4.6, len: 0.5, h: 0.26, up: 1, look: 'wood', text: '水場' },
+    { kind: 'board', at: [36.391523, 137.727397, 318], off: 1.6, len: 0.62, h: 0.34, up: 1.05, face: 150, look: 'white', text: '合戦小屋まで\nあと10分' },
+    { kind: 'board', at: [36.392697, 137.727147, 344], off: 1.6, len: 0.62, h: 0.34, up: 1.05, face: 178, look: 'white', text: '合戦小屋まで\nあと5分' },
+    // 合戦小屋の前：緑の案内の板と、青いのぼり
+    { kind: 'board', at: [36.393574, 137.726924, 0], off: 7.4, on: 2.9, face: 38, len: 1.9, h: 1.1, up: 1.45, look: 'green', text: '中房温泉 3.8KM 下り約2.5時間\n合戦小屋 2350米\n燕山荘 1.7KM 上り約1.5時間' },
+    { kind: 'nobori', at: [36.393574, 137.726924, 0], off: 6.1, on: 3.4, face: 38, text: 'うどん' },
+    // 合戦沢ノ頭：石で囲んだ三角点（2488 m）
+    { kind: 'sankaku', at: [36.395371, 137.725384, 291], off: 2.3 },
+    // 燕山荘のテント場：段の土留めの丸太（空中写真の濃い線）
+    ...([[2.5, 17, 11.5, 16], [2, 11.8, 6.5, 3], [3, 10.1, 7, 0], [2.8, 7.9, 7, -8], [2, 4.9, 4.5, 10], [1.2, 1.3, 3.8, 0]] as const).map(([off, on, len, face]): Def => ({ kind: 'logrow', at: [36.40016, 137.71544, 0], off, on, len, face })),
+    // 燕岳の山頂の下の分かれ道の右わき（登り）の土留め
+    { kind: 'logrow', at: [36.406013, 137.712773, 326], off: 2.2, on: 0.4, len: 2, face: 150 }, { kind: 'logrow', at: [36.406013, 137.712773, 326], off: 2.3, on: 2.4, len: 1.8, face: 142 },
     // 赤沢の押し出し：えぐれた所の渡し板
     { kind: 'plank', at: [36.320738, 137.679333, 349], off: 0, len: 3.4, along: true },
   ],
 };
+/** 荷揚げケーブル（合戦小屋の北の平らな所 → 有明荘の側）。第一・第二ベンチの間で道の上を越える。線の向きと高さは推定：両端の標高をまっすぐ結ぶと、どこも地面より 8 m 以上高い */
+const CABLE = { from: [36.39383, 137.72689], over: [36.390876, 137.741656], y0: 2390, y1: 1734, len: 1880, step: 58.75 } as const;
+/** 燕山荘のテント場の土留め（テントを張らない所） */
+export const onLogRow = (t: Terrain, x: number, z: number, m = 1.3) => t.region.id === 'alps' && DEFS.alps.some((q) => {
+  if (q.kind !== 'logrow') return false;
+  const p = besideXZ(t.meta, q.at, q.off, q.on), a = ((q.face ?? 0) * Math.PI) / 180, dx = x - p.x, dz = z - p.z;
+  return Math.abs(dx * Math.cos(a) + dz * Math.sin(a)) < q.len! / 2 + 0.6 && Math.abs(dx * Math.sin(a) - dz * Math.cos(a)) < m;
+});
 /** 道のわきの、平らな広場：道の点、登りで右へ off・先へ on（m）、横と縦の広さの半分、道の点の地面からの高さ（どれも推定） */
-export const ROUTE_YARDS: { region: string; at: At; off: number; on: number; hw: number; hd: number; dy: number }[] = [
+export const ROUTE_YARDS: { region: string; at: At; off: number; on: number; hw: number; hd: number; dy: number; /** 先へ 1 m で上がる高さ */ g?: number }[] = [
   // 雑事場ノ平のベンチの所
   { region: 'tanzawa', at: [35.418070, 139.162262, 356], off: 2.8, on: 0, hw: 1.3, hd: 2.7, dy: -0.35 },
   // 槍沢ロッヂの下の、低い石積みの広場（谷側へ張り出す）
   { region: 'alps', at: [36.318227, 137.683238, 305], off: -3.4, on: 0, hw: 1.8, hd: 3.6, dy: -0.3 },
+  // 燕山荘のテント場：北へゆるく下る段（空中写真の白い砂地。高さと傾きは推定）
+  { region: 'alps', at: [36.40016, 137.71544, 0], off: 3.4, on: 9, hw: 5.2, hd: 10, dy: -3, g: -0.2 },
 ];
 type Meta = { lonW: number; latN: number; mLon: number; mLat: number };
 /** 道の点から、登りで右へ off・先へ on（m）の所 */
@@ -80,7 +107,11 @@ export function besideXZ(m: Meta, at: At, off: number, on = 0) {
 /** 人が通れない物の、横と奥行きの半分（m） */
 export function bitSolid(q: RouteBit): [hw: number, hd: number] | null {
   switch (q.kind) {
-    case 'num': return [0.08, 0.08];
+    case 'num': case 'nobori': return [0.08, 0.08];
+    case 'mark': return [0.16, 0.16];
+    case 'postbox': return [0.32, 0.24];
+    case 'sankaku': return [0.55, 0.55];
+    case 'board': return [q.len / 2 + 0.05, 0.08];
     case 'low': return [0.8, 0.2];
     case 'log': return [q.len / 2, 0.24];
     case 'pillar': return [0.24, 0.24];
@@ -107,8 +138,13 @@ export function routeBits(t: Terrain): RouteBit[] {
   for (const q of DEFS[R] ?? []) {
     const p = q.kind === 'gabion' ? along(t, q) : besideXZ(t.meta, q.at, q.off, q.on);
     // 正面：道の側。along は登ってくる人の側
-    const f = q.along ? [-p.dx, -p.dz] : q.off > 0 ? [p.dz, -p.dx] : [-p.dz, p.dx];
-    out.push({ kind: q.kind, x: p.x, z: p.z, yaw: Math.atan2(f[0], f[1]), len: q.len ?? 1.8, text: q.text });
+    const f = q.face !== undefined ? [Math.sin((q.face * Math.PI) / 180), -Math.cos((q.face * Math.PI) / 180)] : q.along ? [-p.dx, -p.dz] : q.off > 0 ? [p.dz, -p.dx] : [-p.dz, p.dx];
+    out.push({ kind: q.kind, x: p.x, z: p.z, yaw: Math.atan2(f[0], f[1]), len: q.len ?? 1.8, text: q.text, look: q.look, h: q.h, up: q.up });
+  }
+  if (R === 'alps') {
+    const a = besideXZ(t.meta, [...CABLE.from, 0], 0), b = besideXZ(t.meta, [...CABLE.over, 0], 0), l = Math.hypot(b.x - a.x, b.z - a.z), dx = (b.x - a.x) / l, dz = (b.z - a.z) / l, y = (d: number) => CABLE.y0 + ((CABLE.y1 - CABLE.y0) * d) / l;
+    // 正面は線に直角。右の端が谷の側
+    for (let d = 0; d < CABLE.len - 1; d += CABLE.step) out.push({ kind: 'cable', x: a.x + dx * (d + CABLE.step / 2), z: a.z + dz * (d + CABLE.step / 2), yaw: Math.atan2(-dz, dx), len: CABLE.step, y0: y(d), y1: y(d + CABLE.step), text: d ? undefined : 'end' });
   }
   // 番号標識：道のはし。右（登り）がふさがっていれば左へ。登ってくる人の方へ少し向ける
   if (R === 'tanzawa') for (const [n, lat, lon, az] of NUMBERS) {

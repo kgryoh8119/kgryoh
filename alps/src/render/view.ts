@@ -1145,6 +1145,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       tors.update(terrain, px, pz);
       crags.rebuild(terrain, px, pz, ground.inNear, ground.surfaceY);
     }
+    tors.refine(terrain, px, pz);
     if (s) visitors.update(dt, px, pz);
     if (s) hives.update(s, dt, (x, z) => ground.surfaceY(x, z));
     if (s) snowFx.update(s, px, pz, ground.surfaceY, ground.inNear, redo);

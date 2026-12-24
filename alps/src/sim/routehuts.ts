@@ -57,6 +57,10 @@ export const ROUTE_BLDS: RouteBld[] = [
   { own: 'myojinkan', region: 'alps', at: MYOJIN, e: -4.9, n: -5.9, L: 28, W: 14, az: 164, h: 5.6, front: 254, from: [9400.4, 19236.8] },
   { own: 'myojinkan2', region: 'alps', at: MYOJIN, e: 10.4, n: 1.5, L: 17, W: 12.5, az: 75, h: 5.2, front: 345, from: [9397, 19249.3] },
   { own: 'myojinkan3', region: 'alps', at: MYOJIN, e: 19.8, n: -10.3, L: 26, W: 8, az: 70, h: 5.2, front: 160, from: [9422.5, 19247.1] },
+  // 燕山荘のテント場のトイレ（2023 年に建て替わった）：位置と向きは空中写真の屋根、形は 2023 年 7 月の記録の写真から。寸法は推定
+  { own: 'tsubawc', region: 'alps', at: [36.40016, 137.71544], e: -8.7, n: 18.8, L: 6.2, W: 4.2, az: 141, h: 2.8, front: 141, floor: 2693 },
+  // 中房温泉の登山口の日帰り湯：橙がかった茶の板壁に暗い屋根、丸い大石の石垣（地図の外形のうち、道の北の大きいほう）
+  { own: 'nakabusa', region: 'alps', at: [36.392869, 137.746947], e: 0, n: 2, L: 12, W: 10, az: 168, h: 3.4, front: 180, from: [16541.1, 3398.5] },
   // 観音茶屋：道の左（山側）に小屋、右（谷側）に板のデッキとトイレ
   { own: 'kannon', region: 'tanzawa', at: KANNON, e: -10.1, n: -7.8, L: 6, W: 4, az: 0, h: 2.4, front: 90, floor: 474, from: [4293.2, 8690.1] },
   { own: 'kannonwc', region: 'tanzawa', at: KANNON, e: 2.6, n: -8.8, L: 5, W: 3, az: 0, h: 2.4, front: 270, floor: 473.9, pads: [{ u: 0.6, v: -2.2, hw: 0.4, hd: 3, y: 473.65, kind: 'deck' }] },
@@ -94,8 +98,11 @@ export const SEATS: Record<string, (hu: number, hv: number) => Seat[]> = {
   '槍沢ロッヂ:main': (_, hv) => tables(1.8, ([[-3.6, 10], [-1.2, 10.3], [-3.5, 13.4], [-1, 13.6], [-2.4, 16.6]] as const).map(([u, v], i) => [u, hv + v, Math.PI / 2 + (i % 2 ? 0.04 : -0.03)])),
   '徳澤園:honkan': (_, hv) => tables(1.7, [[-4.8, hv + 3.2, 0], [4.2, hv + 2.7, 0]], -0.1),
   myojinkan: (_, hv) => tables(1.8, [[-7.4, hv + 2.9, 0.05], [-3.6, hv + 3.1, -0.04], [3.4, hv + 3, 0.05], [7.2, hv + 2.8, -0.03]]),
+  // 合戦小屋：開いた所の中の机と、右の壁の前の低い長いす、前の広場の緑の机
+  '合戦小屋:main': (_, hv) => [...benches(3.2, [[2.7, hv + 0.45, 0]]), ...tables(1.8, [[-3.6, hv + 1.9, 0.05], [-0.9, hv + 2.1, -0.04], [3.2, hv + 2.3, 0.06]])],
   kannon: (_, hv) => benches(1.8, [[-1.3, hv + 1.1, 0]]),
   kannonwc: (hu) => [...benches(1.9, [[-hu - 3, -0.6, 0]], -0.1), ...benches(1.6, [[-hu - 4.8, 0.4, Math.PI / 2]], -0.1)],
+  nakabusa: (_, hv) => benches(1.8, [[-3.2, hv + 0.7, 0], [3.2, hv + 0.7, 0]], -0.06),
   tanbase: (hu, hv) => benches(1.9, [[-1.7, hv + 0.75, 0], [hu + 1.6, hv - 0.4, 0]]),
 };
 /** 登山道からこれより近い机は置かない（m） */

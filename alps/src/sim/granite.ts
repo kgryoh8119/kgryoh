@@ -1,9 +1,10 @@
-// 燕岳の白い花こう岩（指示書 18-9）：燕山荘〜燕岳〜北燕岳の稜線の白い砂れきと、立ち並ぶ丸い岩（トア）。
-// 風化した花こう岩の砂れきの稜線で、岩が林のように立つのは実物どおり。広がりは空中写真で見える白い所の目安、
-// 岩の 1 つずつの位置と形は推定（地形の高まりに合わせて散らす）
+// 燕岳の白い花こう岩（指示書 18-9、4 つの山①）：燕山荘〜燕岳〜北燕岳の稜線の白い砂れきと、その中に立つ岩。
+// 砂れきの広がり（granitemap.ts）と、岩の群れの位置・大きさ（下の ROCKS）は、国土地理院の空中写真で測った（誤差 3〜5 m。高さは影の長さから）。
+// イルカ岩・メガネ岩・とがった岩の形は記録の写真から。メガネ岩の位置は推定。北燕岳のほうの細かい岩は、砂れきの中に散らした（推定）
 import { smoothstep } from './noise.ts';
 import { hash2 } from './trees.ts';
 import { gradAt, heightBase, trailDistAt, type Terrain } from './terrain.ts';
+import { GRANITE_MAP as G, graniteMap } from './granitemap.ts';
 
 export interface Tor {
   x: number;
@@ -14,65 +15,119 @@ export interface Tor {
   seed: number;
 }
 
-interface Zone { line: { x: number; z: number }[]; top: { x: number; z: number }; hut: { x: number; z: number } }
-/** 燕山荘のまわりの白い砂れきの東のふち：[基準点から南へ, 東へ]（m、空中写真）。これより東の急な斜面は、草と低い木 */
-const EAST: [number, number][] = [[-230, 260], [-180, 14], [-135, 22], [-125, 34], [-85, 34], [-74, 6], [-60, 5], [60, 9]];
-const zones = new WeakMap<object, Zone | null>();
+/** 岩の柱 1 本：基準点から [東, 南]、長いほうの半径と短いほうの半径、長いほうの方位（度）、高さ、先が寄る量 [東, 南]、先の太さ（根もとを 1 として） */
+export type Fin = [e: number, s: number, a: number, b: number, az: number, h: number, de?: number, ds?: number, k?: number];
+/** 横から見た輪郭で作る岩：u は輪郭の横軸の方位、[u, 高さ] の輪、上と下の厚みの半分、あいた穴 [u, 高さ, 幅の半分, 高さの半分] */
+export interface Slab { e: number; s: number; az: number; line: [number, number][]; top: number; foot: number; holes?: [number, number, number, number][] }
+export interface RockSet { name?: string; fins: Fin[]; slab?: Slab }
 
-function zone(t: Terrain): Zone | null {
-  let z = zones.get(t.places);
-  if (z === undefined) {
-    const top = t.region.id === 'alps' ? t.places.find((p) => p.name === '燕岳') : undefined, hut = t.places.find((p) => p.name === '燕山荘');
-    // 北燕岳は燕岳の北 450 m ほど
-    z = top && hut ? { line: [{ x: hut.x - 20, z: hut.z - 60 }, { x: top.x, z: top.z }, { x: top.x - 30, z: top.z - 450 }], top: { x: top.x, z: top.z }, hut: { x: (137.71525 - t.meta.lonW) * t.meta.mLon, z: (t.meta.latN - 36.39923) * t.meta.mLat } } : null;
-    zones.set(t.places, z);
-  }
-  return z;
-}
+export const ROCKS: RockSet[] = [
+  // イルカ岩：燕山荘のほうの側が切り立ち、2 つに割れた先が真上を向く。背は西へ斜めに落ちる
+  {
+    name: 'イルカ岩',
+    slab: { e: 57, s: 150.5, az: 255, top: 0.5, foot: 1.25, line: [[-0.15, -3], [0, 1.2], [0.12, 3], [-0.05, 4.7], [0.05, 5.1], [0.35, 5.15], [0.6, 4.7], [0.78, 3.8], [0.95, 3.85], [1, 5], [1.15, 5.6], [1.5, 5.6], [1.8, 4.9], [2.2, 4.35], [2.9, 3.3], [4, 2.05], [5.2, 1.05], [6.2, 0.2], [7, -3]] },
+    fins: [[59.3, 150.2, 1.2, 1, 20, 1.9], [60.4, 151.4, 1.3, 1, 70, 1.4], [61.6, 152.6, 1.2, 0.9, 100, 1], [53.4, 148, 1.6, 1, 60, 1.3], [49.4, 150, 1.7, 1.2, 90, 1.5], [60.6, 158.4, 1.2, 0.9, 60, 3.4, 0.1, 0, 0.3], [59.2, 159.2, 1.2, 0.9, 60, 2.7, 0, 0, 0.35], [53, 137.6, 2.6, 1.6, 70, 3], [56, 141, 1.6, 1.2, 20, 2.3]],
+  },
+  { name: 'とがった岩', fins: [[32.5, 122.5, 3, 2.3, 80, 6.3, 0.3, -0.2, 0.05], [35.4, 121.6, 1.5, 1.2, 60, 3.4], [30, 114.5, 2.3, 1.6, 60, 3.3], [29.5, 128.4, 2.1, 1.5, 0, 2.5], [36.4, 126.4, 1.8, 1.3, 0, 2.2]] },
+  { fins: [[37, 149.5, 4.4, 2.9, 95, 6.4, -1.4, 0], [32, 148.5, 3, 2.3, 95, 5, -0.8, 0], [42, 147.5, 2.6, 1.9, 90, 4.1], [25, 149.5, 3.2, 2, 100, 3], [27, 155.5, 2.5, 1.6, 100, 2.1], [37, 137, 2.4, 1.3, 80, 1.8], [42, 136, 1.8, 1.2, 60, 1.5]] },
+  // 大きな岩：南西へ傾いた 2 枚の板。空中写真で約 45×25 m
+  { name: '大きな岩', fins: [[-50.5, 20, 6, 3.6, 142, 6.4, 2.6, -2], [-43, 28, 6.6, 3.8, 142, 8.6, 3, -2.4], [-37, 35.5, 3.6, 2.4, 142, 4.4, 1, -0.8], [-29, 21, 5, 2.7, 170, 8.2, 1.4, -1], [-24.5, 27, 3, 2.1, 170, 4.8, 0.6, 0], [-16.5, 19.5, 3, 2.1, 100, 3.8], [-12, 23, 1.9, 1.4, 90, 2.2]] },
+  // メガネ岩：縦のひだの多い壁に、縦長の穴が 2 つ（左が大きい）。登山道から北東に見上げる向き
+  {
+    name: 'メガネ岩',
+    slab: {
+      e: -39.5, s: -143, az: 141, top: 0.6, foot: 1.7, holes: [[0, 3.75, 0.42, 1.25], [1.6, 4.15, 0.34, 0.95]],
+      line: [[-6.4, -3], [-6, 1.6], [-5.5, 2.9], [-4.6, 3.3], [-4.2, 4.4], [-3.4, 4.7], [-2.7, 6.1], [-1.9, 6.4], [-1.5, 6.95], [-0.3, 6.9], [0.1, 6.5], [0.5, 7.05], [0.95, 7.1], [1.3, 6.6], [1.7, 7], [2.3, 6.7], [2.8, 5.9], [4.2, 5.6], [5.3, 5], [5.9, 3.4], [6.6, -3]],
+    },
+    fins: [[-31.5, -148, 2.8, 1.8, 130, 4.2], [-28.5, -141.5, 2.4, 1.7, 150, 3.4], [-32.5, -136, 2, 1.4, 140, 2.6], [-43.5, -153, 2, 1.4, 140, 2.9], [-26, -146.5, 1.8, 1.3, 90, 2.4], [-57.5, -139, 2.4, 1.5, 130, 2.3]],
+  },
+  { fins: [[25, 72, 2.5, 1.5, 20, 3], [30, 70, 2, 1.4, 60, 2.4], [24, 79, 2.2, 1.4, 10, 3.2], [33, 80, 2.4, 1.6, 30, 3.5], [29, 85, 2, 1.5, 90, 2.1]] },
+  { fins: [[9, 198, 2, 1.5, 90, 2.2], [14, 196, 2.2, 1.4, 80, 3], [19, 195, 2.6, 1.6, 90, 4], [24, 196, 2.4, 1.5, 90, 3.4], [30, 196.5, 3, 1.7, 100, 4.4], [36, 197.5, 2.6, 1.6, 110, 3.5], [30, 202.5, 1.5, 1.2, 0, 1.9]] },
+  { fins: [[49, 369, 3, 2, 90, 3.4], [44, 371, 1.8, 1.3, 90, 2]] },
+  { fins: [[107, 290, 2.4, 1.6, 100, 2.1], [98, 306, 2.4, 1.6, 100, 1.9]] },
+  { fins: [[-55, -43, 3, 1.6, 90, 1.7], [-70, -63, 2.4, 1.4, 60, 1.9]] },
+  { fins: [[-104, -160, 3, 2, 60, 3.2], [-99, -156.5, 2.4, 1.7, 40, 2.4], [-107, -154, 2, 1.5, 0, 2]] },
+  { fins: [[-111, -208, 3, 2, 110, 4], [-104, -206, 3.4, 2, 110, 4.6], [-97, -204, 3, 1.8, 110, 3.6], [-90, -208.5, 2.4, 1.7, 90, 3], [-100, -201.5, 2, 1.5, 100, 2.3]] },
+  { fins: [[-92, -224, 2.6, 1.8, 120, 3.4], [-86, -226, 3.6, 2, 115, 5], [-79, -223, 3, 1.8, 110, 3.8], [-72, -221, 2, 1.4, 100, 2.3]] },
+  // 丸い岩
+  { fins: [[-127.5, -243.5, 6, 5.6, 0, 4.6, 0, 0, 0.62], [-116, -250.5, 3.6, 3, 30, 5], [-123, -260.5, 3.4, 2.4, 130, 4], [-116, -262, 2, 1.6, 0, 2.4], [-105, -254.5, 3, 2.4, 0, 2.2, 0, 0, 0.6]] },
+  { fins: [[-93, -264, 2.2, 1.4, 20, 3.2], [-85, -268, 2.4, 1.2, 60, 2.2]] },
+  // 道の西の、とがった岩の列
+  { fins: [[-111.5, -300, 2, 1.3, 110, 2.6], [-107, -297.5, 3, 1.9, 110, 4.4], [-101, -295, 3, 1.8, 120, 5.2], [-96, -297, 2, 1.4, 110, 3.4]] },
+  { fins: [[-80, -289, 2, 1.2, 60, 2.6], [-84, -303.5, 2.6, 1.6, 100, 3.2]] },
+  { fins: [[-147, -321, 4, 2.2, 100, 4], [-139, -323, 3, 2, 90, 3]] },
+  { fins: [[-112, -358, 3, 1.6, 140, 2.8], [-106, -356, 3, 1.6, 140, 3.2], [-100, -360.5, 2.6, 1.4, 130, 2.6]] },
+  { fins: [[-89, -381, 2.4, 1.5, 120, 3], [-92, -389, 2.6, 1.6, 110, 3.4], [-86.5, -395, 2, 1.5, 110, 2.2]] },
+  // 山頂のこぶ：丸い白い岩が重なる
+  {
+    name: '燕岳の山頂の岩',
+    fins: [
+      [-101.2, -428.4, 2.9, 2.4, 20, 3.6, 0.2, 0, 0.6], [-100, -423.6, 2.5, 2.1, 60, 3, 0.2, 0.1, 0.6], [-98, -419, 2, 1.7, 0, 1.9, 0, 0, 0.6], [-104.6, -424.6, 2.4, 1.9, 80, 2.4, 0, 0, 0.55], [-106.2, -430.4, 2.8, 2.1, 80, 3, 0, 0, 0.55],
+      [-88.6, -428.6, 2.6, 2.2, 0, 3.2, -0.2, 0, 0.6], [-87.2, -423, 2.2, 1.8, 40, 2.4, 0, 0, 0.6], [-91.2, -434.2, 2.4, 2, 30, 2.6, 0, 0, 0.6], [-84, -426.6, 2, 1.6, 60, 1.9, 0, 0, 0.6], [-94.4, -439.4, 2.4, 1.9, 60, 2.2, 0, 0, 0.6], [-86.4, -433.6, 2, 1.6, 0, 1.8, 0, 0, 0.6],
+    ],
+  },
+];
 
-function lineDist(L: Zone['line'], x: number, z: number) {
-  let d = Infinity;
-  for (let i = 1; i < L.length; i++) {
-    const a = L[i - 1], b = L[i], ex = b.x - a.x, ez = b.z - a.z, u = Math.min(1, Math.max(0, ((x - a.x) * ex + (z - a.z) * ez) / (ex * ex + ez * ez)));
-    d = Math.min(d, Math.hypot(a.x + ex * u - x, a.z + ez * u - z));
-  }
-  return d;
-}
+const on = (t: Terrain) => t.region.id === 'alps' && t.places.length > 0;
+/** 基準点から [東, 南] → 世界の座標 */
+export const graniteXZ = (t: Terrain, e: number, s: number): [number, number] => [(G.lon - t.meta.lonW) * t.meta.mLon + e, (t.meta.latN - G.lat) * t.meta.mLat + s];
 
-/** 白い砂れきの効き方（0〜1）。ハイマツの島をノイズで残す */
+/** 白い砂れきの効き方（0〜1） */
 export function graniteAt(t: Terrain, x: number, z: number): number {
-  const q = zone(t);
-  if (!q || Math.abs(x - q.top.x) > 500 || z < q.top.z - 750 || z > q.top.z + 1100) return 0;
-  const d = lineDist(q.line, x, z);
-  if (d > 260) return 0;
-  const n = 0.62 * t.noiseA(x / 41, z / 41) + 0.38 * t.noiseB(x / 15, z / 15);
-  // 山頂のまわりはほとんど白い。鞍部の道のわきにはハイマツが多い
-  const peak = smoothstep(210, 60, Math.hypot(x - q.top.x, z - q.top.z));
-  let edge = 1;
-  const s = z - q.hut.z;
-  if (s > EAST[0][0]) {
-    const i = Math.max(1, EAST.findIndex((p) => p[0] > s)), [s0, e0] = EAST[i - 1], [s1, e1] = EAST[i];
-    edge = smoothstep(7, -5, x - q.hut.x - (e0 + (e1 - e0) * Math.min(1, (s - s0) / (s1 - s0))) + 5 * t.noiseB(x / 9, z / 9));
-  }
-  return edge * Math.min(1, Math.max(0, smoothstep(230, 50, d) * 1.5 - 0.9 + 0.36 * peak + 2.3 * n));
+  if (t.region.id !== 'alps') return 0;
+  const u = (x - (G.lon - t.meta.lonW) * t.meta.mLon - G.e0) / G.step - 0.5, v = (z - (t.meta.latN - G.lat) * t.meta.mLat - G.s0) / G.step - 0.5;
+  const i = Math.floor(u), j = Math.floor(v);
+  if (i < 0 || j < 0 || i >= G.nx - 1 || j >= G.nz - 1) return 0;
+  const m = graniteMap(), k = j * G.nx + i, a = m[k], b = m[k + 1], c = m[k + G.nx], d = m[k + G.nx + 1];
+  if (a === b && b === c && c === d) return a;
+  // 升の角が目立たないように、少しだけゆらす
+  const fu = u - i, fv = v - j, y = a + (b - a) * fu + (c + (d - c) * fu - a - (b - a) * fu) * fv;
+  return smoothstep(0.2, 0.8, y + 0.22 * t.noiseB(x / 2.3, z / 2.3));
 }
 
-/** 岩を置く所。道から離し、砂れきの中の、まわりより高い所に多く */
+/** この稜線の中か（まわりの緑をハイマツにそろえる範囲） */
+export function graniteRidge(t: Terrain, x: number, z: number): boolean {
+  if (t.region.id !== 'alps') return false;
+  const [x0, z0] = graniteXZ(t, 0, 0), e = x - x0, s = z - z0;
+  return e > G.e0 && e < G.e0 + G.nx * G.step && s > G.s0 && s < G.s0 + G.nz * G.step;
+}
+
+/** 岩の群れの当たり判定（丸をならべる）。道にかかる柱は置かない */
+export function rockBlocks(t: Terrain): (Tor & { set: number })[] {
+  const out: (Tor & { set: number })[] = [];
+  if (!on(t)) return out;
+  ROCKS.forEach((q, set) => {
+    for (const f of finsOf(t, q)) {
+      const [e, s, a, b, az, h] = f, [x, z] = graniteXZ(t, e, s), w = (az * Math.PI) / 180, n = a / b > 1.35 ? 1 : 0, r = n ? b * 0.95 : (a + b) * 0.47;
+      for (let k = -n; k <= n; k++) out.push({ x: x + Math.sin(w) * (a - b) * k, z: z - Math.cos(w) * (a - b) * k, r, h, seed: set, set });
+    }
+    if (q.slab) {
+      const { e, s, az, line, foot } = q.slab, [x, z] = graniteXZ(t, e, s), w = (az * Math.PI) / 180, us = line.map((p) => p[0]), u0 = Math.min(...us) + foot, u1 = Math.max(...us) - foot, n = Math.ceil((u1 - u0) / foot);
+      for (let k = 0; k <= n; k++) { const u = u0 + ((u1 - u0) * k) / n; out.push({ x: x + Math.sin(w) * u, z: z - Math.cos(w) * u, r: foot, h: 5, seed: set, set }); }
+    }
+  });
+  return out;
+}
+/** 道にかからない柱だけ（道の線は空中写真と 3〜5 m ずれるので、近すぎる物は外す） */
+export const finsOf = (t: Terrain, q: RockSet) => q.fins.filter(([e, s, a, b]) => trailDistAt(t, ...graniteXZ(t, e, s)) > Math.max(a, b) + 1);
+
+/** 北燕岳のほうの、砂れきの中に散らばる岩。道から離し、まわりより高い所に多く */
 export function granitePillars(t: Terrain): Tor[] {
-  const q = zone(t), out: Tor[] = [];
-  if (!q) return out;
-  const SP = 10, x0 = Math.floor((q.top.x - 260) / SP), x1 = Math.ceil((q.top.x + 460) / SP), z0 = Math.floor((q.top.z - 640) / SP), z1 = Math.ceil((q.top.z + 820) / SP);
-  for (let gz = z0; gz <= z1; gz++) for (let gx = x0; gx <= x1; gx++) {
-    const x = (gx + hash2(gx, gz, 301)) * SP, z = (gz + hash2(gx, gz, 302)) * SP, g = graniteAt(t, x, z);
-    if (g < 0.35) continue;
+  const out: Tor[] = [];
+  if (!on(t)) return out;
+  const SP = 10, set = rockBlocks(t), top = graniteXZ(t, -94, -430);
+  for (let j = 0; j * SP < G.nz * G.step; j++) for (let i = 0; i * SP < G.nx * G.step; i++) {
+    const [x, z] = graniteXZ(t, G.e0 + (i + hash2(i, j, 301)) * SP, G.s0 + (j + hash2(i, j, 302)) * SP);
+    if (graniteAt(t, x, z) < 0.6) continue;
     const y = heightBase(t, x, z), up = y - (heightBase(t, x + 22, z) + heightBase(t, x - 22, z) + heightBase(t, x, z + 22) + heightBase(t, x, z - 22)) / 4;
-    const dTop = Math.hypot(x - q.top.x, z - q.top.z);
-    if (hash2(gx, gz, 303) > (0.16 + 0.12 * Math.max(0, Math.min(5, up)) + (dTop < 110 ? 0.3 : 0)) * (t.noiseB(x / 45, z / 45) > -0.1 ? 1.5 : 0.45)) continue;
+    // 燕岳から南は、大きな岩を決まった所に置いてあるので、小さい岩を少しだけ
+    const north = z < top[1] - 25;
+    if (hash2(i, j, 303) > (0.16 + 0.12 * Math.max(0, Math.min(5, up))) * (north ? 1.2 : 0.35)) continue;
     if (Math.hypot(...gradAt(t, x, z)) > 1.2) continue;
-    const big = hash2(gx, gz, 304), h = 1.6 + 5.2 * big * big, r = Math.min(2.6, 0.8 + h * 0.3), td = trailDistAt(t, x, z);
-    if (td < r + 1.5 || t.huts.some((b) => Math.hypot(b.x - x, b.z - z) < Math.max(b.hw, b.hd) + r + 10)) continue;
-    if (dTop < r + 5) continue;
-    out.push({ x, z, r, h, seed: gx * 131 + gz });
+    const big = hash2(i, j, 304), h = north ? 1.6 + 4.6 * big * big : 0.9 + 1.2 * big, r = Math.min(2.6, 0.6 + h * 0.32), td = trailDistAt(t, x, z);
+    if (td < r + 1.5 || Math.hypot(x - top[0], z - top[1]) < r + 5 || t.huts.some((b) => Math.hypot(b.x - x, b.z - z) < Math.max(b.hw, b.hd) + r + 10)) continue;
+    if (set.some((q) => Math.hypot(q.x - x, q.z - z) < q.r + r + 1.5)) continue;
+    out.push({ x, z, r, h, seed: i * 131 + j });
   }
   return out;
 }

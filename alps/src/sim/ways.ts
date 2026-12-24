@@ -9,9 +9,10 @@ import { nearestTrail, type Terrain } from './terrain.ts';
  * log 太い横丸太を杭で止めた、踏み面が土と石の階段（手すりなし）　edge その両わきに短い丸太の杭をすき間なく並べたもの
  * box 両側が厚い角材で、踏み板の間が抜けた木の階段　board 縦板 3 枚に滑り止めの細い横木を打った木道
  * rocks 大きな岩の急登（ところどころ丸太）　roots 木の根と土の段　scree 浮き石の広いガレ場　half 道の山側の半分だけに細い横木
+ * plank 太い横丸太の踏み段に板をのせ、両わきの丸太の桁に架けた階段（合戦尾根）　rail 皮をむいた丸太 2 本を斜面に寝かせ、間に丸太の段を渡した階段（燕岳の山頂の下）
  * steps 自然石を並べた石段　pave 石を階段状に並べ、丸太で押さえた道　sand 砂と平石の細い道　path 土の道（幅だけを決める）
  */
-export type WayForm = 'log' | 'edge' | 'box' | 'board' | 'rocks' | 'roots' | 'scree' | 'half' | 'steps' | 'pave' | 'sand' | 'path';
+export type WayForm = 'log' | 'edge' | 'box' | 'board' | 'rocks' | 'roots' | 'scree' | 'half' | 'steps' | 'pave' | 'sand' | 'path' | 'plank' | 'rail';
 
 export interface WayDef {
   /** 登りの手前と先（緯度・経度） */
@@ -21,8 +22,8 @@ export interface WayDef {
   name: string;
   /** 道の幅の半分（m） */
   hw?: number;
-  /** 両側に低い杭とロープ */
-  rope?: boolean;
+  /** 両側に低い杭とロープ（green は緑のロープ、false は標高で決めたロープの柵も外す） */
+  rope?: boolean | 'green';
   /** 上のほう（長さの割合 0〜1 から先）だけに、低い杭とロープ */
   ropeFrom?: number;
   /** 木道を 2 本並べる */
@@ -49,7 +50,7 @@ export interface Way extends WayDef { trail: string; s0: number; s1: number; /**
 export const FORMS: Record<WayForm, { hw: number; feat?: TrailFeat; step?: readonly [rise: number, min: number, max: number] }> = {
   log: { hw: 1, feat: 'stairs', step: [0.19, 0.35, 1.3] },
   edge: { hw: 0.95, feat: 'stairs', step: [0.19, 0.35, 1.2] },
-  box: { hw: 0.5, feat: 'stairs' },
+  box: { hw: 0.5, feat: 'stairs' }, plank: { hw: 0.55, feat: 'stairs' }, rail: { hw: 0.6, feat: 'stairs' },
   board: { hw: 0.36, feat: 'board' },
   steps: { hw: 0.5, feat: 'stairs', step: [0.17, 0.35, 1.1] },
   pave: { hw: 0.6, feat: 'stairs', step: [0.17, 0.45, 1.5] },
@@ -106,6 +107,27 @@ const DEFS: Record<string, WayDef[]> = {
     { name: '沢のわきの砂と平石の道', form: 'sand', a: [36.325700, 137.673724], b: [36.331634, 137.663886] },
     { name: '岩と石くずのつづら折り', form: 'scree', hw: 0.55, a: [36.332639, 137.659912], b: [36.335455, 137.653560] },
     { name: '岩と石くずのつづら折り', form: 'scree', hw: 0.55, a: [36.335490, 137.653440], b: [36.337770, 137.650340] },
+    // 中房温泉〜燕山荘〜燕岳（合戦尾根）。階段は第三ベンチから富士見ベンチまでに集まる（2016 年と 2026 年の写真）。1 本ごとの端は推定
+    ...([[36.389437, 137.733030, 36.389503, 137.732836], [36.389540, 137.732711, 36.389624, 137.732524], [36.389731, 137.732385, 36.389630, 137.732272],
+      [36.389598, 137.731919, 36.389628, 137.731659], [36.389676, 137.731174, 36.389655, 137.730911], [36.389705, 137.730448, 36.389782, 137.730191]] as const)
+      .map(([p, q, r, s]): WayDef => ({ name: '合戦尾根の丸太に板をのせた階段', form: 'plank', a: [p, q], b: [r, s] })),
+    { name: '花こう岩の砂がえぐれた溝の道', form: 'path', hw: 0.55, sink: 0.95, pale: true, a: [36.389627, 137.731531], b: [36.389664, 137.731250] },
+    { name: '合戦尾根の下の根と石の道', form: 'roots', a: [36.392770, 137.746973], b: [36.391311, 137.742829] },
+    { name: '第一ベンチの上の根と石の道', form: 'roots', a: [36.391114, 137.742487], b: [36.389715, 137.741100] },
+    { name: '根でおおわれた尾根', form: 'roots', a: [36.389757, 137.740427], b: [36.389459, 137.733616] },
+    { name: '第三ベンチの上の石と根の急登', form: 'roots', a: [36.389441, 137.733134], b: [36.390115, 137.729679] },
+    { name: '白い花こう岩の大きな石の道', form: 'rocks', pale: true, a: [36.390226, 137.728820], b: [36.393306, 137.726927] },
+    { name: '合戦小屋の前の広場を通る道', form: 'path', hw: 0.6, pale: true, a: [36.393408, 137.727090], b: [36.393815, 137.726590] },
+    { name: '合戦小屋の上の砂の道', form: 'sand', hw: 0.5, pale: true, a: [36.393854, 137.726544], b: [36.395231, 137.725436] },
+    { name: '合戦沢ノ頭の砂の広場を通る道', form: 'path', hw: 0.6, pale: true, a: [36.395262, 137.725462], b: [36.395509, 137.724925] },
+    { name: '丸い岩の横を通る尾根道', form: 'path', pale: true, a: [36.396304, 137.721764], b: [36.397086, 137.719809] },
+    // 山頂の下：4 本続く。2 本目は、丸太の縁のない幅の広い角材の段（本数と端は推定）
+    ...([[36.406007, 137.712778, 36.406060, 137.712734], [36.406109, 137.712694, 36.406159, 137.712684], [36.406171, 137.712713, 36.406192, 137.712763], [36.406205, 137.712792, 36.406230, 137.712852]] as const)
+      .map(([p, q, r, s], i): WayDef => ({ name: '燕岳の山頂の下の丸太の階段', form: 'rail', hw: i === 1 ? 0.9 : undefined, a: [p, q], b: [r, s] })),
+    { name: '燕岳の山頂への白い砂の道', form: 'path', hw: 0.6, pale: true, rope: 'green', a: [36.406236, 137.712858], b: [36.406650, 137.712848] },
+    // 岩の重なる山頂には、柵のロープがない
+    { name: '燕岳の山頂への白い砂の道', form: 'path', hw: 0.6, pale: true, rope: false, a: [36.406650, 137.712848], b: [36.406966, 137.712610] },
+    { name: '燕山荘から燕岳への白い砂の道', form: 'path', hw: 0.7, pale: true, rope: 'green', a: [36.399718, 137.715144], b: [36.405977, 137.712802] },
   ],
 };
 
@@ -138,6 +160,9 @@ export function placeWays(t: Terrain): Way[] {
   for (const tr of t.trails) {
     const W = out.filter((w) => w.trail === tr.id && w.form !== 'path');
     if (W.length) for (const p of tr.pts) { const w = W.find((q) => p.s >= q.s0 && p.s <= q.s1); if (w) p.feat = FORMS[w.form].feat; }
+    // 低い杭とロープを自分で持つ道では、標高で決めたロープの柵を重ねない
+    const R = out.filter((w) => w.trail === tr.id && w.form === 'path' && w.rope !== undefined);
+    if (R.length) for (const p of tr.pts) if (p.feat === 'rope' && R.some((q) => p.s >= q.s0 && p.s <= q.s1)) p.feat = undefined;
   }
   return out;
 }

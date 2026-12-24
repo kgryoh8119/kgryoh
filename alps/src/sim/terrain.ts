@@ -7,7 +7,7 @@ import { mulberry32, range } from './rng.ts';
 import type { CoreData, CoreJson, RawPlace, LineKind } from './data.ts';
 import { withDate, withFall, type Fall, type OnDate, type SeasonDef, type SeasonId } from './season.ts';
 import { regionById, seasonOf, type RegionDef } from './regions.ts';
-import { graniteAt, granitePillars } from './granite.ts';
+import { graniteAt, granitePillars, graniteRidge, rockBlocks } from './granite.ts';
 import { KAMI_BLDS } from './kamiblds.ts';
 import { HEAD_BLDS } from './headblds.ts';
 import { practiceOf } from './practice.ts';
@@ -132,7 +132,7 @@ export interface Shelter {
   y: number;
   r: number;
   /** 燕岳の花こう岩の岩（形は render/tors.ts） */
-  tor?: { h: number; seed: number };
+  tor?: { h: number; seed: number; /** 決まった岩の群れの番号（granite.ts の ROCKS） */ set?: number };
 }
 
 /** 山小屋の建物（向きのある箱）。当たり判定と描画 */
@@ -238,8 +238,8 @@ export interface Terrain {
   yari: Yari | null;
   /** 岩稜（大キレット〜西穂独標・前穂）の細かい地形 */
   ridge: FineDem | null;
-  /** 2 つのルートの道ぞいの、細かい標高との差（routeground.ts） */
-  way: FineDem | null;
+  /** 調べたルートの道ぞいの、細かい標高との差（routeground.ts）。先のルートから順に足す */
+  way: FineDem[];
   /** 小屋の敷地の細かい地形と整地 */
   sites: HutGround | null;
   /** 河童橋とそのまわり（北アルプスだけ） */
@@ -305,7 +305,7 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
     trails: [], trailIndex: new Map(),
     graph: { n: 0, x: new Float32Array(0), z: new Float32Array(0), y: new Float32Array(0), trail: new Uint16Array(0), pt: new Uint32Array(0), links: new Map() },
     rivers: J.lines.river,
-    bridges: [], benches: [], helipads: [], spires, patch: null, yari: null, ridge: null, way: null, sites: null, kappa: null, vc: null, myojin: null, yokoo: null, shin: null, ichi: null, spans: [], ways: [],
+    bridges: [], benches: [], helipads: [], spires, patch: null, yari: null, ridge: null, way: [], sites: null, kappa: null, vc: null, myojin: null, yokoo: null, shin: null, ichi: null, spans: [], ways: [],
     places: [], shelters: [], shelterIndex: new Map(), huts: [], blds: [], bldIndex: new Map(), marks: null, shrub: null, craters: [],
     season: seasonOf(region, seasonId),
     noiseA: makeNoise2(31), noiseB: makeNoise2(77),
@@ -316,12 +316,11 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
   const PL = rg?.places ?? J.places, PATH = alps ? (rg?.paths ?? J.lines.path).map((l) => warpPath(yokPath(tasPath(l)), shiNear, shiWarp)) : J.lines.path;
   t.ridge = rg?.ridge ?? null;
   // 2 つのルートの道ぞい：地面を 1 m 標高（3 m 間隔）に
-  const way = buildRouteGround(h, nx, nz, cell, (x, z) => heightBase(t, x, z), region.id);
-  t.way = way?.way ?? null;
+  const refitWay = buildRouteGround(h, nx, nz, cell, (x, z) => heightBase(t, x, z), region.id, t.way);
   // 小屋の敷地：実物の棟の位置に床を決め、まわりを細かい標高と整地で合わせる。15 m 格子の点もその高さにする（遠景用）
   const sites = prepareHutSites(J, t.width, t.depth, PL, PATH, (x, z) => heightBase(t, x, z), region.id);
   for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) h[iz * nx + ix] = siteHeight(sites, ix * cell, iz * cell, h[iz * nx + ix]);
-  if (way) { t.way = null; t.way = way.refit(); }
+  refitWay();
   t.sites = sites;
   // 池・川のほとりの建物：外形にかかる升の頂点は水面から外す（建物は測量の位置。水面は 15 m 格子で、岸より広く出ている）
   t.creeks = alps ? t.flags : null;
@@ -461,6 +460,10 @@ function classifyGround(t: Terrain) {
     // 東鎌尾根の三連ハシゴの壁は、茶色い岩
     if (t.kappa && Math.hypot(ix * t.cell - TRIPLE.x, iz * t.cell - TRIPLE.z) < 24) g = S.ROCK;
     if (t.kappa) for (const q of STEPS) if (Math.hypot(ix * t.cell - q.x, iz * t.cell - q.z) < 6) g = S.ROCK;
+    // 燕岳の稜線：空中写真で白い所は砂れき、ほかはハイマツと低い木（地図の記号では、西の斜面まで岩と荒れ地になっている）
+    if (t.kappa && (g === S.SCREE || g === S.ROCK || g === S.HAIMATSU) && graniteRidge(t, ix * t.cell, iz * t.cell)) {
+      if (graniteAt(t, ix * t.cell, iz * t.cell) > 0.5) { if (g === S.HAIMATSU) g = S.SCREE; } else if (sl < 1.25) g = S.HAIMATSU;
+    }
     ground[i] = g;
   }
 }
@@ -1115,7 +1118,7 @@ function placeShelters(t: Terrain) {
       addShelter(t, { x, z, y: heightBase(t, x, z) + r * 0.55, r });
     }
   }
-  for (const q of granitePillars(t)) addShelter(t, { x: q.x, z: q.z, y: heightBase(t, q.x, q.z) + q.r * 0.6, r: q.r, tor: { h: q.h, seed: q.seed } });
+  for (const q of [...granitePillars(t), ...rockBlocks(t)]) addShelter(t, { x: q.x, z: q.z, y: heightBase(t, q.x, q.z) + q.r * 0.6, r: q.r, tor: { h: q.h, seed: q.seed, set: (q as { set?: number }).set } });
 }
 
 function addShelter(t: Terrain, s: Shelter) {
@@ -1198,7 +1201,7 @@ export function heightBase(t: Terrain, x: number, z: number): number {
   }
   let y = cr(rows[0], rows[1], rows[2], rows[3], v);
   if (t.ridge) y += fineDelta(t.ridge, x, z);
-  if (t.way) y += fineDelta(t.way, x, z);
+  for (const w of t.way) y += fineDelta(w, x, z);
   if (t.sites) y = siteHeight(t.sites, x, z, y);
   if (t.myojin) y = okuHeight(x, z, taishoHeight(x, z, tasHeight(x, z, shiHeight(x, z, yokHeight(x, z, myoHeight(x, z, y))))));
   if (t.spans?.length) y = spanHeight(t.spans, x, z, y);

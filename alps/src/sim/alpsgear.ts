@@ -28,7 +28,6 @@ export const ALPS_SEGS: { kind: 'stairs' | 'board'; a: LL; b: LL; len: number; /
 export const ALPS_RUNS: { name: string; kind: 'stairs' | 'board' | 'rope'; a: LL; b: LL; g: number; sure: 'verified' | 'estimated' }[] = [
   { name: '三股から蝶ヶ岳への階段（下）', kind: 'stairs', a: [36.30118, 137.75056], b: [36.30195, 137.74329], g: 0.35, sure: 'verified' },
   { name: '蝶沢の上の階段', kind: 'stairs', a: [36.29026, 137.73421], b: [36.28913, 137.72967], g: 0.4, sure: 'verified' },
-  { name: '燕岳の山頂の下の階段', kind: 'stairs', a: [36.40605, 137.7128], b: [36.40633, 137.71274], g: 0.3, sure: 'verified' },
   { name: '雲ノ平の木道（テント場〜山荘の先）', kind: 'board', a: [36.4191, 137.58392], b: [36.41416, 137.58822], g: 0.16, sure: 'verified' },
   { name: '雲ノ平の木道（祖父岳の側）', kind: 'board', a: [36.41335, 137.58718], b: [36.41049, 137.58586], g: 0.16, sure: 'verified' },
   { name: '雲ノ平の木道（アラスカ庭園の先〜山荘の手前）', kind: 'board', a: [36.42096, 137.56355], b: [36.42119, 137.57489], g: 0.16, sure: 'verified' },

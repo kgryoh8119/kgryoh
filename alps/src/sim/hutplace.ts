@@ -210,7 +210,7 @@ export function prepareHutSites(meta: { lonW: number; latN: number; mLon: number
     // 道のわきの小さな広場（routebits.ts）
     for (const q of ROUTE_YARDS) if (q.region === region) {
       const c = besideXZ(meta, q.at, 0), p = besideXZ(meta, q.at, q.off, q.on);
-      add({ x: p.x, z: p.z, rot: Math.atan2(p.dx, p.dz), hw: q.hw, hd: q.hd, y: nat(c.x, c.z) + q.dy, kind: 'flat', r: 0 });
+      add({ x: p.x, z: p.z, rot: Math.atan2(p.dx, p.dz), hw: q.hw, hd: q.hd, y: nat(c.x, c.z) + q.dy, kind: 'flat', r: 0, g: q.g });
     }
   };
   // 棟の表・ヘリポートは北アルプスだけ。練習の山は建物の外形（buildings.ts）で建てる（前の広場・デッキと、床の下に出る山側の土だけ、ここでならす）

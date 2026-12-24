@@ -44,8 +44,7 @@ export const SPOTS: Spot[] = [
   // 穂高・大キレットの岩稜は ridgegear.ts（区間の表）
   // 東鎌尾根・ザイテングラートも ridgegear.ts
   // ---- 木の階段
-  // 合戦尾根の下のほう（中房温泉の登山口から）
-  { at: '中房温泉（燕岳登山口）', r: 1300, y: [1460, 1780], kind: 'stairs', g: 0.3 },
+  // 合戦尾根と燕岳の山頂の下は、調べた区間（ways.ts）
   // 西穂高口駅から西穂山荘への樹林
   { at: '西穂高口駅（新穂高ロープウェイ）', r: 900, y: [2150, 2330], kind: 'stairs', g: 0.35 },
   // ---- 木道（上高地・小池新道・双六池の北などと、三股・燕山荘・燕岳の階段は、調べた位置：alpsgear.ts）
@@ -62,9 +61,16 @@ export const SPOTS: Spot[] = [
   { at: '西穂山荘', r: 800, y: [2360, 2460], kind: 'rope', gMax: 0.3 },
 ];
 
-/** 合戦尾根のベンチ（中房温泉〜合戦小屋）。標高はおおよそ */
-const BENCHES: { name: string; y: number }[] = [
-  { name: '第1ベンチ', y: 1710 }, { name: '第2ベンチ', y: 1890 }, { name: '第3ベンチ', y: 2020 }, { name: '富士見ベンチ', y: 2200 },
+/**
+ * 合戦尾根のベンチ（中房温泉〜合戦小屋）と、合戦沢ノ頭の長いす：丸太の脚に厚い板を渡した低い長いす。
+ * 標高は標識と記録から確か（第1 1670 m、第2 1820 m、第3 1990〜2000 m、富士見 2200 m）、道の上の位置は ±20 m。side は登りで右（1）か左（-1）、on は道の先へ（m）
+ */
+const BENCHES: { name: string; at: [number, number]; seats: [side: 1 | -1, on: number, len: number][] }[] = [
+  { name: '第1ベンチ', at: [36.391240, 137.742644], seats: [[1, 0, 2.2], [1, 2.6, 2.2], [-1, 1.2, 2]] },
+  { name: '第2ベンチ', at: [36.389757, 137.740561], seats: [[1, 0, 2.4], [-1, 0.4, 2.4], [1, 2.9, 2.2]] },
+  { name: '第3ベンチ', at: [36.389446, 137.733290], seats: [[1, 0, 2.2], [-1, 1, 2.2]] },
+  { name: '富士見ベンチ', at: [36.390141, 137.729518], seats: [[1, 0, 3.2]] },
+  { name: '合戦沢ノ頭', at: [36.395371, 137.725270], seats: [[-1, 0.4, 4], [-1, 4.8, 3], [1, 5.4, 2.4]] },
 ];
 
 /** 名前のある橋（近くで川を渡るなら、この橋にする） */
@@ -108,6 +114,8 @@ export interface Bench {
   y: number;
   /** 座面の向き（道のほうを向く） */
   yaw: number;
+  /** 丸太の脚に厚い板を渡した低い長いす（長さ、m）。なければ板 2 枚の普通のベンチ */
+  low?: number;
 }
 
 export interface Helipad {
@@ -359,29 +367,18 @@ function groundAtTrail(t: Terrain, x: number, z: number) {
 // ---------------------------------------------------------------- ベンチ
 
 function findBenches(t: Terrain): Bench[] {
-  const a = placeByName(t, '中房温泉（燕岳登山口）'), b = placeByName(t, '合戦小屋');
-  if (!a || !b) return [];
-  const direct = Math.hypot(a.x - b.x, a.z - b.z);
   const out: Bench[] = [];
-  for (const bn of BENCHES) {
-    let best: { p: TrailPt; q: TrailPt; d: number } | null = null;
-    for (const tr of t.trails) {
-      if (tr.kind !== 'path') continue;
-      const P = tr.pts;
-      for (let i = 1; i + 1 < P.length; i++) {
-        const p = P[i];
-        // 中房温泉と合戦小屋を結ぶ尾根の上だけ
-        if (Math.hypot(p.x - a.x, p.z - a.z) + Math.hypot(p.x - b.x, p.z - b.z) > direct + 900) continue;
-        const d = Math.abs(p.y - bn.y);
-        if (!best || d < best.d) best = { p, q: P[i + 1], d };
-      }
+  for (const b of BENCHES) {
+    const x0 = (b.at[1] - t.meta.lonW) * t.meta.mLon, z0 = (t.meta.latN - b.at[0]) * t.meta.mLat, h = nearestTrail(t, x0, z0), P = h.trail.pts;
+    if (h.dist > 15) continue;
+    const up = P[P.length - 1].y > P[0].y ? 1 : -1;
+    for (const [side, on, len] of b.seats) {
+      // 道の上を on だけ進んだ所のわき 1.7 m に、道を向けて置く
+      const s = h.pt.s + on * up, i = Math.max(1, P.findIndex((p) => p.s >= s)), p = P[i - 1], q = P[i], u = (s - p.s) / (q.s - p.s || 1);
+      const dx = (q.x - p.x) * up, dz = (q.z - p.z) * up, l = Math.hypot(dx, dz) || 1, nx = (-dz / l) * side, nz = (dx / l) * side;
+      const x = p.x + (q.x - p.x) * u + nx * 1.7, z = p.z + (q.z - p.z) * u + nz * 1.7;
+      out.push({ name: b.name, x, z, y: heightBase(t, x, z), yaw: Math.atan2(-nx, -nz), low: len });
     }
-    if (!best || best.d > 40) continue;
-    const { p, q } = best;
-    const dx = q.x - p.x, dz = q.z - p.z, l = Math.hypot(dx, dz) || 1;
-    // 道の右わき 1.8 m に、道を向けて置く
-    const nx = -dz / l, nz = dx / l;
-    out.push({ name: bn.name, x: p.x + nx * 1.8, z: p.z + nz * 1.8, y: p.y, yaw: Math.atan2(-nx, -nz) });
   }
   return out;
 }

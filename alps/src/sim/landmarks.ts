@@ -373,7 +373,7 @@ const PEAK_R = 40, FIT_R = 110;
  * 山頂で差のぶん、外へ向かってなめらかに 0 になる量を足す
  */
 export function fitPeaks(h: Float32Array, J: Pick<CoreJson, 'region' | 'nx' | 'nz' | 'cell' | 'lonW' | 'latN' | 'mLon' | 'mLat'>) {
-  const t = { h, nx: J.nx, nz: J.nz, cell: J.cell, patch: null } as unknown as Terrain;
+  const t = { h, nx: J.nx, nz: J.nz, cell: J.cell, patch: null, way: [] } as unknown as Terrain;
   for (const p of practiceOf(J.region as RegionId)?.peaks ?? []) {
     const x0 = (p.lon - J.lonW) * J.mLon, z0 = (J.latN - p.lat) * J.mLat;
     for (let pass = 0; pass < 2; pass++) {

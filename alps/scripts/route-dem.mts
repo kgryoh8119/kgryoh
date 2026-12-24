@@ -1,5 +1,5 @@
-// 2 つのルート（横尾〜槍ヶ岳山荘、大倉バス停〜塔ノ岳）の道ぞいの細かい地形を、国土地理院の DEM1A（航空レーザ測量・1 m 格子）から作る。
-// DEM1A が欠ける点（大倉尾根の花立から上など）は DEM5A で補う。
+// 調べたルート（横尾〜槍ヶ岳山荘、大倉バス停〜塔ノ岳、合戦尾根）の道ぞいの細かい地形を、国土地理院の DEM1A（航空レーザ測量・1 m 格子）から作る。
+// DEM1A が欠ける点（大倉尾根の花立から上など）は DEM5A で補う。合戦尾根は DEM5A だけ（1 m 標高は公開されていない）。
 //   npx tsx scripts/route-dem.mts [キャッシュの置き場所]
 // 出力：src/sim/routedem.ts
 //   ・道の両側 40 m の標高（3 m 間隔。足もとの地面を描く網目と同じ点）
@@ -45,7 +45,12 @@ async function at(k: string, z: number, lat: number, lon: number) {
 
 // ---------------------------------------------------------------- ルート
 interface Def {
+  /** 山域（同じ山域に何本あってもよい。先に書いた線の上に、あとの線を重ねる） */
   id: string;
+  /** ルートの名前（記録用） */
+  name: string;
+  /** 線を寄せない。1 m 標高がなく、道の段が読めない所（地図の線は空中写真と合う） */
+  still?: boolean;
   /** 通る点（緯度・経度）。地図の道の上で、いちばん近い点をつなぐ */
   via: LL[];
   /** 線を寄せない区間（道のり、m）：横尾の広場、山荘の敷地 */
@@ -61,22 +66,24 @@ interface Def {
 }
 const TONO: LL = [35.453785, 139.163309];
 const DEFS: Def[] = [
-  { id: 'alps', via: [[36.29693, 137.69922], [36.318267, 137.683625], [36.34115, 137.64595]], keep: [[0, 60], [-90, 0]], tight: 6900, hold: [[[36.316001, 137.695284], 26]], edit: [
+  { id: 'alps', name: '横尾〜槍ヶ岳山荘', via: [[36.29693, 137.69922], [36.318267, 137.683625], [36.34115, 137.64595]], keep: [[0, 60], [-90, 0]], tight: 6900, hold: [[[36.316001, 137.695284], 26]], edit: [
     // 二ノ俣橋の手前：地図の線は沢のふち（1705 m）を通るが、橋の床は約 1708 m。道の段は、その山側の棚（1707〜1708.5 m）にある
     { line: 173, pts: [{ keep: [0, 133] }, [36.316053, 137.695031], [36.316081, 137.695087], [36.316116, 137.695145], [36.316118, 137.695183], [36.316040, 137.695374], [36.316006, 137.695393], [36.315965, 137.695402], [36.315929, 137.695405], [36.315884, 137.695411], [36.315830, 137.695409], { keep: [137, 255] }] },
   ] },
   // 山頂直下の階段：地図の線は東へ 10〜20 m ずれている。空中写真の線（±2 m）は 35.453486,139.163153 → 35.453674,139.163314（折れる）→ 35.453892,139.163304。
   // 東から来る表尾根の道は、折れた先で合わさる
-  { id: 'tanzawa', via: [[35.40553, 139.16816], [35.42854, 139.16538], [35.45440, 139.163197]], keep: [[0, 495]], hold: [[[35.436271, 139.162358], 17]], also: [[[35.40466, 139.16901], [35.40466, 139.16866], [35.40498, 139.16842], [35.40553, 139.16816]]], edit: [
+  { id: 'tanzawa', name: '大倉バス停〜塔ノ岳', via: [[35.40553, 139.16816], [35.42854, 139.16538], [35.45440, 139.163197]], keep: [[0, 495]], hold: [[[35.436271, 139.162358], 17]], also: [[[35.40466, 139.16901], [35.40466, 139.16866], [35.40498, 139.16842], [35.40553, 139.16816]]], edit: [
     { line: 127, pts: [TONO, [35.453674, 139.163314], [35.453486, 139.163153], { keep: [2, 24] }] },
     { line: 126, pts: [TONO, [35.453892, 139.163304], { keep: [3, 5] }] },
     { line: 131, pts: [{ keep: [0, 13] }, TONO] },
     // 堀山の家：地図の線は斜面を横切るが、そこに道の段はない。段は小屋のある棚へ東から上がり、谷側のわきと前の広場（南西）を通って、小屋の裏の急な斜面にえぐれた筋を尾根へ登る（1 m 標高と、2019 年の記録の写真）
     { line: 134, pts: [{ keep: [0, 34] }, [35.436286, 139.162719], [35.436281, 139.162587], [35.436283, 139.162498], [35.436269, 139.162461], [35.436233, 139.162388], [35.436202, 139.162320], [35.436206, 139.162250], [35.436241, 139.162187], [35.436295, 139.162192], [35.436326, 139.162223], [35.436358, 139.162278], [35.436394, 139.162311], [35.436434, 139.162344], [35.436507, 139.162355], [35.436597, 139.162355], { keep: [38, 50] }] },
   ] },
+  // 燕岳の合戦尾根：中房温泉の登山口から、燕山荘の庭の下まで。その先の稜線には 5 m 標高もない
+  { id: 'alps', name: '合戦尾根（中房温泉〜燕山荘の下）', still: true, via: [[36.39277, 137.74714], [36.399500, 137.715760]], keep: [] },
 ];
 
-const out: string[] = [];
+const out: Record<string, string[]> = {};
 for (const D of DEFS) {
   const dir = `public/data/${D.id}/`;
   const J = decodeCore(JSON.parse(readFileSync(dir + 'core.json', 'utf8')), new Uint8Array(readFileSync(dir + 'core.bin.gz'))).json;
@@ -96,6 +103,7 @@ for (const D of DEFS) {
     if (Number.isNaN(h)) {
       let q = 0, w = 0;
       for (let d = 1.5; d <= 24 && w < 1.5; d += 1.5) for (let a = 0; a < 12; a++) { const v = await at('dem1a_png', 17, lat + (d * Math.sin((a * Math.PI) / 6)) / J.mLat, lon + (d * Math.cos((a * Math.PI) / 6)) / J.mLon); if (!Number.isNaN(v)) { q += v / d; w += 1 / d; } }
+      if (!w) for (let d = 3; d <= 60 && w < 0.6; d += 3) for (let a = 0; a < 12; a++) { const v = await at('dem5a_png', 15, lat + (d * Math.sin((a * Math.PI) / 6)) / J.mLat, lon + (d * Math.cos((a * Math.PI) / 6)) / J.mLon); if (!Number.isNaN(v)) { q += v / d; w += 1 / d; } }
       if (!w) throw new Error(`欠け ${lat} ${lon}`);
       h = q / w; filled++;
     }
@@ -204,10 +212,10 @@ for (const D of DEFS) {
     return { line: L.map((p, i): P2 => [p[0] + nrm[i][0] * off[i], p[1] + nrm[i][1] * off[i]]), was: raw.map((_, i) => loc(i, max + E)), now };
   };
   // 1 回目は広く、2 回目は寄せた線に直角に測り直して細かく
-  const p1 = await pull(raw.map((p): P2 => [p.x, p.z]), MAX), p2 = await pull(p1.line, 4), line = p2.line;
+  const as = raw.map((p): P2 => [p.x, p.z]), p1 = D.still ? { line: as, was: [0], now: [0] } : await pull(as, MAX), p2 = D.still ? p1 : await pull(p1.line, 4), line = p2.line;
   const pc = (v: number[]) => { const a = [...v].sort((x, y) => x - y); return [0.5, 0.75, 0.9].map((c) => a[Math.floor(c * (a.length - 1))].toFixed(2)).join(' '); };
   const gone = line.map((p, i) => Math.hypot(p[0] - raw[i].x, p[1] - raw[i].z));
-  console.log(D.id, '道のり', len.toFixed(0), '横の傾き（中央・75%・90%）', pc(p1.was), '→', pc(p2.now), 'ずらした幅', pc(gone), '最大', Math.max(...gone).toFixed(1));
+  console.log(D.name, '道のり', len.toFixed(0), '横の傾き（中央・75%・90%）', pc(p1.was), '→', pc(p2.now), 'ずらした幅', pc(gone), '最大', Math.max(...gone).toFixed(1));
 
   // ---- 線の書き出し：ルートの線は新しい点に置きかえ、点を共有するほかの道は、つなぎ目から 30 m で戻す
   const key = (x: number, z: number) => `${Math.round(x * 2)},${Math.round(z * 2)}`;
@@ -218,7 +226,7 @@ for (const D of DEFS) {
   raw.forEach((p, i) => { if (p.node < 0) return; const m = N[p.node], k = `${m.k},${m.l}`; (on.get(k) ?? on.set(k, new Map()).get(k)!).set(m.i, i); });
   const R1 = (v: number) => Math.round(v * 10), recs: string[] = [];
   const nearLine = (L: P2[]) => L.some(([x, z]) => moved.has(key(x, z)));
-  kinds.forEach((kind, k) => J.lines[kind].forEach((L, l) => {
+  if (!D.still) kinds.forEach((kind, k) => J.lines[kind].forEach((L, l) => {
     const was = kind === 'path' ? orig.get(l) : undefined, L0 = was ?? L;
     if (!nearLine(L) && !was) return;
     const own = on.get(`${k},${l}`), pts: P2[] = [];
@@ -247,7 +255,7 @@ for (const D of DEFS) {
   }));
   // ---- 沢の線：道から 40 m までの所を、水の筋（1 m 標高の欠け＝水面、なければいちばん低い所）へ寄せる。橋の座標で決めた沢はあとで上書きされる（sim/spans.ts）
   const RIV = 20, nearT = (x: number, z: number) => line.reduce((b, p) => Math.min(b, Math.hypot(p[0] - x, p[1] - z)), Infinity);
-  for (const [l, L] of J.lines.river.entries()) {
+  for (const [l, L] of D.still ? [] : J.lines.river.entries()) {
     const P: { x: number; z: number; nx: number; nz: number; w: number }[] = [];
     for (let i = 0; i + 1 < L.length; i++) {
       const [ax, az] = L[i], [bx, bz] = L[i + 1], d = Math.hypot(bx - ax, bz - az);
@@ -348,15 +356,15 @@ for (const D of DEFS) {
   const zip = deflateSync(body, { level: 9 });
   console.log(`${nx}×${nz}、点 ${count}、DEM5A で補った点 ${holes5}、まわりから埋めた点 ${filled}、取得 ${fetched} 枚、${(zip.length / 1024).toFixed(0)} KB（base64 で ${((zip.length * 4) / 3 / 1024).toFixed(0)} KB）`);
   const b64 = Buffer.from(zip).toString('base64').match(/.{1,200}/g)!.map((s) => `'${s}'`).join(' +\n    ');
-  out.push(`  ${D.id}: { x0: ${x0}, z0: ${z0}, nx: ${nx}, nz: ${nz}, step: ${STEP}, count: ${count}, runs: ${runs.length}, lines: [\n    ${recs.join(',\n    ')},\n  ], b64:\n    ${b64} },`);
+  (out[D.id] ??= []).push(`    // ${D.name}\n    { x0: ${x0}, z0: ${z0}, nx: ${nx}, nz: ${nz}, step: ${STEP}, count: ${count}, runs: ${runs.length}, dem5: ${!!D.still}, lines: [${recs.length ? `\n    ${recs.join(',\n    ')},\n  ` : ''}], b64:\n    ${b64} },`);
 }
 writeFileSync('src/sim/routedem.ts', `// 自動生成（scripts/route-dem.mts）。手で直さない
-// 2 つのルート（横尾〜槍ヶ岳山荘、大倉バス停〜塔ノ岳）の道の両側 ${R} m の標高（3 m 間隔、0.1 m 単位）と、実物の道の段に乗せた線。出典：国土地理院（標高タイル DEM1A、欠けは DEM5A）
+// 調べたルートの道の両側 ${R} m の標高（3 m 間隔、0.1 m 単位）と、実物の道の段に乗せた線。出典：国土地理院（標高タイル DEM1A、欠けは DEM5A）
 import type { DemPack } from './finedem.ts';
 
 /** [種類, もとの線の番号, もとの点の数, もとの始めの点 x・z（0.1 m）, 新しい点（前の点からの差、0.1 m）] */
 export type RouteLine = [kind: 'path' | 'track' | 'road' | 'river', index: number, n: number, x: number, z: number, pts: string];
-export const ROUTE_DEM: Record<string, DemPack & { lines: RouteLine[] }> = {
-${out.join('\n')}
+export const ROUTE_DEM: Record<string, (DemPack & { lines: RouteLine[]; /** 5 m 標高（DEM5A）だけで作った */ dem5: boolean })[]> = {
+${Object.entries(out).map(([k, v]) => `  ${k}: [\n${v.join('\n')}\n  ],`).join('\n')}
 };
 `);

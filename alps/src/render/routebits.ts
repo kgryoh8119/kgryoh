@@ -2,7 +2,7 @@
 // 形は記録と案内の写真を見て作った。字は一般的な書体で、電話番号・団体名・ロゴは入れない。寸法は推定
 import * as THREE from 'three';
 import { hash2 } from '../sim/trees.ts';
-import type { RouteBit } from '../sim/routebits.ts';
+import type { BoardLook, RouteBit } from '../sim/routebits.ts';
 import type { Buf } from './landmarks.ts';
 import { patchMaterial } from './shared.ts';
 
@@ -21,6 +21,11 @@ function frame(q: RouteBit) {
     P: (o: number, y: number, d: number): V3 => { const [x, z] = X(o, d); return [x, y, z]; },
   };
 }
+/** 字の板の、地・字・ふちの色 */
+const BOARD: Record<BoardLook, { bg: string; ink: string; frame: THREE.Color }> = {
+  green: { bg: '#23684a', ink: '#f2f2ea', frame: C(150, 126, 96) }, brown: { bg: '#3e2c1e', ink: '#f2ede2', frame: C(62, 44, 30) },
+  wood: { bg: '#b8946a', ink: '#2a2018', frame: C(150, 120, 88) }, white: { bg: '#e6e4da', ink: '#26241f', frame: C(206, 204, 196) },
+};
 const up = (k: number): V3 => [0, k, 0];
 const seedOf = (q: RouteBit) => Math.round(q.x * 7 + q.z * 13);
 
@@ -38,6 +43,62 @@ const shade = (c: THREE.Color, k: number) => c.clone().multiplyScalar(k);
 export function buildRouteBit(b: Buf, q: RouteBit, surf: Surf, near: boolean) {
   const { X, P, side, fwd } = frame(q), g = (o: number, d: number) => surf(...X(o, d)), y = g(0, 0), S = seedOf(q), L = q.len / 2;
   switch (q.kind) {
+    case 'board': {
+      // 字の板：小さい物は柱 1 本、大きい物は 2 本
+      const c = y + (q.up ?? 1.35), h = (q.h ?? 0.6) / 2, col = BOARD[q.look ?? 'brown'].frame;
+      for (const o of q.len < 1 ? [0] : [-L + 0.12, L - 0.12]) b.box(P(o, (g(o, -0.05) - 0.3 + c + h + (q.len < 1 ? -0.02 : 0.12)) / 2, -0.06), side(0.045), up((c + h + (q.len < 1 ? -0.02 : 0.12) - g(o, -0.05) + 0.3) / 2), fwd(0.045), WOOD_D);
+      b.box(P(0, c, 0), side(L), up(h), fwd(0.018), col, 1, true);
+      return;
+    }
+    case 'mark': {
+      // 太い木の柱。頭は斜めに切ってある
+      b.box(P(0, y + 0.95, 0), side(0.15), up(1.25), fwd(0.13), shade(WOOD, 0.95));
+      b.box(P(0, y + 2.2, 0.01), side(0.18), up(0.03), fwd(0.17), WOOD_D);
+      return;
+    }
+    case 'nobori': {
+      // のぼり：細い竿と横の棒、足もとのコンクリートの重し
+      b.box(P(0, y + 0.06, 0), side(0.2), up(0.09), fwd(0.2), CONC);
+      b.bar(P(0, y, 0), P(0, y + 2.45, 0), 0.014, C(226, 228, 230)); b.bar(P(0, y + 2.4, 0), P(0.5, y + 2.4, 0), 0.009, C(226, 228, 230));
+      return;
+    }
+    case 'postbox': {
+      // 登山ポスト：2 本の脚、箱、小さな片流れの屋根、手前に書く台
+      for (const o of [-0.22, 0.22]) b.box(P(o, (g(o, 0) - 0.2 + y + 1) / 2, -0.05), side(0.035), up((y + 1.2 - g(o, 0)) / 2), fwd(0.035), WOOD_D);
+      b.box(P(0, y + 1.18, -0.04), side(0.3), up(0.2), fwd(0.16), WOOD, 1, true);
+      b.box(P(0, y + 0.95, 0.14), side(0.3), up(0.015), fwd(0.16), shade(WOOD, 0.9));
+      b.box(P(0, y + 1.42, 0), side(0.38), [0, 0.02, 0], [fwd(0.26)[0], -0.05, fwd(0.26)[2]], WOOD_D);
+      return;
+    }
+    case 'sankaku': {
+      // 三角点：頭に十字のある石の角柱を、丸く並べた石で囲む。わきに白い標柱
+      b.box(P(0, y + 0.02, 0), side(0.09), up(0.16), fwd(0.09), C(196, 192, 184));
+      for (const [w, d] of [[0.06, 0.008], [0.008, 0.06]]) b.box(P(0, y + 0.182, 0), side(w), up(0.003), fwd(d), C(120, 116, 110));
+      for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2, r = 0.46 + 0.07 * hash2(S, i, 7), o = Math.cos(a) * r, d = Math.sin(a) * r, k = 0.1 + 0.06 * hash2(S, i, 8); stone(b, P(o, g(o, d) + k * 0.4, d), k * 1.25, k, k, a, shade(C(206, 200, 188), 0.85 + 0.2 * hash2(S, i, 9)), S + i); }
+      b.box(P(0.62, g(0.62, -0.3) + 0.42, -0.3), side(0.04), up(0.55), fwd(0.04), C(232, 232, 228));
+      return;
+    }
+    case 'logrow': {
+      // 土留め：細い丸太を 2 段に寝かせ、低い側から杭で留める
+      const n = Math.max(1, Math.round(q.len / 1.6)), at = (i: number, h: number, d: number): V3 => { const o = -L + (q.len * i) / n; return P(o, g(o, 0) + h, d + 0.09 * Math.sin(i * 2.1 + S)); };
+      for (let i = 0; i < n; i++) for (const k of [0, 1]) b.tube([at(i, 0.06 + k * 0.17, -k * 0.05), at(i + 1, 0.06 + k * 0.17, -k * 0.05)], [0.095, 0.085], 7, shade(LOG, 0.62 + 0.22 * hash2(S, i, k)));
+      for (let i = 0; i <= n; i++) { const p = at(i, 0, 0.12); b.bar([p[0], p[1] - 0.35, p[2]], [p[0], p[1] + 0.36, p[2]], 0.035, shade(WOOD_D, 0.9)); }
+      return;
+    }
+    case 'cable': {
+      // 荷揚げケーブル：2 本の線（ピースごとに少したるむ）。上の端は木の柱と横木の台
+      const m = near ? 4 : 2;
+      for (const d of [-0.7, 0.7]) for (let i = 0; i < m; i++) {
+        const Y = (u: number) => q.y0! + (q.y1! - q.y0!) * u - 0.5 * 4 * u * (1 - u), a = i / m, c = (i + 1) / m;
+        b.bar(P(-L + q.len * a, Y(a), d), P(-L + q.len * c, Y(c), d), near ? 0.012 : 0.022, STEEL_D);
+      }
+      if (q.text === 'end') {
+        for (const d of [-1.3, 1.3]) for (const o of [-L, -L - 1.6]) b.bar(P(o, g(o, d) - 0.4, d), P(o + (o < -L ? 1.2 : 0), q.y0! + 0.25, d), 0.11, WOOD_D);
+        for (const o of [-L, -L - 0.4]) b.bar(P(o, q.y0! + 0.1, -1.5), P(o, q.y0! + 0.1, 1.5), 0.1, WOOD_D);
+        for (const d of [-0.7, 0.7]) b.tube([P(-L - 0.2, q.y0!, d - 0.04), P(-L - 0.2, q.y0!, d + 0.04)], [0.2, 0.2], 12, STEEL_D);
+      }
+      return;
+    }
     case 'num': // 木の柱
       b.bar(P(0, y - 0.3, -0.05), P(0, y + 1.42, -0.05), 0.04, WOOD_D);
       return;
@@ -184,6 +245,28 @@ function signOf(q: RouteBit): { mesh: Sign; y: number; d: number } | null {
     mat.side = THREE.DoubleSide;
     return { mesh: new THREE.Mesh(geo, mat), y: 1.24, d: 0.005 };
   }
+  if (q.kind === 'board') {
+    const H = q.h ?? 0.6, w = 512, h = Math.round((512 * H) / q.len), L = (q.text ?? '').split('\n'), S = BOARD[q.look ?? 'brown'];
+    return { mesh: new THREE.Mesh(new THREE.PlaneGeometry(q.len - 0.03, H - 0.03), canvas(w, h, (g) => {
+      g.fillStyle = S.bg; g.fillRect(0, 0, w, h);
+      g.fillStyle = S.ink;
+      const s = Math.min((h / L.length) * 0.72, ...L.map((l) => (w * 0.92) / [...l].reduce((a, c) => a + (c < '\u3000' ? 0.58 : 1), 0)));
+      g.font = `bold ${s}px ${FONT}`; L.forEach((l, i) => g.fillText(l, w / 2, h * ((i + 0.5) / L.length)));
+    }, 'rb-board')), y: q.up ?? 1.35, d: 0.021 };
+  }
+  if (q.kind === 'nobori') {
+    const mat = canvas(96, 352, (g) => { g.fillStyle = '#1f56a8'; g.fillRect(0, 0, 96, 352); g.fillStyle = '#fbfbf6'; g.font = `bold 82px ${FONT}`; [...(q.text ?? '')].forEach((c, i, a) => g.fillText(c, 48, (352 * (i + 0.5)) / a.length)); }, 'rb-nobori');
+    mat.side = THREE.DoubleSide;
+    return { mesh: new THREE.Mesh(new THREE.PlaneGeometry(0.46, 1.7).translate(0.25, 0, 0), mat), y: 1.54, d: 0 };
+  }
+  if (q.kind === 'mark') {
+    const [a, c] = (q.text ?? '').split('\n');
+    return { mesh: new THREE.Mesh(new THREE.PlaneGeometry(0.24, 1.5), canvas(96, 600, (g) => {
+      g.fillStyle = '#c9a678'; g.fillRect(0, 0, 96, 600); g.fillStyle = '#231a12'; g.font = `bold 76px "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif`;
+      [...a].forEach((q, i, A) => g.fillText(q, 48, 44 + (i * 500) / A.length)); g.font = `bold 32px ${FONT}`; g.fillText(c ?? '', 48, 566);
+    }, 'rb-mark')), y: 1.3, d: 0.134 };
+  }
+  if (q.kind === 'postbox') return { mesh: new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.12), canvas(256, 62, (g) => { g.fillStyle = '#f0ece0'; g.fillRect(0, 0, 256, 62); g.fillStyle = '#2a2018'; g.font = `bold 44px ${FONT}`; g.fillText(q.text ?? '', 128, 33); }, 'rb-post')), y: 1.27, d: 0.124 };
   if (q.kind === 'pillar' && q.text) {
     const t = [...q.text];
     return { mesh: new THREE.Mesh(new THREE.PlaneGeometry(0.3, 1.75), canvas(96, 560, (g) => {
@@ -206,6 +289,7 @@ function signOf(q: RouteBit): { mesh: Sign; y: number; d: number } | null {
   return null;
 }
 
+const LETTERED = new Set<RouteBit['kind']>(['num', 'guide', 'board', 'mark', 'nobori', 'postbox']);
 /** 近くの字の板を、作ったり片付けたりする */
 export class RouteSigns {
   private live = new Map<RouteBit, Sign>();
@@ -215,7 +299,7 @@ export class RouteSigns {
   clear() { for (const q of [...this.live.keys()]) this.drop(q); }
   update(things: RouteBit[], vis: (p: { x: number; z: number }, r?: number) => boolean, surf: Surf, layer: number) {
     for (const q of things) {
-      if (q.kind !== 'num' && q.kind !== 'guide' && !(q.kind === 'pillar' && q.text)) continue;
+      if (!LETTERED.has(q.kind) && !(q.kind === 'pillar' && q.text)) continue;
       if (!vis(q, 90)) { if (this.live.has(q)) this.drop(q); continue; }
       let m = this.live.get(q);
       const s = m ? null : signOf(q);

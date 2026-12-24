@@ -1,4 +1,4 @@
-// 2 つのルート（横尾〜槍ヶ岳山荘、大倉バス停〜塔ノ岳）の道ぞいの地面と、道の線。
+// 調べたルート（横尾〜槍ヶ岳山荘、大倉バス停〜塔ノ岳、合戦尾根）の道ぞいの地面と、道の線。
 // 地面は国土地理院の DEM1A（航空レーザ測量・1 m 格子。欠けは DEM5A）を 3 m 間隔にしたもの（routedem.ts）を、道の両側 40 m に重ねる。
 // 線は、1 m 標高に出る実物の道の段に乗せたもの。沢の線は、同じ標高の水の筋に寄せた。山頂直下の階段だけは空中写真の線（scripts/route-dem.mts）
 import type { CoreJson } from './data.ts';
@@ -23,10 +23,10 @@ const EXTRA: [region: string, pts: [number, number][]][] = [
 
 /** 道の線を、実物の道の段に乗せた線へ置きかえる。もとの地図のデータが変わって合わない線は、そのまま */
 export function routeLines(lines: CoreJson['lines'], region: string): CoreJson['lines'] {
-  const D = ROUTE_DEM[region];
-  if (!D) return lines;
+  const packs = ROUTE_DEM[region];
+  if (!packs) return lines;
   const out = { ...lines, path: lines.path.slice(), track: lines.track.slice(), road: lines.road.slice(), river: lines.river.slice() };
-  for (const [kind, i, n, x, z, pts] of D.lines) {
+  for (const [kind, i, n, x, z, pts] of packs.flatMap((D) => D.lines)) {
     const L = out[kind][i];
     if (!L || L.length !== n || Math.abs(L[0][0] * 10 - x) > 1 || Math.abs(L[0][1] * 10 - z) > 1) continue;
     const v = pts.split(' ').map(Number), P: [number, number][] = [];
@@ -43,19 +43,22 @@ export function routeLines(lines: CoreJson['lines'], region: string): CoreJson['
 }
 
 /**
- * h（15 m 格子）を道ぞいの細かい標高に合わせて書き換え、残りの差を返す。base は h を三次補間した高さ。
- * refit は、そのあとで h を変えたとき（小屋の敷地をならした 15 m 格子）に、同じ標高になるように差を取り直す
+ * h（15 m 格子）を道ぞいの細かい標高に合わせて書き換え、残りの差を out に足していく。base は、h を三次補間した高さに out の差を足したもの
+ * （同じ山域のルートが重なる所は、先のルートの上に重なる）。
+ * 返す関数は、そのあとで h を変えたとき（小屋の敷地をならした 15 m 格子）に、同じ標高になるように差を取り直す
  */
-export function buildRouteGround(h: Float32Array, nx: number, nz: number, cell: number, base: (x: number, z: number) => number, region: string): { way: FineDem; refit: () => FineDem } | null {
-  const D = ROUTE_DEM[region];
-  if (!D) return null;
-  const { h: raw, mask } = decodeDem(D), e = edgeDist(D, mask), W = D.nx, T = new Float32Array(raw.length);
-  matchGrid(D, h, nx, nz, cell, raw, mask);
-  for (let k = 0; k < T.length; k++) if (mask[k]) {
-    // ふちの 20 m で、まわりの地形へなじませる
-    const b = base(D.x0 + (k % W) * D.step, D.z0 + Math.floor(k / W) * D.step);
-    T[k] = b + (raw[k] / 10 - b) * sm(0, 20, e[k]);
+export function buildRouteGround(h: Float32Array, nx: number, nz: number, cell: number, base: (x: number, z: number) => number, region: string, out: FineDem[]): () => void {
+  const refit: (() => void)[] = [];
+  for (const D of ROUTE_DEM[region] ?? []) {
+    const { h: raw, mask } = decodeDem(D), e = edgeDist(D, mask), W = D.nx, T = new Float32Array(raw.length);
+    matchGrid(D, h, nx, nz, cell, raw, mask);
+    for (let k = 0; k < T.length; k++) if (mask[k]) {
+      // ふちの 20 m で、まわりの地形へなじませる
+      const b = base(D.x0 + (k % W) * D.step, D.z0 + Math.floor(k / W) * D.step);
+      T[k] = b + (raw[k] / 10 - b) * sm(0, 20, e[k]);
+    }
+    refit.push(() => { out.push({ ...packDelta(D, T, mask, e, base), dem5: D.dem5 }); });
+    refit[refit.length - 1]();
   }
-  const refit = () => packDelta(D, T, mask, e, base);
-  return { way: refit(), refit };
+  return () => { out.length = 0; for (const f of refit) f(); };
 }

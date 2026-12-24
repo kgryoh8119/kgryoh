@@ -312,6 +312,20 @@ const DETAILED: Record<string, HutSite> = {
     ],
     decks: [{ e: 21.5, s: 6.3, L: 18, W: 6.4, az: 103.6, kind: 'gravel', dy: -0.4, rail: false, bare: true }],
   },
+  // 棟の並びは空中写真から：緑の切妻の本館、その北西に棟の向きの違う細長い棟、北に青緑の平たい屋根のトイレ、東に橙色の屋根の小さな棟。
+  // 正面（北東）の左半分は壁がなく、右は黒い縦の丸太の壁（2026 年 5 月の記録の写真）。階の高さ・奥行き・トイレの戸の並びは推定
+  合戦小屋: {
+    lat: 36.393574, lon: 137.726924, kind: 'board', wall: [44, 42, 42], trim: WHITE, roof: [40, 112, 84], style: 'route',
+    blocks: [
+      { e: -0.2, s: -1.2, L: 10.4, W: 8.2, az: 128, fl: 1, main: true, front: 38, y: 2379.6, pitch: 0.42, part: 'main' },
+      { e: -6.5, s: -2.7, L: 11.6, W: 4, az: 29, fl: 1, front: 29, pitch: 0.36, part: 'wing' },
+      { e: -3.6, s: -22.6, L: 13, W: 3.2, az: 108, fl: 1, small: true, front: 198, y: 2381.9, part: 'wc' },
+      { e: 19.4, s: -2.4, L: 6.4, W: 3.4, az: 163, fl: 1, small: true, front: 253, part: 'shed' },
+    ],
+    decks: [
+      { e: 3.7, s: -6.2, L: 9.6, W: 4, az: 128, kind: 'gravel', dy: -0.12, rail: false, bare: true },
+    ],
+  },
   // 地理院の建物の外形がないので、空中写真の屋根から（雪の時期の写真。赤い屋根の端が見える）。階数・壁の色・入口は推定
   黒部五郎小舎: {
     lat: 36.38965, lon: 137.5657, kind: 'board', wall: [116, 78, 54], trim: DARK, roof: [178, 72, 68],
@@ -335,7 +349,7 @@ const PLAIN: Record<string, { roof: Rgb; wall?: Rgb; fl?: number }> = {
   晴嵐荘: { roof: [104, 124, 134] }, ヒュッテ西岳: { roof: [186, 88, 90], fl: 2 }, 湯俣山荘: { roof: [150, 74, 66] },
   大天井ヒュッテ: { roof: [186, 84, 58] }, 
   徳澤園: { roof: [150, 86, 74], fl: 2 }, 徳沢ロッヂ: { roof: [92, 88, 98], fl: 2 }, 大天荘: { roof: [178, 92, 66], fl: 2 },
-  合戦小屋: { roof: [48, 104, 90], wall: [64, 50, 42] }, 常念小屋: { roof: [184, 92, 64], fl: 2 }, 蝶ヶ岳ヒュッテ: { roof: [188, 96, 70], fl: 2 },
+  常念小屋: { roof: [184, 92, 64], fl: 2 }, 蝶ヶ岳ヒュッテ: { roof: [188, 96, 70], fl: 2 },
   大滝山荘: { roof: [112, 90, 78] },
   焼岳小屋: { roof: [86, 142, 124], wall: [104, 78, 56] }, 徳本峠小屋: { roof: [170, 104, 78], wall: [98, 72, 52], fl: 2 }, 岩魚留小屋: { roof: [96, 88, 80], wall: [92, 72, 54] },
 };
@@ -409,11 +423,11 @@ export const HELIPADS: Record<string, PadSite> = {
 // ---------------------------------------------------------------- テント場
 
 /** 小屋とは別の位置にあるテント場。r は張る範囲の半径。空中写真のテントの並びから */
-export const TENT_SITES: Record<string, { lat: number; lon: number; r: number; sure: 'verified' | 'estimated' }> = {
+export const TENT_SITES: Record<string, { lat: number; lon: number; r: number; sure: 'verified' | 'estimated'; /** 先に張る所（東・南へ m）。段にならしてある所 */ spots?: [e: number, s: number][] }> = {
   槍ヶ岳山荘: { lat: 36.33993, lon: 137.64569, r: 25, sure: 'verified' },
   南岳小屋: { lat: 36.31712, lon: 137.65021, r: 22, sure: 'verified' },
-  // 庭の北東の下、合戦尾根の道の北がわ。空中写真に、段にならした砂れきの地面が写っている（段の細かい形は作っていない）
-  燕山荘: { lat: 36.40016, lon: 137.71544, r: 26, sure: 'estimated' },
+  // 庭の北東の下、合戦尾根の道の北がわ。空中写真に、段にならした砂れきの地面が写っている（段の土留めの丸太は routebits.ts）
+  燕山荘: { lat: 36.40016, lon: 137.71544, r: 26, sure: 'estimated', spots: [[0.8, -14.2], [3.8, -14], [6.6, -13.2], [4.4, 1.8], [1, 2.6], [1.8, 5.8], [5, 5.2], [-0.6, 9.4], [2.8, 9.2], [6.6, 1.2], [1, -20.6], [4.6, -20.2]] },
   // 涸沢小屋と涸沢ヒュッテのあいだの岩の原（空中写真のテントの並び）
   涸沢小屋: { lat: 36.294576, lon: 137.6625, r: 45, sure: 'verified' },
   涸沢ヒュッテ: { lat: 36.294576, lon: 137.6625, r: 45, sure: 'verified' },

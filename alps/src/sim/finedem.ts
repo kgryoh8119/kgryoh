@@ -27,6 +27,8 @@ export interface FineDem {
   d: Float32Array;
   /** 効き方（0〜1）。同じ並び */
   w: Uint8Array;
+  /** 1 m 標高がなく、5 m 標高だけで作った */
+  dem5?: boolean;
 }
 
 

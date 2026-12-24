@@ -5,6 +5,7 @@ import { TENT_SITES } from './hutsites.ts';
 import { siteDeckY } from './hutplace.ts';
 import { hash2 } from './trees.ts';
 import { bldsNear } from './buildings.ts';
+import { onLogRow } from './routebits.ts';
 
 /** 表にあるテント場（hutsites.ts の TENT_SITES）の点を、実物の位置へ動かす（terrain.ts の buildTerrain から） */
 export function placeTentSites(t: Terrain) {
@@ -39,10 +40,11 @@ export function tentSpots(t: Terrain, p: Place, crowd: number): TentSpot[] {
   const path = t.trails.flatMap((tr) => tr.pts.filter((q) => Math.hypot(q.x - p.x, q.z - p.z) < R + 8));
   for (let a = 0; a < n * 4 && out.length < n; a++) {
     const ang = hash2(a, p.id.length, 21) * Math.PI * 2, rr = 6 + (R - 6) * Math.sqrt(hash2(a, 3, 22));
-    const x = p.x + Math.cos(ang) * rr, z = p.z + Math.sin(ang) * rr;
+    const first = p.tentOf ? TENT_SITES[p.tentOf]?.spots?.[a] : undefined;
+    const x = p.x + (first ? first[0] : Math.cos(ang) * rr), z = p.z + (first ? first[1] : Math.sin(ang) * rr);
     const i = cell(x, z);
     if (t.trailDist[i] < 2 || path.some((q) => Math.hypot(q.x - x, q.z - z) < 3.6)) continue;
-    if (waterNear(t, x, z)) continue;
+    if (waterNear(t, x, z) || onLogRow(t, x, z)) continue;
     const sl = Math.abs(heightBase(t, x + 1, z) - heightBase(t, x - 1, z)) + Math.abs(heightBase(t, x, z + 1) - heightBase(t, x, z - 1));
     // 位置を確かめたテント場は、斜面でも一張りずつ石を積んでならしてある
     if (sl > (p.tentOf && TENT_SITES[p.tentOf] ? 1.3 : 0.9)) continue;

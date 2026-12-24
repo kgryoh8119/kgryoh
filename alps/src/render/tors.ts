@@ -1,8 +1,9 @@
-// 燕岳の花こう岩の岩：丸く風化した塊を積み重ねた塔。位置と大きさは sim/granite.ts、当たり判定は大岩（shelters）と同じ
+// 燕岳の花こう岩の岩。名前のある岩と大きな岩の群れは rockset.ts、ここは砂れきに散らばる小さめの岩：丸く風化した塊を積み重ねた塔。位置と大きさは sim/granite.ts、当たり判定は大岩（shelters）と同じ
 import * as THREE from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { heightAt, heightBase, type Terrain } from '../sim/terrain.ts';
 import { hash2 } from '../sim/trees.ts';
+import { createRockSets } from './rockset.ts';
 import { LAYER_FAR, LAYER_NEAR, patchMaterial, srgb } from './shared.ts';
 
 /** 角の丸い、ゆがんだ塊 */
@@ -20,7 +21,7 @@ function lump(seed: number, detail = 3): THREE.BufferGeometry {
   return g;
 }
 
-const COLS = [srgb(196, 188, 172), srgb(178, 172, 160), srgb(206, 198, 182), srgb(164, 158, 148)];
+const COLS = [srgb(176, 171, 160), srgb(158, 154, 146), srgb(184, 178, 166), srgb(144, 141, 134)];
 const CAP = 1200;
 /** 遠さごとの細かさ：近く（影つき）・山の中・遠くの稜線。遠い岩まで細かく影つきで描くと、北アルプスのどこにいても重い */
 const LOD = [{ to: 220, detail: 3 }, { to: 1300, detail: 1 }, { to: 4000, detail: 0 }];
@@ -38,11 +39,15 @@ export function createTors() {
     return m;
   }));
   let key = '';
+  const sets = createRockSets();
+  group.add(sets.group);
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), V = new THREE.Vector3(), col = new THREE.Color();
   return {
     group,
+    /** 決まった岩は、近づいたら 1 コマに 1 群れずつ細かくする（毎コマ呼ぶ） */
+    refine: sets.update,
     update(t: Terrain, px: number, pz: number) {
-      const list = t.shelters.filter((s) => s.tor), near = list.length > 0 && Math.hypot(list[0].x - px, list[0].z - pz) < 4000;
+      const list = t.shelters.filter((s) => s.tor && s.tor.set === undefined), near = list.length > 0 && Math.hypot(list[0].x - px, list[0].z - pz) < 4000;
       const k = near ? `${t.rev}:${t.season.id}:${Math.round(px / 60)}:${Math.round(pz / 60)}` : '';
       if (k === key) return;
       key = k;

@@ -625,7 +625,7 @@ export function createLandmarks(): Landmarks {
       else if (q.kind === 'tap') buildTap(b, q.x, q.z, q.yaw, surf);
       else bit(b, q, surf(q.x, q.z));
     }
-    for (const q of M.things) if (vis(q, q.kind === 'gabion' || q.kind === 'wall' ? 260 : 160)) buildRouteBit(b, q, surf, D(q) < 45);
+    for (const q of M.things) if (vis(q, q.kind === 'cable' ? 420 : q.kind === 'gabion' || q.kind === 'wall' || q.kind === 'logrow' ? 260 : 160)) buildRouteBit(b, q, surf, D(q) < 45);
     signs.update(M.things, vis, surf, LAYER_NEAR);
     if (!shut) for (const q of M.cars) if (vis(q, 300)) carAt(b, q, surf);
     if (t.ichi && inNear(DAM.a.x, DAM.a.z, 40)) buildDam(b, t, t.ichi, D(DAM.a) < 260 ? 1 : 0);
