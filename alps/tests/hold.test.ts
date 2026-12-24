@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { decodeCore } from '../src/sim/data.ts';
 import { buildTerrain, cloneTerrain, type Terrain } from '../src/sim/terrain.ts';
 import { newGame, step, NO_INPUT, type NewGameOptions } from '../src/sim/game.ts';
-import { HOLD_MAX, STROLL_MAX, STROLL_V } from '../src/sim/hold.ts';
+import { HOLD_MAX, STROLL_MAX } from '../src/sim/hold.ts';
 import { say } from '../src/sim/log.ts';
 import { makeHeli, FLY_IN } from '../src/sim/heli.ts';
 import type { GameState, Npc } from '../src/sim/state.ts';
@@ -97,17 +97,15 @@ describe('できごとのあいだは ×1', () => {
 });
 
 describe('×1 の歩き', () => {
-  it('歩いているあいだだけ、画面の上で 1.9 m/s を目指して時間を早める（最大 2.5 倍）。立ち止まれば ×1', () => {
+  it('×1 は、歩いているあいだも、できごとで留めているあいだも、実際の速さのまま', () => {
     const s = game();
     s.timeScale = 1;
-    for (let i = 0; i < 40; i++) step(s, NO_INPUT, 0.05);
-    expect(s.rate).toBeCloseTo(1, 1);
     s.auto = true;
-    for (let i = 0; i < 100; i++) step(s, NO_INPUT, 0.05);
-    const p = s.player;
-    expect(p.moving).toBe(true);
-    expect(s.rate).toBeGreaterThan(1.2);
-    expect(s.rate).toBeLessThanOrEqual(STROLL_MAX + 1e-6);
-    expect(p.speed * s.rate).toBeLessThan(STROLL_V * 1.3);
+    for (let i = 0; i < 140; i++) step(s, NO_INPUT, 0.05);
+    expect(s.player.moving).toBe(true);
+    expect(s.rate).toBe(1);
+    s.timeScale = 3;
+    step(s, NO_INPUT, 0.05);
+    expect(s.rate).toBe(3);
   });
 });

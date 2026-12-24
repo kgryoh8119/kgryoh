@@ -4329,7 +4329,7 @@
 "で、山の時間の進み方を変えられます。事故・クマ・困っている人・ご来光などの": " at the upper right to change how fast time passes. During ",
 "できごとのあいだは自動で ×1": "events it drops to ×1 by itself",
 "になり、終わると元の早さに戻ります。": " (accidents, bears, someone in trouble, sunrise and so on) and returns to your speed when they end.",
-"できごとのあいだは自動で ×1 になり、終わると元の早さに戻る。×1 では、歩いているあいだだけ、時間を最大 2.5 倍で進める（実際の登りの速さのままでは、止まって見えるため）。": "During events it drops to ×1 by itself and returns to your speed when they end. At ×1, time runs up to 2.5 times faster only while you walk (at a real climbing pace you would seem to stand still).",
+"できごとのあいだは自動で ×1 になり、終わると元の早さに戻る。×1 は、実際に歩く速さ。": "During events it drops to ×1 by itself and returns to your speed when they end. ×1 is real walking speed.",
 "{}：×1 に留めています。押すと ×{} に戻ります": "{0}: held at ×1. Press to return to ×{1}",
 "{}・押すと×{}": "{0} · press for ×{1}",
 "にしてみよう（このチュートリアルは ×30 で、実際の時間で 10 分ほど）。できごとのあいだは自動で ×1 になり、終わると元の早さに戻ります。": ": choose this (at ×30 this tutorial takes about 10 real minutes). During events it drops to ×1 by itself and returns to your speed when they end."

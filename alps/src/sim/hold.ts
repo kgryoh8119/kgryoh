@@ -69,11 +69,14 @@ export function skipHold(s: GameState) {
   s.held = heldNow(s);
 }
 
-/** ×1 で歩くとき、画面の上で目指す速さ（m/s）と、早める倍率の上限 */
-export const STROLL_V = 1.9, STROLL_MAX = 2.5;
 /**
- * ×1・×3 の歩き。山の歩く速さは、平らで 1.0〜1.4 m/s、登りで 0.15〜0.3 m/s。そのまま写すと止まって見えるので、
- * 歩いているあいだだけ、山の時間を最大 2.5 倍で進める（かかる時間・疲れ・水の減り方は、道のりあたりで変わらない）
+ * ×1 で歩くとき、画面の上で目指す速さ（m/s）と、早める倍率の上限。
+ * いまは上限 1（早めない。実際の歩く速さのまま）。2.5 にすると、登りも止まって見えない速さになる
+ */
+export const STROLL_V = 1.9, STROLL_MAX = 1;
+/**
+ * ×1・×3 の歩き。山の歩く速さは、平らで 1.0〜1.4 m/s、登りで 0.15〜0.3 m/s。STROLL_MAX を 1 より大きくすると、
+ * 歩いているあいだだけ、山の時間をその倍率まで早める（かかる時間・疲れ・水の減り方は、道のりあたりで変わらない）
  */
 export function strollRate(s: GameState, dtReal: number): number {
   const p = s.player;

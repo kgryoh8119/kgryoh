@@ -627,7 +627,7 @@ export function createHud(o: HudOpts): Hud {
         snd.appendChild(b);
       }
       sheetBody.append(
-        sec('時間の早さ（ゲーム内の 1 秒が何秒か）', scale, `<p class="note">できごとのあいだは自動で ×1 になり、終わると元の早さに戻る。×1 では、歩いているあいだだけ、時間を最大 2.5 倍で進める（実際の登りの速さのままでは、止まって見えるため）。</p>`),
+        sec('時間の早さ（ゲーム内の 1 秒が何秒か）', scale, `<p class="note">できごとのあいだは自動で ×1 になり、終わると元の早さに戻る。×1 は、実際に歩く速さ。</p>`),
         sec('演出（登頂・ご来光・動物・難所のカメラとハイライト）', fx),
         sec('音（風・雨・足音・熊鈴・鳥・雷など）', snd),
         sec('遊び方', play, `<p class="note">${esc(PLAY_MODES[s.play].note)}</p>`),
