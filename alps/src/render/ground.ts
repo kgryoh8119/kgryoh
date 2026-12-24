@@ -159,6 +159,8 @@ const FLOOR_LOW: Record<string, RGB> = { summer: C(92, 80, 54), spring: C(108, 9
 const GRANITE: RGB = C(200, 190, 171);
 /** 踏まれた砂れき（花こう岩・砂利）の色 */
 const BARE = C(174, 166, 150);
+/** 前庭の色：BARE に掛ける（暗めで、少し土の色） */
+const YARD = [0.8, 0.76, 0.7];
 /** 森の地面（苔・落ち葉・土）の色。足もとの四角で木の下に混ぜる */
 const FLOOR: Record<string, RGB> = { summer: C(58, 70, 40), spring: C(72, 76, 48), autumn: C(104, 82, 52), winter: C(88, 80, 68) };
 
@@ -405,7 +407,10 @@ export function createGround(): Ground {
         acc[0] += (fc[0] * lit - acc[0]) * kf; acc[1] += (fc[1] * lit - acc[1]) * kf; acc[2] += (fc[2] * lit - acc[2]) * kf;
       }
       // 小屋の前庭・砂利のヘリポート：草の生えない砂れき
-      const bk = tt.season.id === 'winter' ? 0 : tt.region.id === 'alps' && pos[o + 1] > 2100 ? yardAt(tt, pos[o], pos[o + 2]) : bareAt(tt, pos[o], pos[o + 2]);
+      const bk = tt.season.id === 'winter' ? 0 : bareAt(tt, pos[o], pos[o + 2]);
+      // 高い所の小屋の前庭とテント場：踏み固められた、少し土の混じる砂れき
+      const yk = tt.season.id === 'winter' || tt.region.id !== 'alps' || pos[o + 1] < 2100 ? 0 : yardAt(tt, pos[o], pos[o + 2]);
+      if (yk > bk) for (let q = 0; q < 3; q++) acc[q] += (BARE[q] * YARD[q] * (0.88 + 0.2 * tt.noiseB(pos[o] / 3.1, pos[o + 2] / 3.1)) - acc[q]) * yk * 0.85;
       if (bk > 0) for (let q = 0; q < 3; q++) acc[q] += (BARE[q] * (0.92 + 0.12 * tt.noiseB(pos[o] / 3.1, pos[o + 2] / 3.1)) - acc[q]) * bk * 0.9;
       // 短い橋の下の沢の底と、くずれた鞍部
       const st = tt.season.id === 'winter' || !tt.spans.length ? 0 : spanStony(tt.spans, pos[o], pos[o + 2]);
