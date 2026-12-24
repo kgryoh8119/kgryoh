@@ -1,4 +1,4 @@
-// 短い橋（一ノ俣橋・二ノ俣橋・槍見沢の橋・徳沢の 2 本・大倉尾根のやせた鞍部の橋）：寸法、道とのつながり、歩いて渡れること、沢
+// 短い橋（一ノ俣橋・二ノ俣橋・槍見沢の橋・徳沢の 2 本・大倉尾根のやせた鞍部の橋・本谷橋）：寸法、道とのつながり、歩いて渡れること、沢
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { decodeCore } from '../src/sim/data.ts';
@@ -7,12 +7,12 @@ import { spanBlock, spanDeckY, spanHeight, spanNoPlant, spanUV, spanWalkY, spanW
 import { buildTerrain, cloneTerrain, heightAt, nearestTrail, standY, trailDistAt, type Terrain } from '../src/sim/terrain.ts';
 
 const load = (id: string): Terrain => { const D = new URL(`../public/data/${id}/`, import.meta.url); return buildTerrain(decodeCore(JSON.parse(readFileSync(new URL('core.json', D), 'utf8')), new Uint8Array(readFileSync(new URL('core.bin.gz', D)))), 'summer'); };
-const all = (['alps', 'tanzawa'] as const).flatMap((r) => { const t = load(r); return t.spans.map((s) => ({ t, s, n: s.name || `徳沢 ${s.len.toFixed(0)} m` })); });
+const all = (['alps', 'tanzawa'] as const).flatMap((r) => { const t = load(r); return t.spans.filter((s) => s.style !== 'spare').map((s) => ({ t, s, n: s.name || `徳沢 ${s.len.toFixed(0)} m` })); }); // 本谷橋のわきの仮の板橋（spare）は、道にかからない飾り
 
 describe('形を調べた短い橋', () => {
   it('長さと幅が資料どおり', () => {
     const L = Object.fromEntries(all.map(({ s, n }) => [n, [Math.round(s.len), s.w]]));
-    expect(L).toEqual({ '徳沢 14 m': [14, 2.8], '徳沢 8 m': [8, 2.8], 槍見沢の橋: [5, 0.92], 一ノ俣橋: [24, 2], 二ノ俣橋: [19, 1], やせた鞍部の橋: [18, 0.8] });
+    expect(L).toEqual({ '徳沢 14 m': [14, 2.8], '徳沢 8 m': [8, 2.8], 槍見沢の橋: [5, 0.92], 本谷橋: [21, 0.9], 一ノ俣橋: [24, 2], 二ノ俣橋: [19, 1], やせた鞍部の橋: [18, 0.8] });
   });
   it('橋の一覧には、川の線から作った橋と重ならずに 1 本ずつ入る', () => {
     for (const { t, s, n } of all) {

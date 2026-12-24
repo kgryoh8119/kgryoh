@@ -4,7 +4,7 @@
 // ・その外側の山並み（250 m・1 km 格子、±170 km）。地球の丸みで遠い山は沈む
 import * as THREE from 'three';
 import { clamp, smoothstep } from '../sim/noise.ts';
-import { bareAt } from '../sim/bare.ts';
+import { bareAt, gareAt } from '../sim/bare.ts';
 import { yardAt } from '../sim/yards.ts';
 import { graniteAt } from '../sim/granite.ts';
 import { S, V, F, heightAt, heightBase, detailAt, type Terrain } from '../sim/terrain.ts';
@@ -412,6 +412,9 @@ export function createGround(): Ground {
       const yk = tt.season.id === 'winter' || tt.region.id !== 'alps' || pos[o + 1] < 2100 ? 0 : yardAt(tt, pos[o], pos[o + 2]);
       if (yk > bk) for (let q = 0; q < 3; q++) acc[q] += (BARE[q] * YARD[q] * (0.88 + 0.2 * tt.noiseB(pos[o] / 3.1, pos[o + 2] / 3.1)) - acc[q]) * yk * 0.85;
       if (bk > 0) for (let q = 0; q < 3; q++) acc[q] += (BARE[q] * (0.92 + 0.12 * tt.noiseB(pos[o] / 3.1, pos[o + 2] / 3.1)) - acc[q]) * bk * 0.9;
+      // 青ガレ・Sガレ：白っぽい角ばった石の斜面。石の影で、細かくまだらに
+      const gk = tt.season.id === 'winter' ? 0 : gareAt(tt, pos[o], pos[o + 2]);
+      if (gk > 0) for (let q = 0; q < 3; q++) acc[q] += (BARE[q] * (0.93 + 0.2 * tt.noiseB(pos[o] / 1.3, pos[o + 2] / 1.3)) - acc[q]) * gk * 0.92;
       // 短い橋の下の沢の底と、くずれた鞍部
       const st = tt.season.id === 'winter' || !tt.spans.length ? 0 : spanStony(tt.spans, pos[o], pos[o + 2]);
       if (st > 0) for (let q = 0; q < 3; q++) acc[q] += (BARE[q] * (0.8 + 0.2 * tt.noiseB(pos[o] / 2.6, pos[o + 2] / 2.6)) - acc[q]) * st * 0.85;

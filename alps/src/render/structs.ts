@@ -9,13 +9,13 @@ import { taishoDist } from '../sim/taisho.ts';
 import { okuNoCreek } from '../sim/okumiya.ts';
 import { azusaAt } from '../sim/azusa.ts';
 import { shiShore } from '../sim/shinmura.ts';
-import { spanWater } from '../sim/spans.ts';
+import { spanBuried, spanWater } from '../sim/spans.ts';
 import { hash2 } from '../sim/trees.ts';
 
 const C = (r: number, g: number, b: number) => new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
 const STEEL = C(168, 170, 172), STEEL_D = C(74, 76, 80), RUST = C(132, 96, 70);
 /** 新しいアルミのハシゴ・錆びた鎖 */
-const ALU = C(204, 208, 212);
+const ALU = C(204, 208, 212), IRON = C(122, 72, 52);
 const WOOD = C(150, 118, 84), WOOD_OLD = C(138, 128, 112), WOOD_D = C(96, 74, 54);
 const ROPE_Y = C(236, 196, 40), ROPE_K = C(30, 28, 26);
 const CONCRETE = C(176, 174, 166), RAIL = C(196, 200, 204);
@@ -163,6 +163,27 @@ export function buildLadder(g: GeoBuf, R: RunArrays, a: number, b: number, surf:
   const lift = Math.min(0.8, (sd === 1 ? A : B).lift);
   const up: V3 = [0, lift, 0];
   one(add(add(p0, s, sd * 0.8), up), add(add(p1, s, sd * 0.8), up), true);
+}
+
+/** 赤茶にさびた鉄のハシゴ（北穂高岳の南稜）：段は横棒を 3 本ずつ並べた踏み面、上の端は両わきの手すりが輪になって岩へ戻る */
+export function buildRustLadder(g: GeoBuf, R: RunArrays, a: number, b: number, surf: (x: number, z: number) => number) {
+  const pa = P(R, a, R.walk[a]), pb = P(R, b, R.walk[b]), [p0, p1] = pa[1] <= pb[1] ? [pa, pb] : [pb, pa];
+  const u = norm(sub(p1, p0)), L = len3(sub(p1, p0)), s: V3 = norm([-(R.DZ[a] + R.DZ[b]), 0, R.DX[a] + R.DX[b]]);
+  let n = cross(u, s);
+  if (n[1] < 0) n = [-n[0], -n[1], -n[2]];
+  // 登る向き（水平）
+  const h: V3 = norm([p1[0] - p0[0], 0, p1[2] - p0[2]]), HW = 0.25, up = 0.16;
+  const at = (d: number, sd: number, o = up): V3 => add(add(add(p0, u, d), s, sd * HW), n, o);
+  for (const sd of [-1, 1]) {
+    g.bar(at(-0.15, sd), at(L + 0.1, sd), 0.03, IRON, n);
+    // 手すりの輪：上へ 0.95 m、奥へ曲がって、岩へ下りる
+    const e = at(L + 0.1, sd), q: V3[] = [e, add(e, [0, 1, 0], 0.72), add(add(e, [0, 1, 0], 0.95), h, 0.16), add(add(e, [0, 1, 0], 0.98), h, 0.42), add(add(e, [0, 1, 0], 0.76), h, 0.6)];
+    const f = add(e, h, 0.62); q.push([f[0], surf(f[0], f[2]) - 0.08, f[2]]);
+    for (let i = 1; i < q.length; i++) g.bar(q[i - 1], q[i], 0.022, IRON, n);
+    for (let d = 0.5; d < L; d += 1.4) { const c = at(d, sd), y = surf(c[0], c[2]); if (c[1] - y > 0.05 && c[1] - y < 1.6) g.bar(c, [c[0] - n[0] * 0.05, y - 0.05, c[2] - n[2] * 0.05], 0.016, IRON); }
+  }
+  // 踏み面：水平に、奥へ 3 本
+  for (let d = 0.12; d < L + 0.05; d += 0.26) for (const o of [-0.05, 0.01, 0.07]) { const c = add(at(d, 0), h, o); g.bar(add(c, s, -HW), add(c, s, HW), 0.011, IRON, n); }
 }
 
 /** 木の階段：踏み板・蹴込み板・脚、片側に手すり */
@@ -319,6 +340,29 @@ export function buildRailStairs(g: GeoBuf, R: RunArrays, a: number, b: number, h
     }
   });
 }
+
+const TIMBER = C(138, 130, 116), TIMBER_N = C(204, 170, 112), STRAP = C(38, 36, 36);
+/** 角材の枠の階段：両わきに約 9 cm 角の角材を斜面なりに寝かせ、間に同じ角材の段を渡す（中の石は trail.ts）。新しい物は黒い鉄の帯で留め、谷側に長い角材を縦の杭で止めた土留めがつく */
+export function buildFrameStairs(g: GeoBuf, R: RunArrays, a: number, b: number, surf: (x: number, z: number) => number, hw: number, fresh: boolean) {
+  const r = (k: number, n: number) => hash2(Math.round(R.X[k] * 7), Math.round(R.Z[k] * 7), n), col = fresh ? TIMBER_N : TIMBER, h = 0.045;
+  for (const sd of [-hw + h, hw - h]) for (let k = a; k < b; k += 10) {
+    const k1 = Math.min(b, k + 10), p = P(R, k, meanWalk(R, a, b, k) + 0.02, sd), q = P(R, k1, meanWalk(R, a, b, k1) + 0.02, sd), d = sub(q, p);
+    if (len3(d) > 0.05) g.box([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2], d, [0, 1, 0], len3(d) / 2 + 0.02, h, h, col, 0.84 + 0.2 * r(k, sd > 0 ? 41 : 42));
+  }
+  for (let k = a + 1; k <= b; k++) {
+    if (Math.abs(R.walk[k] - R.walk[k - 1]) <= 0.04) continue;
+    const up = R.walk[k] > R.walk[k - 1], q = up ? k : k - 1, y = Math.max(R.walk[k], R.walk[k - 1]), across: V3 = [-R.DZ[q], 0, R.DX[q]];
+    g.box(P(R, q, y - 0.03), across, [0, 1, 0], hw, h, h, col, 0.82 + 0.24 * r(k, 43));
+    if (fresh) for (const sd of [-hw + h, hw - h]) g.box(P(R, q, y - 0.028, sd), across, [0, 1, 0], 0.012, h + 0.012, h + 0.012, STRAP);
+  }
+  if (!fresh) return;
+  for (let k = a + 6; k + 15 < b; k += 24) {
+    const m = k + 7, sd = surf(...at2(R, m, 1.5)) < surf(...at2(R, m, -1.5)) ? 1 : -1, o = sd * (hw + 0.4), e0 = P(R, k, 0, o), e1 = P(R, k + 15, 0, o), y0 = surf(e0[0], e0[2]), y1 = surf(e1[0], e1[2]);
+    for (const j of [0, 1, 2]) { const p: V3 = [e0[0], y0 + 0.02 + j * 0.13, e0[2]], q: V3 = [e1[0], y1 + 0.02 + j * 0.13, e1[2]]; g.box([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2], sub(q, p), [0, 1, 0], len3(sub(q, p)) / 2 + 0.15, 0.06, 0.06, TIMBER_N, 0.8 + 0.2 * r(k, 50 + j)); }
+    for (const f of [0.08, 0.5, 0.92]) { const x = e0[0] + (e1[0] - e0[0]) * f - R.DZ[m] * sd * 0.1, z = e0[2] + (e1[2] - e0[2]) * f + R.DX[m] * sd * 0.1, y = y0 + (y1 - y0) * f; g.bar([x, Math.min(y, surf(x, z)) - 0.25, z], [x, y + 0.48, z], 0.04, TIMBER_N); }
+  }
+}
+const at2 = (R: RunArrays, k: number, side: number): [number, number] => [R.X[k] - R.DZ[k] * side, R.Z[k] + R.DX[k] * side];
 
 /** 木道：縦板を n 枚並べ、すべり止めの細い横木を 40 cm おきに打つ。off は道のまん中からの横の位置、half は幅の半分 */
 export function buildSlatWalk(g: GeoBuf, R: RunArrays, a: number, b: number, surf: (x: number, z: number) => number, off: number, half: number, n: number) {
@@ -650,7 +694,7 @@ export function buildRivers(t: Terrain, px: number, pz: number, R: number, inNea
       for (const { x, z, dx, dz } of line2) {
         if (Math.hypot(x - px, z - pz) > R || !inNear(x, z, 4)) { flush(); continue; }
         // 帯にするのは細い沢（1.2〜2 m）だけ。広い川は地面の水色の塗りに任せる（重ねると、明るい筋が水面に浮いて見える）
-        if (painted(x, z, dx, dz) || snowAt(x, z) > 0.3 || (t.kappa && (taishoDist(x, z) < 3 || okuNoCreek(x, z))) || (t.shin && ((shiShore(x, z)?.k ?? 0) > 0.3 || azusaAt(x, z)))) { // 大正池のまわりの水面は lake.ts、梓川は測量と空中写真から読んだ形（azusa.ts）
+        if (painted(x, z, dx, dz) || snowAt(x, z) > 0.3 || (t.spans.length && spanBuried(t.spans, x, z)) || (t.kappa && (taishoDist(x, z) < 3 || okuNoCreek(x, z))) || (t.shin && ((shiShore(x, z)?.k ?? 0) > 0.3 || azusaAt(x, z)))) { // 大正池のまわりの水面は lake.ts、梓川は測量と空中写真から読んだ形（azusa.ts）
           flush(); continue; }
         const w = spanWater(t.spans, x, z) ?? 1.2 + 0.8 * hash2(Math.round(x / 50), Math.round(z / 50), 2);
         const hc = surf(x, z), hl = surf(x + dz * w / 2, z - dx * w / 2), hr = surf(x - dz * w / 2, z + dx * w / 2);

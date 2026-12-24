@@ -149,7 +149,7 @@ export function planRoute(t: Terrain, stops: Place[], blocked?: (k: number) => b
   const nodes: number[] = [];
   const stopIdx: number[] = [];
   for (let i = 0; i < stops.length; i++) {
-    const n = nearestNode(t, stops[i].x, stops[i].z);
+    const at = stops[i].tops?.[0] ?? stops[i], n = nearestNode(t, at.x, at.z);
     if (i === 0) { nodes.push(n); stopIdx.push(0); continue; }
     const leg = shortestNodes(t, nodes[nodes.length - 1], n, blocked);
     if (!leg) return null;

@@ -2,6 +2,7 @@
 // ichi：横板の床、外へ張り出した控えのある太い角材の柱、低い丸太 1 本の手すり、両端はコンクリート
 // nino：赤さびた鉄の桁、縦板の床、焦げ茶の角材の柱と横木、上に丸太
 // logs：白木の角材 5 本を縦に並べただけ　plank：車も通る幅の板の橋　ridge：やせた鞍部の板の橋（右に青い鉄パイプ、左に杭とロープ）
+// wire：本谷橋。角材 2 列の上に赤茶の横板、両わきに角材、細い銀色の鉄の柱と横のワイヤ 3 段、上に太いワイヤ。左岸に灰色の角柱 2 本　spare：板 2 枚の仮の橋（オレンジの細い杭とロープ）
 import * as THREE from 'three';
 import { spanDeckY, spanWater, spanXZ, type Span } from '../sim/spans.ts';
 import type { Terrain } from '../sim/terrain.ts';
@@ -15,6 +16,7 @@ const SNOW = C(232, 238, 244), CONC = C(150, 146, 136);
 const GREY = C(142, 128, 110), GREY_D = C(108, 96, 82), GREY_END = C(164, 146, 118);
 /** 焦げ茶の角材と、赤さびた鉄 */
 const DARK = C(84, 62, 46), DARK_D = C(64, 48, 37), RUST = C(122, 66, 44), RUST_D = C(92, 50, 36);
+const REDDISH = C(140, 88, 62), REDDISH_D = C(112, 68, 48), SILVER = C(176, 181, 184), CABLE = C(96, 100, 102), PILLAR = C(152, 154, 152), ORANGE = C(214, 106, 44);
 const FRESH = C(206, 180, 140), FRESH_END = C(222, 200, 162);
 const BLUE = C(58, 104, 168), NET = C(96, 128, 150), ROPE = C(196, 184, 150), BOARD = C(134, 118, 98);
 const STONES = [C(206, 202, 192), C(178, 174, 166), C(150, 146, 138), C(170, 152, 134)];
@@ -24,6 +26,7 @@ export function buildSpan(b: Buf, s: Span, t: Terrain, lod: 0 | 1, surf: (x: num
   const P = (u: number, y: number, v: number): V3 => { const [x, z] = spanXZ(s, u, v); return [x, y, z]; };
   const slope = (s.y1 - s.y0) / s.len, U = (k: number): V3 => [s.dx * k, slope * k, s.dz * k], W = (k: number): V3 => [-s.dz * k, 0, s.dx * k], Y = (k: number): V3 => [0, k, 0];
   const gy = (u: number, v: number) => { const [x, z] = spanXZ(s, u, v); return surf(x, z); };
+  if (s.off && s.style === 'spare') return;
   const { log, stone } = carpenter(b, hi), L = s.len, hw = s.w / 2, deck = (u: number) => spanDeckY(s, u), seed = Math.round(s.x);
   /** 床と同じ傾きの角材：u の範囲、床からの高さ、v、半分の高さと幅 */
   const beam = (u0: number, u1: number, y: number, v: number, h: number, r: number, col: THREE.Color, k = 1) => b.box(P((u0 + u1) / 2, (deck(0) + slope * (u0 + u1) / 2) + y, v), U((u1 - u0) / 2), Y(h), W(r), col, k, true);
@@ -48,7 +51,41 @@ export function buildSpan(b: Buf, s: Span, t: Terrain, lod: 0 | 1, surf: (x: num
     }
   };
 
-  if (s.style === 'ichi') {
+  if (s.style === 'wire') {
+    // ---- 本谷橋：たわんだ床にそって、柱の間ごとに分けて作る。外してある時期は、左岸の角柱だけが残る
+    const v0 = hw + 0.13, vp = hw + 0.2, h = s.rail[0], n = Math.round(L / 1.5), at = (i: number) => (L * i) / n;
+    for (const e of [-1, 1]) { const g = gy(-0.3, e * vp); post(-0.3, e * vp, g - 0.4, s.y0 + 1.6, 0.13, PILLAR); if (winter) b.box(P(-0.3, s.y0 + 1.66, e * vp), [s.dx * 0.14, 0, s.dz * 0.14], Y(0.06), W(0.14), SNOW); }
+    if (s.off) return;
+    /** 床にそった材：高さ y、横 v、半分の高さと幅 */
+    const run = (y: number, v: number, hh: number, r: number, col: THREE.Color, k = 1) => { for (let i = 0; i < n; i++) { const a = P(at(i), deck(at(i)) + y, v), c = P(at(i + 1), deck(at(i + 1)) + y, v); b.box([(a[0] + c[0]) / 2, (a[1] + c[1]) / 2, (a[2] + c[2]) / 2], [(c[0] - a[0]) / 2, (c[1] - a[1]) / 2, (c[2] - a[2]) / 2], Y(hh), W(r), col, k * (0.94 + 0.12 * hash2(i, Math.round(v * 10), seed)), true); } };
+    for (const v of [-0.28, 0.28]) run(-0.13, v, 0.075, 0.06, REDDISH_D, 0.8);
+    if (hi) {
+      const m = Math.round(L / 0.2);
+      for (let i = 0; i < m; i++) { const u = (L * (i + 0.5)) / m, d = (deck(u + 0.1) - deck(u - 0.1)) / 0.2, q = hash2(i, 5, seed); b.box(P(u, deck(u) - 0.025 + 0.006 * (q - 0.5), 0.03 * (hash2(i, 7, seed) - 0.5)), [s.dx * (L / m / 2 - 0.011), d * (L / m / 2 - 0.011), s.dz * (L / m / 2 - 0.011)], Y(0.025), W(hw), q > 0.74 ? REDDISH_D : REDDISH, 0.84 + 0.3 * hash2(i, 9, seed), true); }
+    } else run(-0.02, 0, 0.02, hw, REDDISH);
+    for (const e of [-1, 1]) {
+      run(0.05, e * (hw - 0.07), 0.055, 0.055, REDDISH, 0.92);
+      for (let i = 0; i <= n; i += hi ? 1 : 2) { const u = at(i), y = deck(u); b.bar(P(u, y - 0.2, e * v0), P(u, y + h, e * v0), hi ? 0.018 : 0.026, SILVER); }
+      if (hi) for (let i = 0; i <= n; i += 1) b.box(P(at(i), deck(at(i)) - 0.22, 0), [s.dx * 0.03, 0, s.dz * 0.03], Y(0.03), W(v0 + 0.04), SILVER, 0.8); // 柱の足もとの横の鉄
+      for (let i = 0; i < n; i++) for (const y of hi ? [0.28, 0.55, 0.82] : [0.55]) b.bar(P(at(i), deck(at(i)) + y, e * v0), P(at(i + 1), deck(at(i + 1)) + y, e * v0), hi ? 0.006 : 0.01, SILVER, 0.92);
+      // 太いワイヤ：左岸の角柱の上から、柱の頭を通って右岸の岩へ
+      let last = P(-0.3, s.y0 + 1.52, e * vp);
+      for (let i = 0; i <= n; i++) { const q = P(at(i), deck(at(i)) + h + 0.02 + 0.3 * Math.max(0, 1 - (2.4 * i) / n) ** 2, e * v0); b.bar(last, q, hi ? 0.016 : 0.022, CABLE); last = q; }
+      b.bar(last, P(L + 3, gy(L + 3, e * 1.5) - 0.1, e * 1.5), hi ? 0.016 : 0.022, CABLE);
+      b.bar(P(-0.3, s.y0 + 1.52, e * vp), P(-3.6, gy(-3.6, e * 1.7) - 0.1, e * 1.7), hi ? 0.016 : 0.022, CABLE);
+    }
+  } else if (s.style === 'spare') {
+    // ---- 仮の橋：厚い板 2 枚を沢の石に渡し、両岸に細いオレンジの杭、片側にロープ
+    for (const e of [-1, 1]) beam(-0.25, L + 0.25, -0.03 + 0.012 * e, e * (hw / 2), 0.03, hw / 2 - 0.008, e > 0 ? BOARD : GREY, 0.96);
+    let last: V3 | null = null;
+    for (const u of [-0.1, L + 0.1]) {
+      const v = hw + 0.16, g = gy(u, v), tip = P(u, Math.max(g, deck(u)) + 0.95, v);
+      b.bar(P(u, g - 0.25, v), tip, 0.02, ORANGE);
+      const knot: V3 = [tip[0], tip[1] - 0.08, tip[2]];
+      if (last) { const m: V3 = [(last[0] + knot[0]) / 2, (last[1] + knot[1]) / 2 - 0.16, (last[2] + knot[2]) / 2]; b.bar(last, m, 0.009, ROPE); b.bar(m, knot, 0.009, ROPE); }
+      last = knot;
+    }
+  } else if (s.style === 'ichi') {
     // ---- 一ノ俣橋：太い縦桁 3 本、横桁の先から柱への斜めの控え、低い丸太の手すり
     for (const v of [-0.72, 0, 0.72]) beam(0.1, L - 0.1, -0.42, v, 0.24, 0.13, GREY_D, 0.82);
     cross(0.21, 0.035, 0.06, GREY, GREY_D);

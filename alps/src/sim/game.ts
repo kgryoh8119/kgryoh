@@ -603,6 +603,11 @@ const spanAhead = (s: GameState) => s.terrain.spans.some((b) => { const [u, v] =
 /** 石垣で囲んだ庭と、その石段のたもと（燕山荘）。4 m 先へ斜めに向かうと、石段のわきの石垣やテーブルに当たって進まなくなる */
 const yardAhead = (s: GameState) => { const { x, z } = s.player; return !!s.terrain.sites?.yards.some((y) => x > y.box[0] - 6 && z > y.box[1] - 6 && x < y.box[2] + 3 && z < y.box[3] + 3); };
 
+/** 自動歩行で、つづら折りの角を切ろうとして急な斜面に止められた所。そこから 12 m のあいだは、道の線に沿って歩く */
+type Hug = GameState & { hug?: { x: number; z: number } };
+const hugAhead = (s: Hug) => !!s.hug && (Math.hypot(s.player.x - s.hug.x, s.player.z - s.hug.z) < 12 || !!(s.hug = undefined));
+const steepStop = (s: Hug) => { if (!s.auto) return; s.hug = { x: s.player.x, z: s.player.z }; astrayStuck(s); };
+
 function autoDir(s: GameState): [number, number] | null {
   const r = s.route, p = s.player;
   if (!r) return null;
@@ -647,7 +652,7 @@ function autoDir(s: GameState): [number, number] | null {
   // 木道も同じ：板の幅は 60 cm ほどなので、4 m 先をめざして角を切ると板から 1 m も外れる
   const Y = s.terrain.yari;
   const nearYari = !!Y && Math.abs(p.x - Y.x) < 110 && Math.abs(p.z - Y.z) < 110;
-  if (nearYari || boardAhead(s, i0) || spanAhead(s) || yardAhead(s)) {
+  if (nearYari || boardAhead(s, i0) || spanAhead(s) || yardAhead(s) || hugAhead(s)) {
     let lim = cap;
     if (lim <= i0) {
       if (Math.hypot(P[lim].x - p.x, P[lim].z - p.z) >= 3) return [P[lim].x - p.x, P[lim].z - p.z];
@@ -815,8 +820,8 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
       say(s, upOnly ? 'ここは登り専用の道。下りは隣の「下り専用」の道を使おう' : 'ここは下り専用の道。登りは隣の「登り専用」の道を使おう', 'warn');
     }
   }
-  if (g > (oc ? oc.lim : TUNE.maxUp * lim)) { p.blocked = '急すぎて登れない'; p.speed = 0; if (s.auto) astrayStuck(s); return; }
-  if (g < -(oc ? oc.lim : TUNE.maxDown * lim)) { p.blocked = '崖だ。ここからは下れない'; p.speed = 0; if (s.auto) astrayStuck(s); return; }
+  if (g > (oc ? oc.lim : TUNE.maxUp * lim)) { p.blocked = '急すぎて登れない'; p.speed = 0; steepStop(s); return; }
+  if (g < -(oc ? oc.lim : TUNE.maxDown * lim)) { p.blocked = '崖だ。ここからは下れない'; p.speed = 0; steepStop(s); return; }
   const line = queueGate(s, dx, dz);
   if (line) { p.blocked = line; p.speed = 0; p.metabolicW = BASAL_W * 1.3; return; }
   const info = SURFACES[here.surf];
@@ -1222,7 +1227,7 @@ function checkPlace(s: GameState) {
   // いちばん近い小屋・テント場・登山口（小屋とテント場が並んでいるときは小屋を優先）
   let hut: string | null = null, hutD = 1e9;
   for (const pl of t.places) {
-    const d = Math.hypot(pl.x - p.x, pl.z - p.z);
+    const d = Math.min(...(pl.tops ?? [pl]).map((q) => Math.hypot(q.x - p.x, q.z - p.z)));
     if (d > 90) continue;
     if (d < 30) s.near = pl.name;
     if (d < 45) s.touched.add(pl.name);
@@ -1232,7 +1237,7 @@ function checkPlace(s: GameState) {
     }
     if (pl.kind === 'peak') {
       // 山頂：登山道でいちばん近い点に立つ（なければ地図の山頂の点）
-      const top = pl.top ?? pl;
+      const top = pl.tops?.reduce((a, b) => (Math.hypot(b.x - p.x, b.z - p.z) < Math.hypot(a.x - p.x, a.z - p.z) ? b : a)) ?? pl.top ?? pl;
       const dt2 = Math.hypot(top.x - p.x, top.z - p.z);
       // 切り立った穂先（槍ヶ岳）は、すぐ下の岩棚でも 10 m 以内に入るので、高さもほぼ同じ所まで登ってから
       // ハシゴの途中では数えない（ハシゴを登りきって、山頂の岩場に立ってから）

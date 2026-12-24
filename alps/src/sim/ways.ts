@@ -11,8 +11,9 @@ import { nearestTrail, type Terrain } from './terrain.ts';
  * rocks 大きな岩の急登（ところどころ丸太）　roots 木の根と土の段　scree 浮き石の広いガレ場　half 道の山側の半分だけに細い横木
  * plank 太い横丸太の踏み段に板をのせ、両わきの丸太の桁に架けた階段（合戦尾根）　rail 皮をむいた丸太 2 本を斜面に寝かせ、間に丸太の段を渡した階段（燕岳の山頂の下）
  * steps 自然石を並べた石段　pave 石を階段状に並べ、丸太で押さえた道　sand 砂と平石の細い道　path 土の道（幅だけを決める）
+ * frame 両わきの角材の枠の間に、同じ角材の段を渡し、石を詰めた階段（北穂高岳の南稜）　slab 傾いた一枚岩
  */
-export type WayForm = 'log' | 'edge' | 'box' | 'board' | 'rocks' | 'roots' | 'scree' | 'half' | 'steps' | 'pave' | 'sand' | 'path' | 'plank' | 'rail';
+export type WayForm = 'frame' | 'slab' | 'log' | 'edge' | 'box' | 'board' | 'rocks' | 'roots' | 'scree' | 'half' | 'steps' | 'pave' | 'sand' | 'path' | 'plank' | 'rail';
 
 export interface WayDef {
   /** 登りの手前と先（緯度・経度） */
@@ -40,6 +41,12 @@ export interface WayDef {
   conc?: boolean;
   /** 赤茶の石がまじる（赤沢の押し出し） */
   ruddy?: boolean;
+  /** 石を階段状に並べた道の石が大きく、押さえの丸太がない（本谷橋の先） */
+  big?: boolean;
+  /** 浮き石の斜面を、平らな石を並べた細い道が横切る（青ガレ） */
+  slabs?: boolean;
+  /** 新しい木：明るい黄土色で、黒い鉄の帯で留める。わきに、長い角材の土留め */
+  fresh?: boolean;
   /** 道がえぐれて、まわりより低い深さ（m）。両わきは土の壁になる（描く形だけ） */
   sink?: number;
 }
@@ -54,6 +61,7 @@ export const FORMS: Record<WayForm, { hw: number; feat?: TrailFeat; step?: reado
   board: { hw: 0.36, feat: 'board' },
   steps: { hw: 0.5, feat: 'stairs', step: [0.17, 0.35, 1.1] },
   pave: { hw: 0.6, feat: 'stairs', step: [0.17, 0.45, 1.5] },
+  frame: { hw: 0.5, feat: 'stairs', step: [0.2, 0.3, 0.9] }, slab: { hw: 1.6 },
   rocks: { hw: 0.75 }, roots: { hw: 0.6 }, scree: { hw: 1.5 }, half: { hw: 0.7 }, sand: { hw: 0.32 }, path: { hw: 0.5 },
 };
 
@@ -107,6 +115,23 @@ const DEFS: Record<string, WayDef[]> = {
     { name: '沢のわきの砂と平石の道', form: 'sand', a: [36.325700, 137.673724], b: [36.331634, 137.663886] },
     { name: '岩と石くずのつづら折り', form: 'scree', hw: 0.55, a: [36.332639, 137.659912], b: [36.335455, 137.653560] },
     { name: '岩と石くずのつづら折り', form: 'scree', hw: 0.55, a: [36.335490, 137.653440], b: [36.337770, 137.650340] },
+    // 横尾〜本谷橋〜涸沢〜北穂高岳（横尾〜涸沢は 2026 年 8 月、南稜は 2025 年 9 月の記録の写真で形を見た。端は、写真の撮影時刻と標高から：±30 m。青ガレと S ガレは空中写真の白い石の斜面に合わせた。地名の板は ±80 m）
+    { name: '横尾の林のゆるい道', form: 'path', hw: 0.8, a: [36.293639, 137.698254], b: [36.301542, 137.691484] },
+    { name: '横尾岩小屋跡の先の短い階段', form: 'log', hw: 0.7, a: [36.302310, 137.691290], b: [36.302484, 137.691267] },
+    { name: '本谷橋の先の大きな石の急登', form: 'pave', big: true, a: [36.307313, 137.677529], b: [36.303660, 137.671266] },
+    { name: '青ガレ', form: 'scree', slabs: true, pale: true, a: [36.303670, 137.671264], b: [36.303085, 137.671397] },
+    { name: '青ガレの先の石の道', form: 'pave', big: true, a: [36.303090, 137.671396], b: [36.298400, 137.670712] },
+    { name: 'Sガレ', form: 'scree', pale: true, a: [36.298420, 137.670713], b: [36.298285, 137.670637] },
+    { name: '涸沢への石畳と石段', form: 'steps', hw: 0.75, a: [36.298291, 137.670647], b: [36.297420, 137.669380] },
+    { name: '涸沢への石畳と石段', form: 'steps', hw: 0.75, a: [36.297380, 137.669330], b: [36.294930, 137.664200] },
+    { name: '涸沢ヒュッテへの石段', form: 'steps', hw: 0.75, a: [36.294846, 137.664297], b: [36.294250, 137.664186] },
+    { name: '涸沢ヒュッテの下の大きな石段', form: 'steps', hw: 1.25, a: [36.294221, 137.664177], b: [36.293670, 137.663750] },
+    { name: '涸沢のテント場を横切る平石の道', form: 'steps', hw: 0.6, gentle: true, a: [36.294935, 137.663466], b: [36.295739, 137.660930] },
+    { name: '涸沢小屋のわきの石段', form: 'steps', hw: 0.4, a: [36.295805, 137.660869], b: [36.296836, 137.660720] },
+    { name: 'クロユリスラブ', form: 'slab', a: [36.298800, 137.658935], b: [36.299056, 137.658882] },
+    { name: '南稜の角材の階段', form: 'frame', a: [36.299869, 137.657153], b: [36.299509, 137.656349] },
+    { name: '南稜の新しい角材の階段', form: 'frame', fresh: true, a: [36.300094, 137.654820], b: [36.300367, 137.654494] },
+    { name: '北穂高小屋から北峰への石段', form: 'steps', hw: 1, a: [36.303719, 137.652864], b: [36.303594, 137.652636] },
     // 中房温泉〜燕山荘〜燕岳（合戦尾根）。階段は第三ベンチから富士見ベンチまでに集まる（2016 年と 2026 年の写真）。1 本ごとの端は推定
     ...([[36.389437, 137.733030, 36.389503, 137.732836], [36.389540, 137.732711, 36.389624, 137.732524], [36.389731, 137.732385, 36.389630, 137.732272],
       [36.389598, 137.731919, 36.389628, 137.731659], [36.389676, 137.731174, 36.389655, 137.730911], [36.389705, 137.730448, 36.389782, 137.730191]] as const)
@@ -159,7 +184,13 @@ export function placeWays(t: Terrain): Way[] {
   }
   for (const tr of t.trails) {
     const W = out.filter((w) => w.trail === tr.id && w.form !== 'path');
-    if (W.length) for (const p of tr.pts) { const w = W.find((q) => p.s >= q.s0 && p.s <= q.s1); if (w) p.feat = FORMS[w.form].feat; }
+    if (W.length) for (const p of tr.pts) {
+      const w = W.find((q) => p.s >= q.s0 && p.s <= q.s1);
+      if (!w) continue;
+      p.feat = FORMS[w.form].feat;
+      // 角材の階段のある急な斜面は、手を使わずに登れる
+      if (w.form === 'frame') { p.chain = false; p.rock = false; }
+    }
     // 低い杭とロープを自分で持つ道では、標高で決めたロープの柵を重ねない
     const R = out.filter((w) => w.trail === tr.id && w.form === 'path' && w.rope !== undefined);
     if (R.length) for (const p of tr.pts) if (p.feat === 'rope' && R.some((q) => p.s >= q.s0 && p.s <= q.s1)) p.feat = undefined;

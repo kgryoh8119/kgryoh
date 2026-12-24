@@ -46,8 +46,28 @@ export function buildRouteBit(b: Buf, q: RouteBit, surf: Surf, near: boolean) {
     case 'board': {
       // 字の板：小さい物は柱 1 本、大きい物は 2 本
       const c = y + (q.up ?? 1.35), h = (q.h ?? 0.6) / 2, col = BOARD[q.look ?? 'brown'].frame;
-      for (const o of q.len < 1 ? [0] : [-L + 0.12, L - 0.12]) b.box(P(o, (g(o, -0.05) - 0.3 + c + h + (q.len < 1 ? -0.02 : 0.12)) / 2, -0.06), side(0.045), up((c + h + (q.len < 1 ? -0.02 : 0.12) - g(o, -0.05) + 0.3) / 2), fwd(0.045), WOOD_D);
+      for (const o of q.hang ? [] : q.len < 1 ? [0] : [-L + 0.12, L - 0.12]) b.box(P(o, (g(o, -0.05) - 0.3 + c + h + (q.len < 1 ? -0.02 : 0.12)) / 2, -0.06), side(0.045), up((c + h + (q.len < 1 ? -0.02 : 0.12) - g(o, -0.05) + 0.3) / 2), fwd(0.045), WOOD_D);
       b.box(P(0, c, 0), side(L), up(h), fwd(0.018), col, 1, true);
+      return;
+    }
+    case 'stick': {
+      // 白木の棒を、丸く積んだ石で囲んで立てる
+      b.box(P(0, y + 0.55, -0.04), side(0.035), up(0.85), fwd(0.035), C(206, 190, 158));
+      b.box(P(0, y + (q.up ?? 0.8), 0), side(L), up((q.h ?? 0.17) / 2), fwd(0.014), BOARD[q.look ?? 'wood'].frame, 1, true);
+      for (let i = 0; i < 15; i++) { const t = i > 9, a = (i / (t ? 5 : 10)) * Math.PI * 2 + (t ? 0.4 : 0), r = (t ? 0.19 : 0.36) + 0.06 * hash2(S, i, 7), o = Math.cos(a) * r, d = Math.sin(a) * r - 0.04, k = 0.11 + 0.07 * hash2(S, i, 8); stone(b, P(o, g(o, d) + k * 0.4 + (t ? 0.17 : 0), d), k * 1.3, k * 0.9, k, a + hash2(S, i, 9), shade(hash2(S, i, 10) < 0.5 ? ROCK : ROCK2, 0.85 + 0.3 * hash2(S, i, 11)), S + i); }
+      return;
+    }
+    case 'seat': {
+      // 長い木のベンチ：厚い板と、3 組の脚
+      b.box(P(0, y + 0.42, 0), side(L), up(0.035), fwd(0.17), C(200, 180, 146), 1, true);
+      for (const o of [-L + 0.3, 0, L - 0.3]) for (const d of [-0.11, 0.11]) b.box(P(o, (y + 0.4 + g(o, d) - 0.1) / 2, d), side(0.04), up((y + 0.5 - g(o, d)) / 2), fwd(0.04), C(176, 152, 118));
+      return;
+    }
+    case 'desk': {
+      // 木の机：オレンジがかった板 4 枚の天板と、4 本の脚
+      const O = C(190, 118, 66);
+      for (let i = 0; i < 4; i++) b.box(P(0, y + 0.7, -0.315 + i * 0.21), side(L), up(0.025), fwd(0.1), shade(O, 0.9 + 0.12 * hash2(S, i, 5)), 1, true);
+      for (const o of [-L + 0.16, L - 0.16]) { b.box(P(o, y + 0.62, 0), side(0.035), up(0.05), fwd(0.36), shade(O, 0.8)); for (const d of [-0.32, 0.32]) b.box(P(o, (y + 0.66 + g(o, d) - 0.1) / 2, d), side(0.04), up((y + 0.76 - g(o, d)) / 2), fwd(0.04), shade(O, 0.8)); }
       return;
     }
     case 'mark': {
@@ -245,7 +265,7 @@ function signOf(q: RouteBit): { mesh: Sign; y: number; d: number } | null {
     mat.side = THREE.DoubleSide;
     return { mesh: new THREE.Mesh(geo, mat), y: 1.24, d: 0.005 };
   }
-  if (q.kind === 'board') {
+  if (q.kind === 'board' || q.kind === 'stick') {
     const H = q.h ?? 0.6, w = 512, h = Math.round((512 * H) / q.len), L = (q.text ?? '').split('\n'), S = BOARD[q.look ?? 'brown'];
     return { mesh: new THREE.Mesh(new THREE.PlaneGeometry(q.len - 0.03, H - 0.03), canvas(w, h, (g) => {
       g.fillStyle = S.bg; g.fillRect(0, 0, w, h);
@@ -289,7 +309,7 @@ function signOf(q: RouteBit): { mesh: Sign; y: number; d: number } | null {
   return null;
 }
 
-const LETTERED = new Set<RouteBit['kind']>(['num', 'guide', 'board', 'mark', 'nobori', 'postbox']);
+const LETTERED = new Set<RouteBit['kind']>(['num', 'guide', 'board', 'stick', 'mark', 'nobori', 'postbox']);
 /** 近くの字の板を、作ったり片付けたりする */
 export class RouteSigns {
   private live = new Map<RouteBit, Sign>();

@@ -59,7 +59,7 @@ export function fitTrack(t: Terrain, g: Gpx): TrackFit | { why: string } {
     let bi = -1, bd = r, away = true;
     const put = () => { if (bi >= 0) visits.push({ p, i: bi }); bi = -1; bd = r; };
     for (let i = 0; i < P.length; i++) {
-      const d = Math.hypot(P[i].x - p.x, P[i].z - p.z);
+      const d = Math.min(...(p.tops ?? [p]).map((q) => Math.hypot(P[i].x - q.x, P[i].z - q.z)));
       if (d < bd && (away || bi >= 0)) { bd = d; bi = i; away = false; }
       if (d > 250) { put(); away = true; }
     }
@@ -67,7 +67,7 @@ export function fitTrack(t: Terrain, g: Gpx): TrackFit | { why: string } {
   }
   visits.sort((a, b) => a.i - b.i);
   // 山頂は、頂上の点まで行かせる
-  const via = [...pick, ...visits.filter((v) => v.p.kind === 'peak').map((v) => ({ i: v.i, node: nearestNode(t, v.p.x, v.p.z), top: true }))].sort((a, b) => a.i - b.i) as { i: number; node: number; top?: boolean }[];
+  const via = [...pick, ...visits.filter((v) => v.p.kind === 'peak').map((v) => { const q = (v.p.tops ?? [v.p]).reduce((a, b) => (Math.hypot(P[v.i].x - b.x, P[v.i].z - b.z) < Math.hypot(P[v.i].x - a.x, P[v.i].z - a.z) ? b : a)); return { i: v.i, node: nearestNode(t, q.x, q.z), top: true }; })].sort((a, b) => a.i - b.i) as { i: number; node: number; top?: boolean }[];
   const G = t.graph, tops = new Set(via.filter((v) => v.top).map((v) => v.node));
   const nodes = [via[0].node];
   let from = via[0];

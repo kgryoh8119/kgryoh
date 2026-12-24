@@ -32,14 +32,16 @@ export function tentSpots(t: Terrain, p: Place, crowd: number): TentSpot[] {
   const out: TentSpot[] = [];
   if (p.kind !== 'tentsite') return out;
   const n = Math.round((/槍|涸沢|穂高|燕/.test(p.name) ? 40 : 18) * 0.6 * crowd);
-  const R = (p.tentOf && TENT_SITES[p.tentOf]?.r) || 34;
+  const own = p.tentOf ? TENT_SITES[p.tentOf] : undefined, R0 = own?.r || 34;
+  // 決めた区画が r の外まで並ぶテント場では、そこまで見る
+  const R = Math.max(R0, ...(own?.spots ?? []).map(([e, s]) => Math.hypot(e, s) + 4));
   const cell = (x: number, z: number) => Math.min(t.nz - 1, Math.max(0, Math.round(z / t.cell))) * t.nx + Math.min(t.nx - 1, Math.max(0, Math.round(x / t.cell)));
   const pads = t.helipads.filter((h) => Math.hypot(h.x - p.x, h.z - p.z) < R + h.clear + 10);
   const huts = t.huts.filter((hb) => Math.hypot(hb.x - p.x, hb.z - p.z) < R + hb.hd + hb.hw + 12);
   // 登山道の点（5 m おき）。格子の距離は粗いので、近くの道は点から測る
   const path = t.trails.flatMap((tr) => tr.pts.filter((q) => Math.hypot(q.x - p.x, q.z - p.z) < R + 8));
   for (let a = 0; a < n * 4 && out.length < n; a++) {
-    const ang = hash2(a, p.id.length, 21) * Math.PI * 2, rr = 6 + (R - 6) * Math.sqrt(hash2(a, 3, 22));
+    const ang = hash2(a, p.id.length, 21) * Math.PI * 2, rr = 6 + (R0 - 6) * Math.sqrt(hash2(a, 3, 22));
     const first = p.tentOf ? TENT_SITES[p.tentOf]?.spots?.[a] : undefined;
     const x = p.x + (first ? first[0] : Math.cos(ang) * rr), z = p.z + (first ? first[1] : Math.sin(ang) * rr);
     const i = cell(x, z);

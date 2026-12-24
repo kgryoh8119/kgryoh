@@ -2,6 +2,7 @@
 // 範囲は国土地理院の空中写真の白っぽい所から。ふちの形は推定（ノイズでくずす）
 import { HELIPADS } from './hutsites.ts';
 import type { Terrain } from './terrain.ts';
+import { polyDist } from './hutplace.ts';
 
 /** 中心・長さ・幅（m）・長い辺の方位（度） */
 const YARDS: { lat: number; lon: number; L: number; W: number; az: number }[] = [
@@ -31,6 +32,32 @@ const YARDS: { lat: number; lon: number; L: number; W: number; az: number }[] = 
   // 印のない砂利のヘリポート
   ...Object.values(HELIPADS).filter((p) => p.style === 'gravel').map((p) => ({ lat: p.lat, lon: p.lon, L: p.r * 3, W: p.r * 2.4, az: 0 })),
 ];
+
+/**
+ * 山側から崩れた、白っぽい石の斜面（木も草もない）。空中写真の白い所をなぞった輪郭：もとの点から東・南へ（m）。
+ * 青ガレは、登山道が幅約 65 m の石の斜面を横切る（写真で道の線とも合う）。Sガレは、道の途中の小さな石の空き地
+ */
+const GARE: { lat: number; lon: number; poly: [number, number][] }[] = [
+  { lat: 36.3034, lon: 137.6713, poly: [[-50, -30], [4, -30], [30, -23], [62, -13], [78, -2], [60, 12], [36, 28], [6, 36], [-36, 33], [-58, 4]] },
+  { lat: 36.298305, lon: 137.670645, poly: [[-4.5, -5], [2.5, -6], [5.5, 0], [3, 5.5], [-3, 5], [-6, 0]] },
+];
+const gareCache = new WeakMap<object, { x: number; z: number; r: number; poly: [number, number][] }[]>();
+
+/** 白っぽい石の斜面の効き方（0〜1）。小屋の庭とちがい、足場は悪いまま */
+export function gareAt(t: Terrain, x: number, z: number): number {
+  if (t.region.id !== 'alps') return 0;
+  let list = gareCache.get(t.meta);
+  if (!list) gareCache.set(t.meta, (list = GARE.map((g) => ({ x: (g.lon - t.meta.lonW) * t.meta.mLon, z: (t.meta.latN - g.lat) * t.meta.mLat, r: Math.max(...g.poly.map(([a, b]) => Math.hypot(a, b))) + 6, poly: g.poly }))));
+  let best = 0;
+  for (const g of list) {
+    const dx = x - g.x, dz = z - g.z;
+    if (Math.abs(dx) > g.r || Math.abs(dz) > g.r) continue;
+    // ふちは、木の根もとへ不ぞろいに入りこむ
+    const d = polyDist(g.poly, dx, dz) + (g.r > 20 ? 2.6 : 0.8) * t.noiseA(x / 6, z / 6);
+    best = Math.max(best, Math.min(1, Math.max(0, 0.5 - d / 1.8)));
+  }
+  return best;
+}
 
 const cache = new WeakMap<object, { x: number; z: number; c: number; s: number; L: number; W: number }[]>();
 

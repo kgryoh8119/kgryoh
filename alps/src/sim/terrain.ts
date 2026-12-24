@@ -19,14 +19,14 @@ import { addHeadHuts, addLandmarks, applyCover, fitPeaks, styleBuildings, type M
 import { levelPads, sculptSpires, type SpireInfo } from './spire.ts';
 import { fineDelta, type FineDem } from './finedem.ts';
 import { buildRidge } from './ridge.ts';
-import { buildRouteGround, routeLines } from './routeground.ts';
+import { buildRouteGround, pinnedLine, routeLines } from './routeground.ts';
 import { buildYari, patchHeight, patchWeight, topDist, type Patch, type Yari } from './yari.ts';
 import { placeTentSites } from './tents.ts';
 import { YOK, makeYokoo, warpPath, yokHeight, yokPath, yokShore, yokWalkY, type Yokoo } from './yokoo.ts';
 import { tasHeight, tasPath, tasRoad, tasShore, tasWalkY } from './tashiro.ts';
 import { azusaCell, azusaIn, azusaShore } from './azusa.ts';
 import type { Way } from './ways.ts';
-import { makeSpans, spanHeight, spanPath, spanRivers, spanRough, spanWalkY, type Span } from './spans.ts';
+import { makeSpans, spanHeight, spanLifted, spanPath, spanRivers, spanRough, spanWalkY, spanXZ, type Span } from './spans.ts';
 import { SHI, makeShinmura, shiHeight, shiNear, shiShore, shiWalkY, shiWarp, type Shinmura } from './shinmura.ts';
 import { KAMI_OWN, vcLevels, vcWalkY, type VcLevels } from './kamiterm.ts';
 import { OKU, OKU_BLDS, okuDist, okuHeight, okuShore, okuWalkY } from './okumiya.ts';
@@ -123,6 +123,8 @@ export interface Place {
   headNote?: string;
   /** 山頂：登山道でいちばん近い点（ここに立てば登頂） */
   top?: { x: number; z: number; y: number };
+  /** 山頂が 2 つある山：どれに立っても登頂。はじめの点（top と同じ）に標識があり、目的地にしたときはそこへ行く */
+  tops?: { x: number; z: number; y: number }[];
 }
 
 /** 落石から身を守れる大岩（岩陰） */
@@ -312,7 +314,7 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
     rev: 0,
   };
   // 岩稜：細かい標高を入れ、地図の道を稜線・岩棚へ寄せる
-  const rg = alps ? buildRidge(h, nx, nz, cell, (x, z) => heightBase(t, x, z), J.lines.path, J.places) : null;
+  const rg = alps ? buildRidge(h, nx, nz, cell, (x, z) => heightBase(t, x, z), J.lines.path, J.places, pinnedLine) : null;
   const PL = rg?.places ?? J.places, PATH = alps ? (rg?.paths ?? J.lines.path).map((l) => warpPath(yokPath(tasPath(l)), shiNear, shiWarp)) : J.lines.path;
   t.ridge = rg?.ridge ?? null;
   // 2 つのルートの道ぞい：地面を 1 m 標高（3 m 間隔）に
@@ -703,6 +705,9 @@ const TENT_AREAS: Record<string, string> = { 槍沢ロッヂ: 'ババ平', 横�
 
 const OFFICIAL_NAME: Record<string, string> = { 槍沢ロッジ: '槍沢ロッヂ', 徳沢園: '徳澤園', 殺生ヒュッテ: '殺生小屋', ザイテングラード: 'ザイテングラート' };
 
+/** 北穂高岳の北峰（経度・緯度。1 m 標高で 3,103.5 m） */
+export const KITAHO_NORTH = [137.652624, 36.303519] as const;
+
 function buildPlaces(t: Terrain, raw: RawPlace[]) {
   const used = new Map<string, number>();
   // 範囲を広げたときの、もとの座標からのずれ
@@ -755,6 +760,11 @@ function buildPlaces(t: Terrain, raw: RawPlace[]) {
     if (p.name === '焼岳') for (const tr of t.trails) for (const q of tr.pts) if (Math.hypot(q.x - p.x, q.z - p.z) < 350 && (!p.top || q.y > p.top.y)) p.top = { x: q.x, z: q.z, y: q.y };
     // 槍ヶ岳は穂先の岩場の上（地図の山頂の点は少し東にずれていて、いちばん近い道は穂先の途中になる）
     if (t.yari && p.name === '槍ヶ岳') p.top = { x: t.yari.x, z: t.yari.z, y: t.yari.y };
+    // 北穂高岳：いちばん高い点（3,106 m）は南峰、山頂の標識は小屋のすぐ上の北峰にある
+    if (p.name === '北穂高岳' && p.top) {
+      const [lon, lat] = KITAHO_NORTH, n = nearestTrail(t, (lon - t.meta.lonW) * t.meta.mLon, (t.meta.latN - lat) * t.meta.mLat);
+      if (n.dist < 12) { p.tops = [{ x: n.pt.x, z: n.pt.z, y: n.pt.y }, p.top]; p.top = p.tops[0]; }
+    }
   }
   // 下山口：データの範囲の外へ続く登山道の口と、ロープウェイの駅
   for (const h of EDGE_HEADS) {
@@ -1118,6 +1128,11 @@ function placeShelters(t: Terrain) {
       addShelter(t, { x, z, y: heightBase(t, x, z) + r * 0.55, r });
     }
   }
+  // 横尾岩小屋跡：登りで道の右の、割れ目のある大岩（高さ約 4 m。写真から。細かい位置と形は推定）
+  if (t.region.id === 'alps') {
+    const [ix, iz] = [(137.691484 - t.meta.lonW) * t.meta.mLon, (t.meta.latN - 36.301542) * t.meta.mLat];
+    for (const [e, s, r] of [[6.2, -0.6, 2.3], [8.6, 2.6, 1.7]] as const) addShelter(t, { x: ix + e, z: iz + s, y: heightBase(t, ix + e, iz + s) + r * 0.55, r });
+  }
   for (const q of [...granitePillars(t), ...rockBlocks(t)]) addShelter(t, { x: q.x, z: q.z, y: heightBase(t, q.x, q.z) + q.r * 0.6, r: q.r, tor: { h: q.h, seed: q.seed, set: (q as { set?: number }).set } });
 }
 
@@ -1173,6 +1188,15 @@ export function applySeason(t: Terrain, id: SeasonId, fall?: Fall, on?: OnDate) 
       }
     }
     for (let i = 0; i < snow.length; i++) snow[i] = Math.max(snow[i], add[i]);
+  }
+  // 冬の前に外すつり橋：ない時期は、沢をうめた雪の上を渡る
+  if (t.spans.some((s) => s.lift)) {
+    const off = spanLifted(se);
+    t.spans = t.spans.map((s) => (s.lift ? { ...s, off } : s));
+    for (const s of off ? t.spans : []) if (s.lift && s.bed) {
+      const [x, z] = spanXZ(s, s.len / 2, 0), i = Math.round(x / t.cell), j = Math.round(z / t.cell);
+      for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) { const k = (j + b) * nx + i + a; snow[k] = Math.max(snow[k], 1.6 - 0.3 * Math.max(Math.abs(a), Math.abs(b))); }
+    }
   }
   t.rev++;
 }

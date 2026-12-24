@@ -18,12 +18,13 @@ import { cutAtYard, yardY } from '../sim/yardfence.ts';
 import { graniteAt, graniteRidge } from '../sim/granite.ts';
 import { mayTread } from '../sim/yards.ts';
 import { hash2 } from '../sim/trees.ts';
+import { rustLadder } from '../sim/ridgegear.ts';
 import { FORMS, TWIN_HALF, TWIN_OFF, wayAt, wayHalf, type Way } from '../sim/ways.ts';
 import { FLOWER_SHAPES, flowerAt } from '../sim/zukan.ts';
 import { buildHosaki } from './hosaki.ts';
 import { buildHelipad } from './helipad.ts';
 import { siteDeckY, yardPlanY } from '../sim/hutplace.ts';
-import { GeoBuf, buildLadder, buildStairs, buildBoardwalk, BOARD_HALF, buildRopeFence, buildBoxStairs, buildPlankStairs, buildRailStairs, buildSlatWalk, buildStakeRope, buildHalfBars, buildChain, makeDeck, deckAt, buildBridge, buildRivers, buildBench, type Deck, type RunArrays } from './structs.ts';
+import { GeoBuf, buildLadder, buildRustLadder, buildFrameStairs, buildStairs, buildBoardwalk, BOARD_HALF, buildRopeFence, buildBoxStairs, buildPlankStairs, buildRailStairs, buildSlatWalk, buildStakeRope, buildHalfBars, buildChain, makeDeck, deckAt, buildBridge, buildRivers, buildBench, type Deck, type RunArrays } from './structs.ts';
 
 /** 細かく作る範囲（プレイヤーからの距離 m）。これより遠くは平らな帯 */
 export const DETAIL_R = 200;
@@ -75,7 +76,7 @@ function n1(s: number, k: number) {
 const C = (r: number, g: number, b: number) => new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
 const SOIL = [C(98, 78, 56), C(112, 94, 68), C(132, 124, 110), C(138, 130, 120), C(200, 194, 180), C(228, 230, 236)];
 /** 砕けた白っぽい石・石まじりの土・川原の砂 */
-const PALE = C(186, 178, 160), GRIT = C(140, 128, 110), SAND = C(160, 150, 128), CONC = C(158, 156, 150), STONY = C(128, 124, 114), DEBRIS = C(186, 180, 168), PATH_SAND = C(206, 197, 176);
+const PALE = C(186, 178, 160), GRIT = C(140, 128, 110), SAND = C(160, 150, 128), CONC = C(158, 156, 150), STONY = C(128, 124, 114), SLAB = C(134, 132, 126), DEBRIS = C(186, 180, 168), PATH_SAND = C(206, 197, 176);
 /** 富士山の溶岩と砂れきの道 */
 const SOIL_LAVA = [SOIL[0], C(112, 94, 82), C(108, 90, 82), C(106, 88, 80), C(110, 92, 84), SOIL[5]];
 const EDGE = [C(70, 86, 48), C(104, 116, 66), C(84, 100, 62), C(128, 122, 112), C(184, 178, 164), C(224, 226, 232)];
@@ -175,7 +176,12 @@ export function buildTrailDetail(
       H[k] = surf(X[k], Zs[k]);
       if (!ways.length) continue;
       const ts = pts[seg].s + (pts[seg + 1].s - pts[seg].s) * u, w = wayAt(ways, ts);
-      if (!w) continue;
+      if (!w) {
+        // 次の点から形を決めた階段が始まる所：手前の数 m に、ふつうの丸太の段を描かない
+        const nx = f === 'stairs' ? wayAt(ways, pts[seg + 1].s) : undefined;
+        if (nx && nx.form !== 'path') ft[k] = 0;
+        continue;
+      }
       way[k] = w;
       wf[k] = (w.up ? ts - w.s0 : w.s1 - ts) / Math.max(1, w.s1 - w.s0);
       if (w.form !== 'path') ft[k] = FEAT_ID[FORMS[w.form].feat ?? ''] ?? 0;
@@ -192,7 +198,7 @@ export function buildTrailDetail(
     const stepped = (k: number) => ft[k] !== 4 && !!way[k] && !!FORMS[way[k]!.form].step;
     /** 色のはっきりした、なめらかな道（砂・コンクリート） */
     const pale = (k: number) => !!way[k]?.pale && way[k]!.form === 'path';
-    const tidy = (k: number) => !!way[k]?.conc || way[k]?.form === 'sand' || pale(k);
+    const tidy = (k: number) => !!way[k]?.conc || way[k]?.form === 'sand' || way[k]?.form === 'slab' || pale(k);
     /** 段ごとに、その踏み面の下でいちばん高い地面に載せる（埋まらず、浮いても段の高さほど） */
     const treads = (a: number, b: number, G: ArrayLike<number>, rise: number, min: number, max: number, out: Float64Array, even = false) => {
       // even：段の数を高低差÷段の高さに合わせる（升の 20 cm きざみで段の高さがかたよらないように、始まりからの高さで区切る）
@@ -278,7 +284,7 @@ export function buildTrailDetail(
         continue;
       }
       // 砂走りは段がなく、斜面のまま
-      if (G < 0.1 || zn === Z.SNOW || way[k]?.form === 'scree' || way[k]?.form === 'sand' || way[k]?.sink || way[k]?.conc || (pale(k) && !way[k]!.rope) || (lava && groundAt(t, X[k], Zs[k]).sand)) {
+      if (G < 0.1 || zn === Z.SNOW || way[k]?.form === 'scree' || way[k]?.form === 'sand' || way[k]?.form === 'slab' || way[k]?.sink || way[k]?.conc || (pale(k) && !way[k]!.rope) || (lava && groundAt(t, X[k], Zs[k]).sand)) {
         // ゆるい所：地面に沿う（少しでこぼこ）
         const e = Math.min(end, k + 5);
         // 砂とコンクリートの道は、下の地面が顔を出さないように、なめらかに
@@ -357,7 +363,7 @@ export function buildTrailDetail(
       if (w?.pale && w.form === 'path' && zn !== Z.SNOW) c.lerp(PATH_SAND, white[q] > 0.4 ? 0.92 : 0.6);
       if (w && zn !== Z.SNOW && w.form !== 'path') {
         // 踏み面は土と石。ガレ場と砕けた石の所は、白っぽい石の色
-        if (w.pale) c.lerp(PALE, 0.75); else if (w.form === 'scree') c.lerp(GRIT, 0.6); else if (w.form === 'sand') c.lerp(SAND, 0.8); else if (w.form === 'steps') c.lerp(STONY, 0.72); else if (w.form === 'pave') c.lerp(STONY, 0.4); else if (stepped(q)) c.lerp(GRIT, 0.22);
+        if (w.pale) c.lerp(PALE, 0.75); else if (w.form === 'scree') c.lerp(GRIT, 0.6); else if (w.form === 'sand') c.lerp(SAND, 0.8); else if (w.form === 'steps') c.lerp(STONY, 0.72); else if (w.form === 'pave') c.lerp(STONY, w.big ? 0.7 : 0.4); else if (w.form === 'slab') c.lerp(SLAB, 0.85); else if (w.form === 'frame') c.lerp(STONY, 0.6); else if (stepped(q)) c.lerp(GRIT, 0.22);
       }
       if (riser[q] && q > 0) {
         const dark = c.clone().multiplyScalar(0.62);
@@ -432,12 +438,13 @@ export function buildTrailDetail(
       if (b - a < 2) continue;
       if (f === 1) {
         // 尖った頂（槍の穂先）から 60 m 以内のハシゴは 2 本並べる（穂先の専用の道のハシゴは hosaki.ts）
+        if (rustLadder(t, (X[a] + X[b]) / 2, (Zs[a] + Zs[b]) / 2)) { buildRustLadder(sb, RA, a, b, surf); continue; }
         const sp = t.spires.find((q) => Math.hypot(q.x - X[a], q.z - Zs[a]) < 60);
         buildLadder(sb, RA, a, b, surf, sp ? 1 : 0);
       }
       else if (f === 2 && way[a]) {
         const w = way[a]!, h = w.hw ?? FORMS[w.form].hw;
-        if (w.form === 'plank') buildPlankStairs(sb, RA, a, b, surf, h); else if (w.form === 'rail') buildRailStairs(sb, RA, a, b, h); else if (!stepped(a)) buildBoxStairs(sb, RA, a, b, surf, h);
+        if (w.form === 'plank') buildPlankStairs(sb, RA, a, b, surf, h); else if (w.form === 'rail') buildRailStairs(sb, RA, a, b, h); else if (w.form === 'frame') buildFrameStairs(sb, RA, a, b, surf, h, !!w.fresh); else if (!stepped(a)) buildBoxStairs(sb, RA, a, b, surf, h);
       }
       else if (f === 3 && way[a]) {
         const w = way[a]!;
@@ -498,15 +505,15 @@ export function buildTrailDetail(
         const rh = hi - lo;
         const f = up ? -1 : 1; // 低い側の向き（進む向き基準）
         const lx = x + DX[q] * f * 0.02, lz = z + DZ[q] * f * 0.02;
-        if (form === 'steps' || form === 'pave') {
+        if (form === 'frame') { /* 角材の段は structs.ts */ } else if (form === 'steps' || form === 'pave') {
           // 石段：平たい自然石を横に 2〜3 個。階段状の石の道は、その手前を丸太で押さえる
-          const m = W > 0.55 ? 3 : 2;
+          const m = W > 1 ? 4 : W > 0.55 ? 3 : 2, k = w!.big ? 1.3 : 1;
           for (let s = 0; s < m; s++) {
             const o = (-1 + (2 * s + 1) / m) * W + (r(20 + s) - 0.5) * 0.08, sw = ((W * 2) / m) * (0.92 + 0.2 * r(24 + s));
             col.copy(C(150, 146, 138)).multiplyScalar(0.8 + 0.35 * r(28 + s));
-            deco(stones, x + nx * o - DX[q] * f * 0.12, hi - Math.max(0.15, rh * 0.95) * 0.4, z + nz * o - DZ[q] * f * 0.12, yawAcross + (r(32 + s) - 0.5) * 0.3, sw * 0.98, Math.max(0.15, rh * 0.95), 0.4 + 0.14 * r(36 + s), col);
+            deco(stones, x + nx * o - DX[q] * f * 0.12, hi - Math.max(0.15, rh * 0.95) * 0.4, z + nz * o - DZ[q] * f * 0.12, yawAcross + (r(32 + s) - 0.5) * 0.3 * k * k, sw * 0.98 * k, Math.max(0.15, rh * 0.95) * (w!.big ? 1.15 : 1), (0.4 + 0.14 * r(36 + s)) * k, col);
           }
-          if (form === 'pave') {
+          if (form === 'pave' && !w!.big) {
             col.copy(C(116, 92, 66)).multiplyScalar(0.8 + 0.3 * r(13));
             deco(logs, lx + DX[q] * f * 0.06, lo + 0.05, lz + DZ[q] * f * 0.06, yawAcross, W * 2.1, 0.07, 0.07, col);
           }
@@ -575,19 +582,19 @@ export function buildTrailDetail(
         col.copy(w?.pale ? C(212, 207, 197) : C(140, 136, 128)).multiplyScalar(0.75 + 0.4 * r(99 + s));
         deco(stones, bx, surf(bx, bz) + sz * 0.12, bz, r(102 + s) * 6, sz, sz * (0.6 + 0.35 * r(105 + s)), sz * 0.85, col);
       }
-      if (form === 'scree' || (w?.pale && q % 2 === 0)) for (let s = 0; s < (w?.ruddy ? 7 : 3); s++) {
+      if (form === 'scree' || (w?.pale && q % 2 === 0)) for (let s = 0; s < (w?.ruddy ? 7 : w?.slabs ? 11 : 3); s++) {
         // 浮き石（角ばった石）・砕けた白っぽい石
-        const wide = w?.ruddy ? W + 5 : form === 'scree' ? W : W + 1.2, o = (r(110 + s) * 2 - 1) * wide, sz = form === 'scree' ? 0.09 + 0.3 * r(113 + s) ** 2 : 0.06 + 0.14 * r(113 + s) ** 2;
-        if (r(116 + s) > 0.75 * dens || (stepped(q) && Math.abs(o) < W)) continue;
+        const wide = w?.slabs ? W + 7.5 : w?.ruddy ? W + 5 : form === 'scree' ? W : W + 1.2, o = (r(110 + s) * 2 - 1) * wide, sz = form === 'scree' ? (0.09 + 0.3 * r(113 + s) ** 2) * (w?.slabs ? 1.7 : 1) : 0.06 + 0.14 * r(113 + s) ** 2;
+        if (r(116 + s) > 0.75 * dens || (w?.slabs && Math.abs(o) < 0.75) || (stepped(q) && Math.abs(o) < W)) continue;
         const bx = x + nx * o, bz = z + nz * o;
         col.copy(w?.pale ? C(206, 200, 186) : w?.ruddy ? (r(126 + s) < 0.42 ? C(158, 118, 98) : C(202, 194, 180)) : C(158, 152, 142)).multiplyScalar(0.8 + 0.35 * r(119 + s));
         deco(stones, bx, Math.max(surf(bx, bz), Math.abs(o) < W * 0.8 ? lvl[q] : -1e9) + sz * 0.1, bz, r(122 + s) * 6, sz, sz * 0.6, sz * 0.85, col);
       }
-      if ((form === 'pave' || form === 'steps' || form === 'sand') && q % 2 === 0 && !riser[q]) {
+      if ((form === 'pave' || form === 'steps' || form === 'sand' || form === 'frame' || w?.slabs) && q % 2 === 0 && !riser[q]) {
         // 踏み面に埋めた平石
         for (let s = 0; s < (form === 'sand' ? 1 : 3); s++) {
           if (r(130 + s) > (form === 'sand' ? 0.6 : 0.9)) continue;
-          const o = form === 'sand' ? (r(133) - 0.5) * W : (-1 + (2 * s + 1) / 3) * W * 0.9, sz = form === 'sand' ? 0.2 + 0.2 * r(136) : W * ((form === 'steps' ? 0.6 : 0.42) + 0.26 * r(136 + s)), v = form === 'sand' ? 0 : (r(148 + s) - 0.5) * 0.26;
+          const Wq = w?.slabs ? 0.6 : W, o = form === 'sand' ? (r(133) - 0.5) * W : (-1 + (2 * s + 1) / 3) * Wq * 0.9, sz = form === 'sand' ? 0.2 + 0.2 * r(136) : Wq * ((form === 'steps' || w?.slabs ? 0.6 : 0.42) + 0.26 * r(136 + s)), v = form === 'sand' ? 0 : (r(148 + s) - 0.5) * 0.26;
           col.copy(C(150, 146, 137)).multiplyScalar(form === 'sand' ? 0.8 + 0.25 * r(139 + s) : 0.6 + 0.3 * r(139 + s));
           deco(stones, x + nx * (o + v * 0.5) + DX[q] * v, lvl[q] + 0.002, z + nz * (o + v * 0.5) + DZ[q] * v, r(142 + s) * 6, sz, 0.085, sz * 0.82, col);
         }

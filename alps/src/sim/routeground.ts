@@ -11,15 +11,49 @@ import { ROUTE_DEM } from './routedem.ts';
  * 燕山荘：燕岳からの道は、庭の北の石段を上がって玄関の前を通り、庭の南西の口から西の前庭へ出る
  */
 const TOUCH: [region: string, index: number, at: number, was: [number, number], pts: [number, number][]][] = [
+  // 北穂高岳の南稜：短いハシゴと長いハシゴの、下と上の端（下の LADDER_ROCKS と同じ点）
+  ['alps', 154, 109, [8371.2, 13772.2], [[8370.75, 13773.5], [8371.1, 13772.6]]],
+  ['alps', 154, 108, [8370, 13776.1], []],
+  ['alps', 154, 107, [8368.5, 13779.8], []],
+  ['alps', 154, 106, [8366.5, 13783.2], [[8365.3, 13784.7], [8367.5, 13781.3]]],
   ['alps', 131, 1, [7480.5, 9155.8], [[7478.9, 9151.6], [7480.8, 9149], [7485.3, 9148.2], [7490.3, 9141.1]]],
   ['alps', 205, 2, [13688.3, 2642.4], []],
   ['alps', 205, 1, [13689.7, 2634.8], [[13689.1, 2616.3], [13693.1, 2622.9], [13695.6, 2628], [13696.2, 2630.6], [13696.2, 2639.4], [13693.1, 2642.4], [13689.1, 2644.8], [13686.7, 2648.3], [13683, 2650.6]]],
 ];
 
-/** 地図の道のデータにない、短い道：合戦尾根の道から、燕山荘の石段の下へ上がる木の階段（OpenStreetMap の階段の両端。alpsgear.ts と同じ） */
+/**
+ * 地図の道のデータにない、短い道：
+ * 合戦尾根の道から、燕山荘の石段の下へ上がる木の階段（OpenStreetMap の階段の両端。alpsgear.ts と同じ）
+ * 北穂高岳の分かれから、南峰の東の岩壁の下を回って北峰の手前のコルへ出る、ふつうの道（空中写真に写った踏み跡に、1 m 標高で合わせた。±3 m）
+ */
 const EXTRA: [region: string, pts: [number, number][]][] = [
   ['alps', [[13718.6, 2618.5], [13693.1, 2622.9]]],
+  ['alps', [[8044.8, 13454.9], [8049.6, 13447.4], [8050.0, 13440.7], [8052.6, 13433.4], [8054.4, 13426.7], [8057.4, 13419.5], [8061.2, 13412.4], [8061.4, 13404.8], [8057.4, 13396.8], [8057.4, 13390.0], [8061.2, 13382.8], [8065.0, 13374.8], [8067.4, 13367.1], [8066.8, 13357.9], [8065.4, 13350.6], [8062.0, 13347.3]]],
 ];
+
+/**
+ * ハシゴの掛かる岩の段：3 m 間隔の標高ではならされて出ないので、道の線に沿って高さを付け直す。[x, z, 標高]。両わき 1.5〜4.5 m で、まわりの斜面へなじませる
+ * 北穂高岳の南稜の取り付き：鎖場のすぐ上、尾根に出る所。短い約 2 m と、傾き約 60°・約 8 m（並びと傾きは記録の写真、位置は取り付きの標高 2,770〜2,780 m から。±10 m）
+ */
+const LADDER_ROCKS: [region: string, pts: [number, number, number][]][] = [
+  ['alps', [[8372, 13768, 2760], [8371.1, 13772.6, 2761.9], [8370.75, 13773.5, 2763.6], [8367.5, 13781.3, 2764.7], [8365.3, 13784.7, 2771.6], [8364.3, 13786.3, 2771.7]]],
+];
+function ladderRock(P: [number, number, number][], base: (x: number, z: number) => number): FineDem {
+  const step = 0.5, m = 6, x0 = Math.min(...P.map((p) => p[0])) - m, z0 = Math.min(...P.map((p) => p[1])) - m;
+  const nx = Math.ceil((Math.max(...P.map((p) => p[0])) + m - x0) / step), nz = Math.ceil((Math.max(...P.map((p) => p[1])) + m - z0) / step), N = nx * nz;
+  const T = new Float32Array(N);
+  for (let k = 0; k < N; k++) {
+    const x = x0 + (k % nx) * step, z = z0 + Math.floor(k / nx) * step;
+    let d = Infinity, add = 0;
+    for (let i = 1; i < P.length; i++) {
+      const a = P[i - 1], b = P[i], dx = b[0] - a[0], dz = b[1] - a[1], u = Math.min(1, Math.max(0, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz))), qx = a[0] + dx * u, qz = a[1] + dz * u, r = Math.hypot(x - qx, z - qz);
+      // 両端は、まわりの高さのまま
+      if (r < d) { d = r; add = (i === 1 ? u : i === P.length - 1 ? 1 - u : 1) * (a[2] + (b[2] - a[2]) * u - base(qx, qz)); }
+    }
+    T[k] = base(x, z) + add * (1 - sm(1.5, 4.5, d));
+  }
+  return packDelta({ x0, z0, nx, nz, step, count: 0, runs: 0, b64: '' }, T, new Uint8Array(N).fill(1), new Float32Array(N).fill(99), base);
+}
 
 /** 道の線を、実物の道の段に乗せた線へ置きかえる。もとの地図のデータが変わって合わない線は、そのまま */
 export function routeLines(lines: CoreJson['lines'], region: string): CoreJson['lines'] {
@@ -41,6 +75,8 @@ export function routeLines(lines: CoreJson['lines'], region: string): CoreJson['
   for (const [r, pts] of EXTRA) if (r === region) out.path.push(pts);
   return out;
 }
+/** 写真の踏み跡に合わせてある道（岩稜の道を歩ける所へ寄せるときに、動かさない） */
+export const pinnedLine = (L: [number, number][]) => EXTRA.some(([, pts]) => pts === L);
 
 /**
  * h（15 m 格子）を道ぞいの細かい標高に合わせて書き換え、残りの差を out に足していく。base は、h を三次補間した高さに out の差を足したもの
@@ -60,5 +96,6 @@ export function buildRouteGround(h: Float32Array, nx: number, nz: number, cell: 
     refit.push(() => { out.push({ ...packDelta(D, T, mask, e, base), dem5: D.dem5 }); });
     refit[refit.length - 1]();
   }
+  for (const [r, P] of LADDER_ROCKS) if (r === region) { refit.push(() => { out.push(ladderRock(P, base)); }); refit[refit.length - 1](); }
   return () => { out.length = 0; for (const f of refit) f(); };
 }

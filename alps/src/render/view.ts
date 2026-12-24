@@ -511,7 +511,9 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       // 救助ヘリが近づいてきたら手を振る
       if (heliFocus && !playerHang && (p.mode === 'walk' || p.mode === 'rest') && time - lastWave > 6) { lastWave = time; me.emote('wave'); }
       // 自分の目で見ているとき（景色・撮影の景色）は自分の体を描かない（帽子のつばや髪が目の前を横切ってちらつく）
-      me.root.visible = cam.mode !== 'look' && !(roomOn && roomArm < 0.6);
+      // 確認モードで自由に見ているとき、カメラのすぐ前に立っていれば描かない（背中や帽子で見たい物が隠れる）
+      const onLens = cam.mode === 'free' && Math.hypot(farCam.position.x - p.x, farCam.position.y - p.y - 1.2, farCam.position.z - p.z) < 2.6;
+      me.root.visible = cam.mode !== 'look' && !(roomOn && roomArm < 0.6) && !onLens;
       // ゴールに着いたら喜ぶ
       if (p.mode === 'goal' && lastMode !== 'goal') me.emote('cheer');
       lastMode = p.mode;

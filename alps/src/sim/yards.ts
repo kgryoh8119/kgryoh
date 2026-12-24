@@ -71,4 +71,4 @@ export function yardAt(t: Terrain, x: number, z: number): number {
 export const onYard = (t: Terrain, x: number, z: number) => yardAt(t, x, z) > 0.4;
 /** 植物を生やさず、コース外の扱いもしない所：庭と、山頂のまわり */
 export const mayTread = (t: Terrain, x: number, z: number) =>
-  onYard(t, x, z) || t.places.some((p) => p.kind === 'peak' && Math.abs((p.top ?? p).x - x) < SUMMIT && Math.abs((p.top ?? p).z - z) < SUMMIT && slopeAt(t, x, z) < 0.5);
+  onYard(t, x, z) || t.places.some((p) => p.kind === 'peak' && (p.tops ?? [p.top ?? p]).some((q) => Math.abs(q.x - x) < SUMMIT && Math.abs(q.z - z) < SUMMIT) && slopeAt(t, x, z) < 0.5);

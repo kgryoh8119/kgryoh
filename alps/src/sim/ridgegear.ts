@@ -11,8 +11,10 @@ interface Gear {
   a: LL;
   /** 鎖：区間の終わり */
   b?: LL;
-  /** ハシゴ：長さ（m）。a のそば（25 m）のいちばん急な所に掛ける */
+  /** ハシゴ：長さ（m）。a のそば（25 m）のいちばん急な所に掛ける。b があれば、a（下の端）から b（上の端）まで */
   len?: number; r?: number;
+  /** 赤茶にさびた鉄で、段は細かく並べた横棒、上の端は手すりが輪になって出る */
+  rust?: boolean;
 }
 
 export const RIDGE_GEAR: Gear[] = [
@@ -49,8 +51,12 @@ export const RIDGE_GEAR: Gear[] = [
   { name: '岳沢パノラマの手前のハシゴ', kind: 'ladder', a: [36.2785, 137.6545], len: 10 },
   { name: '重太郎新道の最初の長いハシゴ', kind: 'ladder', a: [36.2776, 137.6518], len: 12 },
   // ---- 北穂高岳の南稜
-  { name: '南稜の取り付きの鎖場', kind: 'chain', a: [36.2997, 137.6563], b: [36.2995, 137.6555] },
-  { name: '南稜の取り付きのハシゴ', kind: 'ladder', a: [36.2996, 137.6551], len: 8 },
+  // 一枚岩に 2 段の鎖 → 尾根に出る所に、短いハシゴ（約 2 m）と長いハシゴ（約 8 m、傾き約 60°）→ 上に、傾きのゆるい鎖場（並びは 2025 年 9 月の記録の写真。下の鎖とハシゴの位置は ±10 m、上の鎖場は撮影時刻からの推定）
+  { name: '南稜の取り付きの鎖場', kind: 'chain', a: [36.299559, 137.656292], b: [36.299441, 137.655876] },
+  { name: '南稜の短いハシゴ', kind: 'ladder', a: [36.299366, 137.655845], b: [36.299358, 137.655841], len: 2, rust: true },
+  { name: '南稜の長いハシゴ', kind: 'ladder', a: [36.299288, 137.655805], b: [36.299257, 137.655780], len: 8, rust: true },
+  { name: '南稜の上の鎖場', kind: 'chain', a: [36.300501, 137.654304], b: [36.300743, 137.654012] },
+  { name: '南稜の上の鎖場の先の、山側の綱', kind: 'chain', a: [36.300767, 137.653987], b: [36.300863, 137.653897] },
   // ---- ザイテングラート（写真の座標 3 件が 20 m 以内でそろう。鎖で横に渡り、8 段ほどの短いハシゴを登る）
   { name: 'ザイテングラートの鎖場', kind: 'chain', a: [36.29451, 137.65113], b: [36.29436, 137.6507] },
   { name: 'ザイテングラートの短いハシゴ', kind: 'ladder', a: [36.29444, 137.65085], len: 5 },
@@ -77,6 +83,9 @@ export function ridgeRoute(t: Terrain, p: { x: number; z: number; y: number }): 
   return p.y > 2300 && p.x > 7300 && p.x < 9100 && p.z > 13300 && p.z < 16500;
 }
 
+/** 赤茶のハシゴか（区間のまん中から 3 m まで） */
+export const rustLadder = (t: Terrain, x: number, z: number) => t.region.id === 'alps' && RIDGE_GEAR.some((g) => g.rust && Math.hypot(((g.a[1] + g.b![1]) / 2 - t.meta.lonW) * t.meta.mLon - x, (t.meta.latN - (g.a[0] + g.b![0]) / 2) * t.meta.mLat - z) < 3);
+
 export function applyRidgeGear(t: Terrain, paths: { pts: TrailPt[]; oneway?: unknown }[]) {
   const ll = ([lat, lon]: LL) => ({ x: (lon - t.meta.lonW) * t.meta.mLon, z: (t.meta.latN - lat) * t.meta.mLat });
   const list = paths.filter((q) => !q.oneway);
@@ -87,6 +96,15 @@ export function applyRidgeGear(t: Terrain, paths: { pts: TrailPt[]; oneway?: unk
     if (g.kind === 'chain') {
       const b = ll(g.b!), len = Math.hypot(a.x - b.x, a.z - b.z) * 1.12 + 8;
       for (const tr of list) for (const p of tr.pts) if (Math.hypot(p.x - a.x, p.z - a.z) + Math.hypot(p.x - b.x, p.z - b.z) < len) { p.chain = true; p.rock = false; }
+      continue;
+    }
+    // 下と上の端が決まっているハシゴ
+    if (g.b) {
+      const b = ll(g.b), at = (P: TrailPt[], q: { x: number; z: number }) => P.findIndex((p) => Math.hypot(p.x - q.x, p.z - q.z) < 0.6);
+      for (const tr of list) {
+        const i = at(tr.pts, a), j = at(tr.pts, b);
+        if (i >= 0 && j >= 0) for (const p of tr.pts.slice(Math.min(i, j), Math.max(i, j) + 1)) { p.feat = 'ladder'; p.chain = true; p.rock = false; }
+      }
       continue;
     }
     // ハシゴ：道の点は 5 m おきなので、長さを点の数に直す（2 点から）

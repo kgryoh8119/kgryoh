@@ -37,14 +37,15 @@ const PAINT: readonly At[] = [
 /**
  * num 番号標識　low 背のない低いベンチ　log 半割りの丸太のベンチ　pillar 石の門柱　guide 案内板　fence 金網の柵　tap 蛇口
  * gabion 金網に石を詰めた護岸　wall 低い石積み　plank 渡し板　paint 岩のペンキの印（○ と ↑）
- * board 字の板（柱つき）　mark 太い木の柱の名札　nobori のぼり　postbox 登山ポスト　sankaku 石で囲んだ三角点　logrow 土留めの丸太　cable 荷揚げケーブル（2 本の線）
+ * stick 石で囲んで立てた白木の棒と、小さな板　seat 背のない長い木のベンチ　desk 木の机
+ * board 字の板（柱つき。hang は壁に掛けた、柱のない板）　mark 太い木の柱の名札　nobori のぼり　postbox 登山ポスト　sankaku 石で囲んだ三角点　logrow 土留めの丸太　cable 荷揚げケーブル（2 本の線）
  */
-export type RouteBitKind = 'board' | 'mark' | 'nobori' | 'postbox' | 'sankaku' | 'logrow' | 'cable' | 'num' | 'low' | 'log' | 'pillar' | 'guide' | 'fence' | 'tap' | 'gabion' | 'wall' | 'plank' | 'paint';
+export type RouteBitKind = 'stick' | 'seat' | 'desk' | 'board' | 'mark' | 'nobori' | 'postbox' | 'sankaku' | 'logrow' | 'cable' | 'num' | 'low' | 'log' | 'pillar' | 'guide' | 'fence' | 'tap' | 'gabion' | 'wall' | 'plank' | 'paint';
 /** yaw は正面の向き（道の側）。長い物（len）は、正面に向かって横に長い */
-export interface RouteBit { kind: RouteBitKind; x: number; z: number; yaw: number; len: number; text?: string; /** 板の地の色 */ look?: BoardLook; /** 板の高さ（m）と、まん中の地面からの高さ */ h?: number; up?: number; /** ケーブル：両端の標高 */ y0?: number; y1?: number }
+export interface RouteBit { kind: RouteBitKind; x: number; z: number; yaw: number; len: number; text?: string; /** 壁に掛けた板（柱なし） */ hang?: boolean; /** 板の地の色 */ look?: BoardLook; /** 板の高さ（m）と、まん中の地面からの高さ */ h?: number; up?: number; /** ケーブル：両端の標高 */ y0?: number; y1?: number }
 export type BoardLook = 'green' | 'brown' | 'wood' | 'white';
 
-interface Def { kind: RouteBitKind; at: At; /** 登りで右へ（負は左へ、m） */ off: number; /** 登りの先へ（m） */ on?: number; len?: number; text?: string; /** 正面を道の向きにそろえる（門柱・渡し板） */ along?: boolean; /** 正面の方位（度）。なければ道の側 */ face?: number; look?: BoardLook; h?: number; up?: number }
+interface Def { kind: RouteBitKind; at: At; /** 登りで右へ（負は左へ、m） */ off: number; /** 登りの先へ（m） */ on?: number; len?: number; text?: string; hang?: boolean; /** 正面を道の向きにそろえる（門柱・渡し板） */ along?: boolean; /** 正面の方位（度）。なければ道の側 */ face?: number; look?: BoardLook; h?: number; up?: number }
 const DEFS: Record<string, Def[]> = {
   tanzawa: [
     // 登山口：石の門柱と案内板、配水場の柵と蛇口
@@ -76,6 +77,22 @@ const DEFS: Record<string, Def[]> = {
     ...([[2.5, 17, 11.5, 16], [2, 11.8, 6.5, 3], [3, 10.1, 7, 0], [2.8, 7.9, 7, -8], [2, 4.9, 4.5, 10], [1.2, 1.3, 3.8, 0]] as const).map(([off, on, len, face]): Def => ({ kind: 'logrow', at: [36.40016, 137.71544, 0], off, on, len, face })),
     // 燕岳の山頂の下の分かれ道の右わき（登り）の土留め
     { kind: 'logrow', at: [36.406013, 137.712773, 326], off: 2.2, on: 0.4, len: 2, face: 150 }, { kind: 'logrow', at: [36.406013, 137.712773, 326], off: 2.3, on: 2.4, len: 1.8, face: 142 },
+    // 横尾〜涸沢：地名の小さな板（並ぶ順は 2026 年 6 月の記録、位置は撮影時刻を歩いた時間で割ったもので ±80 m）
+    { kind: 'board', at: [36.301542, 137.691484, 353], off: 1.55, on: 0.9, len: 0.62, h: 0.17, up: 1.15, face: 215, text: '岩小屋跡' },
+    ...([[36.305926, 137.688328, 276, '製材所跡'], [36.306693, 137.686352, 272, '2のガリー'], [36.307149, 137.683463, 288, '3のガリー'], [36.305983, 137.673036, 253, '屏風沢'], [36.303705, 137.671262, 180, '青ガレ'], [36.299838, 137.670605, 195, 'ヒシ岩']] as const)
+      .map(([lat, lon, az, text]): Def => ({ kind: 'board', at: [lat, lon, az], off: text === '青ガレ' ? 1.9 : 1.35, len: 0.5, h: 0.17, up: 0.82, face: az + 212, text })),
+    { kind: 'stick', at: [36.298345, 137.670690, 205], off: 2.2, len: 0.46, h: 0.16, up: 1.05, face: 40, look: 'wood', text: 'Sガレ' },
+    // 南稜：クロユリスラブ、ハシゴの下、標高 3000 m（1 m 標高で 2,998 m）の板と、ペンキの印
+    { kind: 'board', at: [36.298800, 137.658935, 310], off: -2.4, len: 0.8, h: 0.17, up: 0.75, face: 100, look: 'wood', text: 'クロユリスラブ' },
+    { kind: 'board', at: [36.299323, 137.655823, 205], off: 1.15, on: 1.6, len: 0.72, h: 0.17, up: 1, face: 50, look: 'wood', text: '南稜ハシゴ場' },
+    { kind: 'stick', at: [36.301165, 137.653713, 272], off: 1.25, len: 0.5, h: 0.17, up: 0.8, face: 120, look: 'wood', text: '標高3000m' },
+    ...([[36.298870, 137.658900, 20, -1.95, '↑'], [36.298985, 137.658880, 10, 1.95, '○'], [36.299599, 137.656247, 320, 1.15, '○'], [36.299642, 137.656122, 280, 1.15, '↑'], [36.299544, 137.656006, 220, 1.15, '○'], [36.299466, 137.655908, 230, 1.15, '↑'],
+      [36.299420, 137.655865, 205, -1.1, '○'], [36.300525, 137.654266, 310, 1.15, '↑'], [36.300606, 137.654167, 320, -1.1, '○'], [36.301186, 137.653574, 290, 1.2, '↑']] as const)
+      .map(([lat, lon, az, off, text]): Def => ({ kind: 'paint', at: [lat, lon, az], off, len: 0.5, face: az + 180 + (off > 0 ? 30 : -30), text })),
+    // 北穂高小屋の前の砂利のテラス：長い白木のベンチ 2 台と机、入口の右の縦の木札（2021 年 8 月の写真。位置は推定）
+    { kind: 'seat', at: [36.30375, 137.65275, 0], off: 10.8, on: 10.4, len: 3.4, face: 235 }, { kind: 'seat', at: [36.30375, 137.65275, 0], off: 13.6, on: 6.5, len: 3.4, face: 235 },
+    { kind: 'desk', at: [36.30375, 137.65275, 0], off: 10.6, on: 7.3, len: 1.8, face: 235 },
+    { kind: 'board', at: [36.30375, 137.65275, 0], off: 5.86, on: 8.74, len: 0.24, h: 1.15, up: 1.5, face: 55, look: 'wood', hang: true, text: '北\n穂\n高\n小\n屋' },
     // 赤沢の押し出し：えぐれた所の渡し板
     { kind: 'plank', at: [36.320738, 137.679333, 349], off: 0, len: 3.4, along: true },
   ],
@@ -112,6 +129,9 @@ export function bitSolid(q: RouteBit): [hw: number, hd: number] | null {
     case 'postbox': return [0.32, 0.24];
     case 'sankaku': return [0.55, 0.55];
     case 'board': return [q.len / 2 + 0.05, 0.08];
+    case 'stick': return [0.4, 0.4];
+    case 'seat': return [q.len / 2, 0.2];
+    case 'desk': return [q.len / 2, 0.45];
     case 'low': return [0.8, 0.2];
     case 'log': return [q.len / 2, 0.24];
     case 'pillar': return [0.24, 0.24];
@@ -139,7 +159,7 @@ export function routeBits(t: Terrain): RouteBit[] {
     const p = q.kind === 'gabion' ? along(t, q) : besideXZ(t.meta, q.at, q.off, q.on);
     // 正面：道の側。along は登ってくる人の側
     const f = q.face !== undefined ? [Math.sin((q.face * Math.PI) / 180), -Math.cos((q.face * Math.PI) / 180)] : q.along ? [-p.dx, -p.dz] : q.off > 0 ? [p.dz, -p.dx] : [-p.dz, p.dx];
-    out.push({ kind: q.kind, x: p.x, z: p.z, yaw: Math.atan2(f[0], f[1]), len: q.len ?? 1.8, text: q.text, look: q.look, h: q.h, up: q.up });
+    out.push({ kind: q.kind, x: p.x, z: p.z, yaw: Math.atan2(f[0], f[1]), len: q.len ?? 1.8, text: q.text, look: q.look, h: q.h, up: q.up, hang: q.hang });
   }
   if (R === 'alps') {
     const a = besideXZ(t.meta, [...CABLE.from, 0], 0), b = besideXZ(t.meta, [...CABLE.over, 0], 0), l = Math.hypot(b.x - a.x, b.z - a.z), dx = (b.x - a.x) / l, dz = (b.z - a.z) / l, y = (d: number) => CABLE.y0 + ((CABLE.y1 - CABLE.y0) * d) / l;

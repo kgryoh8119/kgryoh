@@ -20,7 +20,7 @@ const OSM_POSTS: LL[] = [
  * 現地の板の字に合わせる道標（記録と案内の写真で読めた字。道のりは板のまま）。az は板の向き（方位）。
  * 近く（r m）に計算で作った道標があれば、同じ向きの板の字を置きかえる。なければ、ここに立てる
  */
-const FIXED: { region: string; at: LL; r: number; yari?: boolean; tag?: string; arms?: [name: string, km: number, az: number][]; side?: 1 | -1 }[] = [
+const FIXED: { region: string; at: LL; r: number; yari?: boolean; blue?: boolean; tag?: string; arms?: [name: string, km: number, az: number][]; side?: 1 | -1 }[] = [
   // 大倉尾根：雑事場ノ平、一本松、天神尾根分岐、金冷シ
   { region: 'tanzawa', at: [35.418070, 139.162257], r: 5, side: -1, arms: [['塔ノ岳', 4.7, 345]] },
   { region: 'tanzawa', at: [35.423386, 139.165253], r: 5, arms: [['塔ノ岳', 4, 22], ['大倉バス停', 3, 202]] },
@@ -39,6 +39,11 @@ const FIXED: { region: string; at: LL; r: number; yari?: boolean; tag?: string; 
   { region: 'alps', at: [36.31464, 137.6985], r: 20, yari: true, tag: '一ノ俣' },
   { region: 'alps', at: [36.31616, 137.6951], r: 20, yari: true, tag: '二ノ俣' },
   { region: 'alps', at: [36.33055, 137.67053], r: 20, yari: true, tag: '大曲り' },
+  // 横尾〜涸沢〜北穂高岳：岩小屋跡、涸沢ヒュッテと涸沢小屋の分かれ、涸沢小屋の角、南峰と北峰の分かれ（字は記録の写真から）
+  { region: 'alps', at: [36.301542, 137.691484], r: 8, arms: [['横尾', 1.3, 173], ['涸沢', 0, 353]] },
+  { region: 'alps', at: [36.294850, 137.664270], r: 25, yari: true, arms: [['涸沢ヒュッテ', 0, 222], ['涸沢小屋', 0, 300]] },
+  { region: 'alps', at: [36.295771, 137.660848], r: 12, arms: [['北穂', 0, 27], ['奥穂', 0, 204]] },
+  { region: 'alps', at: [36.302230, 137.652206], r: 25, blue: true, arms: [['北穂高岳', 0.2, 20], ['涸沢', 1.9, 164], ['奥穂高岳', 2.3, 240]] },
   { region: 'alps', at: [36.318205, 137.683330], r: 3, side: -1, yari: true, tag: '槍沢ロッヂ', arms: [['槍ヶ岳', 5.9, 306]] },
 ];
 
@@ -72,6 +77,8 @@ export interface GuidePost {
   sure: boolean;
   /** 槍沢の道標：焦げ茶の柱と板に白い字、下に黄色の帯。tag は柱の黄色い地名札 */
   yari?: boolean;
+  /** 青い矢羽の板 */
+  blue?: boolean;
   tag?: string;
   tricky?: string;
 }
@@ -179,7 +186,7 @@ export function buildGuideposts(t: Terrain): GuidePost[] {
       const own = f.arms.map(arm), rest = q.arms.filter((a) => own.every((b) => a.name !== b.name && a.dx * b.dx + a.dz * b.dz < 0.8));
       q.arms = [...own, ...rest].sort((a, b) => a.km - b.km);
     }
-    q.yari = f.yari; q.tag = f.tag;
+    q.yari = f.yari; q.blue = f.blue; q.tag = f.tag;
   }
   return out;
 }

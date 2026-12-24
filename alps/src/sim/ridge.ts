@@ -22,7 +22,7 @@ const THROUGH = ['北穂高岳', '西穂高岳', '間ノ岳', '西穂独標', '�
  * 寄せた登山道と、頂に合わせた山の点も返す
  */
 export function buildRidge<P extends { name: string; kind: string; x: number; z: number }>(h: Float32Array, nx: number, nz: number, cell: number,
-  base: (x: number, z: number) => number, paths: Line[], places: P[]): { ridge: FineDem; paths: Line[]; places: P[]; cliffs: number[] } {
+  base: (x: number, z: number) => number, paths: Line[], places: P[], fixed: (L: Line) => boolean = () => false): { ridge: FineDem; paths: Line[]; places: P[]; cliffs: number[] } {
   const { h: raw, mask } = decodeDem(D), W = D.nx, H = D.nz, N = W * H;
   // 範囲のふちからの距離 → 効き方
   const e = edgeDist(D, mask);
@@ -58,7 +58,7 @@ export function buildRidge<P extends { name: string; kind: string; x: number; z:
     return { ...p, x: D.x0 + (best % W) * STEP, z: D.z0 + Math.floor(best / W) * STEP };
   });
   const tops = outPlaces.filter((p) => p.kind === 'peak' && SUMMITS[p.name]);
-  const outPaths = snapPaths(pullToTops(paths, outPlaces.filter((p) => p.kind === 'peak' && THROUGH.includes(p.name))), T, e, tops);
+  const outPaths = snapPaths(pullToTops(paths, outPlaces.filter((p) => p.kind === 'peak' && THROUGH.includes(p.name))), T, e, tops, fixed);
   bench(outPaths, T, e);
   for (const [k, y] of crowns) crown(k, y); // 道をならして低くなった頂を戻す
   // 15 m 格子の点（細かい格子の点と重なる）も同じ高さに。遠くから見た形と、斜面の分け方に使う
@@ -121,13 +121,13 @@ function sampler(a: Float32Array) {
  * 地図の道を、±14 m の中で歩きやすい所へ寄せる。4 m おきに、道に直角なずれ o を動的計画法で選ぶ：
  * 横に傾かない（稜線・岩棚の上）・急に上下しない・もとの線から離れすぎない・ふらつかない
  */
-function snapPaths(paths: Line[], T: Float32Array, e: Float32Array, tops: { x: number; z: number }[]): Line[] {
+function snapPaths(paths: Line[], T: Float32Array, e: Float32Array, tops: { x: number; z: number }[], fixed: (L: Line) => boolean): Line[] {
   const hAt = sampler(T), eAt = sampler(e), DS = 4, O = 14, K = 2 * O + 1;
   const ends = new Map<string, number>(), key = (p: [number, number]) => `${Math.round(p[0])},${Math.round(p[1])}`;
   // ほかの道の途中・端につながる点は動かさない
   for (const L of paths) L.forEach((p) => ends.set(key(p), (ends.get(key(p)) ?? 0) + 1));
   return paths.map((L) => {
-    if (!L.some((p) => eAt(p[0], p[1]) > 40)) return L;
+    if (fixed(L) || !L.some((p) => eAt(p[0], p[1]) > 40)) return L;
     // 4 m おきの点。もとの線の点のうち、ほかの道と共有する点は必ず残す
     const P: { x: number; z: number; pin: boolean }[] = [];
     L.forEach((p, i) => {
