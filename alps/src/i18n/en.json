@@ -4148,7 +4148,7 @@
 "同意した人の分だけ": "only for people who agree",
 "数えます。選ばなくても、断っても、ゲームは同じように遊べます。": ". The game plays the same if you decline or don't choose.",
 "数えるもの": "What is counted",
-"1 件に残すのは、ゲームの中の場所（いちばん近い地名と、100 m きざみの位置・標高）、山域、コース、季節、数えた年と月、ゲームの版です。": "Each entry keeps the place in the game (nearest place name, position to the nearest 100 m, and elevation), the region, course, season, the year and month it was counted, and the game version.",
+"1 件に残すのは、ゲームの中の場所（いちばん近い地名とそこまでの距離、100 m きざみの位置、10 m きざみの標高）、山域、コース、季節、数えた年と月、ゲームの版です。": "Each entry keeps the place in the game (nearest place name and the distance to it, position to the nearest 100 m, elevation to the nearest 10 m), the region, course, season, the year and month it was counted, and the game version.",
 "数えないもの": "What is not counted",
 "あなたの名前・アカウント・いまいる場所・端末のことは残しません。写真・メモ・思い出・主人公のことも入れません。 自分の山行記録（GPX）で歩いた山行、チュートリアル、眺めるモード、確認モードは数えません。": "Your name, account, real location and device details are not kept. Photos, notes, memories and your character are not included either. Walks on your own GPX tracks, the tutorial, \"Just watch\" and View mode are not counted.",
 "置く場所": "Where it is kept",
