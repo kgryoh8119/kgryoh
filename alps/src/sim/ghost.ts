@@ -150,19 +150,32 @@ export function fitTrack(t: Terrain, g: Gpx): TrackFit | { why: string } {
   };
 }
 
-/** 記録の点を順に、道の上の位置へ。往復の道では、歩いた長さに合う方を選ぶ */
+/** 記録の点を順に、道の上の位置へ。道の上を後戻りしない並べ方のうち、ずれの合計がいちばん小さいもの（往復の道でも、行きと帰りを取りちがえない） */
 function follow(r: Route, P: { x: number; z: number }[], cum: number[], i0: number) {
-  const at: number[] = [];
-  let i = i0, walked = 0;
-  for (let k = 0; k < P.length; k++) {
-    const go = k ? cum[k] - walked : 0;
-    let best = i, bc = Infinity;
-    for (let j = i; j < r.pts.length && r.pts[j].s - r.pts[i].s < go * 1.6 + 60; j++) {
-      const c = Math.hypot(r.pts[j].x - P[k].x, r.pts[j].z - P[k].z) + 0.12 * Math.abs(r.pts[j].s - r.pts[i].s - go);
-      if (c < bc) { bc = c; best = j; }
+  // 10 m ごと（長い記録では全体で 2000 点まで）の点で決めて、あいだは順に割りふる
+  const gap = Math.max(10, cum[cum.length - 1] / 2000), use = [0];
+  for (let k = 1; k < P.length; k++) if (cum[k] - cum[use[use.length - 1]] >= gap || k === P.length - 1) use.push(k);
+  const R = r.pts, n = R.length - i0, m = use.length, from = new Uint16Array(m * n);
+  let C = new Float64Array(n);
+  for (let a = 0; a < m; a++) {
+    const p = P[use[a]], D = new Float64Array(n);
+    let lo = 0;
+    for (let j = 0; j < n; j++) {
+      if (C[j] < C[lo]) lo = j;
+      const q = R[i0 + j], d = Math.min(150, Math.hypot(q.x - p.x, q.z - p.z));
+      from[a * n + j] = lo; D[j] = C[lo] + d * d;
     }
-    if (best > i) { i = best; walked = cum[k]; }
-    at.push(i);
+    C = D;
+  }
+  let j = 0;
+  for (let q = 1; q < n; q++) if (C[q] < C[j]) j = q;
+  const got = new Array<number>(m);
+  for (let a = m - 1; a >= 0; a--) { got[a] = i0 + j; j = from[a * n + j]; }
+  const at: number[] = [];
+  for (let k = 0, a = 0; k < P.length; k++) {
+    while (a < m - 1 && use[a + 1] <= k) a++;
+    const f = a < m - 1 ? (cum[k] - cum[use[a]]) / (cum[use[a + 1]] - cum[use[a]] || 1) : 0;
+    at.push(Math.round(got[a] + ((got[a + 1] ?? got[a]) - got[a]) * f));
   }
   return at;
 }

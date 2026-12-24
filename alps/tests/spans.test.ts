@@ -80,6 +80,23 @@ describe('形を調べた短い橋', () => {
       expect(p.hp, `${n} ${way}`).toBeGreaterThan(98);
     }
   }, 120_000);
+  it('手すりに斜めに当たっても、滑り出さず、止まりもしない', () => {
+    for (const { t, s, n } of all) for (const k of [30, 60]) {
+      const g = newGame({ terrain: cloneTerrain(t), weather: 'clear', startHour: 9, seed: 3, stops: t.region.id === 'alps' ? undefined : ['塔ノ岳'] }), p = g.player;
+      g.timeScale = 1; g.auto = false;
+      [p.x, p.z] = spanXZ(s, 0.8, 0); p.y = standY(g.terrain, p.x, p.z); p.speed = 0;
+      const a = (k * Math.PI) / 180, mx = s.dx * Math.cos(a) - s.dz * Math.sin(a), mz = s.dz * Math.cos(a) + s.dx * Math.sin(a);
+      let far = 0;
+      for (let i = 0; i < 360; i++) {
+        const x = p.x, z = p.z;
+        step(g, { ...NO_INPUT, mx, mz }, 1 / 60);
+        const d = Math.hypot(p.x - x, p.z - z); far += d;
+        expect(d, `${n} ${k}° ${i}`).toBeLessThan(0.06);
+        if (spanUV(s, p.x, p.z)[0] > s.len - 0.5) break;
+      }
+      expect(far, `${n} ${k}°`).toBeGreaterThan(k === 30 ? Math.min(s.len - 1.4, 2) : 0.6);
+    }
+  });
   it('沢は橋の真ん中の下を流れ、床と流れには草を生やさない', () => {
     for (const { t, s, n } of all) {
       expect(spanNoPlant([s], ...spanXZ(s, s.len / 2, 0)), n).toBe(true);

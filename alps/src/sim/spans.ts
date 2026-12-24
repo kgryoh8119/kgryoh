@@ -200,8 +200,8 @@ export function spanBlock(S: Span[], x0: number, z0: number, x1: number, z1: num
     const [u0, v0] = spanUV(s, x0, z0), [u, v] = spanUV(s, x1, z1), R = Math.max(0.25, s.w / 2 - 0.22), sg = Math.sign(v) || 1;
     if (u < 0 || u > s.len) continue;
     const to = (p: number, q: number, why?: string) => { const [x, z] = spanXZ(s, p, q); return { x, z, why }; };
-    // 早送りの 1 歩（数 m）で端から入ってくるときは、少しくらい横にずれていても床の上へ
-    if ((u0 < 0 || u0 > s.len) && Math.abs(v) > R && Math.abs(v) < s.w / 2 + 0.6) return to(u, sg * R);
+    // 早送りの 1 歩（数 m）で端から入ってくるときは、少しくらい横にずれていても床の上へ。自動で歩いているときは、橋のすぐ横を沢底へ下りて行かないように、いつも
+    if ((auto || u0 < 0 || u0 > s.len) && Math.abs(v) > R && Math.abs(v) < s.w / 2 + 0.6) return to(u, sg * R);
     if (Math.abs(v0) <= s.w / 2 && Math.abs(v) > R) return to(u, sg * R); // 端に沿って歩く
     if (Math.abs(v0) > s.w / 2 && Math.abs(v) <= s.w / 2) {
       // たもとの脇からは、床へ寄せる。真ん中あたりの横からは入れない（自動で歩いているときは、橋の下で止まり続けないように上げる）

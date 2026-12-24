@@ -4,7 +4,7 @@ import { kappaBlock } from './kappabashi.ts';
 import { myoBlock } from './myojin.ts';
 import { yokBlock } from './yokoo.ts';
 import { shiBlock } from './shinmura.ts';
-import { spanBlock } from './spans.ts';
+import { spanBlock, spanOn, spanUV } from './spans.ts';
 import { tasBlock } from './tashiro.ts';
 import { taishoBlock } from './taisho.ts';
 import { okuBlock } from './okumiya.ts';
@@ -597,6 +597,9 @@ function boardAhead(s: GameState, i: number): boolean {
   return false;
 }
 
+/** 短い橋の上か、そのたもと。先の点へ斜めに向かうと、手すりに当たって進まなくなる */
+const spanAhead = (s: GameState) => s.terrain.spans.some((b) => { const [u, v] = spanUV(b, s.player.x, s.player.z); return u > -3 && u < b.len + 1 && Math.abs(v) < 3; });
+
 function autoDir(s: GameState): [number, number] | null {
   const r = s.route, p = s.player;
   if (!r) return null;
@@ -641,7 +644,7 @@ function autoDir(s: GameState): [number, number] | null {
   // 木道も同じ：板の幅は 60 cm ほどなので、4 m 先をめざして角を切ると板から 1 m も外れる
   const Y = s.terrain.yari;
   const nearYari = !!Y && Math.abs(p.x - Y.x) < 110 && Math.abs(p.z - Y.z) < 110;
-  if (nearYari || boardAhead(s, i0)) {
+  if (nearYari || boardAhead(s, i0) || spanAhead(s)) {
     let lim = cap;
     if (lim <= i0) {
       if (Math.hypot(P[lim].x - p.x, P[lim].z - p.z) >= 3) return [P[lim].x - p.x, P[lim].z - p.z];
@@ -763,7 +766,9 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
   // 2 m 先の高さで急さを見る。自動歩行でめざす点（ハシゴの端など）がもっと近いときは、その点の先の岩壁を見ないように近くを見る
   const look = autoTo ? clamp(autoTo, 0.6, 2) : 2;
   const hb = (x: number, z: number) => walkBase(t, x, z);
-  const g = (hb(p.x + dx * look, p.z + dz * look) - hb(p.x, p.z)) / look;
+  // 短い橋の上では、手すりの外（沢の底）ではなく、手すりに沿った先の床を見る
+  const rail = t.spans.length && spanOn(t.spans, p.x, p.z) ? spanBlock(t.spans, p.x, p.z, p.x + dx * look, p.z + dz * look) : null;
+  const g = ((rail ? hb(rail.x, rail.z) : hb(p.x + dx * look, p.z + dz * look)) - hb(p.x, p.z)) / look;
   p.grade = g;
   p.heading = bw ? bw.face : Math.atan2(dx, dz);
   const here = groundAt(t, p.x, p.z), ahead = groundAt(t, p.x + dx * look, p.z + dz * look);
@@ -871,7 +876,10 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
   if (fj) v = Math.min(v, fj.cap);
   // 速さは急に変えない：地面の種類や傾きが変わる所で 1 コマに 0.6 m/s も飛び、歩きがガクガクして見えていた。
   // 人が歩き出す・ゆるめるときの加速（上げ 1.0・下げ 1.6 m/s²）で追う
-  v = clamp(v, p.speed - 1.6 * dt, p.speed + 1.0 * dt);
+  // 壁や手すりに沿って横へ動いているあいだは、実際に進んだ速さではなく、足の速さから続ける（毎コマ遅くなって、止まってしまうため）
+  const w = s as GameState & { gait?: [number, number] };
+  const v0 = w.gait && w.gait[0] === p.speed ? w.gait[1] : p.speed;
+  v = clamp(v, v0 - 1.6 * dt, v0 + 1.0 * dt);
   let nx = p.x + dx * v * dt, nz = p.z + dz * v * dt;
   nx = clamp(nx, 3, t.width - 3);
   nz = clamp(nz, 3, t.depth - 3);
@@ -930,7 +938,9 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
   const dh = walkBase(t, nx, nz) - walkBase(t, p.x, p.z);
   if (dh > 0) s.stats.up += dh; else s.stats.down -= dh;
   p.x = nx; p.z = nz; p.y = ny;
-  p.speed = moved / dt;
+  // 木・壁・手すりに押し出されて動いた分は、歩く速さに入れない（入れると、次のコマからその速さで滑り続ける）
+  p.speed = Math.min(moved / dt, v);
+  w.gait = p.speed > v * 0.3 ? [p.speed, v] : undefined;
   p.moving = moved > 1e-3;
   offMoved(s, moved, here);
   if (p.moving) legsMoved(s, moved, g, kg, say, !!fj && g < 0);

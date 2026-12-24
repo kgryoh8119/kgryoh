@@ -135,8 +135,8 @@ const DETAILED: Record<string, HutSite> = {
       { e: 5.4, s: -33, L: 16, W: 2.8, az: 17, fl: 1, small: true, flat: true, y: 3082.2, mat: 'block', win: 'none', door: false, wall: [150, 146, 140], roof: [186, 184, 180] }, // 北館と西館のあいだの中庭の、灰色の平らな屋根（通路と見た。推定）
       { e: 12.9, s: -5.3, L: 2.4, W: 2.6, az: 110, fl: 1, small: true, front: 20, pitch: 0.42, y: 3078.05, mat: 'board', win: 'none', door: 'glass', skirt: true, wall: [150, 88, 64] }, // 南館の東の壁に付く、切妻の小屋（本館との間）
       { e: -7.85, s: -38.2, L: 5.5, W: 4.3, az: 96, fl: 1, small: true, flat: true, sheet: true, y: 3082.2, h: 3.1, skirt: true, mat: 'board', win: 'none', door: false, wall: [170, 106, 76], roof: [202, 214, 220] }, // 西館の張り出しの南の、青白い平らな屋根（壁と用途は推定）
-      { e: 8.6, s: -46.7, L: 6, W: 2.5, az: 91, fl: 1, small: true, flat: true, sheet: true, y: 3086.2, h: 1.5, mat: 'block', win: 'none', door: false, wall: [176, 170, 156], roof: [220, 212, 190] }, // 別館の南の、白っぽい平らな屋根（真上の写真だけ。高さと用途は推定）
-      { e: 13.2, s: -46.7, L: 2.8, W: 2.6, az: 91, fl: 1, small: true, flat: true, sheet: true, y: 3086.2, h: 1.8, mat: 'panel', win: 'none', door: false, wall: [214, 212, 204], roof: [236, 236, 230] }, // その東の、いちばん白い所
+      { e: 8.6, s: -46.7, L: 6, W: 2.5, az: 91, fl: 1, small: true, flat: true, sheet: true, y: 3085.6, h: 2.1, mat: 'block', win: 'none', door: false, wall: [176, 170, 156], roof: [220, 212, 190] }, // 別館の南の、白っぽい平らな屋根（真上の写真だけ。高さと用途は推定）
+      { e: 13.2, s: -46.7, L: 2.8, W: 2.6, az: 91, fl: 1, small: true, flat: true, sheet: true, y: 3085.6, h: 2.4, mat: 'panel', win: 'none', door: false, wall: [214, 212, 204], roof: [236, 236, 230] }, // その東の、いちばん白い所
       // 本館の正面に付く造り（床は本館と同じ高さ）と、南館の前の貯水タンク
       { e: 15.3, s: -18.9, L: 3, W: 1.7, az: 20, fl: 1, small: true, front: 110, y: 3080.45, bit: 'porch', board: true },
       { e: 14.45, s: -13.75, L: 3.8, W: 3.6, az: 20, fl: 1, small: true, front: 110, y: 3080.5, bit: 'bay' },

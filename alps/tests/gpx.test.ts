@@ -62,12 +62,12 @@ describe('道への当てはめ', () => {
       expect(q.f.route.stops.at(-1)!.name).toBe(q.r.stops.at(-1)!.name);
       expect(q.f.onTrail).toBeGreaterThan(0.95);
       expect(q.f.ghost.date).toBe('2025年8月11日');
-      // どの時刻も、元の記録の場所から 150 m 以内
+      // どの時刻も、元の記録の場所から 100 m 以内
       const K = q.f.ghost.key;
       for (let i = 1; i < K.length; i++) { expect(K[i][0]).toBeGreaterThan(K[i - 1][0]); expect(K[i][1]).toBeGreaterThanOrEqual(K[i - 1][1]); }
       let worst = 0;
       for (const p of q.r.pts.filter((_, i) => i % 20 === 0)) { const w = ghostPose(q.f.ghost, 6 + 1 / 6 + (p.s / q.r.length) * q.r.hours); worst = Math.max(worst, Math.hypot(w.x - p.x, w.z - p.z)); }
-      expect(worst).toBeLessThan(150);
+      expect(worst).toBeLessThan(100);
     });
   }
   it('時刻のない記録は、コースタイムで歩く', () => {
