@@ -31,6 +31,10 @@ describe('英語の辞書', () => {
     const core = decodeCore(JSON.parse(readFileSync(new URL('core.json', D), 'utf8')), new Uint8Array(readFileSync(new URL('core.bin.gz', D))));
     expect(buildTerrain(core, 'summer').places.map((p) => p.name).filter((n) => JA.test(toEn(n)))).toEqual([]);
   });
+  it('スマホでキーの案内を外した文も、英語になる', () => {
+    expect(toEn('で写真が撮れます。山頂では山頂標柱と一緒に。撮った写真は登山手帳のアルバムに残ります。')).toMatch(/^ ?takes a photo\./);
+    expect(toEn('（B キー）で写真が撮れます。山頂では山頂標柱と一緒に。撮った写真は登山手帳のアルバムに残ります。')).toContain('(B key)');
+  });
   it('語順の入れかえ・区切り・頭の絵文字', () => {
     expect(toEn('燕山荘まで 1.2 km・約45分')).toBe('1.2 km to Enzanso (hut) · about 45 min');
     expect(toEn('滑りにくい（-20%）・少し速い・25,000 円')).toBe('Less slippery (−20%) · a little faster · ¥25,000');

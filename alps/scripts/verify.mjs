@@ -331,12 +331,24 @@ async function iphone(name) {
   // カメラの視点：輪の「視点」で、うしろ（9 m）と近く（4 m）を行き来する。景色を見て戻っても、選んだ視点のまま
   const camTo = (d) => page.waitForFunction((q) => { const c = window.__alps.view.cam; return c.mode === 'follow' && Math.abs(c.dist - q) < 0.1; }, d, { timeout: 8000 }).then(() => true, () => false);
   const ringTap = async (id) => { await page.tap('#aRing'); await wait(400); await page.tap(id); await wait(300); };
+  // 歩き始めの案内「歩きが遅く感じたら」：歩くと出て、視点を選ぶと少しあとに消え、もう出ない
+  const camHint = () => page.evaluate(() => { const h = document.getElementById('hint'); return !h.classList.contains('hidden') && h.querySelector('.hTitle').textContent === '歩きが遅く感じたら'; });
+  const setAuto = (on) => page.evaluate((v) => { const a = window.__alps; if (a.state.auto !== v) a.act('auto'); }, on);
+  let told = false;
+  await setAuto(true);
+  // この画面は実際より遅く進むので、長めに待つ。ほかのヒントは「わかった」で閉じる
+  for (let i = 0; i < 480 && !(told = await camHint()); i++) { await page.evaluate(() => { const h = document.getElementById('hint'); if (!h.classList.contains('hidden') && h.querySelector('.hTitle').textContent !== '歩きが遅く感じたら') h.querySelector('.hOk').click(); }); await wait(250); }
+  await setAuto(false); await wait(300); if (told) await shot('i3-camhint');
+  ok('歩き始めに、視点の案内が出る', told);
   await ringTap('#aCam');
   const nearOk = await camTo(4); await shot('i3-near');
   await ringTap('#aLook'); await ringTap('#aLook');
   ok('「視点」で近く低くなり、景色から戻っても残る', nearOk && await camTo(4));
   await ringTap('#aCam');
   ok('もう一度「視点」で、うしろの視点へ戻る', await camTo(9));
+  for (let i = 0; i < 60 && await camHint(); i++) await wait(250);
+  await setAuto(true); await wait(6000); const again = await camHint(); await setAuto(false); await wait(300);
+  ok('視点の案内は、もう出ない', !again && await page.evaluate(() => JSON.parse(localStorage.getItem('alps-hints')).seen.includes('cam')));
   // 向きの切り替え
   for (const [n, v] of [['横', L], ['縦', D.viewport]]) {
     await page.setViewportSize(v); await wait(1500);

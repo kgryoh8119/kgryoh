@@ -3,6 +3,8 @@
 import type { GameEvent, GameState } from '../sim/state.ts';
 import { thirstPct, ENERGY_MAX } from '../sim/physio.ts';
 import { has } from '../sim/gear.ts';
+import { noKeys } from '../i18n/keys.ts';
+import { comfort } from './comfort.ts';
 
 interface HintDef {
   id: string;
@@ -12,8 +14,10 @@ interface HintDef {
   text: string;
   /** 光らせるボタン */
   at?: string;
-  /** 山の中で、この条件になったら出す（t は山行を始めてからの実時間・秒） */
-  when?: (s: GameState, t: number) => boolean;
+  /** 山の中で、この条件になったら出す（t は山行を始めてからの実時間・秒。w はそのうち歩いていた秒数） */
+  when?: (s: GameState, t: number, w: number) => boolean;
+  /** できごとやほかの札が出ていないときだけ出す。出してすぐできごとが起きたら引っこめて、あとで出し直す */
+  quiet?: boolean;
 }
 
 // 指で操作する端末か。(pointer: coarse) が立たない環境（一部の WebView など）もあるので、マウスのない画面（hover: none）で
@@ -21,16 +25,19 @@ interface HintDef {
 const touch = typeof matchMedia !== 'undefined' && (matchMedia('(pointer: coarse)').matches
   || (matchMedia('(hover: none)').matches && typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0));
 
-/** 指で操作する端末では、キーボードの案内（「（K キー）」「（Space）」など）を外す */
-export const noKeys = (html: string) => html.replace(/（(?:[A-Z]|Space)(?: ?キー)?）/g, '');
-
-const HINTS: HintDef[] = [
+export const HINTS: HintDef[] = [
   {
     id: 'walk', icon: '🥾', title: '歩き方', at: 'aAuto',
     text: touch
       ? '画面の左下を指でなぞると歩けます。<b>「▶ 自動で歩く」</b>を押すと、決めたルートを自分でたどります（小屋の前でも止まります）。'
       : '<b>WASD・矢印キー</b>で歩けます。<b>「▶ 自動で歩く」（Space）</b>を押すと、決めたルートを自分でたどります（小屋の前でも止まります）。',
     when: () => true,
+  },
+  {
+    // ×1 は実際の歩く速さなので、うしろ 9 m からだと遅く見える。視点を選べることを、歩き始めに一度だけ知らせる
+    id: 'cam', icon: '🎥', title: '歩きが遅く感じたら', at: 'aCam', quiet: true,
+    text: '<b>「🎥 視点」</b>（Z キー）を押すと、カメラが近く低くなり、地面が速く流れて見えます。もう一度押すと元に戻ります。いつもは<b>「◎ 行動」</b>の中にあります。',
+    when: (_s, _t, w) => comfort.cam === 'back' && w > 3,
   },
   {
     id: 'vitals', icon: '❤', title: '体のようす', at: 'vitals',
@@ -90,6 +97,8 @@ const HINTS: HintDef[] = [
 ];
 
 const KEY = 'alps-hints';
+/** 自分で消える長さと、教えたボタンを押してから消えるまでの長さ（秒） */
+const READ = 22, DONE = 5;
 
 export interface Hints {
   /** 山の中で毎フレーム（止まっているあいだは呼ばない） */
@@ -104,7 +113,7 @@ export interface Hints {
   setOn(v: boolean): void;
   /** もう一度最初から */
   reset(): void;
-  /** チュートリアルで教えたものは、もう出さない */
+  /** チュートリアルで教えたもの・もう自分で使ったものは、出さない（出ていれば、少しあとに消す） */
   markSeen(ids: string[]): void;
 }
 
@@ -114,7 +123,9 @@ export function createHints(): Hints {
   const seen = new Set(saved.seen);
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ off: saved.off, seen: [...seen] })); } catch { /* 保存できない */ } };
   const queue: string[] = [];
-  let shown: string | null = null, shownT = 0, tripT = 0, gap = 0, sliding = false;
+  let shown: string | null = null, shownT = 0, tripT = 0, walkT = 0, gap = 0, sliding = false;
+  /** できごと（×1 に留めているあいだ）や、画面のまん中に出る札・知らせがあるか */
+  const busy = (s: GameState) => !!s.held || !!s.slowReason || !!document.querySelector('#banner.on, #help:not(.hidden), #repel:not(.hidden), #bearCard:not(.hidden)');
 
   const card = document.createElement('aside');
   card.id = 'hint';
@@ -173,22 +184,32 @@ export function createHints(): Hints {
   return {
     update(s, dt) {
       tripT += dt;
+      if (s.player.moving) walkT += dt;
       // 滑落のあいだは出さない（止めるボタンの邪魔をしない）。止まったあとに滑落のヒント
       if (s.player.mode === 'slide') { sliding = true; if (shown) hide(); return; }
       if (sliding) { sliding = false; if (want('slide')) queue.unshift('slide'); }
       if (shown) {
         shownT += dt;
+        // 読む前にできごとが起きたら、引っこめる（まだ見ていないことにして、静かになったら出し直す）
+        if ((s.held || s.slowReason) && HINTS.find((q) => q.id === shown)?.quiet) {
+          if (shownT < 5) { seen.delete(shown); save(); }
+          hide();
+          return;
+        }
         // 読む時間をとって、しばらくしたら自分で消える
-        if (shownT > 22) hide();
+        if (shownT > READ) hide();
         return;
       }
       if (saved.off) return;
       // 地震・転倒・できごとのすぐあとは、新しいヒントを出さない（画面が混み合わないように）
       if (s.quake || s.player.mode === 'down' || s.calm > 0) return;
       if (gap > 0) { gap -= dt; return; }
-      for (const h of HINTS) if (h.when && want(h.id) && h.when(s, tripT)) queue.push(h.id);
+      const b = busy(s);
+      for (const h of HINTS) if (h.when && want(h.id) && !(h.quiet && b) && h.when(s, tripT, walkT)) queue.push(h.id);
       // 出す順は、条件がそろった順（同時なら一覧の順）
-      const id = queue.shift();
+      const id = queue.shift(), h = HINTS.find((q) => q.id === id);
+      // 順番を待つあいだにできごとが起きた・もう視点を選んだときは、出さない（条件がそろえば、また並ぶ）
+      if (h?.quiet && (b || !h.when?.(s, tripT, walkT))) return;
       if (id && !seen.has(id)) show(id);
     },
     event(e) {
@@ -204,11 +225,11 @@ export function createHints(): Hints {
       }
     },
     // 出発してすぐは景色を見てもらい、最初は「歩き方」から
-    start() { tripT = 0; queue.length = 0; sliding = false; if (shown) hide(); gap = 1.5; },
+    start() { tripT = 0; walkT = 0; queue.length = 0; sliding = false; if (shown) hide(); gap = 1.5; },
     hide() { if (shown) hide(); },
     on: () => !saved.off,
     setOn(v) { saved.off = !v; save(); if (!v && shown) hide(); },
     reset() { seen.clear(); saved.off = false; save(); },
-    markSeen(ids) { for (const id of ids) seen.add(id); save(); },
+    markSeen(ids) { for (const id of ids) seen.add(id); save(); if (shown && ids.includes(shown)) shownT = Math.max(shownT, READ - DONE); },
   };
 }

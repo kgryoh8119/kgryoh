@@ -4,7 +4,7 @@
 import type { GameEvent, GameState } from '../sim/state.ts';
 import type { Action } from '../sim/game.ts';
 import type { SheetKind } from './hud.ts';
-import { noKeys } from './hints.ts';
+import { noKeys } from '../i18n/keys.ts';
 
 const KEY = 'alps-tutorial';
 export const TUTORIAL_COURSE = 'maruyama';

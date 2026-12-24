@@ -3,6 +3,7 @@
 // 辞書の {} は入れかわる所。英語では {0} {1} … で順番を入れかえられる
 import EN from './en.json';
 import PLACES from './places.json';
+import { noKeys, noKeysEn } from './keys.ts';
 import { saveUnits, toUS, units, type Units } from './units.ts';
 
 export type Lang = 'ja' | 'en';
@@ -43,6 +44,8 @@ function load() {
     const lits = k.split('{}');
     list.push({ lits, en: v, n: lits.join('').length });
   }
+  // スマホでは「（K キー）」などを外して出すので、外した形でも引けるように
+  for (const [k, v] of [...exact]) { const a = noKeys(k); if (a !== k && a && !exact.has(a)) exact.set(a, noKeysEn(v)); }
   // 「夏山（8月上旬）」を「夏山」だけで出す所のために、かっこの前だけの形も覚えておく
   for (const [k, v] of [...exact]) {
     const a = /^([^（]+)（[^（）]*）$/.exec(k), b = /^([^(]+?) ?\([^()]*\)$/.exec(v);

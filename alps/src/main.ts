@@ -157,7 +157,7 @@ const hud = createHud({
   setStarLines: (on) => setStarPref(on),
   quit: () => { dropWalk(); toTitle(); },
   getQuality: () => view.quality,
-  comfort: (p) => { setComfort(p); if (p.cam) view.setCamHome(CAM_HOME[p.cam], !check?.drone); view.setComfort(comfort.calm, WIDTH_DEG[comfort.width]); view.setSaver(comfort.saver); view.setCliffEdge(comfort.cliff === 'foot'); },
+  comfort: (p) => { setComfort(p); if (p.cam) { view.setCamHome(CAM_HOME[p.cam], !check?.drone); hints.markSeen(['cam']); } view.setComfort(comfort.calm, WIDTH_DEG[comfort.width]); view.setSaver(comfort.saver); view.setCliffEdge(comfort.cliff === 'foot'); },
   photo: () => openPhoto(),
   fx: () => fxMode,
   setFx: (m) => { fxMode = m; try { localStorage.setItem('alps-fx', m); } catch { /* 保存できない */ } },
