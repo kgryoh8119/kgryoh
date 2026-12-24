@@ -8,7 +8,7 @@ import { hash2 } from '../sim/trees.ts';
 import { inMarsh, taishoDist } from '../sim/taisho.ts';
 import { inScrub, scrubAt, SCRUB_SP } from '../sim/scrub.ts';
 import { mayTread } from '../sim/yards.ts';
-import { pondNoPlant } from '../sim/ponds.ts';
+import { wetNoPlant } from '../sim/falls.ts';
 import { LAYER_NEAR, patchMaterial, srgb } from './shared.ts';
 
 const rnd = (seed: number) => { let s = seed; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; };
@@ -321,7 +321,7 @@ export function createAlpine(): Alpine {
           // まとまって生える（むら）
           const patch = Math.max(0, 0.42 + 0.75 * t.noiseB(x / 2.1 + 40, z / 2.1)), r = hash2(gx, gz, 43);
           if (r > (g === S.SCREE ? 0.05 : g === S.MEADOW ? 0.95 : 0.8) * patch * 1.25) continue;
-          if (!inNear(x, z, 2) || (t.trailDist[i] < 14 && trailDistAt(t, x, z) < 1.1) || inScrub(t, x, z, -0.12) || mayTread(t, x, z) || pondNoPlant(t.ponds, x, z)) continue;
+          if (!inNear(x, z, 2) || (t.trailDist[i] < 14 && trailDistAt(t, x, z) < 1.1) || inScrub(t, x, z, -0.12) || mayTread(t, x, z) || wetNoPlant(t, x, z)) continue;
           const isG = hash2(gx, gz, 44) < (g === S.MEADOW ? 0.75 : 0.5), h = (isG ? 0.09 + 0.1 * hash2(gx, gz, 45) : 0.07 + 0.06 * hash2(gx, gz, 45)) * Math.min(1, (R2 - d) / 1.5 + 0.3);
           col.setScalar(0.75 + 0.45 * hash2(gx, gz, 46));
           // 秋：草もみじと、赤く色づく背の低い木（ウラシマツツジなど）

@@ -11,7 +11,8 @@ type LL = readonly [number, number];
 type UV = readonly [number, number];
 /** ichi 角材の柱と丸太の手すりの木橋、nino 鉄の桁の木橋、logs 角材を並べただけの橋、plank 車も通る板の橋、ridge やせ尾根の板の橋　wire 細いつり橋　spare 沢の石に渡した仮の板 2 枚 */
 // ford 橋はなく、流れの中の飛び石を渡る　yoko 縦の丸太に短い横木を並べて打った、手すりのない低い橋
-export type SpanStyle = 'ichi' | 'nino' | 'logs' | 'plank' | 'ridge' | 'wire' | 'spare' | 'ford' | 'yoko' | 'ike';
+// pier 岩の斜面を横切る桟橋。丸太を組んだ脚で谷側を支える
+export type SpanStyle = 'ichi' | 'nino' | 'logs' | 'plank' | 'ridge' | 'wire' | 'spare' | 'ford' | 'yoko' | 'ike' | 'pier';
 
 interface SpanDef {
   name: string;
@@ -31,6 +32,8 @@ interface SpanDef {
   rail: UV;
   /** 沢の底：流れの真ん中の u、v が 1 増えるごとの u のずれ、流れの幅の半分、岸の肩までの幅、深さ、上下流への長さ */
   bed?: { u: number; k: number; half: number; bank: number; deep: number; reach: number };
+  /** 水のない、床の下のへこみ：まん中の u、幅の半分、ふちまで、深さ、上下への長さ */
+  dent?: { u: number; half: number; bank: number; deep: number; reach: number };
   /** やせ尾根：両側が落ちる深さと、落ち切る所までの幅 */
   thin?: { deep: number; half: number };
   /** 地図の道をつなぎ直す所：道の上の 2 点と、その間に入れる点（橋の座標） */
@@ -71,6 +74,8 @@ const DEFS: Record<string, SpanDef[]> = {
     { name: '', style: 'spare', a: [36.3073411, 137.6778129], b: [36.3072986, 137.6777943], w: 0.5, up: [0.16, 0.16], lift: true, rail: [0, 0], from: [0, 0], to: [0, 0] },
     { name: '', style: 'spare', a: [36.3073589, 137.6777841], b: [36.3073165, 137.6777655], w: 0.5, up: [0.16, 0.16], lift: true, rail: [0, 0], from: [0, 0], to: [0, 0] },
     // 鏡平のひょうたん池と東の池のあいだ：厚い板 2 枚を並べた長い板の橋。両わきに白っぽい丸太の杭と緑のロープ。両端は空中写真、10 月の中ごろに外す（架ける日は推定）
+    // 大槍から槍の肩への道の桟橋（あることと形は道案内の写真から、寸法と位置は推定）。床の下は、岩の斜面のへこみ
+    { name: '槍の肩の手前の桟橋', style: 'pier', a: [36.3411201, 137.6471887], b: [36.3411174, 137.647244], w: 0.6, up: [0.12, 0.12], rail: [0, 0], dent: { u: 2.5, half: 1.1, bank: 2.4, deep: 0.8, reach: 9 }, from: [-3, 0], to: [8, 0] },
     { name: 'ひょうたん池の板の橋', style: 'ike', a: [36.346047, 137.603986], b: [36.346307, 137.604083], w: 0.62, up: [0, 0], y: [2277.08, 2277.1], lift: [[6, 20], [10, 15]], rail: [0, 0], from: [-5, 0], to: [35.5, 0] },
   ],
   tanzawa: [
@@ -124,6 +129,7 @@ export function spanHeight(S: Span[], x: number, z: number, y: number): number {
       continue;
     }
     if (s.bed) g -= s.bed.deep * along(s.bed.reach, v) * (1 - smoothstep(s.bed.half, s.bed.bank, toFlow(s, u, v)));
+    if (s.dent) g -= s.dent.deep * along(s.dent.reach, v) * (1 - smoothstep(s.dent.half, s.dent.bank, Math.abs(u - s.dent.u)));
     if (s.thin) {
       const k = smoothstep(-5, 2, u) * (1 - smoothstep(s.len - 2, s.len + 5, u));
       g -= k * (0.75 + s.thin.deep * smoothstep(0.5, s.thin.half, a) * (1 - smoothstep(s.thin.half + 2, s.thin.half + 11, a)));

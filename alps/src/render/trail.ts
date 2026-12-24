@@ -7,7 +7,8 @@ import * as THREE from 'three';
 import { bridgeWalkY } from '../sim/terrain.ts';
 import { yokOpen } from '../sim/yokoo.ts';
 import { spanNoPlant } from '../sim/spans.ts';
-import { pondNoPlant } from '../sim/ponds.ts';
+import { wetNoPlant } from '../sim/falls.ts';
+import { buildFalls } from './falls.ts';
 import { shiWalkY } from '../sim/shinmura.ts';
 import { tasWalkY } from '../sim/tashiro.ts';
 import { fallAt } from '../sim/season.ts';
@@ -20,13 +21,13 @@ import { cutAtYard, yardY } from '../sim/yardfence.ts';
 import { graniteAt, graniteRidge } from '../sim/granite.ts';
 import { mayTread } from '../sim/yards.ts';
 import { hash2 } from '../sim/trees.ts';
-import { rustLadder } from '../sim/ridgegear.ts';
+import { ladderLook } from '../sim/ridgegear.ts';
 import { FORMS, TWIN_HALF, TWIN_OFF, wayAt, wayHalf, type Way } from '../sim/ways.ts';
 import { FLOWER_SHAPES, flowerAt } from '../sim/zukan.ts';
 import { buildHosaki } from './hosaki.ts';
 import { buildHelipad } from './helipad.ts';
 import { siteDeckY, yardPlanY } from '../sim/hutplace.ts';
-import { GeoBuf, buildLadder, buildRustLadder, buildFrameStairs, buildSleeperStairs, buildSlatStairs, buildHandLine, buildPaintDash, buildStairs, buildBoardwalk, BOARD_HALF, buildRopeFence, buildBoxStairs, buildPlankStairs, buildRailStairs, buildSlatWalk, buildStakeRope, buildHalfBars, buildChain, makeDeck, deckAt, buildBridge, buildRivers, buildBench, type Deck, type RunArrays } from './structs.ts';
+import { GeoBuf, buildLadder, buildRustLadder, buildLogLadder, buildFrameStairs, buildSleeperStairs, buildSlatStairs, buildHandLine, buildPaintDash, buildStairs, buildBoardwalk, BOARD_HALF, buildRopeFence, buildBoxStairs, buildPlankStairs, buildRailStairs, buildSlatWalk, buildStakeRope, buildHalfBars, buildChain, makeDeck, deckAt, buildBridge, buildRivers, buildBench, type Deck, type RunArrays } from './structs.ts';
 
 /** 細かく作る範囲（プレイヤーからの距離 m）。これより遠くは平らな帯 */
 export const DETAIL_R = 200;
@@ -58,6 +59,8 @@ export interface TrailDetail {
   structGeo: THREE.BufferGeometry;
   /** 川の水面 */
   waterGeo: THREE.BufferGeometry;
+  /** 滝の水 */
+  fallGeo: THREE.BufferGeometry;
   /** 道の上なら面の高さ（段・ハシゴ・階段・木道・橋を含む）。外なら null */
   groundY(x: number, z: number): number | null;
   /** (x, z) の道の設備（ハシゴ・橋・鎖場など）。なければ null */
@@ -113,7 +116,7 @@ export function buildTrailDetail(
   const key = (i: number, j: number) => (j + 4096) * 8192 + (i + 4096);
   const col = new THREE.Color();
   const deco = (L: DecoList, x: number, y: number, z: number, yaw: number, sx: number, sy: number, sz: number, c: THREE.Color) => {
-    if (!onBare(t, x, z) && !spanNoPlant(t.spans, x, z) && !pondNoPlant(t.ponds, x, z)) L.push(x, y, z, yaw, sx, sy, sz, c.r, c.g, c.b);
+    if (!onBare(t, x, z) && !spanNoPlant(t.spans, x, z) && !wetNoPlant(t, x, z)) L.push(x, y, z, yaw, sx, sy, sz, c.r, c.g, c.b);
   };
 
   const zoneAt = (x: number, z: number): { zone: Zone; snow: number; i: number } => {
@@ -438,12 +441,15 @@ export function buildTrailDetail(
       }
     }
     // ---- 設備の形
-    const RA: RunArrays = { X, Z: Zs, H, walk, DX, DZ, S: SS };
+    const RA: RunArrays = { X, Z: Zs, H, walk, DX, DZ, S: SS }, bareQ = new Uint8Array(n);
     for (const [f, a, b] of ranges) {
       if (b - a < 2) continue;
       if (f === 1) {
         // 尖った頂（槍の穂先）から 60 m 以内のハシゴは 2 本並べる（穂先の専用の道のハシゴは hosaki.ts）
-        if (rustLadder(t, (X[a] + X[b]) / 2, (Zs[a] + Zs[b]) / 2)) { buildRustLadder(sb, RA, a, b, surf); continue; }
+        const look = ladderLook(t, (X[a] + X[b]) / 2, (Zs[a] + Zs[b]) / 2);
+        // 丸太のハシゴは低くて石に隠れるので、すぐ前後に岩の段を置かない
+        if (look?.log) for (let q = 0; q < n; q++) if (SS[q] > SS[a] - 1.1 && SS[q] < SS[b] + 1.1) bareQ[q] = 1;
+        if (look) { (look.log ? buildLogLadder : buildRustLadder)(sb, RA, a, b, surf); continue; }
         const sp = t.spires.find((q) => Math.hypot(q.x - X[a], q.z - Zs[a]) < 60);
         buildLadder(sb, RA, a, b, surf, sp ? 1 : 0);
       }
@@ -490,7 +496,7 @@ export function buildTrailDetail(
     // ---- 飾り
     const dens = 0.45 + 0.55 * density;
     for (let q = 1; q < n; q++) {
-      if (ft[q] === 4) continue;
+      if (ft[q] === 4 || bareQ[q]) continue;
       const x = X[q], z = Zs[q];
       const dp = Math.hypot(x - px, z - pz);
       if (dp > DECO_R * (0.6 + 0.4 * density)) continue;
@@ -655,7 +661,7 @@ export function buildTrailDetail(
           const o = side * (wide + (row ? 0.8 + 1.4 * rr(60) : 0.45 * rr(60)));
           const gx = x + nx * o, gz = z + nz * o;
           // 小屋の前の広場や建物のまわりには生やさない
-          if (huts.some((hb) => insideHut(hb, gx, gz, hb.annex ? 0.8 : 11)) || (w?.ruddy && rr(58) < 0.85) || mayTread(t, gx, gz) || pondNoPlant(t.ponds, gx, gz)) continue;
+          if (huts.some((hb) => insideHut(hb, gx, gz, hb.annex ? 0.8 : 11)) || (w?.ruddy && rr(58) < 0.85) || mayTread(t, gx, gz) || wetNoPlant(t, gx, gz)) continue;
           const gy = surf(gx, gz);
           const alt = gy;
           if (zn === Z.SNOW || (season === 'winter' && alt > 1500)) continue;
@@ -722,6 +728,7 @@ export function buildTrailDetail(
   // 槍の穂先（細かい地面を描いているときだけ）
   const YP = t.patch;
   const hosaki = YP && t.yari && Math.hypot(t.yari.x - px, t.yari.z - pz) < DETAIL_R + 250 && inNear(YP.x0, YP.z0, 6) && inNear(YP.x1, YP.z1, 6) ? buildHosaki(sb, t, surf) : null;
+  const fallGeo = buildFalls(sb, t, px, pz, 420, inNear, surf);
   const structGeo = sb.geometry();
   t.chainPosts = sb.posts;
   const wetStone = new THREE.Color();
@@ -795,5 +802,5 @@ export function buildTrailDetail(
     return FEAT_NAME[f] ?? null;
   }
 
-  return { geo, logs, stakes, stones, roots, sasa, grass, flowers, structGeo, waterGeo, groundY, featAt };
+  return { geo, logs, stakes, stones, roots, sasa, grass, flowers, structGeo, waterGeo, fallGeo, groundY, featAt };
 }

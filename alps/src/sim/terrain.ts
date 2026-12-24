@@ -35,6 +35,7 @@ import { MYO, makeMyojin, myoHeight, myoShore, myoWalkY, myoWarp, type Myojin } 
 import { TAISHO, inMarsh, inTaishoFan, inTaishoWood, taishoEdge, taishoHeight, taishoShore } from './taisho.ts';
 import { TAISHO_BLDS } from './taishoblds.ts';
 import { PEAK_AT } from './summits.ts';
+import { NOT_FALL, fallRivers } from './falls.ts';
 import { STEPS, TRIPLE, stepHeight, tripleHeight } from './alpsgear.ts';
 import { ICHI_LOTS, ICHI_SPOTS, ichiHeight, ichiRills, makeIchi, type Ichi } from './ichi.ts';
 import { KAPPA, kappaHeight, kappaShore, kappaWalkY, kappaWarp, makeKappa, type Kappa } from './kappabashi.ts';
@@ -401,7 +402,7 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
   if (ya) { t.patch = ya.patch; t.yari = ya.yari; }
   // 調べた短い橋：両岸のたもとと沢の底、道と沢の線
   t.spans = makeSpans(region.id, meta, (x, z) => heightBase(t, x, z));
-  t.rivers = spanRivers(t.spans, t.rivers, meta);
+  t.rivers = fallRivers(t, spanRivers(t.spans, t.rivers, meta));
   const over = (L: [number, number][]) => spanPath(t.spans, L);
   buildTrails(t, ya ? { ...J2, path: ya.paths.map(over) } : alps ? { ...J2, path: PATH.map(over) } : { ...J.lines, path: [...J.lines.path, ...practiceLinks(t)].map(over), road: J.lines.road.map(over), track: J.lines.track.map(over) });
   computeTrailDist(t);
@@ -729,7 +730,7 @@ function buildPlaces(t: Terrain, raw: RawPlace[]) {
   for (const r0 of raw) {
     // 上高地の出発点：注記の場所は建物の裏の行き止まりなので、広場の側の分かれ道（約 24 m 西）にする
     const r = r0.kind === 'landmark' && r0.name === 'インフォメーションセンター' ? { ...r0, x: r0.x - 23, z: r0.z - 7.5 } : r0;
-    let kind = KINDS[r.kind];
+    let kind = r.kind === 'fall' && NOT_FALL.has(r.name) ? 'landmark' : KINDS[r.kind];
     if (!kind) continue;
     let name = r.name;
     // 小屋の名前は小屋の公式の書き方にそろえる（地図の注記は「ロッジ」「沢」）

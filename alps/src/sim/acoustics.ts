@@ -1,5 +1,6 @@
 // 音の場所（指示書 15-1）：沢の音源・尾根の遮り・まわりの響き。描画にも Web Audio にも依存しない。
 // 距離での弱まり方・響きの長さは推定（ゲームの値）
+import { fallsOf } from './falls.ts';
 import { clamp, smoothstep } from './noise.ts';
 import { groundAt, heightBase, snowAt, S, type Terrain } from './terrain.ts';
 
@@ -24,6 +25,8 @@ function rivers(t: Terrain): Riv {
       if (a) a.push(p); else r.grid.set(key(x, z), [p]);
     }
   }
+  // 川の線の通らない滝（琵琶滝）
+  for (const f of fallsOf(t)) if (f.spout) { const { x, z } = f.pool, a = r.grid.get(key(x, z)), p: [number, number, number] = [x, z, 0.8]; if (a) a.push(p); else r.grid.set(key(x, z), [p]); }
   cache.set(t, r);
   return r;
 }

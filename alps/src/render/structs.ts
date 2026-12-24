@@ -1,5 +1,6 @@
 // 登山道の設備の形：ハシゴ・鎖・木の階段・木道・ロープの柵・橋・川の水面・ベンチ・ヘリポート
 // trail.ts が足もとの道を作るときに、同じ点の並びからいっしょに作る（近いところだけ）
+import { fallDist } from '../sim/falls.ts';
 import { creekLine } from './creek.ts';
 import * as THREE from 'three';
 import { clamp } from '../sim/noise.ts';
@@ -16,6 +17,7 @@ const C = (r: number, g: number, b: number) => new THREE.Color().setRGB(r / 255,
 const STEEL = C(168, 170, 172), STEEL_D = C(74, 76, 80), RUST = C(132, 96, 70);
 /** 新しいアルミのハシゴ・錆びた鎖 */
 const ALU = C(204, 208, 212), IRON = C(122, 72, 52);
+const LOG_GREY = C(150, 134, 112), LOG_CUT = C(186, 166, 132);
 const WOOD = C(150, 118, 84), WOOD_OLD = C(138, 128, 112), WOOD_D = C(96, 74, 54);
 const ROPE_Y = C(236, 196, 40), ROPE_K = C(30, 28, 26);
 const CONCRETE = C(176, 174, 166), RAIL = C(196, 200, 204);
@@ -190,6 +192,21 @@ export function buildRustLadder(g: GeoBuf, R: RunArrays, a: number, b: number, s
   }
   // 踏み面：水平に、奥へ 3 本
   for (let d = 0.12; d < L + 0.05; d += 0.26) for (const o of [-0.05, 0.01, 0.07]) { const c = add(at(d, 0), h, o); g.bar(add(c, s, -HW), add(c, s, HW), 0.011, IRON, n); }
+}
+
+/** 丸太のハシゴ：太さ約 10 cm の丸太 2 本に、短い丸太を約 30 cm おきに渡す。上の端は段の上へ 0.5 m 出る */
+export function buildLogLadder(g: GeoBuf, R: RunArrays, a: number, b: number, surf: (x: number, z: number) => number) {
+  const pa = P(R, a, R.walk[a]), pb = P(R, b, R.walk[b]), [p0, p1] = pa[1] <= pb[1] ? [pa, pb] : [pb, pa];
+  const u = norm(sub(p1, p0)), L = len3(sub(p1, p0)), s: V3 = norm([-(R.DZ[a] + R.DZ[b]), 0, R.DX[a] + R.DX[b]]);
+  let n = cross(u, s);
+  if (n[1] < 0) n = [-n[0], -n[1], -n[2]];
+  const HW = 0.29, k = Math.round(p0[0]), at = (d: number, v: number, o: number): V3 => add(add(add(p0, u, d), s, v), n, o);
+  // 縦の丸太は下が太い。上の端を少し開く
+  for (const sd of [-1, 1]) {
+    const f = at(-0.2, sd * HW, 0.1), y = surf(f[0], f[2]) - 0.12;
+    g.log([f[0], Math.min(f[1], y + 0.3), f[2]], at(L + 0.5, sd * (HW - 0.02), 0.1), 0.052, LOG_GREY, LOG_CUT, 7);
+  }
+  for (let d = 0.18, i = 0; d < L + 0.12; d += 0.3, i++) { const e = 0.03 * (hash2(k, i, 31) - 0.5); g.log(at(d + e, -HW - 0.09, 0.155), at(d - e, HW + 0.09, 0.155), 0.036, LOG_GREY, LOG_CUT, 6); }
 }
 
 /** 木の階段：踏み板・蹴込み板・脚、片側に手すり */
@@ -762,7 +779,7 @@ export function buildRivers(t: Terrain, px: number, pz: number, R: number, inNea
         if (Math.hypot(x - px, z - pz) > R || !inNear(x, z, 4)) { flush(); continue; }
         // 帯にするのは細い沢（1.2〜2 m）だけ。広い川は地面の水色の塗りに任せる（重ねると、明るい筋が水面に浮いて見える）
         const sw = spanWater(t.spans, x, z);
-        if ((sw === null && painted(x, z, dx, dz)) || snowAt(x, z) > 0.3 || (t.spans.length && spanBuried(t.spans, x, z)) || (t.kappa && (taishoDist(x, z) < 3 || okuNoCreek(x, z))) || (t.shin && ((shiShore(x, z)?.k ?? 0) > 0.3 || azusaAt(x, z)))) { // 大正池のまわりの水面は lake.ts、梓川は測量と空中写真から読んだ形（azusa.ts）
+        if (fallDist(t, x, z) < 0.3 || (sw === null && painted(x, z, dx, dz)) || snowAt(x, z) > 0.3 || (t.spans.length && spanBuried(t.spans, x, z)) || (t.kappa && (taishoDist(x, z) < 3 || okuNoCreek(x, z))) || (t.shin && ((shiShore(x, z)?.k ?? 0) > 0.3 || azusaAt(x, z)))) { // 大正池のまわりの水面は lake.ts、梓川は測量と空中写真から読んだ形（azusa.ts）
           flush(); continue; }
         const w = sw ?? 1.2 + 0.8 * hash2(Math.round(x / 50), Math.round(z / 50), 2);
         const hc = surf(x, z), hl = surf(x + dz * w / 2, z - dx * w / 2), hr = surf(x - dz * w / 2, z + dx * w / 2);

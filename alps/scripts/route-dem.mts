@@ -63,6 +63,8 @@ interface Def {
   hold?: [LL, number][];
   /** 地面だけを 1 m 標高にする、道のほかの線（バス停の広場など） */
   also?: LL[][];
+  /** 道に関係なく、この円の中だけを細かい標高にする（滝のまわり）。まん中と半径（m） */
+  spot?: [LL, number];
 }
 const TONO: LL = [35.453785, 139.163309];
 const DEFS: Def[] = [
@@ -100,6 +102,9 @@ const DEFS: Def[] = [
   // 小池新道：ワサビ平小屋から鏡平・弓折乗越を通って双六小屋まで（全部に 1 m 標高がある。10 m 標高は、鏡平と双六池のまわりで 4 m ほど高かった）。
   // 小屋の前、池のあいだの木の橋は寄せない。池（sim/ponds.ts）と双六のテント場は、道から 40 m より外の所も足す
   { id: 'alps', name: '小池新道（ワサビ平小屋〜双六小屋）', via: [[36.310569, 137.595610], [36.345797, 137.603825], [36.369475, 137.601680]], keep: [[0, 40], [-40, 0]], hold: [[[36.345750, 137.603950], 26], [[36.346180, 137.604040], 24]], also: [[[36.34500, 137.60335], [36.34487, 137.60330]], [[36.34620, 137.60400], [36.34610, 137.60380]], [[36.34590, 137.60420], [36.34610, 137.60415]], [[36.36900, 137.60125], [36.36840, 137.60095], [36.36785, 137.60105]]] },
+  // 滝のまわり（sim/falls.ts）。10 m 標高では崖がならされて、水の落ちる段が出ない。有明山の不動滝だけは 5 m 標高
+  ...([['alps', '白出大滝', 36.292777, 137.631006, 45], ['alps', '不動滝', 36.403781, 137.772255, 45], ['tanzawa', '早戸大滝', 35.488182, 139.160493, 48], ['takao', '琵琶滝', 35.628814, 139.259211, 40], ['takao', '蛇滝', 35.631798, 139.254093, 40]] as [string, string, number, number, number][])
+    .map(([id, name, lat, lon, rad]): Def => ({ id, name, still: true, via: [], keep: [], spot: [[lat, lon], rad] })),
   // 燕岳の合戦尾根：中房温泉の登山口から、燕山荘の庭の下まで。その先の稜線には 5 m 標高もない
   { id: 'alps', name: '合戦尾根（中房温泉〜燕山荘の下）', still: true, via: [[36.39277, 137.74714], [36.399500, 137.715760]], keep: [] },
 ];
@@ -168,7 +173,7 @@ for (const D of DEFS) {
     route.push(...(route.length ? S.slice(1) : S));
   }
 
-  console.log('始まり', N[route[0]].x, N[route[0]].z, '終わり', N[route[route.length - 1]].x, N[route[route.length - 1]].z);
+  if (!D.spot) console.log('始まり', N[route[0]].x, N[route[0]].z, '終わり', N[route[route.length - 1]].x, N[route[route.length - 1]].z);
   // ---- 4 m おきの点
   const raw: { x: number; z: number; s: number; node: number }[] = [];
   let len = 0;
@@ -236,7 +241,7 @@ for (const D of DEFS) {
   const as = raw.map((p): P2 => [p.x, p.z]), p1 = D.still ? { line: as, was: [0], now: [0] } : await pull(as, MAX), p2 = D.still ? p1 : await pull(p1.line, 4), line = p2.line;
   const pc = (v: number[]) => { const a = [...v].sort((x, y) => x - y); return [0.5, 0.75, 0.9].map((c) => a[Math.floor(c * (a.length - 1))].toFixed(2)).join(' '); };
   const gone = line.map((p, i) => Math.hypot(p[0] - raw[i].x, p[1] - raw[i].z));
-  console.log(D.name, '道のり', len.toFixed(0), '横の傾き（中央・75%・90%）', pc(p1.was), '→', pc(p2.now), 'ずらした幅', pc(gone), '最大', Math.max(...gone).toFixed(1));
+  if (!D.spot) console.log(D.name, '道のり', len.toFixed(0), '横の傾き（中央・75%・90%）', pc(p1.was), '→', pc(p2.now), 'ずらした幅', pc(gone), '最大', Math.max(...gone).toFixed(1));
 
   // ---- 線の書き出し：ルートの線は新しい点に置きかえ、点を共有するほかの道は、つなぎ目から 30 m で戻す
   const key = (x: number, z: number) => `${Math.round(x * 2)},${Math.round(z * 2)}`;
@@ -324,7 +329,8 @@ for (const D of DEFS) {
   console.log('書きかえた線', recs.length, '本、', (recs.join('').length / 1024).toFixed(1), 'KB');
 
   // ---- 3 m 間隔の標高
-  const all: P2[] = [...line, ...(D.also ?? []).flat().map(xz)];
+  const all: P2[] = [...line, ...(D.also ?? []).flat().map(xz)], spot = D.spot && [...xz(D.spot[0]), D.spot[1]];
+  if (spot) for (const k of [-1, 1]) all.push([spot[0] + k * (spot[2] - R), spot[1] + k * (spot[2] - R)]);
   const x0 = Math.floor((Math.min(...all.map((p) => p[0])) - R) / STEP) * STEP, z0 = Math.floor((Math.min(...all.map((p) => p[1])) - R) / STEP) * STEP;
   const nx = Math.ceil((Math.max(...all.map((p) => p[0])) + R - x0) / STEP) + 1, nz = Math.ceil((Math.max(...all.map((p) => p[1])) + R - z0) / STEP) + 1;
   // 道の上の高さ：1 m ごとに 1 m 標高を読み、前後 3 m でならす
@@ -349,6 +355,7 @@ for (const D of DEFS) {
     const ci = Math.round((ex - x0) / STEP), cj = Math.round((ez - z0) / STEP), r = Math.ceil(R / STEP);
     for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) if (ci + a >= 0 && cj + b >= 0 && ci + a < nx && cj + b < nz && Math.hypot(x0 + (ci + a) * STEP - ex, z0 + (cj + b) * STEP - ez) <= R) mask[(cj + b) * nx + ci + a] = 1;
   }
+  if (spot) for (let k = 0; k < mask.length; k++) if (Math.hypot(x0 + (k % nx) * STEP - spot[0], z0 + Math.floor(k / nx) * STEP - spot[1]) <= spot[2]) mask[k] = 1;
   // 詰め方は scripts/ridge-dem.mjs と同じ
   const runs: number[] = [], val = new Int32Array(nx * nz).fill(-1), diffs: number[] = [];
   const put = (v: number) => { while (v > 127) { runs.push((v & 127) | 128); v >>>= 7; } runs.push(v); };
@@ -377,7 +384,7 @@ for (const D of DEFS) {
   const zip = deflateSync(body, { level: 9 });
   console.log(`${nx}×${nz}、点 ${count}、DEM5A で補った点 ${holes5}、まわりから埋めた点 ${filled}、取得 ${fetched} 枚、${(zip.length / 1024).toFixed(0)} KB（base64 で ${((zip.length * 4) / 3 / 1024).toFixed(0)} KB）`);
   const b64 = Buffer.from(zip).toString('base64').match(/.{1,200}/g)!.map((s) => `'${s}'`).join(' +\n    ');
-  (out[D.id] ??= []).push(`    // ${D.name}\n    { x0: ${x0}, z0: ${z0}, nx: ${nx}, nz: ${nz}, step: ${STEP}, count: ${count}, runs: ${runs.length}, dem5: ${!!D.still}, lines: [${recs.length ? `\n    ${recs.join(',\n    ')},\n  ` : ''}], b64:\n    ${b64} },`);
+  (out[D.id] ??= []).push(`    // ${D.name}\n    { x0: ${x0}, z0: ${z0}, nx: ${nx}, nz: ${nz}, step: ${STEP}, count: ${count}, runs: ${runs.length}, dem5: ${D.spot ? holes5 > count / 2 : !!D.still}, lines: [${recs.length ? `\n    ${recs.join(',\n    ')},\n  ` : ''}], b64:\n    ${b64} },`);
 }
 writeFileSync('src/sim/routedem.ts', `// 自動生成（scripts/route-dem.mts）。手で直さない
 // 調べたルートの道の両側 ${R} m の標高（3 m 間隔、0.1 m 単位）と、実物の道の段に乗せた線。出典：国土地理院（標高タイル DEM1A、欠けは DEM5A）

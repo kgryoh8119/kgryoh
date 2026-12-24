@@ -1,5 +1,6 @@
 // 練習の山の地点を地形に置く：practice.ts の表（緯度・経度）と、地図の注記の地名をまとめる
 import type { RawPlace } from './data.ts';
+import { NOT_FALL } from './falls.ts';
 import { practiceOf } from './practice.ts';
 import { S, headAtLatLon, heightBase, inField, nearestTrail, type Place, type PlaceKind, type Terrain } from './terrain.ts';
 
@@ -70,7 +71,7 @@ export function addPracticePlaces(t: Terrain, raw: RawPlace[]) {
   const mine = new Set([...(def?.peaks ?? []), ...(def?.huts ?? []), ...(def?.points ?? []), ...(def?.heads ?? [])].flatMap((q) => [q.name, 'map' in q && q.map ? q.map : q.name]));
   const own = t.places.slice();
   for (const r of raw) {
-    const kind = /(峠|乗越)$/.test(r.name) ? 'col' : RAW[r.kind];
+    const kind = /(峠|乗越)$/.test(r.name) ? 'col' : (r.kind === 'fall' && NOT_FALL.has(r.name) ? 'landmark' : RAW[r.kind]);
     if (!kind || mine.has(r.name) || SKIP.test(r.name)) continue;
     if (!inField(t, r.x, r.z)) continue;
     if (own.some((p) => p.kind === kind && Math.hypot(p.x - r.x, p.z - r.z) < (kind === 'peak' ? 150 : 40))) continue;

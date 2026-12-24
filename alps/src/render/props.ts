@@ -8,7 +8,8 @@ import { clamp, smoothstep } from '../sim/noise.ts';
 import { okuNoPlant } from '../sim/okumiya.ts';
 import { kamiNoPlant } from '../sim/kamiterm.ts';
 import { spanNoPlant } from '../sim/spans.ts';
-import { pondNoPlant } from '../sim/ponds.ts';
+import { wetNoPlant } from '../sim/falls.ts';
+import { fallMaterial } from './falls.ts';
 import { S, trailDistAt, V, heightAt, heightBase, insideHut, type Terrain, type HutBox } from '../sim/terrain.ts';
 import type { GameState } from '../sim/state.ts';
 import { LAYER_FAR, LAYER_NEAR, patchMaterial, srgb } from './shared.ts';
@@ -273,6 +274,11 @@ export function createProps(): Props {
   waterMesh.frustumCulled = false;
   waterMesh.renderOrder = 1;
   group.add(waterMesh);
+  const fallMesh = new THREE.Mesh(new THREE.BufferGeometry(), fallMaterial());
+  fallMesh.layers.set(LAYER_NEAR);
+  fallMesh.frustumCulled = false;
+  fallMesh.renderOrder = 2;
+  group.add(fallMesh);
   const markGeo = new THREE.CircleGeometry(0.22, 10).rotateX(-Math.PI / 2);
   const markMat = new THREE.MeshBasicMaterial({ color: 0xffd23c, transparent: true, opacity: 0.85, depthWrite: false });
   const marks = new THREE.InstancedMesh(markGeo, markMat, 80);
@@ -505,7 +511,7 @@ export function createProps(): Props {
       if (Math.hypot(x - px, z - pz) > R || x < 0 || z < 0 || x > t.width || z > t.depth) continue;
       const i = cellAt(x, z);
       if (t.ground[i] !== S.FOREST || t.trailDist[i] < 2.2 || t.snow[i] > 0.35) continue;
-      if (!inNear(x, z, 2) || inOpen(x, z, 55) || onBare(t, x, z) || gareAt(t, x, z) > 0.3 || spanNoPlant(t.spans, x, z) || pondNoPlant(t.ponds, x, z) || (t.kappa && (okuNoPlant(x, z) || kamiNoPlant(x, z))) || (t.trailDist[i] < 14 && trailDistAt(t, x, z) < 1.3)) continue;
+      if (!inNear(x, z, 2) || inOpen(x, z, 55) || onBare(t, x, z) || gareAt(t, x, z) > 0.3 || spanNoPlant(t.spans, x, z) || wetNoPlant(t, x, z) || (t.kappa && (okuNoPlant(x, z) || kamiNoPlant(x, z))) || (t.trailDist[i] < 14 && trailDistAt(t, x, z) < 1.3)) continue;
       // gy：描いている地面（道のそばは、山側を削って平らにしてある）
       const y0 = heightAt(t, x, z), gy = t.trailDist[i] < 14 ? surf(x, z) : y0;
       const r = hash2(gx, gz, 63);
@@ -535,7 +541,7 @@ export function createProps(): Props {
       const x = (gx + hash2(gx, gz, 72)) * SP2, z = (gz + hash2(gx, gz, 73)) * SP2;
       if (Math.hypot(x - px, z - pz) > R || x < 4 || z < 4 || x > t.width - 4 || z > t.depth - 4) continue;
       const i = cellAt(x, z);
-      if (t.ground[i] !== S.FOREST || t.trailDist[i] < 5 || t.snow[i] > 0.5 || !inNear(x, z, 6) || inOpen(x, z, 45) || gareAt(t, x, z) > 0.1 || spanNoPlant(t.spans, x, z) || pondNoPlant(t.ponds, x, z) || (t.kappa && (okuNoPlant(x, z) || kamiNoPlant(x, z)))) continue;
+      if (t.ground[i] !== S.FOREST || t.trailDist[i] < 5 || t.snow[i] > 0.5 || !inNear(x, z, 6) || inOpen(x, z, 45) || gareAt(t, x, z) > 0.1 || spanNoPlant(t.spans, x, z) || wetNoPlant(t, x, z) || (t.kappa && (okuNoPlant(x, z) || kamiNoPlant(x, z)))) continue;
       const len = 3 + 4 * hash2(gx, gz, 74), rad = 0.12 + 0.18 * hash2(gx, gz, 75);
       // 等高線の向き（斜面を転がらない向き）に寝かせる
       const dhx = heightAt(t, x + 1, z) - heightAt(t, x - 1, z), dhz = heightAt(t, x, z + 1) - heightAt(t, x, z - 1);
@@ -565,6 +571,8 @@ export function createProps(): Props {
     structMesh.geometry = detail.structGeo;
     waterMesh.geometry.dispose();
     waterMesh.geometry = detail.waterGeo;
+    fallMesh.geometry.dispose();
+    fallMesh.geometry = detail.fallGeo;
     fillDeco(decoLog, detail.logs);
     fillDeco(decoStake, detail.stakes);
     fillDeco(decoStone, detail.stones);
@@ -638,7 +646,7 @@ export function createProps(): Props {
         // まとまって生える。高い所ほど少ない
         const patch = patchN(x / 34 + 9, z / 34) + 0.4 * patchN(x / 9, z / 9);
         if (patch < 0.02 + 0.5 * clamp((y0 - 2350) / 270, 0, 1) || hash2(gx, gz, 93) > 0.55 + 0.35 * density) continue;
-        if (huts.some((p) => Math.hypot(p.x - x, p.z - z) < 26) || inScrub(t, x, z, 0.2) || onYard(t, x, z) || pondNoPlant(t.ponds, x, z, 1)) continue;
+        if (huts.some((p) => Math.hypot(p.x - x, p.z - z) < 26) || inScrub(t, x, z, 0.2) || onYard(t, x, z) || wetNoPlant(t, x, z, 1)) continue;
         const f = fallAt(t.season, y0, (hash2(gx, gz, 94) - 0.5) * 8);
         const bare = hash2(gx, gz, 95) < f.drop, near = inNear(x, z, 3), q = hash2(gx, gz, 96);
         const w = 1.7 + 1.7 * hash2(gx, gz, 97), h = (0.9 + 0.9 * hash2(gx, gz, 98)) * (bare ? 0.6 : 1);

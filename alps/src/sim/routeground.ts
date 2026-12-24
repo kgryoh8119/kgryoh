@@ -12,6 +12,9 @@ import { ROUTE_DEM } from './routedem.ts';
  * 谷川岳：天神ザンゲ岩・天狗の留まり場・ザンゲ岩は、地図の線が岩の上か、10 m あまり離れた所を通る。空中写真の白い踏み跡に合わせて、岩のわきを通す（±5 m）
  */
 const TOUCH: [region: string, index: number, at: number, was: [number, number], pts: [number, number][]][] = [
+  // 大槍と槍の肩のあいだ：2 本のハシゴの上と下の端（下の LADDER_ROCKS と同じ点）
+  ['alps', 134, 7, [7673.9, 9164.4], [[7672.7, 9163.2], [7673.4, 9163.9], [7673.9, 9164.4]]],
+  ['alps', 134, 3, [7576.2, 9139], [[7572.1, 9137.8], [7573.1, 9138.1], [7576.2, 9139]]],
   // 北穂高岳の南稜：短いハシゴと長いハシゴの、下と上の端（下の LADDER_ROCKS と同じ点）
   ['alps', 154, 109, [8371.2, 13772.2], [[8370.75, 13773.5], [8371.1, 13772.6]]],
   ['alps', 154, 108, [8370, 13776.1], []],
@@ -37,13 +40,20 @@ const EXTRA: [region: string, pts: [number, number][]][] = [
 
 /**
  * ハシゴの掛かる岩の段：3 m 間隔の標高ではならされて出ないので、道の線に沿って高さを付け直す。[x, z, 標高]。両わき 1.5〜4.5 m で、まわりの斜面へなじませる
+ * 4 つめの値は、まん中の平らな幅と、なじませ終わる幅（m）。
+ * 高尾の 2 つの滝：1 m 標高では木の下の崖がならされて坂になる。琵琶滝は道場の庭の奥を平らに切り込み、蛇滝は西の棚のふちを立てる（崖の上と下の高さは 1 m 標高、切り込みの形は推定）
  * 北穂高岳の南稜の取り付き：鎖場のすぐ上、尾根に出る所。短い約 2 m と、傾き約 60°・約 8 m（並びと傾きは記録の写真、位置は取り付きの標高 2,770〜2,780 m から。±10 m）
  */
-const LADDER_ROCKS: [region: string, pts: [number, number, number][]][] = [
+const LADDER_ROCKS: [region: string, pts: [number, number, number][], w?: [number, number]][] = [
+  // 大槍から槍の肩への道：10 段の鉄のハシゴと、短い丸太のハシゴの掛かる段（あることと順番は写真、位置は ±40 m）
+  ['alps', [[7578.3, 9139.1, 3050.0], [7573.0, 9138.1, 3050.8], [7572.2, 9137.8, 3053.4], [7567.6, 9136.5, 3053.9]]],
+  ['alps', [[7677.0, 9166.0, 3017.8], [7673.3, 9163.9, 3019.2], [7672.8, 9163.3, 3021.6], [7670.4, 9160.9, 3022.2]]],
+  ['takao', [[10059.0, 5227.3, 279.7], [10059.0, 5229.3, 279.8], [10059.0, 5234.7, 279.9], [10059.0, 5235.2, 285.7], [10059.0, 5236.9, 287.3]], [3.4, 5.4]],
+  ['takao', [[9586.0, 4910.2, 326.7], [9593.2, 4906.9, 326.4], [9594.0, 4906.6, 322.4], [9596.0, 4905.8, 322.1], [9599.0, 4903.2, 321.9]], [1.8, 3.6]],
   ['alps', [[8372, 13768, 2760], [8371.1, 13772.6, 2761.9], [8370.75, 13773.5, 2763.6], [8367.5, 13781.3, 2764.7], [8365.3, 13784.7, 2771.6], [8364.3, 13786.3, 2771.7]]],
 ];
-function ladderRock(P: [number, number, number][], base: (x: number, z: number) => number): FineDem {
-  const step = 0.5, m = 6, x0 = Math.min(...P.map((p) => p[0])) - m, z0 = Math.min(...P.map((p) => p[1])) - m;
+function ladderRock(P: [number, number, number][], base: (x: number, z: number) => number, [w0, w1] = [1.5, 4.5]): FineDem {
+  const step = 0.5, m = w1 + 1.5, x0 = Math.min(...P.map((p) => p[0])) - m, z0 = Math.min(...P.map((p) => p[1])) - m;
   const nx = Math.ceil((Math.max(...P.map((p) => p[0])) + m - x0) / step), nz = Math.ceil((Math.max(...P.map((p) => p[1])) + m - z0) / step), N = nx * nz;
   const T = new Float32Array(N);
   for (let k = 0; k < N; k++) {
@@ -54,7 +64,7 @@ function ladderRock(P: [number, number, number][], base: (x: number, z: number) 
       // 両端は、まわりの高さのまま
       if (r < d) { d = r; add = (i === 1 ? u : i === P.length - 1 ? 1 - u : 1) * (a[2] + (b[2] - a[2]) * u - base(qx, qz)); }
     }
-    T[k] = base(x, z) + add * (1 - sm(1.5, 4.5, d));
+    T[k] = base(x, z) + add * (1 - sm(w0, w1, d));
   }
   return packDelta({ x0, z0, nx, nz, step, count: 0, runs: 0, b64: '' }, T, new Uint8Array(N).fill(1), new Float32Array(N).fill(99), base);
 }
@@ -100,6 +110,6 @@ export function buildRouteGround(h: Float32Array, nx: number, nz: number, cell: 
     refit.push(() => { out.push({ ...packDelta(D, T, mask, e, base), dem5: D.dem5 }); });
     refit[refit.length - 1]();
   }
-  for (const [r, P] of LADDER_ROCKS) if (r === region) { refit.push(() => { out.push(ladderRock(P, base)); }); refit[refit.length - 1](); }
+  for (const [r, P, w] of LADDER_ROCKS) if (r === region) { refit.push(() => { out.push(ladderRock(P, base, w)); }); refit[refit.length - 1](); }
   return () => { out.length = 0; for (const f of refit) f(); };
 }

@@ -1102,6 +1102,19 @@ export const ROUTE_DEM: Record<string, (DemPack & { lines: RouteLine[]; /** 5 m 
     'ipT1/u7YW9/Nt98GZQOVJ7ms3+id9X133rt+/Y/0ufrWNy6R/iM6eb/9yn2v6/puTTs/+JP9Hn7hwfzGA1LwuReu7H28yHsg7T5MX4R38Kne9iUftnFEOZ/KKquskpaWWFpWWWV9fJHoHWESH0qP9fv87ceSbJdVVllllVVWWWWVVVZZZZVVVllllVVWWWWV9cmth+IP' +
     'dz89ymLcWFZZZZVV1icS8z+Bo+ZTPS3f8nu9f2JFuXFllVVWWWWVVVZZZZVVVllllfUbvsqQwju8TA9sTPtB3etvQ5e+/YN+x9f4zm/53ZfhdZwiXstN4jUtJ+731153ve7L3bdvxgd634/WF+9BKHh8n7//Hn/77Xvgu3bI9/35g76q5fh+X6sYB5VbU1ZZDyE4fyQB' +
     'v5xL5ZqXVVZZZZVVVllllVVWWWWVVVZZZZVV1ie33r1NxgPw2biHyaCHMXn+MF6irPe6/h8=' },
+    // 白出大滝
+    { x0: 6096, z0: 14457, nx: 32, nz: 32, step: 3, count: 707, runs: 156, dem5: false, lines: [], b64:
+    '7VK7jlxFEK1XP27d7vuamTs7szszd3d2/Rh7d21s5NWyWhASEsISAcgESCRIhpCAADkjRkhGhIQgIRGREfIFSHwMH3DpvU7Ar8BOHPgE1dKp6lOnq7rrIbrQg8asB1+7HtzI9mAnpgczlR5kxj3w/CJsUw+0cxEW+N+AyyfDYyXDtUFgkBpEB/mh0dByaD7YCD4ZSsb2' +
+    'iv0blzanX+93O0JAHM+2Tn//6cgBqAHArJ7TpntwNjvdJyHJEJEN1Th6WI0X1xuLqA4tAU9oSrfuV1DePIcu0wAOk140uRlP7zUEbxUfnze+U2UHddlNDOilnV/2CNAe3n3zyJ+GNjixMqPKto3dzgiJzPr4vU/W59porKisYtWKC/80lsEyh8li1h6ckAaGBl0VCMOB' +
+    'NWSAvGM32aJoLXpNL7FC7LtdTKYo+BKj85qJWk7O28LV1Vh3MRcicui63dXSe6jEixSQBVL+u3Gcql1ml8KrvAgFKlBQJ2bpRzNjmFNWZYxQ4Kzygtzuldn4REzaQkJyob7SeGygOJKuOzDBzBezfLliorkxlk9kis37tz9axGt3oqHNLZffrKZ4RnnNt/Vy0J93jr90' +
+    'JUo7EXljtojm8pVvD0sN2aHGv0YPrkaeg5BHZwL4O/WnOLaSrcvqu/b+VVxNlToLVFo/tnX8/itpxMKHf979bbtBsWuwoXJbIw+m5UbtjR/ah6t8MVIu1UNyyHlewZURjT/44t5oG+o8GidBa2a0KllVfP7u2+VxHsXYqAwOUoLVy4+b+Nm1kCF4Y8CZNH2MKfHHN1g6' +
+    'RvGAhhHYCmdusyVrJqdkPNlUhpW7riYXi0ZyAfC5hXcmeVpZ+pes5PZdgZ6N/JqIC+7R8QgXRf8DP048lXoG+Uz6OYnn4YUuvRzSAF/jlcW/' },
+    // 不動滝
+    { x0: 18765, z0: 2142, nx: 32, nz: 32, step: 3, count: 709, runs: 156, dem5: true, lines: [], b64:
+    '7VJLjhNBDLXLrl93p+kZBggwjBBEKIqigJgRnAWJPRsuwElYcTaOUrxXEbCZsGA7U4ncVXbZfu+5XjYZ69SkzrVJPitN0kVqEh/HJr72JvaU5pk1Cc9pLkMTffHHXOkJ8/cKTU/rBXqpXtmfoEd8hG7pYW5SFjQfpqHJKq2aANjnzW5/eP9uf/ll/cpVRCWE8xR/+EVy' +
+    'HPBXM5Xxuw0pecAxaDQ1kZq/nbmnFEKQYHDCFxD99FqCO7wwGnFX6Bd5ex36BS89hQF8UH52WlEEkCbCOvipxgfXLmY5I2k6xpCSAnxGeDbWnC0MxVHRsfBR0/HnR3FH3lhrZi2RkkC6BOJfw+JarqtVzYolacIaEvJl2/mjc85jzEi34KmUYZ4Aut5EVeSaAFLlAg4R' +
+    'H+ZlLiXcoHXng+zIPxQBSYTnJaUPoGtoDx+c3LDGaD6cL0s5FGgQKTYVM4BCHO2zEhyiwGSU5hjmieGI8G5IVI80MYPILXowCGQ7ioWRkRuwIhejy/0TfEtlutaghIpoC2pAh+4bqMAZ9AkRFpmiOzYbjo1D7S8DUPhKmBs2HDBudd59T30VxSC5SheFEyRPvIStY4Zd' +
+    'ZQ4BXnMJe8cG8gMigDHbDywD3kADfCpvjo8Sappe8bnEr50IEf3e3HK6zXHCd8p72v+P9R8p9+sOrl8=' },
     // 合戦尾根（中房温泉〜燕山荘の下）
     { x0: 13707, z0: 2610, nx: 965, nz: 408, step: 3, count: 34109, runs: 3182, dem5: true, lines: [], b64:
     '7b0LlCRpWSYc8cUlI/J+qaysqqys7Ozq6uzs6pqa7p7unp5hZoDhpoCOAg78XOQs5//397i7x7PrHnb37K6sqCAgiICICAKjgFwERcCRFRd3UVkOgggKgoggslwUFYFVjzv7PM/7RtbggkfXuQhkTE9EVFVmXL54v/fyvM/7xltrt0WN2uuwLlqvxbrWeQ3Wef/VWGdr' +
@@ -1930,6 +1943,14 @@ export const ROUTE_DEM: Record<string, (DemPack & { lines: RouteLine[]; /** 5 m 
     'SMgNcKn24Y23rnVzXOtzcqlbF7lRrvC5lOKbuoOnJU7/S3q5yiI3++tzud/det163Xrdet163Xrdet163Xrdet163Xp9Gq/PBtZ4s+Kut1635P7PUtY/nXP9Ca73GJ/us7awP82zfpa1yudCaX1uFeOfrRq+ETaBWxvRJ3l9ImT54wbrhgRhVUL0T/u6QeHlx+Tebjo8' +
     'ffkozs+1EvjsDfdNNTZ/poL5eR4puykG7sYNMt4kw3dDB2lvljG80WO+N8043vjB8xtkV/t8oV/cLMN5k1BZborhvIloQTfDeN5cLKsbvbc3H2ftxu7xzcgBvIH7fJNSKm9Ms+4msuUe8brxKMg371jeWKN5M4/jDTWUN/lA3jDD+Xkxjnr9mTHaP3+G8NYA3jJfb43T' +
     'rSG69fovUiV9Xt/058PN3Ty5hzd+T2/YNN8bq2M3fDb0rQzZW0N66/V5+rrFkL31+k/t3UkKACAIAMD//7ofFKRh4sy95dCCRYmJ26IbDxq7rbL0JQwAAECLSCwS4+yPN2OHn5WlxX3A9G3juA6mZPrI/xenV9IKAHCfiWEDAAAAAMBvFg==' },
+    // 早戸大滝
+    { x0: 4077, z0: 375, nx: 34, nz: 34, step: 3, count: 804, runs: 166, dem5: false, lines: [], b64:
+    '7VLJbiRFEI2MyH2prLWrq7u62+22W+0F47bNiDG2AWtAaBiWA4eRhcyFExyREHDgA7jyT1w58Ql8BiqqrRkBYtNojjPv8JQZGRHvpSK2O/DWd2AT24HOdQeqVB2IWvY0FB3wEe+AWnpCOMUnxGYb2mL/S5u8P8pw8rTVXec7uhOSg15SFb0Dk5oOnHcdJCJ20Fv86fWL' +
+    's7MHF+f39tcX59EQBu6sPba/7FynTiJLoWJyJGQ6rEsuGJPAIhD2R19i/u12a0kG1WcKSnAcE/LD4db5uCbJNYsNSlmyKAoPmOur31CAhgoFkwSl86bSaHza6ndPi4KRxGA454AFFrYEnmjtnbpqDhh6RTt7wrYMXKFzOG6Z8SRI/MqFXhqToR2VwhvmB34VeilS4NLr' +
+    'L+vVMrYqztP9FBT6HKaDTKWDjCwj50iPLEZO80LacrdMJOjjVsRcB5EL2OWDkqfKCaxcVY0wj+JRL1WoAY9RJIfcXluq9ISMZ7PTRpvl1ZaY+tAEF5kTZXK9zz2eLkx79c4rQbw5OfrUZMRW1MRIWrmbHTGtTKjK47cXBTm1tg+jMG6GB5Am2sHHSRgmTXnYXM4cknJs' +
+    'K7O95/BGFFNiOPxh5sAykZuFyXQWwrLKbj7oMw1QFcgn381dFa3NOCo0Nr/36Gvz8/qyzHwizaIq+fexKJxTqMkIf7v8/JOvPvtoXtfeS0LKiveUqBA4WBx+cXKjJqc/viqSoiDiUovZ7TxkyLUU+vBxPsWDy73g5g4jEzRgxVuh8gAjaPQ3fMDh/mvOjmcZ50xR5IeG' +
+    'et9AJy33fK+uM6QBGZWhY37VT5qN01tNrGkWE6m9h2Con8c2Sl7DTdrAXK+NtVPgjjkZWHbChXt8gmxd3KcaEqUtEDlrVol9mJqmmEfhuCaLHEnghzNzFrJis7H97ziC5vzBoN4dU5tI6xAgOXKCM+q3vR/CEWca3oen6J//hL/eNqC/Rf459h/493T+bI2eu24D+Ry1' +
+    'L/EC4Xc=' },
   ],
   tanigawa: [
     // 天神尾根（天神平駅〜肩の広場）
@@ -2156,5 +2177,19 @@ export const ROUTE_DEM: Record<string, (DemPack & { lines: RouteLine[]; /** 5 m 
     'TRvcRRoPf8TyHvfKXXrnrr10St86Exr7j/zamdDY3XjxJNZ0T67sBNZ1wqo6URWd0Em/B/TlnjGeu9+Lu11D9WeCTtd1Nzuw+fpdve7eZqHT+PZ+/cTB43e3CrvuYkVnH//rnazlX719JyrY2PU73fj3e/nuzuWdu/b9m9+ciE7c8Tr+7X6cwPng316/p9UU4e+d3UMr' +
     'w4UTCU/C5X+M/gyq+CTXfXIrP8m1nywq2az/B4J4Tt6F461P3rVxQ+ZJTV/8PntXT266ZLi+/1biU9P2v7s5/BR1444YxqekK3fQtziZ6cV3zdM5RT26c453IO1Ttf3uzmPw/w7hnZq9i3c3beSOLso9YSfmyU5FOMPGeLevH7Tx/sCN+HTuW98c7uZ4T/R1ms6d2Bzw' +
     '5og3h3zyLNeTffTTGXVtTsYpOy1tc0Y2Z+YHUd5uXpvX5rV5bV6b1+a1eW1em9fmtXltXpvX5rV5bV6b1+a1eW1em9fmtXltXj+Y1/8H' },
+  ],
+  takao: [
+    // 琵琶滝
+    { x0: 10020, z0: 5193, nx: 29, nz: 29, step: 3, count: 561, runs: 141, dem5: false, lines: [], b64:
+    '7VJNb9swDCUpkpJsSZadxHGctVmSpR9Z2gFDMaAbsMN23N/a//bkYrft0nsJ6R0kvvdIglcTBAkT+NpPYBs7gXQ6AS+lwIonMH0BGsxfwJH+hS3+/4M2M8w0s55hlnpRfvF4cXOh+Na2nqBU8tsohNPCerXEOaTjLqpxYAkQfEr98VRrEAYGjwooN5cjeyDjFqCmpFSm' +
+    'g3c/F/D4GG9rA6AsxOSwOtyfHq9hsydNgrYcXhZWtdveKHzcj3d9LoqtyNonB3xoOrl9WJ4PvUNwqHsjuyZYcFumNtLyuiMgVYy63bi1JUsD1nvI74fOYTszODq/WxkrPmy+jfl8cdQ2gYRilb2x2zUboV8/+mUmaVWVEuMnIvRNBIsSzp2vG8jSYbCR06111pxaRj6c' +
+    'TZvH0nJYKALWKA0GbZ5XgxlxrJq8rD2TNYh1FWMiOcVjeEo+9X7DrjwDxQbcnBRO7f3FX4ydfcuocGWxDu4qVAM9tF+bUlaFQmiBvUaI/SZ3la6+GCKaL5satU/PFaYtDfwETIgMC8GyUaKiFNaL8UnBApZhSWvjgq9ztliZOxAaSADbhjtIavKKPrjMLYL1XjU5Aknf' +
+    'a4Za1KoJaoA+s4hPlTVlJy5gA7Ht4S3e4hXxBw==' },
+    // 蛇滝
+    { x0: 9558, z0: 4863, nx: 28, nz: 29, step: 3, count: 555, runs: 141, dem5: false, lines: [], b64:
+    '7VBLbhQxEK0ql8tlt9vTv+n55DOdCJRJRKSACJCIRKAQFhF7zsE12HEFlpyFk3CJxjMLhBBIZMOKt3gq1+fVK++OEDSMoFFHkEpGsI0dgTsewfRmBJptaE4j4GJDS/w72jRvx7a0lTLTLMptlrd1XuSSG8EHP0I05QjZyaPX5+e3Hz7Nvtxe1FOb/IuJPxve3zDOeOGf' +
+    'nHhXvLv7ekMFUo0sA/RDebRz/fmg7/xitsZkDHLRSjR3b/dC6JomajgGAIOmDV159q2VmpbDYaWpX5yiBy4Xnu2NCIDr+qqPu8XORMDH6dTFVx9rF6kWUzQxdPvq0IBC4SNcoKlDrDkI8FKHOIFo1RK5l1eGSdm7UHCSdhgUEhPb1hTPPTRZwPNDPtw7bOKyj84ENJPi' +
+    'ImDJhQKt/VV/0leVTeSQOeBV4kldxTlXw3FTBVG7qpLLB4Ujg/kZo2V6MJ2zYiwPlIMFPs3VEJMTlqdgLSuwX4WSOVeCNoKdkOJ6EgwZogO0qDpTAUz7KbBINmUtQXCPEyeU1FR5n1oBMYROpW9Pxc87CGKQcHOtEwdiqzhZrZ5B1jQSoUhATqxRy7FcRwJAoBwKU/ZD' +
+    'ed0lkkGwQZkc5L/L914jGId52iKyUZE34L1BJc36Fi5taUUoK6+Rl9nVBln5B8xP8a+1P2V+n9vYvRfu2f4f/xDfAQ==' },
   ],
 };

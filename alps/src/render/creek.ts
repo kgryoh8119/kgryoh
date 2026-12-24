@@ -1,5 +1,6 @@
 // 沢の流れの線。地図の川の線は谷底から数 m ずれて斜面の途中に乗っていることがあり、そのまま帯を張ると水が地面に隠れる。
 // 細い沢だけ、近くのいちばん低い所（谷底）へ寄せる。寄せるのは描く形だけで、橋と渡る所の判定（features.ts）は元の線を使う
+import { fallDist } from '../sim/falls.ts';
 import { heightAt, trailDistAt, type Terrain } from '../sim/terrain.ts';
 
 /** 点の間隔（m）、寄せる幅（m） */
@@ -26,8 +27,8 @@ export function creekLine(t: Terrain, n: number, narrow: (x: number, z: number, 
   let cost = new Float64Array(N);
   for (let i = 0; i < P.length; i++) {
     const p = P[i], next = new Float64Array(N), bk = new Int8Array(N);
-    // 橋の前後は元の線のまま（橋の下を流れるように）
-    const fix = !narrow(p.x, p.z, p.dx, p.dz) || t.bridges.some((b) => Math.hypot(b.x - p.x, b.z - p.z) < 9);
+    // 橋の前後は元の線のまま（橋の下を流れるように）。滝も（線を滝に通してある）
+    const fix = !narrow(p.x, p.z, p.dx, p.dz) || fallDist(t, p.x, p.z) < 0.5 || t.bridges.some((b) => Math.hypot(b.x - p.x, b.z - p.z) < 9);
     const h0 = heightAt(t, p.x, p.z);
     for (let a = 0; a < N; a++) {
       const o = a - REACH, x = p.x - p.dz * o, z = p.z + p.dx * o;
@@ -51,7 +52,7 @@ export function creekLine(t: Terrain, n: number, narrow: (x: number, z: number, 
   const Q = P.map((p, i) => {
     let s = 0, c = 0;
     for (let k = Math.max(0, i - 2); k <= Math.min(P.length - 1, i + 2); k++) { s += P[k].off; c++; }
-    const o = P[i].off === 0 && !narrow(p.x, p.z, p.dx, p.dz) ? 0 : s / c;
+    const o = P[i].off === 0 && (!narrow(p.x, p.z, p.dx, p.dz) || fallDist(t, p.x, p.z) < 0.5) ? 0 : s / c;
     return { x: p.x - p.dz * o, z: p.z + p.dx * o, dx: p.dx, dz: p.dz };
   });
   // 元の線の曲がり角では、寄せる向きが急に変わって点が前後することがある。位置もならす（元の線のままの所は動かさない）

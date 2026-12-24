@@ -1,4 +1,5 @@
 // 根拠の台帳をゲームの中で見る（指示書 7・9・10-3）。くわしい台帳は data/sources/。ここは、その要点を場所ごとにまとめたもの
+import { fallsOf } from './falls.ts';
 import { HUTS } from './huts.ts';
 import { PRACTICE } from './practice.ts';
 import { RIDGE_GEAR } from './ridgegear.ts';
@@ -47,6 +48,7 @@ const SPAN_NOTE: Record<SpanStyle, [Sure, string, SourceId[]]> = {
   wire: ['verified', '本谷橋。両端は空中写真に写った橋から、長さは約 21 m、床の標高（1787 m 前後）は 1 m 標高の両岸から。赤茶の横板の床、角材、銀色の柱と 3 段のワイヤ、左岸の灰色の角柱は記録の写真から。4 月下旬に架けて冬の前に外す。幅・たわみ・柱の間と、架ける日・外す日は推定', ['photo', 'dem1', 'pics']],
   spare: ['estimated', '本谷橋のすぐ上流の、板 2 枚の仮の橋。2019 年 10 月の写真から。位置と、いまもあるかは推定', ['pics']],
   ford: ['verified', '勘七ノ沢の渡り。橋が流されて、いまは飛び石で渡ることは 2026 年 12 月の記録 2 件から。流れの幅（約 8 m）と谷底の高さは 1 m 標高から。石の並びと大きさ、流れの中の細かい位置は推定', ['yamap', 'dem1']],
+  pier: ['verified', '岩の斜面に木の桟橋が掛かっていることは道案内の写真から。長さ約 5 m・幅約 0.6 m と、丸太を組んだ脚の形、位置（±40 m）は推定', ['pics']],
   ike: ['verified', '鏡平のひょうたん池と東の池のあいだの橋。両端は空中写真から。厚い板 2 枚、白っぽい丸太の杭、緑のロープと、10 月の中ごろに外すことは記録の写真から。水面からの高さ、杭の間隔、架ける日は推定', ['photo', 'yamap', 'dem1']],
   yoko: ['verified', '丸太の台に横木を並べた、手すりのない低い橋があることと形は 2026 年 12 月の記録の写真から。沢の位置（±5 m）は 5 m 標高の谷底に合わせた。長さと幅、本沢の橋がわだちの上流側にあることは推定', ['yamap', 'dem5']],
   ridge: ['verified', '位置（±8 m）は、5 m 標高で尾根がいちばん低い所。板の床と滑り止めの横木、右の青い鉄パイプと網、左の杭とロープは写真から。長さと幅は推定', ['dem5', 'pics']],
@@ -229,6 +231,14 @@ const POND: Record<string, [Sure, string, SourceId[]]> = {
   妖精ノ池: ['verified', '岸の形は空中写真から。水面の高さは 10 m 標高からなので推定。深さ、夏の終わりに減る水の量も推定', ['photo', 'dem10']],
   蝶ヶ池: ['estimated', '場所は地図の名前の位置と、1 m 標高に出る山荘の南のくぼ地から。空中写真に水は写っていないので、形、深さ、夏の終わりに減る水の量は推定', ['vector', 'dem1']],
 };
+/** 滝（sim/falls.ts） */
+const FALL: Record<string, [Sure, string, SourceId[]]> = {
+  白出大滝: ['verified', '岩の溝を何段にも落ちる形は記録の写真、場所と高さ（35 m の間に約 37 m 下がる）は 1 m 標高から。水の幅と量、岩の並びは推定', ['dem1', 'pics']],
+  不動滝: ['estimated', '5 m 標高に出る約 12 m の段の所に置いた（地図の名前の約 30 m 北西）。落差、水の幅、岩の並びは推定', ['vector', 'dem5']],
+  大滝: ['verified', '早戸大滝。場所と崖の形は 1 m 標高から（測った高さは約 42 m。案内では落差 50 m、上の段 40 m と下の段 10 m）。水の幅と岩の並びは推定', ['vector', 'dem1', 'search']],
+  琵琶滝: ['verified', '崖の口から細く弧を描いて落ちる形は写真から。場所（±5 m）、落差 4.6 m、崖の形と幅は推定。まわりの柵や灯籠はまだ置いていない', ['pics', 'dem1']],
+  蛇滝: ['verified', '西の棚から東の谷へ落ちる場所と高さ（約 4 m）は 1 m 標高から。水の幅、岩の並びは推定', ['vector', 'dem1']],
+};
 const TENT: Record<'verified' | 'estimated', [Sure, string, SourceId[]]> = {
   verified: ['verified', '場所は空中写真のテントや砂地から。張る範囲の端と、テント 1 つずつの場所は推定', ['photo']],
   estimated: ['estimated', '場所は小屋の案内や記録と、空中写真の平らな所から決めた推定。張る範囲も推定', ['photo', 'yamap']],
@@ -282,6 +292,7 @@ function all(t: Terrain): Omit<Evidence, 'd'>[] {
     for (const g of ALPS_RUNS) { const a = ll(...g.a); put(a.x, a.z, [g.name, g.sure, g.sure === 'verified' ? '何件かの記録の写真の座標と説明から。区間の端と段の数は推定' : '記録 1 件の写真の座標から。区間の長さは推定', ['yamap', 'dem10']]); }
     for (const h of HUTS) { const p = placeByName(t, h.name); if (p) put(p.x, p.z, HUT[h.name] ?? HUT_REST); }
     for (const p of t.ponds?.list ?? []) put(p.x, p.z, [p.name, ...(POND[p.name] ?? POND_REST)]);
+    for (const f of fallsOf(t)) if (FALL[f.name]) put(f.pool.x, f.pool.z, [f.name, ...FALL[f.name]]);
     for (const n of Object.keys(SUMMIT)) { const p = placeByName(t, n); if (p) { const q = summitSpots(t, p); put(q.x, q.z, [n, ...SUMMIT[n]]); } }
     for (const p of t.places) if (p.kind === 'tentsite' && p.tentOf && TENT_SITES[p.tentOf]) put(p.x, p.z, [p.name, ...TENT[TENT_SITES[p.tentOf].sure]]);
     if (t.yokoo) put(...yokXZ(36, 0), ['横尾大橋', 'verified', '位置・長さ（塔から塔まで 72 m）・吊り材の間隔・石段の形は空中写真で、塔の高さと段の数は記録の写真で測った。床と水面の標高、対岸の坂、部材の太さは推定', ['photo', 'dem5', 'osm']]);

@@ -3,6 +3,7 @@
 // nino：赤さびた鉄の桁、縦板の床、焦げ茶の角材の柱と横木、上に丸太
 // logs：白木の角材 5 本を縦に並べただけ　plank：車も通る幅の板の橋　ridge：やせた鞍部の板の橋（右に青い鉄パイプ、左に杭とロープ）
 // ford：橋のない沢の飛び石　yoko：縦の丸太に短い横木を並べた、手すりのない低い橋
+// pier：岩の斜面の桟橋。縦の丸太 2 本に短い板を打ち、谷側を丸太の組み脚で支える
 // ike：鏡平の池の橋。厚い板 2 枚を縦に並べ、両わきに丸太の杭と緑のロープ
 // wire：本谷橋。角材 2 列の上に赤茶の横板、両わきに角材、細い銀色の鉄の柱と横のワイヤ 3 段、上に太いワイヤ。左岸に灰色の角柱 2 本　spare：板 2 枚の仮の橋（オレンジの細い杭とロープ）
 import * as THREE from 'three';
@@ -153,6 +154,20 @@ export function buildSpan(b: Buf, s: Span, t: Terrain, lod: 0 | 1, surf: (x: num
     if (hi) for (let i = 0; i < m; i++) { const u = (L * (i + 0.5)) / m, q = hash2(i, 5, seed), e = 0.05 * (hash2(i, 6, seed) - 0.5), y = deck(u) - 0.045 + 0.012 * (q - 0.5); log(P(u, y, -hw + e), P(u + 0.02 * (q - 0.5), y, hw + e), 0.05 + 0.008 * q, 0.047, top(q > 0.7 ? GREY_D : GREY), GREY_END); }
     else cross(0.3, 0.05, 0, GREY, GREY_D);
     if (hi) for (const e of [0, 1]) for (let i = 0; i < 6; i++) { const u = (e ? L + 0.15 : -0.15) + 0.3 * (hash2(i, e, 171) - 0.5), v = -hw - 0.15 + (2 * hw + 0.3) * (i / 5), [x, z] = spanXZ(s, u, v), g = 0.16 + 0.12 * hash2(i, e + 2, 171); stone(x, Math.min(deck(u) - 0.25, gy(u, v) + 0.1), z, g, i + e * 9, STONES[(i + e) % 4], 0.7); }
+  } else if (s.style === 'pier') {
+    // ---- 岩の斜面の桟橋：縦の丸太 2 本に不ぞろいな板を横に打ち、谷側は斜めに組んだ丸太の脚、山側は岩に載せる
+    for (const v of [-hw * 0.7, hw * 0.7]) log(P(-0.4, deck(0) - 0.12, v), P(L + 0.4, deck(L) - 0.12, v), 0.075, 0.065, GREY_D, GREY_END);
+    const m = Math.round(L / 0.2);
+    if (hi) for (let i = 0; i < m; i++) { const u = (L * (i + 0.5)) / m, q = hash2(i, 5, seed); b.box(P(u, deck(u) - 0.025, 0.05 * (hash2(i, 6, seed) - 0.5)), U(0.088), Y(0.022), W(hw + 0.05 * q), top(q > 0.7 ? GREY_D : GREY), 0.82 + 0.3 * hash2(i, 7, seed), true); }
+    else cross(0.2, 0.04, 0, GREY, GREY_D);
+    const down = gy(L / 2, 2) < gy(L / 2, -2) ? 1 : -1;
+    for (let i = 0; i < 3; i++) {
+      const u = L * (0.14 + 0.36 * i), y = deck(u) - 0.2, foot = (v: number, du: number): V3 => { const p = P(u + du, 0, v); p[1] = surf(p[0], p[2]) - 0.15; return p; };
+      log(P(u, y, -hw - 0.12), P(u, y, hw + 0.12), 0.06, 0.055, GREY_D, GREY_END);
+      log(foot(down * (hw + 0.35), -0.12), P(u, y + 0.02, down * hw * 0.8), 0.06, 0.05, GREY, GREY_END);
+      log(foot(-down * hw * 0.5, 0.1), P(u, y + 0.02, -down * hw * 0.7), 0.055, 0.05, GREY, GREY_END);
+      if (hi && i < 2) log(foot(down * (hw + 0.3), 0.1), P(u + L * 0.36, y, down * hw * 0.85), 0.04, 0.035, GREY, GREY_END);
+    }
   } else if (s.style === 'ike') {
     // ---- 鏡平の池の橋：厚い板 2 枚を縦に並べて継ぎ、3 m ごとの横木に載せる。両わきに白っぽい丸太の杭、緑のロープ
     if (s.off) return;
