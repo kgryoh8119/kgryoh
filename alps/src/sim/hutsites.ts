@@ -412,6 +412,8 @@ export const HELIPADS: Record<string, PadSite> = {
 export const TENT_SITES: Record<string, { lat: number; lon: number; r: number; sure: 'verified' | 'estimated' }> = {
   槍ヶ岳山荘: { lat: 36.33993, lon: 137.64569, r: 25, sure: 'verified' },
   南岳小屋: { lat: 36.31712, lon: 137.65021, r: 22, sure: 'verified' },
+  // 庭の北東の下、合戦尾根の道の北がわ。空中写真に、段にならした砂れきの地面が写っている（段の細かい形は作っていない）
+  燕山荘: { lat: 36.40016, lon: 137.71544, r: 26, sure: 'estimated' },
   // 涸沢小屋と涸沢ヒュッテのあいだの岩の原（空中写真のテントの並び）
   涸沢小屋: { lat: 36.294576, lon: 137.6625, r: 45, sure: 'verified' },
   涸沢ヒュッテ: { lat: 36.294576, lon: 137.6625, r: 45, sure: 'verified' },
