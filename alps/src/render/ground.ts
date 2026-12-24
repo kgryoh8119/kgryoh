@@ -12,6 +12,7 @@ import { townMap } from '../sim/landmarks.ts';
 import { kappaPaved, kappaShore } from '../sim/kappabashi.ts';
 import { myoPaved, myoShore } from '../sim/myojin.ts';
 import { yokPaved, yokShore } from '../sim/yokoo.ts';
+import { spanStony } from '../sim/spans.ts';
 import { shiShore } from '../sim/shinmura.ts';
 import { azusaIn, azusaShore } from '../sim/azusa.ts';
 import { tasEdge, tasShore } from '../sim/tashiro.ts';
@@ -405,6 +406,9 @@ export function createGround(): Ground {
       // 小屋の前庭・砂利のヘリポート：草の生えない砂れき
       const bk = tt.season.id === 'winter' ? 0 : bareAt(tt, pos[o], pos[o + 2]);
       if (bk > 0) for (let q = 0; q < 3; q++) acc[q] += (BARE[q] * (0.92 + 0.12 * tt.noiseB(pos[o] / 3.1, pos[o + 2] / 3.1)) - acc[q]) * bk * 0.9;
+      // 短い橋の下の沢の底と、くずれた鞍部
+      const st = tt.season.id === 'winter' || !tt.spans.length ? 0 : spanStony(tt.spans, pos[o], pos[o + 2]);
+      if (st > 0) for (let q = 0; q < 3; q++) acc[q] += (BARE[q] * (0.8 + 0.2 * tt.noiseB(pos[o] / 2.6, pos[o + 2] / 2.6)) - acc[q]) * st * 0.85;
       // 燕岳：格子の色を混ぜるだけだとハイマツの島のふちがぼやけるので、足もとは細かく決める
       const gr = tt.season.id === 'winter' ? 0 : graniteAt(tt, pos[o], pos[o + 2]);
       if (gr > 0) for (let q = 0; q < 3; q++) acc[q] += (GRANITE[q] * (0.96 + 0.07 * tt.noiseB(pos[o] / 2.7, pos[o + 2] / 2.7)) - acc[q]) * smoothstep(0.3, 0.6, gr) * 0.9;

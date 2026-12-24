@@ -5,6 +5,7 @@ import { KAPPA_WILLOWS, kappaPaved, kappaXZ } from './kappabashi.ts';
 import { myoXZ } from './myojin.ts';
 import { yokClear, yokXZ } from './yokoo.ts';
 import { shiClear, shiXZ } from './shinmura.ts';
+import { spanClear } from './spans.ts';
 import { tasClear } from './tashiro.ts';
 import { OKU_YARD, TORII, okuSolids } from './okumiya.ts';
 import { KAMI_BUSES, KAMI_CARS, KAMI_FENCES, KAMI_PLAZA, KAMI_TABLES, OWN_BOARD, kamiSolids, offAz } from './kamiterm.ts';
@@ -673,6 +674,8 @@ export function addLandmarks(t: Terrain) {
   if (t.kappa) for (const [x, z, r] of tasClear()) clear(x, z, r);
   // 新村橋：川原と流れ、たもとの道
   if (t.shin) for (const [u, v, r] of shiClear()) { const [x, z] = shiXZ(u, v); clear(x, z, r); }
+  // 短い橋：床とたもと、沢の底
+  for (const [x, z, r] of spanClear(t.spans)) clear(x, z, r);
   for (const q of M.plazas) for (let dz = -q.r; dz <= q.r; dz += 4) for (let dx = -q.r; dx <= q.r; dx += 4) if (plazaU(q, q.x + dx, q.z + dz) < 1) M.noTree.add(cut(q.x + dx, q.z + dz));
   if (M.tono) for (let dz = -45; dz <= 32; dz += 2.5) for (let dx = -20; dx <= 20; dx += 2.5) if (tonoOpen(M.tono, M.tono.x + dx, M.tono.z + dz)) M.noTree.add(cut(M.tono.x + dx, M.tono.z + dz));
   for (const g of M.terminal?.greens ?? []) clear(g.x, g.z, 6);

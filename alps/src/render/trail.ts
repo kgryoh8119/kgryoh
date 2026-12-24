@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { bridgeWalkY } from '../sim/terrain.ts';
 import { yokOpen } from '../sim/yokoo.ts';
+import { spanNoPlant } from '../sim/spans.ts';
 import { shiWalkY } from '../sim/shinmura.ts';
 import { tasWalkY } from '../sim/tashiro.ts';
 import { fallAt } from '../sim/season.ts';
@@ -101,7 +102,7 @@ export function buildTrailDetail(
   const key = (i: number, j: number) => (j + 4096) * 8192 + (i + 4096);
   const col = new THREE.Color();
   const deco = (L: DecoList, x: number, y: number, z: number, yaw: number, sx: number, sy: number, sz: number, c: THREE.Color) => {
-    if (!onBare(t, x, z)) L.push(x, y, z, yaw, sx, sy, sz, c.r, c.g, c.b);
+    if (!onBare(t, x, z) && !spanNoPlant(t.spans, x, z)) L.push(x, y, z, yaw, sx, sy, sz, c.r, c.g, c.b);
   };
 
   const zoneAt = (x: number, z: number): { zone: Zone; snow: number; i: number } => {

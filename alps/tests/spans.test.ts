@@ -1,0 +1,87 @@
+// 短い橋（一ノ俣橋・二ノ俣橋・槍見沢の橋・徳沢の 2 本・大倉尾根のやせた鞍部の橋）：寸法、道とのつながり、歩いて渡れること、沢
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { decodeCore } from '../src/sim/data.ts';
+import { NO_INPUT, newGame, step } from '../src/sim/game.ts';
+import { spanBlock, spanDeckY, spanHeight, spanNoPlant, spanUV, spanWalkY, spanWater, spanXZ } from '../src/sim/spans.ts';
+import { buildTerrain, cloneTerrain, heightAt, nearestTrail, standY, trailDistAt, type Terrain } from '../src/sim/terrain.ts';
+
+const load = (id: string): Terrain => { const D = new URL(`../public/data/${id}/`, import.meta.url); return buildTerrain(decodeCore(JSON.parse(readFileSync(new URL('core.json', D), 'utf8')), new Uint8Array(readFileSync(new URL('core.bin.gz', D)))), 'summer'); };
+const all = (['alps', 'tanzawa'] as const).flatMap((r) => { const t = load(r); return t.spans.map((s) => ({ t, s, n: s.name || `徳沢 ${s.len.toFixed(0)} m` })); });
+
+describe('形を調べた短い橋', () => {
+  it('長さと幅が資料どおり', () => {
+    const L = Object.fromEntries(all.map(({ s, n }) => [n, [Math.round(s.len), s.w]]));
+    expect(L).toEqual({ '徳沢 14 m': [14, 2.8], '徳沢 8 m': [8, 2.8], 槍見沢の橋: [5, 0.92], 一ノ俣橋: [24, 2], 二ノ俣橋: [19, 1], やせた鞍部の橋: [18, 0.8] });
+  });
+  it('橋の一覧には、川の線から作った橋と重ならずに 1 本ずつ入る', () => {
+    for (const { t, s, n } of all) {
+      const [x, z] = spanXZ(s, s.len / 2, 0), q = t.bridges.filter((b) => Math.hypot(b.x - x, b.z - z) < s.len / 2 + 14);
+      expect(q.map((b) => b.span), n).toEqual([s.style]);
+    }
+  });
+  it('登山道が床の真ん中を通り、両端で地面と段差がない', () => {
+    for (const { t, s, n } of all) {
+      for (let u = 0; u <= s.len; u += 0.5) expect(trailDistAt(t, ...spanXZ(s, u, 0)), `${n} ${u}`).toBeLessThan(0.3);
+      for (const [a, b] of [[0.05, -0.4], [s.len - 0.05, s.len + 0.4]]) expect(Math.abs(standY(t, ...spanXZ(s, a, 0)) - standY(t, ...spanXZ(s, b, 0))), `${n} ${a}`).toBeLessThan(0.3);
+      // たもとから 8 m までの道も、よじ登る急さにはならない
+      for (const [a, k] of [[0, -1], [s.len, 1]]) for (let d = 0; d < 7; d += 1) {
+        const p = nearestTrail(t, ...spanXZ(s, a + k * d, 0)).pt, q = nearestTrail(t, ...spanXZ(s, a + k * (d + 1), 0)).pt, l = Math.hypot(p.x - q.x, p.z - q.z);
+        if (l > 0.3) expect(Math.abs(standY(t, p.x, p.z) - standY(t, q.x, q.z)) / l, `${n} ${a} ${d}`).toBeLessThan(0.75);
+      }
+    }
+  });
+  it('床の上に土が出ず、真ん中の下は 70 cm より深く空いている', () => {
+    for (const { t, s, n } of all) {
+      for (let u = 0.2; u < s.len; u += 0.4) for (const v of [-s.w / 2, 0, s.w / 2]) expect(heightAt(t, ...spanXZ(s, u, v)), `${n} ${u}`).toBeLessThan(spanDeckY(s, u));
+      expect(spanDeckY(s, s.len / 2) - heightAt(t, ...spanXZ(s, s.len / 2, 0)), n).toBeGreaterThan(0.7);
+    }
+  });
+  it('床の端から落ちず、横からは橋の下へ入れない', () => {
+    for (const { s, n } of all) {
+      const m = s.len / 2, on = spanXZ(s, m, 0), off = spanXZ(s, m, s.w / 2 + 0.3), q = spanBlock([s], ...on, ...off)!;
+      expect(spanWalkY([s], q.x, q.z), n).not.toBeNull();
+      const [u, v] = spanUV(s, q.x, q.z);
+      expect([Math.abs(u - m) < 0.01, Math.abs(v) < s.w / 2], n).toEqual([true, true]); // 端に沿って進める
+      const under = spanBlock([s], ...spanXZ(s, m, s.w / 2 + 0.3), ...spanXZ(s, m, s.w / 2 - 0.1))!;
+      expect(under.why, n).toContain('橋の下');
+      // 床の上をまっすぐ歩くのは止めない
+      expect(spanBlock([s], ...spanXZ(s, 1, 0), ...spanXZ(s, 1.3, 0)), n).toBeNull();
+    }
+  });
+  it('どちら向きにも、段差なく歩いて渡れる', () => {
+    for (const { t, s, n } of all) for (const way of [0, 1]) {
+      const g = newGame({ terrain: cloneTerrain(t), weather: 'clear', startHour: 9, seed: 4, stops: t.region.id === 'alps' ? undefined : ['塔ノ岳'] }), p = g.player, R = [-2.5, s.len / 2, s.len + 2.5].map((u) => spanXZ(s, u, 0));
+      if (way) R.reverse();
+      Object.assign(p, { x: R[0][0], z: R[0][1], y: standY(g.terrain, ...R[0]), onTrail: true });
+      let k = 1, py = p.y, jump = 0, low = 9;
+      for (let i = 0; i < 80 * 20 && k < 3; i++) {
+        const dx = R[k][0] - p.x, dz = R[k][1] - p.z, d = Math.hypot(dx, dz);
+        if (d < 0.5) { k++; continue; }
+        g.npcs.length = 0;
+        step(g, { ...NO_INPUT, mx: dx / d, mz: dz / d }, 0.05);
+        jump = Math.max(jump, Math.abs(p.y - py)); py = p.y;
+        const [u] = spanUV(s, p.x, p.z);
+        if (u > 0.1 && u < s.len - 0.1) low = Math.min(low, p.y - spanDeckY(s, u));
+      }
+      expect(k, `${n} ${way}`).toBe(3);
+      expect(jump, `${n} ${way}`).toBeLessThan(0.3);
+      expect(low, `${n} ${way}`).toBeGreaterThan(-0.1);
+      expect(p.hp, `${n} ${way}`).toBeGreaterThan(98);
+    }
+  });
+  it('沢は橋の真ん中の下を流れ、床と流れには草を生やさない', () => {
+    for (const { t, s, n } of all) {
+      expect(spanNoPlant([s], ...spanXZ(s, s.len / 2, 0)), n).toBe(true);
+      if (!s.bed) continue;
+      const near = Math.min(...t.rivers.flat().map(([x, z]) => { const [u, v] = spanUV(s, x, z); return Math.abs(v) < 5 ? Math.abs(u - s.bed!.u - s.bed!.k * v) : 99; }));
+      expect(near, n).toBeLessThan(0.6);
+      expect(spanWater([s], ...spanXZ(s, s.bed.u, 0)), n).toBeGreaterThan(1.3);
+      expect(s.bed.u, n).toBeGreaterThan(s.len * 0.25);
+      expect(s.bed.u, n).toBeLessThan(s.len * 0.75);
+    }
+  });
+  it('橋から離れた所の地面は変えない', () => {
+    for (const { t, s, n } of all) for (let a = 0; a < 6.28; a += 0.4) { const x = s.x + Math.cos(a) * 60, z = s.z + Math.sin(a) * 60; expect(spanHeight([s], x, z, 100), n).toBe(100); void t; }
+  });
+});

@@ -10,6 +10,7 @@ import { kappaBridge } from './kappabashi.ts';
 import { myoBridge } from './myojin.ts';
 import { yokBridge } from './yokoo.ts';
 import { shiBridge } from './shinmura.ts';
+import { spanBridges, type SpanStyle } from './spans.ts';
 import { ICHI_BENCHES, ICHI_SPOTS } from './ichi.ts';
 import { pierDist, pierSpans } from './taisho.ts';
 import { TAS, tasBridges } from './tashiro.ts';
@@ -94,6 +95,8 @@ export interface Bridge {
   w: number;
   /** 真ん中の反り（m）。河童橋・明神橋・横尾大橋・新村橋だけ：床の高さは地面からでなく y0・y1 と反りで決める（kappabashi.ts・myojin.ts・yokoo.ts・shinmura.ts） */
   camber?: number;
+  /** 形を調べた短い橋（spans.ts）の作り。render/spans.ts で描く */
+  span?: SpanStyle;
 }
 
 export interface Bench {
@@ -180,6 +183,7 @@ export function applyFeatures(t: Terrain) {
   if (t.myojin) { const mb = t.bridges.find((b) => b.name === '明神橋'); if (mb) myoBridge(t.myojin, mb); }
   if (t.yokoo) { const yb = t.bridges.find((b) => b.name === '横尾大橋'); if (yb) yokBridge(yb); }
   if (t.shin) { const sb = t.bridges.find((b) => b.name === '新村橋'); if (sb) shiBridge(sb); }
+  if (t.spans.length) t.bridges = spanBridges(t.spans, t.bridges);
   t.benches = alps ? findBenches(t) : [];
   // 一ノ沢：大滝と、胸突八丁の上のベンチ（道の右わき 1.8 m。どちら側かは推定）
   if (t.ichi) for (const q of [...ICHI_SPOTS.filter((c) => c.bench), ...ICHI_BENCHES]) {

@@ -9,6 +9,7 @@ import { taishoDist } from '../sim/taisho.ts';
 import { okuNoCreek } from '../sim/okumiya.ts';
 import { azusaAt } from '../sim/azusa.ts';
 import { shiShore } from '../sim/shinmura.ts';
+import { spanWater } from '../sim/spans.ts';
 import { hash2 } from '../sim/trees.ts';
 
 const C = (r: number, g: number, b: number) => new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
@@ -496,7 +497,7 @@ export function buildRivers(t: Terrain, px: number, pz: number, R: number, inNea
         // 帯にするのは細い沢（1.2〜2 m）だけ。広い川は地面の水色の塗りに任せる（重ねると、明るい筋が水面に浮いて見える）
         if (painted(x, z, dx, dz) || snowAt(x, z) > 0.3 || (t.kappa && (taishoDist(x, z) < 3 || okuNoCreek(x, z))) || (t.shin && ((shiShore(x, z)?.k ?? 0) > 0.3 || azusaAt(x, z)))) { // 大正池のまわりの水面は lake.ts、梓川は測量と空中写真から読んだ形（azusa.ts）
           flush(); continue; }
-        const w = 1.2 + 0.8 * hash2(Math.round(x / 50), Math.round(z / 50), 2);
+        const w = spanWater(t.spans, x, z) ?? 1.2 + 0.8 * hash2(Math.round(x / 50), Math.round(z / 50), 2);
         const hc = surf(x, z), hl = surf(x + dz * w / 2, z - dx * w / 2), hr = surf(x - dz * w / 2, z + dx * w / 2);
         // まん中を必ず地面の上に出す。高い側は岸に潜らせ、低い側は地面に沿わせる（全体を低い側に合わせると、急な斜面で水が隠れる）
         const y = hc + 0.07, yl = Math.min(hc + 0.08, hl + 0.07), yr = Math.min(hc + 0.08, hr + 0.07);

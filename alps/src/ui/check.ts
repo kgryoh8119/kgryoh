@@ -3,6 +3,7 @@ import { kappaXZ } from '../sim/kappabashi.ts';
 import { myoXZ } from '../sim/myojin.ts';
 import { yokXZ } from '../sim/yokoo.ts';
 import { shiXZ } from '../sim/shinmura.ts';
+import { spanDeckY, spanXZ } from '../sim/spans.ts';
 import { TAS, TAS_SPANS, tasXZ } from '../sim/tashiro.ts';
 import { vcXZ } from '../sim/kamiterm.ts';
 import { OKU, pierXZ } from '../sim/okumiya.ts';
@@ -46,6 +47,27 @@ export function aim(from: [number, number, number], look: [number, number, numbe
   const dx = look[0] - from[0], dz = look[1] - from[1], dy = look[2] - from[2];
   const dist = Math.max(1, Math.hypot(dx, dy, dz));
   return { focus: { x: look[0], y: look[2], z: look[1] }, yaw: Math.atan2(dx, dz), pitch: Math.asin(Math.max(-1, Math.min(1, -dy / dist))), dist };
+}
+
+/** 形を調べた短い橋（sim/spans.ts）：[橋の番号, 名前, 目の位置, 見る先]。u は登りの手前の端→先の端、v は登りの右、高さは手前の床から */
+type SpanView = [number, string, [number, number, number], [number, number, number]];
+const SPAN_VIEWS: Record<string, { group: string; place: string; views: SpanView[] }> = {
+  alps: { group: '槍沢・徳沢の橋', place: '横尾山荘', views: [
+    [3, '一ノ俣橋：手前から', [-6, 0.4, 2.3], [12, 0, 0.2]], [3, '一ノ俣橋：橋の上', [2, 0.1, 1.75], [16, 0, 0.5]], [3, '一ノ俣橋：下流の横から', [5, -15, 1.4], [12, 0, -0.4]],
+    [4, '二ノ俣橋：手前から', [-4.5, 0.6, 2.1], [10, 0, 0.3]], [4, '二ノ俣橋：下流の横から', [7.4, -9.5, -0.7], [10.4, 0, -0.1]], [4, '二ノ俣橋：橋の上', [1.5, 0, 1.75], [14, 0, 0.5]],
+    [2, '槍見沢の橋', [-3.4, -2.6, 1.7], [2.6, 0.1, -0.2]], [2, '槍見沢の橋：沢の上手から', [1, 6, 2.2], [2.5, 0, -0.2]],
+    [0, '徳沢の手前の橋', [-6, 2.6, 2.4], [7, 0, 0]], [1, '徳澤園の前の橋', [-6, 2.4, 2.2], [4, 0, 0]],
+  ] },
+  tanzawa: { group: '大倉尾根', place: '花立山荘', views: [
+    [0, 'やせた鞍部の橋：手前から', [-3.4, 0.2, 2.1], [9, 0, 0.4]], [0, 'やせた鞍部の橋：左の横から', [2.5, -7.5, 1.6], [9.5, 0, 0]], [0, 'やせた鞍部の橋：右の横から', [2.5, 7, 2.2], [10, 0, 0.1]],
+  ] },
+};
+function spanViews(t: Terrain, out: Spot[]) {
+  const V = SPAN_VIEWS[t.region.id];
+  for (const [i, name, a, b] of V?.views ?? []) {
+    const s = t.spans[i], y = spanDeckY(s, 0), p = spanXZ(s, a[0], a[1]), q = spanXZ(s, b[0], b[1]), on = spanXZ(s, -4, 0);
+    out.push({ group: V.group, name, ...aim([...p, y + a[2]], [...q, y + b[2]]), place: V.place, stand: { x: on[0], z: on[1] } });
+  }
 }
 
 /** 一覧に出す場所 */
@@ -208,6 +230,7 @@ export function checkSpots(t: Terrain): Spot[] {
     const h = out.find((s) => s.group === '山小屋' && s.name === '槍ヶ岳山荘');
     if (h) out.push({ ...h, group: '雷雨', name: '雷雨の槍ヶ岳山荘（稲妻と雷鳴）', season: 'summer', weather: 'thunder' });
   }
+  spanViews(t, out);
   // 上高地の建物（指示書 17-1）
   if (t.region.id === 'alps') {
     const kami = (name: string, lat: number, lon: number, yaw: number, pitch: number, dist: number) => {

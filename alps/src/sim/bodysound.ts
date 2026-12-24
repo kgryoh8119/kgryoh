@@ -10,6 +10,7 @@ import { vcOnDeck } from './kamiterm.ts';
 import { okuWalkY } from './okumiya.ts';
 import { YOK, yokUV } from './yokoo.ts';
 import { SHI, shiUV } from './shinmura.ts';
+import { spanOn } from './spans.ts';
 import { S } from './terrain.ts';
 
 export interface BodySound {
@@ -42,6 +43,7 @@ export function stepExtras(s: GameState, n: number, rock: boolean, snow: number)
   if (s.terrain.kappa && (okuWalkY(p.x, p.z) !== null || vcOnDeck(p.x, p.z))) out.push('plank');
   if (s.terrain.yokoo) { const [u, v] = yokUV(p.x, p.z); if (u > 0 && u < YOK.len && Math.abs(v) < YOK.w / 2) out.push('plank'); }
   if (s.terrain.shin) { const [u, v] = shiUV(p.x, p.z); if (u > 0 && u < SHI.len && Math.abs(v) < SHI.w / 2) out.push('plank'); }
+  if (s.terrain.spans.length && spanOn(s.terrain.spans, p.x, p.z)) out.push('plank');
   return out;
 }
 

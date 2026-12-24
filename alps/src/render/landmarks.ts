@@ -21,6 +21,7 @@ import { YOK } from '../sim/yokoo.ts';
 import { buildYokoo } from './yokoo.ts';
 import { SHI } from '../sim/shinmura.ts';
 import { buildShinmura } from './shinmura.ts';
+import { buildSpan } from './spans.ts';
 import { buildDeadTree } from './taisho.ts';
 import { OKU } from '../sim/okumiya.ts';
 import { buildOkuHouse, buildOkumiya } from './okumiya.ts';
@@ -531,6 +532,7 @@ export function createLandmarks(): Landmarks {
     if (t.yokoo) buildYokoo(at(YOK.x, YOK.z), t.yokoo, t, 0, (x, z) => heightBase(t, x, z));
     if (t.shin) buildShinmura(at(SHI.x, SHI.z), t.shin, t, 0, (x, z) => heightBase(t, x, z));
     if (t.kappa) buildTashiro(at(TAS.x, TAS.z), t, 0, (x, z) => heightBase(t, x, z));
+    for (const q of t.spans) buildSpan(at(q.x, q.z), q, t, 0, (x, z) => heightBase(t, x, z));
     if (t.kappa) buildOkumiya(at(OKU.x, OKU.z), t, 0, (x, z) => heightBase(t, x, z));
     if (t.kappa) for (const q of deadTrees()) buildDeadTree(at(q.x, q.z), q, false);
     if (M.bridge) for (let k = 0; k < 34; k++) span(at(M.bridge.a.x, M.bridge.a.z), M.bridge, k, 34, t, 0);
@@ -610,6 +612,7 @@ export function createLandmarks(): Landmarks {
     if (t.yokoo && inNear(YOK.x, YOK.z, 60)) buildYokoo(b, t.yokoo, t, D(YOK) < 260 ? 1 : 0, surf);
     if (t.shin && inNear(SHI.x, SHI.z, 60)) buildShinmura(b, t.shin, t, D(SHI) < 260 ? 1 : 0, surf);
     if (t.kappa && inNear(TAS.x, TAS.z, 40)) buildTashiro(b, t, D(TAS) < 260 ? 1 : 0, surf);
+    for (const q of t.spans) if (inNear(q.x, q.z, 20)) buildSpan(b, q, t, D(q) < 200 ? 1 : 0, surf);
     if (t.kappa) buildKamiGround(b, t, surf, vis);
     if (t.kappa && inNear(OKU.x, OKU.z, 40)) buildOkumiya(b, t, D(OKU) < 260 ? 1 : 0, surf, px, pz);
     if (t.kappa) for (const q of deadTrees()) if (inNear(q.x, q.z)) buildDeadTree(b, q, D(q) < 200);

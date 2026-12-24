@@ -9,6 +9,7 @@ import { DAM, ICHI, ICHI_LOTS, ICHI_SPOTS } from './ichi.ts';
 import { yokXZ } from './yokoo.ts';
 import { shiXZ } from './shinmura.ts';
 import { TAS } from './tashiro.ts';
+import { spanXZ, type SpanStyle } from './spans.ts';
 import { HAISHO, OKU, TORII } from './okumiya.ts';
 import { fromLonLat, placeByName, type Terrain } from './terrain.ts';
 
@@ -31,6 +32,15 @@ export const SOURCES: Record<SourceId, { label: string; url?: string }> = {
 
 export interface Evidence { name: string; sure: Sure; text: string; from: SourceId[]; x: number; z: number; d: number }
 type Row = [name: string, sure: Sure, text: string, from: SourceId[]];
+
+/** 短い橋（spans.ts） */
+const SPAN_NOTE: Record<SpanStyle, [Sure, string, SourceId[]]> = {
+  ichi: ['verified', '両端の位置と長さ 24 m は地図から。横板の床、低い丸太の手すり、外へ張り出した控え、コンクリートの橋台は 2024〜2026 年の写真から。幅と手すりの高さ、床の標高、沢の深さは推定', ['osm', 'pics']],
+  nino: ['verified', '両端の位置と長さ 19 m は地図から。赤さびた鉄の桁、縦板の床、角材の柱と丸太の手すりは写真から。幅と手すりの高さ、床の標高、沢の深さは推定', ['osm', 'pics']],
+  logs: ['estimated', '2025 年に架け直された、角材を並べただけの橋。形は写真から。位置・長さ・沢の深さは推定', ['pics']],
+  plank: ['estimated', '長さは地図から。車も通る道なので、幅の広い板の橋にした。形は推定', ['osm']],
+  ridge: ['estimated', '板の床と滑り止めの横木、右の青い鉄パイプと網、左の杭とロープは写真から。長さ・幅・両側の深さは推定。位置は、尾根がいちばん低くなる所に合わせた', ['pics', 'dem10']],
+};
 
 /** 小屋：建物の外形と見た目 */
 const HUT: Record<string, Row> = {
@@ -65,6 +75,7 @@ function all(t: Terrain): Omit<Evidence, 'd'>[] {
   const out: Omit<Evidence, 'd'>[] = [];
   const put = (x: number, z: number, [name, sure, text, from]: Row) => out.push({ name, sure, text, from, x, z });
   const ll = (lat: number, lon: number) => { const [x, z] = fromLonLat(t, lon, lat); return { x, z }; };
+  for (const s of t.spans) { const e = SPAN_NOTE[s.style]; put(...spanXZ(s, s.len / 2, 0), [s.name || '徳沢の沢の橋', ...e]); }
   if (t.region.id === 'alps') {
     const Y = t.yari;
     if (Y) {

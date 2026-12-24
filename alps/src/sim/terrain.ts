@@ -23,6 +23,7 @@ import { placeTentSites } from './tents.ts';
 import { YOK, makeYokoo, warpPath, yokHeight, yokPath, yokShore, yokWalkY, type Yokoo } from './yokoo.ts';
 import { tasHeight, tasPath, tasRoad, tasShore, tasWalkY } from './tashiro.ts';
 import { azusaCell, azusaIn, azusaShore } from './azusa.ts';
+import { makeSpans, spanHeight, spanPath, spanRivers, spanRough, spanWalkY, type Span } from './spans.ts';
 import { SHI, makeShinmura, shiHeight, shiNear, shiShore, shiWalkY, shiWarp, type Shinmura } from './shinmura.ts';
 import { KAMI_OWN, vcLevels, vcWalkY, type VcLevels } from './kamiterm.ts';
 import { OKU, OKU_BLDS, okuDist, okuHeight, okuShore, okuWalkY } from './okumiya.ts';
@@ -248,6 +249,8 @@ export interface Terrain {
   shin: Shinmura | null;
   /** 一ノ沢登山口の広場・駐車場・堰堤（北アルプスだけ） */
   ichi: Ichi | null;
+  /** 形を調べた短い橋（spans.ts） */
+  spans: Span[];
   places: Place[];
   shelters: Shelter[];
   shelterIndex: Map<number, number[]>;
@@ -295,7 +298,7 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
     trails: [], trailIndex: new Map(),
     graph: { n: 0, x: new Float32Array(0), z: new Float32Array(0), y: new Float32Array(0), trail: new Uint16Array(0), pt: new Uint32Array(0), links: new Map() },
     rivers: J.lines.river,
-    bridges: [], benches: [], helipads: [], spires, patch: null, yari: null, ridge: null, sites: null, kappa: null, vc: null, myojin: null, yokoo: null, shin: null, ichi: null,
+    bridges: [], benches: [], helipads: [], spires, patch: null, yari: null, ridge: null, sites: null, kappa: null, vc: null, myojin: null, yokoo: null, shin: null, ichi: null, spans: [],
     places: [], shelters: [], shelterIndex: new Map(), huts: [], blds: [], bldIndex: new Map(), marks: null, shrub: null, craters: [],
     season: seasonOf(region, seasonId),
     noiseA: makeNoise2(31), noiseB: makeNoise2(77),
@@ -370,7 +373,11 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
   // 槍ヶ岳の穂先：細かい格子と、登り専用・下り専用のルート（地図の道は分岐までにする）
   const ya = !alps ? null : buildYari(spires, (x, z) => heightBase(t, x, z), PATH, t.noiseA, t.noiseB);
   if (ya) { t.patch = ya.patch; t.yari = ya.yari; }
-  buildTrails(t, ya ? { ...J2, path: ya.paths } : alps ? { ...J2, path: PATH } : { ...J.lines, path: [...J.lines.path, ...practiceLinks(t)] });
+  // 調べた短い橋：両岸のたもとと沢の底、道と沢の線
+  t.spans = makeSpans(region.id, meta, (x, z) => heightBase(t, x, z));
+  t.rivers = spanRivers(t.spans, t.rivers);
+  const over = (L: [number, number][]) => spanPath(t.spans, L);
+  buildTrails(t, ya ? { ...J2, path: ya.paths.map(over) } : alps ? { ...J2, path: PATH.map(over) } : { ...J.lines, path: [...J.lines.path, ...practiceLinks(t)].map(over) });
   computeTrailDist(t);
   computeRough(t);
   if (alps) buildPlaces(t, PL);
@@ -1181,12 +1188,13 @@ export function heightBase(t: Terrain, x: number, z: number): number {
   if (t.ridge) y += ridgeDelta(t.ridge, x, z);
   if (t.sites) y = siteHeight(t.sites, x, z, y);
   if (t.myojin) y = okuHeight(x, z, taishoHeight(x, z, tasHeight(x, z, shiHeight(x, z, yokHeight(x, z, myoHeight(x, z, y))))));
+  if (t.spans?.length) y = spanHeight(t.spans, x, z, y);
   if (t.ichi) y = stepHeight(x, z, tripleHeight(x, z, ichiHeight(t.ichi, x, z, y)));
   return t.kappa ? kappaHeight(x, z, y) : y;
 }
 
 /** 橋・桟橋の床や階段、ビジターセンターの縁側・石段・坂の上なら、その高さ */
-export const bridgeWalkY = (t: Terrain, x: number, z: number) => (t.kappa && kappaWalkY(t.kappa, x, z)) ?? (t.myojin && myoWalkY(t.myojin, x, z)) ?? (t.yokoo && yokWalkY(x, z)) ?? (t.shin && (shiWalkY(x, z) ?? tasWalkY(x, z) ?? okuWalkY(x, z))) ?? (t.vc ? vcWalkY(t.vc, x, z) : null);
+export const bridgeWalkY = (t: Terrain, x: number, z: number) => (t.kappa && kappaWalkY(t.kappa, x, z)) ?? (t.myojin && myoWalkY(t.myojin, x, z)) ?? (t.yokoo && yokWalkY(x, z)) ?? (t.shin && (shiWalkY(x, z) ?? tasWalkY(x, z) ?? okuWalkY(x, z))) ?? (t.vc ? vcWalkY(t.vc, x, z) : null) ?? (t.spans.length ? spanWalkY(t.spans, x, z) : null);
 /** 歩く急さを見るときの高さ：河童橋・明神橋の上は床の高さ（下の川原の高さで見ると、橋の両端が急な坂になる） */
 export const walkBase = (t: Terrain, x: number, z: number) => bridgeWalkY(t, x, z) ?? heightBase(t, x, z);
 /** 人が立つ高さ（河童橋の床・踊り場・階段の上も） */
@@ -1217,6 +1225,7 @@ export function detailAt(t: Terrain, x: number, z: number): number {
   // 穂先の細かい格子の中は、格子が岩のでこぼこを持つ
   if (t.patch) amp *= 1 - patchWeight(t.patch, x, z);
   if (t.sites) amp *= siteRough(t.sites, x, z);
+  if (t.spans.length) amp *= spanRough(t.spans, x, z);
   if (amp < 0.01) return 0;
   return amp * (0.62 * t.noiseA(x / 9.5, z / 9.5) + 0.38 * t.noiseB(x / 3.3, z / 3.3));
 }
