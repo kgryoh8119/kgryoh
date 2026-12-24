@@ -216,6 +216,85 @@ export function buildBoardwalk(g: GeoBuf, R: RunArrays, a: number, b: number, su
   }
 }
 
+const WOOD_NEW = C(196, 162, 116), ROPE_N = C(196, 180, 146);
+
+/** 箱型の木の階段：両側が厚い角材、踏み板のあいだは抜けている（手すりなし、新しい木の色） */
+export function buildBoxStairs(g: GeoBuf, R: RunArrays, a: number, b: number, surf: (x: number, z: number) => number, hw: number) {
+  /** 段をならした高さ（両側の角材の線） */
+  const mean = (k: number) => { let s = 0, c = 0; for (let q = Math.max(a, k - 4); q <= Math.min(b, k + 4); q++) { s += R.walk[q]; c++; } return s / c; };
+  for (let k = a; k < b; k += 8) {
+    const k1 = Math.min(b, k + 8);
+    for (const sd of [-hw, hw]) {
+      const p = P(R, k, mean(k) - 0.06, sd), q = P(R, k1, mean(k1) - 0.06, sd), d = sub(q, p);
+      if (len3(d) < 0.05) continue;
+      g.box([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2], d, [0, 1, 0], len3(d) / 2 + 0.03, 0.12, 0.06, WOOD_NEW, 0.82 + 0.14 * hash2(Math.round(R.X[k] * 5), Math.round(R.Z[k] * 5), sd > 0 ? 8 : 9));
+      const gy = surf(p[0], p[2]);
+      if (p[1] - 0.12 - gy > 0.05) g.bar([p[0], p[1], p[2]], [p[0], gy - 0.1, p[2]], 0.05, WOOD_NEW);
+    }
+  }
+  for (let q0 = a, k = a + 1; k <= b; k++) {
+    if (Math.abs(R.walk[k] - R.walk[k - 1]) <= 0.04 && k !== b) continue;
+    // 1 段：奥行き 24 cm の踏み板を、すき間をあけて並べる
+    const pa = P(R, q0, R.walk[q0 + 1] - 0.03), pb = P(R, k, R.walk[q0 + 1] - 0.03), d = sub(pb, pa), L = len3(d), m = Math.max(1, Math.round(L / 0.3));
+    if (L > 0.05) for (let i = 0; i < m; i++) {
+      const f = (i + 0.5) / m, c = q0 + Math.round((k - q0) * f);
+      g.box([pa[0] + d[0] * f, pa[1], pa[2] + d[2] * f], [-R.DZ[c], 0, R.DX[c]], [0, 1, 0], hw - 0.05, 0.03, Math.min(0.13, (L / m) * 0.42), WOOD_NEW, 0.86 + 0.24 * hash2(Math.round(R.X[c] * 7) + i, Math.round(R.Z[c] * 7), 11));
+    }
+    q0 = k;
+  }
+}
+
+/** 木道：縦板を n 枚並べ、すべり止めの細い横木を 40 cm おきに打つ。off は道のまん中からの横の位置、half は幅の半分 */
+export function buildSlatWalk(g: GeoBuf, R: RunArrays, a: number, b: number, surf: (x: number, z: number) => number, off: number, half: number, n: number) {
+  const w = half / n;
+  for (let k = a; k < b; k += 10) {
+    const k1 = Math.min(b, k + 10);
+    for (let i = 0; i < n; i++) {
+      const o = off - half + w * (2 * i + 1), p = P(R, k, R.walk[k] - 0.025, o), q = P(R, k1, R.walk[k1] - 0.025, o), d = sub(q, p);
+      g.box([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2], d, [0, 1, 0], len3(d) / 2 - 0.01, 0.025, w - 0.008, WOOD_OLD, 0.86 + 0.26 * hash2(Math.round(R.X[k] * 3) + i * 3, Math.round((R.Z[k] + off) * 3), 5));
+    }
+    for (let q = k; q < k1; q += 2) {
+      g.box(P(R, q, R.walk[q] + 0.012, off), [-R.DZ[q], 0, R.DX[q]], [0, 1, 0], half - 0.02, 0.014, 0.022, WOOD, 0.8 + 0.25 * hash2(q, Math.round(R.X[q] * 3), 6));
+      if ((q - k) % 5) continue;
+      g.box(P(R, q, R.walk[q] - 0.09, off), [-R.DZ[q], 0, R.DX[q]], [0, 1, 0], half + 0.06, 0.04, 0.05, WOOD_D);
+      for (const sd of [-1, 1]) {
+        const e = P(R, q, R.walk[q] - 0.12, off + sd * (half + 0.02)), gy = surf(e[0], e[2]);
+        if (e[1] - gy > 0.03) g.bar(e, [e[0], gy - 0.1, e[2]], 0.04, WOOD_D);
+      }
+    }
+  }
+}
+
+/** 低い木の杭（2 m おき、高さ 50 cm）と、あいだに渡したロープ。off は道のまん中からの横の位置 */
+export function buildStakeRope(g: GeoBuf, R: RunArrays, a: number, b: number, surf: (x: number, z: number) => number, off: number) {
+  let last: V3 | null = null;
+  for (let k = a; ; k += 10) {
+    const kk = Math.min(b, k), p = P(R, kk, 0, off), y = surf(p[0], p[2]);
+    g.bar([p[0], y - 0.12, p[2]], [p[0], y + 0.5, p[2]], 0.04, WOOD);
+    const top: V3 = [p[0], y + 0.43, p[2]];
+    if (last) {
+      let prev = last;
+      for (let i = 1; i <= 4; i++) {
+        const f = i / 4, q: V3 = [last[0] + (top[0] - last[0]) * f, last[1] + (top[1] - last[1]) * f - 0.32 * f * (1 - f), last[2] + (top[2] - last[2]) * f];
+        g.bar(prev, q, 0.013, ROPE_N);
+        prev = q;
+      }
+    }
+    last = top;
+    if (kk === b) break;
+  }
+}
+
+/** 道の山側の半分だけに、60 cm おきに渡した細い横木 */
+export function buildHalfBars(g: GeoBuf, R: RunArrays, a: number, b: number, surf: (x: number, z: number) => number, hw: number) {
+  for (let k = a; k <= b; k += 3) {
+    const l = P(R, k, 0, -2.5), r = P(R, k, 0, 2.5), sd = surf(l[0], l[2]) > surf(r[0], r[2]) ? -1 : 1;
+    const p = P(R, k, R.walk[k] + 0.02, sd * 0.02), q = P(R, k, R.walk[k] + 0.02, sd * hw);
+    g.bar(p, q, 0.035, WOOD_OLD);
+    g.bar([p[0], p[1] + 0.05, p[2]], [p[0], p[1] - 0.2, p[2]], 0.022, WOOD_D);
+  }
+}
+
 /** 黄色と黒のロープを a から b へ（少したるませる） */
 function rope(g: GeoBuf, a: V3, b: V3, sag: number, striped = true) {
   const L = len3(sub(b, a));

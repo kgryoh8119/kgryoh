@@ -10,6 +10,7 @@ import { yokXZ } from './yokoo.ts';
 import { shiXZ } from './shinmura.ts';
 import { TAS } from './tashiro.ts';
 import { spanXZ, type SpanStyle } from './spans.ts';
+import { wayPoint } from './ways.ts';
 import { HAISHO, OKU, TORII } from './okumiya.ts';
 import { fromLonLat, placeByName, type Terrain } from './terrain.ts';
 
@@ -76,6 +77,7 @@ function all(t: Terrain): Omit<Evidence, 'd'>[] {
   const put = (x: number, z: number, [name, sure, text, from]: Row) => out.push({ name, sure, text, from, x, z });
   const ll = (lat: number, lon: number) => { const [x, z] = fromLonLat(t, lon, lat); return { x, z }; };
   for (const s of t.spans) { const e = SPAN_NOTE[s.style]; put(...spanXZ(s, s.len / 2, 0), [s.name || '徳沢の沢の橋', ...e]); }
+  for (const w of t.ways) if (w.form !== 'path') { const p = wayPoint(t, w, 0.5); put(p.x, p.z, [w.name, 'estimated', '階段・木道・岩の形と、並ぶ順は記録の写真から。区間の端は 30〜80 m ずれている可能性がある。幅と段の高さは推定', ['yamap', 'pics']]); }
   if (t.region.id === 'alps') {
     const Y = t.yari;
     if (Y) {

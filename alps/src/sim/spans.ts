@@ -188,16 +188,18 @@ export function spanWalkY(S: Span[], x: number, z: number): number | null {
   return null;
 }
 /** 手すりと床の端から外へは出ない。橋の下へ横から入ろうとしたら止める */
-export function spanBlock(S: Span[], x0: number, z0: number, x1: number, z1: number): { x: number; z: number; why?: string } | null {
+export function spanBlock(S: Span[], x0: number, z0: number, x1: number, z1: number, auto = false): { x: number; z: number; why?: string } | null {
   for (const s of S) {
     if (!near(s, x1, z1)) continue;
     const [u0, v0] = spanUV(s, x0, z0), [u, v] = spanUV(s, x1, z1), R = Math.max(0.25, s.w / 2 - 0.22), sg = Math.sign(v) || 1;
     if (u < 0 || u > s.len) continue;
     const to = (p: number, q: number, why?: string) => { const [x, z] = spanXZ(s, p, q); return { x, z, why }; };
+    // 早送りの 1 歩（数 m）で端から入ってくるときは、少しくらい横にずれていても床の上へ
+    if ((u0 < 0 || u0 > s.len) && Math.abs(v) > R && Math.abs(v) < s.w / 2 + 0.6) return to(u, sg * R);
     if (Math.abs(v0) <= s.w / 2 && Math.abs(v) > R) return to(u, sg * R); // 端に沿って歩く
     if (Math.abs(v0) > s.w / 2 && Math.abs(v) <= s.w / 2) {
-      // たもとの脇からは、床へ寄せる。真ん中あたりの横からは入れない
-      if (Math.min(u0, s.len - u0) < 0.7) return to(u, sg * R);
+      // たもとの脇からは、床へ寄せる。真ん中あたりの横からは入れない（自動で歩いているときは、橋の下で止まり続けないように上げる）
+      if (auto || Math.min(u0, s.len - u0) < 0.7) return to(u, sg * R);
       return to(u0, v0, '橋の下はくぐれない。たもとから橋の上へ');
     }
   }

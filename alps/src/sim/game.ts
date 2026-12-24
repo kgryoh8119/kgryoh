@@ -911,7 +911,7 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
     const q = myoBlock(p.x, p.z, nx, nz) ?? yokBlock(p.x, p.z, nx, nz) ?? shiBlock(p.x, p.z, nx, nz) ?? tasBlock(p.x, p.z, nx, nz) ?? taishoBlock(p.x, p.z, nx, nz) ?? okuBlock(p.x, p.z, nx, nz);
     if (q) { nx = q.x; nz = q.z; if (q.why) p.blocked = q.why; }
   }
-  if (t.spans.length) { const q = spanBlock(t.spans, p.x, p.z, nx, nz); if (q) { nx = q.x; nz = q.z; if (q.why) p.blocked = q.why; } }
+  if (t.spans.length) { const q = spanBlock(t.spans, p.x, p.z, nx, nz, s.auto); if (q) { nx = q.x; nz = q.z; if (q.why) p.blocked = q.why; } }
   // 槍の穂先：道（ペンキの印）の外は切り立った岩壁。道を外れては登り下りできない（滑り落ちたあとは、道へ戻る向きだけ）
   if (t.yari && !back && !rejoin && spireWallAt(t, nx, nz) && !groundAt(t, nx, nz).onTrail) {
     p.blocked = '岩壁だ。ペンキの印の道を外れては進めない'; p.speed = 0;

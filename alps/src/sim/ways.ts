@@ -1,0 +1,133 @@
+// 登山道の区間ごとの形：丸太の階段、縁つきの丸太階段、箱型の木の階段、木道、岩の急登、ガレ場など。
+// 道は同じでも、階段の作り・幅・手すりのあるなしは場所で違う。記録と案内の写真（大倉尾根は 2026 年 2 月、槍沢は 2024〜2026 年）を見て、区間ごとに決めた。
+// 確か：形の種類と並ぶ順、小屋や分岐との前後。推定：区間の端（30〜80 m ずれている可能性がある）、幅と段の高さ
+import type { TrailFeat } from './features.ts';
+import { nearestTrail, type Terrain } from './terrain.ts';
+
+/**
+ * log 太い横丸太を杭で止めた、踏み面が土と石の階段（手すりなし）　edge その両わきに短い丸太の杭をすき間なく並べたもの
+ * box 両側が厚い角材で、踏み板の間が抜けた木の階段　board 縦板 3 枚に滑り止めの細い横木を打った木道
+ * rocks 大きな岩の急登（ところどころ丸太）　roots 木の根と土の段　scree 浮き石の広いガレ場　half 道の山側の半分だけに細い横木
+ * steps 自然石を並べた石段　pave 石を階段状に並べ、丸太で押さえた道　sand 砂と平石の細い道　path 土の道（幅だけを決める）
+ */
+export type WayForm = 'log' | 'edge' | 'box' | 'board' | 'rocks' | 'roots' | 'scree' | 'half' | 'steps' | 'pave' | 'sand' | 'path';
+
+export interface WayDef {
+  /** 登りの手前と先（緯度・経度） */
+  a: readonly [number, number];
+  b: readonly [number, number];
+  form: WayForm;
+  name: string;
+  /** 道の幅の半分（m） */
+  hw?: number;
+  /** 両側に低い杭とロープ */
+  rope?: boolean;
+  /** 上のほう（長さの割合 0〜1 から先）だけに、低い杭とロープ */
+  ropeFrom?: number;
+  /** 木道を 2 本並べる */
+  twin?: boolean;
+  /** 下半分は丸太を 2 段重ねにする */
+  stack?: boolean;
+  /** 段の間が広い、ゆるい階段 */
+  gentle?: boolean;
+  /** まわりが白っぽい砕けた石 */
+  pale?: boolean;
+}
+/** 道の上に置いた区間。s は道の起点からの距離（m） */
+export interface Way extends WayDef { trail: string; s0: number; s1: number; /** 登りで s が増えるか */ up: boolean }
+
+/** 形ごとの幅の半分（m）と、歩き方の扱い（階段・木道）、段の作り方（段の高さの目安・踏み面のいちばん短い所と長い所） */
+export const FORMS: Record<WayForm, { hw: number; feat?: TrailFeat; step?: readonly [rise: number, min: number, max: number] }> = {
+  log: { hw: 1, feat: 'stairs', step: [0.19, 0.35, 1.3] },
+  edge: { hw: 0.95, feat: 'stairs', step: [0.19, 0.35, 1.2] },
+  box: { hw: 0.5, feat: 'stairs' },
+  board: { hw: 0.36, feat: 'board' },
+  steps: { hw: 0.5, feat: 'stairs', step: [0.17, 0.35, 1.1] },
+  pave: { hw: 0.6, feat: 'stairs', step: [0.17, 0.45, 1.5] },
+  rocks: { hw: 0.75 }, roots: { hw: 0.6 }, scree: { hw: 1.5 }, half: { hw: 0.7 }, sand: { hw: 0.32 }, path: { hw: 0.5 },
+};
+
+/** 2 本並ぶ木道：1 本の幅の半分と、道のまん中の 1 本目から 2 本目の中心まで（登りで右） */
+export const TWIN_HALF = 0.27, TWIN_OFF = 0.84;
+
+const DEFS: Record<string, WayDef[]> = {
+  // 大倉〜塔ノ岳（大倉尾根）。先に書いた区間が優先
+  tanzawa: [
+    { name: '観音茶屋の上の階段', form: 'log', a: [35.415147, 139.162197], b: [35.415349, 139.162721] },
+    { name: '尾根の東側を巻く道', form: 'roots', a: [35.416037, 139.162713], b: [35.417279, 139.162402] },
+    { name: '見晴茶屋の先の最初の階段', form: 'log', a: [35.419974, 139.162144], b: [35.421367, 139.162916] },
+    { name: 'モミジ坂の木道', form: 'board', a: [35.421367, 139.162916], b: [35.422187, 139.163763] },
+    { name: '段の間が広い階段', form: 'log', gentle: true, a: [35.422187, 139.163763], b: [35.422782, 139.16457] },
+    { name: '浮き石のガレ場', form: 'scree', a: [35.422961, 139.164812], b: [35.423268, 139.165195] },
+    { name: '一本松の先の階段', form: 'log', gentle: true, a: [35.423346, 139.165234], b: [35.424071, 139.165706] },
+    { name: '駒止茶屋の手前の急な階段', form: 'log', a: [35.426893, 139.166745], b: [35.428647, 139.165481] },
+    { name: '駒止茶屋の上の木道', form: 'board', a: [35.428707, 139.1654], b: [35.429216, 139.164912] },
+    { name: '堀山の東を巻く道', form: 'half', a: [35.432579, 139.163923], b: [35.433446, 139.163803] },
+    { name: '堀山の家への登り返し', form: 'log', a: [35.435577, 139.163562], b: [35.436394, 139.162502] },
+    { name: '堀山の家の上の岩の急登', form: 'rocks', a: [35.436416, 139.162402], b: [35.438076, 139.162378] },
+    { name: '天神尾根分岐の下の階段', form: 'edge', a: [35.438076, 139.162378], b: [35.439761, 139.16329] },
+    { name: '天神尾根分岐の上の階段', form: 'box', a: [35.439802, 139.16329], b: [35.440229, 139.163144] },
+    { name: '茅場平の木道', form: 'board', rope: true, a: [35.440229, 139.163144], b: [35.441635, 139.1623] },
+    { name: '針葉樹のわきの階段', form: 'box', a: [35.441635, 139.1623], b: [35.442691, 139.162511] },
+    { name: '花立の下の岩の登り', form: 'rocks', a: [35.442691, 139.162511], b: [35.443738, 139.162606] },
+    { name: '花立の階段', form: 'log', stack: true, a: [35.443738, 139.162606], b: [35.445577, 139.16259] },
+    { name: '花立山荘の上の階段', form: 'log', pale: true, a: [35.445872, 139.162562], b: [35.446964, 139.161979] },
+    { name: '花立ノ頭の木道', form: 'board', twin: true, rope: true, a: [35.447515, 139.161681], b: [35.44803, 139.161729] },
+    { name: '金冷シへの登りの階段', form: 'log', a: [35.4494897, 139.1612860], b: [35.449767, 139.160981] },
+    { name: '金冷シの先の木道', form: 'board', a: [35.449899, 139.160975], b: [35.45044, 139.161023] },
+    { name: '笹原の階段', form: 'log', a: [35.450528, 139.161013], b: [35.4512, 139.161393] },
+    { name: '塔ノ岳が見える木道', form: 'board', a: [35.45139, 139.161614], b: [35.451659, 139.161877] },
+    { name: '山頂の手前の木道', form: 'board', a: [35.452438, 139.162242], b: [35.452723, 139.162351] },
+    { name: '山頂直下の階段', form: 'box', ropeFrom: 0.55, a: [35.452723, 139.162351], b: [35.453779, 139.16344] },
+    // 幅だけを決める所：登山口〜雑事場ノ平と、一本松〜駒止茶屋は広く、堀山の家から上のやせ尾根は人 1 人分
+    { name: '広い登山道', form: 'path', hw: 1.1, a: [35.411459, 139.161765], b: [35.414799, 139.161910] },
+    { name: '広い登山道', form: 'path', hw: 1.1, a: [35.414799, 139.161910], b: [35.418070, 139.162257] },
+    { name: '広い登山道', form: 'path', hw: 1.15, a: [35.424071, 139.165706], b: [35.426893, 139.166745] },
+    { name: 'やせ尾根', form: 'path', hw: 0.42, a: [35.446964, 139.161979], b: [35.4493347, 139.1614588] },
+  ],
+};
+
+/** 区間を道の上に置き、歩き方の扱い（階段・木道）を付ける。前に付いていたものは、区間の中では外す */
+export function placeWays(t: Terrain): Way[] {
+  const ll = ([lat, lon]: readonly [number, number]) => ({ x: (lon - t.meta.lonW) * t.meta.mLon, z: (t.meta.latN - lat) * t.meta.mLat });
+  const out: Way[] = [];
+  /** 道の上の、点にいちばん近い所の s */
+  const on = (p: { x: number; z: number }) => {
+    const h = nearestTrail(t, p.x, p.z), P = h.trail.pts;
+    let best = { d: Infinity, s: h.pt.s };
+    for (let i = Math.max(0, h.index - 2); i < Math.min(P.length - 1, h.index + 2); i++) {
+      const a = P[i], b = P[i + 1], dx = b.x - a.x, dz = b.z - a.z, u = Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz || 1))), d = Math.hypot(a.x + dx * u - p.x, a.z + dz * u - p.z);
+      if (d < best.d) best = { d, s: a.s + (b.s - a.s) * u };
+    }
+    return { trail: h.trail, dist: h.dist, s: best.s };
+  };
+  for (const d of DEFS[t.region.id] ?? []) {
+    const p = on(ll(d.a)), q = on(ll(d.b));
+    if (p.dist > 12 || q.dist > 12) continue;
+    if (p.trail === q.trail) { out.push({ ...d, trail: p.trail.id, s0: Math.min(p.s, q.s), s1: Math.max(p.s, q.s), up: q.s > p.s }); continue; }
+    // 分岐をまたぐ：それぞれの道の、近いほうの端まで
+    const ends = (tr: typeof p.trail) => [tr.pts[0], tr.pts[tr.pts.length - 1]] as const;
+    let best = { d: Infinity, i: 0, j: 0 };
+    ends(p.trail).forEach((e, i) => ends(q.trail).forEach((f, j) => { const k = Math.hypot(e.x - f.x, e.z - f.z); if (k < best.d) best = { d: k, i, j }; }));
+    if (best.d > 40) continue;
+    const e = ends(p.trail)[best.i].s, f = ends(q.trail)[best.j].s;
+    out.push({ ...d, trail: p.trail.id, s0: Math.min(p.s, e), s1: Math.max(p.s, e), up: e > p.s }, { ...d, ropeFrom: undefined, rope: d.rope || d.ropeFrom !== undefined, trail: q.trail.id, s0: Math.min(q.s, f), s1: Math.max(q.s, f), up: q.s > f });
+  }
+  for (const tr of t.trails) {
+    const W = out.filter((w) => w.trail === tr.id && w.form !== 'path');
+    if (W.length) for (const p of tr.pts) { const w = W.find((q) => p.s >= q.s0 && p.s <= q.s1); if (w) p.feat = FORMS[w.form].feat; }
+  }
+  return out;
+}
+/** 区間の中の割合 f（登りの手前 0〜先 1）の所の位置と、登りの向き */
+export function wayPoint(t: Terrain, w: Way, f: number): { x: number; z: number; dx: number; dz: number } {
+  const P = t.trails.find((q) => q.id === w.trail)!.pts, s = w.up ? w.s0 + (w.s1 - w.s0) * f : w.s1 - (w.s1 - w.s0) * f;
+  let i = 0;
+  while (i < P.length - 2 && P[i + 1].s < s) i++;
+  const a = P[i], b = P[i + 1], u = Math.min(1, Math.max(0, (s - a.s) / (b.s - a.s || 1))), L = (Math.hypot(b.x - a.x, b.z - a.z) || 1) * (w.up ? 1 : -1);
+  return { x: a.x + (b.x - a.x) * u, z: a.z + (b.z - a.z) * u, dx: (b.x - a.x) / L, dz: (b.z - a.z) / L };
+}
+/** 道の s の所の区間（先に書いたものが優先） */
+export const wayAt = (W: Way[], s: number) => W.find((w) => s >= w.s0 && s <= w.s1);
+/** 道の幅の半分（m）。2 本並ぶ木道は、2 本目まで */
+export const wayHalf = (w: Way | undefined, base: number) => (w ? w.hw ?? (w.twin ? TWIN_OFF + TWIN_HALF : FORMS[w.form].hw) : base);

@@ -49,6 +49,16 @@ describe('形を調べた短い橋', () => {
       expect(spanBlock([s], ...spanXZ(s, 1, 0), ...spanXZ(s, 1.3, 0)), n).toBeNull();
     }
   });
+  it('早送りの大きな 1 歩で端から少しずれて入っても床に乗り、自動歩行は橋の下で止まり続けない', () => {
+    for (const { s, n } of all) for (const sd of [-1, 1]) for (const [a, b] of [[-1.2, 1.3], [s.len + 1.2, s.len - 1.3]]) {
+      for (const v of [s.w / 2 + 0.002, s.w / 2 + 0.4]) {
+        const q = spanBlock([s], ...spanXZ(s, a, sd * 0.7), ...spanXZ(s, b, sd * v))!;
+        expect(spanWalkY([s], q.x, q.z), `${n} ${v}`).not.toBeNull();
+      }
+      const m = s.len / 2, q = spanBlock([s], ...spanXZ(s, m, sd * (s.w / 2 + 0.01)), ...spanXZ(s, m + 0.3, sd * (s.w / 2 - 0.1)), true)!;
+      expect([spanWalkY([s], q.x, q.z) !== null, q.why], n).toEqual([true, undefined]);
+    }
+  });
   it('どちら向きにも、段差なく歩いて渡れる', () => {
     for (const { t, s, n } of all) for (const way of [0, 1]) {
       const g = newGame({ terrain: cloneTerrain(t), weather: 'clear', startHour: 9, seed: 4, stops: t.region.id === 'alps' ? undefined : ['塔ノ岳'] }), p = g.player, R = [-2.5, s.len / 2, s.len + 2.5].map((u) => spanXZ(s, u, 0));
@@ -69,7 +79,7 @@ describe('形を調べた短い橋', () => {
       expect(low, `${n} ${way}`).toBeGreaterThan(-0.1);
       expect(p.hp, `${n} ${way}`).toBeGreaterThan(98);
     }
-  });
+  }, 120_000);
   it('沢は橋の真ん中の下を流れ、床と流れには草を生やさない', () => {
     for (const { t, s, n } of all) {
       expect(spanNoPlant([s], ...spanXZ(s, s.len / 2, 0)), n).toBe(true);

@@ -525,6 +525,7 @@ export function createProps(): Props {
       const dhx = heightAt(t, x + 1, z) - heightAt(t, x - 1, z), dhz = heightAt(t, x, z + 1) - heightAt(t, x, z - 1);
       const ang = Math.atan2(dhx, dhz) + (hash2(gx, gz, 76) - 0.5) * 0.5; // (dhz, -dhx) の向き → three の Y 回り
       const dx = Math.cos(ang), dz = -Math.sin(ang);
+      if ([-0.5, -0.25, 0, 0.25, 0.5].some((k) => trailDistAt(t, x + dx * len * k, z + dz * len * k) < 1.5)) continue; // 登山道をふさがない
       const ends = [heightAt(t, x - dx * len / 2, z - dz * len / 2), heightAt(t, x + dx * len / 2, z + dz * len / 2), heightAt(t, x, z)];
       if (Math.max(...ends) - Math.min(...ends) > rad * 2.5) continue; // 宙に浮く・埋まる所はやめる
       col.copy(C(104, 92, 72)).lerp(C(84, 110, 60), 0.35 * hash2(gx, gz, 77)).multiplyScalar(0.85 + 0.25 * hash2(gx, gz, 78));

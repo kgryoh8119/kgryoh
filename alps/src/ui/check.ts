@@ -4,6 +4,7 @@ import { myoXZ } from '../sim/myojin.ts';
 import { yokXZ } from '../sim/yokoo.ts';
 import { shiXZ } from '../sim/shinmura.ts';
 import { spanDeckY, spanXZ } from '../sim/spans.ts';
+import { wayPoint } from '../sim/ways.ts';
 import { TAS, TAS_SPANS, tasXZ } from '../sim/tashiro.ts';
 import { vcXZ } from '../sim/kamiterm.ts';
 import { OKU, pierXZ } from '../sim/okumiya.ts';
@@ -62,6 +63,24 @@ const SPAN_VIEWS: Record<string, { group: string; place: string; views: SpanView
     [0, 'やせた鞍部の橋：手前から', [-3.4, 0.2, 2.1], [9, 0, 0.4]], [0, 'やせた鞍部の橋：左の横から', [2.5, -7.5, 1.6], [9.5, 0, 0]], [0, 'やせた鞍部の橋：右の横から', [2.5, 7, 2.2], [10, 0, 0.1]],
   ] },
 };
+/** 階段・木道など、形を決めた区間（sim/ways.ts）：[区間の名前, 見る人の立つ所の割合, 見る先の割合, 目の高さ, 登りの右へずらす m] */
+const WAY_VIEWS: Record<string, { group: string; place: string; views: [string, number, number, number, number?][] }> = {
+  tanzawa: { group: '大倉尾根', place: '花立山荘', views: [
+    ['見晴茶屋の先の最初の階段', 0.3, 0.42, 2], ['モミジ坂の木道', 0.2, 0.36, 2], ['浮き石のガレ場', 0.2, 0.55, 2], ['駒止茶屋の手前の急な階段', 0.3, 0.38, 2],
+    ['堀山の東を巻く道', 0.3, 0.46, 2], ['堀山の家への登り返し', 0.35, 0.47, 2], ['堀山の家の上の岩の急登', 0.3, 0.38, 2], ['天神尾根分岐の下の階段', 0.4, 0.46, 2], ['茅場平の木道', 0.35, 0.45, 2.1],
+    ['針葉樹のわきの階段', 0.4, 0.5, 2], ['花立の階段', 0.2, 0.27, 2], ['花立の階段', 0.72, 0.4, 2.6], ['花立ノ頭の木道', 0.1, 0.42, 2.2], ['笹原の階段', 0.2, 0.36, 2], ['山頂直下の階段', 0.35, 0.6, 2],
+  ] },
+};
+function wayViews(t: Terrain, out: Spot[]) {
+  const V = WAY_VIEWS[t.region.id], seen = new Set<string>();
+  for (const [name, f, to, h, off = 0] of V?.views ?? []) {
+    const w = t.ways.find((q) => q.name === name);
+    if (!w) continue;
+    const a = wayPoint(t, w, f), b = wayPoint(t, w, to), x = a.x - a.dz * off, z = a.z + a.dx * off;
+    out.push({ group: V.group, name: seen.has(name) ? `${name}：上から見下ろす` : name, ...aim([x, z, heightAt(t, x, z) + h], [b.x, b.z, heightAt(t, b.x, b.z) + 0.6]), place: V.place, stand: { x: a.x - a.dx * 4, z: a.z - a.dz * 4 } });
+    seen.add(name);
+  }
+}
 function spanViews(t: Terrain, out: Spot[]) {
   const V = SPAN_VIEWS[t.region.id];
   for (const [i, name, a, b] of V?.views ?? []) {
@@ -230,6 +249,7 @@ export function checkSpots(t: Terrain): Spot[] {
     const h = out.find((s) => s.group === '山小屋' && s.name === '槍ヶ岳山荘');
     if (h) out.push({ ...h, group: '雷雨', name: '雷雨の槍ヶ岳山荘（稲妻と雷鳴）', season: 'summer', weather: 'thunder' });
   }
+  wayViews(t, out);
   spanViews(t, out);
   // 上高地の建物（指示書 17-1）
   if (t.region.id === 'alps') {

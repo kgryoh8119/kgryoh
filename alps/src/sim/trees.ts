@@ -68,7 +68,8 @@ export function treeAt(t: Terrain, gx: number, gz: number): Tree | null {
   const broad = t.veg[i] === V.BROAD && !(yv > 2300);
   const kind = treeKind(t, x, z, y, broad, gx, gz, i);
   // 丹沢の尾根（1,000 m より上）の木は、風で低く 6〜12 m。山頂のふちは 2〜5 m の低木
-  const h = t.shrub?.[i] === 2 ? 1 + 2 * hash2(gx, gz, 4)
+  const planted = t.shrub?.[i] === 3;
+  const h = planted ? 9.5 + 2.5 * hash2(gx, gz, 4) : t.shrub?.[i] === 2 ? 1 + 2 * hash2(gx, gz, 4)
     : t.shrub?.[i] ? 2 + 3 * hash2(gx, gz, 4)
     : t.shrub && y > 1000 ? 6 + 6 * hash2(gx, gz, 4)
     : kind === 'sugi' ? 1.45 * tall * (0.85 + 0.25 * hash2(gx, gz, 4)) // 植林は高さがそろう
@@ -122,6 +123,7 @@ const CANOPY: Record<TreeKind, [number, number]> = {
 export function treeKind(t: Terrain, x: number, z: number, y: number, broad: boolean, gx: number, gz: number, i: number): TreeKind {
   // 練習の山：広葉樹はブナ・ミズナラ・コナラなど（谷川岳の森林限界の近くだけダケカンバ）。高尾・丹沢の低い所の針葉樹はスギ・ヒノキの植林
   // （1,000 m ほどまで。境目は推定。モミが 1 割ほど混じる）、ほかはモミなど（fir）。ケショウヤナギ・カラマツは生えていない
+  if (t.shrub?.[i] === 3) return 'sugi'; // 植林
   if (t.region && t.region.id !== 'alps') {
     // 富士山の五合目のまわり：カラマツ・ダケカンバとシラビソなど
     if (t.region.id === 'fuji') return broad ? (y > 1750 + 150 * hash2(gx, gz, 32) ? 'birch' : 'beech') : hash2(gx, gz, 31) < 0.2 + 0.5 * smoothstep(2000, 2400, y) ? 'larch' : hash2(gx, gz, 31) > 0.85 ? 'hemlock' : 'fir';

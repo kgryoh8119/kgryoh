@@ -23,6 +23,7 @@ import { placeTentSites } from './tents.ts';
 import { YOK, makeYokoo, warpPath, yokHeight, yokPath, yokShore, yokWalkY, type Yokoo } from './yokoo.ts';
 import { tasHeight, tasPath, tasRoad, tasShore, tasWalkY } from './tashiro.ts';
 import { azusaCell, azusaIn, azusaShore } from './azusa.ts';
+import type { Way } from './ways.ts';
 import { makeSpans, spanHeight, spanPath, spanRivers, spanRough, spanWalkY, type Span } from './spans.ts';
 import { SHI, makeShinmura, shiHeight, shiNear, shiShore, shiWalkY, shiWarp, type Shinmura } from './shinmura.ts';
 import { KAMI_OWN, vcLevels, vcWalkY, type VcLevels } from './kamiterm.ts';
@@ -251,6 +252,8 @@ export interface Terrain {
   ichi: Ichi | null;
   /** 形を調べた短い橋（spans.ts） */
   spans: Span[];
+  /** 登山道の区間ごとの形：丸太の階段・木道・岩の急登など（ways.ts） */
+  ways: Way[];
   places: Place[];
   shelters: Shelter[];
   shelterIndex: Map<number, number[]>;
@@ -298,7 +301,7 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
     trails: [], trailIndex: new Map(),
     graph: { n: 0, x: new Float32Array(0), z: new Float32Array(0), y: new Float32Array(0), trail: new Uint16Array(0), pt: new Uint32Array(0), links: new Map() },
     rivers: J.lines.river,
-    bridges: [], benches: [], helipads: [], spires, patch: null, yari: null, ridge: null, sites: null, kappa: null, vc: null, myojin: null, yokoo: null, shin: null, ichi: null, spans: [],
+    bridges: [], benches: [], helipads: [], spires, patch: null, yari: null, ridge: null, sites: null, kappa: null, vc: null, myojin: null, yokoo: null, shin: null, ichi: null, spans: [], ways: [],
     places: [], shelters: [], shelterIndex: new Map(), huts: [], blds: [], bldIndex: new Map(), marks: null, shrub: null, craters: [],
     season: seasonOf(region, seasonId),
     noiseA: makeNoise2(31), noiseB: makeNoise2(77),

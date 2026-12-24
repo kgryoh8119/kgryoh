@@ -459,6 +459,9 @@ export function applyCover(t: Terrain) {
         if (t.veg[i] !== V.WASTE || t.flags[i] & (F.ROCK | F.CLIFF | F.GRAVEL | F.EARTH)) continue;
         t.veg[i] = hash(Math.floor(ix / 3), Math.floor(iz / 3), 41) * 0.7 + hash(ix, iz, 42) * 0.3 < (q.pine ?? 0) ? V.CONIFER : V.BROAD;
         t.ground[i] = S.FOREST;
+      } else if (q.kind === 'plant') {
+        if (t.ground[i] !== S.FOREST && t.ground[i] !== S.MEADOW) continue;
+        t.veg[i] = V.CONIFER; t.ground[i] = S.FOREST; t.shrub[i] = 3;
       } else if (q.kind === 'shrub') { t.veg[i] = V.BROAD; t.ground[i] = S.FOREST; t.shrub[i] = q.low ? 2 : 1; }
       else { t.ground[i] = S.MEADOW; t.shrub[i] = 0; }
     }

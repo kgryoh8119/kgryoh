@@ -10,6 +10,7 @@ import { kappaBridge } from './kappabashi.ts';
 import { myoBridge } from './myojin.ts';
 import { yokBridge } from './yokoo.ts';
 import { shiBridge } from './shinmura.ts';
+import { placeWays } from './ways.ts';
 import { spanBridges, type SpanStyle } from './spans.ts';
 import { ICHI_BENCHES, ICHI_SPOTS } from './ichi.ts';
 import { pierDist, pierSpans } from './taisho.ts';
@@ -174,6 +175,7 @@ export function applyFeatures(t: Terrain) {
     }
     tidyRuns(tr.pts);
   }
+  t.ways = placeWays(t);
   t.bridges = findBridges(t);
   // 大正池の入り江を渡る木道（地図では徒歩道の橋）。川の線との交わりから作った橋は外す
   if (t.kappa) t.bridges = [...t.bridges.filter((b) => pierDist(b.x, b.z) > 20), ...pierSpans().map((q): Bridge => ({ name: '', kind: 'board', camber: 0, w: 1.8, y0: q.y, y1: q.y, ...q }))];

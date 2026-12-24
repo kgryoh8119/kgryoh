@@ -38,10 +38,11 @@ export interface PracticeRegion {
   /**
    * 植生の上書き（地図の植生記号は 260 m まで広げて塗ってあるので、違う所だけ直す）。上から順にかける。at を中心に東西 rx・南北 rz m の楕円。
    * - forest：荒地の記号が広がった草地を林に戻す（pine はマツなど針葉樹の割合）
+   * - plant：植林（高さのそろったスギ・ヒノキ）
    * - shrub：背の低い木（2〜5 m。low なら 1〜3 m）と草
    * - open：草地。bare：土と石の裸地
    */
-  cover?: { kind: 'forest' | 'shrub' | 'open' | 'bare'; at: [number, number]; rx: number; rz: number; pine?: number; low?: boolean; note: string }[];
+  cover?: { kind: 'forest' | 'plant' | 'shrub' | 'open' | 'bare'; at: [number, number]; rx: number; rz: number; pine?: number; low?: boolean; note: string }[];
   /** 火山の砂れきだけの斜面（木も草もない。緯度・経度の多角形） */
   ash?: [number, number][];
   /** 砂走り：道に沿った折れ線（この線から 14 m の内の道） */
@@ -201,22 +202,31 @@ const TANZAWA: PracticeRegion = {
     { kind: 'open', at: [35.44384, 139.14155], rx: 27, rz: 25, note: '鍋割山の山頂の広場' },
     { kind: 'shrub', at: [35.45402, 139.16332], rx: 60, rz: 70, low: true, note: '塔ノ岳の広場の外の低木' },
     { kind: 'bare', at: [35.4541, 139.16332], rx: 23, rz: 36, note: '塔ノ岳の山頂の裸地' },
+    // 大倉尾根の上のほう（国土地理院の空中写真から）：天神尾根分岐の上下は植林のあいだの切り開き、花立の階段から上は開けた草地
+    { kind: 'plant', at: [35.43905, 139.16165], rx: 34, rz: 130, note: '天神尾根分岐の下、西の植林' },
+    { kind: 'plant', at: [35.43925, 139.16445], rx: 75, rz: 110, note: '天神尾根分岐の東の植林' },
+    { kind: 'plant', at: [35.4404, 139.1631], rx: 165, rz: 85, note: '茅場平の下、両側の植林' },
+    { kind: 'plant', at: [35.44165, 139.16185], rx: 55, rz: 160, note: '茅場平の西の植林' },
+    { kind: 'plant', at: [35.4419, 139.16305], rx: 46, rz: 110, note: '茅場平の上、東の植林' },
+    { kind: 'plant', at: [35.44545, 139.16325], rx: 34, rz: 95, note: '花立の階段の東の植林' },
+    { kind: 'shrub', at: [35.4389, 139.1628], rx: 20, rz: 95, note: '天神尾根分岐の下の、植林の切れ目' },
+    { kind: 'open', at: [35.44015, 139.16318], rx: 12, rz: 28, note: '天神尾根分岐の上の切り開き' },
+    { kind: 'open', at: [35.4405, 139.16288], rx: 16, rz: 24, note: '茅場平' },
+    { kind: 'open', at: [35.4409, 139.16262], rx: 14, rz: 26, note: '茅場平' },
+    { kind: 'open', at: [35.4414, 139.16238], rx: 11, rz: 26, note: '茅場平の上' },
+    { kind: 'open', at: [35.4422, 139.1624], rx: 9, rz: 62, note: '植林のあいだの道' },
+    { kind: 'shrub', at: [35.4432, 139.16255], rx: 45, rz: 62, note: '花立の階段の下の、まばらな低木' },
+    { kind: 'open', at: [35.4447, 139.16245], rx: 26, rz: 118, note: '花立の階段の開けた斜面' },
+    { kind: 'shrub', at: [35.4474, 139.1612], rx: 45, rz: 75, low: true, note: '花立ノ頭の西の低木' },
+    { kind: 'open', at: [35.4463, 139.1622], rx: 17, rz: 75, note: '花立山荘の上' },
+    { kind: 'open', at: [35.4477, 139.16172], rx: 13, rz: 70, note: '花立ノ頭' },
   ],
-  // 大倉尾根の階段と木道（台帳の区間。細かい位置は推定）
+  // 大倉尾根の階段と木道は、区間ごとの形の表（ways.ts）
   segs: [
-    { kind: 'stairs', a: [35.40848, 139.16467], b: [35.41298, 139.16167], len: 570, sure: 'estimated' }, // 階段（登山口〜観音茶屋）
-    { kind: 'stairs', a: [35.41431, 139.16224], b: [35.41904, 139.16212], len: 526, sure: 'estimated' }, // 階段（観音茶屋〜見晴茶屋）
-    { kind: 'stairs', a: [35.42023, 139.16234], b: [35.42816, 139.16604], len: 943, sure: 'estimated' }, // 階段（見晴茶屋〜駒止茶屋、長い登り）
-    { kind: 'stairs', a: [35.42925, 139.16495], b: [35.43583, 139.16320], len: 749, sure: 'estimated' }, // 階段（駒止茶屋〜堀山の家）
-    { kind: 'board', a: [35.43659, 139.16237], b: [35.43852, 139.16266], len: 217, sure: 'estimated' }, // 木道（堀山の家の上）
-    { kind: 'stairs', a: [35.43986, 139.16331], b: [35.44524, 139.16270], len: 601, sure: 'estimated' }, // 階段（天神尾根分岐〜花立山荘）
-    { kind: 'stairs', a: [35.44602, 139.16256], b: [35.44920, 139.16161], len: 363, sure: 'estimated' }, // 階段（花立山荘〜金冷シ）
-    { kind: 'stairs', a: [35.45171, 139.16191], b: [35.45420, 139.16317], len: 300, sure: 'estimated' }, // 階段（金冷シ〜塔ノ岳）
     // 鍋割山の手前の尾根（後沢乗越の側）の丸太の階段。短い木道はその間の緩い所。どちらも細かい位置は推定
     { kind: 'stairs', a: [35.44104, 139.14164], b: [35.44173, 139.14145], len: 80, sure: 'estimated' },
     { kind: 'board', a: [35.44205, 139.14126], b: [35.44238, 139.14115], len: 38, sure: 'estimated' }, // 短い木道
     { kind: 'stairs', a: [35.44275, 139.14123], b: [35.44362, 139.14144], len: 100, sure: 'estimated' },
-    { kind: 'board', a: [35.44994, 139.16102], b: [35.45148, 139.16178], len: 183, sure: 'estimated' }, // 木道（金冷シの先）
   ],
   spots: [
     { at: '丹沢山', r: 1700, y: [1430, 1566], kind: 'board', gMax: 0.05 },

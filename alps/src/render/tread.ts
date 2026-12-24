@@ -6,6 +6,7 @@ import { clamp, smoothstep } from '../sim/noise.ts';
 import { F, S, bridgeWalkY, hutsNear, insideHut, type Terrain, type TrailPt } from '../sim/terrain.ts';
 import { onBare } from '../sim/landmarks.ts';
 import { yardY } from '../sim/yardfence.ts';
+import { wayAt, wayHalf } from '../sim/ways.ts';
 import { roadAt } from './roadribbon.ts';
 
 /** 1 マス（3 m）をいくつに分けるか */
@@ -62,23 +63,23 @@ export function cutTread(t: Terrain, x0: number, z0: number, cellM: number, n: n
   };
   const huts = hutsNear(t, cx, cz, rPath * 1.5), P = t.patch;
   // ---- 道の中心線に 0.5 m ごとに点を打つ：位置・平場の高さ・平らにする割合・幅
-  const SX: number[] = [], SZ: number[] = [], SL: number[] = [], SK: number[] = [], SR: number[] = [], SD: number[] = [];
+  const SX: number[] = [], SZ: number[] = [], SL: number[] = [], SK: number[] = [], SR: number[] = [], SD: number[] = [], SW: number[] = [];
   const at = new Map<number, number[]>();
   for (const tr of t.trails) {
     if (tr.oneway) continue;
-    const road = tr.kind !== 'path', w = road ? ROAD_TREAD : TREAD, bias = road ? ROAD_CUT : CUT, r = road ? rRoad : rPath, pts = tr.pts;
-    let run: [x: number, z: number, y: number, k: number, d: number][] = [], s = 0;
+    const road = tr.kind !== 'path', w0 = road ? ROAD_TREAD : TREAD, ways = t.ways.filter((q) => q.trail === tr.id), bias = road ? ROAD_CUT : CUT, r = road ? rRoad : rPath, pts = tr.pts;
+    let run: [x: number, z: number, y: number, k: number, d: number, w: number][] = [], s = 0;
     const flush = () => {
       for (let q = 0; q < run.length; q++) {
         // 平らにする割合は、前後 1.5 m でならす（鎖場や橋へ、なめらかに移る）
         let k = 0, c = 0;
         for (let m = Math.max(0, q - 3); m <= Math.min(run.length - 1, q + 3); m++) { k += run[m][3]; c++; }
         k = run[q][3] === 0 ? 0 : k / c;
-        const [x, z, y, , dy] = run[q], key = Math.floor((z - z0) / cellM) * n + Math.floor((x - x0) / cellM);
+        const [x, z, y, , dy, w] = run[q], key = Math.floor((z - z0) / cellM) * n + Math.floor((x - x0) / cellM);
         let l = at.get(key);
         if (!l) at.set(key, (l = []));
         l.push(SX.length);
-        SX.push(x); SZ.push(z); SL.push(y); SK.push(k); SR.push(road ? 1 : 0); SD.push(dy);
+        SX.push(x); SZ.push(z); SL.push(y); SK.push(k); SR.push(road ? 1 : 0); SD.push(dy); SW.push(w);
       }
       run = [];
     };
@@ -89,8 +90,10 @@ export function cutTread(t: Terrain, x0: number, z0: number, cellM: number, n: n
         const c = road ? roadAt(pts, i, s / L) : null, x = c ? c.x : a.x + (ex * s) / L, z = c ? c.z : a.z + (ez * s) / L;
         const nx = c ? -c.dz : -ez / L, nz = c ? c.dx : ex / L;
         if (Math.max(Math.abs(x - cx), Math.abs(z - cz)) > r || (P && x > P.x0 - 4 && x < P.x1 + 4 && z > P.z0 - 4 && z < P.z1 + 4)) { flush(); continue; }
+        // 幅を決めてある区間（丸太の階段など）は、その幅に 15 cm 足して平らにする
+        const w = ways.length ? Math.max(0.5, wayHalf(wayAt(ways, a.s + ((b.s - a.s) * s) / L), w0 - 0.15) + 0.15) : w0;
         const slope = Math.abs(g0(x + nx * w, z + nz * w) - g0(x - nx * w, z - nz * w)) / (2 * w);
-        run.push([x, z, g0(x, z) - bias * w * slope, flatK(t, a, b, x, z, slope, huts), w * slope]);
+        run.push([x, z, g0(x, z) - bias * w * slope, flatK(t, a, b, x, z, slope, huts), w * slope, w]);
       }
       s -= L;
     }
@@ -103,7 +106,7 @@ export function cutTread(t: Terrain, x0: number, z0: number, cellM: number, n: n
   const cell = new Int32Array(n * n).fill(-1), cells: number[] = [];
   const Y: number[] = [], D: number[] = [], E: number[] = [];
   const by = new Float32Array(V1 * V1), bd = new Float32Array(V1 * V1), be = new Float32Array(V1 * V1);
-  const near: number[] = [], m2 = new Float64Array(2), sw = new Float64Array(2), sl = new Float64Array(2), sk = new Float64Array(2);
+  const near: number[] = [], er2 = new Float64Array(2), sw = new Float64Array(2), sl = new Float64Array(2), sk = new Float64Array(2);
   for (const key of cand) {
     const i = key % n, j = (key / n) | 0;
     near.length = 0;
@@ -116,19 +119,19 @@ export function cutTread(t: Terrain, x0: number, z0: number, cellM: number, n: n
     for (let b = 0; b < V1; b++) for (let a = 0; a < V1; a++) {
       const x = x0 + (i + a / SUB) * cellM, z = z0 + (j + b / SUB) * cellM, g = g0(x, z), o = b * V1 + a;
       // 登山道（0）と車道（1）を別々に見る。車道は登山道のあとに切るので、並んで走る登山道の土手が車道に食い込まない
-      m2.fill(9); sw.fill(0); sl.fill(0); sk.fill(0);
+      er2.fill(3); sw.fill(0); sl.fill(0); sk.fill(0);
       for (const q of near) {
         const dx = SX[q] - x, dz = SZ[q] - z, d2 = dx * dx + dz * dz;
         if (d2 > 9) continue;
         const r = SR[q];
         let w = 1 / (d2 + 0.05); w *= w; w *= w;
-        if (d2 < m2[r]) m2[r] = d2;
+        er2[r] = Math.min(er2[r], Math.sqrt(d2) - SW[q]);
         sw[r] += w; sl[r] += SL[q] * w; sk[r] += SK[q] * w;
       }
       let y = g, e = 9;
       for (let r = 0; r < 2; r++) {
         if (!sw[r]) continue;
-        const L = sl[r] / sw[r], er = Math.max(0, Math.sqrt(m2[r]) - (r ? ROAD_TREAD : TREAD));
+        const L = sl[r] / sw[r], er = Math.max(0, er2[r]);
         if (er < (r ? ROAD_REACH : REACH)) y += (clamp(y, L - fillLim(er), L + cutLim(er)) - y) * (sk[r] / sw[r]);
         e = Math.min(e, er);
       }
