@@ -25,12 +25,14 @@ describe('水と行動食の目安', () => {
     expect(r.stopH[r.stopH.length - 1]).toBeCloseTo(r.hours, 5);
   });
 
-  it('燕岳（夏）：水を足せない最長は登山口 → 合戦小屋。目安は 2 L・行動食 4 個', () => {
+  it('燕岳（夏）：水を足せない最長は登山口 → 合戦小屋（1 m 標高で約 3.4 時間）。目安は 1.5 L・行動食 4 個', () => {
     const n = supplyNeed(routeOf('enzan'), SEASONS.summer, courseById('enzan')!.nights);
     expect(n.legFrom).toContain('中房温泉');
     expect(n.legTo).toBe('合戦小屋');
     expect(n.refill).toEqual(expect.arrayContaining(['合戦小屋', '燕山荘']));
-    expect(n.waterL).toBe(2);
+    expect(n.legH).toBeGreaterThan(3.3);
+    expect(n.legH).toBeLessThan(3.6);
+    expect(n.waterL).toBe(1.5);
     expect(n.snack).toBe(4);
   });
 
