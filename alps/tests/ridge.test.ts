@@ -5,7 +5,8 @@ import { readFileSync } from 'node:fs';
 import { decodeCore } from '../src/sim/data.ts';
 import { newGame, step, NO_INPUT } from '../src/sim/game.ts';
 import { cliffAt, isOff } from '../src/sim/offcourse.ts';
-import { SUMMITS, ridgeWeight } from '../src/sim/ridge.ts';
+import { fineWeight } from '../src/sim/finedem.ts';
+import { SUMMITS } from '../src/sim/ridge.ts';
 import { RIDGE_GEAR } from '../src/sim/ridgegear.ts';
 import { buildTerrain, cloneTerrain, gradAt, heightAt, heightBase, nearestTrail, placeByName, trailDistAt, type Terrain } from '../src/sim/terrain.ts';
 
@@ -24,7 +25,7 @@ describe('岩稜の頂', () => {
       const p = placeByName(t, name)!;
       expect(Math.abs(heightBase(t, p.x, p.z) - y)).toBeLessThan(1.5);
       for (let a = 0; a < 16; a++) expect(heightBase(t, p.x + Math.cos(a * 0.393) * 10, p.z + Math.sin(a * 0.393) * 10)).toBeLessThan(y + 0.5);
-      expect(ridgeWeight(t.ridge!, p.x, p.z)).toBeGreaterThan(0.95);
+      expect(fineWeight(t.ridge!, p.x, p.z)).toBeGreaterThan(0.95);
     });
   }
   it('北穂・西穂・間ノ岳・独標は、縦走路が頂を通る', () => {
@@ -41,7 +42,7 @@ describe('岩稜の道と岩壁', () => {
         expect(nearestTrail(t, x, z).dist, `${id} ${la},${lo}`).toBeLessThan(34);
       }
     }
-    for (const tr of t.trails) for (const p of tr.pts) if (!tr.oneway && ridgeWeight(t.ridge!, p.x, p.z) > 0.5) expect(Math.abs(p.grade), `${p.x.toFixed()},${p.z.toFixed()}`).toBeLessThan(2.75);
+    for (const tr of t.trails) for (const p of tr.pts) if (!tr.oneway && fineWeight(t.ridge!, p.x, p.z) > 0.5) expect(Math.abs(p.grade), `${p.x.toFixed()},${p.z.toFixed()}`).toBeLessThan(2.75);
   });
   it('道の両わきは切り立っている（大キレットと馬の背で、道から 25 m 以内に 45° を超える斜面が両側か片側にある）', () => {
     for (const [la, lo] of [[36.30693, 137.65044], [36.3083, 137.64918], [36.28891, 137.64727]]) {
@@ -56,7 +57,7 @@ describe('岩稜の道と岩壁', () => {
     const from: { x: number; z: number; a: number }[] = [];
     for (const tr of t.trails) for (let i = 0; i < tr.pts.length; i += 7) {
       const p = tr.pts[i];
-      if (tr.oneway || ridgeWeight(t.ridge!, p.x, p.z) < 0.9) continue;
+      if (tr.oneway || fineWeight(t.ridge!, p.x, p.z) < 0.9) continue;
       for (let a = 0; a < 6.28; a += 0.785) if (cliffAt(t, p.x + Math.cos(a) * 18, p.z + Math.sin(a) * 18) && trailDistAt(t, p.x + Math.cos(a) * 18, p.z + Math.sin(a) * 18) > 6) { from.push({ x: p.x, z: p.z, a }); break; }
     }
     expect(from.length).toBeGreaterThan(20);

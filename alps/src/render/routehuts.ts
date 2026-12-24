@@ -3,7 +3,7 @@
 // 座標は「正面から見た図」：u は右、v は手前、原点は建物のまん中。最後に建物の向きへ回す
 import * as THREE from 'three';
 import { heightAt, trailDistAt, type HutBox, type Terrain } from '../sim/terrain.ts';
-import { ROUTE_HUTS, SEATS, SEAT_GAP, frontSide, routeBld, seatKey } from '../sim/routehuts.ts';
+import { ROUTE_HUTS, SEATS, horiFence, SEAT_GAP, frontSide, routeBld, seatKey } from '../sim/routehuts.ts';
 import { hash2 } from '../sim/trees.ts';
 import { Parts, stairPlan, type HutBuild } from './huts.ts';
 import { C, P0 } from './hutcolor.ts';
@@ -269,9 +269,9 @@ export class Carpenter {
 
 type Draw = (K: Carpenter) => HutBuild['board'] | undefined;
 const DRAW: Record<string, Draw> = {
-  // 花立山荘：白い横板の壁、朱色の屋根のふち、黒い窓。正面（南）は広い切妻の平屋、右奥に 2 階。銀の煙突、前は砂利の広場、手前に丸太の段
+  // 花立山荘：白い横板の壁、青い屋根（2025 年 7 月の記録と空中写真）、朱色の屋根のふち、黒い窓。正面（南）は広い切妻の平屋、右奥に 2 階。銀の煙突、前は砂利の広場、手前に丸太の段
   花立山荘(K) {
-    const { F, hu, hv } = K, VER = T(222, 92, 58), wall: Skin = { mat: 'board', col: C(226, 226, 220), corner: C(214, 214, 208), k: 0.92 }, roofC = C(178, 186, 196);
+    const { F, hu, hv } = K, VER = T(222, 92, 58), wall: Skin = { mat: 'board', col: C(226, 226, 220), corner: C(214, 214, 208), k: 0.92 }, roofC = C(74, 122, 180);
     const front: Rect = { u0: -hu, u1: hu, v0: -0.6, v1: hv }, back: Rect = { u0: 0.2, u1: hu, v0: -hv, v1: -0.6 }, low: Rect = { u0: -hu, u1: 0.2, v0: -hv, v1: -0.6 };
     K.stone({ u0: -hu, u1: hu, v0: -hv, v1: hv }, F);
     const R: RoofDef = { col: roofC, edge: VER, pitch: 0.27, along: 'v', ov: 0.55, th: 0.16 };
@@ -314,42 +314,70 @@ const DRAW: Record<string, Draw> = {
     K.flue(3.6, -1.2, F + 5, F + 7.1, C(70, 70, 74));
     return K.sign(body, 'F', 0.6, F + 2.42, 2.4, 0.4, true);
   },
-  // 駒止茶屋：緑の外壁（濃さは推定）、わきに木かげのベンチ
+  // 駒止茶屋（2019 年 3 月の写真）：右が 2 階建て、左が平屋の物置。明るい緑の縦の波板トタン、左が高く右へゆるく下がる片流れの屋根
   駒止茶屋(K) {
-    const { F, hu, hv } = K, FR = C(214, 212, 202), GREEN = T(98, 132, 108), body: Rect = { u0: -hu, u1: hu, v0: -hv, v1: hv };
-    K.stone(body, F);
-    K.mass(body, F, 2.65, { mat: 'board', col: GREEN, corner: T(78, 106, 88) }, { col: C(94, 92, 90), edge: T(80, 98, 86), pitch: 0.42, along: 'u', ov: 0.6 });
-    K.door(body, 'F', 3.4, F, 1.7, 2.05, C(60, 82, 68), C(96, 84, 70), 2, 0.55);
-    K.win(body, 'F', 0.4, F + 1.45, 2.2, 1, FR, 3); K.win(body, 'F', -3.2, F + 1.45, 2, 1, FR, 2);
-    K.wins(body, 'L', F + 1.45, 2, 1.3, 0.9, FR); K.wins(body, 'R', F + 1.45, 2, 1.3, 0.9, FR); K.wins(body, 'B', F + 1.45, 3, 1.2, 0.8, FR);
-    K.steps(3.4, hv, F, STONE, 1.8);
+    const { F, hu, hv } = K, FR = C(66, 48, 38), GREEN = C(136, 186, 136), IRON = C(82, 62, 50), split = -hu + 3.6;
+    const body: Rect = { u0: split, u1: hu, v0: -hv, v1: hv }, store: Rect = { u0: -hu, u1: split, v0: -hv, v1: hv }, wall: Skin = { mat: 'tin', col: GREEN, corner: C(118, 162, 118), k: 0.9 };
+    const R: RoofDef = { col: C(72, 72, 74), edge: C(62, 46, 38), pitch: 0.13, along: 'u', ov: 0.45, th: 0.12, shed: 'R' };
+    K.stone({ u0: -hu, u1: hu, v0: -hv, v1: hv }, F);
+    K.mass(store, F, 2.45, wall, { ...R, shed: 'L', pitch: 0.12, ov: 0.3 }, ['R']);
+    K.mass(body, F, 4.8, wall, R);
+    // 1 階：引き違いの窓 2 つ（こげ茶の枠）と、右の端の茶色のガラス戸。2 階：引き違いの窓 2 つ（銀の枠）
+    K.win(body, 'F', -0.1, F + 1.45, 1.55, 1.05, FR); K.win(body, 'F', 2, F + 1.45, 1.55, 1.05, FR);
+    K.door(body, 'F', hu - 0.95, F, 1.35, 2.05, FR, C(112, 80, 56), 2, 0.7);
+    K.win(body, 'F', -0.1, F + 3.65, 1.6, 1, SILVER); K.win(body, 'F', 3, F + 3.65, 1.6, 1, SILVER);
+    // 左側の窓の上の、細長い茶色のひさし（1 階と 2 階）
+    for (const y of [F + 2.3, F + 4.45]) K.slab([-1.15, y - 0.12, hv + 0.42], [1, y - 0.12, hv + 0.42], [1, y, hv], [-1.15, y, hv], { col: C(104, 74, 54), edge: C(84, 60, 44), pitch: 0.3, along: 'u', th: 0.04 });
+    // 左の物置：こげ茶の鉄の引き戸 2 枚と、角の灰色の木の柱
+    K.door(store, 'F', (store.u0 + store.u1) / 2 + 0.05, F, 2.7, 2.05, mul(IRON, 0.75), IRON, 2, 0);
+    K.box(0.2, 2.75, 0.2, -hu - 0.02, F + 1.25, hv + 0.08, C(142, 136, 126));
+    K.wins(body, 'R', F + 1.45, 2, 1.3, 0.9, FR); K.wins(body, 'R', F + 3.65, 2, 1.3, 0.9, SILVER); K.wins(body, 'B', F + 3.65, 2, 1.3, 0.9, SILVER); K.wins(body, 'B', F + 1.45, 2, 1.2, 0.8, FR);
+    // 塗りがはげて、下の灰色が見える所
+    const gaps: [Side, number, number, number, number][] = [['F', 0.9, 1.1, 0.2, 2.1], ['F', 2.9, 3.05, 0.1, 1.6], ['F', 0.95, 2.1, 2.55, 2.85], ['F', 1.3, 1.5, 2.9, 3.7], ['F', 4.2, 4.5, 2.45, 3.1], ['F', -0.8, -0.5, 0.05, 0.6], ['R', -2.9, -2.6, 0.1, 1.5], ['R', 0.1, 0.5, 2.3, 3.1], ['R', 2.6, 3.1, 0.1, 0.8]];
+    for (const [f, a, b, y0, y1] of gaps) for (let i = 0, n = Math.max(1, Math.round((b - a) / 0.13)); i < n; i++) { const h = hash2(i, Math.round(a * 10), 77), p = a + ((b - a) * i) / n; K.quad(body, f, p, p + (b - a) / n, F + y0 + h * 0.25, F + y1 - hash2(i, Math.round(b * 10), 78) * 0.35, 0.012, mul(C(152, 154, 150), 0.92 + 0.12 * h)); }
+    K.steps(hu - 0.95, hv, F, STONE, 1.6);
     // 前の平らな所のベンチと机（位置は推定）
     K.seats(C(136, 108, 80));
-    K.flue(-2.4, -0.8, F + 3.2, F + 5, C(96, 96, 98));
-    return K.sign(body, 'F', 2.02, F + 1.8, 0.96, 0.32, true);
+    K.flue(3.4, -1.6, F + 4.9, F + 6.3, C(96, 96, 98));
+    return K.sign(body, 'F', 1.45, F + 4.86, 2.2, 0.36, true);
   },
-  // 堀山の家（2026 年 1 月の火災の前の姿）：板張りの古民家風の木造 2 階建て、壁に大きな時計、前に机つきベンチ 6 組
+  // 堀山の家（2026 年 1 月の火災の前の姿。2019 年 3 月の写真）：短い辺（南西）が正面の、奥に長い板張りの 2 階建て。前に机つきベンチ 6 組
   堀山の家(K) {
-    const { F, hu, hv } = K, FR = C(70, 52, 40), OLD: Skin = { mat: 'vboard', col: T(146, 118, 94), corner: T(92, 72, 58), k: 0.84 }, roofC = T(178, 116, 94), R: RoofDef = { col: roofC, edge: C(82, 58, 44), pitch: 0.5, along: 'u', ov: 0.65 };
-    const body: Rect = { u0: -hu, u1: hu, v0: -hv, v1: hv }, up: Rect = { u0: -3.4, u1: 4.2, v0: -hv, v1: hv };
+    const { F, hu, hv } = K, FR = C(64, 50, 40), LOW: Skin = { mat: 'vboard', col: T(104, 86, 72), corner: T(74, 60, 50), k: 0.84 }, RED = T(134, 66, 66), R: RoofDef = { col: T(158, 100, 86), edge: C(78, 56, 46), pitch: 0.3, along: 'v', ov: 0.6 };
+    const body: Rect = { u0: -hu, u1: hu, v0: -hv, v1: hv }, up: Rect = { u0: -hu, u1: hu, v0: -hv, v1: hv - 1.1 };
     K.stone(body, F);
-    K.mass(body, F, 2.6, OLD, R);
-    // 2 階：横板の壁に、黒い柱と横の木
-    K.mass(up, F + 2.6, 2.4, { mat: 'board', col: T(152, 126, 100), corner: T(92, 72, 58) }, { ...R, ov: 0.75 });
-    for (let u = up.u0; u <= up.u1 + 0.01; u += (up.u1 - up.u0) / 4) K.box(0.13, 1.5, 0.1, u, F + 4.35, hv + 0.03, FR);
-    K.box(up.u1 - up.u0, 0.16, 0.1, (up.u0 + up.u1) / 2, F + 5, hv + 0.03, FR);
-    K.wins(up, 'F', F + 4.35, 4, 1.4, 0.85, FR, 2); K.wins(up, 'B', F + 4.3, 3, 1.3, 0.8, FR);
-    // 下屋：柱で受ける、正面いっぱいの庇
-    const e = hv + 1.35;
-    K.slab([-hu - 0.3, F + 2.25, e], [hu + 0.3, F + 2.25, e], [hu + 0.3, F + 2.95, hv], [-hu - 0.3, F + 2.95, hv], { ...R, th: 0.09 });
-    for (const u of [-6.6, -3.4, 4.2, 6.9]) { K.box(0.15, F + 2.2 - K.g(u, e - 0.15), 0.15, u, (F + 2.2 + K.g(u, e - 0.15)) / 2, e - 0.15, FR); }
-    K.box(2 * hu, 0.15, 0.13, 0, F + 2.12, e - 0.15, FR);
-    K.door(body, 'F', 0.4, F, 2.4, 2, FR, C(104, 82, 62), 4, 0.6); K.win(body, 'F', -4.9, F + 1.3, 2.4, 1.1, FR, 4); K.win(body, 'F', 5.7, F + 1.3, 1.9, 1.1, FR, 3); K.win(body, 'F', -2.4, F + 1.3, 1.5, 1.1, FR, 2);
-    K.wins(body, 'L', F + 1.4, 2, 1.2, 0.9, FR); K.wins(body, 'R', F + 1.4, 2, 1.2, 0.9, FR); K.wins(body, 'B', F + 1.4, 4, 1.2, 0.8, FR);
-    clock(K, 3.0, F + 1.5, hv, 0.46);
+    for (const f of ['F', 'B', 'L', 'R'] as Side[]) K.face(body, f, F, () => F + 2.6, LOW);
+    for (const u of [-hu, hu]) for (const v of [-hv, hv]) K.box(0.16, 2.6, 0.16, u, F + 1.3, v, FR);
+    // 2 階：少し奥まった、灰茶の横板の壁。ゆるい切妻の妻が正面
+    K.mass(up, F + 2.6, 2.3, { mat: 'board', col: T(140, 124, 106), corner: T(92, 76, 62) }, R);
+    K.wins(up, 'F', F + 4.05, 2, 1.45, 0.95, FR); K.wins(up, 'L', F + 4.0, 4, 1.3, 0.85, FR); K.wins(up, 'R', F + 4.0, 4, 1.3, 0.85, FR); K.wins(up, 'B', F + 4.0, 2, 1.2, 0.8, FR);
+    // 正面いっぱいの、赤茶の波板の下屋
+    const e = hv + 0.95, y = (v: number) => F + 3.1 - ((v - up.v1) / (e - up.v1)) * 0.78;
+    K.slab([-hu - 0.3, y(e), e], [hu + 0.3, y(e), e], [hu + 0.3, y(up.v1), up.v1], [-hu - 0.3, y(up.v1), up.v1], { ...R, col: RED, edge: C(84, 48, 44), th: 0.07, seam: 0.3 });
+    for (const u of [-hu + 0.1, -0.95, 0.7, hu - 0.1]) K.bar([u, F + 1.98, hv], [u, y(e - 0.2) - 0.12, e - 0.2], 0.09, 0.1, FR); // 腕木
+    // 入口の上の、木の小さな手すり
+    for (const [a, b] of [[0.7, hu - 0.1]]) { for (let i = 0; i <= 5; i++) { const u = a + ((b - a) * i) / 5; K.box(0.07, 0.72, 0.07, u, y(hv - 0.35) + 0.38, hv - 0.35, T(118, 92, 72)); } for (const h of [0.4, 0.74]) K.box(b - a, 0.08, 0.06, (a + b) / 2, y(hv - 0.35) + h, hv - 0.35, T(118, 92, 72)); }
+    // 正面：右の端に格子の引き戸、左に窓。壁に大きな時計
+    K.door(body, 'F', 1.7, F, 1.7, 2.02, FR, C(104, 82, 62), 2, 0.66);
+    for (let i = 0; i < 8; i++) K.quad(body, 'F', 0.98 + i * 0.205, 1.01 + i * 0.205, F + 0.7, F + 1.92, 0.075, FR);
+    for (const h of [0.72, 1.12, 1.52]) K.quad(body, 'F', 0.92, 2.5, F + h, F + h + 0.03, 0.075, FR);
+    K.win(body, 'F', -1.75, F + 1.4, 1.5, 1, FR, 2);
+    K.wins(body, 'L', F + 1.45, 3, 1.2, 0.8, FR); K.wins(body, 'R', F + 1.45, 4, 1.3, 0.9, FR); K.wins(body, 'B', F + 1.45, 1, 1.2, 0.8, FR);
+    clock(K, 0.02, F + 1.62, hv, 0.36);
     K.seats(C(150, 122, 92));
-    K.flue(-5.2, -1, F + 3.4, F + 5.2, C(110, 100, 92));
-    return K.sign({ ...body, v1: e - 0.08 }, 'F', 0.4, F + 1.96, 1.8, 0.32, true);
+    // 左の手前に切った丸太、谷側（右）の壁に薪の棚
+    const lay = (u: number, v: number, y0: number, r: number, len: number, along: boolean, c: number) => { const g = new THREE.CylinderGeometry(r, r, len, 7); if (along) g.rotateX(Math.PI / 2); else g.rotateZ(Math.PI / 2); K.P.add(g.translate(u, y0 + r, v), mul(T(150, 122, 94), c)); };
+    for (let j = 0; j < 4; j++) for (let i = 0; i < 6 - j; i++) { const u = -hu - 0.2 + (i + j / 2) * 0.23, v = hv + 0.42; if (u < -1.2) lay(u, v, Math.max(K.g(u, v), F - 0.4) + j * 0.2, 0.11, 0.5, true, 0.82 + 0.3 * hash2(i, j, 91)); }
+    for (let a = 0; a < 3; a++) {
+      const v0 = 3.4 - a * 2.6, u = hu + 0.42, g = K.gMin({ u0: hu, u1: hu + 0.7, v0: v0 - 1.1, v1: v0 + 1.1 }, 0);
+      for (const v of [v0 - 1.1, v0 + 1.1]) K.box(0.62, 1.7, 0.08, u, g + 0.75, v, FR);
+      K.box(0.8, 0.05, 2.4, u, g + 1.62, v0, mul(RED, 0.9));
+      for (let j = 0; j < 6; j++) for (let i = 0; i < 10; i++) lay(u, v0 - 0.95 + i * 0.21, g + 0.1 + j * 0.21, 0.1, 0.5, false, 0.74 + 0.4 * hash2(i + a * 11, j, 92));
+    }
+    // 谷側の低い柵
+    const w = horiFence(hu); for (let i = 0; i < 9; i++) { const v = w[1] + ((w[3] - w[1]) * i) / 8, g = K.g(w[0], v); K.box(0.1, 0.95, 0.1, w[0], g + 0.35, v, mul(GREYWOOD, 0.85)); if (i < 8) { const v1 = w[1] + ((w[3] - w[1]) * (i + 1)) / 8, g1 = K.g(w[0], v1); for (const h of [0.42, 0.72]) K.bar([w[0], g + h, v], [w[0], g1 + h, v1], 0.07, 0.07, GREYWOOD); } }
+    K.flue(-1.7, -2, F + 5, F + 6.8, C(110, 100, 92));
+    return K.sign({ ...body, v1: e - 0.1 }, 'F', 1.7, F + 2.12, 1.5, 0.3, true);
   },
 };
 

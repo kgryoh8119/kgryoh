@@ -138,6 +138,8 @@ export function createCloud(o: {
     why: () => why,
     lastAt: () => num(SYNC_AT) || null,
     pending: () => remote,
+    /** この端末に、なくすと困る記録がある（一度は山へ行った・人を育てた） */
+    hasProgress,
     /** 今すぐ保存する */
     saveNow() { clearTimeout(timer); void push(); },
     /** 別の端末の記録を読み込む（読み込めたら true。呼んだ側で起動し直す） */

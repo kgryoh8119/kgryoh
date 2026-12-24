@@ -112,9 +112,9 @@ export function realHut(t: Terrain, p: Place): HutBox | null {
     hb.x = (TONO_AT[1] - t.meta.lonW) * t.meta.mLon + o.dx; hb.z = (t.meta.latN - TONO_AT[0]) * t.meta.mLat + o.dz;
     hb.hw = o.W / 2; hb.hd = o.L / 2; hb.rot = ((180 - o.az) * Math.PI) / 180;
   }
-  // 地図の道が建物にかかる所（山頂の広場など）は、道から離れる向きへ少しずらす
-  const at = { x: hb.x, z: hb.z };
-  for (let r = 0; r <= 8 && trailGap(t, hb) < 1.6; r += 1) {
+  // 地図の道が建物にかかる所（山頂の広場など）は、道から離れる向きへ少しずらす。場所を測って決めた小屋（routehuts.ts）は、道が壁に触れないかぎり動かさない
+  const at = { x: hb.x, z: hb.z }, own = ROUTE_HUTS[p.name], room = own ? 0.7 : 1.6;
+  for (let r = 0; r <= 8 && trailGap(t, hb) < room; r += 1) {
     let g = -1, bx = at.x, bz = at.z;
     for (let k = 0; k < 16; k++) {
       hb.x = at.x + Math.sin((k * Math.PI) / 8) * (r + 1); hb.z = at.z + Math.cos((k * Math.PI) / 8) * (r + 1);
@@ -127,7 +127,6 @@ export function realHut(t: Terrain, p: Place): HutBox | null {
   seat(t, hb);
   setHutFloor(t, hb, hb.yTop - hb.y > 2);
   // 形を調べて作った小屋：床の高さと階数は表から
-  const own = ROUTE_HUTS[p.name];
   if (own) { hb.floor = own.floor; hb.height = own.fl > 1 ? 7 : 5; }
   return hb;
 }

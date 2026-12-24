@@ -15,17 +15,18 @@ function num(v: string, unit: string, delta: boolean): string {
   return (d ? r : Number(r).toLocaleString('en-US')).replace('-', v.includes('−') || q.u === '°F' ? '−' : '-');
 }
 const N = '\\d[\\d,]*(?:\\.\\d+)?';
-const RE = new RegExp(`(?<![\\w.,/])([−-]?)(${N})(?:(\\s?[–〜~]\\s?|\\s?-\\s?| to )([−-]?${N}))?(\\s?)(km|m/s|m|kg|°C|℃)(?![A-Za-z0-9²³/])`, 'g');
+// 前の 1 字は、後読み（(?<!…)。iOS 16.4 より前の Safari は読めず、起動で止まる）を使わずに、つかまえて戻す
+const RE = new RegExp(`(^|[^\\w.,/])([−-]?)(${N})(?:(\\s?[–〜~]\\s?|\\s?-\\s?| to )([−-]?${N}))?(\\s?)(km|m/s|m|kg|°C|℃)(?![A-Za-z0-9²³/])`, 'g');
 /** 差を言っている温度（「約 6°C 下がる」）は、32 を足さない */
 const DELTA = /(?:drops?|falls?|rises?|colder|warmer|lower|higher|by)(?: by)?(?: about)? $/;
 
 export function toUS(s: string): string {
   if (!/\d/.test(s)) return s;
-  return s.replace(RE, (_, sign: string, a: string, sep: string | undefined, b: string | undefined, _sp: string, unit: string, at: number) => {
-    const d = DELTA.test(s.slice(0, at)), u = SPEC[unit].u;
+  return s.replace(RE, (_, pre: string, sign: string, a: string, sep: string | undefined, b: string | undefined, _sp: string, unit: string, at: number) => {
+    const d = DELTA.test(s.slice(0, at + pre.length)), u = SPEC[unit].u;
     // 温度のほかの「-」は、つなぎの線かもしれないので、そのまま前に残す
     const neg = u === '°F', head = neg ? '' : sign, one = num((neg ? sign : '') + a, unit, d);
-    return `${head}${one}${sep ? sep + num(b!, unit, d) : ''}${u === '°F' ? '' : ' '}${u}`;
+    return `${pre}${head}${one}${sep ? sep + num(b!, unit, d) : ''}${u === '°F' ? '' : ' '}${u}`;
   });
 }
 

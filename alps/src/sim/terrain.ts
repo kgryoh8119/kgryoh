@@ -17,7 +17,9 @@ import { hutInfo, type HutInfo } from './huts.ts';
 import { addBuildings, ownBuildings, bldsNear, pruneBuildings, realHut, routeBuildings } from './buildings.ts';
 import { addHeadHuts, addLandmarks, applyCover, fitPeaks, styleBuildings, type Marks } from './landmarks.ts';
 import { levelPads, sculptSpires, type SpireInfo } from './spire.ts';
-import { buildRidge, ridgeDelta, ridgeWeight, type Ridge } from './ridge.ts';
+import { fineDelta, type FineDem } from './finedem.ts';
+import { buildRidge } from './ridge.ts';
+import { buildRouteGround, routeLines } from './routeground.ts';
 import { buildYari, patchHeight, patchWeight, topDist, type Patch, type Yari } from './yari.ts';
 import { placeTentSites } from './tents.ts';
 import { YOK, makeYokoo, warpPath, yokHeight, yokPath, yokShore, yokWalkY, type Yokoo } from './yokoo.ts';
@@ -235,7 +237,9 @@ export interface Terrain {
   /** 槍ヶ岳の穂先のルート・山頂の形（yari.ts） */
   yari: Yari | null;
   /** 岩稜（大キレット〜西穂独標・前穂）の細かい地形 */
-  ridge: Ridge | null;
+  ridge: FineDem | null;
+  /** 2 つのルートの道ぞいの、細かい標高との差（routeground.ts） */
+  way: FineDem | null;
   /** 小屋の敷地の細かい地形と整地 */
   sites: HutGround | null;
   /** 河童橋とそのまわり（北アルプスだけ） */
@@ -281,8 +285,8 @@ const bucketKey = (bx: number, bz: number) => bx + bz * 8192;
 // ---------------------------------------------------------------- 組み立て
 
 export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Terrain {
-  const J = core.json;
-  const region = regionById(J.region), alps = region.id === 'alps';
+  const region = regionById(core.json.region), alps = region.id === 'alps';
+  const J = { ...core.json, lines: routeLines(core.json.lines, region.id) };
   const { nx, nz, cell } = J;
   const N = nx * nz;
   const h = new Float32Array(N);
@@ -301,7 +305,7 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
     trails: [], trailIndex: new Map(),
     graph: { n: 0, x: new Float32Array(0), z: new Float32Array(0), y: new Float32Array(0), trail: new Uint16Array(0), pt: new Uint32Array(0), links: new Map() },
     rivers: J.lines.river,
-    bridges: [], benches: [], helipads: [], spires, patch: null, yari: null, ridge: null, sites: null, kappa: null, vc: null, myojin: null, yokoo: null, shin: null, ichi: null, spans: [], ways: [],
+    bridges: [], benches: [], helipads: [], spires, patch: null, yari: null, ridge: null, way: null, sites: null, kappa: null, vc: null, myojin: null, yokoo: null, shin: null, ichi: null, spans: [], ways: [],
     places: [], shelters: [], shelterIndex: new Map(), huts: [], blds: [], bldIndex: new Map(), marks: null, shrub: null, craters: [],
     season: seasonOf(region, seasonId),
     noiseA: makeNoise2(31), noiseB: makeNoise2(77),
@@ -311,9 +315,13 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
   const rg = alps ? buildRidge(h, nx, nz, cell, (x, z) => heightBase(t, x, z), J.lines.path, J.places) : null;
   const PL = rg?.places ?? J.places, PATH = alps ? (rg?.paths ?? J.lines.path).map((l) => warpPath(yokPath(tasPath(l)), shiNear, shiWarp)) : J.lines.path;
   t.ridge = rg?.ridge ?? null;
+  // 2 つのルートの道ぞい：地面を 1 m 標高（3 m 間隔）に
+  const way = buildRouteGround(h, nx, nz, cell, (x, z) => heightBase(t, x, z), region.id);
+  t.way = way?.way ?? null;
   // 小屋の敷地：実物の棟の位置に床を決め、まわりを細かい標高と整地で合わせる。15 m 格子の点もその高さにする（遠景用）
   const sites = prepareHutSites(J, t.width, t.depth, PL, PATH, (x, z) => heightBase(t, x, z), region.id);
   for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) h[iz * nx + ix] = siteHeight(sites, ix * cell, iz * cell, h[iz * nx + ix]);
+  if (way) { t.way = null; t.way = way.refit(); }
   t.sites = sites;
   // 池・川のほとりの建物：外形にかかる升の頂点は水面から外す（建物は測量の位置。水面は 15 m 格子で、岸より広く出ている）
   t.creeks = alps ? t.flags : null;
@@ -1189,7 +1197,8 @@ export function heightBase(t: Terrain, x: number, z: number): number {
     rows[k + 1] = cr(h[r + ci(ix - 1, nx)], h[r + ix], h[r + ci(ix + 1, nx)], h[r + ci(ix + 2, nx)], u);
   }
   let y = cr(rows[0], rows[1], rows[2], rows[3], v);
-  if (t.ridge) y += ridgeDelta(t.ridge, x, z);
+  if (t.ridge) y += fineDelta(t.ridge, x, z);
+  if (t.way) y += fineDelta(t.way, x, z);
   if (t.sites) y = siteHeight(t.sites, x, z, y);
   if (t.myojin) y = okuHeight(x, z, taishoHeight(x, z, tasHeight(x, z, shiHeight(x, z, yokHeight(x, z, myoHeight(x, z, y))))));
   if (t.spans?.length) y = spanHeight(t.spans, x, z, y);

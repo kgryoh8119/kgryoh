@@ -188,11 +188,16 @@ export function buildTrailDetail(
     /** 色のはっきりした、なめらかな道（砂・コンクリート） */
     const tidy = (k: number) => !!way[k]?.conc || way[k]?.form === 'sand';
     /** 段ごとに、その踏み面の下でいちばん高い地面に載せる（埋まらず、浮いても段の高さほど） */
-    const treads = (a: number, b: number, G: ArrayLike<number>, rise: number, min: number, max: number, out: Float64Array) => {
+    const treads = (a: number, b: number, G: ArrayLike<number>, rise: number, min: number, max: number, out: Float64Array, even = false) => {
+      // even：段の数を高低差÷段の高さに合わせる（升の 20 cm きざみで段の高さがかたよらないように、始まりからの高さで区切る）
+      const up = Math.sign(G[b] - G[a]) || 1;
+      let next = rise;
+      const more = (k: number, j: number) => (even ? (G[j + 1] - G[a]) * up < next : Math.abs(G[j + 1] - G[k]) < rise);
       const lo = Math.max(1, Math.round(min / DS)), hi = Math.round(max / DS);
       for (let k = a; k < b;) {
         let j = k + 1;
-        while (j < b && (j - k < lo || (Math.abs(G[j + 1] - G[k]) < rise && j - k < hi))) j++;
+        while (j < b && (j - k < lo || (more(k, j) && j - k < hi))) j++;
+        next = Math.max(next + rise, (G[Math.min(b, j)] - G[a]) * up);
         let L = -Infinity;
         for (let q = k + 1; q <= j; q++) L = Math.max(L, G[q]);
         for (let q = k + 1; q <= j; q++) out[q] = L + LIFT;
@@ -251,7 +256,7 @@ export function buildTrailDetail(
         const low = !!w.stack && wf[k] < 0.5;
         while (e < n - 1 && stepped(e + 1) && way[e + 1] === w && (!!w.stack && wf[e + 1] < 0.5) === low) e++;
         if (e === k) { lvl[k + 1] = H[k + 1] + LIFT; if (Math.abs(lvl[k + 1] - lvl[k]) > 0.06) riser[k + 1] = 1; k++; continue; }
-        treads(k, e, HL, low ? 0.3 : w.gentle ? 0.24 : rise, w.gentle ? 0.8 : min, w.gentle ? 2.4 : max, lvl);
+        treads(k, e, HL, w.rise ?? (low ? 0.3 : w.gentle ? 0.24 : rise), w.gentle ? 0.8 : min, w.gentle ? 2.4 : max, lvl, !!w.rise);
         for (let q = k + 1; q <= e; q++) if (Math.abs(lvl[q] - lvl[q - 1]) > 0.04) riser[q] = 1;
         k = e;
         continue;
@@ -313,6 +318,8 @@ export function buildTrailDetail(
         // 段ごとにその踏み面の下でいちばん高い地面に載せる（埋まらず、浮いても段の高さほど）
         if (stepped(a)) continue; // 丸太や石の階段は、道の面がそのまま段
         treads(a, b, way[a] ? HL : H, 0.17, 0.3, 1.2, walk);
+        // 箱型の木の階段は、枠ごと土の上に載っている。ゆるい所でも踏み板が土に埋もれないように、少し浮かせる
+        if (way[a]) for (let q = a + 1; q <= b; q++) walk[q] += 0.08;
       } else if (f === 3) {
         // 木道：地面より 20 cm ほど上を、ならして
         for (let q = a; q <= b; q++) {

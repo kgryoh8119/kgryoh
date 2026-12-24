@@ -1,7 +1,7 @@
 // 穂高・大キレットの岩稜の鎖とハシゴ。区間の始まりと終わり（緯度・経度）で決める。
 // 根拠と確かさは data/sources/north-alps-spots.json の gear。鎖・ハシゴが「どの区間にあるか」は記録で確かめ、
 // 1 本ずつの位置は確かめられないので、区間の中の急な所に置く（推定）。表にない急な岩場は、鎖のない岩場（ペンキの印）として扱う
-import { ridgeWeight } from './ridge.ts';
+import { fineWeight } from './finedem.ts';
 import type { Terrain, TrailPt } from './terrain.ts';
 
 type LL = [number, number];
@@ -71,7 +71,7 @@ export const RIDGE_GEAR: Gear[] = [
 
 /** 岩稜の道か：細かい地形の範囲と、そこへ登る急な道（重太郎新道・北穂南稜） */
 export function ridgeRoute(t: Terrain, p: { x: number; z: number; y: number }): boolean {
-  if (t.ridge && ridgeWeight(t.ridge, p.x, p.z) > 0.3) return true;
+  if (t.ridge && fineWeight(t.ridge, p.x, p.z) > 0.3) return true;
   // 東鎌尾根（ヒュッテ西岳〜槍の肩の手前）
   if (p.y > 2400 && p.x > 7950 && p.x < 10560 && p.z > 9000 && p.z < 9720) return true;
   return p.y > 2300 && p.x > 7300 && p.x < 9100 && p.z > 13300 && p.z < 16500;

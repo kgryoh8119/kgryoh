@@ -53,7 +53,8 @@ const underVc = (x: number, z: number, m: number) => { const [a, p] = vcUV(x, z)
 /** 専用の形で描く建物。from は、置きかえる地図の外形のまん中 */
 export const KAMI_OWN: OwnBld[] = [
   // 屋根は空中写真で、地図の外形より東へ 6 m ほど長い
-  { own: 'info', x: 6558.9, z: 19641.4, L: 40, W: 20, az: 76, h: 5.6, from: [6556, 19642.1] },
+  // 壁の外形 41×21 m は、環境省の資料の建築面積 860 m² とも合う。道に近い北と西の面はそのまま、南と東へ広げた
+  { own: 'info', x: 6559.5, z: 19641.8, L: 41, W: 21, az: 76, h: 5.6, from: [6556, 19642.1] },
   { own: 'kanko', x: 6550, z: 19690.4, L: 36, W: 21, az: 77, h: 5.9 },
   { own: 'busroof', x: 6530.5, z: 19668.8, L: 25, W: 14, az: 167, h: 2.8, open: true },
   { own: 'termwc', x: 6534.8, z: 19624.2, L: 11.5, W: 14, az: 75, h: 2.9 },
@@ -64,7 +65,7 @@ export const KAMI_OWN: OwnBld[] = [
 ];
 /** 看板：建物の中の位置 [右, 前]・床からの高さ・向き（方位） */
 export const OWN_BOARD: Record<string, { at: [number, number]; h: number; face: number }> = {
-  info: { at: [10.32, -1.2], h: 2.72, face: 166 }, kanko: { at: [-12.72, -5], h: 3.86, face: 347 }, busroof: { at: [7.95, 0], h: 2.36, face: 257 },
+  info: { at: [10.82, -1.2], h: 2.72, face: 166 }, kanko: { at: [-12.72, -5], h: 3.86, face: 347 }, busroof: { at: [7.95, 0], h: 2.36, face: 257 },
   termwc: { at: [7.24, 0], h: 1.85, face: 165 }, post: { at: [0, 6.72], h: 2.6, face: 166 }, vcw: { at: [-7.5, 8.52], h: 1.98, face: 332 }, vcwc: { at: [4.72, 0], h: 1.75, face: 125 },
 };
 

@@ -39,7 +39,8 @@ html, body {
   -webkit-tap-highlight-color: transparent;
 }
 /* iPhone：文字の欄は 16px 未満だと、入力するときに画面が勝手に拡大される */
-textarea, input, select { font-size: calc(16px * var(--fs)); }
+/* iPhone の Safari は、16px より小さい欄を押すと画面を拡大する。場所ごとの font: inherit より強く、16px を下回らないようにする */
+textarea, input, select { font-size: max(16px, calc(16px * var(--fs))) !important; }
 button {
   font: inherit;
   color: inherit;

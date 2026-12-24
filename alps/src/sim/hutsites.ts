@@ -119,24 +119,24 @@ const DETAILED: Record<string, HutSite> = {
       { e: -2, s: -30.5, L: 26, W: 9.6, az: 15, fl: 2, pitch: 0.3, below: 1, mat: 'board', hip: 'L+', wall: [170, 106, 76], roof: [204, 92, 76] }, // 西館
       { e: -5, s: -12.5, L: 9.5, W: 6, az: 98, fl: 1, pitch: 0.25, mat: 'board', wall: [170, 106, 76] }, // トイレ棟
       { e: -6.5, s: 1.5, L: 9, W: 6, az: 20, fl: 1, pitch: 0.2, below: 1, shed: 290, mat: 'vboard', wall: [160, 98, 80] }, // 南館の西の低い棟
-      { e: 12.3, s: -51.5, L: 16.5, W: 7, az: 91, fl: 2, pitch: 0.3, y: 3084.7, mat: 'vboard', win: 'high', wall: [172, 96, 66], roof: [194, 62, 52] }, // 別館（冬期小屋）
+      { e: 12.3, s: -51.5, L: 16.5, W: 7, az: 91, fl: 2, pitch: 0.3, y: 3086.3, mat: 'vboard', win: 'high', wall: [172, 96, 66], roof: [194, 62, 52] }, // 別館（冬期小屋）
       { e: 3.9, s: 20.5, L: 9, W: 5.8, az: 2, fl: 1, pitch: 0.3, mat: 'vboard', hip: 'both', skirt: true, wall: [160, 98, 80] }, // 南の端の棟
       { e: 24, s: -46.2, L: 12.5, W: 4.6, az: 32, fl: 1, small: true, front: 122, mat: 'board', win: 2, open: 3.2, wall: [164, 92, 64] }, // 北館の北東の細長い棟。北東の端の下は開いた物置
-      { e: -3, s: 41.5, L: 5.5, W: 4.5, az: 8, fl: 1, small: true, mat: 'board', hip: 'both', win: 'none', wall: [185, 112, 82] }, // 外トイレ
-      { e: -8.5, s: 63, L: 5, W: 4.6, az: 12, fl: 1, small: true, y: 3073.8, mat: 'board', win: 1, wall: [185, 112, 82] },
+      { e: -3, s: 41.5, L: 5.5, W: 4.5, az: 8, fl: 1, small: true, y: 3069.6, mat: 'board', hip: 'both', win: 'none', wall: [185, 112, 82] }, // 外トイレ
+      { e: -8.5, s: 63, L: 5, W: 4.6, az: 12, fl: 1, small: true, y: 3073.1, mat: 'board', win: 1, wall: [185, 112, 82] },
       { e: 23.7, s: -37.2, L: 9, W: 4, az: 37, fl: 1, small: true, front: 127, mat: 'board', hip: 'both', win: 3, wall: [164, 97, 70] }, // 診療所。実物は 3 m 東（道に近すぎるので寄せてある）
       { e: -7.1, s: -42.5, L: 9.6, W: 4.5, az: 96, fl: 1, pitch: 0.25, mat: 'board', wall: [170, 106, 76] }, // 西館の北西の張り出し
-      { e: 17, s: -45, L: 6, W: 2.7, az: 0, fl: 1, small: true, h: 3.6, y: 3083.6, mat: 'board', win: 'none', door: false, wall: [206, 158, 104] }, // 北館と別館の渡り（階段室）
-      { e: 21.6, s: -53, L: 2.6, W: 2.6, az: 1, fl: 1, small: true, y: 3084.5, mat: 'vboard', win: 'none', wall: [172, 96, 66], roof: [194, 62, 52] }, // 別館の下屋
+      { e: 17, s: -45, L: 6, W: 2.7, az: 0, fl: 1, small: true, h: 3.6, y: 3084.9, mat: 'board', win: 'none', door: false, wall: [206, 158, 104] }, // 北館と別館の渡り（階段室）
+      { e: 21.6, s: -53, L: 2.6, W: 2.6, az: 1, fl: 1, small: true, y: 3086.2, mat: 'vboard', win: 'none', wall: [172, 96, 66], roof: [194, 62, 52] }, // 別館の下屋
       { e: 0.1, s: 9.1, L: 12, W: 4.5, az: 110, fl: 1, small: true, shed: 200, pitch: 0.25, skirt: true, mat: 'tin', win: 'none', door: false, wall: [130, 78, 62] }, // 南館の南の裾屋根
       { e: 7.1, s: 12.6, L: 6.5, W: 2.6, az: 0, fl: 1, small: true, shed: 90, skirt: true, mat: 'tin', win: 'none', door: false, wall: [130, 78, 62] }, // 南館と南の端の棟の渡り
-      { e: 15.3, s: 21.9, L: 4.3, W: 4.3, az: 0, fl: 1, small: true, flat: true, mat: 'block', win: 'none', wall: [128, 128, 125] }, // 道の東の石の小屋
-      { e: 4.2, s: 26.9, L: 4, W: 5, az: 0, fl: 1, small: true, mat: 'tin', win: 'none', wall: [130, 52, 50] }, // 赤いトタンの物置
+      { e: 15.3, s: 21.9, L: 4.3, W: 4.3, az: 0, fl: 1, small: true, y: 3073.5, flat: true, mat: 'block', win: 'none', wall: [128, 128, 125] }, // 道の東の石の小屋
+      { e: 4.2, s: 26.9, L: 4, W: 5, az: 0, fl: 1, small: true, y: 3073.9, mat: 'tin', win: 'none', wall: [130, 52, 50] }, // 赤いトタンの物置
       { e: 5.4, s: -33, L: 16, W: 2.8, az: 17, fl: 1, small: true, flat: true, y: 3082.2, mat: 'block', win: 'none', door: false, wall: [150, 146, 140], roof: [186, 184, 180] }, // 北館と西館のあいだの中庭の、灰色の平らな屋根（通路と見た。推定）
       { e: 12.9, s: -5.3, L: 2.4, W: 2.6, az: 110, fl: 1, small: true, front: 20, pitch: 0.42, y: 3078.05, mat: 'board', win: 'none', door: 'glass', skirt: true, wall: [150, 88, 64] }, // 南館の東の壁に付く、切妻の小屋（本館との間）
       { e: -7.85, s: -38.2, L: 5.5, W: 4.3, az: 96, fl: 1, small: true, flat: true, sheet: true, y: 3082.2, h: 3.1, skirt: true, mat: 'board', win: 'none', door: false, wall: [170, 106, 76], roof: [202, 214, 220] }, // 西館の張り出しの南の、青白い平らな屋根（壁と用途は推定）
-      { e: 8.6, s: -46.7, L: 6, W: 2.5, az: 91, fl: 1, small: true, flat: true, sheet: true, y: 3084, h: 1.5, mat: 'block', win: 'none', door: false, wall: [176, 170, 156], roof: [220, 212, 190] }, // 別館の南の、白っぽい平らな屋根（真上の写真だけ。高さと用途は推定）
-      { e: 13.2, s: -46.7, L: 2.8, W: 2.6, az: 91, fl: 1, small: true, flat: true, sheet: true, y: 3084, h: 1.8, mat: 'panel', win: 'none', door: false, wall: [214, 212, 204], roof: [236, 236, 230] }, // その東の、いちばん白い所
+      { e: 8.6, s: -46.7, L: 6, W: 2.5, az: 91, fl: 1, small: true, flat: true, sheet: true, y: 3086.2, h: 1.5, mat: 'block', win: 'none', door: false, wall: [176, 170, 156], roof: [220, 212, 190] }, // 別館の南の、白っぽい平らな屋根（真上の写真だけ。高さと用途は推定）
+      { e: 13.2, s: -46.7, L: 2.8, W: 2.6, az: 91, fl: 1, small: true, flat: true, sheet: true, y: 3086.2, h: 1.8, mat: 'panel', win: 'none', door: false, wall: [214, 212, 204], roof: [236, 236, 230] }, // その東の、いちばん白い所
       // 本館の正面に付く造り（床は本館と同じ高さ）と、南館の前の貯水タンク
       { e: 15.3, s: -18.9, L: 3, W: 1.7, az: 20, fl: 1, small: true, front: 110, y: 3080.45, bit: 'porch', board: true },
       { e: 14.45, s: -13.75, L: 3.8, W: 3.6, az: 20, fl: 1, small: true, front: 110, y: 3080.5, bit: 'bay' },
@@ -261,9 +261,9 @@ const DETAILED: Record<string, HutSite> = {
   槍沢ロッヂ: {
     lat: 36.318267, lon: 137.683625, kind: 'board', wall: [142, 84, 62], trim: DARK, roof: [70, 68, 72], style: 'route',
     blocks: [
-      { e: -2.08, s: -2.05, L: 27, W: 13, az: 103.6, fl: 2, main: true, front: 103.6, y: 1828.8, pitch: 0.42, part: 'main' },
-      { e: 15.6, s: 6.45, L: 6, W: 5, az: 103.6, fl: 1, small: true, front: 13.6, y: 1828.45, part: 'shop' },
-      { e: 22.8, s: -0.4, L: 16, W: 3.6, az: 103.6, fl: 1, small: true, front: 193.6, y: 1828.45, part: 'long' },
+      { e: -2.08, s: -2.05, L: 27, W: 13, az: 103.6, fl: 2, main: true, front: 103.6, y: 1824.85, pitch: 0.42, part: 'main' },
+      { e: 15.6, s: 6.45, L: 6, W: 5, az: 103.6, fl: 1, small: true, front: 13.6, y: 1824.5, part: 'shop' },
+      { e: 22.8, s: -0.4, L: 16, W: 3.6, az: 103.6, fl: 1, small: true, front: 193.6, y: 1824.5, part: 'long' },
       { e: -27, s: -2.3, L: 9, W: 6, az: 103.6, fl: 1, front: 193.6, pitch: 0.4, part: 'store' },
     ],
     decks: [{ e: 21.5, s: 6.3, L: 18, W: 6.4, az: 103.6, kind: 'gravel', dy: -0.4, rail: false, bare: true }],

@@ -1,71 +1,11 @@
 // 岩稜の細かい地形（大キレット〜北穂〜涸沢岳〜奥穂〜ジャンダルム〜西穂独標、吊尾根・前穂）。
 // 標高は国土地理院の DEM1A（航空レーザ測量）を 3 m 間隔にしたもの（ridgedem.ts）。15 m 格子の地形との差だけを持ち、heightBase（terrain.ts）で足す。
 // 地図の登山道は実物の稜線から 10 m ほどずれる所があるので、道を歩ける所（稜線・岩棚）へ寄せ、道の幅だけ足場をならす（寄せ方・足場は推定）
-import { inflateSync } from 'fflate';
+import { decodeDem, edgeDist, matchGrid, packDelta, sm, type FineDem } from './finedem.ts';
 import { RIDGE_DEM as D } from './ridgedem.ts';
 
 type Line = [number, number][];
-export interface Ridge {
-  x0: number;
-  z0: number;
-  bx: number;
-  bz: number;
-  /** 升（48 m 四方）→ 差の格子の始まり（なければ -1） */
-  index: Int32Array;
-  /** 17×17 点ずつの、もとの地形からの差（m） */
-  d: Float32Array;
-  /** 効き方（0〜1）。同じ並び */
-  w: Uint8Array;
-}
-
-const STEP = D.step, B = 16, M = B + 1;
-const sm = (a: number, b: number, x: number) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
-
-let cache: { h: Int16Array; mask: Uint8Array } | null = null;
-/** 詰めた標高を開く（0.1 m 単位。scripts/ridge-dem.mjs の逆） */
-function decode() {
-  if (cache) return cache;
-  const s = atob(D.b64), z = new Uint8Array(s.length);
-  for (let i = 0; i < s.length; i++) z[i] = s.charCodeAt(i);
-  const b = inflateSync(z), N = D.nx * D.nz, h = new Uint16Array(N), mask = new Uint8Array(N);
-  let r = 0;
-  for (let j = 0; j < D.nz; j++) {
-    let i = 0, on = 0;
-    while (!(b[r] === 255 && b[r + 1] === 0)) {
-      let v = 0, sh = 0, c: number;
-      do { c = b[r++]; v |= (c & 127) << sh; sh += 7; } while (c & 128);
-      if (on) mask.fill(1, j * D.nx + i, j * D.nx + i + v);
-      i += v; on ^= 1;
-    }
-    r += 2;
-  }
-  let q = 0, last = 0;
-  for (let j = 0; j < D.nz; j++) for (let i = 0; i < D.nx; i++) {
-    const k = j * D.nx + i;
-    if (!mask[k]) continue;
-    const v = b[D.runs + q] | (b[D.runs + D.count + q] << 8);
-    q++;
-    const A = i > 0 && mask[k - 1], U = j > 0 && mask[k - D.nx], C = i > 0 && j > 0 && mask[k - D.nx - 1];
-    const p = A && U && C ? h[k - 1] + h[k - D.nx] - h[k - D.nx - 1] : A ? h[k - 1] : U ? h[k - D.nx] : last;
-    last = h[k] = p + ((v >>> 1) ^ -(v & 1));
-  }
-  return (cache = { h: new Int16Array(h.buffer), mask });
-}
-
-function lookup(G: Ridge, a: Float32Array | Uint8Array, x: number, z: number): number {
-  const fx = (x - G.x0) / STEP, fz = (z - G.z0) / STEP;
-  if (!(fx >= 0 && fz >= 0)) return 0;
-  const i = Math.floor(fx), j = Math.floor(fz), bi = i >> 4, bj = j >> 4;
-  if (bi >= G.bx || bj >= G.bz) return 0;
-  const o = G.index[bj * G.bx + bi];
-  if (o < 0) return 0;
-  const k = o + (j & 15) * M + (i & 15), u = fx - i, v = fz - j;
-  return (a[k] * (1 - u) + a[k + 1] * u) * (1 - v) + (a[k + M] * (1 - u) + a[k + M + 1] * u) * v;
-}
-/** もとの地形に足す高さ（m） */
-export const ridgeDelta = (G: Ridge, x: number, z: number) => lookup(G, G.d, x, z);
-/** 細かい地形がどれだけ効いているか（0〜1） */
-export const ridgeWeight = (G: Ridge, x: number, z: number) => lookup(G, G.w, x, z) / 255;
+const STEP = D.step;
 
 /** 公表の山頂の標高（国土地理院「日本の主な山岳標高」・地形図の標高点）。3 m 間隔では頂の岩がならされるので、いちばん高い点をこの高さにする */
 export const SUMMITS: Record<string, number> = {
@@ -82,15 +22,11 @@ const THROUGH = ['北穂高岳', '西穂高岳', '間ノ岳', '西穂独標', '�
  * 寄せた登山道と、頂に合わせた山の点も返す
  */
 export function buildRidge<P extends { name: string; kind: string; x: number; z: number }>(h: Float32Array, nx: number, nz: number, cell: number,
-  base: (x: number, z: number) => number, paths: Line[], places: P[]): { ridge: Ridge; paths: Line[]; places: P[]; cliffs: number[] } {
-  const { h: raw, mask } = decode(), W = D.nx, H = D.nz, N = W * H;
-  // 範囲のふちからの距離（面取り）→ 効き方
-  const e = new Float32Array(N);
-  for (let k = 0; k < N; k++) e[k] = mask[k] ? 1e3 : 0;
-  const rel = (k: number, q: number, c: number) => { if (e[q] + c < e[k]) e[k] = e[q] + c; };
-  for (let j = 1; j < H - 1; j++) for (let i = 1; i < W - 1; i++) { const k = j * W + i; if (mask[k]) { rel(k, k - 1, 3); rel(k, k - W, 3); rel(k, k - W - 1, 4.24); rel(k, k - W + 1, 4.24); } }
-  for (let j = H - 2; j > 0; j--) for (let i = W - 2; i > 0; i--) { const k = j * W + i; if (mask[k]) { rel(k, k + 1, 3); rel(k, k + W, 3); rel(k, k + W + 1, 4.24); rel(k, k + W - 1, 4.24); } }
-  matchGrid(h, nx, nz, cell, raw, mask);
+  base: (x: number, z: number) => number, paths: Line[], places: P[]): { ridge: FineDem; paths: Line[]; places: P[]; cliffs: number[] } {
+  const { h: raw, mask } = decodeDem(D), W = D.nx, H = D.nz, N = W * H;
+  // 範囲のふちからの距離 → 効き方
+  const e = edgeDist(D, mask);
+  matchGrid(D, h, nx, nz, cell, raw, mask);
   const T = new Float32Array(N);
   for (let k = 0; k < N; k++) if (mask[k]) {
     const b = base(D.x0 + (k % W) * STEP, D.z0 + Math.floor(k / W) * STEP);
@@ -130,25 +66,6 @@ export function buildRidge<P extends { name: string; kind: string; x: number; z:
     const a = (i * cell - D.x0) / STEP, b = (j * cell - D.z0) / STEP;
     if (a >= 0 && b >= 0 && a < W && b < H && mask[b * W + a]) h[j * nx + i] = T[b * W + a];
   }
-  const bx = Math.ceil(W / B), bz = Math.ceil(H / B), index = new Int32Array(bx * bz).fill(-1);
-  let n = 0;
-  for (let j = 0; j < bz; j++) for (let i = 0; i < bx; i++) {
-    let any = false;
-    for (let b = 0; b <= B && !any; b++) for (let a = 0; a <= B; a++) if (j * B + b < H && i * B + a < W && mask[(j * B + b) * W + i * B + a]) { any = true; break; }
-    if (any) { index[j * bx + i] = n; n += M * M; }
-  }
-  const d = new Float32Array(n), w = new Uint8Array(n);
-  for (let j = 0; j < bz; j++) for (let i = 0; i < bx; i++) {
-    const o = index[j * bx + i];
-    if (o < 0) continue;
-    for (let b = 0; b < M; b++) for (let a = 0; a < M; a++) {
-      const gi = i * B + a, gj = j * B + b;
-      if (gi >= W || gj >= H || !mask[gj * W + gi]) continue;
-      const k = gj * W + gi;
-      d[o + b * M + a] = (T[k] - base(D.x0 + gi * STEP, D.z0 + gj * STEP)) * sm(0, 9, e[k]);
-      w[o + b * M + a] = Math.round(255 * sm(2, 28, e[k]));
-    }
-  }
   // 進めない崖のマス（15 m）：細かい標高で 60° 以上の所が 3 割を超えるもの
   const cliffs: number[] = [];
   for (let j = 1; j < nz - 1; j++) for (let i = 1; i < nx - 1; i++) {
@@ -161,37 +78,7 @@ export function buildRidge<P extends { name: string; kind: string; x: number; z:
     }
     if (steep > 7) cliffs.push(j * nx + i);
   }
-  return { cliffs, ridge: { x0: D.x0, z0: D.z0, bx, bz, index, d, w }, paths: outPaths, places: outPlaces };
-}
-
-/** 15 m 格子を細かい標高に合わせ、範囲の外へは、ふちの差を 120 m かけて薄める（ふちに段や溝を作らない） */
-function matchGrid(h: Float32Array, nx: number, nz: number, cell: number, raw: Int16Array, mask: Uint8Array) {
-  const n = cell / STEP, i0 = Math.max(1, Math.floor(D.x0 / cell) - 9), i1 = Math.min(nx - 2, Math.ceil((D.x0 + D.nx * STEP) / cell) + 9);
-  const j0 = Math.max(1, Math.floor(D.z0 / cell) - 9), j1 = Math.min(nz - 2, Math.ceil((D.z0 + D.nz * STEP) / cell) + 9);
-  const w = i1 - i0 + 1, res = new Float32Array(w * (j1 - j0 + 1)).fill(NaN);
-  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-    const a = i * n - D.x0 / STEP, b = j * n - D.z0 / STEP;
-    if (a >= 0 && b >= 0 && a < D.nx && b < D.nz && mask[b * D.nx + a]) res[(j - j0) * w + i - i0] = raw[b * D.nx + a] / 10 - h[j * nx + i];
-  }
-  const sum = new Float32Array(res.length), wt = new Float32Array(res.length), near = new Float32Array(res.length).fill(99);
-  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-    const k = (j - j0) * w + i - i0;
-    if (Number.isNaN(res[k])) continue;
-    // ふちの点だけが外へ広がる
-    if (i > i0 && i < i1 && j > j0 && j < j1 && ![k - 1, k + 1, k - w, k + w].some((q) => Number.isNaN(res[q]))) continue;
-    for (let b = -8; b <= 8; b++) for (let a = -8; a <= 8; a++) {
-      const ii = i + a, jj = j + b, d = Math.hypot(a, b);
-      if (d > 8 || ii < i0 || jj < j0 || ii > i1 || jj > j1) continue;
-      const q = k + b * w + a;
-      if (!Number.isNaN(res[q])) continue;
-      const c = 1 / (d * d * d); sum[q] += res[k] * c; wt[q] += c; if (d < near[q]) near[q] = d;
-    }
-  }
-  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-    const k = (j - j0) * w + i - i0;
-    if (!Number.isNaN(res[k])) h[j * nx + i] += res[k];
-    else if (wt[k]) h[j * nx + i] += (sum[k] / wt[k]) * (1 - sm(1, 8, near[k]));
-  }
+  return { cliffs, ridge: packDelta(D, T, mask, e, base), paths: outPaths, places: outPlaces };
 }
 
 /** 頂を通る縦走路：いちばん近い所を頂へ動かし、前後 60 m でもとの線へ戻す */

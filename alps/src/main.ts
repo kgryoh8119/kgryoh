@@ -119,11 +119,14 @@ document.addEventListener('click', (ev) => { if ((ev.target as HTMLElement | nul
 // ---------------------------------------------------------------- 画面の切り替え
 
 const SCREENS = ['loading', 'title', 'chara', 'plan', 'pack', 'book', 'shop', 'end', 'check', 'ready'];
+/** タイトルを開くたびに、記録の控えの案内を見直す（中身はアカウントへの保存を作ったあとで入れる） */
+let saveHint = () => {};
 function screen(id: string | null) {
   if (id === 'chara') charaUi.show();
   for (const s of SCREENS) $(s).classList.toggle('hidden', s !== id);
   // 結果画面・登山手帳などのうしろに、歩く画面のボタンが透けて見えないように
   document.body.classList.toggle('endOn', id !== null);
+  saveHint();
 }
 for (const b of Array.from(document.querySelectorAll<HTMLButtonElement>('[data-go]'))) {
   b.addEventListener('click', () => screen(b.dataset.go!));
@@ -213,7 +216,7 @@ const planUi = createPlanUi({
 let bookBack = () => screen('title');
 // ---- 記録をアカウントに保存（別の端末で続ける）。別の端末の新しい記録があれば、タイトルで聞く
 const cloud = createCloud({
-  onStatus: () => setTimeout(() => book.refreshData()),
+  onStatus: () => setTimeout(() => { book.refreshData(); saveHint(); }),
   onRemote: (r) => {
     const box = $('cloudAsk');
     if (!r) { box.classList.add('hidden'); return; }
@@ -241,6 +244,21 @@ const book = createBookUi({
   zukan: () => zukanOf(charaUi.save()),
   souvenirs: () => souvenirsOf(charaUi.save()),
 });
+// アカウントへの保存が使えない画面では、記録はこの端末のブラウザの中だけ。iPhone の Safari は、ほかのページに埋めこまれた画面の記録を消すことがあるので、
+// 記録ができたあとのタイトルで一度だけ、控えの取り方を知らせる
+const SAVE_HINT = 'alps-save-hint';
+saveHint = () => {
+  const box = $('saveHint'), st = cloud.status();
+  let seen = true;
+  try { seen = !!localStorage.getItem(SAVE_HINT); } catch { /* 保存できない画面では、書き出しにも残す物がない */ }
+  if (seen || (st !== 'off' && st !== 'readonly') || !cloud.hasProgress()) { box.classList.add('hidden'); return; }
+  if ($('title').classList.contains('hidden') || !box.classList.contains('hidden')) return;
+  box.innerHTML = '<b>💾 記録の控えを取っておけます</b><p>この画面では、アカウントへの保存が使えません。記録はこの端末のブラウザの中だけにあり、iPhone の Safari などでは、閉じたあとに消えることがあります。登山手帳の「記録の保存」で書き出しておくと、あとで戻せます。</p><div class="row2"><button class="primary">記録の保存を開く</button><button>閉じる</button></div>';
+  const [go, no] = box.querySelectorAll('button'), done = () => { try { localStorage.setItem(SAVE_HINT, '1'); } catch { /* 次も出る */ } box.classList.add('hidden'); };
+  go.addEventListener('click', () => { done(); bookBack = () => screen('title'); book.showBook('data'); });
+  no.addEventListener('click', done);
+  box.classList.remove('hidden');
+};
 $('bookBack').addEventListener('click', () => bookBack());
 $('tBook').addEventListener('click', () => { bookBack = () => screen('title'); book.showBook('level'); });
 $('tShop').addEventListener('click', () => book.showShop(() => screen('title')));

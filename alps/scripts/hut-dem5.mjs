@@ -1,4 +1,5 @@
-// 山小屋の敷地のまわりの細かい地形を、国土地理院の DEM5A（航空レーザ測量・5 m 格子）から作る
+// 山小屋の敷地のまわりの細かい地形を、国土地理院の DEM5A（航空レーザ測量・5 m 格子）から作る。
+// 槍ヶ岳山荘だけは DEM1A（1 m 格子）から（欠けは DEM5A）
 //   node scripts/hut-dem5.mjs [キャッシュの置き場所]
 // 出力：src/sim/hutdem.ts（小屋ごとに 3 m 間隔の高さ。0.1 m 単位の Int16 を base64 に）
 // 15 m 格子（DEM10B）では、稜線の小屋の敷地（ならした平らな所）と、そのすぐ外の崖が消えてしまうため
@@ -7,7 +8,8 @@ import { PNG } from 'pngjs';
 
 const CACHE = process.argv[2] ?? '.cache/gsi';
 mkdirSync(CACHE, { recursive: true });
-const Z = 15, STEP = 3, N = 256 * 2 ** Z;
+const STEP = 3, FINE = new Set(['槍ヶ岳山荘']);
+const LAYER = { 5: ['dem5a_png', 15], 1: ['dem1a_png', 17] };
 const core = (r) => JSON.parse(readFileSync(`public/data/${r}/core.json`, 'utf8'));
 const META = { alps: core('alps'), tanzawa: core('tanzawa') };
 // [名前, 中心の緯度, 経度, 半分の幅（m）, 山域（なければ北アルプス）]。DEM5A のない所（燕山荘・大天荘・常念小屋など常念山脈の北側）は入れない
@@ -19,12 +21,12 @@ const SITES = [
   ['塔ノ岳', 35.45403, 139.16335, 84, 'tanzawa'],
 ];
 const tiles = new Map();
-async function tile(tx, ty) {
-  const k = `${tx}_${ty}`;
+async function tile(L, tx, ty) {
+  const [name, Z] = LAYER[L], k = `${name}_${Z}_${tx}_${ty}`;
   if (tiles.has(k)) return tiles.get(k);
-  const f = `${CACHE}/dem5a_png_${Z}_${k}.png`;
+  const f = `${CACHE}/${k}.png`;
   if (!existsSync(f)) {
-    const r = await fetch(`https://cyberjapandata.gsi.go.jp/xyz/dem5a_png/${Z}/${tx}/${ty}.png`);
+    const r = await fetch(`https://cyberjapandata.gsi.go.jp/xyz/${name}/${Z}/${tx}/${ty}.png`);
     if (!r.ok && r.status !== 404) throw new Error(`${r.status} ${k}`);
     writeFileSync(f, r.ok ? Buffer.from(await r.arrayBuffer()) : '');
   }
@@ -33,34 +35,37 @@ async function tile(tx, ty) {
   tiles.set(k, v);
   return v;
 }
-async function px(i, j) {
-  const d = await tile(i >> 8, j >> 8);
+async function px(L, i, j) {
+  const d = await tile(L, i >> 8, j >> 8);
   if (!d) return NaN;
   const o = ((j & 255) * 256 + (i & 255)) * 4, x = d[o] * 65536 + d[o + 1] * 256 + d[o + 2];
   return x === 8388608 ? NaN : (x < 8388608 ? x : x - 16777216) * 0.01;
 }
-async function at(lat, lon) {
+async function at(L, lat, lon) {
+  const N = 256 * 2 ** LAYER[L][1];
   const fx = ((lon + 180) / 360) * N - 0.5, fy = ((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2) * N - 0.5;
   const i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j;
-  return ((await px(i, j)) * (1 - u) + (await px(i + 1, j)) * u) * (1 - v) + ((await px(i, j + 1)) * (1 - u) + (await px(i + 1, j + 1)) * u) * v;
+  return ((await px(L, i, j)) * (1 - u) + (await px(L, i + 1, j)) * u) * (1 - v) + ((await px(L, i, j + 1)) * (1 - u) + (await px(L, i + 1, j + 1)) * u) * v;
 }
 const out = [];
 for (const [name, lat, lon, R, region = 'alps'] of SITES) {
   const J = META[region];
   const x0 = Math.round((lon - J.lonW) * J.mLon - R), z0 = Math.round((J.latN - lat) * J.mLat - R), n = Math.round((2 * R) / STEP) + 1;
   const a = new Int16Array(n * n);
-  let holes = 0;
+  let holes = 0, five = 0;
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    const h = await at(J.latN - (z0 + j * STEP) / J.mLat, J.lonW + (x0 + i * STEP) / J.mLon);
+    const p = [J.latN - (z0 + j * STEP) / J.mLat, J.lonW + (x0 + i * STEP) / J.mLon];
+    let h = FINE.has(name) ? await at(1, ...p) : NaN;
+    if (Number.isNaN(h)) { h = await at(5, ...p); five++; }
     if (Number.isNaN(h)) holes++;
     a[j * n + i] = Number.isNaN(h) ? -32768 : Math.round((h - 2500) * 10);
   }
-  console.log(name, `${n}×${n}`, '欠け', holes);
+  console.log(name, `${n}×${n}`, 'DEM5A の点', five, '欠け', holes);
   const b64 = Buffer.from(a.buffer).toString('base64').match(/.{1,150}/g).map((s) => `'${s}'`).join(' +\n    ');
   out.push(`  { name: '${name}', region: '${region}', x0: ${x0}, z0: ${z0}, n: ${n}, b64:\n    ${b64} },`);
 }
 writeFileSync('src/sim/hutdem.ts', `// 自動生成（scripts/hut-dem5.mjs）。手で直さない
-// 山小屋の敷地のまわりの標高。出典：国土地理院（標高タイル DEM5A）
+// 山小屋の敷地のまわりの標高。出典：国土地理院（標高タイル DEM5A。槍ヶ岳山荘は DEM1A、欠けは DEM5A）
 // 値は 2500 m からの高さ（0.1 m 単位、Int16 のリトルエンディアンを base64 にしたもの。-32768 は欠け）。西→東、北→南の順
 
 /** 格子の間隔（m） */

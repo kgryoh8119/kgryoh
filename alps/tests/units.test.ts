@@ -1,5 +1,6 @@
 // 英語の画面の単位の切り替え（メートル法 ⇔ フィート・マイル）
 import { describe, it, expect } from 'vitest';
+import { readFileSync, readdirSync } from 'node:fs';
 import { toUS } from '../src/i18n/units.ts';
 import EN from '../src/i18n/en.json';
 
@@ -14,6 +15,21 @@ describe('フィート・マイルでの表示', () => {
   });
   it('温度の差には 32 を足さない', () => {
     expect(toUS('it will drop about 6°C.')).toBe('it will drop about 11°F.');
+  });
+  it('数字の前の字は、そのまま残す（つなぎの線・小数点・英字のあとの数字は変えない）', () => {
+    expect(toUS('a-5 m x5 m .5 m 1/5 m (−3°C) 5 m 6 m')).toBe('a-16 ft x5 m .5 m 1/5 m (27°F) 16 ft 20 ft');
+    expect(toUS('−5°C')).toBe('23°F');
+  });
+  it('古い iPhone（iOS 16.4 より前）の Safari が読めない書き方を使わない', () => {
+    // 後読みの正規表現と、クラスの static { }。どちらも、あるだけで起動しなくなる（three.js の中の static { } は、組み立ての target で書きかえる）
+    const files = readdirSync(new URL('../src/', import.meta.url), { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.ts'));
+    expect(files.length).toBeGreaterThan(100);
+    for (const f of files) {
+      const s = readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8').replace(/\/\/.*$/gm, '');
+      expect(/\(\?<[=!]/.test(s), f).toBe(false);
+      expect(/\bstatic\s*\{/.test(s), f).toBe(false);
+    }
+    expect(readFileSync(new URL('../vite.config.ts', import.meta.url), 'utf8')).toMatch(/target: 'safari15'/);
   });
   it('分・面積・もう直した文は変えない', () => {
     for (const q of ['30 min', '3 h 20 min', '1.5 m²', '10,433 ft · 5.8 mi', 'Mt. 5', '2.5 L']) expect(toUS(q)).toBe(q);

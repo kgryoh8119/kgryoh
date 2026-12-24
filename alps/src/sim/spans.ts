@@ -1,7 +1,8 @@
 // 記録と写真で形を調べた、短い橋。上高地〜槍ヶ岳の一ノ俣橋・二ノ俣橋・槍見沢の橋と徳沢の 2 本、大倉尾根のやせた鞍部の橋。
 // どの地域でも同じ仕組みで、床・両岸のたもと・沢の底・手すり・道と沢の線を実物の位置に合わせる。
-// 確か：一ノ俣橋・二ノ俣橋の両端と長さ（OpenStreetMap）、橋の作り（2024〜2026 年の記録の写真）。
-// 推定：幅と手すりの高さ（写真で人と比べた）、床の標高、沢の幅と深さ、槍見沢の橋の位置と長さ、徳沢の 2 本の形。
+// 確か：一ノ俣橋・二ノ俣橋の両端と長さ（OpenStreetMap）、床の標高と沢のいちばん低い所（1 m 標高、±0.3〜0.4 m）、槍見沢の橋の位置（1 m 標高の沢の筋、±10 m）、
+//   鞍部の橋の位置（5 m 標高でいちばん低い所、±8 m）、橋の作り（2024〜2026 年の記録の写真）。
+// 推定：幅と手すりの高さ（写真で人と比べた）、沢の幅、二ノ俣橋の手前の盛り土、槍見沢の橋の長さ、徳沢の 2 本の形。
 import type { Bridge } from './features.ts';
 import { clamp, smoothstep } from './noise.ts';
 
@@ -20,6 +21,10 @@ interface SpanDef {
   w: number;
   /** 両端の床を、もとの地面からどれだけ上げるか（m） */
   up: UV;
+  /** 両端の床の標高（m）。1 m 標高で確かめた橋は、up のかわりにこれを使う */
+  y?: UV;
+  /** たもとへ出る道の下に盛る土と石：橋の座標の u・v、平らな半径、標高 */
+  mound?: (readonly [number, number, number, number])[];
   /** 手すりの高さ（登りの左・右、m）。0 はなし */
   rail: UV;
   /** 沢の底：流れの真ん中の u、v が 1 増えるごとの u のずれ、流れの幅の半分、岸の肩までの幅、深さ、上下流への長さ */
@@ -42,12 +47,12 @@ const DEFS: Record<string, SpanDef[]> = {
   alps: [
     { name: '', style: 'plank', a: [36.2626525, 137.6872302], b: [36.2627522, 137.6873254], w: 2.8, up: [0.12, 0.3], rail: [0, 0], bed: { u: 8, k: 0, half: 2.6, bank: 5.6, deep: 0.7, reach: 12 }, from: [-3, 0.2], to: [16, 0] },
     { name: '', style: 'plank', a: [36.2658695, 137.6902551], b: [36.2659344, 137.6902161], w: 2.8, up: [0.32, 0.4], rail: [0, 0], bed: { u: 4, k: 0, half: 1.5, bank: 3.1, deep: 0.7, reach: 10 }, from: [-3, 0], to: [11, 0] },
-    { name: '槍見沢の橋', style: 'logs', a: [36.3096433, 137.7005874], b: [36.3096866, 137.7006008], w: 0.92, up: [0.3, 0.12], rail: [0, 0], bed: { u: 2.5, k: 0.1, half: 0.8, bank: 2.2, deep: 1.25, reach: 15 }, from: [-5, 0], to: [10, 0], rill: [[8, 40], [3.5, 14], [2.5, 0], [1.4, -10], [-1, -20]] },
-    { name: '一ノ俣橋', style: 'ichi', a: [36.3144251, 137.6986769], b: [36.3146039, 137.6985264], w: 2, up: [0.7, 0.15], rail: [0.68, 0.68], bed: { u: 11, k: 0.16, half: 4, bank: 8.6, deep: 1.9, reach: 19 }, from: [-6.5, -4.1], to: [31, -0.8], pre: [[-3, -1.6], [-1, -0.2]], post: [[26, 0]] },
-    { name: '二ノ俣橋', style: 'nino', a: [36.3160398, 137.6953741], b: [36.3161187, 137.6951826], w: 1, up: [-0.55, 0.2], rail: [1.02, 1.02], bed: { u: 9.4, k: 0.2, half: 3.2, bank: 7.4, deep: 1.3, reach: 22 }, from: [-7.7, -13.1], to: [27.3, -13], pre: [[-4.6, -8], [-2.6, -3], [-1.4, -0.4]], post: [[20.8, -0.4], [22.8, -3], [25, -7.6]] },
+    { name: '槍見沢の橋', style: 'logs', a: [36.3101192, 137.7007436], b: [36.310148, 137.7007859], w: 0.92, up: [0, 0], y: [1678.3, 1677.45], rail: [0, 0], bed: { u: 2.5, k: 0.22, half: 0.8, bank: 2, deep: 0.75, reach: 11 }, mound: [[5.9, -1.3, 0.5, 1677.1], [5.1, -4.4, 0.6, 1675.7]], from: [-6.5, -1], to: [5.1, -8.1], pre: [[-3, -0.4]], post: [[5.9, -1.3], [5.1, -4.4]], rill: [[17, 20], [11.6, 14.8], [6.4, 8.5], [3.2, 3.2], [2.5, 0], [0.9, -6.6], [-3.1, -11.2], [-12.8, -24.6]] },
+    { name: '一ノ俣橋', style: 'ichi', a: [36.3144251, 137.6986769], b: [36.3146039, 137.6985264], w: 2, up: [0, 0], y: [1706.3, 1706.3], rail: [0.68, 0.68], bed: { u: 17.6, k: 0.06, half: 3, bank: 5.4, deep: 0.35, reach: 19 }, from: [-6.5, -4.1], to: [31, -0.8], pre: [[-3, -1.6], [-1, -0.2]], post: [[26, 0]] },
+    { name: '二ノ俣橋', style: 'nino', a: [36.3160398, 137.6953741], b: [36.3161187, 137.6951826], w: 1, up: [0, 0], y: [1708, 1708.1], rail: [1.02, 1.02], bed: { u: 5.2, k: 0.4, half: 2.8, bank: 5.4, deep: 0.55, reach: 20 }, mound: [[-0.6, 0, 1.1, 1707.9], [-1.4, -0.9, 1.1, 1707.95], [-3.3, -2.6, 1.1, 1708], [-5.2, -5, 1.1, 1708.05]], from: [-13.7, -19.1], to: [27.3, -13], pre: [[-10.7, -13.9], [-8, -9.7], [-6, -6.2], [-3.3, -2.6], [-1.2, -0.7]], post: [[20.8, -0.4], [22.8, -3], [25, -7.6]] },
   ],
   tanzawa: [
-    { name: 'やせた鞍部の橋', style: 'ridge', a: [35.4493347, 139.1614588], b: [35.4494460, 139.1613112], w: 0.8, up: [0.15, 0.15], rail: [0.85, 1.05], thin: { deep: 3.2, half: 4.6 }, from: [-6, 0], to: [27, 0] },
+    { name: 'やせた鞍部の橋', style: 'ridge', a: [35.449446, 139.161311], b: [35.449584, 139.161216], w: 0.8, up: [0.2, 0.15], rail: [0.85, 1.05], thin: { deep: 1.8, half: 4.6 }, from: [-6, 0], to: [23, 0] },
   ],
 };
 
@@ -64,7 +69,7 @@ const near = (s: Span, x: number, z: number) => Math.abs(x - s.x) < s.reach && M
 export function makeSpans(region: string, meta: { lonW: number; latN: number; mLon: number; mLat: number }, base: (x: number, z: number) => number): Span[] {
   return (DEFS[region] ?? []).map((d) => {
     const xz = ([lat, lon]: LL): UV => [(lon - meta.lonW) * meta.mLon, (meta.latN - lat) * meta.mLat], [x, z] = xz(d.a), [x1, z1] = xz(d.b), len = Math.hypot(x1 - x, z1 - z);
-    return { ...d, x, z, len, dx: (x1 - x) / len, dz: (z1 - z) / len, y0: base(x, z) + d.up[0], y1: base(x1, z1) + d.up[1], reach: len + 26 };
+    return { ...d, x, z, len, dx: (x1 - x) / len, dz: (z1 - z) / len, y0: d.y?.[0] ?? base(x, z) + d.up[0], y1: d.y?.[1] ?? base(x1, z1) + d.up[1], reach: len + 26 };
   });
 }
 
@@ -85,6 +90,7 @@ export function spanHeight(S: Span[], x: number, z: number, y: number): number {
       const k = smoothstep(-5, 2, u) * (1 - smoothstep(s.len - 2, s.len + 5, u));
       g -= k * (0.75 + s.thin.deep * smoothstep(0.5, s.thin.half, a) * (1 - smoothstep(s.thin.half + 2, s.thin.half + 11, a)));
     }
+    for (const [mu, mv, r, my] of s.mound ?? []) { const k = 1 - smoothstep(r, r + 2.8, Math.hypot(u - mu, v - mv)); if (k > 0 && my > g) g += (my - g) * k; }
     // たもと：床の高さに合わせてならす
     const first = u < s.len / 2, out = first ? -u : u - s.len, end = first ? s.y0 : s.y1, half = s.w / 2 + 0.5;
     const k = (1 - smoothstep(1, 6.5, out)) * smoothstep(-1.6, -0.2, out) * (1 - smoothstep(half, half + 3, a));

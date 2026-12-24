@@ -1,5 +1,5 @@
 // 大倉尾根の茶屋・小屋の敷地：前の広場とデッキを平らにする所と、床の高さ。形は render/routehuts.ts で描く。
-// 建物の位置・大きさ・向きは地理院の外形（buildings.ts の realHut）。広場とデッキの位置は空中写真を見て決めた。床の高さと広さは推定
+// 建物の位置・大きさ・向きは地理院の外形（buildings.ts の realHut）。広場とデッキの位置は空中写真を見て決めた。床と広場の高さは 1 m 標高（花立山荘は 5 m 標高）で測った地面に合わせた。広さは推定
 import type { RegionId } from './regions.ts';
 
 /** 平らにする所。u・v は建物の座標（長い辺が v）、y は標高。ふちの外 2.4 m までは平らなまま（hutplace.ts）なので、デッキは内側に縮めた大きさで書く。c は土の色 */
@@ -25,11 +25,11 @@ export const ROUTE_HUTS: Record<string, RouteHut> = {
   // 南が正面。前は砂利の広場。東のわきを登山道が通る
   花立山荘: { region: 'tanzawa', x: 4305.9, z: 5138.4, rot: 0.2443, hw: 5.75, hd: 6.8, floor: 1302.9, fl: 2, front: [0, 1], yards: [{ u: -1, v: 11, hw: 4.9, hd: 3.9, y: 1302.45, kind: 'gravel' }] },
   // 南東に、石積みにのった木のデッキ
-  見晴茶屋: { region: 'tanzawa', x: 4257.93, z: 8008.45, rot: 2.1991, hw: 3.75, hd: 6.5, floor: 613.9, fl: 2, front: [-1, 0], yards: [{ u: -4.05, v: -1.5, hw: 0.3, hd: 2.4, y: 613.75, kind: 'deck' }] },
+  見晴茶屋: { region: 'tanzawa', x: 4260.7, z: 8009.6, rot: 2.1991, hw: 3.75, hd: 6.5, floor: 613.9, fl: 2, front: [-1, 0], yards: [{ u: -4.05, v: -1.5, hw: 0.3, hd: 2.4, y: 613.75, kind: 'deck' }] },
   // 長い階段を登り切った所の、道の左。北（尾根の道の側）が正面。空中写真では木の陰で見えないので、位置は地図の外形だけから
-  駒止茶屋: { region: 'tanzawa', x: 4569.1, z: 7040.8, rot: 1.5708, hw: 3.75, hd: 4.85, floor: 896.9, fl: 1, front: [1, 0], yards: [{ u: 5.8, v: 0, hw: 0.4, hd: 3.4, y: 896.72, kind: 'gravel' }] },
-  // 北西（尾根の道の側）が正面。前に机とベンチを並べる広場
-  堀山の家: { region: 'tanzawa', x: 4295.3, z: 6183.1, rot: 2.0944, hw: 2.85, hd: 7.3, floor: 956.5, fl: 2, front: [1, 0], yards: [{ u: 5.95, v: 0, hw: 2.9, hd: 6.9, y: 956.3, kind: 'gravel', c: [142, 122, 98] }] },
+  駒止茶屋: { region: 'tanzawa', x: 4569.1, z: 7040.8, rot: 1.5708, hw: 3.75, hd: 4.85, floor: 895.05, fl: 2, front: [1, 0], yards: [{ u: 5.8, v: 0, hw: 0.4, hd: 3.4, y: 894.9, kind: 'gravel' }] },
+  // 尾根の道より 9 m 低い棚（1 m 標高で 946〜948 m）にある。南西の短い辺が正面で、前に机とベンチを並べる広場。登山道は谷側のわきから広場へ入る
+  堀山の家: { region: 'tanzawa', x: 4295.3, z: 6183.1, rot: 2.0944, hw: 2.85, hd: 7.3, floor: 947.2, fl: 2, front: [0, -1], yards: [{ u: -0.6, v: -11.6, hw: 1.6, hd: 1.6, y: 947.05, kind: 'gravel', c: [142, 122, 98] }, { u: -4.75, v: 0.5, hw: 0.3, hd: 4.5, y: 946.3, kind: 'gravel', c: [142, 122, 98] }] },
 };
 
 /** 平らにした所の、床の高さ（デッキは板の上）。なければ null */
@@ -51,17 +51,17 @@ const BABA: LL = [36.3232, 137.67575], KANNON: LL = [35.413765, 139.162473], MYO
 /** 高さは推定。位置は、ババ平・明神館が空中写真、観音茶屋が空中写真の屋根と案内記事、丹沢ベースが道のりからの推定 */
 export const ROUTE_BLDS: RouteBld[] = [
   // ババ平のテント場：丸石とモルタルの平屋と、赤い屋根のトイレ
-  { own: 'babahut', region: 'alps', at: BABA, e: -9.8, n: 4.4, L: 8, W: 5, az: 143, h: 2.6, front: 53, floor: 1997.55 },
-  { own: 'babawc', region: 'alps', at: BABA, e: 3.6, n: 11.2, L: 6, W: 3, az: 40, h: 2.4, front: 130, floor: 1998.9 },
+  { own: 'babahut', region: 'alps', at: BABA, e: -9.8, n: 4.4, L: 8, W: 5, az: 143, h: 2.6, front: 53, floor: 1996.7 },
+  { own: 'babawc', region: 'alps', at: BABA, e: 3.6, n: 11.2, L: 6, W: 3, az: 40, h: 2.4, front: 130, floor: 1997.8 },
   // 明神館：西（広場の側）の大きな棟と、東へのびる 2 棟
   { own: 'myojinkan', region: 'alps', at: MYOJIN, e: -4.9, n: -5.9, L: 28, W: 14, az: 164, h: 5.6, front: 254, from: [9400.4, 19236.8] },
   { own: 'myojinkan2', region: 'alps', at: MYOJIN, e: 10.4, n: 1.5, L: 17, W: 12.5, az: 75, h: 5.2, front: 345, from: [9397, 19249.3] },
   { own: 'myojinkan3', region: 'alps', at: MYOJIN, e: 19.8, n: -10.3, L: 26, W: 8, az: 70, h: 5.2, front: 160, from: [9422.5, 19247.1] },
   // 観音茶屋：道の左（山側）に小屋、右（谷側）に板のデッキとトイレ
-  { own: 'kannon', region: 'tanzawa', at: KANNON, e: -5.4, n: 0.2, L: 6, W: 4, az: 0, h: 2.4, front: 90, floor: 471.8, from: [4293.2, 8690.1] },
-  { own: 'kannonwc', region: 'tanzawa', at: KANNON, e: 5.6, n: -1.4, L: 5, W: 3, az: 0, h: 2.4, front: 270, floor: 471.3, pads: [{ u: 0.6, v: -2.2, hw: 0.4, hd: 3, y: 471.05, kind: 'deck' }] },
+  { own: 'kannon', region: 'tanzawa', at: KANNON, e: -10.1, n: -7.8, L: 6, W: 4, az: 0, h: 2.4, front: 90, floor: 474, from: [4293.2, 8690.1] },
+  { own: 'kannonwc', region: 'tanzawa', at: KANNON, e: 2.6, n: -8.8, L: 5, W: 3, az: 0, h: 2.4, front: 270, floor: 473.9, pads: [{ u: 0.6, v: -2.2, hw: 0.4, hd: 3, y: 473.65, kind: 'deck' }] },
   // 丹沢ベースの小屋
-  { own: 'tanbase', region: 'tanzawa', at: [35.411395, 139.161858], e: -4.6, n: -4.6, L: 6, W: 4, az: 135, h: 2.5, front: 45, floor: 435.1 },
+  { own: 'tanbase', region: 'tanzawa', at: [35.411395, 139.161858], e: 31.4, n: -13.9, L: 6, W: 4, az: 135, h: 2.5, front: 225, floor: 420.3 },
 ];
 /** 上の建物に含めた、地図の外形（まん中。山域の座標） */
 export const ROUTE_DROP: { region: RegionId; x: number; z: number }[] = [
@@ -88,9 +88,9 @@ const benches = (len: number, L: [number, number, number][], y?: number): Seat[]
 export const SEATS: Record<string, (hu: number, hv: number) => Seat[]> = {
   花立山荘: () => benches(1.9, [[-4.6, 11.4, 0.1], [-2.2, 13.6, 0], [1.2, 13.4, 0], [2.8, 10.6, -0.12]]),
   見晴茶屋: (_, hv) => tables(1.6, [[-4.4, hv + 1.85, 0], [-2, hv + 1.85, 0]], -0.1),
-  駒止茶屋: (_, hv) => [...benches(1.9, [[-1.4, hv + 0.8, 0], [-3.9, hv + 0.8, 0]]), ...tables(1.7, [[-2.9, hv + 3.3, 0.1]])],
+  駒止茶屋: (_, hv) => [...benches(1.9, [[0.9, hv + 0.85, 0]]), ...tables(1.7, [[-2.9, hv + 3.3, 0.1]])],
   // 机つきのベンチ 6 組
-  堀山の家: () => { const y = ROUTE_HUTS['堀山の家'].yards[0].u; return tables(1.8, [[-5.4, y - 0.55, 0.05], [-0.8, y - 0.55, -0.06], [3.8, y - 0.55, 0.03], [-4.3, y + 1.7, -0.04], [0.3, y + 1.7, 0.07], [4.9, y + 1.7, -0.03]]); },
+  堀山の家: (_, hv) => [...benches(1.2, [[-0.05, hv + 0.42, 0]]), ...tables(1.8, [[-3.1, 10.3, 0.05], [-0.7, 9.8, -0.06], [3, 15, 0.6], [0.3, 16, 0.5], [1.4, 18.3, 0.45], [-1.7, 18.7, 0.55]])],
   '槍沢ロッヂ:main': (_, hv) => tables(1.8, ([[-3.6, 10], [-1.2, 10.3], [-3.5, 13.4], [-1, 13.6], [-2.4, 16.6]] as const).map(([u, v], i) => [u, hv + v, Math.PI / 2 + (i % 2 ? 0.04 : -0.03)])),
   '徳澤園:honkan': (_, hv) => tables(1.7, [[-4.8, hv + 3.2, 0], [4.2, hv + 2.7, 0]], -0.1),
   myojinkan: (_, hv) => tables(1.8, [[-7.4, hv + 2.9, 0.05], [-3.6, hv + 3.1, -0.04], [3.4, hv + 3, 0.05], [7.2, hv + 2.8, -0.03]]),
@@ -100,9 +100,12 @@ export const SEATS: Record<string, (hu: number, hv: number) => Seat[]> = {
 };
 /** 登山道からこれより近い机は置かない（m） */
 export const SEAT_GAP = 1.6;
-/** デッキの手すりと、観音茶屋の祠：[u0, v0, u1, v1] */
+/** 堀山の家の、谷側の低い柵（登山道の外側） */
+export const horiFence = (hu: number): [number, number, number, number] => [hu + 4, -5, hu + 4, 6.5];
+/** デッキの手すりと柵、観音茶屋の祠：[u0, v0, u1, v1] */
 const RAILS: Record<string, (hu: number, hv: number) => [number, number, number, number][]> = {
   見晴茶屋: (_, hv) => { const q = ROUTE_HUTS['見晴茶屋'].yards[0], a = q.v - q.hd - 2.4, b = q.v + q.hd + 2.4; return [[a, hv + 3, b, hv + 3], [a, hv, a, hv + 3], [b, hv, b, hv + 1.6]]; },
+  堀山の家: (hu) => [horiFence(hu)],
   kannon: (hu, hv) => [[hu + 1.65, hv - 5.6, hu + 3.55, hv - 4]],
   kannonwc: (hu, hv) => [[-hu - 5.4, -hv + 0.2, -hu, -hv + 0.2], [-hu - 5.4, -hv + 0.2, -hu - 5.4, hv + 2.2], [hu + 0.6, hv, hu + 0.6, hv + 2.2]],
 };

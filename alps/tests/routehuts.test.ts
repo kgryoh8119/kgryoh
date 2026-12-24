@@ -57,7 +57,7 @@ describe('2 つのルートの小屋', () => {
         expect(Math.abs(dx * cs - dz * sn) > q.hw + 0.45 || Math.abs(dx * sn + dz * cs) > q.hd + 0.45, `${k} ${tr.id} ${p.s.toFixed(0)}`).toBe(true);
       }
     }
-    expect(n).toEqual({ '槍沢ロッヂ:main': 5, '徳澤園:honkan': 2, myojinkan: 4, 見晴茶屋: 5, 駒止茶屋: 3, 堀山の家: 6, 花立山荘: 4, kannon: 2, kannonwc: 5, tanbase: 2 });
+    expect(n).toEqual({ '槍沢ロッヂ:main': 5, '徳澤園:honkan': 2, myojinkan: 4, 見晴茶屋: 5, 駒止茶屋: 2, 堀山の家: 8, 花立山荘: 4, kannon: 2, kannonwc: 5, tanbase: 2 });
   });
   it('堀山の家に着くと、火災の前の姿だと知らせる。2 回目は出ない', () => {
     const s = newGame({ terrain: cloneTerrain(T.tanzawa), stops: ['見晴茶屋', '花立山荘'], season: 'summer', weather: 'clear', startHour: 9, seed: 3, hazard: 0 }), h = placeByName(T.tanzawa, '堀山の家')!;

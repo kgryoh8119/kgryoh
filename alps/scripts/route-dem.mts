@@ -1,0 +1,362 @@
+// 2 つのルート（横尾〜槍ヶ岳山荘、大倉バス停〜塔ノ岳）の道ぞいの細かい地形を、国土地理院の DEM1A（航空レーザ測量・1 m 格子）から作る。
+// DEM1A が欠ける点（大倉尾根の花立から上など）は DEM5A で補う。
+//   npx tsx scripts/route-dem.mts [キャッシュの置き場所]
+// 出力：src/sim/routedem.ts
+//   ・道の両側 40 m の標高（3 m 間隔。足もとの地面を描く網目と同じ点）
+//   ・実物の道の段に乗せた線。地図の道の線は、1 m 標高に出る道の段（斜面を横切る細い平らな筋）から 1〜10 m 横にずれているので、±12 m の中でいちばん段に合う所へ寄せる
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { deflateSync } from 'fflate';
+import { PNG } from 'pngjs';
+import { decodeCore } from '../src/sim/data.ts';
+
+const CACHE = process.argv[2] ?? '.cache/gsi', STEP = 3, R = 40, DS = 4, MAX = 12;
+mkdirSync(CACHE, { recursive: true });
+type P2 = [number, number];
+type LL = [number, number];
+
+// ---------------------------------------------------------------- 標高タイル
+const tiles = new Map<string, Buffer | null>();
+let fetched = 0;
+async function tile(k: string, z: number, tx: number, ty: number) {
+  const key = `${k}_${z}_${tx}_${ty}`, have = tiles.get(key);
+  if (have !== undefined) return have;
+  const f = `${CACHE}/${key}.png`;
+  if (!existsSync(f)) {
+    const r = await fetch(`https://cyberjapandata.gsi.go.jp/xyz/${k}/${z}/${tx}/${ty}.png`);
+    if (!r.ok && r.status !== 404) throw new Error(`${r.status} ${key}`);
+    writeFileSync(f, r.ok ? Buffer.from(await r.arrayBuffer()) : '');
+    fetched++;
+  }
+  const b = readFileSync(f), v = b.length ? PNG.sync.read(b).data : null;
+  tiles.set(key, v);
+  return v;
+}
+async function px(k: string, z: number, i: number, j: number) {
+  const d = await tile(k, z, i >> 8, j >> 8);
+  if (!d) return NaN;
+  const o = ((j & 255) * 256 + (i & 255)) * 4, x = d[o] * 65536 + d[o + 1] * 256 + d[o + 2];
+  return x === 8388608 ? NaN : (x < 8388608 ? x : x - 16777216) * 0.01;
+}
+async function at(k: string, z: number, lat: number, lon: number) {
+  const N = 256 * 2 ** z, fx = ((lon + 180) / 360) * N - 0.5, fy = ((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2) * N - 0.5;
+  const i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j;
+  return ((await px(k, z, i, j)) * (1 - u) + (await px(k, z, i + 1, j)) * u) * (1 - v) + ((await px(k, z, i, j + 1)) * (1 - u) + (await px(k, z, i + 1, j + 1)) * u) * v;
+}
+
+// ---------------------------------------------------------------- ルート
+interface Def {
+  id: string;
+  /** 通る点（緯度・経度）。地図の道の上で、いちばん近い点をつなぐ */
+  via: LL[];
+  /** 線を寄せない区間（道のり、m）：横尾の広場、山荘の敷地 */
+  keep: [number, number][];
+  /** ここから先は、±3 m の中だけで寄せる（つづら折り。となりの段と 10 m ほどしか離れていない） */
+  tight?: number;
+  /** 地図の線が実物と違う所を、先に直しておく。数字の組は、もとの線の点を残す範囲（始め〜終わりの前） */
+  edit?: { line: number; pts: (LL | { keep: [number, number] })[] }[];
+  /** 線を寄せない所（小屋のわきなど）。まん中と半径（m） */
+  hold?: [LL, number][];
+  /** 地面だけを 1 m 標高にする、道のほかの線（バス停の広場など） */
+  also?: LL[][];
+}
+const TONO: LL = [35.453785, 139.163309];
+const DEFS: Def[] = [
+  { id: 'alps', via: [[36.29693, 137.69922], [36.318267, 137.683625], [36.34115, 137.64595]], keep: [[0, 60], [-90, 0]], tight: 6900, hold: [[[36.316001, 137.695284], 26]], edit: [
+    // 二ノ俣橋の手前：地図の線は沢のふち（1705 m）を通るが、橋の床は約 1708 m。道の段は、その山側の棚（1707〜1708.5 m）にある
+    { line: 173, pts: [{ keep: [0, 133] }, [36.316053, 137.695031], [36.316081, 137.695087], [36.316116, 137.695145], [36.316118, 137.695183], [36.316040, 137.695374], [36.316006, 137.695393], [36.315965, 137.695402], [36.315929, 137.695405], [36.315884, 137.695411], [36.315830, 137.695409], { keep: [137, 255] }] },
+  ] },
+  // 山頂直下の階段：地図の線は東へ 10〜20 m ずれている。空中写真の線（±2 m）は 35.453486,139.163153 → 35.453674,139.163314（折れる）→ 35.453892,139.163304。
+  // 東から来る表尾根の道は、折れた先で合わさる
+  { id: 'tanzawa', via: [[35.40553, 139.16816], [35.42854, 139.16538], [35.45440, 139.163197]], keep: [[0, 495]], hold: [[[35.436271, 139.162358], 17]], also: [[[35.40466, 139.16901], [35.40466, 139.16866], [35.40498, 139.16842], [35.40553, 139.16816]]], edit: [
+    { line: 127, pts: [TONO, [35.453674, 139.163314], [35.453486, 139.163153], { keep: [2, 24] }] },
+    { line: 126, pts: [TONO, [35.453892, 139.163304], { keep: [3, 5] }] },
+    { line: 131, pts: [{ keep: [0, 13] }, TONO] },
+    // 堀山の家：地図の線は斜面を横切るが、そこに道の段はない。段は小屋のある棚へ東から上がり、谷側のわきと前の広場（南西）を通って、小屋の裏の急な斜面にえぐれた筋を尾根へ登る（1 m 標高と、2019 年の記録の写真）
+    { line: 134, pts: [{ keep: [0, 34] }, [35.436286, 139.162719], [35.436281, 139.162587], [35.436283, 139.162498], [35.436269, 139.162461], [35.436233, 139.162388], [35.436202, 139.162320], [35.436206, 139.162250], [35.436241, 139.162187], [35.436295, 139.162192], [35.436326, 139.162223], [35.436358, 139.162278], [35.436394, 139.162311], [35.436434, 139.162344], [35.436507, 139.162355], [35.436597, 139.162355], { keep: [38, 50] }] },
+  ] },
+];
+
+const out: string[] = [];
+for (const D of DEFS) {
+  const dir = `public/data/${D.id}/`;
+  const J = decodeCore(JSON.parse(readFileSync(dir + 'core.json', 'utf8')), new Uint8Array(readFileSync(dir + 'core.bin.gz'))).json;
+  const orig = new Map(D.edit?.map(({ line: l }) => [l, J.lines.path[l]]));
+  const xz = ([lat, lon]: LL): P2 => [(lon - J.lonW) * J.mLon, (J.latN - lat) * J.mLat];
+  for (const { line: l, pts } of D.edit ?? []) { const L = J.lines.path[l]; J.lines.path[l] = pts.flatMap((p) => (Array.isArray(p) ? [xz(p)] : L.slice(...p.keep))); }
+  let holes5 = 0, filled = 0;
+  const memo = new Map<string, [number, boolean]>();
+  /** 標高と、1 m 標高かどうか */
+  const demK = async (x: number, z: number): Promise<[number, boolean]> => {
+    const key = `${x.toFixed(2)},${z.toFixed(2)}`, m = memo.get(key);
+    if (m) return m;
+    const lat = J.latN - z / J.mLat, lon = J.lonW + x / J.mLon;
+    let h = await at('dem1a_png', 17, lat, lon), fine = true;
+    if (Number.isNaN(h)) { h = await at('dem5a_png', 15, lat, lon); fine = false; }
+    // どちらも欠ける所（沢の水面など）：まわりの測れた点からの重みつき平均
+    if (Number.isNaN(h)) {
+      let q = 0, w = 0;
+      for (let d = 1.5; d <= 24 && w < 1.5; d += 1.5) for (let a = 0; a < 12; a++) { const v = await at('dem1a_png', 17, lat + (d * Math.sin((a * Math.PI) / 6)) / J.mLat, lon + (d * Math.cos((a * Math.PI) / 6)) / J.mLon); if (!Number.isNaN(v)) { q += v / d; w += 1 / d; } }
+      if (!w) throw new Error(`欠け ${lat} ${lon}`);
+      h = q / w; filled++;
+    }
+    const r: [number, boolean] = [h, fine];
+    memo.set(key, r);
+    return r;
+  };
+  const dem = async (x: number, z: number) => (await demK(x, z))[0];
+
+  // ---- 地図の道の線をつないだ網の上で、通る点を結ぶ
+  const kinds = ['path', 'track', 'road'] as const, N: { x: number; z: number; k: number; l: number; i: number }[] = [], link: [number, number][][] = [], cell = new Map<string, number[]>();
+  const cx = (v: number) => Math.floor(v / 4);
+  kinds.forEach((kind, k) => J.lines[kind].forEach((L, l) => L.forEach(([x, z], i) => {
+    const n = N.length;
+    N.push({ x, z, k, l, i }); link.push([]);
+    if (i) { const d = Math.hypot(x - L[i - 1][0], z - L[i - 1][1]); link[n].push([n - 1, d]); link[n - 1].push([n, d]); }
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const m of cell.get(`${cx(x) + a},${cx(z) + b}`) ?? []) {
+      const d = Math.hypot(N[m].x - x, N[m].z - z);
+      if (d < 1.5 && (N[m].l !== l || N[m].k !== k)) { link[n].push([m, d + 0.01]); link[m].push([n, d + 0.01]); }
+    }
+    const key = `${cx(x)},${cx(z)}`, c = cell.get(key);
+    if (c) c.push(n); else cell.set(key, [n]);
+  })));
+  const nearN = ([x, z]: P2) => N.reduce((b, p, i) => (Math.hypot(p.x - x, p.z - z) < Math.hypot(N[b].x - x, N[b].z - z) ? i : b), 0);
+  const route: number[] = [];
+  for (let q = 1; q < D.via.length; q++) {
+    const a = nearN(xz(D.via[q - 1])), b = nearN(xz(D.via[q])), dist = new Float64Array(N.length).fill(Infinity), from = new Int32Array(N.length).fill(-1), heap: [number, number][] = [[0, a]];
+    dist[a] = 0;
+    while (heap.length) {
+      let m = 0;
+      for (let i = 1; i < heap.length; i++) if (heap[i][0] < heap[m][0]) m = i;
+      const [d, n] = heap[m];
+      heap[m] = heap[heap.length - 1]; heap.pop();
+      if (n === b) break;
+      if (d > dist[n]) continue;
+      for (const [o, w] of link[n]) if (d + w < dist[o]) { dist[o] = d + w; from[o] = n; heap.push([d + w, o]); }
+    }
+    const S = [b];
+    while (S[S.length - 1] !== a) { const f = from[S[S.length - 1]]; if (f < 0) throw new Error('つながらない'); S.push(f); }
+    S.reverse();
+    route.push(...(route.length ? S.slice(1) : S));
+  }
+
+  console.log('始まり', N[route[0]].x, N[route[0]].z, '終わり', N[route[route.length - 1]].x, N[route[route.length - 1]].z);
+  // ---- 4 m おきの点
+  const raw: { x: number; z: number; s: number; node: number }[] = [];
+  let len = 0;
+  route.forEach((n, i) => {
+    const p = N[n];
+    if (i) {
+      const a = N[route[i - 1]], l = Math.hypot(p.x - a.x, p.z - a.z), c = Math.max(1, Math.round(l / DS));
+      if (l < 0.05) return;
+      for (let k = 1; k < c; k++) raw.push({ x: a.x + ((p.x - a.x) * k) / c, z: a.z + ((p.z - a.z) * k) / c, s: len + (l * k) / c, node: -1 });
+      len += l;
+    }
+    raw.push({ x: p.x, z: p.z, s: len, node: n });
+  });
+  const n = raw.length, hold = (D.hold ?? []).map(([p, r]) => [...xz(p), r]), kept = ({ s, x, z }: { s: number; x: number; z: number }) => D.keep.some(([a, b]) => (a < 0 ? s >= len + a : s >= a && s <= b)) || hold.some(([a, b, r]) => Math.hypot(a - x, b - z) < r);
+  /** 線を、道に直角に ±max m の中で、道の段（まわりは急なのに、そこだけ細く平ら・少しえぐれた筋）へ寄せる。4 m おきのずれを動的計画法で選ぶ */
+  const pull = async (L: P2[], max: number): Promise<{ line: P2[]; was: number[]; now: number[] }> => {
+    const nrm = L.map((_, i): P2 => { const a = L[Math.max(0, i - 3)], b = L[Math.min(n - 1, i + 3)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; });
+    // 曲がり角（前後 10 m の向きの差、ラジアン）
+    const turn = L.map((p, i) => { const a = L[Math.max(0, i - 3)], b = L[Math.min(n - 1, i + 3)], t = Math.atan2(b[1] - p[1], b[0] - p[0]) - Math.atan2(p[1] - a[1], p[0] - a[0]); return Math.abs(Math.atan2(Math.sin(t), Math.cos(t))); });
+    const E = 5, K = 2 * max + 1, H: Float64Array[] = [], fine: boolean[] = [];
+    for (let i = 0; i < n; i++) {
+      const h = new Float64Array(K + 2 * E);
+      let f = true;
+      for (let o = -max - E; o <= max + E; o++) { const [v, g] = await demK(L[i][0] + nrm[i][0] * o, L[i][1] + nrm[i][1] * o); h[o + max + E] = v; f &&= g; }
+      H.push(h); fine.push(f);
+    }
+    const lim = raw.map((p, i) => {
+      // 1 m 標高のない所では、道の段が読めない（寄せない）
+      let m = kept(p) || !fine[i] ? 0 : D.tight && p.s >= D.tight ? Math.min(max, 3) : max;
+      for (let k = -8; k <= 8; k++) { const q = raw[i + k]; if (!q) continue; if (kept(q) || !fine[i + k]) m = Math.min(m, Math.abs(k) * 1.2); if (Math.abs(k) < 5 && turn[i + k] > 0.9) m = Math.min(m, 2 + Math.abs(k) * 0.6); }
+      return m;
+    });
+    const loc = (i: number, c: number) => Math.abs(H[i][c + 1] - H[i][c - 1]) / 2;
+    const cost = (i: number, q: number) => {
+      const o = q - max, c = q + E, h = H[i];
+      if (Math.abs(o) > lim[i] + 1e-6) return Infinity;
+      const l = loc(i, c), wide = Math.min(Math.abs(h[c + E] - h[c - E]) / (2 * E), Math.abs(h[c + 3] - h[c - 3]) / 6), sink = (h[c + 2] + h[c - 2]) / 2 - h[c];
+      return 2.2 * Math.max(0, Math.min(2, l) - 0.09) - 1.8 * Math.min(0.5, Math.max(0, wide - l - 0.06)) - 0.8 * Math.min(0.35, Math.max(0, sink - 0.05)) + 0.4 * (o / 8) ** 2;
+    };
+    let cur = Array.from({ length: K }, (_, q) => cost(0, q));
+    const from: Int8Array[] = [];
+    for (let i = 1; i < n; i++) {
+      const nx = new Array<number>(K).fill(Infinity), f = new Int8Array(K), ds = Math.max(1, raw[i].s - raw[i - 1].s);
+      for (let q = 0; q < K; q++) {
+        const c = cost(i, q);
+        if (c === Infinity) continue;
+        for (let r = Math.max(0, q - 3); r <= Math.min(K - 1, q + 3); r++) {
+          if (cur[r] === Infinity) continue;
+          const g = Math.abs(H[i][q + E] - H[i - 1][r + E]) / Math.hypot(ds, q - r), v = cur[r] + c + (0.5 * (q - r) ** 2) / ds + 1.6 * Math.max(0, g - 0.45) ** 2;
+          if (v < nx[q]) { nx[q] = v; f[q] = r; }
+        }
+      }
+      if (nx.every((v) => v === Infinity)) throw new Error(`寄せられない ${raw[i].s}`);
+      cur = nx; from.push(f);
+    }
+    let q = 0;
+    cur.forEach((v, k) => { if (v < cur[q]) q = k; });
+    let off = new Array<number>(n);
+    for (let i = n - 1; i >= 0; i--) { off[i] = q - max; if (i) q = from[i - 1][q]; }
+    const now = off.map((o, i) => loc(i, Math.round(o) + max + E));
+    off = off.map((v, i) => (lim[i] > 0 && i && i < n - 1 ? (off[i - 1] + 2 * v + off[i + 1]) / 4 : v));
+    return { line: L.map((p, i): P2 => [p[0] + nrm[i][0] * off[i], p[1] + nrm[i][1] * off[i]]), was: raw.map((_, i) => loc(i, max + E)), now };
+  };
+  // 1 回目は広く、2 回目は寄せた線に直角に測り直して細かく
+  const p1 = await pull(raw.map((p): P2 => [p.x, p.z]), MAX), p2 = await pull(p1.line, 4), line = p2.line;
+  const pc = (v: number[]) => { const a = [...v].sort((x, y) => x - y); return [0.5, 0.75, 0.9].map((c) => a[Math.floor(c * (a.length - 1))].toFixed(2)).join(' '); };
+  const gone = line.map((p, i) => Math.hypot(p[0] - raw[i].x, p[1] - raw[i].z));
+  console.log(D.id, '道のり', len.toFixed(0), '横の傾き（中央・75%・90%）', pc(p1.was), '→', pc(p2.now), 'ずらした幅', pc(gone), '最大', Math.max(...gone).toFixed(1));
+
+  // ---- 線の書き出し：ルートの線は新しい点に置きかえ、点を共有するほかの道は、つなぎ目から 30 m で戻す
+  const key = (x: number, z: number) => `${Math.round(x * 2)},${Math.round(z * 2)}`;
+  const moved = new Map<string, P2>();
+  raw.forEach((p, i) => { if (p.node >= 0) { const m = N[p.node]; moved.set(key(m.x, m.z), line[i]); } });
+  route.forEach((r) => { const m = N[r]; if (!moved.has(key(m.x, m.z))) { let b = 0; raw.forEach((p, i) => { if (Math.hypot(p.x - m.x, p.z - m.z) < Math.hypot(raw[b].x - m.x, raw[b].z - m.z)) b = i; }); moved.set(key(m.x, m.z), line[b]); } });
+  const on = new Map<string, Map<number, number>>(); // 線 → 点の番号 → raw の番号
+  raw.forEach((p, i) => { if (p.node < 0) return; const m = N[p.node], k = `${m.k},${m.l}`; (on.get(k) ?? on.set(k, new Map()).get(k)!).set(m.i, i); });
+  const R1 = (v: number) => Math.round(v * 10), recs: string[] = [];
+  const nearLine = (L: P2[]) => L.some(([x, z]) => moved.has(key(x, z)));
+  kinds.forEach((kind, k) => J.lines[kind].forEach((L, l) => {
+    const was = kind === 'path' ? orig.get(l) : undefined, L0 = was ?? L;
+    if (!nearLine(L) && !was) return;
+    const own = on.get(`${k},${l}`), pts: P2[] = [];
+    // もとの線を 4 m おきに分け、ルートの区間は新しい線の点を、ほかは近いつなぎ目のずれを弱めて足す
+    const S = [0];
+    for (let i = 1; i < L.length; i++) S.push(S[i - 1] + Math.hypot(L[i][0] - L[i - 1][0], L[i][1] - L[i - 1][1]));
+    const pins = L.map(([x, z], i) => ({ s: S[i], m: moved.get(key(x, z)), x, z })).filter((p) => p.m);
+    if (pins.every((p) => Math.hypot(p.m![0] - p.x, p.m![1] - p.z) < 0.15) && !own && !was) return;
+    const shift = (s: number, x: number, z: number): P2 => { let b = pins[0]; for (const p of pins) if (Math.abs(p.s - s) < Math.abs(b.s - s)) b = p; const d = Math.abs(b.s - s), w = d < 30 ? 1 - (d / 30) ** 2 * (3 - (2 * d) / 30) : 0; return [x + (b.m![0] - b.x) * w, z + (b.m![1] - b.z) * w]; };
+    for (let i = 0; i < L.length; i++) {
+      if (i) {
+        const a = own?.get(i - 1), b = own?.get(i);
+        if (a !== undefined && b !== undefined && Math.abs(raw[a].s - raw[b].s) < S[i] - S[i - 1] + 0.5) for (let r = a; r !== b; r += Math.sign(b - a)) { if (r !== a) pts.push(line[r]); }
+        else { const c = Math.max(1, Math.round((S[i] - S[i - 1]) / DS)); for (let r = 1; r < c; r++) { const u = r / c, s = S[i - 1] + (S[i] - S[i - 1]) * u, x = L[i - 1][0] + (L[i][0] - L[i - 1][0]) * u, z = L[i - 1][1] + (L[i][1] - L[i - 1][1]) * u, q = shift(s, x, z); if (Math.hypot(q[0] - x, q[1] - z) > 0.05) pts.push(q); } }
+      }
+      pts.push(moved.get(key(...L[i])) ?? shift(S[i], ...L[i]));
+    }
+    // 0.12 m より小さな曲がりの点は省く
+    const keep = new Uint8Array(pts.length); keep[0] = keep[pts.length - 1] = 1;
+    const dp = (a: number, b: number) => { let m = -1, md = 0.12; for (let i = a + 1; i < b; i++) { const dx = pts[b][0] - pts[a][0], dz = pts[b][1] - pts[a][1], u = Math.min(1, Math.max(0, ((pts[i][0] - pts[a][0]) * dx + (pts[i][1] - pts[a][1]) * dz) / (dx * dx + dz * dz || 1))), d = Math.hypot(pts[a][0] + dx * u - pts[i][0], pts[a][1] + dz * u - pts[i][1]); if (d > md) { md = d; m = i; } } if (m > 0) { keep[m] = 1; dp(a, m); dp(m, b); } };
+    dp(0, pts.length - 1);
+    const Q = pts.filter((_, i) => keep[i]), d: number[] = [];
+    let ox = 0, oz = 0;
+    for (const [x, z] of Q) { d.push(R1(x) - ox, R1(z) - oz); ox = R1(x); oz = R1(z); }
+    recs.push(`['${kind}', ${l}, ${L0.length}, ${R1(L0[0][0])}, ${R1(L0[0][1])}, '${d.join(' ')}']`);
+  }));
+  // ---- 沢の線：道から 40 m までの所を、水の筋（1 m 標高の欠け＝水面、なければいちばん低い所）へ寄せる。橋の座標で決めた沢はあとで上書きされる（sim/spans.ts）
+  const RIV = 20, nearT = (x: number, z: number) => line.reduce((b, p) => Math.min(b, Math.hypot(p[0] - x, p[1] - z)), Infinity);
+  for (const [l, L] of J.lines.river.entries()) {
+    const P: { x: number; z: number; nx: number; nz: number; w: number }[] = [];
+    for (let i = 0; i + 1 < L.length; i++) {
+      const [ax, az] = L[i], [bx, bz] = L[i + 1], d = Math.hypot(bx - ax, bz - az);
+      if (d < 0.05) continue;
+      const c = Math.max(1, Math.round(d / DS));
+      for (let k = 0; k < c; k++) P.push({ x: ax + ((bx - ax) * k) / c, z: az + ((bz - az) * k) / c, nx: -(bz - az) / d, nz: (bx - ax) / d, w: 0 });
+    }
+    const e = L[L.length - 1];
+    P.push({ ...P[P.length - 1], x: e[0], z: e[1] });
+    for (const p of P) { const d = nearT(p.x, p.z); p.w = d < 26 ? 1 : d < R + 4 ? 1 - (d - 26) / (R + 4 - 26) : 0; }
+    if (P.every((p) => p.w === 0)) continue;
+    // 角で向きが急に変わらないように、向きをならす
+    const nr = P.map((_, i) => { let a = 0, b = 0; for (let k = -3; k <= 3; k++) { const q = P[i + k]; if (q) { a += q.nx; b += q.nz; } } const m = Math.hypot(a, b) || 1; return [a / m, b / m]; });
+    const K = 2 * RIV + 1, H = await Promise.all(P.map(async (p, i) => {
+      if (!p.w) return null;
+      const h: number[] = [], w: boolean[] = [];
+      for (let o = -RIV; o <= RIV; o++) { const x = p.x + nr[i][0] * o, z = p.z + nr[i][1] * o, v = await at('dem1a_png', 17, J.latN - z / J.mLat, J.lonW + x / J.mLon); w.push(Number.isNaN(v)); h.push(Number.isNaN(v) ? NaN : v); }
+      const lo = Math.min(...h.filter((v) => !Number.isNaN(v)));
+      return h.map((v, q) => { let c = 0; for (let k = -3; k <= 3; k++) if (w[q + k]) c++; return (Number.isNaN(v) ? 0 : Math.min(3, v - lo)) - c * 0.25; });
+    }));
+    const cost = (i: number, q: number) => { const o = Math.abs(q - RIV); return o > RIV * P[i].w + 1e-6 ? Infinity : (H[i]?.[q] ?? 0) + o * 0.03; };
+    let cur = Array.from({ length: K }, (_, q) => cost(0, q));
+    const from: Int8Array[] = [];
+    for (let i = 1; i < P.length; i++) {
+      const nxt = new Array<number>(K).fill(Infinity), f = new Int8Array(K);
+      for (let q = 0; q < K; q++) { const c = cost(i, q); if (c === Infinity) continue; for (let r = Math.max(0, q - 4); r <= Math.min(K - 1, q + 4); r++) { const v = cur[r] + c + 0.12 * (q - r) ** 2; if (v < nxt[q]) { nxt[q] = v; f[q] = r; } } }
+      if (nxt.every((v) => v === Infinity)) nxt[RIV] = Math.min(...cur), f[RIV] = cur.indexOf(Math.min(...cur));
+      cur = nxt; from.push(f);
+    }
+    let q = cur.indexOf(Math.min(...cur));
+    const off = new Array<number>(P.length);
+    for (let i = P.length - 1; i >= 0; i--) { off[i] = q - RIV; if (i) q = from[i - 1][q]; }
+    // 両端は、つながるほかの沢と離れないように動かさない
+    const sm = off.map((_, i) => { let a = 0, c = 0; for (let k = -2; k <= 2; k++) if (off[i + k] !== undefined) { a += off[i + k]; c++; } return (a / c) * Math.min(1, i / 4, (P.length - 1 - i) / 4); }), top = Math.max(...sm.map(Math.abs));
+    if (top < 1.5) continue;
+    const pts = P.map((p, i): P2 => [p.x + nr[i][0] * sm[i], p.z + nr[i][1] * sm[i]]), keep = new Uint8Array(pts.length); keep[0] = keep[pts.length - 1] = 1;
+    const dp = (a: number, b: number) => { let m = -1, md = 0.4; for (let i = a + 1; i < b; i++) { const dx = pts[b][0] - pts[a][0], dz = pts[b][1] - pts[a][1], u = Math.min(1, Math.max(0, ((pts[i][0] - pts[a][0]) * dx + (pts[i][1] - pts[a][1]) * dz) / (dx * dx + dz * dz || 1))), d = Math.hypot(pts[a][0] + dx * u - pts[i][0], pts[a][1] + dz * u - pts[i][1]); if (d > md) { md = d; m = i; } } if (m >= 0) { keep[m] = 1; dp(a, m); dp(m, b); } };
+    dp(0, pts.length - 1);
+    const d: number[] = [];
+    let ox = 0, oz = 0;
+    for (const [x, z] of pts.filter((_, i) => keep[i])) { d.push(R1(x) - ox, R1(z) - oz); ox = R1(x); oz = R1(z); }
+    recs.push(`['river', ${l}, ${L.length}, ${R1(L[0][0])}, ${R1(L[0][1])}, '${d.join(' ')}']`);
+    console.log('沢', l, '点', L.length, '→', d.length / 2, 'いちばん大きなずれ', top.toFixed(1));
+  }
+  console.log('書きかえた線', recs.length, '本、', (recs.join('').length / 1024).toFixed(1), 'KB');
+
+  // ---- 3 m 間隔の標高
+  const all: P2[] = [...line, ...(D.also ?? []).flat().map(xz)];
+  const x0 = Math.floor((Math.min(...all.map((p) => p[0])) - R) / STEP) * STEP, z0 = Math.floor((Math.min(...all.map((p) => p[1])) - R) / STEP) * STEP;
+  const nx = Math.ceil((Math.max(...all.map((p) => p[0])) + R - x0) / STEP) + 1, nz = Math.ceil((Math.max(...all.map((p) => p[1])) + R - z0) / STEP) + 1;
+  // 道の上の高さ：1 m ごとに 1 m 標高を読み、前後 3 m でならす
+  const Y: { x: number; z: number; y: number }[] = [];
+  for (let i = 1; i < n; i++) { const [ax, az] = line[i - 1], [bx, bz] = line[i], c = Math.max(1, Math.round(Math.hypot(bx - ax, bz - az))); for (let k = i === 1 ? 0 : 1; k <= c; k++) { const x = ax + ((bx - ax) * k) / c, z = az + ((bz - az) * k) / c; Y.push({ x, z, y: await dem(x, z) }); } }
+  const ys = Y.map((_, i) => { let a = 0, w = 0; for (let k = -3; k <= 3; k++) { const p = Y[i + k]; if (p) { const c = 4 - Math.abs(k); a += p.y * c; w += c; } } return a / w; });
+  // 道のほかの線は、範囲だけに使う（高さは 1 m 標高のまま）
+  const extra: P2[] = [];
+  for (const L of D.also ?? []) { const P = L.map(xz); for (let i = 1; i < P.length; i++) { const l = Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); for (let k = 0; k <= l; k += 1) extra.push([P[i - 1][0] + ((P[i][0] - P[i - 1][0]) * k) / l, P[i - 1][1] + ((P[i][1] - P[i - 1][1]) * k) / l]); } }
+  const mask = new Uint8Array(nx * nz), near = new Float32Array(nx * nz).fill(1e9), ny = new Float32Array(nx * nz);
+  Y.forEach((p, i) => {
+    const ci = Math.round((p.x - x0) / STEP), cj = Math.round((p.z - z0) / STEP), r = Math.ceil(R / STEP);
+    for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) {
+      const u = ci + a, v = cj + b;
+      if (u < 0 || v < 0 || u >= nx || v >= nz) continue;
+      const d = Math.hypot(x0 + u * STEP - p.x, z0 + v * STEP - p.z), k = v * nx + u;
+      if (d <= R) mask[k] = 1;
+      if (d < near[k]) { near[k] = d; ny[k] = ys[i]; }
+    }
+  });
+  for (const [ex, ez] of extra) {
+    const ci = Math.round((ex - x0) / STEP), cj = Math.round((ez - z0) / STEP), r = Math.ceil(R / STEP);
+    for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) if (ci + a >= 0 && cj + b >= 0 && ci + a < nx && cj + b < nz && Math.hypot(x0 + (ci + a) * STEP - ex, z0 + (cj + b) * STEP - ez) <= R) mask[(cj + b) * nx + ci + a] = 1;
+  }
+  // 詰め方は scripts/ridge-dem.mjs と同じ
+  const runs: number[] = [], val = new Int32Array(nx * nz).fill(-1), diffs: number[] = [];
+  const put = (v: number) => { while (v > 127) { runs.push((v & 127) | 128); v >>>= 7; } runs.push(v); };
+  let count = 0, last = 0;
+  for (let j = 0; j < nz; j++) {
+    let run = 0, sw = 0;
+    for (let i = 0; i <= nx; i++) { const m = i < nx ? mask[j * nx + i] : -1; if (m === sw) { run++; continue; } put(run); run = 1; sw = m; }
+    runs.push(255, 0);
+    for (let i = 0; i < nx; i++) {
+      const k = j * nx + i;
+      if (!mask[k]) continue;
+      const x = x0 + i * STEP, z = z0 + j * STEP, [h0, g] = await demK(x, z);
+      if (!g) holes5++;
+      // 道の幅は 3 m の網目より細い：道から 2.2 m までの点は道の高さに合わせ、その外は急な斜面でもとの地面へ
+      const d = near[k], lim = Math.max(0, d - 2.2) * 1.6, h = d < 7 ? Math.min(ny[k] + lim, Math.max(ny[k] - lim, h0)) : h0;
+      const v = Math.round(h * 10), a = i ? val[k - 1] : -1, b = j ? val[k - nx] : -1, c = i && j ? val[k - nx - 1] : -1;
+      const p = a >= 0 && b >= 0 && c >= 0 ? a + b - c : a >= 0 ? a : b >= 0 ? b : last;
+      diffs.push(v - p);
+      val[k] = last = v;
+      count++;
+    }
+  }
+  const body = new Uint8Array(runs.length + diffs.length * 2);
+  body.set(runs);
+  diffs.forEach((d, i) => { const v = ((d << 1) ^ (d >> 31)) & 0xffff; body[runs.length + i] = v & 255; body[runs.length + diffs.length + i] = v >> 8; });
+  const zip = deflateSync(body, { level: 9 });
+  console.log(`${nx}×${nz}、点 ${count}、DEM5A で補った点 ${holes5}、まわりから埋めた点 ${filled}、取得 ${fetched} 枚、${(zip.length / 1024).toFixed(0)} KB（base64 で ${((zip.length * 4) / 3 / 1024).toFixed(0)} KB）`);
+  const b64 = Buffer.from(zip).toString('base64').match(/.{1,200}/g)!.map((s) => `'${s}'`).join(' +\n    ');
+  out.push(`  ${D.id}: { x0: ${x0}, z0: ${z0}, nx: ${nx}, nz: ${nz}, step: ${STEP}, count: ${count}, runs: ${runs.length}, lines: [\n    ${recs.join(',\n    ')},\n  ], b64:\n    ${b64} },`);
+}
+writeFileSync('src/sim/routedem.ts', `// 自動生成（scripts/route-dem.mts）。手で直さない
+// 2 つのルート（横尾〜槍ヶ岳山荘、大倉バス停〜塔ノ岳）の道の両側 ${R} m の標高（3 m 間隔、0.1 m 単位）と、実物の道の段に乗せた線。出典：国土地理院（標高タイル DEM1A、欠けは DEM5A）
+import type { DemPack } from './finedem.ts';
+
+/** [種類, もとの線の番号, もとの点の数, もとの始めの点 x・z（0.1 m）, 新しい点（前の点からの差、0.1 m）] */
+export type RouteLine = [kind: 'path' | 'track' | 'road' | 'river', index: number, n: number, x: number, z: number, pts: string];
+export const ROUTE_DEM: Record<string, DemPack & { lines: RouteLine[] }> = {
+${out.join('\n')}
+};
+`);

@@ -2,7 +2,7 @@
 // 地形は 3 m 間隔の標高で描いてあるので、岩は小さめにして形をこわさない。登山道と小屋の敷地には置かない。岩の並びは推定
 import * as THREE from 'three';
 import { siteRough } from '../sim/hutplace.ts';
-import { ridgeWeight } from '../sim/ridge.ts';
+import { fineWeight } from '../sim/finedem.ts';
 import { gradAt, nearestTrail, type Terrain } from '../sim/terrain.ts';
 import { hash2 } from '../sim/trees.ts';
 import { ROCK, blockGeo } from './crags.ts';
@@ -39,7 +39,7 @@ export function createRidgeCrags() {
     for (let b = -n; b <= n; b++) for (let a = -n; a <= n; a++) {
       const gx = gx0 + a, gz = gz0 + b, r = hash2(gx, gz, 201);
       const x = (gx + r - 0.5) * SP, z = (gz + hash2(gx, gz, 202) - 0.5) * SP;
-      if (Math.hypot(x - cx, z - cz) > R || ridgeWeight(t.ridge!, x, z) < 0.5) continue;
+      if (Math.hypot(x - cx, z - cz) > R || fineWeight(t.ridge!, x, z) < 0.5) continue;
       const [sx, sz] = gradAt(t, x, z), sl = Math.hypot(sx, sz);
       if (sl < 0.6 || hash2(gx, gz, 203) > (sl - 0.45) * (t.noiseA(x / 11, z / 11) > 0.05 ? 1.3 : 0.18)) continue;
       if (t.sites && siteRough(t.sites, x, z) < 1) continue;

@@ -9,7 +9,9 @@ import { mkdirSync, readFileSync, existsSync } from 'node:fs';
 import { resolve, join, extname } from 'node:path';
 
 // playwright はこのリポジトリの依存には入れていない（入っている環境のものを使う）
-const { chromium, devices } = createRequire(import.meta.url)('playwright');
+const { chromium, webkit, devices } = createRequire(import.meta.url)('playwright');
+// BROWSER=webkit で、Safari と同じエンジン（WebKit）で動かす（Playwright の WebKit が入っている環境だけ）
+const WK = process.env.BROWSER === 'webkit';
 
 const out = resolve(process.argv[2] ?? 'shots');
 mkdirSync(out, { recursive: true });
@@ -24,7 +26,8 @@ const server = createServer((req, res) => {
 await new Promise((ok) => server.listen(0, ok));
 const url = `http://localhost:${server.address().port}/`;
 
-const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const browser = await (WK ? webkit.launch() : chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }));
+console.log('ブラウザ', WK ? 'WebKit' : 'Chromium', browser.version());
 const errors = [];
 
 async function phone(name, width, height) {
@@ -270,18 +273,100 @@ async function weight(name, device) {
   await ctx.close();
 }
 
-// ONLY=tut でチュートリアルだけ、ONLY=main でいつもの流れだけ、ONLY=weight で重さの記録だけ、ONLY=iphone で iPhone をまねたチュートリアルと重さの記録だけ（IPHONE=1 で全部に足す）
-if (!['main', 'iphone', 'weight'].includes(process.env.ONLY)) {
+// iPhone での見え方と指の操作（起動 → 計画 → 出発 → 指で歩く・見回す → 行動の輪 → 向きの切り替え → 確認モード → 2 つのルートの橋と小屋）。だめな所は ng に書き出す
+async function iphone(name) {
+  const D = devices['iPhone 13'], L = devices['iPhone 13 landscape'].viewport;
+  const ctx = await browser.newContext(D), page = await ctx.newPage(), ng = [], wait = (ms) => page.waitForTimeout(ms);
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(`${name}: ${m.text()}`); });
+  page.on('pageerror', (e) => errors.push(`${name}: ${e}`));
+  const shot = (n) => page.screenshot({ path: `${out}/${name}-${n}.png` });
+  const ok = (what, v, note = '') => { console.log(name, v ? '○' : '×', what, note); if (!v) ng.push(what); };
+  /** 指で押したまま動かす。Chromium は本物のタッチ、WebKit はタッチの引きずりを送る口がないので、同じポインターのイベントをマウスで */
+  const cdp = WK ? null : await ctx.newCDPSession(page);
+  const drag = async (x, y, dx, dy, hold = 0) => {
+    const n = 8, at = (k) => [x + (dx * k) / n, y + (dy * k) / n];
+    const send = (type, k) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: at(k)[0], y: at(k)[1] }] });
+    if (cdp) { await send('touchStart', 0); for (let k = 1; k <= n; k++) { await send('touchMove', k); await wait(20); } await wait(hold); await send('touchEnd', n); }
+    else { await page.mouse.move(x, y); await page.mouse.down(); for (let k = 1; k <= n; k++) { await page.mouse.move(...at(k)); await wait(20); } await wait(hold); await page.mouse.up(); }
+  };
+  /** 画面に出ている文字の欄で、16 px より小さい物（iPhone の Safari は、押すと画面を拡大する） */
+  const small = () => page.evaluate(() => [...document.querySelectorAll('input, select, textarea')].filter((e) => !['checkbox', 'radio', 'range', 'file', 'hidden'].includes(e.type) && e.offsetParent && parseFloat(getComputedStyle(e).fontSize) < 16).map((e) => `${e.id || e.className || e.tagName} ${getComputedStyle(e).fontSize}`));
+  const fields = async (at) => { const v = await small(); ok(`${at}：文字の欄は 16 px 以上（押しても拡大しない）`, !v.length, v.join('、')); };
+  /** 見えているボタンのうち、画面の外へはみ出している物 */
+  const outside = () => page.evaluate(() => [...document.querySelectorAll('#hud button, #hud header, #joy')].filter((e) => { const r = e.getBoundingClientRect(); return e.offsetParent && r.width && getComputedStyle(e).visibility !== 'hidden' && (r.left < -2 || r.top < -2 || r.right > innerWidth + 2 || r.bottom > innerHeight + 2); }).map((e) => e.id || e.className));
+  await page.addInitScript(() => localStorage.setItem('alps-fx', 'off'));
+  const t0 = Date.now();
+  await page.goto(url);
+  await page.waitForFunction(() => !document.getElementById('title').classList.contains('hidden'), null, { timeout: 120000 });
+  ok('起動してタイトルが出る', true, `${((Date.now() - t0) / 1000).toFixed(1)} 秒`);
+  await wait(1500); await shot('i0-title');
+  await page.tap('#tPlan'); await wait(600);
+  await page.tap('#charaGo'); await wait(800); await shot('i1-plan');
+  await fields('計画');
+  await page.tap('#toPack'); await wait(500);
+  await page.tap('#goBtn'); await wait(400);
+  await page.tap('#readyGo');
+  await page.waitForFunction(() => window.__alps.state && window.__alps.view, null, { timeout: 60000 });
+  await page.evaluate(() => { window.__alps.state.autoQuake = false; });
+  await wait(3000); await page.evaluate(() => document.querySelector('#hint .hOk')?.click()); await wait(300);
+  await shot('i2-start');
+  const box = async (q) => { const b = await page.locator(q).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+  const st = () => page.evaluate(() => { const a = window.__alps; return { d: a.state.stats.dist, yaw: a.view.cam.yaw }; });
+  const a0 = await st(), j = await box('#joy');
+  await drag(j[0], j[1], 0, -40, 5000);
+  const a1 = await st();
+  ok('スティックを指で押し上げると歩く', a1.d - a0.d > 1, `${(a1.d - a0.d).toFixed(1)} m`);
+  // 歩き始めに出るヒントの札を、指で閉じる
+  if (await page.locator('#hint .hOk').isVisible()) { await page.tap('#hint .hOk'); await wait(400); }
+  // 札などの出ていない、景色の見えている所をなぞる
+  const free = await page.evaluate(() => { for (let y = innerHeight * 0.3; y < innerHeight * 0.75; y += 12) { const x = innerWidth * 0.35; if ([0, 60, 110].every((d) => document.elementFromPoint(x + d, y)?.id === 'c')) return [x, y]; } return null; });
+  if (free) await drag(...free, 110, 0);
+  const a2 = await st();
+  ok('画面をなぞると向きが変わる', Math.abs(a2.yaw - a1.yaw) > 0.1, `${(a2.yaw - a1.yaw).toFixed(2)} ラジアン ${free ? '' : '（なぞれる所がない）'}`);
+  const open = () => page.evaluate(() => !document.querySelector('#ring').classList.contains('hidden'));
+  await page.tap('#aRing'); await wait(400);
+  const op = await open(); await shot('i3-ring');
+  await page.tap('#aDrink'); await wait(400);
+  ok('「行動」の輪を指で開き、「飲む」で閉じる', op && !(await open()));
+  // 向きの切り替え
+  for (const [n, v] of [['横', L], ['縦', D.viewport]]) {
+    await page.setViewportSize(v); await wait(1500);
+    const c = await page.evaluate(() => { const r = document.getElementById('c').getBoundingClientRect(); return [r.width, r.height, innerWidth, innerHeight, document.documentElement.scrollWidth]; }), o = await outside();
+    ok(`${n}向きに変えると、画面の大きさが合い、ボタンがはみ出さない`, Math.abs(c[0] - c[2]) < 2 && Math.abs(c[1] - c[3]) < 2 && c[4] <= c[2] + 1 && !o.length, `${c.join(' ')} ${o.join('、')}`);
+    await shot(`i4-${n === '横' ? 'land' : 'port'}`);
+  }
+  // もう一度開いて、タイトルから確認モードへ
+  await page.reload();
+  await page.waitForFunction(() => !document.getElementById('title').classList.contains('hidden'), null, { timeout: 120000 });
+  await wait(1000); await page.tap('#tCheck'); await wait(800);
+  await fields('確認モード'); await shot('i5-check');
+  await page.setViewportSize(L);
+  for (const [r, n, f] of [['alps', '一ノ俣橋：手前から', 'bridge-yari'], ['alps', '槍沢ロッヂ：庭から', 'hut-yari'], ['tanzawa', 'やせた鞍部の橋：手前から', 'bridge-okura'], ['tanzawa', '駒止茶屋：正面', 'hut-okura']]) {
+    // 山域の欄で切り替え、一覧の名前のボタンを押す
+    if (await page.locator('#ckList').isVisible()) { await page.tap('#ckList'); await wait(600); }
+    const sel = page.locator('#checkBody .ckOpts select').first();
+    if ((await sel.inputValue()) !== r) { await sel.selectOption(r); await page.waitForFunction((q) => window.__alps.world?.region.id === q && !document.getElementById('check').classList.contains('hidden'), r, { timeout: 60000 }); await wait(500); }
+    await page.locator('#checkBody button', { hasText: n }).first().tap(); await wait(4500);
+    ok(`確認モードで「${n}」が見える`, await page.evaluate((q) => window.__alps.state?.terrain.region.id === q, r)); await shot(`i6-${f}`);
+  }
+  ok('画面が拡大されていない', await page.evaluate(() => Math.abs((window.visualViewport?.scale ?? 1) - 1) < 0.01));
+  console.log(name, 'だめだった所', ng.join('・') || 'なし');
+  await ctx.close();
+}
+
+// ONLY=touch で iPhone の見え方と指の操作だけ、ONLY=tut でチュートリアルだけ、ONLY=main でいつもの流れだけ、ONLY=weight で重さの記録だけ、ONLY=iphone で iPhone をまねたチュートリアルと重さの記録だけ（IPHONE=1 で全部に足す）
+if (!['main', 'iphone', 'weight', 'touch'].includes(process.env.ONLY)) {
   await tutorial('tland', 844, 390);
   await tutorial('tport', 390, 844);
 }
 // iPhone 13 の画面・タッチ・ユーザーエージェントをまねて（中身は Chromium。本物の Safari ではない）
+if (process.env.ONLY === 'touch' || process.env.ONLY === 'iphone' || process.env.IPHONE) await iphone(WK ? 'webkit' : 'iphone');
 if (process.env.ONLY === 'iphone' || process.env.IPHONE) {
   await tutorial('iphone-port', 0, 0, devices['iPhone 13']);
   await tutorial('iphone-land', 0, 0, devices['iPhone 13 landscape']);
 }
-if (!['tut', 'main'].includes(process.env.ONLY)) await weight('iphone', devices['iPhone 13']);
-if (!['tut', 'iphone', 'weight'].includes(process.env.ONLY)) {
+if (!['tut', 'main', 'touch'].includes(process.env.ONLY)) await weight('iphone', devices['iPhone 13']);
+if (!['tut', 'iphone', 'weight', 'touch'].includes(process.env.ONLY)) {
   await phone('land', 844, 390);
   await phone('port', 390, 844);
 }
