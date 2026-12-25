@@ -11,20 +11,21 @@ import { wetNoPlant } from '../sim/falls.ts';
 import { buildFalls } from './falls.ts';
 import { shiWalkY } from '../sim/shinmura.ts';
 import { tasWalkY } from '../sim/tashiro.ts';
-import { fallAt } from '../sim/season.ts';
+import { dayOfYear, fallAt } from '../sim/season.ts';
 import { clamp } from '../sim/noise.ts';
-import { S, F, hutsNear, insideHut, groundAt, trailDistAt, type Terrain } from '../sim/terrain.ts';
+import { S, F, goneDay, snowAt, hutsNear, insideHut, groundAt, trailDistAt, type Terrain } from '../sim/terrain.ts';
 import type { TrailFeat } from '../sim/features.ts';
 import { bareAt } from '../sim/bare.ts';
 import { onBare } from '../sim/landmarks.ts';
 import { cutAtYard, yardY } from '../sim/yardfence.ts';
 import { graniteAt, graniteRidge } from '../sim/granite.ts';
 import { mayTread } from '../sim/yards.ts';
-import { hash2 } from '../sim/trees.ts';
+import { hash2, treesNear } from '../sim/trees.ts';
 import { ladderLook } from '../sim/ridgegear.ts';
 import { FORMS, TWIN_HALF, TWIN_OFF, wayAt, wayHalf, type Way } from '../sim/ways.ts';
 import { CUT_HALF, POLE_GAP, snowPathAt, snowSink } from '../sim/snowpath.ts';
-import { FLOWER_SHAPES, flowerAt } from '../sim/zukan.ts';
+import { FLOWER_SHAPES, flowerAt, habitatAt, onTrunk, speciesById, trunkFlower, wildSeason, type Species } from '../sim/zukan.ts';
+import { chinguAfter, trunkR } from '../sim/bloom.ts';
 import { buildHosaki } from './hosaki.ts';
 import { buildHelipad } from './helipad.ts';
 import { siteDeckY, yardPlanY } from '../sim/hutplace.ts';
@@ -100,7 +101,7 @@ export function buildTrailDetail(
   const logs: DecoList = [], stakes: DecoList = [], stones: DecoList = [], roots: DecoList = [];
   const sasa: DecoList = [], grass: DecoList = [], flowers: DecoList[] = FLOWER_SHAPES.map(() => []);
   const huts = hutsNear(t, px, pz, DETAIL_R + 60);
-  const season = t.season.id;
+  const season = t.season.id, doy = t.doy ?? dayOfYear(t.season.month, t.season.day), LEAF = FLOWER_SHAPES.indexOf('leaf'), STEM = FLOWER_SHAPES.indexOf('stem'), CHINGU = speciesById('chinguruma')!;
   const lava = t.region.above === 'lava', SOILS = lava ? SOIL_LAVA : SOIL;
   const EDGES = lava ? [EDGE[0], C(96, 90, 66), C(92, 82, 72), C(88, 76, 70), C(92, 80, 74), EDGE[5]] : EDGE;
   /** 石の色：富士山は黒っぽい溶岩 */
@@ -124,6 +125,44 @@ export function buildTrailDetail(
     if (!onBare(t, x, z) && !spanNoPlant(t.spans, x, z) && !wetNoPlant(t, x, z)) L.push(x, y, z, yaw, sx, sy, sz, c.r, c.g, c.b);
   };
 
+  // 杉の幹に着くセッコク（高さ 4〜10 m に、株がいくつか）
+  for (const tr of trunkFlower(t, doy) ? treesNear(t, px, pz, DETAIL_R) : []) {
+    const q = onTrunk(t, tr, doy);
+    if (!q) continue;
+    const fl = q.flower!, fc = C(fl.color[0], fl.color[1], fl.color[2]), L = flowers[FLOWER_SHAPES.indexOf(fl.shape)];
+    for (let c = 0; c < 2 + Math.floor(3 * hash2(tr.gx, tr.gz, 701)); c++) {
+      const a = hash2(tr.gx, tr.gz, 702 + c) * 6.28, y = tr.y + Math.min(tr.h * 0.4, 4 + 6 * hash2(tr.gx, tr.gz, 712 + c)), r = trunkR(tr.h, y - tr.y);
+      for (let k = 0; k < 7; k++) {
+        const b = a + (hash2(c, k, tr.gx + 5) - 0.5) * 1.3, h = y + (hash2(c, k, tr.gz + 9) - 0.5) * 0.5, X = tr.x + Math.cos(b) * (r + 0.05), Z = tr.z + Math.sin(b) * (r + 0.05);
+        if (k < 3) { col.copy(C(96, 124, 62)); flowers[LEAF].push(X, h - 0.06, Z, b, 0.12, 0.12, 0.12, col.r, col.g, col.b); }
+        L.push(X, h, Z, b, 0.06, 0.06, 0.06, fc.r, fc.g, fc.b);
+      }
+    }
+  }
+  /** 日と場所で咲く花を 1 か所分。(ox, oz) は道から外への向き */
+  const putWild = (wild: Species, gx: number, gz: number, ox: number, oz: number, rr: (k: number) => number) => {
+    const b = wild.bloom!, fl = wild.flower!, dist = Math.hypot(gx - px, gz - pz);
+    // 遠くの小さな花は見えないので間引く
+    if (fl.shape === 'bush' ? dist > 120 : dist > 90 || (dist > 45 && rr(83) < 0.6)) return;
+    const si = FLOWER_SHAPES.indexOf(fl.shape), fc = C(fl.color[0], fl.color[1], fl.color[2]);
+    if (fl.shape === 'bush') {
+      // 低い木は、道から枝の分だけ離す
+      const o = fl.size * 0.75 + 0.5 + 1.8 * rr(86), bx = gx + ox * o, bz = gz + oz * o, k = 0.7 + 0.5 * rr(87), y = surf(bx, bz) - 0.05, yaw = rr(89) * 6, sx = fl.size * 2 * k * (0.85 + 0.3 * rr(90)), sz = fl.size * 2 * k;
+      if (mayTread(t, bx, bz) || wetNoPlant(t, bx, bz) || huts.some((hb) => insideHut(hb, bx, bz, 2 + fl.size)) || trailDistAt(t, bx, bz) < fl.size * 0.6) return;
+      deco(flowers[STEM], bx, y, bz, yaw, sx, fl.height * k, sz, col.copy(C(104, 90, 78)));
+      deco(flowers[si], bx, y, bz, yaw, sx, fl.height * k, sz, col.copy(fc).multiplyScalar(0.92 + 0.12 * rr(88)));
+      return;
+    }
+    for (let f = 0; f < b.n; f++) {
+      const fx = gx + (rr(91 + f) - 0.5) * 1.1, fz = gz + (rr(101 + f) - 0.5) * 1.1, k = 0.8 + 0.4 * rr(111 + f), fy = surf(fx, fz), yaw = rr(121 + f) * 6;
+      if (b.leaf && f % 2 === 0) { col.copy(C(84, 128, 56)).multiplyScalar(0.8 + 0.35 * rr(131 + f)); deco(flowers[LEAF], fx, fy - 0.01, fz, yaw, b.leaf * k, Math.min(b.leaf, fl.height * 0.7) * k, b.leaf * k, col); }
+      if (fl.shape === 'stalk') deco(flowers[si], fx, fy, fz, yaw, fl.size * k, fl.height * k, fl.size * k, fc);
+      else {
+        const top = fy + fl.height * (0.8 + 0.25 * rr(141 + f)), m = fl.shape === 'bell' && fl.height > 0.3 ? 3 : 1;
+        for (let j = 0; j < m; j++) deco(flowers[si], fx + 0.03 * j, top - j * 0.07, fz + (j === 1 ? 0.03 : 0), yaw + j * 2, fl.size * k, fl.size * k, fl.size * k, fc);
+      }
+    }
+  };
   const zoneAt = (x: number, z: number): { zone: Zone; snow: number; i: number } => {
     const i = clamp(Math.round(z / t.cell), 0, t.nz - 1) * t.nx + clamp(Math.round(x / t.cell), 0, t.nx - 1);
     const sn = t.snow[i];
@@ -138,6 +177,21 @@ export function buildTrailDetail(
 
   // 砂利の広場の中（谷川岳の肩の広場）は、道の形を描かず、砂利のままにする
   const plain = (p: { x: number; z: number }) => onBare(t, p.x, p.z) || (t.region.id === 'tanigawa' && bareAt(t, p.x, p.z) > 0.6);
+  // 幅のある道（上高地の遊歩道・高尾の林道など）のわきの花
+  const near130 = (p: { x: number; z: number }) => Math.abs(p.x - px) < 130 && Math.abs(p.z - pz) < 130;
+  if (wildSeason(t, doy)) for (const tr of t.trails) if (tr.kind !== 'path') for (let i = 1; i < tr.pts.length; i++) {
+    const a = tr.pts[i - 1], b = tr.pts[i], l = Math.hypot(b.x - a.x, b.z - a.z);
+    if (l < 0.01 || !near130(b)) continue;
+    const nx = -(b.z - a.z) / l, nz = (b.x - a.x) / l;
+    for (let s = Math.ceil(a.s / 1.3) * 1.3; s < a.s + l; s += 1.3) for (const side of [-1, 1]) for (let row = 0; row < 3; row++) {
+      const rr = (kk: number) => hash2(Math.round(s * 10) + side * 7 + row * 131, i + 900, kk);
+      if (rr(84) > 0.35 + 0.65 * density) continue;
+      const u = (s - a.s) / l, o = side * (2.5 + row * 1.1 + rr(60)), gx = a.x + (b.x - a.x) * u + nx * o, gz = a.z + (b.z - a.z) * u + nz * o;
+      const wild = flowerAt(t, gx, gz, surf(gx, gz), doy, rr(85));
+      if (!wild?.bloom || wild.bloom.trunk || trailDistAt(t, gx, gz) < 0.6 || snowAt(t, gx, gz) > 0.08 || mayTread(t, gx, gz) || huts.some((hb) => insideHut(hb, gx, gz, hb.annex ? 0.8 : 4))) continue;
+      putWild(wild, gx, gz, side * nx, side * nz, rr);
+    }
+  }
   for (const tr of t.trails) {
     // 槍の穂先の登り・下り専用の道は hosaki.ts で作る
     // 幅のある道（track）は roadribbon.ts。木道の区間だけここで作る
@@ -696,6 +750,9 @@ export function buildTrailDetail(
             deco(grass, gx, gy - 0.05, gz, rr(64) * 6, g, h, g, col);
             continue;
           }
+          // 日と場所で咲く花（上高地・高尾・丹沢・谷川岳・富士山）
+          const wild = rr(84) < 0.85 * dens + 0.15 ? flowerAt(t, gx, gz, alt, doy, rr(85)) : null;
+          if (wild?.bloom && !wild.bloom.trunk) { putWild(wild, gx, gz, side * nx, side * nz, rr); continue; }
           if ((zn === Z.FOREST || zn === Z.MEADOW) && alt < 2500 && t.veg[zones[q].i] !== 4) {
             // ササ（森と、森林限界の下の草地）。冬は雪の下
             if (rr(61) < (zn === Z.FOREST ? 0.75 : 0.5) * dens) {
@@ -710,8 +767,16 @@ export function buildTrailDetail(
               deco(grass, gx, gy - 0.02, gz, rr(70) * 6, h, h, h, col);
               // 高山の花：種ごとに、形・色・草丈・咲く月・標高・場所（砂れき・草原・湿地・岩場）で出し分ける（sim/zukan.ts の SPECIES）。咲く月を外れた花は咲かせない
               if (rr(71) < 0.55) {
-                const sp = flowerAt(t, gx, gz, alt, t.season.month, rr(72));
+                const sp = flowerAt(t, gx, gz, alt, doy, rr(72));
                 const fl = sp?.flower;
+                // チングルマの花のあと：綿毛と、赤い葉
+                const af = sp ? null : chinguAfter(t, CHINGU, habitatAt(t, gx, gz), alt, goneDay(t, gx, gz), doy, rr(72));
+                if (af) for (let f = 0; f < 5; f++) {
+                  const fx = gx + (rr(73 + f) - 0.5) * 0.7, fz = gz + (rr(150 + f) - 0.5) * 0.7, k = 0.8 + 0.4 * rr(155 + f), fy = surf(fx, fz);
+                  col.copy(af === 'red' ? C(150, 38, 30) : C(74, 104, 48)).multiplyScalar(0.8 + 0.4 * rr(160 + f));
+                  deco(flowers[LEAF], fx, fy - 0.01, fz, rr(165 + f) * 6, 0.1 * k, 0.06 * k, 0.1 * k, col);
+                  if (af === 'fluff' && f < 4) deco(flowers[FLOWER_SHAPES.indexOf('fluff')], fx, fy + 0.1 * k, fz, rr(170 + f) * 6, 0.036 * k, 0.036 * k, 0.036 * k, C(226, 206, 196));
+                }
                 if (sp && fl && (fl.shape !== 'spike' || rr(83) < 0.4)) {
                   const si = FLOWER_SHAPES.indexOf(fl.shape);
                   const fc = C(fl.color[0], fl.color[1], fl.color[2]);

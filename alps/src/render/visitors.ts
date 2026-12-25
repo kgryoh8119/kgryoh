@@ -158,6 +158,25 @@ function stoat(white: boolean): Part {
   return assemble(m, null, [0, 0, 0]);
 }
 
+/** ムササビの滑空：足の間に張った四角い膜と、長く太い尾。目は明かりで光る（全長 1 は頭と胴の長さ） */
+function musasabi(): Part {
+  const m = new Mesher(), top: RGB = [122, 92, 70], low: RGB = [226, 214, 196], face: RGB = [238, 230, 214];
+  const P: Paint = (_z, up) => (up > -0.2 ? top : low);
+  m.loft(fine([[-0.5, 0, 0.05, 0.04], [-0.3, 0, 0.14, 0.07], [0, 0, 0.16, 0.085], [0.25, 0.01, 0.12, 0.08], [0.38, 0.02, 0.1, 0.085], [0.5, 0.01, 0.03, 0.03]], 14), P);
+  m.loft(fine([[-0.45, 0, 0.05, 0.045], [-0.7, 0.01, 0.085, 0.07], [-1.1, 0.02, 0.09, 0.075], [-1.45, 0.02, 0.02, 0.02]], 10), () => [104, 78, 60], 10);
+  for (const s of [1, -1]) {
+    // 膜（上が茶、下が白っぽい）
+    const pts: [number, number, number][] = [[0.1 * s, 0.02, 0.28], [0.52 * s, 0.05, 0.3], [0.5 * s, 0.08, 0], [0.44 * s, 0.04, -0.42], [0.08 * s, 0, -0.42]], dn = pts.map(([x, y, z]) => [x, y - 0.012, z] as [number, number, number]);
+    m.poly(s > 0 ? pts : [...pts].reverse(), [top]); m.poly(s > 0 ? [...dn].reverse() : dn, [low]);
+    m.poly(s > 0 ? [...pts].reverse() : pts, [top]); m.poly(s > 0 ? dn : [...dn].reverse(), [low]);
+    m.ball(0.06 * s, 0.05, 0.44, 0.025, [255, 170, 90]); m.ball(0.085 * s, 0.09, 0.36, 0.03, top); m.ball(0.08 * s, 0, 0.42, 0.035, face);
+  }
+  const part = assemble(m, null, [0, 0, 0]);
+  // 夜空を背にした影だけでは見えないので、明かりをわずかに受けた色にする
+  for (const q of part.mats) if (q instanceof THREE.MeshLambertMaterial) q.emissive.setRGB(0.055, 0.045, 0.036);
+  return part;
+}
+
 /** 名前の札（数秒だけ。小さくて見落としやすいので） */
 function nameTag(name: string): THREE.Sprite | null {
   if (typeof document === 'undefined') return null;
@@ -194,7 +213,7 @@ const FOLD = [1, -1].map((s) => {
 
 export function createVisitors(): Visitors {
   const group = new THREE.Group();
-  let cur: { o: { id: string; size?: number }; p: Part; tag: THREE.Sprite | null; kind: 'bird' | 'raptor' | 'stoat'; t: number; end: number; leave: number; a: THREE.Vector3; r: THREE.Vector3; f: THREE.Vector3; g: (x: number, z: number) => number; len: number } | null = null;
+  let cur: { o: { id: string; size?: number }; p: Part; tag: THREE.Sprite | null; kind: 'bird' | 'raptor' | 'stoat' | 'glide'; t: number; end: number; leave: number; a: THREE.Vector3; r: THREE.Vector3; f: THREE.Vector3; g: (x: number, z: number) => number; len: number } | null = null;
   const v = new THREE.Vector3(), w = new THREE.Vector3();
   const clear = () => {
     if (!cur) return;
@@ -208,13 +227,16 @@ export function createVisitors(): Visitors {
     group,
     show(o, t, cam, ground) {
       clear();
-      const kind = o.id === 'inuwashi' || o.id === 'kumataka' ? 'raptor' : o.id === 'ocojo' ? 'stoat' : 'bird';
-      const p = kind === 'raptor' ? raptor(o.id) : kind === 'stoat' ? stoat(o.winter) : smallBird(o.id);
+      const kind = o.id === 'inuwashi' || o.id === 'kumataka' ? 'raptor' : o.id === 'ocojo' ? 'stoat' : o.id === 'musasabi' ? 'glide' : 'bird';
+      const p = kind === 'raptor' ? raptor(o.id) : kind === 'stoat' ? stoat(o.winter) : kind === 'glide' ? musasabi() : smallBird(o.id);
       const len = (o.size ?? 15) / 100;
       const dir = cam.getWorldDirection(new THREE.Vector3()), c = cam.getWorldPosition(new THREE.Vector3());
       const pitch = Math.asin(THREE.MathUtils.clamp(dir.y, -1, 1));
       const f = new THREE.Vector3(dir.x, 0, dir.z).normalize(), r = new THREE.Vector3(-f.z, 0, f.x), a = new THREE.Vector3();
-      if (kind === 'raptor') {
+      if (kind === 'glide') {
+        // 画面の左上の梢から、右下の幹へ。カメラの 11 m 先
+        a.copy(c).addScaledVector(f, 11); a.y = Math.max(c.y + 11 * Math.tan(THREE.MathUtils.clamp(pitch + 0.16, -0.2, 0.7)), ground(a.x, a.z) + 3.5);
+      } else if (kind === 'raptor') {
         // 画面の上のほう（カメラが見下ろしているときは、向こうの谷や山を背にして飛ぶ）
         const D = 32, el = THREE.MathUtils.clamp(pitch + 0.2, -0.5, 0.9);
         a.copy(c).addScaledVector(f, D); a.y = c.y + D * Math.tan(el);
@@ -235,14 +257,20 @@ export function createVisitors(): Visitors {
       }
       const tag = nameTag(o.name);
       p.root.scale.setScalar(len); group.add(p.root); if (tag) group.add(tag);
-      cur = { o, p, tag, kind, t: 0, end: kind === 'raptor' ? 14 : kind === 'stoat' ? 6.4 : 13, leave: 10.4, a, r, f, g: ground, len };
+      cur = { o, p, tag, kind, t: 0, end: kind === 'raptor' ? 14 : kind === 'stoat' ? 6.4 : kind === 'glide' ? 5 : 13, leave: 10.4, a, r, f, g: ground, len };
       this.update(0, 1e9, 1e9);
     },
     update(dt, px, pz) {
       if (!cur) return;
       const c = cur, T = (c.t += dt), R = c.p.root;
       if (T > c.end) { clear(); return; }
-      if (c.kind === 'raptor') {
+      if (c.kind === 'glide') {
+        // 滑空：秒速およそ 7 m、3 m 進んで 1 m 下がる。終わりに頭を上げて幹に止まる
+        const u = Math.min(T, 4), up = ease((T - 3.4) / 0.6);
+        v.copy(c.a).addScaledVector(c.r, -12 + u * 6.2).addScaledVector(c.f, u * 0.8); v.y += 4.2 - u * 2.1 + up * 0.9;
+        w.copy(c.r).addScaledVector(c.f, 0.12);
+        R.position.copy(v); R.rotation.order = 'YXZ'; R.rotation.y = Math.atan2(w.x, w.z); R.rotation.x = 0.3 - up * 1.5; R.rotation.z = 0.06 * Math.sin(T * 5);
+      } else if (c.kind === 'raptor') {
         const eagle = c.o.id === 'inuwashi', h = 0.12 * Math.sin(T * 0.9);
         // イヌワシは輪を描いて舞う。クマタカは横切る
         if (eagle) { const q = T * 0.62 - 1.6; v.copy(c.a).addScaledVector(c.r, Math.sin(q) * 11).addScaledVector(c.f, 6 - Math.cos(q) * 7); w.copy(c.r).multiplyScalar(Math.cos(q)).addScaledVector(c.f, Math.sin(q) * 0.64); R.rotation.z = 0.35; }

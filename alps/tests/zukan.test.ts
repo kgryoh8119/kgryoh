@@ -272,7 +272,7 @@ describe('ライチョウの居場所と、まれに出会う鳥・けものの�
     cam.lookAt(s.player.x + 8, g(s.player.x + 8, s.player.z), s.player.z);
     cam.updateMatrixWorld();
     const list = SPECIES.filter((q) => q.ambient);
-    expect(list.length).toBe(9);
+    expect(list.length).toBe(10);
     for (const sp of list) {
       v.show({ id: sp.id, name: sp.name, size: sp.size!.mean, winter: false }, s.terrain, cam, g);
       for (let i = 0; i < 30; i++) v.update(0.1, 0, 0);

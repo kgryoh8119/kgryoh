@@ -27,7 +27,8 @@ import { boardTexture, hutGeometry } from './huts.ts';
 import { addRoads } from './roadribbon.ts';
 import { onBare } from '../sim/landmarks.ts';
 import { gareAt } from '../sim/bare.ts';
-import { flowerGeos } from './flora.ts';
+import { berryAmt } from '../sim/bloom.ts';
+import { berryGeo, FLOWER_CAP, flowerGeos, thicketGeo } from './flora.ts';
 
 function withGlow(g: THREE.BufferGeometry, v: number) {
   const n = g.attributes.position.count;
@@ -232,6 +233,11 @@ export function createProps(): Props {
   // カールの低い落葉樹（ナナカマド・ミヤマハンノキなど）。秋に赤・橙・黄へ色づき、葉を落とす
   const bush = makeScatter(shrubGeo(), 6000, 'bush');
   for (const sc of [shrub, bush, rocks, tents]) group.add(sc.near, sc.far);
+  // ナナカマドの赤い実（9 月中旬〜11 月）：株の上のほうに、房で下がる
+  const berry = makeScatter(berryGeo(), 400, 'berry');
+  // 近く（50 m まで）は、葉と枝の見える形
+  const thicket = makeScatter(thicketGeo(), 500, 'thicket', true), twigs = makeScatter(thicketGeo(true), 500, 'twigs');
+  for (const sc of [berry, thicket, twigs]) { group.add(sc.near); (sc.near.material as THREE.Material).side = THREE.DoubleSide; }
   const shelterMesh = makeScatter(rockGeo(), 800, 'shelter', true);
   group.add(shelterMesh.near);
   // 足もとの登山道（段・丸太・石・根・道ばたの草）
@@ -249,7 +255,7 @@ export function createProps(): Props {
   const decoRoot = makeScatter(logGeo, 2000, 'root');
   const decoSasa = makeScatter(sasaGeo(), 9000, 'sasa', false, true);
   const decoGrass = makeScatter(grassGeo(), 9000, 'grass', false, true);
-  const decoFlowers = flowerGeos().map((g, i) => makeScatter(g, 2500, `flower${i}`));
+  const decoFlowers = flowerGeos().map((g, i) => makeScatter(g, FLOWER_CAP[i], `flower${i}`));
   const decos = [decoLog, decoStake, decoStone, decoRoot, decoSasa, decoGrass, ...decoFlowers];
   for (const d of decos) group.add(d.near);
   for (const d of [decoSasa, decoGrass, ...decoFlowers]) (d.near.material as THREE.Material).side = THREE.DoubleSide;
@@ -585,7 +591,7 @@ export function createProps(): Props {
     fillDeco(decoSasa, detail.sasa);
     fillDeco(decoGrass, detail.grass);
     decoFlowers.forEach((d, i) => fillDeco(d, detail!.flowers[i]));
-    for (const sc of [...treeScatters, ...floors, shrub, bush, rocks, tents, shelterMesh]) { sc.near.count = 0; sc.far.count = 0; }
+    for (const sc of [...treeScatters, ...floors, shrub, bush, berry, thicket, twigs, rocks, tents, shelterMesh]) { sc.near.count = 0; sc.far.count = 0; }
     const { nx, cell } = t;
     const season = t.season.id;
     const winter = season === 'winter', doy = dayOfYear(t.season.month, t.season.day);
@@ -642,7 +648,7 @@ export function createProps(): Props {
       }
     }
     if (t.region.id === 'alps' && !winter) {
-      const SP3 = 3.2;
+      const SP3 = 3.2, berries = berryAmt(t.doy ?? dayOfYear(t.season.month, t.season.day));
       const huts = t.places.filter((p) => p.kind !== 'peak' && Math.hypot(p.x - px, p.z - pz) < R2 + 40);
       for (let gz = Math.floor((pz - R2) / SP3); gz <= Math.ceil((pz + R2) / SP3); gz++) for (let gx = Math.floor((px - R2) / SP3); gx <= Math.ceil((px + R2) / SP3); gx++) {
         const x = (gx + 0.15 + 0.7 * hash2(gx, gz, 91)) * SP3, z = (gz + 0.15 + 0.7 * hash2(gx, gz, 92)) * SP3;
@@ -660,7 +666,10 @@ export function createProps(): Props {
         if (bare) col.copy(C(116, 92, 78));
         else col.copy(C(84, 122, 56)).lerp(C(146, 180, 88), f.young).lerp(q < 0.45 ? C(196, 44, 32) : q < 0.65 ? C(214, 108, 38) : q < 0.85 ? C(220, 172, 52) : C(122, 120, 58), f.turn);
         col.multiplyScalar(0.8 + 0.35 * hash2(gx, gz, 99));
-        put(bush, near, x, (near ? (surf ?? ((a, b) => heightAt(t, a, b)))(x, z) : heightBase(t, x, z)) - 0.1, z, q * 40, w, h, w * (0.8 + 0.4 * hash2(gx, gz, 90)), col);
+        const by = (near ? (surf ?? ((a, b) => heightAt(t, a, b)))(x, z) : heightBase(t, x, z)) - 0.1, bw = w * (0.8 + 0.4 * hash2(gx, gz, 90));
+        const fine = near && density > 0.6 && Math.hypot(x - px, z - pz) < 50, fh = (0.9 + 0.9 * hash2(gx, gz, 98)) * 1.15;
+        if (fine) put(bare ? twigs : thicket, near, x, by + 0.06, z, q * 40, w, fh, bw, col); else put(bush, near, x, by, z, q * 40, w, h, bw, col);
+        if (q < 0.45 && fine && hash2(gx, gz, 89) < 0.7 * berries) put(berry, near, x, by + 0.06, z, q * 40, w, fh, bw, col.copy(C(206, 40, 24)));
       }
     }
     // 落石から身を守れる大岩
@@ -697,7 +706,7 @@ export function createProps(): Props {
       }
     }
     layTents();
-    for (const sc of [...treeScatters, ...floors, shrub, bush, rocks, tents, shelterMesh]) {
+    for (const sc of [...treeScatters, ...floors, shrub, bush, berry, thicket, twigs, rocks, tents, shelterMesh]) {
       sc.near.visible = sc.near.count > 0; sc.far.visible = sc.far.count > 0;
       sc.near.instanceMatrix.needsUpdate = true; sc.far.instanceMatrix.needsUpdate = true;
       if (sc.near.instanceColor) sc.near.instanceColor.needsUpdate = true;

@@ -125,3 +125,14 @@ export function icicleAmt(doy: number, y: number, roofSnow: boolean): number {
 }
 /** 白い息の濃さ 0〜1：10℃ より下で薄く、0℃ より下ではっきり。風が強いと流れて薄い */
 export const breathK = (air: number, wind: number) => (air >= 10 ? 0 : (0.25 * smoothstep(10, 5, air) + 0.75 * smoothstep(5, -2, air)) * (1 - 0.6 * smoothstep(4, 14, wind)));
+
+/** 氷の花の場所：道の上のいちばん近い点と、道の向き。北側の道ばた */
+export function shimoSpot(t: Terrain, lat: number, lon: number): { x: number; z: number; dx: number; dz: number; side: 1 | -1 } | null {
+  const x = (lon - t.meta.lonW) * t.meta.mLon, z = (t.meta.latN - lat) * t.meta.mLat;
+  let best: { x: number; z: number; dx: number; dz: number; side: 1 | -1 } | null = null, bd = 150;
+  for (const tr of t.trails) if (tr.kind === 'path') for (let i = 1; i < tr.pts.length; i++) {
+    const a = tr.pts[i - 1], b = tr.pts[i], d = Math.hypot(b.x - x, b.z - z), l = Math.hypot(b.x - a.x, b.z - a.z);
+    if (d < bd && l > 0.1) { bd = d; const dx = (b.x - a.x) / l, dz = (b.z - a.z) / l; best = { x: b.x, z: b.z, dx, dz, side: dx > 0 ? -1 : 1 }; }
+  }
+  return best;
+}

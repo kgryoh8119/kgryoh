@@ -41,6 +41,7 @@ import { dayOf } from '../sim/crowd.ts';
 import { litterFresh, rimeLine } from '../sim/frost.ts';
 import { createPonds } from './ponds.ts';
 import { createAlpine } from './alpine.ts';
+import { createInsects } from './insects.ts';
 import { createVisitors, type VisitorInfo } from './visitors.ts';
 import { createPrecip } from './fx.ts';
 import { createLabels, type Labels } from './labels.ts';
@@ -197,6 +198,8 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
   const labels = createLabels(labelsEl);
   const signs = createSigns();
   const crags = createCrags(), ridgeCrags = createRidgeCrags(), tors = createTors();
+  const insects = createInsects();
+  scene.add(insects.group);
   const alpine = createAlpine(), visitors = createVisitors(), lake = createLake(), oku = createLake(OKU_LAKE), ponds = createPonds(), city = createCityLights(), rideDay = { month: 8, day: 5, off: false };
   scene.add(lake.group, oku.group, ponds.group, visitors.group, alpine.group, ground.group, sky.group, props.group, marks.group, precip.group, signs.group, crags.group, ridgeCrags.group, tors.group);
   // 追い払うときの煙・光
@@ -1238,6 +1241,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       U.uWhite.value = snowAt(s.terrain, px, pz) > 0.2 && !roomOn ? smoothstep(0.009, 0.018, s.weather.now.fog) : 0;
       stepPuffs(dt);
       cold.update(s, dt, { px, pz, people: coldPeople(), huts: props.huts(), surf: ground.surfaceY, inNear: ground.inNear, redo, low: quality === 'low', room: roomOn, day, h: renderer.domElement.height });
+      insects.update(s, dt, { px, pz, surf: ground.surfaceY, low: quality === 'low', room: roomOn });
       props.update(s, dt, ground.inNear, ground.surfaceY);
       const ww = s.weather.now;
       // 突風のあいだは、雪の上なら地吹雪が舞う

@@ -46,7 +46,7 @@ export function createZukanUi(o: { zukan: () => ZukanSave; career: () => CareerS
       <small>${sp.voice ? '聞き分けた回数' : '見た回数'} ${e.n} 回・標高 ${sp.alt[0].toLocaleString()}〜${sp.alt[1].toLocaleString()} m・${MONTHS(sp.months)}</small>
       ${rec}
       <p>${esc(sp.note)}</p>
-      <small class="zs">${sp.region === 'estimated' ? '北アルプス南部での分布は推定' : '北アルプス南部：出典で確認'}</small>
+      <small class="zs">${sp.where ? `見られる所：${esc(sp.where)}` + (sp.region === 'estimated' ? '（種類や時期は推定）' : '') : sp.region === 'estimated' ? '北アルプス南部での分布は推定' : '北アルプス南部：出典で確認'}</small>
     </div>`;
   }
 

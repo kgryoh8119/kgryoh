@@ -5,9 +5,11 @@
 // ・保存は SaveData.zukan（backup.ts・cloud.ts がそのまま運ぶ）。古い保存データには無いので、読むときに空から作る。
 // ・見つけ方：近くで一定時間見る（watch）か、写真に撮る（photo）。見ていない種は、図鑑では影だけ。
 import type { GameState, Animal } from './state.ts';
-import { F, S, heightAt, type Terrain } from './terrain.ts';
-import { treesNear, hash2, type TreeKind } from './trees.ts';
-import { dateText, dayOfYear, type SeasonId } from './season.ts';
+import { F, goneDay, S, heightAt, type Terrain } from './terrain.ts';
+import { shimoAmt, shimoSpot } from './frost.ts';
+import { ICHO, inBloom, musasabiRate, KAMI, ROKU, SHIMO_AT, TASH, wildAmt, wildAt, type Bloom } from './bloom.ts';
+import { type Tree, treesNear, hash2, type TreeKind } from './trees.ts';
+import { dateText, dayOfYear, sunTimes, type SeasonId } from './season.ts';
 import { PEAKS } from './mountains.ts';
 import { say } from './log.ts';
 import { clamp } from './noise.ts';
@@ -54,7 +56,11 @@ export interface Species {
   /** 声を聞き分けて見つける鳥（姿は出ない） */
   voice?: boolean;
   /** 花の見た目 */
-  flower?: { shape: 'star5' | 'star6' | 'bell' | 'spike' | 'cluster'; color: [number, number, number]; height: number; size: number; petals: number };
+  /** 北アルプスの稜線のほかで見られる場所 */
+  where?: string;
+  /** 日と場所を決めて咲かせる花（bloom.ts） */
+  bloom?: Bloom;
+  flower?: { shape: 'star5' | 'star6' | 'bell' | 'spike' | 'cluster' | 'stalk' | 'bush'; color: [number, number, number]; height: number; size: number; petals: number };
   src: string[];
 }
 
@@ -186,6 +192,12 @@ export const SPECIES: Species[] = [
     src: ['ENV-chubu', 'EST-mammals'],
   },
   {
+    id: 'musasabi', cat: 'mammal', name: 'ムササビ', sci: 'Petaurista leucogenys', region: 'verified', where: '高尾山・薬王院', alt: [200, 900], months: [1, 12], habitat: ['forest', 'trail', 'road', 'rock', 'meadow'], ambient: true,
+    size: S1('頭胴長', 'cm', 27, 38, 48, 4, 'estimated', 0),
+    note: '日が沈んで 30 分ほどすると巣穴から出て、足の間の膜を広げ、木から木へ滑空する。高尾山の薬王院のまわりで知られる。（大きさは図鑑の値からの推定）',
+    src: ['SPEC-kisetsu', 'EST-mammals'],
+  },
+  {
     id: 'shika', cat: 'mammal', name: 'ニホンジカ', sci: 'Cervus nippon', region: 'verified', alt: [900, 2700], months: [4, 11], habitat: ['meadow', 'forest'],
     size: S1('体長', 'cm', 100, 125, 150, 8, 'estimated', 0),
     note: '高山の花を食べてしまい、増えすぎが問題になっている。（体長は図鑑の値からの推定）',
@@ -313,6 +325,134 @@ export const SPECIES: Species[] = [
     note: '草原に咲く、紫がかった桃色の花。',
     flower: { shape: 'cluster', color: [176, 120, 200], height: 0.4, size: 0.04, petals: 5 }, src: ['EST-flora'],
   },
+  // ---- 花（場所と日を決めて咲かせるもの。bloom.ts）
+  {
+    id: 'shimoice', cat: 'flower', name: 'シモバシラの氷の花', sci: 'Collinsonia japonica', region: 'verified', where: '高尾', alt: [400, 700], months: [1, 12], habitat: [],
+    size: S1('高さ', 'cm', 2, 5, 10, 1.5, 'estimated', 1),
+    note: '冷えこんだ朝、枯れた茎から水がしみ出て凍り、うすい氷の花びらになる。12 月から 1 月の朝だけ見られ、日が当たると消える。近くで写真に撮ると載る。',
+    flower: { shape: 'cluster', color: [244, 248, 252], height: 0.05, size: 0.05, petals: 5 },
+    src: ['SPEC-kisetsu'],
+  },
+  {
+    id: 'nirinsou', cat: 'flower', name: 'ニリンソウ', sci: 'Anemone flaccida', region: 'verified', where: '上高地', alt: [1400, 1700], months: [5, 6], habitat: ['forest', 'meadow'],
+    size: S1('花の数', '輪', 2, 2, 3, 0.4, 'estimated', 0),
+    note: '川ぞいの明るい林の下を、白いじゅうたんのように埋める。1 本の茎に 2 輪ずつ、時期をずらして咲く。',
+    flower: { shape: 'star5', color: [250, 250, 246], height: 0.16, size: 0.045, petals: 5 }, bloom: { in: ['alps'], box: KAMI, days: [[5, 4], [6, 8]], p: 0.75, patch: 0.75, n: 7, leaf: 0.2 }, src: ['SPEC-kisetsu'],
+  },
+  {
+    id: 'sankayou', cat: 'flower', name: 'サンカヨウ', sci: 'Diphylleia grayi', region: 'verified', where: '上高地', alt: [1400, 1700], months: [5, 6], habitat: ['forest'],
+    size: S1('花の数', '輪', 3, 6, 12, 2, 'estimated', 0),
+    note: '大きな葉の上に、白い小さな花が集まって咲く。雨にぬれると花びらが透ける。',
+    flower: { shape: 'cluster', color: [250, 250, 248], height: 0.42, size: 0.038, petals: 6 }, bloom: { in: ['alps'], box: KAMI, days: [[5, 20], [6, 25]], p: 0.09, patch: 0.4, n: 2, leaf: 0.5 }, src: ['SPEC-kisetsu'],
+  },
+  {
+    id: 'ezomurasaki', cat: 'flower', name: 'エゾムラサキ', sci: 'Myosotis sylvatica', region: 'verified', where: '上高地', alt: [1400, 1700], months: [5, 6], habitat: ['forest', 'meadow'],
+    size: S1('花の数', '輪', 5, 15, 30, 5, 'estimated', 0),
+    note: 'ワスレナグサの仲間で、日本に昔からある種。空色の小さな花が川ぞいに咲く。',
+    flower: { shape: 'cluster', color: [112, 150, 226], height: 0.26, size: 0.03, petals: 5 }, bloom: { in: ['alps'], box: KAMI, days: [[5, 20], [6, 30]], p: 0.12, patch: 0.4, n: 4, leaf: 0.16 }, src: ['SPEC-kisetsu'],
+  },
+  {
+    id: 'rengetsutsuji', cat: 'flower', name: 'レンゲツツジ', sci: 'Rhododendron molle', region: 'verified', where: '田代湿原', alt: [1400, 1700], months: [6, 6], habitat: ['wet', 'meadow', 'forest'],
+    size: S1('花の数', '輪', 20, 80, 200, 30, 'estimated', 0),
+    note: '湿原のまわりに咲く、朱色の大きな花のツツジ。葉にも花にも毒がある。',
+    flower: { shape: 'bush', color: [232, 104, 44], height: 1.3, size: 1.0, petals: 5 }, bloom: { in: ['alps'], box: TASH, days: [[6, 12], [6, 30]], p: 0.13, patch: 1, n: 1, leaf: 0 }, src: ['SPEC-kisetsu'],
+  },
+  {
+    id: 'ichiyakusou', cat: 'flower', name: 'ベニバナイチヤクソウ', sci: 'Pyrola asarifolia', region: 'verified', where: '上高地', alt: [1400, 1700], months: [6, 6], habitat: ['forest'],
+    size: S1('花の数', '輪', 6, 10, 16, 2, 'estimated', 0),
+    note: '林の下に、桃色の小さな花を縦に並べて咲かせる。',
+    flower: { shape: 'stalk', color: [224, 110, 150], height: 0.2, size: 0.028, petals: 5 }, bloom: { in: ['alps'], box: KAMI, days: [[6, 5], [7, 2]], p: 0.12, patch: 0.35, n: 5, leaf: 0.12 }, src: ['SPEC-kisetsu'],
+  },
+  {
+    id: 'kugaisou', cat: 'flower', name: 'クガイソウ', sci: 'Veronicastrum japonicum', region: 'verified', where: '上高地', alt: [1400, 1700], months: [7, 8], habitat: ['meadow', 'forest'],
+    size: S1('花の数', '輪', 50, 150, 300, 40, 'estimated', 0),
+    note: '道ばたの草地に立つ、青紫色の長い穂の花。葉が何段にも輪になって付く。',
+    flower: { shape: 'stalk', color: [120, 104, 190], height: 0.95, size: 0.05, petals: 4 }, bloom: { in: ['alps'], box: KAMI, days: [[7, 5], [8, 5]], p: 0.07, patch: 0.35, n: 2, leaf: 0.3 }, src: ['SPEC-kisetsu'],
+  },
+  {
+    id: 'sobana', cat: 'flower', name: 'ソバナ', sci: 'Adenophora remotiflora', region: 'verified', where: '上高地', alt: [1400, 1700], months: [8, 8], habitat: ['forest', 'meadow'],
+    size: S1('花の数', '輪', 4, 10, 25, 4, 'estimated', 0),
+    note: '林のふちに咲く、うす紫色の釣り鐘の形の花。',
+    flower: { shape: 'bell', color: [150, 140, 214], height: 0.65, size: 0.026, petals: 5 }, bloom: { in: ['alps'], box: KAMI, days: [[7, 28], [9, 2]], p: 0.09, patch: 0.4, n: 4, leaf: 0.3 }, src: ['SPEC-kisetsu'],
+  },
+  {
+    id: 'yachitorikabuto', cat: 'flower', name: 'ヤチトリカブト', sci: 'Aconitum senanense subsp. paludicola', region: 'verified', where: '上高地', alt: [1400, 1700], months: [8, 9], habitat: ['forest', 'meadow'],
+    size: S1('花の数', '輪', 4, 12, 30, 5, 'estimated', 0),
+    note: 'かぶとの形をした、濃い青紫色の花。根から花まで強い毒がある。',
+    flower: { shape: 'bell', color: [74, 62, 160], height: 0.85, size: 0.034, petals: 5 }, bloom: { in: ['alps'], box: KAMI, days: [[8, 3], [9, 12]], p: 0.08, patch: 0.4, n: 5, leaf: 0.35 }, src: ['SPEC-kisetsu'],
+  },
+  {
+    id: 'nokongiku', cat: 'flower', name: 'ノコンギク', sci: 'Aster microcephalus var. ovatus', region: 'verified', where: '上高地', alt: [1400, 1700], months: [8, 9], habitat: ['meadow', 'forest'],
+    size: S1('花の数', '輪', 5, 20, 50, 8, 'estimated', 0),
+    note: '夏の終わりから秋の道ばたに咲く、うす紫の野菊。',
+    flower: { shape: 'star6', color: [206, 196, 232], height: 0.5, size: 0.022, petals: 12 }, bloom: { in: ['alps'], box: KAMI, days: [[8, 20], [9, 30]], p: 0.12, patch: 0.45, n: 6, leaf: 0.22 }, src: ['SPEC-kisetsu'],
+  },
+  {
+    id: 'sarashina', cat: 'flower', name: 'サラシナショウマ', sci: 'Cimicifuga simplex', region: 'verified', where: '上高地', alt: [1400, 1700], months: [8, 9], habitat: ['forest'],
+    size: S1('花の数', '輪', 80, 200, 400, 60, 'estimated', 0),
+    note: '林の下に、白いブラシのような長い穂を立てる。',
+    flower: { shape: 'stalk', color: [246, 246, 236], height: 1.05, size: 0.075, petals: 4 }, bloom: { in: ['alps'], box: KAMI, days: [[8, 20], [9, 25]], p: 0.07, patch: 0.4, n: 1, leaf: 0.4 }, src: ['SPEC-kisetsu'],
+  },
+  {
+    id: 'sumire', cat: 'flower', name: 'タチツボスミレ', sci: 'Viola grypoceras', region: 'verified', where: '高尾', alt: [180, 860], months: [3, 4], habitat: ['forest', 'meadow'],
+    size: S1('花の数', '輪', 1, 4, 12, 2, 'estimated', 0),
+    note: '高尾山はスミレの種類が多いことで知られる。うす紫のこの種が、道ばたにいちばん多い。',
+    flower: { shape: 'bell', color: [176, 150, 222], height: 0.09, size: 0.018, petals: 5 }, bloom: { in: ['takao'], days: [[3, 22], [4, 30]], p: 0.2, patch: 0.4, n: 6, leaf: 0.09 }, src: ['SPEC-kisetsu'],
+  },
+  {
+    id: 'yamazakura', cat: 'flower', name: 'ヤマザクラ', sci: 'Cerasus jamasakura', region: 'verified', where: '高尾・一丁平', alt: [500, 700], months: [4, 4], habitat: ['forest', 'meadow'],
+    size: S1('花の数', '輪', 200, 1500, 4000, 500, 'estimated', 0),
+    note: '赤みのある若葉といっしょに咲く、山の桜。一丁平から城山への尾根が名所。',
+    flower: { shape: 'bush', color: [246, 216, 224], height: 6.5, size: 3.0, petals: 5 }, bloom: { in: ['takao'], box: ICHO, days: [[4, 2], [4, 18]], p: 0.05, patch: 1, n: 1, leaf: 0 }, src: ['SPEC-kisetsu'],
+  },
+  {
+    id: 'shaga', cat: 'flower', name: 'シャガ', sci: 'Iris japonica', region: 'verified', where: '高尾', alt: [180, 600], months: [4, 5], habitat: ['forest'],
+    size: S1('花の数', '輪', 3, 8, 20, 3, 'estimated', 0),
+    note: '杉の林の下に群れて咲く、白に青と黄の模様のあるアヤメの仲間。',
+    flower: { shape: 'star6', color: [226, 230, 246], height: 0.42, size: 0.04, petals: 6 }, bloom: { in: ['takao'], days: [[4, 16], [5, 6]], p: 0.3, patch: 0.22, n: 4, leaf: 0.38 }, src: ['SPEC-kisetsu'],
+  },
+  {
+    id: 'sekkoku', cat: 'flower', name: 'セッコク', sci: 'Dendrobium moniliforme', region: 'verified', where: '高尾・6号路', alt: [200, 500], months: [5, 6], habitat: ['forest'],
+    size: S1('花の数', '輪', 5, 30, 100, 15, 'estimated', 0),
+    note: '杉の大木の高い所に着いて咲く、白やうす桃色の小さなラン。下からは見上げるように探す。',
+    flower: { shape: 'cluster', color: [250, 238, 244], height: 0.1, size: 0.045, petals: 5 }, bloom: { in: ['takao'], box: ROKU, days: [[5, 20], [6, 10]], p: 0.02, patch: 1, n: 1, leaf: 0, trunk: true }, src: ['SPEC-kisetsu'],
+  },
+  {
+    id: 'shimobashira', cat: 'flower', name: 'シモバシラ', sci: 'Collinsonia japonica', region: 'estimated', where: '高尾', alt: [400, 700], months: [9, 9], habitat: ['forest', 'meadow'],
+    size: S1('花の数', '輪', 20, 60, 120, 20, 'estimated', 0),
+    note: '9 月に白い花の穂を片側に付ける。冬の冷えこんだ朝には、枯れた茎のまわりに氷の花ができる。',
+    flower: { shape: 'stalk', color: [248, 248, 246], height: 0.5, size: 0.04, petals: 5 }, bloom: { in: ['takao'], at: SHIMO_AT, days: [[9, 5], [9, 30]], p: 0.6, patch: 1, n: 3, leaf: 0.3 }, src: ['SPEC-kisetsu'],
+  },
+  {
+    id: 'mitsubatsutsuji', cat: 'flower', name: 'トウゴクミツバツツジ', sci: 'Rhododendron wadanum', region: 'verified', where: '丹沢', alt: [1050, 1300], months: [5, 5], habitat: ['forest', 'meadow'],
+    size: S1('花の数', '輪', 30, 200, 600, 80, 'estimated', 0),
+    note: '葉が開く前に、赤紫色の花で枝を埋める。丹沢の尾根の春の色。',
+    flower: { shape: 'bush', color: [206, 92, 176], height: 2.6, size: 1.5, petals: 5 }, bloom: { in: ['tanzawa'], days: [[5, 2], [5, 19]], p: 0.045, patch: 0.6, n: 1, leaf: 0 }, src: ['SPEC-kisetsu'],
+  },
+  {
+    id: 'shiroyashio', cat: 'flower', name: 'シロヤシオ', sci: 'Rhododendron quinquefolium', region: 'verified', where: '丹沢', alt: [1050, 1500], months: [5, 5], habitat: ['forest', 'meadow'],
+    size: S1('花の数', '輪', 30, 300, 900, 120, 'estimated', 0),
+    note: '5 枚の葉の輪の中に、白い花が下向きに咲くツツジ。年によって花の数が大きく変わる。',
+    flower: { shape: 'bush', color: [248, 250, 244], height: 3.6, size: 1.9, petals: 5 }, bloom: { in: ['tanzawa'], days: [[5, 13], [5, 31]], p: 0.035, patch: 0.6, n: 1, leaf: 0 }, src: ['SPEC-kisetsu'],
+  },
+  {
+    id: 'usuyukisou', cat: 'flower', name: 'ホソバヒナウスユキソウ', sci: 'Leontopodium fauriei var. angustifolium', region: 'verified', where: '谷川岳', alt: [1500, 1980], months: [6, 7], habitat: ['meadow', 'rock', 'gravel', 'haimatsu'],
+    size: S1('花の数', '輪', 1, 3, 10, 2, 'estimated', 0),
+    note: '谷川岳と至仏山のあたりだけに咲く、エーデルワイスの仲間。蛇紋岩の稜線で、綿毛のある白い花を付ける。',
+    flower: { shape: 'star6', color: [232, 234, 224], height: 0.09, size: 0.026, petals: 8 }, bloom: { in: ['tanigawa'], days: [[6, 20], [7, 28]], p: 0.16, patch: 0.45, n: 4, leaf: 0.05 }, src: ['SPEC-kisetsu'],
+  },
+  {
+    id: 'shakunage', cat: 'flower', name: 'ハクサンシャクナゲ', sci: 'Rhododendron brachycarpum', region: 'verified', where: '富士山', alt: [2200, 2800], months: [7, 7], habitat: ['forest', 'meadow', 'gravel', 'rock', 'haimatsu'],
+    size: S1('花の数', '輪', 20, 80, 250, 40, 'estimated', 0),
+    note: '五合目の森のふちから七合目の近くまで咲く、白から淡い桃色の花。',
+    flower: { shape: 'bush', color: [248, 226, 228], height: 1.5, size: 1.15, petals: 5 }, bloom: { in: ['fuji'], days: [[7, 1], [7, 31]], p: 0.05, patch: 0.5, n: 1, leaf: 0 }, src: ['SPEC-kisetsu'],
+  },
+  {
+    id: 'ontade', cat: 'flower', name: 'オンタデ', sci: 'Aconogonon weyrichii var. alpinum', region: 'estimated', where: '富士山', alt: [2200, 3000], months: [7, 8], habitat: ['gravel', 'rock', 'meadow'],
+    size: S1('花の数', '輪', 100, 400, 900, 120, 'estimated', 0),
+    note: '五合目から上の砂地に、まるい株で点々と生える。小さな黄みの白い花の穂を付け、秋は葉が赤や黄になる。',
+    flower: { shape: 'stalk', color: [236, 232, 196], height: 0.36, size: 0.05, petals: 5 }, bloom: { in: ['fuji'], days: [[7, 5], [8, 31]], p: 0.12, patch: 0.5, n: 3, leaf: 0.34 }, src: ['SPEC-kisetsu'],
+  },
 ];
 
 export const speciesById = (id: string): Species | undefined => SPECIES.find((s) => s.id === id);
@@ -392,13 +532,25 @@ export function monthOfDoy(doy: number): number {
 }
 
 export const FLOWERS = speciesOf('flower');
+const WILD = FLOWERS.filter((f) => f.bloom);
+/** その日に、場所と日で咲く花が 1 つでもあるか */
+export const wildSeason = (t: Terrain, doy: number) => WILD.some((f) => f.bloom!.in.includes(t.region.id) && wildAmt(f.bloom!, doy) > 0);
+/** 杉の幹に着く花（セッコク）の、いま咲いている種 */
+export const trunkFlower = (t: Terrain, doy: number) => FLOWERS.find((f) => f.bloom?.trunk && f.bloom.in.includes(t.region.id) && wildAmt(f.bloom, doy) > 0) ?? null;
+/** その木の幹に咲いているか（大きい杉の 1 割ほど。推定） */
+export function onTrunk(t: Terrain, tr: Tree, doy: number): Species | null {
+  const sp = tr.kind === 'sugi' && tr.h > 15 && hash2(tr.gx, tr.gz, 700) < 0.1 ? trunkFlower(t, doy) : null, b = sp?.bloom?.box;
+  if (!sp || !b || tr.y < sp.alt[0] || tr.y > sp.alt[1]) return null;
+  const lat = t.meta.latN - tr.z / t.meta.mLat, lon = t.meta.lonW + tr.x / t.meta.mLon;
+  return lat > b[0] && lat < b[1] && lon > b[2] && lon < b[3] ? sp : null;
+}
 /** 花の見た目の形（render/flora.ts の形の番号） */
-export const FLOWER_SHAPES = ['star5', 'star6', 'bell', 'spike', 'cluster'] as const;
+export const FLOWER_SHAPES = ['star5', 'star6', 'bell', 'spike', 'cluster', 'stalk', 'bush', 'fluff', 'leaf', 'stem'] as const;
 
 /** この場所・標高・月に咲く花の候補 */
 export function bloomingAt(hab: Habitat, alt: number, month: number): Species[] {
   const habs: Habitat[] = hab === 'trail' ? ['meadow'] : [hab];
-  return FLOWERS.filter((f) => f.alt[0] <= alt && alt <= f.alt[1] && month >= f.months[0] && month <= f.months[1] && f.habitat.some((h) => habs.includes(h)));
+  return FLOWERS.filter((f) => !f.bloom && f.alt[0] <= alt && alt <= f.alt[1] && month >= f.months[0] && month <= f.months[1] && f.habitat.some((h) => habs.includes(h)));
 }
 
 /** 乱数 r（0〜1）で、咲く花を 1 種選ぶ。咲く花がなければ null（季節を外れた花は咲かせない）。花の描き方と観察の登録で同じ式を使う */
@@ -409,10 +561,18 @@ export function flowerPick(hab: Habitat, alt: number, month: number, r: number):
 }
 
 /** その場所に咲く花。標高の表は北アルプスのものなので、谷川岳のように植生の帯が低い山域では、その差（vegShift）を足して引く */
-export function flowerAt(t: Terrain, x: number, z: number, alt: number, month: number, r: number): Species | null {
+export function flowerAt(t: Terrain, x: number, z: number, alt: number, doy: number, r: number): Species | null {
+  const hab = habitatAt(t, x, z);
+  // 広い道のマスでも、道のわきには林や草地の花が咲く
+  const w = hab === 'snow' || hab === 'water' ? null : wildAt(WILD, t, x, z, alt, doy, hab === 'trail' ? 'meadow' : hab === 'road' ? 'forest' : hab, r);
+  if (w) return w;
   // 富士山は若い火山で、北アルプスの高山植物の多くが生えていない（ハイマツ・コマクサなど）。違う花を咲かせないように、花は出さない
   if (t.region.above === 'lava') return null;
-  const sp = flowerPick(habitatAt(t, x, z), alt + t.region.vegShift, month, r);
+  // 雪が遅くまで残った所は、月が過ぎても咲いている。雪が消えたばかりの所は、まだ咲かない
+  const late = (doy + 330) % 365, now = monthOfDoy(doy), gone = goneDay(t, x, z);
+  let sp = flowerPick(hab, alt + t.region.vegShift, now, r);
+  if (sp && !inBloom(sp, gone, doy)) sp = null;
+  if (!sp && now > 6 && now < 10) { const q = flowerPick(hab, alt + t.region.vegShift, monthOfDoy(late), r); if (q && inBloom(q, gone, doy)) sp = q; }
   // コマクサは北アルプスの砂れき地だけに咲かせる（練習の山域では、咲くことを確かめていない）
   return sp?.id === 'komakusa' && t.region.id !== 'alps' ? null : sp;
 }
@@ -532,6 +692,7 @@ export const gameDoy = (s: GameState) => dayOfYear(s.season.month, s.season.day)
 
 /** 空を飛ぶ鳥・小さなけものの、出会いやすさ（1 時間あたり）。標高・月・場所・天気・昼かどうかで決める */
 function ambientRate(sp: Species, hab: Habitat, alt: number, month: number, s: GameState): number {
+  if (sp.id === 'musasabi') return s.weather.now.rain > 0.5 || s.weather.now.wind > 10 ? 0 : musasabiRate(s.terrain, s.player.x, s.player.z, s.clock, sunTimes(gameDoy(s), 0, s.terrain.region.sun).set);
   if (alt < sp.alt[0] || alt > sp.alt[1] || month < sp.months[0] || month > sp.months[1]) return 0;
   if (!(sp.habitat.includes(hab) || hab === 'trail')) return 0;
   const w = s.weather.kind;
@@ -550,6 +711,7 @@ const AMBIENT_LINE: Record<string, string> = {
   ruribitaki: 'すぐそばに、青い背のルリビタキが降りてきた',
   meboso: '「ジュリジュリ」と鳴いて、メボソムシクイが降りてきた',
   uso: '口笛のような声がして、ウソが降りてきた',
+  musasabi: '暗い梢から、大きな座布団のような影が滑り降りた。ムササビだ',
   ocojo: '目の前を、オコジョがすばやく走り抜けていく',
 };
 
@@ -589,7 +751,7 @@ export function zukanTick(s: GameState, z: ZukanSave, run: ZukanRun, dt: number,
   if (hab !== 'snow' && hab !== 'water' && hab !== 'road') {
     for (let k = 0; k < 6; k++) {
       const x = p.x + (rng() - 0.5) * 10, zz = p.z + (rng() - 0.5) * 10;
-      const f = flowerAt(t, x, zz, heightAt(t, x, zz), month, rng());
+      const f = flowerAt(t, x, zz, heightAt(t, x, zz), doy, rng());
       if (!f || z.e[f.id]) continue;
       run.acc[f.id] = (run.acc[f.id] ?? 0) + step / 3;
       if (run.acc[f.id] >= 3) reg(f, 'watch', f.size ? rollSize(f.size, rng) : undefined);
@@ -600,6 +762,8 @@ export function zukanTick(s: GameState, z: ZukanSave, run: ZukanRun, dt: number,
     }
   }
   for (const tr of treesNear(t, p.x, p.z, 10)) {
+    const up = onTrunk(t, tr, doy);
+    if (up && !z.e[up.id] && (run.acc[up.id] = (run.acc[up.id] ?? 0) + step) >= 3) reg(up, 'watch', up.size ? rollSize(up.size, rng) : undefined);
     const id = treeSpecies(tr.kind, tr.y, tr.r1);
     const sp = speciesById(id);
     if (!sp) continue;
@@ -615,7 +779,8 @@ export function zukanTick(s: GameState, z: ZukanSave, run: ZukanRun, dt: number,
     for (const sp of SPECIES) {
       if (!sp.ambient) continue;
       // 練習の山域では、クマタカだけ（ほかの種は標高の表が北アルプスのもの。推定）
-      if (t.region.id !== 'alps' && sp.id !== 'kumataka') continue;
+      if (sp.id === 'musasabi' ? t.region.id !== 'takao' : t.region.id !== 'alps' && sp.id !== 'kumataka') continue;
+      if (sp.id === 'musasabi' && s.light > 0.45) continue;
       const rate = ambientRate(sp, hab, alt, month, s);
       if (rate <= 0 || rng() > (rate * step) / 3600 * (z.e[sp.id] ? 0.4 : 1)) continue;
       const fresh = !z.e[sp.id];
@@ -675,12 +840,19 @@ export function photograph(s: GameState, z: ZukanSave, cam: Cam, photoId: string
     out.push({ id: tg.sp.id, seen: observe(z, tg.sp.id, { ...c, how: 'photo', size, photoId }), sp: tg.sp, how: 'photo', size });
   }
   // カメラの 6 m 先までの花（咲いているもの）と、近くの木
-  const t = s.terrain, month = monthOfDoy(gameDoy(s));
+  const t = s.terrain, doy = gameDoy(s);
   const px = cam.x + cam.dx * 3, pz = cam.z + cam.dz * 3;
-  const f = flowerAt(t, px, pz, heightAt(t, px, pz), month, hash2(Math.floor(px), Math.floor(pz), 5));
+  const f = flowerAt(t, px, pz, heightAt(t, px, pz), doy, hash2(Math.floor(px), Math.floor(pz), 5));
   if (f && !out.some((o) => o.id === f.id)) {
     const size = f.size ? rollSize(f.size, rng) : undefined;
     out.push({ id: f.id, seen: observe(z, f.id, { ...c, how: 'photo', size, photoId }), sp: f, how: 'photo', size });
+  }
+  // 幹に咲く花と、シモバシラの氷の花
+  const more = treesNear(t, px, pz, 9).map((q) => onTrunk(t, q, doy)).find((q) => q) ?? null;
+  if (more && !out.some((o) => o.id === more.id)) out.push({ id: more.id, seen: observe(z, more.id, { ...c, how: 'photo', size: more.size ? rollSize(more.size, rng) : undefined, photoId }), sp: more, how: 'photo' });
+  if (t.region.id === 'takao' && shimoAmt(s) > 0.1 && SHIMO_AT.some(([la, lo]) => { const q = shimoSpot(t, la, lo); return q && Math.hypot(q.x - cam.x, q.z - cam.z) < 8; })) {
+    const sp = speciesById('shimoice')!, size = rollSize(sp.size!, rng);
+    out.push({ id: sp.id, seen: observe(z, sp.id, { ...c, how: 'photo', size, photoId }), sp, how: 'photo', size });
   }
   for (const tr of treesNear(t, px, pz, 8).slice(0, 1)) {
     const sp = speciesById(treeSpecies(tr.kind, tr.y, tr.r1));

@@ -102,6 +102,14 @@ function make(id: RegionId, doy0: number): SnowF {
   return (W, y) => W * pile * smoothstep(on - 100, on + 150, y);
 }
 
+/** 雪が消える日（1 月 1 日から数えた日）：3/20 より前から無い所は 79、夏まで残る所は 300 */
+export function goneOn(id: RegionId, W: number, y: number, fast = 1): number {
+  if (W <= 0) return PEAK;
+  let melt = 0;
+  for (let d = PEAK; d < D(10, 1); d++) { const f = fade(id, d); if ((W - melt * fast) * f - 1.2 * (1 - f) <= 0.05) return d; melt += Math.max(0, baseMean(d, y)) * 0.011; }
+  return 300;
+}
+
 /** 遠くの山の、標高ごとの雪のある割合 0〜1：手前の地形で数えた割合（足りない標高は、式の見込み） */
 const BANDS = new WeakMap<Terrain, { rev: number; f: (y: number) => number }>();
 export function snowShare(t: Terrain): (y: number) => number {

@@ -3,7 +3,7 @@
 import { prepareHutSites, siteHeight, siteKey, siteRough, type BlockInfo, type HutGround, type SiteBox } from './hutplace.ts';
 import { applyFeatures, type Bench, type Bridge, type Helipad, type TrailFeat } from './features.ts';
 import { clamp, lerp, smoothstep, makeNoise2, type Noise2 } from './noise.ts';
-import { fieldSnow, peakSnow, snowOn, trailMelt } from './snowdate.ts';
+import { fieldSnow, goneOn, peakSnow, snowOn, trailMelt } from './snowdate.ts';
 import { mulberry32, range } from './rng.ts';
 import type { CoreData, CoreJson, RawPlace, LineKind } from './data.ts';
 import { dayOfYear, withDate, withFall, type Fall, type OnDate, type SeasonDef, type SeasonId } from './season.ts';
@@ -290,6 +290,8 @@ export interface Terrain {
   noiseB: Noise2;
   /** 地形を変えた回数（描画の更新用） */
   rev: number;
+  /** 雪・水・花を合わせた日（1 月 1 日から数えた日。冬をまたぐと 365 を超える） */
+  doy?: number;
 }
 
 const BUCKET = 16;
@@ -1184,8 +1186,17 @@ export function applySeason(t: Terrain, id: SeasonId, fall?: Fall, on?: OnDate) 
   layDate(t, 0);
 }
 /** 山に入って n 日目の雪にする（解けた分・積もった分。日付が変わった夜に 1 回だけ） */
+/** その場所の雪が消える日（マスごとに覚える） */
+export function goneDay(t: Terrain, x: number, z: number): number {
+  const q = peakOf(t) as { W: Float32Array; fast: Map<number, number>; gone?: Map<number, number> }, i = Math.max(0, Math.min(t.nz - 1, Math.round(z / t.cell))) * t.nx + Math.max(0, Math.min(t.nx - 1, Math.round(x / t.cell)));
+  const m = (q.gone ??= new Map());
+  let d = m.get(i);
+  if (d === undefined) m.set(i, d = t.flags[i] & F.SNOWFIELD ? 275 : goneOn(t.region.id, q.W[i], t.h[i], q.fast.get(i) ?? 1));
+  return d;
+}
 export function layDate(t: Terrain, n: number) {
   const se = t.season, id = se.id, doy = dayOfYear(se.month, se.day) + n, { nx, nz, h, flags, snow } = t;
+  t.doy = doy;
   const { W, fast } = peakOf(t), f = snowOn(t.region.id, doy), field = fieldSnow(doy);
   for (let i = 0; i < snow.length; i++) snow[i] = f(W[i], h[i]);
   for (const [i, k] of fast) snow[i] = f(W[i], h[i], k);

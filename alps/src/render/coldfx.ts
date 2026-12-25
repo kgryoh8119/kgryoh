@@ -1,7 +1,7 @@
 // 秋の終わりと冬の細かい物：舞う葉・白い息・小屋の軒のつらら・シモバシラの氷の花（いつ出るかは sim/frost.ts。形と数は推定）
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { breathK, icicleAmt, litterUnder, SHIMO_AT, shimoAmt } from '../sim/frost.ts';
+import { breathK, icicleAmt, litterUnder, SHIMO_AT, shimoAmt, shimoSpot } from '../sim/frost.ts';
 import { dayOfYear, fallAt } from '../sim/season.ts';
 import type { GameState } from '../sim/state.ts';
 import { snowAt, type HutBox, type Terrain } from '../sim/terrain.ts';
@@ -200,13 +200,4 @@ export function createColdFx() {
     },
   };
 }
-/** 氷の花の場所：道の上のいちばん近い点と、道の向き。北側の道ばた */
-export function shimoSpot(t: Terrain, lat: number, lon: number): { x: number; z: number; dx: number; dz: number; side: 1 | -1 } | null {
-  const x = (lon - t.meta.lonW) * t.meta.mLon, z = (t.meta.latN - lat) * t.meta.mLat;
-  let best: { x: number; z: number; dx: number; dz: number; side: 1 | -1 } | null = null, bd = 150;
-  for (const tr of t.trails) if (tr.kind === 'path') for (let i = 1; i < tr.pts.length; i++) {
-    const a = tr.pts[i - 1], b = tr.pts[i], d = Math.hypot(b.x - x, b.z - z), l = Math.hypot(b.x - a.x, b.z - a.z);
-    if (d < bd && l > 0.1) { bd = d; const dx = (b.x - a.x) / l, dz = (b.z - a.z) / l; best = { x: b.x, z: b.z, dx, dz, side: dx > 0 ? -1 : 1 }; }
-  }
-  return best;
-}
+export { shimoSpot };

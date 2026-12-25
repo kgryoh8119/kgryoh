@@ -1,4 +1,5 @@
 // 仲間（パーティ）・すれ違う登山者・動物
+import { deerHour } from './bloom.ts';
 import { bearTemper, guarded, guardMul } from './bear.ts';
 import { sunriseJam } from './fujiplay.ts';
 import { clamp } from './noise.ts';
@@ -598,23 +599,24 @@ export function stepAnimals(s: GameState, dt: number) {
   // ほかのできごとの最中・すぐあとは、新しい動物を出さない（出会いの演出が重ならないように）
   if (s.animals.length < 4 && !incidentBusy(s)) {
     const fogBoost = s.weather.kind === 'fog' || s.weather.kind === 'cloudy' ? 2 : 1;
-    const noSnow = g.surf !== S.SNOW && s.season.id !== 'winter';
+    const noSnow = g.surf !== S.SNOW, deer = deerHour(s.clock);
     const fauna = t.region.fauna;
     if (fauna) {
       // 練習の山：その山域にいる動物だけ（regions.ts）
       for (const k of Object.keys(fauna) as (keyof typeof fauna)[]) {
         const danger = k === 'bear' || k === 'inoshishi';
-        if (danger && !noSnow) continue;
-        if (!chance(s.rng, per * fauna[k]! * (danger ? s.hazardLevel * (k === 'bear' && bell ? 0.25 : 1) : dayF))) continue;
+        // イノシシは冬も出る（雪の上だけは出ない）。クマは冬ごもり
+        if (danger && (!noSnow || (k === 'bear' && s.season.id === 'winter'))) continue;
+        if (!chance(s.rng, per * fauna[k]! * (danger ? s.hazardLevel * (k === 'bear' && bell ? 0.25 : 1) : k === 'shika' ? deer : dayF))) continue;
         spawnAnimal(s, k);
         break;
       }
     } else if (chance(s.rng, per * raichoRate(s, g.surf, p.y) * dayF)) spawnAnimal(s, 'raicho');
     else if (p.y > 1500 && p.y < 2700 && chance(s.rng, per * 0.12 * dayF)) spawnAnimal(s, 'kamoshika');
-    else if (p.y < 2200 && noSnow && chance(s.rng, per * 0.05 * (bell ? 0.25 : 1) * s.hazardLevel)) spawnAnimal(s, 'bear');
+    else if (p.y < 2200 && noSnow && s.season.id !== 'winter' && chance(s.rng, per * 0.05 * (bell ? 0.25 : 1) * s.hazardLevel)) spawnAnimal(s, 'bear');
     else if (p.y < 1700 && p.z > 14500 && chance(s.rng, per * 0.5 * dayF)) spawnAnimal(s, 'saru');
     else if (p.y < 1800 && noSnow && g.surf === S.FOREST && chance(s.rng, per * 0.04 * s.hazardLevel)) spawnAnimal(s, 'inoshishi');
-    else if (p.y > 1500 && p.y < 2600 && noSnow && chance(s.rng, per * 0.15 * dayF)) spawnAnimal(s, 'shika');
+    else if (p.y > 1500 && p.y < 2600 && noSnow && s.season.id !== 'winter' && chance(s.rng, per * 0.15 * deer)) spawnAnimal(s, 'shika');
   }
   for (let i = s.animals.length - 1; i >= 0; i--) {
     const a = s.animals[i];
