@@ -43,6 +43,8 @@ const PAINT_RUNS: [a: [number, number], b: [number, number], gap: number, all?: 
   [[36.301860, 137.650820], [36.294790, 137.647650], 13], // 北穂高岳〜涸沢岳
   [[36.308550, 137.648950], [36.304700, 137.653100], 13], // 長谷川ピーク〜北穂高小屋
   [[36.277600, 137.651800], [36.280000, 137.656500], 14], // 重太郎新道
+  [[36.334924, 137.740928], [36.334868, 137.736545], 45, true], // 一ノ沢：笠原沢〜胸突八丁
+  [[36.321126, 137.739363], [36.322900, 137.738300], 22, true], // 前常念岳の下の大岩
 ];
 
 /**
@@ -54,7 +56,7 @@ const PAINT_RUNS: [a: [number, number], b: [number, number], gap: number, all?: 
  * relief 岩に埋めた、横顔の浮き彫りの銅板（字は入れない）　falls 岩の壁を落ちる細い滝　statue 台の上の銅像　treetag マツの幹に付けた札　stake 赤い杭
  */
 /** disc 杭に打った丸い木の番号札　letters 平たい岩に白いペンキの字　brace ハシゴの根元の丸太とワイヤー　pegs 岩に打ったコの字の鉄（h 本）　ring 岩の面の白い丸　blades 縦に薄く割れた岩の並び（道の両わき） */
-export type RouteBitKind = 'disc' | 'letters' | 'brace' | 'pegs' | 'ring' | 'blades' | 'gate' | 'net' | 'trisign' | 'depot' | 'falls' | 'statue' | 'treetag' | 'relief' | 'stake' | 'stick' | 'seat' | 'desk' | 'board' | 'mark' | 'nobori' | 'postbox' | 'sankaku' | 'logrow' | 'cable' | 'num' | 'low' | 'log' | 'pillar' | 'guide' | 'fence' | 'tap' | 'gabion' | 'wall' | 'plank' | 'paint' | 'cairn' | 'pylon' | 'drum' | 'natural';
+export type RouteBitKind = 'disc' | 'letters' | 'brace' | 'pegs' | 'ring' | 'blades' | 'gate' | 'net' | 'trisign' | 'depot' | 'falls' | 'statue' | 'treetag' | 'relief' | 'stake' | 'stick' | 'seat' | 'desk' | 'board' | 'mark' | 'nobori' | 'postbox' | 'sankaku' | 'logrow' | 'cable' | 'num' | 'low' | 'log' | 'pillar' | 'guide' | 'fence' | 'tap' | 'gabion' | 'wall' | 'plank' | 'paint' | 'cairn' | 'pylon' | 'drum' | 'natural' | 'dial' | 'spring' | 'stump';
 /** yaw は正面の向き（道の側）。長い物（len）は、正面に向かって横に長い */
 export interface RouteBit { /** この小屋が開いている日だけ出す */ hut?: string; kind: RouteBitKind; x: number; z: number; yaw: number; len: number; text?: string; /** 壁に掛けた板（柱なし） */ hang?: boolean; /** 板の地の色 */ look?: BoardLook; /** 板の高さ（m）と、まん中の地面からの高さ */ h?: number; up?: number; /** ケーブル：両端の標高 */ y0?: number; y1?: number }
 export type BoardLook = 'green' | 'brown' | 'wood' | 'white' | 'yellow' | 'red' | 'warn' | 'plate' | 'gray' | 'black';
@@ -183,6 +185,23 @@ const DEFS: Record<string, Def[]> = {
     { kind: 'ring', at: [36.281531, 137.633611, 255], off: 1.12, on: -0.45, len: 0.5, up: 1.25, face: 170 },
     // 涸沢ヒュッテ：石段の上のテント場への矢羽、宿泊受付の札
     { kind: 'board', at: [36.293889, 137.662988, 329], off: 1.5, on: -0.6, len: 0.62, h: 0.2, up: 1.5, face: 330, look: 'black', text: '← テント場' }, { kind: 'board', at: [36.293889, 137.662988, 329], off: -1.9, on: -4.2, len: 0.56, h: 0.2, up: 1.4, face: 335, look: 'black', text: '宿泊受付 →' },
+    // 三股の登山口：届け箱と、白い決まりの板。沢を渡って登り始めた所の力水（白い管）と、立ち枯れの根株
+    { kind: 'mark', at: [36.303409, 137.757132, 49], off: 2.6, on: -4, face: 60, text: '三股登山口' }, { kind: 'postbox', at: [36.303409, 137.757132, 49], off: 2.6, on: -5.4, len: 0.6, face: 135, text: '登山届' },
+    { kind: 'board', at: [36.303409, 137.757132, 49], off: 2.8, on: -8.2, len: 2, h: 1, up: 1.45, face: 100, look: 'white', text: '登山のきまり\nごみは持ち帰る\n道を外れない\n動植物を採らない' },
+    { kind: 'spring', at: [36.301187, 137.750929, 294], off: 1.9, len: 1 }, { kind: 'board', at: [36.301187, 137.750929, 294], off: 1.9, on: 1.7, len: 0.42, h: 0.28, up: 0.75, look: 'white', text: '力水' },
+    { kind: 'stump', at: [36.301574, 137.750211, 285], off: 1.9, len: 1 },
+    // まめうち平のベンチ、標高 2000 m の板、上の 2 つのベンチ（場所は記録の写真の座標。2 つ目は標識の距離と標高から）
+    { kind: 'log', at: [36.297790, 137.742317, 182], off: 2.6, on: -1.4 }, { kind: 'log', at: [36.297790, 137.742317, 182], off: 2.6, on: 1.4 }, { kind: 'log', at: [36.297790, 137.742317, 182], off: -2.4, on: 2 },
+    { kind: 'stick', at: [36.293570, 137.738587, 210], off: 1.4, len: 0.46, h: 0.16, up: 1, look: 'wood', text: '標高2000m' },
+    { kind: 'log', at: [36.290240, 137.731028, 290], off: 1.9, on: 1.2 }, { kind: 'seat', at: [36.288664, 137.729897, 232], off: 1.7, len: 2.2 },
+    // 一ノ沢：烏帽子沢の札、胸突八丁の桟橋の手前の注意の板
+    { kind: 'board', at: [36.335385, 137.749946, 284], off: 1.7, on: 7.5, len: 0.9, h: 0.5, up: 1.15, face: 130, look: 'wood', text: '烏帽子沢\n常念小屋 2.9km\n登山口 2.8km' },
+    { kind: 'board', at: [36.334800, 137.734650, 270], off: 1.4, len: 0.62, h: 0.46, up: 1.05, face: 110, look: 'warn', text: '滑落注意\n足もとに\n気をつけて' },
+    // 蝶ヶ岳：瞑想の丘の丸い石の方位盤と、北の尾根のケルン（方位盤は写真の座標。ケルンは並びも大きさも推定）
+    { kind: 'dial', at: [36.289609, 137.724850, 345], off: -4.4, len: 1.1 },
+    ...([[36.290497, 137.724316, 326, -3.2, 1.2], [36.291020, 137.723760, 330, 2.6, 0.9], [36.291951, 137.723143, 355, -2.8, 1.1], [36.292560, 137.722900, 330, -3, 0.8], [36.293205, 137.721986, 306, 2.4, 1]] as const).map(([lat, lon, az, off, h]): Def => ({ kind: 'cairn', at: [lat, lon, az], off, len: h * 1.15, h })),
+    // 東天井岳の手前の鞍部：風をよける低い石の囲い（場所は推定）
+    ...([[-7.2, 0, 90], [-5.6, 1.7, 0], [-5.6, -1.7, 180]] as const).map(([off, on, face]): Def => ({ kind: 'wall', at: [36.350910, 137.720630, 0], off, on, len: 3, face })),
     // 赤沢の押し出し：えぐれた所の渡し板
     { kind: 'plank', at: [36.320738, 137.679333, 349], off: 0, len: 3.4, along: true },
   ],
@@ -224,6 +243,9 @@ export function bitSolid(q: RouteBit): [hw: number, hd: number] | null {
     case 'cairn': return [q.len / 2, q.len / 2];
     case 'drum': return [q.len / 2, q.len / 2];
     case 'natural': return [q.len / 2, 0.25];
+    case 'dial': return [0.6, 0.6];
+    case 'spring': return [0.5, 0.35];
+    case 'stump': return [0.55, 0.5];
     case 'board': return [q.len / 2 + 0.05, 0.08];
     case 'stick': return [0.4, 0.4];
     case 'seat': return [q.len / 2, 0.2];

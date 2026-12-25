@@ -1,5 +1,6 @@
 // 登山道の設備の形：ハシゴ・鎖・木の階段・木道・ロープの柵・橋・川の水面・ベンチ・ヘリポート
 // trail.ts が足もとの道を作るときに、同じ点の並びからいっしょに作る（近いところだけ）
+import { karasuDist } from '../sim/ichi.ts';
 import { fallDist } from '../sim/falls.ts';
 import { creekLine } from './creek.ts';
 import { creekFlow, creekOpen, springFed } from '../sim/water.ts';
@@ -785,7 +786,7 @@ export function buildRivers(t: Terrain, px: number, pz: number, R: number, inNea
           flush(); continue; }
         // 水の多い季節は広く、少ない季節は細い。雪の穴では、穴の形に細くなる
         const q = creekFlow(t.region.id, t.water, x, z), fat = clamp(Math.sqrt(q), 0.6, 1.4) * (sn > 0.3 ? clamp(0.35 + 4 * (kn - (sn - 0.3) / 0.5), 0.35, 1) : 1);
-        const w = sw === null ? (1.2 + 0.8 * hash2(Math.round(x / 50), Math.round(z / 50), 2)) * fat : sw * Math.min(1.1, fat);
+        const w = sw === null ? (1.2 + 0.8 * hash2(Math.round(x / 50), Math.round(z / 50), 2)) * fat * (t.ichi && karasuDist(x, z) < 6 ? 2.2 : 1) : sw * Math.min(1.1, fat);
         const hc = surf(x, z), hl = surf(x + dz * w / 2, z - dx * w / 2), hr = surf(x - dz * w / 2, z + dx * w / 2);
         // まん中を必ず地面の上に出す。高い側は岸に潜らせ、低い側は地面に沿わせる（全体を低い側に合わせると、急な斜面で水が隠れる）
         const y = hc + 0.07, yl = Math.min(hc + 0.08, hl + 0.07), yr = Math.min(hc + 0.08, hr + 0.07);

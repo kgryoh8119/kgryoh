@@ -376,7 +376,7 @@ ${lam ? coverGlsl(o) : ''}
 #include <lights_lambert_fragment>` : `${lam ? coverGlsl(o) : ''}\n#include <lights_lambert_fragment>`)
       .replace('#include <lights_fragment_begin>', `float sunlitK = sunlit(vW);\n${LIGHTS}`)
       .replace('#include <opaque_fragment>', `
-${o.glow ? '// 窓：昼は暗いガラス、夜は暖かい明かり\noutgoingLight = mix(outgoingLight, vec3(1.0, 0.76, 0.42) * 1.7, clamp(vGlow * uGlowAmt, 0.0, 1.0));' : ''}
+${o.glow ? '// 窓：昼は暗いガラス、夜は暖かい明かり（明るくしすぎると、色が飛んで白い窓になる）\noutgoingLight = mix(outgoingLight, vec3(1.0, 0.59, 0.22) * 0.85, clamp(vGlow * uGlowAmt, 0.0, 1.0));' : ''}
 {
   vec3 vd = vW - cameraPosition;
   float fd = length(vd);

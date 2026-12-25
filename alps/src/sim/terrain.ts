@@ -8,7 +8,7 @@ import { mulberry32, range } from './rng.ts';
 import type { CoreData, CoreJson, RawPlace, LineKind } from './data.ts';
 import { dayOfYear, withDate, withFall, type Fall, type OnDate, type SeasonDef, type SeasonId } from './season.ts';
 import { regionById, seasonOf, type RegionDef } from './regions.ts';
-import { graniteAt, granitePillars, graniteRidge, rockBlocks } from './granite.ts';
+import { graniteAt, granitePillars, graniteRidge, jonenBoulders, rockBlocks } from './granite.ts';
 import { KAMI_BLDS } from './kamiblds.ts';
 import { HEAD_BLDS } from './headblds.ts';
 import { practiceOf } from './practice.ts';
@@ -40,7 +40,7 @@ import { TAISHO_BLDS } from './taishoblds.ts';
 import { PEAK_AT } from './summits.ts';
 import { NOT_FALL, fallRivers } from './falls.ts';
 import { RISERS, STEPS, stepHeight } from './alpsgear.ts';
-import { ICHI_LOTS, ICHI_SPOTS, ichiHeight, ichiRills, makeIchi, type Ichi } from './ichi.ts';
+import { ICHI_LOTS, ICHI_SPOTS, ichiHeight, ichiRills, makeIchi, type Ichi, KARASU, karasuDist } from './ichi.ts';
 import { KAPPA, kappaHeight, kappaShore, kappaWalkY, kappaWarp, makeKappa, type Kappa } from './kappabashi.ts';
 
 /** 地物の印（core.bin の flags） */
@@ -353,6 +353,11 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
   }
   // 岳沢の登山口：沢は橋の下を流れる（空中写真では、道の始まりは林の中）。升の水が道の上まで広がるのを外す
   if (alps) for (const [x, z] of [[6825, 18630], [6840, 18630], [6825, 18645], [6840, 18645]]) t.flags[(z / cell) * nx + x / cell] &= ~F.WATER;
+  // 三股：烏川の升の水を消し、谷の底の近くだけ川原にする。水は線で描く
+  if (alps) for (let iz = Math.ceil(13260 / cell); iz * cell < 13400; iz++) for (let ix = Math.ceil(17360 / cell); ix * cell < 17605; ix++) {
+    const k = iz * nx + ix;
+    if (t.flags[k] & F.WATER) t.flags[k] = (t.flags[k] & ~(F.WATER | F.GRAVEL)) | (karasuDist(ix * cell, iz * cell) < 9 ? F.GRAVEL : 0);
+  }
   let J2 = J.lines;
   for (const b of [...sites.boxes.values()].flat()) {
     const cs = Math.cos(b.rot), sn = Math.sin(b.rot);
@@ -369,7 +374,7 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
     t.yokoo = makeYokoo();
     t.shin = makeShinmura();
     const by = (x: number, z: number) => heightBase(t, x, z);
-    t.rivers = [...t.rivers, ...ichiRills(([lat, lon]) => { const [x, z] = fromLonLat(t, lon, lat); return { x, z }; }, by, t.rivers)];
+    t.rivers = [...t.rivers, KARASU, ...ichiRills(([lat, lon]) => { const [x, z] = fromLonLat(t, lon, lat); return { x, z }; }, by, t.rivers)];
     t.ichi = makeIchi(by);
     for (let iz = 0; iz < nz; iz++) {
       if (Math.abs(iz * cell - KAPPA.z) > 110 && Math.abs(iz * cell - MYO.z) > 120 && Math.abs(iz * cell - YOK.z) > 150 && Math.abs(iz * cell - SHI.z) > 150) continue;
@@ -495,6 +500,7 @@ function classifyGround(t: Terrain) {
     if (t.kappa && (g === S.SCREE || g === S.ROCK || g === S.HAIMATSU) && graniteRidge(t, ix * t.cell, iz * t.cell)) {
       if (graniteAt(t, ix * t.cell, iz * t.cell) > 0.5) { if (g === S.HAIMATSU) g = S.SCREE; } else if (sl < 1.25) g = S.HAIMATSU;
     }
+    if (t.kappa && (g === S.HAIMATSU || g === S.MEADOW) && jonenBoulders(t, ix * t.cell, iz * t.cell)) g = S.SCREE;
     ground[i] = g;
   }
 }

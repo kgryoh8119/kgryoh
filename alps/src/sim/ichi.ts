@@ -102,6 +102,19 @@ export function ichiHeight(I: Ichi, x: number, z: number, y: number): number {
 }
 
 /** 小さな沢の線：道の上の点から、斜面を上へ 110 m・下へ本流（または 160 m）まで、いちばん急な向きにたどる */
+/** 三股の烏川：地図の水面は駐車場の下まで 15 m の升で広がる。5 m 間隔の標高から谷の底をたどった線に置き換え、線で描く（川の幅は推定） */
+export const KARASU: [number, number][] = [[17358, 13351], [17370, 13356], [17392, 13350], [17412, 13346], [17428, 13345], [17450, 13345], [17470, 13341], [17492, 13331], [17512, 13333], [17530, 13331], [17552, 13322], [17570, 13315], [17592, 13307], [17610, 13305]];
+/** 烏川の線からの距離（m）。遠い所は 99 */
+export function karasuDist(x: number, z: number) {
+  if (x < 17320 || x > 17620 || z < 13260 || z > 13400) return 99;
+  let best = 99;
+  for (let i = 1; i < KARASU.length; i++) {
+    const [ax, az] = KARASU[i - 1], dx = KARASU[i][0] - ax, dz = KARASU[i][1] - az, u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+    best = Math.min(best, Math.hypot(x - ax - dx * u, z - az - dz * u));
+  }
+  return best;
+}
+
 export function ichiRills(ll: (p: LL) => XZ, base: (x: number, z: number) => number, rivers: [number, number][][]): [number, number][][] {
   const local = rivers.filter((L) => L.some(([x, z]) => x > 17000 && x < 19500 && z > 9600 && z < 10300));
   return RILLS.map((q) => {

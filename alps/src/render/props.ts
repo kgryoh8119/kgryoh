@@ -13,6 +13,8 @@ import { wetNoPlant } from '../sim/falls.ts';
 import { fallMaterial } from './falls.ts';
 import { litterField } from '../sim/frost.ts';
 import { S, trailDistAt, V, heightAt, heightBase, insideHut, type Terrain, type HutBox } from '../sim/terrain.ts';
+import { jonenBoulders, jonenNear } from '../sim/granite.ts';
+import { siteRough } from '../sim/hutplace.ts';
 import type { GameState } from '../sim/state.ts';
 import { LAYER_FAR, LAYER_NEAR, patchMaterial, srgb } from './shared.ts';
 
@@ -30,6 +32,7 @@ import { boardTexture, hutGeometry } from './huts.ts';
 import { addRoads } from './roadribbon.ts';
 import { onBare } from '../sim/landmarks.ts';
 import { gareAt } from '../sim/bare.ts';
+import { onSummitThing } from '../sim/summits.ts';
 import { berryAmt } from '../sim/bloom.ts';
 import { berryGeo, FLOWER_CAP, flowerGeos, thicketGeo } from './flora.ts';
 
@@ -229,9 +232,10 @@ export function createProps(): Props {
   const trunk = makeScatter(trunkGeo(), 5000, 'trunk', false, true, 0.25);
   group.add(trunk.near);
   const treeScatters = [...Object.values(treeHi), ...Object.values(treeLo), trunk];
-  const shrub = makeScatter(shrubGeo(), 9000, 'shrub');
+  const shrub = makeScatter(shrubGeo(), 12000, 'shrub');
   needleSkin(shrub.near.material as THREE.Material);
-  const rocks = makeScatter(rockGeo(), 5000, 'rock');
+  // 岩が積み重なる尾根では、近くも遠くも 5000 個を超える（足りないと、当たるのに見えない岩ができる）
+  const rocks = makeScatter(rockGeo(), 9000, 'rock');
   const tents = makeScatter(tentGeo(), 600, 'tent');
   // カールの低い落葉樹（ナナカマド・ミヤマハンノキなど）。秋に赤・橙・黄へ色づき、葉を落とす
   const bush = makeScatter(shrubGeo(), 6000, 'bush');
@@ -688,6 +692,18 @@ export function createProps(): Props {
         if (t.snow[b.i] > 0.3) col.lerp(srgb(230, 234, 242), 0.6);
         put(rocks, near, b.x, y, b.z, b.rot, b.sx, b.sy, b.sz, col);
       }
+    }
+    // 積み重なった岩のすき間を、小さめの岩でうめる（足もとのまわりだけ。当たり判定はない）
+    const R3 = 30 + 40 * density;
+    if (jonenNear(t, px, pz, R3)) for (let gz = Math.floor((pz - R3) / SP2); gz <= Math.ceil((pz + R3) / SP2); gz++) for (let gx = Math.floor((px - R3) / SP2); gx <= Math.ceil((px + R3) / SP2); gx++) for (let k = 0; k < 6; k++) {
+      const x = (gx + hash2(gx, gz, 120 + k)) * SP2, z = (gz + hash2(gx, gz, 126 + k)) * SP2, s = 0.3 + 0.95 * hash2(gx, gz, 132 + k) ** 1.6;
+      if (Math.hypot(x - px, z - pz) > R3 || !jonenBoulders(t, x, z)) continue;
+      const g = t.ground[Math.round(z / t.cell) * t.nx + Math.round(x / t.cell)];
+      if ((g !== S.SCREE && g !== S.ROCK) || trailDistAt(t, x, z) < 1 + 0.6 * s || onSummitThing(t, x, z) || gareAt(t, x, z) > 0.4 || (t.sites && siteRough(t.sites, x, z) < 0.6)) continue;
+      const near = inNear(x, z, 3);
+      col.copy(g === S.ROCK ? srgb(128, 120, 112) : srgb(156, 148, 136)).multiplyScalar(0.82 + 0.34 * hash2(gx, gz, 144 + k));
+      if (winter && t.region.id === 'alps') col.lerp(srgb(230, 234, 242), 0.6);
+      put(rocks, near, x, (near ? (surf ?? ((p, q) => heightAt(t, p, q)))(x, z) : heightBase(t, x, z)) - 0.08, z, hash2(gx, gz, 150 + k) * 7, s, s * (0.7 + 0.5 * hash2(gx, gz, 138 + k)), s, col);
     }
     // 低い木の帯：やぶと、草の株。芽吹き・紅葉・落葉は標高と日付で
     if (bandsNear(t, px, pz, R2)) for (let gz = Math.floor((pz - R2) / THICKET_SP); gz <= Math.ceil((pz + R2) / THICKET_SP); gz++) for (let gx = Math.floor((px - R2) / THICKET_SP); gx <= Math.ceil((px + R2) / THICKET_SP); gx++) {

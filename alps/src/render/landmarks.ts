@@ -632,7 +632,7 @@ export function createLandmarks(): Landmarks {
     /** 雪に埋まる深さ。壁に掛けた板・索道・鉄塔は、雪で動かさない */
     const sinkOf = (q: RouteBit) => (q.hang || q.kind === 'cable' || q.kind === 'pylon' ? 0 : snowSink(t, q.x, q.z));
     const things = M.things.filter((q) => !q.hut || openAt(t, q.hut));
-    for (const q of things) if (vis(q, q.kind === 'cable' ? 420 : q.kind === 'gabion' || q.kind === 'wall' || q.kind === 'logrow' ? 260 : 160)) { const d = sinkOf(q); buildRouteBit(b, q, d ? (x, z) => surf(x, z) - d : surf, D(q) < 45); }
+    for (const q of things) if (vis(q, q.kind === 'cable' ? 420 : q.kind === 'gabion' || q.kind === 'wall' || q.kind === 'logrow' ? 260 : 160)) { const d = sinkOf(q); buildRouteBit(b, q, d ? (x, z) => surf(x, z) - d : surf, D(q) < 45, t.season.id === 'winter'); }
     signs.update(things, vis, (x, z, q) => surf(x, z) - sinkOf(q), LAYER_NEAR);
     if (!shut) for (const q of M.cars) if (vis(q, 300)) carAt(b, q, surf);
     if (t.ichi && inNear(DAM.a.x, DAM.a.z, 40)) buildDam(b, t, t.ichi, D(DAM.a) < 260 ? 1 : 0);

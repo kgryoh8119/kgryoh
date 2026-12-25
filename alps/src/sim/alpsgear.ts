@@ -28,6 +28,11 @@ export const ALPS_SEGS: { kind: 'stairs' | 'board'; a: LL; b: LL; len: number; /
 export const ALPS_RUNS: { name: string; kind: 'stairs' | 'board' | 'rope'; a: LL; b: LL; g: number; sure: 'verified' | 'estimated' }[] = [
   { name: '三股から蝶ヶ岳への階段（下）', kind: 'stairs', a: [36.30118, 137.75056], b: [36.30195, 137.74329], g: 0.35, sure: 'verified' },
   { name: '蝶沢の上の階段', kind: 'stairs', a: [36.29026, 137.73421], b: [36.28913, 137.72967], g: 0.4, sure: 'verified' },
+  { name: '烏帽子沢の先の丸太の階段', kind: 'stairs', a: [36.335372, 137.749880], b: [36.33551, 137.74945], g: 0.12, sure: 'verified' },
+  { name: '胸突八丁の丸太の階段', kind: 'stairs', a: [36.334663, 137.735326], b: [36.334780, 137.734720], g: 0.3, sure: 'verified' },
+  { name: '胸突八丁の上の丸太の階段', kind: 'stairs', a: [36.334862, 137.734060], b: [36.334730, 137.733820], g: 0.2, sure: 'verified' },
+  { name: '前常念岳の道の木の根の階段', kind: 'stairs', a: [36.31255, 137.74765], b: [36.31295, 137.74759], g: 0.35, sure: 'verified' },
+  { name: '長塀尾根の丸太の階段', kind: 'stairs', a: [36.266280, 137.694400], b: [36.26610, 137.69470], g: 0.4, sure: 'estimated' },
   { name: '雲ノ平の木道（テント場〜山荘の先）', kind: 'board', a: [36.4191, 137.58392], b: [36.41416, 137.58822], g: 0.16, sure: 'verified' },
   { name: '雲ノ平の木道（祖父岳の側）', kind: 'board', a: [36.41335, 137.58718], b: [36.41049, 137.58586], g: 0.16, sure: 'verified' },
   { name: '雲ノ平の木道（アラスカ庭園の先〜山荘の手前）', kind: 'board', a: [36.42096, 137.56355], b: [36.42119, 137.57489], g: 0.16, sure: 'verified' },
@@ -77,6 +82,7 @@ export const riser = (name: string) => RISERS.find((q) => q.name === name)!;
 export const STEPS: readonly { x: number; z: number; dx: number; dz: number; up: number; half?: number }[] = [
   { x: 15977.4, z: 11568.1, dx: -0.923, dz: -0.384, up: 1.5 }, // 前常念岳の手前
   { x: 14215.9, z: 13263.2, dx: -0.168, dz: 0.986, up: 1.5 }, // 蝶槍の北
+  { x: 11820.2, z: 17434.0, dx: 0.766, dz: 0.643, up: 0.9, half: 1.4 }, // 長塀尾根
 ];
 export function stepHeight(x: number, z: number, y: number): number {
   for (const q of STEPS) {

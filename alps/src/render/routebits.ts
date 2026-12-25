@@ -47,7 +47,7 @@ function stone(b: Buf, c: V3, hx: number, hy: number, hz: number, yaw: number, c
 }
 const shade = (c: THREE.Color, k: number) => c.clone().multiplyScalar(k);
 
-export function buildRouteBit(b: Buf, q: RouteBit, surf: Surf, near: boolean) {
+export function buildRouteBit(b: Buf, q: RouteBit, surf: Surf, near: boolean, winter = false) {
   const { X, P, side, fwd } = frame(q), g = (o: number, d: number) => surf(...X(o, d)), y = g(0, 0), S = seedOf(q), L = q.len / 2;
   switch (q.kind) {
     case 'board': {
@@ -113,6 +113,7 @@ export function buildRouteBit(b: Buf, q: RouteBit, surf: Surf, near: boolean) {
         for (let i = 0; i < n; i++) { const a = ((i + (r & 1) * 0.5) / n) * Math.PI * 2, w = (rad * Math.PI) / n; stone(b, P(Math.cos(a) * (rad - 0.16), lo + ((y + H - lo) * (r + 0.5)) / rows, Math.sin(a) * (rad - 0.16)), 0.2, hh * 1.12, w * 1.1, q.yaw - a, shade(hash2(S + r, i, 3) < 0.6 ? ROCK2 : ROCK, 0.72 + 0.36 * hash2(S + r, i, 4)), S + r * 31 + i); }
       }
       b.tube([P(0, lo, 0), P(0, y + H - 0.05, 0)], [L * 0.8, L * 0.42], 8, shade(ROCK2, 0.6));
+      if (H < 2) return;
       b.tube([P(0, y + H - 0.1, 0), P(0, y + H + 2.5, 0)], [0.045, 0.04], 8, IRON);
       for (const [h, a, w] of [[2.05, 0.4, 0.8], [1.78, 2.2, 0.72], [1.5, 4.1, 0.76], [1.22, 5.4, 0.7], [0.95, 1.2, 0.62]]) { const c = Math.cos(a), s = Math.sin(a), ax = (k: number): V3 => { const p = P(c * k, 0, s * k); return [p[0] - q.x, 0, p[2] - q.z]; }; b.box(P(c * w * 0.45, y + H + h, s * w * 0.45), ax(w / 2), up(0.07), fwdOf(ax(1), 0.012), IRON); }
       return;
@@ -388,6 +389,34 @@ export function buildRouteBit(b: Buf, q: RouteBit, surf: Surf, near: boolean) {
           if (s) { b.bar(w(0, v0), w(1 - u0, 1.5), 0.005, STEEL_D); b.bar(w(u0, 0.08), w(1, 1.5 - 1.42 * u0), 0.005, STEEL_D); } else { b.bar(w(0, v0), w(u0, 0.08), 0.005, STEEL_D); b.bar(w(u0, 1.5), w(1, v0), 0.005, STEEL_D); }
         }
       }
+      return;
+    }
+    case 'dial': {
+      // 方位盤：石を貼った丸い台に、明るい石のふちと、黒っぽい金属の丸い板
+      const n = near ? 18 : 8, lo = Math.min(g(-0.5, 0), g(0.5, 0), g(0, -0.5), g(0, 0.5)) - 0.2, PALE_S = C(206, 200, 186);
+      b.tube([P(0, lo, 0), P(0, y + 0.82, 0)], [0.5, 0.46], n, shade(ROCK, 0.72));
+      if (near) for (let r = 0; r < 5; r++) for (let i = 0; i < 12; i++) { const a = ((i + (r & 1) * 0.5) / 12) * Math.PI * 2; stone(b, P(Math.cos(a) * 0.44, y + 0.06 + r * 0.17, Math.sin(a) * 0.44), 0.12, 0.085, 0.1, a, shade(ROCK, 0.85 + 0.3 * hash2(S, r * 20 + i, 5)), S + r * 20 + i); }
+      b.tube([P(0, y + 0.8, 0), P(0, y + 0.96, 0), P(0, y + 0.965, 0)], [0.6, 0.6, 0.02], n, PALE_S);
+      b.tube([P(0, y + 0.96, 0), P(0, y + 0.995, 0), P(0, y + 1, 0)], [0.46, 0.46, 0.02], n, C(70, 72, 74));
+      if (near) for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); b.bar(P(c * 0.3, y + 1, s * 0.3), P(c * (i % 6 ? 0.38 : 0.43), y + 1, s * (i % 6 ? 0.38 : 0.43)), 0.004, C(176, 172, 158)); }
+      return;
+    }
+    case 'spring': {
+      // 力水：ぬれた岩のあいだから出た白い管と、小さな水たまり
+      const D = C(86, 88, 82);
+      for (const [o, h, d, r] of [[-0.42, 0.2, -0.2, 0.42], [0.36, 0.26, -0.28, 0.46], [0, 0.42, -0.45, 0.44], [-0.55, 0.05, 0.3, 0.24], [0.52, 0.04, 0.32, 0.26]]) stone(b, P(o, g(o, d) + h, d), r, r * 0.72, r * 0.8, o * 5, shade(D, 0.85 + 0.3 * hash2(S, Math.round(o * 10) + 9, 5)), S + Math.round(o * 10));
+      const h = g(0, -0.1) + 0.55;
+      b.bar(P(0.02, h + 0.06, -0.42), P(0, h, 0.06), 0.028, C(226, 228, 224));
+      if (!winter) { b.bar(P(0, h - 0.01, 0.07), P(0, g(0, 0.14) + 0.04, 0.14), 0.012, C(206, 222, 226)); b.box(P(0, g(0, 0.2) + 0.02, 0.2), side(0.26), up(0.012), fwd(0.18), WET); }
+      return;
+    }
+    case 'stump': {
+      // 立ち枯れの根株：こけに覆われ、上が折れて、首をもたげた形に残る
+      const M = C(74, 92, 50), B = C(104, 84, 62);
+      b.tube([P(-0.1, y - 0.3, 0), P(-0.05, y + 0.5, 0), P(0.02, y + 1.3, 0), P(0.2, y + 1.9, 0.05), P(0.52, y + 2.15, 0.1), P(0.86, y + 2.08, 0.12)], [0.5, 0.36, 0.28, 0.23, 0.17, 0.07], near ? 9 : 6, B);
+      b.tube([P(-0.16, y + 0.1, 0.03), P(-0.12, y + 0.6, 0.04), P(-0.02, y + 1.35, 0.03), P(0.14, y + 1.98, 0.05)], [0.42, 0.33, 0.24, 0.12], near ? 8 : 5, M);
+      b.tube([P(0.1, y + 1.05, 0.15), P(0.5, y + 1.15, 0.35), P(0.62, y + 1, 0.42)], [0.12, 0.07, 0.03], 5, B);
+      for (const [a, l] of [[0.4, 1], [1.7, 0.9], [2.9, 1.1], [4.1, 0.8], [5.3, 1]]) { const c = Math.cos(a), s = Math.sin(a); b.tube([P(c * 0.25, y + 0.3, s * 0.25), P(c * l * 0.7, g(c * l * 0.7, s * l * 0.7) + 0.08, s * l * 0.7), P(c * l, g(c * l, s * l) - 0.1, s * l)], [0.2, 0.12, 0.05], 5, M); }
       return;
     }
     case 'tap': {

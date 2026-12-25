@@ -40,6 +40,10 @@ export const SOURCES: Record<SourceId, { label: string; url?: string }> = {
 export interface Evidence { name: string; sure: Sure; text: string; from: SourceId[]; x: number; z: number; d: number }
 type Row = [name: string, sure: Sure, text: string, from: SourceId[]];
 
+/** 同じ形でも、根拠が違う橋 */
+const LOG_BRIDGE: [Sure, string, SourceId[]] = ['verified', '丸太を渡した小さい橋で沢を越えることと場所は記録の写真から。本数、長さ、幅は推定（大水で架け替わる）', ['yamap', 'dem1']];
+const NAGA_PIER: [Sure, string, SourceId[]] = ['verified', '急な斜面に、綱の手すりの付いた木の桟橋が続くことと場所は記録の写真の座標から。長さと脚の形は推定', ['yamap', 'dem1']];
+const SPAN_AT: Record<string, [Sure, string, SourceId[]]> = { 烏帽子沢の丸太の橋: LOG_BRIDGE, 笠原沢の丸太の橋: LOG_BRIDGE, '胸突八丁の上の桟橋（手前）': NAGA_PIER, '胸突八丁の上の桟橋（先）': NAGA_PIER };
 /** 短い橋（spans.ts） */
 const SPAN_NOTE: Record<SpanStyle, [Sure, string, SourceId[]]> = {
   ichi: ['verified', '両端の位置と長さ 24 m は地図から。床の標高 1706.3 m（±0.3 m）と、沢のいちばん低い所（手前の端から 17 m）は 1 m 標高から。横板の床、低い丸太の手すり、外へ張り出した控え、コンクリートの橋台は 2024〜2026 年の写真から。幅と手すりの高さは推定', ['osm', 'dem1', 'pics']],
@@ -49,6 +53,7 @@ const SPAN_NOTE: Record<SpanStyle, [Sure, string, SourceId[]]> = {
   wire: ['verified', '本谷橋。両端は空中写真に写った橋から、長さは約 21 m、床の標高（1787 m 前後）は 1 m 標高の両岸から。赤茶の横板の床、角材、銀色の柱と 3 段のワイヤ、左岸の灰色の角柱は記録の写真から。4 月下旬に架けて冬の前に外す。幅・たわみ・柱の間と、架ける日・外す日は推定', ['photo', 'dem1', 'pics']],
   spare: ['estimated', '本谷橋のすぐ上流の、板 2 枚の仮の橋。2019 年 10 月の写真から。位置と、いまもあるかは推定', ['pics']],
   ford: ['verified', '勘七ノ沢の渡り。橋が流されて、いまは飛び石で渡ることは 2026 年 12 月の記録 2 件から。流れの幅（約 8 m）と谷底の高さは 1 m 標高から。石の並びと大きさ、流れの中の細かい位置は推定', ['yamap', 'dem1']],
+  tsuri: ['verified', '三股のつり橋。鉄の門柱、金網の手すり、鉄網の床と、両端のコンクリートの段は 2020 年の記録の写真、場所は写真の座標から。長さ 28 m・幅 1.2 m（写真の奥行きと沢の幅から）、床と柱の高さは推定', ['yamap', 'dem5']],
   pier: ['verified', '岩の斜面に木の桟橋が掛かっていることは道案内の写真から。長さ約 5 m・幅約 0.6 m と、丸太を組んだ脚の形、位置（±40 m）は推定', ['pics']],
   ike: ['verified', '鏡平のひょうたん池と東の池のあいだの橋。両端は空中写真から。厚い板 2 枚、白っぽい丸太の杭、緑のロープと、10 月の中ごろに外すことは記録の写真から。水面からの高さ、杭の間隔、架ける日は推定', ['photo', 'yamap', 'dem1']],
   yoko: ['verified', '丸太の台に横木を並べた、手すりのない低い橋があることと形は 2026 年 12 月の記録の写真から。沢の位置（±5 m）は 5 m 標高の谷底に合わせた。長さと幅、本沢の橋がわだちの上流側にあることは推定', ['yamap', 'dem5']],
@@ -57,6 +62,10 @@ const SPAN_NOTE: Record<SpanStyle, [Sure, string, SourceId[]]> = {
 
 /** 小屋：建物の外形と見た目 */
 const HUT: Record<string, Row> = {
+  蝶ヶ岳ヒュッテ: ['建物', 'verified', '赤い屋根の棟がくっついて並ぶ形と、離れのトイレの位置・大きさ（±1.5 m）は空中写真、赤茶の横板と、西の棟のベランダは記録の写真から。階の高さ、窓の数、棟の用途、机の場所は推定', ['photo', 'yamap', 'dem1']],
+  常念小屋: ['建物', 'verified', '長い赤い屋根の 2 階建てと、東の低い張り出し、南北の棟の位置・大きさ（±1.5 m）は空中写真、黒い板の玄関、石垣のあいだの石畳、青緑の水タンクは記録の写真から。西の壁と北の棟の窓は推定', ['photo', 'yamap', 'dem1']],
+  大滝山荘: ['建物', 'verified', '林の中の 1 棟の位置と大きさは空中写真、低い張り出しと赤い戸は記録の写真から。裏と横の窓、中は推定', ['photo', 'yamap', 'dem1']],
+  前常念岳避難小屋: ['建物', 'verified', '大岩に半分埋まった、赤い波板の屋根の石室。位置は空中写真の赤い屋根、形は記録の写真から。大きさ（約 5×3.5 m）と中の広さは推定', ['photo', 'yamap', 'dem1']],
   殺生小屋: ['建物', 'verified', '長い 1 棟（約 39×11 m）と離れ 4 つの位置・大きさは空中写真、からし色の横板と、壁を外から支える斜めの丸太、南東の側が 2 階建てに見えることは記録の写真から。地面の高さは 5 m 標高から。軒の高さ、支えの本数、窓の数、離れの用途は推定', ['photo', 'dem5', 'yamap']],
   ヒュッテ大槍: ['建物', 'verified', '赤い屋根の平屋が段違いに一列に続くこと（全体で約 43×10 m）は空中写真と記録の写真から。入口は稜線の道の側。地面の高さは 5 m 標高から。棟の切れ目、窓の数、軒の高さは推定', ['photo', 'dem5', 'yamap']],
   ヒュッテ西岳: ['建物', 'verified', '約 22×11 m の平屋、南の別棟、外のトイレの位置と大きさは空中写真、北の妻の玄関とからし色の横板は記録の写真から。地面の高さは 5 m 標高から。窓の数、タンクの数、軒の高さは推定', ['photo', 'dem5', 'yamap']],
@@ -208,6 +217,21 @@ const BIT: Partial<Record<RouteBitKind, Row>> = {
   relief: ['切通岩のレリーフ', 'estimated', '岩に埋めた、顔の浮き彫りの銅板があることは記録の写真から。だれの顔とも分からない形にして、字は入れていない。位置と大きさは推定', ['yamap']],
   paint: ['岩のペンキの印', 'estimated', '白い丸と矢印があることは写真から。1 つずつの位置は推定', ['pics']],
 };
+/** 常念山脈（三股・蝶ヶ岳・一ノ沢・常念岳）の小物 */
+const BIT_JONEN: Partial<Record<RouteBitKind, Row>> = {
+  mark: ['三股登山口の柱', 'estimated', '登山口に柱、登山ポスト、白い決まりの板があることは記録の写真から。並びと細かい位置は推定', ['yamap']],
+  postbox: ['三股登山口の柱', 'estimated', '登山口に柱、登山ポスト、白い決まりの板があることは記録の写真から。並びと細かい位置は推定', ['yamap']],
+  board: ['道ばたの板', 'estimated', '三股の決まりの板、力水の札、一ノ沢の沢の名の札と注意の板があることは記録の写真から。細かい位置と、一部の字は推定', ['yamap']],
+  log: ['丸太のベンチ', 'verified', 'まめうち平と、蝶ヶ岳の手前（標高 約 2,350 m）のベンチの場所は記録の写真の座標から。台数と向きは推定', ['yamap']],
+  seat: ['最終ベンチ', 'verified', '場所は、現地の標識の距離と標高から。形は推定', ['yamap']],
+  stick: ['標高 2000 m の板', 'verified', '場所は記録の写真の座標から。道のどちら側かは推定', ['yamap']],
+  spring: ['力水', 'verified', '岩のあいだの白い管から水が出ることと場所は記録の写真から。岩の並びは推定', ['yamap']],
+  stump: ['立ち枯れの根株', 'verified', '道のわきに大きな根株があることと場所は記録の写真から。形は写真に似せた推定', ['yamap']],
+  dial: ['瞑想の丘の方位盤', 'verified', '丸い石積みの台の上に方位盤があることは記録の写真、場所は写真の座標から。寸法と、道からの離れは推定。盤の字は描いていない', ['yamap']],
+  cairn: ['蝶ヶ岳の北の尾根のケルン', 'estimated', '石を積んだケルンが並ぶことは記録の写真から。数、場所、大きさは推定', ['yamap']],
+  wall: ['東天井岳の手前の石の囲い', 'estimated', '風をよける低い石の囲いがあることは記録の写真から。場所と大きさは推定', ['yamap']],
+};
+const inJonen = (x: number, z: number) => x > 11500 && z > 7500;
 /** 丹沢の小物（同じ種類でも、北アルプスとは根拠が違う物） */
 const BIT_TANZAWA: Partial<Record<RouteBitKind, Row>> = {
   ...BIT,
@@ -243,6 +267,7 @@ const GEAR_NOTE: Record<string, Row> = {
   '岳沢パノラマの上のハシゴ（下）': ['岳沢パノラマの上のハシゴ（下）', 'verified', '2 本続きのハシゴの場所は記録の写真の座標から。1 本ごとの長さは 1 m 標高からの推定', ['yamap', 'dem1']],
   '岳沢パノラマの上のハシゴ（上）': ['岳沢パノラマの上のハシゴ（上）', 'verified', '2 本続きのハシゴの場所は記録の写真の座標から。1 本ごとの長さは 1 m 標高からの推定', ['yamap', 'dem1']],
   '紀美子平の下の短いハシゴ': ['紀美子平の下の短いハシゴ', 'estimated', '紀美子平と雷鳥広場の間に短いハシゴが 1 本あることは記録から。場所と長さは推定', ['yamap', 'dem1']],
+  長塀尾根の木のハシゴ: ['長塀尾根の木のハシゴ', 'verified', '徳沢から登り始めて間もなく、短い木のハシゴを登ることと場所は記録の写真の座標から。長さは推定。もう 1 本あるという記録もあるが、場所が分からないので入れていない', ['yamap', 'dem1']],
   '吊尾根の最低コルの前後': ['吊尾根の最低コルの前後', 'estimated', '最低コルの前後に約 30 m の鎖があることは記録から。場所は ±100 m の推定', ['yamap', 'dem1']],
   '天狗ノ頭の逆層スラブ': ['天狗ノ頭の逆層スラブ', 'verified', '天狗ノ頭の西に、茶と灰のつるつるの一枚岩が斜めに続き、黒い鎖が 1 本下がることは記録の写真と座標から。鎖の端は推定', ['yamap', 'dem1']],
   'ロバの耳': ['ロバの耳', 'estimated', '黒っぽい岩壁を足幅の棚で横切り、鎖があることは記録の写真から。始まりと終わりは推定', ['yamap', 'dem1']],
@@ -265,7 +290,10 @@ const SUMMIT: Record<string, [Sure, string, SourceId[]]> = {
   双六岳: ['verified', '三角点の場所は国土地理院の地図から。道標があることは記録から。頂上標と道標の形と位置は推定', ['vector', 'pics']],
   大喰岳: ['estimated', '小さい木の標識があることは記録の写真から。形と字は推定', ['pics']], 中岳: ['estimated', '小さい木の標識があることは記録の写真から。形と字は推定', ['pics']], 南岳: ['estimated', '小さい木の標識があることは記録の写真から。形と字は推定。三角点の場所は国土地理院の地図から', ['vector', 'pics']],
   ジャンダルム: ['verified', '平たい割れ石の頂上に、焦げ茶の箱形の標識（高さ 約 0.6 m）があり、上の面に山の名と標高の白い字、黄色い帯があることは記録の写真から。標識の細かい位置と向きは推定', ['yamap']],
-  蝶ヶ岳: ['estimated', '木の頂上標があることは記録の写真から。柱か板かは推定', ['pics']],
+  蝶ヶ岳: ['verified', '枯れた色の丸い木の柱に、縦に山の名を書いた頂上標は記録の写真から。場所は 5 m 標高でいちばん高い所。柱の高さは推定', ['yamap', 'dem5']],
+  蝶槍: ['estimated', '岩のとがりの上の低い標識は記録の写真から。場所は 5 m 標高でいちばん高い所。形と字は推定', ['yamap', 'dem5']],
+  前常念岳: ['estimated', '石室の近くの、灰色の板の標識と三角点は記録の写真と地図から。標識の細かい位置は推定', ['yamap', 'vector']],
+  大滝山: ['estimated', '北峰に小さい標識があることは記録から。形と字は推定', ['yamap', 'vector']],
 };
 /** 穂高の、道標と休める平場 */
 const HOTAKA_AT: [string, Sure, number, number, string][] = [
@@ -300,14 +328,15 @@ function all(t: Terrain): Omit<Evidence, 'd'>[] {
   const out: Omit<Evidence, 'd'>[] = [];
   const put = (x: number, z: number, [name, sure, text, from]: Row) => out.push({ name, sure, text, from, x, z });
   const ll = (lat: number, lon: number) => { const [x, z] = fromLonLat(t, lon, lat); return { x, z }; };
-  for (const s of t.spans) { const e = SPAN_NOTE[s.style]; put(...spanXZ(s, s.len / 2, 0), [s.name || '徳沢の沢の橋', ...e]); }
+  for (const s of t.spans) { const e = SPAN_AT[s.name] ?? SPAN_NOTE[s.style]; put(...spanXZ(s, s.len / 2, 0), [s.name || '徳沢の沢の橋', ...e]); }
   for (const w of t.ways) if (w.form !== 'path') { const p = wayPoint(t, w, 0.5); put(p.x, p.z, WAY_SURE[w.name] ?? WAY_NABEWARI[w.name] ?? WAY_TANIGAWA[w.name] ?? (/^西黒尾根の.つ目の鎖場/.test(w.name) ? CHAIN3 : null) ?? [w.name, 'estimated', '階段・木道・岩の形と、並ぶ順は記録の写真から。区間の端は 30〜80 m ずれている可能性がある。幅と段の高さは推定', ['yamap', 'pics']]); }
   for (const b of t.blds) if (b.own && (OWN[b.own] ?? OWN_ENZAN[b.own])) put(b.x, b.z, OWN[b.own] ?? OWN_ENZAN[b.own]);
   // 小物は、同じ種類の物が 150 m より離れるごとに 1 つ
   const B = t.region.id === 'tanigawa' ? BIT_TANIGAWA : t.region.id === 'tanzawa' ? BIT_TANZAWA : BIT;
-  for (const k of Object.keys(B) as RouteBitKind[]) {
+  const J = t.region.id === 'alps' ? BIT_JONEN : {};
+  for (const k of [...new Set([...Object.keys(B), ...Object.keys(J)])] as RouteBitKind[]) {
     const at: { x: number; z: number }[] = [];
-    for (const q of t.marks?.things ?? []) if (q.kind === k && !at.some((p) => Math.hypot(p.x - q.x, p.z - q.z) < 150)) { at.push(q); put(q.x, q.z, B[k]!); }
+    for (const q of t.marks?.things ?? []) if (q.kind === k && !at.some((p) => Math.hypot(p.x - q.x, p.z - q.z) < 150)) { const row = (inJonen(q.x, q.z) && J[k]) || B[k]; if (row) { at.push(q); put(q.x, q.z, row); } }
   }
   if (t.region.id === 'tanigawa') {
     for (const q of rocksOf(t)) put(...rockMid(t, q), ROCK_TANIGAWA[q.name ?? 'ラクダの背のこぶ']);
@@ -340,7 +369,7 @@ function all(t: Terrain): Omit<Evidence, 'd'>[] {
     }
     for (const g of ALPS_SEGS) { const a = ll(...g.a); put(a.x, a.z, [g.kind === 'stairs' ? '階段' : '木道', 'verified', '区間は地図で確かめた。段の数と形は推定', ['osm']]); }
     for (const g of ALPS_RUNS) { const a = ll(...g.a); put(a.x, a.z, [g.name, g.sure, g.sure === 'verified' ? '何件かの記録の写真の座標と説明から。区間の端と段の数は推定' : '記録 1 件の写真の座標から。区間の長さは推定', ['yamap', 'dem10']]); }
-    for (const h of HUTS) { const p = placeByName(t, h.name); if (p) put(p.x, p.z, HUT[h.name] ?? HUT_REST); }
+    for (const n of new Set([...HUTS.map((h) => h.name), ...Object.keys(HUT)])) { const p = placeByName(t, n); if (p) put(p.x, p.z, HUT[n] ?? HUT_REST); }
     for (const p of t.ponds?.list ?? []) put(p.x, p.z, [p.name, ...(POND[p.name] ?? POND_REST)]);
     for (const f of fallsOf(t)) if (FALL[f.name]) put(f.pool.x, f.pool.z, [f.name, ...FALL[f.name]]);
     for (const n of Object.keys(SUMMIT)) { const p = placeByName(t, n); if (p) { const q = summitSpots(t, p); put(q.x, q.z, [n, ...SUMMIT[n]]); } }
@@ -358,6 +387,9 @@ function all(t: Terrain): Omit<Evidence, 'd'>[] {
     if (t.ichi) {
       put(ICHI.x, ICHI.z, ['一ノ沢登山口', 'verified', '位置は地図の道の終点と、記録の写真の座標。建物の形は写真から。寸法と細かい位置は推定', ['vector', 'yamap']]);
       for (const q of ICHI_SPOTS) { const p = ll(...q.at); put(p.x, p.z, [q.name, 'verified', '位置は記録の写真の座標、標高と距離は現地の標識から。標識が道のどちら側かは推定', ['yamap', 'vector']]); }
+      put(15561, 11082, ['前常念岳の岩の尾根', 'verified', '前常念岳から常念岳へ、大きな岩が積み重なった尾根が続くことは空中写真から。岩の 1 つずつの場所と大きさ、ハイマツの広がりは推定', ['photo', 'yamap']]);
+      put(14797, 10560, ['常念岳の北の岩の斜面', 'verified', '頂から常念乗越の少し上まで、岩の斜面をハイマツがまだらに埋めることは空中写真から。岩の 1 つずつの場所と大きさは推定', ['photo']]);
+      put(17470, 13341, ['三股の沢（烏川）', 'verified', '沢の筋は 5 m 標高の谷の底から。水の幅と川原の広がりは推定', ['dem5', 'vector']]);
       for (const q of ICHI_LOTS) put(q.at.x, q.at.z, [q.name, 'verified', '位置と広さは空中写真から。車の数と色は推定', ['photo']]);
       put((DAM.a.x + DAM.b.x) / 2, (DAM.a.z + DAM.b.z) / 2, ['砂防の堰堤', 'verified', '位置と向きは空中写真から。高さと水通しの幅は推定', ['photo']]);
     }

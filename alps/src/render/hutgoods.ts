@@ -6,8 +6,8 @@ import { hash2 } from '../sim/trees.ts';
 import type { Parts } from './huts.ts';
 import { C } from './hutcolor.ts';
 
-const STONE = C(158, 153, 144), SNOW = C(226, 231, 240), LOG = C(142, 104, 68), WHITE = C(226, 228, 226), STEEL = C(168, 172, 176), PV = C(30, 42, 72), TIN = C(150, 58, 50), POST = C(96, 70, 50), BOARD = C(110, 76, 50);
-const TOP = { orange: C(206, 134, 74), dark: C(112, 80, 58) };
+const STONE = C(158, 153, 144), SNOW = C(226, 231, 240), LOG = C(142, 104, 68), TANKW = C(226, 228, 226), STEEL = C(168, 172, 176), PV = C(30, 42, 72), TIN = C(150, 58, 50), POST = C(96, 70, 50), BOARD = C(110, 76, 50);
+const TOP = { orange: C(206, 134, 74), dark: C(112, 80, 58), grey: C(150, 146, 138), teal: C(112, 80, 58) }, TEAL = C(30, 128, 122);
 
 /** 小屋の部品 P（小屋の座標）に、前庭の物を足す */
 export function goodsGeometry(P: Parts, hb: HutBox, t: Terrain) {
@@ -45,7 +45,7 @@ export function goodsGeometry(P: Parts, hb: HutBox, t: Terrain) {
       disc(0.34, 0.6, u, y + 0.28, v, shade(STONE, 0.72)); disc(0.74, 0.13, u, y + 0.62, v, winter ? SNOW : shade(STONE, 1.02), 8);
       for (let k = 0; k < 5; k++) { const a = (k / 5) * 6.283 + r(2), [U, V] = loc(Math.cos(a) * 1.12, Math.sin(a) * 1.12); disc(0.19, 0.42, U, y + 0.2, V, shade(LOG, 0.75 + 0.3 * r(k + 3)), 10); disc(0.17, 0.02, U, y + 0.42, V, winter ? SNOW : shade(C(196, 164, 118), 0.9 + 0.2 * r(k + 4)), 10); }
     } else if (g.k === 'tank') {
-      const [u, v] = loc(0, 0);
+      const [u, v] = loc(0, 0), WHITE = g.col === 'teal' ? TEAL : TANKW;
       put(g.W, 0.24, g.L, 0, 0.02, 0, shade(STONE, 0.8));
       P.add(new THREE.CylinderGeometry(g.W * 0.47, g.W * 0.47, g.h - 0.3, 18).translate(u, y + 0.14 + (g.h - 0.3) / 2, v), WHITE);
       P.add(new THREE.CylinderGeometry(g.W * 0.22, g.W * 0.45, 0.16, 18).translate(u, y + g.h - 0.08, v), shade(WHITE, 0.94));

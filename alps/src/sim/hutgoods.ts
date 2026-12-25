@@ -11,7 +11,7 @@ import { outAt } from './hutopen.ts';
  */
 export type GoodKind = 'table' | 'ring' | 'wall' | 'tank' | 'board' | 'solar' | 'tap' | 'roof' | 'panel';
 /** e・s は小屋の基準点から東・南へ（m）、az は長い辺の方位。L 長さ・W 奥行き・h 高さ */
-export interface HutGood { k: GoodKind; e: number; s: number; az: number; L: number; W: number; h: number; /** 机の色 */ col?: 'orange' | 'dark' }
+export interface HutGood { k: GoodKind; e: number; s: number; az: number; L: number; W: number; h: number; /** 机の色 */ col?: 'orange' | 'dark' | 'grey' | 'teal' }
 
 const good = (k: GoodKind, e: number, s: number, az: number, L: number, W: number, h: number, col?: HutGood['col']): HutGood => ({ k, e, s, az, L, W, h, col });
 /** 方位 az の向きを u、その右を v とした目盛りから、東・南へ */
@@ -50,6 +50,17 @@ export const HUT_GOODS: Record<string, HutGood[]> = {
     good('wall', 23.6, -3.6, 25, 16.5, 1, 1.9), good('wall', 3.3, -18.4, 28, 13, 1, 1.9), good('wall', -16.8, 3.7, 35, 21, 1, 1.9),
     good('tank', 11.6, 14.6, 22, 1.7, 1.7, 1.7), good('tank', 7.6, 20, 22, 1.7, 1.7, 1.7),
     good('board', 14.6, 6.6, 20, 1.6, 0.16, 1.9),
+  ],
+  // 蝶ヶ岳ヒュッテ：北の砂れきの広場に、枯れた色の机 3 台と赤茶の机 1 台。西の土手を押さえる石積み（数は写真、場所は推定）
+  蝶ヶ岳ヒュッテ: [
+    good('table', -23.5, -18.6, 60, 2.2, 1.5, 0.72, 'grey'), good('table', -28.4, -15.4, 64, 2.2, 1.5, 0.72, 'grey'), good('table', -30.6, -20, 58, 2.2, 1.5, 0.72, 'grey'), good('table', -26.2, -21.6, 66, 1.9, 1.5, 0.72, 'dark'),
+    good('wall', -28.3, -4.6, 160, 12, 0.8, 1.7), good('tank', -12.2, -9.2, 66, 0.9, 0.9, 1.3),
+  ],
+  // 常念小屋：石畳の両わきの石垣、南の青緑の水タンク 2 つ、乗越の広場の机 3 台
+  常念小屋: [
+    good('wall', 0.8, 12.6, 27, 8, 0.8, 1.05), good('wall', 2.4, 0.4, 13, 5.6, 0.8, 0.85),
+    good('tank', 2.2, 21.6, 0, 2.5, 2.5, 1.9, 'teal'), good('tank', 1.6, 24.8, 0, 2.5, 2.5, 1.9, 'teal'),
+    good('table', 27.4, 5.2, 13, 1.9, 1.5, 0.72, 'grey'), good('table', 28.4, 8.6, 18, 1.9, 1.5, 0.72, 'grey'), good('table', 28.8, 12.2, 10, 1.9, 1.5, 0.72, 'grey'),
   ],
 };
 

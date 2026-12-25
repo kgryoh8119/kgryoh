@@ -29,6 +29,7 @@ describe('頂上の標識', () => {
   it('地図の注記がずれていた山は、三角点の所を頂上にする', () => {
     const t = T.alps;
     for (const n of Object.keys(PEAK_AT)) {
+      if (['蝶ヶ岳', '蝶槍', '常念岳'].includes(n)) continue; // 三角点の石を置かない山。5 m 標高でいちばん高い所（tests/jonen.test.ts）
       const p = t.places.find((q) => q.name === n && q.kind === 'peak')!, s = stoneSpot(t, p)!;
       expect(Math.hypot(p.x - s.x, p.z - s.z), n).toBeLessThan(3);
       expect(Math.hypot(p.top!.x - p.x, p.top!.z - p.z), n).toBeLessThan(20);

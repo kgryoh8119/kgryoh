@@ -7,7 +7,7 @@ import { siteRough } from './hutplace.ts';
 import { onYard } from './yards.ts';
 import { wetNoPlant } from './falls.ts';
 import { bareAt, gareAt } from './bare.ts';
-import { graniteAt } from './granite.ts';
+import { graniteAt, jonenBoulders } from './granite.ts';
 
 export const SCRUB_SP = 4;
 
@@ -23,6 +23,8 @@ export interface Scrub {
   sz: number;
   /** 15 m 格子の番号 */
   i: number;
+  /** 岩が積み重なる尾根（前常念岳）。まわりに小さめの岩も描く */
+  heap?: boolean;
 }
 /** 株の形（倍率 1 のとき）の、横と奥行きの半分 */
 export const PINE_RX = 0.78, PINE_RZ = 0.58;
@@ -33,12 +35,15 @@ export function scrubAt(t: Terrain, gx: number, gz: number): Scrub | null {
   if (x < 0 || z < 0 || x > t.width || z > t.depth) return null;
   const i = Math.min(t.nz - 1, Math.round(z / t.cell)) * t.nx + Math.min(t.nx - 1, Math.round(x / t.cell));
   const g = t.ground[i], r1 = hash2(gx, gz, 11);
-  if (t.trailDist[i] < 2.5) return null;
+  // 岩が積み重なる尾根では、道のすぐわきまで岩（道からの離れは、下で岩ごとに見る）
+  if (t.trailDist[i] < 2.5 && !((g === S.SCREE || g === S.ROCK) && jonenBoulders(t, x, z))) return null;
   // 小屋の敷地（建物・テラス・ヘリポートのならした所）と裸地には、生やさない・置かない
   if (g !== S.HAIMATSU && g !== S.SCREE && g !== S.ROCK) return null;
   if (t.sites && siteRough(t.sites, x, z) < 0.6) return null;
   if (wetNoPlant(t, x, z, 1.8) || onYard(t, x, z) || gareAt(t, x, z) > 0.4 || (g === S.HAIMATSU && graniteAt(t, x, z) > 0.45)) return null;
-  if (g === S.HAIMATSU && r1 < 0.72) {
+  // 前常念岳の尾根：大きな岩が重なり、すき間にハイマツが生える
+  const heap = (g === S.SCREE || g === S.ROCK) && jonenBoulders(t, x, z);
+  if (g === S.HAIMATSU ? r1 < 0.72 : heap && r1 < 0.1) {
     if (t.snow[i] > 0.6) return null; // 冬は雪の下
     // 小屋の前の砂れきの庭は、ふちまで株が入りこまない
     if (bareAt(t, x, z) > 0.02) return null;
@@ -53,10 +58,10 @@ export function scrubAt(t: Terrain, gx: number, gz: number): Scrub | null {
   }
   // 沢の石の帯（coverbands.ts）は、大小の石が重なる
   const bed = t.shrub?.[i] === COVER.BED;
-  if ((g === S.SCREE || g === S.ROCK) && r1 < (bed ? 0.85 : 0.3)) {
-    const s = 0.4 + (bed ? 1.8 : 1.4) * hash2(gx, gz, 17) ** 2;
-    if (bed && trailDistAt(t, x, z) < 1.1 + 0.6 * s) return null;
-    return { kind: 'rock', x, z, rot: r1 * 50, sx: s, sy: s, sz: s, i };
+  if ((g === S.SCREE || g === S.ROCK) && r1 < (heap ? 0.95 : bed ? 0.85 : 0.3)) {
+    const s = heap ? 0.8 + 2 * hash2(gx, gz, 17) ** 1.6 : 0.4 + (bed ? 1.8 : 1.4) * hash2(gx, gz, 17) ** 2;
+    if ((bed || heap) && trailDistAt(t, x, z) < 1.1 + 0.6 * s) return null;
+    return { kind: 'rock', x, z, rot: r1 * 50, sx: s, sy: s, sz: s, i, heap };
   }
   return null;
 }

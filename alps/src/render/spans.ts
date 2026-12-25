@@ -160,7 +160,45 @@ export function buildSpan(b: Buf, s: Span, t: Terrain, lod: 0 | 1, surf: (x: num
     if (hi) for (let i = 0; i < m; i++) { const u = (L * (i + 0.5)) / m, q = hash2(i, 5, seed), e = 0.05 * (hash2(i, 6, seed) - 0.5), y = deck(u) - 0.045 + 0.012 * (q - 0.5); log(P(u, y, -hw + e), P(u + 0.02 * (q - 0.5), y, hw + e), 0.05 + 0.008 * q, 0.047, top(q > 0.7 ? GREY_D : GREY), GREY_END); }
     else cross(0.3, 0.05, 0, GREY, GREY_D);
     if (hi) for (const e of [0, 1]) for (let i = 0; i < 6; i++) { const u = (e ? L + 0.15 : -0.15) + 0.3 * (hash2(i, e, 171) - 0.5), v = -hw - 0.15 + (2 * hw + 0.3) * (i / 5), [x, z] = spanXZ(s, u, v), g = 0.16 + 0.12 * hash2(i, e + 2, 171); stone(x, Math.min(deck(u) - 0.25, gy(u, v) + 0.1), z, g, i + e * 9, STONES[(i + e) % 4], 0.7); }
+  } else if (s.style === 'tsuri') {
+    // ---- 三股のつり橋：両岸に赤さびた丸い鉄の門柱、たるんだ主索と細いつり材、鉄網の床、金網の手すりと鉄管の笠木。両端はこけたコンクリートの段
+    const v0 = hw + 0.02, vp = hw + 0.18, h = s.rail[0], H = 4.4, n = Math.round(L / 1.5), at = (i: number) => (L * i) / n, IRON = C(118, 66, 54), GRID = C(98, 66, 58), WIRE = C(150, 154, 154), PIPE = C(168, 170, 168), MOSS = C(92, 96, 80);
+    const run = (u0: number, u1: number, y0: number, y1: number, v: number, r: number, col: THREE.Color, k = 1) => b.bar(P(u0, deck(u0) + y0, v), P(u1, deck(u1) + y1, v), r, col, k);
+    /** 主索の高さ（床から） */
+    const cy = (u: number) => { const f = u / L; return h + 0.35 + (H - h - 0.55) * (2 * f - 1) ** 2; };
+    // 床：細かな格子の鉄網。両わきに縦の形鋼
+    if (hi) for (let i = 0; i < Math.round(L / 0.25); i++) { const m = Math.round(L / 0.25), u = (L * (i + 0.5)) / m, d = (deck(Math.min(L, u + 0.1)) - deck(Math.max(0, u - 0.1))) / 0.2; b.box(P(u, deck(u) - 0.03, 0), [s.dx * (L / m / 2 - 0.006), d * (L / m / 2 - 0.006), s.dz * (L / m / 2 - 0.006)], Y(0.022), W(hw), top(GRID), 0.86 + 0.24 * hash2(i, 5, seed), true); }
+    else for (let i = 0; i < n; i += 2) { const u0 = at(i), u1 = at(Math.min(n, i + 2)); b.quad(P(u0, deck(u0), -hw), P(u0, deck(u0), hw), P(u1, deck(u1), hw), P(u1, deck(u1), -hw), top(GRID)); }
+    for (const e of [-1, 1]) {
+      const v = e * v0;
+      for (let i = 0; i < n; i++) {
+        const a = at(i), c = at(i + 1);
+        run(a, c, -0.1, -0.1, v, 0.06, IRON, 0.86); run(a, c, h, h, v, hi ? 0.03 : 0.04, PIPE);
+        b.bar(P(a, deck(a) + cy(a), v + e * 0.14), P(c, deck(c) + cy(c), v + e * 0.14), hi ? 0.018 : 0.026, CABLE);
+        if (hi) {
+          // 金網：ひし形の目
+          const m = 5, w = (c - a) / m;
+          for (let k = 0; k < m; k++) { const p = a + w * k, q = p + w; run(p, q, 0.02, h * 0.5, v, 0.006, WIRE); run(p, q, h * 0.5, h, v, 0.006, WIRE); run(p, q, h * 0.5, 0.02, v, 0.006, WIRE); run(p, q, h, h * 0.5, v, 0.006, WIRE); }
+        }
+      }
+      for (let i = 0; i <= n; i++) { const u = at(i); b.bar(P(u, deck(u) - 0.12, v), P(u, deck(u) + h, v), hi ? 0.022 : 0.03, PIPE, 0.9); if (i && i < n && (hi || i % 2)) b.bar(P(u, deck(u) + h, v), P(u, deck(u) + cy(u), v + e * 0.14), hi ? 0.009 : 0.016, CABLE); }
+      for (const q of [0, 1]) {
+        // 門柱と、後ろへ引くワイヤ
+        const u = q ? L + 0.35 : -0.35, y = q ? s.y1 : s.y0, o = q ? 1 : -1, g = gy(u + o * 5.5, e * 1.9);
+        b.tube([P(u, y - 0.5, e * vp), P(u, y + H, e * (vp - 0.04))], [0.15, 0.13], hi ? 12 : 6, IRON); b.box(P(u, y + H + 0.02, e * (vp - 0.04)), [s.dx * 0.17, 0, s.dz * 0.17], Y(0.03), W(0.17), top(IRON), 0.8);
+        b.bar(P(u, y + H - 0.1, e * vp), P(u + o * 5.5, g - 0.1, e * 1.9), hi ? 0.018 : 0.026, CABLE); b.bar(P(u, y + H - 0.1, e * vp), P(q ? L : 0, y + cy(0), v + e * 0.14), hi ? 0.018 : 0.026, CABLE);
+        b.box(P(u + o * 5.5, g, e * 1.9), [s.dx * 0.35, 0, s.dz * 0.35], Y(0.35), W(0.35), top(MOSS), 0.9);
+      }
+    }
+    if (hi) for (const u of [-0.35, L + 0.35]) b.bar(P(u, (u < 0 ? s.y0 : s.y1) + H - 0.5, -vp), P(u, (u < 0 ? s.y0 : s.y1) + H - 0.5, vp), 0.05, IRON);
+    abut(hw + 0.75, 1.7, MOSS, -0.03);
+    for (const e of [0, 1]) { const y = e ? s.y1 : s.y0, u = e ? L + 1.75 : -1.75, g = Math.min(gy(u, -1), gy(u, 1)) - 0.4; b.box(P(u, (y - 0.2 + g) / 2, 0), [s.dx * 0.35, 0, s.dz * 0.35], Y((y - 0.2 - g) / 2), W(hw + 0.9), top(MOSS), 0.9); }
   } else if (s.style === 'pier') {
+    // 片側に、木の杭と、たるんだロープ
+    for (const e of [0, 1]) if (s.rail[e]) {
+      const v = (e ? 1 : -1) * (hw + 0.08), n = Math.round(L / 2.2); let last: V3 | null = null;
+      for (let i = 0; i <= n; i++) { const u = (L * i) / n, a = P(u, deck(u) + s.rail[e], v); log(P(u, deck(u) - 0.3, v), a, 0.045, 0.04, GREY, GREY_END); const k: V3 = [a[0], a[1] - 0.08, a[2]]; if (last) { const m: V3 = [(k[0] + last[0]) / 2, (k[1] + last[1]) / 2 - 0.12, (k[2] + last[2]) / 2]; b.bar(last, m, 0.011, ROPE); b.bar(m, k, 0.011, ROPE); } last = k; }
+    }
     // ---- 岩の斜面の桟橋：縦の丸太 2 本に不ぞろいな板を横に打ち、谷側は斜めに組んだ丸太の脚、山側は岩に載せる
     for (const v of [-hw * 0.7, hw * 0.7]) log(P(-0.4, deck(0) - 0.12, v), P(L + 0.4, deck(L) - 0.12, v), 0.075, 0.065, GREY_D, GREY_END);
     const m = Math.round(L / 0.2);

@@ -659,6 +659,9 @@ export function addLandmarks(t: Terrain) {
     const a = r.posts[i - 1], b = r.posts[i], n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 5);
     for (let k = 0; k <= n; k++) clear(a.x + ((b.x - a.x) * k) / n, a.z + ((b.z - a.z) * k) / n, r.kind === 'gondola' ? 10 : 6);
   }
+  // 常念小屋の東（玄関から広場まで）は、低いハイマツだけ（空中写真と記録の写真）
+  const jo = t.region.id === 'alps' ? t.huts.find((h) => h.name === '常念小屋' && h.block?.def.main) : undefined;
+  if (jo) for (const [e, s, r] of [[14, -30, 12], [16, -10, 14], [14, 8, 14], [22, 22, 14], [36, 0, 12]]) clear(jo.x + e, jo.z + s, r);
   if (t.ichi) {
     // 堰堤と、水通しの上下の河原、道の側の草地
     for (let u = -6; u <= DAM.len + 4; u += 3) clear(DAM.a.x + DAM.ex * u, DAM.a.z + DAM.ez * u, 6);

@@ -141,6 +141,29 @@ export function rockBlocks(t: Terrain): (Tor & { set: number })[] {
 /** 道にかからない柱だけ（道の線は空中写真と 3〜5 m ずれるので、近すぎる物は外す） */
 export const finsOf = (t: Terrain, q: RockSet) => q.fins.filter(([e, s, a, b]) => trailDistAt(t, ...rockXZ(t, q, e, s)) > Math.max(a, b) + 1);
 
+/** 前常念岳から常念岳へ続く尾根：空中写真では、大きな岩が積み重なり、あいだをハイマツが埋める。南の草の斜面にも岩の帯が下りる */
+const JONEN: [number, number][] = [[15830, 11249], [15806, 11205], [15772, 11163], [15723, 11142], [15665, 11131], [15619, 11093], [15561, 11082], [15500, 11078], [15439, 11069], [15388, 11037], [15336, 11002], [15284, 10976], [15226, 10953], [15190, 10907], [15137, 10873], [15090, 10838], [15039, 10806], [14989, 10782], [14929, 10764], [14867, 10759]];
+/** 常念岳の頂から北の登り：常念乗越の少し上まで、岩の斜面をハイマツがまだらに埋める（空中写真）。頂のまわりは岩が積み重なる */
+const JONEN_N: [number, number][] = [[14790, 10880], [14797, 10866], [14842, 10812], [14856, 10750], [14843, 10670], [14808, 10589], [14765, 10516], [14756, 10441], [14748, 10361], [14760, 10285], [14748, 10225]];
+/** 上の 2 つの帯の近くか（おおまかな四角） */
+export const jonenNear = (t: Terrain, x: number, z: number, r: number): boolean => !!t.kappa && x > 14670 - r && x < 15890 + r && z > 10155 - r && z < 11330 + r;
+export function jonenBoulders(t: Terrain, x: number, z: number): boolean {
+  if (x < 14670 || x > 15890 || z < 10155 || z > 11330) return false;
+  for (let i = 1; i < JONEN_N.length; i++) {
+    const [ax, az] = JONEN_N[i - 1], dx = JONEN_N[i][0] - ax, dz = JONEN_N[i][1] - az, u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))), d = Math.hypot(x - ax - dx * u, z - az - dz * u);
+    if (d < (i < 3 ? 34 : 64) && t.noiseA(x / 22 + 3.1, z / 22 + 5) * 0.5 + 0.5 > (i < 3 ? 0.12 : 0.36 + d / 260)) return true;
+  }
+  if (x < 14850 || z < 10680) return false;
+  let d = 99, south = false;
+  for (let i = 1; i < JONEN.length; i++) {
+    const [ax, az] = JONEN[i - 1], dx = JONEN[i][0] - ax, dz = JONEN[i][1] - az, u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))), q = Math.hypot(x - ax - dx * u, z - az - dz * u);
+    if (q < d) { d = q; south = (z - az) * dx - (x - ax) * dz < 0; }
+  }
+  if (d > 70) return false;
+  // 尾根の上はほとんど岩。離れるほど、ハイマツ（北）と草（南）が増える
+  return t.noiseA(x / 34 + 7.3, z / 34) * 0.5 + 0.5 > (d < 14 ? 0.18 : 0.42 + (d / 70) * (south ? 0.3 : 0.2));
+}
+
 /** 北燕岳のほうの、砂れきの中に散らばる岩。道から離し、まわりより高い所に多く */
 export function granitePillars(t: Terrain): Tor[] {
   const out: Tor[] = [];
