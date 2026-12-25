@@ -22,7 +22,7 @@ import { bareAt, gareAt } from '../sim/bare.ts';
 import { onBare } from '../sim/landmarks.ts';
 import { cutAtYard, yardY } from '../sim/yardfence.ts';
 import { graniteAt, graniteRidge } from '../sim/granite.ts';
-import { sugoStone } from '../sim/sugoroku.ts';
+import { sugoRidge, sugoStone } from '../sim/sugoroku.ts';
 import { mayTread } from '../sim/yards.ts';
 import { hash2, treesNear } from '../sim/trees.ts';
 import { ladderLook } from '../sim/ridgegear.ts';
@@ -454,7 +454,7 @@ export function buildTrailDetail(
 
     // 燕岳の白い砂れきの上（草も段の石も少ない）
     const white = Float32Array.from({ length: n }, (_, q) => (t.season.id === 'winter' ? 0 : graniteAt(t, X[q], Zs[q])));
-    const shingle = Float32Array.from({ length: n }, (_, q) => (t.season.id === 'winter' ? 0 : sugoStone(t, X[q], Zs[q])));
+    const shingle = Float32Array.from({ length: n }, (_, q) => (t.season.id === 'winter' ? 0 : Math.max(sugoStone(t, X[q], Zs[q]), sugoRidge(t, X[q], Zs[q]) ? 0.7 : 0)));
     // ---- 横の幅（ギザギザ）と頂点
     const hw = new Float64Array(n);
     type PV = { k: number; y: number; c: THREE.Color; riser: boolean };
@@ -467,7 +467,7 @@ export function buildTrailDetail(
       if (onSnow[q]?.cut) c.lerp(CUT_SNOW, 0.75 + 0.25 * n1(SS[q] * 0.35, seed + 13));
       if (w?.conc && zn !== Z.SNOW) c.lerp(CONC, 0.94);
       if (w?.earth && w.form === 'path' && zn !== Z.SNOW) c.lerp(EARTH, 0.85);
-      if (shingle[q] > 0.3 && zn !== Z.SNOW) c.lerp(SHINGLE_WAY, 0.8);
+      if (shingle[q] > 0.3 && zn !== Z.SNOW) c.lerp(SHINGLE_WAY, 0.8 * shingle[q]);
       if (w?.pale && w.form === 'path' && zn !== Z.SNOW) c.lerp(PATH_SAND, white[q] > 0.4 ? 0.92 : 0.6);
       if (w && zn !== Z.SNOW && w.form !== 'path') {
         // 踏み面は土と石。ガレ場と砕けた石の所は、白っぽい石の色

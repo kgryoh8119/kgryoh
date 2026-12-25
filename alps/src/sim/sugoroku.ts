@@ -107,6 +107,8 @@ function sugoMap(): Uint8Array {
     map.fill(c >> 4, i, i + n);
     i += n;
   }
+  // 双六岳の頂上のまわり（約 22 m）は、空中写真では日かげで草に見えるが、登山記録の写真では小石と岩くず
+  for (let j = 0; j < G.nz; j++) for (let i = 0; i < G.nx; i++) if (Math.hypot(i * G.step + G.e0 + 6, j * G.step + G.s0 - 71) < 22) map[j * G.nx + i] = SUGO.STONE;
   return map;
 }
 const uv = (t: Terrain, x: number, z: number) => [(x - (G.lon - t.meta.lonW) * t.meta.mLon - G.e0) / G.step - 0.5, (z - (t.meta.latN - G.lat) * t.meta.mLat - G.s0) / G.step - 0.5];
@@ -125,6 +127,8 @@ export function sugoCell(t: Terrain, x: number, z: number): number {
   for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) n[sugoMap()[(j + b) * G.nx + i + a]]++;
   return n[3] > 4 ? SUGO.NONE : n.indexOf(Math.max(n[0], n[1], n[2]));
 }
+/** この稜線の中か（道の土の色を、灰色がかった小石の道にそろえる範囲） */
+export const sugoRidge = (t: Terrain, x: number, z: number) => sugoCell(t, x, z) !== SUGO.NONE;
 /** 灰色の小石の効き方（0〜1） */
 export function sugoStone(t: Terrain, x: number, z: number): number {
   if (t.region.id !== 'alps') return 0;
