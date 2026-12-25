@@ -5,6 +5,7 @@ import { heightAt, type HutBox, type Terrain } from '../sim/terrain.ts';
 import { polyDist, type YardPlan } from '../sim/hutplace.ts';
 import type { YardGood } from '../sim/hutsites.ts';
 import { hash2 } from '../sim/trees.ts';
+import { goodOut } from '../sim/yardfence.ts';
 import { Parts, type HutBuild } from './huts.ts';
 import { C } from './hutcolor.ts';
 
@@ -140,7 +141,7 @@ export function yardGeometry(P: Parts, hb: HutBox, y: YardPlan, t: Terrain): Req
   });
 
   const signs: NonNullable<HutBuild['signs']> = [];
-  if (!winter) for (const o of y.def.goods) good(o);
+  for (const o of y.def.goods) if (goodOut(t, y.hut, o)) good(o);
   return { signs, sand: top };
 
   /** 置いた物。u は長い辺（az の向き）、v はその右 */

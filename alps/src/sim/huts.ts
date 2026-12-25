@@ -1,10 +1,11 @@
 // 山小屋の設備（宿泊・テント場・水・売店・充電・風呂・診療所・冬期小屋）。
 // 設備があることを公式サイトや山の情報サイトで確かめられたものは verified に入れ、それ以外は「ゲーム上の設定」として扱う。
-// 実在の小屋の営業期間・料金・時刻・決まり・名物は入れない（指示書 11-1）。料金はどの小屋も同じゲームの値、人がいる季節は hutStaffed で決める。
-// 画面には「最新の営業情報は各小屋の公式サイトで確認してください」と出す
+// 実在の小屋の料金・時刻・決まり・名物は入れない（指示書 11-1）。料金はどの小屋も同じゲームの値。
+// 営業期間は、本人の希望で実物の月日に合わせた（hutopen.ts。2026 年の例）。画面には「各小屋の公式サイトで確認してください」と出す
 
 import { PRACTICE } from './practice.ts';
-import { fujiOpen, FUJI_ROUTES, type FujiRoute } from './fujirules.ts';
+import type { FujiRoute } from './fujirules.ts';
+import { openOn, type OpenDate } from './hutopen.ts';
 import type { RegionId } from './regions.ts';
 import type { SeasonDef } from './season.ts';
 
@@ -115,17 +116,11 @@ export const HUTS: HutInfo[] = [
 const byName = new Map(HUTS.map((h) => [h.name, h]));
 export const hutInfo = (name: string): HutInfo | undefined => byName.get(name) ?? PRACTICE.flatMap((r) => r.huts).find((h) => h.name === name);
 
-/** 山域に人のいる小屋があるかの、ゲームの決まり（実在の小屋の営業期間は入れない。指示書 11-1）。低い山は一年中、ほかは冬山のあいだ無人 */
-const ALL_YEAR: RegionId[] = ['takao', 'tanzawa'];
-
 /**
- * 小屋に人がいるか（泊まる・買う・食べるができるか）。山域と季節だけで決め、どの小屋も同じ。
- * 富士山だけは、登山道の開山期間（公に決まっている入山の決まり。fujirules.ts）に合わせる
+ * 小屋に人がいるか（泊まる・買う・食べるができるか）。小屋ごとの営業期間（hutopen.ts）と、その日の日付で決める。
+ * day は出発の日からの日数。高尾・丹沢は一年中、期間のわからない小屋は冬山のあいだだけ無人
  */
-export function hutStaffed(region: RegionId, se: Pick<SeasonDef, 'id' | 'month' | 'day'>, h?: HutInfo): boolean {
-  if (region === 'fuji') return (h?.trail ?? FUJI_ROUTES).some((r) => fujiOpen(r, se.month, se.day));
-  return ALL_YEAR.includes(region) || se.id !== 'winter';
-}
+export const hutStaffed = (region: RegionId, se: OpenDate, h?: HutInfo, day = 0): boolean => openOn(region, se, h, day);
 
 /** 診療所で手当てを受けられるか：夏山のあいだだけ（ゲームの決まり） */
 export const clinicOpen = (h: HutInfo, se: Pick<SeasonDef, 'id'>) => !!h.clinic && se.id === 'summer';

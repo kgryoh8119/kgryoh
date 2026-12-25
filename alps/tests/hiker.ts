@@ -116,7 +116,7 @@ function sleepHow(s: GameState): Action | null {
   const bag = has(s.gear, 'sleepingWinter') || has(s.gear, 'sleeping');
   if (!here.open && h?.winterRoom && bag && here.place.kind !== 'tentsite') return 'stay:winter';
   const site = here.place.kind === 'tentsite' || !!h?.tent;
-  if (site && !!tentOf(s.gear) && !tentFull(s, h?.name) && (here.open || s.season.id === 'winter')) return 'stay:tent';
+  if (site && !!tentOf(s.gear) && !tentFull(s, h?.name)) return 'stay:tent';
   return null;
 }
 
@@ -125,10 +125,10 @@ function canSleepAt(s: GameState, q: { kind: string; hut?: import('../src/sim/hu
   if (q.kind === 'trailhead') return true;
   const h = q.hut;
   if (!h) return q.kind === 'tentsite' && !!tentOf(s.gear);
-  const open = hutStaffed(s.terrain.region.id, s.season, h);
+  const open = hutStaffed(s.terrain.region.id, s.season, h, s.day);
   if (open && h.lodge && q.kind !== 'tentsite') return true;
   if (!open && h.winterRoom && (has(s.gear, 'sleepingWinter') || has(s.gear, 'sleeping'))) return true;
-  return !!h.tent && !!tentOf(s.gear) && (open || s.season.id === 'winter');
+  return !!h.tent && !!tentOf(s.gear);
 }
 
 /** この小屋に泊まるべきか：次に泊まれる所（か下山口）まで、明るいうちに着けない */

@@ -1,8 +1,10 @@
 // 予習のまとめ（指示書 10-5）：計画したコースの、区間の時間・危ない所・水と小屋・途中で下りられる道を、1 枚にまとめる中身。
-// 描くのは ui/plansheet.ts。小屋の営業時期・料金・予約の空きは書かない（各小屋の公式で確かめてもらう）
+// 描くのは ui/plansheet.ts。小屋は、その日に閉まっているかだけを書く。料金・予約の空きは書かない（各小屋の公式で確かめてもらう）
 import { courseH } from './app.ts';
 import type { Route } from './route.ts';
 import { escapes } from './safety.ts';
+import { hutStaffed } from './huts.ts';
+import type { SeasonDef } from './season.ts';
 import type { Place, Terrain } from './terrain.ts';
 
 /** 休憩を入れた倍率（引き返す時刻の計算 safety.ts と同じ） */
@@ -12,7 +14,7 @@ const short = (n: string) => n.replace(/（.*/, '');
 export interface SheetLeg { from: string; to: string; km: number; up: number; down: number; /** コースタイム（時間） */ h: number; /** 着く見込み（初日 0 時から、休憩こみ） */ eta: number; /** ここで泊まる */ night: boolean }
 export type HazardKind = 'ladder' | 'chain' | 'rock';
 export interface SheetHazard { kinds: HazardKind[]; /** 区間の長さ（m、道のり） */ len: number; alt: number; /** ルートの始まりからの距離（m） */ s: number; s1: number; near: string }
-export interface SheetWater { name: string; s: number; h: number; water: 'free' | 'buy' | null; stay: boolean; tent: boolean }
+export interface SheetWater { name: string; s: number; h: number; water: 'free' | 'buy' | null; stay: boolean; tent: boolean; /** 出発の日に閉まっている */ shut?: boolean }
 export interface PlanSheet { legs: SheetLeg[]; hazards: SheetHazard[]; /** 高低図の赤い所（まとめる前の区間） */ bands: SheetHazard[]; water: SheetWater[]; exits: { name: string; h: number }[]; gaps: { name: string; h: number }[]; /** 休憩こみで着く見込み */ goal: number }
 
 /** その点の道が、手を使う所か */
@@ -45,19 +47,19 @@ function hazardsOf(t: Terrain, r: Route, max = 9): SheetHazard[] {
 }
 
 /** ルートの上の小屋と水場 */
-function waterOf(t: Terrain, r: Route): SheetWater[] {
+function waterOf(t: Terrain, r: Route, se: SeasonDef): SheetWater[] {
   const out: SheetWater[] = [];
   for (const p of t.places) {
     if (!p.hut || p.kind !== 'hut') continue;
     let bi = -1, bd = 150;
     r.pts.forEach((q, i) => { const d = Math.hypot(q.x - p.x, q.z - p.z); if (d < bd - 1) { bd = d; bi = i; } });
     if (bi < 0) continue;
-    out.push({ name: short(p.name), s: r.pts[bi].s, h: courseH(r, bi), water: p.hut.water === null ? null : p.hut.water === 0 ? 'free' : 'buy', stay: !!p.hut.lodge && !p.hut.restOnly, tent: !!p.hut.tent });
+    out.push({ name: short(p.name), s: r.pts[bi].s, h: courseH(r, bi), water: p.hut.water === null ? null : p.hut.water === 0 ? 'free' : 'buy', stay: !!p.hut.lodge && !p.hut.restOnly, tent: !!p.hut.tent, shut: !hutStaffed(t.region.id, se, p.hut) || undefined });
   }
   return out.sort((a, b) => a.s - b.s);
 }
 
-export function planSheet(t: Terrain, r: Route, o: { startHour: number; /** 予約した小屋（夜の順） */ huts: (string | null)[]; nights: number }): PlanSheet {
+export function planSheet(t: Terrain, r: Route, o: { startHour: number; /** 予約した小屋（夜の順） */ huts: (string | null)[]; nights: number; season?: SeasonDef }): PlanSheet {
   // 区切る地点：コースの地点と、泊まる小屋
   type Stop = { p: Place; idx: number; night: boolean };
   const at: Stop[] = r.stops.map((p, i) => ({ p, idx: r.stopIdx[i], night: false }));
@@ -92,7 +94,7 @@ export function planSheet(t: Terrain, r: Route, o: { startHour: number; /** 予�
   for (const e of ex.exits) best.set(e.place.name, Math.min(best.get(e.place.name) ?? Infinity, e.h));
   const ends = [r.stops[0].name, r.stops[r.stops.length - 1].name];
   return {
-    legs, hazards: hazardsOf(t, r), bands: hazardsAt(t, r, 60), water: waterOf(t, r), goal: clock,
+    legs, hazards: hazardsOf(t, r), bands: hazardsAt(t, r, 60), water: waterOf(t, r, o.season ?? t.season), goal: clock,
     exits: [...best].filter(([n]) => !ends.includes(n)).map(([n, h]) => ({ name: short(n), h })),
     gaps: ex.gaps.map((g) => ({ name: g.name, h: g.h })),
   };

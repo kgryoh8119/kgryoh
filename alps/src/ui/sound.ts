@@ -702,7 +702,7 @@ export function createSound(audioDir = ''): Sound {
     if (gustT <= 0) { gustT = 1.5 + Math.random() * 4; gust = Math.random(); }
     // 小屋の中では、外の風と雨は壁の向こうでくぐもって聞こえる
     const room = s.inside, wall = room ? 0.35 : 1;
-    if (room) { roomSound(room, s.env.airC < 13, dt); if (!paused) hutPeople(s.clock, room.manned && s.season.id !== 'winter', dt); }
+    if (room) { roomSound(room, s.env.airC < 13, dt); if (!paused) hutPeople(s.clock, room.manned, dt); }
     // 突風は、来る前から低い音が近づいてくる
     const gq = s.wind.gust, rise = gq ? gq.add * 0.9 * Math.min(1, gq.t / GUST.warn) * (gq.t < GUST.warn ? 0.8 : 0.4) : 0;
     const wv = (s.env.windOut * (0.75 + 0.5 * gust) + rise) * wall;

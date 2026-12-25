@@ -23,6 +23,8 @@ export interface Deck { x: number; z: number; rot: number; hw: number; hd: numbe
 
 /** 石垣で囲んだ庭（世界の座標）。steps は上の端から下の端へ */
 export interface YardPlan {
+  /** 小屋の名前 */
+  hut: string;
   y: number;
   poly: [number, number][];
   edge: YardEdge[];
@@ -282,7 +284,7 @@ export function prepareHutSites(meta: { lonW: number; latN: number; mLon: number
     }
     if (site.yard) {
       const Y = site.yard, at = (e: number, s: number): [number, number] => [ax + e, az + s], poly = Y.poly.map(([e, s]) => at(e, s));
-      const plan: YardPlan = { y: Y.y, poly, edge: Y.poly.map((q) => q[2]), def: Y, at, box: [Infinity, Infinity, -Infinity, -Infinity] };
+      const plan: YardPlan = { hut: pl.name, y: Y.y, poly, edge: Y.poly.map((q) => q[2]), def: Y, at, box: [Infinity, Infinity, -Infinity, -Infinity] };
       const pts = poly.slice();
       if (Y.steps) {
         const [x0, z0] = at(...Y.steps.top), [x1, z1] = at(...Y.steps.foot), len = Math.hypot(x1 - x0, z1 - z0), y1 = nat(x1, z1);

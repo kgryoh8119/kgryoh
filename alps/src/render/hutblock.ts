@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { heightAt, trailDistAt, type HutBox, type Terrain } from '../sim/terrain.ts';
 import type { BlockInfo, Deck } from '../sim/hutplace.ts';
 import { hash2 } from '../sim/trees.ts';
+import { outAt } from '../sim/hutopen.ts';
 import { Parts, stairPlan, type HutBuild } from './huts.ts';
 import { C, P0 } from './hutcolor.ts';
 import { sansoGeometry } from './yarisanso.ts';
@@ -212,7 +213,7 @@ export function deckGeometry(P: Parts, hb: HutBox, d: Deck, t: Terrain) {
       for (const h of [0.35, 0.7]) box(W, 0.1, L, u1, d.y + h, v1, FRAME);
     }
   }
-  if (d.def.bare || t.season.id === 'winter') return;
+  if (d.def.bare || !outAt(t, hb.name)) return; // 閉まっている小屋は、机と長いすを中へしまう
   // テーブルと長いす
   const [dv, du] = d.def.kind === 'stone' ? [5.4, 5] : d.def.kind === 'gravel' ? [1.85, 3.2] : [2.6, 3.2];
   for (let v = -d.hd + 1.6; v <= d.hd - 1.4; v += dv) for (let u = -d.hw + 1.5; u <= d.hw - 1.3; u += du) {

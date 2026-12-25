@@ -11,7 +11,7 @@ import { shakeAmp } from '../sim/rockfall.ts';
 import { coverLine } from '../sim/cover.ts';
 import type { Rings } from './ground.ts';
 import type { GameState, GameEvent, Npc } from '../sim/state.ts';
-import { nearLight } from '../sim/moon.ts';
+import { hutLit } from '../sim/moon.ts';
 import type { WeatherKind } from '../sim/weather.ts';
 import { dayOfYear, sunPosition } from '../sim/season.ts';
 import { charaById, bodyScale } from '../sim/chara.ts';
@@ -1205,8 +1205,8 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     const day = U.uDay.value;
     if (s) glory.update(gl, gloryAt.set(s.player.x, s.player.y + 1.6, s.player.z), dt, day); else glory.mesh.visible = false;
     skyShow.update(s, cp, px, pz, dt, quality === 'low', roomOn);
-    // 小屋の窓：消灯のあとは入口の明かりだけ。無人の小屋のまわりでは灯らない
-    props.setNight(smoothstep(0.55, 0.1, day) * (s ? nearLight(terrain, px, pz, hour, s.season).lit : 1));
+    // 小屋の窓：消灯のあとは入口の明かりだけ。閉まっている小屋は、形を作るときに明かりを外してある（props.ts）
+    props.setNight(smoothstep(0.55, 0.1, day) * (s ? hutLit(terrain.region.id, hour) : 1));
     marks.setNight(smoothstep(0.55, 0.1, day));
     { const q = s?.season; if (q) { const [month, day] = monthDay(s!); rideDay.month = month; rideDay.day = day; rideDay.off = dayOf(q, s!.day).off; } marks.update(dt, hour, ground.inNear, px, pz, rideDay); }
     city.update({ sunElev: elev, clock: hour, over: U.uOvercast.value, seaY: sky.seaY, seaA: sky.seaK, px: renderer.getPixelRatio() * (renderer.domElement.clientHeight || 600) / 700, dt });

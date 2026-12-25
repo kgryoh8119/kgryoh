@@ -173,6 +173,8 @@ export interface HutBox {
   annex?: 1 | 2;
   /** 冬はない物（上高地のバス。道路が閉まる 11 月なかば〜4 月なかばは来ない） */
   summer?: boolean;
+  /** 小屋が前に出す物（机・長いす・のぼり）：その小屋の名前。閉まっている日と、机は雪の季節にない（hutopen.ts） */
+  out?: { hut: string; snow: boolean };
   /** 専用の形で描く建物の名前（render/okumiya.ts・render/kamiterm.ts） */
   own?: string;
   /** 実物の外形から置いた棟（hutsites.ts の表）。形は render/hutblock.ts で描く */

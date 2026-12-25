@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { dayOfYear, fallAt, leafAt, type SeasonDef } from '../sim/season.ts';
 import { leafCrowd } from '../sim/folk.ts';
+import { openAt, openKey, ownerOf, tentCrowd } from '../sim/hutopen.ts';
 import { nightMul } from '../sim/crowd.ts';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { clamp, smoothstep } from '../sim/noise.ts';
@@ -348,7 +349,15 @@ export function createProps(): Props {
   }
 
   // ---- 山小屋（形は huts.ts）
+  /** 閉まっている小屋：窓の明かりをなくす（負の値は雪の面の印なので残す） */
+  const dark = (g: THREE.BufferGeometry, hb: HutBox, t: Terrain) => {
+    if (openAt(t, ownerOf(hb))) return;
+    const a = g.getAttribute('aGlow').array as Float32Array;
+    for (let i = 0; i < a.length; i++) if (a[i] > 0) a[i] = 0;
+  };
+  let hutKey = '', hutDoy: number | undefined, hutSe: Terrain['season'] | undefined;
   function buildHuts(t: Terrain) {
+    hutKey = openKey(t);
     for (const h of hutMeshes) {
       group.remove(h.mesh);
       h.mesh.geometry.dispose();
@@ -373,6 +382,7 @@ export function createProps(): Props {
       }
       if (geos.length > 1) { b.geo = mergeGeometries(geos); for (const q of geos) q.dispose(); }
       if (clears.length > 1) b.clear = mergeGeometries(clears); else b.clear = clears[0];
+      dark(b.geo, hb, t);
       const mesh = new THREE.Mesh(b.geo, hutMat);
       mesh.position.set(hb.x, 0, hb.z);
       mesh.rotation.y = hb.rot;
@@ -686,7 +696,7 @@ export function createProps(): Props {
       if (p.kind !== 'tentsite' || Math.hypot(p.x - px, p.z - pz) > 900) continue;
       let k = 0;
       // 置き場所は sim/tents.ts（道・小屋・ヘリポート・水面を避けた平らな所）
-      for (const { x, z, ang, a } of tentSpots(t, p, p.name.includes('涸沢') ? t.season.crowd * (leafCrowd(t.season, 0) || 1) : t.season.crowd * nightMul(t.season, 0))) {
+      for (const { x, z, ang, a } of tentSpots(t, p, tentCrowd(t, p.tentOf) * (p.name.includes('涸沢') ? leafCrowd(t.season, 0) || 1 : nightMul(t.season, 0)))) {
         const near = inNear(x, z, 2);
         const ty = (near ? heightAt(t, x, z) : heightBase(t, x, z)) - 0.05;
         tentList.push({ near, x, y: ty, z, ang, turn: tentTurn(p, a), col: TENT_COL[k % TENT_COL.length] });
@@ -791,6 +801,9 @@ export function createProps(): Props {
   }
   function update(s: GameState, _dt: number, inNear: (x: number, z: number, m?: number) => boolean, surf: (x: number, z: number) => number) {
     const t = s.terrain;
+    // 小屋が開いた・閉まった日は、形を作り直す（旅の間に日付をまたいだとき）
+    if ((t.doy !== hutDoy || t.season !== hutSe) && openKey(t) !== hutKey) { buildHuts(t); lastCenter.set(-1e9, -1e9); }
+    hutDoy = t.doy; hutSe = t.season;
     // 小屋：近景の四角の中なら近景で描く
     for (const h of hutMeshes) {
       const near = inNear(h.hb.x, h.hb.z, h.reach + 2);

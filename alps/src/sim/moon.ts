@@ -93,11 +93,11 @@ export function limitMag(sky: number, moon: number, eye: number): number {
 export const hutLit = (region: RegionId, hour: number): number => region === 'fuji' ? 0.8 : hour >= 20 || hour < 4 ? 0.025 : 1;
 
 /** いちばん近い小屋の窓：明かり 0〜1（無人の小屋は 0）と距離（m） */
-export function nearLight(t: Terrain, x: number, z: number, hour: number, se: SeasonDef): { lit: number; d: number } {
+export function nearLight(t: Terrain, x: number, z: number, hour: number, se: SeasonDef, day = 0): { lit: number; d: number } {
   let d = Infinity, id = '';
   for (const h of t.huts) { const q = Math.hypot(h.x - x, h.z - z); if (q < d) { d = q; id = h.placeId; } }
   const hut = t.places.find((p) => p.id === id)?.hut;
-  return { lit: hut && !hutStaffed(t.region.id, se, hut) ? 0 : hutLit(t.region.id, hour), d };
+  return { lit: hut && !hutStaffed(t.region.id, se, hut, day) ? 0 : hutLit(t.region.id, hour), d };
 }
 /** 小屋の明かりで目がくらむ割合 0〜1。10 m より近いといちばん強く、80 m 離れると効かない（推定） */
 export const glare = (l: { lit: number; d: number }): number => {

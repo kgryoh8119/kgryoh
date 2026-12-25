@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { heightAt, insideHut, trailDistAt, type HutBox, type Terrain } from '../sim/terrain.ts';
 import type { BlockInfo } from '../sim/hutplace.ts';
 import { hash2 } from '../sim/trees.ts';
+import { openAt } from '../sim/hutopen.ts';
 import { deckEdges, fenceOut, fenceRun, stiltDecks, yardAxes } from '../sim/yardfence.ts';
 import { Parts, stairPlan, type HutBuild } from './huts.ts';
 import { deckGeometry } from './hutblock.ts';
@@ -392,7 +393,7 @@ export function sansoGeometry(hb: HutBox, info: BlockInfo, t: Terrain): HutBuild
 
 /** 本館の前の広場とまわり。形は本館の座標で返す */
 function yard(P: Parts, W: Faces, hb: HutBox, info: BlockInfo, t: Terrain) {
-  const winter = t.season.id === 'winter', c0 = Math.cos(hb.rot), s0 = Math.sin(hb.rot);
+  const winter = t.season.id === 'winter', open = openAt(t, hb.name), c0 = Math.cos(hb.rot), s0 = Math.sin(hb.rot);
   const loc = (x: number, z: number): [number, number] => { const dx = x - hb.x, dz = z - hb.z; return [dx * c0 - dz * s0, dx * s0 + dz * c0]; };
   const L3 = (x: number, y: number, z: number): P3 => { const [u, v] = loc(x, z); return [u, y, v]; };
   const def = info.def, ax = hb.x - def.e, az = hb.z - def.s;
@@ -441,6 +442,7 @@ function yard(P: Parts, W: Faces, hb: HutBox, info: BlockInfo, t: Terrain) {
       box(0.035, 0.12, l, k, Y + 0.9, E - 0.71, mul(TOP, 0.72));
       box(0.03, 0.09, l, k, Y + 0.53, E - 1.375, mul(TOP, 0.72));
       if (winter) { box(0.62, 0.16, l, k, Y + 1.06, E - 0.38, SNOW); box(0.34, 0.13, l, k, Y + 0.67, E - 1.2, SNOW); continue; }
+      if (!open) continue;
       // 机の上のカップと、長いすに置いたザック
       for (let j = 0; j < 2; j++) {
         if (hash2(i, j, 172) > 0.45) continue;
@@ -475,7 +477,7 @@ function yard(P: Parts, W: Faces, hb: HutBox, info: BlockInfo, t: Terrain) {
   }
 
   // ---- 玄関の両わきの壁ぎわ：赤茶の小さな机と長いす（山行記録の写真）
-  if (porch && !winter) for (const q of [-1, 1]) {
+  if (porch && open && !winter) for (const q of [-1, 1]) {
     const at2 = (a: number, o: number): [number, number] => [porch.x + nx * (q * (porch.hd + 0.95) + a) + ex * (o - porch.hw), porch.z + nz * (q * (porch.hd + 0.95) + a) + ez * (o - porch.hw)];
     if (!free(...at2(0, 1.4), 0.1, 1.1)) continue;
     const put = (w: number, h: number, l: number, a: number, y: number, o: number, c: Shade) => { const [u, v] = loc(...at2(a, o)); P.box(w, h, l, u, Y + 0.05 + y, v, c, 0, yaw); };

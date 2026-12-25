@@ -87,7 +87,7 @@ export function drawPlanSheet(t: Terrain, r: Route, o: SheetInfo): HTMLCanvasEle
     ...(o.turn ? [[`引き返す時刻：${short(o.turn.place)}に ${clock(o.turn.at)} まで`] as [string]] : []),
   ];
   const right: [string, string?][] = [
-    ...d.water.slice(0, 12).map((q): [string] => [`${(q.s / 1000).toFixed(1)} km　${q.name}：${[q.water === 'free' ? '水場あり' : q.water === 'buy' ? '水は買う' : '水なし', q.stay ? '宿泊' : '', q.tent ? 'テント場' : ''].filter(Boolean).join('・')}`]),
+    ...d.water.slice(0, 12).map((q): [string] => [`${(q.s / 1000).toFixed(1)} km　${q.name}：${[q.shut ? 'この日は閉まっている' : q.water === 'free' ? '水場あり' : q.water === 'buy' ? '水は買う' : '水なし', q.stay && !q.shut ? '宿泊' : '', q.tent ? 'テント場' : ''].filter(Boolean).join('・')}`]),
     ...(d.water.length ? [] : [['コースの上に小屋はありません。水は登山口で用意します'] as [string]]),
     ['営業の時期・水・料金は、各小屋の公式の案内で確かめる', SUB],
   ];

@@ -54,11 +54,13 @@ describe('水と行動食の目安', () => {
     }
   });
 
-  it('冬山は小屋が無人で、水を足せない区間が長くなる（人がいるのはほかの季節。ゲームの決まり）', () => {
+  it('小屋が閉まっている時期は、水を足せない区間が長くなる（営業期間 hutopen.ts）', () => {
     const su = supplyNeed(routeOf('nishikama'), SEASONS.summer, 2);
     const wi = supplyNeed(routeOf('nishikama'), SEASONS.winter, 2);
     expect(wi.legH).toBeGreaterThan(su.legH);
-    expect(supplyNeed(routeOf('nishikama'), SEASONS.spring, 2).legH).toBe(su.legH);
+    // 残雪のころは双六小屋も閉まっている。秋（紅葉のころ）は開いていて、夏と同じ
+    expect(supplyNeed(routeOf('nishikama'), SEASONS.spring, 2).legH).toBeGreaterThan(su.legH);
+    expect(supplyNeed(routeOf('nishikama'), SEASONS.autumn, 2).legH).toBe(su.legH);
   });
 
   it('冬はバーナーで雪を溶かせるので、長い区間でも持つのは 3 時間分まで', () => {

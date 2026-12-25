@@ -2,6 +2,7 @@
 import { trailDistAt, type HutBox, type Terrain } from './terrain.ts';
 import { yardPlanY, type Deck, type YardPlan } from './hutplace.ts';
 import type { YardGood } from './hutsites.ts';
+import { openAt, outAt } from './hutopen.ts';
 
 /** 広場の座標：k は北へ、o は東へ（m） */
 export function yardAxes(D: Deck) {
@@ -86,6 +87,8 @@ type Seg = [number, number, number, number];
 
 /** 庭に置く物の、長さ・幅の半分（m）。テーブルは両わきの座面まで */
 export const goodHalf = (g: YardGood): [number, number] => (g.k === 'table' ? [0.9, 0.75] : g.k === 'dial' ? [0.55, 0.55] : g.k === 'sign' ? [1.25, 0.5] : [(g.L ?? 2.4) / 2, 0.22]);
+/** 庭の物が出ているか：机と長いすは開いている日だけ。案内板と方位盤は、冬のほかはいつもある */
+export const goodOut = (t: Terrain, hut: string, g: YardGood) => (g.k !== 'sign' && g.k !== 'dial' ? outAt(t, hut) : t.season.id !== 'winter');
 /** 石垣で囲んだ庭の、ふち（段差のある所）と置いた物の外まわり */
 function planSegs(t: Terrain, y: YardPlan): Seg[] {
   const out: Seg[] = [];
@@ -93,18 +96,19 @@ function planSegs(t: Terrain, y: YardPlan): Seg[] {
     const [bx, bz] = y.poly[(i + 1) % y.poly.length];
     if (y.edge[i] !== 'open' && y.edge[i] !== 'hid') out.push([ax, az, bx, bz]);
   });
-  if (t.season.id === 'winter') return out;
   for (const g of y.def.goods) {
+    if (!goodOut(t, y.hut, g)) continue;
     const [x, z] = y.at(g.e, g.s), a = (g.az * Math.PI) / 180, lx = Math.sin(a), lz = -Math.cos(a), [h, w] = goodHalf(g);
     const p = (u: number, v: number): [number, number] => [x + lx * h * u - lz * w * v, z + lz * h * u + lx * w * v];
     out.push([...p(-1, -1), ...p(1, -1)], [...p(1, -1), ...p(1, 1)], [...p(1, 1), ...p(-1, 1)], [...p(-1, 1), ...p(-1, -1)]);
   }
   return out;
 }
-const cache = new WeakMap<HutBox[], Seg[]>();
+const cache = new WeakMap<HutBox[], { key: string; v: Seg[] }>();
 /** 柵とデッキの手すりの線分（世界の座標）。広場の柵が最初で、次に長いすの内側と両端 */
 export function yardFences(t: Terrain): Seg[] {
-  let v = cache.get(t.huts);
+  const old = cache.get(t.huts), key = (t.sites?.yards ?? []).map((y) => `${outAt(t, y.hut)}${openAt(t, y.hut)}`).join();
+  let v = old?.key === key ? old.v : undefined;
   if (!v) {
     v = [];
     for (const D of yardDecks(t)) {
@@ -115,7 +119,7 @@ export function yardFences(t: Terrain): Seg[] {
     }
     v.push(...deckEdges(t));
     for (const y of t.sites?.yards ?? []) v.push(...planSegs(t, y));
-    cache.set(t.huts, v);
+    cache.set(t.huts, { key, v });
   }
   return v;
 }

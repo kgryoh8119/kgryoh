@@ -3,7 +3,9 @@
 // 実際の予約先・空きは扱わない（各小屋の公式で確かめて予約する）
 import { courseH, lagText, phoneOn, signalOf } from './app.ts';
 import { hutStaffed } from './huts.ts';
+import { closedWhy } from './hutopen.ts';
 import { edgeCost, neighbors, outsideCost, Heap, type Route } from './route.ts';
+import type { RegionId } from './regions.ts';
 import { sunTimes, type SeasonDef } from './season.ts';
 import type { GameState } from './state.ts';
 import { fromLonLat, nearestTrail, type Place, type Terrain } from './terrain.ts';
@@ -32,11 +34,11 @@ export interface TurnPlan {
   near: boolean;
 }
 
-/** ルートの上にある、その季節に泊まれる小屋と、そこまでのコースタイム */
-export function hutsOnRoute(t: Terrain, r: Route, season: SeasonDef): { place: Place; h: number }[] {
+/** ルートの上にある、泊まれる設備の小屋（閉まっている日も）と、そこまでのコースタイム */
+export function lodgesOnRoute(t: Terrain, r: Route): { place: Place; h: number }[] {
   const out: { place: Place; h: number }[] = [];
   for (const p of t.places) {
-    if (p.kind !== 'hut' || !p.hut?.lodge || !hutStaffed(t.region.id, season, p.hut)) continue;
+    if (p.kind !== 'hut' || !p.hut?.lodge) continue;
     let bi = -1, bd = 150;
     // 往復の道では、行きに通る方を先に見つける
     r.pts.forEach((q, i) => { const d = Math.hypot(q.x - p.x, q.z - p.z); if (d < bd - 1) { bd = d; bi = i; } });
@@ -45,20 +47,53 @@ export function hutsOnRoute(t: Terrain, r: Route, season: SeasonDef): { place: P
   return out.sort((a, b) => a.h - b.h);
 }
 
-/** 泊まる小屋の案：15 時ごろまでに着ける、いちばん先の小屋。なければ次の小屋 */
-export function suggestHuts(t: Terrain, r: Route, season: SeasonDef, startHour: number, nights: number, plan = ''): string[] {
-  const huts = hutsOnRoute(t, r, season), out: string[] = [];
+type OnRoute = { place: Place; h: number };
+const openIn = (t: Terrain, season: SeasonDef, night: number) => (q: OnRoute) => hutStaffed(t.region.id, season, q.place.hut, night);
+/** そのうち、night 泊目（初日が 0）に営業している小屋 */
+export const hutsOnRoute = (t: Terrain, r: Route, season: SeasonDef, night = 0): OnRoute[] => lodgesOnRoute(t, r).filter(openIn(t, season, night));
+/** 泊まるつもりの夜に、ずっと閉まっている小屋と、そのわけ（「7月10日から」など） */
+export function shutOnRoute(t: Terrain, r: Route, season: SeasonDef, nights: number): { name: string; why: string }[] {
+  return lodgesOnRoute(t, r).filter((q) => Array.from({ length: Math.max(1, nights) }, (_, n) => n).every((n) => !openIn(t, season, n)(q)))
+    .map((q) => ({ name: q.place.name, why: closedWhy(t.region.id, season, q.place.hut!, 0) }));
+}
+
+/** 閉まっている小屋をとばして歩く区間が、コースタイムでこれより長いときは、手前のテント場に泊まる（推定） */
+export const LONG_H = 9;
+/** 開いている小屋だけに泊まって歩くとき、いちばん長い 1 日のコースタイム（いちばん楽な分け方で）。泊まれる小屋が足りなければ Infinity */
+export function longestDay(r: Route, open: (q: Route['stops'][number], night: number) => boolean, nights: number): number {
+  const mid = r.stops.flatMap((q, i) => (i && i < r.stops.length - 1 && q.hut?.lodge && q.kind !== 'tentsite' ? [{ q, h: r.stopH[i] }] : [])), at = [0, ...mid.map((m) => m.h), r.stopH[r.stopH.length - 1]], n = at.length;
+  let best = at.map((_, i) => (i ? Infinity : 0));
+  // d 日目の終わりに居られるのは、下山口か、その夜に開いている小屋
+  for (let d = 0; d <= nights; d++) best = at.map((h, i) => (i < n - 1 && !(i && open(mid[i - 1].q, d)) ? Infinity : Math.min(...at.slice(0, i + 1).map((g, j) => Math.max(best[j], h - g)))));
+  return best[n - 1];
+}
+
+/** 開いている小屋だけでは 1 日が長すぎて、テント場に泊まる夜がいるか */
+export function mustCamp(r: Route, region: RegionId, season: SeasonDef, nights: number): boolean {
+  return longestDay(r, (q, n) => hutStaffed(region, season, q.hut, n), nights) > Math.max(LONG_H, longestDay(r, () => true, nights) + 0.5);
+}
+
+/**
+ * 泊まる小屋の案：15 時ごろまでに着ける、いちばん先の小屋。なければ次の小屋。
+ * 開いている小屋が遠すぎる夜は null（閉まっている小屋のテント場に泊まる）
+ */
+export function suggestHuts(t: Terrain, r: Route, season: SeasonDef, startHour: number, nights: number, plan = ''): (string | null)[] {
+  const all = lodgesOnRoute(t, r), huts = all.filter((q) => Array.from({ length: nights }, (_, n) => n).some((n) => openIn(t, season, n)(q))), out: (string | null)[] = [];
+  if (!huts.length) return out;
+  const long = mustCamp(r, t.region.id, season, nights);
   // コースのおすすめの行程に小屋の名前があれば、それに従う
   const named = huts.filter((q) => plan.includes(q.place.name)).sort((a, b) => plan.indexOf(a.place.name) - plan.indexOf(b.place.name));
-  if (nights && named.length >= nights) return named.slice(0, nights).map((q) => q.place.name);
+  if (nights && named.length >= nights && named.slice(0, nights).every((q, n) => openIn(t, season, n)(q))) return named.slice(0, nights).map((q) => q.place.name);
   let c = 0, clock = startHour;
   for (let n = 0; n < nights; n++) {
-    const ahead = huts.filter((q) => q.h > c + 0.6 && q.h < r.hours - 0.3);
-    if (!ahead.length) break;
+    const next = (q: OnRoute) => q.h > c + 0.6 && q.h < r.hours - 0.3, ahead = all.filter((q) => next(q) && openIn(t, season, n)(q));
     // 残りの夜で均等に歩けるように、泊数の多い計画では手前の小屋に泊まる
     const room = Math.min((15 - clock) / REST, n === 0 && nights === 1 ? Infinity : ((r.hours - c) / (nights - n + 1)) * 1.25);
-    const pick = [...ahead].reverse().find((q) => q.h - c <= room) ?? ahead[0];
-    out.push(pick.place.name); c = pick.h; clock = 5.5;
+    const best = (L: OnRoute[]) => [...L].reverse().find((q) => q.h - c <= room) ?? L[0], pick = best(ahead);
+    // 開いている小屋まで遠すぎるなら、閉まっている小屋のテント場まで
+    const camp = !pick || (long && pick.h - c > LONG_H) ? best(all.filter((q) => next(q) && q.place.hut!.tent)) : undefined;
+    if (camp && (!pick || camp.h < pick.h)) { out.push(null); c = camp.h; } else if (pick) { out.push(pick.place.name); c = pick.h; } else break;
+    clock = 5.5;
   }
   return out;
 }

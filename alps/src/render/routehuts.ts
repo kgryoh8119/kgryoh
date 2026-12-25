@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { heightAt, trailDistAt, type HutBox, type Terrain } from '../sim/terrain.ts';
 import { ANNEX_SCAFFOLD, ROUTE_HUTS, SCAFFOLD_GAP, SEATS, horiFence, SEAT_GAP, frontSide, routeBld, seatKey } from '../sim/routehuts.ts';
 import { hash2 } from '../sim/trees.ts';
+import { openAt, outAt, ownerOf } from '../sim/hutopen.ts';
 import { Parts, stairPlan, type HutBuild } from './huts.ts';
 import { C, P0 } from './hutcolor.ts';
 import type { BlockInfo } from '../sim/hutplace.ts';
@@ -30,6 +31,9 @@ export class Carpenter {
   P = new Parts();
   W = new Faces();
   winter: boolean;
+  /** 開いている日か、前に机や日よけを出しているか（sim/hutopen.ts） */
+  open: boolean;
+  out: boolean;
   /** 建物の箱：正面の幅の半分、奥行きの半分 */
   hu: number;
   hv: number;
@@ -44,6 +48,7 @@ export class Carpenter {
     this.hu = front[0] ? hb.hd : hb.hw; this.hv = front[0] ? hb.hw : hb.hd;
     this.F = hb.floor;
     this.winter = t.season.id === 'winter';
+    this.open = openAt(t, ownerOf(hb)); this.out = outAt(t, ownerOf(hb));
   }
   /** 図の座標 → 建物の座標 */
   loc(u: number, v: number): [number, number] { const [a, b] = this.front; return [u * b + v * a, -u * a + v * b]; }
@@ -236,13 +241,14 @@ export class Carpenter {
   }
   /** 机と両わきのベンチ。a は机の長い向き（図の u からの角度） */
   table(u: number, v: number, a: number, col: THREE.Color, len = 1.7, y?: number) {
-    if (this.winter) return;
+    if (!this.out) return;
     const Y = y ?? this.g(u, v), c = Math.cos(a), s = Math.sin(a), at = (p: number, q: number): [number, number] => [u + p * c + q * s, v - p * s + q * c];
     const put = (w: number, h: number, d: number, p: number, dy: number, q: number, k = 1) => { const [x, z] = at(p, q); this.box(w, h, d, x, Y + dy, z, mul(col, k), 0, a); };
     put(len, 0.06, 0.74, 0, 0.71, 0, 1.04);
     for (const e of [-1, 1]) { put(0.09, 0.7, 0.6, e * (len / 2 - 0.25), 0.34, 0, 0.8); put(len, 0.05, 0.26, 0, 0.42, e * 0.66); for (const p of [-1, 1]) put(0.08, 0.42, 0.22, p * (len / 2 - 0.25), 0.2, e * 0.66, 0.8); }
   }
   bench(u: number, v: number, a: number, col: THREE.Color, len = 1.7, y?: number) {
+    if (!this.open) return;
     const Y = y ?? this.g(u, v), c = Math.cos(a), s = Math.sin(a);
     this.box(len, 0.07, 0.34, u, Y + 0.42, v, this.winter ? SNOWC : col, 0, a);
     for (const e of [-1, 1]) this.box(0.1, 0.42, 0.28, u + e * (len / 2 - 0.22) * c, Y + 0.2, v - e * (len / 2 - 0.22) * s, mul(col, 0.78), 0, a);
@@ -584,7 +590,7 @@ const BLOCK: Record<string, (K: Carpenter, info: BlockInfo) => HutBuild['board']
     for (const u of [vr.u0 + 0.1, -2.2, 2.2, vr.u1 - 0.1]) K.box(0.18, 2.6, 0.18, u, F + 1.3, vr.v1 - 0.12, mul(INK, 1.2));
     // 1 階：玄関と、大きな窓。右の窓の前に白い日よけ
     K.door(all, 'F', -0.2, F, 2.4, 2.1, PALE, INK, 4, 0.75); K.win(all, 'F', -4.4, F + 1.4, 3, 1.3, PALE, 3); K.win(all, 'F', 4.2, F + 1.4, 3.4, 1.3, PALE, 4);
-    if (!K.winter) {
+    if (K.out) {
       const a0 = 2.3, a1 = 6.2;
       K.slab([a0, F + 2.05, hv + 3.3], [a1, F + 2.05, hv + 3.3], [a1, F + 2.55, hv + 1.3], [a0, F + 2.55, hv + 1.3], { col: C(236, 234, 226), edge: C(228, 226, 218), pitch: 0.25, along: 'u', th: 0.03, seam: 0.65 });
       for (const u of [a0 + 0.08, a1 - 0.08]) K.tube(u, hv + 3.2, F - 0.1, F + 2.05, 0.035, PALE, 6);
@@ -613,7 +619,7 @@ const BLOCK: Record<string, (K: Carpenter, info: BlockInfo) => HutBuild['board']
     K.box(4.2, 0.18, 0.14, 0, y - 0.04, hv + o - 0.25, FR);
     K.steps(0, hv, F, STONE, 3);
     // 広場の丸太のベンチ
-    if (!K.winter) for (const [u, v, a] of [[-4.4, hv + 5, 0.1], [4.2, hv + 5.6, -0.12], [-1, hv + 8.8, 0.04], [3.8, hv + 9.6, 0.3]]) logBench(K, u, v, a);
+    if (K.out) for (const [u, v, a] of [[-4.4, hv + 5, 0.1], [4.2, hv + 5.6, -0.12], [-1, hv + 8.8, 0.04], [3.8, hv + 9.6, 0.3]]) logBench(K, u, v, a);
     return K.sign(r, 'F', 0, F + 3.6, 3, 0.5, true);
   },
   // 横尾のトイレ：明るい茶の板、大きな三角の妻、丸石の腰壁、石段
@@ -799,7 +805,8 @@ const OWN: Record<string, (K: Carpenter) => void> = {
     K.steps(-0.9, hv, F, STONE, 1.5);
     K.flue(2.6, -1, F + 2.8, F + 4.1, C(110, 108, 106));
     for (const [u0, u1, v0, v1] of [[-hu - 6.5, -hu - 1.4, 1.2, 1.65], [hu + 1.4, hu + 7, -1.6, -1.15], [-hu - 5.6, -hu - 1.2, -4.6, -4.15]]) wallRun(K, u0, u1, (v0 + v1) / 2, 0.55);
-    // 水場：板の台の流しと、青いホース
+    // 水場：板の台の流しと、青いホース。小屋の人が引くので、閉まっている間はない
+    if (!K.out) return;
     const u = hu + 2.4, v = hv + 0.4, y = K.g(u, v), HOSE = T(70, 116, 160);
     for (const a of [-0.5, 0.5]) for (const b of [-0.24, 0.24]) K.box(0.08, 0.7, 0.08, u + a, y + 0.3, v + b, WOOD);
     K.box(1.3, 0.16, 0.62, u, y + 0.7, v, SILVER); K.box(1.14, 0.02, 0.48, u, y + 0.785, v, C(96, 128, 142));
@@ -971,10 +978,10 @@ export function buildRouteBld(b: Buf, hb: HutBox, near: boolean, t: Terrain, sno
     const q = FAR_LOOK[hb.own!], r: Rect = { u0: -K.hu, u1: K.hu, v0: -K.hv, v1: K.hv }, col = snow ? SNOWC : q.roof;
     K.mass(r, hb.y - 0.8, K.F + hb.height - hb.y + 0.8, { mat: 'plain', col: q.wall }, { col, edge: mul(q.roof, 0.8), pitch: q.pitch, along: 'u', ov: 0.6 });
   }
-  const geo = K.done().geo, P = geo.attributes.position, c = geo.attributes.color, g = geo.attributes.aGlow, cs = Math.cos(hb.rot), sn = Math.sin(hb.rot), i0 = b.pos.length / 3;
+  const lit = openAt(t, ownerOf(hb)), geo = K.done().geo, P = geo.attributes.position, c = geo.attributes.color, g = geo.attributes.aGlow, cs = Math.cos(hb.rot), sn = Math.sin(hb.rot), i0 = b.pos.length / 3;
   for (let i = 0; i < P.count; i++) {
     const x = P.getX(i), z = P.getZ(i);
-    b.pos.push(hb.x + x * cs + z * sn, P.getY(i), hb.z - x * sn + z * cs); b.col.push(c.getX(i), c.getY(i), c.getZ(i)); b.glow.push(g.getX(i)); b.idx.push(i0 + i);
+    b.pos.push(hb.x + x * cs + z * sn, P.getY(i), hb.z - x * sn + z * cs); b.col.push(c.getX(i), c.getY(i), c.getZ(i)); b.glow.push(lit ? g.getX(i) : Math.min(0, g.getX(i))); b.idx.push(i0 + i);
   }
   geo.dispose();
 }

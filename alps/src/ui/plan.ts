@@ -5,7 +5,8 @@ import { planSheet } from '../sim/plansheet.ts';
 import type { Prep } from '../sim/app.ts';
 import { packsTent } from '../sim/camp.ts';
 import { dayOfYear, fallsOf, SEASON_ORDER, fallOfDate, sunTimes, withDate, withFall, type Fall, type SeasonId } from '../sim/season.ts';
-import { clockOf, escapes, hutsOnRoute, suggestHuts, suggestTurn } from '../sim/safety.ts';
+import { clockOf, escapes, hutsOnRoute, lodgesOnRoute, shutOnRoute, suggestHuts, suggestTurn } from '../sim/safety.ts';
+import { OPEN_NOTE, closedText } from '../sim/hutopen.ts';
 import { snowRatio, snowRoute, standardFor } from '../sim/stdtime.ts';
 import { FUJI_RULE, fujiEntry } from '../sim/fujirules.ts';
 import { REGIONS, regionById, seasonOf, type RegionId } from '../sim/regions.ts';
@@ -502,9 +503,9 @@ export function createPlanUi(opts: {
     if (!r) return none;
     const se = withDate(withFall(seasonOf(terrain.region, p.season), fallOf(p), terrain.region.id), onDate(p)), c = p.course === 'custom' ? null : courseById(p.course);
     const sp = c ? seasonPlan(c, p.season) : null;
-    const nights = p.stay === 'hut' ? p.nights : 0, on = hutsOnRoute(terrain, r, se).map((q) => q.place.name);
+    const T = terrain, nights = p.stay === 'hut' ? p.nights : 0, on = Array.from({ length: nights }, (_, i) => hutsOnRoute(T, r, se, i).map((q) => q.place.name));
     const def = suggestHuts(terrain, r, se, p.startHour, nights, sp?.nights === nights ? sp.plan : '');
-    const book = Array.from({ length: nights }, (_, i) => { const h = p.huts?.[i]; return h === null ? null : h && on.includes(h) ? h : def[i] ?? null; });
+    const book = Array.from({ length: nights }, (_, i) => { const h = p.huts?.[i]; return h === null ? null : h && on[i].includes(h) ? h : def[i] ?? null; });
     const suggest = suggestTurn(terrain, r, se, p.startHour, planTargets(p, terrain), book[0] ?? null);
     // 冬・残雪期の行程には、決まった「引き返す時刻」がある
     if (suggest && sp?.turnBack !== undefined) suggest.at = sp.turnBack;
@@ -520,11 +521,19 @@ export function createPlanUi(opts: {
       kids.push(l);
     };
     if (plan.stay === 'hut' && plan.nights) {
-      const huts = hutsOnRoute(terrain!, r, season());
+      const se = season(), T = terrain!, lodges = lodgesOnRoute(T, r), open = sf.book.map((_, i) => hutsOnRoute(T, r, se, i)), some = open.some((q) => q.length), tent = !!recommended().need?.closed;
       sf.book.forEach((cur, i) => sel(`🛏 ${i + 1} 泊目の予約`,
-        `<option value="">予約しない</option>${huts.map((q) => `<option${q.place.name === cur ? ' selected' : ''} value="${esc(q.place.name)}">${esc(q.place.name)}（登山口から ${hm(q.h)}）</option>`).join('')}`,
+        `<option value="">予約しない</option>${lodges.map((q) => !open[i].some((k) => k.place === q.place) ? `<option disabled>${esc(q.place.name)}：${esc(closedText(T.region.id, se, q.place.hut!, i))}</option>` : `<option${q.place.name === cur ? ' selected' : ''} value="${esc(q.place.name)}">${esc(q.place.name)}（登山口から ${hm(q.h)}）</option>`).join('')}`,
         (v) => { plan.huts = sf.book.map((b, k) => (k === i ? v || null : b)); }));
-      kids.push(`<p class="note">${huts.length ? '予約がないと、泊まれても眠りが浅くなります。着けないときは、Mt.app から取り消しの連絡を。' : 'この季節、コースの上の小屋は無人です（ゲームの設定）。'}本当に登るときは、最新の営業情報を各小屋の公式サイトで確認して、予約してください。</p>`);
+      // 選んでいた小屋が、日付を変えて閉まっている日になったとき
+      plan.huts?.slice(0, plan.nights).forEach((h, i) => {
+        const q = h && !open[i].some((k) => k.place.name === h) ? lodges.find((k) => k.place.name === h) : undefined;
+        if (q) kids.push(`<p class="note lock">⚠ ${i + 1} 泊目の${esc(q.place.name)}：${esc(closedText(T.region.id, se, q.place.hut!, i))}。開いている小屋を選び直してください</p>`);
+      });
+      const shut = shutOnRoute(T, r, se, plan.nights);
+      if (shut.length) kids.push(`<p class="note">🚪 この日は営業していない小屋：${esc(shut.map((q) => (q.why ? `${q.name}（${q.why}）` : q.name)).join('・'))}</p>`);
+      if (tent && some) kids.push('<p class="note lock">⛺ 開いている小屋だけでは 1 日が長すぎるので、テント場に泊まる夜があります。おまかせの持ち物に、テント・寝袋・食事を入れます</p>');
+      kids.push(`<p class="note">${some ? '予約がないと、泊まれても眠りが浅くなります。着けないときは、Mt.app から取り消しの連絡を。' : 'この日、コースの上の小屋はどこも閉まっています。テント場か冬期小屋に泊まります。'}${OPEN_NOTE}</p>`);
     }
     // 小屋の夕食に間に合うか（10-6）
     if (plan.stay === 'hut' && plan.nights) {
@@ -609,7 +618,7 @@ export function createPlanUi(opts: {
   const owned = () => opts.locker().owned;
 
   /** おすすめの持ち物（計画は変えない） */
-  function recommended(): { packing: Packing; pack: number } {
+  function recommended(): { packing: Packing; pack: number; need: SupplyNeed | null } {
     // 季節と泊まり方のおすすめに、コースの長さ（水を足せない区間）に合わせた水と行動食
     const rt = curRoute();
     // 雪のない低い山の春・冬は、秋の持ち物をもとにする（アイゼン・ピッケルはいらない）。水と小屋に人がいるかは、その季節で見る
@@ -621,7 +630,7 @@ export function createPlanUi(opts: {
     if (helm) r.packing.helmet = 1; else delete r.packing.helmet;
     // 持っていない害獣対策の道具は入れない
     for (const id of WEAPONS) if (id !== 'bell' && !owned().includes(id)) delete r.packing[id];
-    return { packing: r.packing, pack: fitPack(owned(), r.pack) };
+    return { packing: r.packing, pack: fitPack(owned(), r.pack), need: r.need };
   }
 
   /** パッキングの画面を開いたときの、身につける物（「いま」の装備）。見た目のタブで比べる */
@@ -749,7 +758,7 @@ export function createPlanUi(opts: {
     body.appendChild(section('季節',
       grid(false, ...SEASON_ORDER.map((id) => {
         const se = seasonOf(regionById(region), id);
-        const note = region !== 'alps' ? se.note : id === 'summer' ? '花と雪渓。混雑・夕立に注意' : id === 'autumn' ? '紅葉。朝晩は氷点下も' : id === 'rainy' ? '雨が続き、沢が増水。雪渓も大きい' : id === 'spring' ? '雪が多く残る。ピッケル・アイゼン必須' : '上級者向け。吹雪・深い雪・小屋は無人（ゲームの設定）';
+        const note = region !== 'alps' ? se.note : id === 'summer' ? '花と雪渓。混雑・夕立に注意' : id === 'autumn' ? '紅葉。朝晩は氷点下も' : id === 'rainy' ? '雨が続き、沢が増水。雪渓も大きい' : id === 'spring' ? '雪が多く残る。ピッケル・アイゼン必須' : '上級者向け。吹雪・深い雪・ほとんどの小屋は閉まる';
         return opt(`<b>${esc(se.label)}</b><small>${se.month}/${se.day}〜・${note}</small>`, plan.season === id, () => {
           plan.season = id; noDate();
           // 季節を変えたら、選んでいるコースの行程もその季節のものにする（冬は冬用の行程）

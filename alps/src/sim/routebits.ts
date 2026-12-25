@@ -46,10 +46,10 @@ const PAINT: readonly At[] = [
  */
 export type RouteBitKind = 'gate' | 'net' | 'trisign' | 'depot' | 'falls' | 'statue' | 'treetag' | 'stake' | 'stick' | 'seat' | 'desk' | 'board' | 'mark' | 'nobori' | 'postbox' | 'sankaku' | 'logrow' | 'cable' | 'num' | 'low' | 'log' | 'pillar' | 'guide' | 'fence' | 'tap' | 'gabion' | 'wall' | 'plank' | 'paint' | 'cairn' | 'pylon' | 'drum' | 'natural';
 /** yaw は正面の向き（道の側）。長い物（len）は、正面に向かって横に長い */
-export interface RouteBit { kind: RouteBitKind; x: number; z: number; yaw: number; len: number; text?: string; /** 壁に掛けた板（柱なし） */ hang?: boolean; /** 板の地の色 */ look?: BoardLook; /** 板の高さ（m）と、まん中の地面からの高さ */ h?: number; up?: number; /** ケーブル：両端の標高 */ y0?: number; y1?: number }
+export interface RouteBit { /** この小屋が開いている日だけ出す */ hut?: string; kind: RouteBitKind; x: number; z: number; yaw: number; len: number; text?: string; /** 壁に掛けた板（柱なし） */ hang?: boolean; /** 板の地の色 */ look?: BoardLook; /** 板の高さ（m）と、まん中の地面からの高さ */ h?: number; up?: number; /** ケーブル：両端の標高 */ y0?: number; y1?: number }
 export type BoardLook = 'green' | 'brown' | 'wood' | 'white' | 'yellow' | 'red' | 'warn' | 'plate';
 
-interface Def { /** 道の曲がりに沿って置く（on は道の上の距離） */ bend?: boolean; kind: RouteBitKind; at: At; /** 登りで右へ（負は左へ、m） */ off: number; /** 登りの先へ（m） */ on?: number; len?: number; text?: string; hang?: boolean; /** 正面を道の向きにそろえる（門柱・渡し板） */ along?: boolean; /** 正面の方位（度）。なければ道の側 */ face?: number; look?: BoardLook; h?: number; up?: number }
+interface Def { hut?: string; /** 道の曲がりに沿って置く（on は道の上の距離） */ bend?: boolean; kind: RouteBitKind; at: At; /** 登りで右へ（負は左へ、m） */ off: number; /** 登りの先へ（m） */ on?: number; len?: number; text?: string; hang?: boolean; /** 正面を道の向きにそろえる（門柱・渡し板） */ along?: boolean; /** 正面の方位（度）。なければ道の側 */ face?: number; look?: BoardLook; h?: number; up?: number }
 const DEFS: Record<string, Def[]> = {
   tanigawa: [
     // 肩の広場のケルン（位置は空中写真の影から推定）。上の矢羽は 5 枚
@@ -122,7 +122,7 @@ const DEFS: Record<string, Def[]> = {
     { kind: 'board', at: [36.392697, 137.727147, 344], off: 1.6, len: 0.62, h: 0.34, up: 1.05, face: 178, look: 'white', text: '合戦小屋まで\nあと5分' },
     // 合戦小屋の前：緑の案内の板と、青いのぼり
     { kind: 'board', at: [36.393574, 137.726924, 0], off: 7.4, on: 2.9, face: 38, len: 1.9, h: 1.1, up: 1.45, look: 'green', text: '中房温泉 3.8KM 下り約2.5時間\n合戦小屋 2350米\n燕山荘 1.7KM 上り約1.5時間' },
-    { kind: 'nobori', at: [36.393574, 137.726924, 0], off: 6.1, on: 3.4, face: 38, text: 'うどん' },
+    { kind: 'nobori', at: [36.393574, 137.726924, 0], off: 6.1, on: 3.4, face: 38, text: 'うどん', hut: '合戦小屋' },
     // 合戦沢ノ頭：石で囲んだ三角点（2488 m）
     { kind: 'sankaku', at: [36.395371, 137.725384, 291], off: 2.3 },
     // 燕山荘のテント場：段の土留めの丸太（空中写真の濃い線）
@@ -222,7 +222,7 @@ export function routeBits(t: Terrain): RouteBit[] {
     const p = q.kind === 'gabion' || q.bend ? along(t, q) : besideXZ(t.meta, q.at, q.off, q.on);
     // 正面：道の側。along は登ってくる人の側
     const f = q.face !== undefined ? [Math.sin((q.face * Math.PI) / 180), -Math.cos((q.face * Math.PI) / 180)] : q.along ? [-p.dx, -p.dz] : q.off > 0 ? [p.dz, -p.dx] : [-p.dz, p.dx];
-    out.push({ kind: q.kind, x: p.x, z: p.z, yaw: Math.atan2(f[0], f[1]), len: q.len ?? 1.8, text: q.text, look: q.look, h: q.h, up: q.up, hang: q.hang });
+    out.push({ kind: q.kind, x: p.x, z: p.z, yaw: Math.atan2(f[0], f[1]), len: q.len ?? 1.8, text: q.text, look: q.look, h: q.h, up: q.up, hang: q.hang, hut: q.hut });
   }
   if (R === 'alps') {
     const a = besideXZ(t.meta, [...CABLE.from, 0], 0), b = besideXZ(t.meta, [...CABLE.over, 0], 0), l = Math.hypot(b.x - a.x, b.z - a.z), dx = (b.x - a.x) / l, dz = (b.z - a.z) / l, y = (d: number) => CABLE.y0 + ((CABLE.y1 - CABLE.y0) * d) / l;

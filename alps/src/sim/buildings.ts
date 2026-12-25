@@ -1,6 +1,7 @@
 // 練習の山の建物：地理院の地図（ベクトルタイル）の建物の外形から、登山口の町・駅・茶屋・山小屋を本当の位置・大きさ・向きで置く。
 // 外形は scripts/build-data.mjs が長方形にして core.json の blds に入れる。高さの資料はないので、階数は床の広さからの推定
 import { TONO_AT, practiceOf } from './practice.ts';
+import { openAt, outAt } from './hutopen.ts';
 import { ROUTE_BLDS, ROUTE_DROP, ROUTE_HUTS, bldXZ } from './routehuts.ts';
 import { heightBase, insideHut, setHutFloor, trailDistAt, type HutBox, type Place, type Terrain } from './terrain.ts';
 
@@ -78,7 +79,7 @@ function index(t: Terrain) {
 export function bldsNear(t: Terrain, x: number, z: number, r: number): HutBox[] {
   const out: HutBox[] = [];
   for (let bz = Math.floor((z - r) / B); bz <= Math.floor((z + r) / B); bz++) for (let bx = Math.floor((x - r) / B); bx <= Math.floor((x + r) / B); bx++) {
-    for (const hb of t.bldIndex.get(bx + bz * 8192) ?? []) if (!out.includes(hb) && !(hb.summer && t.season.id === 'winter') && Math.hypot(hb.x - x, hb.z - z) < r + hb.hw + hb.hd) out.push(hb);
+    for (const hb of t.bldIndex.get(bx + bz * 8192) ?? []) if (!out.includes(hb) && !(hb.summer && t.season.id === 'winter') && !(hb.out && !(hb.out.snow ? openAt : outAt)(t, hb.out.hut)) && Math.hypot(hb.x - x, hb.z - z) < r + hb.hw + hb.hd) out.push(hb);
   }
   return out;
 }

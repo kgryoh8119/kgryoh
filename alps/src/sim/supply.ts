@@ -6,6 +6,7 @@ import { gasPlan } from './camp.ts';
 import type { Route } from './route.ts';
 import type { SeasonDef } from './season.ts';
 import { hutStaffed } from './huts.ts';
+import { mustCamp } from './safety.ts';
 import type { RegionId } from './regions.ts';
 import { recommendPacking, type Packing, type StayStyle } from './gear.ts';
 
@@ -68,10 +69,10 @@ export function supplyNeed(r: Route, season: SeasonDef, nights: number, stove = 
 export function recommendForRoute(r: Route | null, season: SeasonDef, stay: StayStyle, nights: number, region: RegionId = 'alps'): { packing: Packing; pack: number; need: SupplyNeed | null } {
   const rec = recommendPacking(season.id, stay, nights);
   if (!r) return { ...rec, need: null };
-  // 小屋泊のつもりでも、途中の小屋が無人（冬山など）なら食事も布団もない。
+  // 小屋泊のつもりでも、途中の小屋が閉まっていて（冬山や、夏の前後）、開いている小屋だけでは 1 日が長すぎるなら、食事も布団もない夜がある。
   // 冬期小屋があれば寝袋、なければテントも持ち、食事はバーナーで自炊する（雪の季節は雪を溶かして水も作る）
-  const closed = stay === 'hut' && nights > 0
-    ? r.stops.slice(1, -1).filter((q) => q.hut?.lodge && q.kind !== 'tentsite' && !hutStaffed(region, season, q.hut))
+  const closed = stay === 'hut' && nights > 0 && mustCamp(r, region, season, nights)
+    ? r.stops.slice(1, -1).filter((q) => q.hut?.lodge && q.kind !== 'tentsite' && Array.from({ length: nights }, (_, n) => n).some((n) => !hutStaffed(region, season, q.hut, n)))
     : [];
   if (closed.length) {
     const pk = rec.packing;

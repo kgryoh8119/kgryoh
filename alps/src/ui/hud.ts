@@ -15,6 +15,7 @@ import { PACE } from '../sim/body.ts';
 import { ENERGY_MAX, bodyNotes, thirstPct } from '../sim/physio.ts';
 import { has, STAY_LABEL } from '../sim/gear.ts';
 import { clinicOpen, type HutInfo, type Facility } from '../sim/huts.ts';
+import { OPEN_NOTE, closedText } from '../sim/hutopen.ts';
 import { carriedKg, hutAt, monthDay, TIME_SCALES, type Action } from '../sim/game.ts';
 import { hm } from '../sim/route.ts';
 import { reliefImage } from '../sim/mapimage.ts';
@@ -730,7 +731,7 @@ export function createHud(o: HudOpts): Hud {
     } else if (q?.id === 'bench') {
       if (i.winter && h?.winterRoom) btns.push(btn('冬期小屋に泊まる', yen(h.winterRoom * n), 'stay:winter'));
       btns.push(rest(), btn('お湯を沸かす', has(g, 'stove') ? '30 分' : 'バーナーがない', 'cook', false, !has(g, 'stove')));
-      note(i.winter ? '小屋に人がいない季節に使える、無人の部屋。' : '土間と板の間だけの、無人の避難小屋。体を休めたら、きれいにして出よう。');
+      note(i.winter ? '小屋が閉まっている間に使える、無人の部屋。' : '土間と板の間だけの、無人の避難小屋。体を休めたら、きれいにして出よう。');
     }
     if (q?.id === 'desk' && h && i.manned) koyariSec(s, h.name);
     if (btns.length || extra.length) sheetBody.append(sec(h ? `所持金 ${yen(p.money)}` : '', ...(btns.length ? [grid('grid2', ...btns)] : []), ...extra));
@@ -777,10 +778,10 @@ export function createHud(o: HudOpts): Hud {
     li('charge', !h.charge ? 'なし' : h.charge === 'guest' ? '宿泊者のみ（館内のコンセント）' : `1 回 ${yen(h.charge)}`);
     if (h.bath) li('bath', h.bath);
     if (h.clinic) li('clinic', h.clinic);
-    if (h.winterRoom) li('winterRoom', `${yen(h.winterRoom)}（小屋に人がいない季節に使える避難用の部屋）`);
+    if (h.winterRoom) li('winterRoom', `${yen(h.winterRoom)}（小屋が閉まっている間に使える避難用の部屋）`);
     li('signal', h.signal ? '小屋の前で入る' : '入らない');
     if (h.cafe) li('cafe', h.cafe);
-    sheetBody.append(sec(open ? '小屋の設備' : 'いまの季節は無人（ゲームの設定）', '<p class="note official">最新の営業情報は各小屋の公式サイトで確認してください。</p>', `<ul class="fac" style="padding:0;margin:0">${rows.join('')}</ul>`, `${h.arrive ? `<p class="note">ℹ️ ${esc(h.arrive)}</p>` : ''}${h.note ? `<p class="note">${esc(h.note)}</p>` : ''}`));
+    sheetBody.append(sec(open ? '小屋の設備' : closedText(s.terrain.region.id, s.season, h, s.day), `<p class="note official">${OPEN_NOTE}</p>`, `<ul class="fac" style="padding:0;margin:0">${rows.join('')}</ul>`, `${h.arrive ? `<p class="note">ℹ️ ${esc(h.arrive)}</p>` : ''}${h.note ? `<p class="note">${esc(h.note)}</p>` : ''}`));
     const p = s.player, g = s.gear;
     const checked = s.checkedIn === h.name;
     const btns: HTMLElement[] = [];
@@ -799,7 +800,7 @@ export function createHud(o: HudOpts): Hud {
     btns.push(btn(p.mode === 'rest' ? '休憩をやめる' : 'ベンチで休憩', '', 'rest', p.mode === 'rest'));
     sheetBody.append(sec(`所持金 ${yen(p.money)}`, grid('grid2', ...btns)));
     if (open) koyariSec(s, h.name);
-    sheetBody.append(sec('', '<p class="fine">「✓確認済み」は、設備があることを公式サイトなどで確かめた項目です。料金・時刻と、小屋に人がいる季節は、どの小屋も同じゲームの設定で、実際とは違います。</p>'));
+    sheetBody.append(sec('', '<p class="fine">「✓確認済み」は、設備があることを公式サイトなどで確かめた項目です。料金・時刻は、どの小屋も同じゲームの設定で、実際とは違います。</p>'));
   }
 
   // ---- 眠りのお知らせ

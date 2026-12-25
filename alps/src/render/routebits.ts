@@ -473,6 +473,7 @@ export class RouteSigns {
   private drop(q: RouteBit) { const m = this.live.get(q)!; this.group.remove(m); m.geometry.dispose(); m.material.map?.dispose(); m.material.dispose(); this.live.delete(q); }
   clear() { for (const q of [...this.live.keys()]) this.drop(q); }
   update(things: RouteBit[], vis: (p: { x: number; z: number }, r?: number) => boolean, surf: (x: number, z: number, q: RouteBit) => number, layer: number) {
+    for (const q of [...this.live.keys()]) if (!things.includes(q)) this.drop(q); // 小屋が閉まって片づけた、のぼり
     for (const q of things) {
       if (!LETTERED.has(q.kind) && !(q.kind === 'pillar' && q.text)) continue;
       if (!vis(q, 90)) { if (this.live.has(q)) this.drop(q); continue; }

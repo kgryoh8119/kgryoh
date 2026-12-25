@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { heightAt, trailDistAt, type Terrain, type HutBox } from '../sim/terrain.ts';
 import { hash2 } from '../sim/trees.ts';
+import { outAt } from '../sim/hutopen.ts';
 import { blockGeometry } from './hutblock.ts';
 import { isRouteHut, routeHut } from './routehuts.ts';
 
@@ -384,7 +385,7 @@ export function hutGeometry(hb: HutBox, t: Terrain): HutBuild {
   }
   // ---- 正面のデッキ（ベンチとテーブル）。扉の横から端まで
   const deckD = 2.0, deckL = Math.min(Lm / 2 - 1.1, 8);
-  const benchC = C(150, 120, 86);
+  const benchC = C(150, 120, 86), out = outAt(t, hb.name); // 閉まっている小屋は、机・長いす・水の樽を中へしまう
   if (st.plaza) {
     // 石畳の広場（板石を地面に合わせて敷く。入口の風よけの所は空ける）と、木のテーブル
     const T = 1.25, PD = 9.5;
@@ -400,7 +401,7 @@ export function hutGeometry(hb: HutBox, t: Terrain): HutBuild {
         P.box(T - 0.07, 0.18, T - 0.07, x, gy + 0.02, z, c, 0, (h1 - 0.5) * 0.06);
       }
     }
-    for (const k of [4.2, 8.4, -5.6]) {
+    if (out) for (const k of [4.2, 8.4, -5.6]) {
       const tx = f * (W / 2 + 1.5), tz = zc + k;
       if (Math.abs(k) > Lm / 2 + 1) continue;
       const gy = gAt(tx, tz) + 0.1;
@@ -424,7 +425,7 @@ export function hutGeometry(hb: HutBox, t: Terrain): HutBuild {
       if (deckY - gy > 0.15) P.box(0.12, deckY - gy + 0.3, 0.12, px, (deckY + gy - 0.3) / 2, pz, WOOD.clone().multiplyScalar(0.7));
     }
     // テーブルとベンチ（荒い木）
-    for (let k = -deckL / 2 + 1.3; k <= deckL / 2 - 1.2; k += 2.6) {
+    if (out) for (let k = -deckL / 2 + 1.3; k <= deckL / 2 - 1.2; k += 2.6) {
       const tx = dx0, tz = dzc + k;
       P.box(0.7, 0.06, 1.5, tx, deckY + 0.72, tz, benchC);
       P.box(0.08, 0.72, 0.08, tx, deckY + 0.36, tz - 0.6, benchC);
@@ -435,7 +436,7 @@ export function hutGeometry(hb: HutBox, t: Terrain): HutBuild {
         P.box(0.06, 0.42, 0.06, tx + s * 0.62, deckY + 0.21, tz + 0.6, benchC);
       }
     }
-  } else {
+  } else if (out) {
     // 小さな小屋：壁ぎわにベンチ 1 つ
     const bz = zc + 1.8, bx = f * (W / 2 + 0.3);
     const gy = gAt(bx, bz);
@@ -443,7 +444,7 @@ export function hutGeometry(hb: HutBox, t: Terrain): HutBuild {
     for (const s of [-1, 1]) P.box(0.06, 0.42, 0.06, bx, gy + 0.21, bz + s * 0.65, benchC);
   }
   // 水のドラム缶（青い樽と蛇口）。正面の端
-  if (!st.plaza) {
+  if (!st.plaza && out) {
     const z = zc + f * 0 + (Lm / 2 - 0.6) * -1;
     const x = f * (W / 2 + 0.45);
     const gy = gAt(x, z);

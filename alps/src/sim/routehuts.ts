@@ -146,13 +146,13 @@ const RAILS: Record<string, (hu: number, hv: number) => [number, number, number,
 type Frame = { x: number; z: number; rot: number; hw: number; hd: number; name: string; own?: string; annex?: number; block?: { front: [number, number]; def: { part?: string } } };
 export const seatKey = (hb: Pick<Frame, 'name' | 'own' | 'block'>) => hb.own ?? (hb.block?.def.part && SEATS[`${hb.name}:${hb.block.def.part}`] ? `${hb.name}:${hb.block.def.part}` : hb.name);
 /** 人が通れない物：山域の座標の中心、向き、横と奥行きの半分 */
-export function routeSolids(hb: Frame): { x: number; z: number; yaw: number; hw: number; hd: number }[] {
+export function routeSolids(hb: Frame): { x: number; z: number; yaw: number; hw: number; hd: number; kind?: Seat['kind'] }[] {
   const k = seatKey(hb), own = routeBld(hb.own), f = own ? frontSide(hb.rot, own.front) : hb.block ? hb.block.front : ROUTE_HUTS[hb.name]?.front;
   if (!f || (!SEATS[k] && !RAILS[k])) return [];
   const hu = f[0] ? hb.hd : hb.hw, hv = f[0] ? hb.hw : hb.hd, th = Math.atan2(f[0], f[1]), cs = Math.cos(hb.rot), sn = Math.sin(hb.rot);
   const at = (u: number, v: number, a: number, hw: number, hd: number) => { const x = u * f[1] + v * f[0], z = -u * f[0] + v * f[1]; return { x: hb.x + x * cs + z * sn, z: hb.z - x * sn + z * cs, yaw: hb.rot + th + a, hw, hd }; };
   return [
-    ...(SEATS[k]?.(hu, hv) ?? []).map((q) => at(q.u, q.v, q.a, q.len / 2, q.kind === 'table' ? 0.78 : 0.18)),
+    ...(SEATS[k]?.(hu, hv) ?? []).map((q) => ({ ...at(q.u, q.v, q.a, q.len / 2, q.kind === 'table' ? 0.78 : 0.18), kind: q.kind })),
     ...(RAILS[k]?.(hu, hv) ?? []).map(([a, b, c, d]) => at((a + c) / 2, (b + d) / 2, 0, Math.max(0.05, Math.abs(c - a) / 2), Math.max(0.05, Math.abs(d - b) / 2))),
   ];
 }

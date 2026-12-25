@@ -760,9 +760,10 @@ describe('確認モード', () => {
 });
 
 describe('山小屋', () => {
-  it('小屋に人がいるかは、山域と季節だけの共通の決まり。実在の営業期間・料金・予約は持たない', () => {
-    for (const id of SEASON_ORDER) expect(hutStaffed('alps', SEASONS[id]), id).toBe(id !== 'winter');
-    expect(hutStaffed('tanigawa', SEASONS.winter)).toBe(false);
+  it('小屋に人がいるかは、小屋ごとの営業期間と日付で決まる（hutopen.ts）。料金・予約の決まりは持たない', () => {
+    expect(hutStaffed('alps', SEASONS.summer, hutInfo('燕山荘')!)).toBe(true);
+    expect(hutStaffed('alps', SEASONS.winter, hutInfo('燕山荘')!)).toBe(false);
+    expect(hutStaffed('tanigawa', SEASONS.winter, hutInfo('谷川岳肩ノ小屋')!)).toBe(false);
     expect(hutStaffed('tanzawa', SEASONS.winter)).toBe(true);
     // 富士山は、登山道の開山期間に合わせる
     const on = (name: string, month: number, day: number) => hutStaffed('fuji', { ...SEASONS.summer, month, day }, hutInfo(name)!);

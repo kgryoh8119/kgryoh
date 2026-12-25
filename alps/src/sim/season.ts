@@ -42,7 +42,7 @@ export const SEASONS: Record<SeasonId, SeasonDef> = {
   },
   winter: {
     id: 'winter', label: '冬山（12月末）', month: 12, day: 30, crowd: 0.12,
-    note: '小屋は無人で、冬期小屋かテントに泊まる（ゲームの設定）。深い雪と強い冷え込み。上級者向け',
+    note: 'ほとんどの小屋は閉まり、冬期小屋かテントに泊まる。深い雪と強い冷え込み。上級者向け',
     icy: true,
   },
 };

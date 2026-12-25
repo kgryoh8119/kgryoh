@@ -297,7 +297,7 @@ export function stepHelis(s: GameState, dt: number) {
       const d = Math.hypot(hp.x - p.x, hp.z - p.z);
       if (d > 3500 || s.helis.some((h) => h.pad === i)) continue;
       const info = hutInfo(hp.hut);
-      if (!info || !hutStaffed(t.region.id, s.season, info)) continue;
+      if (!info || !hutStaffed(t.region.id, s.season, info, s.day)) continue;
       const yari = hp.hut === '槍ヶ岳山荘';
       // 平均の間隔（秒）：槍ヶ岳山荘はしょっちゅう、朝は多い
       const mean = (yari ? 1100 : 3600) / (s.clock < 11 ? 1.6 : 1);
