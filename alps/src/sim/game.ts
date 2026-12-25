@@ -28,7 +28,9 @@ import { burnRate, hatted, uvIndex, uvLabel } from './uv.ts';
 import { slipRate, triggerSlip, forceFall, slideStep, endSlide, pressArrest, startDrill } from './hazards.ts';
 import { BOIL_G, FIRE_NOTE, blockWall, burn, meltSnow, pitchMin, poleBreak, tentOf } from './camp.ts';
 import { brace, feelsLike, gustOn, newWind, pushOf, stepWind, windNow, windPace } from './wind.ts';
+import { onWood } from './bodysound.ts';
 import { newCover, stepCover } from './cover.ts';
+import { frostSlip, litterUnder } from './frost.ts';
 import { crackBlock, newSnowState, snowMoved, stepSnow, traceAt, wadeMul, whiteout } from './snowpack.ts';
 import { fordNow, newSpell, rimeAt, stepSpell, type TripEvent } from './spell.ts';
 import { newMapRead, stepMapRead } from './mapread.ts';
@@ -472,7 +474,9 @@ function substep(s: GameState, input: Input, dt: number) {
     const off = offRate(s, kg, dark, shake);
     const hurt = 1 + 0.8 * (p.hurt?.ankle ?? 0) + 0.6 * (p.hurt?.head ?? 0);
     const ford = off === null && !s.sandbox ? fordNow(s) : null, iced = g.ladder || g.chain ? 1 + 1.2 * rimeAt(s, p.y, exposure) : 1;
-    const rate = off ?? (ford?.slip ?? 1) * iced * hurt * sandSlip(g, p.pace === 'fast') * (p.fit.slipMul ?? 1) * (rocky ? p.fit.rockSlipMul ?? 1 : 1) * (dark > 0.3 ? p.fit.nightSlipMul ?? 1 : 1) * slipRate({
+    // 霜のおりた木の床と、落ち葉の積もった坂は、少し滑りやすい
+    const cold = frostSlip(s, g.board || onWood(s)) * (slope > 0.2 && !g.board ? 1 + 0.4 * litterUnder(t, p.x, p.z) : 1);
+    const rate = off ?? (ford?.slip ?? 1) * iced * cold * hurt * sandSlip(g, p.pace === 'fast') * (p.fit.slipMul ?? 1) * (rocky ? p.fit.rockSlipMul ?? 1 : 1) * (dark > 0.3 ? p.fit.nightSlipMul ?? 1 : 1) * slipRate({
       surf: g.surf, slope: slipSlope, tired: Math.max(p.breath / 100, p.fatigue / 100, legsTired(s, p.grade < -0.08)), packKg: kg, wind, exposure,
       wet: s.weather.now.rain > 0.3, moving: p.moving, hurry: p.pace === 'fast', careful: p.careful || p.mode !== 'walk',
       shake, fracture: p.fracture, mental: p.mental, dark,

@@ -20,6 +20,7 @@ import { createLamps } from './lamps.ts';
 import { createHives } from './hives.ts';
 import { createKoyari } from './koyari.ts';
 import { leaderAt } from '../sim/koyari.ts';
+import { createColdFx } from './coldfx.ts';
 import { createSnowFx } from './snowfx.ts';
 import { createCliffEdge } from './cliffedge.ts';
 import { createRime } from './rime.ts';
@@ -37,6 +38,7 @@ import { createLake, OKU_LAKE } from './lake.ts';
 import { createCityLights } from './citylights.ts';
 import { monthDay } from '../sim/game.ts';
 import { dayOf } from '../sim/crowd.ts';
+import { litterFresh, rimeLine } from '../sim/frost.ts';
 import { createPonds } from './ponds.ts';
 import { createAlpine } from './alpine.ts';
 import { createVisitors, type VisitorInfo } from './visitors.ts';
@@ -241,7 +243,8 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
 
   const lamps = createLamps(), hives = createHives();
   const snowFx = createSnowFx(), cliffs = createCliffEdge(scene);
-  const rime = createRime();
+  const rime = createRime(), cold = createColdFx();
+  scene.add(cold.group);
   scene.add(rime.group, glory.mesh);
   scene.add(lamps.group, snowFx.group, hives.group, city.mesh);
 
@@ -476,6 +479,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     setLayer(shade.root, true);
   }
 
+  function* coldPeople(): Generator<Person> { if (me) yield me; yield* members.values(); yield* npcs.values(); }
   function syncPeople(s: GameState, dt: number) {
     if (!peopleReady()) return;
     // 実際の早さ（できごとで ×1 に留めている・歩きを少し早めている、なども入った値）
@@ -1093,8 +1097,11 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     U.uTime.value = time;
     if (s) {
       const a = coverLine(s.cover.cold), b = coverLine(s.cover.sun);
-      U.uFresh.value.set(a.y, a.amt, b.y, b.amt); U.uFreshT.value = s.cover.tree; U.uWet.value = s.cover.wet; U.uPud.value = quality === 'low' ? 0 : s.cover.wet;
-    } else { U.uFresh.value.set(1e5, 0, 1e5, 0); U.uFreshT.value = U.uWet.value = U.uPud.value = 0; }
+      U.uFresh.value.set(a.y, a.amt, b.y, b.amt); U.uFreshT.value = s.cover.tree;
+      const fr = s.cover.frost, wd = s.wind.dir;
+      U.uFrost.value.set(fr.shade, fr.sun); U.uPillar.value.set(fr.pillar, fr.mud); U.uLeafNew.value = litterFresh(s.season, s.player.y + s.terrain.region.vegShift * 0.5);
+      U.uRimeT.value.set(rimeLine(s.terrain.region.id), fr.rime, -Math.sin(wd), -Math.cos(wd)); U.uWet.value = s.cover.wet; U.uPud.value = quality === 'low' ? 0 : s.cover.wet;
+    } else { U.uFresh.value.set(1e5, 0, 1e5, 0); U.uFrost.value.set(0, 0); U.uPillar.value.set(0, 0); U.uRimeT.value.y = 0; U.uFreshT.value = U.uWet.value = U.uPud.value = 0; }
     if (s) { const wv = Math.min(30, s.env.windOut); U.uWindV.value.set(Math.sin(s.wind.dir) * wv, Math.cos(s.wind.dir) * wv); }
     if (s !== gameRef) {
       clearPeople();
@@ -1230,6 +1237,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       rime.update(s, px, pz, [...props.stones, crags.group, ridgeCrags.group, tors.group], signs.group, marks.crops, props.trailMesh, redo);
       U.uWhite.value = snowAt(s.terrain, px, pz) > 0.2 && !roomOn ? smoothstep(0.009, 0.018, s.weather.now.fog) : 0;
       stepPuffs(dt);
+      cold.update(s, dt, { px, pz, people: coldPeople(), huts: props.huts(), surf: ground.surfaceY, inNear: ground.inNear, redo, low: quality === 'low', room: roomOn, day, h: renderer.domElement.height });
       props.update(s, dt, ground.inNear, ground.surfaceY);
       const ww = s.weather.now;
       // 突風のあいだは、雪の上なら地吹雪が舞う

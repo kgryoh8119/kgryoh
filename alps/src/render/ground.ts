@@ -12,6 +12,7 @@ import { APRON, edgeCell, outDist, outsideY } from '../sim/outside.ts';
 import { townMap } from '../sim/landmarks.ts';
 import { kappaPaved, kappaShore, type Shore } from '../sim/kappabashi.ts';
 import { flowNow } from '../sim/water.ts';
+import { litterField } from '../sim/frost.ts';
 import { myoPaved, myoShore } from '../sim/myojin.ts';
 import { yokPaved, yokShore } from '../sim/yokoo.ts';
 import { spanStony } from '../sim/spans.ts';
@@ -252,7 +253,7 @@ export function createGround(): Ground {
   const coreMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: 'core', curv: true, hole: holeCore, detail: true, snow: true, wet: 0.64 });
   // 槍の穂先の細かい地面（0.75 m 格子）を描いている間は、足もとの 3 m 格子をその範囲だけ抜く
   const holeFine = { value: new THREE.Vector4(1, 1, 0, 0) };
-  const nearMat = patchMaterial(closeGround(new THREE.MeshLambertMaterial({ vertexColors: true })), { key: 'near', detail: true, hole: holeFine, snow: true, wet: 0.64 });
+  const nearMat = patchMaterial(closeGround(new THREE.MeshLambertMaterial({ vertexColors: true })), { key: 'near', detail: true, hole: holeFine, snow: true, wet: 0.64, litter: true });
   // 割れた岩の面がわかるよう、面ごとに陰をつける
   const fineMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), { key: 'fine', detail: true, rock: true, snow: true, wet: 0.7 });
   const ringMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: 'ring', curv: true, hole: holeRing, detail: true });
@@ -375,6 +376,7 @@ export function createGround(): Ground {
       g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(N * N * 3), 3));
       g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(N * N * 3), 3));
       g.setAttribute('aSnow', new THREE.BufferAttribute(new Float32Array(N * N * 2), 2));
+      g.setAttribute('aLit', new THREE.BufferAttribute(new Float32Array(N * N * 4), 4));
       const idx = new Uint32Array(NEAR_N * NEAR_N * 6);
       let q = 0;
       for (let j = 0; j < NEAR_N; j++) for (let i = 0; i < NEAR_N; i++) {
@@ -416,6 +418,7 @@ export function createGround(): Ground {
       }
     }
     // 梓川：水の多い季節は川原へ広がり、少ない冬は細くなる。大雨のあとは茶色
+    const lit = g.attributes.aLit.array as Float32Array, litF = litterField(tt);
     const tide = clamp((flowNow(tt.water) - 1) * (tt.water.base < 1 ? 1 : 0.7), -0.6, 0.7), mud = 0.65 * tt.water.rain;
     const tmp = [0, 0, 0, 0, 0], acc = [0, 0, 0];
     const { nx, cell } = tt;
@@ -490,6 +493,8 @@ export function createGround(): Ground {
         const dry = 0.55 * smoothstep(-0.2, 0.7, m) * sn, wet = 0.5 * smoothstep(0.25, 0.7, w) * sn;
         for (let q = 0; q < 3; q++) acc[q] = (acc[q] + (SEDGE[q] - acc[q]) * dry) * (1 - wet) + BOG[q] * wet;
       }
+      if (litF) { const [b, c] = litF(pos[o], pos[o + 2]), q = (1 - riv) * (1 - smoothstep(0.02, 0.2, sa)); lit[k * 4] = b * q; lit[k * 4 + 1] = c * q; } else lit[k * 4] = lit[k * 4 + 1] = 0;
+      lit[k * 4 + 3] = ks.reduce((a, c, q) => a + (tt.ground[c] === S.FOREST ? ww[q] : 0), 0);
       snw[k * 2] = riv > 0.01 ? sa * (1 - riv) - 0.8 * riv : sa; snw[k * 2 + 1] = sb;
       // 急なところは岩が出る
       const rk = smoothstep(0.9, 1.5, sl) * 0.6 * (1 - gr * 0.8);
@@ -507,6 +512,7 @@ export function createGround(): Ground {
     g.attributes.normal.needsUpdate = true;
     g.attributes.color.needsUpdate = true;
     g.attributes.aSnow.needsUpdate = true;
+    g.attributes.aLit.needsUpdate = true;
     g.computeBoundingSphere();
     const m = 2;
     holeCore.value.set(cx - NEAR_H + m, cz - NEAR_H + m, cx + NEAR_H - m, cz + NEAR_H - m);
@@ -531,8 +537,8 @@ export function createGround(): Ground {
     if (treadMesh) treadMesh.visible = !!tread;
     if (!tread) return;
     const { cells, cell, y, d, e, u: ua, v: va } = tread, M = cells.length, VC = V1 * V1;
-    const nor0 = g.attributes.normal.array as Float32Array, col0 = g.attributes.color.array as Float32Array, snw0 = g.attributes.aSnow.array as Float32Array;
-    const pos = new Float32Array(M * VC * 3), nor = new Float32Array(M * VC * 3), col = new Float32Array(M * VC * 3), snw = new Float32Array(M * VC * 2), ix = new Uint32Array(M * SUB * SUB * 6);
+    const nor0 = g.attributes.normal.array as Float32Array, col0 = g.attributes.color.array as Float32Array, snw0 = g.attributes.aSnow.array as Float32Array, lit0 = g.attributes.aLit.array as Float32Array;
+    const pos = new Float32Array(M * VC * 3), nor = new Float32Array(M * VC * 3), col = new Float32Array(M * VC * 3), snw = new Float32Array(M * VC * 2), lit = new Float32Array(M * VC * 4), ix = new Uint32Array(M * SUB * SUB * 6);
     const h = NEAR_CELL / SUB, soil = pal.trail, W = new Float64Array(4), K = new Int32Array(4);
     let q = 0;
     for (let c = 0; c < M; c++) {
@@ -552,8 +558,8 @@ export function createGround(): Ground {
         // もとの格子の向きと色（三角形の上で補間）
         if (odd) { if (u + w < 1) { W[0] = 1 - u - w; W[1] = u; W[2] = w; W[3] = 0; } else { W[0] = 0; W[1] = 1 - w; W[2] = 1 - u; W[3] = u + w - 1; } }
         else if (w > u) { W[0] = 1 - w; W[1] = 0; W[2] = w - u; W[3] = u; } else { W[0] = 1 - u; W[1] = u - w; W[2] = 0; W[3] = w; }
-        let nx = 0, ny = 0, nz = 0, cr = 0, cg = 0, cb = 0, sa = 0, sb0 = 0;
-        for (let s = 0; s < 4; s++) { const p = K[s] * 3, f = W[s]; nx += nor0[p] * f; ny += nor0[p + 1] * f; nz += nor0[p + 2] * f; cr += col0[p] * f; cg += col0[p + 1] * f; cb += col0[p + 2] * f; sa += snw0[K[s] * 2] * f; sb0 += snw0[K[s] * 2 + 1] * f; }
+        let nx = 0, ny = 0, nz = 0, cr = 0, cg = 0, cb = 0, sa = 0, sb0 = 0, l0 = 0, l1 = 0, l3 = 0;
+        for (let s = 0; s < 4; s++) { const p = K[s] * 3, f = W[s]; nx += nor0[p] * f; ny += nor0[p + 1] * f; nz += nor0[p + 2] * f; cr += col0[p] * f; cg += col0[p + 1] * f; cb += col0[p + 2] * f; sa += snw0[K[s] * 2] * f; sb0 += snw0[K[s] * 2 + 1] * f; const q4 = K[s] * 4; l0 += lit0[q4] * f; l1 += lit0[q4 + 1] * f; l3 += lit0[q4 + 3] * f; }
         snw[v * 2] = sa; snw[v * 2 + 1] = sb0;
         const gx = -nx / ny + (dAt(a + 1, b) - dAt(a - 1, b)) / (2 * h), gz = -nz / ny + (dAt(a, b + 1) - dAt(a, b - 1)) / (2 * h), l = Math.hypot(gx, 1, gz);
         nor[o] = -gx / l; nor[o + 1] = 1 / l; nor[o + 2] = -gz / l;
@@ -562,6 +568,8 @@ export function createGround(): Ground {
         const f = Math.max(cut * 0.8, fill, tr) * wet, sk = (wood ? 0.36 : 0.42) * m;
         const sr = bare ? cr * 0.82 * m : soil[0] * sk, sg = bare ? cg * 0.8 * m : soil[1] * sk, sb = bare ? cb * 0.78 * m : soil[2] * sk;
         col[o] = cr + (sr - cr) * f; col[o + 1] = cg + (sg - cg) * f; col[o + 2] = cb + (sb - cb) * f;
+        // 人の歩く真ん中は、落ち葉が少ない。削った土には霜柱が立つ
+        lit[v * 4] = l0 * (1 - 0.35 * f); lit[v * 4 + 1] = l1 * (1 - 0.35 * f); lit[v * 4 + 2] = bare ? 0 : Math.min(1, f * 1.3); lit[v * 4 + 3] = l3;
         if (a === SUB || b === SUB) continue;
         const A = v, B = v + 1, C2 = v + V1, D = v + V1 + 1;
         if ((a + b) & 1) { ix[q++] = A; ix[q++] = C2; ix[q++] = B; ix[q++] = B; ix[q++] = C2; ix[q++] = D; } else { ix[q++] = A; ix[q++] = C2; ix[q++] = D; ix[q++] = A; ix[q++] = D; ix[q++] = B; }
@@ -573,6 +581,7 @@ export function createGround(): Ground {
     tg.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
     tg.setAttribute('color', new THREE.BufferAttribute(col, 3));
     tg.setAttribute('aSnow', new THREE.BufferAttribute(snw, 2));
+    tg.setAttribute('aLit', new THREE.BufferAttribute(lit, 4));
     tg.setIndex(new THREE.BufferAttribute(ix, 1));
     tg.computeBoundingSphere();
     if (!treadMesh) {

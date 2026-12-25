@@ -10,6 +10,7 @@ import { kamiNoPlant } from '../sim/kamiterm.ts';
 import { spanNoPlant } from '../sim/spans.ts';
 import { wetNoPlant } from '../sim/falls.ts';
 import { fallMaterial } from './falls.ts';
+import { litterField } from '../sim/frost.ts';
 import { S, trailDistAt, V, heightAt, heightBase, insideHut, type Terrain, type HutBox } from '../sim/terrain.ts';
 import type { GameState } from '../sim/state.ts';
 import { LAYER_FAR, LAYER_NEAR, patchMaterial, srgb } from './shared.ts';
@@ -186,7 +187,21 @@ export interface Props {
   featAt(x: number, z: number): string | null;
   /** 中にいる小屋の建物を隠す（窓の外を、自分の小屋の壁がふさがないように） */
   hideHut(placeId: string | null): void;
+  huts(): { mesh: THREE.Mesh; hb: HutBox }[];
   lastCenter: THREE.Vector2;
+}
+
+/** 道の面に、落ち葉と霜柱の量を付ける。k は落ち葉の量（人の歩く所は少ない） */
+function addLitter(g: THREE.BufferGeometry, t: Terrain, k: number) {
+  const p = g.attributes.position, n = p.count, a = new Float32Array(n * 4), f = litterField(t), c = g.attributes.color;
+  for (let i = 0; i < n; i++) {
+    const x = p.getX(i), z = p.getZ(i), q = clamp(Math.round(z / t.cell), 0, t.nz - 1) * t.nx + clamp(Math.round(x / t.cell), 0, t.nx - 1), bare = 1 - smoothstep(0.02, 0.2, t.snow[q]);
+    if (f) { const [b, l] = f(x, z); a[i * 4] = b * k * bare; a[i * 4 + 1] = l * k * bare; }
+    // 土の色（赤みのある明るい茶）の所だけ
+    a[i * 4 + 3] = t.ground[q] === S.FOREST ? 1 : 0;
+    a[i * 4 + 2] = bare * smoothstep(1.25, 1.6, c.getX(i) / Math.max(0.01, c.getZ(i)));
+  }
+  g.setAttribute('aLit', new THREE.BufferAttribute(a, 4));
 }
 
 export function createProps(): Props {
@@ -220,7 +235,7 @@ export function createProps(): Props {
   const shelterMesh = makeScatter(rockGeo(), 800, 'shelter', true);
   group.add(shelterMesh.near);
   // 足もとの登山道（段・丸太・石・根・道ばたの草）
-  const detailMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), { key: 'trail-d', fresh: 0.7, wet: 0.66 });
+  const detailMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), { key: 'trail-d', fresh: 0.7, wet: 0.66, litter: true });
   const detailMesh = new THREE.Mesh(new THREE.BufferGeometry(), detailMat);
   detailMesh.layers.set(LAYER_NEAR);
   detailMesh.receiveShadow = true;
@@ -253,7 +268,7 @@ export function createProps(): Props {
   let hutMeshes: { mesh: THREE.Mesh; hb: HutBox; reach: number }[] = [];
 
   // 登山道の帯・鎖・ルートの目印
-  const trailMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), { key: 'trail', fresh: 0.6, wet: 0.62, puddle: true });
+  const trailMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), { key: 'trail', fresh: 0.6, wet: 0.62, puddle: true, litter: true });
   const trailMesh = new THREE.Mesh(new THREE.BufferGeometry(), trailMat);
   trailMesh.layers.set(LAYER_NEAR);
   trailMesh.receiveShadow = true;
@@ -555,6 +570,7 @@ export function createProps(): Props {
     // 足もとの登山道
     detail = buildTrailDetail(t, px, pz, density, inNear, surf ?? ((x, z) => heightAt(t, x, z)));
     detailMesh.geometry.dispose();
+    addLitter(detail.geo, t, 0.6);
     detailMesh.geometry = detail.geo;
     structMesh.geometry.dispose();
     structMesh.geometry = detail.structGeo;
@@ -754,6 +770,7 @@ export function createProps(): Props {
     g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
     g.setIndex(idx);
     trailMesh.geometry.dispose();
+    addLitter(g, t, 1);
     trailMesh.geometry = g;
   }
 
@@ -828,6 +845,7 @@ export function createProps(): Props {
     group,
     trailMesh: detailMesh,
     stones: [decoStone.near, rocks.near, shelterMesh.near],
+    huts: () => hutMeshes,
     hideHut(id) { for (const h of hutMeshes) h.mesh.visible = h.hb.placeId !== id; },
     lastCenter,
     setTerrain(t) { terrain = t; buildHuts(t); lastCenter.set(-1e9, -1e9); },

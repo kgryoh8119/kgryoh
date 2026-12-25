@@ -404,7 +404,14 @@ export function createSound(audioDir = ''): Sound {
     else if (q === 'cramponSnow') burst({ type: 'bandpass', freq: 3300, to: 1800, q: 1.4, gain: 0.09, a: 0.004, d: 0.09 });
     else if (q === 'axe') { burst({ type: 'bandpass', freq: 2100, to: 900, q: 1.2, gain: 0.1, a: 0.004, d: 0.1, at: 0.15 }); tone({ freq: 1500, type: 'triangle', gain: 0.008, a: 0.001, d: 0.09, at: 0.15 }); }
     else if (q === 'rainwear') burst({ type: 'highpass', freq: 4200, q: 0.5, gain: 0.018, a: 0.05, d: 0.09 });
-    else burst({ type: 'lowpass', freq: 190 + Math.random() * 40, q: 3, gain: 0.26, a: 0.004, d: 0.12 }); // 橋の床板
+    else if (q === 'leaf') { // 落ち葉：かさ、かさ
+      for (let i = 0; i < 4; i++) burst({ type: 'bandpass', freq: 2600 + Math.random() * 2600, q: 0.9, gain: 0.03 + 0.045 * Math.random(), a: 0.004, d: 0.035 + 0.06 * Math.random(), at: i * 0.035 + Math.random() * 0.02 });
+    } else if (q === 'needle') { // 霜柱：ザク
+      for (let i = 0; i < 5; i++) burst({ type: 'bandpass', freq: 1500 + Math.random() * 1700, q: 1.6, gain: 0.07 * (1 - i * 0.12), a: 0.002, d: 0.028, at: i * 0.022 + Math.random() * 0.01 });
+    } else if (q === 'mud') { // ぬかるみ：重く、ぬちっと
+      burst({ type: 'lowpass', freq: 330, to: 170, q: 1.4, gain: 0.16, a: 0.015, d: 0.16 });
+      burst({ type: 'bandpass', freq: 620, to: 1250, q: 3.2, gain: 0.05, a: 0.03, d: 0.08, at: 0.2 });
+    } else burst({ type: 'lowpass', freq: 190 + Math.random() * 40, q: 3, gain: 0.26, a: 0.004, d: 0.12 }); // 橋の床板
   }
   /** テントに入る：ジッパー、バーナー、風ではためく布、隣のテントの小声 */
   function tentNight(windMs: number) {

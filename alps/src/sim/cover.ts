@@ -4,6 +4,7 @@
 import { clamp, smoothstep } from './noise.ts';
 import { baseMean, dayOfYear } from './season.ts';
 import type { GameState } from './state.ts';
+import { newFrost, setFrost, stepFrost, type Frost } from './frost.ts';
 import { rainStep } from './water.ts';
 import { airTemp, forceWeather } from './weather.ts';
 
@@ -16,13 +17,17 @@ export interface Cover {
   /** 地面のぬれ 0〜1 */
   wet: number;
   acc: number;
+  /** 霜・霧氷・霜柱（frost.ts） */
+  frost: Frost;
+  /** 確認モードの「霜の朝」：シモバシラの氷の花を必ず出す */
+  shimo?: boolean;
 }
 
 /** 真冬は、前からの雪が屋根や岩の上にある（平均気温が −6℃ より低い所で 12 cm。推定） */
 export function newCover(month: number, day: number): Cover {
   const d = dayOfYear(month, day), deep = month === 12 || month <= 3;
   const cold = Array.from({ length: BANDS }, (_, k) => (deep ? 12 * smoothstep(-1, -6, baseMean(d, k * BAND)) : 0));
-  return { cold, sun: cold.map((v) => v * 0.45), tree: deep ? 0.35 : 0, wet: 0, acc: 0 };
+  return { cold, sun: cold.map((v) => v * 0.45), tree: deep ? 0.35 : 0, wet: 0, acc: 0, frost: newFrost() };
 }
 
 /** 積もる深さの上限（cm）。高尾は 5〜10 cm */
@@ -36,6 +41,7 @@ export function stepCover(s: GameState, dt: number) {
   const c = s.cover;
   c.acc += dt;
   if (c.acc < 60) return;
+  stepFrost(s, c.acc / 3600, sunny(s));
   const h = c.acc / 3600, w = s.weather.now, fall = Math.min(1, w.rain + w.snowfall), lit = sunny(s), doy = doyOf(s), cap = capOf(s);
   c.acc = 0;
   let melt = 0;
@@ -74,8 +80,8 @@ export function coverLine(v: number[]): { y: number; amt: number } {
 export const freshAt = (c: Cover, y: number) => { const f = clamp(y / BAND, 0, BANDS - 1.001), k = Math.floor(f); return c.cold[k] + (c.cold[k + 1] - c.cold[k]) * (f - k); };
 
 /** 確認モードの空もよう */
-export type Sky = 'clear' | 'rain' | 'after' | 'snow';
-export const SKIES: [Sky, string][] = [['clear', '晴れ'], ['rain', '雨'], ['after', '雨上がり'], ['snow', '雪の朝']];
+export type Sky = 'clear' | 'rain' | 'after' | 'snow' | 'frost';
+export const SKIES: [Sky, string][] = [['clear', '晴れ'], ['rain', '雨'], ['after', '雨上がり'], ['snow', '雪の朝'], ['frost', '霜の朝（冷えこんだ朝）']];
 
 /** 確認モード：空もようを決め、地面をその状態にする。雪の朝は、夜に 10 cm 降った次の朝（朝 5 時に 1℃ より寒い標高から上）。その場所に積もらなければ false */
 export function setSky(s: GameState, sky: Sky, y: number): boolean {
@@ -87,6 +93,8 @@ export function setSky(s: GameState, sky: Sky, y: number): boolean {
   if (s.terrain.water.rain !== q) { s.terrain.water.rain = q; s.terrain.rev++; }
   if (sky === 'rain') c.wet = 1;
   if (sky === 'after') c.wet = 0.85;
+  c.shimo = sky === 'frost';
+  setFrost(s, sky === 'frost', y);
   if (sky !== 'snow') return true;
   // 寒気が入った朝：いつもの晴れた朝より 4℃ 低い
   for (let k = 0; k < BANDS; k++) {

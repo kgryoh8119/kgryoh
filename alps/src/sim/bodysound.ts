@@ -11,7 +11,8 @@ import { okuWalkY } from './okumiya.ts';
 import { YOK, yokUV } from './yokoo.ts';
 import { SHI, shiUV } from './shinmura.ts';
 import { spanOn } from './spans.ts';
-import { S } from './terrain.ts';
+import { litterUnder } from './frost.ts';
+import { groundAt, S } from './terrain.ts';
 
 export interface BodySound {
   /** 息の荒さ（0 は聞こえない〜1）と、1 回の息の長さ（秒） */
@@ -30,7 +31,7 @@ export function bodySound(s: GameState): BodySound {
   return { breath: k, breathEvery: 3.4 - 2.2 * k, heart: fear, heartEvery: 60 / clamp(p.hr, 60, 190) };
 }
 
-export type StepExtra = 'creak' | 'pole' | 'cramponRock' | 'cramponSnow' | 'axe' | 'rainwear' | 'plank';
+export type StepExtra = 'creak' | 'pole' | 'cramponRock' | 'cramponSnow' | 'axe' | 'rainwear' | 'plank' | 'leaf' | 'mud' | 'needle';
 /** 1 歩ごとに足す音。n は何歩目か（左右・何歩かに 1 回を決める） */
 export function stepExtras(s: GameState, n: number, rock: boolean, snow: number): StepExtra[] {
   const p = s.player, g = s.gear, out: StepExtra[] = [], white = snow > 0.3;
@@ -38,6 +39,11 @@ export function stepExtras(s: GameState, n: number, rock: boolean, snow: number)
   if (has(g, 'crampons') && s.season.icy) { if (white) out.push('cramponSnow'); else if (rock) out.push('cramponRock'); }
   if (white && s.season.icy && has(g, 'axe')) { if (n % 2 === 0) out.push('axe'); } else if (has(g, 'poles') && s.zone?.level !== 2 && n % 2 === 0) out.push('pole');
   if (p.wearRain) out.push('rainwear');
+  if (!white && !onWood(s)) {
+    const g0 = groundAt(s.terrain, p.x, p.z), fr = s.cover.frost, soft = !g0.board && (g0.surf === S.TRAIL || g0.surf === S.FOREST || g0.surf === S.MEADOW);
+    if (soft && litterUnder(s.terrain, p.x, p.z) > 0.15) out.push('leaf');
+    if (soft && fr.pillar > 0.3) out.push('needle'); else if (soft && fr.mud > 0.3) out.push('mud');
+  }
   if (s.terrain.kappa && kappaNear(p.x, p.z)) { const [u, v] = kappaUV(p.x, p.z); if (u > KAPPA.u0 && u < KAPPA.u1 && Math.abs(v) < KAPPA.w / 2) out.push('plank'); }
   if (s.terrain.myojin) { const [u, v] = myoUV(p.x, p.z); if (Math.abs(u) < MYO.u1 && Math.abs(v) < MYO.w / 2) out.push('plank'); }
   if (s.terrain.kappa && (okuWalkY(p.x, p.z) !== null || vcOnDeck(p.x, p.z))) out.push('plank');

@@ -60,6 +60,12 @@ export const U = {
   /** 地面のぬれ 0〜1 と、水たまり 0〜1（画質「低」では 0） */
   uWet: { value: 0 },
   uPud: { value: 0 },
+  /** 霜（sim/frost.ts）：日陰・日なた。霧氷：木に付く下の端の標高・濃さ・風上の向き。霜柱とぬかるみ */
+  uFrost: { value: new THREE.Vector2() },
+  uRimeT: { value: new THREE.Vector4(1e5, 0, 0, -1) },
+  uPillar: { value: new THREE.Vector2() },
+  /** 落ち葉の新しさ 1（黄と赤）〜0（茶色） */
+  uLeafNew: { value: 1 },
 };
 
 /** 日なた 0〜1：その点が、山の陰の高さより上か */
@@ -135,6 +141,43 @@ float wetK = 0.0, pudK = 0.0; vec3 wetN = normal * mat3(viewMatrix);
     frK = a <= 0.001 ? 0.0 : up * smoothstep(th - wd, th + wd, 0.12 + 0.76 * pn) * min(1.0, a * 2.0);
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.895, 0.95) * (0.96 + 0.06 * pn), frK * 0.96);
   }
+  ${o.litter ? `// 落ち葉：1 枚ずつの色の点。遠くは、まざった色にとどめる
+  if (vLit.x + vLit.y > 0.01) {
+    float lk = smoothstep(0.70, 0.90, wetN.y), pch = vnoise(vW.xz * 0.6) * 0.6 + vnoise(vW.xz * 2.1) * 0.4, far = smoothstep(14.0, 45.0, cfd);
+    float br = clamp(vLit.x * (0.45 + 1.1 * pch), 0.0, 1.0), lc = clamp(vLit.y * (0.35 + 1.3 * pch), 0.0, 1.0);
+    vec3 meanB = mix(vec3(0.125, 0.070, 0.036), vec3(0.200, 0.105, 0.036), uLeafNew), cb = meanB; float hit = br;
+    if (far < 1.0) {
+      float on = 0.0; vec3 c2 = meanB;
+      for (int q = 0; q < 2; q++) {
+        vec2 lp = (q == 0 ? vW.xz : vec2(vW.x * 0.8 - vW.z * 0.6, vW.x * 0.6 + vW.z * 0.8) + 3.7) * 11.0, li = floor(lp), lf = fract(lp) - 0.5;
+        float r1 = hash12(li + float(q) * 17.0), r2 = hash12(li + 5.3 + float(q) * 9.0), an = r1 * 6.283;
+        lf = mat2(cos(an), -sin(an), sin(an), cos(an)) * (lf + (r2 - 0.5) * 0.3);
+        float inl = 1.0 - smoothstep(0.75, 1.0, length(lf * vec2(1.9, 3.0 - 0.9 * r2)));
+        vec3 one = r2 < 0.45 ? vec3(0.17, 0.085, 0.040) : r2 < 0.72 ? mix(vec3(0.14, 0.085, 0.05), vec3(0.34, 0.20, 0.050), uLeafNew) : mix(vec3(0.11, 0.062, 0.04), vec3(0.25, 0.080, 0.034), uLeafNew);
+        float hv = inl * step(r1, 0.25 + 0.75 * br);
+        c2 = mix(c2, one * (0.75 + 0.5 * r1), hv); on = max(on, hv);
+      }
+      cb = mix(c2, meanB, far); hit = mix(max(on * smoothstep(0.02, 0.25, br), br * br * 0.85), br, far);
+    }
+    diffuseColor.rgb = mix(diffuseColor.rgb, cb, hit * lk * (1.0 - frK));
+    vec3 gold = mix(vec3(0.20, 0.12, 0.045), vec3(0.42, 0.25, 0.06), uLeafNew) * (0.8 + 0.4 * mix(hash12(floor(vW.xz * 40.0)), 0.5, far));
+    diffuseColor.rgb = mix(diffuseColor.rgb, gold, lc * 0.85 * lk * (1.0 - frK));
+  }
+  // 霜柱の白い筋と、昼のぬかるみ（vLit.z は土の出た所）
+  if (vLit.z > 0.02 && uPillar.x + uPillar.y > 0.02) {
+    float sun0 = sunlit(vW), np = vnoise(vec2(vW.x * 0.8 + vW.z * 0.6, vW.z * 0.8 - vW.x * 0.6) * vec2(26.0, 70.0)) * 0.5 + vnoise(vW.xz * 4.0) * 0.5;
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.66, 0.70), vLit.z * uPillar.x * smoothstep(0.42, 0.78, np) * 0.6 * (1.0 - smoothstep(30.0, 90.0, cfd)));
+    diffuseColor.rgb *= 1.0 - 0.45 * vLit.z * uPillar.y * mix(0.35, 1.0, sun0) * smoothstep(0.25, 0.55, vnoise(vW.xz * 1.3 + 6.0));
+  }` : ''}
+  ${o.fresh === 'tree' ? `if (uRimeT.y > 0.01) {
+    // 霧氷：風上の側の枝が白くなる
+    float rk = uRimeT.y * smoothstep(uRimeT.x - 60.0, uRimeT.x + 160.0, vW.y + 60.0 * (vnoise(vW.xz * 0.02) - 0.5));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.85, 0.91), rk * (0.25 + 0.65 * smoothstep(-0.4, 0.6, dot(wetN, vec3(uRimeT.z, 0.25, uRimeT.w)))));
+  }` : `if (uFrost.x > 0.01 && cfd < 900.0) {
+    float fz = mix(uFrost.x, uFrost.y, sunlit(vW)) * smoothstep(0.35, 0.8, wetN.y)${typeof o.fresh === 'number' ? ` * ${(o.fresh * 0.6).toFixed(3)}` : ''}${o.litter ? ' * (1.0 - 0.7 * vLit.z) * (1.0 - 0.72 * vLit.w)' : ''}${o.snow ? ' * (1.0 - smoothstep(0.05, 0.35, -vSnow.x))' : ''};
+    float fn = mix(smoothstep(0.35, 0.75, vnoise(vW.xz * 97.0) * 0.55 + vnoise(vW.xz * 7.0) * 0.45), 0.42, smoothstep(5.0, 22.0, cfd));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.79, 0.84), clamp(fz * (0.10 + 0.62 * fn), 0.0, 1.0) * (1.0 - frK) * (1.0 - smoothstep(500.0, 900.0, cfd)));
+  }`}
   if (uWet > 0.0) {
     wetK = uWet * (1.0 - frK) * smoothstep(-0.25, 0.5, wetN.y);
     ${o.snow ? 'wetK *= 1.0 - smoothstep(0.35, 0.6, vSnow.x) * 0.9;' : ''}
@@ -182,6 +225,8 @@ export interface PatchOpts {
   wet?: number;
   /** 平らな所に水たまりを出す（道） */
   puddle?: boolean;
+  /** 落ち葉と霜柱（属性 aLit：広葉樹の落ち葉・カラマツの落ち葉・土の出た所・森の中） */
+  litter?: boolean;
   key: string;
 }
 
@@ -202,7 +247,8 @@ uniform float uCurv;
 ${o.fadeCrown ? 'uniform vec3 uTarget; varying float vTreeK;' : ''}
 ${o.sway ? 'uniform vec2 uWindV; uniform float uTime;' : ''}
 ${o.glow ? 'attribute float aGlow; varying float vGlow;' : ''}
-${o.snow ? 'attribute vec2 aSnow; varying vec2 vSnow;' : ''}`)
+${o.snow ? 'attribute vec2 aSnow; varying vec2 vSnow;' : ''}
+${o.litter ? 'attribute vec4 aLit; varying vec4 vLit;' : ''}`)
       .replace('#include <project_vertex>', `
 {
   vec4 w0 = vec4(transformed, 1.0);
@@ -214,6 +260,7 @@ ${o.snow ? 'attribute vec2 aSnow; varying vec2 vSnow;' : ''}`)
   ${o.curv ? 'vec2 dd = vW.xz - cameraPosition.xz; transformed.y -= dot(dd, dd) * uCurv;' : ''}
   ${o.glow ? 'vGlow = aGlow;' : ''}
   ${o.snow ? 'vSnow = aSnow;' : ''}
+  ${o.litter ? 'vLit = aLit;' : ''}
   ${o.fadeCrown ? `vTreeK = 0.0;
   if (uTarget.y > -1e5) {
     vec3 tc = instanceMatrix[3].xyz;
@@ -246,7 +293,8 @@ ${o.keep ? 'uniform vec4 uKeep;' : ''}
 ${o.glow ? 'uniform float uGlowAmt; varying float vGlow;' : ''}
 ${o.snow ? 'uniform vec3 uSnowC; uniform float uSnowDirt; uniform float uSnowStick; varying vec2 vSnow;' : ''}
 ${o.fade ? 'uniform vec3 uTarget; uniform float uCamFade;' : ''}
-${lam ? 'uniform vec4 uFresh; uniform float uFreshT, uWet, uPud;' : ''}
+${lam ? 'uniform vec4 uFresh, uRimeT; uniform vec2 uFrost, uPillar; uniform float uFreshT, uWet, uPud, uLeafNew;' : ''}
+${o.litter ? 'varying vec4 vLit;' : ''}
 ${o.fadeCrown ? 'varying float vTreeK;' : ''}
 ${SKY_GLSL}
 ${SUNLIT_GLSL}
