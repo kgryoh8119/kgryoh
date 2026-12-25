@@ -16,7 +16,7 @@ import { layoutTono, tonoOpen, type Tono } from './tonodake.ts';
 import type { RegionId } from './regions.ts';
 import { RISERS, STEPS } from './alpsgear.ts';
 import { ownerOf } from './hutopen.ts';
-import { SEAT_GAP, routeSolids, terracesOf } from './routehuts.ts';
+import { SEAT_GAP, SOLID_GAP, routeSolids, terracesOf } from './routehuts.ts';
 import { summitSolids } from './summits.ts';
 import { bitSolid, routeBits, type RouteBit } from './routebits.ts';
 import { DAM, ICHI, ICHI_BLDS, ICHI_LOTS, ICHI_SPOTS, ichiXZ } from './ichi.ts';
@@ -493,7 +493,7 @@ export function addLandmarks(t: Terrain) {
   M.things = routeBits(t);
   for (const q of M.things) { const s = bitSolid(q), b = s && solid(t, q, ...s); if (b && q.hut) b.out = { hut: q.hut, snow: true }; }
   // 同じルートの小屋の前の机・ベンチ・デッキの手すり
-  for (const hb of [...t.huts, ...t.blds.filter((b) => b.own)]) for (const q of routeSolids(hb)) if (trailDistAt(t, q.x, q.z) > SEAT_GAP) { const b = solid(t, q, q.hw, q.hd); if (q.kind) b.out = { hut: ownerOf(hb), snow: q.kind === 'bench' }; }
+  for (const hb of [...t.huts, ...t.blds.filter((b) => b.own)]) for (const q of routeSolids(hb)) if (trailDistAt(t, q.x, q.z) > (q.kind ? SEAT_GAP : SOLID_GAP)) { const b = solid(t, q, q.hw, q.hd); if (q.kind) b.out = { hut: ownerOf(hb), snow: q.kind === 'bench' }; }
   // 頂上の祠の台・方位盤・石の柱
   for (const p of t.places) if (p.kind === 'peak') for (const q of summitSolids(t, p)) solid(t, q, q.hw, q.hd);
   for (const q of def.worn ?? []) { const p = peak(q.peak); if (p) M.worn.push({ x: p.x, z: p.z, r: q.r, k: q.k, red: !!q.red }); }

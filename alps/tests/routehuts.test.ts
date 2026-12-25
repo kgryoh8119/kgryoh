@@ -7,7 +7,7 @@ import { evidenceNear } from '../src/sim/evidence.ts';
 import { guideposts } from '../src/sim/guideposts.ts';
 import { HORIYAMA_NOTE } from '../src/sim/practice.ts';
 import { NUMBERS, ROUTE_YARDS, besideXZ, bitSolid, type RouteBit } from '../src/sim/routebits.ts';
-import { ROUTE_BLDS, ROUTE_HUTS, SEAT_GAP, bldXZ, frontSide, routeSolids, seatKey } from '../src/sim/routehuts.ts';
+import { ROUTE_BLDS, ROUTE_HUTS, SEAT_GAP, SOLID_GAP, bldXZ, frontSide, routeSolids, seatKey } from '../src/sim/routehuts.ts';
 import { buildTerrain, cloneTerrain, heightAt, insideHut, nearestTrail, placeByName, trailDistAt, type Terrain } from '../src/sim/terrain.ts';
 import { waySink } from '../src/sim/ways.ts';
 import { checkSpots } from '../src/ui/check.ts';
@@ -49,15 +49,17 @@ describe('2 つのルートの小屋', () => {
     for (const t of [T.alps, T.tanzawa, T.tanigawa]) for (const hb of [...t.huts, ...t.blds.filter((b) => b.own)]) for (const q of routeSolids(hb)) {
       const k = seatKey(hb);
       n[k] = (n[k] ?? 0) + 1;
-      expect(trailDistAt(t, q.x, q.z), k).toBeGreaterThan(SEAT_GAP);
+      expect(trailDistAt(t, q.x, q.z), k).toBeGreaterThan(q.kind ? SEAT_GAP : SOLID_GAP);
       expect(t.blds.some((b) => b.label === 'statue' && insideHut(b, q.x, q.z)), k).toBe(true);
-      expect(insideHut(hb, q.x, q.z), k).toBe(false);
+      // 大天井ヒュッテの長いすだけは、柱で受けた玄関の中（描いた壁の外）
+      expect(insideHut(hb, q.x, q.z), k).toBe(k === '大天井ヒュッテ:front' && q.kind === 'bench');
       for (const tr of t.trails) for (const p of tr.pts) if (Math.abs(p.x - q.x) < 12 && Math.abs(p.z - q.z) < 12) {
         const dx = p.x - q.x, dz = p.z - q.z, cs = Math.cos(q.yaw), sn = Math.sin(q.yaw);
         expect(Math.abs(dx * cs - dz * sn) > q.hw + 0.45 || Math.abs(dx * sn + dz * cs) > q.hd + 0.45, `${k} ${tr.id} ${p.s.toFixed(0)}`).toBe(true);
       }
     }
-    expect(n).toEqual({ '合戦小屋:main': 4, nakabusa: 2, '槍沢ロッヂ:main': 5, '徳澤園:honkan': 2, myojinkan: 4, 見晴茶屋: 5, 駒止茶屋: 2, 堀山の家: 8, 花立山荘: 4, kannon: 2, kannonwc: 5, tanbase: 2, 谷川岳肩ノ小屋: 2, 鍋割山荘: 2, sonannex: 4 });
+    expect(n).toEqual({ '合戦小屋:main': 4, nakabusa: 2, '槍沢ロッヂ:main': 5, '徳澤園:honkan': 2, myojinkan: 4, 見晴茶屋: 5, 駒止茶屋: 2, 堀山の家: 8, 花立山荘: 4, kannon: 2, kannonwc: 5, tanbase: 2, 谷川岳肩ノ小屋: 2, 鍋割山荘: 2, sonannex: 4,
+      '殺生小屋:main': 22, 'ヒュッテ大槍:west': 2, 'ヒュッテ西岳:main': 4, '大天荘:main': 6, '大天井ヒュッテ:front': 5 });
   });
   it('堀山の家に着くと、火災の前の姿だと知らせる。2 回目は出ない', () => {
     const s = newGame({ terrain: cloneTerrain(T.tanzawa), stops: ['見晴茶屋', '花立山荘'], season: 'summer', weather: 'clear', startHour: 9, seed: 3, hazard: 0 }), h = placeByName(T.tanzawa, '堀山の家')!;
@@ -74,8 +76,9 @@ describe('2 つのルートの道ばたの物', () => {
   it('種類と数：番号標識は 0〜45 番の 46 本、ほかは写真で見た数', () => {
     expect(kinds('tanzawa')).toEqual({ num: 46, low: 7, pillar: 2, guide: 1, fence: 1, tap: 1, gate: 1, net: 26, logrow: 27, trisign: 1, statue: 1, depot: 1, falls: 1, stake: 1, treetag: 1, board: 7 });
     const { paint, cable, ...rest } = kinds('alps');
-    // mark から logrow までは合戦尾根と燕岳（板は 4 枚）。残りの板 10 枚と stick・seat・desk は、横尾〜涸沢〜北穂高岳
-    expect(rest).toEqual({ gabion: 10, log: 2, wall: 1, plank: 1, mark: 1, postbox: 1, board: 14, nobori: 1, sankaku: 1, logrow: 8, stick: 2, seat: 2, desk: 1 });
+    // mark から logrow までは合戦尾根と燕岳（板は 4 枚、丸太は 8 本）。残りの板 10 枚と stick・seat・desk は、横尾〜涸沢〜北穂高岳。
+    // relief・log 2 本・板 2 枚・logrow 12 本は、表銀座と東鎌尾根
+    expect(rest).toEqual({ gabion: 10, relief: 1, log: 4, wall: 1, plank: 1, mark: 1, postbox: 1, board: 16, nobori: 1, sankaku: 1, logrow: 20, stick: 2, seat: 2, desk: 1 });
     expect(kinds('tanigawa')).toEqual({ cairn: 1, drum: 3, stick: 4, natural: 1, pylon: 1, board: 7 });
     expect(cable).toBe(32);
     expect(paint).toBeGreaterThan(40);

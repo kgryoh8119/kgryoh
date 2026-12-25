@@ -125,7 +125,7 @@ export const SEATS: Record<string, (hu: number, hv: number) => Seat[]> = {
   'ヒュッテ大槍:west': (_, hv) => tables(1.7, [[-3.6, hv + 1.7, 0.05], [-1, hv + 1.8, -0.04]]),
   'ヒュッテ西岳:main': () => tables(1.8, [[7.6, -7.4, Math.PI / 2], [7.8, -10.4, Math.PI / 2 + 0.05]]),
   '大天荘:main': (_, hv) => [...benches(2, [[-4.1, hv + 0.42, 0]]), ...tables(1.8, [[7.2, 1.2, Math.PI / 2], [-8.6, hv + 9.4, 0.04], [-8.8, hv + 11.8, -0.03]])],
-  '大天井ヒュッテ:front': (hu) => [...benches(1.5, [[hu - 1.15, 0.62, 0]], 0), ...tables(1.8, [[7.6, -1.7, 0], [7.5, 1.3, 0.04], [7.5, 4.3, -0.03], [7.4, 7.3, 0.05]])],
+  '大天井ヒュッテ:front': (hu) => [...benches(1.5, [[hu - 1.15, 0.62, 0]], 0), ...tables(1.8, [[7.6, -1.7, 0], [7.5, 1.3, 0.04], [1.6, 5.4, -0.03], [-1.4, 5.5, 0.05]])],
   kannon: (_, hv) => benches(1.8, [[-1.3, hv + 1.1, 0]]),
   kannonwc: (hu) => [...benches(1.9, [[-hu - 3, -0.6, 0]], -0.1), ...benches(1.6, [[-hu - 4.8, 0.4, Math.PI / 2]], -0.1)],
   nakabusa: (_, hv) => benches(1.8, [[-3.2, hv + 0.7, 0], [3.2, hv + 0.7, 0]], -0.06),
@@ -133,6 +133,8 @@ export const SEATS: Record<string, (hu: number, hv: number) => Seat[]> = {
 };
 /** 登山道からこれより近い机は置かない（m） */
 export const SEAT_GAP = 1.6;
+/** 塀・柱・手すりは、これより近ければ通れない物にしない（m） */
+export const SOLID_GAP = 1;
 /** 尊仏山荘の別館のまわりの工事の足場。完成したら false にすれば、足場と通れない所がなくなる */
 export const ANNEX_SCAFFOLD = true;
 /** 足場の、壁からの離れ（m） */
