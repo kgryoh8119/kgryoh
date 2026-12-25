@@ -174,6 +174,21 @@ const WAY_SURE: Record<string, Row> = {
   北穂高小屋から北峰への石段: ['北穂高小屋から北峰への石段', 'verified', '小屋のわきから北峰へ、石を積んだ段で上がることは 2021・2024 年の写真から。線は空中写真（±3 m）から。段の数は推定', ['photo', 'yamap', 'dem1']],
   山頂直下の階段: ['山頂直下の階段', 'verified', '線と折れる所（±2 m）は空中写真から。幅と段の高さは推定', ['photo', 'pics']],
 };
+/** 丹沢山のみやま山荘とトイレ、塔ノ岳からの稜線の物（tanzawasan.ts） */
+const HUT_TANZAWASAN: Record<string, Row> = {
+  みやま山荘: ['みやま山荘', 'verified', '位置・大きさ（13.8×7.7 m）・向きは国土地理院の建物の外形と空中写真、焦げ茶の横板・くすんだ緑の金属の屋根・2 階の大きな窓 4 つ・切妻の玄関・屋根つきの水場・板の通路は記録の写真から。軒と棟の高さ、わきと裏の窓、ボンベとドラム缶の数は推定', ['vector', 'photo', 'yamap']],
+  'tz:wc': ['丹沢山のトイレ', 'verified', '濃い緑の波板とかまぼこ形の屋根は記録の写真、位置と大きさ（約 7×3 m）は空中写真から。戸と窓の並び、高さは推定', ['photo', 'yamap']],
+};
+const BIT_TANZAWASAN: Partial<Record<RouteBitKind, Row>> = {
+  rope: ['竜ヶ馬場と丹沢山の頂上の低い杭とロープ', 'estimated', '道の両わきに低い木の杭と白っぽいロープが続くことは記録の写真から。始まりと終わり、杭の間（約 5 m）は推定', ['yamap']],
+  kurosaku: ['竜ヶ馬場の鹿柵', 'estimated', '道の東のササ原に、黒い網の柵が見えることは記録の写真から。道からの離れ（7.5 m）と長さは推定', ['yamap']],
+  seat: ['竜ヶ馬場の手前のベンチと、丹沢山の頂上の長いす', 'estimated', 'ササ原にベンチが 3 台、頂上に低く長い机といすがあることは記録の写真から。細かい位置は推定', ['yamap']],
+  desk: ['丹沢山の頂上の机', 'estimated', '低く長い木の机があることは記録の写真から。数と位置（±3 m）は推定', ['yamap']],
+  mark: ['日高の標柱', 'estimated', '小さな頂に標柱が立つことは記録の写真から。位置（±15 m）と大きさ、字の並びは推定', ['yamap']],
+  board: ['竜ヶ馬場の白い板と、丹沢山の案内板', 'estimated', '白い案内の板と、頂上の案内板があることは記録の写真から。板の字、大きさ、細かい位置は推定', ['yamap']],
+  sekihi: ['丹沢山の花びら形の石碑', 'verified', '頂上の標識の奥に、花びらのような形の高さ約 1 m の石碑があることは記録の写真から。位置（±3 m）は推定。碑の字は写していない', ['yamap']],
+  jizo: ['丹沢山の石仏', 'verified', '頂上の奥に小さな石仏があることは記録の写真から。位置（±3 m）は推定', ['yamap']],
+};
 /** 谷川岳の区間（ways.ts）のうち、端や順番に書き分けがあるもの */
 const WAY_NABEWARI: Record<string, Row> = {
   西山林道の砂利の道: ['西山林道の砂利の道', 'verified', '砂利の林道であることは 2026 年 12 月の記録の写真から。線は、1 m 標高に出る道の段に合わせた（本沢から先は地図の線）。幅約 3 m と落ち葉の量は推定', ['yamap', 'dem1']],
@@ -381,6 +396,7 @@ const SUMMIT: Record<string, [Sure, string, SourceId[]]> = {
   奥穂高岳: ['verified', '石を積んだ高い台の上に木の小さい祠、となりに方位盤があることは写真から。台と祠の寸法、道のどちら側かは推定', ['pics']],
   常念岳: ['verified', '灰色の木の小さい祠（高さ約 1 m）、丸い石の台の方位盤と金属の輪 2 本、黒い矢羽の道標は写真から。並びと間隔は推定', ['pics']],
   三俣蓮華岳: ['verified', '三角点の場所は国土地理院の地図から。前はゲームの頂上が約 65 m 西にあったので直した。木の頂上標の形は推定', ['vector', 'pics']],
+  丹沢山: ['verified', '三角点の場所は国土地理院の地図から。灰色の丸太 2 本に厚い板を渡し、上に細い板の屋根、うしろに支えのある標識は記録の写真から。寸法と細かい位置は推定。字の形は写していない', ['yamap']],
   双六岳: ['verified', '三角点の場所は国土地理院の地図から。枯れた丸い柱に濃い灰色の板 1 枚の頂上標と、となりの白っぽい木の道標は写真から。寸法と細かい位置、道標の腕の形は推定', ['vector', 'pics']],
   大喰岳: ['estimated', '小さい木の標識があることは記録の写真から。形と字は推定', ['pics']], 中岳: ['estimated', '小さい木の標識があることは記録の写真から。形と字は推定', ['pics']], 南岳: ['estimated', '小さい木の標識があることは記録の写真から。形と字は推定。三角点の場所は国土地理院の地図から', ['vector', 'pics']],
   ジャンダルム: ['verified', '平たい割れ石の頂上に、焦げ茶の箱形の標識（高さ 約 0.6 m）があり、上の面に山の名と標高の白い字、黄色い帯があることは記録の写真から。標識の細かい位置と向きは推定', ['yamap']],
@@ -430,9 +446,10 @@ function all(t: Terrain): Omit<Evidence, 'd'>[] {
   if (t.region.id === 'fuji') for (const n of Object.keys(FUJI_SITES)) { const p = placeByName(t, n); if (p) put(p.x, p.z, HUT_FUJI); }
   if (t.region.id === 'fuji') for (const [k, row] of Object.entries(OWN_FUJI)) { const b = t.blds.find((q) => q.own === `fj:${k}`); if (b) put(b.x, b.z, row); }
   if (t.region.id === 'takao') { for (const n of Object.keys(TAKAO_SITES)) { const p = placeByName(t, n); if (p) put(p.x, p.z, HUT_TAKAO); } for (const b of t.blds) if (b.own?.startsWith('tk:')) put(b.x, b.z, HUT_TAKAO); }
+  if (t.region.id === 'tanzawa') { const p = placeByName(t, 'みやま山荘'), b = t.blds.find((q) => q.own === 'tz:wc'); if (p) put(p.x, p.z, HUT_TANZAWASAN.みやま山荘); if (b) put(b.x, b.z, HUT_TANZAWASAN['tz:wc']); }
   // 小物は、同じ種類の物が 150 m より離れるごとに 1 つ
   const B = t.region.id === 'tanigawa' ? BIT_TANIGAWA : t.region.id === 'tanzawa' ? BIT_TANZAWA : t.region.id === 'fuji' ? BIT_FUJI : t.region.id === 'takao' ? BIT_TAKAO : BIT;
-  const J = t.region.id === 'alps' ? { ...BIT_SUGOROKU, ...BIT_JONEN } : {}, local = (x: number, z: number, k: RouteBitKind) => (t.region.id !== 'alps' ? undefined : inJonen(x, z) ? BIT_JONEN[k] : inSugoroku(x) ? BIT_SUGOROKU[k] : undefined);
+  const J = t.region.id === 'alps' ? { ...BIT_SUGOROKU, ...BIT_JONEN } : t.region.id === 'tanzawa' ? BIT_TANZAWASAN : {}, local = (x: number, z: number, k: RouteBitKind) => (t.region.id === 'tanzawa' ? (z < 4080 ? BIT_TANZAWASAN[k] : undefined) : t.region.id !== 'alps' ? undefined : inJonen(x, z) ? BIT_JONEN[k] : inSugoroku(x) ? BIT_SUGOROKU[k] : undefined);
   for (const k of [...new Set([...Object.keys(B), ...Object.keys(J)])] as RouteBitKind[]) {
     const at: { x: number; z: number }[] = [];
     for (const q of t.marks?.things ?? []) if (q.kind === k && !at.some((p) => Math.hypot(p.x - q.x, p.z - q.z) < 150)) { const row = local(q.x, q.z, k) ?? B[k]; if (row) { at.push(q); put(q.x, q.z, row); } }
@@ -512,7 +529,7 @@ function all(t: Terrain): Omit<Evidence, 'd'>[] {
   } else {
     const R = PRACTICE.find((r) => r.id === t.region.id);
     const text = { verified: '位置は地図で確かめた。形と色の細かい所は推定', estimated: '位置も推定' };
-    for (const q of [...(R?.huts ?? []), ...(R?.points ?? []), ...(R?.heads ?? [])]) { const p = ll(q.lat, q.lon), h = HUT_OKURA[q.name] ?? HUT_TANZAWA[q.name] ?? HUT_TANIGAWA[q.name]; if (!ROCK_TANIGAWA[q.name]) put(p.x, p.z, h ?? [q.name, q.sure, text[q.sure], ['osm', 'photo']]); }
+    for (const q of [...(R?.huts ?? []), ...(R?.points ?? []), ...(R?.heads ?? [])]) { const p = ll(q.lat, q.lon), h = HUT_OKURA[q.name] ?? HUT_TANZAWASAN[q.name] ?? HUT_TANIGAWA[q.name]; if (!ROCK_TANIGAWA[q.name]) put(p.x, p.z, h ?? [q.name, q.sure, text[q.sure], ['osm', 'photo']]); }
     for (const g of t.region.id === 'tanigawa' ? [] : R?.segs ?? []) { const a = ll(...g.a); put(a.x, a.z, [{ stairs: '階段', board: '木道', rope: 'ロープ', chain: '鎖' }[g.kind], g.sure, g.sure === 'verified' ? '区間は地図で確かめた。段の数と形は推定' : '区間も推定', ['osm']]); }
   }
   // 山頂の位置と高さ

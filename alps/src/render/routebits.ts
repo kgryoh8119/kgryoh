@@ -29,6 +29,7 @@ const BOARD: Record<BoardLook, { bg: string; ink: string; frame: THREE.Color }> 
   warn: { bg: '#ecc62e', ink: '#1f1a14', frame: C(176, 180, 182) }, plate: { bg: '#3a2a1e', ink: '#f4efe4', frame: C(176, 180, 182) },
   yellow: { bg: '#e2bc3c', ink: '#26241f', frame: C(120, 100, 60) }, red: { bg: '#a23b2c', ink: '#f2cf3e', frame: C(150, 56, 44) },
   log: { bg: '#8a6a48', ink: '#f2ede2', frame: C(122, 96, 70) },
+  net: { bg: '#201e1c', ink: '#f2efe6', frame: C(40, 38, 35) }, flower: { bg: '#8d8f8c', ink: '#1d1c1a', frame: C(140, 138, 130) },
   gray: { bg: '#8d8f8c', ink: '#1d1c1a', frame: C(122, 58, 42) }, black: { bg: '#201e1c', ink: '#f2efe6', frame: C(40, 38, 35) },
 };
 /** 字を書いた平たい岩：手前と奥のふちの高さ、奥行きの半分（m） */

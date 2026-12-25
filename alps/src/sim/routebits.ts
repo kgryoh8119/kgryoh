@@ -6,6 +6,7 @@ import { nearestTrail, trailDistAt, heightBase, insideHut, type Terrain } from '
 import { bldsNear } from './buildings.ts';
 import { fujiBits } from './fujiroad.ts';
 import { takaoBits, takaoSolid } from './takaoroad.ts';
+import { tanzawasanBits } from './tanzawasan.ts';
 
 /** 緯度・経度と、登りの向き（方位、度） */
 type At = readonly [lat: number, lon: number, az: number];
@@ -67,7 +68,7 @@ export type TakaoBitKind = 'toro' | 'jomon' | 'hashira' | 'fuda' | 'jizo' | 'tak
 export type RouteBitKind = TakaoBitKind | 'rope' | 'rail' | 'ifence' | 'crib' | 'steel' | 'steps' | 'pave' | 'torii' | 'koma' | 'lantern' | 'boulder' | 'disc' | 'letters' | 'brace' | 'pegs' | 'ring' | 'blades' | 'gate' | 'net' | 'trisign' | 'depot' | 'falls' | 'statue' | 'treetag' | 'relief' | 'stake' | 'stick' | 'seat' | 'desk' | 'board' | 'mark' | 'nobori' | 'postbox' | 'sankaku' | 'logrow' | 'cable' | 'num' | 'low' | 'log' | 'pillar' | 'guide' | 'fence' | 'tap' | 'gabion' | 'wall' | 'plank' | 'paint' | 'cairn' | 'pylon' | 'drum' | 'natural' | 'dial' | 'spring' | 'stump';
 /** yaw は正面の向き（道の側）。長い物（len）は、正面に向かって横に長い */
 export interface RouteBit { /** 板の下の、ルートの色の帯 */ band?: string; /** この小屋が開いている日だけ出す */ hut?: string; kind: RouteBitKind; x: number; z: number; yaw: number; len: number; text?: string; /** 壁に掛けた板（柱なし） */ hang?: boolean; /** 板の地の色 */ look?: BoardLook; /** 板の高さ（m）と、まん中の地面からの高さ */ h?: number; up?: number; /** ケーブル：両端の標高 */ y0?: number; y1?: number }
-export type BoardLook = 'green' | 'brown' | 'wood' | 'white' | 'yellow' | 'red' | 'warn' | 'plate' | 'gray' | 'black' | 'log';
+export type BoardLook = 'green' | 'brown' | 'wood' | 'white' | 'yellow' | 'red' | 'warn' | 'plate' | 'gray' | 'black' | 'log' | /** 丹沢の鹿柵の黒い網・花びらの形の碑 */ 'net' | 'flower';
 
 interface Def { hut?: string; /** 道の曲がりに沿って置く（on は道の上の距離） */ bend?: boolean; kind: RouteBitKind; at: At; /** 登りで右へ（負は左へ、m） */ off: number; /** 登りの先へ（m） */ on?: number; len?: number; text?: string; hang?: boolean; /** 正面を道の向きにそろえる（門柱・渡し板） */ along?: boolean; /** 正面の方位（度）。なければ道の側 */ face?: number; look?: BoardLook; h?: number; up?: number }
 const DEFS: Record<string, Def[]> = {
@@ -264,6 +265,7 @@ export function bitSolid(q: RouteBit): [hw: number, hd: number] | null {
   switch (q.kind) {
     case 'num': case 'nobori': return [0.08, 0.08];
     case 'mark': return [0.16, 0.16];
+    case 'rope': return null;
     case 'postbox': return [0.32, 0.24];
     case 'sankaku': return [0.55, 0.55];
     case 'cairn': return [q.len / 2, q.len / 2];
@@ -316,6 +318,7 @@ export function routeBits(t: Terrain): RouteBit[] {
   const out: RouteBit[] = [], R = t.region.id;
   if (R === 'fuji') return fujiBits(t);
   if (R === 'takao') return takaoBits(t);
+  if (R === 'tanzawa') out.push(...tanzawasanBits(t));
   const free = (x: number, z: number) => !t.huts.some((h) => insideHut(h, x, z, 0.6)) && !bldsNear(t, x, z, 1).some((h) => insideHut(h, x, z, 0.6));
   for (const q of DEFS[R] ?? []) {
     const p = q.kind === 'gabion' || q.bend ? along(t, q) : besideXZ(t.meta, q.at, q.off, q.on);

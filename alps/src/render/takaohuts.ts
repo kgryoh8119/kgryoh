@@ -373,7 +373,57 @@ const hogyo: Draw = (K, k) => {
   hip(K, r, F + E, 0.62, c3(k.r), mul(post, 0.9), 1); K.P.add(new THREE.SphereGeometry(0.24, 10, 8).translate(0, F + E + (hv + 1) * 0.62 + 0.3, 0), GOLD); dais(K, 1.8, hv);
 };
 
-const FORMS: Record<NonNullable<FujiLook['form']>, Draw> = { house, chaya, open: openRoof, temple, gate, stupa, dome, agable, kuma, pergola, box: boxy, hogyo };
+/** みやま山荘：焦げ茶の横板の 2 階建て。緑の金属の切妻、正面の左寄りに切妻の玄関、右寄りに屋根つきの水場、板の通路 */
+const miyama: Draw = (K, k) => {
+  const r = boxOf(K), { hu, hv, F } = K, E = k.eave!, wall = c3(k.w), fr = c3(k.t), roof = c3(k.r), LOGC = C(48, 40, 36), GREY = C(150, 152, 150), shut = !K.open;
+  K.stone(r, F, 0.12, STONE);
+  K.mass(r, F, E, { mat: 'board', col: wall, corner: fr, k: 0.84, bh: 0.19 }, { col: roof, edge: mul(roof, 0.7), pitch: k.pitch!, along: 'u', ov: 0.75, th: 0.13 });
+  const SA = C(176, 178, 176);
+  // 2 階：正面に大きな窓 4 つ、裏は小さめ
+  K.wins(r, 'F', F + 3.72, 4, 1.75, 1.2, SA, 2, -hu + 0.6, hu - 0.6); K.wins(r, 'B', F + 3.75, 4, 1.3, 0.85, SA, 2);
+  for (const f of ['L', 'R'] as Side[]) { K.wins(r, f, F + 3.72, 2, 1.3, 0.95, SA, 2); K.wins(r, f, F + 1.5, 2, 1.2, 0.85, SA, 2); }
+  K.wins(r, 'B', F + 1.5, 3, 1.2, 0.8, SA, 2);
+  // 1 階と 2 階のあいだの、細い金属の庇
+  K.box(2 * hu + 0.2, 0.07, 0.75, 0, F + 2.62, hv + 0.36, mul(roof, 0.92));
+  // 玄関（北東寄り）：小さな切妻の張り出し
+  const pu = -hu * 0.52, pw = 1.25, pv = hv + 1.7, py = F + 2.35, rk = (u: number) => py + 0.75 * (1 - Math.abs(u) / (pw + 0.35));
+  for (const s of [-1, 1]) { K.box(0.08, 2.35, 1.7, pu + s * pw, F + 1.17, hv + 0.85, mul(wall, 0.95)); K.W.poly([[pu, rk(0), hv], [pu, rk(0), pv + 0.4], [pu + s * (pw + 0.35), py, pv + 0.4], [pu + s * (pw + 0.35), py, hv]], [s * 0.4, 1, 0], K.winter ? SNOW : roof); K.bar([pu, rk(0) - 0.05, pv + 0.38], [pu + s * (pw + 0.35), py - 0.05, pv + 0.38], 0.07, 0.18, fr); }
+  K.W.poly([[pu - pw, py, pv + 0.02], [pu + pw, py, pv + 0.02], [pu, rk(0) - 0.08, pv + 0.02]], [0, 0, 1], mul(wall, 1.05));
+  K.box(2 * pw, 0.3, 0.08, pu, F + 2.2, pv, fr);
+  for (const s of [-1, 1]) K.box(pw - 0.7, 2.05, 0.06, pu + s * (pw - (pw - 0.7) / 2), F + 1.02, pv, mul(wall, 0.95));
+  K.box(1.4, 2.03, 0.04, pu, F + 1.02, pv - 0.05, shut ? mul(fr, 1.2) : C(132, 126, 112), shut ? 0 : 0.5); K.box(0.06, 2.03, 0.06, pu, F + 1.02, pv - 0.02, fr);
+  K.wins(r, 'F', F + 1.5, 1, 1.6, 1, SA, 2, pu + pw + 0.4, 1.4);
+  // 水場（南西寄り）：黒い柱と小さな屋根、流し、灰色のタンク 2 つ
+  const wu = hu * 0.62, w0 = wu - 1.7, w1 = wu + 1.7, wv = hv + 2.1;
+  for (const u of [w0, w1]) { const g = Math.min(F, K.g(u, wv)); K.box(0.12, F + 2.25 - g + 0.2, 0.12, u, (F + 2.25 + g - 0.2) / 2, wv, LOGC); }
+  K.W.poly([[w0 - 0.25, F + 2.5, hv], [w1 + 0.25, F + 2.5, hv], [w1 + 0.25, F + 2.24, wv + 0.35], [w0 - 0.25, F + 2.24, wv + 0.35]], [0, 1, 0.1], K.winter ? SNOW : mul(roof, 0.95)); K.W.poly([[w0 - 0.25, F + 2.44, hv], [w1 + 0.25, F + 2.44, hv], [w1 + 0.25, F + 2.18, wv + 0.35], [w0 - 0.25, F + 2.18, wv + 0.35]], [0, -1, 0], LOGC); K.box(3.9, 0.12, 0.08, wu, F + 2.2, wv + 0.35, LOGC);
+  K.box(1.5, 0.12, 0.5, wu - 0.6, F + 0.82, hv + 0.4, C(186, 190, 190)); for (const s of [-0.65, 0.65]) K.box(0.08, 0.8, 0.4, wu - 0.6 + s, F + 0.4, hv + 0.4, GREY); K.box(0.04, 0.35, 0.04, wu - 0.6, F + 1.02, hv + 0.2, GREY);
+  for (const u of [0.55, 1.3]) { K.tube(wu + u, hv + 0.5, F, F + 1.15, 0.34, GREY, 12); K.tube(wu + u, hv + 0.5, F + 1.15, F + 1.24, 0.16, mul(GREY, 0.8), 8); }
+  // すき間のある板の通路。斜面へ張り出す所は柱で受ける
+  const D0 = hv + 0.05, D1 = hv + 2.35;
+  for (let v = D0 + 0.12; v < D1; v += 0.21) if (!(v > pv)) K.box(2 * hu + 0.3, 0.05, 0.16, 0, F - 0.03, v, K.winter ? SNOW : C(142, 128, 108));
+  for (let u = -hu; u <= hu + 0.01; u += (2 * hu) / 5) { K.box(0.12, 0.12, D1 - D0, u, F - 0.12, (D0 + D1) / 2, C(98, 86, 72)); const g = K.g(u, D1 - 0.2); if (g < F - 0.25) K.box(0.14, F - g + 0.2, 0.14, u, (F + g - 0.4) / 2, D1 - 0.2, C(98, 86, 72)); }
+  // わき：ガスボンベと青いドラム缶
+  for (let i = 0; i < 4; i++) { const v = -hv * 0.5 + i * 0.42, g = K.g(hu + 0.4, v); K.tube(hu + 0.4, v, g - 0.1, g + 1.25, 0.18, C(168, 172, 170), 10); K.tube(hu + 0.4, v, g + 1.25, g + 1.4, 0.09, C(140, 60, 50), 8); }
+  for (let i = 0; i < 3; i++) { const u = -hu - 0.55, v = -hv * 0.3 + i * 0.68, g = K.g(u, v); K.tube(u, v, g - 0.1, g + 0.88, 0.3, C(46, 92, 156), 12); }
+};
+
+/** かまぼこ屋根の、濃い緑の波板の小屋（丹沢山のトイレ） */
+const barrel: Draw = (K, k) => {
+  const r = boxOf(K), { hu, hv, F } = K, E = k.eave!, wall = c3(k.w), roof = c3(k.r), n = 10, R = 1.05, at = (i: number, o = 0): [number, number] => { const a = (Math.PI * i) / n; return [-Math.cos(a) * (hv + 0.06 + o), F + E + Math.sin(a) * (R + o)]; };
+  K.stone(r, F, 0.1, STONE);
+  for (const f of ['F', 'B', 'L', 'R'] as Side[]) K.face(r, f, F, () => F + E, { mat: 'tin', col: wall, k: 0.84 });
+  const m = Math.round((2 * hu) / 0.3);
+  for (let i = 0; i < n; i++) { const [v0, y0] = at(i), [v1, y1] = at(i + 1), nn: P3 = [0, Math.sin((Math.PI * (i + 0.5)) / n), -Math.cos((Math.PI * (i + 0.5)) / n)];
+    for (let j = 0; j < m; j++) { const a = -hu - 0.12 + ((2 * hu + 0.24) * j) / m, b = -hu - 0.12 + ((2 * hu + 0.24) * (j + 1)) / m; K.W.poly([[a, y0, v0], [b, y0, v0], [b, y1, v1], [a, y1, v1]], nn, K.winter && i > 1 && i < n - 2 ? SNOW : mul(roof, j & 1 ? 0.84 : 1.04)); }
+    for (const s of [-1, 1]) K.W.poly([[s * hu, F + E, 0], [s * hu, y0, v0], [s * hu, y1, v1]], [s, 0, 0], mul(wall, 0.95));
+  }
+  // 戸 2 つと、低い窓
+  for (const s of [-0.55, 0.12]) { K.quad(r, 'F', s * hu - 0.42, s * hu + 0.42, F + 0.02, F + E - 0.02, 0.03, mul(wall, 1.5)); K.quad(r, 'F', s * hu + 0.24, s * hu + 0.32, F + 0.8, F + 0.95, 0.06, STONE); }
+  K.quad(r, 'F', hu * 0.55, hu * 0.85, F + 0.85, F + 1.3, 0.04, GLASS, 0.3); K.quad(r, 'B', -0.8, 0.8, F + 1, F + 1.35, 0.04, GLASS, 0.3);
+};
+
+const FORMS: Record<NonNullable<FujiLook['form']>, Draw> = { house, chaya, open: openRoof, temple, gate, stupa, dome, agable, kuma, pergola, box: boxy, hogyo, miyama, barrel };
 export function takaoBlock(hb: HutBox, info: BlockInfo, t: Terrain): HutBuild {
   const K = new Carpenter(hb, t, info.front), k = info.def.fj!;
   return K.done(FORMS[k.form ?? 'house'](K, k) ?? undefined);

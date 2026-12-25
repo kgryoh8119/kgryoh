@@ -294,7 +294,7 @@ export function buildBoardwalk(g: GeoBuf, R: RunArrays, a: number, b: number, su
 const WOOD_NEW = C(196, 162, 116), ROPE_N = C(196, 180, 146);
 
 /** 箱型の木の階段：両側が厚い角材、踏み板のあいだは抜けている（手すりなし、新しい木の色） */
-export function buildBoxStairs(g: GeoBuf, R: RunArrays, a: number, b: number, surf: (x: number, z: number) => number, hw: number) {
+export function buildBoxStairs(g: GeoBuf, R: RunArrays, a: number, b: number, surf: (x: number, z: number) => number, hw: number, rail = false) {
   /** 段をならした高さ（両側の角材の線） */
   const mean = (k: number) => { let s = 0, c = 0; for (let q = Math.max(a, k - 4); q <= Math.min(b, k + 4); q++) { s += R.walk[q]; c++; } return s / c; };
   for (let k = a; k < b; k += 8) {
@@ -305,6 +305,12 @@ export function buildBoxStairs(g: GeoBuf, R: RunArrays, a: number, b: number, su
       g.box([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2], d, [0, 1, 0], len3(d) / 2 + 0.03, 0.12, 0.06, WOOD_NEW, 0.82 + 0.14 * hash2(Math.round(R.X[k] * 5), Math.round(R.Z[k] * 5), sd > 0 ? 8 : 9));
       const gy = surf(p[0], p[2]);
       if (p[1] - 0.12 - gy > 0.05) g.bar([p[0], p[1], p[2]], [p[0], gy - 0.1, p[2]], 0.05, WOOD_NEW);
+      if (rail) { // 角材の手すり：柱と、上と中の横木
+        const o = sd * 1.12 / hw, u = P(R, k, mean(k), hw * o), v = P(R, k1, mean(k1), hw * o);
+        g.bar([u[0], Math.min(u[1], surf(u[0], u[2])) - 0.2, u[2]], [u[0], u[1] + 0.95, u[2]], 0.045, WOOD_NEW);
+        for (const h of [0.5, 0.95]) g.bar([u[0], u[1] + h, u[2]], [v[0], v[1] + h, v[2]], 0.035, WOOD_NEW);
+        if (k1 === b) g.bar([v[0], Math.min(v[1], surf(v[0], v[2])) - 0.2, v[2]], [v[0], v[1] + 0.95, v[2]], 0.045, WOOD_NEW);
+      }
     }
   }
   for (let q0 = a, k = a + 1; k <= b; k++) {

@@ -341,7 +341,7 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
   // 2 つのルートの道ぞい：地面を 1 m 標高（3 m 間隔）に
   const refitWay = buildRouteGround(h, nx, nz, cell, (x, z) => heightBase(t, x, z), region.id, t.way);
   // 小屋の敷地：実物の棟の位置に床を決め、まわりを細かい標高と整地で合わせる。15 m 格子の点もその高さにする（遠景用）
-  const sites = prepareHutSites(J, t.width, t.depth, PL, region.id === 'fuji' ? [...PATH, ...J.lines.track] : region.id === 'takao' ? [...PATH, ...J.lines.track, ...J.lines.road, ...practiceLinks(t)] : PATH, (x, z) => heightBase(t, x, z), region.id);
+  const sites = prepareHutSites(J, t.width, t.depth, PL, region.id === 'fuji' ? [...PATH, ...J.lines.track] : region.id === 'takao' ? [...PATH, ...J.lines.track, ...J.lines.road, ...practiceLinks(t)] : region.id === 'tanzawa' ? [...PATH, ...practiceLinks(t)] : PATH, (x, z) => heightBase(t, x, z), region.id);
   for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) h[iz * nx + ix] = siteHeight(sites, ix * cell, iz * cell, h[iz * nx + ix]);
   refitWay();
   t.sites = sites;
@@ -443,7 +443,7 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
   // 新穂高温泉・中房温泉・一ノ沢・三股・西穂高口の建物も同じ
   if (alps) { addBuildings(t, KAMI_BLDS); addBuildings(t, TAISHO_BLDS); addBuildings(t, HEAD_BLDS); addHeadHuts(t); styleBuildings(t); ownBuildings(t, [...OKU_BLDS, ...KAMI_OWN]); t.vc = vcLevels(t.blds.find((q) => q.own === 'vcw')!.floor, (x, z) => heightAt(t, x, z)); }
   routeBuildings(t);
-  if (region.id === 'fuji' || region.id === 'takao') fujiBuildings(t);
+  if (region.id === 'fuji' || region.id === 'takao' || region.id === 'tanzawa') fujiBuildings(t);
   if (blds || alps) pruneBuildings(t);
   // ハシゴ・クサリ・階段・木道・橋（道の通りやすさに効くので、経路網より先に）
   applyFeatures(t);

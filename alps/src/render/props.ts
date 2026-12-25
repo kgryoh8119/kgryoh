@@ -561,13 +561,14 @@ export function createProps(): Props {
       const wood = floorKind(t, i);
       if ((!field && wood === 'plant' && hash2(gx, gz, 60) < 0.5) || (wood === 'deer' && hash2(gx, gz, 60) < 0.6)) continue;
       if (field) {
-        const s = 0.7 + 0.35 * hash2(gx, gz, 64);
+        // 丹沢の稜線は、膝より低いミヤマクマザサ
+        const lw = t.region.id === 'tanzawa' ? 0.65 : 1, s = (0.7 + 0.35 * hash2(gx, gz, 64)) * lw;
         col.copy(C(92, 134, 52)).multiplyScalar(0.8 + 0.35 * hash2(gx, gz, 65)).lerp(C(150, 140, 70), 0.25 * fallAt(t.season, y0).turn);
-        put(floorSasa, true, x, gy - 0.08, z, r * 30, s * 2.1, s, s * 2.1, col);
+        put(floorSasa, true, x, gy - 0.08, z, r * 30, (s * 2.1) / lw, s, (s * 2.1) / lw, col);
         // 近くは、すき間なく茂らせる
         if (Math.hypot(x - px, z - pz) < 34) for (const q of [1, 2, 3]) {
           const ax = x + 1.5 * (hash2(gx, gz, 70 + q) * 2 - 1), az = z + 1.5 * (hash2(gx, gz, 73 + q) * 2 - 1);
-          if (trailDistAt(t, ax, az) > 1) put(floorSasa, true, ax, (t.trailDist[i] < 14 ? surf(ax, az) : heightAt(t, ax, az)) - 0.08, az, r * 30 + q, s * 1.9, s * 0.92, s * 1.9, col);
+          if (trailDistAt(t, ax, az) > 1) put(floorSasa, true, ax, (t.trailDist[i] < 14 ? surf(ax, az) : heightAt(t, ax, az)) - 0.08, az, r * 30 + q, (s * 1.9) / lw, s * 0.92, (s * 1.9) / lw, col);
         }
       } else if (y0 < (wood === 'moss' ? 2620 : 2300) && patch > (wood === 'moss' ? 0.12 : wood === 'deer' ? 0.42 : wood === 'plant' ? 0.4 : 0.22)) {
         // ササ：群れの中ほど背が高い

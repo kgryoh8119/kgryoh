@@ -145,6 +145,14 @@ export function buildTakaoBit(b: Buf, q: RouteBit, T: BitTools, near: boolean, w
       return;
     }
     case 'sekihi': {
+      if (q.look === 'flower') { // 丹沢山：花びらの形をした、平たい自然石の碑
+        const c = C(140, 138, 130), r = (a: number) => L * (0.84 + 0.15 * Math.abs(Math.cos(a * 2.5 + 0.4))), m = y + H * 0.52, n = 30;
+        b.box(P(0, y + 0.02, 0), side(L * 0.75), up(0.14), fwd(0.24), GRAN_D);
+        for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, e = ((i + 1) / n) * Math.PI * 2, X = (k: number, d: number): V3 => P(Math.cos(k) * r(k), m + Math.sin(k) * r(k) * 1.02, d), Y = (k: number, d: number): V3 => P(Math.cos(k) * r(k) * 0.9, m + Math.sin(k) * r(k) * 0.92, d);
+          b.tri(P(0, m, 0.12), Y(a, 0.11), Y(e, 0.11), c, 1.05); b.tri(P(0, m, -0.12), Y(e, -0.11), Y(a, -0.11), c, 0.8);
+          b.quad(Y(a, 0.11), X(a, 0.05), X(e, 0.05), Y(e, 0.11), c, 0.96); b.quad(X(a, 0.05), X(a, -0.05), X(e, -0.05), X(e, 0.05), c, 0.86); b.quad(X(a, -0.05), Y(a, -0.11), Y(e, -0.11), X(e, -0.05), c, 0.8); }
+        return;
+      }
       // 石碑：台石と、頭の丸い板石（gray は角柱。chain はまわりの鎖の柵）
       const c = shade(q.look === 'gray' ? C(150, 150, 146) : C(112, 114, 112), 0.9 + 0.2 * hash2(S, 1, 3)); b.box(P(0, y + 0.08, 0), side(L + 0.18), up(0.24), fwd(0.36), GRAN_D);
       if (q.look === 'gray') { b.box(P(0, y + 0.45, 0), side(L + 0.02), up(0.16), fwd(L), GRAN); b.box(P(0, y + H / 2 + 0.35, 0), side(L * 0.75), up(H / 2 - 0.25), fwd(L * 0.7), c); cap(y + H + 0.1, L * 0.78, 0.12, c); if (near) b.box(P(0, y + H / 2 + 0.4, L * 0.71), side(L * 0.2), up(H * 0.34), fwd(0.004), shade(c, 0.72)); }
@@ -212,6 +220,12 @@ export function buildTakaoBit(b: Buf, q: RouteBit, T: BitTools, near: boolean, w
     }
     case 'kirikabu': { const c = q.look === 'gray' ? GRAN_D : BARK; b.tube([P(0, y - 0.15, 0), P(0, y + 0.4, 0)], [L * 1.08, L], near ? 11 : 7, c); b.tube([P(0, y + 0.4, 0), P(0, y + 0.41, 0)], [L * 0.99, 0.01], near ? 11 : 7, q.look === 'gray' ? GRAN : C(196, 168, 128)); return; }
     case 'kurosaku': {
+      if (q.look === 'net') { // 丹沢の鹿柵：黒い網と、鉄の支柱
+        const a = g(-L, 0), e = g(L, 0), f = (o: number) => a + ((e - a) * (o + L)) / q.len;
+        b.bar(P(-L, a - 0.3, 0), P(-L, a + H + 0.1, 0), 0.028, DARK); for (const h of [0.06, 0.5, 1]) b.bar(P(-L, a + H * h, 0), P(L, e + H * h, 0), 0.012, BLACK);
+        const n = near ? 14 : 5; for (let i = 0; i <= n; i++) { const o = -L + (q.len * i) / n; b.bar(P(o, f(o), 0), P(o, f(o) + H, 0), near ? 0.006 : 0.01, BLACK); } if (near) for (let i = 1; i < 9; i++) b.bar(P(-L, a + (H * i) / 9, 0), P(L, e + (H * i) / 9, 0), 0.005, BLACK);
+        return;
+      }
       const n = near ? Math.round(q.len / 0.16) : 6; for (let i = 0; i < n; i++) { const o = -L + (q.len * (i + 0.5)) / n; b.box(P(o, g(o, 0) + H / 2 - 0.1, 0), side((L / n) * 0.96), up(H / 2 + 0.1), fwd(0.02), BLACK, 0.85 + 0.3 * hash2(S, i, 3)); } b.bar(P(-L, g(-L, 0) + H, 0), P(L, g(L, 0) + H, 0), 0.05, DARK);
       return;
     }

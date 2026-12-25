@@ -64,12 +64,14 @@ for (const R of PRACTICE) {
       const own = HUT_DEM.filter((d) => d.region === R.id);
       expect(own.map((d) => d.name)).toEqual(R.id === 'tanzawa' ? ['塔ノ岳'] : []);
       expect(t.sites?.dems.map((d) => [d.x0, d.z0])).toEqual(own.map((d) => [d.x0, d.z0]));
-      expect(t.sites?.boxes.size! > 0).toBe(R.id === 'fuji' || R.id === 'takao');
+      expect(t.sites?.boxes.size! > 0).toBe(R.id !== 'tanigawa');
       const near = [...terracesOf(R.id), ...ROUTE_BLDS.filter((b) => b.region === R.id).map((b) => bldXZ(b, t.meta)), ...ROUTE_YARDS.filter((q) => q.region === R.id).map((q) => besideXZ(t.meta, q.at, q.off, q.on))];
       // 富士山は、小屋と五合目・山頂の建物の整地（tests/fujiroad.test.ts で確かめる）
       expect(t.sites!.pads.length).toBeGreaterThan(0);
       // 高尾は、茶屋・お堂・駅などの建物の整地
       if (R.id === 'takao') near.push(...t.blds.filter((b) => b.own?.startsWith('tk:')), ...Object.keys(TAKAO_SITES).map((n) => placeByName(t, n)!));
+      // 丹沢は、みやま山荘と丹沢山のトイレの整地
+      if (R.id === 'tanzawa') near.push(...t.blds.filter((b) => b.own?.startsWith('tz:')), t.huts.find((h) => h.name === 'みやま山荘')!);
       if (R.id !== 'fuji') for (const p of t.sites!.pads) expect(near.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 14), `${p.x.toFixed(0)},${p.z.toFixed(0)}`).toBe(true);
       expect(t.region.id).toBe(R.id);
       expect(t.yari ?? null).toBeNull();

@@ -170,6 +170,14 @@ export function makeSummitForm(pl: Place, t: Terrain, q: SummitSpots): THREE.Gro
     for (let i = 0; i < 9; i++) { const a = i * 0.7 + 0.3, r = 0.2 + 0.09 * (i % 3); slab(b, P, q.yaw, Math.sin(a) * r, h + 0.04, Math.cos(a) * r, 0.13, 0.08, 0.1, ROCK[i % 4], 1, i * 1.3, 0.2); }
     slab(b, P, q.yaw, 0.1, h + 1.42, 0.1, 0.46, 0.13, 0.018, DK);
     sign(new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.25), textFace(560, 156, '#3d4043', '#eceae2', (k) => { k.font = `bold 84px ${SERIF}`; k.fillText(pl.name, 186, 80); k.font = `bold 60px ${SERIF}`; k.fillText(`${alt}m`, 446, 84); })), P(0.1, h + 1.42, 0.122), q.yaw);
+  } else if (q.form === 'twin') {
+    const GR = new THREE.Color(0x8f8a80), OW = new THREE.Color(0xa8987c), c = corner(0.7, 0.1), lo = Math.min(...c) - 0.3, hi = Math.max(...c), S = [Math.cos(q.yaw), -Math.sin(q.yaw)], [name, over, m2] = ['丹澤山', '日本百名山', '1567.1m'];
+    for (const o of [-0.66, 0.66]) { b.tube([P(o, lo, 0), P(o, hi + 1.9, 0), P(o, hi + 1.93, 0)], [0.1, 0.09, 0.01], 10, GR); b.bar(P(o, hi + 1.35, -0.05), P(o * 1.02, lo + 0.2, -0.95), 0.045, GR, 0.9); }
+    b.box(P(0, hi + 1.2, 0.03), [S[0] * 0.86, 0, S[1] * 0.86], [0, 0.27, 0], [Math.sin(q.yaw) * 0.035, 0, Math.cos(q.yaw) * 0.035], OW);
+    // 細い板の屋根：前と後ろへ少し傾ける
+    for (const s of [1, -1]) b.quad(P(-0.95, hi + 1.9 + 0.09, 0), P(-0.95, hi + 1.93, s * 0.2), P(0.95, hi + 1.93, s * 0.2), P(0.95, hi + 1.99, 0), GR, s > 0 ? 1.1 : 0.95), b.quad(P(0.95, hi + 1.99, 0), P(0.95, hi + 1.93, s * 0.2), P(-0.95, hi + 1.93, s * 0.2), P(-0.95, hi + 1.99, 0), GR, 0.7);
+    const m = textFace(1024, 320, '#a8987c', '#2a231c', (k) => { k.font = `bold 54px ${SERIF}`; k.fillText(over, 512, 48); k.font = `bold 158px ${SERIF}`; [...name].forEach((h, i) => k.fillText(h, 250 + i * 262, 162)); k.font = `bold 54px ${SERIF}`; k.fillText(m2, 512, 280); });
+    sign(new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.53), m), P(0, hi + 1.2, 0.069), q.yaw);
   } else if (q.form === 'rock') {
     // 台石の上に、赤茶の自然石の碑。わきに丸い木の柱と白い札
     const c = corner(0.75, 0.35), f = Math.max(...c), RED = new THREE.Color(0x8a5a48);

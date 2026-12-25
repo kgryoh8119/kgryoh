@@ -35,6 +35,8 @@ export interface Spot {
   gMax?: number;
   /** この地点の近く（m）は除く */
   not?: [string, number][];
+  /** この折れ線（緯度・経度）から 60 m までの道は除く */
+  off?: [number, number][];
 }
 
 /** どこに何があるか（実際の登山道の様子から） */
@@ -140,7 +142,7 @@ export function applyFeatures(t: Terrain) {
   // 目印の地点を引いておく
   // 練習の山は practice.ts の表。北アルプスの表は名前で働くので、同じ地名があっても使わない
   const alps = t.region.id === 'alps';
-  const spots = (alps ? SPOTS : practiceOf(t.region.id)?.spots ?? []).map((s) => ({ s, p: placeByName(t, s.at), not: (s.not ?? []).map(([n, r]) => ({ p: placeByName(t, n), r })).filter((q) => !!q.p) }))
+  const spots = (alps ? SPOTS : practiceOf(t.region.id)?.spots ?? []).map((s) => ({ s, p: placeByName(t, s.at), not: (s.not ?? []).map(([n, r]) => ({ p: placeByName(t, n), r })).filter((q) => !!q.p), off: (s.off ?? []).map(([lat, lon]) => ({ x: (lon - t.meta.lonW) * t.meta.mLon, z: (t.meta.latN - lat) * t.meta.mLat })) }))
     .filter((q) => !!q.p);
   // 練習の山：始点と終点（緯度・経度）と長さで決めた区間。道の上の点のうち、両端からの距離の和が長さと同じくらいのもの
   const ll = ([lat, lon]: [number, number]) => ({ x: (lon - t.meta.lonW) * t.meta.mLon, z: (t.meta.latN - lat) * t.meta.mLat });
@@ -172,9 +174,10 @@ export function applyFeatures(t: Terrain) {
     for (const L of sand) for (const p of tr.pts) if (nearLine(L, p.x, p.z, 14)) p.sand = true;
     for (const p of tr.pts) {
       const g = Math.abs(p.grade);
-      for (const { s, p: at, not } of spots) {
+      for (const { s, p: at, not, off } of spots) {
         if (p.y < s.y[0] || p.y > s.y[1] || !near(p, at!.x, at!.z, s.r)) continue;
         if (not.some((q) => near(p, q.p!.x, q.p!.z, q.r))) continue;
+        if (off.length && nearLine(off, p.x, p.z, 60)) continue;
         if (s.g !== undefined && g < s.g) continue;
         if (s.gMax !== undefined && g > s.gMax) continue;
         if (s.kind === 'chain') p.chain = true;
