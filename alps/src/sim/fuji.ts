@@ -67,7 +67,7 @@ export const FUJI: PracticeRegion = {
     // 御殿場ルート
     hut('大石茶屋', 35.33702, 138.79042, 1520, '御殿場', { lodge: undefined, restOnly: true, note: '御殿場口の登り始めの茶屋。ここから新六合目までの約 3 時間は、小屋もトイレもない' }),
     hut('半蔵坊', 35.35101, 138.75525, 2590, '御殿場', { cap: 50 }),
-    hut('日の出館（御殿場ルート）', 35.35420, 138.74484, 3030, '御殿場', { trail: [], lodge: undefined, shop: false, water: null, meal: undefined, restOnly: true, signal: true, note: '御殿場ルートの七合目の近くの、休業中の小屋。戸は閉まったままで、水も食べ物もない' }),
+    hut('日の出館（御殿場ルート）', 35.35420, 138.74484, 3030, '御殿場', { trail: [], lodge: undefined, shop: false, water: null, meal: undefined, restOnly: true, signal: true, note: '御殿場ルートの七合目の近くの、いまは使われていない小屋。戸は閉まったままで、水も食べ物もない' }),
     hut('わらじ館', 35.35289, 138.74284, 3050, '御殿場', { cap: 60 }),
     hut('砂走館', 35.35228, 138.74204, 3090, '御殿場', { cap: 60 }),
     hut('赤岩八合館', 35.35468, 138.73842, 3300, '御殿場', { cap: 100 }),
