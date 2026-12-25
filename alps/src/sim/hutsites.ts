@@ -516,15 +516,99 @@ const DETAILED: Record<string, HutSite> = {
     lat: 36.32298, lon: 137.738256, kind: 'metal', wall: [186, 44, 50], trim: DARK, roof: [198, 58, 70], style: 'route',
     blocks: [{ e: 0, s: 0, L: 4.8, W: 3.6, az: 155, fl: 1, main: true, front: 155, y: 2653.5, pitch: 0.62, part: 'main' }],
   },
-  // 地理院の建物の外形がないので、空中写真の屋根から（雪の時期の写真。赤い屋根の端が見える）。階数・壁の色・入口は推定
+  // ---- 決まったコースから外れた小屋。棟の並びは空中写真、形と色は記録の写真から
+  // 黒部五郎小舎：赤紫に近い焦げ茶の横板の 2 階建てに、赤い三角の屋根が地面まで届く棟が 2 つ（道の正面と、裏の冬期小屋）。
+  // 空中写真は雪の時期。冬期小屋の向き、棟の高さは推定
   黒部五郎小舎: {
-    lat: 36.38965, lon: 137.5657, kind: 'board', wall: [116, 78, 54], trim: DARK, roof: [178, 72, 68],
+    lat: 36.38965, lon: 137.5657, kind: 'board', wall: [112, 58, 52], trim: DARK, roof: [166, 62, 60], style: 'route',
     blocks: [
-      { e: -0.2, s: 6.7, L: 14.2, W: 9.5, az: 142, fl: 2, main: true, front: 232, pitch: 0.35 },
-      { e: 1.8, s: -4.8, L: 15, W: 8, az: 142, fl: 2, pitch: 0.35 },
-      { e: 8.8, s: 3.4, L: 5, W: 3.6, az: 142, fl: 1, small: true },
-      { e: -9.8, s: -16, L: 8, W: 5.5, az: 142, fl: 1, small: true },
+      { e: 0.2, s: 5.9, L: 14.2, W: 12, az: 142, fl: 2, main: true, front: 142, y: 2345.5, pitch: 0.36, part: 'main' },
+      { e: 3.1, s: -6, L: 15.4, W: 7.2, az: 142, fl: 2, front: 52, y: 2345.5, pitch: 0.3, part: 'back' },
+      { e: 8.9, s: 3.3, L: 6, W: 6.4, az: 142, fl: 1, front: 142, y: 2345.5, part: 'aframe' },
+      { e: -1.5, s: -17, L: 5, W: 4, az: 142, fl: 1, small: true, front: 232, part: 'low' },
+      { e: -8.8, s: -18.4, L: 8, W: 7.2, az: 126, fl: 2, front: 126, part: 'winter' },
     ],
+  },
+  // 雲ノ平山荘：東西に長い 1 棟。腰折れの赤茶の屋根、東の妻に、太い柱で支えた幅いっぱいのベランダ。前は石敷き
+  雲ノ平山荘: {
+    lat: 36.420666, lon: 137.576547, kind: 'board', wall: [128, 112, 98], trim: DARK, roof: [136, 74, 60], style: 'route',
+    blocks: [{ e: -1.5, s: 0.1, L: 21, W: 9.5, az: 86, fl: 2, main: true, front: 86, y: 2550.9, part: 'main' }],
+    decks: [{ e: 18.4, s: -1.3, L: 10, W: 8.5, az: 176, kind: 'stone', dy: -0.75, inset: 1.6, rail: false, bare: true }],
+  },
+  // 水晶小屋：北東が正面。黒い波板の低い差し掛けの上に、2 階の窓が並ぶ。北西の端に、枯れた板壁の 2 階の棟。北東に白い小屋（トイレ、推定）
+  水晶小屋: {
+    lat: 36.419634, lon: 137.60845, kind: 'metal', wall: [74, 68, 68], trim: DARK, roof: [152, 72, 62], style: 'route',
+    blocks: [
+      { e: 0, s: 0, L: 15.6, W: 8, az: 133, fl: 2, main: true, front: 43, y: 2898.6, part: 'main' },
+      { e: -5.2, s: -8.9, L: 5.2, W: 3.6, az: 43, fl: 2, front: 133, y: 2898.6, part: 'wood' },
+      { e: 8.4, s: -7.6, L: 6.6, W: 2.3, az: 133, fl: 1, small: true, front: 223, part: 'wc' },
+    ],
+    decks: [{ e: 4.3, s: -4.6, L: 13, W: 4.6, az: 133, kind: 'gravel', dy: -0.12, inset: 0.6, rail: false, bare: true }],
+  },
+  // 槍平小屋：東北東の妻が正面。橙がかった茶の波板の壁、まん中に黒い戸。前に幅いっぱいの低い縁台と、背もたれのある長いす。
+  // 北に、外階段で 2 階から入る冬期小屋。トイレの棟の用途は推定
+  槍平小屋: {
+    lat: 36.323202, lon: 137.629914, kind: 'metal', wall: [156, 96, 56], trim: DARK, roof: [172, 76, 74], style: 'route',
+    blocks: [
+      { e: 0, s: 0, L: 22.4, W: 11, az: 67, fl: 1, main: true, front: 67, y: 1984.7, part: 'main' },
+      { e: 0.1, s: 6.1, L: 6.6, W: 5.2, az: 157, fl: 2, front: 157, y: 1984.7, part: 'side' },
+      { e: -2.2, s: -34.2, L: 11, W: 6.6, az: 177, fl: 2, front: 177, part: 'winter' },
+      { e: 18, s: 11, L: 6.8, W: 3, az: 153, fl: 1, small: true, front: 243, part: 'wc' },
+      { e: 16.5, s: -14.5, L: 3.4, W: 2.2, az: 50, fl: 1, small: true, part: 'shed' },
+    ],
+    decks: [{ e: 11.6, s: -4.9, L: 11.4, W: 2.3, az: 157, kind: 'wood', dy: -0.1, inset: 0.3, rail: false, bare: true, skirt: true }],
+  },
+  // 晴嵐荘：高瀬川の広い白い河原に向く 2 階建て。下は黒い板、上は白い壁。屋根は 2025 年の写真で赤（空中写真は薄い青緑灰）
+  晴嵐荘: {
+    lat: 36.397338, lon: 137.680367, kind: 'board', wall: [226, 222, 212], trim: DARK, roof: [164, 62, 54], style: 'route',
+    blocks: [
+      { e: 0, s: 0, L: 18.4, W: 10.3, az: 15, fl: 2, main: true, front: 105, y: 1417.6, part: 'main' },
+      { e: -3.8, s: 15.4, L: 10.4, W: 9.3, az: 15, fl: 1, front: 105, y: 1417.6, part: 'south' },
+      { e: 0.4, s: -12.2, L: 5.4, W: 6.2, az: 15, fl: 1, front: 105, y: 1417.6, part: 'north' },
+    ],
+  },
+  // 焼岳小屋：道（西）に妻を向けた、急な緑の屋根の小さな小屋。前に低い板屋根の縁側と売り場、足もとは石積み。南に物置と、青い屋根の小屋（トイレ、推定）
+  焼岳小屋: {
+    lat: 36.236895, lon: 137.594081, kind: 'board', wall: [74, 56, 46], trim: DARK, roof: [30, 118, 92], style: 'route',
+    blocks: [
+      { e: 0, s: 0, L: 12.1, W: 7.7, az: 6, ridge: 'W', fl: 1, main: true, front: 276, y: 2078.4, part: 'main' },
+      { e: -1.6, s: 8.4, L: 3, W: 2.8, az: 6, fl: 1, small: true, front: 276, y: 2078.4, part: 'shed' },
+      { e: -5.7, s: 15.1, L: 3, W: 3, az: 6, fl: 1, small: true, front: 276, part: 'wc' },
+    ],
+  },
+  // 徳本峠小屋：石を載せた板屋根の古い小屋（北東の空き地に向く。つっかえ棒の丸太）と、その後ろの、黒い横板と赤い屋根の新しい棟。
+  // 新しい棟の位置と大きさは空中写真。古い小屋の大きさと、2 棟のつなぎ目は推定
+  徳本峠小屋: {
+    lat: 36.228276, lon: 137.678387, kind: 'board', wall: [62, 54, 52], trim: DARK, roof: [168, 70, 58], style: 'route',
+    blocks: [
+      { e: 0, s: 0, L: 10.4, W: 8.8, az: 67, fl: 2, main: true, front: 67, y: 2140.9, below: 1, part: 'main' },
+      { e: 7.1, s: -4.8, L: 6.2, W: 5.2, az: 67, fl: 1, front: 67, y: 2141.2, part: 'old' },
+      { e: 17, s: -17.7, L: 5, W: 3.6, az: 60, fl: 1, small: true, front: 150, part: 'wc' },
+    ],
+  },
+  // 穂高平小屋：西の草の広場に、幅の広い妻を向ける。棟は右（南）に寄り、右の屋根は地面の近くまで下りる
+  穂高平小屋: {
+    lat: 36.291188, lon: 137.593004, kind: 'board', wall: [222, 218, 208], trim: DARK, roof: [150, 84, 76], style: 'route',
+    blocks: [
+      { e: 0, s: 0, L: 19.4, W: 8.4, az: 23, ridge: 'W', fl: 2, main: true, front: 293, y: 1345.2, part: 'main' },
+      { e: -37.3, s: -10.9, L: 5, W: 5, az: 127, fl: 1, small: true, part: 'wc' },
+    ],
+  },
+  // 滝谷避難小屋：灰白のコンクリートブロックの平屋。ほとんど平らな屋根と、壁から立つ四角い太い煙突。まわりは苔のついた石積みの台
+  滝谷避難小屋: {
+    lat: 36.311759, lon: 137.631361, kind: 'metal', wall: [186, 184, 174], trim: DARK, roof: [112, 88, 76], style: 'route',
+    blocks: [{ e: 0, s: 0, L: 7, W: 5, az: 64, fl: 1, main: true, front: 334, y: 1757.5, part: 'main' }],
+  },
+  // 徳沢ロッヂ：西北西に、幅いっぱいの大きな切妻。黒に近い焦げ茶の横板、2 階のベランダ、苔のついた丸石の石垣と石段 2 つ
+  徳沢ロッヂ: {
+    lat: 36.263709, lon: 137.689819, kind: 'board', wall: [78, 68, 62], trim: DARK, roof: [92, 86, 94], style: 'route',
+    blocks: [
+      { e: 0, s: 0, L: 30, W: 14, az: 24.7, ridge: 'W', fl: 2, main: true, front: 294.7, y: 1563.3, part: 'main' },
+      { e: 9.9, s: 5.7, L: 12, W: 6, az: 24.7, fl: 1, front: 114.7, y: 1562.5, part: 'back' },
+      { e: 21, s: -6.9, L: 8, W: 6, az: 112.7, fl: 1, part: 'back' },
+      { e: 5.4, s: 24.2, L: 6, W: 4, az: 24.5, fl: 1, small: true, part: 'back' },
+    ],
+    decks: [{ e: -7.6, s: -3.5, L: 28, W: 2.8, az: 24.7, kind: 'stone', dy: -0.15, inset: 0.8, rail: false, bare: true }],
   },
 };
 
@@ -532,16 +616,13 @@ const DETAILED: Record<string, HutSite> = {
  * 外形だけを地理院のデータから取った小屋の色（空中写真の屋根の色）。壁の色と階数は推定
  */
 const PLAIN: Record<string, { roof: Rgb; wall?: Rgb; fl?: number }> = {
-  雲ノ平山荘: { roof: [112, 62, 48], wall: [92, 72, 58], fl: 2 },
-  水晶小屋: { roof: [132, 70, 58] },
-  槍平小屋: { roof: [172, 76, 74], fl: 2 },
-  晴嵐荘: { roof: [104, 124, 134] }, 湯俣山荘: { roof: [150, 74, 66] },
-  徳澤園: { roof: [150, 86, 74], fl: 2 }, 徳沢ロッヂ: { roof: [92, 88, 98], fl: 2 },
-  焼岳小屋: { roof: [86, 142, 124], wall: [104, 78, 56] }, 徳本峠小屋: { roof: [170, 104, 78], wall: [98, 72, 52], fl: 2 }, 岩魚留小屋: { roof: [96, 88, 80], wall: [92, 72, 54] },
+  湯俣山荘: { roof: [150, 74, 66] },
+  徳澤園: { roof: [150, 86, 74], fl: 2 },
+  岩魚留小屋: { roof: [96, 88, 80], wall: [92, 72, 54] },
 };
 const WALLS: Rgb[] = [[112, 80, 54], [118, 62, 48], [92, 70, 54], [138, 104, 74]];
 /** 地理院の注記の名前 → 小屋の名前 */
-const GSI_NAME: Record<string, string> = { 槍沢ロッヂ: '槍沢ロッジ', 徳澤園: '徳沢園', 殺生小屋: '殺生ヒュッテ', 横尾避難小屋: '避難小屋#1', 前常念岳避難小屋: '避難小屋#2' };
+const GSI_NAME: Record<string, string> = { 穂高平小屋: '避難小屋', 槍沢ロッヂ: '槍沢ロッジ', 徳澤園: '徳沢園', 殺生小屋: '殺生ヒュッテ', 横尾避難小屋: '避難小屋#1', 前常念岳避難小屋: '避難小屋#2' };
 
 /** 外形は地理院のデータのまま、棟ごとの形と色だけを作り分ける小屋（番号は外形の順） */
 const OWN_LOOK: Record<string, { site: Partial<HutSite>; parts: Record<number, Partial<SiteBlock>> }> = {
@@ -614,6 +695,8 @@ export const HELIPADS: Record<string, PadSite> = {
 
 /** 小屋とは別の位置にあるテント場。r は張る範囲の半径。空中写真のテントの並びから */
 export const TENT_SITES: Record<string, { lat: number; lon: number; r: number; sure: 'verified' | 'estimated'; /** 先に張る所（東・南へ m）。段にならしてある所 */ spots?: [e: number, s: number][]; /** 張る範囲の輪郭（緯度・経度）。細長い所や、いくつかに分かれた所。ないときは r の円 */ area?: [number, number][][] }> = {
+  // 山荘から約 100 m 離れた北峰の頂（4〜5 張。記録の写真の座標 5 件）
+  大滝山荘: { lat: 36.27445, lon: 137.74317, r: 6, sure: 'verified', spots: [[-3.4, -2.2], [0.4, -3.6], [3.6, -0.8], [0.2, 2.6]] },
   槍ヶ岳山荘: { lat: 36.33993, lon: 137.64569, r: 25, sure: 'verified' },
   南岳小屋: { lat: 36.31712, lon: 137.65021, r: 22, sure: 'verified' },
   // 庭の北東の下、合戦尾根の道の北がわ。空中写真に、段にならした砂れきの地面が写っている（段の土留めの丸太は routebits.ts）

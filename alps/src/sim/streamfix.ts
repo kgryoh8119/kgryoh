@@ -4,8 +4,11 @@
 const FLAG = { WATER: 8, GRAVEL: 32 } as const;
 
 type P = [number, number];
-interface Fix { /** 引き直す範囲（山域の座標、m） */ x0: number; z0: number; x1: number; z1: number; /** 流れの筋（上流から） */ line: P[]; /** 川原にする、筋からの幅（m） */ half: number }
+interface Fix { /** 引き直す範囲（山域の座標、m） */ x0: number; z0: number; x1: number; z1: number; /** 流れの筋（上流から） */ line: P[]; /** 同じ範囲の、ほかの流れ */ more?: P[][]; /** 川原にする、筋からの幅（m） */ half: number }
 const FIXES: Fix[] = [
+  // 滝谷出合：滝谷の流れは、白い石の広い川原の南寄りを西へ下り、右俣谷は川原の北のふちを回る。登山道が渡るのは、滝谷の流れ 1 本だけ
+  { x0: 6143, z0: 12303, x1: 6332, z1: 12445, half: 12, line: [[6335.5, 12442.9], [6320.6, 12425], [6311.6, 12413], [6301.6, 12403], [6288.6, 12395], [6273.6, 12391], [6258.6, 12387], [6251.6, 12380], [6240.6, 12375], [6228.6, 12367], [6218.6, 12363.4], [6206.6, 12364.4], [6193.6, 12361], [6168.6, 12361], [6143, 12363], [6125.7, 12374.3]],
+    more: [[[6226.8, 12276.5], [6224, 12300], [6220, 12312], [6205, 12318], [6188, 12323], [6165, 12325], [6133.9, 12334.5]]] },
   // 小池新道の登り口の先：左俣谷の流れは、道の東 約 30 m の川原のまん中。道が横切るのは、西から出る水のない白い石の沢だけ。その先はコンクリートの橋の下をくぐる
   { x0: 2980, z0: 11237, x1: 3192, z1: 11466, half: 13, line: [[3096, 11232], [3092, 11246], [3089, 11269], [3088, 11289], [3087, 11305], [3086, 11319], [3086, 11333], [3087, 11347], [3090, 11361], [3095, 11375], [3103, 11393], [3112, 11403], [3124, 11412], [3136, 11422], [3149, 11431], [3164, 11443], [3178, 11455], [3190, 11467]] },
 ];
@@ -29,7 +32,7 @@ export function fixStreams(R: P[][]): P[][] {
       for (const p of L) { if (inside(f, p[0], p[1])) { if (parts[parts.length - 1].length) parts.push([]); } else parts[parts.length - 1].push(p); }
       return parts.filter((q) => q.length > 1);
     });
-    out = [...out, f.line];
+    out = [...out, f.line, ...(f.more ?? [])];
   }
   return out;
 }
@@ -37,7 +40,7 @@ export function fixStreams(R: P[][]): P[][] {
 export function fixStreamFlags(flags: Uint8Array, nx: number, cell: number) {
   for (const f of FIXES) for (let iz = Math.ceil(f.z0 / cell); iz * cell < f.z1; iz++) for (let ix = Math.ceil(f.x0 / cell); ix * cell < f.x1; ix++) {
     const k = iz * nx + ix;
-    if (flags[k] & FLAG.WATER) flags[k] = (flags[k] & ~(FLAG.WATER | FLAG.GRAVEL)) | (dist(f.line, ix * cell, iz * cell) < f.half ? FLAG.GRAVEL : 0);
+    if (flags[k] & FLAG.WATER) flags[k] = (flags[k] & ~(FLAG.WATER | FLAG.GRAVEL)) | ([f.line, ...(f.more ?? [])].some((L) => dist(L, ix * cell, iz * cell) < f.half) ? FLAG.GRAVEL : 0);
   }
 }
 

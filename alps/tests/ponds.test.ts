@@ -23,8 +23,8 @@ const inside = (n: string, lim: number, T = t) => {
 };
 
 describe('山の池', () => {
-  it('八つの池が実物の場所と広さにある', () => {
-    expect(P.map((p) => p.name)).toEqual(['鏡池', '鏡池の南の小池', 'ひょうたん池', 'ひょうたん池の東の池', '双六池', '鷲羽池', '妖精ノ池', '蝶ヶ池']);
+  it('十の池が実物の場所と広さにある', () => {
+    expect(P.map((p) => p.name)).toEqual(['鏡池', '鏡池の南の小池', 'ひょうたん池', 'ひょうたん池の東の池', '双六池', '鷲羽池', '妖精ノ池', '蝶ヶ池', '大滝山荘のわきの池', '大滝山の南峰の手前の池']);
     for (const [n, lo, hi] of [['鏡池', 550, 800], ['双六池', 1200, 1550], ['鷲羽池', 3900, 4700], ['妖精ノ池', 350, 500], ['蝶ヶ池', 45, 100]] as const) {
       const a = inside(n, 0).length;
       expect(a, n).toBeGreaterThan(lo); expect(a, n).toBeLessThan(hi);

@@ -92,7 +92,7 @@ export const HUTS: HutInfo[] = [
   { name: '徳沢ロッヂ', lodge: LODGE, cap: 80, water: 0, shop: true, meal: MEAL, bath: '夕方', signal: false, verified: ['lodge'] },
   { name: '常念小屋', lodge: LODGE, cap: 200, tent: { price: TENT }, water: RIDGE_WATER, shop: true, meal: MEAL, signal: true, verified: ['lodge'] },
   { name: '蝶ヶ岳ヒュッテ', lodge: LODGE, cap: 200, tent: { price: TENT }, water: RIDGE_WATER, shop: true, meal: MEAL, signal: true, verified: ['lodge'] },
-  { name: '大滝山荘', lodge: LODGE, cap: 40, water: RIDGE_WATER, shop: false, signal: true, verified: [] },
+  { name: '大滝山荘', lodge: LODGE, cap: 40, tent: { price: TENT }, water: RIDGE_WATER, shop: false, signal: true, verified: [] },
   { name: '岳沢小屋', lodge: LODGE, cap: 100, tent: { price: TENT }, water: 0, shop: true, meal: MEAL, signal: false, verified: ['lodge'] },
   { name: '西穂山荘', lodge: LODGE, cap: 150, tent: { price: TENT }, water: RIDGE_WATER, shop: true, meal: MEAL, signal: true, verified: [] },
   { name: '焼岳小屋', lodge: LODGE, cap: 25, water: RIDGE_WATER, shop: true, signal: true, verified: [], note: '中尾峠のそばの小さな小屋。水は貴重（ゲーム上の設定）' },

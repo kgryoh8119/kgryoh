@@ -6,7 +6,8 @@ import { hash2 } from './trees.ts';
 import { siteRough } from './hutplace.ts';
 import { onYard } from './yards.ts';
 import { wetNoPlant } from './falls.ts';
-import { bareAt, gareAt } from './bare.ts';
+import { bareAt, gareAt, stonyAt } from './bare.ts';
+import { spanWater } from './spans.ts';
 import { graniteAt, jonenBoulders } from './granite.ts';
 
 export const SCRUB_SP = 4;
@@ -35,6 +36,12 @@ export function scrubAt(t: Terrain, gx: number, gz: number): Scrub | null {
   if (x < 0 || z < 0 || x > t.width || z > t.depth) return null;
   const i = Math.min(t.nz - 1, Math.round(z / t.cell)) * t.nx + Math.min(t.nx - 1, Math.round(x / t.cell));
   const g = t.ground[i], r1 = hash2(gx, gz, 11);
+  // 広い川原：角の取れた石が一面に。大きい石は少ない。道と流れの上は空ける
+  if (r1 < 0.8 && stonyAt(t, x, z)) {
+    const s = 0.5 + 1.7 * hash2(gx, gz, 17) ** 2.4;
+    if (trailDistAt(t, x, z) < 0.9 + 0.6 * s || t.huts.some((h) => Math.hypot(h.x - x, h.z - z) < h.hw + h.hd + 3) || spanWater(t.spans, x, z) !== null) return null;
+    return { kind: 'rock', x, z, rot: r1 * 50, sx: s, sy: s, sz: s * (0.7 + 0.3 * hash2(gx, gz, 16)), i };
+  }
   // 岩が積み重なる尾根では、道のすぐわきまで岩（道からの離れは、下で岩ごとに見る）
   if (t.trailDist[i] < 2.5 && !((g === S.SCREE || g === S.ROCK) && jonenBoulders(t, x, z))) return null;
   // 小屋の敷地（建物・テラス・ヘリポートのならした所）と裸地には、生やさない・置かない

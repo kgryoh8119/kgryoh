@@ -195,6 +195,18 @@ export function buildSpan(b: Buf, s: Span, t: Terrain, lod: 0 | 1, surf: (x: num
     if (hi) for (const u of [-0.35, L + 0.35]) b.bar(P(u, (u < 0 ? s.y0 : s.y1) + H - 0.5, -vp), P(u, (u < 0 ? s.y0 : s.y1) + H - 0.5, vp), 0.05, IRON);
     abut(hw + 0.75, 1.7, MOSS, -0.03);
     for (const e of [0, 1]) { const y = e ? s.y1 : s.y0, u = e ? L + 1.75 : -1.75, g = Math.min(gy(u, -1), gy(u, 1)) - 0.4; b.box(P(u, (y - 0.2 + g) / 2, 0), [s.dx * 0.35, 0, s.dz * 0.35], Y((y - 0.2 - g) / 2), W(hw + 0.9), top(MOSS), 0.9); }
+  } else if (s.style === 'hari') {
+    // ---- 滝谷の渡り：太い角材 2 本をならべ、両端の下に短い枕木。片側に桃色のリボンの目印
+    const BR = C(122, 98, 84), BR_D = C(96, 76, 66), PINK = C(238, 74, 128), r = hw / 2;
+    for (const e of [-1, 1]) { const q = 0.2 * hash2(e + 1, 3, seed); beam(-0.45 + q, L + 0.35 + q, -0.13 + 0.01 * e, e * r, 0.13, r - 0.012, top(BR), 0.95 + 0.05 * e); }
+    for (const u of [-0.2, L + 0.15]) b.box(P(u, deck(u) - 0.33, 0), U(0.09), Y(0.07), W(hw + 0.3), BR_D, 0.9, true);
+    if (hi) for (let i = 0; i < 6; i++) { const u = 0.35 + ((L - 0.7) * i) / 5, y = deck(u) - 0.06, h = 0.2 + 0.1 * hash2(i, 4, seed); b.box(P(u, y - h / 2, -hw - 0.012), U(0.035), Y(h / 2), W(0.006), PINK, 0.9 + 0.2 * hash2(i, 5, seed)); }
+  } else if (s.style === 'hashi') {
+    // ---- 焼岳の岩壁のわき：アルミのハシゴを寝かせ、上に細い横板をすき間をあけて並べる。壁の側に緑の綱
+    const AL = C(176, 180, 182), WD = C(150, 128, 96), N = Math.max(6, Math.round(L / 0.36));
+    for (const e of [-1, 1]) beam(-0.35, L + 0.35, -0.11, e * (hw - 0.07), 0.045, 0.02, AL, 1);
+    for (let i = 0; i < N; i++) { const u = (L * (i + 0.5)) / N, q = hash2(i, 5, seed); b.box(P(u, deck(u) - 0.035, 0.02 * (q - 0.5)), U(0.105), Y(0.022), W(hw), top(WD), 0.86 + 0.22 * q); }
+    if (hi) for (let i = 0; i < 6; i++) { const y = (k: number) => deck((L * k) / 6) + 0.95 - 0.32 * Math.sin((Math.PI * k) / 6), v = hw + 0.35; b.bar(P((L * i) / 6, y(i), v), P((L * (i + 1)) / 6, y(i + 1), v), 0.012, C(46, 142, 116)); }
   } else if (s.style === 'kago') {
     // ---- 秩父沢：石を詰めた金網のかごを台にして、赤茶の厚い板 3 枚ずつを 2 つ渡す
     const RED = C(134, 80, 58), RED_D = C(112, 66, 50), MESH = C(120, 124, 124), r = hw / 3, mid = L / 2;

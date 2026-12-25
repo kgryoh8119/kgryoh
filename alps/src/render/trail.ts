@@ -29,7 +29,7 @@ import { chinguAfter, trunkR } from '../sim/bloom.ts';
 import { buildHosaki } from './hosaki.ts';
 import { buildHelipad } from './helipad.ts';
 import { siteDeckY, yardPlanY } from '../sim/hutplace.ts';
-import { GeoBuf, buildLadder, buildRustLadder, buildLogLadder, buildFrameStairs, buildSleeperStairs, buildSlatStairs, buildHandLine, buildPaintDash, buildStairs, buildBoardwalk, BOARD_HALF, buildRopeFence, buildBoxStairs, buildPlankStairs, buildRailStairs, buildSlatWalk, buildStakeRope, buildHalfBars, buildChain, makeDeck, deckAt, buildBridge, buildRivers, buildBench, type Deck, type RunArrays } from './structs.ts';
+import { GeoBuf, buildLadder, buildRustLadder, buildFlatLadder, buildLogLadder, buildFrameStairs, buildSleeperStairs, buildSlatStairs, buildHandLine, buildPaintDash, buildStairs, buildBoardwalk, BOARD_HALF, buildRopeFence, buildBoxStairs, buildPlankStairs, buildRailStairs, buildSlatWalk, buildStakeRope, buildHalfBars, buildChain, makeDeck, deckAt, buildBridge, buildRivers, buildBench, type Deck, type RunArrays } from './structs.ts';
 
 /** 細かく作る範囲（プレイヤーからの距離 m）。これより遠くは平らな帯 */
 export const DETAIL_R = 200;
@@ -541,8 +541,8 @@ export function buildTrailDetail(
         // 尖った頂（槍の穂先）から 60 m 以内のハシゴは 2 本並べる（穂先の専用の道のハシゴは hosaki.ts）
         const look = ladderLook(t, (X[a] + X[b]) / 2, (Zs[a] + Zs[b]) / 2);
         // 丸太のハシゴは低くて石に隠れるので、すぐ前後に岩の段を置かない
-        if (look?.log) for (let q = 0; q < n; q++) if (SS[q] > SS[a] - 1.1 && SS[q] < SS[b] + 1.1) bareQ[q] = 1;
-        if (look) { (look.log ? buildLogLadder : buildRustLadder)(sb, RA, a, b, surf); continue; }
+        if (look?.log || look?.flat) for (let q = 0; q < n; q++) if (SS[q] > SS[a] - 1.1 && SS[q] < SS[b] + 1.1) bareQ[q] = 1;
+        if (look) { (look.log ? buildLogLadder : look.flat ? buildFlatLadder : buildRustLadder)(sb, RA, a, b, surf); continue; }
         const sp = t.spires.find((q) => Math.hypot(q.x - X[a], q.z - Zs[a]) < 60);
         buildLadder(sb, RA, a, b, surf, sp ? 1 : 0);
       }

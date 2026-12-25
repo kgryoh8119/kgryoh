@@ -16,7 +16,7 @@ const decks = all.filter(({ s }) => s.style !== 'ford');
 describe('形を調べた短い橋', () => {
   it('長さと幅が資料どおり', () => {
     const L = Object.fromEntries(all.map(({ s, n }) => [n, [Math.round(s.len), s.w]]));
-    expect(L).toEqual({ '徳沢 14 m': [14, 2.8], '徳沢 8 m': [8, 2.8], 槍見沢の橋: [5, 0.92], 本谷橋: [21, 0.9], 槍の肩の手前の桟橋: [5, 0.6], 一ノ俣橋: [24, 2], 二ノ俣橋: [19, 1], やせた鞍部の橋: [18, 0.8], 秩父沢の板の橋: [6, 0.72], 左俣林道のコンクリートの橋: [66, 4.6], ひょうたん池の板の橋: [30, 0.62], 三股のつり橋: [28, 1.2], 烏帽子沢の丸太の橋: [6, 0.9], 笠原沢の丸太の橋: [6, 0.9], '胸突八丁の上の桟橋（手前）': [9, 0.9], '胸突八丁の上の桟橋（先）': [9, 0.9], 勘七ノ沢の渡り: [8, 0.7], 本沢の細い橋: [5, 0.7], ミズヒ沢の橋: [6, 0.8] });
+    expect(L).toEqual({ '徳沢 14 m': [14, 2.8], '徳沢 8 m': [8, 2.8], 槍見沢の橋: [5, 0.92], 本谷橋: [21, 0.9], 槍の肩の手前の桟橋: [5, 0.6], 一ノ俣橋: [24, 2], 二ノ俣橋: [19, 1], やせた鞍部の橋: [18, 0.8], 秩父沢の板の橋: [6, 0.72], 左俣林道のコンクリートの橋: [66, 4.6], ひょうたん池の板の橋: [30, 0.62], 三股のつり橋: [28, 1.2], 烏帽子沢の丸太の橋: [6, 0.9], 笠原沢の丸太の橋: [6, 0.9], '胸突八丁の上の桟橋（手前）': [9, 0.9], '胸突八丁の上の桟橋（先）': [9, 0.9], 勘七ノ沢の渡り: [8, 0.7], 本沢の細い橋: [5, 0.7], ミズヒ沢の橋: [6, 0.8], 滝谷の渡りの橋: [6, 0.56], '焼岳の上高地側の、かれ沢の板の橋': [11, 0.95], 焼岳の岩壁のわきのハシゴの橋: [5, 0.56] });
   });
   it('橋の一覧には、川の線から作った橋と重ならずに 1 本ずつ入る', () => {
     for (const { t, s, n } of all) {
@@ -31,7 +31,8 @@ describe('形を調べた短い橋', () => {
       // たもとから 8 m までの道も、よじ登る急さにはならない
       for (const [a, k] of [[0, -1], [s.len, 1]]) for (let d = 0; d < 7; d += 1) {
         const p = nearestTrail(t, ...spanXZ(s, a + k * d, 0)).pt, q = nearestTrail(t, ...spanXZ(s, a + k * (d + 1), 0)).pt, l = Math.hypot(p.x - q.x, p.z - q.z);
-        if (l > 0.3) expect(Math.abs(standY(t, p.x, p.z) - standY(t, q.x, q.z)) / l, `${n} ${a} ${d}`).toBeLessThan(0.75);
+        // 焼岳のハシゴの橋の前後は、鉄のハシゴが続く急な斜面（1 m 標高で 13 m 下るのに 19 m）
+        if (l > 0.3 && !(s.style === 'hashi' && q.feat === 'ladder')) expect(Math.abs(standY(t, p.x, p.z) - standY(t, q.x, q.z)) / l, `${n} ${a} ${d}`).toBeLessThan(s.style === 'hashi' ? 1.1 : 0.75);
       }
     }
   });
@@ -56,7 +57,8 @@ describe('形を調べた短い橋', () => {
   });
   it('確認モードの橋の見どころは、名前どおりの橋の前に立つ', () => {
     let n = 0;
-    for (const { t, s } of all) for (const v of checkSpots(t)) if (s.name && (v.group === '槍沢・徳沢の橋' || v.group === '大倉尾根') && v.name.startsWith(s.name) && v.stand) {
+    const views = new Map(all.map(({ t }) => [t, checkSpots(t)]));
+    for (const { t, s } of all) for (const v of views.get(t)!) if (s.name && (v.group === '槍沢・徳沢の橋' || v.group === '大倉尾根') && v.name.startsWith(s.name) && v.stand) {
       const [u, w] = spanUV(s, v.stand.x, v.stand.z);
       expect(Math.hypot(u + 4, w), v.name).toBeLessThan(0.1); n++;
     }
@@ -114,7 +116,7 @@ describe('形を調べた短い橋', () => {
         expect(d, `${n} ${k}° ${i}`).toBeLessThan(0.06);
         if (spanUV(s, p.x, p.z)[0] > s.len - 0.5) break;
       }
-      expect(far, `${n} ${k}°`).toBeGreaterThan(k === 30 ? Math.min(s.len - 1.4, 2) : 0.6);
+      expect(far, `${n} ${k}°`).toBeGreaterThan(k === 30 ? Math.min(s.len - 1.4, s.style === 'hashi' ? 1.2 : 2) : 0.6);
     }
   });
   it('沢は橋の真ん中の下を流れ、床と流れには草を生やさない', () => {

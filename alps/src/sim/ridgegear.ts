@@ -18,6 +18,8 @@ interface Gear {
   len?: number; r?: number;
   /** 赤茶にさびた鉄で、段は細かく並べた横棒、上の端は手すりが輪になって出る */
   rust?: boolean;
+  /** 焦げ茶の鉄：山形鋼の縦材 2 本に、平たい段を約 32 cm おきに 1 枚ずつ。上の輪はない */
+  flat?: boolean;
   /** 太さ約 10 cm の丸太 2 本に、横木を約 30 cm おきに渡したハシゴ */
   log?: boolean;
   /** 前後に鎖はない（急なだけの所を、鎖場にしない） */
@@ -116,6 +118,14 @@ export const RIDGE_GEAR: Gear[] = [
   { name: '西穂の7峰の鎖（北）', kind: 'chain', a: [36.277192, 137.628250], b: [36.277105, 137.628276] },
   { name: '西穂の7峰の鎖（中）', kind: 'chain', a: [36.276503, 137.627828], b: [36.276467, 137.627679] },
   { name: '西穂の7峰の鎖（南）', kind: 'chain', a: [36.275522, 137.626756], b: [36.275414, 137.626759] },
+  // 焼岳の上高地側（場所は記録 3〜5 件の写真の座標。1 m 標高の崖とも合う）
+  { name: '焼岳の上高地側の最初のハシゴ', kind: 'ladder', on: true, alone: true },
+  { name: '焼岳の橋の先の鉄のハシゴ', kind: 'ladder', on: true, flat: true, alone: true },
+  { name: '焼岳の笹の斜面の鉄のハシゴ', kind: 'ladder', on: true, flat: true, alone: true },
+  { name: '焼岳の笹の斜面のアルミのハシゴ', kind: 'ladder', on: true, alone: true },
+  { name: '焼岳の岩壁の長いハシゴ', kind: 'ladder', on: true, alone: true },
+  { name: '焼岳の一枚岩の鎖（下）', kind: 'chain', a: [36.234800, 137.595302], b: [36.234738, 137.595292] },
+  { name: '焼岳の一枚岩の鎖（上）', kind: 'chain', a: [36.234711, 137.595287], b: [36.234664, 137.595267] },
   { name: '左俣岳のやせた所の鎖', kind: 'chain', a: [36.35837, 137.62262], b: [36.35828, 137.62252] },
 ];
 
@@ -133,7 +143,7 @@ export const gearEnds = (t: Pick<Terrain, 'meta'>, g: Gear) => {
   return [g.a!, g.b ?? g.a!].map(([lat, lon]) => ({ x: (lon - t.meta.lonW) * t.meta.mLon, z: (t.meta.latN - lat) * t.meta.mLat }));
 };
 /** 作りの決まったハシゴか（区間のまん中から 3 m まで） */
-export const ladderLook = (t: Terrain, x: number, z: number) => t.region.id === 'alps' ? RIDGE_GEAR.find((g) => { if (!g.rust && !g.log) return false; const [a, b] = gearEnds(t, g); return Math.hypot((a.x + b.x) / 2 - x, (a.z + b.z) / 2 - z) < 3; }) : undefined;
+export const ladderLook = (t: Terrain, x: number, z: number) => t.region.id === 'alps' ? RIDGE_GEAR.find((g) => { if (!g.rust && !g.log && !g.flat) return false; const [a, b] = gearEnds(t, g); return Math.hypot((a.x + b.x) / 2 - x, (a.z + b.z) / 2 - z) < 3; }) : undefined;
 
 export function applyRidgeGear(t: Terrain, paths: { pts: TrailPt[]; oneway?: unknown }[]) {
   const list = paths.filter((q) => !q.oneway);

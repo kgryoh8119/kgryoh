@@ -18,7 +18,7 @@ import { hash2 } from '../sim/trees.ts';
 const C = (r: number, g: number, b: number) => new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
 const STEEL = C(168, 170, 172), STEEL_D = C(74, 76, 80), RUST = C(132, 96, 70);
 /** 新しいアルミのハシゴ・錆びた鎖 */
-const ALU = C(204, 208, 212), IRON = C(122, 72, 52);
+const ALU = C(204, 208, 212), IRON = C(122, 72, 52), BROWN_IRON = C(84, 62, 52);
 const LOG_GREY = C(150, 134, 112), LOG_CUT = C(186, 166, 132);
 const WOOD = C(150, 118, 84), WOOD_OLD = C(138, 128, 112), WOOD_D = C(96, 74, 54);
 const ROPE_Y = C(236, 196, 40), ROPE_K = C(30, 28, 26);
@@ -194,6 +194,21 @@ export function buildRustLadder(g: GeoBuf, R: RunArrays, a: number, b: number, s
   }
   // 踏み面：水平に、奥へ 3 本
   for (let d = 0.12; d < L + 0.05; d += 0.26) for (const o of [-0.05, 0.01, 0.07]) { const c = add(at(d, 0), h, o); g.bar(add(c, s, -HW), add(c, s, HW), 0.011, IRON, n); }
+}
+
+/** 焦げ茶の鉄のハシゴ：山形鋼の縦材 2 本に、幅 4 cm ほどの平たい段。斜面に寝かせてあり、上の輪はない */
+export function buildFlatLadder(g: GeoBuf, R: RunArrays, a: number, b: number) {
+  const pa = P(R, a, R.walk[a]), pb = P(R, b, R.walk[b]), [p0, p1] = pa[1] <= pb[1] ? [pa, pb] : [pb, pa];
+  const u = norm(sub(p1, p0)), L = len3(sub(p1, p0)), s: V3 = norm([-(R.DZ[a] + R.DZ[b]), 0, R.DX[a] + R.DX[b]]);
+  let n = cross(u, s);
+  if (n[1] < 0) n = [-n[0], -n[1], -n[2]];
+  const HW = 0.24, at = (d: number, v: number, o: number): V3 => add(add(add(p0, u, d), s, v), n, o);
+  for (const sd of [-1, 1]) {
+    // 山形鋼：上を向く面と、外を向く面
+    g.box(at(L / 2, sd * HW, 0.17), s, n, 0.06, 0.008, L + 0.5, BROWN_IRON);
+    g.box(at(L / 2, sd * (HW + 0.028), 0.14), s, n, 0.008, 0.06, L + 0.5, BROWN_IRON, 0.85);
+  }
+  for (let d = 0.14; d < L + 0.15; d += 0.32) g.box(at(d, 0, 0.16), s, n, HW * 2, 0.01, 0.045, BROWN_IRON, 1.12);
 }
 
 /** 丸太のハシゴ：太さ約 10 cm の丸太 2 本に、短い丸太を約 30 cm おきに渡す。上の端は段の上へ 0.5 m 出る */

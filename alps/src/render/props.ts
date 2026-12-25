@@ -8,11 +8,11 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { clamp, smoothstep } from '../sim/noise.ts';
 import { okuNoPlant } from '../sim/okumiya.ts';
 import { kamiNoPlant } from '../sim/kamiterm.ts';
-import { spanNoPlant } from '../sim/spans.ts';
+import { spanNoPlant, spanWater } from '../sim/spans.ts';
 import { wetNoPlant } from '../sim/falls.ts';
 import { fallMaterial } from './falls.ts';
 import { litterField } from '../sim/frost.ts';
-import { S, trailDistAt, V, heightAt, heightBase, insideHut, type Terrain, type HutBox } from '../sim/terrain.ts';
+import { S, slopeAt, trailDistAt, V, heightAt, heightBase, insideHut, type Terrain, type HutBox } from '../sim/terrain.ts';
 import { jonenBoulders, jonenNear } from '../sim/granite.ts';
 import { siteRough } from '../sim/hutplace.ts';
 import type { GameState } from '../sim/state.ts';
@@ -31,7 +31,7 @@ import { buildTrailDetail, DETAIL_R, type DecoList, type TrailDetail } from './t
 import { boardTexture, hutGeometry } from './huts.ts';
 import { addRoads } from './roadribbon.ts';
 import { onBare } from '../sim/landmarks.ts';
-import { gareAt } from '../sim/bare.ts';
+import { gareAt, stonyAt } from '../sim/bare.ts';
 import { onSummitThing } from '../sim/summits.ts';
 import { berryAmt } from '../sim/bloom.ts';
 import { berryGeo, FLOWER_CAP, flowerGeos, thicketGeo } from './flora.ts';
@@ -159,9 +159,9 @@ interface Scatter {
   cap: number;
 }
 
-function makeScatter(geo: THREE.BufferGeometry, cap: number, key: string, shadow = false, fade = false, crown?: number): Scatter {
+function makeScatter(geo: THREE.BufferGeometry, cap: number, key: string, shadow = false, fade = false, crown?: number, fadeR?: number): Scatter {
   const mk = (layer: number) => {
-    const mat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: `sc-${key}-${layer}`, fade: fade && layer === LAYER_NEAR, fadeCrown: layer === LAYER_NEAR ? crown : undefined, sway: crown && layer === LAYER_NEAR ? 'tree' : undefined, fresh: crown ? 'tree' : 0.85, wet: /rock|stone|shelter/.test(key) ? 0.7 : 0.86 });
+    const mat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: `sc-${key}-${layer}`, fade: fade && layer === LAYER_NEAR, fadeCrown: layer === LAYER_NEAR ? crown : undefined, fadeR, sway: crown && layer === LAYER_NEAR ? 'tree' : undefined, fresh: crown ? 'tree' : 0.85, wet: /rock|stone|shelter/.test(key) ? 0.7 : 0.86 });
     const m = new THREE.InstancedMesh(geo, mat, cap);
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
@@ -235,6 +235,7 @@ export function createProps(): Props {
   const shrub = makeScatter(shrubGeo(), 12000, 'shrub');
   needleSkin(shrub.near.material as THREE.Material);
   // 岩が積み重なる尾根では、近くも遠くも 5000 個を超える（足りないと、当たるのに見えない岩ができる）
+  const BED_STONE = [srgb(178, 176, 170), srgb(150, 156, 160), srgb(196, 190, 180), srgb(166, 156, 146)];
   const rocks = makeScatter(rockGeo(), 9000, 'rock');
   const tents = makeScatter(tentGeo(), 600, 'tent');
   // カールの低い落葉樹（ナナカマド・ミヤマハンノキなど）。秋に赤・橙・黄へ色づき、葉を落とす
@@ -267,8 +268,8 @@ export function createProps(): Props {
   for (const d of decos) group.add(d.near);
   for (const d of [decoSasa, decoGrass, ...decoFlowers]) (d.near.material as THREE.Material).side = THREE.DoubleSide;
   // 森の地面（足もとのまわりだけ）：ササの群れ・シダや下草・倒木・苔むした石
-  const floorSasa = makeScatter(sasaGeo(), 6000, 'f-sasa', false, true);
-  const floorFern = makeScatter(fernGeo(), 6000, 'f-fern', false, true);
+  const floorSasa = makeScatter(sasaGeo(), 6000, 'f-sasa', false, true, undefined, 0.45);
+  const floorFern = makeScatter(fernGeo(), 6000, 'f-fern', false, true, undefined, 0.45);
   const floorLog = makeScatter(logGeo, 500, 'f-log', true);
   const floorStone = makeScatter(rockGeo(), 1200, 'f-stone');
   const floors = [floorSasa, floorFern, floorLog, floorStone];
@@ -545,8 +546,10 @@ export function createProps(): Props {
       const x = (gx + hash2(gx, gz, 61)) * SP, z = (gz + hash2(gx, gz, 62)) * SP;
       if (Math.hypot(x - px, z - pz) > R || x < 0 || z < 0 || x > t.width || z > t.depth) continue;
       const i = cellAt(x, z);
-      if (t.ground[i] !== S.FOREST || t.trailDist[i] < 2.2 || t.snow[i] > 0.35) continue;
-      if (!inNear(x, z, 2) || inOpen(x, z, 55) || onBare(t, x, z) || onYard(t, x, z) || gareAt(t, x, z) > 0.3 || spanNoPlant(t.spans, x, z) || wetNoPlant(t, x, z) || (t.kappa && (okuNoPlant(x, z) || kamiNoPlant(x, z))) || (t.trailDist[i] < 14 && trailDistAt(t, x, z) < 1.3)) continue;
+      // 一面のササの斜面（帯の sasa）は、林の外でもササで埋める
+      const fb = t.ground[i] !== S.FOREST && t.ground[i] !== S.WATER ? bandAt(t, x, z) : null, field = !!fb?.b.sasa && fb.over <= 0 && slopeAt(t, x, z) < 1.7;
+      if ((t.ground[i] !== S.FOREST && !field) || (t.trailDist[i] < 2.2 && !field) || t.snow[i] > (field ? 0.08 : 0.35)) continue;
+      if (!inNear(x, z, 2) || inOpen(x, z, field ? 14 : 55) || onBare(t, x, z) || onYard(t, x, z) || gareAt(t, x, z) > 0.3 || spanNoPlant(t.spans, x, z) || wetNoPlant(t, x, z) || (t.kappa && (okuNoPlant(x, z) || kamiNoPlant(x, z))) || (t.trailDist[i] < 14 && trailDistAt(t, x, z) < 1.3)) continue;
       // gy：描いている地面（道のそばは、山側を削って平らにしてある）
       const y0 = heightAt(t, x, z), gy = t.trailDist[i] < 14 ? surf(x, z) : y0;
       const r = hash2(gx, gz, 63);
@@ -554,8 +557,17 @@ export function createProps(): Props {
       if (bk === 'riverbed' || bk === 'scree' || bk === 'clump' || bk === 'tuft') continue;
       // 林の種類で、地面を分ける：針葉樹の林は苔とササ、植林は下草が半分、丹沢の上のブナ林はササが少ない（鹿とスズタケの減り）。割合は推定
       const wood = floorKind(t, i);
-      if ((wood === 'plant' && hash2(gx, gz, 60) < 0.5) || (wood === 'deer' && hash2(gx, gz, 60) < 0.6)) continue;
-      if (y0 < (wood === 'moss' ? 2620 : 2300) && patch > (wood === 'moss' ? 0.12 : wood === 'deer' ? 0.42 : wood === 'plant' ? 0.4 : 0.22)) {
+      if ((!field && wood === 'plant' && hash2(gx, gz, 60) < 0.5) || (wood === 'deer' && hash2(gx, gz, 60) < 0.6)) continue;
+      if (field) {
+        const s = 0.7 + 0.35 * hash2(gx, gz, 64);
+        col.copy(C(92, 134, 52)).multiplyScalar(0.8 + 0.35 * hash2(gx, gz, 65)).lerp(C(150, 140, 70), 0.25 * fallAt(t.season, y0).turn);
+        put(floorSasa, true, x, gy - 0.08, z, r * 30, s * 2.1, s, s * 2.1, col);
+        // 近くは、すき間なく茂らせる
+        if (Math.hypot(x - px, z - pz) < 34) for (const q of [1, 2, 3]) {
+          const ax = x + 1.5 * (hash2(gx, gz, 70 + q) * 2 - 1), az = z + 1.5 * (hash2(gx, gz, 73 + q) * 2 - 1);
+          if (trailDistAt(t, ax, az) > 1) put(floorSasa, true, ax, (t.trailDist[i] < 14 ? surf(ax, az) : heightAt(t, ax, az)) - 0.08, az, r * 30 + q, s * 1.9, s * 0.92, s * 1.9, col);
+        }
+      } else if (y0 < (wood === 'moss' ? 2620 : 2300) && patch > (wood === 'moss' ? 0.12 : wood === 'deer' ? 0.42 : wood === 'plant' ? 0.4 : 0.22)) {
         // ササ：群れの中ほど背が高い
         if (r < 0.85) {
           const s = 0.6 + 0.7 * clamp(patch - 0.2, 0, 1) + 0.3 * hash2(gx, gz, 64);
@@ -688,22 +700,23 @@ export function createProps(): Props {
         col.copy(srgb(52, 82, 56)).multiplyScalar(0.8 + 0.4 * hash2(gx, gz, 14));
         put(shrub, near, b.x, y, b.z, b.rot, b.sx, b.sy, b.sz, col);
       } else {
-        col.copy(t.region.above === 'lava' ? (hash2(gx, gz, 19) < 0.25 ? srgb(112, 72, 58) : srgb(80, 70, 67)) : t.ground[b.i] === S.ROCK ? srgb(128, 120, 112) : srgb(156, 148, 136)).multiplyScalar(0.85 + 0.3 * hash2(gx, gz, 18));
+        col.copy(t.region.above === 'lava' ? (hash2(gx, gz, 19) < 0.25 ? srgb(112, 72, 58) : srgb(80, 70, 67)) : stonyAt(t, b.x, b.z) ? BED_STONE[(gx + gz * 5) & 3] : t.ground[b.i] === S.ROCK ? srgb(128, 120, 112) : srgb(156, 148, 136)).multiplyScalar(0.85 + 0.3 * hash2(gx, gz, 18));
         if (t.snow[b.i] > 0.3) col.lerp(srgb(230, 234, 242), 0.6);
         put(rocks, near, b.x, y, b.z, b.rot, b.sx, b.sy, b.sz, col);
       }
     }
     // 積み重なった岩のすき間を、小さめの岩でうめる（足もとのまわりだけ。当たり判定はない）
     const R3 = 30 + 40 * density;
-    if (jonenNear(t, px, pz, R3)) for (let gz = Math.floor((pz - R3) / SP2); gz <= Math.ceil((pz + R3) / SP2); gz++) for (let gx = Math.floor((px - R3) / SP2); gx <= Math.ceil((px + R3) / SP2); gx++) for (let k = 0; k < 6; k++) {
-      const x = (gx + hash2(gx, gz, 120 + k)) * SP2, z = (gz + hash2(gx, gz, 126 + k)) * SP2, s = 0.3 + 0.95 * hash2(gx, gz, 132 + k) ** 1.6;
-      if (Math.hypot(x - px, z - pz) > R3 || !jonenBoulders(t, x, z)) continue;
+    const stony = [[0, 0], [R3, 0], [-R3, 0], [0, R3], [0, -R3]].some(([a, b]) => stonyAt(t, px + a, pz + b));
+    if (stony || jonenNear(t, px, pz, R3)) for (let gz = Math.floor((pz - R3) / SP2); gz <= Math.ceil((pz + R3) / SP2); gz++) for (let gx = Math.floor((px - R3) / SP2); gx <= Math.ceil((px + R3) / SP2); gx++) for (let k = 0; k < (stony ? 14 : 6); k++) {
+      const x = (gx + hash2(gx, gz, 120 + k)) * SP2, z = (gz + hash2(gx, gz, 126 + k)) * SP2, bed = stony && stonyAt(t, x, z), s = bed ? 0.24 + 0.8 * hash2(gx, gz, 132 + k) ** 2.2 : 0.3 + 0.95 * hash2(gx, gz, 132 + k) ** 1.6;
+      if (Math.hypot(x - px, z - pz) > R3 || (!bed && !jonenBoulders(t, x, z))) continue;
       const g = t.ground[Math.round(z / t.cell) * t.nx + Math.round(x / t.cell)];
-      if ((g !== S.SCREE && g !== S.ROCK) || trailDistAt(t, x, z) < 1 + 0.6 * s || onSummitThing(t, x, z) || gareAt(t, x, z) > 0.4 || (t.sites && siteRough(t.sites, x, z) < 0.6)) continue;
+      if ((!bed && g !== S.SCREE && g !== S.ROCK) || trailDistAt(t, x, z) < (bed ? 0.7 : 1) + 0.6 * s || onSummitThing(t, x, z) || (!bed && gareAt(t, x, z) > 0.4) || (bed && spanWater(t.spans, x, z) !== null) || (t.sites && siteRough(t.sites, x, z) < 0.6)) continue;
       const near = inNear(x, z, 3);
-      col.copy(g === S.ROCK ? srgb(128, 120, 112) : srgb(156, 148, 136)).multiplyScalar(0.82 + 0.34 * hash2(gx, gz, 144 + k));
+      col.copy(bed ? BED_STONE[(gx * 7 + gz * 3 + k) & 3] : g === S.ROCK ? srgb(128, 120, 112) : srgb(156, 148, 136)).multiplyScalar(0.82 + 0.34 * hash2(gx, gz, 144 + k));
       if (winter && t.region.id === 'alps') col.lerp(srgb(230, 234, 242), 0.6);
-      put(rocks, near, x, (near ? (surf ?? ((p, q) => heightAt(t, p, q)))(x, z) : heightBase(t, x, z)) - 0.08, z, hash2(gx, gz, 150 + k) * 7, s, s * (0.7 + 0.5 * hash2(gx, gz, 138 + k)), s, col);
+      put(rocks, near, x, (near ? (surf ?? ((p, q) => heightAt(t, p, q)))(x, z) : heightBase(t, x, z)) - 0.08, z, hash2(gx, gz, 150 + k) * 7, s, s * (bed ? 1 : 0.7 + 0.5 * hash2(gx, gz, 138 + k)), s, col);
     }
     // 低い木の帯：やぶと、草の株。芽吹き・紅葉・落葉は標高と日付で
     if (bandsNear(t, px, pz, R2)) for (let gz = Math.floor((pz - R2) / THICKET_SP); gz <= Math.ceil((pz + R2) / THICKET_SP); gz++) for (let gx = Math.floor((px - R2) / THICKET_SP); gx <= Math.ceil((px + R2) / THICKET_SP); gx++) {

@@ -235,7 +235,7 @@ export function deckGeometry(P: Parts, hb: HutBox, d: Deck, t: Terrain) {
     for (const [eu, ev, on] of [[1, 0, i === nu - 1], [-1, 0, i === 0], [0, 1, j === nv - 1], [0, -1, j === 0]] as [number, number, boolean][]) {
       if (!on) continue;
       const lo = g(u + eu * (tu / 2 + 1.4), v + ev * (tv / 2 + 1.4));
-      if (d.y - lo > 0.35) box(eu ? 0.5 : tu + 0.1, d.y - 0.1 - lo + 0.6, eu ? tv + 0.1 : 0.5, u + eu * (tu / 2 + 0.1), (d.y - 0.1 + lo - 0.6) / 2, v + ev * (tv / 2 + 0.1) - (d.def.skirt ? ev * 0.24 : 0), d.def.skirt ? PLANK.clone().multiplyScalar(0.55) : masonry, d.def.skirt ? undefined : [eu ? 1 : cut(tu, 0.6), cut(d.y - lo + 0.5, 0.42), eu ? cut(tv, 0.6) : 1]);
+      if (d.y - lo > 0.35) box(eu ? 0.5 : tu + 0.1, d.y - 0.1 - lo + 0.6, eu ? tv + 0.1 : 0.5, u + eu * (tu / 2 + 0.1), (d.y - 0.1 + lo - 0.6) / 2, v + ev * (tv / 2 + 0.1) - (d.def.skirt ? ev * 0.24 : 0), deep && d.y - lo < 1.6 ? C(226, 231, 240) /* 低い縁は雪にうもれる */ : d.def.skirt ? PLANK.clone().multiplyScalar(0.55) : masonry, d.def.skirt ? undefined : [eu ? 1 : cut(tu, 0.6), cut(d.y - lo + 0.5, 0.42), eu ? cut(tv, 0.6) : 1]);
       // 手すり：1 m 以上の落差があり、登山道が通らず、建物に接していない所
       const u1 = u + eu * (tu / 2 + 0.05), v1 = v + ev * (tv / 2 + 0.05), out = g(u + eu * (tu / 2 + 4.2), v + ev * (tv / 2 + 4.2));
       if (d.def.rail === false || d.y - out < 1.2 || td(u1, v1) < 1.3 || inHut(u1, v1, 0.4)) continue;
