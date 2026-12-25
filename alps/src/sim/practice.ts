@@ -84,7 +84,7 @@ const TAKAO: PracticeRegion = {
     chaya('清水茶屋', 35.65210, 139.16633, 'estimated', '陣馬山の山頂の茶屋（位置は山頂の広場の茶屋の点から推定）'),
   ],
   heads: [
-    { name: TAKAOGUCHI, lat: 35.63226, lon: 139.26997, sure: 'verified', note: '高尾山口駅。駅の前に食堂や売店がある' },
+    { name: TAKAOGUCHI, lat: 35.63226, lon: 139.26997, sure: 'verified', note: '高尾山口駅。駅の前に食堂や売店がある。ケーブルカーとリフトの最終の時刻は季節で変わるので、その日の案内で確かめる' },
     { name: WADA, lat: 35.65768, lon: 139.16845, sure: 'verified', note: '和田峠。車で来られる峠で、バスは通っていない。陣馬高原下のバス停までは車道を下る' },
     { name: JINBASHITA, lat: 35.66354, lon: 139.18932, sure: 'verified', note: '陣馬高原下バス停。高尾駅へのバスは本数が少ない' },
     { name: KOBOTOKE, lat: 35.63972, lon: 139.23206, sure: 'verified', note: '小仏バス停。縦走の途中で下りるときに使える' },
@@ -294,8 +294,8 @@ const TANIGAWA: PracticeRegion = {
     { name: '熊穴沢避難小屋', kind: 'shelter', lat: 36.82325, lon: 138.93605, sure: 'verified', water: null, shop: false, signal: false, restOnly: true, verified: [], note: '天神尾根の無人の避難小屋。積雪の時期は雪に埋まる' },
   ],
   heads: [
-    { name: TENJIN, lat: 36.81811, lon: 138.94911, sure: 'verified', note: 'ロープウェイの山頂駅（1,319 m）。最終の便の時刻に気をつける' },
-    { name: DOAIGUCHI, lat: 36.83636, lon: 138.96190, sure: 'verified', note: 'ロープウェイの山麓駅。すぐ上に登山指導センターがある' },
+    { name: TENJIN, lat: 36.81811, lon: 138.94911, sure: 'verified', note: 'ロープウェイの山頂駅（1,319 m）。最終の時刻は季節と天気で変わるので、その日の案内で確かめる' },
+    { name: DOAIGUCHI, lat: 36.83636, lon: 138.96190, sure: 'verified', note: 'ロープウェイの山麓駅。すぐ上に登山指導センターがある。始発と最終の時刻は、その日の案内で確かめる' },
     { name: NISHIKURO, lat: 36.83666, lon: 138.96051, sure: 'verified', note: '西黒尾根の登り口。登山指導センターの少し上' },
   ],
   points: [

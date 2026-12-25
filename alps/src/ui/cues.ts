@@ -1,5 +1,6 @@
 // 音で知らせる危険と、その字幕（指示書 15-4）。音を切っている人・聞こえにくい人にも、向きと距離を文字で出す
 import type { GameState } from '../sim/state.ts';
+import { voiceDef, voiceEnv, voicesAt, type VoiceId } from '../sim/voices.ts';
 
 /** カメラの向き（0 が南、π/2 が東）から見た方向の言葉 */
 export function sideOf(dx: number, dz: number, yaw: number): string {
@@ -26,11 +27,25 @@ export function caption(text: string) {
 }
 
 export function createCues(rustle: (x: number, y: number, z: number) => void) {
-  let bearT = 0, beeT = 0;
+  let bearT = 0, beeT = 0, voiceT = 6;
+  // 虫・カエル・鳥・シカの声：聞こえ始めたときに 1 回だけ。同じ声は、いったん 2 分とぎれたらまた出す
+  const last = new Map<VoiceId, number>();
+  let clock = 0;
   return {
     /** 毎フレーム。show は字幕を出すか */
     step(s: GameState, dt: number, yaw: number, show: boolean) {
-      bearT -= dt; beeT -= dt;
+      bearT -= dt; beeT -= dt; voiceT -= dt; clock += dt;
+      if (voiceT <= 0 && !s.inside && s.timeScale <= 10) {
+        voiceT = 4;
+        let said = false;
+        for (const { id, k } of voicesAt(voiceEnv(s))) {
+          if (k < 0.3) continue;
+          const old = last.get(id) ?? -Infinity;
+          // 危険の字幕が出ている間は待つ
+          if (clock - old > 120) { if (said || !show || el?.classList.contains('on')) continue; const v = voiceDef(id); caption(`${v.icon} ${v.name}`); said = true; }
+          last.set(id, clock);
+        }
+      }
       const hv = s.inside ? undefined : s.hives.find((h) => (h.stage === 1 || h.stage === 2) && Math.hypot(h.x - s.player.x, h.z - s.player.z) < 16);
       if (hv && beeT <= 0 && show) { beeT = 6; caption(hv.stage === 2 ? '🐝 ブーン！（まわりを飛んでいる）' : `🐝 ${hv.anger > 4.4 ? 'カチカチ…' : 'ブーン…'}（${sideOf(hv.x - s.player.x, hv.z - s.player.z, yaw)}の倒木）`); }
       if (bearT > 0 || s.inside) return;

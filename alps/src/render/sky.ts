@@ -41,6 +41,8 @@ export interface Sky {
   moon: THREE.DirectionalLight;
   /** 雲海の高さ（なければ -1） */
   seaY: number;
+  /** 雲海の濃さ 0〜1 */
+  seaK: number;
   stars: Stars;
   /** 赤道座標 → ゲームの向き（いまの空） */
   eq: number[] | null;
@@ -217,7 +219,7 @@ export function createSky(): Sky {
   group.add(sun, sun.target, hemi, moon, moon.target);
 
   const api: Sky = {
-    group, sun, hemi, moon, seaY: -1, stars, eq: null,
+    group, sun, hemi, moon, seaY: -1, seaK: 0, stars, eq: null,
     setNearRect(r) { rectNear.value.copy(r); },
     update(s, cam, o) {
       dome.position.copy(cam);
@@ -292,6 +294,7 @@ export function createSky(): Sky {
       }
       if (seaY < 0 || seaA.value < 0.01) { seaY = -1; seaA.value = 0; }
       api.seaY = seaY;
+      api.seaK = seaA.value;
       seaFar.visible = seaNear.visible = seaA.value > 0.01;
       seaFar.position.set(cam.x, seaY, cam.z);
       seaNear.position.set(cam.x, seaY, cam.z);

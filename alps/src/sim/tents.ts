@@ -49,6 +49,14 @@ export interface TentSpot {
   a: number;
 }
 
+/** その時刻に張ってあるテントの割合：昼は連泊の分だけ 15%、14 時から増えて 17 時に全部、朝 4 時半から減って 8 時に 15%（割合は推定） */
+export function tentShare(clock: number): number {
+  const low = 0.15, h = ((clock % 24) + 24) % 24;
+  return h < 4.5 || h >= 17 ? 1 : h < 8 ? 1 - (1 - low) * ((h - 4.5) / 3.5) : h < 14 ? low : low + (1 - low) * ((h - 14) / 3);
+}
+/** 張る・たたむ順 0〜1（置き場所ごとに決まる）。割合より小さい所にテントがある */
+export const tentTurn = (p: Place, a: number) => hash2(a, p.id.length, 31);
+
 /** 入口の前の庭（正面の壁から 13 m） */
 function inFront(hb: HutBox, x: number, z: number): boolean {
   const [u, v] = hutLocal(hb, x, z), [fu, fv] = hb.block?.front ?? [1, 0];

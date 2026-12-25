@@ -13,9 +13,12 @@ import { GUST } from '../sim/wind.ts';
 import { BROOK_RANGE, brooksNear, fade, muffle, occlusion, soundDelay, spaceAt, type Space, type Src } from '../sim/acoustics.ts';
 import type { GameEvent, GameState } from '../sim/state.ts';
 import { WEATHER } from '../sim/weather.ts';
-import { groundAt, S } from '../sim/terrain.ts';
+import { groundAt, heightAt, S } from '../sim/terrain.ts';
 import { heliPose } from '../sim/heli.ts';
 import { bodySound, hutMood, onWood, stepExtras, stepSound, type StepExtra } from '../sim/bodysound.ts';
+import { VOICES, voiceEnv, voicesAt, type VoiceId } from '../sim/voices.ts';
+import { freshAt } from '../sim/cover.ts';
+import { VOICE_RATE, voiceJob, type Voice } from './voicesynth.ts';
 import { FAR_BOLT, loadSamples, type LoopName, type Samples } from './samples.ts';
 
 export type SoundMode = 'on' | 'low' | 'off';
@@ -47,7 +50,7 @@ export interface Sound {
   /** 場所のある鳥の声 */
   sing(id: string, x: number, y: number, z: number): void;
   /** 試しに聞く（確認モード）。天気や季節によらず、dist（m）離れた所の音を、歩いているときと同じ鳴らし方で鳴らす */
-  audition(id: 'bolt' | 'uguisu', dist: number): Promise<Heard>;
+  audition(id: 'bolt' | 'uguisu' | VoiceId, dist: number): Promise<Heard>;
   /** 試しに鳴らしている音を止める */
   hush(): void;
 }
@@ -64,6 +67,8 @@ const VOL: Record<SoundMode, number> = { on: 0.8, low: 0.32, off: 0 };
 const STEP_VOL = 0.22, WIND_VOL = 3.6, RAIN_VOL = 0.5, STREAM_VOL = 0.6, BOLT_VOL = 0.95, CALL_VOL = 0.26;
 /** 録音があるときの、下に敷く合成の音の割合 */
 const UNDER = 0.3;
+// 虫と夜の声の大きさ（推定。風と沢の音の上に、うるさくない程度に乗せる）
+const VOICE_VOL: Record<VoiceId, number> = { ezoharu: 0.13, higurashi: 0.12, ezozemi: 0.15, abura: 0.16, tsukutsuku: 0.11, korogi: 0.07, kajika: 0.1, kaeru: 0.11, yotaka: 0.24, fukuro: 0.42, shika: 0.42 };
 
 export function createSound(audioDir = ''): Sound {
   let mode: SoundMode = (() => { try { return (localStorage.getItem(KEY) as SoundMode) || 'on'; } catch { return 'on'; } })();
@@ -85,6 +90,11 @@ export function createSound(audioDir = ''): Sound {
   let ear: Ear = { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 1 };
   let space: Space = { wall: 0, forest: 0 }, spaceT = 0, npcT = 2, rockT = 0;
   let cur: GameState | null = null;
+  // 虫と夜の声（作った声を取っておく。同時に 2 種類まで）
+  const made = new Map<VoiceId, { v: Voice; buf: AudioBuffer }>();
+  let making: { id: VoiceId; go: (ms: number) => Voice | null } | null = null;
+  const choir = new Map<VoiceId, { g: GainNode; f: BiquadFilterNode; next: number; stop: (() => void) | null }>();
+  let calls: { id: VoiceId; k: number }[] = [], callT = 0, hushed = 1;
   let quake: { f: BiquadFilterNode; g: GainNode } | null = null;
   // ヘリ：回転翼の「バタバタ」（低いノイズを羽根の数だけ揺らす）と、エンジンの「キーン」
   let rotor: { pan: PannerNode; f: BiquadFilterNode; g: GainNode; am: OscillatorNode; whine: GainNode; wo: OscillatorNode } | null = null;
@@ -186,7 +196,7 @@ export function createSound(audioDir = ''): Sound {
     const d = Math.hypot(x - ear.x, y - ear.y, z - ear.z), v = fade(d, ref, max);
     if (v < 0.01) return null;
     const at = soundDelay(d);
-    return { out: outlet(x, y, z, d, v, occlusion(cur.terrain, ear.x, ear.y, ear.z, x, y, z), space.forest, cur.inside ? 0.25 : 1, life + at).f, at };
+    return { out: outlet(x, y, z, d, d > 25 ? v * hushed : v, occlusion(cur.terrain, ear.x, ear.y, ear.z, x, y, z), space.forest, cur.inside ? 0.25 : 1, life + at).f, at };
   }
   /** 場所のある音の通り道：こもり → 音量 → 向き。life 秒たったら片づける */
   function outlet(x: number, y: number, z: number, d: number, v: number, occ: number, forest: number, room: number, life: number) {
@@ -442,6 +452,71 @@ export function createSound(audioDir = ''): Sound {
     else if (id === 'ocojo') for (let i = 0; i < 2; i++) t(3900, 3300, i * 0.18, 0.06, 0.03);
     else for (let i = 0; i < 9; i++) t(3600 + 1500 * Math.sin(i * 2.4), 4200 + 900 * Math.cos(i * 1.7), i * 0.11, 0.08, 0.04);
   }
+  /** 作った声を取り出す。まだなら少しずつ作る（ms ミリ秒まで） */
+  function voiceBuf(id: VoiceId, ms: number) {
+    const q = made.get(id);
+    if (q) return q;
+    if (making?.id !== id) making = { id, go: voiceJob(id) };
+    const v = making.go(ms);
+    if (!v) return null;
+    making = null;
+    const buf = ctx!.createBuffer(1, v.data.length, VOICE_RATE), r = { v, buf };
+    buf.getChannelData(0).set(v.data);
+    made.set(id, r);
+    return r;
+  }
+  /** 虫と夜の声：聞こえる 2 種類を選び直し、大きさをゆっくり変える */
+  function chorus(s: GameState, dt: number, paused: boolean) {
+    callT -= dt;
+    if (callT <= 0) {
+      callT = 1.5;
+      calls = voicesAt(voiceEnv(s));
+      for (const [id, c] of choir) if (!calls.some((q) => q.id === id)) { set(c.g.gain, 0, 2.5); if (c.stop) { c.stop(); c.stop = null; } }
+    }
+    const room = s.inside ? 0.22 : 1;
+    for (const { id, k } of calls) {
+      const m = voiceBuf(id, 3);
+      if (!m) return;
+      let c = choir.get(id);
+      if (!c) {
+        const f = ctx!.createBiquadFilter(), g = ctx!.createGain();
+        f.type = 'lowpass'; f.Q.value = 0.3; g.gain.value = 0;
+        f.connect(g).connect(amb);
+        choir.set(id, (c = { f, g, next: 2 + Math.random() * 5, stop: null }));
+      }
+      set(c.f.frequency, s.inside ? 1400 : 9000, 0.5);
+      if (m.v.loop) {
+        // 合唱：速さと場所をずらした 2 つを左右に
+        if (!c.stop) {
+          const ss = ([[1, -0.6], [0.955, 0.6]] as const).map(([rate, side]) => {
+            const q = ctx!.createBufferSource();
+            q.buffer = m.buf; q.loop = true; q.playbackRate.value = rate;
+            if (typeof ctx!.createStereoPanner === 'function') { const p = ctx!.createStereoPanner(); p.pan.value = side; q.connect(p).connect(c!.f); } else q.connect(c!.f);
+            q.start(0, Math.random() * m.buf.duration);
+            return q;
+          });
+          c.stop = () => { for (const q of ss) q.stop(now() + 9); };
+        }
+        set(c.g.gain, VOICE_VOL[id] * k * room * hushed, 1.8);
+      } else if (!paused && s.timeScale <= 10 && (c.next -= dt) <= 0) {
+        c.next = m.v.data.length / VOICE_RATE + m.v.gap[0] + Math.random() * (m.v.gap[1] - m.v.gap[0]);
+        const a = Math.random() * Math.PI * 2, d = id === 'shika' ? 220 + Math.random() * 500 : 70 + Math.random() * 170, x = ear.x + Math.sin(a) * d, z = ear.z + Math.cos(a) * d;
+        const o = from(x, heightAt(s.terrain, x, z) + (id === 'shika' ? 1.5 : 8), z, id === 'shika' ? 90 : 35, id === 'shika' ? 1100 : 420, 9);
+        if (o) callOnce(m, VOICE_VOL[id] * k, o);
+      }
+    }
+  }
+  /** 1 回分の声。合唱（loop）は、d 秒だけ鳴らして消す */
+  function callOnce(m: { v: Voice; buf: AudioBuffer }, gain: number, o: { out: AudioNode; at: number }, d = 0) {
+    const q = ctx!.createBufferSource(), g = ctx!.createGain(), t0 = now() + o.at;
+    q.buffer = m.buf;
+    q.loop = m.v.loop;
+    g.gain.value = gain;
+    if (d) { g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(gain, t0 + 0.8); g.gain.setValueAtTime(gain, t0 + d - 1.5); g.gain.linearRampToValueAtTime(0.0001, t0 + d); }
+    q.connect(g).connect(o.out);
+    q.start(t0);
+    if (d) q.stop(t0 + d + 0.1);
+  }
   /** ライチョウ（低い「グワッ、グワッ」） */
   function raicho(o: { out: AudioNode; at: number }) {
     for (let i = 0; i < 3; i++) {
@@ -481,13 +556,24 @@ export function createSound(audioDir = ''): Sound {
     if (trial && ctx) set(trial.gain, 0, 0.06);
     trial = null;
   }
-  async function audition(id: 'bolt' | 'uguisu', dist: number): Promise<Heard> {
+  async function audition(id: 'bolt' | 'uguisu' | VoiceId, dist: number): Promise<Heard> {
     if (mode === 'off') return 'off';
     hush();
     unlock();
     if (!ctx) return 'none';
     const wait = (ms: number) => new Promise<void>((r) => { setTimeout(r, ms); });
     if (ctx.state !== 'running') await Promise.race([ctx.resume().catch(() => {}), wait(1500)]);
+    const mk = VOICES.some((v) => v.id === id);
+    if (mk) {
+      let m = voiceBuf(id as VoiceId, 40);
+      while (!m) { await wait(0); m = voiceBuf(id as VoiceId, 40); }
+      if (!ok()) return 'none';
+      hush();
+      const life = m.v.loop ? 12 : m.buf.duration + 1, q = outlet(ear.x + ear.dx * dist, ear.y + 4, ear.z + ear.dz * dist, dist, m.v.loop ? 1 : fade(dist, id === 'shika' ? 90 : 35, id === 'shika' ? 1100 : 420), 0, 0, 1, life);
+      trial = q.g;
+      callOnce(m, VOICE_VOL[id as VoiceId], { out: q.f, at: 0.05 }, m.v.loop ? life - 0.5 : 0);
+      return 'synth';
+    }
     loadRec();
     if (!rec && recBusy && recLoad) await Promise.race([recLoad, wait(15_000)]);
     if (!ok()) return 'none';
@@ -572,6 +658,8 @@ export function createSound(audioDir = ''): Sound {
       cur = null;
       for (const l of [wind, rain, quake, recWind, recRain, ...brooks, ...brooks.map((b) => b.rec)]) if (l) set(l.g.gain, 0, 0.6);
       if (rotor) { set(rotor.g.gain, 0, 0.6); set(rotor.whine.gain, 0, 0.6); }
+      calls = [];
+      for (const c of choir.values()) { set(c.g.gain, 0, 0.6); if (c.stop) { c.stop(); c.stop = null; } }
       return;
     }
     cur = s;
@@ -583,7 +671,9 @@ export function createSound(audioDir = ''): Sound {
     if (spaceT <= 0) {
       spaceT = 0.6;
       space = spaceAt(s.terrain, ear.x, ear.z);
-      set(echo!.gain, s.inside ? 0 : 0.55 * space.wall, 0.6);
+      // 新しい雪が 5 cm を超えた森は、響きと遠くの音が半分になる
+      hushed = space.forest > 0.4 && freshAt(s.cover, p.y) > 5 ? 0.5 : 1;
+      set(echo!.gain, s.inside ? 0 : 0.55 * space.wall * hushed, 0.6);
       const near = brooksNear(s.terrain, ear.x, ear.z);
       // 同じ音源は同じ口から出し続ける（入れ替わりで音が飛ばない）
       const rest = near.filter((q) => !brooks.some((b) => b.src && Math.hypot(b.src.x - q.x, b.src.z - q.z) < 1));
@@ -594,7 +684,7 @@ export function createSound(audioDir = ''): Sound {
         b.src = src;
         const d = Math.hypot(src.x - ear.x, src.y - ear.y, src.z - ear.z), occ = occlusion(s.terrain, ear.x, ear.y, ear.z, src.x, src.y, src.z);
         move(b.pan, src.x, src.y, src.z);
-        const v = src.gain * fade(d, 10, BROOK_RANGE) * (1 - 0.75 * occ) * (s.inside ? 0.25 : 1);
+        const v = src.gain * fade(d, 10, BROOK_RANGE) * (d > 25 ? hushed : 1) * (1 - 0.75 * occ) * (s.inside ? 0.25 : 1);
         set(b.g.gain, 0.32 * under * v, 0.5);
         set(b.f.frequency, Math.min(1000, muffle(occ, d)), 0.5);
         if (b.rec) { set(b.rec.g.gain, r ? STREAM_VOL * v : 0, 0.5); set(b.rec.f.frequency, muffle(occ, d) * (s.inside ? 0.3 : 1), 0.5); }
@@ -642,6 +732,7 @@ export function createSound(audioDir = ''): Sound {
       set(rotor.whine.gain, v * v * 0.06, 0.25);
       set(rotor.am.frequency, 10.5 + Math.min(2, 80 / (hd + 40)), 0.5);
     }
+    chorus(s, dt, paused);
     if (paused) return;
     // 滑落の始まり
     const sliding = p.mode === 'slide';

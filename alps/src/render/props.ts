@@ -20,7 +20,7 @@ import { inScrub, scrubAt, SCRUB_SP } from '../sim/scrub.ts';
 import { onYard } from '../sim/yards.ts';
 import { makeNoise2 } from '../sim/noise.ts';
 import { beechGeo, birchCrownGeo, birchTrunkGeo, blob, colored, firGeo, hemlockGeo, larchGeo, limbsGeo, shadeByHeight, sugiGeo, trunkGeo, willowGeo } from './treegeo.ts';
-import { tentSpots } from '../sim/tents.ts';
+import { tentShare, tentSpots, tentTurn } from '../sim/tents.ts';
 import { buildTrailDetail, DETAIL_R, type DecoList, type TrailDetail } from './trail.ts';
 import { boardTexture, hutGeometry } from './huts.ts';
 import { addRoads } from './roadribbon.ts';
@@ -655,6 +655,7 @@ export function createProps(): Props {
       put(shelterMesh, true, sh.x, heightAt(t, sh.x, sh.z) - sh.r * 0.25, sh.z, sh.x, sh.r * 2.1, sh.r * 2.0, sh.r * 2.1, col);
     }
     // テント場のテント（季節の混み具合で数が変わる）
+    tentList = [];
     const TENT_COL = [srgb(236, 190, 40), srgb(226, 96, 40), srgb(60, 150, 90), srgb(60, 110, 200), srgb(200, 50, 60), srgb(230, 230, 220)];
     for (const p of t.places) {
       if (p.kind !== 'tentsite' || Math.hypot(p.x - px, p.z - pz) > 900) continue;
@@ -663,7 +664,7 @@ export function createProps(): Props {
       for (const { x, z, ang, a } of tentSpots(t, p, p.name.includes('涸沢') ? t.season.crowd * (leafCrowd(t.season, 0) || 1) : t.season.crowd * nightMul(t.season, 0))) {
         const near = inNear(x, z, 2);
         const ty = (near ? heightAt(t, x, z) : heightBase(t, x, z)) - 0.05;
-        put(tents, near, x, ty, z, ang, 1, 1, 1, TENT_COL[k % TENT_COL.length]);
+        tentList.push({ near, x, y: ty, z, ang, turn: tentTurn(p, a), col: TENT_COL[k % TENT_COL.length] });
         // 稜線のテント場：風上に石を積んだ風よけ
         if (p.y > 2300 && hash2(a, 5, 23) < 0.6) {
           for (let r = 0; r < 7; r++) {
@@ -679,6 +680,7 @@ export function createProps(): Props {
         k++;
       }
     }
+    layTents();
     for (const sc of [...treeScatters, ...floors, shrub, bush, rocks, tents, shelterMesh]) {
       sc.near.visible = sc.near.count > 0; sc.far.visible = sc.far.count > 0;
       sc.near.instanceMatrix.needsUpdate = true; sc.far.instanceMatrix.needsUpdate = true;
@@ -755,6 +757,12 @@ export function createProps(): Props {
     trailMesh.geometry = g;
   }
 
+  // テントは、時刻で数が変わる（昼はほとんど出払い、夕方に増える）
+  let tentList: { near: boolean; x: number; y: number; z: number; ang: number; turn: number; col: THREE.Color }[] = [], tentK = 1;
+  function layTents() {
+    tents.near.count = tents.far.count = 0;
+    for (const q of tentList) if (q.turn < tentK) put(tents, q.near, q.x, q.y, q.z, q.ang, 1, 1, 1, q.col);
+  }
   function update(s: GameState, _dt: number, inNear: (x: number, z: number, m?: number) => boolean, surf: (x: number, z: number) => number) {
     const t = s.terrain;
     // 小屋：近景の四角の中なら近景で描く
@@ -763,6 +771,7 @@ export function createProps(): Props {
       h.mesh.layers.set(near ? LAYER_NEAR : LAYER_FAR);
       for (const c of h.mesh.children) c.layers.set(near ? LAYER_NEAR : LAYER_FAR);
     }
+    { const k = Math.round(tentShare(s.clock) * 40) / 40; if (k !== tentK) { tentK = k; if (tentList.length) { layTents(); for (const m of [tents.near, tents.far]) { m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; m.instanceColor!.needsUpdate = true; } } } }
     // 落石
     let n = 0;
     for (const r of s.rocks) {

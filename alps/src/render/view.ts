@@ -34,6 +34,9 @@ import { brocken, cloudSea } from '../sim/cloudsea.ts';
 import { createProps } from './props.ts';
 import { createLandmarks } from './landmarks.ts';
 import { createLake, OKU_LAKE } from './lake.ts';
+import { createCityLights } from './citylights.ts';
+import { monthDay } from '../sim/game.ts';
+import { dayOf } from '../sim/crowd.ts';
 import { createPonds } from './ponds.ts';
 import { createAlpine } from './alpine.ts';
 import { createVisitors, type VisitorInfo } from './visitors.ts';
@@ -192,7 +195,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
   const labels = createLabels(labelsEl);
   const signs = createSigns();
   const crags = createCrags(), ridgeCrags = createRidgeCrags(), tors = createTors();
-  const alpine = createAlpine(), visitors = createVisitors(), lake = createLake(), oku = createLake(OKU_LAKE), ponds = createPonds();
+  const alpine = createAlpine(), visitors = createVisitors(), lake = createLake(), oku = createLake(OKU_LAKE), ponds = createPonds(), city = createCityLights(), rideDay = { month: 8, day: 5, off: false };
   scene.add(lake.group, oku.group, ponds.group, visitors.group, alpine.group, ground.group, sky.group, props.group, marks.group, precip.group, signs.group, crags.group, ridgeCrags.group, tors.group);
   // 追い払うときの煙・光
   const puffs: { m: THREE.Mesh; t: number; life: number; v: THREE.Vector3; grow: number }[] = [];
@@ -240,7 +243,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
   const snowFx = createSnowFx(), cliffs = createCliffEdge(scene);
   const rime = createRime();
   scene.add(rime.group, glory.mesh);
-  scene.add(lamps.group, snowFx.group, hives.group);
+  scene.add(lamps.group, snowFx.group, hives.group, city.mesh);
 
   const cam: CamState = { yaw: 0, pitch: 0.32, dist: 9, mode: 'follow', manual: 0, focus: { x: 0, y: 0, z: 0 } };
   const target = new THREE.Vector3(), rectV = new THREE.Vector4();
@@ -1192,7 +1195,8 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     // 小屋の窓：消灯のあとは入口の明かりだけ。無人の小屋のまわりでは灯らない
     props.setNight(smoothstep(0.55, 0.1, day) * (s ? nearLight(terrain, px, pz, hour, s.season).lit : 1));
     marks.setNight(smoothstep(0.55, 0.1, day));
-    marks.update(dt, hour, ground.inNear, px, pz);
+    { const q = s?.season; if (q) { const [month, day] = monthDay(s!); rideDay.month = month; rideDay.day = day; rideDay.off = dayOf(q, s!.day).off; } marks.update(dt, hour, ground.inNear, px, pz, rideDay); }
+    city.update({ sunElev: elev, clock: hour, over: U.uOvercast.value, seaY: sky.seaY, seaA: sky.seaK, px: renderer.getPixelRatio() * (renderer.domElement.clientHeight || 600) / 700, dt });
     renderer.toneMappingExposure = (1.12 + 0.85 * (1 - day)) * (shutter?.gain ?? 1);
     U.uTarget.value.copy(target);
     // カメラと自分のあいだの岩を透かすのは、ふだんの追うカメラだけ（確認モード・決め打ちのカメラでは透かさない）
@@ -1287,6 +1291,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       rings = rs;
       setTerrain(t);
       ground.setRings(rs);
+      city.set(t, [rs.near, rs.mid, rs.far]);
     },
     setTerrain,
     render,

@@ -5,6 +5,7 @@
 // - ケーブルカー・リフト・ロープウェイは動く（並べた物 1 組ずつ）
 import * as THREE from 'three';
 import { clamp, smoothstep } from '../sim/noise.ts';
+import { cablePos, rideHours } from '../sim/rides.ts';
 import { plazaD, ropeY, type Marks, type Rail, type Rope } from '../sim/landmarks.ts';
 import { S, heightBase, type HutBox, type Terrain } from '../sim/terrain.ts';
 import { hash2 } from '../sim/trees.ts';
@@ -463,8 +464,8 @@ export interface Landmarks {
   crops: { mesh: THREE.Mesh; list: { x: number; z: number; s: number; from: number }[]; len: number };
   setTerrain(t: Terrain): void;
   rebuild(t: Terrain, px: number, pz: number, inNear: (x: number, z: number, m?: number) => boolean, surf: Surf): void;
-  /** 乗り物を動かす。clock は時刻（時） */
-  update(dt: number, clock: number, inNear: (x: number, z: number, m?: number) => boolean, px: number, pz: number): void;
+  /** 乗り物を動かす。clock は時刻（時）、on は日付（off は休みの日） */
+  update(dt: number, clock: number, inNear: (x: number, z: number, m?: number) => boolean, px: number, pz: number, on: { month: number; day: number; off: boolean }): void;
   setNight(k: number): void;
   /** 木の段の上なら、その高さ */
   groundY(x: number, z: number): number | null;
@@ -723,18 +724,21 @@ export function createLandmarks(): Landmarks {
   }
 
   const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), eu = new THREE.Euler(0, 0, 0, 'YXZ'), v3 = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
-  function update(dt: number, clock: number, inNear: (x: number, z: number, m?: number) => boolean, px: number, pz: number) {
-    if (!M) return;
-    const run = clock >= 8 && clock < 17.5; // 動く時間（推定）
+  let lastClock = -1, still = 9;
+  /** on は日付（動く時刻は sim/rides.ts） */
+  function update(dt: number, clock: number, inNear: (x: number, z: number, m?: number) => boolean, px: number, pz: number, on: { month: number; day: number; off: boolean }) {
+    if (!M || !T) return;
+    // 確認モードなど時計の止まった所では、ケーブルカーを待ち時間なしで行き来させて見せる
+    still = clock === lastClock ? still + dt : 0; lastClock = clock;
     for (const v of movers) {
-      const car = !!v.rail, len = v.len;
+      const car = !!v.rail, len = v.len, H = rideHours(T.region.id, car ? 'cable' : v.rope!.kind, on.month, on.day, on.off), run = clock >= H[0] && clock < H[1];
       if (run) v.s = (v.s + Math.min(dt, 0.1) * (car ? 2.8 : v.rope!.speed)) % (len * (car ? 2.4 : 2)); // ケーブルカーは片道 6 分ほど
       let a = 0, c = 0;
       for (let i = 0; i < v.n; i++) {
         let s: number, back: boolean;
         if (car) {
           // 2 両がつるべ式に入れ替わる。両端で少し止まる
-          const w = v.s % (len * 2.4), f = w < len ? w : w < len * 1.2 ? len : w < len * 2.2 ? len * 2.2 - w : 0;
+          const w = v.s % (len * 2.4), f = still < 2 || !run ? cablePos(clock, H) * len : w < len ? w : w < len * 1.2 ? len : w < len * 2.2 ? len * 2.2 - w : 0;
           s = clamp(i ? len - f : f, 7, len - 7); back = false;
         } else { const w = (v.s + (i * 2 * len) / v.n) % (2 * len); back = w > len; s = back ? 2 * len - w : w; }
         let k = 1;
@@ -742,7 +746,8 @@ export function createLandmarks(): Landmarks {
         const u = clamp((s - v.cum[k - 1]) / (v.cum[k] - v.cum[k - 1] || 1), 0, 1);
         const P = car ? v.rail!.pts : v.rope!.posts, p = P[k - 1], q = P[k];
         const x = p.x + (q.x - p.x) * u, z = p.z + (q.z - p.z) * u;
-        if (Math.hypot(x - px, z - pz) > 2600) continue;
+        // 夜のあいだ、ロープウェイの箱は駅の中にしまう（リフトのいすは線に下がったまま）
+        if (Math.hypot(x - px, z - pz) > 2600 || (!run && !car && v.rope!.kind === 'gondola')) continue;
         const l = Math.hypot(q.x - p.x, q.z - p.z) || 1;
         let y: number, pitch = 0, off = 0;
         if (car) { const A = v.rail!.pts[k - 1], B = v.rail!.pts[k]; if (A.tunnel && B.tunnel) continue; y = A.y + (B.y - A.y) * u + 0.14; pitch = -Math.atan2(B.y - A.y, l); }

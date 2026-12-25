@@ -27,6 +27,7 @@ import type { RegionId } from '../sim/regions.ts';
 import { seasonOfDate } from '../sim/gpx.ts';
 import type { WeatherKind } from '../sim/weather.ts';
 import type { Heard, SoundMode } from './sound.ts';
+import { VOICES, type VoiceId } from '../sim/voices.ts';
 
 export interface Spot {
   group: string;
@@ -592,12 +593,14 @@ export const CHECK_DAYS: [number, number][] = [[1, 20], [3, 20], [4, 20], [5, 4]
 export const hourText = (h: number) => `${Math.floor(h)}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
 
 /** 試しに聞ける音：なかなか出会えない雷とウグイス。距離は、歩いているときに起こる範囲から */
-export const EAR_TESTS: { name: string; id: 'bolt' | 'uguisu'; dist: number }[] = [
+export const EAR_TESTS: { name: string; id: 'bolt' | 'uguisu' | VoiceId; dist: number; when?: string }[] = [
   { name: '⚡ 雷：すぐそばに落ちた', id: 'bolt', dist: 90 },
   { name: '⚡ 雷：約 1 km 先', id: 'bolt', dist: 1000 },
   { name: '⚡ 雷：約 5 km 先', id: 'bolt', dist: 5000 },
   { name: '🐦 ウグイス：近くのやぶ（約 10 m）', id: 'uguisu', dist: 10 },
   { name: '🐦 ウグイス：離れた林（約 50 m）', id: 'uguisu', dist: 50 },
+  // 虫・カエル・夜の鳥・シカ（合成）
+  ...VOICES.map((v) => ({ name: `${v.icon} ${v.name}`, id: v.id, when: v.when, dist: v.id === 'shika' ? 250 : v.id === 'fukuro' || v.id === 'yotaka' ? 60 : 12 })),
 ];
 const HEARD: Record<Heard, string> = {
   rec: 'いまのは録音の音です',
@@ -605,7 +608,7 @@ const HEARD: Record<Heard, string> = {
   off: '音が「なし」になっています。上の「音」で変えてください',
   none: '音を出せませんでした。もう一度押してください',
 };
-export interface EarBox { mode(): SoundMode; setMode(m: SoundMode): void; play(id: 'bolt' | 'uguisu', dist: number): Promise<Heard>; stop(): void }
+export interface EarBox { mode(): SoundMode; setMode(m: SoundMode): void; play(id: 'bolt' | 'uguisu' | VoiceId, dist: number): Promise<Heard>; stop(): void }
 
 /** 「音を聞く」の欄 */
 function earBox(o: EarBox): HTMLElement[] {
@@ -625,7 +628,7 @@ function earBox(o: EarBox): HTMLElement[] {
     b.addEventListener('click', () => {
       const k = ++n;
       note.textContent = '読み込んでいます…';
-      void o.play(q.id, q.dist).then((r) => { if (k === n) note.textContent = HEARD[r]; });
+      void o.play(q.id, q.dist).then((r) => { if (k === n) note.textContent = r === 'synth' && q.when ? `いまのは合成の音です。聞こえるのは${q.when}` : HEARD[r]; });
     });
     box.append(b);
   }
