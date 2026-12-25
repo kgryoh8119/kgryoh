@@ -4,6 +4,7 @@
 import { clamp, smoothstep } from './noise.ts';
 import { baseMean, dayOfYear } from './season.ts';
 import type { GameState } from './state.ts';
+import { rainStep } from './water.ts';
 import { airTemp, forceWeather } from './weather.ts';
 
 export const BAND = 200, BANDS = 20;
@@ -80,6 +81,10 @@ export const SKIES: [Sky, string][] = [['clear', '晴れ'], ['rain', '雨'], ['a
 export function setSky(s: GameState, sky: Sky, y: number): boolean {
   const c = (s.cover = newCover(s.season.month, s.season.day)), doy = doyOf(s);
   forceWeather(s.weather, sky === 'rain' ? 'rain' : 'clear', s.hours);
+  // 雨は、ひと晩降りつづいた大雨にする（沢の水が増えて濁る）。雨上がりは次の日
+  s.off.rainMm = sky === 'rain' ? 50 : sky === 'after' ? 35 : 0;
+  const q = rainStep(s.off.rainMm);
+  if (s.terrain.water.rain !== q) { s.terrain.water.rain = q; s.terrain.rev++; }
   if (sky === 'rain') c.wet = 1;
   if (sky === 'after') c.wet = 0.85;
   if (sky !== 'snow') return true;

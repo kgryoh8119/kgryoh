@@ -2,6 +2,7 @@
 // trail.ts が足もとの道を作るときに、同じ点の並びからいっしょに作る（近いところだけ）
 import { fallDist } from '../sim/falls.ts';
 import { creekLine } from './creek.ts';
+import { creekFlow, creekOpen, springFed } from '../sim/water.ts';
 import * as THREE from 'three';
 import { clamp } from '../sim/noise.ts';
 import { F, type Terrain } from '../sim/terrain.ts';
@@ -729,7 +730,7 @@ export function buildBridge(g: GeoBuf, d: Deck, surf: (x: number, z: number) => 
 
 // ---------------------------------------------------------------- 川の水面
 
-const WATER = C(82, 104, 92), WATER_DEEP = C(48, 74, 74), RAPID = C(196, 210, 208);
+const MUD = C(126, 106, 78), WATER = C(82, 104, 92), WATER_DEEP = C(48, 74, 74), RAPID = C(196, 210, 208);
 
 /** プレイヤーの近くの川を水面の帯にする。冬は雪に埋もれた沢を描かない */
 export function buildRivers(t: Terrain, px: number, pz: number, R: number, inNear: (x: number, z: number, m?: number) => boolean, surf: (x: number, z: number) => number, bank?: (x: number, z: number, size: number, r: number) => void) {
@@ -751,17 +752,17 @@ export function buildRivers(t: Terrain, px: number, pz: number, R: number, inNea
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (const [x, z] of line) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
     if (px < x0 - R || px > x1 + R || pz < z0 - R || pz > z1 + R) continue;
-    let strip: { x: number; z: number; w: number; y: number; yl: number; yr: number; dx: number; dz: number; g: number }[] = [];
+    let strip: { x: number; z: number; w: number; y: number; yl: number; yr: number; dx: number; dz: number; g: number; q: number }[] = [];
     const flush = () => {
       if (strip.length >= 2) {
         const b = pos.length / 3;
         for (let i = 0; i < strip.length; i++) {
           const p = strip[i];
-          const rapid = clamp((p.g - 0.12) / 0.25, 0, 1) * 0.6;
+          const rapid = clamp((p.g - 0.12) / 0.25, 0, 1) * 0.6 * clamp(p.q, 0.45, 1.5), mud = springFed(t.region.id, p.x, p.z) ? 0 : 0.7 * t.water.rain;
           for (const sd of [-1, 0, 1]) {
             const w = p.w / 2 * sd;
             pos.push(p.x - p.dz * w, sd < 0 ? p.yl : sd ? p.yr : p.y, p.z + p.dx * w);
-            c.copy(sd === 0 ? WATER_DEEP : WATER).lerp(RAPID, rapid * (0.45 + 0.4 * hash2(Math.round(p.x), Math.round(p.z) + sd, 9)));
+            c.copy(sd === 0 ? WATER_DEEP : WATER).lerp(MUD, mud).lerp(RAPID, rapid * (0.45 + 0.4 * hash2(Math.round(p.x), Math.round(p.z) + sd, 9)));
             col.push(c.r, c.g, c.b);
           }
           if (i > 0) {
@@ -779,9 +780,12 @@ export function buildRivers(t: Terrain, px: number, pz: number, R: number, inNea
         if (Math.hypot(x - px, z - pz) > R || !inNear(x, z, 4)) { flush(); continue; }
         // 帯にするのは細い沢（1.2〜2 m）だけ。広い川は地面の水色の塗りに任せる（重ねると、明るい筋が水面に浮いて見える）
         const sw = spanWater(t.spans, x, z);
-        if (fallDist(t, x, z) < 0.3 || (sw === null && painted(x, z, dx, dz)) || snowAt(x, z) > 0.3 || (t.spans.length && spanBuried(t.spans, x, z)) || (t.kappa && (taishoDist(x, z) < 3 || okuNoCreek(x, z))) || (t.shin && ((shiShore(x, z)?.k ?? 0) > 0.3 || azusaAt(x, z)))) { // 大正池のまわりの水面は lake.ts、梓川は測量と空中写真から読んだ形（azusa.ts）
+        const sp = springFed(t.region.id, x, z), sn = sp ? 0 : snowAt(x, z), kn = sn > 0.3 ? clamp(0.5 + 0.75 * t.noiseA(x / 9 + 3.1, z / 9), 0, 1) : 1, open = creekOpen(sn, kn);
+        if (fallDist(t, x, z) < 0.3 || (sw === null && painted(x, z, dx, dz)) || !open || (t.spans.length && spanBuried(t.spans, x, z)) || (t.kappa && (taishoDist(x, z) < 3 || okuNoCreek(x, z))) || (t.shin && ((shiShore(x, z)?.k ?? 0) > 0.3 || azusaAt(x, z)))) { // 大正池のまわりの水面は lake.ts、梓川は測量と空中写真から読んだ形（azusa.ts）
           flush(); continue; }
-        const w = sw ?? 1.2 + 0.8 * hash2(Math.round(x / 50), Math.round(z / 50), 2);
+        // 水の多い季節は広く、少ない季節は細い。雪の穴では、穴の形に細くなる
+        const q = creekFlow(t.region.id, t.water, x, z), fat = clamp(Math.sqrt(q), 0.6, 1.4) * (sn > 0.3 ? clamp(0.35 + 4 * (kn - (sn - 0.3) / 0.5), 0.35, 1) : 1);
+        const w = sw === null ? (1.2 + 0.8 * hash2(Math.round(x / 50), Math.round(z / 50), 2)) * fat : sw * Math.min(1.1, fat);
         const hc = surf(x, z), hl = surf(x + dz * w / 2, z - dx * w / 2), hr = surf(x - dz * w / 2, z + dx * w / 2);
         // まん中を必ず地面の上に出す。高い側は岸に潜らせ、低い側は地面に沿わせる（全体を低い側に合わせると、急な斜面で水が隠れる）
         const y = hc + 0.07, yl = Math.min(hc + 0.08, hl + 0.07), yr = Math.min(hc + 0.08, hr + 0.07);
@@ -797,7 +801,7 @@ export function buildRivers(t: Terrain, px: number, pz: number, R: number, inNea
         // （幅の広い川だけ。細い沢は急でもそのまま流す）つないだままだと、幅 30 m の帯が裏返ったり立ち上がったりして、黒い三角の破片が宙に浮く
         if (prev && sw === null && w >= 6 && (prev.dx * dx + prev.dz * dz < 0.5 || Math.abs(y - prev.y) / Math.max(1, Math.hypot(x - prev.x, z - prev.z)) > 0.6)) { flush(); prev = undefined as never; }
         const g = prev ? Math.abs(y - prev.y) / Math.max(1, Math.hypot(x - prev.x, z - prev.z)) : 0;
-        strip.push({ x, z, w, y, yl, yr, dx, dz, g });
+        strip.push({ x, z, w, y, yl, yr, dx, dz, g, q });
       }
     }
     flush();

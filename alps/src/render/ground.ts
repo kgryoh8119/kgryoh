@@ -10,7 +10,8 @@ import { graniteAt } from '../sim/granite.ts';
 import { S, V, F, heightAt, heightBase, detailAt, type Terrain } from '../sim/terrain.ts';
 import { APRON, edgeCell, outDist, outsideY } from '../sim/outside.ts';
 import { townMap } from '../sim/landmarks.ts';
-import { kappaPaved, kappaShore } from '../sim/kappabashi.ts';
+import { kappaPaved, kappaShore, type Shore } from '../sim/kappabashi.ts';
+import { flowNow } from '../sim/water.ts';
 import { myoPaved, myoShore } from '../sim/myojin.ts';
 import { yokPaved, yokShore } from '../sim/yokoo.ts';
 import { spanStony } from '../sim/spans.ts';
@@ -163,6 +164,13 @@ function cellColor(t: Terrain, pals: Pal, i: number, slope: number, out: number[
 }
 
 /** 河童橋のまわり：澄んだ青緑の水と浅瀬、白っぽい川原の石、石積みの土手、たもとの舗装（色は写真から推定） */
+const MUD: RGB = C(126, 108, 80);
+/** 橋のまわりの岸の線を、水の多さ（-0.6〜0.7）で動かす。増えた分は川原へ、減った分は川原になる */
+const tideShore = (s: Shore | null, tide: number): Shore | null => {
+  if (!s || !tide) return s;
+  const w = tide < 0 ? Math.min(s.water, 1 - smoothstep(-0.5 + tide * 2.6, 0.5 + tide * 2.6, s.d)) : s.water + Math.min(s.gravel, (1 - smoothstep(-0.5 + tide * 1.8, 0.5 + tide * 1.8, s.d)) * (s.water + s.gravel) - s.water);
+  return { ...s, water: Math.max(0, w), gravel: s.gravel + s.water - Math.max(0, w) };
+};
 const KAPPA_WATER: RGB = C(62, 108, 112), KAPPA_SHALLOW: RGB = C(120, 146, 132), KAPPA_GRAVEL: RGB = C(176, 173, 164), KAPPA_BANK: RGB = C(134, 130, 116), KAPPA_PAVE: RGB = C(158, 152, 142);
 /** 大正池・田代池の底（水面は別の面で描くので、ここは水の底の色） */
 const BED: RGB = C(150, 142, 118), BED_DEEP: RGB = C(74, 88, 80);
@@ -294,7 +302,7 @@ export function createGround(): Ground {
         nor[o] = -gx / nl; nor[o + 1] = 1 / nl; nor[o + 2] = -gz / nl;
         cellColor(tt, pal, k, Math.hypot(gx, gz), tmp);
         col[o] = tmp[0]; col[o + 1] = tmp[1]; col[o + 2] = tmp[2];
-        snw[(j * W + i) * 2] = tmp[3]; snw[(j * W + i) * 2 + 1] = tmp[4];
+        snw[(j * W + i) * 2] = tt.kappa && tt.flags[k] & F.WATER && tt.h[k] < 1700 && tmp[3] < 0.3 ? -0.8 : tmp[3]; snw[(j * W + i) * 2 + 1] = tmp[4];
       }
     }
     const idx = new Uint32Array((W - 1) * (Hh - 1) * 6);
@@ -407,6 +415,8 @@ export function createGround(): Ground {
         pos[o] = x; pos[o + 1] = y; pos[o + 2] = z;
       }
     }
+    // 梓川：水の多い季節は川原へ広がり、少ない冬は細くなる。大雨のあとは茶色
+    const tide = clamp((flowNow(tt.water) - 1) * (tt.water.base < 1 ? 1 : 0.7), -0.6, 0.7), mud = 0.65 * tt.water.rain;
     const tmp = [0, 0, 0, 0, 0], acc = [0, 0, 0];
     const { nx, cell } = tt;
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
@@ -459,17 +469,19 @@ export function createGround(): Ground {
       if (gr > 0) for (let q = 0; q < 3; q++) acc[q] += (GRANITE[q] * (0.96 + 0.07 * tt.noiseB(pos[o] / 2.7, pos[o + 2] / 2.7)) - acc[q]) * smoothstep(0.3, 0.6, gr) * 0.9;
       // 河童橋・明神橋のまわり：岸の線は 15 m 格子より細かく決める（水・川原の白い石・石積みの土手・岸の草）
       const pnd = tt.ponds ? pondShore(tt.ponds, pos[o], pos[o + 2]) : null, oku = !pnd && tt.kappa ? okuShore(pos[o], pos[o + 2]) : null, tai = pnd ?? oku ?? (tt.kappa ? taishoShore(pos[o], pos[o + 2]) : null), pc = pnd ? pondRGB(pnd.tone) : null, bed = pc ? pc[0] : oku ? OKU_BED : BED, deep = pc ? pc[1] : oku ? OKU_DEEP : BED_DEEP, beach = pc ? pc[2] : KAPPA_GRAVEL, near = tt.kappa && !tai ? kappaShore(pos[o], pos[o + 2]) ?? myoShore(pos[o], pos[o + 2]) ?? yokShore(pos[o], pos[o + 2]) ?? shiShore(pos[o], pos[o + 2]) ?? tasShore(pos[o], pos[o + 2]) : null;
+      let riv = 0;
       // 梓川のほかの所は、測量と空中写真から読んだ 5 m 間隔の形。橋のまわりの細かい線は、その上に重ねる
-      for (const sh of tai || !tt.kappa ? [tai] : [near && near.k > 0.98 ? null : azusaShore(pos[o], pos[o + 2], 1 - tasEdge(pos[o], pos[o + 2])), near]) if (sh) {
+      for (const sh of tai || !tt.kappa ? [tai] : [near && near.k > 0.98 ? null : azusaShore(pos[o], pos[o + 2], 1 - tasEdge(pos[o], pos[o + 2]), tide * 0.3), near && !tai ? tideShore(near, tide) : near]) if (sh) {
         const land = 1 - sh.water - sh.gravel - sh.bank, pv = Math.max(kappaPaved(pos[o], pos[o + 2]), myoPaved(pos[o], pos[o + 2]), yokPaved(pos[o], pos[o + 2])) * land;
         const m1 = 0.5 + 0.5 * tt.noiseB(pos[o] / 3.7, pos[o + 2] / 3.7), shal = 1 - smoothstep(0.5, 6, -sh.d);
         for (let q = 0; q < 3; q++) {
-          const wat = tai ? (bed[q] + (deep[q] - bed[q]) * smoothstep(pnd ? 0.05 : 0.2, pnd ? 0.75 : 1.8, tai.bed)) * (0.82 + 0.3 * m1) : KAPPA_WATER[q] + (KAPPA_SHALLOW[q] - KAPPA_WATER[q]) * shal * (0.6 + 0.4 * m1);
+          const wat = tai ? (bed[q] + (deep[q] - bed[q]) * smoothstep(pnd ? 0.05 : 0.2, pnd ? 0.75 : 1.8, tai.bed)) * (0.82 + 0.3 * m1) : (KAPPA_WATER[q] + (KAPPA_SHALLOW[q] - KAPPA_WATER[q]) * shal * (0.6 + 0.4 * m1)) * (1 - mud) + MUD[q] * (0.85 + 0.3 * m1) * mud;
           const dry = (sh.gravel * beach[q] * (0.9 + 0.16 * m1) + sh.bank * KAPPA_BANK[q] * (0.85 + 0.25 * m1) + (land - pv) * (pal.at(1500).meadow[q] * (sh.lawn ?? 0.8) + acc[q] * (1 - (sh.lawn ?? 0.8))) + pv * KAPPA_PAVE[q] * (0.96 + 0.08 * m1)) / Math.max(1e-3, 1 - sh.water);
           const c = sh.water * wat + (1 - sh.water) * dry;
           acc[q] += (c - acc[q]) * sh.k;
         }
         // 水の上に雪は積もらない
+        riv += (sh.water - riv) * sh.k;
         sa += ((1 - smoothstep(0.35, 0.65, sh.water)) * smoothstep(0.02, 0.38, tt.snow[iz * nx + ix]) - sa) * sh.k;
       }
       // 田代湿原：スゲの枯れ葉のまじる所と、水のしみた暗い所のまだら
@@ -478,7 +490,7 @@ export function createGround(): Ground {
         const dry = 0.55 * smoothstep(-0.2, 0.7, m) * sn, wet = 0.5 * smoothstep(0.25, 0.7, w) * sn;
         for (let q = 0; q < 3; q++) acc[q] = (acc[q] + (SEDGE[q] - acc[q]) * dry) * (1 - wet) + BOG[q] * wet;
       }
-      snw[k * 2] = sa; snw[k * 2 + 1] = sb;
+      snw[k * 2] = riv > 0.01 ? sa * (1 - riv) - 0.8 * riv : sa; snw[k * 2 + 1] = sb;
       // 急なところは岩が出る
       const rk = smoothstep(0.9, 1.5, sl) * 0.6 * (1 - gr * 0.8);
       col[o] = acc[0] + (pal.rock[0] - acc[0]) * rk;

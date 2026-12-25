@@ -43,8 +43,8 @@ export function azusaCell(x: number, z: number): 0 | 1 | 2 {
   return w >= 5 ? 2 : b >= 5 ? 1 : 0;
 }
 const ss = (a: number, b: number, v: number) => { const f = Math.max(0, Math.min(1, (v - a) / (b - a))); return f * f * (3 - 2 * f); };
-/** 川岸の様子（なめらかに）。川から離れた所は null。f：濃さ */
-export function azusaShore(x: number, z: number, f = 1): Shore | null {
+/** 川岸の様子（なめらかに）。川から離れた所は null。f：濃さ。lvl：描くときだけの、水の多さ（正で川原へ広がり、負で細くなる。細い流れは変えない） */
+export function azusaShore(x: number, z: number, f = 1, lvl = 0): Shore | null {
   if (okuNear(x, z)) return null; // 明神池のまわりは okumiya.ts の岸の線だけを使う（ここの点には、池の岸の林も混じる）
   const u = (x - X0) / ST, v = (z - Z0) / ST;
   if (u < 4 || v < 4 || u > NX - 5 || v > NZ - 5) return null;
@@ -64,6 +64,6 @@ export function azusaShore(x: number, z: number, f = 1): Shore | null {
   }
   if (!B) return null;
   // 岸の線が 5 m の升の形に見えないように、少しだけ揺らす
-  const n = 0.07 * Math.sin(x * 0.61 + z * 0.27) + 0.06 * Math.sin(z * 0.83 - x * 0.35), on = ss(0.36, 0.62, b / s + n), water = ss(0.3, 0.5, w / s + n);
+  const n = 0.07 * Math.sin(x * 0.61 + z * 0.27) + 0.06 * Math.sin(z * 0.83 - x * 0.35), on = ss(0.36, 0.62, b / s + n), water = Math.min(on, ss(0.3, 0.5, w / s + n + (lvl && lvl * ss(0.12, 0.4, W / Q))));
   return { k: Math.max(on, ss(0.02, 0.25, B / Q)) * f, water, gravel: Math.max(0, on - water), bank: 0, d: (0.32 - W / Q) * 11, lawn: 0.45 };
 }

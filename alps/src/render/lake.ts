@@ -21,18 +21,24 @@ export interface LakeSpec {
   at(x: number, z: number): [number, number, number];
   /** 深い所の水の色 */
   body: string;
+  /** 凍らない度合い 0〜1（湧き水・流れ）。書かない池は氷を描かない */
+  warm?(x: number, z: number): number;
 }
 export const TAISHO_LAKE: LakeSpec = {
   key: 'lake', x0: TAISHO.x0, z0: TAISHO.z0, x1: TAISHO.x1, z1: TAISHO.z1, step: 5, level: TAISHO.level, near: 650, body: '0.030, 0.082, 0.070',
   has: (x, z) => z > TAISHO.z0 + 45 && z <= 21872 && taishoDist(x, z) <= 4,
   // 深さは、岸の外でも少しあることにする（ふちは地面が隠す）
   at: (x, z) => { const y = taishoLevel(x, z); return [y, Math.max(0, y - taishoHeight(x, z, y + 0.4)), inTaisho(z) ? 1 - smoothstep(21190, 21290, z) : 1]; },
+  // 梓川の流れこむ所と、湧き水の田代池は凍らない
+  warm: (_x, z) => 1 - smoothstep(21230, 21340, z),
 };
 /** 明神池：湧き水で澄んでいる。二之池の小島のまわりまで細かい升で張る */
 export const OKU_LAKE: LakeSpec = {
   key: 'oku', x0: OKU.x0, z0: OKU.z0, x1: OKU.x1, z1: OKU.z1, step: 2, level: OKU.level, near: 260, body: '0.034, 0.066, 0.046',
   has: (x, z) => okuDist(x, z) <= 2,
   at: (x, z) => [OKU.level, Math.max(0, OKU.level - okuHeight(x, z, OKU.level + 0.4)), 0],
+  // 明神岳の側（北の岸）は、湧き水で凍らない
+  warm: (x, z) => 0.95 * (1 - smoothstep(6, 26, z - 18738 - 0.12 * Math.abs(x - 9095))) * (1 - smoothstep(4, 14, -okuDist(x, z) - 3)),
 };
 
 export interface Lake {
@@ -44,6 +50,47 @@ export interface Lake {
   mirror(renderer: THREE.WebGLRenderer, scene: THREE.Scene, far: THREE.PerspectiveCamera, near: THREE.PerspectiveCamera, scale: number, every: number): void;
   /** 水面を下げる（m。夏の後半に水の減る池） */
   setDrop(d: number): void;
+  /** 氷 0〜1。melt：割れていく春 */
+  setIce(ice: number, melt: boolean): void;
+}
+
+/** 池の氷：白く曇った灰色。全面に張ると、上に雪が積もる。水面の少し上に重ねる */
+function makeIce(rect: { value: THREE.Vector4 }, near: boolean, spec: LakeSpec, uIce: { value: THREE.Vector3 }) {
+  const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 });
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uIce = uIce;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', 'attribute vec2 aWater; attribute float aWarm; varying vec2 vIce; uniform vec3 uIce;\n#include <common>')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvIce = vec2(aWater.x, aWarm); transformed.y += 0.03 + 0.12 * uIce.y * smoothstep(0.05, 0.5, aWater.x);');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', 'uniform vec3 uIce; uniform vec3 uSnowC; varying vec2 vIce;\n#include <common>')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+{
+  // uIce：x 氷の広さ、y 上の雪、z 春に割れていく（1）
+  vec2 p = vW.xz;
+  float n = vnoise(p * 0.017 + 5.0) * 0.5 + vnoise(p * 0.07) * 0.3 + vnoise(p * 0.31) * 0.2, sh = 1.0 - smoothstep(0.1, 1.3, vIce.x);
+  // 冬のはじめは岸の浅い所から張る。春は岸と流れの筋から開き、板に割れて浮く
+  float s = mix(n * 0.62 + 0.38 * sh, n * 0.75 + 0.25 * (1.0 - sh), uIce.z) - vIce.y * 1.25;
+  float k = s - (0.97 - 1.02 * uIce.x);
+  if (uIce.z > 0.5 && uIce.x < 0.98) {
+    // 割れた板：大きさのばらばらな多角形。残りが少なくなるほど、板も減って小さくなる
+    vec2 c = p * 0.085 + vec2(vnoise(p * 0.05), vnoise(p * 0.05 + 9.0)) * 1.3, ci = floor(c), cf = fract(c);
+    float d1 = 9.0, d2 = 9.0, id = 0.0;
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec2 g = vec2(float(i), float(j)), o = vec2(hash12(ci + g), hash12(ci + g + 31.7));
+      float d = length(g + o - cf);
+      if (d < d1) { d2 = d1; d1 = d; id = hash12(ci + g + 7.7); } else if (d < d2) d2 = d;
+    }
+    k = min(k, min((d2 - d1) * 0.6 - 0.03 - 0.22 * (1.0 - uIce.x) * (0.4 + id), uIce.x * 1.25 - id));
+  }
+  if (k < 0.0) discard;
+  float rim = smoothstep(0.0, 0.05, k), m = vnoise(p * vec2(0.13, 0.05) + 2.0) * 0.7 + vnoise(p * vec2(0.5, 0.22)) * 0.3, bare = smoothstep(0.62, 0.8, vnoise(p * 0.028 + 8.0) * 0.7 + m * 0.3);
+  vec3 ice = mix(vec3(0.24, 0.30, 0.33), vec3(0.50, 0.56, 0.60), 0.35 + 0.4 * m + 0.25 * vnoise(p * 0.9)) * (0.75 + 0.25 * rim);
+  float sn = uIce.y * (1.0 - 0.75 * bare) * smoothstep(0.02, 0.10, k);
+  diffuseColor.rgb = mix(ice, uSnowC * (0.90 + 0.12 * m), sn);
+}`);
+  };
+  return patchMaterial(mat, { key: `${spec.key}-ice-${near ? 'near' : 'far'}`, curv: !near, fresh: 1, ...(near ? { keep: rect } : { hole: rect }) });
 }
 
 function makeMat(rect: { value: THREE.Vector4 }, near: boolean, spec: LakeSpec, uDrop: { value: number }, mir: { t: { value: THREE.Texture | null }; m: { value: THREE.Matrix4 }; k: { value: number } }) {
@@ -98,6 +145,9 @@ export function createLake(spec: LakeSpec = TAISHO_LAKE): Lake {
   nearM.layers.set(LAYER_NEAR); farM.layers.set(LAYER_FAR);
   nearM.frustumCulled = farM.frustumCulled = false;
   group.add(nearM, farM);
+  // 氷は、凍る季節に初めて使うときに作る
+  const uIce = { value: new THREE.Vector3() };
+  let iceG: THREE.Group | null = null;
   group.visible = false;
   let rt: THREE.WebGLRenderTarget | null = null, frame = 0;
   const box = new THREE.Box3(), frustum = new THREE.Frustum(), pm = new THREE.Matrix4();
@@ -108,7 +158,7 @@ export function createLake(spec: LakeSpec = TAISHO_LAKE): Lake {
   function setTerrain(t: Terrain) {
     group.visible = !!t.kappa;
     if (!t.kappa || geo.index) return;
-    const pos: number[] = [], w: number[] = [], idx: number[] = [], id = new Map<number, number>();
+    const pos: number[] = [], w: number[] = [], warm: number[] = [], idx: number[] = [], id = new Map<number, number>();
     const nx = Math.floor((spec.x1 - spec.x0) / STEP), nz = Math.floor((spec.z1 - spec.z0) / STEP);
     const vert = (ix: number, iz: number) => {
       const k = iz * (nx + 1) + ix;
@@ -118,6 +168,7 @@ export function createLake(spec: LakeSpec = TAISHO_LAKE): Lake {
         id.set(k, (i = pos.length / 3));
         pos.push(x, y, z);
         w.push(depth, flow);
+        warm.push(spec.warm?.(x, z) ?? 1);
       }
       return i;
     };
@@ -128,6 +179,8 @@ export function createLake(spec: LakeSpec = TAISHO_LAKE): Lake {
     }
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geo.setAttribute('aWater', new THREE.Float32BufferAttribute(w, 2));
+    geo.setAttribute('aWarm', new THREE.Float32BufferAttribute(warm, 1));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
     geo.setIndex(idx);
     geo.computeBoundingBox();
     box.copy(geo.boundingBox!);
@@ -158,10 +211,27 @@ export function createLake(spec: LakeSpec = TAISHO_LAKE): Lake {
     group, setTerrain,
     setNearRect(r) { rect.value.copy(r); },
     setDrop(d) { uDrop.value = d; LEVEL = spec.level - d; },
+    setIce(ice, melt) {
+      if (!spec.warm) return;
+      if (ice > 0.01 && !iceG && geo.index) {
+        iceG = new THREE.Group();
+        for (const near of [true, false]) {
+          const m = new THREE.Mesh(geo, makeIce(rect, near, spec, uIce));
+          m.layers.set(near ? LAYER_NEAR : LAYER_FAR);
+          m.frustumCulled = false;
+          m.receiveShadow = near;
+          iceG.add(m);
+        }
+        group.add(iceG);
+      }
+      if (iceG) iceG.visible = ice > 0.01;
+      uIce.value.set(ice, smoothstep(0.8, 1, ice), melt ? 1 : 0);
+    },
     mirror(renderer, scene, far, near, scale, every) {
       const was = mir.k.value;
       mir.k.value = 0;
-      if (!scale || !group.visible || !geo.index) return;
+      // 全面に張っているときは、映り込みを描かない
+      if (!scale || !group.visible || !geo.index || uIce.value.x > 0.97) return;
       const c = far.position, away = box.distanceToPoint(c);
       if (away > NEAR_LAKE || c.y < LEVEL + 0.3) return;
       far.updateMatrixWorld(); near.updateMatrixWorld();

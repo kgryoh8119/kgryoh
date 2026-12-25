@@ -3,12 +3,16 @@ import * as THREE from 'three';
 import { fallsOf } from '../sim/falls.ts';
 import { trailDistAt, type Terrain } from '../sim/terrain.ts';
 import { hash2 } from '../sim/trees.ts';
+import { baseTemp, dayOfYear } from '../sim/season.ts';
+import { fallIce, flowNow } from '../sim/water.ts';
 import { patchMaterial } from './shared.ts';
 import type { GeoBuf } from './structs.ts';
 
 type V3 = [number, number, number];
 const C = (r: number, g: number, b: number) => new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
-const WET = C(78, 80, 78), ROCK = C(122, 116, 106), ROCK_LOW = C(96, 96, 84), MOSS = C(66, 84, 44), SNOW = C(232, 238, 246);
+const WET = C(78, 80, 78), ROCK = C(122, 116, 106), ROCK_LOW = C(96, 96, 84), MOSS = C(66, 84, 44), SNOW = C(232, 238, 246), ICE = C(206, 222, 232);
+/** 大雨のあとの、水の茶色 0〜1 */
+const uMud = { value: 0 };
 const norm = (a: V3): V3 => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const FACES = [[0, 2, 6, 4], [1, 5, 7, 3], [0, 4, 5, 1], [2, 3, 7, 6], [0, 1, 3, 2], [4, 6, 7, 5]];
@@ -44,9 +48,10 @@ function ledge(u: number, v: number, seed: number) {
 export function fallMaterial() {
   const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
   mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uMud = uMud;
     // vF：帯の横（-1〜1）、流れに沿った長さ（m）、白さ、速さ（m/秒。負ならしぶきで、長さの代わりに高さ 0〜1）
     sh.vertexShader = sh.vertexShader.replace('#include <common>', 'attribute vec4 aFall; varying vec4 vF;\n#include <common>').replace('#include <begin_vertex>', '#include <begin_vertex>\nvF = aFall;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', 'uniform float uTime; varying vec4 vF;\n#include <common>').replace('#include <color_fragment>', `#include <color_fragment>
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', 'uniform float uTime, uMud; varying vec4 vF;\n#include <common>').replace('#include <color_fragment>', `#include <color_fragment>
 {
   float x = abs(vF.x);
   if (vF.w < 0.0) {
@@ -56,7 +61,7 @@ export function fallMaterial() {
   } else {
     float s = 0.55 * vnoise(vec2(vF.x * 3.2, vF.y * 0.7 - uTime * vF.w * 0.7)) + 0.45 * vnoise(vec2(vF.x * 9.0 + 3.1, vF.y * 1.9 - uTime * vF.w * 1.9));
     float w = smoothstep(0.62, 0.18, s + 0.42 - vF.z);
-    diffuseColor.rgb = mix(vec3(0.15, 0.24, 0.24), vec3(0.88, 0.94, 0.96), w);
+    diffuseColor.rgb = mix(mix(vec3(0.15, 0.24, 0.24), vec3(0.21, 0.15, 0.08), uMud), mix(vec3(0.88, 0.94, 0.96), vec3(0.62, 0.52, 0.38), uMud), w);
     diffuseColor.a = smoothstep(1.0, 0.55 + 0.4 * s, x) * mix(0.72, 0.96, w);
   }
 }`);
@@ -66,7 +71,13 @@ export function fallMaterial() {
 
 /** 近くの滝の形を作る。岩は g へ、水は返す形へ */
 export function buildFalls(g: GeoBuf, t: Terrain, px: number, pz: number, R: number, inNear: (x: number, z: number, m?: number) => boolean, surf: (x: number, z: number) => number): THREE.BufferGeometry {
-  const pos: number[] = [], af: number[] = [], idx: number[] = [], frozen = t.season.id === 'winter' && t.region.id === 'alps' ? 0 : 1;
+  const pos: number[] = [], af: number[] = [], idx: number[] = [], doy = dayOfYear(t.season.month, t.season.day);
+  // 冬：両わきから氷が付き、北アルプスの真冬は全部凍る。水の量で太さを変える
+  let frozen = 1, ice = 0;
+  const fat = Math.min(1.3, Math.max(0.6, Math.sqrt(flowNow(t.water))));
+  uMud.value = 0.6 * t.water.rain;
+  /** 氷の白さ 0〜1：水のふちから oo m、広がり reach m */
+  const icy = (oo: number, reach: number, r: number) => (ice <= 0 ? 0 : Math.min(1, ice * 1.6) * Math.min(1, Math.max(0, (reach * ice * (0.6 + 0.8 * r) - oo) / 0.4)));
   const col = new THREE.Color(), dry = t.region.id === 'takao' ? ROCK_LOW : ROCK;
   /** 冬の北アルプス：棚になった所に雪が乗る */
   const snowy = (c: THREE.Color, k: number) => (frozen ? c : c.lerp(SNOW, Math.min(0.95, Math.max(0, k))));
@@ -88,10 +99,12 @@ export function buildFalls(g: GeoBuf, t: Terrain, px: number, pz: number, R: num
     if (Math.hypot(f.pool.x - px, f.pool.z - pz) > R || !inNear(f.pool.x, f.pool.z, 4) || !f.pts.every((p) => inNear(p.x, p.z, 2))) return;
     const H = (k: number, j: number) => hash2(k * 7 + fi, j, 91), clear = (x: number, z: number, r: number) => trailDistAt(t, x, z) > r + 0.9;
     const py = surf(f.pool.x, f.pool.z) + 0.1;
+    ice = fallIce(t.region.id, doy, baseTemp(doy, 14, py)); frozen = t.region.id === 'alps' && t.season.id === 'winter' && ice > 0.9 ? 0 : 1;
+    const slim = frozen ? fat * (1 - 0.55 * ice) : 1;
     if (f.spout) {
       const [a, b] = f.pts, dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz), d: V3 = [dx / L, 0, dz / L], s: V3 = [-d[2], 0, d[0]], n = 16;
       const at = (u: number, o: number, q: number): V3 => [a.x + dx * u + s[0] * o + d[0] * q, py + f.spout! * (1 - u * u), a.z + dz * u + s[2] * o + d[2] * q];
-      const S = Array.from({ length: n + 1 }, (_, i) => i / n), W = (u: number) => (f.w[0] + (f.w[1] - f.w[0]) * u) / 2, v = S.map((u) => u * u * f.spout!), w = S.map((u) => 0.75 + 0.3 * u), sp = S.map((u) => (1.5 + 5 * u) * frozen);
+      const S = Array.from({ length: n + 1 }, (_, i) => i / n), W = (u: number) => ((f.w[0] + (f.w[1] - f.w[0]) * u) / 2) * slim, v = S.map((u) => u * u * f.spout!), w = S.map((u) => 0.75 + 0.3 * u), sp = S.map((u) => (1.5 + 5 * u) * frozen);
       strip(S.map((u) => [at(u, -W(u), 0), at(u, 0, 0.05), at(u, W(u), 0)]), v, w, sp);
       strip(S.map((u) => [at(u, 0, -W(u) * 0.8), at(u, 0, W(u) * 0.8)]), v, w, sp);
       mist(f.pool.x, py, f.pool.z, 0.7, 0.8, 0.3);
@@ -104,7 +117,7 @@ export function buildFalls(g: GeoBuf, t: Terrain, px: number, pz: number, R: num
         const q = 0.6 - 0.2 * h + (e < 0.8 ? 0.2 : 0.8) * k - (e < 0.6 ? 0.25 : 0) + 0.24 * Math.max(0, e - 2.2) ** 1.5 - (cap > 0 ? cap * 1.1 : 0) + 0.2 * (H(r, c) - 0.5);
         const ox = o + 0.22 * (H(r, c + 30) - 0.5), x = a.x + d[0] * q + s[0] * ox, z = a.z + d[2] * q + s[2] * ox;
         if (!clear(x, z, 0.3)) return null;
-        return { p: [x, py - 0.25 + y + 0.18 * (H(r, c + 60) - 0.5), z], col: new THREE.Color().copy(WET).lerp(dry, Math.min(0.8, Math.max(0, e - 0.7) / 3.5)).lerp(MOSS, e > 0.6 ? Math.max(0, H(r, c + 90) - 0.35) * 0.95 : 0).multiplyScalar(0.85 + 0.5 * k) };
+        return { p: [x, py - 0.25 + y + 0.18 * (H(r, c + 60) - 0.5), z], col: new THREE.Color().copy(WET).lerp(dry, Math.min(0.8, Math.max(0, e - 0.7) / 3.5)).lerp(MOSS, e > 0.6 ? Math.max(0, H(r, c + 90) - 0.35) * 0.95 : 0).multiplyScalar(0.85 + 0.5 * k).lerp(ICE, icy(e - 0.5, 1.6, H(r, c + 95))) };
       }, true);
     } else {
       // 地面に沿って、0.6 m ごとに
@@ -125,7 +138,7 @@ export function buildFalls(g: GeoBuf, t: Terrain, px: number, pz: number, R: num
         const a = q[Math.max(0, i - 2)], b = q[Math.min(q.length - 1, i + 2)], hl = Math.hypot(b.x - a.x, b.z - a.z) || 1, sl = Math.max(0, (a.y - b.y) / hl), nl = Math.hypot(1, sl);
         // 崖では、水は岩の面から少し離れて落ちる
         const off = 0.14 + 0.2 * Math.min(1, sl / 2.5), nx = (p.dx * sl) / nl, nz = (p.dz * sl) / nl, ny = 1 / nl;
-        const w = ((f.w[0] + (f.w[1] - f.w[0]) * p.f) / 2) * (0.85 + 0.3 * hash2(Math.round(run / 1.7), fi, 93)), sx = -p.dz, sz = p.dx, white = Math.min(1, Math.max(0, (sl - 0.18) / 0.75));
+        const w = ((f.w[0] + (f.w[1] - f.w[0]) * p.f) / 2) * (0.85 + 0.3 * hash2(Math.round(run / 1.7), fi, 93)) * slim, sx = -p.dz, sz = p.dx, white = Math.min(1, Math.max(0, (sl - 0.18) / 0.75));
         const cx = p.x + nx * off, cz = p.z + nz * off, cy = p.y + ny * off;
         rows.push([-1, -0.4, 0.4, 1].map((k): V3 => [cx + sx * w * k, Math.max(cy - (Math.abs(k) === 1 ? 0.06 : 0), Math.min(cy + 0.12, surf(cx + sx * w * k, cz + sz * w * k) + 0.05)), cz + sz * w * k]));
         v.push(run); wh.push(frozen ? 0.25 + 0.75 * white : 0.92); sp.push((0.8 + 3.8 * white) * frozen);
@@ -153,10 +166,10 @@ export function buildFalls(g: GeoBuf, t: Terrain, px: number, pz: number, R: num
         if (k < 0.05) return null;
         const o = sd * (j ? p.w * 0.9 + (j - 1) * pitch : 0) + (j > 1 ? 0.4 * pitch * (H(r, c) - 0.5) : 0), x = p.x + p.sx * o, z = p.z + p.sz * o, lim = (1.4 + 4.8 * k) * (pitch / 0.72), oo = Math.abs(o) - p.w;
         if (j > 1 && !clear(x, z, 0.4)) return null;
-        const b = ledge(o, p.run, fi), up = j < 2 ? 0.05 : 0.1 + (0.85 * b * k + 0.12 * H(r, c + 40)) * (pitch / 0.72), out = up - 1.1 * Math.max(0, oo - lim * 0.55) / (lim * 0.45), y = j < 2 ? Math.max(p.y - 0.05, surf(x, z)) : surf(x, z);
+        const b = ledge(o, p.run, fi), iq = j ? icy(oo, 0.5 + 3 * k, H(r, c + 44)) : 0, up = (j < 2 ? 0.05 : 0.1 + (0.85 * b * k + 0.12 * H(r, c + 40)) * (pitch / 0.72)) + iq * (0.18 + 0.3 * H(Math.floor(r / 3), c + 46)), out = up - 1.1 * Math.max(0, oo - lim * 0.55) / (lim * 0.45), y = j < 2 ? Math.max(p.y - 0.05, surf(x, z)) : surf(x, z);
         // 溝の壁では、壁の面の向きへ浮かせる
         const M = j < 2 ? p.N : norm([(surf(x - 0.6, z) - surf(x + 0.6, z)) / 1.2, 1, (surf(x, z - 0.6) - surf(x, z + 0.6)) / 1.2]);
-        return { p: [x + M[0] * out, y + M[1] * out, z + M[2] * out], col: snowy(new THREE.Color().copy(WET).lerp(dry, j < 2 ? 0 : Math.min(1, oo / 2.4) * (0.5 + 0.5 * H(r, c + 70))).lerp(MOSS, t.region.id !== 'alps' && j > 2 ? Math.max(0, H(r, c + 100) - 0.6) * 0.9 : 0).multiplyScalar(j < 2 ? 0.7 : 0.62 + 0.5 * b), j < 2 ? 0 : (M[1] - 0.42) * 2.2 + 0.55 * b + 0.3 * H(r, c + 130) - 0.15) };
+        return { p: [x + M[0] * out, y + M[1] * out, z + M[2] * out], col: snowy(new THREE.Color().copy(WET).lerp(dry, j < 2 ? 0 : Math.min(1, oo / 2.4) * (0.5 + 0.5 * H(r, c + 70))).lerp(MOSS, t.region.id !== 'alps' && j > 2 ? Math.max(0, H(r, c + 100) - 0.6) * 0.9 : 0).multiplyScalar(j < 2 ? 0.7 : 0.62 + 0.5 * b).lerp(ICE, 0.92 * iq), j < 2 ? 0 : (M[1] - 0.42) * 2.2 + 0.55 * b + 0.3 * H(r, c + 130) - 0.15) };
       });
       const drop = q[0].y - py;
       if (frozen) mist(f.pool.x - q[q.length - 1].dx * 0, py, f.pool.z, Math.min(2.6, 0.5 + drop * 0.05), Math.min(3.2, 0.6 + drop * 0.06), fi);

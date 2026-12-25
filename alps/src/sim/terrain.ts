@@ -27,6 +27,7 @@ import { YOK, makeYokoo, warpPath, yokHeight, yokPath, yokShore, yokWalkY, type 
 import { tasHeight, tasPath, tasRoad, tasShore, tasWalkY } from './tashiro.ts';
 import { azusaCell, azusaIn, azusaShore } from './azusa.ts';
 import type { Way } from './ways.ts';
+import { waterOf, type Water } from './water.ts';
 import { makePonds, pondDist, pondHeight, pondSeason, pondShore, type PondSet } from './ponds.ts';
 import { makeSpans, spanHeight, spanLifted, spanPath, spanRivers, spanRough, spanWalkY, spanXZ, type Span } from './spans.ts';
 import { SHI, makeShinmura, shiHeight, shiNear, shiShore, shiWalkY, shiWarp, type Shinmura } from './shinmura.ts';
@@ -266,6 +267,8 @@ export interface Terrain {
   spans: Span[];
   /** 岸の線を決めた山の池（ponds.ts。北アルプスだけ） */
   ponds: PondSet | null;
+  /** 池の氷と沢の水の量（water.ts。日付と雨で変わる） */
+  water: Water;
   /** 登山道の区間ごとの形：丸太の階段・木道・岩の急登など（ways.ts） */
   ways: Way[];
   places: Place[];
@@ -315,7 +318,7 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
     trails: [], trailIndex: new Map(),
     graph: { n: 0, x: new Float32Array(0), z: new Float32Array(0), y: new Float32Array(0), trail: new Uint16Array(0), pt: new Uint32Array(0), links: new Map() },
     rivers: J.lines.river,
-    bridges: [], benches: [], helipads: [], spires, patch: null, yari: null, ridge: null, way: [], sites: null, kappa: null, vc: null, myojin: null, yokoo: null, shin: null, ichi: null, spans: [], ponds: null, ways: [],
+    water: waterOf(region.id, 200), bridges: [], benches: [], helipads: [], spires, patch: null, yari: null, ridge: null, way: [], sites: null, kappa: null, vc: null, myojin: null, yokoo: null, shin: null, ichi: null, spans: [], ponds: null, ways: [],
     places: [], shelters: [], shelterIndex: new Map(), huts: [], blds: [], bldIndex: new Map(), marks: null, shrub: null, craters: [],
     season: seasonOf(region, seasonId),
     noiseA: makeNoise2(31), noiseB: makeNoise2(77),
@@ -1187,6 +1190,7 @@ export function layDate(t: Terrain, n: number) {
   for (let i = 0; i < snow.length; i++) snow[i] = f(W[i], h[i]);
   for (const [i, k] of fast) snow[i] = f(W[i], h[i], k);
   if (field > 0) for (let i = 0; i < snow.length; i++) if (flags[i] & F.SNOWFIELD && snow[i] < field) snow[i] = field;
+  t.water = waterOf(t.region.id, doy, n ? t.water.rain : 0);
   pondSeason(t.ponds, doy, id === 'winter', (x, z) => snowAt(t, x, z));
   // 冬の前に外すつり橋：ない時期は、沢をうめた雪（なだれの雪が 5 月下旬まで残る。推定）の上を渡る。雪がまだない 11 月などは、河原へ下りて渡る
   if (t.spans.some((s) => s.lift)) {

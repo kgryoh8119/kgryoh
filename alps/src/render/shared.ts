@@ -127,6 +127,7 @@ float wetK = 0.0, pudK = 0.0; vec3 wetN = normal * mat3(viewMatrix);
     float sf = smoothstep(0.08, 0.55, dot(wetN, vec3(0.0, 0.5, 0.866)));
     float a = mix(uFresh.y * smoothstep(uFresh.x - 80.0, uFresh.x + 80.0, vW.y), uFresh.w * smoothstep(uFresh.z - 80.0, uFresh.z + 80.0, vW.y), sf);
     ${o.fresh === 'tree' ? 'a = min(a, 1.0) * uFreshT;' : typeof o.fresh === 'number' ? `a *= ${o.fresh.toFixed(3)};` : ''}
+    ${o.snow ? '// 流れる水（aSnow が負）の上には積もらない\n    a *= 1.0 - smoothstep(0.05, 0.35, -vSnow.x);' : ''}
     float pn = vnoise(vW.xz * 0.45) * 0.6 + vnoise(vW.xz * 1.9) * 0.4;
     float up = smoothstep(${o.fresh === 'tree' ? '0.05, 0.6' : '0.42, 0.78'}, wetN.y + (pn - 0.5) * 0.25);
     ${o.glow ? 'if (vGlow < -0.5) up = 1.0;' : ''}
@@ -163,7 +164,7 @@ export interface PatchOpts {
   detail?: boolean;
   /** 岩壁：横に走る層の縞（高さで変わる）も足す */
   rock?: boolean;
-  /** 積もった雪（属性 aSnow：雪のある割合と、いちばん白くなる濃さ）。ふちは画素ごとに決める */
+  /** 積もった雪（属性 aSnow：雪のある割合（流れる水の上は負）と、いちばん白くなる濃さ）。ふちは画素ごとに決める */
   snow?: boolean;
   /** 窓の明かりなど（属性 aGlow） */
   glow?: { value: number };

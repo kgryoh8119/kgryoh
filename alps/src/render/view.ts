@@ -1249,6 +1249,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     const mirK = roomOn || quality === 'low' || saver ? 0 : quality === 'mid' ? 0.4 : 0.5, mirN = quality === 'mid' ? 3 : 2;
     for (const l of [lake, oku]) {
       l.setNearRect(rectV);
+      if (terrain) l.setIce(terrain.water.ice, terrain.water.melt);
       l.mirror(renderer, scene, farCam, nearCam, mirK, mirN);
     }
     ponds.update(farCam);

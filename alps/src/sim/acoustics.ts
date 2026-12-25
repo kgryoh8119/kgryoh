@@ -3,6 +3,7 @@
 import { fallsOf } from './falls.ts';
 import { clamp, smoothstep } from './noise.ts';
 import { groundAt, heightBase, snowAt, S, type Terrain } from './terrain.ts';
+import { creekFlow } from './water.ts';
 
 export interface Src { x: number; y: number; z: number; /** 大きさ 0〜1（距離を入れる前） */ gain: number }
 
@@ -43,7 +44,7 @@ export function brooksNear(t: Terrain, x: number, z: number, max = 3): Src[] {
   for (const { p, d } of all) {
     if (out.some((o) => Math.hypot(o.x - p[0], o.z - p[1]) < Math.max(25, d * 0.8))) continue;
     const snow = snowAt(t, p[0], p[1]);
-    out.push({ x: p[0], z: p[1], y: heightBase(t, p[0], p[1]) + 0.5, gain: p[2] * (1 - 0.85 * smoothstep(0.3, 1.2, snow)) });
+    out.push({ x: p[0], z: p[1], y: heightBase(t, p[0], p[1]) + 0.5, gain: p[2] * (1 - 0.85 * smoothstep(0.3, 1.2, snow)) * creekFlow(t.region.id, t.water, p[0], p[1]) ** 0.7 });
     if (out.length >= max) break;
   }
   return out;

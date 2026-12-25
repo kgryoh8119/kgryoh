@@ -15,6 +15,7 @@ import { gullyMul } from './lost.ts';
 import { say } from './log.ts';
 import { markIncident } from './incident.ts';
 import { airTemp } from './weather.ts';
+import { rainStep } from './water.ts';
 import { windNow } from './wind.ts';
 import { dayOfYear } from './season.ts';
 import { startSlide } from './hazards.ts';
@@ -571,6 +572,7 @@ export function stepGround(s: GameState, dt: number) {
   const o = s.off, h = dt / 3600, w = s.weather.now, air = airAt(s, 2500);
   o.newSnow = (o.newSnow + (air < 1 ? w.snowfall * 4 * h : 0)) * Math.exp(-h / (air > 2 ? 12 : 60));
   o.rainMm = (o.rainMm + w.rain * w.rain * 20 * h) * Math.exp(-h / 24);
+  s.terrain.water.rain = rainStep(o.rainMm);
   o.thaw = air > 0 ? Math.min(100, o.thaw + (air + w.rain * 6) * h) : o.thaw * Math.exp(-h / 8);
 }
 
