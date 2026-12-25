@@ -118,6 +118,7 @@ function textFace(w: number, h: number, bg: string, ink: string, draw: (q: Canva
 /** 祠・方位盤・小さい標識・石の柱。木の柱（post）の山では null */
 export function makeSummitForm(pl: Place, t: Terrain, q: SummitSpots): THREE.Group | null {
   if (q.form === 'post') return null;
+  if (q.form === 'none') return new THREE.Group();
   const g = new THREE.Group(), b = new Buf(), y = heightAt(t, q.x, q.z), P = frame([0, 0, 0], q.yaw), hAt = (x: number, z: number) => heightAt(t, x, z) - y;
   g.position.set(q.x, y, q.z);
   const alt = pl.alt ?? Math.round(pl.y), corner = (hu: number, hv: number) => [[-hu, -hv], [hu, -hv], [hu, hv], [-hu, hv], [0, hv]].map(([u, v]) => { const p = P(u, 0, v); return hAt(q.x + p[0], q.z + p[2]); });
@@ -137,6 +138,15 @@ export function makeSummitForm(pl: Place, t: Terrain, q: SummitSpots): THREE.Gro
     for (let i = 0; i < 6; i++) { const a = i * 1.05 + 0.3, r = 0.17 + 0.05 * (i % 2); slab(b, P, q.yaw, Math.sin(a) * r, 0.03 + 0.03 * (i % 3), Math.cos(a) * r, 0.12, 0.07, 0.09, ROCK[i % 4], 1, i * 1.3, 0.2); }
     const m = textFace(384, 120, '#a89f8e', '#2a231c', (k) => { k.font = `bold 62px ${SERIF}`; k.fillText(pl.name, 140, 62); k.font = `bold 34px ${SERIF}`; k.fillText(`${alt}m`, 318, 66); });
     sign(new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.144), m), P(0, 0.82, 0.0655), q.yaw);
+  } else if (q.form === 'box') {
+    // 焦げ茶の箱：手前へ傾いた上の面に、白い字と黄色い帯（寸法は推定）
+    const D = new THREE.Color(0x3b2a1f), hw = 0.27, d = 0.15, lo = 0.44, hi = 0.62, V = (u: number, v: number, w: number) => P(u, v, w);
+    b.quad(V(-hw, -0.2, d), V(hw, -0.2, d), V(hw, lo, d), V(-hw, lo, d), D); b.quad(V(hw, -0.2, -d), V(-hw, -0.2, -d), V(-hw, hi, -d), V(hw, hi, -d), D);
+    b.quad(V(hw, -0.2, d), V(hw, -0.2, -d), V(hw, hi, -d), V(hw, lo, d), D, 0.9); b.quad(V(-hw, -0.2, -d), V(-hw, -0.2, d), V(-hw, lo, d), V(-hw, hi, -d), D, 0.9);
+    b.quad(V(-hw, lo, d), V(hw, lo, d), V(hw, hi, -d), V(-hw, hi, -d), D);
+    for (let i = 0; i < 7; i++) { const a = i * 0.9 + 0.2, r = 0.36 + 0.06 * (i % 2); slab(b, P, q.yaw, Math.sin(a) * r, 0.05 + 0.03 * (i % 3), Math.cos(a) * r * 0.8, 0.16, 0.08, 0.11, ROCK[i % 4], 1, i * 1.3, 0.2); }
+    const m = textFace(384, 246, '#3b2a1f', '#f4f0e6', (k) => { k.font = `bold 62px ${SERIF}`; k.fillText(pl.name, 192, 72); k.font = `bold 44px ${SERIF}`; k.fillText(`標高${alt.toLocaleString('en-US')}m`, 192, 146); k.fillStyle = '#e2b62a'; k.fillRect(0, 196, 384, 26); });
+    const f = new THREE.Mesh(new THREE.PlaneGeometry(0.52, Math.hypot(2 * d, hi - lo) - 0.01), m); f.rotation.order = 'YXZ'; f.position.set(...P(0, (lo + hi) / 2 + 0.004, 0.003)); f.rotation.set(-Math.atan2(2 * d, hi - lo), q.yaw, 0); g.add(f);
   } else if (q.form === 'pillar') {
     // 花こう岩の角柱に、縦に彫った字。台石 2 段
     const c = corner(0.45, 0.45), f = Math.max(...c) + 0.05, W = 0.15, H = 1.95;

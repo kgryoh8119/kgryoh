@@ -36,6 +36,15 @@ const PAINT: readonly At[] = [
   [36.3411285, 137.6470039, 273], [36.3410934, 137.6474806, 281], [36.3410344, 137.6478640, 281], [36.3409006, 137.6486263, 270], [36.3407046, 137.6491043, 280], [36.3405761, 137.6496353, 286], [36.3403458, 137.6500925, 276], [36.3402033, 137.6505750, 291], [36.3398942, 137.6509479, 336],
 ];
 
+/** 岩稜の道のペンキの印：[始まり, 終わり, 間隔（m）, 岩場でない所にも]。あることは記録から */
+const PAINT_RUNS: [a: [number, number], b: [number, number], gap: number, all?: boolean][] = [
+  [[36.289160, 137.647641], [36.279120, 137.629570], 20, true], // 奥穂高岳〜西穂高岳
+  [[36.288540, 137.649280], [36.281268, 137.658067], 14], // 吊尾根
+  [[36.301860, 137.650820], [36.294790, 137.647650], 13], // 北穂高岳〜涸沢岳
+  [[36.308550, 137.648950], [36.304700, 137.653100], 13], // 長谷川ピーク〜北穂高小屋
+  [[36.277600, 137.651800], [36.280000, 137.656500], 14], // 重太郎新道
+];
+
 /**
  * num 番号標識　low 背のない低いベンチ　log 半割りの丸太のベンチ　pillar 石の門柱　guide 案内板　fence 金網の柵　tap 蛇口
  * gabion 金網に石を詰めた護岸　wall 低い石積み　plank 渡し板　paint 岩のペンキの印（○ と ↑）
@@ -44,10 +53,11 @@ const PAINT: readonly At[] = [
  * gate 林道の門（灰色の柱 2 本と、黄色い帯の低い鉄の扉）　net 青緑の獣よけの網　trisign 三角形の大きな木の看板　depot 小屋へ運ぶ水の置き場
  * relief 岩に埋めた、横顔の浮き彫りの銅板（字は入れない）　falls 岩の壁を落ちる細い滝　statue 台の上の銅像　treetag マツの幹に付けた札　stake 赤い杭
  */
-export type RouteBitKind = 'gate' | 'net' | 'trisign' | 'depot' | 'falls' | 'statue' | 'treetag' | 'relief' | 'stake' | 'stick' | 'seat' | 'desk' | 'board' | 'mark' | 'nobori' | 'postbox' | 'sankaku' | 'logrow' | 'cable' | 'num' | 'low' | 'log' | 'pillar' | 'guide' | 'fence' | 'tap' | 'gabion' | 'wall' | 'plank' | 'paint' | 'cairn' | 'pylon' | 'drum' | 'natural';
+/** disc 杭に打った丸い木の番号札　letters 平たい岩に白いペンキの字　brace ハシゴの根元の丸太とワイヤー　pegs 岩に打ったコの字の鉄（h 本）　ring 岩の面の白い丸 */
+export type RouteBitKind = 'disc' | 'letters' | 'brace' | 'pegs' | 'ring' | 'gate' | 'net' | 'trisign' | 'depot' | 'falls' | 'statue' | 'treetag' | 'relief' | 'stake' | 'stick' | 'seat' | 'desk' | 'board' | 'mark' | 'nobori' | 'postbox' | 'sankaku' | 'logrow' | 'cable' | 'num' | 'low' | 'log' | 'pillar' | 'guide' | 'fence' | 'tap' | 'gabion' | 'wall' | 'plank' | 'paint' | 'cairn' | 'pylon' | 'drum' | 'natural';
 /** yaw は正面の向き（道の側）。長い物（len）は、正面に向かって横に長い */
 export interface RouteBit { /** この小屋が開いている日だけ出す */ hut?: string; kind: RouteBitKind; x: number; z: number; yaw: number; len: number; text?: string; /** 壁に掛けた板（柱なし） */ hang?: boolean; /** 板の地の色 */ look?: BoardLook; /** 板の高さ（m）と、まん中の地面からの高さ */ h?: number; up?: number; /** ケーブル：両端の標高 */ y0?: number; y1?: number }
-export type BoardLook = 'green' | 'brown' | 'wood' | 'white' | 'yellow' | 'red' | 'warn' | 'plate';
+export type BoardLook = 'green' | 'brown' | 'wood' | 'white' | 'yellow' | 'red' | 'warn' | 'plate' | 'gray' | 'black';
 
 interface Def { hut?: string; /** 道の曲がりに沿って置く（on は道の上の距離） */ bend?: boolean; kind: RouteBitKind; at: At; /** 登りで右へ（負は左へ、m） */ off: number; /** 登りの先へ（m） */ on?: number; len?: number; text?: string; hang?: boolean; /** 正面を道の向きにそろえる（門柱・渡し板） */ along?: boolean; /** 正面の方位（度）。なければ道の側 */ face?: number; look?: BoardLook; h?: number; up?: number }
 const DEFS: Record<string, Def[]> = {
@@ -152,6 +162,25 @@ const DEFS: Record<string, Def[]> = {
     { kind: 'seat', at: [36.30375, 137.65275, 0], off: 10.8, on: 10.4, len: 3.4, face: 235 }, { kind: 'seat', at: [36.30375, 137.65275, 0], off: 13.6, on: 6.5, len: 3.4, face: 235 },
     { kind: 'desk', at: [36.30375, 137.65275, 0], off: 10.6, on: 7.3, len: 1.8, face: 235 },
     { kind: 'board', at: [36.30375, 137.65275, 0], off: 5.86, on: 8.74, len: 0.24, h: 1.15, up: 1.5, face: 55, look: 'wood', hang: true, text: '北\n穂\n高\n小\n屋' },
+    // 岳沢の道：登山口の 10 番から小屋の手前の 1 番へ減っていく、丸い木の番号札（記録の文。7 番は風穴。ほかは 10・7・1 番の間を等間隔に割った推定）
+    ...([[10, 36.255680, 137.638920, 43], [9, 36.258177, 137.640388, 19], [8, 36.260498, 137.642447, 23], [7, 36.262661, 137.643316, 36], [6, 36.264069, 137.643562, 3],
+      [5, 36.265411, 137.643330, 10], [4, 36.266827, 137.644117, 1], [3, 36.268427, 137.644241, 6], [2, 36.269915, 137.644658, 32], [1, 36.271536, 137.644570, 13]] as const)
+      .map(([n, lat, lon, az]): Def => ({ kind: 'disc', at: [lat, lon, az], off: 1.3, len: 0.24, face: az + 215, text: String(n) })),
+    { kind: 'board', at: [36.255632, 137.638860, 43], off: -1.9, on: 1.5, len: 1.1, h: 0.42, up: 1.3, face: 200, look: 'wood', text: '岳沢・天狗のコル\n7km 5時間' },
+    { kind: 'board', at: [36.262661, 137.643316, 36], off: -1.7, on: 1, len: 0.62, h: 0.36, up: 0.85, face: 190, look: 'white', text: '岳沢名所\n天然クーラー 風穴' },
+    // 重太郎新道：平たい岩に白いペンキの字（あることは記録、置いた岩と向きは推定）
+    { kind: 'letters', at: [36.279712, 137.656342, 276], off: 2, len: 1.5, face: 186, text: '雷鳥広場' }, { kind: 'letters', at: [36.278434, 137.654433, 55], off: 1.9, len: 1.7, face: 325, text: '岳沢パノラマ' },
+    { kind: 'letters', at: [36.278021, 137.652302, 94], off: 1.9, len: 1.7, face: 4, text: 'カモシカの立場' }, { kind: 'stick', at: [36.279712, 137.656342, 276], off: 2.2, on: 1.5, len: 0.4, h: 0.15, up: 0.6, face: 186, look: 'wood', text: '2750m' },
+    // 長いハシゴの根元：丸太とワイヤーの補強
+    { kind: 'brace', at: [36.277681, 137.652082, 48], off: 0, on: -0.4, len: 1.7, face: 228 },
+    // 大キレットの飛騨泣きと、涸沢岳のチムニー：岩に打った足場の鉄（数と場所は推定）
+    { kind: 'pegs', at: [36.306640, 137.650571, 160], off: 0, len: 4, h: 6 }, { kind: 'pegs', at: [36.306395, 137.650689, 162], off: 0, len: 3.4, h: 5 }, { kind: 'pegs', at: [36.296740, 137.646850, 194], off: 0, len: 4, h: 6 },
+    // 奥穂高岳からジャンダルムへ向かう所：灰色の板に注意書き、赤茶の柱
+    { kind: 'board', at: [36.288941, 137.647309, 251], off: 1.8, len: 1.0, h: 0.5, up: 1.05, face: 45, look: 'gray', text: '奥穂高岳⇔西穂高岳\n一般登山道では\nありません' },
+    // 間ノ岳：赤茶の四角い大岩に、白いペンキの丸が 1 つ
+    { kind: 'ring', at: [36.281531, 137.633611, 255], off: 1.12, on: -0.45, len: 0.5, up: 1.25, face: 170 },
+    // 涸沢ヒュッテ：石段の上のテント場への矢羽、宿泊受付の札
+    { kind: 'board', at: [36.293889, 137.662988, 329], off: 1.5, on: -0.6, len: 0.62, h: 0.2, up: 1.5, face: 330, look: 'black', text: '← テント場' }, { kind: 'board', at: [36.293889, 137.662988, 329], off: -1.9, on: -4.2, len: 0.56, h: 0.2, up: 1.4, face: 335, look: 'black', text: '宿泊受付 →' },
     // 赤沢の押し出し：えぐれた所の渡し板
     { kind: 'plank', at: [36.320738, 137.679333, 349], off: 0, len: 3.4, along: true },
   ],
@@ -213,7 +242,8 @@ export function bitSolid(q: RouteBit): [hw: number, hd: number] | null {
     case 'statue': return [0.5, 0.5];
     case 'relief': return [q.len / 2, 0.55];
     case 'treetag': return [0.2, 0.2];
-    case 'stake': return [0.05, 0.05];
+    case 'stake': case 'disc': return [0.05, 0.05];
+    case 'letters': return [q.len / 2, 0.45];
     default: return null;
   }
 }
@@ -259,5 +289,21 @@ export function routeBits(t: Terrain): RouteBit[] {
     const f = i % 4 === 3 ? -1 : 1;
     if (free(p.x, p.z) && trailDistAt(t, p.x, p.z) > 0.8) out.push({ kind: 'paint', x: p.x, z: p.z, yaw: Math.atan2(-p.dx * f + side * p.dz * 0.5, -p.dz * f - side * p.dx * 0.5), len: 0.5, text: f > 0 && i % 3 === 1 ? '↑' : '○' });
   });
+  // 岩稜のペンキの印：岩場の道のわきに、○ と ↑ を同じくらいの間隔で（間隔は推定）
+  if (R === 'alps') for (const [a, b, gap, all] of PAINT_RUNS) {
+    const A = besideXZ(t.meta, [...a, 0], 0), B = besideXZ(t.meta, [...b, 0], 0), h = nearestTrail(t, A.x, A.z), P = h.trail.pts;
+    let e = 0; P.forEach((p, i) => { if (Math.hypot(p.x - B.x, p.z - B.z) < Math.hypot(P[e].x - B.x, P[e].z - B.z)) e = i; });
+    const d = e > h.index ? 1 : -1;
+    for (let i = h.index + d, last = P[h.index].s, k = 0; i !== e; i += d) {
+      const p = P[i], q = P[i + d];
+      if (Math.abs(p.s - last) < gap || p.feat || !(all || p.chain || p.rock)) continue;
+      const l = Math.hypot(q.x - p.x, q.z - p.z) || 1, dx = (q.x - p.x) / l, dz = (q.z - p.z) / l;
+      const side = k % 2 ? 1 : -1, x = p.x - dz * side * 1.15, z = p.z + dx * side * 1.15;
+      last = p.s; k++;
+      if (Math.abs(heightBase(t, x, z) - p.y) > 1.1 || trailDistAt(t, x, z) < 0.8 || !free(x, z) || out.some((o) => Math.hypot(o.x - x, o.z - z) < 1.6)) continue;
+      const f = k % 4 === 3 ? -1 : 1;
+      out.push({ kind: 'paint', x, z, yaw: Math.atan2(-dx * f + side * dz * 0.5, -dz * f - side * dx * 0.5), len: 0.5, text: f > 0 && k % 3 === 1 ? '↑' : '○' });
+    }
+  }
   return out;
 }

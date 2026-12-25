@@ -27,7 +27,10 @@ const BOARD: Record<BoardLook, { bg: string; ink: string; frame: THREE.Color }> 
   wood: { bg: '#b8946a', ink: '#2a2018', frame: C(150, 120, 88) }, white: { bg: '#e6e4da', ink: '#26241f', frame: C(206, 204, 196) },
   warn: { bg: '#ecc62e', ink: '#1f1a14', frame: C(176, 180, 182) }, plate: { bg: '#3a2a1e', ink: '#f4efe4', frame: C(176, 180, 182) },
   yellow: { bg: '#e2bc3c', ink: '#26241f', frame: C(120, 100, 60) }, red: { bg: '#a23b2c', ink: '#f2cf3e', frame: C(150, 56, 44) },
+  gray: { bg: '#8d8f8c', ink: '#1d1c1a', frame: C(122, 58, 42) }, black: { bg: '#201e1c', ink: '#f2efe6', frame: C(40, 38, 35) },
 };
+/** 字を書いた平たい岩：手前と奥のふちの高さ、奥行きの半分（m） */
+const LETTER = { lo: 0.16, hi: 0.52, d: 0.42 };
 const up = (k: number): V3 => [0, k, 0];
 /** 水平の向き a に直角の、長さ k の向き */
 const fwdOf = (a: V3, k: number): V3 => [-a[2] * k, 0, a[0] * k];
@@ -281,6 +284,47 @@ export function buildRouteBit(b: Buf, q: RouteBit, surf: Surf, near: boolean) {
     case 'stake':
       b.box(P(0, y + 0.3, 0), side(0.035), up(0.42), fwd(0.035), C(178, 48, 36)); b.box(P(0, y + 0.725, 0), side(0.036), up(0.008), fwd(0.036), C(214, 120, 104));
       return;
+    case 'disc': {
+      // 細い丸太の杭と、輪切りの丸い木の札
+      b.bar(P(0, y - 0.3, -0.05), P(0, y + 1.02, -0.05), 0.035, WOOD_D);
+      const R = L, n = 14, H = y + 0.9, rim = (a: number, d: number): V3 => P(Math.cos(a) * R, H + Math.sin(a) * R, d);
+      for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2, c = ((k + 1) / n) * Math.PI * 2; b.tri(P(0, H, 0.012), rim(a, 0.012), rim(c, 0.012), CUT); b.tri(P(0, H, -0.015), rim(c, -0.015), rim(a, -0.015), CUT, 0.9); b.quad(rim(a, 0.012), rim(a, -0.015), rim(c, -0.015), rim(c, 0.012), WOOD_D); }
+      return;
+    }
+    case 'letters': {
+      // 手前へゆるく傾いた平たい岩。字は上の面（signOf）
+      const lo = LETTER.lo, hi = LETTER.hi, D = LETTER.d, col = shade(ROCK, 0.8 + 0.12 * hash2(S, 1, 71)), base = Math.min(g(-L, D), g(L, D), g(-L, -D), g(L, -D), y) - 0.25, w = L + 0.12;
+      const top: V3[] = [P(-w, y + lo, D), P(-w * 0.2, y + lo - 0.02, D * 1.18), P(w, y + lo, D), P(w * 1.05, y + hi, -D), P(-w * 0.94, y + hi, -D)], c = P(0, y + (lo + hi) / 2, 0);
+      const foot: V3[] = [P(-w * 1.12, base, D * 1.25), P(-w * 0.2, base, D * 1.45), P(w * 1.1, base, D * 1.25), P(w * 1.15, base, -D * 1.2), P(-w * 1.05, base, -D * 1.2)];
+      for (let i = 0; i < 5; i++) { const j = (i + 1) % 5; b.tri(c, top[i], top[j], col, 1.04); b.quad(foot[i], foot[j], top[j], top[i], col, 0.78 + 0.08 * (i % 3)); }
+      for (let i = 0; i < 9; i++) { const a = i * 0.72 + hash2(S, i, 72), o = Math.cos(a) * (w * 1.25), d = Math.sin(a) * D * 1.9, k = 0.12 + 0.16 * hash2(S, i, 73); stone(b, P(o, g(o, d) + k * 0.3, d), k * 1.2, k * 0.7, k, a * 3, shade(ROCK, 0.72 + 0.3 * hash2(S, i, 74)), S + i); }
+      return;
+    }
+    case 'brace': {
+      // ハシゴの根元：寝かせた丸太 2 本と杭、両わきの岩へ張ったワイヤー
+      for (const [d, h] of [[0, 0.1], [0.26, 0.26]]) b.tube([P(-L, g(-L, d) * 0.3 + y * 0.7 + h, d), P(L, g(L, d) * 0.3 + y * 0.7 + h, d)], [0.1, 0.11], 8, shade(LOG, 0.92));
+      for (const s of [-1, 1]) {
+        b.bar(P(s * (L - 0.25), y - 0.35, 0.16), P(s * (L - 0.25), y + 0.62, 0.12), 0.04, WOOD_D);
+        const o = s * (L + 0.5), f = P(o, g(o, -0.9) + 0.35, -0.9);
+        b.bar(P(s * 0.24, y + 1.7, -0.45), f, 0.007, STEEL_D); b.bar(P(s * 0.24, y + 0.5, -0.12), P(s * L, g(s * L, 0.1) + 0.15, 0.1), 0.007, STEEL_D);
+      }
+      return;
+    }
+    case 'pegs': {
+      // コの字の鉄：幅 30 cm、斜面に沿って左右へ少しずらす
+      const n = q.h ?? 5, RU = C(118, 72, 50);
+      for (let i = 0; i < n; i++) {
+        const d = L - (q.len * (i + 0.5)) / n, o = i % 2 ? 0.17 : -0.17, h = (e: number) => P(e, g(e, d) + 0.14, d + 0.1), k = (e: number) => P(e, g(e, d - 0.05) - 0.04, d - 0.06);
+        const p = h(o - 0.15), r = h(o + 0.15); b.bar(p, r, 0.013, RU); b.bar(k(o - 0.15), p, 0.012, RU); b.bar(k(o + 0.15), r, 0.012, RU);
+      }
+      return;
+    }
+    case 'ring': {
+      if (!near) return;
+      const H = y + (q.up ?? 1.2), n = 20, at = (a: number, r: number): V3 => P(Math.cos(a) * r, H + Math.sin(a) * r, 0);
+      for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2, c = ((k + 1) / n) * Math.PI * 2, r = L * (0.72 + 0.05 * hash2(S, k, 3)); b.quad(at(a, r), at(a, L), at(c, L), at(c, r), PAINT); }
+      return;
+    }
     case 'num': // 木の柱
       b.bar(P(0, y - 0.3, -0.05), P(0, y + 1.42, -0.05), 0.04, WOOD_D);
       return;
@@ -438,6 +482,16 @@ function signOf(q: RouteBit): { mesh: Sign; y: number; d: number } | null {
       g.font = `bold ${s}px ${FONT}`; L.forEach((l, i) => { if (q.look === 'warn') g.fillStyle = i ? S.ink : '#fbf6ea'; g.fillText(l, w / 2, h * ((i + 0.5) / L.length)); });
     }, 'rb-board')), y: q.up ?? 1.35, d: 0.021 };
   }
+  if (q.kind === 'disc') return { mesh: new THREE.Mesh(new THREE.CircleGeometry(q.len / 2 - 0.02, 14), canvas(96, 96, (g) => { g.fillStyle = '#c3a57c'; g.fillRect(0, 0, 96, 96); g.fillStyle = '#231a12'; g.font = `bold 58px ${FONT}`; g.fillText(q.text ?? '', 48, 51); }, 'rb-disc')), y: 0.9, d: 0.018 };
+  if (q.kind === 'letters') {
+    // 岩の上の面に、はけで書いたような白い字（まわりは透けて、下の岩が見える）
+    const D = LETTER.d, len = Math.hypot(2 * D, LETTER.hi - LETTER.lo), t = [...(q.text ?? '')], mat = canvas(640, 200, (g) => {
+      const s = Math.min(150, 600 / t.length); g.font = `bold ${s}px ${FONT}`; g.fillStyle = '#eeeee6';
+      t.forEach((c, i) => { g.save(); g.translate(320 + (i - (t.length - 1) / 2) * s, 100 + ((i * 7) % 3 - 1) * 5); g.rotate((((i * 5) % 4) - 1.5) * 0.03); g.fillText(c, 0, 0); g.restore(); });
+    }, 'rb-letters');
+    mat.transparent = true; mat.alphaTest = 0.35; mat.polygonOffset = true; mat.polygonOffsetFactor = -2;
+    return { mesh: new THREE.Mesh(new THREE.PlaneGeometry(q.len, Math.min(len, q.len * 0.31)).rotateX(-Math.atan2(2 * D, LETTER.hi - LETTER.lo)), mat), y: (LETTER.lo + LETTER.hi) / 2 + 0.012, d: 0.006 };
+  }
   if (q.kind === 'trisign') {
     // 三角の板に収まるように、上は小さく 2 行
     const mat = canvas(512, 224, (g) => { g.fillStyle = '#866e54'; g.fillRect(0, 0, 512, 224); g.fillStyle = '#f2ede0'; g.font = `bold 62px ${FONT}`; g.fillText('丹沢大山', 256, 62); g.font = `bold 86px ${FONT}`; g.fillText('国定公園', 256, 160); }, 'rb-tri');
@@ -480,7 +534,7 @@ function signOf(q: RouteBit): { mesh: Sign; y: number; d: number } | null {
   return null;
 }
 
-const LETTERED = new Set<RouteBit['kind']>(['num', 'guide', 'board', 'stick', 'mark', 'nobori', 'postbox', 'natural', 'trisign', 'treetag']);
+const LETTERED = new Set<RouteBit['kind']>(['disc', 'letters', 'num', 'guide', 'board', 'stick', 'mark', 'nobori', 'postbox', 'natural', 'trisign', 'treetag']);
 /** 近くの字の板を、作ったり片付けたりする */
 export class RouteSigns {
   private live = new Map<RouteBit, Sign>();

@@ -15,7 +15,7 @@ import { dayOfYear, fallAt } from '../sim/season.ts';
 import { clamp } from '../sim/noise.ts';
 import { S, F, goneDay, snowAt, hutsNear, insideHut, groundAt, trailDistAt, type Terrain } from '../sim/terrain.ts';
 import type { TrailFeat } from '../sim/features.ts';
-import { bareAt } from '../sim/bare.ts';
+import { bareAt, gareAt } from '../sim/bare.ts';
 import { onBare } from '../sim/landmarks.ts';
 import { cutAtYard, yardY } from '../sim/yardfence.ts';
 import { graniteAt, graniteRidge } from '../sim/granite.ts';
@@ -37,6 +37,15 @@ export const DETAIL_R = 200;
 const DECO_R = 170;
 const DS = 0.2;
 const LIFT = 0.03;
+/** 小屋の板や石のテラスの、床の高さ。道の面は、その下に隠す */
+const floorOf = (t: Terrain) => {
+  const D = t.huts.flatMap((h) => h.block?.decks ?? []).filter((d) => d.def.kind === 'wood' || d.def.kind === 'stone' || d.def.kind === 'stilt');
+  return (x: number, z: number): number | null => {
+    if (siteDeckY(t.sites, x, z) === null) return null;
+    for (const d of D) { const a = x - d.x, b = z - d.z, c = Math.cos(d.rot), s = Math.sin(d.rot); if (Math.abs(a * c - b * s) < d.hw && Math.abs(a * s + b * c) < d.hd) return d.y; }
+    return null;
+  };
+};
 
 /** 道の飾りの置き方（10 個ずつ）：x, y, z, 向き, 大きさ x・y・z, 色 r・g・b */
 export type DecoList = number[];
@@ -117,6 +126,7 @@ export function buildTrailDetail(
   // 近くの橋（床の高さは近景の地面から決める）
   /** 外してある時期の橋（雪の上か河原を歩くので、道の面をそのまま描く） */
   const gone = t.spans.filter((s) => s.off);
+  const floorAt = floorOf(t);
   const decks: Deck[] = t.bridges.filter((b) => !gone.some((s) => Math.hypot(s.x - b.x, s.z - b.z) < s.len / 2 + 4 && Math.abs(s.len - b.len) < 1) && Math.hypot(b.x - px, b.z - pz) < DETAIL_R + 60 && inNear(b.x, b.z, b.len / 2 + 3)).map((b) => makeDeck(b, surf));
   const grid = new Map<number, number[]>();
   const key = (i: number, j: number) => (j + 4096) * 8192 + (i + 4096);
@@ -477,6 +487,8 @@ export function buildTrailDetail(
         else if (flat) y = pv.y + side(q, o, g) + jit * 0.2;
         else if (even) y = pv.y - (s === 2 || s === 3 ? 0.015 : 0) + jit * 0.4;
         else y = pv.y + side(q, o, g) - (s === 2 || s === 3 ? gully : 0) + jit;
+        const fl = floorAt(xx, zz);
+        if (fl !== null) y = Math.min(y, fl - 0.25);
         pos.push(xx, y, zz);
         if (s === 0 || s === 5) col.copy(pv.c).lerp(edgeC, 0.7).multiplyScalar(0.8);
         else if (s === 1 || s === 4) col.copy(pv.c).lerp(edgeC, pv.riser ? 0.15 : 0.45);
@@ -739,7 +751,7 @@ export function buildTrailDetail(
           const o = side * (wide + (row ? 0.8 + 1.4 * rr(60) : 0.45 * rr(60)));
           const gx = x + nx * o, gz = z + nz * o;
           // 小屋の前の広場や建物のまわりには生やさない
-          if (huts.some((hb) => insideHut(hb, gx, gz, hb.annex ? 0.8 : 11)) || (w?.ruddy && rr(58) < 0.85) || mayTread(t, gx, gz) || wetNoPlant(t, gx, gz)) continue;
+          if (huts.some((hb) => insideHut(hb, gx, gz, hb.annex ? 0.8 : 11)) || (w?.ruddy && rr(58) < 0.85) || mayTread(t, gx, gz) || wetNoPlant(t, gx, gz) || gareAt(t, gx, gz) > 0.3) continue;
           const gy = surf(gx, gz);
           const alt = gy;
           if (zn === Z.SNOW || (season === 'winter' && alt > 1500)) continue;

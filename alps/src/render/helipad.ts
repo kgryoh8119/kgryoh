@@ -5,7 +5,7 @@ import { hash2 } from '../sim/trees.ts';
 import type { GeoBuf } from './structs.ts';
 
 const C = (r: number, g: number, b: number) => new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
-const CONC = C(196, 190, 180), RING = C(178, 172, 162), WHITE = C(236, 234, 226), GRAVEL = C(146, 138, 126), PLANK = C(186, 178, 164);
+const CONC = C(196, 190, 180), RING = C(178, 172, 162), WHITE = C(236, 234, 226), GRAVEL = C(146, 138, 126), PLANK = C(186, 178, 164), BLUE = C(120, 178, 206);
 
 /** 描いて、床の高さを返す。y はならした地面の高さ */
 export function buildHelipad(g: GeoBuf, h: Helipad, y: number): number {
@@ -32,7 +32,7 @@ export function buildHelipad(g: GeoBuf, h: Helipad, y: number): number {
     return y + 0.13;
   }
   // 砂利をならした面（周りより明るい）。地面とほぼ同じ高さ
-  if (h.style === 'gravel' || h.style === 'lines') {
+  if (h.style === 'gravel' || h.style === 'lines' || h.style === 'blue') {
     // 印のない砂利の平地：円盤にせず、小石をまばらに散らす（ふちほど少ない）。平地そのものは、ならした地面の色で見せる
     for (let i = 0; i < 90; i++) {
       const a = hash2(i, 11, 2) * 6.283, d = r * 1.15 * Math.sqrt(hash2(i, 12, 2)), q = hash2(i, 13, 2);
@@ -41,6 +41,7 @@ export function buildHelipad(g: GeoBuf, h: Helipad, y: number): number {
       g.box([x + Math.cos(a) * d, y + w * 0.12, z + Math.sin(a) * d], [c, 0, s], UP, w, w * 0.3, w * (0.6 + 0.4 * q), GRAVEL, 0.72 + 0.3 * hash2(i, 15, 2));
     }
     // 白線の H：穂先の取り付き（北東）から見て正しく読める向き（向きと大きさは推定）
+    if (h.style === 'blue') { ring(2.3, 2.6, y + 0.05, 0.06, BLUE); mark(2.6, 0.7, 0.34, y + 0.03, 0.94, 0.34, BLUE, 0.03); }
     if (h.style === 'lines') mark(3.2, 1.05, 0.4, y + 0.02, 0.72, -0.69, WHITE, 0.025);
     return y;
   }

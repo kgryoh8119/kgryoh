@@ -53,6 +53,27 @@ const LADDER_ROCKS: [region: string, pts: [number, number, number][], w?: [numbe
   ['takao', [[9586.0, 4910.2, 326.7], [9593.2, 4906.9, 326.4], [9594.0, 4906.6, 322.4], [9596.0, 4905.8, 322.1], [9599.0, 4903.2, 321.9]], [1.8, 3.6]],
   ['alps', [[8372, 13768, 2760], [8371.1, 13772.6, 2761.9], [8370.75, 13773.5, 2763.6], [8367.5, 13781.3, 2764.7], [8365.3, 13784.7, 2771.6], [8364.3, 13786.3, 2771.7]]],
 ];
+/**
+ * 岩稜の、休める狭い平場：[名前, 緯度, 経度, 道の向き（度）, 長さの半分, 平らな幅の半分]。高さは、まん中の地面のまま。
+ * 場所は記録の写真の座標と 1 m 標高のゆるい所、広さは推定
+ */
+export const FLATS: [name: string, lat: number, lon: number, az: number, half: number, w: number][] = [
+  ['A沢のコル', 36.307086, 137.650286, 138, 1.8, 1.4], ['滝谷展望台', 36.306003, 137.651179, 86, 2.2, 1.7],
+  ['雷鳥広場', 36.279712, 137.656342, 276, 2.6, 2.8], ['岳沢パノラマ', 36.278434, 137.654433, 55, 2.2, 2.7], ['カモシカの立場', 36.278021, 137.652302, 94, 2.2, 2.7],
+  ['天狗のコル', 36.284568, 137.637696, 211, 1.9, 1.5], ['紀美子平', 36.281268, 137.658067, 162, 2.2, 1.6],
+];
+const FLAT_AT = { lonW: 137.5625, latN: 36.4235, mLon: 89679.403, mLat: 110950 };
+/** まん中の高さでそろえた平らな所。まわりの斜面へ、差の大きさに合わせた幅でなじませる */
+function flatRock([, lat, lon, az, half, w]: (typeof FLATS)[number], base: (x: number, z: number) => number): FineDem {
+  const step = 0.5, cx = (lon - FLAT_AT.lonW) * FLAT_AT.mLon, cz = (FLAT_AT.latN - lat) * FLAT_AT.mLat, a = (az * Math.PI) / 180, sn = Math.sin(a), cs = Math.cos(a), y = base(cx, cz);
+  const m = Math.max(half, w) + 5.5, n = Math.ceil((2 * m) / step), T = new Float32Array(n * n);
+  for (let k = 0; k < T.length; k++) {
+    const x = cx - m + (k % n) * step, z = cz - m + Math.floor(k / n) * step, u = (x - cx) * sn - (z - cz) * cs, v = (x - cx) * cs + (z - cz) * sn, h = base(x, z);
+    const d = Math.hypot(Math.max(0, Math.abs(u) - half), Math.max(0, Math.abs(v) - w));
+    T[k] = h + (y - h) * (1 - sm(0, 4, d));
+  }
+  return packDelta({ x0: cx - m, z0: cz - m, nx: n, nz: n, step, count: 0, runs: 0, b64: '' }, T, new Uint8Array(n * n).fill(1), new Float32Array(n * n).fill(99), base);
+}
 function ladderRock(P: [number, number, number][], base: (x: number, z: number) => number, [w0, w1] = [1.5, 4.5]): FineDem {
   const step = 0.5, m = w1 + 1.5, x0 = Math.min(...P.map((p) => p[0])) - m, z0 = Math.min(...P.map((p) => p[1])) - m;
   const nx = Math.ceil((Math.max(...P.map((p) => p[0])) + m - x0) / step), nz = Math.ceil((Math.max(...P.map((p) => p[1])) + m - z0) / step), N = nx * nz;
@@ -71,7 +92,7 @@ function ladderRock(P: [number, number, number][], base: (x: number, z: number) 
 }
 
 /** ハシゴの下と上の端を、いちばん近い道の線の点にする（あいだと、すぐそばの点は外す） */
-function cutIn(paths: [number, number][][], a: readonly [number, number], b: readonly [number, number]) {
+function cutIn(paths: [number, number][][], a: readonly [number, number], b: readonly [number, number], c?: readonly [number, number]) {
   const on = (L: [number, number][], p: readonly [number, number]) => {
     let d = Infinity, at = 0;
     for (let i = 1; i < L.length; i++) {
@@ -85,8 +106,10 @@ function cutIn(paths: [number, number][][], a: readonly [number, number], b: rea
   if (k < 0) return;
   const L = paths[k], ia = on(L, a).at, ib = on(L, b).at, [p, q, lo, hi] = ia < ib ? [a, b, ia, ib] : [b, a, ib, ia];
   const far = (c: [number, number], i: number) => i === 0 || i === L.length - 1 || Math.min(Math.hypot(c[0] - a[0], c[1] - a[1]), Math.hypot(c[0] - b[0], c[1] - b[1])) > 1.4;
-  paths[k] = [...L.filter((c, i) => i <= lo && far(c, i)), [p[0], p[1]], [q[0], q[1]], ...L.filter((c, i) => i >= hi && far(c, i))];
+  paths[k] = [...L.filter((c, i) => i <= lo && far(c, i)), ...(c && ia >= ib ? [[c[0], c[1]] as [number, number]] : []), [p[0], p[1]], [q[0], q[1]], ...(c && ia < ib ? [[c[0], c[1]] as [number, number]] : []), ...L.filter((c, i) => i >= hi && far(c, i))];
 }
+
+export const cutRisers = (paths: [number, number][][]) => { for (const q of RISERS) cutIn(paths, q.P[1], q.P[2], q.gap ? q.P[3] : undefined); };
 
 /** 道の線を、実物の道の段に乗せた線へ置きかえる。もとの地図のデータが変わって合わない線は、そのまま */
 export function routeLines(lines: CoreJson['lines'], region: string): CoreJson['lines'] {
@@ -106,7 +129,7 @@ export function routeLines(lines: CoreJson['lines'], region: string): CoreJson['
     if (p && Math.hypot(p[0] - was[0], p[1] - was[1]) < 0.2) out.path[i] = [...out.path[i].slice(0, k), ...pts, ...out.path[i].slice(k + 1)];
   }
   for (const [r, pts] of EXTRA) if (r === region) out.path.push(pts);
-  if (region === 'alps') for (const q of RISERS) cutIn(out.path, q.P[1], q.P[2]);
+  if (region === 'alps') cutRisers(out.path);
   return out;
 }
 /** 写真の踏み跡に合わせてある道（岩稜の道を歩ける所へ寄せるときに、動かさない） */
@@ -141,5 +164,6 @@ export function buildRouteGround(h: Float32Array, nx: number, nz: number, cell: 
     });
     refit[refit.length - 1]();
   }
+  if (region === 'alps') for (const q of FLATS) { refit.push(() => { out.push({ ...flatRock(q, base), made: true }); }); refit[refit.length - 1](); }
   return () => { out.length = 0; for (const f of refit) f(); };
 }

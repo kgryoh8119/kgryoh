@@ -21,7 +21,7 @@ const OSM_POSTS: LL[] = [
  * free は、道のわきでなく at の点にそのまま立てる（山頂の広場など）。
  * 近く（r m）に計算で作った道標があれば、同じ向きの板の字を置きかえる。なければ、ここに立てる
  */
-const FIXED: { region: string; at: LL; r: number; yari?: boolean; blue?: boolean; ink?: 'black' | 'iron' | 'steel'; tag?: string; pref?: string; plate?: string; arms?: [name: string, km: number, az: number][]; side?: 1 | -1; free?: boolean }[] = [
+const FIXED: { region: string; at: LL; r: number; yari?: boolean; blue?: boolean; ink?: 'black' | 'iron' | 'steel' | 'grey'; tag?: string; pref?: string; plate?: string; arms?: [name: string, km: number, az: number][]; side?: 1 | -1; free?: boolean }[] = [
   // 大倉尾根：雑事場ノ平、一本松、天神尾根分岐、金冷シ
   { region: 'tanzawa', at: [35.418070, 139.162257], r: 5, side: -1, arms: [['塔ノ岳', 4.7, 345]] },
   { region: 'tanzawa', at: [35.423386, 139.165253], r: 5, arms: [['塔ノ岳', 4, 22], ['大倉バス停', 3, 202]] },
@@ -63,6 +63,10 @@ const FIXED: { region: string; at: LL; r: number; yari?: boolean; blue?: boolean
   { region: 'tanigawa', at: [36.820339, 138.946780], r: 25, arms: [['熊穴沢小屋', 1.7, 247], ['土合（田尻尾根コース）', 0, 40]] },
   { region: 'tanigawa', at: [36.819974, 138.943985], r: 25, arms: [['谷川岳山頂', 0, 306], ['天神平', 0, 104]] },
   { region: 'tanigawa', at: [36.836656, 138.960512], r: 30, ink: 'black', arms: [['谷川岳山頂', 3.3, 285], ['土合駅', 0, 140], ['一ノ倉沢', 0, 30]] },
+  // 穂高：吊尾根の最低コル（位置は ±60 m の推定）、紀美子平、天狗のコル。灰色に枯れた角材に白い字（字は記録の写真から）
+  { region: 'alps', at: [36.284845, 137.654933], r: 20, ink: 'grey', arms: [['奥穂高岳', 0, 320], ['前穂高岳', 0, 147]] },
+  { region: 'alps', at: [36.281268, 137.658067], r: 25, ink: 'grey', arms: [['前穂高岳', 0, 50], ['奥穂高岳', 0, 345], ['岳沢', 0, 185]] },
+  { region: 'alps', at: [36.284568, 137.637696], r: 20, ink: 'grey', side: -1, arms: [['西穂高岳', 0, 211], ['奥穂高岳', 0, 31], ['岳沢', 0, 128]] },
   // 頂上の道標：常念岳は祠のとなりの黒い矢羽（写真）、双六岳は頂上標のわき（板の色と向かい合う側は推定）
   { region: 'alps', at: [36.325465, 137.727548], r: 1, free: true, ink: 'black', arms: [['蝶ヶ岳', 0, 161], ['常念小屋', 0, 20]] },
   { region: 'alps', at: [36.371958, 137.587368], r: 1, free: true, arms: [['双六小屋', 0, 152], ['三俣蓮華岳', 0, 2]] },
@@ -102,7 +106,7 @@ export interface GuidePost {
   /** 青い矢羽の板 */
   blue?: boolean;
   /** black 黒い柱と板、iron 赤茶の鉄の丸い柱に黒い板（谷川岳）、steel 銀色の丸い柱に焦げ茶の板（大丸） */
-  ink?: 'black' | 'iron' | 'steel';
+  ink?: 'black' | 'iron' | 'steel' | 'grey';
   tag?: string;
   /** 柱に縦に書いた県の名前 */
   pref?: string;

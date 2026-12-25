@@ -393,7 +393,7 @@ export function createProps(): Props {
       mesh.layers.set(LAYER_FAR);
       // 名前の看板
       if (hb.name && b.board) {
-        const plane = new THREE.Mesh(new THREE.PlaneGeometry(b.board.w, b.board.h), patchMaterial(new THREE.MeshLambertMaterial({ map: boardTexture(hb.name, b.board.wood) }), { key: 'hut-board' }));
+        const plane = new THREE.Mesh(new THREE.PlaneGeometry(b.board.w, b.board.h), patchMaterial(new THREE.MeshLambertMaterial({ map: boardTexture(hb.name, b.board.wood, b.board.h > b.board.w ? b.board.w / b.board.h : undefined) }), { key: 'hut-board' }));
         plane.position.set(b.board.x, b.board.y, b.board.z);
         plane.rotation.y = b.board.ry;
         plane.layers.set(LAYER_FAR);

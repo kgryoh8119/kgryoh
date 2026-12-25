@@ -3,7 +3,7 @@
 import { clamp, makeNoise2, smoothstep } from './noise.ts';
 import { baseMean, dayOfYear } from './season.ts';
 import type { RegionId } from './regions.ts';
-import type { Terrain } from './terrain.ts';
+import { V, type Terrain } from './terrain.ts';
 
 /** line：この標高から積もる、per：1,000 m あたりの深さ、base：line での深さ、k：くぼみが効き始める標高、on：積もり始める高さのずれ（m） */
 const REGION_SNOW: Record<RegionId, { line: number; per: number; base: number; k: [number, number]; on: number } | null> = {
@@ -38,7 +38,7 @@ export function peakSnow(t: Terrain): Float32Array {
   const sum = new Float64Array((nx + 1) * (nz + 1));
   for (let k = 0; k < nz; k++) { let row = 0; for (let i = 0; i < nx; i++) { row += h[k * nx + i]; sum[(k + 1) * (nx + 1) + i + 1] = sum[k * (nx + 1) + i + 1] + row; } }
   const mean = (i: number, k: number, r: number) => { const a = Math.max(0, i - r), b = Math.min(nx, i + r + 1), c = Math.max(0, k - r), d = Math.min(nz, k + r + 1), w = nx + 1; return (sum[d * w + b] - sum[c * w + b] - sum[d * w + a] + sum[c * w + a]) / ((b - a) * (d - c)); };
-  const r1 = Math.max(1, Math.round(120 / cell)), r2 = Math.max(2, Math.round(400 / cell));
+  const late = meltTable(D(7, 5)), later = meltTable(D(7, 25)), r1 = Math.max(1, Math.round(120 / cell)), r2 = Math.max(2, Math.round(400 / cell));
   for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
     const n = k * nx + i, y = h[n], d = q.base + ((y - q.line) / 1000) * q.per;
     if (d <= 0) continue;
@@ -46,7 +46,11 @@ export function peakSnow(t: Terrain): Float32Array {
     let v = d * (1.25 - 0.85 * (t.exposure[n] / 255));
     const hk = smoothstep(q.k[0], q.k[1], y);
     if (hk > 0) v *= 1 + (hollow(mean(i, k, r1) - y, mean(i, k, r2) - y, g > 0.05 ? gz / g : 0, g > 0.05 ? -gx / g : 0) - 1) * hk;
-    W[n] = g > 1 ? v * 0.15 : v;
+    if (g > 1) v *= 0.15;
+    // 高い木の育つ所はくぼ地でも 7 月上旬、ハイマツや低い木の所は 7 月下旬には雪が消える（それより遅くまで残る所には育たない）
+    const g0 = t.veg[n];
+    if (hk > 0 && g0) v = Math.min(v, g0 === V.CONIFER || g0 === V.BROAD ? late(y) : g0 === V.HAIMATSU || g0 === V.SASA ? later(y) : v);
+    W[n] = v;
   }
   return W;
 }

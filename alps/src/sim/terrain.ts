@@ -21,7 +21,7 @@ import { addHeadHuts, addLandmarks, applyCover, fitPeaks, styleBuildings, type M
 import { levelPads, sculptSpires, type SpireInfo } from './spire.ts';
 import { fineDelta, type FineDem } from './finedem.ts';
 import { buildRidge } from './ridge.ts';
-import { buildRouteGround, pinnedLine, routeLines } from './routeground.ts';
+import { buildRouteGround, cutRisers, pinnedLine, routeLines } from './routeground.ts';
 import { buildYari, patchHeight, patchWeight, topDist, type Patch, type Yari } from './yari.ts';
 import { placeTentSites } from './tents.ts';
 import { YOK, makeYokoo, warpPath, yokHeight, yokPath, yokShore, yokWalkY, type Yokoo } from './yokoo.ts';
@@ -331,6 +331,8 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
   };
   // 岩稜：細かい標高を入れ、地図の道を稜線・岩棚へ寄せる
   const rg = alps ? buildRidge(h, nx, nz, cell, (x, z) => heightBase(t, x, z), J.lines.path, J.places, pinnedLine) : null;
+  // 線を寄せたあとも、ハシゴの両端が道の点になるように入れ直す
+  if (rg) cutRisers(rg.paths);
   const PL = rg?.places ?? J.places, PATH = alps ? (rg?.paths ?? J.lines.path).map((l) => warpPath(yokPath(tasPath(l)), shiNear, shiWarp)) : J.lines.path;
   t.ridge = rg?.ridge ?? null;
   // 2 つのルートの道ぞい：地面を 1 m 標高（3 m 間隔）に
@@ -349,6 +351,8 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
     const k = iz * nx + ix, c = azusaCell(ix * cell, iz * cell);
     t.flags[k] = (t.flags[k] & ~(F.WATER | F.GRAVEL)) | (c === 2 ? F.WATER : c ? F.GRAVEL : 0);
   }
+  // 岳沢の登山口：沢は橋の下を流れる（空中写真では、道の始まりは林の中）。升の水が道の上まで広がるのを外す
+  if (alps) for (const [x, z] of [[6825, 18630], [6840, 18630], [6825, 18645], [6840, 18645]]) t.flags[(z / cell) * nx + x / cell] &= ~F.WATER;
   let J2 = J.lines;
   for (const b of [...sites.boxes.values()].flat()) {
     const cs = Math.cos(b.rot), sn = Math.sin(b.rot);

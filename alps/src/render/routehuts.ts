@@ -3,7 +3,7 @@
 // 座標は「正面から見た図」：u は右、v は手前、原点は建物のまん中。最後に建物の向きへ回す
 import * as THREE from 'three';
 import { heightAt, trailDistAt, type HutBox, type Terrain } from '../sim/terrain.ts';
-import { ANNEX_SCAFFOLD, DAITENSO_LEAN, SESSHO, ROUTE_HUTS, SCAFFOLD_GAP, SEATS, horiFence, SEAT_GAP, frontSide, routeBld, seatKey } from '../sim/routehuts.ts';
+import { ANNEX_SCAFFOLD, DAITENSO_LEAN, DAKESAWA, SESSHO, ROUTE_HUTS, SCAFFOLD_GAP, SEATS, horiFence, SEAT_GAP, frontSide, routeBld, seatKey } from '../sim/routehuts.ts';
 import { hash2 } from '../sim/trees.ts';
 import { openAt, outAt, ownerOf } from '../sim/hutopen.ts';
 import { Parts, stairPlan, type HutBuild } from './huts.ts';
@@ -252,6 +252,19 @@ export class Carpenter {
     const Y = y ?? this.g(u, v), c = Math.cos(a), s = Math.sin(a);
     this.box(len, 0.07, 0.34, u, Y + 0.42, v, this.winter ? SNOWC : col, 0, a);
     for (const e of [-1, 1]) this.box(0.1, 0.42, 0.28, u + e * (len / 2 - 0.22) * c, Y + 0.2, v - e * (len / 2 - 0.22) * s, mul(col, 0.78), 0, a);
+  }
+  /** 巻き枠の丸い机と、折りたたみのいす 3 つ */
+  round(u: number, v: number, a: number, col: THREE.Color, len = 1.1, y?: number) {
+    if (!this.out) return;
+    const Y = y ?? this.g(u, v);
+    const disc = (r: number, y0: number, h: number, c: THREE.Color) => this.P.add(new THREE.CylinderGeometry(r, r, h, 18).translate(u, Y + y0, v), c);
+    disc(len / 2, 0.7, 0.06, mul(col, 1.06)); disc(len * 0.2, 0.37, 0.62, mul(col, 0.8)); disc(len * 0.42, 0.04, 0.06, mul(col, 0.9));
+    for (let i = 0; i < 3; i++) {
+      const b = a + (i * Math.PI * 2) / 3, c = Math.cos(b), s = Math.sin(b), d = len / 2 + 0.42, at = (p: number, q: number): [number, number] => [u + p * s + q * c, v + p * c - q * s];
+      const put = (w: number, h: number, l: number, p: number, dy: number, q: number, k: number) => { const [x, z] = at(p, q); this.box(w, h, l, x, Y + dy, z, mul(col, k), 0, b); };
+      put(0.42, 0.04, 0.4, d, 0.42, 0, 0.96); put(0.42, 0.34, 0.04, d + 0.2, 0.7, 0, 0.9);
+      for (const p of [-0.18, 0.18]) for (const q of [-0.19, 0.19]) put(0.04, 0.42, 0.04, d + p, 0.21, q, 0.72);
+    }
   }
   /** 小屋の前の机とベンチ（場所は sim/routehuts.ts の SEATS。通れない所と同じ表） */
   seats(col: THREE.Color, y?: number) {
@@ -512,6 +525,20 @@ function plainBlock(K: Carpenter, info: BlockInfo, wall: Skin, roofC: THREE.Colo
   if (def.small) { K.door(r, 'F', 0, F, 0.9, 1.95, frame, mul(wall.col, 0.8), 1, 0.35); return r; }
   for (let i = 0; i < fl; i++) for (const f of ['F', 'B', 'L', 'R'] as Side[]) { const len = f === 'F' || f === 'B' ? 2 * hu : 2 * hv, n = Math.max(1, Math.floor((len - 1) / 2.7)); K.wins(r, f, F + 1.5 + i * 2.7, n, 1.4, 1.05, frame); }
   return r;
+}
+
+/** 岳沢小屋の上の段の棟：谷側（F）の床の下は石積み。ws は広い窓の場所、s は小さい窓の場所 */
+function dakesawaUpper(K: Carpenter, info: BlockInfo, ws: number[], s: number) {
+  const { F, hu, hv } = K, c = T(178, 112, 88), R = P0(info.def.roof ?? info.site.roof), FR = C(226, 222, 212), r: Rect = { u0: -hu, u1: hu, v0: -hv, v1: hv }, RAIL = C(120, 118, 114);
+  K.stone(r, F);
+  K.mass(r, F, 2.45, { mat: 'board', col: c, corner: mul(c, 0.74), bh: 0.2 }, { col: R, edge: mul(P0(info.site.roof), 0.8), pitch: 0.12, along: 'u', shed: 'B', ov: 0.4, th: 0.16 });
+  for (const u of ws) K.win(r, 'F', u, F + 1.45, 1.7, 1.15, FR, 2);
+  K.win(r, 'F', s, F + 1.7, 0.6, 0.6, FR, 1);
+  K.wins(r, 'L', F + 1.5, 1, 1.2, 0.9, FR); K.wins(r, 'R', F + 1.5, 1, 1.2, 0.9, FR); K.wins(r, 'B', F + 1.6, 3, 1.2, 0.7, FR);
+  // となりの棟とのあいだの通路（板の床と細い手すり）
+  const e = s > 0 ? 1 : -1, q = e * (hu + 0.55);
+  K.box(1.1, 0.1, 2 * hv, q, F - 0.06, 0, WITHER); K.door(r, e > 0 ? 'R' : 'L', hv - 1, F, 0.9, 1.95, FR, mul(c, 0.8), 1, 0.3);
+  for (const h of [0.5, 0.95]) K.bar([q - 0.55, F + h, hv], [q + 0.55, F + h, hv], 0.05, 0.05, RAIL);
 }
 
 const oyariRoof = (info: BlockInfo): RoofDef => ({ col: P0(info.site.roof), edge: PALE, pitch: info.def.pitch ?? 0.34, along: 'u', ov: 0.5, th: 0.12 });
@@ -912,6 +939,51 @@ const BLOCK: Record<string, (K: Carpenter, info: BlockInfo) => HutBuild['board']
     return K.sign(b, 'F', hu - 1.2, F + 1.62, 1, 0.42, true);
   },
   大天井ヒュッテ(K, i) { const m = P0(i.site.wall); plainBlock(K, i, { mat: 'board', col: m, corner: mul(m, 0.7) }, P0(i.site.roof), C(96, 88, 80), T(150, 52, 48)); return undefined; },
+  // 岳沢小屋の受付の棟：赤茶の横板の平屋。屋根はほぼ平らで、赤いふちの中に白い板。正面に、柱 4 本と透明の波板のひさし、右の柱に縦の名札
+  '岳沢小屋:main'(K, info) {
+    const { F, hu, hv } = K, BR = P0(info.site.wall), RED = P0(info.site.roof), FR = C(58, 42, 34), WD = T(150, 82, 56), wall: Skin = { mat: 'board', col: BR, corner: mul(BR, 0.76), bh: 0.18 }, r: Rect = { u0: -hu, u1: hu, v0: -hv, v1: hv }, P = 0.08, E = 2.5;
+    K.stone(r, F);
+    K.mass(r, F, E, wall, { col: RED, edge: mul(RED, 0.82), pitch: P, along: 'v', shed: 'L', ov: 0.35, th: 0.16 });
+    // 屋根の白い所
+    if (!K.winter) { const y = (u: number) => F + E + 0.23 + (u + hu) * P; K.W.poly([[-hu + 0.7, y(-hu + 0.7), hv - 1.2], [hu - 0.4, y(hu - 0.4), hv - 1.2], [hu - 0.4, y(hu - 0.4), -hv + 0.3], [-hu + 0.7, y(-hu + 0.7), -hv + 0.3]], [0, 1, 0], C(224, 222, 214)); }
+    K.door(r, 'F', -1.75, F, 2, 2.02, FR, C(44, 36, 32), 2, 0.86); K.door(r, 'F', 0.85, F, 0.95, 2, FR, C(52, 38, 32), 1, 0);
+    K.quad(r, 'F', -0.45, 0.15, F + 1.1, F + 1.85, 0.05, C(226, 220, 204)); K.quad(r, 'F', -3.4, -2.95, F + 1.2, F + 1.6, 0.05, C(230, 228, 220));
+    K.win(r, 'F', 2.7, F + 1.5, 0.75, 0.6, FR); K.win(r, 'F', 3, F + 2.58, 0.8, 0.5, FR);
+    for (const v of [-2.6, 0, 2.6]) K.win(r, 'L', v, F + 1.5, 1.5, 0.95, FR);
+    K.wins(r, 'B', F + 1.6, 1, 1.2, 0.8, FR);
+    // ひさし：柱 4 本、垂木、透明の波板
+    const v1 = hv + 1.5, y0 = F + 2.24, y1 = F + 2.4, a = -hu + 0.15, b = 1.75;
+    for (const u of [a, -1.1, b]) { K.box(0.13, y0 - F + 0.2, 0.13, u, (y0 + F) / 2 - 0.1, v1, WD); K.box(0.24, 0.2, 0.24, u, F - 0.12, v1, C(196, 194, 188)); }
+    K.box(0.13, y0 - F, 0.13, b, (y0 + F) / 2, hv + 0.1, WD);
+    K.bar([a - 0.2, y0, v1], [b + 0.5, y0, v1], 0.14, 0.16, WD);
+    for (let u = a; u <= b + 0.36; u += 0.52) K.bar([u, y0 + 0.1, v1 + 0.3], [u, y1 + 0.06, hv], 0.06, 0.1, mul(WD, 0.94));
+    K.slab([a - 0.25, y0 + 0.2, v1 + 0.35], [b + 0.6, y0 + 0.2, v1 + 0.35], [b + 0.6, y1 + 0.16, hv], [a - 0.25, y1 + 0.16, hv], { col: C(206, 212, 212), edge: C(176, 182, 182), pitch: 0.1, along: 'u', th: 0.03, seam: 0.16 }, [true, false, false, false]);
+    // 戸の前の板の段と、壁ぎわの長いす
+    K.box(3.1, 0.12, 0.8, -1.7, F - 0.05, hv + 0.42, WD);
+    if (K.open) { K.box(1.5, 0.06, 0.32, -0.15, F + 0.42, hv + 0.34, WD); for (const u of [-0.7, 0.4]) K.box(0.08, 0.42, 0.26, u, F + 0.2, hv + 0.34, mul(WD, 0.8)); }
+    // 石畳の山側の石垣と、その足もとの長い角材
+    const [wu, wa, wb, wh] = DAKESAWA.wall, S = F - 0.2;
+    K.stone({ u0: wu - 0.35, u1: wu + 0.35, v0: wa, v1: wb }, S + wh, 0);
+    K.bar([wu - 0.62, S + 0.4, wa + 0.4], [wu - 0.62, S + 0.4, wb - 0.2], 0.3, 0.16, WD); for (const v of [wa + 0.7, (wa + wb) / 2, wb - 0.5]) K.box(0.34, 0.36, 0.3, wu - 0.62, S + 0.16, v, STONE);
+    // 上の棟へ上がる木の階段と手すり
+    const [sv, s0, s1, sh] = DAKESAWA.stair, sy = S + wh - 0.3, n = 11;
+    for (let i = 0; i < n; i++) K.box((s1 - s0) / n + 0.06, 0.06, 0.95, s0 + ((s1 - s0) * (i + 0.5)) / n, sy + (sh * (i + 1)) / n, sv, mul(WD, 0.9));
+    for (const v of [sv - 0.5, sv + 0.5]) { K.bar([s0, sy - 0.05, v], [s1, sy + sh - 0.05, v], 0.07, 0.24, mul(WD, 0.78)); K.bar([s0, sy + 0.95, v], [s1, sy + sh + 0.95, v], 0.06, 0.06, FR); for (const k of [0, 0.5, 1]) K.box(0.06, 0.95, 0.06, s0 + (s1 - s0) * k, sy + sh * k + 0.48, v, FR); }
+    K.seats(T(176, 104, 62));
+    return K.sign({ ...r, v1: v1 - 0.02 }, 'F', b, F + 1.5, 0.3, 1.25, true);
+  },
+  '岳沢小屋:west'(K, info) {
+    const { F, hu, hv } = K, BR = P0(info.site.wall), RED = P0(info.site.roof), FR = C(58, 42, 34), r: Rect = { u0: -hu, u1: hu, v0: -hv, v1: hv };
+    K.stone(r, F);
+    K.mass(r, F, 2.5, { mat: 'board', col: BR, corner: mul(BR, 0.76), bh: 0.18 }, { col: RED, edge: mul(RED, 0.82), pitch: 0.08, along: 'u', shed: 'F', ov: 0.35, th: 0.16 });
+    K.wins(r, 'F', F + 1.5, 2, 1.5, 0.95, FR); K.wins(r, 'L', F + 1.5, 2, 1.2, 0.9, FR);
+    K.flue(-1.4, -1.8, F + 2.6, F + 4.6);
+    return undefined;
+  },
+  // 石垣の上の 2 棟：明るい赤茶の横板、暗い赤の片流れの屋根。谷側に、広い引き違いの窓が並ぶ
+  '岳沢小屋:up'(K, info) { dakesawaUpper(K, info, [-4.4, -2.2, 0.2, 2.6], 4.7); return undefined; },
+  '岳沢小屋:east'(K, info) { dakesawaUpper(K, info, [-4.3, -0.6, 3.2], -5); return undefined; },
+  岳沢小屋(K, i) { const m = P0(i.site.wall); plainBlock(K, i, { mat: 'board', col: i.def.part === 'store' ? C(214, 212, 204) : m, corner: mul(m, 0.76), bh: 0.18 }, P0(i.def.roof ?? i.site.roof), C(58, 42, 34)); return undefined; },
   // 横尾避難小屋：灰色に枯れた縦板と丸太の柱、石積みの土台
   横尾避難小屋(K, info) {
     const { F, hu, hv } = K, r: Rect = { u0: -hu, u1: hu, v0: -hv, v1: hv }, POST = T(128, 116, 102);

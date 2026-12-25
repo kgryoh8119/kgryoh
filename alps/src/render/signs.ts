@@ -319,7 +319,7 @@ function makeTsubakuroSummit(pl: Place, t: Terrain): THREE.Group {
 }
 
 /** 北穂高岳の北峰（標識のある山頂）：焦げ茶の鉄の丸い柱に、縦に「三一〇六m」の字と、矢羽の板「北穂高岳」。足もとは平たい角ばった石（2025 年 9 月と 2021 年 8 月の写真から。寸法は推定） */
-const ironPost = new THREE.MeshLambertMaterial({ color: 0x46352c }), rustPost = new THREE.MeshLambertMaterial({ color: 0x7a3f2a }), steelPost = new THREE.MeshLambertMaterial({ color: 0xb4b8ba }), inkMat = new THREE.MeshLambertMaterial({ color: 0x26221f }), greyPost = new THREE.MeshLambertMaterial({ color: 0x6b6058 }), yellowTop = new THREE.MeshLambertMaterial({ color: 0xc9a02e });
+const greyMat = new THREE.MeshLambertMaterial({ color: 0x8b857a }), ironPost = new THREE.MeshLambertMaterial({ color: 0x46352c }), rustPost = new THREE.MeshLambertMaterial({ color: 0x7a3f2a }), steelPost = new THREE.MeshLambertMaterial({ color: 0xb4b8ba }), inkMat = new THREE.MeshLambertMaterial({ color: 0x26221f }), greyPost = new THREE.MeshLambertMaterial({ color: 0x6b6058 }), yellowTop = new THREE.MeshLambertMaterial({ color: 0xc9a02e });
 function makeKitahoSummit(pl: Place, t: Terrain): THREE.Group {
   const g = new THREE.Group(), top = pl.top ?? pl, x = top.x + 1.2, z = top.z - 0.7, y = heightAt(t, x, z);
   g.position.set(x, y, z);
@@ -587,8 +587,8 @@ function namePlate(text: string, yaw: number): THREE.Object3D[] {
 }
 
 /** 柱と、行き先の板 */
-function armPost(t: Terrain, x: number, z: number, arms: { name: string; km: number; dx: number; dz: number }[], o: { yari?: boolean; blue?: boolean; ink?: 'black' | 'iron' | 'steel'; tag?: string; pref?: string; plate?: string } = {}): THREE.Group {
-  const g = new THREE.Group(), wood = o.ink ? inkMat : boardMat;
+function armPost(t: Terrain, x: number, z: number, arms: { name: string; km: number; dx: number; dz: number }[], o: { yari?: boolean; blue?: boolean; ink?: 'black' | 'iron' | 'steel' | 'grey'; tag?: string; pref?: string; plate?: string } = {}): THREE.Group {
+  const g = new THREE.Group(), wood = o.ink === 'grey' ? greyMat : o.ink ? inkMat : boardMat;
   g.position.set(x, heightAt(t, x, z), z);
   g.userData.post = true;
   const post = o.ink === 'iron' || o.ink === 'steel' ? new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.5, 12).translate(0, 1.05, 0), o.ink === 'steel' ? steelPost : rustPost) : new THREE.Mesh(new THREE.BoxGeometry(0.13, o.yari ? 2.45 : 2.1, 0.13).translate(0, o.yari ? 1.225 : 1.05, 0), wood);
@@ -602,7 +602,7 @@ function armPost(t: Terrain, x: number, z: number, arms: { name: string; km: num
     arm.position.y = (o.yari ? 2.2 : 1.75) - k * (o.yari ? 0.27 : 0.3);
     // 板の向き：x を行き先へ
     arm.rotation.y = Math.atan2(-a.dz, a.dx);
-    const tex = armTexture(a.km ? `${a.name} ${a.km.toFixed(1)}km` : a.name, o.yari, o.blue ? '#1f4f94' : o.ink === 'steel' ? '#3a2a1e' : o.ink ? '#26221f' : undefined);
+    const tex = armTexture(a.km ? `${a.name} ${a.km.toFixed(1)}km` : a.name, o.yari, o.blue ? '#1f4f94' : o.ink === 'steel' ? '#3a2a1e' : o.ink === 'grey' ? '#7d776c' : o.ink ? '#26221f' : undefined);
     const mat = new THREE.MeshLambertMaterial({ map: tex });
     const L = 1.15, H = 0.2;
     const board = new THREE.Mesh(new THREE.BoxGeometry(L, H, 0.035).translate(L / 2 + 0.05, 0, 0), wood);

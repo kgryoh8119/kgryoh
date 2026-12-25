@@ -192,7 +192,7 @@ const DETAILED: Record<string, HutSite> = {
       { e: -10.5, s: 27, L: 10, W: 4, az: 1, fl: 1, pitch: 0.25 },
     ],
     decks: [
-      { e: 9, s: 6, L: 30, W: 9, az: 0, kind: 'stone' },
+      { e: 9.3, s: 2.5, L: 32, W: 11.6, az: 0, kind: 'stone', rail: false, bare: true }, // 石畳は約 32×12 m（空中写真）。東のふちの石積みと丸い席は hutgoods.ts
       { e: 11.5, s: 25, L: 8, W: 6, az: 0, kind: 'wood' },
     ],
   },
@@ -204,8 +204,10 @@ const DETAILED: Record<string, HutSite> = {
       { e: -5.8, s: 2.8, L: 16, W: 14.5, az: 117, fl: 2, main: true, front: 117, pitch: 0.6, below: 1, y: 2346, dig: 3 },
       { e: 3.5, s: -8.5, L: 12, W: 8.5, az: 117, fl: 1, pitch: 0.45, below: 1, y: 2346, dig: 3 },
       { e: -19.5, s: 11, L: 8, W: 5.5, az: 50, fl: 1, pitch: 0.35, below: 1, y: 2350 },
+      { e: 12.3, s: -11.7, L: 7, W: 2.6, az: 107, fl: 1, small: true, front: 197, pitch: 0.3, y: 2343.25, wall: [214, 208, 196], roof: [58, 148, 206] }, // 東の端の、青い屋根の売店
     ],
-    decks: [{ e: 10.5, s: 5.5, L: 32, W: 5, az: 51, kind: 'wood', dy: -2.85 }],
+    // テラスは東の端で幅 10 m ほどに広がる（空中写真）。机の並びは hutgoods.ts
+    decks: [{ e: 10.7, s: 4.6, L: 36.5, W: 5.8, az: 50, kind: 'wood', dy: -2.85, bare: true }, { e: 17.2, s: -5.6, L: 13.5, W: 3.8, az: 50, kind: 'wood', dy: -2.85, bare: true }],
   },
   // モレーンの上。赤みのある茶の板張りに赤い屋根、低い石積み。北のテラスは広い。北西の離れは山岳相談所などの石積みの棟
   涸沢ヒュッテ: {
@@ -213,12 +215,18 @@ const DETAILED: Record<string, HutSite> = {
     blocks: [
       { e: 21, s: 17.5, L: 20, W: 12, az: 142, fl: 1, main: true, front: 322, pitch: 0.35, below: 1 },
       { e: -2, s: 24.5, L: 27, W: 9.5, az: 158, fl: 2, pitch: 0.35, below: 1 },
-      { e: 36.5, s: 2.5, L: 22, W: 9, az: 145, fl: 1, pitch: 0.3, below: 1 },
+      { e: 36.5, s: 2.5, L: 22, W: 9, az: 145, fl: 1, pitch: 0.3, below: 1, y: 2304.2 },
+      { e: 29.2, s: 14.3, L: 9.6, W: 3.6, az: 142, fl: 1, small: true, front: 52, shed: 232, pitch: 0.16, wall: [176, 104, 70], roof: [176, 74, 72] }, // 本館とテラスのあいだの細長い売店
       { e: 11, s: 32, L: 11, W: 6, az: 50, fl: 1, pitch: 0.3 },
       { e: 34.5, s: 26.5, L: 21, W: 6, az: 38, fl: 1, pitch: 0.3, below: 1 },
-      { e: -36, s: -27, L: 16, W: 9.5, az: 143, fl: 1, flat: true, wall: [112, 104, 96], roof: [122, 120, 116] },
+      { e: -32.9, s: -29.2, L: 13, W: 8.8, az: 143, fl: 1, flat: true, wall: [112, 104, 96], roof: [84, 84, 94] },
     ],
-    decks: [{ e: 21.5, s: 0, L: 25, W: 11, az: 55, kind: 'wood' }],
+    // 一段高い板の台（北東の棟の前）、広いテラス、売店の前。机の並びは hutgoods.ts
+    decks: [
+      { e: 29.6, s: 2.9, L: 22, W: 2.8, az: 145, kind: 'wood', dy: 0.22, inset: 0.6, rail: false, bare: true },
+      { e: 21.5, s: 0, L: 25, W: 11, az: 55, kind: 'wood', bare: true },
+      { e: 31.7, s: 8.8, L: 15, W: 6.2, az: 145, kind: 'wood', rail: false, bare: true },
+    ],
   },
   // 稜線の少し東寄り。濃い茶の丸太に、妻は白い壁と黒い梁、赤い屋根。北の妻の西寄りに小さな切妻の玄関。南に別館と棟が続く。
   // 本館と玄関は地図の外形から。床は、玄関と庭が 1 階、西の砂れきの地面が 2 階に当たる高さ（庭の標高は、東の壁ぞいの DEM5A 2701.8〜2703.1 m から）
@@ -276,6 +284,8 @@ const DETAILED: Record<string, HutSite> = {
       { e: 9.4, s: -3.6, L: 6.6, W: 3.3, az: 108, fl: 1, small: true },
       { e: 12.5, s: -32.3, L: 5, W: 2.6, az: 112, fl: 1, small: true },
     ],
+    // 玄関の前の、一段高い石敷き（広さは空中写真、高さは推定）
+    decks: [{ e: 8.6, s: 11.5, L: 11, W: 5.2, az: 22, kind: 'stone', dy: 1.85, inset: 1.2, rail: false, bare: true }],
   },
   // 樹林の上の端。明るい茶の丸太の 3 階建ての大きな棟と、丸太の柱の並ぶ玄関棟。東に石と板の広場
   西穂山荘: {
@@ -384,6 +394,24 @@ const DETAILED: Record<string, HutSite> = {
       { e: 2.2, s: -14.2, L: 11.2, W: 3.9, az: 156, fl: 1, small: true, front: 246, pitch: 0.4 },
     ],
   },
+  // 岳沢小屋：小さい平屋が段になって並ぶ。手前（谷側）の低い棟に受付、石垣の上に赤茶の長い棟が 2 つ。受付の前は石畳、谷側は木のデッキ。
+  // 棟の位置と大きさは空中写真の屋根、敷地の高さは 1 m と 5 m の標高、正面の作りは記録の写真。奥の棟の用途と、窓の数・軒の高さは推定
+  岳沢小屋: {
+    lat: 36.2766, lon: 137.6472, kind: 'board', wall: [150, 86, 58], trim: DARK, roof: [172, 60, 58], style: 'route',
+    blocks: [
+      { e: 3, s: 2.3, L: 9, W: 7.5, az: 118, fl: 1, main: true, front: 118, y: 2166.4, part: 'main' },
+      { e: -4.4, s: -1.2, L: 6.6, W: 7, az: 118, fl: 1, front: 208, y: 2166.4, part: 'west' },
+      { e: -7.8, s: 5.7, L: 6, W: 5.5, az: 118, fl: 1, small: true, front: 118, y: 2164.8, pitch: 0.16 },
+      { e: 5.5, s: -5.8, L: 12, W: 6.7, az: 118, fl: 1, front: 208, y: 2169.6, part: 'up' },
+      { e: 18, s: -0.8, L: 12.7, W: 5.5, az: 117, fl: 1, front: 207, y: 2169.6, part: 'east', roof: [160, 100, 104] },
+      { e: 14.4, s: -9.7, L: 6.8, W: 3.2, az: 117, fl: 1, small: true, front: 207, y: 2172.6, part: 'store', roof: [226, 224, 218] },
+    ],
+    decks: [
+      { e: 11.3, s: 5.9, L: 9, W: 6.6, az: 118, kind: 'stone', dy: -0.2, rail: false, bare: true },
+      { e: 7.2, s: 10.7, L: 11.5, W: 6, az: 118, kind: 'wood', dy: 0.15, inset: 2, bare: true },
+      { e: 24, s: 14.5, L: 9, W: 7, az: 117, kind: 'stone', dy: 0.5, rail: false, bare: true },
+    ],
+  },
   // 地理院の建物の外形がないので、空中写真の屋根から（雪の時期の写真。赤い屋根の端が見える）。階数・壁の色・入口は推定
   黒部五郎小舎: {
     lat: 36.38965, lon: 137.5657, kind: 'board', wall: [116, 78, 54], trim: DARK, roof: [178, 72, 68],
@@ -403,7 +431,6 @@ const PLAIN: Record<string, { roof: Rgb; wall?: Rgb; fl?: number }> = {
   雲ノ平山荘: { roof: [112, 62, 48], wall: [92, 72, 58], fl: 2 },
   水晶小屋: { roof: [132, 70, 58] }, 三俣山荘: { roof: [168, 84, 62], fl: 2 }, 双六小屋: { roof: [172, 60, 62], fl: 2 },
   鏡平山荘: { roof: [172, 66, 76], fl: 2 }, ワサビ平小屋: { roof: [180, 78, 72], fl: 2 }, 槍平小屋: { roof: [172, 76, 74], fl: 2 },
-  岳沢小屋: { roof: [172, 60, 58] },
   晴嵐荘: { roof: [104, 124, 134] }, 湯俣山荘: { roof: [150, 74, 66] },
   徳澤園: { roof: [150, 86, 74], fl: 2 }, 徳沢ロッヂ: { roof: [92, 88, 98], fl: 2 },
   常念小屋: { roof: [184, 92, 64], fl: 2 }, 蝶ヶ岳ヒュッテ: { roof: [188, 96, 70], fl: 2 },
@@ -452,7 +479,7 @@ export interface PadSite {
   lat: number;
   lon: number;
   /** disc：コンクリートの円盤に H、painted：ならした地面に白い H、planks：木を並べた H、gravel：ならした砂利だけ（印は確かめられない）、lines：砂利の地面にじかに白線の H */
-  style: 'disc' | 'painted' | 'planks' | 'gravel' | 'lines';
+  style: 'disc' | 'painted' | 'planks' | 'gravel' | 'lines' | /** 砂礫に水色の丸と H */ 'blue';
   /** ならした所の半径（m） */
   r: number;
   sure: 'verified' | 'estimated';
@@ -473,8 +500,8 @@ export const HELIPADS: Record<string, PadSite> = {
   穂高岳山荘: { lat: 36.294014, lon: 137.647637, style: 'disc', r: 4.6, sure: 'verified', clear: 9 },
   // 小屋の南西、モレーンの上
   涸沢ヒュッテ: { lat: 36.29335, lon: 137.662654, style: 'painted', r: 7, sure: 'verified' },
-  // 小屋の東の前の砂礫の広場に、木で組んだ H（写真）。位置は写真の向きからで ±5 m
-  南岳小屋: { lat: 36.31676, lon: 137.6507, style: 'planks', r: 5.5, sure: 'estimated' },
+  // 小屋の東の前の砂礫の広場。空中写真に、水色の丸と H の印
+  南岳小屋: { lat: 36.316724, lon: 137.65075, style: 'blue', r: 5.5, sure: 'verified' },
   // 小屋の南東の先（写真の注記）。空中写真はずれが大きいので、道と小屋のあいだのなだらかな所に置いた（±10 m の推定）。印は確かめられない
   ヒュッテ大槍: { lat: 36.338051, lon: 137.655485, style: 'gravel', r: 4, sure: 'estimated' },
   // 小屋の南東のならした所。記録に「ヘリポートは翌朝 6 時までに撤収」とあり、テントも張る
@@ -505,8 +532,8 @@ export const TENT_SITES: Record<string, { lat: number; lon: number; r: number; s
   ヒュッテ西岳: { lat: 36.335846, lon: 137.679977, r: 13, sure: 'verified' },
   // 小屋の西の平場（±15 m の推定）
   殺生小屋: { lat: 36.3388, lon: 137.6502, r: 16, sure: 'estimated' },
-  // 涸れ沢の向こう（±40 m の推定）
-  岳沢小屋: { lat: 36.2763, lon: 137.6464, r: 17, sure: 'estimated' },
+  // 涸れ沢のすぐ手前の、石をならした段（空中写真に砂利の平地とテントらしい点。1 m 標高でも平ら）。沢の西の岸にも小さな区画があるが、場所を確かめられず入れていない
+  岳沢小屋: { lat: 36.276235, lon: 137.646640, r: 16, sure: 'verified', area: [[[36.276211, 137.646491], [36.276246, 137.64656], [36.276278, 137.646655], [36.276305, 137.646757], [36.276229, 137.646761], [36.27619, 137.646699], [36.276143, 137.646603], [36.276187, 137.646525]]] },
   // 小屋の南から双六池までの細長い砂地（約 3,900 ㎡）
   双六小屋: { lat: 36.36860, lon: 137.60134, r: 30, sure: 'verified', area: [[[36.36906, 137.60149], [36.36897, 137.60166], [36.36877, 137.60167], [36.36856, 137.60166], [36.36832, 137.60158], [36.36820, 137.60147], [36.36830, 137.60112], [36.36830, 137.60093], [36.36839, 137.60091], [36.36852, 137.60109], [36.36873, 137.60117], [36.36899, 137.60133]]] },
   // 南のハイマツの中の白い砂地。空中写真に 4 面見えるうちの、中心を読めた 2 面（広さは推定）

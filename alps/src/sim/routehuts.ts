@@ -103,9 +103,10 @@ export const routeBld = (own?: string) => ROUTE_BLDS.find((b) => b.own === own);
 // ---------------------------------------------------------------- 小屋の前の机・ベンチ・手すり・祠（描くのも、通れない所もこの表から）
 
 /** 建物の正面から見て右 u・手前 v（建物のまん中から、m）、向き a、長さ len。y は床からの高さ（なければ地面） */
-export interface Seat { kind: 'table' | 'bench'; u: number; v: number; a: number; len: number; y?: number }
+export interface Seat { kind: 'table' | 'bench' | /** 電線の巻き枠の丸い机（len は直径） */ 'round'; u: number; v: number; a: number; len: number; y?: number }
 const tables = (len: number, L: [number, number, number][], y?: number): Seat[] => L.map(([u, v, a]) => ({ kind: 'table', u, v, a, len, y }));
 const benches = (len: number, L: [number, number, number][], y?: number): Seat[] => L.map(([u, v, a]) => ({ kind: 'bench', u, v, a, len, y }));
+const rounds = (len: number, L: [number, number, number][], y?: number): Seat[] => L.map(([u, v, a]) => ({ kind: 'round', u, v, a, len, y }));
 /** 小屋の名前（棟ごとは 名前:役）か own → 正面の幅の半分 hu と奥行きの半分 hv から */
 export const SEATS: Record<string, (hu: number, hv: number) => Seat[]> = {
   花立山荘: () => benches(1.9, [[-4.6, 11.4, 0.1], [-2.2, 13.6, 0], [1.2, 13.4, 0], [2.8, 10.6, -0.12]]),
@@ -126,6 +127,8 @@ export const SEATS: Record<string, (hu: number, hv: number) => Seat[]> = {
   'ヒュッテ西岳:main': () => tables(1.8, [[7.6, -7.4, Math.PI / 2], [7.8, -10.4, Math.PI / 2 + 0.05]]),
   '大天荘:main': (_, hv) => [...benches(2, [[-4.1, hv + 0.42, 0]]), ...tables(1.8, [[7.2, 1.2, Math.PI / 2], [-8.6, hv + 9.4, 0.04], [-8.8, hv + 11.8, -0.03]])],
   '大天井ヒュッテ:front': (hu) => [...benches(1.5, [[hu - 1.15, 0.62, 0]], 0), ...tables(1.8, [[7.6, -1.7, 0], [7.5, 1.3, 0.04], [1.6, 5.4, -0.03], [-1.4, 5.5, 0.05]])],
+  // 岳沢小屋：石畳に巻き枠の机 1 つ、谷側のデッキに丸い机 5 つと長いす（数と並びは写真から、細かな場所は推定）
+  '岳沢小屋:main': () => [...rounds(1.25, [[1.2, 10.4, 0]], -0.18), ...rounds(1.1, [[-4.3, 4.4, 0.4], [-6.6, 6.4, 1.1], [-4.4, 8.3, 0.2], [-6.7, 10.2, 0.8], [-4.4, 11.8, 0.5]], 0.18), ...benches(1.8, [[-7.9, 3.2, 1.57], [-7.9, 8.4, 1.57]], 0.18)],
   kannon: (_, hv) => benches(1.8, [[-1.3, hv + 1.1, 0]]),
   kannonwc: (hu) => [...benches(1.9, [[-hu - 3, -0.6, 0]], -0.1), ...benches(1.6, [[-hu - 4.8, 0.4, Math.PI / 2]], -0.1)],
   nakabusa: (_, hv) => benches(1.8, [[-3.2, hv + 0.7, 0], [3.2, hv + 0.7, 0]], -0.06),
@@ -149,6 +152,8 @@ export const SESSHO = {
 };
 /** 大天荘の本館の、入口の側の低い張り出し：幅と、奥行きの両端 */
 export const DAITENSO_LEAN = { w: 2.6, v0: -3, v1: 5.2 };
+/** 岳沢小屋の石畳の山側の石垣（u, v0, v1, 高さ）と、上の棟へ上がる木の階段（v, u0, u1, 上がる高さ） */
+export const DAKESAWA = { wall: [4.2, 5.3, 12, 1.3], stair: [6.3, 4.7, 7, 2.4] } as const;
 /** デッキの手すりと柵、観音茶屋の祠：[u0, v0, u1, v1] */
 const RAILS: Record<string, (hu: number, hv: number) => [number, number, number, number][]> = {
   見晴茶屋: (_, hv) => { const q = ROUTE_HUTS['見晴茶屋'].yards[0], a = q.v - q.hd - 2.4, b = q.v + q.hd + 2.4; return [[a, hv + 3, b, hv + 3], [a, hv, a, hv + 3], [b, hv, b, hv + 1.6]]; },
@@ -160,6 +165,7 @@ const RAILS: Record<string, (hu: number, hv: number) => [number, number, number,
   ],
   '大天荘:main': (hu, hv) => [[-hu - DAITENSO_LEAN.w, DAITENSO_LEAN.v0, -hu, DAITENSO_LEAN.v1], [-3.4, hv, -1.6, hv + 0.9]],
   'ヒュッテ西岳:main': () => [[7.4, -3.9, 9.2, 1.3], [-2.4, 12.2, 6.4, 13]],
+  '岳沢小屋:main': (hu, hv) => { const [u, a, b] = DAKESAWA.wall, [v, c, d] = DAKESAWA.stair; return [[u - 0.7, a, u + 0.35, b], [c, v - 0.5, d, v + 0.5], ...[-hu + 0.15, -1.1, 1.75].map((q) => [q - 0.1, hv + 1.4, q + 0.1, hv + 1.6] as [number, number, number, number])]; },
   sonannex: (hu, hv) => { const u = hu + SCAFFOLD_GAP, v = hv + SCAFFOLD_GAP; return ANNEX_SCAFFOLD ? [[-u, v, u, v], [-u, -v, u, -v], [-u, -v, -u, v], [u, -v, u, v]] : []; },
   // 肩の小屋：2 棟のあいだをふさぐ波板と、黄色いタンク
   谷川岳肩ノ小屋: (hu) => [[hu, 2.2, hu + 1.6, 2.2], [hu + 0.35, 3.1, hu + 1.45, 3.1]],
@@ -175,7 +181,7 @@ export function routeSolids(hb: Frame): { x: number; z: number; yaw: number; hw:
   const hu = f[0] ? hb.hd : hb.hw, hv = f[0] ? hb.hw : hb.hd, th = Math.atan2(f[0], f[1]), cs = Math.cos(hb.rot), sn = Math.sin(hb.rot);
   const at = (u: number, v: number, a: number, hw: number, hd: number) => { const x = u * f[1] + v * f[0], z = -u * f[0] + v * f[1]; return { x: hb.x + x * cs + z * sn, z: hb.z - x * sn + z * cs, yaw: hb.rot + th + a, hw, hd }; };
   return [
-    ...(SEATS[k]?.(hu, hv) ?? []).map((q) => ({ ...at(q.u, q.v, q.a, q.len / 2, q.kind === 'table' ? 0.78 : 0.18), kind: q.kind })),
+    ...(SEATS[k]?.(hu, hv) ?? []).map((q) => ({ ...at(q.u, q.v, q.a, q.len / 2, q.kind === 'table' ? 0.78 : q.kind === 'round' ? q.len / 2 : 0.18), kind: q.kind })),
     ...(RAILS[k]?.(hu, hv) ?? []).map(([a, b, c, d]) => at((a + c) / 2, (b + d) / 2, 0, Math.max(0.05, Math.abs(c - a) / 2), Math.max(0.05, Math.abs(d - b) / 2))),
   ];
 }

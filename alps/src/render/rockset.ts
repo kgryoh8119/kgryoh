@@ -59,7 +59,7 @@ function slabPrim(t: Terrain, set: RockSet, q: Slab): Prim {
   };
 }
 
-const PALE = srgb(188, 184, 173), GREY = srgb(150, 147, 139), LICHEN = srgb(82, 81, 78), SNOW = srgb(236, 240, 248), TONES = { dark: srgb(92, 90, 86), grey: srgb(142, 137, 127) };
+const PALE = srgb(188, 184, 173), GREY = srgb(150, 147, 139), LICHEN = srgb(82, 81, 78), SNOW = srgb(236, 240, 248), TONES = { dark: srgb(92, 90, 86), grey: srgb(142, 137, 127), red: srgb(134, 92, 70) };
 /** 1 つの群れの形。cell は升の大きさ（m） */
 function build(t: Terrain, set: RockSet, seed: number, fine: boolean): THREE.BufferGeometry | null {
   const P = finsOf(t, set).map((f) => finPrim(t, set, f));

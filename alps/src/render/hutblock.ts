@@ -10,6 +10,7 @@ import { C, P0 } from './hutcolor.ts';
 import { sansoGeometry } from './yarisanso.ts';
 import { routeBlock } from './routehuts.ts';
 import { yardGeometry } from './hutyard.ts';
+import { goodsGeometry } from './hutgoods.ts';
 
 const GLASS = C(46, 56, 66), DOOR = C(84, 58, 40), STONE = C(126, 122, 114), PLANK = C(132, 112, 92), TABLE = C(176, 118, 66), FRAME = C(128, 52, 40), BLACK = C(34, 34, 38);
 const tmp = new THREE.Color();
@@ -172,8 +173,34 @@ export function blockGeometry(hb: HutBox, info: BlockInfo, t: Terrain): HutBuild
     for (let v = -hd + 0.7; v < hd - 0.5; v += 1.35) { const u = s * (hw + 0.62), yb = Math.max(F - 0.1, g(u, v)); stone({ u0: hw, u1: hw + 1.2, v0: v - 0.68, v1: v + 0.68 }, yb, g(u + 0.6, v) - 0.8, 0); P.add(new THREE.CylinderGeometry(0.5, 0.46, 1.1, 12).translate(u, yb + 0.55, v), BLACK); }
   }
   for (const d of info.decks) deckGeometry(P, hb, d, t);
+  if (def.main) goodsGeometry(P, hb, t);
   const yard = info.yard ? yardGeometry(P, hb, info.yard, t) : undefined;
   return { geo: P.merge(), board, ...yard };
+}
+
+/** 石畳：大きさも形もふぞろいな自然の平石を、すき間をあけて敷く */
+function flagstones(P: Parts, d: Deck, col: THREE.Color, at: (u: number, v: number) => [number, number] | null) {
+  const S = 0.92, nu = Math.max(2, Math.round((d.hw * 2) / S)), nv = Math.max(2, Math.round((d.hd * 2) / S)), su = (d.hw * 2) / nu, sv = (d.hd * 2) / nv, sx = Math.round(d.x), sz = Math.round(d.z);
+  // 目の角を、となりの石と同じだけずらす
+  const knot = (i: number, j: number): [number, number] => [-d.hw + i * su + (i % nu ? 0.62 : 0.24) * su * (hash2(i + sx, j + sz, 71) - 0.5), -d.hd + j * sv + (j % nv ? 0.62 : 0.24) * sv * (hash2(i + sx, j + sz, 72) - 0.5)];
+  for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
+    const Q = [knot(i, j), knot(i + 1, j), knot(i + 1, j + 1), knot(i, j + 1)], cu = (Q[0][0] + Q[1][0] + Q[2][0] + Q[3][0]) / 4, cv = (Q[0][1] + Q[1][1] + Q[2][1] + Q[3][1]) / 4;
+    if (!at(cu, cv)) continue;
+    const k = hash2(i + sx, j + sz, 73), top = d.y + 0.03 + 0.045 * k, ring: [number, number, number][] = [];
+    // 8 角形に近い、角の丸い石
+    for (let q = 0; q < 4; q++) for (const f of [0.2, 0.8]) {
+      const a = Q[q], b = Q[(q + 1) % 4], u = a[0] + (b[0] - a[0]) * f, v = a[1] + (b[1] - a[1]) * f, L = Math.hypot(u - cu, v - cv) || 1, m = Math.max(0, 1 - 0.045 / L), p = at(cu + (u - cu) * m, cv + (v - cv) * m) ?? at(cu, cv)!;
+      ring.push([p[0], top + 0.03 * (hash2(q + i * 5, j * 3 + sx, 74) - 0.5), p[1]]);
+    }
+    const c = at(cu, cv)!, pos: number[] = [];
+    for (let q = 0; q < 8; q++) { const a = ring[q], b = ring[(q + 1) % 8]; pos.push(c[0], top + 0.01, c[1], ...b, ...a, ...a, ...b, b[0], top - 0.26, b[2], ...a, b[0], top - 0.26, b[2], a[0], top - 0.26, a[2]); }
+    // 上の面が上を向く側に、面の回り方をそろえる
+    const up = (ring[1][0] - c[0]) * (ring[0][2] - c[1]) - (ring[1][2] - c[1]) * (ring[0][0] - c[0]);
+    if (up > 0) for (let q = 0; q < pos.length; q += 9) for (let e = 0; e < 3; e++) { const s = pos[q + 3 + e]; pos[q + 3 + e] = pos[q + 6 + e]; pos[q + 6 + e] = s; }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    P.add(g, col.clone().multiplyScalar(0.72 + 0.4 * hash2(i * 3 + sx, j * 7 + sz, 75)));
+  }
 }
 
 /** テラス（板張り・石畳）：地面はテラスの高さにならしてある。低い側は石垣と柱、落差のあるふちに手すり */
@@ -191,13 +218,13 @@ export function deckGeometry(P: Parts, hb: HutBox, d: Deck, t: Terrain) {
   const td = (u: number, v: number) => trailDistAt(t, ...world(u, v));
   const T = 1.2, nu = Math.max(1, Math.round((d.hw * 2) / T)), nv = Math.max(1, Math.round((d.hd * 2) / T)), tu = (d.hw * 2) / nu, tv = (d.hd * 2) / nv;
   const FLAG = C(160, 154, 144), YARD = t.season.id === 'winter' ? C(226, 231, 240) : C(172, 168, 160);
+  if (d.def.kind === 'stone') flagstones(P, d, FLAG, (u, v) => { if (inHut(u, v, -0.3)) return null; const [x, z] = loc(u, v); return [x, z]; });
   for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
     const u = -d.hw + (i + 0.5) * tu, v = -d.hd + (j + 0.5) * tv;
     if (inHut(u, v, -0.3)) continue;
     const k = hash2(i + Math.round(d.x), j + Math.round(d.z), 51);
-    if (d.def.kind === 'gravel') { /* 地面のまま */ }
+    if (d.def.kind === 'gravel' || d.def.kind === 'stone') { /* 地面のまま・上で敷いた */ }
     else if (d.def.kind === 'yard') box(tu, 0.14, tv, u, d.y - 0.03, v, YARD.clone().multiplyScalar(0.9 + 0.12 * hash2((i + Math.round(d.x)) >> 1, (j + Math.round(d.z)) >> 1, 53) + 0.05 * k));
-    else if (d.def.kind === 'stone') box(tu - 0.07, 0.2, tv - 0.07, u, d.y - 0.05, v, FLAG.clone().multiplyScalar(0.78 + 0.34 * k));
     else for (let q = 0; q < 4; q++) box(tu - 0.01, 0.12, tv / 4 - 0.02, u, d.y - 0.01, v + ((q + 0.5) / 4 - 0.5) * tv, PLANK.clone().multiplyScalar(0.84 + 0.26 * hash2(i, j * 4 + q, 52)));
     // ふちの下：石垣（ならした土の面を隠す）
     for (const [eu, ev, on] of [[1, 0, i === nu - 1], [-1, 0, i === 0], [0, 1, j === nv - 1], [0, -1, j === 0]] as [number, number, boolean][]) {

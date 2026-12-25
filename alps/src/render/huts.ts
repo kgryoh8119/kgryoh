@@ -479,11 +479,14 @@ export function boardTexture(name: string, wood = false, ratio = 16 / 3): THREE.
   for (let i = 0; i * 11 < c.height; i++) { g.fillStyle = i % 2 ? '#20160e' : wood ? '#e2b483' : '#5a4430'; g.fillRect(0, i * 11, c.width, 3); }
   g.globalAlpha = 1;
   g.fillStyle = wood ? '#1d1712' : '#f4efe4';
-  const size = Math.min(Math.round(c.height * 0.73), Math.floor(480 / Math.max(1, [...name].length)));
+  const chars = [...name], tall = ratio < 1;
+  // 縦長の板は縦書き
+  const size = tall ? Math.floor(Math.min(c.width * 0.72, (c.height * 0.92) / chars.length)) : Math.min(Math.round(c.height * 0.73), Math.floor(480 / Math.max(1, chars.length)));
   g.font = `bold ${size}px "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif`;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillText(name, c.width / 2, c.height / 2 + 2);
+  if (tall) chars.forEach((q, i) => g.fillText(q, c.width / 2, (c.height * (i + 0.5)) / chars.length));
+  else g.fillText(name, c.width / 2, c.height / 2 + 2);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
