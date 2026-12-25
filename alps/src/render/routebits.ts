@@ -205,7 +205,7 @@ export function buildRouteBit(b: Buf, q: RouteBit, surf: Surf, near: boolean, wi
       for (const o of [-0.22, 0.22]) b.box(P(o, (g(o, 0) - 0.2 + y + 1) / 2, -0.05), side(0.035), up((y + 1.2 - g(o, 0)) / 2), fwd(0.035), WOOD_D);
       b.box(P(0, y + 1.18, -0.04), side(0.3), up(0.2), fwd(0.16), WOOD, 1, true);
       b.box(P(0, y + 0.95, 0.14), side(0.3), up(0.015), fwd(0.16), shade(WOOD, 0.9));
-      b.box(P(0, y + 1.42, 0), side(0.38), [0, 0.02, 0], [fwd(0.26)[0], -0.05, fwd(0.26)[2]], WOOD_D);
+      b.box(P(0, y + 1.42, 0), side(0.38), [0, 0.02, 0], [fwd(0.26)[0], -0.05, fwd(0.26)[2]], q.look === 'red' ? C(158, 52, 40) : WOOD_D);
       return;
     }
     case 'sankaku': {

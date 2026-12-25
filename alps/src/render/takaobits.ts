@@ -198,7 +198,7 @@ export function buildTakaoBit(b: Buf, q: RouteBit, T: BitTools, near: boolean, w
     }
     case 'kuruma': {
       // 白い横棒の車止め（道のわきへ開いてある）
-      const W = C(226, 226, 220); for (const o of [-L, L]) b.bar(P(o, g(o, 0) - 0.2, 0), P(o, g(o, 0) + 0.95, 0), 0.05, W); for (const h of [0.45, 0.85]) b.bar(P(-L, g(-L, 0) + h, 0), P(L, g(L, 0) + h, 0), 0.04, W); for (const o of [-L / 2, L / 2]) b.box(P(o, y + 0.86, 0.045), side(0.14), up(0.05), fwd(0.004), C(198, 56, 44));
+      const W = q.look === 'black' ? C(40, 40, 42) : C(226, 226, 220); for (const o of [-L, L]) b.bar(P(o, g(o, 0) - 0.2, 0), P(o, g(o, 0) + 0.95, 0), 0.05, W); for (const h of [0.45, 0.85]) b.bar(P(-L, g(-L, 0) + h, 0), P(L, g(L, 0) + h, 0), 0.04, W); for (const o of [-L / 2, L / 2]) b.box(P(o, y + 0.86, 0.045), side(0.14), up(0.05), fwd(0.004), C(198, 56, 44));
       return;
     }
     case 'guard': {
@@ -215,7 +215,7 @@ export function buildTakaoBit(b: Buf, q: RouteBit, T: BitTools, near: boolean, w
       return;
     }
     case 'benchi': {
-      const B2 = C(120, 176, 196); for (let i = 0; i < 4; i++) b.box(P(0, y + 0.42, -0.18 + i * 0.12), side(L), up(0.018), fwd(0.05), B2, 1, true); for (let i = 0; i < 3; i++) b.box(P(0, y + 0.56 + i * 0.13, -0.26 - i * 0.025), side(L), up(0.05), fwd(0.015), B2, 1, true); for (const o of [-L + 0.25, L - 0.25]) { b.bar(P(o, g(o, 0.15) - 0.1, 0.15), P(o, y + 0.42, 0.12), 0.03, STEEL); b.bar(P(o, g(o, -0.22) - 0.1, -0.22), P(o, y + 0.9, -0.34), 0.03, STEEL); }
+      const B2 = q.look === 'wood' ? C(150, 116, 82) : C(120, 176, 196); for (let i = 0; i < 4; i++) b.box(P(0, y + 0.42, -0.18 + i * 0.12), side(L), up(0.018), fwd(0.05), B2, 1, true); for (let i = 0; i < 3; i++) b.box(P(0, y + 0.56 + i * 0.13, -0.26 - i * 0.025), side(L), up(0.05), fwd(0.015), B2, 1, true); for (const o of [-L + 0.25, L - 0.25]) { b.bar(P(o, g(o, 0.15) - 0.1, 0.15), P(o, y + 0.42, 0.12), 0.03, STEEL); b.bar(P(o, g(o, -0.22) - 0.1, -0.22), P(o, y + 0.9, -0.34), 0.03, STEEL); }
       return;
     }
     case 'kirikabu': { const c = q.look === 'gray' ? GRAN_D : BARK; b.tube([P(0, y - 0.15, 0), P(0, y + 0.4, 0)], [L * 1.08, L], near ? 11 : 7, c); b.tube([P(0, y + 0.4, 0), P(0, y + 0.41, 0)], [L * 0.99, 0.01], near ? 11 : 7, q.look === 'gray' ? GRAN : C(196, 168, 128)); return; }

@@ -331,6 +331,9 @@ const TANIGAWA: PracticeRegion = {
     { kind: 'chain', a: [36.831395, 138.942904], b: [36.831357, 138.942779], len: 12, tol: 4, sure: 'estimated' },
     { kind: 'chain', a: [36.831463, 138.940254], b: [36.831436, 138.939864], len: 35, tol: 4, sure: 'estimated' },
   ],
+  cover: [
+    { kind: 'open', at: [36.84712, 138.9432], rx: 26, rz: 18, note: '一ノ倉沢出合の、ベンチの並ぶ草地と避難小屋のまわり' },
+  ],
   // 階段と木道は、標高では決めない（天神尾根の区間は ways.ts。西黒尾根にはどちらもない）
   spots: [],
   zones: [
@@ -357,7 +360,7 @@ const TANIGAWA: PracticeRegion = {
       id: 'ichinokura', name: '一ノ倉沢出合（土合口から往復）', kind: 'ピストン', stars: 1, area: '谷川岳',
       stops: [DOAIGUCHI, '一ノ倉沢出合', DOAIGUCHI], summits: [],
       stay: 'day', nights: 0, start: 9, plan: '日帰り（車道の散歩）',
-      note: '昔の国道を歩いて、高さ約 1,000 m の岩壁の下へ。岩壁では多くの人が亡くなっている。登らずに、見上げて引き返す', unlock: { level: 1 },
+      note: '昔の国道を歩いて、高さ約 1,000 m の岩壁の下へ。岩壁では多くの人が亡くなっている。登らずに、見上げて引き返す。道の工事で通れない時期があるので、出かける前に確かめる', unlock: { level: 1 },
       purpose: '岩壁を見上げて、なぜ危ないか（落石・雪崩・天気の急変）を知る',
     },
   ],

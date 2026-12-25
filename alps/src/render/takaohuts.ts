@@ -423,7 +423,68 @@ const barrel: Draw = (K, k) => {
   K.quad(r, 'F', hu * 0.55, hu * 0.85, F + 0.85, F + 1.3, 0.04, GLASS, 0.3); K.quad(r, 'B', -0.8, 0.8, F + 1, F + 1.35, 0.04, GLASS, 0.3);
 };
 
-const FORMS: Record<NonNullable<FujiLook['form']>, Draw> = { house, chaya, open: openRoof, temple, gate, stupa, dome, agable, kuma, pergola, box: boxy, hogyo, miyama, barrel };
+/** 土合口駅：灰色の波板の大きな屋根。1 階はコンクリートで、上の横長の窓と、ゴンドラの出入りする大きな口 */
+const eki: Draw = (K, k) => {
+  const r = boxOf(K), { hu, hv, F } = K, E = k.eave!, w = c3(k.w), fr = c3(k.t), CONC = C(186, 184, 176);
+  K.stone(r, F, 0.1, STONE);
+  K.mass(r, F, E, { mat: 'tin', col: w, k: 0.88 }, { col: c3(k.r), edge: fr, pitch: k.pitch!, along: 'u', ov: 1.1, th: 0.22, seam: 0.45 });
+  const lo: Rect = { u0: r.u0 - 0.04, u1: r.u1 + 0.04, v0: r.v0 - 0.04, v1: r.v1 + 0.04 };
+  for (const f of ['F', 'B', 'L', 'R'] as Side[]) K.face(lo, f, F, () => F + 3.2, { mat: 'plain', col: CONC });
+  for (const f of ['F', 'B'] as Side[]) K.wins(r, f, F + 5.6, 12, 2.6, 1.3, fr, 2);
+  K.wins(lo, 'B', F + 1.7, 9, 1.8, 1, fr); K.wins(lo, 'F', F + 1.7, 4, 1.8, 1, fr, 2, 3.4, hu);
+  // 入口：広いガラス戸と庇
+  K.quad(lo, 'F', -hu * 0.42 - 3.4, -hu * 0.42 + 3.4, F, F + 2.7, 0.05, INSIDE, 0.8); for (let i = 0; i <= 6; i++) K.quad(lo, 'F', -hu * 0.42 - 3.4 + i * 1.13 - 0.04, -hu * 0.42 - 3.4 + i * 1.13 + 0.04, F, F + 2.7, 0.08, fr);
+  K.box(8.6, 0.28, 2.6, -hu * 0.42, F + 3.05, hv + 1.3, fr); for (const s of [-1, 1]) K.box(0.22, 3, 0.22, -hu * 0.42 + s * 3.9, F + 1.45, hv + 2.3, fr);
+  // 南西の端：ゴンドラの出入りする口
+  const e: Side = K.world(hu, 0)[1] > K.world(-hu, 0)[1] ? 'R' : 'L';
+  K.quad(r, e, -hv * 0.72, hv * 0.72, F + 3.4, F + 7.8, 0.06, INSIDE, 0.35); K.quad(r, e, -0.14, 0.14, F + 3.4, F + 7.8, 0.1, fr);
+};
+
+/** 谷川岳山岳資料館：道の側に妻を向けた 2 階建て。上は白い横板、下は茶色の横板とガラス戸 */
+const shiryo: Draw = (K, k) => {
+  const r = boxOf(K), { hu, F } = K, E = k.eave!, fr = c3(k.t), lo: Rect = { u0: r.u0 - 0.05, u1: r.u1 + 0.05, v0: r.v0 - 0.05, v1: r.v1 + 0.05 };
+  K.stone(r, F, 0.1, STONE);
+  K.mass(r, F, E, { mat: 'board', col: c3(k.w) }, { col: c3(k.r), edge: mul(fr, 0.8), pitch: k.pitch! * 0.8, along: 'v', ov: 0.9, th: 0.18, seam: 0.4 });
+  for (const f of ['F', 'B', 'L', 'R'] as Side[]) K.face(lo, f, F, () => F + 2.75, { mat: 'board', col: fr });
+  for (const f of ['F', 'B', 'L', 'R'] as Side[]) K.wins(r, f, F + 4.2, f === 'F' || f === 'B' ? 4 : 3, 1.5, 1.05, mul(fr, 0.7), 2);
+  K.quad(lo, 'F', -1.7, 1.7, F, F + 2.2, 0.04, INSIDE, 0.7); for (const u of [-1.7, 0, 1.7]) K.quad(lo, 'F', u - 0.05, u + 0.05, F, F + 2.2, 0.07, C(200, 202, 204));
+  for (const s of [-1, 1]) K.quad(lo, 'F', s * hu * 0.62 - 1.1, s * hu * 0.62 + 1.1, F + 0.85, F + 2, 0.04, GLASS, 0.7);
+  K.wins(lo, 'L', F + 1.45, 2, 1.4, 0.9, mul(fr, 0.7)); K.wins(lo, 'R', F + 1.45, 2, 1.4, 0.9, mul(fr, 0.7));
+  dais(K, 3.6, K.hv);
+};
+
+/** 谷川岳登山指導センター：クリーム色の平屋と、黒いスレートの切妻、入口の石段 */
+const center: Draw = (K, k) => {
+  const r = boxOf(K), { hu, hv, F } = K, E = k.eave!, fr = c3(k.t);
+  K.stone(r, F, 0.1, STONE);
+  K.mass(r, F, E, { mat: 'plain', col: c3(k.w) }, { col: c3(k.r), edge: mul(fr, 0.8), pitch: k.pitch!, along: 'u', ov: 0.8, th: 0.14 });
+  K.door(r, 'F', -hu * 0.2, F, 1.8, 2.1, fr, GLASS, 2, 0.6); K.wins(r, 'F', F + 1.5, 2, 1.8, 1.1, fr, 2, hu * 0.02, hu); K.wins(r, 'F', F + 1.5, 1, 1.6, 1.1, fr, 2, -hu, -hu * 0.42);
+  for (const [f, n] of [['B', 3], ['L', 2], ['R', 2]] as const) K.wins(r, f, F + 1.5, n, 1.5, 1, fr);
+  K.box(2.8, 0.14, 1.5, -hu * 0.2, F + 2.55, hv + 0.75, mul(fr, 0.8));
+  const g = K.g(-hu * 0.2, hv + 1.7), n = Math.max(1, Math.min(6, Math.round((F - g) / 0.19))); for (let i = 0; i < n; i++) K.box(2.4, 0.7, 0.36, -hu * 0.2, F - 0.35 - (i * (F - g)) / n - 0.02, hv + 0.18 + i * 0.34, mul(STONE, 0.94 + 0.1 * hash2(i, 2, 33)));
+};
+
+/** 一ノ倉沢の避難小屋とトイレ：草の生えた平らなコンクリートの屋根、白いガラスブロック、丸い壁と石張り */
+const bunker: Draw = (K, k) => {
+  const r = boxOf(K), { hu, hv, F } = K, E = k.eave!, w = c3(k.w), top = K.winter ? SNOW : c3(k.r), BLOCK = C(222, 232, 230);
+  K.stone(r, F, 0.2, STONE);
+  for (const f of ['F', 'B', 'L', 'R'] as Side[]) K.face(r, f, F, () => F + E, { mat: 'plain', col: w, k: 0.86 });
+  // 屋根：厚いコンクリートのふちと、上の草
+  const o = 0.55; K.box(2 * hu + 2 * o, 0.42, 2 * hv + 2 * o, 0, F + E + 0.12, 0, mul(w, 1.05)); K.box(2 * hu + 2 * o - 0.5, 0.2, 2 * hv + 2 * o - 0.5, 0, F + E + 0.36, 0, top);
+  if (!K.winter) for (let i = 0; i < 70; i++) { const u = (hash2(i, 1, 91) - 0.5) * 2 * (hu + 0.2), v = (hash2(i, 2, 91) - 0.5) * 2 * (hv + 0.2), h = 0.18 + 0.3 * hash2(i, 3, 91); K.box(0.4, h, 0.34, u, F + E + 0.42 + h / 2, v, mul(top, 0.78 + 0.4 * hash2(i, 4, 91)), 0, i); }
+  // 石張りの帯：下 1 m
+  for (const f of ['F', 'L', 'R'] as Side[]) { const L = f === 'F' ? hu : hv, m = Math.round((2 * L) / 0.62); for (let j = 0; j < 2; j++) for (let i = 0; i < m; i++) { const a = -L + (2 * L * i) / m + 0.03, b = -L + (2 * L * (i + 1)) / m - 0.03; K.quad(r, f, a, b, F + j * 0.5 + 0.02, F + j * 0.5 + 0.47, 0.05, mul(STONE, 0.78 + 0.34 * hash2(i, j, 92))); } }
+  // 白いガラスブロックの窓（近くで格子が見える）
+  const block = (f: Side, a: number, b: number) => { const n = Math.round((b - a) / 0.4), m = 3; for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) K.quad(r, f, a + ((b - a) * i) / n + 0.02, a + ((b - a) * (i + 1)) / n - 0.02, F + 1.2 + j * 0.42, F + 1.58 + j * 0.42, 0.06, mul(BLOCK, 0.94 + 0.1 * hash2(i, j, 93)), 0); };
+  block('F', -hu + 0.6, -hu * 0.52); block('F', hu * 0.06, hu * 0.34); block('L', -hv * 0.6, hv * 0.6); block('R', -hv * 0.6, hv * 0.6); block('B', -hu * 0.6, -hu * 0.2); block('B', hu * 0.2, hu * 0.6);
+  // 夜も明かりはつかない（無人）
+  // 入口：避難小屋（左）と、トイレ 2 つ（右）
+  for (const [u, d] of [[-hu * 0.3, 1], [hu * 0.5, 0.7], [hu * 0.82, 0.7]] as const) K.quad(r, 'F', u - d, u + d, F, F + 2.2, 0.07, INSIDE, 0);
+  // トイレの前の、丸い目隠しの壁
+  const R = 2.3, cu = hu * 0.66, n = 12; for (let i = 0; i < n; i++) { const a = 0.25 + ((Math.PI - 0.5) * (i + 0.5)) / n; K.box((R * (Math.PI - 0.5)) / n + 0.06, 2.3, 0.2, cu + Math.cos(a) * R * 1.15, F + 1.05, hv + 0.35 + Math.sin(a) * R, mul(w, 1.08), 0, Math.PI / 2 - a); }
+};
+
+const FORMS: Record<NonNullable<FujiLook['form']>, Draw> = { house, chaya, open: openRoof, temple, gate, stupa, dome, agable, kuma, pergola, box: boxy, hogyo, miyama, barrel, eki, shiryo, center, bunker };
 export function takaoBlock(hb: HutBox, info: BlockInfo, t: Terrain): HutBuild {
   const K = new Carpenter(hb, t, info.front), k = info.def.fj!;
   return K.done(FORMS[k.form ?? 'house'](K, k) ?? undefined);

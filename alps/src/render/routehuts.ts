@@ -2122,4 +2122,4 @@ function put(b: Buf, hb: HutBox, geo: THREE.BufferGeometry, t: Terrain) {
   }
   geo.dispose();
 }
-export const isRouteBld = (own?: string) => !!own && (!!OWN[own] || own.startsWith('fj:') || own.startsWith('tk:') || own.startsWith('tz:'));
+export const isRouteBld = (own?: string) => !!own && (!!OWN[own] || own.startsWith('fj:') || own.startsWith('tk:') || own.startsWith('tz:') || own.startsWith('tn:'));

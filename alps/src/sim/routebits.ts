@@ -7,6 +7,7 @@ import { bldsNear } from './buildings.ts';
 import { fujiBits } from './fujiroad.ts';
 import { takaoBits, takaoSolid } from './takaoroad.ts';
 import { tanzawasanBits } from './tanzawasan.ts';
+import { ichinokuraBits } from './ichinokura.ts';
 
 /** 緯度・経度と、登りの向き（方位、度） */
 type At = readonly [lat: number, lon: number, az: number];
@@ -319,6 +320,7 @@ export function routeBits(t: Terrain): RouteBit[] {
   if (R === 'fuji') return fujiBits(t);
   if (R === 'takao') return takaoBits(t);
   if (R === 'tanzawa') out.push(...tanzawasanBits(t));
+  if (R === 'tanigawa') out.push(...ichinokuraBits(t));
   const free = (x: number, z: number) => !t.huts.some((h) => insideHut(h, x, z, 0.6)) && !bldsNear(t, x, z, 1).some((h) => insideHut(h, x, z, 0.6));
   for (const q of DEFS[R] ?? []) {
     const p = q.kind === 'gabion' || q.bend ? along(t, q) : besideXZ(t.meta, q.at, q.off, q.on);

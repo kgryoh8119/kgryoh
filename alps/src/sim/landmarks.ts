@@ -10,6 +10,7 @@ import { tasClear } from './tashiro.ts';
 import { OKU_YARD, TORII, okuSolids } from './okumiya.ts';
 import { KAMI_BUSES, KAMI_CARS, KAMI_FENCES, KAMI_PLAZA, KAMI_TABLES, OWN_BOARD, kamiSolids, offAz } from './kamiterm.ts';
 import type { CoreJson } from './data.ts';
+import { ICHINOKURA_YARDS, yardLL } from './ichiyards.ts';
 import { clamp, smoothstep } from './noise.ts';
 import { TONO_AT, practiceOf } from './practice.ts';
 import { layoutTono, tonoOpen, type Tono } from './tonodake.ts';
@@ -329,10 +330,13 @@ const DEFS: Partial<Record<RegionId, Def>> = {
       { pts: [[36.83145, 138.94092], [36.8322, 138.9365], [36.83295, 138.931]], w: 16, n: 3 },
     ],
     // 一ノ倉沢出合の河原：沢が開けて、正面に岩壁が見える（木のない幅は推定）
-    clear: [{ a: [36.84748, 138.94279], b: [36.8472, 138.9393], r: 26 }],
+    clear: [{ a: [36.8474, 138.94293], b: [36.84681, 138.94178], r: 14 }, { a: [36.84681, 138.94178], b: [36.8455, 138.9366], r: 16 }, { a: [36.84105, 138.9525], b: [36.84010, 138.95045], r: 8 }],
+    plazas: [
+      { at: [36.836025, 138.961303], r: 16, kind: 'asphalt', rect: [9, 15, 2.97] }, // 山岳資料館の下の、舗装の駐車場
+      ...ICHINOKURA_YARDS.filter((q) => q.kind !== 'grass').map((q) => ({ at: yardLL(q), r: Math.max(q.hw, q.hd), kind: q.kind as PlazaKind, rect: [q.hw, q.hd, Math.PI - (q.az * Math.PI) / 180] as [number, number, number] })),
+    ],
     styles: [
       { at: [36.81831, 138.95031], kind: 'station', h: 11 }, // 天神平駅
-      { at: [36.83649, 138.9615], kind: 'station', h: 9 }, // 土合口駅（どの建物かは推定）
       { at: [36.83655, 138.96241], kind: 'station', h: 10 },
       { at: [36.83687, 138.96288], kind: 'big', h: 16 }, // 谷川岳ベースプラザと見られる大きな建物（推定）
       { at: [36.81564, 138.94608], kind: 'station', h: 5 }, // 天神峠駅

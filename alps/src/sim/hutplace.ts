@@ -6,6 +6,8 @@ import { ROUTE_YARDS, besideXZ } from './routebits.ts';
 import { FUJI_BLDS, FUJI_SITES } from './fujihuts.ts';
 import { TAKAO_BLDS, TAKAO_SITES } from './takaohuts.ts';
 import { TANZAWA_BLDS, TANZAWA_SITES } from './tanzawasan.ts';
+import { TANIGAWA_BLDS } from './ichinokura.ts';
+import { ICHINOKURA_YARDS } from './ichiyards.ts';
 import { hutSite, HELIPADS, type HutSite, type SiteBlock, type SiteDeck, type SiteYard, type YardEdge } from './hutsites.ts';
 
 /** 入口の階より下の階（斜面の低い側だけ）。u は幅、v は長さの向きの範囲 */
@@ -226,6 +228,10 @@ export function prepareHutSites(meta: { lonW: number; latN: number; mLon: number
       add({ x, z, rot, hw: b.W / 2, hd: b.L / 2, y: b.floor - 0.15, kind: 'cut', r: 0 });
     }
     // 道のわきの小さな広場（routebits.ts）
+    if (region === 'tanigawa') for (const q of ICHINOKURA_YARDS) {
+      const c = besideXZ(meta, [...q.at, q.az], 0), p = besideXZ(meta, [...q.at, q.az], q.off);
+      add({ x: p.x, z: p.z, rot: Math.atan2(p.dx, p.dz), hw: q.hw, hd: q.hd, y: nat(c.x, c.z) + q.dy, kind: 'flat', r: 0, g: q.g });
+    }
     for (const q of ROUTE_YARDS) if (q.region === region) {
       const c = besideXZ(meta, q.at, 0), p = besideXZ(meta, q.at, q.off, q.on);
       add({ x: p.x, z: p.z, rot: Math.atan2(p.dx, p.dz), hw: q.hw, hd: q.hd, y: nat(c.x, c.z) + q.dy, kind: 'flat', r: 0, g: q.g });
@@ -318,6 +324,7 @@ export function prepareHutSites(meta: { lonW: number; latN: number; mLon: number
     if (region === 'fuji') fujiPads([FUJI_SITES, FUJI_BLDS]);
     if (region === 'takao') fujiPads([TAKAO_SITES, TAKAO_BLDS]);
     if (region === 'tanzawa') fujiPads([TANZAWA_SITES, TANZAWA_BLDS]);
+    if (region === 'tanigawa') fujiPads([TANIGAWA_BLDS]);
     routePads();
     return S;
   }

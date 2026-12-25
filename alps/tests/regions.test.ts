@@ -1,4 +1,5 @@
 // 練習の山（高尾・陣馬、丹沢、谷川岳）：地形が読める、山頂の高さが公表の標高に近い、コースがつながり標準の時間とかけ離れない、歩き切れる
+import { ICHINOKURA_YARDS, yardLL } from '../src/sim/ichiyards.ts';
 import { HUT_DEM } from '../src/sim/hutdem.ts';
 import { describe, it, expect, beforeAll } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
@@ -60,11 +61,11 @@ for (const R of PRACTICE) {
 
     it('山域の印と、北アルプスだけの物（穂先・ヘリポート）がないこと', () => {
       // 北アルプスの小屋の敷地（細かい標高・整地）が、座標だけでほかの山域の地形に混ざらない
-      // （丹沢は、塔ノ岳の山頂の標高と、大倉尾根の小屋・道ばたの広場の整地だけを持つ。谷川岳は小屋と駅の整地だけ）
+      // （丹沢は、塔ノ岳の山頂の標高と、大倉尾根の小屋・道ばたの広場の整地だけを持つ。谷川岳は小屋と駅、一ノ倉沢への道の建物と広場の整地だけ）
       const own = HUT_DEM.filter((d) => d.region === R.id);
       expect(own.map((d) => d.name)).toEqual(R.id === 'tanzawa' ? ['塔ノ岳'] : []);
       expect(t.sites?.dems.map((d) => [d.x0, d.z0])).toEqual(own.map((d) => [d.x0, d.z0]));
-      expect(t.sites?.boxes.size! > 0).toBe(R.id !== 'tanigawa');
+      expect(t.sites?.boxes.size!).toBeGreaterThan(0);
       const near = [...terracesOf(R.id), ...ROUTE_BLDS.filter((b) => b.region === R.id).map((b) => bldXZ(b, t.meta)), ...ROUTE_YARDS.filter((q) => q.region === R.id).map((q) => besideXZ(t.meta, q.at, q.off, q.on))];
       // 富士山は、小屋と五合目・山頂の建物の整地（tests/fujiroad.test.ts で確かめる）
       expect(t.sites!.pads.length).toBeGreaterThan(0);
@@ -72,6 +73,7 @@ for (const R of PRACTICE) {
       if (R.id === 'takao') near.push(...t.blds.filter((b) => b.own?.startsWith('tk:')), ...Object.keys(TAKAO_SITES).map((n) => placeByName(t, n)!));
       // 丹沢は、みやま山荘と丹沢山のトイレの整地
       if (R.id === 'tanzawa') near.push(...t.blds.filter((b) => b.own?.startsWith('tz:')), t.huts.find((h) => h.name === 'みやま山荘')!);
+      if (R.id === 'tanigawa') near.push(...t.blds.filter((b) => b.own?.startsWith('tn:')), ...ICHINOKURA_YARDS.map((q) => { const [lat, lon] = yardLL(q); return { x: (lon - t.meta.lonW) * t.meta.mLon, z: (t.meta.latN - lat) * t.meta.mLat }; }));
       if (R.id !== 'fuji') for (const p of t.sites!.pads) expect(near.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 14), `${p.x.toFixed(0)},${p.z.toFixed(0)}`).toBe(true);
       expect(t.region.id).toBe(R.id);
       expect(t.yari ?? null).toBeNull();

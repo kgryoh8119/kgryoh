@@ -90,6 +90,8 @@ export const ROUTE_DROP: { region: RegionId; x: number; z: number }[] = [
   { region: 'alps', x: 1110.9, z: 15514.8 }, { region: 'alps', x: 9411.5, z: 19251.2 }, { region: 'alps', x: 9418, z: 19253.1 },
   // 熊穴沢の避難小屋の南の、18×10 m の外形：空中写真には建物がなく、低い木の茂みだけ
   { region: 'tanigawa', x: 4544.9, z: 7204.3 },
+  // 土合口駅のまわりと一ノ倉沢出合の外形は、空中写真とずれて森の中にある。空中写真の位置へ作り直す（ichinokura.ts）
+  { region: 'tanigawa', x: 6816, z: 5715 }, { region: 'tanigawa', x: 6774, z: 5750 }, { region: 'tanigawa', x: 6793, z: 5685 }, { region: 'tanigawa', x: 5154, z: 4557 },
 ];
 
 type Meta = { lonW: number; latN: number; mLon: number; mLat: number };

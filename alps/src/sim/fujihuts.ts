@@ -40,7 +40,7 @@ export interface FujiLook {
   raw?: boolean;
   // ---- ここから下は高尾（takaohuts.ts）
   /** 形の種類（render/takaohuts.ts の FORMS） */
-  form?: 'house' | 'chaya' | 'open' | 'temple' | 'gate' | 'stupa' | 'dome' | 'agable' | 'kuma' | 'pergola' | 'box' | 'hogyo' | /** みやま山荘 */ 'miyama' | /** かまぼこ屋根の波板の小屋 */ 'barrel';
+  form?: 'house' | 'chaya' | 'open' | 'temple' | 'gate' | 'stupa' | 'dome' | 'agable' | 'kuma' | 'pergola' | 'box' | 'hogyo' | /** みやま山荘 */ 'miyama' | /** かまぼこ屋根の波板の小屋 */ 'barrel' | /** 谷川岳：土合口駅・山岳資料館・登山指導センター・一ノ倉沢の避難小屋 */ 'eki' | 'shiryo' | 'center' | 'bunker';
   /** 柱の間（m）・のぼりの数・店の前の骨組みの奥行き・斜面へ張り出すデッキの奥行き */
   bay?: number;
   nobori?: number;

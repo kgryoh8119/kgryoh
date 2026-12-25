@@ -229,6 +229,26 @@ const BIT_TANIGAWA: Partial<Record<RouteBitKind, Row>> = {
   stick: ['岩の名前の白木の棒', 'estimated', '天狗の留まり場・天神ザンゲ・ザンゲ岩・ラクダの背に、石で囲んだ白木の棒の板があることは写真から。細かい位置は推定', ['pics']],
   board: ['案内の板', 'estimated', '板があることと字は 2025 年 10 月の写真から。位置と大きさは推定', ['pics']],
 };
+/** 一ノ倉沢への道（ichinokura.ts） */
+const HUT_ICHINOKURA: Record<string, Row> = {
+  'tn:eki': ['土合口駅', 'verified', '灰色の波板の大きな屋根（約 53×15 m）の位置・大きさ・向きは空中写真から。軒と棟の高さ、窓と入口の並び、ゴンドラの出入りする口の大きさは推定', ['photo', 'yamap']],
+  'tn:shiryo': ['谷川岳山岳資料館', 'verified', '妻を道へ向けた 2 階建てで、上が白・下が茶色の横板、1 階にガラス戸があることは記録の写真、位置と大きさは空中写真から。高さと窓の数は推定', ['photo', 'yamap']],
+  'tn:center': ['谷川岳登山指導センター', 'verified', 'クリーム色の壁、黒いスレートの切妻の平屋、入口の石段は記録の写真、位置と大きさ（約 21×10 m）は空中写真から。高さ、窓の並びは推定', ['photo', 'yamap']],
+  'tn:hinan': ['一ノ倉沢の避難小屋とトイレ', 'verified', '草の生えた平らなコンクリートの屋根、白いガラスブロック、丸い壁、石張りは記録の写真、位置と向きは空中写真から。高さ、入口の並び、ガラスブロックの数は推定', ['photo', 'yamap']],
+};
+const BIT_ICHINOKURA: Partial<Record<RouteBitKind, Row>> = {
+  postbox: ['登山指導センターの前の登山ポスト', 'estimated', '赤い屋根の木の箱があることは記録の写真から。細かい位置と大きさは推定', ['yamap']],
+  spring: ['登山指導センターのわきの湧き水', 'estimated', '水が出ていることは記録の写真から。位置と石の形は推定', ['yamap']],
+  kuruma: ['車止めの門', 'estimated', '黒い鉄の腕の門があることは記録の写真から。開いた姿にしてある。位置（±15 m）と長さは推定', ['yamap']],
+  benchi: ['休憩ポイントの背もたれのベンチ', 'estimated', '休憩ポイントが 3 か所あり、砂利の広場にベンチと札があることは記録の写真から。広場の大きさと、道のどちら側かは推定', ['yamap']],
+  guide: ['屋根つきの案内図', 'estimated', '1 つ目の休憩ポイントに大きな案内図があることは記録の写真から。絵と字は写していない。大きさは推定', ['yamap']],
+  ishigaki: ['道の山側の石垣と、沢の渡りの低い石の壁', 'estimated', '石垣がとぎれとぎれに続くことと、沢を渡る所に丸石の低い壁があることは記録の写真から。5 か所の始まりと終わり、高さは推定', ['yamap']],
+  seat: ['マチガ沢の手前と一ノ倉沢出合の長いベンチ', 'estimated', 'どちらの広場にも長い木のベンチが並ぶことは記録の写真と空中写真から。数（8 台ずつ）と向きは推定', ['photo', 'yamap']],
+  rope: ['マチガ沢の手前の広場の杭とロープ', 'estimated', '広場のふちに低い杭とロープがあることは記録の写真から。続く長さは推定', ['yamap']],
+  boulder: ['沢の岩', 'estimated', 'マチガ沢に高さ約 5 m の大きな岩があることは記録の写真から。その形と、ほかの岩の数・位置は推定', ['yamap']],
+  mokusaku: ['一ノ倉沢出合の木の柵', 'estimated', '舗装の先に木の柵と通行止めの標識があることは記録の写真から。長さは推定', ['yamap']],
+  board: ['一ノ倉沢への道の標識と札', 'estimated', '「巌剛新道登山口」「マチガ沢出合 標高835m」などの標識があることは記録の写真から。板の大きさ、細かい位置、注意の札の言葉は推定', ['yamap']],
+};
 /** 道ばたの小物（routebits.ts）：まとめて 1 か所に書く */
 const BIT: Partial<Record<RouteBitKind, Row>> = {
   disc: ['岳沢の番号札', 'estimated', '登山口から岳沢小屋まで、丸い木の札が 10 番から 1 番へ減っていくことは記録の写真から。10・7・1 番の場所は写真と目印から、ほかの番号は間を等しく割った推定', ['yamap']],
@@ -449,12 +469,14 @@ function all(t: Terrain): Omit<Evidence, 'd'>[] {
   if (t.region.id === 'tanzawa') { const p = placeByName(t, 'みやま山荘'), b = t.blds.find((q) => q.own === 'tz:wc'); if (p) put(p.x, p.z, HUT_TANZAWASAN.みやま山荘); if (b) put(b.x, b.z, HUT_TANZAWASAN['tz:wc']); }
   // 小物は、同じ種類の物が 150 m より離れるごとに 1 つ
   const B = t.region.id === 'tanigawa' ? BIT_TANIGAWA : t.region.id === 'tanzawa' ? BIT_TANZAWA : t.region.id === 'fuji' ? BIT_FUJI : t.region.id === 'takao' ? BIT_TAKAO : BIT;
-  const J = t.region.id === 'alps' ? { ...BIT_SUGOROKU, ...BIT_JONEN } : t.region.id === 'tanzawa' ? BIT_TANZAWASAN : {}, local = (x: number, z: number, k: RouteBitKind) => (t.region.id === 'tanzawa' ? (z < 4080 ? BIT_TANZAWASAN[k] : undefined) : t.region.id !== 'alps' ? undefined : inJonen(x, z) ? BIT_JONEN[k] : inSugoroku(x) ? BIT_SUGOROKU[k] : undefined);
+  const J = t.region.id === 'alps' ? { ...BIT_SUGOROKU, ...BIT_JONEN } : t.region.id === 'tanzawa' ? BIT_TANZAWASAN : t.region.id === 'tanigawa' ? BIT_ICHINOKURA : {}, local = (x: number, z: number, k: RouteBitKind) => (t.region.id === 'tanzawa' ? (z < 4080 ? BIT_TANZAWASAN[k] : undefined) : t.region.id === 'tanigawa' ? (x > 5050 && z < 5760 ? BIT_ICHINOKURA[k] : undefined) : t.region.id !== 'alps' ? undefined : inJonen(x, z) ? BIT_JONEN[k] : inSugoroku(x) ? BIT_SUGOROKU[k] : undefined);
   for (const k of [...new Set([...Object.keys(B), ...Object.keys(J)])] as RouteBitKind[]) {
     const at: { x: number; z: number }[] = [];
     for (const q of t.marks?.things ?? []) if (q.kind === k && !at.some((p) => Math.hypot(p.x - q.x, p.z - q.z) < 150)) { const row = local(q.x, q.z, k) ?? B[k]; if (row) { at.push(q); put(q.x, q.z, row); } }
   }
   if (t.region.id === 'tanigawa') {
+    for (const b of t.blds) if (b.own && HUT_ICHINOKURA[b.own]) put(b.x, b.z, HUT_ICHINOKURA[b.own]);
+    for (const [y, x, r] of [[36.8470, 138.94243, ['一ノ倉沢の河原', 'verified', '出合は橋がなく、舗装が沢を横切る。河原の広がりは空中写真から（±4 m）。水の量は推定', ['photo', 'yamap']]], [36.84085, 138.9522, ['マチガ沢の河原', 'verified', '橋はなく、舗装が河原を横切る。河原の広がりは空中写真から（±4 m）', ['photo', 'yamap']]]] as [number, number, Row][]) { const p = ll(y, x); put(p.x, p.z, r); }
     for (const q of rocksOf(t)) put(...rockMid(t, q), ROCK_TANIGAWA[q.name ?? 'ラクダの背のこぶ']);
     const p = ll(36.833, 138.9306); put(p.x, p.z, ['肩の広場', 'verified', 'ササのない砂利の広場の形は、空中写真をなぞった（誤差 3〜5 m）。地面の高さは 5 m 標高から', ['photo', 'dem5']]);
     for (const n of ['トマの耳', 'オキの耳']) { const k = placeByName(t, n), s = k?.top ?? k; if (s) put(s.x, s.z, [`${n}の柱`, 'estimated', '角材の柱に白い縦の字、黄色い頭と、まわりの岩・土の色は 2025 年 10 月と 2026 年 5 月の写真から。柱と岩の寸法、細かい位置は推定。山頂の高さは標識に合わせた', ['pics']]); }
