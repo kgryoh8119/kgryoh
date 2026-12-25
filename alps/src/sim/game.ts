@@ -60,7 +60,7 @@ import { seasonOf } from './regions.ts';
 import { dayOfYear, sunPosition, daylight, withDate, withFall, type Fall, type SeasonId } from './season.ts';
 import { hutStaffed, clinicOpen, PARK_RULE, type HutInfo } from './huts.ts';
 import { closedText } from './hutopen.ts';
-import { say, clockText, holdFor } from './log.ts';
+import { say, clockText, holdFor, degText } from './log.ts';
 import { heldNow, newHold, skipHold, stepHold, strollRate } from './hold.ts';
 import { glare, nearLight } from './moon.ts';
 import { newTrip, stepTrip } from './trip.ts';
@@ -2102,7 +2102,7 @@ function sleepUntil(s: GameState, o: {
     where: o.where, style: o.style, from, to: s.hours, hours: s.hours - from, quality,
     minTemp: Number.isFinite(minTemp) ? minTemp : 0, notes,
   };
-  say(s, `${clockText(s.clock)} 起床（${o.where}）。眠りの質 ${Math.round(quality * 100)}%・最低気温 ${r.minTemp.toFixed(0)}℃`, quality > 0.6 ? 'good' : 'warn', 3);
+  say(s, `${clockText(s.clock)} 起床（${o.where}）。眠りの質 ${Math.round(quality * 100)}%・最低気温 ${degText(r.minTemp)}℃`, quality > 0.6 ? 'good' : 'warn', 3);
   return r;
 }
 

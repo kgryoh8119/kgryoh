@@ -11,6 +11,7 @@
     "test:quick": "vitest run --exclude tests/courses.test.ts",
     "test:courses": "vitest run tests/courses.test.ts",
     "typecheck": "tsc --noEmit",
+    "fuzz": "node --no-warnings --experimental-transform-types --import ./scripts/fuzz/noinstall.mjs scripts/fuzz/fuzz.mts",
     "relief": "node scripts/relief.mjs",
     "verify": "vite build && node scripts/verify.mjs"
   },

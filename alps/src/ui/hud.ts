@@ -8,7 +8,7 @@ import { wbgtLabel } from '../sim/heat.ts';
 import { HOT, legNotes } from '../sim/legs.ts';
 import { DOW, dayOf, tentFull } from '../sim/crowd.ts';
 import { clamp } from '../sim/noise.ts';
-import { clockText } from '../sim/log.ts';
+import { clockText, degText } from '../sim/log.ts';
 import { dateText } from '../sim/season.ts';
 import { WEATHER } from '../sim/weather.ts';
 import { PACE } from '../sim/body.ts';
@@ -416,7 +416,7 @@ export function createHud(o: HudOpts): Hud {
         ...(p.baby !== undefined ? [['赤ちゃん', p.baby > 70 ? 'ご機嫌' : p.baby > 30 ? 'ふつう' : 'ぐずっている（休んであやそう）'] as [string, string]] : []),
       ])));
       sheetBody.append(sec('まわり', kv([
-        ['気温', `${s.env.airC.toFixed(0)}℃（体感 ${s.env.feelOut.toFixed(0)}℃）`],
+        ['気温', `${degText(s.env.airC)}℃（体感 ${degText(s.env.feelOut)}℃）`],
         ['風', `${s.env.windOut.toFixed(0)} m/s`],
         ...(s.heat.wbgt >= 21 ? [['暑さ指数', `${s.heat.wbgt.toFixed(0)}（${wbgtLabel(s.heat.wbgt)}）`] as [string, string]] : []),
         ['足もと', `${s.env.surfName}・斜度 ${s.env.slopeDeg.toFixed(0)}°`],
@@ -810,7 +810,7 @@ export function createHud(o: HudOpts): Hud {
       <table>
         <tr><td>過ごした時間</td><td>${(r.hours).toFixed(1)} 時間（${esc(clockText(r.from % 24))}〜）</td></tr>
         <tr><td>眠りの質</td><td>${Math.round(r.quality * 100)}%</td></tr>
-        <tr><td>夜の最低気温</td><td>${r.minTemp.toFixed(0)}℃</td></tr>
+        <tr><td>夜の最低気温</td><td>${degText(r.minTemp)}℃</td></tr>
       </table>
       ${r.notes.length ? `<p class="note">${r.notes.map(esc).join('<br>')}</p>` : ''}
       <div class="col"><button class="primary" id="mOk">出発の準備をする</button></div>`;
@@ -869,7 +869,7 @@ export function createHud(o: HudOpts): Hud {
       $('date').textContent = `${dateText(s.season, s.day)}（${DOW[wd.dow]}${wd.off && wd.dow < 5 ? '・休' : ''}）・${s.day + 1}日目`;
       const w = WEATHER[s.weather.kind];
       $('wxIcon').textContent = s.light < 0.25 && s.weather.kind === 'clear' ? '🌙' : w.icon;
-      $('wxTxt').innerHTML = `${esc(w.label)} ${s.env.airC.toFixed(0)}℃<br><small>体感 ${s.env.feelOut.toFixed(0)}℃・風 ${s.env.windOut.toFixed(0)} m/s</small>`;
+      $('wxTxt').innerHTML = `${esc(w.label)} ${degText(s.env.airC)}℃<br><small>体感 ${degText(s.env.feelOut)}℃・風 ${s.env.windOut.toFixed(0)} m/s</small>`;
       [$('alt').textContent, $('altU').textContent] = height(p.y);
       const sc = $('btnScale');
       const cap = !s.slowReason && !s.held && !!s.scaleCap && s.scaleCap < s.timeScale, held = !s.slowReason && s.timeScale > 1 ? s.held : null;

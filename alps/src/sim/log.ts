@@ -1,5 +1,8 @@
 import type { GameState, LogEntry } from './state.ts';
 
+/** 気温の数字。-0.4℃ を「-0」にしない（toFixed(0) は「-0」と書く） */
+export const degText = (c: number) => String(Math.round(c) || 0);
+
 /** 記録に残し、必要なら画面中央にも大きく出す */
 export function say(s: GameState, text: string, level: LogEntry['level'] = 'info', banner = 0) {
   const entry: LogEntry = { t: s.t, clock: s.clock, day: s.day, text, level };
