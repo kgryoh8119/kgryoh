@@ -73,5 +73,5 @@ export function goodParts(t: Terrain, hut: string): GoodPart[] {
   }
   return out;
 }
-/** 外に出ているか：机は、小屋が開いている日だけ */
-export const goodShown = (t: Terrain, hut: string, g: HutGood) => g.k !== 'table' || outAt(t, hut);
+/** 外に出ているか：机と丸い石の席は、小屋が開いている日だけ */
+export const goodShown = (t: Terrain, hut: string, g: HutGood) => (g.k !== 'table' && g.k !== 'ring') || outAt(t, hut);

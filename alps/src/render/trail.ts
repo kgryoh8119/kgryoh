@@ -824,7 +824,7 @@ export function buildTrailDetail(
   const pads: { x: number; z: number; r: number; y: number }[] = [];
   for (const h of t.helipads) {
     if (Math.hypot(h.x - px, h.z - pz) > DETAIL_R + 100 || !inNear(h.x, h.z, 10)) continue;
-    pads.push({ x: h.x, z: h.z, r: h.r, y: buildHelipad(sb, h, h.y) });
+    pads.push({ x: h.x, z: h.z, r: h.r, y: buildHelipad(sb, h, h.y, snowAt(t, h.x, h.z) > 0.3) });
   }
   // 槍の穂先（細かい地面を描いているときだけ）
   const YP = t.patch;

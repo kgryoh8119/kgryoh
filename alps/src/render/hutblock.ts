@@ -1,7 +1,7 @@
 // 実物の外形から置いた小屋の棟（sim/hutsites.ts の表、sim/hutplace.ts の床と下の階）。
 // 入口の階を高い側の地面に合わせ、低い側には下の階の壁を見せて、残りを石垣で受ける
 import * as THREE from 'three';
-import { heightAt, trailDistAt, type HutBox, type Terrain } from '../sim/terrain.ts';
+import { heightAt, snowAt, trailDistAt, type HutBox, type Terrain } from '../sim/terrain.ts';
 import type { BlockInfo, Deck } from '../sim/hutplace.ts';
 import { hash2 } from '../sim/trees.ts';
 import { outAt } from '../sim/hutopen.ts';
@@ -218,14 +218,16 @@ export function deckGeometry(P: Parts, hb: HutBox, d: Deck, t: Terrain) {
   const td = (u: number, v: number) => trailDistAt(t, ...world(u, v));
   const T = 1.2, nu = Math.max(1, Math.round((d.hw * 2) / T)), nv = Math.max(1, Math.round((d.hd * 2) / T)), tu = (d.hw * 2) / nu, tv = (d.hd * 2) / nv;
   const FLAG = C(160, 154, 144), YARD = t.season.id === 'winter' ? C(226, 231, 240) : C(172, 168, 160);
-  if (d.def.kind === 'stone') flagstones(P, d, FLAG, (u, v) => { if (inHut(u, v, -0.3)) return null; const [x, z] = loc(u, v); return [x, z]; });
+  /** 冬の深い雪の下：石畳は見えない。板のすき間も雪で埋まる */
+  const deep = snowAt(t, d.x, d.z) > 0.3 && t.season.id === 'winter';
+  if (d.def.kind === 'stone' && !deep) flagstones(P, d, FLAG, (u, v) => { if (inHut(u, v, -0.3)) return null; const [x, z] = loc(u, v); return [x, z]; });
   for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
     const u = -d.hw + (i + 0.5) * tu, v = -d.hd + (j + 0.5) * tv;
     if (inHut(u, v, -0.3)) continue;
     const k = hash2(i + Math.round(d.x), j + Math.round(d.z), 51);
     if (d.def.kind === 'gravel' || d.def.kind === 'stone') { /* 地面のまま・上で敷いた */ }
     else if (d.def.kind === 'yard') box(tu, 0.14, tv, u, d.y - 0.03, v, YARD.clone().multiplyScalar(0.9 + 0.12 * hash2((i + Math.round(d.x)) >> 1, (j + Math.round(d.z)) >> 1, 53) + 0.05 * k));
-    else for (let q = 0; q < 4; q++) box(tu - 0.01, 0.12, tv / 4 - 0.02, u, d.y - 0.01, v + ((q + 0.5) / 4 - 0.5) * tv, PLANK.clone().multiplyScalar(0.84 + 0.26 * hash2(i, j * 4 + q, 52)));
+    else for (let q = 0; q < 4; q++) box(tu - (deep ? -0.02 : 0.01), 0.12, tv / 4 - (deep ? -0.02 : 0.02), u, d.y - 0.01, v + ((q + 0.5) / 4 - 0.5) * tv, PLANK.clone().multiplyScalar(0.84 + 0.26 * hash2(i, j * 4 + q, 52)));
     // ふちの下：石垣（ならした土の面を隠す）
     for (const [eu, ev, on] of [[1, 0, i === nu - 1], [-1, 0, i === 0], [0, 1, j === nv - 1], [0, -1, j === 0]] as [number, number, boolean][]) {
       if (!on) continue;

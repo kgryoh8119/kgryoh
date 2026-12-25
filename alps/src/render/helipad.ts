@@ -8,7 +8,7 @@ const C = (r: number, g: number, b: number) => new THREE.Color().setRGB(r / 255,
 const CONC = C(196, 190, 180), RING = C(178, 172, 162), WHITE = C(236, 234, 226), GRAVEL = C(146, 138, 126), PLANK = C(186, 178, 164), BLUE = C(120, 178, 206);
 
 /** 描いて、床の高さを返す。y はならした地面の高さ */
-export function buildHelipad(g: GeoBuf, h: Helipad, y: number): number {
+export function buildHelipad(g: GeoBuf, h: Helipad, y: number, /** 雪の下で、印も小石も見えない */ buried = false): number {
   const { x, z, r } = h;
   const UP: [number, number, number] = [0, 1, 0];
   /** 平らな円の輪（内 r0・外 r1） */
@@ -21,6 +21,7 @@ export function buildHelipad(g: GeoBuf, h: Helipad, y: number): number {
   };
   /** H の印：縦の棒は (dx, dz) の向き */
   const mark = (len: number, gap: number, w: number, top: number, dx: number, dz: number, c: THREE.Color, th = 0.03) => {
+    if (buried) return;
     for (const s of [-1, 1]) g.box([x + dz * s * gap, top, z - dx * s * gap], [dx, 0, dz], UP, len / 2, th, w / 2, c);
     g.box([x, top, z], [dz, 0, -dx], UP, gap, th, w / 2, c);
   };
@@ -33,6 +34,7 @@ export function buildHelipad(g: GeoBuf, h: Helipad, y: number): number {
   }
   // 砂利をならした面（周りより明るい）。地面とほぼ同じ高さ
   if (h.style === 'gravel' || h.style === 'lines' || h.style === 'blue') {
+    if (buried) return y;
     // 印のない砂利の平地：円盤にせず、小石をまばらに散らす（ふちほど少ない）。平地そのものは、ならした地面の色で見せる
     for (let i = 0; i < 90; i++) {
       const a = hash2(i, 11, 2) * 6.283, d = r * 1.15 * Math.sqrt(hash2(i, 12, 2)), q = hash2(i, 13, 2);
