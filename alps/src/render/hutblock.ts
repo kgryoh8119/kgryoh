@@ -11,6 +11,7 @@ import { C, P0 } from './hutcolor.ts';
 import { sansoGeometry } from './yarisanso.ts';
 import { routeBlock } from './routehuts.ts';
 import { fujiBlock } from './fujihuts.ts';
+import { takaoBlock } from './takaohuts.ts';
 import { yardGeometry } from './hutyard.ts';
 import { goodsGeometry } from './hutgoods.ts';
 
@@ -27,6 +28,7 @@ export function blockGeometry(hb: HutBox, info: BlockInfo, t: Terrain): HutBuild
   if (site.style === 'sanso') return sansoGeometry(hb, info, t);
   if (site.style === 'route') return routeBlock(hb, info, t);
   if (site.style === 'fuji') return fujiBlock(hb, info, t);
+  if (site.style === 'takao') return takaoBlock(hb, info, t);
   const P = new Parts();
   const winter = t.season.id === 'winter';
   const cs = Math.cos(hb.rot), sn = Math.sin(hb.rot);

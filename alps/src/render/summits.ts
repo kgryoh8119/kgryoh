@@ -156,6 +156,23 @@ export function makeSummitForm(pl: Place, t: Terrain, q: SummitSpots): THREE.Gro
     for (let k = 0; k < 4; k++) b.tri(k4[k], k4[(k + 1) % 4], tip, GRANITE, 1.05);
     const tx = [...(q.text ?? pl.name)], m = textFace(128, 832, '#c6c2b8', '#3a3732', (k) => { k.font = `bold 62px ${SERIF}`; tx.forEach((h, i) => k.fillText(h, 64, 42 + (i * 748) / Math.max(1, tx.length - 1))); });
     for (const r of [0, Math.PI]) sign(new THREE.Mesh(new THREE.PlaneGeometry(W * 1.9, H * 0.96), m), [Math.sin(q.yaw + r) * (W + 0.004), f + 0.18 + H / 2, Math.cos(q.yaw + r) * (W + 0.004)], q.yaw + r);
+  } else if (q.form === 'square') {
+    // 太い角柱の 2 面に板。頭に帽子
+    const [name, h2, plate, hs] = q.text!.split('|'), H = +hs, W = pl.name === '高尾山' ? 0.2 : 0.14, c = corner(W, W), body = new THREE.Color(pl.name === '高尾山' ? 0x8d867a : 0xb08c60), dark = new THREE.Color(0x2c2a28);
+    b.box([0, (Math.min(...c) - 0.3 + H) / 2, 0], [Math.cos(q.yaw) * W, 0, -Math.sin(q.yaw) * W], [0, (H - Math.min(...c) + 0.3) / 2, 0], [Math.sin(q.yaw) * W, 0, Math.cos(q.yaw) * W], body);
+    const k4 = ([[-W, -W], [W, -W], [W, W], [-W, W]] as const).map(([u, v]) => P(u * 1.14, H, v * 1.14)), tip = P(0, H + W * 0.55, 0); for (let k = 0; k < 4; k++) { b.tri(k4[k], k4[(k + 1) % 4], tip, pl.name === '高尾山' ? dark : body, 1.05); b.tri(k4[(k + 1) % 4], k4[k], tip, pl.name === '高尾山' ? dark : body, 0.9); }
+    for (let i = 0; i < 9; i++) { const a = i * 0.7 + 0.3, r = W + 0.24 + 0.06 * (i % 2); slab(b, P, q.yaw, Math.sin(a) * r, 0.05, Math.cos(a) * r, 0.14, 0.09, 0.11, ROCK[i % 4], 1, i * 1.3, 0.2); }
+    const ink = plate === '#e8e4d8' ? '#2a231c' : '#f2ede2', m = textFace(160, 768, plate, ink, (k) => { const f = name.length > 3 ? 104 : 122; k.font = `bold ${f}px ${SERIF}`; [...name].forEach((h, i) => k.fillText(h, 80, 76 + i * (f + 14))); k.font = `bold 40px ${SERIF}`; k.fillText(h2, 80, 720); });
+    const ph = Math.min(1.7, H * 0.72); for (const r of [0, Math.PI / 2, Math.PI, -Math.PI / 2].slice(0, 2)) sign(new THREE.Mesh(new THREE.PlaneGeometry(W * 1.62, ph), m), [Math.sin(q.yaw + r) * (W + 0.012), H - ph / 2 - 0.14, Math.cos(q.yaw + r) * (W + 0.012)], q.yaw + r);
+  } else if (q.form === 'rock') {
+    // 台石の上に、赤茶の自然石の碑。わきに丸い木の柱と白い札
+    const c = corner(0.75, 0.35), f = Math.max(...c), RED = new THREE.Color(0x8a5a48);
+    for (let i = 0; i < 7; i++) slab(b, P, q.yaw, -0.72 + i * 0.24, f + 0.06, (i % 2) * 0.12 - 0.06, 0.2, 0.18, 0.3, ROCK[i % 4], 0.9, i * 0.7, 0.12);
+    const E: [number, number][] = [[-0.62, 0], [-0.7, 0.55], [-0.5, 1.02], [-0.1, 1.24], [0.34, 1.12], [0.64, 0.72], [0.62, 0]], at2 = (i: number, d: number) => P(E[i][0], f + 0.16 + E[i][1], d * (1 - 0.35 * E[i][1])), mid = [P(0, f + 0.7, 0.2), P(0, f + 0.7, -0.2)];
+    for (let i = 0; i < E.length; i++) { const j = (i + 1) % E.length; b.tri(at2(j, 0.17), at2(i, 0.17), mid[0], RED, 0.95 + 0.03 * i); b.tri(at2(i, -0.17), at2(j, -0.17), mid[1], RED, 0.85); b.quad(at2(i, 0.17), at2(j, 0.17), at2(j, -0.17), at2(i, -0.17), RED, 0.9 + 0.04 * i); }
+    sign(new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.32), textFace(320, 128, '#8a5a48', '#f0e8da', (k) => { k.font = `bold 84px ${SERIF}`; k.fillText(pl.name, 160, 66); })), P(0, f + 0.72, 0.215), q.yaw);
+    const o = P(1.15, 0, 0), h = hAt(q.x + o[0], q.z + o[2]); b.tube([P(1.15, h - 0.3, 0), P(1.15, h + 2.1, 0), P(1.15, h + 2.14, 0)], [0.11, 0.1, 0.01], 10, new THREE.Color(0x8c6f50));
+    sign(new THREE.Mesh(new THREE.PlaneGeometry(0.17, 1.3), textFace(96, 736, '#e8e6dc', '#26231f', (k) => { k.font = `bold 72px ${SERIF}`; [...pl.name].forEach((h3, i) => k.fillText(h3, 48, 70 + i * 100)); k.font = `bold 34px ${SERIF}`; [...`${alt}m`].forEach((h3, i) => k.fillText(h3, 48, 430 + i * 44)); })), P(1.15, h + 1.35, 0.112), q.yaw);
   }
   if (q.dial) {
     const o: V3 = [q.dial.x - q.x, 0, q.dial.z - q.z], h = hAt(q.dial.x, q.dial.z), big = q.form === 'tower';

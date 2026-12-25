@@ -468,7 +468,7 @@ export function buildTrailDetail(
       if (w?.pale && w.form === 'path' && zn !== Z.SNOW) c.lerp(PATH_SAND, white[q] > 0.4 ? 0.92 : 0.6);
       if (w && zn !== Z.SNOW && w.form !== 'path') {
         // 踏み面は土と石。ガレ場と砕けた石の所は、白っぽい石の色
-        if (w.pale) c.lerp(PALE, 0.75); else if (w.form === 'scree') c.lerp(GRIT, 0.6); else if (w.form === 'sand') c.lerp(SAND, 0.8); else if (w.form === 'steps') c.lerp(STONY, 0.72); else if (w.form === 'pave') c.lerp(STONY, w.big ? 0.7 : 0.4); else if (w.form === 'slab') c.lerp(w.brown ? SLAB_BR : SLAB, 0.85); else if (w.form === 'gully') c.lerp(STONY, 0.6); else if (w.form === 'frame') c.lerp(STONY, 0.6); else if (stepped(q)) c.lerp(GRIT, 0.22);
+        if (w.pale) c.lerp(PALE, 0.75); else if (w.form === 'scree') c.lerp(GRIT, 0.6); else if (w.form === 'sand') c.lerp(SAND, 0.8); else if (w.form === 'steps') c.lerp(STONY, w.cut ? 0.95 : 0.72); else if (w.form === 'pave') c.lerp(STONY, w.big ? 0.7 : 0.4); else if (w.form === 'slab') c.lerp(w.brown ? SLAB_BR : SLAB, 0.85); else if (w.form === 'gully') c.lerp(STONY, 0.6); else if (w.form === 'frame') c.lerp(STONY, 0.6); else if (stepped(q)) c.lerp(GRIT, 0.22);
       }
       // 富士山の砂れきの道：踏まれて少し明るい、細かい溶岩の砂。所どころ黒い
       if (ash(q) && zones[q].zone !== Z.SNOW) c.lerp(ASH, 0.55).multiplyScalar(0.86 + 0.24 * n1(SS[q] * 0.7, seed + 9) + 0.1 * (hash2(sAbs(q), seed, 8) - 0.5));
@@ -626,7 +626,14 @@ export function buildTrailDetail(
         const rh = hi - lo;
         const f = up ? -1 : 1; // 低い側の向き（進む向き基準）
         const lx = x + DX[q] * f * 0.02, lz = z + DZ[q] * f * 0.02;
-        if (form === 'frame' || form === 'sleeper') { /* 角材と枕木の段は structs.ts */ } else if (form === 'steps' || form === 'pave') {
+        if (form === 'frame' || form === 'sleeper') { /* 角材と枕木の段は structs.ts */ } else if (w?.cut) {
+          // 切り石の石段：幅いっぱいに、同じ大きさの石を並べる
+          const m = Math.max(2, Math.round((W * 2) / 1.1)), sw = (W * 2) / m, hh = Math.max(0.15, rh) / 2 + 0.03, dep = 0.19;
+          for (let s = 0; s < m; s++) {
+            const o = -W + sw * (s + 0.5); col.copy(C(158, 156, 150)).multiplyScalar(0.86 + 0.2 * r(28 + s)); if (zn === Z.SNOW || zn === Z.FOREST && r(40 + s) < 0.12) col.lerp(zn === Z.SNOW ? C(236, 240, 246) : C(104, 112, 78), 0.4);
+            sb.box([x + nx * o - DX[q] * f * dep * 0.9, hi - hh + 0.012, z + nz * o - DZ[q] * f * dep * 0.9], [nx, 0, nz], [0, 1, 0], sw / 2 - 0.004, hh, dep, col);
+          }
+        } else if (form === 'steps' || form === 'pave') {
           // 石段：平たい自然石を横に 2〜3 個。階段状の石の道は、その手前を丸太で押さえる
           const m = W > 1 ? 4 : W > 0.55 ? 3 : 2, k = w!.big ? 1.3 : 1;
           for (let s = 0; s < m; s++) {
@@ -712,7 +719,7 @@ export function buildTrailDetail(
         col.copy(w?.pale ? C(206, 200, 186) : w?.ruddy ? (r(126 + s) < 0.42 ? C(158, 118, 98) : C(202, 194, 180)) : C(158, 152, 142)).multiplyScalar(0.8 + 0.35 * r(119 + s));
         deco(stones, bx, Math.max(surf(bx, bz), Math.abs(o) < W * 0.8 ? lvl[q] : -1e9) + sz * 0.1, bz, r(122 + s) * 6, sz, sz * 0.6, sz * 0.85, col);
       }
-      if ((form === 'pave' || form === 'steps' || form === 'sand' || form === 'frame' || w?.slabs) && q % 2 === 0 && !riser[q]) {
+      if (!w?.cut && (form === 'pave' || form === 'steps' || form === 'sand' || form === 'frame' || w?.slabs) && q % 2 === 0 && !riser[q]) {
         // 踏み面に埋めた平石
         for (let s = 0; s < (form === 'sand' ? 1 : 3); s++) {
           if (r(130 + s) > (form === 'sand' ? 0.6 : 0.9)) continue;

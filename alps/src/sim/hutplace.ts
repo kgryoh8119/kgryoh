@@ -4,6 +4,7 @@ import { HUT_DEM, HUT_DEM_STEP } from './hutdem.ts';
 import { ROUTE_BLDS, bldXZ, terracesOf } from './routehuts.ts';
 import { ROUTE_YARDS, besideXZ } from './routebits.ts';
 import { FUJI_BLDS, FUJI_SITES } from './fujihuts.ts';
+import { TAKAO_BLDS, TAKAO_SITES } from './takaohuts.ts';
 import { hutSite, HELIPADS, type HutSite, type SiteBlock, type SiteDeck, type SiteYard, type YardEdge } from './hutsites.ts';
 
 /** 入口の階より下の階（斜面の低い側だけ）。u は幅、v は長さの向きの範囲 */
@@ -258,10 +259,10 @@ export function prepareHutSites(meta: { lonW: number; latN: number; mLon: number
     }
     return { x, z, hw, hd, rot, ok, world };
   };
-  // 富士山の小屋（fujihuts.ts）：斜面を切った段に建て、前に細い通路をつける
-  const fujiPads = () => {
+  // 富士山の小屋（fujihuts.ts）：斜面を切った段に建て、前に細い通路をつける。高尾の茶屋とお堂（takaohuts.ts）も同じ仕組み
+  const fujiPads = (list: Record<string, HutSite>[]) => {
     const cuts: (() => void)[] = [];
-    for (const [name, site] of [...Object.entries(FUJI_SITES), ...Object.entries(FUJI_BLDS)]) {
+    for (const [name, site] of list.flatMap((q) => Object.entries(q))) {
       const ax = (site.lon - meta.lonW) * meta.mLon, az = (meta.latN - site.lat) * meta.mLat, lines = paths.filter((L) => L.some((p) => Math.hypot(p[0] - ax, p[1] - az) < 200));
       // 空中写真と地図の道は数 m〜10 m ずれるので、道にかかるときは小屋のまとまりごと道から離す（並びはそのまま）
       const probe = site.blocks.map((d) => {
@@ -270,7 +271,7 @@ export function prepareHutSites(meta: { lonW: number; latN: number; mLon: number
         return P;
       }).flat();
       let sx = 0, sz = 0, best = Infinity;
-      for (let r = 0; r <= 14 && r < best; r++) for (let k = 0; k < (r ? 24 : 1); k++) {
+      if (!site.blocks[0].fj?.thru) for (let r = 0; r <= 14 && r < best; r++) for (let k = 0; k < (r ? 24 : 1); k++) {
         const a = (k * Math.PI) / 12, dx = Math.sin(a) * r, dz = Math.cos(a) * r;
         let c = r;
         for (const p of probe) if (lineDist(lines, p[0] + dx, p[1] + dz) < HUT_TRAIL_GAP) c += 0.6;
@@ -278,13 +279,15 @@ export function prepareHutSites(meta: { lonW: number; latN: number; mLon: number
       }
       const out: SiteBox[] = [];
       for (const def of site.blocks) {
-        const q = fit(def, ax + sx + def.e, az + sz + def.s, lines), { x, z, rot, hw, hd, world } = q;
+        const q = fit(def, ax + sx + def.e, az + sz + def.s, def.fj?.thru ? [] : lines), { x, z, rot, hw, hd, world } = q;
         if ((!q.ok && !def.main) || hw < 1.2 || hd < 1.5) continue;
         let lo = Infinity, hi = -Infinity;
         for (let i = 0; i <= 8; i++) for (let j = 0; j <= 12; j++) { const y = nat(...world((i / 4 - 1) * hw, (j / 6 - 1) * hd)); lo = Math.min(lo, y); hi = Math.max(hi, y); }
-        const f = (def.front! * Math.PI) / 180, s = Math.cos(rot) * Math.sin(f) + Math.sin(rot) * Math.cos(f) >= 0 ? 1 : -1;
+        const f = (def.front! * Math.PI) / 180, s = Math.cos(rot) * Math.sin(f) + Math.sin(rot) * Math.cos(f) >= 0 ? 1 : -1, e = Math.sin(rot) * Math.sin(f) - Math.cos(rot) * Math.cos(f);
+        // 正面が短い辺の側（お堂の妻入り）
+        const front: [number, number] = site.style === 'takao' && Math.abs(e) > 0.71 ? [0, e > 0 ? 1 : -1] : [s, 0];
         // 床：山側を深く切り、谷側は石垣で受ける
-        out.push({ x, z, rot, hw, hd, floor: def.y ?? (def.fj?.legs ? hi + 0.1 : hi - lo < 1 ? hi + 0.1 : hi - Math.min(2.2, (hi - lo) * 0.55) + 0.15), info: { site, def, front: [s, 0], lower: [], decks: [] } });
+        out.push({ x, z, rot, hw, hd, floor: def.y ?? (def.fj?.legs ? hi + 0.1 : hi - lo < 1 ? hi + 0.1 : hi - Math.min(2.2, (hi - lo) * 0.55) + 0.15), info: { site, def, front, lower: [], decks: [] } });
       }
       // 床の差は実測（dy）。基準は、棟ごとに地面から出した床の平均（棟の長さで重みをつける）
       const top = out.reduce((s, b) => s + (b.floor - (b.info.def.dy ?? 0)) * b.hd, 0) / out.reduce((s, b) => s + b.hd, 0);
@@ -311,7 +314,8 @@ export function prepareHutSites(meta: { lonW: number; latN: number; mLon: number
       add({ x: h.x, z: h.z, rot: h.rot, hw: h.hw, hd: h.hd, y: h.floor - 0.15, kind: 'cut', r: 0 });
       for (const q of h.yards) add({ x: h.x + q.u * cs + q.v * sn, z: h.z - q.u * sn + q.v * cs, rot: h.rot, hw: q.hw, hd: q.hd, y: q.y, kind: 'flat', r: 0 });
     }
-    if (region === 'fuji') fujiPads();
+    if (region === 'fuji') fujiPads([FUJI_SITES, FUJI_BLDS]);
+    if (region === 'takao') fujiPads([TAKAO_SITES, TAKAO_BLDS]);
     routePads();
     return S;
   }

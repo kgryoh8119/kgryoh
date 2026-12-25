@@ -38,6 +38,32 @@ export interface FujiLook {
   shut?: boolean;
   /** 形を全部、専用の描き方で作る（render/fujihuts.ts の EXTRA） */
   raw?: boolean;
+  // ---- ここから下は高尾（takaohuts.ts）
+  /** 形の種類（render/takaohuts.ts の FORMS） */
+  form?: 'house' | 'chaya' | 'open' | 'temple' | 'gate' | 'stupa' | 'dome' | 'agable' | 'kuma' | 'pergola' | 'box' | 'hogyo';
+  /** 柱の間（m）・のぼりの数・店の前の骨組みの奥行き・斜面へ張り出すデッキの奥行き */
+  bay?: number;
+  nobori?: number;
+  frame?: number;
+  balcony?: number;
+  /** 寄棟・丸太の柱・鉄骨・2 階建て・壁に木の骨組み・1 階が店・大きなガラス・外の階段・お手洗い・太陽光・目隠しの格子・シャッター・縦の大看板・向拝・彩色 */
+  hip?: boolean;
+  log?: boolean;
+  steel?: boolean;
+  two?: boolean;
+  timber?: boolean;
+  shop?: boolean;
+  glass?: boolean;
+  stair?: boolean;
+  wc?: boolean;
+  solar?: boolean;
+  fence?: boolean;
+  shutter?: boolean;
+  big?: boolean;
+  porch?: boolean;
+  ornate?: boolean;
+  /** くぐれる・下を歩ける（壁の当たりなし。場所も道からずらさない） */
+  thru?: boolean;
 }
 
 const M = { x: 90779.401, z: 110950 };

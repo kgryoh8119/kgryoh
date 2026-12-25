@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { hash2 } from '../sim/trees.ts';
 import type { BoardLook, RouteBit } from '../sim/routebits.ts';
 import type { Buf } from './landmarks.ts';
+import { buildTakaoBit } from './takaobits.ts';
 import { patchMaterial } from './shared.ts';
 
 type V3 = [number, number, number];
@@ -59,13 +60,19 @@ export function buildRouteBit(b: Buf, q: RouteBit, surf: Surf, near: boolean, wi
   switch (q.kind) {
     case 'rope': {
       // 鉄の杭（頭に黄色い反射）と、少したるんだ綱か鎖。右の端の杭は次のスパンが描く（最後の 1 本が抜けても目立たない）
-      const [col, k2] = q.look === 'black' ? [C(48, 46, 46), C(214, 212, 204)] : q.look === 'yellow' ? [C(222, 180, 46), C(44, 42, 40)] : [C(218, 216, 208), C(218, 216, 208)], a = g(-L, 0), e = g(L, 0), n = near ? 6 : 2;
+      const [col, k2] = q.look === 'black' ? [C(48, 46, 46), C(214, 212, 204)] : q.look === 'yellow' ? [C(222, 180, 46), C(44, 42, 40)] : q.look === 'log' ? [C(196, 176, 132), C(196, 176, 132)] : [C(218, 216, 208), C(218, 216, 208)], a = g(-L, 0), e = g(L, 0), n = near ? 6 : 2;
+      if (q.look === 'wood') {
+        // 高尾：低い木の杭と、生成りの綱
+        for (const [o, h] of [[-L, a], [L, e]]) b.box(P(o, h + 0.2, 0), side(0.045), up(0.42), fwd(0.045), shade(WOOD, 0.92));
+        for (let i = 0; i < n; i++) { const c = (f: number): V3 => P(-L + q.len * f, a + (e - a) * f + 0.52 - 0.12 * (1 - (2 * f - 1) ** 2), 0); b.bar(c(i / n), c((i + 1) / n), near ? 0.016 : 0.022, C(210, 202, 184)); }
+        return;
+      }
       for (const [o, h] of [[-L, a], [L, e]]) { b.box(P(o, h + 0.4, 0), side(0.018), up(0.62), fwd(0.018), C(84, 74, 68)); if (near) b.box(P(o, h + 0.93, 0), side(0.026), up(0.05), fwd(0.026), C(226, 184, 56)); }
       for (let i = 0; i < n; i++) { const c = (f: number): V3 => P(-L + q.len * f, a + (e - a) * f + 0.86 - 0.16 * (1 - (2 * f - 1) ** 2), 0); b.bar(c(i / n), c((i + 1) / n), near ? 0.016 : 0.022, i % 2 ? col : k2); }
       return;
     }
     case 'rail': {
-      const a = g(-L, 0), e = g(L, 0), col = C(118, 96, 84);
+      const a = g(-L, 0), e = g(L, 0), col = q.look === 'white' ? C(196, 200, 202) : q.look === 'black' ? C(48, 46, 46) : C(118, 96, 84);
       b.bar(P(-L, a - 0.3, 0), P(-L, a + 1, 0), 0.03, col); b.bar(P(L, e - 0.3, 0), P(L, e + 1, 0), 0.03, col);
       for (const h of [1, 0.55]) b.bar(P(-L, a + h, 0), P(L, e + h, 0), 0.024, col);
       return;
@@ -130,15 +137,16 @@ export function buildRouteBit(b: Buf, q: RouteBit, surf: Surf, near: boolean, wi
     }
     case 'koma': {
       // 溶岩を積んだ台の上の、白い石の狛犬（h は左右の別。中を向く）
-      const W2 = C(214, 210, 202), k = q.h ?? 1, lo = Math.min(g(0, 0.4), g(0, -0.4), y);
-      for (let i = 0; i < 6; i++) stone(b, P((i % 2 ? 0.17 : -0.17), lo + 0.14 + 0.28 * Math.floor(i / 2), 0), 0.24, 0.17, 0.42, q.yaw, shade(C(96, 80, 76), 0.8 + 0.4 * hash2(S, i, 8)), S + i);
+      const W2 = q.look === 'gray' ? C(158, 156, 148) : C(214, 210, 202), k = q.h ?? 1, lo = Math.min(g(0, 0.4), g(0, -0.4), y);
+      for (let i = 0; i < 6; i++) stone(b, P((i % 2 ? 0.17 : -0.17), lo + 0.14 + 0.28 * Math.floor(i / 2), 0), 0.24, 0.17, 0.42, q.yaw, shade(q.look === 'gray' ? C(150, 148, 142) : C(96, 80, 76), 0.8 + 0.4 * hash2(S, i, 8)), S + i);
       const y1 = lo + 0.9; b.box(P(0, y1 + 0.06, 0), side(0.24), up(0.06), fwd(0.4), W2, 0.95);
       stone(b, P(0, y1 + 0.32, -0.12), 0.17, 0.22, 0.25, q.yaw, W2, S + 11); stone(b, P(0, y1 + 0.5, 0.06), 0.16, 0.26, 0.15, q.yaw, W2, S + 12); stone(b, P(k * -0.05, y1 + 0.82, 0.12), 0.16, 0.16, 0.17, q.yaw - k * 0.5, W2, S + 13);
       for (const o of [-0.1, 0.1]) b.bar(P(o, y1 + 0.1, 0.2), P(o * 0.9, y1 + 0.5, 0.14), 0.05, W2); b.bar(P(0, y1 + 0.2, -0.32), P(0, y1 + 0.72, -0.36), 0.07, W2);
       return;
     }
     case 'lantern': {
-      const W2 = C(212, 208, 200);
+      // green は青銅の灯籠
+      const W2 = q.look === 'green' ? C(88, 112, 98) : C(212, 208, 200);
       b.box(P(0, y + 0.12, 0), side(0.34), up(0.2), fwd(0.34), W2, 0.9); b.bar(P(0, y + 0.3, 0), P(0, y + 1.25, 0), 0.13, W2); b.box(P(0, y + 1.32, 0), side(0.27), up(0.07), fwd(0.27), W2);
       b.box(P(0, y + 1.58, 0), side(0.17), up(0.19), fwd(0.17), W2, 0.86); b.box(P(0, y + 1.58, 0.172), side(0.09), up(0.11), fwd(0.006), C(74, 72, 68));
       for (const [o, d] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const r = 0.36, A = d ? P(-r, y + 1.76, d * r) : P(o * r, y + 1.76, -r), B = d ? P(r, y + 1.76, d * r) : P(o * r, y + 1.76, r), T3 = P(0, y + 2.04, 0); b.tri(A, B, T3, W2, 0.98); b.tri(B, A, T3, W2, 0.98); }
@@ -586,6 +594,7 @@ export function buildRouteBit(b: Buf, q: RouteBit, surf: Surf, near: boolean, wi
         b.quad(G(Math.cos(a0) * ri, Math.sin(a0) * ri), G(Math.cos(a0) * r(a0), Math.sin(a0) * r(a0)), G(Math.cos(a1) * r(a1), Math.sin(a1) * r(a1)), G(Math.cos(a1) * ri, Math.sin(a1) * ri), PAINT);
       }
     }
+    default: buildTakaoBit(b, q, { P, g, side, fwd, stone, seed: S }, near, winter);
   }
 }
 
@@ -673,7 +682,7 @@ function signOf(q: RouteBit): { mesh: Sign; y: number; d: number } | null {
       g.fillStyle = '#e9e4d2'; g.fillRect(0, 0, 512, 320); g.fillStyle = '#b9cf9c'; g.beginPath(); g.moveTo(20, 300); g.lineTo(150, 150); g.lineTo(256, 78); g.lineTo(380, 160); g.lineTo(492, 300); g.fill();
       g.strokeStyle = '#c8462c'; g.lineWidth = 6; g.beginPath(); g.moveTo(250, 296); g.quadraticCurveTo(210, 230, 262, 190); g.quadraticCurveTo(300, 150, 256, 92); g.stroke();
       g.fillStyle = '#2c2a26'; g.font = `bold 34px ${FONT}`; g.fillText(q.text ?? '', 256, 34);
-      g.font = `bold 22px ${FONT}`; g.fillText('塔ノ岳', 330, 92); g.fillText('大倉', 306, 292);
+      g.font = `bold 22px ${FONT}`; const [hi, lo] = (q.band ?? '塔ノ岳|大倉').split('|'); g.fillText(hi, 330, 92); g.fillText(lo, 306, 292);
       for (const [x, y] of [[256, 92], [250, 296]]) { g.beginPath(); g.arc(x, y, 9, 0, 7); g.fill(); }
     }, 'rb-guide')), y: 1.42, d: 0.014 };
   }

@@ -8,6 +8,7 @@ import { ANNEX_SCAFFOLD, DAITENSO_LEAN, DAKESAWA, SESSHO, ROUTE_HUTS, SCAFFOLD_G
 import { hash2 } from '../sim/trees.ts';
 import { openAt, outAt, ownerOf } from '../sim/hutopen.ts';
 import { fujiBlock } from './fujihuts.ts';
+import { takaoBlock } from './takaohuts.ts';
 import { Parts, stairPlan, type HutBuild } from './huts.ts';
 import { C, P0 } from './hutcolor.ts';
 import type { BlockInfo } from '../sim/hutplace.ts';
@@ -2103,10 +2104,12 @@ export function buildRouteBld(b: Buf, hb: HutBox, near: boolean, t: Terrain, sno
   }
   put(b, hb, K.done().geo, t);
 }
-/** 富士山の、棟の表で決まる建物。遠くは箱と屋根だけ */
+/** 富士山と高尾の、棟の表で決まる建物。遠くは箱と屋根だけ */
 function fujiBuild(b: Buf, hb: HutBox, near: boolean, t: Terrain, snow: boolean) {
   const k = hb.block!.def.fj!;
-  if (near || k.raw) return put(b, hb, fujiBlock(hb, hb.block!, t).geo, t);
+  // 頂上の広場などに集まる高尾は、壁のない屋根と門も、遠くまで柱だけの形で見せる
+  if (near || k.raw || k.thru) return put(b, hb, (hb.block!.site.style === 'takao' ? takaoBlock : fujiBlock)(hb, hb.block!, t).geo, t);
+  if (k.form === 'temple') { const K = new Carpenter(hb, t, hb.block!.front), r: Rect = { u0: -K.hu, u1: K.hu, v0: -K.hv, v1: K.hv }; K.mass(r, hb.y - 0.8, K.F + k.eave! - hb.y + 0.8, { mat: 'plain', col: T(...k.w) }, { col: snow ? SNOWC : T(...k.r), edge: T(...k.t), pitch: k.pitch! / (K.hv + 1.6), along: 'u', ov: 1.6 }); return put(b, hb, K.done().geo, t); }
   const K = new Carpenter(hb, t, hb.block!.front), r: Rect = { u0: -K.hu, u1: K.hu, v0: -K.hv, v1: K.hv }, col = T(...k.r);
   K.mass(r, hb.y - 0.8, K.F + (k.eave ?? 2.4) - hb.y + 0.8, { mat: 'plain', col: T(...k.w) }, { col: snow ? SNOWC : col, edge: T(...k.t), pitch: k.pitch ?? 0.22, along: 'u', ov: 0.4 });
   put(b, hb, K.done().geo, t);
@@ -2119,4 +2122,4 @@ function put(b: Buf, hb: HutBox, geo: THREE.BufferGeometry, t: Terrain) {
   }
   geo.dispose();
 }
-export const isRouteBld = (own?: string) => !!own && (!!OWN[own] || own.startsWith('fj:'));
+export const isRouteBld = (own?: string) => !!own && (!!OWN[own] || own.startsWith('fj:') || own.startsWith('tk:'));

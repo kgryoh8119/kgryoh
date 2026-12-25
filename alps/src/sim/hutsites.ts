@@ -124,8 +124,8 @@ export interface HutSite {
   tanks?: number;
   /** 屋根に太陽光パネルを載せる棟の番号 */
   solar?: number[];
-  /** 棟ごとに材と屋根の形を作り分ける小屋（sanso は render/yarisanso.ts、route は render/routehuts.ts、fuji は render/fujihuts.ts） */
-  style?: 'sanso' | 'route' | 'fuji';
+  /** 棟ごとに材と屋根の形を作り分ける小屋（sanso は render/yarisanso.ts、route は render/routehuts.ts、fuji は render/fujihuts.ts、takao は render/takaohuts.ts） */
+  style?: 'sanso' | 'route' | 'fuji' | 'takao';
 }
 
 const WHITE: Rgb = [232, 228, 218], DARK: Rgb = [58, 46, 40], ALU: Rgb = [198, 200, 202];

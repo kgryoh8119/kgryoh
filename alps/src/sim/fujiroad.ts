@@ -7,8 +7,8 @@ import { bldsNear } from './buildings.ts';
 import type { RouteBit } from './routebits.ts';
 import { hash2 } from './trees.ts';
 
-type LL = readonly [number, number];
-interface P { x: number; z: number; s: number; dx: number; dz: number }
+export type LL = readonly [number, number];
+export interface P { x: number; z: number; s: number; dx: number; dz: number }
 /** 四つのルートの色（道標の帯）：吉田 黄・須走 赤・富士宮 青・御殿場 緑 */
 export const BANDS = { 吉田: '#e2b72c', 須走: '#c8372e', 富士宮: '#2f62ad', 御殿場: '#3f8f4e' } as const;
 type Route = keyof typeof BANDS;
@@ -35,7 +35,7 @@ const CRIBS: [LL, LL, red?: boolean][] = [
 ];
 
 /** 登山道の網の上の、いちばん短い線（2 点の近くの道から道へ） */
-function lane(t: Terrain, a: LL, b: LL): P[] {
+export function lane(t: Terrain, a: LL, b: LL, all = false): P[] {
   const w = (q: LL) => ({ x: (q[1] - t.meta.lonW) * t.meta.mLon, z: (t.meta.latN - q[0]) * t.meta.mLat }), A = w(a), B = w(b), h0 = nearestTrail(t, A.x, A.z), h1 = nearestTrail(t, B.x, B.z);
   type Q = { x: number; z: number };
   const out: Q[][] = [], key = (p: Q) => `${Math.round(p.x)},${Math.round(p.z)}`;
@@ -49,7 +49,7 @@ function lane(t: Terrain, a: LL, b: LL): P[] {
       const k = open.shift()!, o = D.get(k)!;
       if (best && o.d > best.d) break;
       for (const tr of t.trails) {
-        if (tr.kind !== 'path') continue;
+        if (tr.kind !== 'path' && !all) continue;
         const L = tr.pts, f = key(L[0]) === k, g = key(L[L.length - 1]) === k;
         if (!f && !g) continue;
         if (tr === h1.trail) { const s = L[h1.index].s, d = o.d + (f ? s : tr.length - s); if (!best || d < best.d) best = { d, way: [...o.way, f ? L.slice(0, h1.index + 1) : L.slice(h1.index).reverse()] }; }
@@ -64,7 +64,7 @@ function lane(t: Terrain, a: LL, b: LL): P[] {
   return r;
 }
 /** 線の上の、距離 s の点 */
-function at(L: P[], s: number): P {
+export function at(L: P[], s: number): P {
   let i = 1; while (i < L.length - 1 && L[i].s < s) i++;
   const a = L[i - 1], b = L[i], l = b.s - a.s || 1, f = (s - a.s) / l;
   return { x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f, s, dx: (b.x - a.x) / l, dz: (b.z - a.z) / l };
