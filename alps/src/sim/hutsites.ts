@@ -4,6 +4,7 @@
 // 階数・入口・壁と屋根の色・テラス：山行記録の写真を見て決めた。根拠と確かさは data/sources/huts.json。
 // 階の高さ（2.7 m）、屋根の傾き、窓の並びは推定
 import { HUT_GSI } from './hutgsi.ts';
+import type { FujiLook } from './fujihuts.ts';
 
 export type Rgb = [number, number, number];
 
@@ -64,6 +65,10 @@ export interface SiteBlock {
   gutter?: boolean;
   /** 建物に付く小さな造り：porch 玄関・bay 張り出し部屋と階段室・lean 風よけの差し掛け・tanks 貯水タンクの列 */
   bit?: 'porch' | 'bay' | 'lean' | 'tanks';
+  /** 富士山の小屋の材と形（style: 'fuji'。sim/fujihuts.ts） */
+  fj?: FujiLook;
+  /** 本館の床との差（m。富士山の小屋） */
+  dy?: number;
 }
 
 export interface SiteDeck {
@@ -119,8 +124,8 @@ export interface HutSite {
   tanks?: number;
   /** 屋根に太陽光パネルを載せる棟の番号 */
   solar?: number[];
-  /** 棟ごとに材と屋根の形を作り分ける小屋（sanso は render/yarisanso.ts、route は render/routehuts.ts） */
-  style?: 'sanso' | 'route';
+  /** 棟ごとに材と屋根の形を作り分ける小屋（sanso は render/yarisanso.ts、route は render/routehuts.ts、fuji は render/fujihuts.ts） */
+  style?: 'sanso' | 'route' | 'fuji';
 }
 
 const WHITE: Rgb = [232, 228, 218], DARK: Rgb = [58, 46, 40], ALU: Rgb = [198, 200, 202];

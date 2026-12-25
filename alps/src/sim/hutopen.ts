@@ -100,7 +100,7 @@ const jp = ([m, d]: MD) => `${m}月${d}日`;
 /** 閉まっているわけ：これから開くなら「7月10日から」、終わったあとなら「11月3日まで」、土日だけの日なら「土曜と日曜だけ」。わからなければ空 */
 export function closedWhy(region: RegionId, se: OpenDate, h: Named, day = 0): string {
   const L = spansOf(region, h), n = num(dateOf(se, day));
-  if (!L) return '';
+  if (!L?.length) return h.trail?.length === 0 ? '休業中' : '';
   if (inside(L, n)) return '土曜と日曜だけ';
   const next = L.map(([a]) => a).filter((a) => num(a) > n).sort((a, b) => num(a) - num(b))[0];
   return next ? `${jp(next)}から` : `${jp(L.map(([, b]) => b).sort((a, b) => num(b) - num(a))[0])}まで`;
@@ -117,7 +117,9 @@ export const OPEN_NOTE = '営業期間は2026年の例です。実際の山行�
 /** 名前の点のない建物の持ち主 */
 const OWNER: Record<string, string> = { myojinkan: '明神館', babahut: '槍沢ロッヂ', babawc: '槍沢ロッヂ' };
 /** 建物の持ち主の小屋の名前 */
-export const ownerOf = (hb: { name: string; own?: string }) => (hb.own && OWNER[hb.own]) || hb.name;
+export const ownerOf = (hb: { name: string; own?: string }) => (hb.own && (OWNER[hb.own] ?? FUJI_OWNER[hb.own])) || hb.name;
+/** 富士山の社・店・トイレは、近くの小屋と同じ期間だけ開く（推定） */
+const FUJI_OWNER: Record<string, string> = { 'fj:kyugo': '御来光館', 'fj:kusushi': '頂上富士館', 'fj:shops': '頂上富士館', 'fj:wcn': '頂上富士館', 'fj:okumiya': '頂上富士館', 'fj:nana8': '砂走館', 'fj:center6': '花小屋', 'fj:white6': '花小屋', 'fj:sbn': '長田山荘', 'fj:sbs': '長田山荘', 'fj:gtw': '大石茶屋', 'fj:fmpre': '雲海荘' };
 type Where = { region: { id: RegionId }; season: SeasonDef; /** いまの日（1 月 1 日が 1）。日付が変わると進む */ doy?: number; places?: { hut?: Named }[] };
 const dayIn = (t: Where) => (t.doy === undefined ? 0 : t.doy - dayOfYear(t.season.month, t.season.day));
 /** 山のその日に開いているか（建物の明かりや外の物に使う）。期間の決まっていない建物は、いつも開いているとみる */

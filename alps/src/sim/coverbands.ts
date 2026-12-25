@@ -387,3 +387,6 @@ export function applyBands(t: Terrain) {
     }
   }
 }
+
+/** 富士山：草と花が生えられる度合い。3,000 m から上でまばらになり、3,450 m から上はコケのほかはほとんど生えない（割合は推定） */
+export const plantLife = (region: string, y: number) => (region === 'fuji' ? Math.max(0, Math.min(1, (3450 - y) / 700)) : 1);

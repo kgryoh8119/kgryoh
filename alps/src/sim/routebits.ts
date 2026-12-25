@@ -4,6 +4,7 @@
 // 残り（1・3・4・6〜11・19・35・41 番）は両どなりの間を等間隔に割った。電話番号と団体名は入れない
 import { nearestTrail, trailDistAt, heightBase, insideHut, type Terrain } from './terrain.ts';
 import { bldsNear } from './buildings.ts';
+import { fujiBits } from './fujiroad.ts';
 
 /** 緯度・経度と、登りの向き（方位、度） */
 type At = readonly [lat: number, lon: number, az: number];
@@ -57,10 +58,11 @@ const PAINT_RUNS: [a: [number, number], b: [number, number], gap: number, all?: 
  * relief 岩に埋めた、横顔の浮き彫りの銅板（字は入れない）　falls 岩の壁を落ちる細い滝　statue 台の上の銅像　treetag マツの幹に付けた札　stake 赤い杭
  */
 /** disc 杭に打った丸い木の番号札　letters 平たい岩に白いペンキの字　brace ハシゴの根元の丸太とワイヤー　pegs 岩に打ったコの字の鉄（h 本）　ring 岩の面の白い丸　blades 縦に薄く割れた岩の並び（道の両わき） */
-export type RouteBitKind = 'disc' | 'letters' | 'brace' | 'pegs' | 'ring' | 'blades' | 'gate' | 'net' | 'trisign' | 'depot' | 'falls' | 'statue' | 'treetag' | 'relief' | 'stake' | 'stick' | 'seat' | 'desk' | 'board' | 'mark' | 'nobori' | 'postbox' | 'sankaku' | 'logrow' | 'cable' | 'num' | 'low' | 'log' | 'pillar' | 'guide' | 'fence' | 'tap' | 'gabion' | 'wall' | 'plank' | 'paint' | 'cairn' | 'pylon' | 'drum' | 'natural' | 'dial' | 'spring' | 'stump';
+/** 富士山（fujiroad.ts）：rope 鉄の杭と綱・鎖の 1 スパン　rail 鉄の手すり　ifence 傾いた鉄柵　crib 土留めの箱　steel 鋼の壁　steps 道を横切る段（len 幅・h 長さ・up 段の数）　pave 敷石　torii 鳥居（道をまたぐ）　koma 狛犬　lantern 石灯籠　boulder 大岩 */
+export type RouteBitKind = 'rope' | 'rail' | 'ifence' | 'crib' | 'steel' | 'steps' | 'pave' | 'torii' | 'koma' | 'lantern' | 'boulder' | 'disc' | 'letters' | 'brace' | 'pegs' | 'ring' | 'blades' | 'gate' | 'net' | 'trisign' | 'depot' | 'falls' | 'statue' | 'treetag' | 'relief' | 'stake' | 'stick' | 'seat' | 'desk' | 'board' | 'mark' | 'nobori' | 'postbox' | 'sankaku' | 'logrow' | 'cable' | 'num' | 'low' | 'log' | 'pillar' | 'guide' | 'fence' | 'tap' | 'gabion' | 'wall' | 'plank' | 'paint' | 'cairn' | 'pylon' | 'drum' | 'natural' | 'dial' | 'spring' | 'stump';
 /** yaw は正面の向き（道の側）。長い物（len）は、正面に向かって横に長い */
-export interface RouteBit { /** この小屋が開いている日だけ出す */ hut?: string; kind: RouteBitKind; x: number; z: number; yaw: number; len: number; text?: string; /** 壁に掛けた板（柱なし） */ hang?: boolean; /** 板の地の色 */ look?: BoardLook; /** 板の高さ（m）と、まん中の地面からの高さ */ h?: number; up?: number; /** ケーブル：両端の標高 */ y0?: number; y1?: number }
-export type BoardLook = 'green' | 'brown' | 'wood' | 'white' | 'yellow' | 'red' | 'warn' | 'plate' | 'gray' | 'black';
+export interface RouteBit { /** 板の下の、ルートの色の帯 */ band?: string; /** この小屋が開いている日だけ出す */ hut?: string; kind: RouteBitKind; x: number; z: number; yaw: number; len: number; text?: string; /** 壁に掛けた板（柱なし） */ hang?: boolean; /** 板の地の色 */ look?: BoardLook; /** 板の高さ（m）と、まん中の地面からの高さ */ h?: number; up?: number; /** ケーブル：両端の標高 */ y0?: number; y1?: number }
+export type BoardLook = 'green' | 'brown' | 'wood' | 'white' | 'yellow' | 'red' | 'warn' | 'plate' | 'gray' | 'black' | 'log';
 
 interface Def { hut?: string; /** 道の曲がりに沿って置く（on は道の上の距離） */ bend?: boolean; kind: RouteBitKind; at: At; /** 登りで右へ（負は左へ、m） */ off: number; /** 登りの先へ（m） */ on?: number; len?: number; text?: string; hang?: boolean; /** 正面を道の向きにそろえる（門柱・渡し板） */ along?: boolean; /** 正面の方位（度）。なければ道の側 */ face?: number; look?: BoardLook; h?: number; up?: number }
 const DEFS: Record<string, Def[]> = {
@@ -285,6 +287,11 @@ export function bitSolid(q: RouteBit): [hw: number, hd: number] | null {
     case 'statue': return [0.5, 0.5];
     case 'relief': return [q.len / 2, 0.55];
     case 'treetag': return [0.2, 0.2];
+    case 'rail': case 'ifence': return [q.len / 2, 0.12];
+    case 'crib': case 'steel': return [q.len / 2, 0.45];
+    case 'koma': return [0.4, 0.55];
+    case 'lantern': return [0.3, 0.3];
+    case 'boulder': return [q.len * 0.4, q.len * 0.4];
     case 'stake': case 'disc': return [0.05, 0.05];
     case 'letters': return [q.len / 2, 0.45];
     default: return null;
@@ -301,6 +308,7 @@ function along(t: Terrain, q: Def) {
 }
 export function routeBits(t: Terrain): RouteBit[] {
   const out: RouteBit[] = [], R = t.region.id;
+  if (R === 'fuji') return fujiBits(t);
   const free = (x: number, z: number) => !t.huts.some((h) => insideHut(h, x, z, 0.6)) && !bldsNear(t, x, z, 1).some((h) => insideHut(h, x, z, 0.6));
   for (const q of DEFS[R] ?? []) {
     const p = q.kind === 'gabion' || q.bend ? along(t, q) : besideXZ(t.meta, q.at, q.off, q.on);

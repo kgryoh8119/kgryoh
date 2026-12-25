@@ -10,6 +10,7 @@ import { Parts, stairPlan, type HutBuild } from './huts.ts';
 import { C, P0 } from './hutcolor.ts';
 import { sansoGeometry } from './yarisanso.ts';
 import { routeBlock } from './routehuts.ts';
+import { fujiBlock } from './fujihuts.ts';
 import { yardGeometry } from './hutyard.ts';
 import { goodsGeometry } from './hutgoods.ts';
 
@@ -25,6 +26,7 @@ export function blockGeometry(hb: HutBox, info: BlockInfo, t: Terrain): HutBuild
   const { site, def, front, lower } = info;
   if (site.style === 'sanso') return sansoGeometry(hb, info, t);
   if (site.style === 'route') return routeBlock(hb, info, t);
+  if (site.style === 'fuji') return fujiBlock(hb, info, t);
   const P = new Parts();
   const winter = t.season.id === 'winter';
   const cs = Math.cos(hb.rot), sn = Math.sin(hb.rot);

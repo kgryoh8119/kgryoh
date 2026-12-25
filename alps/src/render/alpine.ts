@@ -1,6 +1,7 @@
 // 高山帯の足もとの見た目：近くのハイマツの針葉・草の株と、地面の細かい模様（砂礫・草）。
 // 絵はすべてコードで描く。足もとの近く（ハイマツ 9〜16 m、草 7〜12 m）だけに置き、少し歩くごとに置き直す。
 // 遠くのハイマツは props.ts の軽い塊のまま。近くではその塊の上に針葉の束をかぶせる（塊は株の中の暗がりになる）
+import { plantLife } from '../sim/coverbands.ts';
 import * as THREE from 'three';
 import { fallAt } from '../sim/season.ts';
 import { S, trailDistAt, type Terrain } from '../sim/terrain.ts';
@@ -320,7 +321,7 @@ export function createAlpine(): Alpine {
           const i = Math.min(t.nz - 1, Math.round(z / t.cell)) * t.nx + Math.min(t.nx - 1, Math.round(x / t.cell)), g = t.ground[i];
           if ((g !== S.HAIMATSU && g !== S.MEADOW && g !== S.SCREE) || t.snow[i] > 0.05 || t.h[i] < 2100) continue;
           // まとまって生える（むら）
-          const patch = Math.max(0, 0.42 + 0.75 * t.noiseB(x / 2.1 + 40, z / 2.1)), r = hash2(gx, gz, 43);
+          const patch = Math.max(0, 0.42 + 0.75 * t.noiseB(x / 2.1 + 40, z / 2.1)) * plantLife(t.region.id, t.h[i]), r = hash2(gx, gz, 43);
           if (r > (g === S.SCREE ? 0.05 : g === S.MEADOW ? 0.95 : 0.8) * patch * 1.25) continue;
           if (!inNear(x, z, 2) || (t.trailDist[i] < 14 && trailDistAt(t, x, z) < 1.1) || inScrub(t, x, z, -0.12) || mayTread(t, x, z) || wetNoPlant(t, x, z)) continue;
           const isG = hash2(gx, gz, 44) < (g === S.MEADOW ? 0.75 : 0.5), h = (isG ? 0.09 + 0.1 * hash2(gx, gz, 45) : 0.07 + 0.06 * hash2(gx, gz, 45)) * Math.min(1, (R2 - d) / 1.5 + 0.3);

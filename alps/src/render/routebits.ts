@@ -27,6 +27,7 @@ const BOARD: Record<BoardLook, { bg: string; ink: string; frame: THREE.Color }> 
   wood: { bg: '#b8946a', ink: '#2a2018', frame: C(150, 120, 88) }, white: { bg: '#e6e4da', ink: '#26241f', frame: C(206, 204, 196) },
   warn: { bg: '#ecc62e', ink: '#1f1a14', frame: C(176, 180, 182) }, plate: { bg: '#3a2a1e', ink: '#f4efe4', frame: C(176, 180, 182) },
   yellow: { bg: '#e2bc3c', ink: '#26241f', frame: C(120, 100, 60) }, red: { bg: '#a23b2c', ink: '#f2cf3e', frame: C(150, 56, 44) },
+  log: { bg: '#8a6a48', ink: '#f2ede2', frame: C(122, 96, 70) },
   gray: { bg: '#8d8f8c', ink: '#1d1c1a', frame: C(122, 58, 42) }, black: { bg: '#201e1c', ink: '#f2efe6', frame: C(40, 38, 35) },
 };
 /** 字を書いた平たい岩：手前と奥のふちの高さ、奥行きの半分（m） */
@@ -47,9 +48,110 @@ function stone(b: Buf, c: V3, hx: number, hy: number, hz: number, yaw: number, c
 }
 const shade = (c: THREE.Color, k: number) => c.clone().multiplyScalar(k);
 
+/** 両端の高さがちがう板：Y(f, k) は、左から f の所の下のふち（k < 0）と上のふち（k = 1） */
+function plate(b: Buf, P: (o: number, y: number, d: number) => V3, L: number, Y: (f: number, k: number) => number, d0: number, d1: number, col: THREE.Color) {
+  const p = (s: number, k: number, d: number) => P(s * L, Y((s + 1) / 2, k), d);
+  b.quad(p(-1, -1, d1), p(1, -1, d1), p(1, 1, d1), p(-1, 1, d1), col); b.quad(p(1, -1, d0), p(-1, -1, d0), p(-1, 1, d0), p(1, 1, d0), col, 0.9); b.quad(p(-1, 1, d1), p(1, 1, d1), p(1, 1, d0), p(-1, 1, d0), col, 1.1);
+  b.quad(p(-1, -1, d0), p(-1, -1, d1), p(-1, 1, d1), p(-1, 1, d0), col, 0.95); b.quad(p(1, -1, d1), p(1, -1, d0), p(1, 1, d0), p(1, 1, d1), col, 0.95);
+}
 export function buildRouteBit(b: Buf, q: RouteBit, surf: Surf, near: boolean, winter = false) {
   const { X, P, side, fwd } = frame(q), g = (o: number, d: number) => surf(...X(o, d)), y = g(0, 0), S = seedOf(q), L = q.len / 2;
   switch (q.kind) {
+    case 'rope': {
+      // 鉄の杭（頭に黄色い反射）と、少したるんだ綱か鎖。右の端の杭は次のスパンが描く（最後の 1 本が抜けても目立たない）
+      const [col, k2] = q.look === 'black' ? [C(48, 46, 46), C(214, 212, 204)] : q.look === 'yellow' ? [C(222, 180, 46), C(44, 42, 40)] : [C(218, 216, 208), C(218, 216, 208)], a = g(-L, 0), e = g(L, 0), n = near ? 6 : 2;
+      for (const [o, h] of [[-L, a], [L, e]]) { b.box(P(o, h + 0.4, 0), side(0.018), up(0.62), fwd(0.018), C(84, 74, 68)); if (near) b.box(P(o, h + 0.93, 0), side(0.026), up(0.05), fwd(0.026), C(226, 184, 56)); }
+      for (let i = 0; i < n; i++) { const c = (f: number): V3 => P(-L + q.len * f, a + (e - a) * f + 0.86 - 0.16 * (1 - (2 * f - 1) ** 2), 0); b.bar(c(i / n), c((i + 1) / n), near ? 0.016 : 0.022, i % 2 ? col : k2); }
+      return;
+    }
+    case 'rail': {
+      const a = g(-L, 0), e = g(L, 0), col = C(118, 96, 84);
+      b.bar(P(-L, a - 0.3, 0), P(-L, a + 1, 0), 0.03, col); b.bar(P(L, e - 0.3, 0), P(L, e + 1, 0), 0.03, col);
+      for (const h of [1, 0.55]) b.bar(P(-L, a + h, 0), P(L, e + h, 0), 0.024, col);
+      return;
+    }
+    case 'ifence': {
+      // 外（谷）へ傾いた鉄の柵：太い柱 2 本、横桟、裏の控え
+      const H = q.h ?? 2.7, col = C(104, 78, 68), lean = -0.42, lo = Math.min(g(-L, 0), g(L, 0), g(0, -0.4));
+      const T2 = (o: number, h: number): V3 => P(o, lo + h, lean * h);
+      for (const o of [-L + 0.08, 0, L - 0.08]) { b.bar(T2(o, -0.5), T2(o, H), 0.05, col); if (near) b.bar(T2(o, H * 0.7), P(o, g(o, 0.2) - 0.2, 0.15), 0.03, shade(col, 0.85)); }
+      for (let i = 0; i < 6; i++) b.bar(T2(-L, 0.3 + (i * (H - 0.35)) / 5), T2(L, 0.3 + (i * (H - 0.35)) / 5), 0.035, shade(col, 0.95 + 0.1 * (i % 2)));
+      return;
+    }
+    case 'crib': {
+      // 土留め：黒か赤茶の鉄の枠に石、灰色の石積み、丸太。山側（奥）は土に埋まる
+      const H = q.h ?? 2, lk = q.look, col = lk === 'red' ? C(126, 80, 64) : lk === 'gray' ? C(116, 110, 106) : lk === 'wood' ? C(142, 118, 92) : C(70, 66, 66), lo = Math.min(g(-L, 0.3), g(L, 0.3), g(0, 0.4)) - 0.4, top = lk === 'gray' || lk === 'wood' ? Math.min(lo + 0.4 + H, Math.max(g(-L, -0.8), g(L, -0.8)) + 0.5) : lo + 9, h = (top - lo) / 2;
+      if (top - lo < 0.5) return;
+      if (lk === 'gray') { const n = Math.max(2, Math.ceil((top - lo) / 0.42)), m = near ? 6 : 3; for (let r = 0; r < n; r++) for (let i = 0; i < m; i++) stone(b, P(-L + (q.len * (i + 0.5 + (r & 1 ? 0.25 : -0.25))) / m, lo + ((top - lo) * (r + 0.5)) / n, (hash2(S, i, r) - 0.5) * 0.08), (q.len / m) * 0.55, ((top - lo) / n) * 0.56, 0.34, q.yaw, shade(col, 0.78 + 0.36 * hash2(S, i, r + 9)), S + i * 7 + r * 31); return; }
+      if (lk === 'wood') { const n = Math.max(2, Math.round((top - lo) / 0.22)); for (let r = 0; r < n; r++) b.bar(P(-L - 0.1, lo + 0.11 + r * 0.22, -0.02 * r), P(L + 0.1, lo + 0.11 + r * 0.22, -0.02 * r), 0.11, shade(col, 0.86 + 0.24 * hash2(S, r, 3))); for (const o of [-L * 0.6, L * 0.6]) b.box(P(o, lo + h + 0.1, 0.16), side(0.04), up(h + 0.15), fwd(0.04), C(84, 74, 68)); return; }
+      // 両端の高さは、となりの板とそろう
+      const ra = Math.min(H, Math.max(0.5, g(-L, -0.9) - g(-L, 0.3) + 0.5)), rb = Math.min(H, Math.max(0.5, g(L, -0.9) - g(L, 0.3) + 0.5)), ya = g(-L, 0), yb = g(L, 0), Y = (f: number, k: number) => ya + (yb - ya) * f + (k < 0 ? -0.5 : (ra + (rb - ra) * f) * k);
+      plate(b, P, L, Y, -0.5, 0.12, shade(col, 0.82));
+      const m = near ? 4 : 2; for (let i = 0; i <= m; i++) b.bar(P(-L + (q.len * i) / m, Y(i / m, -1), 0.15), P(-L + (q.len * i) / m, Y(i / m, 1), 0.15), 0.05, col);
+      for (let k = 0.12, n = near ? 6 : 3, i = 0; i <= n; i++) b.bar(P(-L, Y(0, k + ((1 - k) * i) / n), 0.14), P(L, Y(1, k + ((1 - k) * i) / n), 0.14), 0.055, shade(col, 1.08));
+      return;
+    }
+    case 'steel': {
+      // 黒い鋼の壁：谷側は垂直の板に横桟、山側に三角の控え
+      const ya = g(-L, 0), yb = g(L, 0), H = (q.h ?? 3.6) * 0.85, col = C(88, 84, 86), Y = (f: number, k: number) => ya + (yb - ya) * f + (k < 0 ? -0.6 : H * k), n = near ? 7 : 3;
+      plate(b, P, L, Y, -0.05, 0.05, col);
+      for (let i = 0; i <= n; i++) b.bar(P(-L, Y(0, i / n), 0.09), P(L, Y(1, i / n), 0.09), 0.05, shade(col, 1.16));
+      for (const f of [0.25, 0.75]) { const o = -L + q.len * f; b.bar(P(o, Y(f, -1), 0.1), P(o, Y(f, 1), 0.1), 0.065, shade(col, 1.1)); b.bar(P(o, Y(f, 0.9), -0.05), P(o, g(o, -2) - 0.2, -2), 0.05, shade(col, 0.9)); }
+      return;
+    }
+    case 'steps': {
+      // 道を横切る段：板と鉄筋の杭、角材、丸太、石
+      if (winter) return;
+      const run = q.h ?? 4, n = q.up ?? 3, lk = q.look, col = lk === 'wood' ? C(150, 128, 100) : lk === 'log' ? LOG : lk === 'gray' ? C(126, 118, 112) : C(98, 80, 68);
+      for (let i = 0; i < n; i++) {
+        const d = run / 2 - (run * (i + 0.5)) / n, w = L * (0.93 + 0.1 * hash2(S, i, 5)), a = g(-w, d), e = g(w, d), c = shade(col, 0.84 + 0.28 * hash2(S, i, 6)), hy = lk === 'gray' ? 0.13 : 0.11;
+        if (lk === 'log') { b.bar(P(-w, a + 0.02, d), P(w, e + 0.02, d), 0.1, c); }
+        else if (lk === 'gray') for (let k = 0; k < 3; k++) stone(b, P(-w + (2 * w * (k + 0.5)) / 3, a + ((e - a) * (k + 0.5)) / 3, d), w * 0.34, hy, 0.17, q.yaw, shade(col, 0.8 + 0.34 * hash2(S, i * 3 + k, 7)), S + i * 5 + k);
+        else { const p0 = P(-w, a, d), p1 = P(w, e, d), x: V3 = [(p1[0] - p0[0]) / 2, (p1[1] - p0[1]) / 2, (p1[2] - p0[2]) / 2]; b.box([(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2 + 0.01, (p0[2] + p1[2]) / 2], x, up(hy), fwd(lk === 'wood' ? 0.07 : 0.03), c); }
+        if (near && lk !== 'gray') for (const o of [-w * 0.8, w * 0.8]) b.bar(P(o, g(o, d) - 0.2, d + 0.11), P(o, g(o, d) + 0.16, d + 0.11), 0.014, C(92, 70, 58));
+      }
+      return;
+    }
+    case 'pave': {
+      // 敷石：不ぞろいの平たい石
+      if (winter) return;
+      const run = q.h ?? 3, m = near ? Math.round(q.len / 0.8) : 2, n = near ? 4 : 2;
+      for (let i = 0; i < m; i++) for (let k = 0; k < n; k++) { const h = hash2(S, i, k), o = -L + (q.len * (i + 0.5)) / m, d = -run / 2 + (run * (k + 0.5 + (i & 1) * 0.3)) / n, a = (h - 0.5) * 0.5, y1 = g(o, d) + 0.055; b.box(P(o, y1, d), [side(1)[0] * (q.len / m) * 0.43 * Math.cos(a) + fwd(1)[0] * Math.sin(a) * 0.3, (g(o + 0.35, d) - g(o - 0.35, d)) * 0.5, side(1)[2] * (q.len / m) * 0.43 * Math.cos(a) + fwd(1)[2] * Math.sin(a) * 0.3], up(0.035), [fwd(1)[0] * (run / n) * 0.42, (g(o, d + 0.35) - g(o, d - 0.35)) * 0.5, fwd(1)[2] * (run / n) * 0.42], shade(C(136, 130, 122), 0.76 + 0.34 * h)); }
+      return;
+    }
+    case 'torii': {
+      // 道をまたぐ鳥居：柱 2 本（内へ少し傾く）、貫、笠木と島木。red は朱
+      const col = q.look === 'red' ? C(176, 62, 42) : C(188, 176, 156), H = q.len * 0.92, R = q.len > 3.5 ? 0.17 : 0.13;
+      for (const o of [-L, L]) { b.bar(P(o, g(o, 0) - 0.4, 0), P(o * 0.94, y + H, 0), R, col); b.box(P(o, g(o, 0) + 0.12, 0), side(R * 1.9), up(0.22), fwd(R * 1.9), q.look === 'red' ? C(52, 48, 48) : C(120, 114, 108)); }
+      b.box(P(0, y + H * 0.78, 0), side(L * 1.16), up(0.09), fwd(0.05), col); b.box(P(0, y + H + 0.06, 0), side(L * 1.36), up(0.09), fwd(R * 0.95), shade(col, 0.95));
+      for (const k of [-1, 1]) b.tri(P(k * L * 1.36, y + H + 0.15, 0.17), P(k * L * 1.42, y + H + 0.36, 0), P(k * L * 1.36, y + H + 0.15, -0.17), shade(col, 0.9));
+      b.box(P(0, y + H + 0.21, 0), side(L * 1.44), up(0.07), fwd(R * 1.35), q.look === 'red' ? C(64, 54, 52) : shade(col, 0.88)); b.box(P(0, y + H * 0.89, 0), side(0.07), up(H * 0.09), fwd(0.05), col);
+      return;
+    }
+    case 'koma': {
+      // 溶岩を積んだ台の上の、白い石の狛犬（h は左右の別。中を向く）
+      const W2 = C(214, 210, 202), k = q.h ?? 1, lo = Math.min(g(0, 0.4), g(0, -0.4), y);
+      for (let i = 0; i < 6; i++) stone(b, P((i % 2 ? 0.17 : -0.17), lo + 0.14 + 0.28 * Math.floor(i / 2), 0), 0.24, 0.17, 0.42, q.yaw, shade(C(96, 80, 76), 0.8 + 0.4 * hash2(S, i, 8)), S + i);
+      const y1 = lo + 0.9; b.box(P(0, y1 + 0.06, 0), side(0.24), up(0.06), fwd(0.4), W2, 0.95);
+      stone(b, P(0, y1 + 0.32, -0.12), 0.17, 0.22, 0.25, q.yaw, W2, S + 11); stone(b, P(0, y1 + 0.5, 0.06), 0.16, 0.26, 0.15, q.yaw, W2, S + 12); stone(b, P(k * -0.05, y1 + 0.82, 0.12), 0.16, 0.16, 0.17, q.yaw - k * 0.5, W2, S + 13);
+      for (const o of [-0.1, 0.1]) b.bar(P(o, y1 + 0.1, 0.2), P(o * 0.9, y1 + 0.5, 0.14), 0.05, W2); b.bar(P(0, y1 + 0.2, -0.32), P(0, y1 + 0.72, -0.36), 0.07, W2);
+      return;
+    }
+    case 'lantern': {
+      const W2 = C(212, 208, 200);
+      b.box(P(0, y + 0.12, 0), side(0.34), up(0.2), fwd(0.34), W2, 0.9); b.bar(P(0, y + 0.3, 0), P(0, y + 1.25, 0), 0.13, W2); b.box(P(0, y + 1.32, 0), side(0.27), up(0.07), fwd(0.27), W2);
+      b.box(P(0, y + 1.58, 0), side(0.17), up(0.19), fwd(0.17), W2, 0.86); b.box(P(0, y + 1.58, 0.172), side(0.09), up(0.11), fwd(0.006), C(74, 72, 68));
+      for (const [o, d] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const r = 0.36, A = d ? P(-r, y + 1.76, d * r) : P(o * r, y + 1.76, -r), B = d ? P(r, y + 1.76, d * r) : P(o * r, y + 1.76, r), T3 = P(0, y + 2.04, 0); b.tri(A, B, T3, W2, 0.98); b.tri(B, A, T3, W2, 0.98); }
+      b.bar(P(0, y + 2, 0), P(0, y + 2.2, 0), 0.06, W2);
+      return;
+    }
+    case 'boulder': {
+      const r = L, c = y > 3000 ? C(108, 84, 78) : C(82, 76, 76), lo = Math.min(g(-r, 0), g(r, 0), g(0, r), g(0, -r));
+      // 角ばった、頭の平たくない岩：すそ・肩・頂の輪をずらして張る
+      const n = 7, R = (i: number, k: number): V3 => { const j = i % n, a = ((j + 0.5 * k + 0.7 * hash2(S, j, k + 10)) / n) * Math.PI * 2, m = r * [1, 0.94, 0.46][k] * (0.74 + 0.42 * hash2(S, j, k + 14)); return P(Math.cos(a) * m + r * 0.16 * k * (hash2(S, 5, 5) - 0.5), lo + r * [-0.25, 0.62, 1.22][k] * (k ? 0.8 + 0.4 * hash2(S, j, k + 18) : 1), Math.sin(a) * m * 0.82); }, tone = (i: number, k: number) => shade(c, 0.78 + 0.4 * hash2(S, i, k + 22));
+      for (let i = 0; i < n; i++) { for (const k of [0, 1]) b.quad(R(i, k), R(i, k + 1), R(i + 1, k + 1), R(i + 1, k), tone(i, k)); if (i > 0 && i < n - 1) b.tri(R(0, 2), R(i + 1, 2), R(i, 2), tone(i, 3), 1.05); }
+      return;
+    }
     case 'board': {
       // 字の板：小さい物は柱 1 本、大きい物は 2 本
       const c = y + (q.up ?? 1.35), h = (q.h ?? 0.6) / 2, col = BOARD[q.look ?? 'brown'].frame;
@@ -79,8 +181,8 @@ export function buildRouteBit(b: Buf, q: RouteBit, surf: Surf, near: boolean, wi
     }
     case 'mark': {
       // 太い木の柱。頭は斜めに切ってある
-      b.box(P(0, y + 0.95, 0), side(0.15), up(1.25), fwd(0.13), shade(WOOD, 0.95));
-      b.box(P(0, y + 2.2, 0.01), side(0.18), up(0.03), fwd(0.17), WOOD_D);
+      b.box(P(0, y + 0.95, 0), side(0.15), up(1.25), fwd(0.13), q.band ? C(74, 52, 38) : shade(WOOD, 0.95));
+      b.box(P(0, y + 2.2, 0.01), side(0.18), up(0.03), fwd(0.17), q.band ? C(60, 42, 32) : WOOD_D);
       return;
     }
     case 'nobori': {
@@ -283,6 +385,7 @@ export function buildRouteBit(b: Buf, q: RouteBit, surf: Surf, near: boolean, wi
       return;
     }
     case 'stake':
+      if (q.look) { const c = q.look === 'yellow' ? C(222, 184, 52) : C(150, 126, 98); b.box(P(0, y + 0.45, 0), side(q.len / 2), up(0.75), fwd(q.len / 2), c); b.box(P(0, y + 1.08, 0), side(q.len / 2 + 0.004), up(0.06), fwd(q.len / 2 + 0.004), q.look === 'yellow' ? C(52, 48, 44) : C(206, 70, 48)); return; }
       b.box(P(0, y + 0.3, 0), side(0.035), up(0.42), fwd(0.035), C(178, 48, 36)); b.box(P(0, y + 0.725, 0), side(0.036), up(0.008), fwd(0.036), C(214, 120, 104));
       return;
     case 'disc': {
@@ -362,6 +465,7 @@ export function buildRouteBit(b: Buf, q: RouteBit, surf: Surf, near: boolean, wi
     }
     case 'pillar': {
       // 石の門柱：台石の上に四角い柱、頭は低い四角すい
+      if (q.look === 'white') { const H = q.h ?? 4, r = q.len / 2; b.box(P(0, y + H / 2 - 0.2, 0), side(r), up(H / 2 + 0.2), fwd(r), C(214, 212, 204)); b.box(P(0, y + 0.1, 0), side(r * 2), up(0.3), fwd(r * 2), C(120, 112, 106)); return; }
       const lo = Math.min(g(-0.3, -0.3), g(0.3, 0.3), g(-0.3, 0.3), g(0.3, -0.3)), H = 2.05, r = 0.2;
       b.box(P(0, (lo - 0.2 + y + 0.18) / 2, 0), side(0.32), up((y + 0.38 - lo) / 2), fwd(0.32), shade(GRANITE, 0.86));
       b.box(P(0, y + 0.18 + H / 2, 0), side(r), up(H / 2), fwd(r), GRANITE);
@@ -520,6 +624,7 @@ function signOf(q: RouteBit): { mesh: Sign; y: number; d: number } | null {
       if (q.look === 'warn') { g.fillStyle = '#c62f22'; g.fillRect(0, 0, w, h / L.length); }
       g.fillStyle = S.ink;
       const s = Math.min((h / L.length) * 0.72, ...L.map((l) => (w * 0.92) / [...l].reduce((a, c) => a + (c < '\u3000' ? 0.58 : 1), 0)));
+      if (q.band) { g.fillStyle = q.band; g.fillRect(0, h * 0.955, w, h * 0.045); g.fillStyle = S.ink; }
       g.font = `bold ${s}px ${FONT}`; L.forEach((l, i) => { if (q.look === 'warn') g.fillStyle = i ? S.ink : '#fbf6ea'; g.fillText(l, w / 2, h * ((i + 0.5) / L.length)); });
     }, 'rb-board')), y: q.up ?? 1.35, d: 0.021 };
   }
@@ -548,8 +653,8 @@ function signOf(q: RouteBit): { mesh: Sign; y: number; d: number } | null {
   if (q.kind === 'mark') {
     const [a, c] = (q.text ?? '').split('\n');
     return { mesh: new THREE.Mesh(new THREE.PlaneGeometry(0.24, 1.5), canvas(96, 600, (g) => {
-      g.fillStyle = '#c9a678'; g.fillRect(0, 0, 96, 600); g.fillStyle = '#231a12'; g.font = `bold 76px "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif`;
-      [...a].forEach((q, i, A) => g.fillText(q, 48, 44 + (i * 500) / A.length)); g.font = `bold 32px ${FONT}`; g.fillText(c ?? '', 48, 566);
+      g.fillStyle = q.band ? '#4a3426' : '#c9a678'; g.fillRect(0, 0, 96, 600); if (q.band) { g.fillStyle = q.band; g.fillRect(0, 12, 96, 30); } g.fillStyle = q.band ? '#f2ede2' : '#231a12'; g.font = `bold 76px "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif`;
+      const t0 = q.band ? 92 : 44; [...a].forEach((q, i, A) => g.fillText(q, 48, t0 + (i * (544 - t0)) / A.length)); g.font = `bold 32px ${FONT}`; g.fillText(c ?? '', 48, 566);
     }, 'rb-mark')), y: 1.3, d: 0.134 };
   }
   if (q.kind === 'postbox') return { mesh: new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.12), canvas(256, 62, (g) => { g.fillStyle = '#f0ece0'; g.fillRect(0, 0, 256, 62); g.fillStyle = '#2a2018'; g.font = `bold 44px ${FONT}`; g.fillText(q.text ?? '', 128, 33); }, 'rb-post')), y: 1.27, d: 0.124 };

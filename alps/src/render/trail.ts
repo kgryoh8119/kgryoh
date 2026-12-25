@@ -3,6 +3,9 @@
 // - 道の面は、平場（tread.ts が山側を削り谷側へ盛った、足もとのほぼ平らな所）に沿い、ふちはギザギザ。まん中は少しえぐれる
 // - 小石・木の根・道ばたのササ・草・花（季節と標高で変える）
 // 段の高さは、足を地面に合わせるとき（groundY）にも使う
+import { FUJI_TREAD } from './tread.ts';
+import { plantLife } from '../sim/coverbands.ts';
+import { fujiWay } from '../sim/fujiroad.ts';
 import * as THREE from 'three';
 import { bridgeWalkY } from '../sim/terrain.ts';
 import { yokOpen } from '../sim/yokoo.ts';
@@ -94,6 +97,8 @@ const SOIL = [C(98, 78, 56), C(112, 94, 68), C(132, 124, 110), C(138, 130, 120),
 /** 砕けた白っぽい石・石まじりの土・川原の砂 */
 const PALE = C(186, 178, 160), GRIT = C(140, 128, 110), SAND = C(160, 150, 128), CONC = C(158, 156, 150), STONY = C(128, 124, 114), SLAB = C(134, 132, 126), SLAB_BR = C(148, 122, 102), DEBRIS = C(186, 180, 168), PATH_SAND = C(206, 197, 176), EARTH = C(126, 98, 70);
 /** 富士山の溶岩と砂れきの道 */
+/** 富士山の、踏まれた砂れき */
+const ASH = C(98, 84, 77);
 const SOIL_LAVA = [SOIL[0], C(112, 94, 82), C(108, 90, 82), C(106, 88, 80), C(110, 92, 84), SOIL[5]];
 /** 雪渓に切った道：踏まれて、土と砂で灰色 */
 const CUT_SNOW = C(168, 160, 148), BAMBOO = C(186, 164, 104), RED_CLOTH = C(206, 34, 30);
@@ -111,7 +116,7 @@ export function buildTrailDetail(
   const sasa: DecoList = [], grass: DecoList = [], flowers: DecoList[] = FLOWER_SHAPES.map(() => []);
   const huts = hutsNear(t, px, pz, DETAIL_R + 60);
   const season = t.season.id, doy = t.doy ?? dayOfYear(t.season.month, t.season.day), LEAF = FLOWER_SHAPES.indexOf('leaf'), STEM = FLOWER_SHAPES.indexOf('stem'), CHINGU = speciesById('chinguruma')!;
-  const lava = t.region.above === 'lava', SOILS = lava ? SOIL_LAVA : SOIL;
+  const lava = t.region.above === 'lava', fuji = t.region.id === 'fuji', SOILS = lava ? SOIL_LAVA : SOIL;
   const EDGES = lava ? [EDGE[0], C(96, 90, 66), C(92, 82, 72), C(88, 76, 70), C(92, 80, 74), EDGE[5]] : EDGE;
   /** 石の色：富士山は黒っぽい溶岩 */
   const stoneC = (r: number, g: number, b: number) => (lava ? C(r * 0.62, g * 0.56, b * 0.57) : C(r, g, b));
@@ -290,7 +295,8 @@ export function buildTrailDetail(
     const stepped = (k: number) => ft[k] !== 4 && !!way[k] && !!FORMS[way[k]!.form].step;
     /** 色のはっきりした、なめらかな道（砂・コンクリート） */
     const pale = (k: number) => (!!way[k]?.pale || !!way[k]?.earth) && way[k]!.form === 'path';
-    const tidy = (k: number) => !!way[k]?.conc || way[k]?.form === 'sand' || way[k]?.form === 'slab' || pale(k);
+    const fway = fuji ? Array.from(X, (x, k) => fujiWay(x, Zs[k])) : null, ash = (k: number) => !!fway && (fway[k] === 'pave' || (fway[k] === 'ash' && zones[k].zone !== Z.FOREST));
+    const tidy = (k: number) => ash(k) || !!way[k]?.conc || way[k]?.form === 'sand' || way[k]?.form === 'slab' || pale(k);
     /** 段ごとに、その踏み面の下でいちばん高い地面に載せる（埋まらず、浮いても段の高さほど） */
     const treads = (a: number, b: number, G: ArrayLike<number>, rise: number, min: number, max: number, out: Float64Array, even = false) => {
       // even：段の数を高低差÷段の高さに合わせる（升の 20 cm きざみで段の高さがかたよらないように、始まりからの高さで区切る）
@@ -332,7 +338,7 @@ export function buildTrailDetail(
     /** 道の中心から横へ o（m）の所の、中心との高さの差。山側の削った面や谷側の盛り土の下がりは、道の面には入れない */
     const side = (k: number, o: number, g: number) => TILT[k] * o + clamp(g - H[k] - TILT[k] * o, -0.05, 0.05);
     // 道の幅の半分：形を決めた区間はその幅。つなぎ目は 1 m ほどでなめらかに
-    const WH = new Float64Array(n).fill(0.5);
+    const WH = new Float64Array(n).fill(fuji ? FUJI_TREAD - 0.15 : 0.5);
     if (ways.length) {
       const raw = Float64Array.from(X, (_, k) => (way[k] && !BUILT.has(way[k]!.form) ? wayHalf(way[k], 0.5) : 0.5));
       for (let k = 0; k < n; k++) {
@@ -380,8 +386,8 @@ export function buildTrailDetail(
         k++;
         continue;
       }
-      // 砂走りは段がなく、斜面のまま
-      if (G < 0.1 || zn === Z.SNOW || way[k]?.form === 'scree' || way[k]?.form === 'sand' || way[k]?.form === 'slab' || (way[k]?.sink && way[k]!.form !== 'gully') || way[k]?.conc || (pale(k) && !way[k]!.rope) || (lava && groundAt(t, X[k], Zs[k]).sand)) {
+      // 砂走りと、富士山の岩場でない道は段がなく、斜面のまま
+      if (G < 0.1 || zn === Z.SNOW || way[k]?.form === 'scree' || way[k]?.form === 'sand' || way[k]?.form === 'slab' || (way[k]?.sink && way[k]!.form !== 'gully') || way[k]?.conc || (pale(k) && !way[k]!.rope) || ash(k)) {
         // ゆるい所：地面に沿う（少しでこぼこ）
         const e = Math.min(end, k + 5);
         // 砂とコンクリートの道は、下の地面が顔を出さないように、なめらかに
@@ -464,6 +470,8 @@ export function buildTrailDetail(
         // 踏み面は土と石。ガレ場と砕けた石の所は、白っぽい石の色
         if (w.pale) c.lerp(PALE, 0.75); else if (w.form === 'scree') c.lerp(GRIT, 0.6); else if (w.form === 'sand') c.lerp(SAND, 0.8); else if (w.form === 'steps') c.lerp(STONY, 0.72); else if (w.form === 'pave') c.lerp(STONY, w.big ? 0.7 : 0.4); else if (w.form === 'slab') c.lerp(w.brown ? SLAB_BR : SLAB, 0.85); else if (w.form === 'gully') c.lerp(STONY, 0.6); else if (w.form === 'frame') c.lerp(STONY, 0.6); else if (stepped(q)) c.lerp(GRIT, 0.22);
       }
+      // 富士山の砂れきの道：踏まれて少し明るい、細かい溶岩の砂。所どころ黒い
+      if (ash(q) && zones[q].zone !== Z.SNOW) c.lerp(ASH, 0.55).multiplyScalar(0.86 + 0.24 * n1(SS[q] * 0.7, seed + 9) + 0.1 * (hash2(sAbs(q), seed, 8) - 0.5));
       if (riser[q] && q > 0) {
         const dark = c.clone().multiplyScalar(0.62);
         prof.push({ k: q, y: lvl[q - 1], c, riser: false }, { k: q, y: lvl[q - 1], c: dark, riser: true }, { k: q, y: lvl[q], c: dark, riser: true });
@@ -727,6 +735,12 @@ export function buildTrailDetail(
           deco(stakes, ex, g, ez, r(147) * 3, rad, lvl[q] + 0.12 + 0.05 * hash2(sAbs(q) + j * 5 + s, seed, 146) - g, rad, col);
         }
       }
+      // 富士山の砂れきの道：こぶしより小さい溶岩のかけら。ふちほど多い
+      if (ash(q) && zn !== Z.SNOW) for (let s = 0; s < 2; s++) if (r(160 + s) < 0.42 * dens) {
+        const u = r(162 + s) * 2 - 1, o = Math.sign(u) * Math.sqrt(Math.abs(u)) * W, sz = 0.035 + 0.1 * r(164 + s) ** 3;
+        col.copy(r(166 + s) < 0.25 ? C(124, 76, 62) : C(84, 74, 70)).multiplyScalar(0.75 + 0.5 * r(168 + s));
+        deco(stones, x + nx * o, lvl[q] + hA(o) + sz * 0.15, z + nz * o, r(170 + s) * 6, sz, sz * 0.65, sz * 0.85, col);
+      }
       if (!w?.conc) {
       // 道の上の小石（岩場は大きめ）
       const pStone = (rocky ? 0.24 : zn === Z.FOREST ? 0.04 : zn === Z.SNOW ? 0 : 0.16) * dens;
@@ -765,7 +779,7 @@ export function buildTrailDetail(
           if (huts.some((hb) => insideHut(hb, gx, gz, hb.annex ? 0.8 : 11)) || (w?.ruddy && rr(58) < 0.85) || mayTread(t, gx, gz) || onBare(t, gx, gz) || onLane(gx, gz) || wetNoPlant(t, gx, gz) || gareAt(t, gx, gz) > 0.3) continue;
           const gy = surf(gx, gz);
           const alt = gy;
-          if (zn === Z.SNOW || (season === 'winter' && alt > 1500)) continue;
+          if (zn === Z.SNOW || (season === 'winter' && alt > 1500) || rr(87) > plantLife(t.region.id, alt) || (fuji && fujiWay(gx, gz) === 'pave' && Math.abs(trailDistAt(t, gx, gz)) < 2.7)) continue;
           if (w?.susuki) {
             // 背の高いススキ：枯れた黄土色（冬も立っている）
             const h = 1.15 + 0.75 * rr(62), g = 0.75 + 0.4 * rr(65);

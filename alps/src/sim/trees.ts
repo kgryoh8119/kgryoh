@@ -111,6 +111,8 @@ export function treeAt(t: Terrain, gx: number, gz: number): Tree | null {
   // 小屋の建物に枝がかからないように（ワサビ平小屋・徳沢ロッヂが木に隠れていた）。小屋は道のそばにしかないので、道から遠い木は見ない
   if (t.trailDist[i] < 80 && t.huts.some((hb) => insideHut(hb, x, z, canopyR + 1.5))) return null;
   if (t.blds.length && bldsNear(t, x, z, canopyR + 1.5).some((hb) => insideHut(hb, x, z, canopyR + 1))) return null;
+  // 富士山の五合目と社：店の前の広い通路に、木は立っていない
+  if (t.region.id === 'fuji' && bldsNear(t, x, z, canopyR + 7).some((hb) => hb.own && insideHut(hb, x, z, canopyR + 5))) return null;
   if (wetNoPlant(t, x, z, 1.5) || noTreeAt(t, x, z) || gareAt(t, x, z) > 0.3 || (t.kappa && (okuNoTree(x, z) || kamiNoTree(x, z)))) return null;
   // テラス・ヘリポートのならした所にも立てない
   // （枝先も、広場や建物の上にかからないように、枝の届く四方まで見る）

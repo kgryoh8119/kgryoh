@@ -7,6 +7,7 @@ import { heightAt, trailDistAt, type HutBox, type Terrain } from '../sim/terrain
 import { ANNEX_SCAFFOLD, DAITENSO_LEAN, DAKESAWA, SESSHO, ROUTE_HUTS, SCAFFOLD_GAP, SEATS, horiFence, SEAT_GAP, frontSide, routeBld, seatKey } from '../sim/routehuts.ts';
 import { hash2 } from '../sim/trees.ts';
 import { openAt, outAt, ownerOf } from '../sim/hutopen.ts';
+import { fujiBlock } from './fujihuts.ts';
 import { Parts, stairPlan, type HutBuild } from './huts.ts';
 import { C, P0 } from './hutcolor.ts';
 import type { BlockInfo } from '../sim/hutplace.ts';
@@ -2093,17 +2094,29 @@ function wallRun(K: Carpenter, u0: number, u1: number, v: number, h: number) {
 
 /** 地形の建物の入れ物（render/landmarks.ts）へ足す。遠くは箱と屋根だけ */
 export function buildRouteBld(b: Buf, hb: HutBox, near: boolean, t: Terrain, snow: boolean) {
+  if (hb.block) return fujiBuild(b, hb, near, t, snow);
   const def = routeBld(hb.own)!, K = new Carpenter(hb, t, frontSide(hb.rot, def.front));
   if (near) OWN[hb.own!](K);
   else {
     const q = FAR_LOOK[hb.own!], r: Rect = { u0: -K.hu, u1: K.hu, v0: -K.hv, v1: K.hv }, col = snow ? SNOWC : q.roof;
     K.mass(r, hb.y - 0.8, K.F + hb.height - hb.y + 0.8, { mat: 'plain', col: q.wall }, { col, edge: mul(q.roof, 0.8), pitch: q.pitch, along: 'u', ov: 0.6 });
   }
-  const lit = openAt(t, ownerOf(hb)), geo = K.done().geo, P = geo.attributes.position, c = geo.attributes.color, g = geo.attributes.aGlow, cs = Math.cos(hb.rot), sn = Math.sin(hb.rot), i0 = b.pos.length / 3;
+  put(b, hb, K.done().geo, t);
+}
+/** 富士山の、棟の表で決まる建物。遠くは箱と屋根だけ */
+function fujiBuild(b: Buf, hb: HutBox, near: boolean, t: Terrain, snow: boolean) {
+  const k = hb.block!.def.fj!;
+  if (near || k.raw) return put(b, hb, fujiBlock(hb, hb.block!, t).geo, t);
+  const K = new Carpenter(hb, t, hb.block!.front), r: Rect = { u0: -K.hu, u1: K.hu, v0: -K.hv, v1: K.hv }, col = T(...k.r);
+  K.mass(r, hb.y - 0.8, K.F + (k.eave ?? 2.4) - hb.y + 0.8, { mat: 'plain', col: T(...k.w) }, { col: snow ? SNOWC : col, edge: T(...k.t), pitch: k.pitch ?? 0.22, along: 'u', ov: 0.4 });
+  put(b, hb, K.done().geo, t);
+}
+function put(b: Buf, hb: HutBox, geo: THREE.BufferGeometry, t: Terrain) {
+  const lit = openAt(t, ownerOf(hb)), P = geo.attributes.position, c = geo.attributes.color, g = geo.attributes.aGlow, cs = Math.cos(hb.rot), sn = Math.sin(hb.rot), i0 = b.pos.length / 3;
   for (let i = 0; i < P.count; i++) {
     const x = P.getX(i), z = P.getZ(i);
     b.pos.push(hb.x + x * cs + z * sn, P.getY(i), hb.z - x * sn + z * cs); b.col.push(c.getX(i), c.getY(i), c.getZ(i)); b.glow.push(lit ? g.getX(i) : Math.min(0, g.getX(i))); b.idx.push(i0 + i);
   }
   geo.dispose();
 }
-export const isRouteBld = (own?: string) => !!own && !!OWN[own];
+export const isRouteBld = (own?: string) => !!own && (!!OWN[own] || own.startsWith('fj:'));

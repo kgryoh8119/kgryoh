@@ -1,4 +1,5 @@
 // 確認モード：山・小屋・登山口・槍の穂先の見どころを一覧から選んで、空から自由に見て回る
+import type { RouteBitKind } from '../sim/routebits.ts';
 import { SKIES, type Sky } from '../sim/cover.ts';
 import { yardFences } from '../sim/yardfence.ts';
 import { hutSite } from '../sim/hutsites.ts';
@@ -101,6 +102,13 @@ const HUT_VIEWS: Record<string, { group: string; views: HutView[] }> = {
   ] },
 };
 function hutViews(t: Terrain, out: Spot[]) {
+  // 富士山：棟の表で作った小屋の全部。正面のななめ前から
+  if (t.region.id === 'fuji') for (const hb of t.huts) {
+    if (!hb.block?.def.main) continue;
+    const s = hb.block.front[0], cs = Math.cos(hb.rot), sn = Math.sin(hb.rot), w = (u: number, v: number): [number, number] => [hb.x + s * u * cs + v * sn, hb.z - s * u * sn + v * cs];
+    const [ex, ez] = w(hb.hw + 13 + hb.hd * 0.35, -hb.hd * 0.55), [tx, tz] = w(hb.hw, 0), e: [number, number, number] = [ex, ez, Math.max(hb.floor + 2.6, heightAt(t, ex, ez) + 1.6)];
+    out.push({ group: '富士山の小屋', name: `${hb.name}の正面`, ...aim(e, [tx, tz, hb.floor + 1.2]), place: hb.name });
+  }
   const V = HUT_VIEWS[t.region.id];
   for (const [name, key, front, eye, to] of V?.views ?? []) {
     const [nm, part] = key.split('#'), hb = t.blds.find((q) => q.own === nm) ?? t.huts.find((q) => q.name === nm && (part ? q.block?.def.part === part : !q.annex));
@@ -194,12 +202,35 @@ const RIDGE_VIEWS: Record<string, { group: string; place: string; views: [name: 
   takao: [{ group: '滝', place: '高尾山', views: [
     ['琵琶滝：正面から', [35.628891, 139.259189, 1.7], [35.628828, 139.259189, 2.2]], ['琵琶滝：道から', [35.628864, 139.259235, 1.6], [35.628828, 139.259189, 2]], ['蛇滝', [35.63183, 139.254131, 1.7], [35.631775, 139.254043, -1.4]],
   ] }],
-  fuji: [{ group: '頂上の標識', place: '剣ヶ峰', views: [['剣ヶ峰：石の柱と三角点', [35.36066, 138.72761, 2.6], [35.360635, 138.72752, 0.6]]] }],
+  fuji: [{ group: '頂上の標識', place: '剣ヶ峰', views: [['剣ヶ峰：石の柱と三角点', [35.36066, 138.72761, 2.6], [35.360635, 138.72752, 0.6]]] }, { group: '富士山の山頂', place: '剣ヶ峰', views: [
+    ['頂上浅間大社奥宮', [35.35963, 138.73122, 2.6], [35.35979, 138.731217, 2]], ['久須志神社', [35.3658, 138.73298, 2.4], [35.365791, 138.732784, 2]], ['吉田口の山頂の店の並び', [35.36527, 138.73303, 2.6], [35.36476, 138.73317, 1.5]],
+    ['吉田口の山頂を空から', [35.36432, 138.73276, 60], [35.36531, 138.7332, 0]], ['旧測候所の塔と建物', [35.36056, 138.72758, 3], [35.36055, 138.72729, 4]], ['馬の背の手すり', [35.35985, 138.72845, 2.2], [35.36008, 138.72803, 1]],
+  ] }, { group: '富士山の五合目', place: '富士スバルライン五合目', views: [
+    ['富士スバルライン五合目を空から', [35.39335, 138.7321, 32], [35.39434, 138.7332, 3]], ['吉田口の六合目：安全指導センター', [35.38528, 138.74748, 2.6], [35.38528, 138.74733, 2]], ['富士宮口五合目を空から', [35.33593, 138.73386, 14], [35.33675, 138.73375, 1]],
+    ['須走口五合目の店', [35.36602, 138.77812, 5], [35.36629, 138.77833, 2.5]],
+  ] }],
 };
 function ridgeViews(t: Terrain, out: Spot[]) {
   for (const V of RIDGE_VIEWS[t.region.id] ?? []) for (const [name, a, b] of V.views) {
     const w = ([lat, lon, h]: LL): [number, number, number] => { const [x, z] = fromLonLat(t, lon, lat); return [x, z, heightAt(t, x, z) + h]; }, e = w(a), s = nearestTrailInside(t, e[0], e[1], 60, 1);
     out.push({ group: V.group, name, ...aim(e, w(b)), place: V.place, stand: s ? { x: s.x, z: s.z } : undefined });
+  }
+}
+/** 富士山の道の設備：[一覧の名前, 物の種類, だいたいの場所, 目の位置（物の正面から見て右・手前・足もとからの高さ）, 見る高さ]。道の設備の表は sim/fujiroad.ts */
+const THING_VIEWS: [name: string, kind: RouteBitKind, at: [number, number], eye: [number, number, number], h: number][] = [
+  ['吉田口：傾いた鉄の柵', 'ifence', [35.3807, 138.7466], [3, 9, 3], 1.2], ['吉田口：土留めの箱', 'crib', [35.3843, 138.7465], [5, 9, 3], 0.8], ['吉田口：岩場の鉄の杭と白い鎖', 'rope', [35.3777, 138.7436], [6, 2.4, 2], 0.5],
+  ['吉田口：朱の鳥居', 'torii', [35.37666, 138.74277], [1, 8, 2], 1.8], ['吉田口：元祖室の上の板の階段', 'steps', [35.3702, 138.7389], [2.2, 9, 2.4], 0.6], ['吉田口：黒い鋼の壁', 'steel', [35.37, 138.7394], [9, 9, 2.4], 1.6],
+  ['吉田口：上の狛犬と石段', 'koma', [35.36612, 138.73352], [1.6, 7, 1.8], 1], ['須走口の敷石の道', 'pave', [35.3671, 138.7781], [0.3, -9, 1.8], 0.2], ['須走口：林の中の鳥居と石段', 'torii', [35.3678, 138.7777], [0.8, 9, 1.8], 1.6],
+  ['富士宮口：丸太の階段', 'steps', [35.3455, 138.7372], [0.5, 7, 1.9], 0.6], ['富士宮口：八合目の上の白い柱', 'pillar', [35.3522, 138.73508], [-1.6, 11, 2], 2], ['御殿場口の木の鳥居と案内板', 'torii', [35.3357, 138.7941], [1.5, 13, 2], 1.6],
+  ['御殿場口：次郎坊の柱', 'mark', [35.34888, 138.76035], [0.5, 5, 1.7], 1.2], ['御殿場口：山頂の手前の大岩と鳥居', 'torii', [35.35935, 138.733], [0.8, 13, 2.2], 1.6], ['宝永第一火口の底の机', 'desk', [35.34083, 138.74525], [2, 9, 2.2], 0.5],
+];
+function thingViews(t: Terrain, out: Spot[]) {
+  if (t.region.id !== 'fuji') return;
+  for (const [name, kind, [lat, lon], [o, d, h], th] of THING_VIEWS) {
+    const [x, z] = fromLonLat(t, lon, lat), D = (q: { x: number; z: number }) => Math.hypot(q.x - x, q.z - z), q = t.marks!.things.filter((c) => c.kind === kind).sort((a, b) => D(a) - D(b))[0];
+    if (!q) continue;
+    const s = Math.sin(q.yaw), c = Math.cos(q.yaw), ex = q.x + c * o + s * d, ez = q.z - s * o + c * d, y0 = heightAt(t, q.x, q.z), on = nearestTrailInside(t, ex, ez, 60, 1);
+    out.push({ group: '富士山の道', name, ...aim([ex, ez, Math.max(y0 + h * 0.6, heightAt(t, ex, ez) + h)], [q.x, q.z, y0 + th]), place: '剣ヶ峰', stand: on ? { x: on.x, z: on.z } : undefined });
   }
 }
 /** 山荘の前の庭：[一覧の名前, 小屋, 目の位置, 見る先, 立つ所]。小屋の表（hutsites.ts）の基準点からの東・南と、標高（m） */
@@ -411,6 +442,7 @@ export function checkSpots(t: Terrain): Spot[] {
   wayViews(t, out);
   bitViews(t, out);
   ridgeViews(t, out);
+  thingViews(t, out);
   hutViews(t, out);
   spanViews(t, out);
   // 上高地の建物（指示書 17-1）

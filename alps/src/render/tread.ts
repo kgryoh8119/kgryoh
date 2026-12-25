@@ -15,6 +15,8 @@ export const SUB = 6;
 const V1 = SUB + 1;
 /** 平場の幅の半分（m）：登山道と、車道・林道（帯の幅 1.5 m に路肩を足した幅） */
 export const TREAD = 0.65, ROAD_TREAD = 2.1;
+/** 富士山の登山道は、人がすれ違える広い砂れきの道（幅の半分。推定） */
+export const FUJI_TREAD = 1.15;
 /** 平場の高さを、道の中心より谷側へ寄った所の地面に合わせる割合（大きいほど、盛るより削る方が多い） */
 const CUT = 0.35, ROAD_CUT = 0.15;
 /** 平場のふちから e（m）の所で、もとの地面からどれだけ離れてよいか。山側（削る）と谷側（盛る） */
@@ -70,7 +72,7 @@ export function cutTread(t: Terrain, x0: number, z0: number, cellM: number, n: n
   const at = new Map<number, number[]>();
   for (const tr of t.trails) {
     if (tr.oneway) continue;
-    const road = tr.kind !== 'path', w0 = road ? ROAD_TREAD : TREAD, ways = t.ways.filter((q) => q.trail === tr.id), bias = road ? ROAD_CUT : CUT, r = road ? rRoad : rPath, pts = tr.pts;
+    const road = tr.kind !== 'path', w0 = road ? ROAD_TREAD : t.region.id === 'fuji' ? FUJI_TREAD : TREAD, ways = t.ways.filter((q) => q.trail === tr.id), bias = road ? ROAD_CUT : CUT, r = road ? rRoad : rPath, pts = tr.pts;
     let run: [x: number, z: number, y: number, k: number, d: number, w: number, b: number][] = [], s = 0;
     const flush = () => {
       for (let q = 0; q < run.length; q++) {

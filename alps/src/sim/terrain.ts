@@ -15,7 +15,7 @@ import { practiceOf } from './practice.ts';
 import { peakDef } from './mountains.ts';
 import { addPracticePlaces, practiceLinks } from './regionplaces.ts';
 import { hutInfo, type HutInfo } from './huts.ts';
-import { addBuildings, ownBuildings, bldsNear, pruneBuildings, realHut, routeBuildings } from './buildings.ts';
+import { addBuildings, fujiBuildings, ownBuildings, bldsNear, pruneBuildings, realHut, routeBuildings } from './buildings.ts';
 import { applyBands, lowWood } from './coverbands.ts';
 import { addHeadHuts, addLandmarks, applyCover, fitPeaks, styleBuildings, type Marks } from './landmarks.ts';
 import { levelPads, sculptSpires, type SpireInfo } from './spire.ts';
@@ -37,6 +37,7 @@ import { KAMI_OWN, vcLevels, vcWalkY, type VcLevels } from './kamiterm.ts';
 import { OKU, OKU_BLDS, okuDist, okuHeight, okuShore, okuWalkY } from './okumiya.ts';
 import { MYO, makeMyojin, myoHeight, myoShore, myoWalkY, myoWarp, type Myojin } from './myojin.ts';
 import { TAISHO, inMarsh, inTaishoFan, inTaishoWood, taishoEdge, taishoHeight, taishoShore } from './taisho.ts';
+import { fujiPath } from './fujihuts.ts';
 import { TAISHO_BLDS } from './taishoblds.ts';
 import { PEAK_AT } from './summits.ts';
 import { NOT_FALL, fallRivers } from './falls.ts';
@@ -334,12 +335,12 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
   const rg = alps ? buildRidge(h, nx, nz, cell, (x, z) => heightBase(t, x, z), J.lines.path, J.places, pinnedLine) : null;
   // 線を寄せたあとも、ハシゴの両端が道の点になるように入れ直す
   if (rg) cutRisers(rg.paths);
-  const PL = rg?.places ?? J.places, PATH = alps ? (rg?.paths ?? J.lines.path).map((l) => warpPath(yokPath(tasPath(l)), shiNear, shiWarp)) : J.lines.path;
+  const PL = rg?.places ?? J.places, PATH = alps ? (rg?.paths ?? J.lines.path).map((l) => warpPath(yokPath(tasPath(l)), shiNear, shiWarp)) : region.id === 'fuji' ? J.lines.path.map((l) => fujiPath(l as [number, number][])) : J.lines.path;
   t.ridge = rg?.ridge ?? null;
   // 2 つのルートの道ぞい：地面を 1 m 標高（3 m 間隔）に
   const refitWay = buildRouteGround(h, nx, nz, cell, (x, z) => heightBase(t, x, z), region.id, t.way);
   // 小屋の敷地：実物の棟の位置に床を決め、まわりを細かい標高と整地で合わせる。15 m 格子の点もその高さにする（遠景用）
-  const sites = prepareHutSites(J, t.width, t.depth, PL, PATH, (x, z) => heightBase(t, x, z), region.id);
+  const sites = prepareHutSites(J, t.width, t.depth, PL, region.id === 'fuji' ? [...PATH, ...J.lines.track] : PATH, (x, z) => heightBase(t, x, z), region.id);
   for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) h[iz * nx + ix] = siteHeight(sites, ix * cell, iz * cell, h[iz * nx + ix]);
   refitWay();
   t.sites = sites;
@@ -427,7 +428,7 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
   if (alps) dryBanks(t.flags, t.h, nx, nz, cell, t.rivers, (x, z) => heightBase(t, x, z), azusaIn);
   const over = (L: [number, number][]) => spanPath(t.spans, L);
   const roadOver = J2.road.map((L) => spanPath(t.spans.filter((q) => q.style === 'conc'), L));
-  buildTrails(t, ya ? { ...J2, path: ya.paths.map(over), road: roadOver } : alps ? { ...J2, path: PATH.map(over), road: roadOver } : { ...J.lines, path: [...J.lines.path, ...practiceLinks(t)].map(over), road: J.lines.road.map(over), track: J.lines.track.map(over) });
+  buildTrails(t, ya ? { ...J2, path: ya.paths.map(over), road: roadOver } : alps ? { ...J2, path: PATH.map(over), road: roadOver } : { ...J.lines, path: [...PATH, ...practiceLinks(t)].map(over), road: J.lines.road.map(over), track: J.lines.track.map(over) });
   computeTrailDist(t);
   computeRough(t);
   if (alps) buildPlaces(t, PL);
@@ -438,6 +439,7 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
   // 新穂高温泉・中房温泉・一ノ沢・三股・西穂高口の建物も同じ
   if (alps) { addBuildings(t, KAMI_BLDS); addBuildings(t, TAISHO_BLDS); addBuildings(t, HEAD_BLDS); addHeadHuts(t); styleBuildings(t); ownBuildings(t, [...OKU_BLDS, ...KAMI_OWN]); t.vc = vcLevels(t.blds.find((q) => q.own === 'vcw')!.floor, (x, z) => heightAt(t, x, z)); }
   routeBuildings(t);
+  if (region.id === 'fuji') fujiBuildings(t);
   if (blds || alps) pruneBuildings(t);
   // ハシゴ・クサリ・階段・木道・橋（道の通りやすさに効くので、経路網より先に）
   applyFeatures(t);
@@ -1036,9 +1038,10 @@ function placeHuts(t: Terrain) {
   for (const p of t.places) {
     if (p.kind !== 'hut' && p.kind !== 'shelter') continue;
     // 練習の山：地理院の建物の外形があれば、その位置・大きさ・向きで建てる
-    const gsi = t.blds.length ? realHut(t, p) : null;
+    // 富士山は、測った棟の表（fujihuts.ts）を先に見る
+    const real = t.sites?.boxes.get(siteKey(p)) ?? t.sites?.boxes.get(p.name);
+    const gsi = !real && t.blds.length ? realHut(t, p) : null;
     if (gsi) { t.huts.push(gsi); continue; }
-    const real = t.sites?.boxes.get(siteKey(p));
     if (real) { placeRealHut(t, p, real); continue; }
     const cap = p.hut?.cap ?? 30;
     const [L, W, H] = p.kind === 'shelter' ? [7, 5, 4] : cap >= 400 ? [34, 13, 8] : cap >= 150 ? [24, 11, 7] : cap >= 60 ? [16, 9, 6] : [11, 7, 5];
@@ -1537,6 +1540,9 @@ export const insideHut = (hb: HutBox, x: number, z: number, m = 0) => {
   // L 字の棟の、建物のない角
   return !hb.block?.def.nook?.some(([a, b, c, d]) => (a <= -hb.hw + 0.1 || u > a + m) && (b >= hb.hw - 0.1 || u < b - m) && (c <= -hb.hd + 0.1 || v > c + m) && (d >= hb.hd - 0.1 || v < d - m));
 };
+
+/** 細い柱・丸い物（柱・杭・灯籠など）：当たりは丸で見る */
+export const isPost = (hb: HutBox) => hb.label === 'statue' && hb.hw === hb.hd && hb.hw < 0.6;
 
 /** 崩落：地形をえぐる（高さの格子は変えず、くぼみを足す） */
 export function digCrater(t: Terrain, x: number, z: number, r: number, depth: number) {

@@ -3,6 +3,7 @@
 import { HUT_DEM, HUT_DEM_STEP } from './hutdem.ts';
 import { ROUTE_BLDS, bldXZ, terracesOf } from './routehuts.ts';
 import { ROUTE_YARDS, besideXZ } from './routebits.ts';
+import { FUJI_BLDS, FUJI_SITES } from './fujihuts.ts';
 import { hutSite, HELIPADS, type HutSite, type SiteBlock, type SiteDeck, type SiteYard, type YardEdge } from './hutsites.ts';
 
 /** 入口の階より下の階（斜面の低い側だけ）。u は幅、v は長さの向きの範囲 */
@@ -218,6 +219,81 @@ export function prepareHutSites(meta: { lonW: number; latN: number; mLon: number
       add({ x: p.x, z: p.z, rot: Math.atan2(p.dx, p.dz), hw: q.hw, hd: q.hd, y: nat(c.x, c.z) + q.dy, kind: 'flat', r: 0, g: q.g });
     }
   };
+  /** 棟を 1 つ、道にかからない所へ寄せる（だめなら縮める） */
+  const fit = (def: SiteBlock, x: number, z: number, lines: Line[]) => {
+    let hw = def.W / 2, hd = def.L / 2;
+    const rot = azRot(def.az), cs = Math.cos(rot), sn = Math.sin(rot);
+    const world = (u: number, v: number): [number, number] => [x + u * cs + v * sn, z - u * sn + v * cs];
+    /** 道にいちばん近い壁の点までの隙間（中を通るときは 0） */
+    const gap = () => {
+      let g = Infinity, gu = 0, gv = 0;
+      const nu = Math.ceil(hw * 2 / 1.2), nv = Math.ceil(hd * 2 / 1.2);
+      for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) {
+        const u = -hw + (2 * hw * i) / nu, v = -hd + (2 * hd * j) / nv, d = lineDist(lines, ...world(u, v));
+        if (d < HUT_TRAIL_GAP) { gu += u; gv += v; }
+        g = Math.min(g, d);
+      }
+      return { g, gu, gv };
+    };
+    let ok = false;
+    for (let k = 0; k < 24; k++) {
+      const { g, gu, gv } = gap();
+      if (g >= HUT_TRAIL_GAP) { ok = true; break; }
+      if (k < 12) {
+        // かかっている所の反対へ寄せる
+        const l = Math.hypot(gu, gv) || 1, [wx, wz] = world((-gu / l) * 0.5, (-gv / l) * 0.5);
+        x = wx; z = wz;
+      } else if (Math.abs(gu) / hw > Math.abs(gv) / hd) { hw -= 0.25; const [wx, wz] = world(-Math.sign(gu) * 0.25, 0); x = wx; z = wz; }
+      else { hd -= 0.4; const [wx, wz] = world(0, -Math.sign(gv) * 0.4); x = wx; z = wz; }
+    }
+    return { x, z, hw, hd, rot, ok, world };
+  };
+  // 富士山の小屋（fujihuts.ts）：斜面を切った段に建て、前に細い通路をつける
+  const fujiPads = () => {
+    const cuts: (() => void)[] = [];
+    for (const [name, site] of [...Object.entries(FUJI_SITES), ...Object.entries(FUJI_BLDS)]) {
+      const ax = (site.lon - meta.lonW) * meta.mLon, az = (meta.latN - site.lat) * meta.mLat, lines = paths.filter((L) => L.some((p) => Math.hypot(p[0] - ax, p[1] - az) < 200));
+      // 空中写真と地図の道は数 m〜10 m ずれるので、道にかかるときは小屋のまとまりごと道から離す（並びはそのまま）
+      const probe = site.blocks.map((d) => {
+        const rot = azRot(d.az), cs = Math.cos(rot), sn = Math.sin(rot), P: [number, number][] = [], nu = Math.ceil(d.W / 2), nv = Math.ceil(d.L / 2);
+        for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) { const u = (i / nu - 0.5) * d.W, v = (j / nv - 0.5) * d.L; P.push([ax + d.e + u * cs + v * sn, az + d.s - u * sn + v * cs]); }
+        return P;
+      }).flat();
+      let sx = 0, sz = 0, best = Infinity;
+      for (let r = 0; r <= 14 && r < best; r++) for (let k = 0; k < (r ? 24 : 1); k++) {
+        const a = (k * Math.PI) / 12, dx = Math.sin(a) * r, dz = Math.cos(a) * r;
+        let c = r;
+        for (const p of probe) if (lineDist(lines, p[0] + dx, p[1] + dz) < HUT_TRAIL_GAP) c += 0.6;
+        if (c < best - 0.01) { best = c; sx = dx; sz = dz; }
+      }
+      const out: SiteBox[] = [];
+      for (const def of site.blocks) {
+        const q = fit(def, ax + sx + def.e, az + sz + def.s, lines), { x, z, rot, hw, hd, world } = q;
+        if ((!q.ok && !def.main) || hw < 1.2 || hd < 1.5) continue;
+        let lo = Infinity, hi = -Infinity;
+        for (let i = 0; i <= 8; i++) for (let j = 0; j <= 12; j++) { const y = nat(...world((i / 4 - 1) * hw, (j / 6 - 1) * hd)); lo = Math.min(lo, y); hi = Math.max(hi, y); }
+        const f = (def.front! * Math.PI) / 180, s = Math.cos(rot) * Math.sin(f) + Math.sin(rot) * Math.cos(f) >= 0 ? 1 : -1;
+        // 床：山側を深く切り、谷側は石垣で受ける
+        out.push({ x, z, rot, hw, hd, floor: def.y ?? (def.fj?.legs ? hi + 0.1 : hi - lo < 1 ? hi + 0.1 : hi - Math.min(2.2, (hi - lo) * 0.55) + 0.15), info: { site, def, front: [s, 0], lower: [], decks: [] } });
+      }
+      // 床の差は実測（dy）。基準は、棟ごとに地面から出した床の平均（棟の長さで重みをつける）
+      const top = out.reduce((s, b) => s + (b.floor - (b.info.def.dy ?? 0)) * b.hd, 0) / out.reduce((s, b) => s + b.hd, 0);
+      for (const b of out) {
+        b.floor = top + (b.info.def.dy ?? 0);
+        const { def, front: [s] } = b.info, w = def.fj?.pass ?? 0, y = b.floor - 0.12;
+        if (w) {
+          const at = (u: number): [number, number] => [b.x + s * (b.hw + u) * Math.cos(b.rot), b.z - s * (b.hw + u) * Math.sin(b.rot)], [x, z] = at(w / 2);
+          b.info.decks.push({ x, z, rot: b.rot, hw: w / 2, hd: b.hd, y, def: { e: 0, s: 0, L: b.hd * 2, W: w, az: def.az, kind: 'gravel', bare: true, rail: false } });
+          // 地面はふちの外 2.4 m まで平らになるので、その分だけ壁の側へ縮める
+          const h = Math.max(0.2, (w - 2.2) / 2), [px, pz] = at(h);
+          add({ x: px, z: pz, rot: b.rot, hw: h, hd: Math.max(1, b.hd - 1.2), y, kind: 'flat', r: 0 });
+        }
+        cuts.push(() => add({ x: b.x, z: b.z, rot: b.rot, hw: b.hw, hd: b.hd, y: b.floor - 0.15, kind: 'cut', r: 0 }));
+      }
+      S.boxes.set(name, out);
+    }
+    for (const f of cuts) f();
+  };
   // 棟の表・ヘリポートは北アルプスだけ。練習の山は建物の外形（buildings.ts）で建てる（前の広場・デッキと、床の下に出る山側の土だけ、ここでならす）
   if (region !== 'alps') {
     for (const h of terracesOf(region)) {
@@ -225,6 +301,7 @@ export function prepareHutSites(meta: { lonW: number; latN: number; mLon: number
       add({ x: h.x, z: h.z, rot: h.rot, hw: h.hw, hd: h.hd, y: h.floor - 0.15, kind: 'cut', r: 0 });
       for (const q of h.yards) add({ x: h.x + q.u * cs + q.v * sn, z: h.z - q.u * sn + q.v * cs, rot: h.rot, hw: q.hw, hd: q.hd, y: q.y, kind: 'flat', r: 0 });
     }
+    if (region === 'fuji') fujiPads();
     routePads();
     return S;
   }
@@ -241,31 +318,7 @@ export function prepareHutSites(meta: { lonW: number; latN: number; mLon: number
     const lines = paths.filter((L) => L.some((p) => Math.hypot(p[0] - ax, p[1] - az) < 260));
     const out: SiteBox[] = [];
     for (const def of site.blocks) {
-      let x = ax + def.e, z = az + def.s, hw = def.W / 2, hd = def.L / 2;
-      const rot = azRot(def.az), cs = Math.cos(rot), sn = Math.sin(rot);
-      const world = (u: number, v: number): [number, number] => [x + u * cs + v * sn, z - u * sn + v * cs];
-      /** 道にいちばん近い壁の点までの隙間（中を通るときは 0） */
-      const gap = () => {
-        let g = Infinity, gu = 0, gv = 0;
-        const nu = Math.ceil(hw * 2 / 1.2), nv = Math.ceil(hd * 2 / 1.2);
-        for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) {
-          const u = -hw + (2 * hw * i) / nu, v = -hd + (2 * hd * j) / nv, d = lineDist(lines, ...world(u, v));
-          if (d < HUT_TRAIL_GAP) { gu += u; gv += v; }
-          g = Math.min(g, d);
-        }
-        return { g, gu, gv };
-      };
-      let ok = false;
-      for (let k = 0; k < 24; k++) {
-        const { g, gu, gv } = gap();
-        if (g >= HUT_TRAIL_GAP) { ok = true; break; }
-        if (k < 12) {
-          // かかっている所の反対へ寄せる
-          const l = Math.hypot(gu, gv) || 1, [wx, wz] = world((-gu / l) * 0.5, (-gv / l) * 0.5);
-          x = wx; z = wz;
-        } else if (Math.abs(gu) / hw > Math.abs(gv) / hd) { hw -= 0.25; const [wx, wz] = world(-Math.sign(gu) * 0.25, 0); x = wx; z = wz; }
-        else { hd -= 0.4; const [wx, wz] = world(0, -Math.sign(gv) * 0.4); x = wx; z = wz; }
-      }
+      const q = fit(def, ax + def.e, az + def.s, lines), { x, z, hw, hd, rot, ok, world } = q;
       if (!ok && !def.main) continue;
       if (!def.bit && (hw < 1.2 || hd < 1.2)) continue;
       // 床：床の中のいちばん高い地面に合わせる。急な斜面では山側を少し（1.5 m まで）切る

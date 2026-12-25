@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { dayOfYear, fallAt, leafAt, type SeasonDef } from '../sim/season.ts';
 import { leafCrowd } from '../sim/folk.ts';
+import { boardName } from './fujihuts.ts';
 import { openAt, openKey, ownerOf, tentCrowd } from '../sim/hutopen.ts';
 import { nightMul } from '../sim/crowd.ts';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -398,7 +399,7 @@ export function createProps(): Props {
       mesh.layers.set(LAYER_FAR);
       // 名前の看板
       if (hb.name && b.board) {
-        const plane = new THREE.Mesh(new THREE.PlaneGeometry(b.board.w, b.board.h), patchMaterial(new THREE.MeshLambertMaterial({ map: boardTexture(hb.name, b.board.wood, b.board.h > b.board.w ? b.board.w / b.board.h : undefined) }), { key: 'hut-board' }));
+        const plane = new THREE.Mesh(new THREE.PlaneGeometry(b.board.w, b.board.h), patchMaterial(new THREE.MeshLambertMaterial({ map: boardTexture(boardName(hb.name), b.board.wood, b.board.h > b.board.w ? b.board.w / b.board.h : undefined) }), { key: 'hut-board' }));
         plane.position.set(b.board.x, b.board.y, b.board.z);
         plane.rotation.y = b.board.ry;
         plane.layers.set(LAYER_FAR);

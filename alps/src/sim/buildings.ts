@@ -2,6 +2,7 @@
 // 外形は scripts/build-data.mjs が長方形にして core.json の blds に入れる。高さの資料はないので、階数は床の広さからの推定
 import { TONO_AT, practiceOf } from './practice.ts';
 import { openAt, outAt } from './hutopen.ts';
+import { FUJI_BLDS } from './fujihuts.ts';
 import { ROUTE_BLDS, ROUTE_DROP, ROUTE_HUTS, bldXZ } from './routehuts.ts';
 import { heightBase, insideHut, setHutFloor, trailDistAt, type HutBox, type Place, type Terrain } from './terrain.ts';
 
@@ -45,6 +46,22 @@ export function ownBuildings(t: Terrain, list: readonly OwnBld[]) {
 export function routeBuildings(t: Terrain) {
   for (const q of ROUTE_DROP) if (q.region === t.region.id) { const hb = bldsNear(t, q.x, q.z, 3).find((o) => Math.hypot(o.x - q.x, o.z - q.z) < 3); if (hb) t.blds.splice(t.blds.indexOf(hb), 1); }
   ownBuildings(t, ROUTE_BLDS.filter((b) => b.region === t.region.id).map((b) => ({ ...b, ...bldXZ(b, t.meta) })));
+}
+
+/** 地図には箱があるが、空中写真（2026 年 12 月に確かめた）では建物が写っていない所：なくなった小屋や室の跡、土留めの壁など */
+const FUJI_GONE: [number, number][] = [
+  [3233, 4392], [3661, 4629], [3680, 4622], [3620, 4696], [3524, 5052], [3749, 7243], [3696, 7173], [4134, 6331], [5579, 3579], [5248, 5396], [5370, 5482], [5451, 5429], [5232, 5733], [5977, 6191], [6817, 6538], [7308, 3823],
+  [8335, 3757], [8058, 4120], [8978, 7187], [5381, 865], [5275, 1030], [5289, 1093], [5162, 1388], [5215, 1255], [5100, 1621], [5107, 1724], [4998, 1835], [5092, 1596], [2890, 421],
+];
+/** 富士山の、泊まれない建物（fujihuts.ts の FUJI_BLDS）。近くにある地図の外形と入れかえる */
+export function fujiBuildings(t: Terrain) {
+  for (const own of Object.keys(FUJI_BLDS)) for (const b of t.sites?.boxes.get(own) ?? []) {
+    for (const o of bldsNear(t, b.x, b.z, 12)) if (!o.own && Math.hypot(o.x - b.x, o.z - b.z) < Math.max(13, Math.min(b.hd, 20))) t.blds.splice(t.blds.indexOf(o), 1);
+    const { def } = b.info, hb = seat(t, { placeId: '', name: '', x: b.x, z: b.z, y: 0, yTop: 0, floor: 0, hw: b.hw, hd: b.hd, height: (def.fj?.eave ?? 2.4) + 0.5, rot: b.rot, roof: 0, annex: 2, own, label: 'alpine', block: b.info });
+    hb.floor = b.floor;
+    t.blds.push(hb);
+    index(t);
+  }
 }
 
 export function addBuildings(t: Terrain, blds: number[]) {
@@ -137,6 +154,10 @@ export function realHut(t: Terrain, p: Place): HutBox | null {
 export function pruneBuildings(t: Terrain) {
   t.blds = t.blds.filter((hb) => {
     if (t.huts.some((o) => Math.hypot(o.x - hb.x, o.z - hb.z) < Math.min(o.hw, o.hd) + Math.min(hb.hw, hb.hd))) return false;
+    // 富士山：測った棟の表がある小屋のそばの、地図の外形（同じ小屋を 5〜10 m ずれて写したもの）は使わない
+    if (t.region.id === 'fuji' && !hb.own && FUJI_GONE.some(([x, z]) => Math.hypot(x - hb.x, z - hb.z) < 4)) return false;
+    if (t.region.id === 'fuji' && hb.label === 'lodge' && t.huts.some((o) => o.block && Math.hypot(o.x - hb.x, o.z - hb.z) < 17)) return false;
+    if (hb.own?.startsWith('fj:')) return true;
     // 壁のない屋根（あずまや・ホーム）と山門は、くぐれるので道の上でもよい
     return hb.label === 'open' || hb.label === 'gate' || trailGap(t, hb) > 0.9;
   });

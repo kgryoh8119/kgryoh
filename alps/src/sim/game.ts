@@ -15,7 +15,7 @@ import { stepHelis, makeHeli, flyable, hoisting, heliCap, FLY_IN, PLAYER_LIFTED 
 import { clamp } from './noise.ts';
 import { mulberry32, range, pick } from './rng.ts';
 import {
-  altOf, heightAt, heightBase, walkBase, standY, gradAt, groundAt, spireWallAt, trailDistAt, exposureAt, inField, sheltersNear, hutsNear, insideHut, hutLocal, nearestTrail,
+  altOf, heightAt, heightBase, walkBase, standY, gradAt, groundAt, spireWallAt, trailDistAt, exposureAt, inField, sheltersNear, hutsNear, insideHut, isPost, hutLocal, nearestTrail,
   applySeason, layDate, placeByName, SURFACES, S, type Terrain, type Place,
 } from './terrain.ts';
 import { makeLoadout, packKg, has, sleepRating, recommendPacking, type Packing, type StayStyle } from './gear.ts';
@@ -919,6 +919,12 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
   }
   // 小屋の壁：近い方の壁の外へ押し出して、壁に沿って歩けるようにする
   for (const hbx of hutsNear(t, nx, nz, 10)) {
+    // 細い柱や丸い物：正面から当たっても止まらず、体が横へすべる
+    if (isPost(hbx)) {
+      const ddx = nx - hbx.x, ddz = nz - hbx.z, d = Math.hypot(ddx, ddz), m = hbx.hw * 1.42 + 0.41;
+      if (d < m && d > 1e-4) { nx = hbx.x + (ddx / d) * m; nz = hbx.z + (ddz / d) * m; }
+      continue;
+    }
     if (!insideHut(hbx, nx, nz, 0.4)) continue;
     const [u, v] = hutLocal(hbx, nx, nz);
     const pu = hbx.hw + 0.4 - Math.abs(u), pv = hbx.hd + 0.4 - Math.abs(v);
@@ -930,7 +936,7 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
     if (insideHut(hbx, nx, nz, 0.4) || Math.hypot(nx - p.x, nz - p.z) < 1e-3 || (hbx.block?.def.nook && Math.hypot(nx - p.x, nz - p.z) > 1.2)) { nx = p.x; nz = p.z; p.blocked = hbx.placeId ? '山小屋の壁' : '建物の壁'; }
   }
   // 棟どうしがつながる小屋では、押し出した先が別の棟の中になることがある
-  if (hutsNear(t, nx, nz, 10).some((h) => insideHut(h, nx, nz, 0.39))) { nx = p.x; nz = p.z; p.blocked = '山小屋の壁'; }
+  if (hutsNear(t, nx, nz, 10).some((h) => !isPost(h) && insideHut(h, nx, nz, 0.39))) { nx = p.x; nz = p.z; p.blocked = '山小屋の壁'; }
   // 槍ヶ岳山荘の広場の柵
   const slid = fenceSlide(t, p.x, p.z, nx, nz);
   if (slid) { [nx, nz] = slid; if (nx === p.x && nz === p.z) p.blocked = '柵'; }
