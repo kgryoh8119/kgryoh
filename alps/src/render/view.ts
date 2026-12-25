@@ -1142,6 +1142,11 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     // 細かく描く範囲の中心：ふだんは自分、確認モードでは見ている点
     const free = cam.mode === 'free' && !!s;
     const px = free ? cam.focus.x : s ? s.player.x : title!.x, pz = free ? cam.focus.z : s ? s.player.z : title!.z;
+    // 足もとの細かい四角が、遠くまで引いたカメラからも切れずに見えるように、描く奥行きを延ばす
+    {
+      const away = Math.hypot(cp.x - px, cp.z - pz, free ? cp.y - cam.focus.y : 0), f = away > 800 ? Math.ceil((away + 650) / 200) * 200 : 1400;
+      if (nearCam.far !== f) { nearCam.far = f; nearCam.near = f > 1400 ? 0.5 : 0.12; nearCam.updateProjectionMatrix(); }
+    }
     // 地面・木
     const moved = ground.update(cp, px, pz);
     const redo = moved || Math.hypot(px - props.lastCenter.x, pz - props.lastCenter.y) > 90;

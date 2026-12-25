@@ -23,6 +23,7 @@ import { mayTread } from '../sim/yards.ts';
 import { hash2 } from '../sim/trees.ts';
 import { ladderLook } from '../sim/ridgegear.ts';
 import { FORMS, TWIN_HALF, TWIN_OFF, wayAt, wayHalf, type Way } from '../sim/ways.ts';
+import { CUT_HALF, POLE_GAP, snowPathAt, snowSink } from '../sim/snowpath.ts';
 import { FLOWER_SHAPES, flowerAt } from '../sim/zukan.ts';
 import { buildHosaki } from './hosaki.ts';
 import { buildHelipad } from './helipad.ts';
@@ -84,6 +85,8 @@ const SOIL = [C(98, 78, 56), C(112, 94, 68), C(132, 124, 110), C(138, 130, 120),
 const PALE = C(186, 178, 160), GRIT = C(140, 128, 110), SAND = C(160, 150, 128), CONC = C(158, 156, 150), STONY = C(128, 124, 114), SLAB = C(134, 132, 126), SLAB_BR = C(148, 122, 102), DEBRIS = C(186, 180, 168), PATH_SAND = C(206, 197, 176), EARTH = C(126, 98, 70);
 /** 富士山の溶岩と砂れきの道 */
 const SOIL_LAVA = [SOIL[0], C(112, 94, 82), C(108, 90, 82), C(106, 88, 80), C(110, 92, 84), SOIL[5]];
+/** 雪渓に切った道：踏まれて、土と砂で灰色 */
+const CUT_SNOW = C(168, 160, 148), BAMBOO = C(186, 164, 104), RED_CLOTH = C(206, 34, 30);
 const EDGE = [C(70, 86, 48), C(104, 116, 66), C(84, 100, 62), C(128, 122, 112), C(184, 178, 164), C(224, 226, 232)];
 
 /** 地面の上に組んだ物（道の土の幅は、ふつうのまま） */
@@ -111,7 +114,9 @@ export function buildTrailDetail(
   const FEAT_NAME = [null, 'ladder', 'stairs', 'board', 'bridge', null, 'chain'] as const;
   const sb = new GeoBuf();
   // 近くの橋（床の高さは近景の地面から決める）
-  const decks: Deck[] = t.bridges.filter((b) => Math.hypot(b.x - px, b.z - pz) < DETAIL_R + 60 && inNear(b.x, b.z, b.len / 2 + 3)).map((b) => makeDeck(b, surf));
+  /** 外してある時期の橋（雪の上か河原を歩くので、道の面をそのまま描く） */
+  const gone = t.spans.filter((s) => s.off);
+  const decks: Deck[] = t.bridges.filter((b) => !gone.some((s) => Math.hypot(s.x - b.x, s.z - b.z) < s.len / 2 + 4 && Math.abs(s.len - b.len) < 1) && Math.hypot(b.x - px, b.z - pz) < DETAIL_R + 60 && inNear(b.x, b.z, b.len / 2 + 3)).map((b) => makeDeck(b, surf));
   const grid = new Map<number, number[]>();
   const key = (i: number, j: number) => (j + 4096) * 8192 + (i + 4096);
   const col = new THREE.Color();
@@ -193,6 +198,11 @@ export function buildTrailDetail(
       wf[k] = (w.up ? ts - w.s0 : w.s1 - ts) / Math.max(1, w.s1 - w.s0);
       if (w.form !== 'path') ft[k] = FEAT_ID[FORMS[w.form].feat ?? ''] ?? 0;
     }
+    // 雪の下：階段・木道・杭とロープ・敷いた石は埋まって、雪の面だけになる（ハシゴと鎖は残す）
+    for (let k = 0; k < n; k++) {
+      const d = snowSink(t, X[k], Zs[k]);
+      if (d > 0.25) { way[k] = undefined; if (ft[k] === 2 || ft[k] === 3 || (ft[k] === 5 && d > 0.7)) ft[k] = 0; }
+    }
     // 橋の上の点
     if (decks.length) for (let k = 0; k < n; k++) {
       for (const d of decks) {
@@ -238,6 +248,10 @@ export function buildTrailDetail(
       DX[k] = dx; DZ[k] = dz;
     }
     const zones = Array.from({ length: n }, (_, k) => zoneAt(X[k], Zs[k]));
+    // 橋のない時期に下りる河原は、丸太の段ではなく石の段
+    for (const s of gone) if (s.dry) for (let k = 0; k < n; k++) if (zones[k].zone !== Z.SNOW && Math.hypot(X[k] - s.x, Zs[k] - s.z) < s.len / 2 + 2) zones[k].zone = Z.ROCK;
+    /** 雪の上：切った道と、赤い布の竹ざお */
+    const onSnow = zones.map((zn, k) => (zn.zone === Z.SNOW ? snowPathAt(t, X[k], Zs[k]) : null));
     // 横の傾き：足もと（左右 0.3 m）で測る。平場では 0 に近く、平場のない所（鎖場・雪の上）では斜面のまま
     const TILT = Float64Array.from(X, (x, k) => (surf(x - DZ[k] * 0.3, Zs[k] + DX[k] * 0.3) - surf(x + DZ[k] * 0.3, Zs[k] - DX[k] * 0.3)) / 0.6);
     /** 道の中心から横へ o（m）の所の、中心との高さの差。山側の削った面や谷側の盛り土の下がりは、道の面には入れない */
@@ -253,6 +267,7 @@ export function buildTrailDetail(
         WH[k] = sum / c;
       }
     }
+    for (let k = 0; k < n; k++) if (onSnow[k]?.cut) WH[k] = CUT_HALF;
     /** 幅の広い段の下の地面：まん中と左右でいちばん高い所（まん中より 15 cm まで） */
     const HL = Float64Array.from(H);
     for (let k = 0; k < n; k++) if (way[k] && way[k]!.form !== 'path') {
@@ -366,6 +381,7 @@ export function buildTrailDetail(
       const base = SOILS[chain[q] ? Z.ROCK : zn];
       const c = base.clone().multiplyScalar(0.88 + 0.24 * n1(SS[q] * 0.8, seed + 9));
       const w = way[q];
+      if (onSnow[q]?.cut) c.lerp(CUT_SNOW, 0.75 + 0.25 * n1(SS[q] * 0.35, seed + 13));
       if (w?.conc && zn !== Z.SNOW) c.lerp(CONC, 0.94);
       if (w?.earth && w.form === 'path' && zn !== Z.SNOW) c.lerp(EARTH, 0.85);
       if (w?.pale && w.form === 'path' && zn !== Z.SNOW) c.lerp(PATH_SAND, white[q] > 0.4 ? 0.92 : 0.6);
@@ -507,6 +523,14 @@ export function buildTrailDetail(
       const w = way[q], form = w && w.form !== 'path' ? w.form : undefined, W = WH[q];
       const rocky = chain[q] || zn === Z.ROCK || form === 'rocks' || form === 'gully';
       const r = (kk: number) => hash2(sAbs(q), seed, kk);
+      // 赤い布の竹ざお：道のわきに 25 m ごと。少しかしいで立ち、布は風下へなびく
+      if (onSnow[q]?.pole && q > 0 && Math.floor(SS[q] / POLE_GAP) !== Math.floor(SS[q - 1] / POLE_GAP)) {
+        const s = r(160) < 0.5 ? -1 : 1, o = s * (W + 0.35), bx = x + nx * o, bz = z + nz * o, y = surf(bx, bz), H0 = 1.9 + 0.5 * r(161), a = r(162) * 6.3, le = 0.1 * r(163);
+        const top: [number, number, number] = [bx + Math.cos(a) * le * H0, y + H0, bz + Math.sin(a) * le * H0], wa = 0.6 + 0.5 * (r(164) - 0.5), fx = Math.cos(wa), fz = Math.sin(wa), L = 0.34 + 0.1 * r(165);
+        sb.bar([bx, y - 0.35, bz], top, dp < 40 ? 0.013 : 0.022, BAMBOO);
+        const at = (u: number, v: number): [number, number, number] => [top[0] + fx * u, top[1] - 0.04 - v - u * 0.45, top[2] + fz * u];
+        for (const k of [0, 1]) { const p = [at(0, 0), at(0, 0.2), at(L, 0.17), at(L, -0.01)]; if (k) p.reverse(); sb.quad(p[0], p[1], p[2], p[3], RED_CLOTH, 0.92 + 0.16 * r(166)); }
+      }
       // 階段・木道・橋の上には石や根を置かない
       if (flatUnder(q) && !(q % 2 === 0) && !riser[q]) continue;
       const onStruct = flatUnder(q);

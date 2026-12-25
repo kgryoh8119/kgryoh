@@ -42,7 +42,7 @@ const TRACE = 0.6;
 /** 残雪期の硬い雪の上（アイゼンあり）の速さ。慎重に歩く分も入れて、通しで歩かせた時間（夏の 1.3〜1.45 倍）に合わせた */
 const HARD = 0.7;
 export function snowRoute(t: Terrain, r: Route, se: SeasonDef): Route {
-  if (r.dryH || (se.id !== 'winter' && se.id !== 'spring') || !Number.isFinite(se.snowline)) return r;
+  if (r.dryH || (se.id !== 'winter' && se.id !== 'spring')) return r;
   const P = r.pts, stopH = [0];
   for (let n = 1; n < r.stops.length; n++) {
     let a = 0, b = 0;

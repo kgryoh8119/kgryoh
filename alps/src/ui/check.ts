@@ -21,7 +21,9 @@ import { guideposts } from '../sim/guideposts.ts';
 import { fromLonLat, heightAt, nearestTrail, nearestTrailInside, placeByName } from '../sim/terrain.ts';
 import { roomBox, roomFor } from '../sim/interior.ts';
 import { treesNear } from '../sim/trees.ts';
-import { SEASONS, type Fall, type SeasonId } from '../sim/season.ts';
+import { SEASONS, type Fall, type OnDate, type SeasonId } from '../sim/season.ts';
+import type { RegionId } from '../sim/regions.ts';
+import { seasonOfDate } from '../sim/gpx.ts';
 import type { WeatherKind } from '../sim/weather.ts';
 import type { Heard, SoundMode } from './sound.ts';
 
@@ -43,6 +45,8 @@ export interface Spot {
   season?: SeasonId;
   /** 秋の日付（season.ts の FALLS） */
   fall?: Fall;
+  /** この日付で見せる */
+  on?: OnDate;
   /** この天気で見せる（なければ快晴） */
   weather?: WeatherKind;
 }
@@ -582,6 +586,8 @@ export function checkSpots(t: Terrain): Spot[] {
 }
 
 export const CHECK_HOURS = [5, 7, 9, 12, 15, 17, 19, 22];
+/** 確認モードで選べる日付（雪・葉・草・花は、日付と標高で変わる） */
+export const CHECK_DAYS: [number, number][] = [[1, 20], [3, 20], [4, 20], [5, 4], [5, 20], [6, 10], [6, 25], [7, 15], [8, 5], [8, 25], [9, 15], [10, 3], [10, 18], [11, 1], [11, 22], [12, 30]];
 export const hourText = (h: number) => `${Math.floor(h)}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
 
 /** 試しに聞ける音：なかなか出会えない雷とウグイス。距離は、歩いているときに起こる範囲から */
@@ -632,8 +638,8 @@ function earBox(o: EarBox): HTMLElement[] {
 
 /** 一覧の画面を作る */
 export function renderCheckList(
-  el: HTMLElement, spots: Spot[], sel: { season: SeasonId; hour: number },
-  onPick: (sp: Spot, season: SeasonId, hour: number) => void,
+  el: HTMLElement, spots: Spot[], sel: { season: SeasonId; hour: number; on?: OnDate; region?: RegionId },
+  onPick: (sp: Spot, season: SeasonId, hour: number, on?: OnDate) => void,
   ear?: EarBox,
 ) {
   el.innerHTML = '';
@@ -644,13 +650,17 @@ export function renderCheckList(
   const row = document.createElement('div');
   row.className = 'ckOpts';
   const seasonSel = document.createElement('select');
-  for (const [id, d] of Object.entries(SEASONS)) seasonSel.add(new Option(d.label, id, false, id === sel.season));
-  seasonSel.addEventListener('change', () => { sel.season = seasonSel.value as SeasonId; });
+  const now = sel.on ?? { month: SEASONS[sel.season].month, day: SEASONS[sel.season].day };
+  CHECK_DAYS.forEach(([month, day], i) => {
+    const id = seasonOfDate(month, day, sel.region);
+    seasonSel.add(new Option(`${month}月${day}日（${SEASONS[id].label.replace(/（.*/, '')}）`, String(i), false, month === now.month && day === now.day));
+  });
+  seasonSel.addEventListener('change', () => { const [month, day] = CHECK_DAYS[+seasonSel.value]; sel.season = seasonOfDate(month, day, sel.region); sel.on = { month, day }; });
   const hourSel = document.createElement('select');
   for (const h of CHECK_HOURS) hourSel.add(new Option(`${hourText(h)}`, String(h), false, h === sel.hour));
   hourSel.addEventListener('change', () => { sel.hour = +hourSel.value; });
   const lab = (t: string, c: HTMLElement) => { const l = document.createElement('label'); l.append(t, c); return l; };
-  row.append(lab('季節 ', seasonSel), lab('時刻 ', hourSel));
+  row.append(lab('日付 ', seasonSel), lab('時刻 ', hourSel));
   if (ear) {
     const snd = document.createElement('select');
     for (const [k, l] of [['on', '大きめ'], ['low', '小さめ'], ['off', 'なし']] as [SoundMode, string][]) snd.add(new Option(l, k, false, k === ear.mode()));
@@ -670,7 +680,7 @@ export function renderCheckList(
       const b = document.createElement('button');
       b.textContent = sp.name;
       b.dataset.spot = `${gname}/${sp.name}`;
-      b.addEventListener('click', () => onPick(sp, sp.season ?? sel.season, sel.hour));
+      b.addEventListener('click', () => (sp.season || sp.on ? onPick(sp, sp.season ?? seasonOfDate(sp.on!.month, sp.on!.day, sel.region), sel.hour, sp.on) : onPick(sp, sel.season, sel.hour, sel.on)));
       box.append(b);
     }
     el.append(h, box);

@@ -59,7 +59,7 @@ export const spanLifted = (se: Pick<SeasonDef, 'month' | 'day'>, lift: SpanDef['
 };
 
 /** 橋の座標：u は登りの手前の端 0 → 先の端、v は登りの右が正（m） */
-export interface Span extends SpanDef { x: number; z: number; dx: number; dz: number; len: number; y0: number; y1: number; reach: number; /** いまは外してある。沢は雪でうまり、その上を渡る */ off?: boolean; /** 橋へ寄せる前の、車の道の線 */ lane?: UV[] }
+export interface Span extends SpanDef { x: number; z: number; dx: number; dz: number; len: number; y0: number; y1: number; reach: number; /** いまは外してある。沢は雪でうまり、その上を渡る */ off?: boolean; /** 外してあるが、沢に雪がない：河原へ下りて、石づたいに渡る */ dry?: boolean; /** 沢の底の高さ */ low: number; /** 橋へ寄せる前の、車の道の線 */ lane?: UV[] }
 
 const DEFS: Record<string, SpanDef[]> = {
   alps: [
@@ -69,10 +69,10 @@ const DEFS: Record<string, SpanDef[]> = {
     { name: '一ノ俣橋', style: 'ichi', a: [36.3144251, 137.6986769], b: [36.3146039, 137.6985264], w: 2, up: [0, 0], y: [1706.3, 1706.3], rail: [0.68, 0.68], bed: { u: 17.6, k: 0.06, half: 3, bank: 5.4, deep: 0.35, reach: 19 }, from: [-6.5, -4.1], to: [31, -0.8], pre: [[-3, -1.6], [-1, -0.2]], post: [[26, 0]] },
     { name: '二ノ俣橋', style: 'nino', a: [36.3160398, 137.6953741], b: [36.3161187, 137.6951826], w: 1, up: [0, 0], y: [1708, 1708.1], rail: [1.02, 1.02], bed: { u: 5.2, k: 0.4, half: 2.8, bank: 5.4, deep: 0.55, reach: 20 }, mound: [[-0.6, 0, 1.1, 1707.9], [-1.4, -0.9, 1.1, 1707.95], [-3.3, -2.6, 1.1, 1708], [-5.2, -5, 1.1, 1708.05]], from: [-13.7, -19.1], to: [27.3, -13], pre: [[-10.7, -13.9], [-8, -9.7], [-6, -6.2], [-3.3, -2.6], [-1.2, -0.7]], post: [[20.8, -0.4], [22.8, -3], [25, -7.6]] },
     // 本谷橋：空中写真に写った橋の両端。1 m 標高で左岸 1786.8 m、右岸は岩の上の 1787.5 m。沢の水は 1782.3 m
-    { name: '本谷橋', style: 'wire', a: [36.307416, 137.6779582], b: [36.3072412, 137.6778813], w: 0.9, up: [0, 0], y: [1786.9, 1787.4], sag: 0.6, lift: true, rail: [1.1, 1.1], bed: { u: 9.4, k: 0.25, half: 2.8, bank: 4.6, deep: 0.4, reach: 22 }, from: [-2.7, 0.2], to: [23.7, 5.7], post: [[22.3, 1.6]] },
+    { name: '本谷橋', style: 'wire', a: [36.307416, 137.6779582], b: [36.3072412, 137.6778813], w: 0.9, up: [0, 0], y: [1786.9, 1787.4], sag: 0.6, lift: [[6, 1], [11, 5]], rail: [1.1, 1.1], bed: { u: 9.4, k: 0.25, half: 2.8, bank: 4.6, deep: 0.4, reach: 22 }, from: [-2.7, 0.2], to: [23.7, 5.7], post: [[22.3, 1.6]] },
     // すぐ上流の、仮の板の橋 2 本
-    { name: '', style: 'spare', a: [36.3073411, 137.6778129], b: [36.3072986, 137.6777943], w: 0.5, up: [0.16, 0.16], lift: true, rail: [0, 0], from: [0, 0], to: [0, 0] },
-    { name: '', style: 'spare', a: [36.3073589, 137.6777841], b: [36.3073165, 137.6777655], w: 0.5, up: [0.16, 0.16], lift: true, rail: [0, 0], from: [0, 0], to: [0, 0] },
+    { name: '', style: 'spare', a: [36.3073411, 137.6778129], b: [36.3072986, 137.6777943], w: 0.5, up: [0.16, 0.16], lift: [[6, 1], [11, 5]], rail: [0, 0], from: [0, 0], to: [0, 0] },
+    { name: '', style: 'spare', a: [36.3073589, 137.6777841], b: [36.3073165, 137.6777655], w: 0.5, up: [0.16, 0.16], lift: [[6, 1], [11, 5]], rail: [0, 0], from: [0, 0], to: [0, 0] },
     // 鏡平のひょうたん池と東の池のあいだ：厚い板 2 枚を並べた長い板の橋。両わきに白っぽい丸太の杭と緑のロープ。両端は空中写真、10 月の中ごろに外す（架ける日は推定）
     // 大槍から槍の肩への道の桟橋（あることと形は道案内の写真から、寸法と位置は推定）。床の下は、岩の斜面のへこみ
     { name: '槍の肩の手前の桟橋', style: 'pier', a: [36.3411201, 137.6471887], b: [36.3411174, 137.647244], w: 0.6, up: [0.12, 0.12], rail: [0, 0], dent: { u: 2.5, half: 1.1, bank: 2.4, deep: 0.8, reach: 9 }, from: [-3, 0], to: [8, 0] },
@@ -105,7 +105,7 @@ const llXZ = ([lat, lon]: LL, m: Meta): [number, number] => [(lon - m.lonW) * m.
 export function makeSpans(region: string, meta: Meta, base: (x: number, z: number) => number): Span[] {
   return (DEFS[region] ?? []).map((d) => {
     const [x, z] = llXZ(d.a, meta), [x1, z1] = llXZ(d.b, meta), len = Math.hypot(x1 - x, z1 - z);
-    return { ...d, x, z, len, dx: (x1 - x) / len, dz: (z1 - z) / len, y0: d.y?.[0] ?? base(x, z) + d.up[0], y1: d.y?.[1] ?? base(x1, z1) + d.up[1], reach: len + 26 };
+    return { ...d, x, z, len, dx: (x1 - x) / len, dz: (z1 - z) / len, y0: d.y?.[0] ?? base(x, z) + d.up[0], y1: d.y?.[1] ?? base(x1, z1) + d.up[1], reach: len + 26, low: d.bed ? base(x + ((x1 - x) * d.bed.u) / len, z + ((z1 - z) * d.bed.u) / len) - d.bed.deep : 0 };
   });
 }
 
@@ -124,6 +124,13 @@ export function spanHeight(S: Span[], x: number, z: number, y: number): number {
     if (s.off) {
       // 橋のない時期：沢は雪でうまり、両岸の高さで渡れる
       if (s.style === 'spare') continue;
+      if (s.dry) {
+        // 雪もない時期：両岸から河原へ、ななめに踏まれた道で下りる
+        g -= s.bed!.deep * along(s.bed!.reach, v) * (1 - smoothstep(s.bed!.half, s.bed!.bank, toFlow(s, u, v)));
+        const k = smoothstep(-2, 0, u) * (1 - smoothstep(s.len, s.len + 2, u)) * (1 - smoothstep(0.8, 3.4, a));
+        y = g + (Math.max(s.low, s.y0 - 0.1 - 0.62 * Math.max(0, u), s.y1 - 0.1 - 0.62 * Math.max(0, s.len - u)) - g) * k;
+        continue;
+      }
       const k = smoothstep(-3, 0.5, u) * (1 - smoothstep(s.len - 0.5, s.len + 3, u)) * (s.style === 'ike' ? 1 - smoothstep(0.8, 2.4, a) : 1 - smoothstep(4, 17, a)), f = s.y0 + (s.y1 - s.y0) * clamp(u / s.len, 0, 1) - 0.12;
       y = Math.max(y, y + (f - y) * k);
       continue;
@@ -173,14 +180,14 @@ export const spanNoPlant = (S: Span[], x: number, z: number) => S.some((s) => {
 
 /** 橋の下を流れる沢の幅（m）。ほかの場所は null */
 export function spanWater(S: Span[], x: number, z: number): number | null {
-  for (const s of S) if (s.bed && !s.off && near(s, x, z)) {
+  for (const s of S) if (s.bed && (!s.off || s.dry) && near(s, x, z)) {
     const [u, v] = spanUV(s, x, z), k = along(s.bed.reach, v);
     if (k > 0 && toFlow(s, u, v) < s.bed.bank) return 1.5 + (s.bed.half * 1.7 - 1.5) * k;
   }
   return null;
 }
 /** 橋を外す時期に、雪でうまって水の見えない所 */
-export const spanBuried = (S: Span[], x: number, z: number) => S.some((s) => { if (!s.off || !s.bed || !near(s, x, z)) return false; const [u, v] = spanUV(s, x, z); return u > -4 && u < s.len + 4 && Math.abs(v) < 17; });
+export const spanBuried = (S: Span[], x: number, z: number) => S.some((s) => { if (!s.off || s.dry || !s.bed || !near(s, x, z)) return false; const [u, v] = spanUV(s, x, z); return u > -4 && u < s.len + 4 && Math.abs(v) < 17; });
 /** 地図の沢の線を、橋の真ん中の下を通るように寄せる。地図にない沢は足す */
 export function spanRivers(S: Span[], R: [number, number][][], meta: Meta): [number, number][][] {
   let out = R;

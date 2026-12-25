@@ -58,6 +58,12 @@ export function buildSpan(b: Buf, s: Span, t: Terrain, lod: 0 | 1, surf: (x: num
     // ---- 本谷橋：たわんだ床にそって、柱の間ごとに分けて作る。外してある時期は、左岸の角柱だけが残る
     const v0 = hw + 0.13, vp = hw + 0.2, h = s.rail[0], n = Math.round(L / 1.5), at = (i: number) => (L * i) / n;
     for (const e of [-1, 1]) { const g = gy(-0.3, e * vp); post(-0.3, e * vp, g - 0.4, s.y0 + 1.6, 0.13, PILLAR); if (winter) b.box(P(-0.3, s.y0 + 1.66, e * vp), [s.dx * 0.14, 0, s.dz * 0.14], Y(0.06), W(0.14), SNOW); }
+    // 橋も雪もない時期：流れに平たい石を並べて渡る（石の数と並びは推定）
+    const wy = s.bed ? gy(s.bed.u, 0) + 0.02 : 0;
+    if (s.off && s.dry && s.bed) for (let i = 0, u = s.bed.u - s.bed.half * 0.95; u < s.bed.u + s.bed.half * 0.95; i++, u += 0.6) for (const e of i % 3 === 1 ? [-0.3, 0.32] : [i % 2 ? 0.16 : -0.14]) {
+      const id = i * 5 + Math.round(e * 10), p = P(u, 0, e);
+      stone(p[0], Math.max(surf(p[0], p[2]), wy) + 0.06, p[2], 0.34 + 0.12 * hash2(id, 31, seed), id, STONES[Math.floor(hash2(id, 32, seed) * 3.9)], 0.34);
+    }
     if (s.off) return;
     /** 床にそった材：高さ y、横 v、半分の高さと幅 */
     const run = (y: number, v: number, hh: number, r: number, col: THREE.Color, k = 1) => { for (let i = 0; i < n; i++) { const a = P(at(i), deck(at(i)) + y, v), c = P(at(i + 1), deck(at(i + 1)) + y, v); b.box([(a[0] + c[0]) / 2, (a[1] + c[1]) / 2, (a[2] + c[2]) / 2], [(c[0] - a[0]) / 2, (c[1] - a[1]) / 2, (c[2] - a[2]) / 2], Y(hh), W(r), col, k * (0.94 + 0.12 * hash2(i, Math.round(v * 10), seed)), true); } };

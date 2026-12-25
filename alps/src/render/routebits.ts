@@ -472,7 +472,7 @@ export class RouteSigns {
   constructor(group: THREE.Group) { this.group = group; }
   private drop(q: RouteBit) { const m = this.live.get(q)!; this.group.remove(m); m.geometry.dispose(); m.material.map?.dispose(); m.material.dispose(); this.live.delete(q); }
   clear() { for (const q of [...this.live.keys()]) this.drop(q); }
-  update(things: RouteBit[], vis: (p: { x: number; z: number }, r?: number) => boolean, surf: Surf, layer: number) {
+  update(things: RouteBit[], vis: (p: { x: number; z: number }, r?: number) => boolean, surf: (x: number, z: number, q: RouteBit) => number, layer: number) {
     for (const q of things) {
       if (!LETTERED.has(q.kind) && !(q.kind === 'pillar' && q.text)) continue;
       if (!vis(q, 90)) { if (this.live.has(q)) this.drop(q); continue; }
@@ -480,7 +480,7 @@ export class RouteSigns {
       const s = m ? null : signOf(q);
       if (s) { m = s.mesh; m.userData.o = [s.y, s.d]; m.rotation.y = q.yaw; m.layers.set(layer); m.receiveShadow = true; this.live.set(q, m); this.group.add(m); }
       const [y, d] = m!.userData.o as [number, number];
-      m!.position.set(q.x + Math.sin(q.yaw) * d, surf(q.x, q.z) + y, q.z + Math.cos(q.yaw) * d);
+      m!.position.set(q.x + Math.sin(q.yaw) * d, surf(q.x, q.z, q) + y, q.z + Math.cos(q.yaw) * d);
     }
   }
 }

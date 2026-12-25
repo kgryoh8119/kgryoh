@@ -16,7 +16,7 @@ import { clamp } from './noise.ts';
 import { mulberry32, range, pick } from './rng.ts';
 import {
   altOf, heightAt, heightBase, walkBase, standY, gradAt, groundAt, spireWallAt, trailDistAt, exposureAt, inField, sheltersNear, hutsNear, insideHut, hutLocal, nearestTrail,
-  applySeason, placeByName, SURFACES, S, type Terrain, type Place,
+  applySeason, layDate, placeByName, SURFACES, S, type Terrain, type Place,
 } from './terrain.ts';
 import { makeLoadout, packKg, has, sleepRating, recommendPacking, type Packing, type StayStyle } from './gear.ts';
 import { treesNear } from './trees.ts';
@@ -149,7 +149,7 @@ export function newGame(o: NewGameOptions): GameState {
   const terrain = o.terrain;
   const seasonId = o.season ?? 'summer';
   const date = o.real?.date ?? o.date, rd = date ? wxDate(date) : null, on = rd ? { month: rd.m, day: rd.d } : undefined;
-  const want = withDate(withFall(seasonOf(terrain.region, seasonId), o.fall), on);
+  const want = withDate(withFall(seasonOf(terrain.region, seasonId), o.fall, terrain.region.id), on);
   if (terrain.season.id !== seasonId || terrain.season.month !== want.month || terrain.season.day !== want.day) applySeason(terrain, seasonId, o.fall, on);
   terrain.season = { ...terrain.season, week: date ? weekOfDate(date) : weekOf(o.dayPick) };
   const season = terrain.season;
@@ -207,6 +207,7 @@ export function newGame(o: NewGameOptions): GameState {
     realT: 0,
     clock: startHour,
     day: 0,
+    snowDay: 0,
     hours: startHour,
     sun: sunPosition(dayOfYear(season.month, season.day), startHour, terrain.region.sun),
     realDate: date, trip: newTrip(route, startHour), koyari: null,
@@ -2069,6 +2070,7 @@ function sleepUntil(s: GameState, o: {
       return false;
     },
   });
+  if (s.day > s.snowDay) { s.snowDay = s.day; layDate(s.terrain, s.day); } // 夜のうちに解けた分・積もった分
   const quality = qN ? qSum / qN : o.quality;
   if (o.breakfast) { p.gut += o.breakfast; for (const m of s.party) m.gut += o.breakfast; p.thirst = Math.max(0, p.thirst - 0.5); }
   p.mental = clamp(p.mental + 18 * quality - (quality < 0.4 ? 10 : 0), 0, 100);

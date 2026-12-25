@@ -205,7 +205,7 @@ export function buildMyojin(b: Buf, K: Myojin, t: Terrain, lod: 0 | 1, surf: Sur
 
   // ---- たもとの低木：左岸の坂と石段の外、右岸の川の側（道は空ける）
   if (hi && !winter) {
-    const leaf = BUSH.clone().lerp(BUSH_FALL, t.season.id === 'autumn' ? fallAt(t.season, 1500).turn * 0.8 : 0);
+    const leaf = BUSH.clone().lerp(BUSH_FALL, fallAt(t.season, 1500).turn * 0.8);
     for (let i = 0; i < 90; i++) {
       const left = i < 66, u = left ? -27.4 - 15 * hash2(i, 1, 115) : 27 + 1.2 * hash2(i, 1, 115), a = left ? 4.4 : 9.5, v = (i & 1 ? 1 : -1) * (a + (left ? 9 : 14) * hash2(i, 2, 115) ** 1.4), [x, z] = myoXZ(u, v), s = 0.4 + 0.5 * hash2(i, 3, 115);
       if (trailDistAt(t, x, z) < 1.9 + s || (u < -35 && u > -38 && Math.abs(v - 7.6) < 1.5)) continue;

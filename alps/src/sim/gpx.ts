@@ -80,8 +80,8 @@ export function jst(t: number) {
   return { day0, hour: (t - day0) / 3600e3, y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate() };
 }
 
-/** 日付に近い、ゲームの季節 */
-export const seasonOfDate = (m: number, d: number): 'rainy' | 'summer' | 'autumn' | 'winter' | 'spring' => {
-  const k = m * 100 + d;
-  return k >= 1120 || k < 410 ? 'winter' : k < 610 ? 'spring' : k < 720 ? 'rainy' : k < 915 ? 'summer' : 'autumn';
+/** 日付に近い、ゲームの季節。高尾は 12/7 まで、丹沢は 11/30 まで秋（紅葉の見頃が遅く、人の多さと服も秋のまま） */
+export const seasonOfDate = (m: number, d: number, region?: RegionId): 'rainy' | 'summer' | 'autumn' | 'winter' | 'spring' => {
+  const k = m * 100 + d, cold = region === 'takao' ? 1208 : region === 'tanzawa' ? 1201 : 1120;
+  return k >= cold || k < 410 ? 'winter' : k < 610 ? 'spring' : k < 720 ? 'rainy' : k < 915 ? 'summer' : 'autumn';
 };

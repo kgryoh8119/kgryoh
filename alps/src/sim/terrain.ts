@@ -3,6 +3,7 @@
 import { prepareHutSites, siteHeight, siteKey, siteRough, type BlockInfo, type HutGround, type SiteBox } from './hutplace.ts';
 import { applyFeatures, type Bench, type Bridge, type Helipad, type TrailFeat } from './features.ts';
 import { clamp, lerp, smoothstep, makeNoise2, type Noise2 } from './noise.ts';
+import { fieldSnow, peakSnow, snowOn, trailMelt } from './snowdate.ts';
 import { mulberry32, range } from './rng.ts';
 import type { CoreData, CoreJson, RawPlace, LineKind } from './data.ts';
 import { dayOfYear, withDate, withFall, type Fall, type OnDate, type SeasonDef, type SeasonId } from './season.ts';
@@ -1165,57 +1166,35 @@ function addShelter(t: Terrain, s: Shelter) {
   t.shelters.push(s);
 }
 
-/** その季節の、マスの雪の深さ（m） */
-function seasonSnow(t: Terrain, se: SeasonDef, id: SeasonId, ix: number, iz: number): number {
-  const i = iz * t.nx + ix, h = t.h[i];
-  let d = 0;
-  if (Number.isFinite(se.snowline)) {
-    const [gx, gz] = cellSlope(t, ix, iz);
-    const g = Math.hypot(gx, gz);
-    const north = g > 0.05 ? gz / g : 0; // 北向き斜面（南ほど高い）で +1
-    const line = se.snowline - north * (id === 'spring' ? 260 : 80);
-    if (h > line) {
-      d = 0.25 + ((h - line) / 1000) * se.snowPer1000;
-      const e = t.exposure[i] / 255;
-      d *= 1.25 - 0.85 * e; // 尾根は風で飛ばされ、くぼみに吹きだまる
-      if (g > 1.0) d *= 0.15; // 岩壁には積もらない
-    }
-  }
-  return t.flags[i] & F.SNOWFIELD ? Math.max(d, id === 'autumn' ? 0.6 : 2.5) : d;
-}
+/** 地形ごとの、冬のいちばん深い雪（1 回だけ計算して覚えておく） */
+const PEAKS = new WeakMap<Float32Array, { W: Float32Array; fast: Map<number, number> }>();
+const peakOf = (t: Terrain) => { let q = PEAKS.get(t.h); if (!q) { const W = peakSnow(t); PEAKS.set(t.h, (q = { W, fast: trailMelt(t, W) })); } return q; };
 /** その季節の、地点の雪の深さの見込み（m）。地形の今の雪は変えない（計画の画面で使う） */
-export const snowGuess = (t: Terrain, se: SeasonDef, x: number, z: number): number =>
-  seasonSnow(t, se, se.id, Math.max(1, Math.min(t.nx - 2, Math.round(x / t.cell))), Math.max(1, Math.min(t.nz - 2, Math.round(z / t.cell))));
+export function snowGuess(t: Terrain, se: SeasonDef, x: number, z: number): number {
+  const i = Math.max(1, Math.min(t.nz - 2, Math.round(z / t.cell))) * t.nx + Math.max(1, Math.min(t.nx - 2, Math.round(x / t.cell))), doy = dayOfYear(se.month, se.day), q = peakOf(t);
+  return Math.max(snowOn(t.region.id, doy)(q.W[i], t.h[i], q.fast.get(i)), t.flags[i] & F.SNOWFIELD ? fieldSnow(doy) : 0);
+}
 
-/** 季節の積雪を計算する（冬は全面、残雪期は高い所と北向き・沢、夏は雪渓だけ） */
+/** 日付の積雪を計算する（式は snowdate.ts）。n は、出発日から数えた日 */
 export function applySeason(t: Terrain, id: SeasonId, fall?: Fall, on?: OnDate) {
-  const se = withDate(withFall(seasonOf(t.region, id), fall), on);
-  t.season = se;
-  const { nx, nz, flags, snow } = t;
-  for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) {
-    snow[iz * nx + ix] = seasonSnow(t, se, id, ix, iz);
-  }
-  // 残雪期・夏は雪渓のまわりにも少し広げる
-  if (se.snowfieldGrow > 0) {
-    const r = Math.round(se.snowfieldGrow / t.cell);
-    const add = new Float32Array(snow.length);
-    for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) {
-      if (!(flags[iz * nx + ix] & F.SNOWFIELD)) continue;
-      for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
-        const jx = ix + dx, jz = iz + dz;
-        if (jx < 0 || jz < 0 || jx >= nx || jz >= nz) continue;
-        const k = 1 - Math.hypot(dx, dz) / (r + 1);
-        if (k > 0) add[jz * nx + jx] = Math.max(add[jz * nx + jx], 1.5 * k);
-      }
-    }
-    for (let i = 0; i < snow.length; i++) snow[i] = Math.max(snow[i], add[i]);
-  }
-  pondSeason(t.ponds, dayOfYear(se.month, se.day), id === 'winter', (x, z) => snowAt(t, x, z));
-  // 冬の前に外すつり橋：ない時期は、沢をうめた雪の上を渡る
+  t.season = withDate(withFall(seasonOf(t.region, id), fall, t.region.id), on);
+  layDate(t, 0);
+}
+/** 山に入って n 日目の雪にする（解けた分・積もった分。日付が変わった夜に 1 回だけ） */
+export function layDate(t: Terrain, n: number) {
+  const se = t.season, id = se.id, doy = dayOfYear(se.month, se.day) + n, { nx, nz, h, flags, snow } = t;
+  const { W, fast } = peakOf(t), f = snowOn(t.region.id, doy), field = fieldSnow(doy);
+  for (let i = 0; i < snow.length; i++) snow[i] = f(W[i], h[i]);
+  for (const [i, k] of fast) snow[i] = f(W[i], h[i], k);
+  if (field > 0) for (let i = 0; i < snow.length; i++) if (flags[i] & F.SNOWFIELD && snow[i] < field) snow[i] = field;
+  pondSeason(t.ponds, doy, id === 'winter', (x, z) => snowAt(t, x, z));
+  // 冬の前に外すつり橋：ない時期は、沢をうめた雪（なだれの雪が 5 月下旬まで残る。推定）の上を渡る。雪がまだない 11 月などは、河原へ下りて渡る
   if (t.spans.some((s) => s.lift)) {
-    t.spans = t.spans.map((s) => (s.lift ? { ...s, off: spanLifted(se, s.lift) } : s));
+    t.spans = t.spans.map((s) => (s.lift ? { ...s, off: spanLifted(se, s.lift), dry: false } : s));
     for (const s of t.spans) if (s.off && s.bed) {
       const [x, z] = spanXZ(s, s.len / 2, 0), i = Math.round(x / t.cell), j = Math.round(z / t.cell);
+      s.dry = snow[j * nx + i] < 0.15 && !(se.month >= 3 && se.month * 100 + se.day <= 525);
+      if (s.dry) continue;
       for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) { const k = (j + b) * nx + i + a; snow[k] = Math.max(snow[k], 1.6 - 0.3 * Math.max(Math.abs(a), Math.abs(b))); }
     }
   }

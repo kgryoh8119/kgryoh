@@ -7,7 +7,7 @@ import { downloadFile } from './backup.ts';
 
 export interface NoteView { focus: { x: number; y: number; z: number }; yaw: number; pitch: number; dist: number }
 interface Opts {
-  now(): { t: Terrain; view: NoteView; spot: string; season: string; hour: number } | null;
+  now(): { t: Terrain; view: NoteView; spot: string; season: string; on?: { month: number; day: number }; hour: number } | null;
   go(n: FieldNote): void;
 }
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -26,7 +26,7 @@ export function createCheckNotes(el: HTMLElement, o: Opts) {
     const n: FieldNote = {
       id: now.getTime(), region: t.region.id, regionName: t.region.name, spot: c.spot, near: near.name, nearM: Math.round(d / 5) * 5,
       lat: m.latN - f.z / m.mLat, lon: m.lonW + f.x / m.mLon, alt: f.y, focus: { ...f }, yaw: view.yaw, pitch: view.pitch, dist: view.dist,
-      season: c.season, hour: c.hour, kind, text: draft.trim(), at: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`,
+      season: c.season, ...(c.on ? { on: c.on } : {}), hour: c.hour, kind, text: draft.trim(), at: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`,
     };
     const next = [...notes, n];
     notes = next;

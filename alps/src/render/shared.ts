@@ -49,6 +49,11 @@ export const U = {
   uShadeBox: { value: new THREE.Vector4(0, 0, 1, 1) },
   uShadeOff: { value: new THREE.Vector2() },
   uShadeOn: { value: 0 },
+  /** 積もった雪の色（日付で、白から灰色へ）と、土ぼこりの汚れ 0〜1 */
+  uSnowC: { value: new THREE.Vector3(0.84, 0.87, 0.94) },
+  uSnowDirt: { value: 0 },
+  /** 真冬の、岩壁にはりつく雪の多さ 0〜1 */
+  uSnowStick: { value: 0 },
 };
 
 /** 日なた 0〜1：その点が、山の陰の高さより上か */
@@ -118,6 +123,8 @@ export interface PatchOpts {
   detail?: boolean;
   /** 岩壁：横に走る層の縞（高さで変わる）も足す */
   rock?: boolean;
+  /** 積もった雪（属性 aSnow：雪のある割合と、いちばん白くなる濃さ）。ふちは画素ごとに決める */
+  snow?: boolean;
   /** 窓の明かりなど（属性 aGlow） */
   glow?: { value: number };
   /** カメラと人の間にある部分を透かす（木など） */
@@ -146,7 +153,8 @@ varying vec3 vW;
 uniform float uCurv;
 ${o.fadeCrown ? 'uniform vec3 uTarget; varying float vTreeK;' : ''}
 ${o.sway ? 'uniform vec2 uWindV; uniform float uTime;' : ''}
-${o.glow ? 'attribute float aGlow; varying float vGlow;' : ''}`)
+${o.glow ? 'attribute float aGlow; varying float vGlow;' : ''}
+${o.snow ? 'attribute vec2 aSnow; varying vec2 vSnow;' : ''}`)
       .replace('#include <project_vertex>', `
 {
   vec4 w0 = vec4(transformed, 1.0);
@@ -157,6 +165,7 @@ ${o.glow ? 'attribute float aGlow; varying float vGlow;' : ''}`)
   vW = w0.xyz;
   ${o.curv ? 'vec2 dd = vW.xz - cameraPosition.xz; transformed.y -= dot(dd, dd) * uCurv;' : ''}
   ${o.glow ? 'vGlow = aGlow;' : ''}
+  ${o.snow ? 'vSnow = aSnow;' : ''}
   ${o.fadeCrown ? `vTreeK = 0.0;
   if (uTarget.y > -1e5) {
     vec3 tc = instanceMatrix[3].xyz;
@@ -187,6 +196,7 @@ uniform vec3 uRoomH;
 ${o.hole ? 'uniform vec4 uHole;' : ''}
 ${o.keep ? 'uniform vec4 uKeep;' : ''}
 ${o.glow ? 'uniform float uGlowAmt; varying float vGlow;' : ''}
+${o.snow ? 'uniform vec3 uSnowC; uniform float uSnowDirt; uniform float uSnowStick; varying vec2 vSnow;' : ''}
 ${o.fade ? 'uniform vec3 uTarget; uniform float uCamFade;' : ''}
 ${o.fadeCrown ? 'varying float vTreeK;' : ''}
 ${SKY_GLSL}
@@ -224,6 +234,28 @@ ${o.rock ? `  float s1 = vnoise(vec2((vW.x + vW.z) * 0.16, vW.y * 1.6));
   float s2 = vnoise(vec2((vW.x - vW.z) * 0.8, vW.y * 0.8));
   diffuseColor.rgb *= mix(1.0, 0.8 + 0.28 * s1 + 0.14 * s2, k);` : ''}
 }` : ''}`)
+      .replace('#include <lights_lambert_fragment>', o.snow ? `if (vSnow.x > 0.002) {
+  // 雪のふち：格子の間の三角形が見えないように、大小のむらで決める。急な壁では、棚にだけ残る
+  float fd = length(vW - cameraPosition), nk = 1.0 - smoothstep(40.0, 500.0, fd), s = vSnow.x;
+  float steep = smoothstep(0.70, 0.46, (normal * mat3(viewMatrix)).y);
+  float e = (vnoise(vW.xz * 0.028) - 0.5) * 0.55 + (vnoise(vW.xz * 0.11 + 7.3) - 0.5) * 0.45 + (vnoise(vW.xz * 0.55) - 0.5) * 0.25 * nk;
+  float ledge = vnoise(vec2((vW.x + vW.z) * 0.035, vW.y * 0.13)) * 0.6 + vnoise(vec2((vW.x - vW.z) * 0.12, vW.y * 0.45 + 3.7)) * 0.4;
+  float h = s + e * smoothstep(0.0, 0.3, s) * (1.0 - smoothstep(0.72, 0.98, s)) - steep * (0.95 - 0.95 * ledge) * (1.0 - 0.4 * uSnowStick);
+  float wd = mix(0.16, 0.05, nk);
+  float k = smoothstep(0.5 - wd, 0.5 + wd, h);
+  float n = vnoise(vW.xz * 0.9), m = vnoise(vW.xz * 0.19 + 2.1);
+  vec3 sc = uSnowC * (0.97 + 0.05 * m) * mix(1.0, 0.95 + 0.09 * n, nk);
+  // 春から夏の雪：でこぼこのくぼみと、土ぼこり
+  sc *= 1.0 - uSnowDirt * (0.10 * smoothstep(0.45, 0.8, m) + nk * 0.20 * smoothstep(0.55, 0.85, vnoise(vW.xz * 2.3)) + 0.12 * (1.0 - smoothstep(0.5, 0.75, h)));
+  // 雪の森を遠くから：白い地面に、木の枝の色が点々と
+  float cv = 1.0 - vSnow.y;
+  if (cv > 0.01) {
+    float tr = vnoise(vW.xz * 0.17 + 4.0) * 0.55 + vnoise(vW.xz * 0.43) * 0.45, th = 0.5 + (0.5 - cv) * 0.62;
+    k *= 1.0 - mix(smoothstep(th - 0.07, th + 0.07, tr), cv, smoothstep(500.0, 2200.0, fd));
+  }
+  diffuseColor.rgb = mix(diffuseColor.rgb, sc, k);
+}
+#include <lights_lambert_fragment>` : '#include <lights_lambert_fragment>')
       .replace('#include <lights_fragment_begin>', `float sunlitK = sunlit(vW);\n${LIGHTS}`)
       .replace('#include <opaque_fragment>', `
 ${o.glow ? '// 窓：昼は暗いガラス、夜は暖かい明かり\noutgoingLight = mix(outgoingLight, vec3(1.0, 0.76, 0.42) * 1.7, clamp(vGlow * uGlowAmt, 0.0, 1.0));' : ''}

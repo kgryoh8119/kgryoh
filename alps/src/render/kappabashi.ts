@@ -2,7 +2,7 @@
 // 位置と寸法は sim/kappabashi.ts。写真は形の参考だけに使い、名札や案内板に文字は入れない
 import * as THREE from 'three';
 import { KAPPA, KAPPA_ANCHOR, KAPPA_BENCHES, KAPPA_WILLOWS, kappaDeckY, kappaShore, kappaXZ, stairV, type Kappa, type KappaEnd } from '../sim/kappabashi.ts';
-import { fallAt } from '../sim/season.ts';
+import { fallAt, leafAt } from '../sim/season.ts';
 import type { Terrain } from '../sim/terrain.ts';
 import { hash2 } from '../sim/trees.ts';
 import { ICO, type Buf, type V3 } from './landmarks.ts';
@@ -11,7 +11,7 @@ const C = (r: number, g: number, b: number) => new THREE.Color().setRGB(r / 255,
 /** 防腐の塗料で赤みを帯びたカラマツ、日に焼けた床板、暗い桁 */
 const LOG = C(128, 84, 62), RAILW = C(112, 72, 54), BEAM = C(76, 54, 44), CUT = C(104, 98, 90), PLANK = C(176, 164, 146), BAND = C(56, 50, 48);
 const CABLE = C(206, 210, 212), CLAMP = C(228, 230, 230), STONE = C(132, 128, 118), STONE_D = C(96, 94, 86), MORTAR = C(104, 102, 92), SLAB = C(166, 166, 160), MOSS = C(98, 108, 66);
-const BARK = C(94, 84, 74), LEAF = C(128, 160, 88), LEAF_FALL = C(206, 178, 84), BUSH = C(84, 116, 56), SNOW = C(232, 236, 244);
+const BARK = C(94, 84, 74), LEAF = C(128, 160, 88), LEAF_FALL = C(206, 178, 84), LEAF_NEW = C(168, 200, 116), BUSH = C(84, 116, 56), SNOW = C(232, 236, 244);
 
 type Surf = (x: number, z: number) => number;
 
@@ -236,7 +236,7 @@ export function buildKappa(b: Buf, K: Kappa, t: Terrain, lod: 0 | 1, surf: Surf)
     for (const [a, c, h, s, id2] of [[0, 0, 0.25, 0.95, 77], [0.7, 0.35, 0.1, 0.7, 78], [-0.55, 0.5, 0.05, 0.6, 79]]) stone(bx + a, surf(bx, bz) + h, bz + c, s, id2, STONE, 0.8);
   }
   function bush(x: number, y: number, z: number, s: number, seed: number) {
-    const fa = t.season.id === 'autumn' ? fallAt(t.season, 1500).turn : 0;
+    const fa = fallAt(t.season, 1500).turn;
     for (let k = 0; k < 3; k++) stone(x + (hash2(seed, k, 94) - 0.5) * s * 1.6, y + s * (0.3 + 0.35 * hash2(seed, k, 95)), z + (hash2(seed, k, 96) - 0.5) * s * 1.6, s * (0.6 + 0.4 * hash2(seed, k, 97)), seed * 3 + k, new THREE.Color().copy(BUSH).lerp(LEAF_FALL, fa * 0.6), 0.75);
   }
 
@@ -250,8 +250,8 @@ export function buildKappa(b: Buf, K: Kappa, t: Terrain, lod: 0 | 1, surf: Surf)
   if (hi) { const u = 22.4, v = 12.9, y = gy(u, v); for (const s of [-0.6, 0.6]) b.bar(P(u, y - 0.2, v + s), P(u, y + 0.8, v + s), 0.05, BEAM); b.box(P(u, y + 0.95, v), W(0.8), [KAPPA.dx * 0.16, 0.24, KAPPA.dz * 0.16], U(0.03), BEAM, 1.1, true); }
 
   // ---- ケショウヤナギの大木：低い所で幹が分かれ、横へ広がる枝先に葉のかたまり
-  const fa = t.season.id === 'autumn' ? fallAt(t.season, 1500, 8) : { turn: 0, drop: 0 };
-  const leaf = new THREE.Color().copy(LEAF).lerp(LEAF_FALL, fa.turn), dark = leaf.clone().multiplyScalar(0.72), bare = winter || fa.drop > 0.6;
+  const fa = leafAt(t.season, 1500, { early: 5, later: 8 });
+  const leaf = new THREE.Color().copy(LEAF).lerp(LEAF_NEW, fa.young).lerp(LEAF_FALL, fa.turn), dark = leaf.clone().multiplyScalar(0.72), bare = fa.leaf < 0.4;
   for (const [i, w] of KAPPA_WILLOWS.entries()) {
     const [x, z] = kappaXZ(w.u, w.v), y = surf(x, z) - 0.2, h = w.h, R = 0.032 * h, H = (k: number) => hash2(i, k, 98);
     const bx = x + (H(1) - 0.5) * 1.2, bz = z + (H(2) - 0.5) * 1.2, fork = y + h * 0.24;

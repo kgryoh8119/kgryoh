@@ -439,6 +439,8 @@ export interface GameState {
   clock: number;
   /** 出発日からの日数 */
   day: number;
+  /** 積雪を計算し直した日（day と同じ数え方） */
+  snowDay: number;
   /** 出発日 0 時からの時間（時） */
   hours: number;
   /** 太陽の高度・方位（度） */

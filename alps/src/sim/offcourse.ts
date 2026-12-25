@@ -600,7 +600,7 @@ export const collapseRisk = (c: OffCell, rainMm: number, thaw: number) =>
 /** 雪崩注意の知らせ（山の天気予報として、1 日 1 回まで） */
 export function avyNotice(s: GameState) {
   const o = s.off, w = avyWeather(o, airAt(s, 2500));
-  const v = s.season.snowline < 3000 ? Math.max(w.surface, w.full) : 0;
+  const v = s.season.id === 'winter' || s.season.id === 'spring' || (s.season.id === 'autumn' && s.season.month === 11) ? Math.max(w.surface, w.full) : 0;
   o.avy = v > 0.75 ? 3 : v > 0.4 ? 2 : v > 0.12 ? 1 : 0;
   if (o.avy < 2 || o.avyDay === s.day) return;
   o.avyDay = s.day;

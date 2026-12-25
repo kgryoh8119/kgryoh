@@ -9,7 +9,9 @@ export interface FieldNote {
   lat: number; lon: number; alt: number;
   /** カメラ：見る点の高さ（標高）・向き・見下ろす角度・距離（北を 0、東を 90 とした度も書き出す） */
   focus: { x: number; y: number; z: number }; yaw: number; pitch: number; dist: number;
-  season: string; hour: number;
+  season: string;
+  /** 選んだ日付（なければ季節の日付） */
+  on?: { month: number; day: number }; hour: number;
   kind: NoteKind; text: string; at: string;
 }
 const KEY = 'alps-field-notes', MAX = 200;

@@ -24,8 +24,9 @@ import { patchWeight } from '../sim/yari.ts';
 import type { RingData } from '../sim/data.ts';
 
 export interface Rings { near: RingData; mid: RingData; far: RingData }
-import { fallAt, type SeasonId } from '../sim/season.ts';
-import { LAYER_FAR, LAYER_NEAR, patchMaterial, srgb } from './shared.ts';
+import { dayOfYear, fallAt, grassAt, leafAt, snowTone } from '../sim/season.ts';
+import { snowShare } from '../sim/snowdate.ts';
+import { LAYER_FAR, LAYER_NEAR, U, patchMaterial, srgb } from './shared.ts';
 import { closeGround } from './alpine.ts';
 import { cutTread, treadY, SUB, type TreadCut } from './tread.ts';
 
@@ -40,32 +41,38 @@ const TREAD_R = 226, ROAD_R = 130;
 type RGB = [number, number, number];
 const C = (r: number, g: number, b: number): RGB => { const c = srgb(r, g, b); return [c.r, c.g, c.b]; };
 
-/** 季節ごとの地表の色 */
-function palette(season: SeasonId, lava = false, turn = 1): Record<keyof ReturnType<typeof paletteOf>, RGB> {
-  // 秋の初め：夏の色と秋の色のあいだ
-  if (season === 'autumn' && turn < 1) { const a = paletteOf('summer', lava), b = paletteOf('autumn', lava); return Object.fromEntries(Object.keys(b).map((k) => [k, mix3(a[k as keyof typeof a], b[k as keyof typeof b], turn)])) as ReturnType<typeof paletteOf>; }
-  return paletteOf(season, lava);
-}
-function paletteOf(season: SeasonId, lava: boolean) {
+/** 地表の色。草と葉の色は、日付と標高で決める（season.ts の grassAt・leafAt） */
+function paletteAt(t: Terrain | null, y: number) {
+  const lava = t?.region.above === 'lava', se = t?.season ?? { month: 8, day: 5 }, vs = t?.region.vegShift ?? 0;
+  const g = grassAt(se, y, vs), l = leafAt(se, y, { spring: vs * 0.6, fall: vs * 0.5 }), drop = fallAt(se, y + vs * 0.5).drop;
+  /** 草：枯れ草 → 緑 → 草もみじ → 枯れ草 */
+  const grass = (S: RGB, A: RGB, W: RGB): RGB => mix3(mix3(W, S, g.green), mix3(A, W, g.dead), g.turn);
+  const conifer = C(48, 76, 44);
+  /** 落葉樹の林：枝だけ → 若葉 → 緑 → 紅葉（針葉樹が混ざる）→ 枝だけ */
+  const wood = (W: RGB, Y: RGB, S: RGB, A: RGB): RGB => mix3(mix3(W, mix3(S, Y, l.young), l.turn > 0 ? 1 : l.leaf), mix3(mix3(conifer, A, l.turn * (1 - 0.7 * drop) * 0.85 + 0.1), W, g.dead), l.turn);
   const base0 = {
-    conifer: C(48, 76, 44), broad: C(76, 112, 50), haimatsu: C(60, 94, 50), sasa: C(96, 126, 58), meadow: C(128, 142, 88),
-    scree: C(150, 143, 132), rock: C(118, 111, 104), cliff: C(100, 96, 93), gravel: C(186, 181, 170), water: C(62, 104, 116),
-    snow: C(236, 240, 248), road: C(150, 148, 142), trail: C(160, 138, 104), field: C(112, 124, 84), town: C(128, 126, 116),
+    conifer, haimatsu: C(60, 94, 50), scree: C(150, 143, 132), rock: C(118, 111, 104), cliff: C(100, 96, 93), gravel: C(186, 181, 170), water: C(62, 104, 116),
+    snow: C(...snowTone(dayOfYear(se.month, se.day))), road: C(150, 148, 142), trail: C(160, 138, 104), town: C(128, 126, 116),
+    broad: wood(C(96, 86, 76), C(112, 140, 62), C(76, 112, 50), C(176, 92, 38)), broad2: wood(C(110, 98, 84), C(118, 144, 66), C(80, 112, 48), C(206, 150, 46)),
+    meadow: lava ? grass(C(112, 116, 74), C(136, 118, 74), C(142, 126, 98)) : grass(C(128, 142, 88), C(142, 126, 80), C(150, 136, 110)),
+    sasa: grass(C(96, 126, 58), C(110, 118, 60), C(96, 104, 70)), field: grass(C(112, 124, 84), C(140, 126, 80), C(156, 148, 124)),
+    /** 低い山の草地と、林の地面（落ち葉と土）。moss は北アルプスの林の地面 */
+    low: grass(C(112, 124, 70), C(144, 126, 80), C(156, 140, 106)), floor: grass(C(92, 80, 54), C(124, 92, 56), C(122, 100, 74)), moss: grass(C(58, 70, 40), C(104, 82, 52), C(88, 80, 68)),
+    /** 葉の量 */
+    leafy: l.leaf,
+    /** 紅葉の濃さ：色づきから、散った分を引く。fallen は落ち葉の濃さ */
+    fall: l.turn * (1 - 0.7 * drop), fallen: l.turn * (1 - g.dead),
   };
   // 富士山：黒っぽい溶岩と、赤茶けた火山の砂れき
-  const base = lava ? { ...base0, scree: C(94, 80, 74), rock: C(84, 74, 70), cliff: C(74, 65, 62), gravel: C(100, 86, 80), trail: C(118, 98, 88), haimatsu: C(98, 100, 66), meadow: C(112, 116, 74) } : base0;
-  if (season === 'autumn') {
-    return { ...base, broad: C(176, 92, 38), broad2: C(206, 150, 46), meadow: C(142, 126, 80), sasa: C(110, 118, 60), field: C(140, 126, 80) };
-  }
-  if (season === 'winter') {
-    return { ...base, broad: C(96, 86, 76), broad2: C(110, 98, 84), meadow: C(150, 136, 110), sasa: C(96, 104, 70), field: C(160, 160, 150) };
-  }
-  if (season === 'spring') {
-    return { ...base, broad: C(112, 140, 62), broad2: C(124, 112, 84), meadow: C(132, 128, 92), field: C(120, 130, 86) };
-  }
-  return { ...base, broad2: C(80, 112, 48) };
+  return lava ? { ...base0, scree: C(94, 80, 74), rock: C(84, 74, 70), cliff: C(74, 65, 62), gravel: C(100, 86, 80), trail: C(118, 98, 88), haimatsu: C(98, 100, 66) } : base0;
 }
-type Pal = ReturnType<typeof paletteOf>;
+type Pal1 = ReturnType<typeof paletteAt>;
+/** 稜線（2,400 m）の色と、標高 50 m ごとの色 */
+type Pal = Pal1 & { at: (y: number) => Pal1 };
+function palette(t: Terrain | null): Pal {
+  const T: Pal1[] = [];
+  return { ...paletteAt(t, 2400), at: (y) => { const i = clamp(Math.round(y / 50), 0, 78); return (T[i] ??= paletteAt(t, i * 50)); } };
+}
 
 const hash = (i: number) => {
   let h = Math.imul(i ^ 0x9e3779b9, 0x85ebca6b);
@@ -73,12 +80,35 @@ const hash = (i: number) => {
   return (h >>> 0) / 4294967296;
 };
 
-/** 紅葉の濃さ：色づきから、散った分を引く */
-const fallK = (t: Terrain, y: number) => { const f = fallAt(t.season, y + t.region.vegShift * 0.5); return f.turn * (1 - 0.7 * f.drop); };
-
 /** 15 m 格子の 1 つの色 */
-function cellColor(t: Terrain, pal: Pal, i: number, slope: number, out: number[]) {
-  const g = t.ground[i], v = t.veg[i], y = t.h[i], f = t.flags[i];
+/**
+ * 雪のある割合（0〜1）。格子 1 つおきの出入りがギザギザに見えないよう、まわりの 8 つとならす。
+ * 使う所だけ、32 格子四方ずつ作っておく（雪や地面が変わったら作り直す）
+ */
+let shT: Terrain | null = null, shRev = -1, shA = new Float32Array(0), shDone = new Uint8Array(0);
+function snowAt(t: Terrain, i: number): number {
+  const { nx, nz } = t, bw = (nx >> 5) + 1;
+  if (shT !== t || shRev !== t.rev) {
+    if (shA.length !== nx * nz) { shA = new Float32Array(nx * nz); shDone = new Uint8Array(bw * ((nz >> 5) + 1)); } else shDone.fill(0);
+    shT = t; shRev = t.rev;
+  }
+  const x = i % nx, z = (i - x) / nx, b = (z >> 5) * bw + (x >> 5);
+  if (!shDone[b]) {
+    shDone[b] = 1;
+    const w = [1, 2, 1], s = t.snow, x0 = x & ~31, z0 = z & ~31, x1 = Math.min(nx, x0 + 32), z1 = Math.min(nz, z0 + 32);
+    for (let c = z0; c < z1; c++) for (let a = x0; a < x1; a++) {
+      let v = 0;
+      for (let q = -1; q <= 1; q++) { const r = clamp(c + q, 0, nz - 1) * nx; for (let p = -1; p <= 1; p++) { const sn = s[r + clamp(a + p, 0, nx - 1)]; if (sn > 0.02) v += w[q + 1] * w[p + 1] * smoothstep(0.02, 0.38, sn); } }
+      const own = smoothstep(0.02, 0.38, s[c * nx + a]);
+      shA[c * nx + a] = own * 0.4 + (v / 16) * 0.6;
+    }
+  }
+  return shA[i];
+}
+
+/** out は、雪のない地面の色 3 つと、雪のある割合、雪のいちばん濃い白さ（canopy 1：遠くの森は、木の枝の色が混ざる） */
+function cellColor(t: Terrain, pals: Pal, i: number, slope: number, out: number[], canopy = 1) {
+  const g = t.ground[i], v = t.veg[i], y = t.h[i], f = t.flags[i], pal = pals.at(y);
   let c: RGB;
   const r = hash(i);
   // 低い山の谷川は幅が数 m。15 m の格子の色だと大きな川に見えるので、細い流れは岸の草の色を混ぜる
@@ -92,13 +122,10 @@ function cellColor(t: Terrain, pal: Pal, i: number, slope: number, out: number[]
   else if (g === S.SCREE) c = pal.scree;
   else if (g === S.FOREST) {
     if (v === V.BROAD) {
-      // 紅葉は標高 1500〜2400 m ごろ。低いところはまだ緑が残る
-      const k = t.season.id === 'autumn' ? fallK(t, y) : t.season.id === 'spring' ? 1 - smoothstep(1500, 1800, y + t.region.vegShift * 0.6) : 0.5;
-      const b2 = r > 0.55 ? pal.broad2 : pal.broad;
-      c = t.season.id === 'autumn' || t.season.id === 'spring' ? mix3(pal.conifer, b2, k * 0.85 + 0.1) : mix3(pal.broad, pal.broad2, r);
+      c = r > 0.55 ? pal.broad2 : pal.broad;
       // 秋：紅葉の色は木（props.ts）が持つ。地面は落ち葉と下草の色にとどめ、格子ごとにむらを付ける
       // （地面まで紅葉の色に塗ると、涸沢が一面オレンジになった。指示書 18-9）
-      if (t.season.id === 'autumn') c = mix3(c, AUTUMN_FLOOR, (0.5 + 0.3 * r) * fallAt(t.season, y + t.region.vegShift * 0.5).turn);
+      if (pal.fallen > 0) c = mix3(c, AUTUMN_FLOOR, (0.5 + 0.3 * r) * pal.fallen);
     } else c = pal.conifer;
   } else if (g === S.HAIMATSU) c = pal.haimatsu;
   else if (g === S.MEADOW) c = v === V.SASA ? pal.sasa : pal.meadow;
@@ -110,7 +137,7 @@ function cellColor(t: Terrain, pal: Pal, i: number, slope: number, out: number[]
     else if (g === S.MEADOW && y > 2200) c = mix3(pal.scree, pal.meadow, clamp(0.75 - (y - 2380) / 500 + 0.5 * (m - 0.5), 0.1, 0.8));
   } else if (t.region.id !== 'alps') {
     // 低い山の草地は、草と土と踏み跡の混ざり。建物のまわりは舗装や砂利
-    if (g === S.MEADOW && v !== V.SASA) c = mix3(LOW_GRASS[t.season.id] ?? LOW_GRASS.summer, LOW_SOIL, 0.12 + 0.4 * hash(i + 4241));
+    if (g === S.MEADOW && v !== V.SASA) c = mix3(pal.low, LOW_SOIL, 0.12 + 0.4 * hash(i + 4241));
     const town = townMap(t);
     if (town && town[i]) c = mix3(c, pal.town, (town[i] / 255) * 0.8);
   }
@@ -124,13 +151,9 @@ function cellColor(t: Terrain, pal: Pal, i: number, slope: number, out: number[]
     const q = hash(i + 7919);
     if (q < 0.3) { out[0] *= 1.08; out[1] *= 1.0; out[2] *= 0.92; } else if (q > 0.8) { out[0] *= 1.02; out[1] *= 0.96; out[2] *= 1.03; }
   }
-  // 雪（急な岩壁には少なめ）
-  const sn = t.snow[i];
-  if (sn > 0.04) {
-    let a = smoothstep(0.04, 0.35, sn) * (slope > 1.1 ? 0.35 : 1);
-    if (g === S.FOREST) a *= t.season.id === 'winter' ? 0.55 : 0.4;
-    out[0] += (pal.snow[0] - out[0]) * a; out[1] += (pal.snow[1] - out[1]) * a; out[2] += (pal.snow[2] - out[2]) * a;
-  }
+  // 雪（色はシェーダーで重ねる）。大きな川は冬も流れていて、うもれない
+  out[3] = g === S.WATER && y < (t.region.id === 'alps' ? 1750 : 900) ? 0 : snowAt(t, i);
+  out[4] = g === S.FOREST ? 1 - canopy * (v === V.BROAD ? 0.2 + 0.25 * pal.leafy : 0.45) : 1;
   // 登山道（遠くからはうっすら）
   const td = t.trailDist[i];
   if (td < 9 && g !== S.WATER) {
@@ -160,17 +183,12 @@ const LAVA_RED: RGB = C(122, 74, 58), LAVA_BLACK: RGB = C(62, 56, 56);
 const AUTUMN_FLOOR: RGB = C(98, 96, 60);
 /** 低い山の草地の土と草の色 */
 const LOW_SOIL: RGB = C(138, 118, 88);
-const LOW_GRASS: Record<string, RGB> = { summer: C(112, 124, 70), spring: C(124, 128, 82), autumn: C(144, 126, 80), winter: C(156, 140, 106) };
-/** 低い山の林の地面：落ち葉と土（スギ林は枯れ葉、広葉樹林は落ち葉が一年中残る） */
-const FLOOR_LOW: Record<string, RGB> = { summer: C(92, 80, 54), spring: C(108, 92, 64), autumn: C(124, 92, 56), winter: C(122, 100, 74) };
 /** 燕岳の花こう岩の白い砂れき */
 const GRANITE: RGB = C(200, 190, 171);
 /** 踏まれた砂れき（花こう岩・砂利）の色 */
 const BARE = C(174, 166, 150);
 /** 前庭の色：BARE に掛ける（暗めで、少し土の色） */
 const YARD = [0.8, 0.76, 0.7];
-/** 森の地面（苔・落ち葉・土）の色。足もとの四角で木の下に混ぜる */
-const FLOOR: Record<string, RGB> = { summer: C(58, 70, 40), spring: C(72, 76, 48), autumn: C(104, 82, 52), winter: C(88, 80, 68) };
 
 const mix3 = (a: RGB, b: RGB, k: number): RGB => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 
@@ -223,18 +241,18 @@ export function createGround(): Ground {
   const holeRing = { value: new THREE.Vector4() };
   const holeMid = { value: new THREE.Vector4() };
   const holeFar = { value: new THREE.Vector4() };
-  const coreMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: 'core', curv: true, hole: holeCore, detail: true });
+  const coreMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: 'core', curv: true, hole: holeCore, detail: true, snow: true });
   // 槍の穂先の細かい地面（0.75 m 格子）を描いている間は、足もとの 3 m 格子をその範囲だけ抜く
   const holeFine = { value: new THREE.Vector4(1, 1, 0, 0) };
-  const nearMat = patchMaterial(closeGround(new THREE.MeshLambertMaterial({ vertexColors: true })), { key: 'near', detail: true, hole: holeFine });
+  const nearMat = patchMaterial(closeGround(new THREE.MeshLambertMaterial({ vertexColors: true })), { key: 'near', detail: true, hole: holeFine, snow: true });
   // 割れた岩の面がわかるよう、面ごとに陰をつける
-  const fineMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), { key: 'fine', detail: true, rock: true });
+  const fineMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), { key: 'fine', detail: true, rock: true, snow: true });
   const ringMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: 'ring', curv: true, hole: holeRing, detail: true });
   const midMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: 'mid', curv: true, hole: holeMid });
   const farMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: 'far', curv: true, hole: holeFar });
 
   let t: Terrain | null = null;
-  let pal: Pal = palette('summer');
+  let pal: Pal = palette(null);
   let chunks: Chunk[] = [];
   const nearCenter = new THREE.Vector2(-1e9, -1e9);
   let nearMesh: THREE.Mesh | null = null;
@@ -261,8 +279,8 @@ export function createGround(): Ground {
     zs.push(iz0 + chh);
     // 外周にもう 1 列（スカート：段差の隙間を隠すため下へ垂らす）
     const W = xs.length + 2, Hh = zs.length + 2;
-    const pos = new Float32Array(W * Hh * 3), nor = new Float32Array(W * Hh * 3), col = new Float32Array(W * Hh * 3);
-    const tmp = [0, 0, 0];
+    const pos = new Float32Array(W * Hh * 3), nor = new Float32Array(W * Hh * 3), col = new Float32Array(W * Hh * 3), snw = new Float32Array(W * Hh * 2);
+    const tmp = [0, 0, 0, 0, 0];
     const skirt = 6 + step * 6;
     for (let j = 0; j < Hh; j++) {
       const jj = clamp(j - 1, 0, zs.length - 1), iz = zs[jj];
@@ -276,6 +294,7 @@ export function createGround(): Ground {
         nor[o] = -gx / nl; nor[o + 1] = 1 / nl; nor[o + 2] = -gz / nl;
         cellColor(tt, pal, k, Math.hypot(gx, gz), tmp);
         col[o] = tmp[0]; col[o + 1] = tmp[1]; col[o + 2] = tmp[2];
+        snw[(j * W + i) * 2] = tmp[3]; snw[(j * W + i) * 2 + 1] = tmp[4];
       }
     }
     const idx = new Uint32Array((W - 1) * (Hh - 1) * 6);
@@ -288,6 +307,7 @@ export function createGround(): Ground {
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.setAttribute('aSnow', new THREE.BufferAttribute(snw, 2));
     g.setIndex(new THREE.BufferAttribute(idx, 1));
     g.computeBoundingSphere();
     return g;
@@ -297,7 +317,11 @@ export function createGround(): Ground {
     for (const ch of chunks) { group.remove(ch.mesh); for (const g of ch.cache.values()) g.dispose(); }
     chunks = [];
     t = nt;
-    pal = palette(nt.season.id, nt.region.above === 'lava', fallAt(nt.season, 2400 + nt.region.vegShift * 0.5).turn);
+    pal = palette(nt);
+    U.uSnowC.value.set(...pal.snow);
+    const sd = dayOfYear(nt.season.month, nt.season.day);
+    U.uSnowDirt.value = sd > 280 ? 0 : smoothstep(115, 185, sd);
+    U.uSnowStick.value = sd > 280 ? smoothstep(320, 350, sd) : 1 - smoothstep(75, 125, sd);
     const ncx = Math.ceil((nt.nx - 1) / CH), ncz = Math.ceil((nt.nz - 1) / CH);
     for (let cz = 0; cz < ncz; cz++) for (let cx = 0; cx < ncx; cx++) {
       const mesh = new THREE.Mesh(new THREE.BufferGeometry(), coreMat);
@@ -342,6 +366,7 @@ export function createGround(): Ground {
       g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * N * 3), 3));
       g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(N * N * 3), 3));
       g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(N * N * 3), 3));
+      g.setAttribute('aSnow', new THREE.BufferAttribute(new Float32Array(N * N * 2), 2));
       const idx = new Uint32Array(NEAR_N * NEAR_N * 6);
       let q = 0;
       for (let j = 0; j < NEAR_N; j++) for (let i = 0; i < NEAR_N; i++) {
@@ -360,7 +385,7 @@ export function createGround(): Ground {
     const g = nearMesh.geometry;
     const pos = g.attributes.position.array as Float32Array;
     const nor = g.attributes.normal.array as Float32Array;
-    const col = g.attributes.color.array as Float32Array;
+    const col = g.attributes.color.array as Float32Array, snw = g.attributes.aSnow.array as Float32Array;
     const x0 = cx - NEAR_H, z0 = cz - NEAR_H;
     const hs = new Float32Array(N * N);
     const hasCr = tt.craters.length > 0;
@@ -382,7 +407,7 @@ export function createGround(): Ground {
         pos[o] = x; pos[o + 1] = y; pos[o + 2] = z;
       }
     }
-    const tmp = [0, 0, 0], acc = [0, 0, 0];
+    const tmp = [0, 0, 0, 0, 0], acc = [0, 0, 0];
     const { nx, cell } = tt;
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       const k = j * N + i, o = k * 3;
@@ -398,49 +423,54 @@ export function createGround(): Ground {
       const ww = [(1 - u) * (1 - v), u * (1 - v), (1 - u) * v, u * v];
       const ks = [iz * nx + ix, iz * nx + ix + 1, (iz + 1) * nx + ix, (iz + 1) * nx + ix + 1];
       const sl = Math.hypot(gx, gz);
+      // 木を 1 本ずつ描く足もとでは、森の雪も白いまま。四角の外側へ向かって、遠くの森の色へ
+      const dc = Math.max(Math.abs(pos[o] - cx), Math.abs(pos[o + 2] - cz)), canopy = smoothstep(NEAR_H * 0.6, NEAR_H * 0.97, dc);
+      let sa = 0, sb = 0;
       for (let q = 0; q < 4; q++) {
-        cellColor(tt, pal, ks[q], sl, tmp);
-        acc[0] += tmp[0] * ww[q]; acc[1] += tmp[1] * ww[q]; acc[2] += tmp[2] * ww[q];
+        cellColor(tt, pal, ks[q], sl, tmp, canopy);
+        acc[0] += tmp[0] * ww[q]; acc[1] += tmp[1] * ww[q]; acc[2] += tmp[2] * ww[q]; sa += tmp[3] * ww[q]; sb += tmp[4] * ww[q];
       }
       // 森の中の地面：木の下は暗い苔と落ち葉の色（上から見た樹冠の色のままだと、歩くと明るい芝生に見えた）。
       // 遠い地面（樹冠の色）とつながるよう、足もとの四角の外側へ向かって薄める
       let fw = 0;
       for (let q = 0; q < 4; q++) if (tt.ground[ks[q]] === S.FOREST && tt.snow[ks[q]] < 0.3) fw += ww[q];
       if (fw > 0) {
-        const dc = Math.max(Math.abs(pos[o] - cx), Math.abs(pos[o + 2] - cz));
         const mott = 0.5 + 0.5 * tt.noiseA(pos[o] / 6.1, pos[o + 2] / 6.1);
         const kf = fw * (0.62 + 0.3 * mott) * (1 - smoothstep(NEAR_H * 0.45, NEAR_H * 0.9, dc));
-        const FL = tt.region.id === 'alps' ? FLOOR : FLOOR_LOW, fc = FL[tt.season.id] ?? FL.summer;
+        const pf = pal.at(tt.h[ks[0]]), fc = tt.region.id === 'alps' ? pf.moss : pf.floor;
         const lit = 0.85 + 0.3 * (0.5 + 0.5 * tt.noiseB(pos[o] / 2.3, pos[o + 2] / 2.3));
         acc[0] += (fc[0] * lit - acc[0]) * kf; acc[1] += (fc[1] * lit - acc[1]) * kf; acc[2] += (fc[2] * lit - acc[2]) * kf;
       }
       // 小屋の前庭・砂利のヘリポート：草の生えない砂れき
-      const bk = tt.season.id === 'winter' ? 0 : bareAt(tt, pos[o], pos[o + 2]);
+      const open = 1 - smoothstep(0.08, 0.3, tt.snow[ks[0]] * ww[0] + tt.snow[ks[1]] * ww[1] + tt.snow[ks[2]] * ww[2] + tt.snow[ks[3]] * ww[3]); // 雪の下は塗らない
+      const bk = open > 0 ? bareAt(tt, pos[o], pos[o + 2]) * open : 0;
       // 高い所の小屋の前庭とテント場：踏み固められた、少し土の混じる砂れき
-      const yk = tt.season.id === 'winter' || tt.region.id !== 'alps' || pos[o + 1] < 2100 ? 0 : yardAt(tt, pos[o], pos[o + 2]);
+      const yk = open <= 0 || tt.region.id !== 'alps' || pos[o + 1] < 2100 ? 0 : yardAt(tt, pos[o], pos[o + 2]) * open;
       if (yk > bk) for (let q = 0; q < 3; q++) acc[q] += (BARE[q] * YARD[q] * (0.88 + 0.2 * tt.noiseB(pos[o] / 3.1, pos[o + 2] / 3.1)) - acc[q]) * yk * 0.85;
       if (bk > 0) for (let q = 0; q < 3; q++) acc[q] += (BARE[q] * (0.92 + 0.12 * tt.noiseB(pos[o] / 3.1, pos[o + 2] / 3.1)) - acc[q]) * bk * 0.9;
       // 青ガレ・Sガレ：白っぽい角ばった石の斜面。石の影で、細かくまだらに
-      const gk = tt.season.id === 'winter' ? 0 : gareAt(tt, pos[o], pos[o + 2]);
+      const gk = open > 0 ? gareAt(tt, pos[o], pos[o + 2]) * open : 0;
       if (gk > 0) for (let q = 0; q < 3; q++) acc[q] += (BARE[q] * (0.93 + 0.2 * tt.noiseB(pos[o] / 1.3, pos[o + 2] / 1.3)) - acc[q]) * gk * 0.92;
       // 短い橋の下の沢の底と、くずれた鞍部
-      const st = tt.season.id === 'winter' || !tt.spans.length ? 0 : spanStony(tt.spans, pos[o], pos[o + 2]);
+      const st = open <= 0 || !tt.spans.length ? 0 : spanStony(tt.spans, pos[o], pos[o + 2]) * open;
       if (st > 0) for (let q = 0; q < 3; q++) acc[q] += (BARE[q] * (0.8 + 0.2 * tt.noiseB(pos[o] / 2.6, pos[o + 2] / 2.6)) - acc[q]) * st * 0.85;
       // 燕岳：格子の色を混ぜるだけだとハイマツの島のふちがぼやけるので、足もとは細かく決める
-      const gr = tt.season.id === 'winter' ? 0 : graniteAt(tt, pos[o], pos[o + 2]);
+      const gr = open > 0 ? graniteAt(tt, pos[o], pos[o + 2]) * open : 0;
       if (gr > 0) for (let q = 0; q < 3; q++) acc[q] += (GRANITE[q] * (0.96 + 0.07 * tt.noiseB(pos[o] / 2.7, pos[o + 2] / 2.7)) - acc[q]) * smoothstep(0.3, 0.6, gr) * 0.9;
       // 河童橋・明神橋のまわり：岸の線は 15 m 格子より細かく決める（水・川原の白い石・石積みの土手・岸の草）
       const pnd = tt.ponds ? pondShore(tt.ponds, pos[o], pos[o + 2]) : null, oku = !pnd && tt.kappa ? okuShore(pos[o], pos[o + 2]) : null, tai = pnd ?? oku ?? (tt.kappa ? taishoShore(pos[o], pos[o + 2]) : null), pc = pnd ? pondRGB(pnd.tone) : null, bed = pc ? pc[0] : oku ? OKU_BED : BED, deep = pc ? pc[1] : oku ? OKU_DEEP : BED_DEEP, beach = pc ? pc[2] : KAPPA_GRAVEL, near = tt.kappa && !tai ? kappaShore(pos[o], pos[o + 2]) ?? myoShore(pos[o], pos[o + 2]) ?? yokShore(pos[o], pos[o + 2]) ?? shiShore(pos[o], pos[o + 2]) ?? tasShore(pos[o], pos[o + 2]) : null;
       // 梓川のほかの所は、測量と空中写真から読んだ 5 m 間隔の形。橋のまわりの細かい線は、その上に重ねる
       for (const sh of tai || !tt.kappa ? [tai] : [near && near.k > 0.98 ? null : azusaShore(pos[o], pos[o + 2], 1 - tasEdge(pos[o], pos[o + 2])), near]) if (sh) {
-        const sn = smoothstep(0.1, 0.4, tt.snow[iz * nx + ix]), land = 1 - sh.water - sh.gravel - sh.bank, pv = Math.max(kappaPaved(pos[o], pos[o + 2]), myoPaved(pos[o], pos[o + 2]), yokPaved(pos[o], pos[o + 2])) * land;
+        const land = 1 - sh.water - sh.gravel - sh.bank, pv = Math.max(kappaPaved(pos[o], pos[o + 2]), myoPaved(pos[o], pos[o + 2]), yokPaved(pos[o], pos[o + 2])) * land;
         const m1 = 0.5 + 0.5 * tt.noiseB(pos[o] / 3.7, pos[o + 2] / 3.7), shal = 1 - smoothstep(0.5, 6, -sh.d);
         for (let q = 0; q < 3; q++) {
           const wat = tai ? (bed[q] + (deep[q] - bed[q]) * smoothstep(pnd ? 0.05 : 0.2, pnd ? 0.75 : 1.8, tai.bed)) * (0.82 + 0.3 * m1) : KAPPA_WATER[q] + (KAPPA_SHALLOW[q] - KAPPA_WATER[q]) * shal * (0.6 + 0.4 * m1);
-          const dry = (sh.gravel * beach[q] * (0.9 + 0.16 * m1) + sh.bank * KAPPA_BANK[q] * (0.85 + 0.25 * m1) + (land - pv) * (pal.meadow[q] * (sh.lawn ?? 0.8) + acc[q] * (1 - (sh.lawn ?? 0.8))) + pv * KAPPA_PAVE[q] * (0.96 + 0.08 * m1)) / Math.max(1e-3, 1 - sh.water);
-          const c = sh.water * wat + (1 - sh.water) * (dry + (pal.snow[q] - dry) * sn);
+          const dry = (sh.gravel * beach[q] * (0.9 + 0.16 * m1) + sh.bank * KAPPA_BANK[q] * (0.85 + 0.25 * m1) + (land - pv) * (pal.at(1500).meadow[q] * (sh.lawn ?? 0.8) + acc[q] * (1 - (sh.lawn ?? 0.8))) + pv * KAPPA_PAVE[q] * (0.96 + 0.08 * m1)) / Math.max(1e-3, 1 - sh.water);
+          const c = sh.water * wat + (1 - sh.water) * dry;
           acc[q] += (c - acc[q]) * sh.k;
         }
+        // 水の上に雪は積もらない
+        sa += ((1 - smoothstep(0.35, 0.65, sh.water)) * smoothstep(0.02, 0.38, tt.snow[iz * nx + ix]) - sa) * sh.k;
       }
       // 田代湿原：スゲの枯れ葉のまじる所と、水のしみた暗い所のまだら
       if (tt.kappa && inMarsh(pos[o], pos[o + 2])) {
@@ -448,6 +478,7 @@ export function createGround(): Ground {
         const dry = 0.55 * smoothstep(-0.2, 0.7, m) * sn, wet = 0.5 * smoothstep(0.25, 0.7, w) * sn;
         for (let q = 0; q < 3; q++) acc[q] = (acc[q] + (SEDGE[q] - acc[q]) * dry) * (1 - wet) + BOG[q] * wet;
       }
+      snw[k * 2] = sa; snw[k * 2 + 1] = sb;
       // 急なところは岩が出る
       const rk = smoothstep(0.9, 1.5, sl) * 0.6 * (1 - gr * 0.8);
       col[o] = acc[0] + (pal.rock[0] - acc[0]) * rk;
@@ -463,6 +494,7 @@ export function createGround(): Ground {
     g.attributes.position.needsUpdate = true;
     g.attributes.normal.needsUpdate = true;
     g.attributes.color.needsUpdate = true;
+    g.attributes.aSnow.needsUpdate = true;
     g.computeBoundingSphere();
     const m = 2;
     holeCore.value.set(cx - NEAR_H + m, cz - NEAR_H + m, cx + NEAR_H - m, cz + NEAR_H - m);
@@ -487,8 +519,8 @@ export function createGround(): Ground {
     if (treadMesh) treadMesh.visible = !!tread;
     if (!tread) return;
     const { cells, cell, y, d, e, u: ua, v: va } = tread, M = cells.length, VC = V1 * V1;
-    const nor0 = g.attributes.normal.array as Float32Array, col0 = g.attributes.color.array as Float32Array;
-    const pos = new Float32Array(M * VC * 3), nor = new Float32Array(M * VC * 3), col = new Float32Array(M * VC * 3), ix = new Uint32Array(M * SUB * SUB * 6);
+    const nor0 = g.attributes.normal.array as Float32Array, col0 = g.attributes.color.array as Float32Array, snw0 = g.attributes.aSnow.array as Float32Array;
+    const pos = new Float32Array(M * VC * 3), nor = new Float32Array(M * VC * 3), col = new Float32Array(M * VC * 3), snw = new Float32Array(M * VC * 2), ix = new Uint32Array(M * SUB * SUB * 6);
     const h = NEAR_CELL / SUB, soil = pal.trail, W = new Float64Array(4), K = new Int32Array(4);
     let q = 0;
     for (let c = 0; c < M; c++) {
@@ -508,8 +540,9 @@ export function createGround(): Ground {
         // もとの格子の向きと色（三角形の上で補間）
         if (odd) { if (u + w < 1) { W[0] = 1 - u - w; W[1] = u; W[2] = w; W[3] = 0; } else { W[0] = 0; W[1] = 1 - w; W[2] = 1 - u; W[3] = u + w - 1; } }
         else if (w > u) { W[0] = 1 - w; W[1] = 0; W[2] = w - u; W[3] = u; } else { W[0] = 1 - u; W[1] = u - w; W[2] = 0; W[3] = w; }
-        let nx = 0, ny = 0, nz = 0, cr = 0, cg = 0, cb = 0;
-        for (let s = 0; s < 4; s++) { const p = K[s] * 3, f = W[s]; nx += nor0[p] * f; ny += nor0[p + 1] * f; nz += nor0[p + 2] * f; cr += col0[p] * f; cg += col0[p + 1] * f; cb += col0[p + 2] * f; }
+        let nx = 0, ny = 0, nz = 0, cr = 0, cg = 0, cb = 0, sa = 0, sb0 = 0;
+        for (let s = 0; s < 4; s++) { const p = K[s] * 3, f = W[s]; nx += nor0[p] * f; ny += nor0[p + 1] * f; nz += nor0[p + 2] * f; cr += col0[p] * f; cg += col0[p + 1] * f; cb += col0[p + 2] * f; sa += snw0[K[s] * 2] * f; sb0 += snw0[K[s] * 2 + 1] * f; }
+        snw[v * 2] = sa; snw[v * 2 + 1] = sb0;
         const gx = -nx / ny + (dAt(a + 1, b) - dAt(a - 1, b)) / (2 * h), gz = -nz / ny + (dAt(a, b + 1) - dAt(a, b - 1)) / (2 * h), l = Math.hypot(gx, 1, gz);
         nor[o] = -gx / l; nor[o + 1] = 1 / l; nor[o + 2] = -gz / l;
         // 削った面には土（森は湿った暗い土、岩と砂れきの所はそのままの色を少し暗く）、盛った側はうっすら
@@ -527,6 +560,7 @@ export function createGround(): Ground {
     tg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     tg.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
     tg.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    tg.setAttribute('aSnow', new THREE.BufferAttribute(snw, 2));
     tg.setIndex(new THREE.BufferAttribute(ix, 1));
     tg.computeBoundingSphere();
     if (!treadMesh) {
@@ -558,7 +592,7 @@ export function createGround(): Ground {
     const I = lines(toI(bx0 - MG, P.x0), toI(bx1 + MG, P.x0)), J = lines(toI(bz0 - MG, P.z0), toI(bz1 + MG, P.z0));
     const mi = I.length, mj = J.length;
     const X = I.map((q) => P.x0 + q * P.cell), Z = J.map((q) => P.z0 + q * P.cell);
-    const pos = new Float32Array(mi * mj * 3), nor = new Float32Array(mi * mj * 3), col = new Float32Array(mi * mj * 3);
+    const pos = new Float32Array(mi * mj * 3), nor = new Float32Array(mi * mj * 3), col = new Float32Array(mi * mj * 3), snw = new Float32Array(mi * mj * 2);
     const hs = new Float32Array(mi * mj);
     const yAt = (x: number, z: number, k: number) => {
       let y = P.h[k] + detailAt(tt, x, z);
@@ -597,8 +631,7 @@ export function createGround(): Ground {
       return best;
     };
     const { nx, cell } = tt;
-    const tmp = [0, 0, 0], acc = [0, 0, 0];
-    const winter = tt.season.id === 'winter' || tt.season.id === 'spring';
+    const tmp = [0, 0, 0, 0, 0], acc = [0, 0, 0];
     for (let j = 0; j < mj; j++) for (let i = 0; i < mi; i++) {
       const k = j * mi + i, o = k * 3;
       const x = X[i], z = Z[j], y = hs[k];
@@ -614,9 +647,10 @@ export function createGround(): Ground {
       const ww = [(1 - u) * (1 - v), u * (1 - v), (1 - u) * v, u * v];
       const ks = [iz * nx + ix, iz * nx + ix + 1, (iz + 1) * nx + ix, (iz + 1) * nx + ix + 1];
       const sl = Math.hypot(gx, gz);
+      let sa = 0;
       for (let q = 0; q < 4; q++) {
         cellColor(tt, pal, ks[q], sl, tmp);
-        acc[0] += tmp[0] * ww[q]; acc[1] += tmp[1] * ww[q]; acc[2] += tmp[2] * ww[q];
+        acc[0] += tmp[0] * ww[q]; acc[1] += tmp[1] * ww[q]; acc[2] += tmp[2] * ww[q]; sa += tmp[3] * ww[q];
       }
       const rk = smoothstep(0.9, 1.5, sl) * 0.6;
       let r = acc[0] + (pal.rock[0] - acc[0]) * rk, g = acc[1] + (pal.rock[1] - acc[1]) * rk, b = acc[2] + (pal.rock[2] - acc[2]) * rk;
@@ -634,14 +668,12 @@ export function createGround(): Ground {
         let cr = 0.25 + 0.035 * tint, cg = 0.243 + 0.02 * tint, cb = 0.232 + 0.008 * (1 - tint);
         if (n2 > 0.45) { cg += 0.012; cb -= 0.01; }
         cr *= br; cg *= br; cb *= br;
-        // 冬・春は棚と平らな所に雪
-        if (winter) {
-          const sn = smoothstep(1.4, 0.5, sl) * smoothstep(0.02, 0.2, tt.snow[iz * nx + ix]);
-          cr += (pal.snow[0] - cr) * sn; cg += (pal.snow[1] - cg) * sn; cb += (pal.snow[2] - cb) * sn;
-        }
+        // 雪は棚と平らな所に
+        const lay = smoothstep(0.02, 0.2, tt.snow[iz * nx + ix]);
+        sa += (Math.max(smoothstep(1.4, 0.5, sl), 0.75 * U.uSnowStick.value) * lay - sa) * w;
         r += (cr - r) * w; g += (cg - g) * w; b += (cb - b) * w;
       }
-      col[o] = r; col[o + 1] = g; col[o + 2] = b;
+      col[o] = r; col[o + 1] = g; col[o + 2] = b; snw[k * 2] = sa; snw[k * 2 + 1] = 1;
     }
     if (!fineMesh) {
       const geo = new THREE.BufferGeometry();
@@ -655,6 +687,7 @@ export function createGround(): Ground {
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.setAttribute('aSnow', new THREE.BufferAttribute(snw, 2));
     const idx = new Uint32Array((mi - 1) * (mj - 1) * 6);
     let q = 0;
     for (let j = 0; j < mj - 1; j++) for (let i = 0; i < mi - 1; i++) {
@@ -680,9 +713,7 @@ export function createGround(): Ground {
   function ringMesh(r: RingData, mat: THREE.Material, inner: { minX: number; minZ: number; maxX: number; maxZ: number }, fineR: number) {
     const n = r.n;
     const pos = new Float32Array(n * n * 3), col = new Float32Array(n * n * 3), nor = new Float32Array(n * n * 3);
-    const se = t?.season.id ?? 'summer';
-    const snowline = t ? t.season.snowline : Infinity;
-    const P = pal;
+    const share = t ? snowShare(t) : () => 0;
     // 植生の境目の高さ（森林限界の低い山域ではずらす）。練習の山は町の近くの低い山なので、700 m より下でも斜面は森にする
     const shift = t?.region.vegShift ?? 0, low = !!t && t.region.id !== 'alps';
     const hAt = (i: number, j: number) => {
@@ -697,20 +728,23 @@ export function createGround(): Ground {
       nor[o] = -gx / nl; nor[o + 1] = 1 / nl; nor[o + 2] = -gz / nl;
       const sl = Math.hypot(gx, gz) * (r.cell > 500 ? 2.2 : r.cell > 200 ? 1.4 : 1.1);
       let c: RGB;
-      const yv = y + shift;
+      const yv = y + shift, P = pal.at(y);
       if (y < 0) c = C(54, 84, 112);
       else if (low && y < 1600 && yv < 2450) c = mix3(mix3(P.town, P.field, hash(j * n + i + 7)), mix3(P.broad, P.conifer, 0.4), smoothstep(0.06, 0.2, sl));
       else if (y < 700) c = mix3(P.town, P.field, hash(j * n + i + 7));
       else if (y < 1600) c = mix3(P.field, mix3(P.broad, P.conifer, 0.5), smoothstep(700, 1000, y));
-      else if (yv < 2450) c = se === 'autumn' && y < 2300 ? mix3(P.conifer, P.broad, 0.45 * fallK(t!, y)) : P.conifer;
+      else if (yv < 2450) c = y < 2300 ? mix3(P.conifer, P.broad, 0.45 * P.fall) : P.conifer;
       else if (low && t!.region.above === 'sasa' && y < 2300) c = P.sasa;
       else if (t!.region.above === 'lava') c = P.scree;
       else c = mix3(P.haimatsu, P.scree, smoothstep(2450, 2900, yv));
       if (sl > 0.9) c = mix3(c, P.rock, smoothstep(0.9, 1.6, sl));
+      // 雪：その標高で雪のある割合だけ、くぼんだ所と北向きから白くする
+      const sh = y > 300 ? share(y) : 0;
       let snowK = 0;
-      if (y > snowline) snowK = smoothstep(snowline, snowline + 300, y) * (sl > 1.3 ? 0.4 : 1);
-      // 夏でも 3000 m 級の北向きの谷にはわずかに雪が残る
-      if (se === 'summer' && y > 2700 && gz > 0.15) snowK = Math.max(snowK, 0.25);
+      if (sh > 0.005) {
+        const hol = (hAt(i + 1, j) + hAt(i - 1, j) + hAt(i, j + 1) + hAt(i, j - 1)) / 4 - y, rank = clamp(0.5 - hol / (0.12 * r.cell) - 0.25 * (gz / nl) + 0.3 * (hash(j * 733 + i) - 0.5), 0, 1);
+        snowK = smoothstep(rank - 0.3, rank + 0.3, sh * 1.6 - 0.3) * (sl > 1.3 ? 0.4 : 1);
+      }
       c = mix3(c, P.snow, snowK * (y < 1600 ? 0.6 : 1));
       const k = 0.92 + hash(j * 977 + i) * 0.16;
       col[o] = c[0] * k; col[o + 1] = c[1] * k; col[o + 2] = c[2] * k;
@@ -759,8 +793,8 @@ export function createGround(): Ground {
       for (let i = 1; i < n; i++) mid.push((len * i) / n);
       return [...BAND.slice().reverse().map((d) => -d), ...mid, ...BAND.map((d) => len + d)];
     };
-    const X = axis(tt.width), Z = axis(tt.depth), id = new Map<number, number>(), B = BAND.length;
-    const pos: number[] = [], nor: number[] = [], col: number[] = [], idx: number[] = [], c: number[] = [0, 0, 0];
+    const share = snowShare(tt), X = axis(tt.width), Z = axis(tt.depth), id = new Map<number, number>(), B = BAND.length;
+    const pos: number[] = [], nor: number[] = [], col: number[] = [], idx: number[] = [], snw: number[] = [], c: number[] = [0, 0, 0, 0, 0];
     const vert = (i: number, j: number) => {
       const key = j * X.length + i, had = id.get(key);
       if (had !== undefined) return had;
@@ -769,13 +803,13 @@ export function createGround(): Ground {
       // 端の色から、森（森林限界の上はハイマツと岩）の色へ
       const cell = edgeCell(tt, x, z);
       cellColor(tt, pal, cell, sl, c);
-      const yv = y + tt.region.vegShift, r = hash(key + 11), wood = mix3(pal.conifer, pal.broad, yv < 1700 ? 0.35 + 0.4 * r : 0.1);
-      let q = yv > 2380 ? mix3(pal.haimatsu, pal.scree, smoothstep(2450, 2850, yv)) : tt.season.id === 'autumn' ? mix3(wood, AUTUMN_FLOOR, 0.4) : wood;
+      const yv = y + tt.region.vegShift, r = hash(key + 11), P = pal.at(y), wood = mix3(P.conifer, P.broad, yv < 1700 ? 0.35 + 0.4 * r : 0.1);
+      let q = yv > 2380 ? mix3(pal.haimatsu, pal.scree, smoothstep(2450, 2850, yv)) : mix3(wood, AUTUMN_FLOOR, 0.4 * P.fallen);
       q = mix3(q, pal.rock, smoothstep(0.95, 1.6, sl));
-      if (y > tt.season.snowline) q = mix3(q, pal.snow, smoothstep(tt.season.snowline, tt.season.snowline + 300, y) * (sl > 1.3 ? 0.4 : yv > 2380 ? 1 : 0.55));
       const k = smoothstep(tt.ground[cell] === S.FOREST ? 60 : 20, 170, d), v = 0.92 + 0.16 * r;
       pos.push(x, y, z); nor.push(-gx / l, 1 / l, -gz / l);
       for (let n = 0; n < 3; n++) col.push(c[n] + (q[n] * v - c[n]) * k);
+      snw.push(c[3] + (share(y) - c[3]) * k, c[4] + ((yv > 2380 ? 1 : 0.55) - c[4]) * k);
       const n = pos.length / 3 - 1;
       id.set(key, n);
       return n;
@@ -789,6 +823,7 @@ export function createGround(): Ground {
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.setAttribute('aSnow', new THREE.Float32BufferAttribute(snw, 2));
     g.setIndex(idx);
     g.computeBoundingSphere();
     apron = new THREE.Mesh(g, coreMat);

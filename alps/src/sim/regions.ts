@@ -86,10 +86,10 @@ export const REGIONS: RegionDef[] = [
     parkRule: '明治の森高尾国定公園と都立・県立の自然公園では、決められた場所以外でテントは張れない（命を守るための緊急のビバークを除く）',
     fauna: { inoshishi: 0.02, saru: 0.03, bear: 0.002 },
     season: {
-      spring: { label: '春（5月上旬・新緑）', note: '新緑のさわやかな季節。雪はない', snowline: Infinity, snowPer1000: 0, icy: false, snowfieldGrow: 0, crowd: 1 },
+      spring: { label: '春（5月上旬・新緑）', note: '新緑のさわやかな季節。雪はない', icy: false, crowd: 1 },
       summer: { label: '夏（8月上旬）', note: '標高が低く、とても蒸し暑い。熱中症と午後の雷雨に注意。水を多めに', crowd: 0.7 },
       autumn: { label: '秋（10月上旬）', note: '涼しくなり歩きやすい。低い山の紅葉は 11 月中ごろから', crowd: 1 },
-      winter: { label: '冬（12月末）', note: '晴れる日が多く空気が澄む。日が短く、朝は霜や凍った所がある', snowline: Infinity, snowPer1000: 0, icy: false, crowd: 0.7 },
+      winter: { label: '冬（12月末）', note: '晴れる日が多く空気が澄む。日が短く、朝は霜や凍った所がある', icy: false, crowd: 0.7 },
     },
     climate: KANTO, gear: { spring: 'autumn', winter: 'autumn' },
   },
@@ -100,10 +100,10 @@ export const REGIONS: RegionDef[] = [
     parkRule: '丹沢大山国定公園では、決められたキャンプ場以外でテントは張れない（命を守るための緊急のビバークを除く）',
     fauna: { shika: 0.45, inoshishi: 0.03, saru: 0.05, bear: 0.02, kamoshika: 0.03 },
     season: {
-      spring: { label: '春（5月上旬・新緑）', note: '新緑の季節。雪はない。暖かくなるとヤマビルが出る', snowline: Infinity, snowPer1000: 0, icy: false, snowfieldGrow: 0, crowd: 0.9 },
+      spring: { label: '春（5月上旬・新緑）', note: '新緑の季節。雪はない。暖かくなるとヤマビルが出る', icy: false, crowd: 0.9 },
       summer: { label: '夏（8月上旬）', note: '標高が低く、日かげの少ない尾根は暑い。熱中症・雷雨・ヤマビルに注意', crowd: 0.6 },
       autumn: { label: '秋（10月上旬）', note: '涼しくなり歩きやすい。沢ぞいはまだヤマビルに注意', crowd: 0.8 },
-      winter: { label: '冬（12月末）', note: '晴れる日が多い。高い所はうっすら雪が積もり、朝は道が凍る。日が短い', snowline: 1300, snowPer1000: 0.3, icy: true, crowd: 0.6 },
+      winter: { label: '冬（12月末）', note: '晴れる日が多い。高い所はうっすら雪が積もり、朝は道が凍る。日が短い', icy: true, crowd: 0.6 },
     },
     climate: KANTO, gear: { spring: 'autumn' },
   },
@@ -114,10 +114,10 @@ export const REGIONS: RegionDef[] = [
     parkRule: '上信越高原国立公園では、決められた場所以外でテントは張れない（命を守るための緊急のビバークを除く）',
     fauna: { kamoshika: 0.12, bear: 0.05, saru: 0.1 },
     season: {
-      spring: { label: '残雪期（5月上旬）', note: '豪雪の山で、天神平から上はまだ雪が多く残る。アイゼン・ピッケルが必要', snowline: 1300, snowPer1000: 2.4 },
+      spring: { label: '残雪期（5月上旬）', note: '豪雪の山で、天神平から上はまだ雪が多く残る。アイゼン・ピッケルが必要' },
       summer: { label: '夏山（8月上旬）', note: '天気が変わりやすい。午後の雷雨・ガスと、ぬれた岩（蛇紋岩）の滑りに注意' },
       autumn: { label: '秋山（10月上旬・紅葉）', note: '稜線から紅葉が下りてくる。風が強い日は冬のように寒い' },
-      winter: { label: '冬山（12月末）', note: '日本でも有数の豪雪。深い雪と吹雪・雪崩。上級者向け', snowline: 450, snowPer1000: 2.2 },
+      winter: { label: '冬山（12月末）', note: '日本でも有数の豪雪。深い雪と吹雪・雪崩。上級者向け' },
     },
     // 日本海と太平洋の境の山で、天気が急に変わりやすい（指示書 8 章「天候急変を強めに」。割合は推定）
     climate: {
@@ -139,10 +139,10 @@ export const REGIONS: RegionDef[] = [
     // 五合目から下の林だけ（森の外では出ない。割合は推定）
     fauna: { shika: 0.05, kamoshika: 0.03, bear: 0.004 },
     season: {
-      spring: { label: '春（5月上旬・閉山中）', note: '雪と氷が残り、滑ると止まらない。登山道は通行止めの時期。上級者向け', snowline: 2350, snowPer1000: 1.6, crowd: 0.03, snowfieldGrow: 0 },
-      summer: { label: '夏（8月上旬・開山中）', note: '山小屋が開く季節。山頂は真夏でも朝は 5℃ 前後。高山病・渋滞・雷に注意', snowfieldGrow: 0 },
+      spring: { label: '春（5月上旬・閉山中）', note: '雪と氷が残り、滑ると止まらない。登山道は通行止めの時期。上級者向け', crowd: 0.03 },
+      summer: { label: '夏（8月上旬・開山中）', note: '山小屋が開く季節。山頂は真夏でも朝は 5℃ 前後。高山病・渋滞・雷に注意' },
       autumn: { label: '秋（10月上旬・閉山中）', note: '山小屋は閉まり、登山道は通行止めの時期。山頂は氷点下で風が強い。上級者向け', crowd: 0.04 },
-      winter: { label: '冬（12月末・閉山中）', note: '岩のように硬い氷と、人が飛ばされるほどの風。日本でいちばん厳しい冬山のひとつ。上級者向け', snowline: 1700, snowPer1000: 0.7, crowd: 0.02 },
+      winter: { label: '冬（12月末・閉山中）', note: '岩のように硬い氷と、人が飛ばされるほどの風。日本でいちばん厳しい冬山のひとつ。上級者向け', crowd: 0.02 },
     },
     // ほかの山から離れた高い山で、雲より上に出ることも多いが、風が強い（割合は推定）
     climate: {

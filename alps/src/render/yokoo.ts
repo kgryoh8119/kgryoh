@@ -256,7 +256,7 @@ export function buildYokoo(b: Buf, K: Yokoo, t: Terrain, lod: 0 | 1, surf: Surf)
 
   // ---- 石段の両わきと、段のあいだの山の低い草木（道は空ける）
   if (hi && !winter) {
-    const leaf = BUSH.clone().lerp(BUSH_FALL, t.season.id === 'autumn' ? fallAt(t.season, 1620).turn * 0.8 : 0);
+    const leaf = BUSH.clone().lerp(BUSH_FALL, fallAt(t.season, 1620).turn * 0.8);
     const bush = (u: number, v: number, s: number, i: number) => {
       const [x, z] = yokXZ(u, v), y = surf(x, z);
       if (trailDistAt(t, x, z) < 1.7 + s) return;

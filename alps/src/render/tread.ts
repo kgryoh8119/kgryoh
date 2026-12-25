@@ -7,6 +7,7 @@ import { F, S, bridgeWalkY, hutsNear, insideHut, type Terrain, type TrailPt } fr
 import { onBare } from '../sim/landmarks.ts';
 import { yardY } from '../sim/yardfence.ts';
 import { wayAt, wayHalf, waySink } from '../sim/ways.ts';
+import { CUT_HALF, snowPathAt } from '../sim/snowpath.ts';
 import { roadAt } from './roadribbon.ts';
 
 /** 1 マス（3 m）をいくつに分けるか */
@@ -43,6 +44,8 @@ function flatK(t: Terrain, a: TrailPt, b: TrailPt, x: number, z: number, slope: 
   if (t.bridges.some((q) => Math.hypot(q.x - x, q.z - z) < q.len / 2 + 1)) return 0;
   if (huts.some((h) => insideHut(h, x, z, 1))) return 0;
   if (t.craters.some((c) => Math.hypot(c.x - x, c.z - z) < c.r + 1)) return 0;
+  // 雪渓に切った道は、雪の上でも平ら
+  if (snowPathAt(t, x, z).cut) return 1;
   // 雪が積もると、道の平場は雪の下（冬の夏道のトラバースが、ただの斜面になる）
   return (t.ground[i] === S.ROCK ? 0.65 : 1) * (1 - smoothstep(0.15, 0.6, t.snow[i]));
 }
@@ -92,7 +95,7 @@ export function cutTread(t: Terrain, x0: number, z0: number, cellM: number, n: n
         if (Math.max(Math.abs(x - cx), Math.abs(z - cz)) > r || (P && x > P.x0 - 4 && x < P.x1 + 4 && z > P.z0 - 4 && z < P.z1 + 4)) { flush(); continue; }
         // 幅を決めてある区間（丸太の階段など）は、その幅に 15 cm 足して平らにする
         const ws = a.s + ((b.s - a.s) * s) / L, way = ways.length ? wayAt(ways, ws) : undefined, sink = waySink(way, ws);
-        const w = ways.length ? Math.max(0.5, wayHalf(way, w0 - 0.15) + 0.15) : w0;
+        const w = !road && snowPathAt(t, x, z).cut ? CUT_HALF + 0.12 : ways.length ? Math.max(0.5, wayHalf(way, w0 - 0.15) + 0.15) : w0;
         const slope = Math.abs(g0(x + nx * w, z + nz * w) - g0(x - nx * w, z - nz * w)) / (2 * w);
         run.push([x, z, g0(x, z) - bias * w * slope - sink, flatK(t, a, b, x, z, slope, huts), w * slope + sink, w, sink]);
       }

@@ -295,7 +295,7 @@ export function createAlpine(): Alpine {
       const all = [...pines, grass, dwarf];
       for (const m of all) m.count = 0;
       const i0 = Math.min(t.nz - 1, Math.max(0, Math.round(pz / t.cell))) * t.nx + Math.min(t.nx - 1, Math.max(0, Math.round(px / t.cell)));
-      const autumn = t.season.id === 'autumn', ONE = new THREE.Color(1, 1, 1);
+      const ONE = new THREE.Color(1, 1, 1);
       if (t.h[i0] > 1900) {
         // ---- ハイマツの針葉
         const R = 6 + 10 * k;
@@ -325,13 +325,13 @@ export function createAlpine(): Alpine {
           const isG = hash2(gx, gz, 44) < (g === S.MEADOW ? 0.75 : 0.5), h = (isG ? 0.09 + 0.1 * hash2(gx, gz, 45) : 0.07 + 0.06 * hash2(gx, gz, 45)) * Math.min(1, (R2 - d) / 1.5 + 0.3);
           col.setScalar(0.75 + 0.45 * hash2(gx, gz, 46));
           // 秋：草もみじと、赤く色づく背の低い木（ウラシマツツジなど）
-          if (autumn) col.multiply((isG ? col2.copy(srgb(255, 214, 150)) : hash2(gx, gz, 47) < 0.55 ? col2.setRGB(2.6, 0.42, 0.45) : col2.setRGB(1.3, 0.95, 0.6)).lerp(ONE, 1 - fallAt(t.season, t.h[i], -5).turn));
+          col.multiply((isG ? col2.copy(srgb(255, 214, 150)) : hash2(gx, gz, 47) < 0.55 ? col2.setRGB(2.6, 0.42, 0.45) : col2.setRGB(1.3, 0.95, 0.6)).lerp(ONE, 1 - fallAt(t.season, t.h[i], -5).turn));
           put(isG ? grass : dwarf, x, surf(x, z), z, hash2(gx, gz, 48) * 6.3, h * 1.5, h, h * 1.5);
         }
       }
       if (t.kappa && t.season.id !== 'winter' && inMarsh(px, pz, 40)) {
         // ---- 田代湿原の草：ひざ下ほどの株。まとまって生え、秋は黄金色になる
-        const R3 = 7 + 13 * k, SP = 0.55;
+        const R3 = 7 + 13 * k, SP = 0.55, marsh = fallAt(t.season, 1500, -5);
         for (let gz = Math.floor((pz - R3) / SP); gz <= (pz + R3) / SP; gz++) for (let gx = Math.floor((px - R3) / SP); gx <= (px + R3) / SP; gx++) {
           const x = (gx + hash2(gx, gz, 51)) * SP, z = (gz + hash2(gx, gz, 52)) * SP, d = Math.hypot(x - px, z - pz);
           if (d > R3 || !inMarsh(x, z) || !inNear(x, z, 2)) continue;
@@ -340,7 +340,7 @@ export function createAlpine(): Alpine {
           const h = (0.26 + 0.42 * hash2(gx, gz, 54) * patch) * Math.min(1, (R3 - d) / 2.5 + 0.25);
           col.setScalar(0.85 + 0.5 * hash2(gx, gz, 55));
           // 秋の黄金色・夏の枯れ葉まじりの緑
-          col.multiply(autumn ? col2.setRGB(3.4, 2.1, 1.1) : col2.setRGB(1.5, 1.35, 1.1));
+          col.multiply(col2.setRGB(1.5 + 1.9 * marsh.turn, 1.35 + 0.75 * marsh.turn, 1.1));
           put(grass, x, surf(x, z) - 0.02, z, hash2(gx, gz, 56) * 6.3, h * 1.7, h, h * 1.7);
         }
       }

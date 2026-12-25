@@ -19,14 +19,14 @@ test('涸沢（2,300 m）は 9 月中旬に色づき始め、10 月上旬が見�
   // 11 月 1 日の上高地（1,500 m）のカラマツは金色で、まだ落ちていない
   expect(fallAt(se(3), 1500, 12).turn).toBeGreaterThan(0.9);
   expect(fallAt(se(3), 1500, 12).drop).toBeLessThan(0.3);
-  // 秋のほかは 0
+  // 夏は 0、冬は散ったあと
   expect(fallAt(SEASONS.summer, 2300)).toEqual({ turn: 0, drop: 0 });
+  expect(fallAt(SEASONS.winter, 1500)).toEqual({ turn: 1, drop: 1 });
 });
 
 test('日付が変わると、雪・混み方も変わる', () => {
   expect(FALLS.map((_, i) => dateText(se(i as Fall), 0))).toEqual(['9月15日', '10月3日', '10月18日', '11月1日']);
   expect(se(3).icy).toBe(true);
-  expect(Number.isFinite(se(1).snowline)).toBe(false);
   // 見頃の週末は涸沢が混む
   expect(leafCrowd(se(0), 0)).toBe(0);
   expect(Math.max(...[0, 1, 2, 3, 4, 5, 6].map((d) => leafCrowd(se(1), d)))).toBeGreaterThan(2);

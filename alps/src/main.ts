@@ -5,7 +5,8 @@ import { units } from './i18n/units.ts';
 import { fetchData } from './sim/data.ts';
 import { buildTerrain, cloneTerrain, placeByName, heightAt, inField, nearestTrailInside, standY, type Terrain } from './sim/terrain.ts';
 import { doyOf, urgentReason, newGame, step, isEnded, setHour, enterHut, type Action, type Input } from './sim/game.ts';
-import { SEASONS, dayOfYear, withFall, type Fall } from './sim/season.ts';
+import { SEASONS, dayOfYear, withDate, withFall, type OnDate } from './sim/season.ts';
+import { seasonOfDate } from './sim/gpx.ts';
 import { forceWeather } from './sim/weather.ts';
 import { STAY_LABEL, recommendPacking } from './sim/gear.ts';
 import { checkSpots, renderCheckList, hourText, CHECK_HOURS, type Spot } from './ui/check.ts';
@@ -476,16 +477,17 @@ function start(p: Plan, tutorial = false, watch = false, back?: WalkSave) {
 
 // ---------------------------------------------------------------- 確認モード（場所を選んで、空から自由に見て回る）
 
-let check: { spot: Spot; season: SeasonId; hour: number; drone: boolean } | null = null;
-const ckSel: { season: SeasonId; hour: number } = { season: 'summer', hour: 9 };
+let check: { spot: Spot; season: SeasonId; hour: number; on?: OnDate; drone: boolean } | null = null;
+const ckSel: { season: SeasonId; hour: number; on?: OnDate; region?: RegionId } = { season: 'summer', hour: 9 };
 const ckHold = { up: false, down: false };
 let ckLabels = labelsPref;
 let spots: Spot[] = [];
 function openCheck() {
   if (!world) return;
   if (!spots.length) spots = checkSpots(world);
-  if (check) { ckSel.season = check.season; ckSel.hour = check.hour; }
-  renderCheckList($('checkBody'), spots, ckSel, (sp, season, hour) => { sound.hush(); startCheck(sp, season, hour); }, { mode: () => sound.mode(), setMode: (m) => sound.setMode(m), play: (id, d) => sound.audition(id, d), stop: () => sound.hush() });
+  if (check) { ckSel.season = check.season; ckSel.hour = check.hour; ckSel.on = check.on; }
+  ckSel.region = world?.region.id;
+  renderCheckList($('checkBody'), spots, ckSel, (sp, season, hour, on) => { sound.hush(); startCheck(sp, season, hour, on); }, { mode: () => sound.mode(), setMode: (m) => sound.setMode(m), play: (id, d) => sound.audition(id, d), stop: () => sound.hush() });
   // 山域を変える（地形を読み直して、一覧を作り直す）
   const sel = document.createElement('select');
   for (const r of REGIONS.filter((q) => coursesOf(q.id).length)) sel.add(new Option(r.name, r.id, false, r.id === world.region.id));
@@ -520,11 +522,11 @@ const ckNotes = createCheckNotes($('ckNotes'), {
   now: () => {
     if (!check || !state) return null;
     const c = view.cam, p = state.player, f = check.drone ? c.focus : { x: p.x, y: p.y + 1.5, z: p.z };
-    return { t: state.terrain, view: { focus: { ...f }, yaw: c.yaw, pitch: c.pitch, dist: c.dist }, spot: check.spot.name, season: check.season, hour: Math.round(state.clock * 10) / 10 };
+    return { t: state.terrain, view: { focus: { ...f }, yaw: c.yaw, pitch: c.pitch, dist: c.dist }, spot: check.spot.name, season: check.season, on: check.on, hour: Math.round(state.clock * 10) / 10 };
   },
   go: (n) => {
     const sp: Spot = { group: 'メモ', name: n.near, focus: n.focus, yaw: n.yaw, pitch: n.pitch, dist: n.dist, place: n.near };
-    const run = () => startCheck(sp, n.season as SeasonId, n.hour);
+    const run = () => startCheck(sp, n.season as SeasonId, n.hour, n.on);
     if (world?.region.id === n.region) run(); else { toTitle(); void withRegion(n.region as RegionId, run); }
   },
 });
@@ -544,13 +546,12 @@ function ckTexts() {
   $('ckStand').textContent = check.drone ? '🧍 ここに立つ' : '🚁 空から見る';
 }
 
-/** 秋の見どころの日付（月 × 100 ＋日） */
-const fallDay = (f?: Fall) => { const s = withFall(seasonOf(world!.region, 'autumn'), f); return s.month * 100 + s.day; };
 
 /** 確認モードを始める（同じ季節なら作り直さずに、カメラだけ動かす） */
-function startCheck(sp: Spot, season: SeasonId, hour: number) {
+function startCheck(sp: Spot, season: SeasonId, hour: number, on?: OnDate) {
   if (!world) return;
-  const reuse = !!(check && state && state.season.id === season && (season !== 'autumn' || state.season.month * 100 + state.season.day === fallDay(sp.fall)));
+  const want = withDate(withFall(seasonOf(world.region, season), sp.fall, world.region.id), on);
+  const reuse = !!(check && state && state.season.id === season && state.season.month === want.month && state.season.day === want.day);
   if (!reuse) {
     tut.stop();
     hints.hide();
@@ -561,7 +562,7 @@ function startCheck(sp: Spot, season: SeasonId, hour: number) {
     const sel = selOf(w.c);
     const rec = recommendPacking(season, 'day', 0);
     state = newGame({
-      terrain: cloneTerrain(world), season, fall: sp.fall, play: 'nofatigue', fitness: 'normal', packing: rec.packing, pack: rec.pack, partySize: 1,
+      terrain: cloneTerrain(world), season, fall: sp.fall, date: on ? `2026-${String(on.month).padStart(2, '0')}-${String(on.day).padStart(2, '0')}` : undefined, play: 'nofatigue', fitness: 'normal', packing: rec.packing, pack: rec.pack, partySize: 1,
       stops: [sp.place], startHour: hour, weather: 'clear', hazard: 0, quiet: true, seed: 3180,
       chara: { id: w.c.id, name: w.c.name, fit: w.fit, injury: 0 }, money: w.cs.money,
       course: null, targets: [], look: cosmeticOf(sel), kgAdj: selKgAdj(sel, !!rec.packing.helmet),
@@ -586,7 +587,7 @@ function startCheck(sp: Spot, season: SeasonId, hour: number) {
     p.mode = 'walk'; p.moving = false; p.speed = 0;
   }
   s.inside = null;
-  check = { spot: sp, season, hour, drone: false };
+  check = { spot: sp, season, hour, on, drone: false };
   ckFlyTo(sp);
   if (sp.inside) {
     // 小屋の中から見る（季節の外でも入れる）
@@ -1437,12 +1438,12 @@ boot().catch((e) => {
   spawnNpc: (o = {}) => state && spawnNpc(state, { ahead: 25, toward: true, ...o }),
   quake: (I?: number) => state && startQuake(state, I),
   /** 確認モード：名前（「槍の穂先/山頂の岩場と祠」や「山頂/奥穂高岳」）で場所を選ぶ。名前なしなら一覧を開く */
-  check: (name?: string, season: SeasonId = 'summer', hour = 9) => {
+  check: (name?: string, season: SeasonId = 'summer', hour = 9, on?: [number, number]) => {
     if (!name) { openCheck(); return true; }
     if (!world) return false;
     if (!spots.length) spots = checkSpots(world);
     const sp = spots.find((q) => `${q.group}/${q.name}` === name || q.name === name);
-    if (sp) startCheck(sp, season, hour);
+    if (sp) startCheck(sp, on ? seasonOfDate(on[0], on[1], world.region.id) : season, hour, on ? { month: on[0], day: on[1] } : sp.on);
     return !!sp;
   },
   spots: () => (world ? (spots.length ? spots : (spots = checkSpots(world))).map((q) => `${q.group}/${q.name}`) : []),

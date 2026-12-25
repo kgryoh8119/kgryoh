@@ -4,7 +4,7 @@ import { HUT_DAY } from '../sim/hutday.ts';
 import { planSheet } from '../sim/plansheet.ts';
 import type { Prep } from '../sim/app.ts';
 import { packsTent } from '../sim/camp.ts';
-import { dayOfYear, FALLS, SEASON_ORDER, fallOfDate, sunTimes, withDate, withFall, type Fall, type SeasonId } from '../sim/season.ts';
+import { dayOfYear, fallsOf, SEASON_ORDER, fallOfDate, sunTimes, withDate, withFall, type Fall, type SeasonId } from '../sim/season.ts';
 import { clockOf, escapes, hutsOnRoute, suggestHuts, suggestTurn } from '../sim/safety.ts';
 import { snowRatio, snowRoute, standardFor } from '../sim/stdtime.ts';
 import { FUJI_RULE, fujiEntry } from '../sim/fujirules.ts';
@@ -42,7 +42,7 @@ export interface Plan {
   /** 自分で決めるコースの山域（決まったコースは、コースから分かる）。なければ北アルプス */
   region?: RegionId;
   season: SeasonId;
-  /** 秋の日付（北アルプスだけ。season.ts の FALLS） */
+  /** 秋の日付（山域ごと。season.ts の fallsOf） */
   fall?: Fall;
   /** 出発する日：平日・週末・連休（crowd.ts。なければ暦どおり） */
   dayPick?: DayPick;
@@ -93,7 +93,7 @@ export function defaultPlan(): Plan {
 /** 本物の天気の日付（なければ季節の決まった日付） */
 const theDay = (p: Plan) => p.real?.date ?? p.day;
 const onDate = (p: Plan) => { const q = theDay(p); if (!q) return undefined; const { m, d } = wxDate(q); return { month: m, day: d }; };
-export const fallOf = (p: Plan): Fall | undefined => (p.season === 'autumn' && planRegion(p) === 'alps' ? p.fall : undefined);
+export const fallOf = (p: Plan): Fall | undefined => (p.season === 'autumn' ? p.fall : undefined);
 
 /** 計画の山域 */
 export const planRegion = (p: Plan): RegionId => (p.course === 'custom' ? p.region ?? 'alps' : regionOfCourse(p.course));
@@ -185,7 +185,7 @@ export function createPlanUi(opts: {
   let region: RegionId = 'alps';
   let regionMsg = '';
   const regionReady = () => !!terrain && terrain.region.id === region;
-  const season = () => withDate(withFall(seasonOf(regionById(region), plan.season), fallOf(plan)), onDate(plan));
+  const season = () => withDate(withFall(seasonOf(regionById(region), plan.season), fallOf(plan), region), onDate(plan));
 
   /** 決めた日付（本物の天気・思い出の日）をやめて、季節の日付に戻す */
   const noDate = () => { plan.real = undefined; plan.day = undefined; memId = ''; };
@@ -195,7 +195,7 @@ export function createPlanUi(opts: {
     if (id === region && regionReady()) return;
     region = id;
     plan.region = id;
-    plan.track = undefined; noDate();
+    plan.track = undefined; plan.fall = undefined; noDate();
     if (planRegion(plan) !== id || plan.course === 'custom') {
       const c = coursesOf(id)[0], def = id === 'alps' ? courseById(defaultPlan().course)! : c;
       plan.course = def.id;
@@ -248,7 +248,7 @@ export function createPlanUi(opts: {
       plan.course = 'custom'; plan.region = tr.region;
       plan.track = { id: tr.id, stops: f.route.stops.map((q) => q.name), peaks: f.peaks };
       const t0 = tr.gpx.pts[0][3];
-      if (t0 !== null) { const j = jst(t0); plan.season = seasonOfDate(j.m, j.d); }
+      if (t0 !== null) { const j = jst(t0); plan.season = seasonOfDate(j.m, j.d, tr.region); }
       plan.startHour = f.startHour; plan.nights = Math.min(4, f.nights); plan.stay = f.nights ? 'hut' : 'day';
       if (!packTouched) resetPacking();
       trackMsg = '';
@@ -257,7 +257,7 @@ export function createPlanUi(opts: {
     if (region === tr.region && regionReady()) { use(); return; }
     trackMsg = '地形を読み込み中…';
     region = tr.region;
-    plan.region = tr.region; noDate(); plan.course = coursesOf(tr.region)[0].id; plan.track = undefined;
+    plan.region = tr.region; plan.fall = undefined; noDate(); plan.course = coursesOf(tr.region)[0].id; plan.track = undefined;
     render();
     opts.onRegion(tr.region).then(() => { if (region === tr.region) use(); }, () => { trackMsg = '⚠ 地形を読み込めませんでした。通信を確かめて、もう一度選んでください'; render(); });
   }
@@ -319,8 +319,8 @@ export function createPlanUi(opts: {
   const memForm = { day: '', title: '', note: '' };
   function toDay(day: string) {
     const { m, d } = wxDate(day);
-    plan.season = seasonOfDate(m, d);
-    if (plan.season === 'autumn') plan.fall = fallOfDate(m, d);
+    plan.season = seasonOfDate(m, d, planRegion(plan));
+    if (plan.season === 'autumn') plan.fall = fallOfDate(m, d, planRegion(plan));
     // 前の版の天気のデータ（気象庁の記録でないもの）は使わず、日付だけ残す
     if (plan.real && (plan.real.date !== day || plan.real.src !== 'jma')) plan.real = undefined;
     plan.day = day; plan.dayPick = undefined; plan.turn = undefined;
@@ -337,7 +337,7 @@ export function createPlanUi(opts: {
     };
     if (region === rid && regionReady()) { use(); return; }
     memMsg = '地形を読み込み中…';
-    region = rid; noDate(); plan.region = rid; plan.track = undefined; plan.course = coursesOf(rid)[0].id;
+    region = rid; plan.fall = undefined; noDate(); plan.region = rid; plan.track = undefined; plan.course = coursesOf(rid)[0].id;
     render();
     opts.onRegion(rid).then(() => { if (region === rid) use(); }, () => { memMsg = '⚠ 地形を読み込めませんでした。通信を確かめて、もう一度選んでください'; render(); });
   }
@@ -473,8 +473,8 @@ export function createPlanUi(opts: {
       realDay = date;
       if (!r.ok) { realMsg = `⚠ ${r.why}`; render(); return; }
       const { m, d } = wxDate(date);
-      plan.real = r.wx; plan.weather = 'auto'; plan.season = seasonOfDate(m, d);
-      if (plan.season === 'autumn') plan.fall = fallOfDate(m, d);
+      plan.real = r.wx; plan.weather = 'auto'; plan.season = seasonOfDate(m, d, region);
+      if (plan.season === 'autumn') plan.fall = fallOfDate(m, d, region);
       plan.huts = undefined; plan.turn = undefined;
       if (!packTouched) resetPacking();
       realMsg = ''; render();
@@ -488,7 +488,7 @@ export function createPlanUi(opts: {
     box.querySelector('.get')!.addEventListener('click', () => use(inp.value));
     box.querySelector('.any')!.addEventListener('click', () => {
       const a = Date.parse(`${range.min}T00:00:00Z`), n = (Date.parse(`${range.max}T00:00:00Z`) - a) / 864e5 + 1, days: string[] = [];
-      for (let i = 0; i < n; i++) { const d = new Date(a + i * 864e5); if (seasonOfDate(d.getUTCMonth() + 1, d.getUTCDate()) === plan.season) days.push(d.toISOString().slice(0, 10)); }
+      for (let i = 0; i < n; i++) { const d = new Date(a + i * 864e5); if (seasonOfDate(d.getUTCMonth() + 1, d.getUTCDate(), region) === plan.season) days.push(d.toISOString().slice(0, 10)); }
       use(days[Math.floor(Math.random() * days.length)]);
     });
     return box;
@@ -500,7 +500,7 @@ export function createPlanUi(opts: {
     if (!terrain || terrain.region.id !== planRegion(p)) return none;
     const r = p.course === 'custom' && p.track ? fitOf(p.track.id)?.route ?? null : routeOf(planStops(p), p.season);
     if (!r) return none;
-    const se = withDate(withFall(seasonOf(terrain.region, p.season), fallOf(p)), onDate(p)), c = p.course === 'custom' ? null : courseById(p.course);
+    const se = withDate(withFall(seasonOf(terrain.region, p.season), fallOf(p), terrain.region.id), onDate(p)), c = p.course === 'custom' ? null : courseById(p.course);
     const sp = c ? seasonPlan(c, p.season) : null;
     const nights = p.stay === 'hut' ? p.nights : 0, on = hutsOnRoute(terrain, r, se).map((q) => q.place.name);
     const def = suggestHuts(terrain, r, se, p.startHour, nights, sp?.nights === nights ? sp.plan : '');
@@ -613,7 +613,7 @@ export function createPlanUi(opts: {
     // 季節と泊まり方のおすすめに、コースの長さ（水を足せない区間）に合わせた水と行動食
     const rt = curRoute();
     // 雪のない低い山の春・冬は、秋の持ち物をもとにする（アイゼン・ピッケルはいらない）。水と小屋に人がいるかは、その季節で見る
-    const se = season(), g = fallOf(plan) === 3 ? 'spring' as const : regionById(region).gear?.[plan.season];
+    const se = season(), g = region === 'alps' && fallOf(plan) === 3 ? 'spring' as const : regionById(region).gear?.[plan.season];
     const r = recommendForRoute(rt, g ? { ...se, id: g } : se, plan.stay, plan.nights, terrain?.region.id);
     // ヘルメットは岩場（必携・推奨の区間）を通るときだけ入れる
     const course = plan.course !== 'custom' ? courseById(plan.course) : undefined;
@@ -758,9 +758,9 @@ export function createPlanUi(opts: {
           if (!packTouched) resetPacking();
         });
       }))));
-    if (plan.season === 'autumn' && region === 'alps') {
-      const cur = plan.fall ?? 1;
-      body.appendChild(section('秋の日付', grid(false, ...FALLS.map((f, i) => opt(`<b>${esc(f.short)}</b><small>${esc(f.note)}</small>`, cur === i, () => {
+    if (plan.season === 'autumn') {
+      const falls = fallsOf(region), cur = plan.fall !== undefined && plan.fall < falls.list.length ? plan.fall : falls.base;
+      body.appendChild(section('秋の日付', grid(false, ...falls.list.map((f, i) => opt(`<b>${esc(f.short)}</b><small>${esc(f.note)}</small>`, cur === i, () => {
         plan.fall = i as Fall; noDate(); plan.huts = undefined; plan.turn = undefined;
         if (!packTouched) resetPacking();
       })))));

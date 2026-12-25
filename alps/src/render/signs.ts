@@ -5,6 +5,7 @@ import { guideposts } from '../sim/guideposts.ts';
 import { heightAt, trailDistAt, nearestTrail, type Terrain, type Place, type HutBox } from '../sim/terrain.ts';
 import { peakDef } from '../sim/mountains.ts';
 import { summitSpots } from '../sim/summits.ts';
+import { snowSink } from '../sim/snowpath.ts';
 import { makeStone, makeSummitForm } from './summits.ts';
 import { LAYER_NEAR } from './shared.ts';
 
@@ -666,7 +667,7 @@ export function createSigns(): Signs {
         else if (d > 260 && live.has(q.id)) drop(q.id);
       }
       // 道ばたの道標は、描いている地面に立てる（車道のわきは、山側を削ってある）
-      for (const g of live.values()) if (g.userData.post && inNear(g.position.x, g.position.z)) g.position.y = surf(g.position.x, g.position.z);
+      for (const g of live.values()) if (g.userData.post && inNear(g.position.x, g.position.z)) g.position.y = surf(g.position.x, g.position.z) - snowSink(t, g.position.x, g.position.z);
     },
     clear() { for (const k of [...live.keys()]) drop(k); },
   };
