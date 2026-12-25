@@ -426,7 +426,7 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
   // 調べた短い橋：両岸のたもとと沢の底、道と沢の線
   t.spans = makeSpans(region.id, meta, (x, z) => heightBase(t, x, z));
   t.rivers = fallRivers(t, spanRivers(t.spans, alps ? fixStreams(t.rivers) : t.rivers, meta));
-  if (alps) dryBanks(t.flags, t.h, nx, nz, cell, t.rivers, (x, z) => heightBase(t, x, z), azusaIn);
+  dryBanks(t.flags, t.h, nx, nz, cell, t.rivers, (x, z) => heightBase(t, x, z), alps ? azusaIn : () => false);
   const over = (L: [number, number][]) => spanPath(t.spans, L);
   const roadOver = J2.road.map((L) => spanPath(t.spans.filter((q) => q.style === 'conc'), L));
   buildTrails(t, ya ? { ...J2, path: ya.paths.map(over), road: roadOver } : alps ? { ...J2, path: PATH.map(over), road: roadOver } : { ...J.lines, path: [...PATH, ...practiceLinks(t)].map(over), road: J.lines.road.map(over), track: J.lines.track.map(over) });

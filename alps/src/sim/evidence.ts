@@ -1,5 +1,6 @@
 // 根拠の台帳をゲームの中で見る（指示書 7・9・10-3）。くわしい台帳は data/sources/。ここは、その要点を場所ごとにまとめたもの
 import { FUJI_SITES } from './fujihuts.ts';
+import { TAKAO_SITES } from './takaohuts.ts';
 import { fallsOf } from './falls.ts';
 import { HUTS } from './huts.ts';
 import { PRACTICE } from './practice.ts';
@@ -280,6 +281,22 @@ const BIT_TANZAWA: Partial<Record<RouteBitKind, Row>> = {
   board: ['案内の板', 'estimated', '林道の門の行き先の板、鍋割山の説明の板、小丸尾根の注意の板があることは記録の写真から。細かい位置と向き、一部の字は推定', ['yamap']],
 };
 /** 富士山の小屋（まとめて 1 つの書き方） */
+/** 高尾・陣馬の建物と、道ばたの物（sim/takaohuts.ts・takaoroad.ts） */
+const HUT_TAKAO: Row = ['建物', 'verified', '棟の位置・向き・大きさ（±1.5 m）は国土地理院の建物の外形と空中写真、壁と屋根の色と形は 2019〜2026 年の記録の写真から。軒と棟の高さ、窓・戸・柱の数、正面の向きの一部は推定。紋と人の名前は描いていない', ['photo', 'yamap']];
+const BIT_TAKAO: Partial<Record<RouteBitKind, Row>> = {
+  toro: ['朱の灯籠', 'estimated', '参道の両わきに、朱塗りの灯籠が等間隔に並ぶことは記録の写真から。並ぶ区間の両端、間隔と高さは推定。字は描いていない', ['yamap']],
+  fuda: ['木札の板塀', 'estimated', '権現茶屋の先の参道の右に、木札を並べた板塀が続くことは記録の写真から。両端と高さは推定。札の字と人の名前は描いていない', ['yamap']],
+  osugi: ['杉の大木', 'estimated', '参道の杉並木とたこ杉は記録の写真と空中写真から。たこ杉の場所は写真の座標。ほかの木の 1 本ずつの場所と太さは推定', ['photo', 'yamap']],
+  jomon: ['浄心門', 'verified', '道をまたぐ銅板の屋根の門があることと場所は、記録の写真と座標から。高さと柱の太さは推定', ['yamap']],
+  tengu: ['天狗の像', 'estimated', '本堂の前と小仏城山に天狗の像があることは記録の写真から。高さと細かい形は推定', ['yamap']],
+  torii: ['朱の鳥居', 'estimated', '本社の石段の下、奥之院の先、稲荷山コースの入口の鳥居は記録の写真から。高さと幅は推定', ['yamap']],
+  iwaya: ['岩屋大師', 'estimated', '沢の向こうの丸石積みの上に、岩の洞が 2 つあることと場所は記録の写真から。大きさは推定', ['yamap']],
+  tobi: ['沢の飛び石', 'estimated', '浅い流れの中に平たい石が続くことは記録の写真 4 件の座標から。始まりと終わり、石の 1 つずつの場所は推定', ['yamap']],
+  yuka: ['展望デッキ', 'estimated', '稲荷山（2023 年に作り直し）と一丁平の、段のある木のデッキは記録の写真から。向きと寸法は推定', ['photo', 'yamap']],
+  tanuki: ['小仏峠のたぬき', 'estimated', '峠にたぬきの置物が並ぶことは記録の写真から。数と大きさは推定', ['yamap']],
+  rope: ['道のわきの杭と綱', 'estimated', '頂上への道の両わきの低い木の杭と綱、新ハイキングコースの綱は記録の写真から。始まりと終わりは推定', ['yamap']],
+  tako: ['たこの像', 'estimated', 'たこ杉のとなりの、まるいたこの像は記録の写真から。大きさは推定', ['yamap']],
+};
 const HUT_FUJI: Row = ['建物', 'verified', '棟の位置・向き・大きさ（±2 m）と屋根の色は空中写真、板壁の色・腰の溶岩の石積み・前の細い通路と長いす・屋根の重しの石は記録の写真（2015〜2025 年）から。床の高さは 1 m 標高に合わせた。軒の高さ、窓と戸の数、重しやタンクの数、軒下の電球、隣り合う小屋（七合目・本八合目）で棟と名前をどう結ぶかは推定。道にかかる棟は最大 約 10 m 離した', ['photo', 'dem1', 'yamap']];
 const OWN_FUJI: Record<string, Row> = {
   kusushi: ['久須志神社', 'verified', '吉田口の頂上に、溶岩の石積みで囲んだ低い社があることは写真、位置は空中写真から。石段の数と軒の高さは推定。紋は描いていない', ['photo', 'dem1', 'yamap']],
@@ -411,8 +428,9 @@ function all(t: Terrain): Omit<Evidence, 'd'>[] {
   for (const b of t.blds) if (b.own && (OWN[b.own] ?? OWN_ENZAN[b.own])) put(b.x, b.z, OWN[b.own] ?? OWN_ENZAN[b.own]);
   if (t.region.id === 'fuji') for (const n of Object.keys(FUJI_SITES)) { const p = placeByName(t, n); if (p) put(p.x, p.z, HUT_FUJI); }
   if (t.region.id === 'fuji') for (const [k, row] of Object.entries(OWN_FUJI)) { const b = t.blds.find((q) => q.own === `fj:${k}`); if (b) put(b.x, b.z, row); }
+  if (t.region.id === 'takao') { for (const n of Object.keys(TAKAO_SITES)) { const p = placeByName(t, n); if (p) put(p.x, p.z, HUT_TAKAO); } for (const b of t.blds) if (b.own?.startsWith('tk:')) put(b.x, b.z, HUT_TAKAO); }
   // 小物は、同じ種類の物が 150 m より離れるごとに 1 つ
-  const B = t.region.id === 'tanigawa' ? BIT_TANIGAWA : t.region.id === 'tanzawa' ? BIT_TANZAWA : t.region.id === 'fuji' ? BIT_FUJI : BIT;
+  const B = t.region.id === 'tanigawa' ? BIT_TANIGAWA : t.region.id === 'tanzawa' ? BIT_TANZAWA : t.region.id === 'fuji' ? BIT_FUJI : t.region.id === 'takao' ? BIT_TAKAO : BIT;
   const J = t.region.id === 'alps' ? { ...BIT_SUGOROKU, ...BIT_JONEN } : {}, local = (x: number, z: number, k: RouteBitKind) => (t.region.id !== 'alps' ? undefined : inJonen(x, z) ? BIT_JONEN[k] : inSugoroku(x) ? BIT_SUGOROKU[k] : undefined);
   for (const k of [...new Set([...Object.keys(B), ...Object.keys(J)])] as RouteBitKind[]) {
     const at: { x: number; z: number }[] = [];
