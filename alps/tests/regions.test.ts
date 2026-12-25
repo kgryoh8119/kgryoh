@@ -63,10 +63,11 @@ for (const R of PRACTICE) {
       const own = HUT_DEM.filter((d) => d.region === R.id);
       expect(own.map((d) => d.name)).toEqual(R.id === 'tanzawa' ? ['塔ノ岳'] : []);
       expect(t.sites?.dems.map((d) => [d.x0, d.z0])).toEqual(own.map((d) => [d.x0, d.z0]));
-      expect(t.sites?.boxes.size).toBe(0);
+      expect(t.sites?.boxes.size! > 0).toBe(R.id === 'fuji');
       const near = [...terracesOf(R.id), ...ROUTE_BLDS.filter((b) => b.region === R.id).map((b) => bldXZ(b, t.meta)), ...ROUTE_YARDS.filter((q) => q.region === R.id).map((q) => besideXZ(t.meta, q.at, q.off, q.on))];
-      expect(t.sites!.pads.length > 0).toBe(R.id === 'tanzawa' || R.id === 'tanigawa');
-      for (const p of t.sites!.pads) expect(near.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 14), `${p.x.toFixed(0)},${p.z.toFixed(0)}`).toBe(true);
+      // 富士山は、小屋と五合目・山頂の建物の整地（tests/fujiroad.test.ts で確かめる）
+      expect(t.sites!.pads.length > 0).toBe(R.id !== 'takao');
+      if (R.id !== 'fuji') for (const p of t.sites!.pads) expect(near.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 14), `${p.x.toFixed(0)},${p.z.toFixed(0)}`).toBe(true);
       expect(t.region.id).toBe(R.id);
       expect(t.yari ?? null).toBeNull();
       expect(t.spires?.length ?? 0).toBe(0);

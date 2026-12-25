@@ -1,4 +1,5 @@
 // 根拠の台帳をゲームの中で見る（指示書 7・9・10-3）。くわしい台帳は data/sources/。ここは、その要点を場所ごとにまとめたもの
+import { FUJI_SITES } from './fujihuts.ts';
 import { fallsOf } from './falls.ts';
 import { HUTS } from './huts.ts';
 import { PRACTICE } from './practice.ts';
@@ -278,6 +279,35 @@ const BIT_TANZAWA: Partial<Record<RouteBitKind, Row>> = {
   logrow: ['丸太の土止め', 'estimated', '杉林の道ばたと小丸の休み場に、丸太の土止めがあることは記録の写真から。端の位置は推定', ['yamap']],
   board: ['案内の板', 'estimated', '林道の門の行き先の板、鍋割山の説明の板、小丸尾根の注意の板があることは記録の写真から。細かい位置と向き、一部の字は推定', ['yamap']],
 };
+/** 富士山の小屋（まとめて 1 つの書き方） */
+const HUT_FUJI: Row = ['建物', 'verified', '棟の位置・向き・大きさ（±2 m）と屋根の色は空中写真、板壁の色・腰の溶岩の石積み・前の細い通路と長いす・屋根の重しの石は記録の写真（2015〜2025 年）から。床の高さは 1 m 標高に合わせた。軒の高さ、窓と戸の数、重しやタンクの数、軒下の電球、隣り合う小屋（七合目・本八合目）で棟と名前をどう結ぶかは推定。道にかかる棟は最大 約 10 m 離した', ['photo', 'dem1', 'yamap']];
+const OWN_FUJI: Record<string, Row> = {
+  kusushi: ['久須志神社', 'verified', '吉田口の頂上に、溶岩の石積みで囲んだ低い社があることは写真、位置は空中写真から。石段の数と軒の高さは推定。紋は描いていない', ['photo', 'dem1', 'yamap']],
+  shops: ['吉田口の頂上の店の並び', 'verified', '石積みと板壁の低い長屋が、狭い通りをはさんで 2 列に並ぶことは写真、位置と大きさは空中写真から。どの棟がどの店かは推定', ['photo', 'dem1', 'yamap']],
+  okumiya: ['頂上の浅間大社奥宮', 'verified', '溶岩の石垣に囲まれた低い社と、前の石の鳥居は写真、位置は空中写真から。軒の高さと石段は推定。紋は描いていない', ['photo', 'dem1', 'yamap']],
+  ginmei: ['銀明館', 'estimated', '奥宮のとなりの石積みの長い棟。位置は空中写真、壁は写真から。閉まっているとしたのは推定', ['photo', 'dem1', 'yamap']],
+  obs: ['旧測候所', 'verified', '丸い塔と、灰色の箱形の棟が尾根にそって続く形は写真、位置と大きさは空中写真から（レーダードームは 2001 年に外されて今はない）。高さは推定', ['photo', 'dem1', 'yamap']],
+  center6: ['吉田口の六合目の安全指導センター', 'estimated', '位置は空中写真、灰色の低い建物と通りの向きは写真から。高さと窓は推定', ['photo', 'dem1', 'yamap']],
+  fmruin: ['富士宮口五合目の、レストハウスの跡', 'estimated', 'レストハウスが取りこわされて、跡が白い板の囲いになっていることは記録の写真から。いま工事がどこまで進んだかは確かめていない', ['photo', 'yamap']],
+  sbs: ['須走口五合目の店', 'verified', '石だたみの道ぞいに、縞の日よけを出した木の店が 2 軒並ぶことは写真、位置は空中写真から。階の高さは推定', ['photo', 'dem1', 'yamap']],
+  sb1: ['富士スバルライン五合目の建物', 'estimated', '広場を囲む棟の位置・大きさ・屋根の色は空中写真から。階の数、窓、裏の面は推定。看板の字は描いていない', ['photo', 'dem1', 'yamap']],
+  miharuins: ['富士宮ルートの見晴館の跡', 'estimated', '屋根のない石垣が残ることは写真、位置は空中写真から。残っている高さは推定', ['photo', 'yamap']],
+};
+const BIT_FUJI: Partial<Record<RouteBitKind, Row>> = {
+  rope: ['道のわきの綱', 'estimated', '鉄の杭に、黄と黒・白と黒・白の綱を張った区間があることと色は記録の写真から。位置は道にそって並べたもので、始まりと終わりは 30 m ほど、1 つずつの場所は数 m 以上ずれている可能性がある', ['yamap']],
+  ifence: ['傾いた鉄の柵', 'estimated', '吉田口の六合目あたりの、山側へ傾いたさびた柵は記録の写真から。位置は道にそって並べたもので、始まりと終わりは 30 m ほど、1 つずつの場所は数 m 以上ずれている可能性がある', ['yamap']],
+  crib: ['土留めの箱', 'estimated', '鉄のわくに石を詰めた土留めは記録の写真、線は空中写真から。位置は道にそって並べたもので、始まりと終わりは 30 m ほど、1 つずつの場所は数 m 以上ずれている可能性がある。高さは推定', ['photo', 'yamap']],
+  steel: ['黒い鋼の壁', 'estimated', '吉田口の七合目から上の、黒い鋼の土留めの壁は空中写真と記録の写真から。高さ（約 3 m）と板の割り付けは推定', ['photo', 'yamap']],
+  steps: ['決まった所の階段', 'estimated', '丸太・板・石の段がある所は記録の写真から。段の数と高さは推定。位置は道にそって並べたもので、始まりと終わりは 30 m ほど、1 つずつの場所は数 m 以上ずれている可能性がある', ['yamap']],
+  pave: ['須走口の敷石', 'verified', '五合目の店の先から林へ、四角い石を敷いた道が続くことは記録の写真から。石の 1 つずつの形と、終わる所は推定', ['yamap']],
+  torii: ['登山道の鳥居', 'estimated', '朱塗り・白い石・木の鳥居がある所と色は記録の写真から。高さと幅、位置（±10 m）は推定', ['yamap']],
+  koma: ['狛犬', 'estimated', '頂上の手前の鳥居の前に向かい合う狛犬は記録の写真から。寸法は推定で、像の顔は写していない', ['yamap']],
+  lantern: ['石の灯籠', 'estimated', 'あることは記録の写真から。数と位置は推定', ['yamap']],
+  rail: ['馬の背の手すり', 'estimated', '剣ヶ峰への急な坂に鉄の手すりがあることは記録の写真から。始まりと終わりは推定', ['yamap']],
+  boulder: ['道のわきの大岩', 'estimated', '溶岩の大きな岩が並ぶ所は記録の写真から。数・大きさ・場所は推定', ['yamap']],
+  board: ['合目の板とルートの色', 'estimated', '色分け（吉田は黄、須走は赤、御殿場は緑、富士宮は青）は公式の案内と記録の写真から。板を立てた場所と標高の数字（標高データの値）は推定。実物の看板の形と字は写していない', ['yamap']],
+  desk: ['宝永第一火口の底の机', 'estimated', '火口の底に木の机と長いすがあることは記録の写真から。台数と並びは推定', ['yamap']],
+};
 const HUT_REST: Row = ['建物', 'estimated', '外形・向き・棟の数は地図から、屋根の色は空中写真から。壁の色・階数・玄関の側は推定', ['vector', 'photo']];
 const PAD: Record<string, Row> = {
   槍ヶ岳山荘: ['ヘリポート', 'verified', '山荘の前の広場と取り付きのあいだの平地。広さと H の向き・大きさは推定', ['photo', 'dem5']],
@@ -379,8 +409,10 @@ function all(t: Terrain): Omit<Evidence, 'd'>[] {
   for (const s of t.spans) { const e = SPAN_AT[s.name] ?? SPAN_NOTE[s.style]; put(...spanXZ(s, s.len / 2, 0), [s.name || '徳沢の沢の橋', ...e]); }
   for (const w of t.ways) if (w.form !== 'path') { const p = wayPoint(t, w, 0.5); put(p.x, p.z, WAY_SURE[w.name] ?? WAY_NABEWARI[w.name] ?? WAY_TANIGAWA[w.name] ?? (/^西黒尾根の.つ目の鎖場/.test(w.name) ? CHAIN3 : null) ?? [w.name, 'estimated', '階段・木道・岩の形と、並ぶ順は記録の写真から。区間の端は 30〜80 m ずれている可能性がある。幅と段の高さは推定', ['yamap', 'pics']]); }
   for (const b of t.blds) if (b.own && (OWN[b.own] ?? OWN_ENZAN[b.own])) put(b.x, b.z, OWN[b.own] ?? OWN_ENZAN[b.own]);
+  if (t.region.id === 'fuji') for (const n of Object.keys(FUJI_SITES)) { const p = placeByName(t, n); if (p) put(p.x, p.z, HUT_FUJI); }
+  if (t.region.id === 'fuji') for (const [k, row] of Object.entries(OWN_FUJI)) { const b = t.blds.find((q) => q.own === `fj:${k}`); if (b) put(b.x, b.z, row); }
   // 小物は、同じ種類の物が 150 m より離れるごとに 1 つ
-  const B = t.region.id === 'tanigawa' ? BIT_TANIGAWA : t.region.id === 'tanzawa' ? BIT_TANZAWA : BIT;
+  const B = t.region.id === 'tanigawa' ? BIT_TANIGAWA : t.region.id === 'tanzawa' ? BIT_TANZAWA : t.region.id === 'fuji' ? BIT_FUJI : BIT;
   const J = t.region.id === 'alps' ? { ...BIT_SUGOROKU, ...BIT_JONEN } : {}, local = (x: number, z: number, k: RouteBitKind) => (t.region.id !== 'alps' ? undefined : inJonen(x, z) ? BIT_JONEN[k] : inSugoroku(x) ? BIT_SUGOROKU[k] : undefined);
   for (const k of [...new Set([...Object.keys(B), ...Object.keys(J)])] as RouteBitKind[]) {
     const at: { x: number; z: number }[] = [];

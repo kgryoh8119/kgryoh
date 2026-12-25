@@ -475,6 +475,10 @@ function classifyGround(t: Terrain) {
   const town = t.region.townY ?? -Infinity, lava = t.region.above === 'lava';
   const ash = practiceOf(t.region.id)?.ash?.map(([lat, lon]) => ({ x: (lon - t.meta.lonW) * t.meta.mLon, z: (t.meta.latN - lat) * t.meta.mLat }));
   const low = (ix: number, iz: number) => !!t.kappa && azusaIn(ix * t.cell, iz * t.cell);
+  // ハシゴの立つ壁の升
+  const wall = t.kappa ? new Set<number>() : null;
+  const stamp = (x: number, z: number, r: number) => { for (let iz = Math.max(0, Math.floor((z - r) / t.cell)); iz <= Math.min(nz - 1, Math.ceil((z + r) / t.cell)); iz++) for (let ix = Math.max(0, Math.floor((x - r) / t.cell)); ix <= Math.min(nx - 1, Math.ceil((x + r) / t.cell)); ix++) if (Math.hypot(ix * t.cell - x, iz * t.cell - z) < r) wall!.add(iz * nx + ix); };
+  if (wall) { for (const q of RISERS) stamp(q.P[1][0], q.P[1][1], 11); for (const q of STEPS) stamp(q.x, q.z, 6); }
   for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) {
     const i = iz * nx + ix;
     const [gx, gz] = cellSlope(t, ix, iz);
@@ -500,8 +504,7 @@ function classifyGround(t: Terrain) {
     // 大正池の西の岸：地図の記号は荒れ地だが、写真では林。上堀沢の土砂の押し出しだけが白い
     else if (t.kappa && (g === S.MEADOW || g === S.FOREST) && inTaishoWood(ix * t.cell, iz * t.cell)) g = inTaishoFan(ix * t.cell, iz * t.cell) ? S.SCREE : S.FOREST;
     // ハシゴの立つ壁は岩
-    if (t.kappa) for (const q of RISERS) if (Math.hypot(ix * t.cell - q.P[1][0], iz * t.cell - q.P[1][1]) < 11) g = S.ROCK;
-    if (t.kappa) for (const q of STEPS) if (Math.hypot(ix * t.cell - q.x, iz * t.cell - q.z) < 6) g = S.ROCK;
+    if (wall?.has(i)) g = S.ROCK;
     // 燕岳の稜線：空中写真で白い所は砂れき、ほかはハイマツと低い木（地図の記号では、西の斜面まで岩と荒れ地になっている）
     if (t.kappa && (g === S.SCREE || g === S.ROCK || g === S.HAIMATSU) && graniteRidge(t, ix * t.cell, iz * t.cell)) {
       if (graniteAt(t, ix * t.cell, iz * t.cell) > 0.5) { if (g === S.HAIMATSU) g = S.SCREE; } else if (sl < 1.25) g = S.HAIMATSU;
@@ -930,8 +933,12 @@ function buildGraph(t: Terrain) {
 /** 電波：高い尾根・町の側（北アルプスは安曇野＝東）を向いた斜面・電波のある小屋と登山口のまわり */
 function computeSignal(t: Terrain) {
   const { nx, nz, h, cell, exposure, signal } = t;
-  const [y0, y1] = t.region.signalY, [sx, sz] = t.region.signalDir;
+  const [y0, y1] = t.region.signalY, [sx, sz] = t.region.signalDir, near = new Float64Array(nx * nz);
   const spots = t.places.filter((p) => p.hut?.signal || p.kind === 'trailhead').map((p) => ({ x: p.x, z: p.z, r: p.kind === 'trailhead' ? 700 : 160 }));
+  for (const p of spots) for (let iz = Math.max(0, Math.floor((p.z - p.r) / cell)); iz <= Math.min(nz - 1, Math.ceil((p.z + p.r) / cell)); iz++) for (let ix = Math.max(0, Math.floor((p.x - p.r) / cell)); ix <= Math.min(nx - 1, Math.ceil((p.x + p.r) / cell)); ix++) {
+    const d = Math.hypot(p.x - ix * cell, p.z - iz * cell), i = iz * nx + ix;
+    if (d < p.r) near[i] = Math.max(near[i], 1 - (d / p.r) ** 2 * 0.5);
+  }
   for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) {
     const i = iz * nx + ix;
     const [gx, gz] = cellSlope(t, ix, iz);
@@ -939,11 +946,7 @@ function computeSignal(t: Terrain) {
     const e = exposure[i] / 255;
     let s = smoothstep(y0, y1, h[i]) * (0.45 + 0.55 * e);
     s = Math.max(s, clamp((-gx * sx - gz * sz) / g, 0, 1) * smoothstep(y0 - 350, y1 - 250, h[i]) * 0.55 * (0.5 + e));
-    const x = ix * cell, z = iz * cell;
-    for (const p of spots) {
-      const d = Math.hypot(p.x - x, p.z - z);
-      if (d < p.r) s = Math.max(s, 1 - (d / p.r) ** 2 * 0.5);
-    }
+    s = Math.max(s, near[i]);
     signal[i] = Math.round(clamp(s, 0, 1) * 255);
   }
 }

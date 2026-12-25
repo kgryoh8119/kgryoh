@@ -164,9 +164,19 @@ export function siteDeckY(S: HutGround | null, x: number, z: number): number | n
 }
 
 type Line = [number, number][];
+/** 線を 16 区間ずつに分けた外わく。いまの最短より遠いかたまりは調べない（答えは同じで、組み立てが速い） */
+const chunks = new WeakMap<Line[], [L: Line, i0: number, i1: number, x0: number, x1: number, z0: number, z1: number][]>();
 function lineDist(lines: Line[], x: number, z: number): number {
-  let best = Infinity;
-  for (const L of lines) for (let i = 1; i < L.length; i++) {
+  let best = Infinity, C = chunks.get(lines);
+  if (!C) {
+    C = [];
+    for (const L of lines) for (let a = 1; a < L.length; a += 16) {
+      const b = Math.min(L.length, a + 16), q = L.slice(a - 1, b), xs = q.map((p) => p[0]), zs = q.map((p) => p[1]);
+      C.push([L, a, b, Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)]);
+    }
+    chunks.set(lines, C);
+  }
+  for (const [L, i0, i1, x0, x1, z0, z1] of C) if (Math.hypot(Math.max(x0 - x, x - x1, 0), Math.max(z0 - z, z - z1, 0)) <= best) for (let i = i0; i < i1; i++) {
     const [ax, az] = L[i - 1], [bx, bz] = L[i], dx = bx - ax, dz = bz - az;
     const k = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
     best = Math.min(best, Math.hypot(ax + dx * k - x, az + dz * k - z));

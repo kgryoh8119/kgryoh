@@ -149,6 +149,19 @@ export function fujiBlock(hb: HutBox, info: BlockInfo, t: Terrain): HutBuild {
     for (let i = 0; i < n; i++) { const s = (i - (n - 1) / 2) * gap; if (d === null || Math.abs(s - d) > (w + dw) / 2 + 0.05) win('F', s, y, w, h); if (two) win('F', s, y + 2.2, w, h); }
     if (!k.side) for (const f of ['L', 'R'] as Side[]) win(f, hv > 4 ? hv * 0.3 : 0, F + 1.5, 1.2, 0.7);
     if (two) for (const f of ['L', 'R'] as Side[]) win(f, 0, F + 3.6, 1.4, 0.8);
+    // 2 階建ての大きな建物は、裏にも窓が並ぶ（数は推定）
+    if (two && hu > 6) { const m = Math.max(2, Math.round(n * 0.6)); for (let i = 0; i < m; i++) for (const y of [1.6, 3.7]) win('B', (i - (m - 1) / 2) * ((2 * hu - 2) / m), F + y, 1.4, 0.9); }
+  }
+  // 夜：軒下の電球と、その明かりがとどく壁・通路の床（数と明るさは推定）
+  if (open && hb.placeId) {
+    const m = Math.max(1, Math.round((2 * hu) / 7)), y = F + Math.min(E - 0.25, 2.3), wd = Math.min(3, info.decks[0] ? info.decks[0].hw * 2 : 1.2);
+    for (let i = 0; i < m; i++) {
+      const s = (i - (m - 1) / 2) * ((2 * hu) / m) + (d !== null && m % 2 && i === (m - 1) / 2 ? dw / 2 + 0.35 : 0);
+      K.box(0.05, 0.05, 0.3, s, y + 0.1, hv + 0.17, fr); K.box(0.13, 0.15, 0.13, s, y, hv + 0.32, C(236, 230, 214), 0.95);
+    }
+    // 明かりは切れ目なく、壁は上ほど明るく
+    for (const [a, b, g] of [[0.05, 1, 0.035], [0.7, 1, 0.03]] as const) { const lo = F + waist + (y - F - waist) * a; K.quad(r, 'F', -hu + 0.15, hu - 0.15, lo, y + 0.2 * b, 0.02 + 0.006 * (a > 0.1 ? 1 : 0), mul(wall, 0.84), g + (a > 0.1 ? 0.03 : 0)); }
+    if (wd > 1) K.box(2 * hu - 0.6, 0.012, wd - 0.6, 0, F - 0.03, hv + 0.2 + wd / 2, k.ground === 'wood' ? mul(GREYWOOD, 0.9) : C(92, 86, 82), 0.045);
   }
   // 通路と、壁ぎわの長いす
   const w = info.decks[0] ? info.decks[0].hw * 2 : 0;
