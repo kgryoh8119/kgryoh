@@ -201,7 +201,7 @@ export const COURSES: Course[] = [
   {
     id: 'sugoroku', name: '双六岳・三俣蓮華岳（新穂高→鏡平→天空の滑走路）', kind: 'ピストン', stars: 3, area: '裏銀座',
     stops: [SHIN, 'ワサビ平小屋', '鏡平山荘', '双六小屋', '双六岳', '三俣蓮華岳', '双六岳', '双六小屋', '鏡平山荘', SHIN], summits: ['双六岳', '三俣蓮華岳'],
-    stay: 'hut', nights: 2, start: 5.5, plan: '2泊3日',
+    stay: 'hut', nights: 2, start: 5.5, plan: '2泊3日：双六小屋→鏡平山荘',
     winter: { stay: 'tent', nights: 4, start: 7, turnBack: 13, plan: '4泊5日：ワサビ平小屋→双六小屋→三俣蓮華岳→双六小屋（テント・冬期小屋に泊まる）' },
     spring: { hard: '双六から先は残雪の広い稜線で、ガスに巻かれると道を失いやすい', turnBack: 14, back: { at: '双六小屋', to: '鏡平山荘', why: '双六岳から先は残雪の広い稜線で、道を失いやすい' } },
     note: '双六小屋に泊まり、朝の稜線へ。双六岳の広い台地は、道のまっすぐ先に槍ヶ岳が立ち、「天空の滑走路」と呼ばれる', unlock: { level: 6 },

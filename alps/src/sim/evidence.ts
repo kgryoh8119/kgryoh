@@ -45,7 +45,8 @@ type Row = [name: string, sure: Sure, text: string, from: SourceId[]];
 /** 同じ形でも、根拠が違う橋 */
 const LOG_BRIDGE: [Sure, string, SourceId[]] = ['verified', '丸太を渡した小さい橋で沢を越えることと場所は記録の写真から。本数、長さ、幅は推定（大水で架け替わる）', ['yamap', 'dem1']];
 const NAGA_PIER: [Sure, string, SourceId[]] = ['verified', '急な斜面に、綱の手すりの付いた木の桟橋が続くことと場所は記録の写真の座標から。長さと脚の形は推定', ['yamap', 'dem1']];
-const SPAN_AT: Record<string, [Sure, string, SourceId[]]> = { 烏帽子沢の丸太の橋: LOG_BRIDGE, 笠原沢の丸太の橋: LOG_BRIDGE, '胸突八丁の上の桟橋（手前）': NAGA_PIER, '胸突八丁の上の桟橋（先）': NAGA_PIER,
+const TAKAO_PLANK: [Sure, string, SourceId[]] = ['estimated', '新ハイキングコースの、くぼみを渡る短い板橋。あることと場所は記録の写真の座標から。長さ・幅・くぼみの深さは推定', ['yamap']];
+const SPAN_AT: Record<string, [Sure, string, SourceId[]]> = { '新ハイキングコースの板橋（下）': TAKAO_PLANK, '新ハイキングコースの板橋（上）': TAKAO_PLANK, 烏帽子沢の丸太の橋: LOG_BRIDGE, 笠原沢の丸太の橋: LOG_BRIDGE, '胸突八丁の上の桟橋（手前）': NAGA_PIER, '胸突八丁の上の桟橋（先）': NAGA_PIER,
   '焼岳の上高地側の、かれ沢の板の橋': ['verified', '水のない沢に、手すりのない横板の橋が渡ることと場所は、記録 3 件の写真の座標（10 m 以内でそろう）と 1 m 標高から。長さ 約 10 m と幅は推定', ['yamap', 'dem1']] };
 /** 短い橋（spans.ts） */
 const SPAN_NOTE: Record<SpanStyle, [Sure, string, SourceId[]]> = {

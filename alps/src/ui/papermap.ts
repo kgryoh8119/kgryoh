@@ -1,7 +1,7 @@
 // 紙の登山地図（指示書 13-5）：地形データから等高線・森・道を描く。現在地は出ない。
 // 指でずらし、印をつけて、自分で現在地を探す。コンパスで地図の北を合わせられる
 import { lang, tr } from '../i18n/index.ts';
-import { altOf, heightAt, S, type Terrain } from '../sim/terrain.ts';
+import { F, altOf, heightAt, S, type Terrain } from '../sim/terrain.ts';
 import { comfort } from './comfort.ts';
 import { drawCliffs, drawZones } from './cliffdraw.ts';
 import type { GameState } from '../sim/state.ts';
@@ -53,7 +53,7 @@ function paint(t: Terrain, cx: number, cz: number, px: number, mpp: number, dpr:
   const j0 = Math.max(0, Math.floor((cz - (px / 2) * mpp) / cs)), j1 = Math.min(t.nz - 1, Math.ceil((cz + (px / 2) * mpp) / cs));
   const w = i1 - i0 + 1, h = j1 - j0 + 1, im = new ImageData(w, h);
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-    const v = t.ground[(j + j0) * t.nx + i + i0], o = (j * w + i) * 4;
+    const q = (j + j0) * t.nx + i + i0, v = t.flags[q] & F.WATER ? S.WATER : t.ground[q], o = (j * w + i) * 4;
     const k = v === S.FOREST ? [214, 232, 196] : v === S.HAIMATSU ? [232, 239, 212] : v === S.WATER ? [150, 200, 226] : v === S.ROCK ? [226, 220, 210] : [251, 248, 238];
     im.data[o] = k[0]; im.data[o + 1] = k[1]; im.data[o + 2] = k[2]; im.data[o + 3] = 255;
   }

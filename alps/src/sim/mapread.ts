@@ -1,7 +1,7 @@
 // 紙の地図とコンパスで、自分の現在地を探す（指示書 13-5）。
 // 印をつけると、実際の場所との差と手がかりを返し、「読図」の経験になる。点の付け方・経験の量はゲーム上の推定
 import type { GameState } from './state.ts';
-import { S, heightAt, type Terrain } from './terrain.ts';
+import { F, S, heightAt, type Terrain } from './terrain.ts';
 import { say } from './log.ts';
 
 export interface MapRead {
@@ -47,7 +47,7 @@ export function clues(s: GameState): string[] {
   const p = s.player, t = s.terrain, out: string[] = [], sl = slopeAt(t, p.x, p.z), sh = shapeAt(t, p.x, p.z);
   out.push(sh === '平らな所' ? '足もとは平ら。等高線の間が広い所' : sh === '尾根' ? 'まわりより高い尾根の上。等高線が低い方へ張り出す所' : sh === '沢' ? 'まわりより低い沢の中。等高線が高い方へ食い込む所' : `${dirName(sl.down)}へ下る斜面（約 ${Math.round(sl.deg / 5) * 5}°）。等高線はこの向きと直角に走る`);
   const i = Math.min(t.nz - 1, Math.max(0, Math.round(p.z / t.cell))) * t.nx + Math.min(t.nx - 1, Math.max(0, Math.round(p.x / t.cell)));
-  const g = t.ground[i];
+  const g = t.flags[i] & F.WATER ? S.WATER : t.ground[i];
   out.push(g === S.FOREST ? '森の中（地図の緑の所）' : g === S.HAIMATSU || g === S.MEADOW ? '森林限界の上か、草地（地図の薄い色の所）' : g === S.WATER ? '川のそば' : '岩や石の多い所');
   const L = s.read.last;
   if (L) { const h = s.hours - L.h; out.push(`最後に分かった所は「${L.name}」。${h < 0.1 ? 'いま着いたばかり' : `それから ${h < 1 ? `${Math.max(5, Math.round((h * 60) / 5) * 5)} 分` : `${h.toFixed(1)} 時間`}`}`); }

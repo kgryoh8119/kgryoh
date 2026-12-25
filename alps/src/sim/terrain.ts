@@ -31,7 +31,7 @@ import { azusaCell, azusaIn, azusaShore } from './azusa.ts';
 import type { Way } from './ways.ts';
 import { waterOf, type Water } from './water.ts';
 import { makePonds, pondDist, pondHeight, pondSeason, pondShore, type PondSet } from './ponds.ts';
-import { dryBanks, fixStreamFlags, fixStreams } from './streamfix.ts';
+import { dryBanks, fixStreamFlags, fixStreams, narrowStreams, softCuts } from './streamfix.ts';
 import { makeSpans, spanHeight, spanLifted, spanPath, spanRivers, spanRough, spanWalkY, spanXZ, type Span } from './spans.ts';
 import { SHI, makeShinmura, shiHeight, shiNear, shiShore, shiWalkY, shiWarp, type Shinmura } from './shinmura.ts';
 import { KAMI_OWN, vcLevels, vcWalkY, type VcLevels } from './kamiterm.ts';
@@ -416,7 +416,10 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
     if (d < -5) t.flags[k] |= F.WATER;
   }
   for (const k of rg?.cliffs ?? []) t.flags[k] |= F.CLIFF;
+  if (!alps) dryBanks(t.flags, h, nx, nz, cell, t.rivers, (x, z) => heightBase(t, x, z), () => false);
+  if (region.id === 'takao') softCuts(t.flags, t.veg);
   classifyGround(t);
+  if (region.id === 'takao') narrowStreams(t.ground, t.veg, nx, nz); // 地図の絵（mapimage・papermap・mapread）は、印（flags）の方で水にする
   if (!alps) applyCover(t);
   applyBands(t);
   computeExposure(t);
@@ -426,7 +429,7 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
   // 調べた短い橋：両岸のたもとと沢の底、道と沢の線
   t.spans = makeSpans(region.id, meta, (x, z) => heightBase(t, x, z));
   t.rivers = fallRivers(t, spanRivers(t.spans, alps ? fixStreams(t.rivers) : t.rivers, meta));
-  dryBanks(t.flags, t.h, nx, nz, cell, t.rivers, (x, z) => heightBase(t, x, z), alps ? azusaIn : () => false);
+  if (alps) dryBanks(t.flags, t.h, nx, nz, cell, t.rivers, (x, z) => heightBase(t, x, z), azusaIn);
   const over = (L: [number, number][]) => spanPath(t.spans, L);
   const roadOver = J2.road.map((L) => spanPath(t.spans.filter((q) => q.style === 'conc'), L));
   buildTrails(t, ya ? { ...J2, path: ya.paths.map(over), road: roadOver } : alps ? { ...J2, path: PATH.map(over), road: roadOver } : { ...J.lines, path: [...PATH, ...practiceLinks(t)].map(over), road: J.lines.road.map(over), track: J.lines.track.map(over) });

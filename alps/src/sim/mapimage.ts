@@ -1,5 +1,5 @@
 // 地図（陰影つきの地表の色分け）を RGBA の画素として作る。ブラウザの地図画面と、Node での確認用画像で共用
-import { S, type SurfaceId, type Terrain } from './terrain.ts';
+import { F, S, type SurfaceId, type Terrain } from './terrain.ts';
 
 export const SURF_RGB: Record<SurfaceId, [number, number, number]> = {
   [S.FOREST]: [62, 102, 60],
@@ -32,7 +32,7 @@ export function reliefImage(t: Terrain, step = 2): Img {
     const gx = (h[k + 1] - h[k]) / cell, gz = (h[k + nx] - h[k]) / cell;
     const n = Math.hypot(gx, 1, gz);
     const shade = Math.max(0, (-gx * L[0] + L[1] - gz * L[2]) / (n * Ln));
-    const g = t.snow[k] > 0.12 ? S.SNOW : (t.ground[k] as SurfaceId);
+    const g = t.snow[k] > 0.12 ? S.SNOW : t.flags[k] & F.WATER ? S.WATER : (t.ground[k] as SurfaceId);
     const c = SURF_RGB[g];
     const f = 0.35 + 0.85 * shade;
     const o = (j * w + i) * 4;

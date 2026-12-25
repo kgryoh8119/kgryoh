@@ -1,7 +1,9 @@
 // 地図の沢の線が実物とずれている所を、空中写真で見た流れの筋に引き直す。
 // 地図では、広い川原のふちを一周する線になっていて、道の上に水と橋が出ていた。
 /** 地物の印（terrain.ts の F と同じ） */
-const FLAG = { WATER: 8, GRAVEL: 32 } as const;
+const FLAG = { ROCK: 1, CLIFF: 2, WATER: 8, GRAVEL: 32 } as const;
+/** 植生と地面の種類（terrain.ts の V・S と同じ） */
+const V = { CONIFER: 1, BROAD: 2 } as const, S = { FOREST: 0, MEADOW: 1, ROCK: 4, WATER: 9 } as const;
 
 type P = [number, number];
 interface Fix { /** 引き直す範囲（山域の座標、m） */ x0: number; z0: number; x1: number; z1: number; /** 流れの筋（上流から） */ line: P[]; /** 同じ範囲の、ほかの流れ */ more?: P[][]; /** 川原にする、筋からの幅（m） */ half: number }
@@ -71,4 +73,30 @@ export function dryBanks(flags: Uint8Array, h: Float32Array, nx: number, nz: num
     const up = h[k] - hAt(best[0], best[1]);
     if (up > 1.5) flags[k] = (flags[k] & ~(FLAG.WATER | FLAG.GRAVEL)) | (up < 2.5 ? FLAG.GRAVEL : 0);
   }
+}
+
+/**
+ * 高尾・陣馬の、杉と雑木の林の中の崖の印を外す。地図の崖の印は、道ばたの切り土や沢の岸の数 m の土手で、
+ * 15 m の升いっぱいに塗ると、谷の斜面が灰色の岩壁に見える（記録の写真と空中写真では林）
+ */
+export function softCuts(flags: Uint8Array, veg: Uint8Array) {
+  for (let i = 0; i < flags.length; i++) if (flags[i] & (FLAG.ROCK | FLAG.CLIFF) && (veg[i] === V.CONIFER || veg[i] === V.BROAD)) flags[i] &= ~(FLAG.ROCK | FLAG.CLIFF);
+}
+/**
+ * 高尾・陣馬の、幅が数 m の沢と川の升を、水ではなく林か草の地面にする（水は線で描く）。まわり 25 升のうち 16 升から水なら、湖か大きな川のまま。
+ * 傾きだけで岩になった林の升も、林にする
+ */
+export function narrowStreams(ground: Uint8Array, veg: Uint8Array, nx: number, nz: number) {
+  const hit: number[] = [], wide = new Uint8Array(ground.length), wood = (i: number) => veg[i] === V.CONIFER || veg[i] === V.BROAD;
+  for (let iz = 2; iz < nz - 2; iz++) for (let ix = 2; ix < nx - 2; ix++) {
+    const i = iz * nx + ix;
+    if (ground[i] === S.ROCK && wood(i)) ground[i] = S.FOREST;
+    if (ground[i] !== S.WATER) continue;
+    let n = 0;
+    for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) if (ground[i + b * nx + a] === S.WATER) n++;
+    if (n >= 16) wide[i] = 1; else hit.push(i);
+  }
+  // 湖や川のふちの升は、広い水のとなりなので残す
+  const edge = (i: number) => { for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) if (wide[i + b * nx + a]) return true; return false; };
+  for (const i of hit) if (!edge(i)) ground[i] = wood(i) ? S.FOREST : S.MEADOW;
 }
