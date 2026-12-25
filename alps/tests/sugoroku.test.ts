@@ -12,6 +12,8 @@ import { besideXZ, bitSolid, routeBits } from '../src/sim/routebits.ts';
 import { spanXZ } from '../src/sim/spans.ts';
 import { buildTerrain, F, heightAt, nearestTrail, placeByName, type Terrain } from '../src/sim/terrain.ts';
 import { thicketAt, THICKET_SP } from '../src/sim/thicket.ts';
+import { COURSES } from '../src/sim/mountains.ts';
+import { SUGO, sugoKind, sugoStone } from '../src/sim/sugoroku.ts';
 import { checkSpots } from '../src/ui/check.ts';
 
 const D = new URL('../public/data/alps/', import.meta.url);
@@ -71,5 +73,29 @@ describe('双六と西穂', () => {
   it('確認モードから、新しい場所を見られる', () => {
     const N = checkSpots(t).map((s) => s.name);
     for (const n of ['新穂高の登山センター', '左俣林道のコンクリートの橋', '秩父沢の板の橋', 'シシウドヶ原', '弓折乗越の広場', '花見平の砂れき', 'くろゆりベンチ', '西鎌尾根の長い鎖', 'ピラミッドピーク（8峰）', '西穂の7峰の鎖（北）']) expect(N, n).toContain(n);
+  });
+});
+
+describe('双六岳の「天空の滑走路」と、双六岳・三俣蓮華岳のコース', () => {
+  const R = t.trails.find((r) => r.pts.some((p) => Math.hypot(p.x - xz(36.369789, 137.591527)[0], p.z - xz(36.369789, 137.591527)[1]) < 12))!;
+  it('台地の道のまわりは小石で、ハイマツは生えない。西側の斜面にはハイマツが残る', () => {
+    let n = 0, stone = 0;
+    for (const p of R.pts) if (p.s > 700 && p.s < 1300) { n++; if (sugoStone(t, p.x, p.z) > 0.5) stone++; }
+    expect(n).toBeGreaterThan(50); expect(stone / n).toBeGreaterThan(0.6);
+    const m = [0, 0, 0, 0], [cx, cz] = xz(36.3712, 137.5885);
+    for (let a = -400; a <= 700; a += 9) for (let b = -350; b <= 350; b += 9) m[sugoKind(t, cx + a, cz + b)]++;
+    expect(m[SUGO.STONE]).toBeGreaterThan(500); expect(m[SUGO.PINE]).toBeGreaterThan(300); expect(m[SUGO.GRASS]).toBeGreaterThan(300);
+  });
+  it('台地の道は、槍ヶ岳の方へまっすぐのびる（向きの差 20° 以内）', () => {
+    const at = (s: number) => R.pts.reduce((a, b) => (Math.abs(b.s - s) < Math.abs(a.s - s) ? b : a)), a = at(700), b = at(1280), y = placeByName(t, '槍ヶ岳')!;
+    const d = Math.atan2(b.x - a.x, b.z - a.z) - Math.atan2(y.x - a.x, y.z - a.z);
+    expect(Math.abs(d) * 57.3).toBeLessThan(20);
+    expect(Math.max(...R.pts.filter((p) => p.s > 860 && p.s < 1340).map((p) => p.y)) - Math.min(...R.pts.filter((p) => p.s > 860 && p.s < 1340).map((p) => p.y))).toBeLessThan(25);
+  });
+  it('コースは 2 つの山頂を通り、確認モードと根拠がある', () => {
+    const c = COURSES.find((q) => q.id === 'sugoroku')!;
+    expect(c.summits).toEqual(['双六岳', '三俣蓮華岳']); for (const s of c.stops) expect(placeByName(t, s), s).toBeTruthy();
+    const v = checkSpots(t).filter((s) => s.group === '双六岳の「天空の滑走路」'); expect(v.length).toBe(7); expect(v.find((s) => s.name === '夜明けの滑走路')!.hour).toBeLessThan(6);
+    expect(evidenceNear(t, ...xz(36.36966, 137.5918)).some((e) => e.name === '双六岳の台地の小石')).toBe(true);
   });
 });

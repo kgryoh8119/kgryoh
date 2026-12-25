@@ -22,6 +22,7 @@ import { bareAt, gareAt } from '../sim/bare.ts';
 import { onBare } from '../sim/landmarks.ts';
 import { cutAtYard, yardY } from '../sim/yardfence.ts';
 import { graniteAt, graniteRidge } from '../sim/granite.ts';
+import { sugoStone } from '../sim/sugoroku.ts';
 import { mayTread } from '../sim/yards.ts';
 import { hash2, treesNear } from '../sim/trees.ts';
 import { ladderLook } from '../sim/ridgegear.ts';
@@ -95,7 +96,7 @@ function n1(s: number, k: number) {
 const C = (r: number, g: number, b: number) => new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
 const SOIL = [C(98, 78, 56), C(112, 94, 68), C(132, 124, 110), C(138, 130, 120), C(200, 194, 180), C(228, 230, 236)];
 /** 砕けた白っぽい石・石まじりの土・川原の砂 */
-const PALE = C(186, 178, 160), GRIT = C(140, 128, 110), SAND = C(160, 150, 128), CONC = C(158, 156, 150), STONY = C(128, 124, 114), SLAB = C(134, 132, 126), SLAB_BR = C(148, 122, 102), DEBRIS = C(186, 180, 168), PATH_SAND = C(206, 197, 176), EARTH = C(126, 98, 70);
+const PALE = C(186, 178, 160), GRIT = C(140, 128, 110), SAND = C(160, 150, 128), CONC = C(158, 156, 150), STONY = C(128, 124, 114), SLAB = C(134, 132, 126), SLAB_BR = C(148, 122, 102), DEBRIS = C(186, 180, 168), PATH_SAND = C(206, 197, 176), SHINGLE_WAY = C(160, 148, 128), EARTH = C(126, 98, 70);
 /** 富士山の溶岩と砂れきの道 */
 /** 富士山の、踏まれた砂れき */
 const ASH = C(98, 84, 77);
@@ -453,6 +454,7 @@ export function buildTrailDetail(
 
     // 燕岳の白い砂れきの上（草も段の石も少ない）
     const white = Float32Array.from({ length: n }, (_, q) => (t.season.id === 'winter' ? 0 : graniteAt(t, X[q], Zs[q])));
+    const shingle = Float32Array.from({ length: n }, (_, q) => (t.season.id === 'winter' ? 0 : sugoStone(t, X[q], Zs[q])));
     // ---- 横の幅（ギザギザ）と頂点
     const hw = new Float64Array(n);
     type PV = { k: number; y: number; c: THREE.Color; riser: boolean };
@@ -465,6 +467,7 @@ export function buildTrailDetail(
       if (onSnow[q]?.cut) c.lerp(CUT_SNOW, 0.75 + 0.25 * n1(SS[q] * 0.35, seed + 13));
       if (w?.conc && zn !== Z.SNOW) c.lerp(CONC, 0.94);
       if (w?.earth && w.form === 'path' && zn !== Z.SNOW) c.lerp(EARTH, 0.85);
+      if (shingle[q] > 0.3 && zn !== Z.SNOW) c.lerp(SHINGLE_WAY, 0.8);
       if (w?.pale && w.form === 'path' && zn !== Z.SNOW) c.lerp(PATH_SAND, white[q] > 0.4 ? 0.92 : 0.6);
       if (w && zn !== Z.SNOW && w.form !== 'path') {
         // 踏み面は土と石。ガレ場と砕けた石の所は、白っぽい石の色

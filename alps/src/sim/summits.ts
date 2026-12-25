@@ -50,7 +50,7 @@ export const PEAK_AT: Record<string, LL> = {
  * post 木の柱（写真で確かめていない山も、これ）　small 腰の高さの小さい木の標識　shrine 石の台の上の小さい木の祠と、丸い石の台の方位盤
  * tower 石を積んだ高い台の上の祠と、となりの方位盤　pillar 字を彫った石の柱
  */
-export type SummitForm = /** 標識はない */ 'none' | /** 焦げ茶の低い箱。斜めの上の面に字と黄色い帯 */ 'box' | 'post' | 'small' | 'shrine' | 'tower' | 'pillar' | /** 太い木の角柱（高尾） */ 'square' | /** 赤茶の自然石の碑と、わきの丸い木の柱（陣馬山） */ 'rock';
+export type SummitForm = /** 標識はない */ 'none' | /** 焦げ茶の低い箱。斜めの上の面に字と黄色い帯 */ 'box' | 'post' | 'small' | 'shrine' | 'tower' | 'pillar' | /** 太い木の角柱（高尾） */ 'square' | /** 赤茶の自然石の碑と、わきの丸い木の柱（陣馬山） */ 'rock' | /** 枯れた丸い柱に、濃い灰色の横板 1 枚（双六岳） */ 'board';
 interface SummitDef { form: SummitForm; /** 山頂の点（道の上）からの東・南（m）。無ければ 1.4・0.9 */ at?: [number, number]; dial?: [number, number]; text?: string }
 const D: Record<string, SummitDef> = {
   // 穂高の稜線：石を積んだ高い台の上に木の小さい祠。となりに方位盤（写真）。台は道の北の高い側に寄せる
@@ -59,6 +59,8 @@ const D: Record<string, SummitDef> = {
   常念岳: { form: 'shrine', at: [3.1, 0.6], dial: [5.9, -1.1] },
   // 西穂〜奥穂：間ノ岳と天狗ノ頭に標識はない（写真）。ジャンダルムは焦げ茶の箱形の標識、高さ約 0.6 m
   間ノ岳: { form: 'none' }, 天狗ノ頭: { form: 'none' }, ジャンダルム: { form: 'box', at: [-3.4, -9.4] },
+  // 双六岳は、枯れた丸い柱に濃い灰色の板 1 枚。となりに低い白木の道標（写真）
+  双六岳: { form: 'board' },
   大喰岳: { form: 'small' }, 中岳: { form: 'small' }, 南岳: { form: 'small' }, 長塀山: { form: 'small' },
   // 蝶槍は低い柱に白い板、前常念岳は石室の前の灰色の板、大滝山は小さい板（写真）
   蝶槍: { form: 'small' }, 前常念岳: { form: 'small' }, 大滝山: { form: 'small' },

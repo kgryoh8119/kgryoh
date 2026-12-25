@@ -9,6 +9,7 @@ import { hash2 } from '../sim/trees.ts';
 import { inMarsh, taishoDist } from '../sim/taisho.ts';
 import { inScrub, scrubAt, SCRUB_SP } from '../sim/scrub.ts';
 import { mayTread } from '../sim/yards.ts';
+import { sugoStone, sugoTuft } from '../sim/sugoroku.ts';
 import { wetNoPlant } from '../sim/falls.ts';
 import { LAYER_NEAR, patchMaterial, srgb } from './shared.ts';
 
@@ -314,13 +315,19 @@ export function createAlpine(): Alpine {
           put(pines[c], b.x, surf(b.x, b.z) - 0.1, b.z, b.rot, (b.sx / CLS[c]) * e, (b.sy / (CLS[c] * CLS_Y)) * e, (b.sz / CLS[c]) * e);
         }
         // ---- 草と、背の低い木（道と株をよけて）
-        const R2 = 4 + 8 * k, SP = 0.42;
+        const shingle = sugoStone(t, px, pz) > 0.3, R2 = 4 + (shingle ? 16 : 8) * k, SP = 0.42; // 見通しのよい台地は、少し遠くまで
         for (let gz = Math.floor((pz - R2) / SP); gz <= (pz + R2) / SP; gz++) for (let gx = Math.floor((px - R2) / SP); gx <= (px + R2) / SP; gx++) {
           const x = (gx + hash2(gx, gz, 41)) * SP, z = (gz + hash2(gx, gz, 42)) * SP, d = Math.hypot(x - px, z - pz);
           if (d > R2 || x < 0 || z < 0 || x > t.width || z > t.depth) continue;
           const i = Math.min(t.nz - 1, Math.round(z / t.cell)) * t.nx + Math.min(t.nx - 1, Math.round(x / t.cell)), g = t.ground[i];
           if ((g !== S.HAIMATSU && g !== S.MEADOW && g !== S.SCREE) || t.snow[i] > 0.05 || t.h[i] < 2100) continue;
           // まとまって生える（むら）
+          if (sugoStone(t, x, z) > 0.5) {
+            // 双六岳の台地：小石の間に、イネの仲間の草がまるい株になって生える
+            if (hash2(gx, gz, 43) > 0.95 * sugoTuft(t, x, z) || !inNear(x, z, 2) || (t.trailDist[i] < 14 && trailDistAt(t, x, z) < 0.7) || inScrub(t, x, z, -0.12) || mayTread(t, x, z)) continue;
+            const h = (0.13 + 0.12 * hash2(gx, gz, 45)) * Math.min(1, (R2 - d) / 1.5 + 0.3); col.setScalar(0.8 + 0.4 * hash2(gx, gz, 46)); col.multiply(col2.setRGB(1.9, 1.35, 0.75).lerp(ONE, 1 - fallAt(t.season, t.h[i], -5).turn));
+            put(grass, x, surf(x, z), z, hash2(gx, gz, 48) * 6.3, h * 1.5, h, h * 1.5); continue;
+          }
           const patch = Math.max(0, 0.42 + 0.75 * t.noiseB(x / 2.1 + 40, z / 2.1)) * plantLife(t.region.id, t.h[i]), r = hash2(gx, gz, 43);
           if (r > (g === S.SCREE ? 0.05 : g === S.MEADOW ? 0.95 : 0.8) * patch * 1.25) continue;
           if (!inNear(x, z, 2) || (t.trailDist[i] < 14 && trailDistAt(t, x, z) < 1.1) || inScrub(t, x, z, -0.12) || mayTread(t, x, z) || wetNoPlant(t, x, z)) continue;

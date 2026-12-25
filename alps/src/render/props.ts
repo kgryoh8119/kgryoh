@@ -33,6 +33,7 @@ import { boardTexture, hutGeometry } from './huts.ts';
 import { addRoads } from './roadribbon.ts';
 import { onBare } from '../sim/landmarks.ts';
 import { gareAt, stonyAt } from '../sim/bare.ts';
+import { sugoStone, sugoTuft } from '../sim/sugoroku.ts';
 import { onSummitThing } from '../sim/summits.ts';
 import { berryAmt } from '../sim/bloom.ts';
 import { berryGeo, FLOWER_CAP, flowerGeos, thicketGeo } from './flora.ts';
@@ -718,6 +719,14 @@ export function createProps(): Props {
       col.copy(bed ? BED_STONE[(gx * 7 + gz * 3 + k) & 3] : g === S.ROCK ? srgb(128, 120, 112) : srgb(156, 148, 136)).multiplyScalar(0.82 + 0.34 * hash2(gx, gz, 144 + k));
       if (winter && t.region.id === 'alps') col.lerp(srgb(230, 234, 242), 0.6);
       put(rocks, near, x, (near ? (surf ?? ((p, q) => heightAt(t, p, q)))(x, z) : heightBase(t, x, z)) - 0.08, z, hash2(gx, gz, 150 + k) * 7, s, s * (bed ? 1 : 0.7 + 0.5 * hash2(gx, gz, 138 + k)), s, col);
+    }
+    // 双六岳の台地：割れた小石が一面に（足もとのまわりだけ。当たり判定はない）
+    const R4 = 14 + 16 * density;
+    if ([[0, 0], [R4, 0], [-R4, 0], [0, R4], [0, -R4]].some(([a, b]) => sugoStone(t, px + a, pz + b) > 0)) for (let gz = Math.floor((pz - R4) / 1.5); gz <= Math.ceil((pz + R4) / 1.5); gz++) for (let gx = Math.floor((px - R4) / 1.5); gx <= Math.ceil((px + R4) / 1.5); gx++) for (let k = 0; k < 2; k++) {
+      const x = (gx + hash2(gx, gz, 160 + k)) * 1.5, z = (gz + hash2(gx, gz, 163 + k)) * 1.5, s = 0.07 + 0.26 * hash2(gx, gz, 166 + k) ** 2.6, d = Math.hypot(x - px, z - pz);
+      if (d > R4 || (s < 0.12 && d > 15) || sugoStone(t, x, z) < 0.6 || sugoTuft(t, x, z) > 0.5 || trailDistAt(t, x, z) < 0.45 + s || onSummitThing(t, x, z) || !inNear(x, z, 3) || t.snow[Math.round(z / t.cell) * t.nx + Math.round(x / t.cell)] > 0.2) continue;
+      col.copy(srgb(152, 147, 138)).multiplyScalar(0.74 + 0.42 * hash2(gx, gz, 169 + k));
+      put(rocks, true, x, (surf ?? ((p, q) => heightAt(t, p, q)))(x, z) - 0.02, z, hash2(gx, gz, 172 + k) * 7, s, s * (0.45 + 0.4 * hash2(gx, gz, 175 + k)), s * (0.6 + 0.4 * hash2(gx, gz, 178 + k)), col);
     }
     // 低い木の帯：やぶと、草の株。芽吹き・紅葉・落葉は標高と日付で
     if (bandsNear(t, px, pz, R2)) for (let gz = Math.floor((pz - R2) / THICKET_SP); gz <= Math.ceil((pz + R2) / THICKET_SP); gz++) for (let gx = Math.floor((px - R2) / THICKET_SP); gx <= Math.ceil((px + R2) / THICKET_SP); gx++) {

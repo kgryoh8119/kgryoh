@@ -8,6 +8,7 @@ import { mulberry32, range } from './rng.ts';
 import type { CoreData, CoreJson, RawPlace, LineKind } from './data.ts';
 import { dayOfYear, withDate, withFall, type Fall, type OnDate, type SeasonDef, type SeasonId } from './season.ts';
 import { regionById, seasonOf, type RegionDef } from './regions.ts';
+import { SUGO, sugoCell } from './sugoroku.ts';
 import { graniteAt, granitePillars, graniteRidge, jonenBoulders, rockBlocks } from './granite.ts';
 import { KAMI_BLDS } from './kamiblds.ts';
 import { HEAD_BLDS } from './headblds.ts';
@@ -509,6 +510,8 @@ function classifyGround(t: Terrain) {
     if (t.kappa && (g === S.SCREE || g === S.ROCK || g === S.HAIMATSU) && graniteRidge(t, ix * t.cell, iz * t.cell)) {
       if (graniteAt(t, ix * t.cell, iz * t.cell) > 0.5) { if (g === S.HAIMATSU) g = S.SCREE; } else if (sl < 1.25) g = S.HAIMATSU;
     }
+    // 双六岳〜三俣蓮華岳の稜線：空中写真で、小石・ハイマツ・草に分けた
+    if (t.kappa && g !== S.WATER) { const q = sugoCell(t, ix * t.cell, iz * t.cell); if (q !== SUGO.NONE) g = q === SUGO.STONE ? S.SCREE : q === SUGO.PINE ? S.HAIMATSU : S.MEADOW; }
     if (t.kappa && (g === S.HAIMATSU || g === S.MEADOW) && jonenBoulders(t, ix * t.cell, iz * t.cell)) g = S.SCREE;
     ground[i] = g;
   }

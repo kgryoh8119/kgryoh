@@ -50,6 +50,8 @@ export interface Spot {
   fall?: Fall;
   /** この日付で見せる */
   on?: OnDate;
+  /** 始めに見せる時刻（朝の光など） */
+  hour?: number;
   /** この天気で見せる（なければ快晴） */
   weather?: WeatherKind;
 }
@@ -188,6 +190,10 @@ const RIDGE_VIEWS: Record<string, { group: string; place: string; views: [name: 
   ] }, { group: '山の池', place: '双六小屋', views: [
     ['鏡池：西の岸から槍と穂高', [36.34533, 137.60325, 3], [36.34505, 137.6036, 0]], ['鏡平の池を空から', [36.3458, 137.604, 14], [36.34625, 137.60395, -2]], ['ひょうたん池の板の橋', [36.34599, 137.60398, 1.9], [36.34618, 137.60403, 0.6]], ['双六池と細長いテント場', [36.3674, 137.6018, 16], [36.3683, 137.60115, -2]],
     ['双六池の岸', [36.36775, 137.6015, 4], [36.368, 137.60105, 0]], ['鷲羽池を上から', [36.3987, 137.6072, 28], [36.3994, 137.6079, -6]], ['妖精ノ池', [36.2845, 137.72175, 5], [36.28467, 137.72205, -1]], ['蝶ヶ池（山荘の南のくぼ地）', [36.28845, 137.72545, 7], [36.2887, 137.72523, -1]],
+  ] }, { group: '双六岳の「天空の滑走路」', place: '双六岳', views: [
+    ['道の先に立つ槍ヶ岳', [36.369789, 137.591527, 1.9], [36.369512, 137.592081, 1.7]], ['夜明けの滑走路', [36.36995, 137.5911, 5], [36.369789, 137.591527, 2.5]], ['山頂から台地を見下ろす', [36.37188, 137.58722, 1.7], [36.37178, 137.58738, 0.6]],
+    ['台地の広さ（空から）', [36.37194, 137.58735, 14], [36.3714, 137.5882, 0]], ['台地から双六岳を振り返る', [36.36944, 137.59317, 1.7], [36.3695, 137.59302, 0.9]], ['中道の分かれから三俣蓮華岳へ', [36.38459, 137.58698, 1.7], [36.38495, 137.58698, 0.8]],
+    ['三俣蓮華岳の山頂の砂れき', [36.38985, 137.58755, 2], [36.3896, 137.58725, 1]],
   ] }, { group: '頂上の標識', place: '奥穂高岳', views: [
     ['奥穂高岳：石積みの台の祠と方位盤', [36.289175, 137.64787, 3.2], [36.289245, 137.64799, 1.8]], ['常念岳：祠・方位盤・道標', [36.32544, 137.72766, 2.2], [36.325445, 137.72756, 0.7]],
     ['双六岳：頂上標と道標、三角点', [36.37193, 137.58744, 2.2], [36.371975, 137.587385, 0.9]], ['三俣蓮華岳：頂上標と三角点', [36.38993, 137.58783, 2.2], [36.3899, 137.58766, 0.4]],
@@ -213,7 +219,7 @@ const RIDGE_VIEWS: Record<string, { group: string; place: string; views: [name: 
 function ridgeViews(t: Terrain, out: Spot[]) {
   for (const V of RIDGE_VIEWS[t.region.id] ?? []) for (const [name, a, b] of V.views) {
     const w = ([lat, lon, h]: LL): [number, number, number] => { const [x, z] = fromLonLat(t, lon, lat); return [x, z, heightAt(t, x, z) + h]; }, e = w(a), s = nearestTrailInside(t, e[0], e[1], 60, 1);
-    out.push({ group: V.group, name, ...aim(e, w(b)), place: V.place, stand: s ? { x: s.x, z: s.z } : undefined });
+    out.push({ group: V.group, name, ...aim(e, w(b)), place: V.place, stand: s ? { x: s.x, z: s.z } : undefined, hour: name === '夜明けの滑走路' ? 5.4 : undefined });
   }
 }
 /** 富士山の道の設備：[一覧の名前, 物の種類, だいたいの場所, 目の位置（物の正面から見て右・手前・足もとからの高さ）, 見る高さ]。道の設備の表は sim/fujiroad.ts */
@@ -783,7 +789,7 @@ export function renderCheckList(
       const b = document.createElement('button');
       b.textContent = sp.name;
       b.dataset.spot = `${gname}/${sp.name}`;
-      b.addEventListener('click', () => (sp.season || sp.on ? onPick(sp, sp.season ?? seasonOfDate(sp.on!.month, sp.on!.day, sel.region), sel.hour, sp.on) : onPick(sp, sel.season, sel.hour, sel.on)));
+      b.addEventListener('click', () => (sp.season || sp.on ? onPick(sp, sp.season ?? seasonOfDate(sp.on!.month, sp.on!.day, sel.region), sp.hour ?? sel.hour, sp.on) : onPick(sp, sel.season, sp.hour ?? sel.hour, sel.on)));
       box.append(b);
     }
     el.append(h, box);

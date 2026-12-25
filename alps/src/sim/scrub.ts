@@ -9,6 +9,7 @@ import { wetNoPlant } from './falls.ts';
 import { bareAt, gareAt, stonyAt } from './bare.ts';
 import { spanWater } from './spans.ts';
 import { graniteAt, jonenBoulders } from './granite.ts';
+import { SUGO, sugoKind } from './sugoroku.ts';
 
 export const SCRUB_SP = 4;
 
@@ -35,7 +36,9 @@ export function scrubAt(t: Terrain, gx: number, gz: number): Scrub | null {
   const x = (gx + hash2(gx, gz, 12)) * SCRUB_SP, z = (gz + hash2(gx, gz, 13)) * SCRUB_SP;
   if (x < 0 || z < 0 || x > t.width || z > t.depth) return null;
   const i = Math.min(t.nz - 1, Math.round(z / t.cell)) * t.nx + Math.min(t.nx - 1, Math.round(x / t.cell));
-  const g = t.ground[i], r1 = hash2(gx, gz, 11);
+  const r1 = hash2(gx, gz, 11), sk = sugoKind(t, x, z);
+  // 双六岳の台地：小石とハイマツの境は、15 m 格子より細かく
+  const g = sk === SUGO.NONE || t.ground[i] === S.WATER ? t.ground[i] : sk === SUGO.STONE ? S.SCREE : sk === SUGO.PINE ? S.HAIMATSU : S.MEADOW;
   // 広い川原：角の取れた石が一面に。大きい石は少ない。道と流れの上は空ける
   if (r1 < 0.8 && stonyAt(t, x, z)) {
     const s = 0.5 + 1.7 * hash2(gx, gz, 17) ** 2.4;
@@ -66,7 +69,7 @@ export function scrubAt(t: Terrain, gx: number, gz: number): Scrub | null {
   // 沢の石の帯（coverbands.ts）は、大小の石が重なる
   const bed = t.shrub?.[i] === COVER.BED;
   if ((g === S.SCREE || g === S.ROCK) && r1 < (heap ? 0.95 : bed ? 0.85 : 0.3)) {
-    const s = heap ? 0.8 + 2 * hash2(gx, gz, 17) ** 1.6 : 0.4 + (bed ? 1.8 : 1.4) * hash2(gx, gz, 17) ** 2;
+    const s = sk === SUGO.STONE ? 0.25 + 0.75 * hash2(gx, gz, 17) ** 3 : heap ? 0.8 + 2 * hash2(gx, gz, 17) ** 1.6 : 0.4 + (bed ? 1.8 : 1.4) * hash2(gx, gz, 17) ** 2;
     if ((bed || heap) && trailDistAt(t, x, z) < 1.1 + 0.6 * s) return null;
     return { kind: 'rock', x, z, rot: r1 * 50, sx: s, sy: s, sz: s, i, heap };
   }

@@ -199,6 +199,14 @@ export const COURSES: Course[] = [
     note: '鏡平の池に映る槍・穂高。双六から西鎌尾根を槍へ。岐阜から長野へ山を越える', unlock: { level: 8, courses: ['yarisawa'] },
   },
   {
+    id: 'sugoroku', name: '双六岳・三俣蓮華岳（新穂高→鏡平→天空の滑走路）', kind: 'ピストン', stars: 3, area: '裏銀座',
+    stops: [SHIN, 'ワサビ平小屋', '鏡平山荘', '双六小屋', '双六岳', '三俣蓮華岳', '双六岳', '双六小屋', '鏡平山荘', SHIN], summits: ['双六岳', '三俣蓮華岳'],
+    stay: 'hut', nights: 2, start: 5.5, plan: '2泊3日',
+    winter: { stay: 'tent', nights: 4, start: 7, turnBack: 13, plan: '4泊5日：ワサビ平小屋→双六小屋→三俣蓮華岳→双六小屋（テント・冬期小屋に泊まる）' },
+    spring: { hard: '双六から先は残雪の広い稜線で、ガスに巻かれると道を失いやすい', turnBack: 14, back: { at: '双六小屋', to: '鏡平山荘', why: '双六岳から先は残雪の広い稜線で、道を失いやすい' } },
+    note: '双六小屋に泊まり、朝の稜線へ。双六岳の広い台地は、道のまっすぐ先に槍ヶ岳が立ち、「天空の滑走路」と呼ばれる', unlock: { level: 6 },
+  },
+  {
     id: 'washiba', name: '鷲羽岳（新穂高→双六→三俣→往復）', kind: 'ピストン', stars: 4, area: '裏銀座',
     stops: [SHIN, 'ワサビ平小屋', '鏡平山荘', '双六小屋', '三俣山荘', '鷲羽岳', '三俣山荘', '双六小屋', '鏡平山荘', SHIN], summits: ['鷲羽岳'],
     stay: 'hut', nights: 2, start: 5.5, plan: '2泊3日',

@@ -164,6 +164,12 @@ export function makeSummitForm(pl: Place, t: Terrain, q: SummitSpots): THREE.Gro
     for (let i = 0; i < 9; i++) { const a = i * 0.7 + 0.3, r = W + 0.24 + 0.06 * (i % 2); slab(b, P, q.yaw, Math.sin(a) * r, 0.05, Math.cos(a) * r, 0.14, 0.09, 0.11, ROCK[i % 4], 1, i * 1.3, 0.2); }
     const ink = plate === '#e8e4d8' ? '#2a231c' : '#f2ede2', m = textFace(160, 768, plate, ink, (k) => { const f = name.length > 3 ? 104 : 122; k.font = `bold ${f}px ${SERIF}`; [...name].forEach((h, i) => k.fillText(h, 80, 76 + i * (f + 14))); k.font = `bold 40px ${SERIF}`; k.fillText(h2, 80, 720); });
     const ph = Math.min(1.7, H * 0.72); for (const r of [0, Math.PI / 2, Math.PI, -Math.PI / 2].slice(0, 2)) sign(new THREE.Mesh(new THREE.PlaneGeometry(W * 1.62, ph), m), [Math.sin(q.yaw + r) * (W + 0.012), H - ph / 2 - 0.14, Math.cos(q.yaw + r) * (W + 0.012)], q.yaw + r);
+  } else if (q.form === 'board') {
+    // 枯れた丸い柱と、濃い灰色の横板。根もとに石
+    const h = hAt(q.x, q.z), GR = new THREE.Color(0x9a948a), DK = new THREE.Color(0x3d4043); b.tube([P(0, h - 0.3, 0), P(0.01, h + 1.75, 0), P(0.01, h + 1.79, 0)], [0.085, 0.075, 0.01], 9, GR);
+    for (let i = 0; i < 9; i++) { const a = i * 0.7 + 0.3, r = 0.2 + 0.09 * (i % 3); slab(b, P, q.yaw, Math.sin(a) * r, h + 0.04, Math.cos(a) * r, 0.13, 0.08, 0.1, ROCK[i % 4], 1, i * 1.3, 0.2); }
+    slab(b, P, q.yaw, 0.1, h + 1.42, 0.1, 0.46, 0.13, 0.018, DK);
+    sign(new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.25), textFace(560, 156, '#3d4043', '#eceae2', (k) => { k.font = `bold 84px ${SERIF}`; k.fillText(pl.name, 186, 80); k.font = `bold 60px ${SERIF}`; k.fillText(`${alt}m`, 446, 84); })), P(0.1, h + 1.42, 0.122), q.yaw);
   } else if (q.form === 'rock') {
     // 台石の上に、赤茶の自然石の碑。わきに丸い木の柱と白い札
     const c = corner(0.75, 0.35), f = Math.max(...c), RED = new THREE.Color(0x8a5a48);

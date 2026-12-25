@@ -9,6 +9,7 @@ import { floorKind } from '../sim/trees.ts';
 import { bareAt, gareAt } from '../sim/bare.ts';
 import { yardAt } from '../sim/yards.ts';
 import { graniteAt } from '../sim/granite.ts';
+import { sugoStone, sugoTuft } from '../sim/sugoroku.ts';
 import { S, V, F, heightAt, heightBase, detailAt, type Terrain } from '../sim/terrain.ts';
 import { APRON, edgeCell, outDist, outsideY } from '../sim/outside.ts';
 import { townMap } from '../sim/landmarks.ts';
@@ -148,6 +149,9 @@ function cellColor(t: Terrain, pals: Pal, i: number, slope: number, out: number[
   // 燕岳：白い花こう岩の砂れき
   const gr = g === S.WATER ? 0 : graniteAt(t, (i % t.nx) * t.cell, Math.floor(i / t.nx) * t.cell);
   if (gr > 0) c = mix3(c, GRANITE, gr * 0.92);
+  // 双六岳の台地：灰色の小石と、まばらな草
+  const sg = g === S.WATER ? 0 : sugoStone(t, (i % t.nx) * t.cell, Math.floor(i / t.nx) * t.cell);
+  if (sg > 0) c = mix3(c, mix3(SHINGLE, pal.meadow, 0.22), sg * 0.9);
   // 東鎌尾根の三連ハシゴのあたり：赤茶の岩と崩れた斜面（範囲は推定）
   if (t.kappa && (g === S.ROCK || g === S.SCREE)) { const d = Math.hypot(((i % t.nx) * t.cell - 9228) / 95, (Math.floor(i / t.nx) * t.cell - 9560) / 45); if (d < 1.3) c = mix3(c, RUDDY, 0.6 * (1 - smoothstep(0.7, 1.3, d))); }
   const k = gr > 0.5 ? 0.95 + r * 0.1 : 0.9 + r * 0.2;
@@ -215,6 +219,8 @@ const AUTUMN_FLOOR: RGB = C(98, 96, 60);
 const LOW_SOIL: RGB = C(138, 118, 88);
 /** 燕岳の花こう岩の白い砂れき */
 const GRANITE: RGB = C(200, 190, 171);
+/** 双六岳の台地の、灰色の小石 */
+const SHINGLE: RGB = C(150, 144, 133);
 /** 踏まれた砂れき（花こう岩・砂利）の色 */
 const BARE = C(174, 166, 150);
 /** 前庭の色：BARE に掛ける（暗めで、少し土の色） */
@@ -498,6 +504,8 @@ export function createGround(): Ground {
       // 燕岳：格子の色を混ぜるだけだとハイマツの島のふちがぼやけるので、足もとは細かく決める
       const gr = open > 0 ? graniteAt(tt, pos[o], pos[o + 2]) * open : 0;
       if (gr > 0) for (let q = 0; q < 3; q++) acc[q] += (GRANITE[q] * (0.96 + 0.07 * tt.noiseB(pos[o] / 2.7, pos[o + 2] / 2.7)) - acc[q]) * smoothstep(0.3, 0.6, gr) * 0.9;
+      const sg = open > 0 ? sugoStone(tt, pos[o], pos[o + 2]) * open : 0;
+      if (sg > 0) { const tf = 0.07 + 0.65 * sugoTuft(tt, pos[o], pos[o + 2]), gc = pal.at(pos[o + 1]).meadow, k1 = 0.93 + 0.13 * tt.noiseB(pos[o] / 2.1, pos[o + 2] / 2.1); for (let q = 0; q < 3; q++) acc[q] += (SHINGLE[q] * k1 * (1 - tf) + gc[q] * tf - acc[q]) * smoothstep(0.3, 0.6, sg) * 0.92; }
       // 河童橋・明神橋のまわり：岸の線は 15 m 格子より細かく決める（水・川原の白い石・石積みの土手・岸の草）
       const pnd = tt.ponds ? pondShore(tt.ponds, pos[o], pos[o + 2]) : null, oku = !pnd && tt.kappa ? okuShore(pos[o], pos[o + 2]) : null, tai = pnd ?? oku ?? (tt.kappa ? taishoShore(pos[o], pos[o + 2]) : null), pc = pnd ? pondRGB(pnd.tone) : null, bed = pc ? pc[0] : oku ? OKU_BED : BED, deep = pc ? pc[1] : oku ? OKU_DEEP : BED_DEEP, beach = pc ? pc[2] : KAPPA_GRAVEL, near = tt.kappa && !tai ? kappaShore(pos[o], pos[o + 2]) ?? myoShore(pos[o], pos[o + 2]) ?? yokShore(pos[o], pos[o + 2]) ?? shiShore(pos[o], pos[o + 2]) ?? tasShore(pos[o], pos[o + 2]) : null;
       let riv = 0;
