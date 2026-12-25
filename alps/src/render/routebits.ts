@@ -148,6 +148,22 @@ export function buildRouteBit(b: Buf, q: RouteBit, surf: Surf, near: boolean) {
       for (let i = 0; i < 7; i++) { const a = (i / 7) * Math.PI * 2, o = Math.cos(a) * L * 1.2, d = Math.sin(a) * 0.45, k = 0.12 + 0.08 * hash2(S, i, 8); stone(b, P(o, g(o, d) + k * 0.4, d), k * 1.2, k, k, a, shade(ROCK, 0.8 + 0.25 * hash2(S, i, 9)), S + i); }
       return;
     }
+    case 'relief': {
+      // 岩の面に埋めた銅の板：緑青のふいた枠と、横顔の浮き彫り（特定の人の姿は写さない。字は入れない）
+      const H = q.h ?? 1.7, GR = C(158, 148, 130), K: [number, number][] = [[-L, -0.5], [L * 1.05, -0.5], [L * 0.95, H * 0.68], [L * 0.45, H], [-L * 0.5, H * 0.94], [-L * 0.96, H * 0.55]], F = K.map(([o, h]): V3 => P(o, y + h, 0.26 - 0.16 * (h / H))), B = K.map(([o, h]): V3 => P(o * 0.88, y + h * 0.9, -0.62));
+      for (let i = 1; i + 1 < K.length; i++) { b.tri(F[0], F[i], F[i + 1], GR, 1); b.tri(B[0], B[i + 1], B[i], GR, 0.78); }
+      for (let i = 0; i < K.length; i++) { const j = (i + 1) % K.length; b.quad(F[i], B[i], B[j], F[j], GR, 0.76 + 0.09 * (i % 3)); }
+      for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2, o = Math.cos(a) * L * 1.15, d = Math.sin(a) * 0.6 - 0.15, k = 0.16 + 0.12 * hash2(S, i, 8); stone(b, P(o, g(o, d) + k * 0.35, d), k * 1.3, k, k, a, shade(ROCK, 0.8 + 0.25 * hash2(S, i, 9)), S + i); }
+      const cy = H * 0.56, W = (u: number, v: number, o: number): V3 => P(u, y + cy + v, 0.26 - 0.16 * ((cy + v) / H) + o), CU = C(134, 112, 78), GN = C(104, 134, 112);
+      const plate = (w: number, h: number, o: number, c: THREE.Color) => { const q4 = [[-w, -h], [w, -h], [w, h], [-w, h]] as const; b.quad(W(...q4[0], o), W(...q4[1], o), W(...q4[2], o), W(...q4[3], o), c); for (let i = 0; i < 4; i++) { const m = q4[i], n = q4[(i + 1) % 4]; b.quad(W(...m, -0.03), W(...n, -0.03), W(...n, o), W(...m, o), c, 0.8); } };
+      plate(0.3, 0.38, 0.025, GN); plate(0.26, 0.34, 0.032, CU);
+      if (!near) return;
+      // 浮き彫り：肩、首、顔、つばのある帽子を、ふくらんだ面で
+      const dome = (u: number, v: number, a: number, h: number, up_: number, c: THREE.Color) => { const n = 12, e = (i: number, k: number, o: number) => W(u + Math.cos((i / n) * Math.PI * 2) * a * k, v + Math.sin((i / n) * Math.PI * 2) * h * k, 0.033 + o); for (let i = 0; i < n; i++) { b.quad(e(i, 1, 0), e(i + 1, 1, 0), e(i + 1, 0.6, up_ * 0.8), e(i, 0.6, up_ * 0.8), c, 0.9 + 0.12 * Math.sin((i / n) * Math.PI * 2)); b.tri(e(i, 0.6, up_ * 0.8), e(i + 1, 0.6, up_ * 0.8), e(0, 0, up_), c, 1.06); } };
+      const T = shade(CU, 1.25);
+      dome(0, -0.24, 0.2, 0.1, 0.04, T); dome(0, -0.12, 0.055, 0.08, 0.035, T); dome(0, 0.03, 0.1, 0.13, 0.06, T); dome(0.012, 0.01, 0.022, 0.045, 0.085, T); dome(0, 0.13, 0.16, 0.035, 0.065, shade(CU, 0.95)); dome(0, 0.185, 0.1, 0.07, 0.055, shade(CU, 1.02));
+      return;
+    }
     case 'logrow': {
       // 土留め：細い丸太を 2 段に寝かせ、低い側から杭で留める
       const n = Math.max(1, Math.round(q.len / 1.6)), at = (i: number, h: number, d: number): V3 => { const o = -L + (q.len * i) / n; return P(o, g(o, 0) + h, d + 0.09 * Math.sin(i * 2.1 + S)); };

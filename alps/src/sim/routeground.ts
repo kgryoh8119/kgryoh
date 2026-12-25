@@ -4,6 +4,7 @@
 import type { CoreJson } from './data.ts';
 import { decodeDem, edgeDist, matchGrid, packDelta, sm, type FineDem } from './finedem.ts';
 import { ROUTE_DEM } from './routedem.ts';
+import { RISERS } from './alpsgear.ts';
 
 /**
  * 1 m 標高に段が出ない所を、写真と空中写真に合わせた線：[山域, 線の番号, 入れかえる点の番号, 新しい点]。
@@ -69,6 +70,24 @@ function ladderRock(P: [number, number, number][], base: (x: number, z: number) 
   return packDelta({ x0, z0, nx, nz, step, count: 0, runs: 0, b64: '' }, T, new Uint8Array(N).fill(1), new Float32Array(N).fill(99), base);
 }
 
+/** ハシゴの下と上の端を、いちばん近い道の線の点にする（あいだと、すぐそばの点は外す） */
+function cutIn(paths: [number, number][][], a: readonly [number, number], b: readonly [number, number]) {
+  const on = (L: [number, number][], p: readonly [number, number]) => {
+    let d = Infinity, at = 0;
+    for (let i = 1; i < L.length; i++) {
+      const [x, z] = L[i - 1], dx = L[i][0] - x, dz = L[i][1] - z, u = Math.min(1, Math.max(0, ((p[0] - x) * dx + (p[1] - z) * dz) / (dx * dx + dz * dz || 1))), r = Math.hypot(x + dx * u - p[0], z + dz * u - p[1]);
+      if (r < d) { d = r; at = i - 1 + u; }
+    }
+    return { d, at };
+  };
+  let k = -1, best = 1.5;
+  paths.forEach((L, i) => { const d = Math.max(on(L, a).d, on(L, b).d); if (d < best) { best = d; k = i; } });
+  if (k < 0) return;
+  const L = paths[k], ia = on(L, a).at, ib = on(L, b).at, [p, q, lo, hi] = ia < ib ? [a, b, ia, ib] : [b, a, ib, ia];
+  const far = (c: [number, number], i: number) => i === 0 || i === L.length - 1 || Math.min(Math.hypot(c[0] - a[0], c[1] - a[1]), Math.hypot(c[0] - b[0], c[1] - b[1])) > 1.4;
+  paths[k] = [...L.filter((c, i) => i <= lo && far(c, i)), [p[0], p[1]], [q[0], q[1]], ...L.filter((c, i) => i >= hi && far(c, i))];
+}
+
 /** 道の線を、実物の道の段に乗せた線へ置きかえる。もとの地図のデータが変わって合わない線は、そのまま */
 export function routeLines(lines: CoreJson['lines'], region: string): CoreJson['lines'] {
   const packs = ROUTE_DEM[region];
@@ -87,6 +106,7 @@ export function routeLines(lines: CoreJson['lines'], region: string): CoreJson['
     if (p && Math.hypot(p[0] - was[0], p[1] - was[1]) < 0.2) out.path[i] = [...out.path[i].slice(0, k), ...pts, ...out.path[i].slice(k + 1)];
   }
   for (const [r, pts] of EXTRA) if (r === region) out.path.push(pts);
+  if (region === 'alps') for (const q of RISERS) cutIn(out.path, q.P[1], q.P[2]);
   return out;
 }
 /** 写真の踏み跡に合わせてある道（岩稜の道を歩ける所へ寄せるときに、動かさない） */
@@ -110,6 +130,16 @@ export function buildRouteGround(h: Float32Array, nx: number, nz: number, cell: 
     refit.push(() => { out.push({ ...packDelta(D, T, mask, e, base), dem5: D.dem5 }); });
     refit[refit.length - 1]();
   }
-  for (const [r, P, w] of LADDER_ROCKS) if (r === region) { refit.push(() => { out.push(ladderRock(P, base, w)); }); refit[refit.length - 1](); }
+  for (const [r, P, w] of LADDER_ROCKS) if (r === region) { refit.push(() => { out.push({ ...ladderRock(P, base, w), made: true }); }); refit[refit.length - 1](); }
+  // ハシゴの岩の段：範囲の両端の高さは地面のまま、あいだをハシゴの所に寄せる
+  if (region === 'alps') for (const { P, h, w } of RISERS) {
+    refit.push(() => {
+      const lo = base(...(P[0] as [number, number])), hi = base(...(P[3] as [number, number])), y = h ?? [lo, lo + 0.15, hi - 0.15, hi], at = (i: number): [number, number, number] => [P[i][0], P[i][1], y[i]], Q = [at(0), at(1), at(2), at(3)];
+      // 高さを決めた所は、範囲の外へ 14 m でもとの坂へ戻す
+      if (h) for (const [i, j] of [[0, 1], [3, 2]]) { const l = Math.hypot(P[i][0] - P[j][0], P[i][1] - P[j][1]), x = P[i][0] + ((P[i][0] - P[j][0]) / l) * 14, z = P[i][1] + ((P[i][1] - P[j][1]) / l) * 14, e: [number, number, number] = [x, z, base(x, z)]; if (i) Q.push(e); else Q.unshift(e); }
+      out.push({ ...ladderRock(Q, base, w), made: true });
+    });
+    refit[refit.length - 1]();
+  }
   return () => { out.length = 0; for (const f of refit) f(); };
 }

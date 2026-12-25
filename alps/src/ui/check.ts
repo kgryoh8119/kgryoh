@@ -15,7 +15,7 @@ import { vcXZ } from '../sim/kamiterm.ts';
 import { OKU, pierXZ } from '../sim/okumiya.ts';
 import { TAISHO } from '../sim/taisho.ts';
 import { DAM, ICHI_LOTS, ichiXZ } from '../sim/ichi.ts';
-import { TRIPLE } from '../sim/alpsgear.ts';
+import { riser } from '../sim/alpsgear.ts';
 import { koyariRail, railAt } from '../sim/koyari.ts';
 import type { Terrain, Place } from '../sim/terrain.ts';
 import { guideposts } from '../sim/guideposts.ts';
@@ -529,10 +529,13 @@ export function checkSpots(t: Terrain): Spot[] {
       const s = nearestTrailInside(t, a[0], a[1], 40, 1);
       out.push({ group: '難所・名所', name, ...aim([a[0], a[1], heightAt(t, a[0], a[1]) + a[2]], [b[0], b[1], heightAt(t, b[0], b[1]) + b[2]]), place, stand: s ? { x: s.x, z: s.z } : undefined });
     };
-    const T = (s: number, r: number): [number, number] => [TRIPLE.x + TRIPLE.dx * s - TRIPLE.dz * r, TRIPLE.z + TRIPLE.dz * s + TRIPLE.dx * r];
+    const T = (s: number, r: number): [number, number] => { const [, a, b] = riser('東鎌尾根の三連ハシゴ').P, l = Math.hypot(b[0] - a[0], b[1] - a[1]), dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l; return [(a[0] + b[0]) / 2 + dx * s - dz * r, (a[1] + b[1]) / 2 + dz * s + dx * r]; };
     gear('東鎌尾根の三連ハシゴ（鞍部から）', [...T(-19, 1.5), 1.8], [...T(1, 0), 1], '水俣乗越');
     gear('東鎌尾根の三連ハシゴ（横から）', [...T(-10, 24), 14], [...T(0, 0), 0.5], '水俣乗越');
-    gear('西岳の下の長いハシゴ', [10281.5, 9585.5, 2.2], [10291.5, 9593.1, 1.2], '西岳');
+    gear('西岳の下の長いハシゴ', [10279.5, 9587.2, 1.8], [10291, 9593.1, 0.8], '西岳');
+    gear('切通岩のレリーフ', [12580.2, 6141, 1.7], [12575.9, 6144.6, 1], '大天荘');
+    gear('カブリ岩', [8472.5, 9474.6, 1.7], [8464.5, 9472.5, 2.6], 'ヒュッテ大槍');
+    gear('蛙岩', [13326, 3090, 1.8], [13307, 3096, 2.6], '燕山荘');
     gear('ザイテングラートの鎖場と短いハシゴ', [7951.5, 14321.5, 6], [7942.8, 14318.6, 0.6], 'ザイテングラート');
     // 記録の座標から分かった階段・木道・ハシゴ：道の上の目の高さから、少し先の道を見る（step は見る所と見る先の点の差）
     for (const [name, lat, lon, place, back, fwd, up] of [
@@ -543,6 +546,11 @@ export function checkSpots(t: Terrain): Spot[] {
       ['前常念岳の手前のハシゴ', 36.31919, 137.74076, '前常念岳', 1, 4, 2.4],
       ['蝶槍の北のハシゴ', 36.30395, 137.72104, '蝶槍', 4, 0, 2.4],
       ['東鎌尾根の木の階段', 36.33736, 137.6658, '水俣乗越', 5, -3, 2.4],
+      ['東鎌尾根の丸太のハシゴ', 36.337478, 137.666048, '水俣乗越', 4, -1, 2],
+      ['つづら折りの丸太のハシゴ', 36.337878, 137.662604, 'ヒュッテ大槍', 4, -1, 2.2],
+      ['大天井ヒュッテの先のハシゴ', 36.358045, 137.69207, '大天井ヒュッテ', 4, -1, 2.2],
+      ['小さな鞍部から登る丸太のハシゴ', 36.33751, 137.67448, 'ヒュッテ西岳', 4, -1, 2.2],
+      ['切通岩の鎖とハシゴ', 36.36839, 137.703025, '大天荘', 4, -3, 2.2],
       ['三連ハシゴの先のハシゴ', 36.33797, 137.66269, '水俣乗越', 3, -1, 2.4],
       ['アラスカ庭園の先の木道', 36.42252, 137.56905, '雲ノ平山荘', 2, -5, 2.4],
     ] as const) {

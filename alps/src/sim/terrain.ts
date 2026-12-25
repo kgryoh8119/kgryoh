@@ -39,7 +39,7 @@ import { TAISHO, inMarsh, inTaishoFan, inTaishoWood, taishoEdge, taishoHeight, t
 import { TAISHO_BLDS } from './taishoblds.ts';
 import { PEAK_AT } from './summits.ts';
 import { NOT_FALL, fallRivers } from './falls.ts';
-import { STEPS, TRIPLE, stepHeight, tripleHeight } from './alpsgear.ts';
+import { RISERS, STEPS, stepHeight } from './alpsgear.ts';
 import { ICHI_LOTS, ICHI_SPOTS, ichiHeight, ichiRills, makeIchi, type Ichi } from './ichi.ts';
 import { KAPPA, kappaHeight, kappaShore, kappaWalkY, kappaWarp, makeKappa, type Kappa } from './kappabashi.ts';
 
@@ -484,8 +484,8 @@ function classifyGround(t: Terrain) {
     if (t.kappa && g === S.FOREST && inMarsh(ix * t.cell, iz * t.cell)) g = (ix * 7 + iz * 13) % 17 === 0 ? S.FOREST : S.MEADOW; // ところどころに木立が残る
     // 大正池の西の岸：地図の記号は荒れ地だが、写真では林。上堀沢の土砂の押し出しだけが白い
     else if (t.kappa && (g === S.MEADOW || g === S.FOREST) && inTaishoWood(ix * t.cell, iz * t.cell)) g = inTaishoFan(ix * t.cell, iz * t.cell) ? S.SCREE : S.FOREST;
-    // 東鎌尾根の三連ハシゴの壁は、茶色い岩
-    if (t.kappa && Math.hypot(ix * t.cell - TRIPLE.x, iz * t.cell - TRIPLE.z) < 24) g = S.ROCK;
+    // ハシゴの立つ壁は岩
+    if (t.kappa) for (const q of RISERS) if (Math.hypot(ix * t.cell - q.P[1][0], iz * t.cell - q.P[1][1]) < 11) g = S.ROCK;
     if (t.kappa) for (const q of STEPS) if (Math.hypot(ix * t.cell - q.x, iz * t.cell - q.z) < 6) g = S.ROCK;
     // 燕岳の稜線：空中写真で白い所は砂れき、ほかはハイマツと低い木（地図の記号では、西の斜面まで岩と荒れ地になっている）
     if (t.kappa && (g === S.SCREE || g === S.ROCK || g === S.HAIMATSU) && graniteRidge(t, ix * t.cell, iz * t.cell)) {
@@ -1249,7 +1249,7 @@ export function heightBase(t: Terrain, x: number, z: number): number {
   if (t.myojin) y = okuHeight(x, z, taishoHeight(x, z, tasHeight(x, z, shiHeight(x, z, yokHeight(x, z, myoHeight(x, z, y))))));
   if (t.ponds) y = pondHeight(t.ponds, x, z, y);
   if (t.spans?.length) y = spanHeight(t.spans, x, z, y);
-  if (t.ichi) y = stepHeight(x, z, tripleHeight(x, z, ichiHeight(t.ichi, x, z, y)));
+  if (t.ichi) y = stepHeight(x, z, ichiHeight(t.ichi, x, z, y));
   return t.kappa ? kappaHeight(x, z, y) : y;
 }
 

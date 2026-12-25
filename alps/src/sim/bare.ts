@@ -30,6 +30,12 @@ const YARDS: { lat: number; lon: number; L: number; W: number; az: number }[] = 
   { lat: 36.40024, lon: 137.71547, L: 26, W: 14, az: 5 },
   // 雲ノ平のテント場（白っぽい砂利の平地）
   { lat: 36.41702, lon: 137.58638, L: 100, W: 44, az: 137 },
+  // 大天荘の南東の広場、大天井ヒュッテの砂地、西岳の小屋の北、ヒュッテ大槍の入口の側、殺生小屋の庭
+  { lat: 36.363655, lon: 137.70322, L: 40, W: 26, az: 38 },
+  { lat: 36.36285, lon: 137.69562, L: 36, W: 22, az: 149 },
+  { lat: 36.33578, lon: 137.68002, L: 30, W: 20, az: 1 },
+  { lat: 36.338085, lon: 137.65524, L: 48, W: 13, az: 121 },
+  { lat: 36.33863, lon: 137.65059, L: 44, W: 16, az: 125 },
   // 印のない砂利のヘリポート
   ...Object.values(HELIPADS).filter((p) => p.style === 'gravel').map((p) => ({ lat: p.lat, lon: p.lon, L: p.r * 3, W: p.r * 2.4, az: 0 })),
 ];

@@ -6,7 +6,7 @@ import { hash2 } from './trees.ts';
 import { siteRough } from './hutplace.ts';
 import { onYard } from './yards.ts';
 import { wetNoPlant } from './falls.ts';
-import { gareAt } from './bare.ts';
+import { bareAt, gareAt } from './bare.ts';
 import { graniteAt } from './granite.ts';
 
 export const SCRUB_SP = 4;
@@ -40,6 +40,8 @@ export function scrubAt(t: Terrain, gx: number, gz: number): Scrub | null {
   if (wetNoPlant(t, x, z, 1.8) || onYard(t, x, z) || gareAt(t, x, z) > 0.4 || (g === S.HAIMATSU && graniteAt(t, x, z) > 0.45)) return null;
   if (g === S.HAIMATSU && r1 < 0.72) {
     if (t.snow[i] > 0.6) return null; // 冬は雪の下
+    // 小屋の前の砂れきの庭は、ふちまで株が入りこまない
+    if (bareAt(t, x, z) > 0.02) return null;
     let s = 1.3 + 1.9 * hash2(gx, gz, 15);
     // 登山道に枝がかぶさらないように、道のそばの株は小さくする（道は刈り払われている）
     if (t.trailDist[i] < 14) {

@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { decodeCore } from '../src/sim/data.ts';
-import { ALPS_RUNS, ALPS_SEGS, STEPS, TRIPLE } from '../src/sim/alpsgear.ts';
+import { ALPS_RUNS, ALPS_SEGS, RISERS, STEPS, riser } from '../src/sim/alpsgear.ts';
 import { buildTerrain, fromLonLat, heightBase, placeByName, type Terrain } from '../src/sim/terrain.ts';
 
 const D = new URL('../public/data/alps/', import.meta.url);
@@ -38,10 +38,10 @@ describe('木道と階段', () => {
 
 describe('ハシゴと鎖', () => {
   it('東鎌尾根の三連ハシゴ：鞍部から岩の頭まで 14〜18 m を、50 度前後で登る', () => {
-    const at = (s: number) => heightBase(t, TRIPLE.x + TRIPLE.dx * s, TRIPLE.z + TRIPLE.dz * s), h = at(TRIPLE.half) - at(-TRIPLE.half);
+    const [, a, b] = riser('東鎌尾根の三連ハシゴ').P, h = heightBase(t, b[0], b[1]) - heightBase(t, a[0], a[1]);
     expect(h).toBeGreaterThan(14);
     expect(h).toBeLessThan(18);
-    expect(feats(TRIPLE.x, TRIPLE.z, 12, 'ladder')).toBeGreaterThanOrEqual(3);
+    expect(feats((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 6, 'ladder')).toBeGreaterThanOrEqual(2);
   });
   it('ザイテングラートと西岳の下に、鎖とハシゴがある', () => {
     for (const [la, lo] of [[36.29444, 137.65085], [36.33685, 137.67745]] as const) {

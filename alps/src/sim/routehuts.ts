@@ -120,6 +120,12 @@ export const SEATS: Record<string, (hu: number, hv: number) => Seat[]> = {
   myojinkan: (_, hv) => tables(1.8, [[-7.4, hv + 2.9, 0.05], [-3.6, hv + 3.1, -0.04], [3.4, hv + 3, 0.05], [7.2, hv + 2.8, -0.03]]),
   // 合戦小屋：開いた所の中の机と、右の壁の前の低い長いす、前の広場の緑の机
   '合戦小屋:main': (_, hv) => [...benches(3.2, [[2.7, hv + 0.45, 0]]), ...tables(1.8, [[-3.6, hv + 1.9, 0.05], [-0.9, hv + 2.1, -0.04], [3.2, hv + 2.3, 0.06]])],
+  // 表銀座の 5 軒（数と場所は写真と空中写真、細かな向きは推定）
+  '殺生小屋:main': (_, hv) => tables(1.5, [[-8.4, hv + 1.15, 0], [-5.6, hv + 1.15, 0]]),
+  'ヒュッテ大槍:west': (_, hv) => tables(1.7, [[-3.6, hv + 1.7, 0.05], [-1, hv + 1.8, -0.04]]),
+  'ヒュッテ西岳:main': () => tables(1.8, [[7.6, -7.4, Math.PI / 2], [7.8, -10.4, Math.PI / 2 + 0.05]]),
+  '大天荘:main': (_, hv) => [...benches(2, [[-4.1, hv + 0.42, 0]]), ...tables(1.8, [[7.2, 1.2, Math.PI / 2], [-8.6, hv + 9.4, 0.04], [-8.8, hv + 11.8, -0.03]])],
+  '大天井ヒュッテ:front': (hu) => [...benches(1.5, [[hu - 1.15, 0.62, 0]], 0), ...tables(1.8, [[7.6, -1.7, 0], [7.5, 1.3, 0.04], [7.5, 4.3, -0.03], [7.4, 7.3, 0.05]])],
   kannon: (_, hv) => benches(1.8, [[-1.3, hv + 1.1, 0]]),
   kannonwc: (hu) => [...benches(1.9, [[-hu - 3, -0.6, 0]], -0.1), ...benches(1.6, [[-hu - 4.8, 0.4, Math.PI / 2]], -0.1)],
   nakabusa: (_, hv) => benches(1.8, [[-3.2, hv + 0.7, 0], [3.2, hv + 0.7, 0]], -0.06),
@@ -133,10 +139,25 @@ export const ANNEX_SCAFFOLD = true;
 export const SCAFFOLD_GAP = 0.75;
 /** 堀山の家の、谷側の低い柵（登山道の外側） */
 export const horiFence = (hu: number): [number, number, number, number] => [hu + 4, -5, hu + 4, 6.5];
+/** 殺生小屋の、谷側の壁を支える丸太の並び（u）・玄関の張り出し 2 つ（u0, u1, 出）・庭のふちの石積みの塀（u0, u1, v） */
+export const SESSHO = {
+  props: [-17.6, -15.2, -12.8, -10.4, -7, -4.2, -2.2, 3.4, 5.6, 7.8, 10, 12, 16.4, 18.4],
+  porch: [[-1.4, 2.6, 1.7], [12.5, 15.7, 1.4]] as [number, number, number][],
+  wall: [[-3.4, 1, 6.1], [1, 5, 5.9], [5, 9, 5.6], [9, 13, 5.3]] as [number, number, number][],
+};
+/** 大天荘の本館の、入口の側の低い張り出し：幅と、奥行きの両端 */
+export const DAITENSO_LEAN = { w: 2.6, v0: -3, v1: 5.2 };
 /** デッキの手すりと柵、観音茶屋の祠：[u0, v0, u1, v1] */
 const RAILS: Record<string, (hu: number, hv: number) => [number, number, number, number][]> = {
   見晴茶屋: (_, hv) => { const q = ROUTE_HUTS['見晴茶屋'].yards[0], a = q.v - q.hd - 2.4, b = q.v + q.hd + 2.4; return [[a, hv + 3, b, hv + 3], [a, hv, a, hv + 3], [b, hv, b, hv + 1.6]]; },
   堀山の家: (hu) => [horiFence(hu)],
+  '殺生小屋:main': (_, hv) => [
+    ...SESSHO.props.map((u) => [u - 0.12, hv + 0.2, u + 0.12, hv + 1.2] as [number, number, number, number]),
+    ...SESSHO.porch.map(([a, b, d]) => [a, hv, b, hv + d] as [number, number, number, number]),
+    ...SESSHO.wall.map(([a, b, v]) => [a, hv + v - 0.35, b, hv + v + 0.35] as [number, number, number, number]),
+  ],
+  '大天荘:main': (hu, hv) => [[-hu - DAITENSO_LEAN.w, DAITENSO_LEAN.v0, -hu, DAITENSO_LEAN.v1], [-3.4, hv, -1.6, hv + 0.9]],
+  'ヒュッテ西岳:main': () => [[7.4, -3.9, 9.2, 1.3], [-2.4, 12.2, 6.4, 13]],
   sonannex: (hu, hv) => { const u = hu + SCAFFOLD_GAP, v = hv + SCAFFOLD_GAP; return ANNEX_SCAFFOLD ? [[-u, v, u, v], [-u, -v, u, -v], [-u, -v, -u, v], [u, -v, u, v]] : []; },
   // 肩の小屋：2 棟のあいだをふさぐ波板と、黄色いタンク
   谷川岳肩ノ小屋: (hu) => [[hu, 2.2, hu + 1.6, 2.2], [hu + 0.35, 3.1, hu + 1.45, 3.1]],

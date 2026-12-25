@@ -14,6 +14,11 @@
   "空中写真と外形データのずれ（2〜10 m）は、登山道と同じ座標の外形データの側へ寄せた"
  ],
  "huts": {
+  "殺生小屋": {"outline": ["photo", "building", "dem5a"], "look": ["yamap"], "sure": "本館（約 39×11 m）と離れ 4 つの位置・大きさ、横板の色、斜めの支えは verified。軒の高さ・窓・離れの用途は estimated"},
+  "ヒュッテ大槍": {"outline": ["photo", "building", "dem5a"], "look": ["yamap"], "sure": "段違いの平屋の列（約 43×10 m）、稜線の側の入口は verified。棟の切れ目・窓は estimated"},
+  "ヒュッテ西岳": {"outline": ["photo", "building", "dem5a"], "look": ["yamap"], "sure": "本館・別棟・外のトイレの外形、北の妻の玄関は verified。窓・タンクの数は estimated"},
+  "大天荘": {"outline": ["photo", "building", "dem5a"], "look": ["yamap"], "sure": "北の 2 階建て・南の低い棟・離れの外形、あいだの入口は verified。窓・離れの用途は estimated。北東の角は DEM5A がなく 10 m 標高で補う"},
+  "大天井ヒュッテ": {"outline": ["photo", "building", "dem5a"], "look": ["yamap"], "sure": "本館・西・北の棟の外形、張り出しの玄関、机 4 台は verified。窓・軒の高さは estimated"},
   "槍ヶ岳山荘": {
    "outline": [
     "building",

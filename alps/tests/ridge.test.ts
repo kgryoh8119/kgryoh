@@ -7,7 +7,7 @@ import { newGame, step, NO_INPUT } from '../src/sim/game.ts';
 import { cliffAt, isOff } from '../src/sim/offcourse.ts';
 import { fineWeight } from '../src/sim/finedem.ts';
 import { SUMMITS } from '../src/sim/ridge.ts';
-import { RIDGE_GEAR } from '../src/sim/ridgegear.ts';
+import { gearEnds, RIDGE_GEAR } from '../src/sim/ridgegear.ts';
 import { buildTerrain, cloneTerrain, gradAt, heightAt, heightBase, nearestTrail, placeByName, trailDistAt, type Terrain } from '../src/sim/terrain.ts';
 
 const load = (id: string): Terrain => {
@@ -78,10 +78,10 @@ describe('岩稜の道と岩壁', () => {
 });
 
 describe('鎖とハシゴ', () => {
-  const at = (n: string) => { const g = RIDGE_GEAR.find((q) => q.name.startsWith(n))!; const [x, z] = xz(...g.a); return nearestTrail(t, x, z); };
+  const at = (n: string) => { const g = RIDGE_GEAR.find((q) => q.name.startsWith(n))!, [a] = gearEnds(t, g); return nearestTrail(t, a.x, a.z); };
   it('表のハシゴ・鎖が、どれも道に付いている', () => {
     for (const g of RIDGE_GEAR) {
-      const [x, z] = xz(...g.a);
+      const [{ x, z }] = gearEnds(t, g);
       const P = t.trails.filter((tr) => !tr.oneway).flatMap((tr) => tr.pts).filter((p) => Math.hypot(p.x - x, p.z - z) < 35);
       expect(P.some((p) => (g.kind === 'ladder' ? p.feat === 'ladder' : p.chain && !p.rock)), g.name).toBe(true);
     }

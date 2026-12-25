@@ -77,6 +77,9 @@ function demHeight(d: Dem, x: number, z: number, y: number): number {
   return y + (q - y) * sm(0, DEM_EDGE, e);
 }
 
+/** 小屋の敷地の細かい標高（5 m 標高から。hutdem.ts）が効いている所 */
+export const onHutDem = (S: HutGround, x: number, z: number) => S.dems.some((d) => demHeight(d, x, z, -1e5) > 0);
+
 /** 多角形のふちまでの距離（中は負） */
 export function polyDist(P: [number, number][], x: number, z: number): number {
   let on = false, best = Infinity;

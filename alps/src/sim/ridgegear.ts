@@ -2,13 +2,16 @@
 // 根拠と確かさは data/sources/north-alps-spots.json の gear。鎖・ハシゴが「どの区間にあるか」は記録で確かめ、
 // 1 本ずつの位置は確かめられないので、区間の中の急な所に置く（推定）。表にない急な岩場は、鎖のない岩場（ペンキの印）として扱う
 import { fineWeight } from './finedem.ts';
+import { riser } from './alpsgear.ts';
 import type { Terrain, TrailPt } from './terrain.ts';
 
 type LL = [number, number];
 interface Gear {
   name: string;
   kind: 'chain' | 'ladder';
-  a: LL;
+  a?: LL;
+  /** 下と上の端は、同じ名前の岩の段（alpsgear.ts の RISERS） */
+  on?: boolean;
   /** 鎖：区間の終わり */
   b?: LL;
   /** ハシゴ：長さ（m）。a のそば（25 m）のいちばん急な所に掛ける。b があれば、a（下の端）から b（上の端）まで */
@@ -65,10 +68,20 @@ export const RIDGE_GEAR: Gear[] = [
   { name: 'ザイテングラートの鎖場', kind: 'chain', a: [36.29451, 137.65113], b: [36.29436, 137.6507] },
   { name: 'ザイテングラートの短いハシゴ', kind: 'ladder', a: [36.29444, 137.65085], len: 5 },
   // ---- 東鎌尾根（三連ハシゴは写真の座標 5 件、西岳の下はハシゴ 2 件・鎖 1 件）
-  { name: '東鎌尾根の三連ハシゴ', kind: 'ladder', a: [36.33727, 137.66481], len: 15 },
-  { name: '三連ハシゴの先のハシゴ', kind: 'ladder', a: [36.33797, 137.66269], len: 5, r: 6 },
+  // 位置は、1 m 標高に出た崖（alpsgear.ts の RISERS）。丸太のハシゴと、西岳の下り始めの 2 本は、案内の写真の順番から（±40 m の推定）
+  { name: '東鎌尾根の三連ハシゴ', kind: 'ladder', on: true },
+  { name: '三連ハシゴの先のハシゴ', kind: 'ladder', on: true },
+  { name: '東鎌尾根の丸太のハシゴ（下）', kind: 'ladder', on: true, log: true },
+  { name: '東鎌尾根の丸太のハシゴ（中）', kind: 'ladder', on: true, log: true },
+  { name: '東鎌尾根の丸太のハシゴ（上）', kind: 'ladder', on: true, log: true },
+  { name: 'つづら折りの丸太のハシゴ（下）', kind: 'ladder', on: true, log: true },
+  { name: 'つづら折りの丸太のハシゴ（上）', kind: 'ladder', on: true, log: true },
+  { name: '小さな鞍部から登る丸太のハシゴ', kind: 'ladder', on: true, log: true, alone: true },
+  { name: '西岳の下り始めの短いハシゴ（上）', kind: 'ladder', on: true, alone: true },
+  { name: '西岳の下り始めの短いハシゴ（下）', kind: 'ladder', on: true, alone: true },
   { name: '水俣乗越の東のトラバースの鎖', kind: 'chain', a: [36.33688, 137.67042], b: [36.33698, 137.67068] },
-  { name: '西岳の下の長いハシゴ', kind: 'ladder', a: [36.33704, 137.67724], len: 10, r: 10 },
+  { name: '西岳の下の長いハシゴ', kind: 'ladder', on: true },
+  { name: '西岳の下の横切りの鎖', kind: 'chain', a: [36.337132, 137.676740], b: [36.337113, 137.676811] },
   { name: '西岳の下の鎖場', kind: 'chain', a: [36.33718, 137.67708], b: [36.337, 137.67727] },
   // ---- 大槍と槍の肩のあいだ（道案内の写真から。順番は確か、位置は ±40 m）
   { name: '大槍と槍の肩のあいだの短い丸太のハシゴ', kind: 'ladder', a: [36.3409049, 137.6480650], b: [36.3409113, 137.6480571], len: 2.6, log: true, alone: true },
@@ -78,7 +91,11 @@ export const RIDGE_GEAR: Gear[] = [
   { name: '蝶槍の北のハシゴ', kind: 'ladder', a: [36.30395, 137.72104], len: 5, r: 9 },
   { name: '燕山荘の手前の短い鎖場', kind: 'chain', a: [36.39726, 137.71932], b: [36.3972, 137.71922] },
   // ---- 大天井岳・左俣岳（それぞれ記録 1 件の写真の座標）
-  { name: '大天荘と大天井ヒュッテのあいだのハシゴ', kind: 'ladder', a: [36.35788, 137.69208], len: 5 },
+  { name: '大天井ヒュッテの先のハシゴ', kind: 'ladder', on: true },
+  // ---- 切通岩（場所は地理院地図の注記。鎖につかまって斜めに下り、約 10 段の鉄のハシゴで鞍部へ。端は推定）と、赤岩岳のそばのやせ尾根（物は確か、位置は ±150 m の推定）
+  { name: '切通岩の鎖', kind: 'chain', a: [36.368462, 137.703090], b: [36.368405, 137.703035] },
+  { name: '切通岩のハシゴ', kind: 'ladder', on: true },
+  { name: '赤岩岳のそばの短い鎖', kind: 'chain', a: [36.346793, 137.685434], b: [36.346685, 137.685432] },
   { name: '左俣岳のやせた所の鎖', kind: 'chain', a: [36.35837, 137.62262], b: [36.35828, 137.62252] },
 ];
 
@@ -90,24 +107,28 @@ export function ridgeRoute(t: Terrain, p: { x: number; z: number; y: number }): 
   return p.y > 2300 && p.x > 7300 && p.x < 9100 && p.z > 13300 && p.z < 16500;
 }
 
+/** 鎖・ハシゴの両端（ハシゴは下と上。長さだけの物は同じ点） */
+export const gearEnds = (t: Pick<Terrain, 'meta'>, g: Gear) => {
+  if (g.on) return riser(g.name).P.slice(1, 3).map(([x, z]) => ({ x, z }));
+  return [g.a!, g.b ?? g.a!].map(([lat, lon]) => ({ x: (lon - t.meta.lonW) * t.meta.mLon, z: (t.meta.latN - lat) * t.meta.mLat }));
+};
 /** 作りの決まったハシゴか（区間のまん中から 3 m まで） */
-export const ladderLook = (t: Terrain, x: number, z: number) => t.region.id === 'alps' ? RIDGE_GEAR.find((g) => (g.rust || g.log) && Math.hypot(((g.a[1] + g.b![1]) / 2 - t.meta.lonW) * t.meta.mLon - x, (t.meta.latN - (g.a[0] + g.b![0]) / 2) * t.meta.mLat - z) < 3) : undefined;
+export const ladderLook = (t: Terrain, x: number, z: number) => t.region.id === 'alps' ? RIDGE_GEAR.find((g) => { if (!g.rust && !g.log) return false; const [a, b] = gearEnds(t, g); return Math.hypot((a.x + b.x) / 2 - x, (a.z + b.z) / 2 - z) < 3; }) : undefined;
 
 export function applyRidgeGear(t: Terrain, paths: { pts: TrailPt[]; oneway?: unknown }[]) {
-  const ll = ([lat, lon]: LL) => ({ x: (lon - t.meta.lonW) * t.meta.mLon, z: (t.meta.latN - lat) * t.meta.mLat });
   const list = paths.filter((q) => !q.oneway);
   // 急なだけの所は、鎖のない岩場
   for (const tr of list) for (const p of tr.pts) if (ridgeRoute(t, p) && p.chain) p.rock = true;
   for (const g of RIDGE_GEAR) {
-    const a = ll(g.a);
+    const [a, b] = gearEnds(t, g);
     if (g.kind === 'chain') {
-      const b = ll(g.b!), len = Math.hypot(a.x - b.x, a.z - b.z) * 1.12 + 8;
+      const len = Math.hypot(a.x - b.x, a.z - b.z) * 1.12 + 8;
       for (const tr of list) for (const p of tr.pts) if (Math.hypot(p.x - a.x, p.z - a.z) + Math.hypot(p.x - b.x, p.z - b.z) < len) { p.chain = true; p.rock = false; }
       continue;
     }
     // 下と上の端が決まっているハシゴ
-    if (g.b) {
-      const b = ll(g.b), at = (P: TrailPt[], q: { x: number; z: number }) => P.findIndex((p) => Math.hypot(p.x - q.x, p.z - q.z) < 0.6);
+    if (g.b || g.on) {
+      const at = (P: TrailPt[], q: { x: number; z: number }) => P.findIndex((p) => Math.hypot(p.x - q.x, p.z - q.z) < 0.6);
       for (const tr of list) {
         const i = at(tr.pts, a), j = at(tr.pts, b);
         if (g.alone && i >= 0) for (const p of tr.pts) if (p.chain && !p.feat && Math.hypot(p.x - a.x, p.z - a.z) < 20) p.chain = false;

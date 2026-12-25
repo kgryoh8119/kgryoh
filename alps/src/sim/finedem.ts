@@ -29,6 +29,8 @@ export interface FineDem {
   w: Uint8Array;
   /** 1 m 標高がなく、5 m 標高だけで作った */
   dem5?: boolean;
+  /** ハシゴを立てかけるために作った岩の段（測量の値ではない） */
+  made?: boolean;
 }
 
 

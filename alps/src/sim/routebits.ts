@@ -42,9 +42,9 @@ const PAINT: readonly At[] = [
  * stick 石で囲んで立てた白木の棒と、小さな板　seat 背のない長い木のベンチ　desk 木の机
  * board 字の板（柱つき。hang は壁に掛けた、柱のない板）　mark 太い木の柱の名札　nobori のぼり　postbox 登山ポスト　sankaku 石で囲んだ三角点　logrow 土留めの丸太　cairn 石を積んだ塔の上に黒い鉄の柱と札　pylon 送電線の鉄塔（len は脚の間隔）　drum 円筒のトイレ　natural 自然石に板　cable 荷揚げケーブル（2 本の線）
  * gate 林道の門（灰色の柱 2 本と、黄色い帯の低い鉄の扉）　net 青緑の獣よけの網　trisign 三角形の大きな木の看板　depot 小屋へ運ぶ水の置き場
- * falls 岩の壁を落ちる細い滝　statue 台の上の銅像　treetag マツの幹に付けた札　stake 赤い杭
+ * relief 岩に埋めた、横顔の浮き彫りの銅板（字は入れない）　falls 岩の壁を落ちる細い滝　statue 台の上の銅像　treetag マツの幹に付けた札　stake 赤い杭
  */
-export type RouteBitKind = 'gate' | 'net' | 'trisign' | 'depot' | 'falls' | 'statue' | 'treetag' | 'stake' | 'stick' | 'seat' | 'desk' | 'board' | 'mark' | 'nobori' | 'postbox' | 'sankaku' | 'logrow' | 'cable' | 'num' | 'low' | 'log' | 'pillar' | 'guide' | 'fence' | 'tap' | 'gabion' | 'wall' | 'plank' | 'paint' | 'cairn' | 'pylon' | 'drum' | 'natural';
+export type RouteBitKind = 'gate' | 'net' | 'trisign' | 'depot' | 'falls' | 'statue' | 'treetag' | 'relief' | 'stake' | 'stick' | 'seat' | 'desk' | 'board' | 'mark' | 'nobori' | 'postbox' | 'sankaku' | 'logrow' | 'cable' | 'num' | 'low' | 'log' | 'pillar' | 'guide' | 'fence' | 'tap' | 'gabion' | 'wall' | 'plank' | 'paint' | 'cairn' | 'pylon' | 'drum' | 'natural';
 /** yaw は正面の向き（道の側）。長い物（len）は、正面に向かって横に長い */
 export interface RouteBit { /** この小屋が開いている日だけ出す */ hut?: string; kind: RouteBitKind; x: number; z: number; yaw: number; len: number; text?: string; /** 壁に掛けた板（柱なし） */ hang?: boolean; /** 板の地の色 */ look?: BoardLook; /** 板の高さ（m）と、まん中の地面からの高さ */ h?: number; up?: number; /** ケーブル：両端の標高 */ y0?: number; y1?: number }
 export type BoardLook = 'green' | 'brown' | 'wood' | 'white' | 'yellow' | 'red' | 'warn' | 'plate';
@@ -109,6 +109,13 @@ const DEFS: Record<string, Def[]> = {
     { kind: 'board', at: [35.445042, 139.154593, 61], off: 2.1, on: 1.6, len: 1, h: 0.66, up: 1.45, face: 275, look: 'warn', text: 'ご注意！\n小丸尾根方面は\n遭難の多い道です' },
   ],
   alps: [
+    // 表銀座と東鎌尾根：切通岩の銅のレリーフ、赤岩岳の小さい札、つづら折りの上の平場の札、水俣乗越の丸太のベンチ（物は確か。位置は ±40 m、赤岩岳は ±150 m の推定）
+    { kind: 'relief', at: [36.368123, 137.702749, 222], off: -1.95, len: 1.5, h: 1.75, face: 322 },
+    { kind: 'board', at: [36.346591, 137.685384, 180], off: 1.4, len: 0.5, h: 0.17, up: 0.85, face: 60, look: 'wood', text: '赤岩岳' },
+    { kind: 'board', at: [36.337480, 137.662246, 90], off: -1.5, len: 0.85, h: 0.19, up: 1.2, face: 200, look: 'wood', text: '← ヒュッテ大槍 40分' },
+    { kind: 'log', at: [36.336875, 137.670150, 97], off: -1.75, on: -2.6 }, { kind: 'log', at: [36.336875, 137.670150, 97], off: 1.8, on: 0.6 },
+    // 東鎌尾根：細い尾根の両わきの、丸太の土留め
+    ...[-1, 1].flatMap((s) => [...[0, 4, 8, 12, 16].map((on): Def => ({ kind: 'logrow', bend: true, at: [36.337263, 137.665602, 82], off: s * 0.95, on: -on - 2, len: 3.9 })), { kind: 'logrow', bend: true, at: [36.337462, 137.666039, 23], off: s * 0.95, on: 2.4, len: 3.9 } as Def]),
     // 二ノ俣橋の先：川の側に、金網へ石を詰めた護岸 約 30 m
     ...[-13.5, -10.5, -7.5, -4.5, -1.5, 1.5, 4.5, 7.5, 10.5, 13.5].map((on): Def => ({ kind: 'gabion', at: [36.315886, 137.693993, 260], off: -1.75, on, len: 3 })),
     // 槍沢ロッヂの下：低い石積みの平らな広場と、丸太のベンチ
@@ -163,6 +170,9 @@ export const ROUTE_YARDS: { region: string; at: At; off: number; on: number; hw:
   { region: 'tanzawa', at: [35.418070, 139.162262, 356], off: 2.8, on: 0, hw: 1.3, hd: 2.7, dy: -0.35 },
   // 槍沢ロッヂの下の、低い石積みの広場（谷側へ張り出す）
   { region: 'alps', at: [36.318227, 137.683238, 305], off: -3.4, on: 0, hw: 1.8, hd: 3.6, dy: -0.3 },
+  // 水俣乗越と、つづら折りの上の平場
+  { region: 'alps', at: [36.336875, 137.670150, 97], off: 0, on: -1, hw: 2.3, hd: 4, dy: 0 },
+  { region: 'alps', at: [36.337480, 137.662246, 90], off: 0, on: 0, hw: 2, hd: 3, dy: 0 },
   // 燕山荘のテント場：北へゆるく下る段（空中写真の白い砂地。高さと傾きは推定）
   { region: 'alps', at: [36.40016, 137.71544, 0], off: 3.4, on: 9, hw: 5.2, hd: 10, dy: -3, g: -0.2 },
 ];
@@ -201,6 +211,7 @@ export function bitSolid(q: RouteBit): [hw: number, hd: number] | null {
     case 'depot': return [q.len / 2, 0.6];
     case 'falls': return [q.len / 2 + 0.3, 0.7];
     case 'statue': return [0.5, 0.5];
+    case 'relief': return [q.len / 2, 0.55];
     case 'treetag': return [0.2, 0.2];
     case 'stake': return [0.05, 0.05];
     default: return null;

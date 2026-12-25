@@ -326,6 +326,62 @@ const DETAILED: Record<string, HutSite> = {
       { e: 3.7, s: -6.2, L: 9.6, W: 4, az: 128, kind: 'gravel', dy: -0.12, rail: false, bare: true },
     ],
   },
+  // ここから 5 軒は表銀座と東鎌尾根。棟の並びと大きさは空中写真の屋根（±1.5 m）、床の高さは DEM5A のならした地面から。
+  // 壁・窓・入口は記録の写真から。階の高さ・奥行きの細かな所・窓の数は推定
+  // 殺生小屋：約 39×11 m の長い棟。北西の端は庭と同じ高さの平屋、南東は地面が 2.7 m 下がって 2 階建てになる。
+  // 谷側（南西）の壁を、斜めに立てかけた太い丸太が並んで支える。赤い縦筋の屋根、からし色の横板、玄関の張り出しが 2 つ
+  殺生小屋: {
+    lat: 36.338693, lon: 137.650646, kind: 'board', wall: [168, 124, 56], trim: WHITE, roof: [176, 66, 58], style: 'route',
+    blocks: [
+      { e: 0, s: -0.9, L: 38.6, W: 11.1, az: 125, fl: 1, main: true, front: 215, below: 1, y: 2864.5, pitch: 0.4, part: 'main' },
+      { e: 13.8, s: 0.7, L: 12.6, W: 5.4, az: 125, fl: 1, front: 305, y: 2862, pitch: 0.36, part: 'wing' },
+      { e: 19.1, s: -1.3, L: 8.3, W: 4.8, az: 125, fl: 1, small: true, front: 35, y: 2862, pitch: 0.4 },
+      { e: -14.8, s: 4.7, L: 9.5, W: 4.3, az: 125, fl: 1, small: true, front: 35, y: 2863.9, pitch: 0.4 },
+      { e: -24.3, s: -1, L: 4.6, W: 4.3, az: 125, fl: 1, small: true, front: 35, y: 2863.7, pitch: 0.45 },
+    ],
+  },
+  // ヒュッテ大槍：稜線の南のならした所に、段違いの平屋の切妻が一列に続く。全体で約 43×10 m。入口は稜線の側（北東）で、
+  // 前へ出たまん中の棟の左の端が引っこんでいる。空中写真は地図の登山道と東へ 9 m・南へ 17 m ずれるので、DEM5A のならした所に合わせて戻した
+  ヒュッテ大槍: {
+    lat: 36.338024, lon: 137.655139, kind: 'board', wall: [104, 56, 48], trim: WHITE, roof: [186, 70, 66], style: 'route',
+    blocks: [
+      { e: 7.6, s: 2.9, L: 10, W: 12.4, az: 121.5, ridge: 'L', fl: 1, main: true, front: 31.5, y: 2875.1, pitch: 0.34, part: 'main' },
+      { e: -3.2, s: -1.9, L: 13.5, W: 9, az: 121.5, fl: 1, front: 31.5, y: 2875.1, pitch: 0.34, part: 'west' },
+      { e: 15.9, s: 9.4, L: 11, W: 10.4, az: 121.5, ridge: 'L', fl: 1, front: 31.5, y: 2875.1, pitch: 0.34, part: 'east' },
+      { e: -11.3, s: -6.9, L: 5.5, W: 9, az: 121.5, ridge: 'L', fl: 1, front: 31.5, y: 2875.6, pitch: 0.34, part: 'nw' },
+      { e: 21.4, s: 13.5, L: 3, W: 8, az: 121.5, ridge: 'L', fl: 1, front: 31.5, y: 2875, pitch: 0.34, part: 'tail' },
+    ],
+  },
+  // ヒュッテ西岳：約 22×11 m の平屋。北の妻が正面に見え、東の屋根が低く長く下りて、その北の端が玄関のひさしになる。からし色の横板
+  ヒュッテ西岳: {
+    lat: 36.335661, lon: 137.680006, kind: 'board', wall: [178, 126, 56], trim: DARK, roof: [180, 64, 70], style: 'route',
+    blocks: [
+      { e: 0.3, s: 0.4, L: 21.6, W: 11.2, az: 1, fl: 1, main: true, front: 1, y: 2680.4, pitch: 0.5, part: 'main' },
+      { e: -0.4, s: 19, L: 8.3, W: 5.8, az: 1, fl: 1, front: 271, y: 2680.2, pitch: 0.42, part: 'annex' },
+      { e: 11.4, s: -16.3, L: 9, W: 3.2, az: 35, fl: 1, small: true, front: 305, pitch: 0.45, part: 'wc' },
+    ],
+  },
+  // 大天荘：北に、黒に近い焦げ茶の 2 階建て。南に、屋根が地面の近くまで下りる低い棟。入口は 2 棟のあいだ（南東の広場から入る）。
+  // 地図の道と空中写真のずれのぶん、棟の並びごと南西へ 3.7 m 寄せた
+  大天荘: {
+    lat: 36.363764, lon: 137.703103, kind: 'board', wall: [62, 50, 46], trim: WHITE, roof: [182, 78, 72], style: 'route',
+    blocks: [
+      { e: -3.2, s: -6, L: 12, W: 10, az: 128, fl: 2, main: true, front: 128, y: 2875.4, pitch: 0.34, part: 'main' },
+      { e: -17.2, s: 5.2, L: 13.5, W: 13, az: 128, fl: 1, front: 128, y: 2874.7, pitch: 0.5, part: 'south' },
+      { e: -11.6, s: 15.4, L: 6.5, W: 5, az: 128, fl: 1, small: true, front: 128, y: 2874.6, pitch: 0.42 },
+      { e: -1, s: 28.5, L: 7.7, W: 5.3, az: 129, fl: 1, small: true, front: 39, y: 2873.8, pitch: 0.42 },
+    ],
+  },
+  // 大天井ヒュッテ：鞍部のならした砂地に、黒い板壁の棟。手前（南西）に低い張り出しがあり、その東の角が明るい木の玄関
+  大天井ヒュッテ: {
+    lat: 36.362905, lon: 137.695641, kind: 'board', wall: [54, 52, 52], trim: DARK, roof: [190, 66, 58], style: 'route',
+    blocks: [
+      { e: 0, s: -1, L: 17, W: 9, az: 149, fl: 1, main: true, front: 239, y: 2644.6, pitch: 0.36, part: 'main' },
+      { e: -4.5, s: 5.5, L: 9.8, W: 5.4, az: 149, fl: 1, front: 239, y: 2644.6, part: 'front' },
+      { e: -13.1, s: -6.7, L: 11.4, W: 3.5, az: 86, fl: 1, small: true, front: 176, y: 2644.9, pitch: 0.4 },
+      { e: 2.2, s: -14.2, L: 11.2, W: 3.9, az: 156, fl: 1, small: true, front: 246, pitch: 0.4 },
+    ],
+  },
   // 地理院の建物の外形がないので、空中写真の屋根から（雪の時期の写真。赤い屋根の端が見える）。階数・壁の色・入口は推定
   黒部五郎小舎: {
     lat: 36.38965, lon: 137.5657, kind: 'board', wall: [116, 78, 54], trim: DARK, roof: [178, 72, 68],
@@ -345,17 +401,16 @@ const PLAIN: Record<string, { roof: Rgb; wall?: Rgb; fl?: number }> = {
   雲ノ平山荘: { roof: [112, 62, 48], wall: [92, 72, 58], fl: 2 },
   水晶小屋: { roof: [132, 70, 58] }, 三俣山荘: { roof: [168, 84, 62], fl: 2 }, 双六小屋: { roof: [172, 60, 62], fl: 2 },
   鏡平山荘: { roof: [172, 66, 76], fl: 2 }, ワサビ平小屋: { roof: [180, 78, 72], fl: 2 }, 槍平小屋: { roof: [172, 76, 74], fl: 2 },
-  殺生小屋: { roof: [172, 62, 52], fl: 2 }, ヒュッテ大槍: { roof: [180, 88, 84], fl: 2 }, 岳沢小屋: { roof: [172, 60, 58] },
-  晴嵐荘: { roof: [104, 124, 134] }, ヒュッテ西岳: { roof: [186, 88, 90], fl: 2 }, 湯俣山荘: { roof: [150, 74, 66] },
-  大天井ヒュッテ: { roof: [186, 84, 58] }, 
-  徳澤園: { roof: [150, 86, 74], fl: 2 }, 徳沢ロッヂ: { roof: [92, 88, 98], fl: 2 }, 大天荘: { roof: [178, 92, 66], fl: 2 },
+  岳沢小屋: { roof: [172, 60, 58] },
+  晴嵐荘: { roof: [104, 124, 134] }, 湯俣山荘: { roof: [150, 74, 66] },
+  徳澤園: { roof: [150, 86, 74], fl: 2 }, 徳沢ロッヂ: { roof: [92, 88, 98], fl: 2 },
   常念小屋: { roof: [184, 92, 64], fl: 2 }, 蝶ヶ岳ヒュッテ: { roof: [188, 96, 70], fl: 2 },
   大滝山荘: { roof: [112, 90, 78] },
   焼岳小屋: { roof: [86, 142, 124], wall: [104, 78, 56] }, 徳本峠小屋: { roof: [170, 104, 78], wall: [98, 72, 52], fl: 2 }, 岩魚留小屋: { roof: [96, 88, 80], wall: [92, 72, 54] },
 };
 const WALLS: Rgb[] = [[112, 80, 54], [118, 62, 48], [92, 70, 54], [138, 104, 74]];
 /** 地理院の注記の名前 → 小屋の名前 */
-const GSI_NAME: Record<string, string> = { 槍沢ロッヂ: '槍沢ロッジ', 徳澤園: '徳沢園', 横尾避難小屋: '避難小屋#1' };
+const GSI_NAME: Record<string, string> = { 槍沢ロッヂ: '槍沢ロッジ', 徳澤園: '徳沢園', 殺生小屋: '殺生ヒュッテ', 横尾避難小屋: '避難小屋#1' };
 
 /** 外形は地理院のデータのまま、棟ごとの形と色だけを作り分ける小屋（番号は外形の順） */
 const OWN_LOOK: Record<string, { site: Partial<HutSite>; parts: Record<number, Partial<SiteBlock>> }> = {
@@ -370,7 +425,7 @@ export function hutSite(name: string): HutSite | null {
   /** 公式の名前 */
   const key = Object.keys(GSI_NAME).find((k) => GSI_NAME[k] === name) ?? name;
   if (DETAILED[key]) return DETAILED[key];
-  const g = HUT_GSI[GSI_NAME[name] ?? name];
+  const g = HUT_GSI[GSI_NAME[name] ?? name] ?? HUT_GSI[key];
   if (!g) return null;
   const pl = PLAIN[key];
   const shelter = /避難小屋/.test(name);
@@ -418,6 +473,8 @@ export const HELIPADS: Record<string, PadSite> = {
   涸沢ヒュッテ: { lat: 36.29335, lon: 137.662654, style: 'painted', r: 7, sure: 'verified' },
   // 小屋の東の前の砂礫の広場に、木で組んだ H（写真）。位置は写真の向きからで ±5 m
   南岳小屋: { lat: 36.31676, lon: 137.6507, style: 'planks', r: 5.5, sure: 'estimated' },
+  // 小屋の南東の先（写真の注記）。空中写真はずれが大きいので、道と小屋のあいだのなだらかな所に置いた（±10 m の推定）。印は確かめられない
+  ヒュッテ大槍: { lat: 36.338051, lon: 137.655485, style: 'gravel', r: 4, sure: 'estimated' },
   // 小屋の南東のならした所。記録に「ヘリポートは翌朝 6 時までに撤収」とあり、テントも張る
   西穂山荘: { lat: 36.265307, lon: 137.617945, style: 'gravel', r: 6, sure: 'estimated', clear: 9, shared: true },
 };

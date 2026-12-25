@@ -148,6 +148,8 @@ function cellColor(t: Terrain, pals: Pal, i: number, slope: number, out: number[
   // 燕岳：白い花こう岩の砂れき
   const gr = g === S.WATER ? 0 : graniteAt(t, (i % t.nx) * t.cell, Math.floor(i / t.nx) * t.cell);
   if (gr > 0) c = mix3(c, GRANITE, gr * 0.92);
+  // 東鎌尾根の三連ハシゴのあたり：赤茶の岩と崩れた斜面（範囲は推定）
+  if (t.kappa && (g === S.ROCK || g === S.SCREE)) { const d = Math.hypot(((i % t.nx) * t.cell - 9228) / 95, (Math.floor(i / t.nx) * t.cell - 9560) / 45); if (d < 1.3) c = mix3(c, RUDDY, 0.6 * (1 - smoothstep(0.7, 1.3, d))); }
   const k = gr > 0.5 ? 0.95 + r * 0.1 : 0.9 + r * 0.2;
   out[0] = c[0] * k; out[1] = c[1] * k; out[2] = c[2] * k;
   // 岩：格子ごとに少し茶色・紫がかった灰色に振る（一色の岩壁にしない）
@@ -189,6 +191,7 @@ const OKU_BED: RGB = C(126, 122, 94), OKU_DEEP: RGB = C(58, 72, 56);
 /** 湿原：スゲの枯れ葉、水のしみた泥 */
 const SEDGE: RGB = C(150, 142, 88), BOG: RGB = C(74, 82, 50);
 /** 富士山の赤い砂れき（スコリア）と黒い砂れき */
+const RUDDY: RGB = C(140, 98, 76);
 const LAVA_RED: RGB = C(122, 74, 58), LAVA_BLACK: RGB = C(62, 56, 56);
 /** 沢の白い石・苔・杉やヒノキの枯れ葉 */
 const BED_STONE: RGB = C(148, 144, 133), MOSS: RGB = C(74, 96, 40), NEEDLES: RGB = C(118, 84, 52);

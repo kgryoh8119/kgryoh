@@ -14,7 +14,7 @@ import { clamp, smoothstep } from './noise.ts';
 import { TONO_AT, practiceOf } from './practice.ts';
 import { layoutTono, tonoOpen, type Tono } from './tonodake.ts';
 import type { RegionId } from './regions.ts';
-import { STEPS, TRIPLE } from './alpsgear.ts';
+import { RISERS, STEPS } from './alpsgear.ts';
 import { ownerOf } from './hutopen.ts';
 import { SEAT_GAP, routeSolids, terracesOf } from './routehuts.ts';
 import { summitSolids } from './summits.ts';
@@ -602,12 +602,18 @@ export function addLandmarks(t: Terrain) {
         M.crops.push({ x: q.x + q.dx * s - q.dz * r, z: q.z + q.dz * s + q.dx * r, s: k, seed: 1000 + j * 40 + i });
       }
     });
-    // 東鎌尾根の三連ハシゴの壁：ハシゴの両わきの角ばった岩と、上の岩の塔（形と数は推定）
-    for (let i = 0; i < 84; i++) {
-      const s = -7 + 17 * hash(i, 7, 81), r = (1.5 + 8 * hash(i, 7, 82) ** 1.3) * (i & 1 ? 1 : -1);
-      M.crops.push({ x: TRIPLE.x + TRIPLE.dx * s - TRIPLE.dz * r, z: TRIPLE.z + TRIPLE.dz * s + TRIPLE.dx * r, s: 0.5 + 1.1 * hash(i, 7, 83), seed: 900 + i });
-    }
-    for (const [s, r, k] of [[8.5, -3.4, 2.6], [9.6, -4.6, 2], [7.4, -4.8, 1.8]] as const) M.crops.push({ x: TRIPLE.x + TRIPLE.dx * s - TRIPLE.dz * r, z: TRIPLE.z + TRIPLE.dz * s + TRIPLE.dx * r, s: k, seed: 960 + Math.round(k * 10) });
+    // 東鎌尾根・西岳・切通岩のハシゴの壁：両わきの角ばった岩（形と数は推定）
+    RISERS.forEach((q, j) => {
+      const [, a, b] = q.P, l = Math.hypot(b[0] - a[0], b[1] - a[1]), dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l, big = l > 5;
+      for (let i = 0; i < (big ? 84 : 20); i++) {
+        const k = big ? 0.5 + 1.1 * hash(i, 7, 83) : 0.4 + 0.75 * hash(i, j, 193), s = -1.2 + (l + 2.6) * hash(i, j, 191), r = (0.75 + k + (big ? 8 : 3.4) * hash(i, j, 192) ** 1.3) * (i & 1 ? 1 : -1);
+        M.crops.push({ x: a[0] + dx * s - dz * r, z: a[1] + dz * s + dx * r, s: k, seed: 1200 + j * 90 + i });
+      }
+      // 切通岩：切れ込みの両がわの、角ばった大岩（形と寸法は推定）
+      if (q.name === '切通岩のハシゴ') for (const [s, r, k] of [[2.6, 3.9, 2.3], [5.4, 4.2, 2.6], [0.4, 4.4, 1.8], [3.4, -3.4, 2], [6.2, -3.6, 2.3], [8.6, 3.6, 1.7], [-6, -4.6, 3], [-9.4, -4.4, 2.4], [-13, -4.2, 2.1], [-4, 3.2, 1.4], [-10, 3, 1.3], [-16, 3.4, 1.7]] as const) M.crops.push({ x: a[0] + dx * s - dz * r, z: a[1] + dz * s + dx * r, s: k, seed: 2600 + Math.round(s * 10) });
+      // 三連ハシゴの上の岩の塔
+      if (big) for (const [s, r, k] of [[l + 3.8, -3.4, 2.6], [l + 4.9, -4.6, 2], [l + 2.7, -4.8, 1.8]] as const) M.crops.push({ x: a[0] + dx * s - dz * r, z: a[1] + dz * s + dx * r, s: k, seed: 960 + Math.round(k * 10) });
+    });
   }
   for (const q of def.stones ?? []) { const p = xz(q.at); M.crops.push({ ...p, s: q.s, seed: Math.round(p.x) }); }
   for (const q of def.posts ?? []) {
