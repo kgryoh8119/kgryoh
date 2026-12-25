@@ -1519,7 +1519,9 @@ export function hutLocal(hb: HutBox, x: number, z: number): [number, number] {
 
 export const insideHut = (hb: HutBox, x: number, z: number, m = 0) => {
   const [u, v] = hutLocal(hb, x, z);
-  return Math.abs(u) < hb.hw + m && Math.abs(v) < hb.hd + m;
+  if (Math.abs(u) >= hb.hw + m || Math.abs(v) >= hb.hd + m) return false;
+  // L 字の棟の、建物のない角
+  return !hb.block?.def.nook?.some(([a, b, c, d]) => (a <= -hb.hw + 0.1 || u > a + m) && (b >= hb.hw - 0.1 || u < b - m) && (c <= -hb.hd + 0.1 || v > c + m) && (d >= hb.hd - 0.1 || v < d - m));
 };
 
 /** 崩落：地形をえぐる（高さの格子は変えず、くぼみを足す） */

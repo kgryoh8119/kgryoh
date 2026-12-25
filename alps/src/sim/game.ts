@@ -926,7 +926,8 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
     const sn = Math.sin(hbx.rot), cs = Math.cos(hbx.rot);
     nx = hbx.x + u2 * cs + v2 * sn;
     nz = hbx.z - u2 * sn + v2 * cs;
-    if (insideHut(hbx, nx, nz, 0.4) || Math.hypot(nx - p.x, nz - p.z) < 1e-3) { nx = p.x; nz = p.z; p.blocked = hbx.placeId ? '山小屋の壁' : '建物の壁'; }
+    // 押し出した先が遠い（L 字の角の中から奥の壁に当たった）ときも、その場に止まる
+    if (insideHut(hbx, nx, nz, 0.4) || Math.hypot(nx - p.x, nz - p.z) < 1e-3 || (hbx.block?.def.nook && Math.hypot(nx - p.x, nz - p.z) > 1.2)) { nx = p.x; nz = p.z; p.blocked = hbx.placeId ? '山小屋の壁' : '建物の壁'; }
   }
   // 棟どうしがつながる小屋では、押し出した先が別の棟の中になることがある
   if (hutsNear(t, nx, nz, 10).some((h) => insideHut(h, nx, nz, 0.39))) { nx = p.x; nz = p.z; p.blocked = '山小屋の壁'; }

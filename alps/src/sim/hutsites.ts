@@ -39,6 +39,8 @@ export interface SiteBlock {
   small?: boolean;
   /** 名前の看板を付ける棟（なければ本館） */
   board?: boolean;
+  /** L 字の棟の、建物のない角（棟のまん中から、幅の向き u0, u1・長さの向き v0, v1、m）。中へ歩いて入れる */
+  nook?: [number, number, number, number][];
   /** 棟の役（style: 'route' の描き分け。render/routehuts.ts） */
   part?: string;
   // ---- ここから下は、棟ごとに作り分ける小屋（HutSite.style）だけ。描き方は render/yarisanso.ts
@@ -356,7 +358,7 @@ const DETAILED: Record<string, HutSite> = {
   ヒュッテ西岳: {
     lat: 36.335661, lon: 137.680006, kind: 'board', wall: [178, 126, 56], trim: DARK, roof: [180, 64, 70], style: 'route',
     blocks: [
-      { e: 0.3, s: 0.4, L: 21.6, W: 11.2, az: 1, fl: 1, main: true, front: 1, y: 2680.4, pitch: 0.5, part: 'main' },
+      { e: 0.3, s: 0.4, L: 21.6, W: 11.2, az: 1, fl: 1, main: true, front: 1, y: 2680.4, pitch: 0.5, part: 'main', nook: [[-5.6, -2.5, 5.6, 10.8], [2.9, 5.6, -10.8, -7.8]] },
       { e: -0.4, s: 19, L: 8.3, W: 5.8, az: 1, fl: 1, front: 271, y: 2680.2, pitch: 0.42, part: 'annex' },
       { e: 11.4, s: -16.3, L: 9, W: 3.2, az: 35, fl: 1, small: true, front: 305, pitch: 0.45, part: 'wc' },
     ],

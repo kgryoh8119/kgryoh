@@ -89,6 +89,8 @@ describe('小屋の置き方', () => {
       const lowest = (u0: number, v0: number) => { let y = Infinity; for (let k = 0; k < P.count; k++) if (Math.abs(P.getX(k) - u0) < 0.9 && Math.abs(P.getZ(k) - v0) < 0.9) y = Math.min(y, P.getY(k)); return y; };
       for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
         const u = a * hb.hw, v = b * hb.hd, g = heightAt(t, hb.x + u * cs + v * sn, hb.z - u * sn + v * cs);
+        // L 字の棟の、建物のない角は見ない
+        if (!insideHut(hb, hb.x + (u * cs + v * sn) * 0.98, hb.z + (-u * sn + v * cs) * 0.98)) continue;
         if (lowest(u, v) > g - 0.05) bad.push(`${label(hb)} ${(lowest(u, v) - g).toFixed(1)} m`);
       }
       geo.dispose();
