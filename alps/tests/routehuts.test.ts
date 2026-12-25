@@ -59,7 +59,7 @@ describe('2 つのルートの小屋', () => {
       }
     }
     expect(n).toEqual({ '合戦小屋:main': 4, nakabusa: 2, '槍沢ロッヂ:main': 5, '徳澤園:honkan': 2, myojinkan: 4, 見晴茶屋: 5, 駒止茶屋: 2, 堀山の家: 8, 花立山荘: 4, kannon: 2, kannonwc: 5, tanbase: 2, 谷川岳肩ノ小屋: 2, 鍋割山荘: 2, sonannex: 4,
-      '殺生小屋:main': 22, 'ヒュッテ大槍:west': 2, 'ヒュッテ西岳:main': 4, '大天荘:main': 6, '大天井ヒュッテ:front': 5 });
+      '殺生小屋:main': 22, 'ヒュッテ大槍:west': 2, 'ヒュッテ西岳:main': 4, '大天荘:main': 6, '大天井ヒュッテ:front': 5, '岳沢小屋:main': 13 });
   });
   it('堀山の家に着くと、火災の前の姿だと知らせる。2 回目は出ない', () => {
     const s = newGame({ terrain: cloneTerrain(T.tanzawa), stops: ['見晴茶屋', '花立山荘'], season: 'summer', weather: 'clear', startHour: 9, seed: 3, hazard: 0 }), h = placeByName(T.tanzawa, '堀山の家')!;
@@ -77,8 +77,8 @@ describe('2 つのルートの道ばたの物', () => {
     expect(kinds('tanzawa')).toEqual({ num: 46, low: 7, pillar: 2, guide: 1, fence: 1, tap: 1, gate: 1, net: 26, logrow: 27, trisign: 1, statue: 1, depot: 1, falls: 1, stake: 1, treetag: 1, board: 7 });
     const { paint, cable, ...rest } = kinds('alps');
     // mark から logrow までは合戦尾根と燕岳（板は 4 枚、丸太は 8 本）。残りの板 10 枚と stick・seat・desk は、横尾〜涸沢〜北穂高岳。
-    // relief・log 2 本・板 2 枚・logrow 12 本は、表銀座と東鎌尾根
-    expect(rest).toEqual({ gabion: 10, relief: 1, log: 4, wall: 1, plank: 1, mark: 1, postbox: 1, board: 16, nobori: 1, sankaku: 1, logrow: 20, stick: 2, seat: 2, desk: 1 });
+    // relief・log 2 本・板 2 枚・logrow 12 本は、表銀座と東鎌尾根。disc（番号札）から後ろと板 5 枚・stick 1 本は、岳沢と穂高の稜線
+    expect(rest).toEqual({ gabion: 10, relief: 1, log: 4, wall: 1, plank: 1, mark: 1, postbox: 1, board: 21, nobori: 1, sankaku: 1, logrow: 20, stick: 3, seat: 2, desk: 1, disc: 10, letters: 3, blades: 8, brace: 1, pegs: 3, ring: 1 });
     expect(kinds('tanigawa')).toEqual({ cairn: 1, drum: 3, stick: 4, natural: 1, pylon: 1, board: 7 });
     expect(cable).toBe(32);
     expect(paint).toBeGreaterThan(40);
@@ -91,6 +91,8 @@ describe('2 つのルートの道ばたの物', () => {
       const t = T[r], d = trailDistAt(t, q.x, q.z), n = `${q.kind} ${q.text ?? ''} ${q.x.toFixed(0)},${q.z.toFixed(0)} ${d.toFixed(2)}`;
       // 谷川岳の肩の広場のケルン、小屋の壁の板とトイレは、道から離れている
       expect(d, n).toBeLessThan(r === 'tanigawa' ? 25 : 7);
+      // チムニーに打った足場の金具と、馬の背の薄い岩は、手足をかけて登る物なので、道の上にある
+      if (q.kind === 'pegs' || q.kind === 'blades') { expect(d, n).toBeLessThan(0.5); expect(bitSolid(q), n).toBeNull(); continue; }
       if (q.kind !== 'plank') expect(d, n).toBeGreaterThan(0.8);
       expect([...t.huts, ...t.blds.filter((b) => b.label !== 'statue')].some((h) => insideHut(h, q.x, q.z)), n).toBe(false);
       // 標高（1462M・2350米・3000m）は数字でよい

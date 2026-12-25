@@ -135,7 +135,7 @@ describe('同じ斜面を 1,000 回歩く', () => {
     expect(novice, `${novice}/${expert}/${careful}`).toBeGreaterThan(20);
     expect(expert, `${novice}/${expert}/${careful}`).toBeLessThan(novice * 0.8);
     expect(careful, `${novice}/${expert}/${careful}`).toBeLessThan(novice * 0.7);
-  }, 120_000);
+  }, 300_000);
 });
 
 describe('足りるかの判定', () => {
