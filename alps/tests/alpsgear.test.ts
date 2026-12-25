@@ -29,7 +29,8 @@ describe('木道と階段', () => {
     const [lx, lz] = fromLonLat(t, 137.74076, 36.31919);
     expect(feats(lx, lz, 15, 'ladder')).toBeGreaterThanOrEqual(2);
     // ハシゴは岩の段に立てかける：寝ていない（45 度くらいより急）
-    for (const q of STEPS) expect(heightBase(t, q.x + q.dx * 2.2, q.z + q.dz * 2.2) - heightBase(t, q.x - q.dx * 2.2, q.z - q.dz * 2.2)).toBeGreaterThan(4.2);
+    // 短い丸太のハシゴ（half のある物）は、その長さの中で
+    for (const q of STEPS) { const r = q.half ?? 2.2; expect(heightBase(t, q.x + q.dx * r, q.z + q.dz * r) - heightBase(t, q.x - q.dx * r, q.z - q.dz * r), `${q.x},${q.z}`).toBeGreaterThan(r * 1.9); }
   });
   it('徳沢・横尾の砂利の道には、木道がない', () => {
     for (const n of ['徳澤園', '横尾山荘']) { const p = placeByName(t, n)!; expect(feats(p.x, p.z, 400, 'board'), n).toBe(0); }
