@@ -12,7 +12,7 @@ const R = 78, SP = 2.3, CAP = 900, MOVE = 20;
 
 export function createRidgeCrags() {
   const group = new THREE.Group();
-  const mat = patchMaterial(new THREE.MeshLambertMaterial({ flatShading: true }), { key: 'crag', fade: true, fadeR: 0.45 });
+  const mat = patchMaterial(new THREE.MeshLambertMaterial({ flatShading: true }), { key: 'crag', wet: 0.7, fade: true, fadeR: 0.45 });
   const meshes = [blockGeo(11, 0.7), blockGeo(12, 0.9)].map((g) => {
     const m = new THREE.InstancedMesh(g, mat, CAP);
     m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 3), 3);

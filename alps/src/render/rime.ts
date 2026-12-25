@@ -33,7 +33,7 @@ function feather(seed: number): THREE.BufferGeometry {
 }
 
 export function createRime() {
-  const mat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: 0x223040, emissiveIntensity: 0.5 }), { key: 'rime' });
+  const mat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: 0x223040, emissiveIntensity: 0.5 }), { key: 'rime', fresh: 'off' });
   const group = new THREE.Group();
   const kinds = [feather(1), feather(2)].map((g) => { const m = new THREE.InstancedMesh(g, mat, CAP / 2); m.count = 0; m.frustumCulled = false; m.layers.set(LAYER_NEAR); m.receiveShadow = true; group.add(m); return m; });
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), Pp = new THREE.Vector3(), Sc = new THREE.Vector3(), I = new THREE.Matrix4(), N = new THREE.Vector3(), B = new THREE.Box3(), A = new THREE.Vector3(), D = new THREE.Vector3(), F = new THREE.Vector3();

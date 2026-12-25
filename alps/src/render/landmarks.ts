@@ -478,7 +478,7 @@ export function createLandmarks(): Landmarks {
   const near = new THREE.Mesh(new THREE.BufferGeometry(), matN);
   const crops: Landmarks['crops']['list'] = [];
   near.layers.set(LAYER_NEAR); near.castShadow = near.receiveShadow = true; near.frustumCulled = false;
-  const overMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), { key: 'lm-over' });
+  const overMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), { key: 'lm-over', fresh: 0.95, wet: 0.7 });
   const over = new THREE.Mesh(new THREE.BufferGeometry(), overMat);
   over.layers.set(LAYER_NEAR); over.receiveShadow = true; over.frustumCulled = false; over.renderOrder = -1;
   group.add(near, over);

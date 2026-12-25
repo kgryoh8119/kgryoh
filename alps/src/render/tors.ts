@@ -28,7 +28,7 @@ const LOD = [{ to: 220, detail: 3 }, { to: 1300, detail: 1 }, { to: 4000, detail
 
 export function createTors() {
   const group = new THREE.Group();
-  const mat = patchMaterial(new THREE.MeshLambertMaterial({}), { key: 'tor' });
+  const mat = patchMaterial(new THREE.MeshLambertMaterial({}), { key: 'tor', wet: 0.7 });
   const meshes = LOD.flatMap((q, l) => [1, 4, 9].map((seed) => {
     const g = lump(seed, q.detail);
     const m = new THREE.InstancedMesh(g, mat, CAP);

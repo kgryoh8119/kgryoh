@@ -73,7 +73,7 @@ export interface Crags {
 
 export function createCrags(): Crags {
   const group = new THREE.Group();
-  const mat = patchMaterial(new THREE.MeshLambertMaterial({ flatShading: true }), { key: 'crag', fade: true, fadeR: 0.45 });
+  const mat = patchMaterial(new THREE.MeshLambertMaterial({ flatShading: true }), { key: 'crag', wet: 0.7, fade: true, fadeR: 0.45 });
   const geos = [blockGeo(1, 0.7), blockGeo(2, 0.45), blockGeo(3, 0.9), boulderGeo(4), boulderGeo(5)];
   const CAP = [1800, 1800, 1800, 260, 260];
   const meshes = geos.map((g, k) => {

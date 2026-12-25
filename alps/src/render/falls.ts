@@ -61,7 +61,7 @@ export function fallMaterial() {
   }
 }`);
   };
-  return patchMaterial(mat, { key: 'fall' });
+  return patchMaterial(mat, { key: 'fall', fresh: 'off' });
 }
 
 /** 近くの滝の形を作る。岩は g へ、水は返す形へ */

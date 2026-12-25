@@ -535,7 +535,7 @@ const BASE = ['idle', 'idle2', 'walk', 'tired', 'up', 'down', 'careful', 'run', 
 const gearMat = new Map<number, THREE.Material>();
 function gm(c: number) {
   let m = gearMat.get(c);
-  if (!m) { m = patchMaterial(new THREE.MeshLambertMaterial({ color: c }), { key: `gear${c}` }); gearMat.set(c, m); }
+  if (!m) { m = patchMaterial(new THREE.MeshLambertMaterial({ color: c }), { key: `gear${c}`, fresh: 'off' }); gearMat.set(c, m); }
   return m;
 }
 

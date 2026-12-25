@@ -1,4 +1,5 @@
 // 確認モード：山・小屋・登山口・槍の穂先の見どころを一覧から選んで、空から自由に見て回る
+import { SKIES, type Sky } from '../sim/cover.ts';
 import { yardFences } from '../sim/yardfence.ts';
 import { hutSite } from '../sim/hutsites.ts';
 import { kappaXZ } from '../sim/kappabashi.ts';
@@ -638,7 +639,7 @@ function earBox(o: EarBox): HTMLElement[] {
 
 /** 一覧の画面を作る */
 export function renderCheckList(
-  el: HTMLElement, spots: Spot[], sel: { season: SeasonId; hour: number; on?: OnDate; region?: RegionId },
+  el: HTMLElement, spots: Spot[], sel: { season: SeasonId; hour: number; on?: OnDate; sky?: Sky; region?: RegionId },
   onPick: (sp: Spot, season: SeasonId, hour: number, on?: OnDate) => void,
   ear?: EarBox,
 ) {
@@ -660,7 +661,10 @@ export function renderCheckList(
   for (const h of CHECK_HOURS) hourSel.add(new Option(`${hourText(h)}`, String(h), false, h === sel.hour));
   hourSel.addEventListener('change', () => { sel.hour = +hourSel.value; });
   const lab = (t: string, c: HTMLElement) => { const l = document.createElement('label'); l.append(t, c); return l; };
-  row.append(lab('日付 ', seasonSel), lab('時刻 ', hourSel));
+  const skySel = document.createElement('select');
+  for (const [k, l] of SKIES) skySel.add(new Option(l, k, false, k === (sel.sky ?? 'clear')));
+  skySel.addEventListener('change', () => { sel.sky = skySel.value as Sky; });
+  row.append(lab('日付 ', seasonSel), lab('時刻 ', hourSel), lab('天気 ', skySel));
   if (ear) {
     const snd = document.createElement('select');
     for (const [k, l] of [['on', '大きめ'], ['low', '小さめ'], ['off', 'なし']] as [SoundMode, string][]) snd.add(new Option(l, k, false, k === ear.mode()));

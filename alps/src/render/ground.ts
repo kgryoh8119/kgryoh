@@ -241,12 +241,12 @@ export function createGround(): Ground {
   const holeRing = { value: new THREE.Vector4() };
   const holeMid = { value: new THREE.Vector4() };
   const holeFar = { value: new THREE.Vector4() };
-  const coreMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: 'core', curv: true, hole: holeCore, detail: true, snow: true });
+  const coreMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: 'core', curv: true, hole: holeCore, detail: true, snow: true, wet: 0.64 });
   // 槍の穂先の細かい地面（0.75 m 格子）を描いている間は、足もとの 3 m 格子をその範囲だけ抜く
   const holeFine = { value: new THREE.Vector4(1, 1, 0, 0) };
-  const nearMat = patchMaterial(closeGround(new THREE.MeshLambertMaterial({ vertexColors: true })), { key: 'near', detail: true, hole: holeFine, snow: true });
+  const nearMat = patchMaterial(closeGround(new THREE.MeshLambertMaterial({ vertexColors: true })), { key: 'near', detail: true, hole: holeFine, snow: true, wet: 0.64 });
   // 割れた岩の面がわかるよう、面ごとに陰をつける
-  const fineMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), { key: 'fine', detail: true, rock: true, snow: true });
+  const fineMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), { key: 'fine', detail: true, rock: true, snow: true, wet: 0.7 });
   const ringMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: 'ring', curv: true, hole: holeRing, detail: true });
   const midMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: 'mid', curv: true, hole: holeMid });
   const farMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: 'far', curv: true, hole: holeFar });

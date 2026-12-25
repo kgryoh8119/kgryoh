@@ -28,6 +28,7 @@ import { burnRate, hatted, uvIndex, uvLabel } from './uv.ts';
 import { slipRate, triggerSlip, forceFall, slideStep, endSlide, pressArrest, startDrill } from './hazards.ts';
 import { BOIL_G, FIRE_NOTE, blockWall, burn, meltSnow, pitchMin, poleBreak, tentOf } from './camp.ts';
 import { brace, feelsLike, gustOn, newWind, pushOf, stepWind, windNow, windPace } from './wind.ts';
+import { newCover, stepCover } from './cover.ts';
 import { crackBlock, newSnowState, snowMoved, stepSnow, traceAt, wadeMul, whiteout } from './snowpack.ts';
 import { fordNow, newSpell, rimeAt, stepSpell, type TripEvent } from './spell.ts';
 import { newMapRead, stepMapRead } from './mapread.ts';
@@ -240,6 +241,7 @@ export function newGame(o: NewGameOptions): GameState {
     freeRoam: false,
     off: newOff(seed, seasonId),
     snow: newSnowState(seasonId, season.day % 7 >= 5),
+    cover: newCover(season.month, season.day),
     wind: newWind(seed, seasonId),
   };
   if (o.real) pourWx(s.weather, o.real, startHour);
@@ -396,6 +398,7 @@ function advanceClock(s: GameState, dt: number) {
   s.moon = moonAt(doyOf(s), s.clock, s.terrain.region.sun, s.moonYear);
   s.light = daylight(s.sun.elev);
   stepGround(s, dt);
+  stepCover(s, dt);
   stepSnow(s, dt);
   stepWind(s, dt);
 }

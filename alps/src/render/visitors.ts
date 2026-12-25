@@ -90,7 +90,7 @@ const LOOK: Record<string, Look> = {
 interface Part { root: THREE.Group; wings: THREE.Object3D[]; body: THREE.Object3D; mats: THREE.Material[]; geos: THREE.BufferGeometry[] }
 
 function assemble(body: Mesher, wing: Mesher | null, wingAt: [number, number, number]): Part {
-  const mat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { key: 'visitor' });
+  const mat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { key: 'visitor', fresh: 'off' });
   const root = new THREE.Group(), b = new THREE.Group(), geos = [body.geo()], wings: THREE.Object3D[] = [];
   const add = (g: THREE.BufferGeometry, to: THREE.Object3D) => { const m = new THREE.Mesh(g, mat); m.layers.set(LAYER_NEAR); m.castShadow = true; m.frustumCulled = false; to.add(m); };
   add(geos[0], b);

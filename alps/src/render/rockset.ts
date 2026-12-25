@@ -132,7 +132,7 @@ function build(t: Terrain, set: RockSet, seed: number, fine: boolean): THREE.Buf
 }
 
 export function createRockSets() {
-  const group = new THREE.Group(), mat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: 'tor' });
+  const group = new THREE.Group(), mat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: 'tor', wet: 0.7 });
   type Item = { set: RockSet; k: number; x: number; z: number; far: THREE.Mesh | null; near: THREE.Mesh | null; tried: boolean };
   let items: Item[] = [], key = '';
   const clear = () => { for (const q of items) for (const m of [q.far, q.near]) if (m) { group.remove(m); m.geometry.dispose(); } items = []; };

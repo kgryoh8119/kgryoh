@@ -7,6 +7,7 @@ import { buildTerrain, cloneTerrain, placeByName, heightAt, inField, nearestTrai
 import { doyOf, urgentReason, newGame, step, isEnded, setHour, enterHut, type Action, type Input } from './sim/game.ts';
 import { SEASONS, dayOfYear, withDate, withFall, type OnDate } from './sim/season.ts';
 import { seasonOfDate } from './sim/gpx.ts';
+import { setSky, type Sky } from './sim/cover.ts';
 import { forceWeather } from './sim/weather.ts';
 import { STAY_LABEL, recommendPacking } from './sim/gear.ts';
 import { checkSpots, renderCheckList, hourText, CHECK_HOURS, type Spot } from './ui/check.ts';
@@ -478,7 +479,7 @@ function start(p: Plan, tutorial = false, watch = false, back?: WalkSave) {
 // ---------------------------------------------------------------- 確認モード（場所を選んで、空から自由に見て回る）
 
 let check: { spot: Spot; season: SeasonId; hour: number; on?: OnDate; drone: boolean } | null = null;
-const ckSel: { season: SeasonId; hour: number; on?: OnDate; region?: RegionId } = { season: 'summer', hour: 9 };
+const ckSel: { season: SeasonId; hour: number; on?: OnDate; sky?: Sky; region?: RegionId } = { season: 'summer', hour: 9 };
 const ckHold = { up: false, down: false };
 let ckLabels = labelsPref;
 let spots: Spot[] = [];
@@ -515,6 +516,7 @@ $('ckHour').addEventListener('click', () => {
   const i = CHECK_HOURS.findIndex((h) => h > check!.hour + 0.01);
   check.hour = CHECK_HOURS[i < 0 ? 0 : i];
   setHour(state, check.hour);
+  if (!check.spot.weather) ckSky(state, check.spot);
   ckTexts();
 });
 const watchCard = createWatchCard($('watchCard'), { cam: view.cam, peaks: () => view.peaks(), next: watchNext });
@@ -546,6 +548,11 @@ function ckTexts() {
   $('ckStand').textContent = check.drone ? '🧍 ここに立つ' : '🚁 空から見る';
 }
 
+
+/** 確認モードの空もよう（晴れ・雨・雨上がり・雪の朝）と、その地面 */
+function ckSky(s: GameState, sp: Spot) {
+  if (!setSky(s, ckSel.sky ?? 'clear', sp.focus.y)) say(s, 'この日付では、ここには雪が積もらない。もっと寒い日付か、高い場所を選ぶと見られる', 'info', 6);
+}
 
 /** 確認モードを始める（同じ季節なら作り直さずに、カメラだけ動かす） */
 function startCheck(sp: Spot, season: SeasonId, hour: number, on?: OnDate) {
@@ -580,7 +587,8 @@ function startCheck(sp: Spot, season: SeasonId, hour: number, on?: OnDate) {
   s.moonYear = darkYear(dayOfYear(s.season.month, s.season.day), s.terrain.region.sun);
   s.eye = 1;
   setHour(s, hour);
-  forceWeather(s.weather, sp.weather ?? 'clear', s.hours);
+  if (sp.weather) forceWeather(s.weather, sp.weather, s.hours);
+  else ckSky(s, sp);
   if (sp.stand) {
     const p = s.player;
     p.x = sp.stand.x; p.z = sp.stand.z; p.y = standY(s.terrain, p.x, p.z);
@@ -1438,7 +1446,8 @@ boot().catch((e) => {
   spawnNpc: (o = {}) => state && spawnNpc(state, { ahead: 25, toward: true, ...o }),
   quake: (I?: number) => state && startQuake(state, I),
   /** 確認モード：名前（「槍の穂先/山頂の岩場と祠」や「山頂/奥穂高岳」）で場所を選ぶ。名前なしなら一覧を開く */
-  check: (name?: string, season: SeasonId = 'summer', hour = 9, on?: [number, number]) => {
+  check: (name?: string, season: SeasonId = 'summer', hour = 9, on?: [number, number], sky?: Sky) => {
+    ckSel.sky = sky;
     if (!name) { openCheck(); return true; }
     if (!world) return false;
     if (!spots.length) spots = checkSpots(world);

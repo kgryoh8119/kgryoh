@@ -54,6 +54,12 @@ export const U = {
   uSnowDirt: { value: 0 },
   /** 真冬の、岩壁にはりつく雪の多さ 0〜1 */
   uSnowStick: { value: 0 },
+  /** 新しい雪（sim/cover.ts）：日陰の下の端の標高・白さ、日なたの標高・白さ。枝の雪 0〜1 */
+  uFresh: { value: new THREE.Vector4(1e5, 0, 1e5, 0) },
+  uFreshT: { value: 0 },
+  /** 地面のぬれ 0〜1 と、水たまり 0〜1（画質「低」では 0） */
+  uWet: { value: 0 },
+  uPud: { value: 0 },
 };
 
 /** 日なた 0〜1：その点が、山の陰の高さより上か */
@@ -111,6 +117,40 @@ vec3 skyColor(vec3 d) {
 }
 `;
 
+/** 新しい雪・ぬれ・水たまり：明るさを決める前の色に掛ける */
+const coverGlsl = (o: PatchOpts) => /* glsl */ `
+float wetK = 0.0, pudK = 0.0; vec3 wetN = normal * mat3(viewMatrix);
+{
+  float cfd = length(vW - cameraPosition), frK = 0.0;
+  if (uFresh.y > 0.0) {
+    // 日なた：南を向くほど早く消える
+    float sf = smoothstep(0.08, 0.55, dot(wetN, vec3(0.0, 0.5, 0.866)));
+    float a = mix(uFresh.y * smoothstep(uFresh.x - 80.0, uFresh.x + 80.0, vW.y), uFresh.w * smoothstep(uFresh.z - 80.0, uFresh.z + 80.0, vW.y), sf);
+    ${o.fresh === 'tree' ? 'a = min(a, 1.0) * uFreshT;' : typeof o.fresh === 'number' ? `a *= ${o.fresh.toFixed(3)};` : ''}
+    float pn = vnoise(vW.xz * 0.45) * 0.6 + vnoise(vW.xz * 1.9) * 0.4;
+    float up = smoothstep(${o.fresh === 'tree' ? '0.05, 0.6' : '0.42, 0.78'}, wetN.y + (pn - 0.5) * 0.25);
+    ${o.glow ? 'if (vGlow < -0.5) up = 1.0;' : ''}
+    float th = 1.0 - a, wd = mix(0.12, 0.35, smoothstep(60.0, 600.0, cfd));
+    frK = a <= 0.001 ? 0.0 : up * smoothstep(th - wd, th + wd, 0.12 + 0.76 * pn) * min(1.0, a * 2.0);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.895, 0.95) * (0.96 + 0.06 * pn), frK * 0.96);
+  }
+  if (uWet > 0.0) {
+    wetK = uWet * (1.0 - frK) * smoothstep(-0.25, 0.5, wetN.y);
+    ${o.snow ? 'wetK *= 1.0 - smoothstep(0.35, 0.6, vSnow.x) * 0.9;' : ''}
+    vec3 dc = diffuseColor.rgb;
+    float gr = smoothstep(1.02, 1.22, dc.g / max(max(dc.r, dc.b), 1e-3));
+    diffuseColor.rgb = dc * mix(1.0, mix(${((o.wet ?? 0.82) ** 1.6).toFixed(3)}, 0.80, gr), wetK);
+    wetK *= (1.0 - 0.85 * gr) * smoothstep(0.45, 0.95, wetN.y);
+    ${o.puddle ? `if (uPud > 0.02 && cfd < 140.0) {
+      float flatK = smoothstep(0.982, 0.996, wetN.y);
+      float p = vnoise(vW.xz * 0.62 + 11.0) * 0.62 + vnoise(vW.xz * 1.7 + 3.0) * 0.38, t0 = mix(0.92, 0.60, uPud);
+      pudK = flatK * (1.0 - frK) * smoothstep(t0, t0 + 0.035, p) * (1.0 - smoothstep(90.0, 140.0, cfd));
+      diffuseColor.rgb *= mix(1.0, 0.55, pudK);
+      wetN = normalize(mix(wetN, vec3(0.0, 1.0, 0.0), pudK)); wetK = max(wetK, pudK);
+    }` : ''}
+  }
+}`;
+
 /** 地形・物の材質に、かすみ（空の色に溶ける）・地球の丸み・穴（別の層が描く範囲）を足す */
 export interface PatchOpts {
   /** 地球の丸みで遠くを下げる（地形だけ） */
@@ -135,11 +175,18 @@ export interface PatchOpts {
   fadeCrown?: number;
   /** 風で揺らす：'leaf' は草・針葉の束、'tree' は木（高さ 1 の形を並べたもの） */
   sway?: 'leaf' | 'tree';
+  /** 新しい雪のつき方：'off' は付けない（水・人）、'tree' は枝の雪、数は白さの倍率（踏まれる道は少なく） */
+  fresh?: 'off' | 'tree' | number;
+  /** ぬれたときの、見た目の明るさの倍率（土 0.62・岩 0.7。書かなければ 0.82） */
+  wet?: number;
+  /** 平らな所に水たまりを出す（道） */
+  puddle?: boolean;
   key: string;
 }
 
 export function patchMaterial<T extends THREE.Material>(mat: T, o: PatchOpts): T {
   const prev = mat.onBeforeCompile;
+  const lam = (mat as unknown as THREE.MeshLambertMaterial).isMeshLambertMaterial === true && o.fresh !== 'off';
   (mat as unknown as { fog: boolean }).fog = false;
   mat.onBeforeCompile = (sh, r) => {
     prev?.call(mat, sh, r);
@@ -198,6 +245,7 @@ ${o.keep ? 'uniform vec4 uKeep;' : ''}
 ${o.glow ? 'uniform float uGlowAmt; varying float vGlow;' : ''}
 ${o.snow ? 'uniform vec3 uSnowC; uniform float uSnowDirt; uniform float uSnowStick; varying vec2 vSnow;' : ''}
 ${o.fade ? 'uniform vec3 uTarget; uniform float uCamFade;' : ''}
+${lam ? 'uniform vec4 uFresh; uniform float uFreshT, uWet, uPud;' : ''}
 ${o.fadeCrown ? 'varying float vTreeK;' : ''}
 ${SKY_GLSL}
 ${SUNLIT_GLSL}
@@ -255,7 +303,8 @@ ${o.rock ? `  float s1 = vnoise(vec2((vW.x + vW.z) * 0.16, vW.y * 1.6));
   }
   diffuseColor.rgb = mix(diffuseColor.rgb, sc, k);
 }
-#include <lights_lambert_fragment>` : '#include <lights_lambert_fragment>')
+${lam ? coverGlsl(o) : ''}
+#include <lights_lambert_fragment>` : `${lam ? coverGlsl(o) : ''}\n#include <lights_lambert_fragment>`)
       .replace('#include <lights_fragment_begin>', `float sunlitK = sunlit(vW);\n${LIGHTS}`)
       .replace('#include <opaque_fragment>', `
 ${o.glow ? '// 窓：昼は暗いガラス、夜は暖かい明かり\noutgoingLight = mix(outgoingLight, vec3(1.0, 0.76, 0.42) * 1.7, clamp(vGlow * uGlowAmt, 0.0, 1.0));' : ''}
@@ -263,6 +312,13 @@ ${o.glow ? '// 窓：昼は暗いガラス、夜は暖かい明かり\noutgoingL
   vec3 vd = vW - cameraPosition;
   float fd = length(vd);
   vec3 dir = vd / max(fd, 1e-3);
+${lam ? `  // ぬれた面のつやと、水たまりに映る空
+  if (wetK > 0.01 && fd < 260.0) {
+    float nv = max(dot(-dir, wetN), 0.0), fr = 0.02 + 0.98 * pow(1.0 - nv, 5.0);
+    vec3 rf = reflect(dir, wetN);
+    vec3 sk = skyColor(normalize(vec3(rf.x, abs(rf.y) + 0.02, rf.z)));
+    outgoingLight = mix(outgoingLight, sk, mix(min(fr, 0.6) * 0.32 * wetK, fr, pudK) * (1.0 - smoothstep(160.0, 260.0, fd)));
+  }` : ''}
   float f = 1.0 - exp(-pow(fd * uFogDen, 1.6));
   vec3 fc = skyColor(normalize(vec3(dir.x, abs(dir.y) * 0.25 + 0.01, dir.z))) * uFogLight;
   // 白い面（雪）は、かすみより先に空の色へ溶ける

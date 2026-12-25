@@ -60,8 +60,10 @@ export function kit(b: Buf, x: number, z: number, az: number, hi: boolean) {
       quad([eu, ey - th, o.v0], [eu, ey, o.v0], [eu, ey, o.v1], [eu, ey - th, o.v1], o.under);
       for (const v of [o.v0, o.v1]) quad([eu, ey - th * 1.5, v], [eu, ey + 0.02, v], [o.ru, o.ry + 0.02, v], [o.ru, o.ry - th * 1.5, v], o.under, 0.9);
       if (o.seam && !o.snow) {
-        const n = Math.round((o.v1 - o.v0) / o.seam);
+        // 筋は、新しい雪が積もると雪に隠れる（aGlow が負の面は、向きによらず白くなる）
+        const n = Math.round((o.v1 - o.v0) / o.seam), g0 = b.glow.length;
         for (let i = 1; i < n; i++) { const v = o.v0 + ((o.v1 - o.v0) * i) / n; beam([eu, ey + 0.015, v], [o.ru, o.ry + 0.015, v], 0.022, 0.014, top, 0.86); }
+        b.glow.fill(-1, g0);
       }
     }
     if (hi) beam([o.ru, o.ry + 0.03, o.v0], [o.ru, o.ry + 0.03, o.v1], 0.06, 0.16, top, 0.82);

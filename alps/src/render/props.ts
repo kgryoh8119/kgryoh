@@ -153,7 +153,7 @@ interface Scatter {
 
 function makeScatter(geo: THREE.BufferGeometry, cap: number, key: string, shadow = false, fade = false, crown?: number): Scatter {
   const mk = (layer: number) => {
-    const mat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: `sc-${key}-${layer}`, fade: fade && layer === LAYER_NEAR, fadeCrown: layer === LAYER_NEAR ? crown : undefined, sway: crown && layer === LAYER_NEAR ? 'tree' : undefined });
+    const mat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: `sc-${key}-${layer}`, fade: fade && layer === LAYER_NEAR, fadeCrown: layer === LAYER_NEAR ? crown : undefined, sway: crown && layer === LAYER_NEAR ? 'tree' : undefined, fresh: crown ? 'tree' : 0.85, wet: /rock|stone|shelter/.test(key) ? 0.7 : 0.86 });
     const m = new THREE.InstancedMesh(geo, mat, cap);
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
@@ -220,7 +220,7 @@ export function createProps(): Props {
   const shelterMesh = makeScatter(rockGeo(), 800, 'shelter', true);
   group.add(shelterMesh.near);
   // 足もとの登山道（段・丸太・石・根・道ばたの草）
-  const detailMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), { key: 'trail-d' });
+  const detailMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), { key: 'trail-d', fresh: 0.7, wet: 0.66 });
   const detailMesh = new THREE.Mesh(new THREE.BufferGeometry(), detailMat);
   detailMesh.layers.set(LAYER_NEAR);
   detailMesh.receiveShadow = true;
@@ -249,18 +249,18 @@ export function createProps(): Props {
   const patchN = makeNoise2(4127);
 
   const glow = { value: 0 };
-  const hutMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: 'hut', glow });
+  const hutMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, shadowSide: THREE.DoubleSide }), { key: 'hut', glow });
   let hutMeshes: { mesh: THREE.Mesh; hb: HutBox; reach: number }[] = [];
 
   // 登山道の帯・鎖・ルートの目印
-  const trailMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), { key: 'trail' });
+  const trailMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), { key: 'trail', fresh: 0.6, wet: 0.62, puddle: true });
   const trailMesh = new THREE.Mesh(new THREE.BufferGeometry(), trailMat);
   trailMesh.layers.set(LAYER_NEAR);
   trailMesh.receiveShadow = true;
   trailMesh.frustumCulled = false;
   group.add(trailMesh);
   // ハシゴ・鎖・階段・木道・柵・橋・ベンチ・ヘリポート（trail.ts が作る）
-  const structMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), { key: 'struct' });
+  const structMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), { key: 'struct', wet: 0.72 });
   const structMesh = new THREE.Mesh(new THREE.BufferGeometry(), structMat);
   structMesh.layers.set(LAYER_NEAR);
   structMesh.castShadow = true;
@@ -268,7 +268,7 @@ export function createProps(): Props {
   structMesh.frustumCulled = false;
   group.add(structMesh);
   // 川の水面
-  const waterMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.86, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), { key: 'water' });
+  const waterMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.86, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), { key: 'water', fresh: 'off' });
   const waterMesh = new THREE.Mesh(new THREE.BufferGeometry(), waterMat);
   waterMesh.layers.set(LAYER_NEAR);
   waterMesh.frustumCulled = false;
@@ -294,7 +294,7 @@ export function createProps(): Props {
   group.add(detourMarks);
 
   // 落石
-  const rockMat = patchMaterial(new THREE.MeshLambertMaterial({ color: 0x8a837c, flatShading: true }), { key: 'fallrock' });
+  const rockMat = patchMaterial(new THREE.MeshLambertMaterial({ color: 0x8a837c, flatShading: true }), { key: 'fallrock', wet: 0.7 });
   const fallGeo = new THREE.DodecahedronGeometry(1, 0);
   const fall = new THREE.InstancedMesh(fallGeo, rockMat, 200);
   fall.layers.set(LAYER_NEAR);
@@ -381,7 +381,7 @@ export function createProps(): Props {
       }
       // 透ける所（入口の風よけの波板）
       if (b.clear) {
-        const cm = new THREE.Mesh(b.clear, patchMaterial(new THREE.MeshLambertMaterial({ color: 0xe4ecf0, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide }), { key: 'hut-clear' }));
+        const cm = new THREE.Mesh(b.clear, patchMaterial(new THREE.MeshLambertMaterial({ color: 0xe4ecf0, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide }), { key: 'hut-clear', fresh: 'off' }));
         cm.layers.set(LAYER_FAR);
         mesh.add(cm);
       }

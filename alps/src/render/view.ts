@@ -8,6 +8,7 @@ import { gradAt, heightAt, heightBase, inField, snowAt, type Terrain } from '../
 import { bldsNear } from '../sim/buildings.ts';
 import { has, packKg, WEAPONS } from '../sim/gear.ts';
 import { shakeAmp } from '../sim/rockfall.ts';
+import { coverLine } from '../sim/cover.ts';
 import type { Rings } from './ground.ts';
 import type { GameState, GameEvent, Npc } from '../sim/state.ts';
 import { nearLight } from '../sim/moon.ts';
@@ -1087,6 +1088,10 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
   function render(s: GameState | null, dt: number, title?: TitleScene) {
     time += dt;
     U.uTime.value = time;
+    if (s) {
+      const a = coverLine(s.cover.cold), b = coverLine(s.cover.sun);
+      U.uFresh.value.set(a.y, a.amt, b.y, b.amt); U.uFreshT.value = s.cover.tree; U.uWet.value = s.cover.wet; U.uPud.value = quality === 'low' ? 0 : s.cover.wet;
+    } else { U.uFresh.value.set(1e5, 0, 1e5, 0); U.uFreshT.value = U.uWet.value = U.uPud.value = 0; }
     if (s) { const wv = Math.min(30, s.env.windOut); U.uWindV.value.set(Math.sin(s.wind.dir) * wv, Math.cos(s.wind.dir) * wv); }
     if (s !== gameRef) {
       clearPeople();

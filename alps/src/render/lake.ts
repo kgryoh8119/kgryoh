@@ -84,7 +84,7 @@ function makeMat(rect: { value: THREE.Vector4 }, near: boolean, spec: LakeSpec, 
   diffuseColor = vec4(c, a * smoothstep(0.0, 0.1, vWater.x));
 }`);
   };
-  return patchMaterial(mat, { key: `${spec.key}-${near ? 'near' : 'far'}`, curv: !near, ...(near ? { keep: rect } : { hole: rect }) });
+  return patchMaterial(mat, { key: `${spec.key}-${near ? 'near' : 'far'}`, curv: !near, fresh: 'off', ...(near ? { keep: rect } : { hole: rect }) });
 }
 
 export function createLake(spec: LakeSpec = TAISHO_LAKE): Lake {

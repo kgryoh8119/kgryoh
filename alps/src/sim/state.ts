@@ -1,4 +1,5 @@
 // ゲームの状態（描画・DOM には依存しない）
+import type { Cover } from './cover.ts';
 import type { Watch } from './watch.ts';
 import type { Trip } from './trip.ts';
 import type { Heat } from './heat.ts';
@@ -518,6 +519,8 @@ export interface GameState {
   off: OffState;
   /** 雪庇・割れ目・踏み跡（snowpack.ts） */
   snow: SnowState;
+  /** 新しい雪とぬれた地面（見た目） */
+  cover: Cover;
   /** 風の向きと突風（wind.ts） */
   wind: WindState;
   /** 山アプリ（app.ts） */
