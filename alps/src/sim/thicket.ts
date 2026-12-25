@@ -2,6 +2,7 @@
 import { S, insideHut, trailDistAt, type Terrain } from './terrain.ts';
 import { bandAt, inClump, tuftK } from './coverbands.ts';
 import { hash2 } from './trees.ts';
+import { gareAt } from './bare.ts';
 import { onYard } from './yards.ts';
 import { wetNoPlant } from './falls.ts';
 import { siteRough } from './hutplace.ts';
@@ -49,6 +50,6 @@ export function thicketAt(t: Terrain, gx: number, gz: number): Thicket | null {
   w = Math.min(w, (near - REACH) * 2);
   if (w < (tuft ? 0.3 : 0.7)) return null;
   h = Math.min(h, w * 1.1);
-  if (t.huts.some((hb) => insideHut(hb, x, z, w / 2 + 1.5)) || onYard(t, x, z) || wetNoPlant(t, x, z, 1) || (t.sites && siteRough(t.sites, x, z) < 0.7)) return null;
+  if (t.huts.some((hb) => insideHut(hb, x, z, w / 2 + 1.5)) || onYard(t, x, z) || gareAt(t, x, z) > 0.3 || wetNoPlant(t, x, z, 1) || (t.sites && siteRough(t.sites, x, z) < 0.7)) return null;
   return { x, z, w, h, d: Math.min(w * (0.8 + 0.4 * hash2(gx, gz, 90)), (near - REACH) * 2), tuft, i };
 }

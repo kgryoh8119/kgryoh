@@ -12,8 +12,10 @@ type UV = readonly [number, number];
 /** ichi 角材の柱と丸太の手すりの木橋、nino 鉄の桁の木橋、logs 角材を並べただけの橋、plank 車も通る板の橋、ridge やせ尾根の板の橋　wire 細いつり橋　spare 沢の石に渡した仮の板 2 枚 */
 // ford 橋はなく、流れの中の飛び石を渡る　yoko 縦の丸太に短い横木を並べて打った、手すりのない低い橋
 // tsuri 赤さびた丸い鉄の門柱と鉄網の床の、人だけが渡るつり橋
+// kago 石を詰めた金網のかごに、板 3 枚ずつの短い橋を渡す
 // pier 岩の斜面を横切る桟橋。丸太を組んだ脚で谷側を支える
-export type SpanStyle = 'ichi' | 'nino' | 'logs' | 'plank' | 'ridge' | 'wire' | 'spare' | 'ford' | 'yoko' | 'ike' | 'pier' | 'tsuri';
+// conc 林道の、低い白い縁の付いたコンクリートの長い橋（人の道でなく、車の道をつなぐ）
+export type SpanStyle = 'ichi' | 'nino' | 'logs' | 'plank' | 'ridge' | 'wire' | 'spare' | 'ford' | 'yoko' | 'ike' | 'pier' | 'tsuri' | 'kago' | 'conc';
 
 interface SpanDef {
   name: string;
@@ -82,6 +84,9 @@ const DEFS: Record<string, SpanDef[]> = {
     { name: '笠原沢の丸太の橋', style: 'logs', a: [36.3353927, 137.7426662], b: [36.3354108, 137.7426082], w: 0.9, up: [0.16, 0.16], rail: [0, 0], bed: { u: 2.7, k: 0.2, half: 0.9, bank: 2.1, deep: 0.65, reach: 11 }, from: [-5.1, -1.0], to: [9.9, 0.1], rill: [[9, 30], [5.4, 13], [2.7, 0], [0.4, -11], [-3, -24]] },
     { name: '胸突八丁の上の桟橋（手前）', style: 'pier', a: [36.3348429, 137.7342563], b: [36.3348664, 137.7341615], w: 0.9, up: [0.14, 0.14], rail: [0, 0.9], dent: { u: 4.4, half: 2, bank: 3.6, deep: 0.8, reach: 9 }, from: [-2, 0], to: [12.8, 0.1] },
     { name: '胸突八丁の上の桟橋（先）', style: 'pier', a: [36.3347303, 137.7337411], b: [36.3347416, 137.7336385], w: 0.9, up: [0.14, 0.14], rail: [0, 0.9], dent: { u: 4.6, half: 2, bank: 3.6, deep: 0.8, reach: 9 }, from: [-3.7, -0.1], to: [15.3, 0.0] },
+    // 秩父沢：白い大石の谷の、いまの流れだけを渡る短い板の橋 2 つ（2024 年 8 月の記録の写真の座標）。両岸の高さは地面から。幅と段差は推定
+    { name: '秩父沢の板の橋', style: 'kago', a: [36.3300628, 137.5934819], b: [36.3301092, 137.5935241], w: 0.72, up: [0.4, 0.4], rail: [0, 0], bed: { u: 1.7, k: 0, half: 0.9, bank: 2.4, deep: 0.8, reach: 14 }, from: [-5, 0], to: [12, 0] },
+    { name: '左俣林道のコンクリートの橋', style: 'conc', a: [36.3204388, 137.5973297], b: [36.3209760, 137.5976575], w: 4.6, up: [0, 0], y: [1478.9, 1476.6], rail: [0.4, 0.4], from: [-3, 0], to: [68, 0] },
     { name: '槍の肩の手前の桟橋', style: 'pier', a: [36.3411201, 137.6471887], b: [36.3411174, 137.647244], w: 0.6, up: [0.12, 0.12], rail: [0, 0], dent: { u: 2.5, half: 1.1, bank: 2.4, deep: 0.8, reach: 9 }, from: [-3, 0], to: [8, 0] },
     { name: 'ひょうたん池の板の橋', style: 'ike', a: [36.346047, 137.603986], b: [36.346307, 137.604083], w: 0.62, up: [0, 0], y: [2277.08, 2277.1], lift: [[6, 20], [10, 15]], rail: [0, 0], from: [-5, 0], to: [35.5, 0] },
   ],
@@ -265,7 +270,7 @@ export function spanWalkY(S: Span[], x: number, z: number): number | null {
 /** 手すりと床の端から外へは出ない。橋の下へ横から入ろうとしたら止める */
 export function spanBlock(S: Span[], x0: number, z0: number, x1: number, z1: number, auto = false): { x: number; z: number; why?: string } | null {
   for (const s of S) {
-    if (s.off || (s.style === 'ford' && !auto) || !near(s, x1, z1)) continue; // 飛び石のまわりの浅い流れは、自由に歩ける
+    if (s.off || (s.style === 'ford' && !auto) || (s.style === 'conc' && auto) || !near(s, x1, z1)) continue; // 飛び石のまわりの浅い流れは、自由に歩ける
     const [u0, v0] = spanUV(s, x0, z0), [u, v] = spanUV(s, x1, z1), R = Math.max(0.25, s.w / 2 - 0.22), sg = Math.sign(v) || 1;
     if (u < 0 || u > s.len) continue;
     const to = (p: number, q: number, why?: string) => { const [x, z] = spanXZ(s, p, q); return { x, z, why }; };
@@ -287,7 +292,7 @@ export function spanBlock(S: Span[], x0: number, z0: number, x1: number, z1: num
 /** 橋の床の上か、外してある橋の渡り場か（池の中でも、ここは通れる） */
 export const spanLine = (S: Span[], x: number, z: number) => S.some((s) => { if (!near(s, x, z)) return false; const [u, v] = spanUV(s, x, z); return u > -1 && u < s.len + 1 && Math.abs(v) <= s.w / 2 + (s.off ? 0.8 : 0.2); });
 /** 木の板の上か（足音） */
-export const spanOn = (S: Span[], x: number, z: number) => S.some((s) => s.style !== 'ford' && spanWalkY([s], x, z) !== null);
+export const spanOn = (S: Span[], x: number, z: number) => S.some((s) => s.style !== 'ford' && s.style !== 'conc' && spanWalkY([s], x, z) !== null);
 /** 車の道の、橋へ寄せる前の線に戻す（帯を描くとき） */
 export function laneBack<T extends { x: number; z: number }>(S: Span[], P: T[]): T[] {
   for (const s of S) if (s.lane) {
@@ -307,7 +312,7 @@ export function spanBridges(S: Span[], list: Bridge[]): Bridge[] {
   const mid = (s: Span) => spanXZ(s, s.len / 2, 0);
   return [...list.filter((b) => !S.some((s) => { const [x, z] = mid(s); return Math.hypot(b.x - x, b.z - z) < s.len / 2 + 14; })), ...S.map((s): Bridge => {
     const [x, z] = mid(s);
-    return { name: s.name, kind: s.style === 'wire' ? 'suspension' : s.style === 'ford' ? 'stones' : 'log', span: s.style, camber: -(s.sag ?? 0), x, z, dx: s.dx, dz: s.dz, len: s.len, w: s.w, y0: s.y0, y1: s.y1, y: Math.max(s.y0, s.y1) };
+    return { name: s.name, kind: s.style === 'wire' ? 'suspension' : s.style === 'ford' ? 'stones' : s.style === 'conc' ? 'road' : 'log', span: s.style, camber: -(s.sag ?? 0), x, z, dx: s.dx, dz: s.dz, len: s.len, w: s.w, y0: s.y0, y1: s.y1, y: Math.max(s.y0, s.y1) };
   })];
 }
 /** 木を生やさない所 [x, z, 半径]：床とたもと、沢の底 */

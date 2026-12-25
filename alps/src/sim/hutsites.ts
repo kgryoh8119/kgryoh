@@ -82,6 +82,8 @@ export interface SiteDeck {
   rail?: false;
   /** テーブルを並べない */
   bare?: boolean;
+  /** ふちの下を、石垣でなく板で隠す（地面に近い低いデッキ） */
+  skirt?: boolean;
 }
 
 /** 庭のふちの 1 辺：wall 石垣（外が低い）・rope 石垣の上に杭と綱・bank 外が高く、石垣で受ける・open 出入り口・step 石段の両わき・hid 建物の下 */
@@ -287,15 +289,74 @@ const DETAILED: Record<string, HutSite> = {
     // 玄関の前の、一段高い石敷き（広さは空中写真、高さは推定）
     decks: [{ e: 8.6, s: 11.5, L: 11, W: 5.2, az: 22, kind: 'stone', dy: 1.85, inset: 1.2, rail: false, bare: true }],
   },
-  // 樹林の上の端。明るい茶の丸太の 3 階建ての大きな棟と、丸太の柱の並ぶ玄関棟。東に石と板の広場
+  // 樹林の上の端。明るい茶の 3 階建ての大きな切妻（上は縦板、下は丸太風の横板）と、丸太の柱と石の台で支えた低い赤い差し掛け。
+  // 南東に 2 階建ての売店の棟、東に細い板のデッキ。棟の位置と大きさは空中写真、形は写真。階の高さ・南西の低い棟の用途は推定
   西穂山荘: {
-    lat: 36.26555, lon: 137.61765, kind: 'log', wall: [156, 106, 64], trim: [120, 78, 50], roof: [176, 92, 88],
+    lat: 36.26555, lon: 137.61765, kind: 'log', wall: [150, 98, 58], trim: [120, 78, 50], roof: [176, 74, 68], style: 'route',
     blocks: [
-      { e: -4.8, s: 3, L: 23, W: 18.5, az: 46, fl: 3, main: true, front: 136, pitch: 0.42 },
-      { e: 0.5, s: 19.5, L: 14.5, W: 10, az: 135, fl: 2, pitch: 0.35, front: 45, below: 1 },
+      { e: 0.5, s: 0.4, L: 22.6, W: 19.8, az: 46, ridge: 'W', fl: 3, main: true, front: 136, y: 2367.3, pitch: 0.36, part: 'main' },
+      { e: 3, s: 19, L: 12.6, W: 10, az: 135, fl: 2, pitch: 0.36, front: 45, y: 2367.3, below: 1, part: 'annex' },
+      { e: -10, s: 15.2, L: 8.6, W: 4.6, az: 135, fl: 1, small: true, front: 225, part: 'low' },
       { e: 18.2, s: -29.5, L: 8, W: 5.8, az: 145, fl: 1, pitch: 0.4 },
-      { e: -14, s: 16.3, L: 5.5, W: 4, az: 135, fl: 1, small: true },
     ],
+    decks: [{ e: 16.6, s: 11.6, L: 13.4, W: 13, az: 46, kind: 'wood', dy: -0.12, inset: 1.4, rail: false, bare: true }],
+  },
+  // 双六岳と樅沢岳のあいだの鞍部。朱色の丸太風の横板と赤い金属の屋根。寄棟の本館の北がわに玄関、西で北へ折れて、その先に売店とトイレの小屋 2 つ。
+  // 棟の並びは空中写真、形と色は写真から。西の細長い棟と南の 2 棟の用途・高さは推定
+  双六小屋: {
+    lat: 36.36935, lon: 137.6017, kind: 'log', wall: [178, 66, 44], trim: DARK, roof: [172, 60, 62], style: 'route',
+    blocks: [
+      { e: -4, s: -15.3, L: 29.4, W: 10.2, az: 106, fl: 2, main: true, front: 16, y: 2547.6, pitch: 0.36, part: 'main' },
+      { e: -11.9, s: -26.5, L: 6.6, W: 7.6, az: 16, fl: 2, front: 106, y: 2547.6, pitch: 0.36, part: 'arm' },
+      { e: -8.3, s: -34.4, L: 7, W: 4.8, az: 16, fl: 1, small: true, front: 106, y: 2547.4, part: 'shop' },
+      { e: -2.6, s: -31.9, L: 7.4, W: 5, az: 16, fl: 1, small: true, front: 106, y: 2547.4, part: 'wc', roof: [204, 130, 138] },
+      { e: -18.4, s: -27.5, L: 29, W: 5, az: 19, fl: 1, front: 289, y: 2547.8, part: 'west' },
+      { e: -9.3, s: -3.2, L: 26, W: 5.9, az: 107, fl: 1, front: 17, y: 2547.5, part: 'south' },
+      { e: -0.2, s: 7.6, L: 19, W: 9.4, az: 107, fl: 1, front: 17, y: 2547.2, part: 'clinic', roof: [186, 82, 86] },
+      { e: 48.5, s: 28.2, L: 11, W: 8.8, az: 107, fl: 1, front: 287, pitch: 0.36, part: 'toilet' },
+    ],
+  },
+  // 池のあいだの棚。赤茶の横板と赤い屋根。棟が西に寄り、東の長い片側だけがゆるく下がる本館と、低い張り出し、南に 2 階建ての棟、東に机の並ぶ板のデッキ。
+  // 棟と前庭は空中写真、形は写真から。北西の小さな棟の用途と階の高さは推定
+  鏡平山荘: {
+    lat: 36.34575, lon: 137.60385, kind: 'board', wall: [150, 82, 58], trim: DARK, roof: [172, 66, 76], style: 'route',
+    blocks: [
+      { e: -0.5, s: -8.6, L: 20.4, W: 11, az: 176, fl: 2, main: true, front: 86, y: 2281.3, pitch: 0.26, part: 'main' },
+      { e: 6.5, s: -14.4, L: 9, W: 2.6, az: 176, fl: 1, front: 86, y: 2281.2, part: 'lean' },
+      { e: -1.9, s: 4.9, L: 6, W: 6, az: 176, fl: 2, front: 86, y: 2281.4, pitch: 0.26, part: 'link' },
+      { e: 0.3, s: 17.6, L: 19.2, W: 8, az: 176, fl: 2, front: 86, y: 2281.7, pitch: 0.3, part: 'south' },
+      { e: -7.9, s: -22.8, L: 5.6, W: 4.6, az: 176, fl: 1, small: true, front: 86, y: 2281, part: 'shed' },
+      { e: -8.4, s: -14.8, L: 4.6, W: 3, az: 176, fl: 1, small: true, front: 266, y: 2281, part: 'shed' },
+    ],
+    decks: [
+      { e: 17.8, s: 3.4, L: 12, W: 7.4, az: 176, kind: 'wood', dy: -1.3, inset: 0.8, rail: false, bare: true },
+      // 鏡池の西のほとりの、板のデッキ（形は空中写真。床は水面の約 0.5 m 上）
+      { e: -44.9, s: 56.8, L: 11.6, W: 6.4, az: 168, kind: 'wood', dy: 0.15, rail: false, bare: true, skirt: true },
+    ],
+  },
+  // 鷲羽岳の下のハイマツの中。クリーム色の縦板、赤い急な屋根に小窓 3 つの受付の棟、西に赤い鉄の階段とベランダのある 2 階建ての食堂、裏に 2 階建ての棟。
+  // 棟は空中写真、形は写真から。裏の低い棟の用途と階の高さは推定
+  三俣山荘: {
+    lat: 36.3952, lon: 137.5969, kind: 'board', wall: [214, 200, 160], trim: DARK, roof: [186, 54, 50], style: 'route',
+    blocks: [
+      { e: 3.2, s: -2, L: 15, W: 4.8, az: 71, fl: 1, main: true, front: 161, y: 2546.1, part: 'main' },
+      { e: -10.4, s: 3.2, L: 12.6, W: 6.6, az: 71, fl: 2, front: 161, y: 2546.2, pitch: 0.16, part: 'west' },
+      { e: 1.9, s: -12.7, L: 13, W: 9.2, az: 157, fl: 2, front: 67, y: 2545.8, pitch: 0.3, part: 'cabin', roof: [184, 132, 112] },
+      { e: -8.2, s: -5.9, L: 12, W: 3, az: 65, fl: 1, front: 335, y: 2545.8, part: 'north', roof: [196, 112, 92] },
+      { e: -7.4, s: -11.2, L: 7, W: 4, az: 65, fl: 1, small: true, front: 335, y: 2545.6, part: 'tin', roof: [150, 152, 162] },
+    ],
+  },
+  // 左俣林道ぞいの樹林の中。橙がかった茶の横板の 2 階建て。北西の妻が正面で、白いふちの切妻の玄関と、2 階の広い窓。
+  // 北東に細長い 2 階建ての棟、奥でつながる。前は石畳で、くり抜いた丸太の水槽。棟は空中写真、形は写真から。階の高さは推定
+  ワサビ平小屋: {
+    lat: 36.31055, lon: 137.5956, kind: 'board', wall: [168, 100, 62], trim: WHITE, roof: [188, 96, 84], style: 'route',
+    blocks: [
+      { e: 0.9, s: -2.1, L: 14.3, W: 10.4, az: 117, fl: 2, main: true, front: 297, y: 1403.45, pitch: 0.4, part: 'main' },
+      { e: 7.2, s: -14.6, L: 24, W: 4.4, az: 119, fl: 2, front: 209, y: 1403.6, part: 'annex' },
+      { e: 10.6, s: -0.6, L: 11.6, W: 3.6, az: 27, fl: 1, front: 117, y: 1403.4, part: 'link', roof: [206, 200, 188] },
+      { e: 8.2, s: 11.6, L: 4.6, W: 4, az: 117, fl: 1, small: true, front: 297, y: 1403.1, part: 'shed' },
+    ],
+    decks: [{ e: -8.4, s: -6.8, L: 14.4, W: 5.4, az: 27, kind: 'stone', dy: -0.2, rail: false, bare: true }],
   },
   // 地理院の建物の外形は建て替え前のもので、空中写真の棟と形も位置も違う。棟と広場は空中写真（この場所では登山道のデータと合う）から。
   // 灰色の金属の屋根の大きな 2 棟、西に石敷きの広場。階数と壁の色は推定
@@ -472,8 +533,8 @@ const DETAILED: Record<string, HutSite> = {
  */
 const PLAIN: Record<string, { roof: Rgb; wall?: Rgb; fl?: number }> = {
   雲ノ平山荘: { roof: [112, 62, 48], wall: [92, 72, 58], fl: 2 },
-  水晶小屋: { roof: [132, 70, 58] }, 三俣山荘: { roof: [168, 84, 62], fl: 2 }, 双六小屋: { roof: [172, 60, 62], fl: 2 },
-  鏡平山荘: { roof: [172, 66, 76], fl: 2 }, ワサビ平小屋: { roof: [180, 78, 72], fl: 2 }, 槍平小屋: { roof: [172, 76, 74], fl: 2 },
+  水晶小屋: { roof: [132, 70, 58] },
+  槍平小屋: { roof: [172, 76, 74], fl: 2 },
   晴嵐荘: { roof: [104, 124, 134] }, 湯俣山荘: { roof: [150, 74, 66] },
   徳澤園: { roof: [150, 86, 74], fl: 2 }, 徳沢ロッヂ: { roof: [92, 88, 98], fl: 2 },
   焼岳小屋: { roof: [86, 142, 124], wall: [104, 78, 56] }, 徳本峠小屋: { roof: [170, 104, 78], wall: [98, 72, 52], fl: 2 }, 岩魚留小屋: { roof: [96, 88, 80], wall: [92, 72, 54] },

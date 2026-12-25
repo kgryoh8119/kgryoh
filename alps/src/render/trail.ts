@@ -126,7 +126,7 @@ export function buildTrailDetail(
   // 近くの橋（床の高さは近景の地面から決める）
   /** 外してある時期の橋（雪の上か河原を歩くので、道の面をそのまま描く） */
   const gone = t.spans.filter((s) => s.off);
-  const floorAt = floorOf(t);
+  const floorAt = floorOf(t), indoors = (x: number, z: number) => floorAt(x, z) !== null;
   const decks: Deck[] = t.bridges.filter((b) => !gone.some((s) => Math.hypot(s.x - b.x, s.z - b.z) < s.len / 2 + 4 && Math.abs(s.len - b.len) < 1) && Math.hypot(b.x - px, b.z - pz) < DETAIL_R + 60 && inNear(b.x, b.z, b.len / 2 + 3)).map((b) => makeDeck(b, surf));
   const grid = new Map<number, number[]>();
   const key = (i: number, j: number) => (j + 4096) * 8192 + (i + 4096);
@@ -202,6 +202,10 @@ export function buildTrailDetail(
       putWild(wild, gx, gz, side * nx, side * nz, rr);
     }
   }
+  // 林道・車道の帯の上（登山道の道ばたの草が、合流する所で舗装の上に生えないように）
+  const lanes: [number, number, number, number][] = [];
+  for (const tr of t.trails) if (tr.kind !== 'path') for (let i = 1; i < tr.pts.length; i++) { const a = tr.pts[i - 1], b = tr.pts[i]; if (inNear(a.x, a.z, 12) || inNear(b.x, b.z, 12)) lanes.push([a.x, a.z, b.x - a.x, b.z - a.z]); }
+  const onLane = (x: number, z: number) => lanes.some(([ax, az, dx, dz]) => { const u = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1); return Math.hypot(ax + dx * u - x, az + dz * u - z) < 1.9; });
   for (const tr of t.trails) {
     // 槍の穂先の登り・下り専用の道は hosaki.ts で作る
     // 幅のある道（track）は roadribbon.ts。木道の区間だけここで作る
@@ -545,7 +549,7 @@ export function buildTrailDetail(
       }
       else if (f === 2) buildStairs(sb, RA, a, b, surf);
       else if (f === 3) buildBoardwalk(sb, RA, a, b, surf);
-      else if (f === 5) { if (graniteRidge(t, X[a], Zs[a])) for (const o of [-0.85, 0.85]) buildStakeRope(sb, RA, a, b, surf, o, ROPE_GREEN); else buildRopeFence(sb, RA, a, b, surf); }
+      else if (f === 5) { if (graniteRidge(t, X[a], Zs[a])) for (const o of [-0.85, 0.85]) buildStakeRope(sb, RA, a, b, surf, o, ROPE_GREEN); else buildRopeFence(sb, RA, a, b, surf, indoors); }
     }
     // 低い杭とロープ・道の山側の半分だけの横木
     if (ways.length) for (let a = 0; a < n;) {
@@ -559,7 +563,7 @@ export function buildTrailDetail(
           while (p < q && wf[p] < from) p++;
           while (q > p && wf[q] < from) q--;
           const h = wayHalf(w, 0.5), up = w.up ? 1 : -1;
-          if (q - p > 4) for (const o of w.twin ? [-(TWIN_HALF + 0.3), h + 0.3] : [-(h + 0.3), h + 0.3]) buildStakeRope(sb, RA, p, q, surf, o * up, w.rope === 'green' ? ROPE_GREEN : undefined);
+          if (q - p > 4) for (const o of w.twin ? [-(TWIN_HALF + 0.3), h + 0.3] : [-(h + 0.3), h + 0.3]) buildStakeRope(sb, RA, p, q, surf, o * up, w.rope === 'green' ? ROPE_GREEN : undefined, indoors);
         }
         if (w.line) buildHandLine(sb, RA, a, b, surf, WH[(a + b) >> 1] * 0.55);
         if (w.form === 'half') buildHalfBars(sb, RA, a, b, surf, WH[(a + b) >> 1]);
@@ -751,7 +755,7 @@ export function buildTrailDetail(
           const o = side * (wide + (row ? 0.8 + 1.4 * rr(60) : 0.45 * rr(60)));
           const gx = x + nx * o, gz = z + nz * o;
           // 小屋の前の広場や建物のまわりには生やさない
-          if (huts.some((hb) => insideHut(hb, gx, gz, hb.annex ? 0.8 : 11)) || (w?.ruddy && rr(58) < 0.85) || mayTread(t, gx, gz) || wetNoPlant(t, gx, gz) || gareAt(t, gx, gz) > 0.3) continue;
+          if (huts.some((hb) => insideHut(hb, gx, gz, hb.annex ? 0.8 : 11)) || (w?.ruddy && rr(58) < 0.85) || mayTread(t, gx, gz) || onBare(t, gx, gz) || onLane(gx, gz) || wetNoPlant(t, gx, gz) || gareAt(t, gx, gz) > 0.3) continue;
           const gy = surf(gx, gz);
           const alt = gy;
           if (zn === Z.SNOW || (season === 'winter' && alt > 1500)) continue;

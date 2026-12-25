@@ -472,10 +472,11 @@ export function buildSlatWalk(g: GeoBuf, R: RunArrays, a: number, b: number, sur
 }
 
 /** 低い木の杭（2 m おき、高さ 50 cm）と、あいだに渡したロープ。off は道のまん中からの横の位置 */
-export function buildStakeRope(g: GeoBuf, R: RunArrays, a: number, b: number, surf: (x: number, z: number) => number, off: number, color = ROPE_N) {
+export function buildStakeRope(g: GeoBuf, R: RunArrays, a: number, b: number, surf: (x: number, z: number) => number, off: number, color = ROPE_N, skip?: (x: number, z: number) => boolean) {
   let last: V3 | null = null;
   for (let k = a; ; k += 10) {
     const kk = Math.min(b, k), p = P(R, kk, 0, off), y = surf(p[0], p[2]);
+    if (skip?.(p[0], p[2])) { last = null; if (kk === b) break; continue; }
     g.bar([p[0], y - 0.12, p[2]], [p[0], y + 0.5, p[2]], 0.04, WOOD);
     const top: V3 = [p[0], y + 0.43, p[2]];
     if (last) {
@@ -515,12 +516,13 @@ function rope(g: GeoBuf, a: V3, b: V3, sag: number, striped = true) {
 }
 
 /** ロープの柵（両側、4 m ごとの杭） */
-export function buildRopeFence(g: GeoBuf, R: RunArrays, a: number, b: number, surf: (x: number, z: number) => number) {
+export function buildRopeFence(g: GeoBuf, R: RunArrays, a: number, b: number, surf: (x: number, z: number) => number, /** 小屋の床の上など、杭を立てない所 */ skip?: (x: number, z: number) => boolean) {
   for (const sd of [-0.85, 0.85]) {
     let last: V3 | null = null;
     for (let k = a; k <= b; k += 20) {
       const kk = Math.min(b, k);
       const base = P(R, kk, 0, sd);
+      if (skip?.(base[0], base[2])) { last = null; continue; }
       base[1] = surf(base[0], base[2]);
       const top: V3 = [base[0], base[1] + 0.75, base[2]];
       g.bar([base[0], base[1] - 0.1, base[2]], top, 0.035, WOOD);

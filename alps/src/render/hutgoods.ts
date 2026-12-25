@@ -1,4 +1,4 @@
-// 穂高の小屋の前庭に置く物を描く（表は sim/hutgoods.ts）
+// 小屋の前庭に置く物を描く（表は sim/hutgoods.ts）
 import * as THREE from 'three';
 import { heightAt, type HutBox, type Terrain } from '../sim/terrain.ts';
 import { goodParts, goodShown, type GoodPart } from '../sim/hutgoods.ts';
@@ -7,7 +7,7 @@ import type { Parts } from './huts.ts';
 import { C } from './hutcolor.ts';
 
 const STONE = C(158, 153, 144), SNOW = C(226, 231, 240), LOG = C(142, 104, 68), TANKW = C(226, 228, 226), STEEL = C(168, 172, 176), PV = C(30, 42, 72), TIN = C(150, 58, 50), POST = C(96, 70, 50), BOARD = C(110, 76, 50);
-const TOP = { orange: C(206, 134, 74), dark: C(112, 80, 58), grey: C(150, 146, 138), teal: C(112, 80, 58) }, TEAL = C(30, 128, 122);
+const TOP = { orange: C(206, 134, 74), dark: C(112, 80, 58), grey: C(150, 146, 138), teal: C(112, 80, 58), pale: C(204, 170, 124), white: C(214, 214, 208), blue: C(204, 170, 124) }, TEAL = C(30, 128, 122);
 
 /** 小屋の部品 P（小屋の座標）に、前庭の物を足す */
 export function goodsGeometry(P: Parts, hb: HutBox, t: Terrain) {
@@ -45,11 +45,33 @@ export function goodsGeometry(P: Parts, hb: HutBox, t: Terrain) {
       disc(0.34, 0.6, u, y + 0.28, v, shade(STONE, 0.72)); disc(0.74, 0.13, u, y + 0.62, v, winter ? SNOW : shade(STONE, 1.02), 8);
       for (let k = 0; k < 5; k++) { const a = (k / 5) * 6.283 + r(2), [U, V] = loc(Math.cos(a) * 1.12, Math.sin(a) * 1.12); disc(0.19, 0.42, U, y + 0.2, V, shade(LOG, 0.75 + 0.3 * r(k + 3)), 10); disc(0.17, 0.02, U, y + 0.42, V, winter ? SNOW : shade(C(196, 164, 118), 0.9 + 0.2 * r(k + 4)), 10); }
     } else if (g.k === 'tank') {
-      const [u, v] = loc(0, 0), WHITE = g.col === 'teal' ? TEAL : TANKW;
+      const [u, v] = loc(0, 0), WHITE = g.col === 'teal' ? TEAL : g.col === 'blue' ? C(134, 176, 202) : TANKW;
       put(g.W, 0.24, g.L, 0, 0.02, 0, shade(STONE, 0.8));
       P.add(new THREE.CylinderGeometry(g.W * 0.47, g.W * 0.47, g.h - 0.3, 18).translate(u, y + 0.14 + (g.h - 0.3) / 2, v), WHITE);
       P.add(new THREE.CylinderGeometry(g.W * 0.22, g.W * 0.45, 0.16, 18).translate(u, y + g.h - 0.08, v), shade(WHITE, 0.94));
       for (const k of [0.5, 0.95]) P.add(new THREE.CylinderGeometry(g.W * 0.48, g.W * 0.48, 0.05, 18).translate(u, y + k, v), shade(WHITE, 0.82));
+    } else if (g.k === 'beam') {
+      // 角材 2 本の座と、角材の枕
+      for (const b of [-1, 1]) put(0.17, 0.13, g.L, b * 0.1, g.h - 0.065, 0, shade(LOG, 1.1 + 0.3 * r(3 + b)));
+      for (const s of [-1, 1]) put(0.36, g.h - 0.13, 0.17, 0, (g.h - 0.13) / 2, s * (g.L / 2 - 0.35), shade(LOG, 0.8));
+    } else if (g.k === 'rim') {
+      put(g.W, g.h, g.L, 0, g.h / 2 + 0.05, 0, shade(LOG, 1.05));
+      const n = Math.round(g.L / 1.9); for (let k = 0; k <= n; k++) put(g.W * 1.05, 0.08, 0.2, 0, 0.05, (k / n - 0.5) * (g.L - 0.3), shade(LOG, 0.7));
+    } else if (g.k === 'trough') {
+      // 太い丸太を船の形にくり抜き、2 本の枕木に載せる。中は水。竹の樋から水が落ちる
+      const R = g.W / 2, n = 8, cy = g.h - R * 0.55;
+      for (let k = 0; k < n; k++) { const a = Math.PI + ((k + 0.5) / n) * Math.PI; put(0.09, R * 0.44, g.L, Math.cos(a) * R * 0.94, cy + R * 0.5 + Math.sin(a) * R * 0.94, 0, shade(LOG, 0.66 + 0.24 * r(k)), 0, a + Math.PI); }
+      for (const s of [-1, 1]) { put(g.W * 0.86, R * 0.86, 0.12, 0, cy + R * 0.02, s * (g.L / 2 - 0.08), shade(C(182, 146, 100), 0.9)); put(g.W, 0.16, 0.18, 0, 0.06, s * (g.L / 2 - 0.45), shade(LOG, 0.6)); }
+      put(g.W * 0.8, 0.02, g.L - 0.2, 0, cy + R * 0.3, 0, winter ? SNOW : C(74, 98, 102));
+      if (!winter) {
+        // 冷やしてある果物：赤いトマトと緑のきゅうり、黄色い柑橘（数と並びは架空）
+        const FR = [C(196, 52, 40), C(70, 120, 58), C(226, 172, 60)];
+        if (goodShown(t, hb.name, { ...g, k: 'table' })) for (let k = 0; k < 16; k++) { const [u, v] = loc((r(k, 5) - 0.5) * (g.L - 0.5), (r(k, 6) - 0.5) * g.W * 0.55), c = FR[k % 3]; P.add(new THREE.SphereGeometry(0.055, 6, 5).scale(1, 0.8, k % 3 === 1 ? 2 : 1).translate(u, y + cy + R * 0.33, v), c); }
+        put(0.05, g.h + 0.35, 0.05, -R - 0.08, (g.h + 0.35) / 2, g.L / 2 - 0.3, POST); put(0.5, 0.05, 0.06, -0.12, g.h + 0.24, g.L / 2 - 0.3, C(170, 160, 96), 0, 0.12); put(0.02, 0.3, 0.02, 0.12, g.h + 0.06, g.L / 2 - 0.3, C(206, 222, 226));
+      }
+    } else if (g.k === 'island') {
+      for (let k = 0; k < 11; k++) { const a = r(k, 7) * 6.283, d = Math.sqrt(r(k, 8)) * 0.42, [u, v] = loc(Math.cos(a) * d * g.L, Math.sin(a) * d * g.W), R = 0.2 + 0.2 * r(k, 9), q = new THREE.DodecahedronGeometry(R); q.scale(1.25, 0.8, 1); q.rotateY(a * 2); q.translate(u, y + R * 0.4, v); P.add(q, winter ? SNOW : shade(STONE, 0.78 + 0.3 * r(k, 10))); }
+      if (!winter) for (let k = 0; k < 26; k++) { const a = r(k, 11) * 6.283, d = Math.sqrt(r(k, 12)) * 0.46; put(0.03, 0.22 + 0.16 * r(k, 13), 0.09, Math.sin(a) * d * g.W, 0.16, Math.cos(a) * d * g.L, shade(C(96, 122, 62), 0.8 + 0.4 * r(k, 14)), a, (r(k, 15) - 0.5) * 0.5); }
     } else if (g.k === 'board') {
       for (const s of [-1, 1]) put(0.12, g.h, 0.12, 0, g.h / 2 - 0.1, s * (g.L / 2), POST);
       put(0.07, 1, g.L - 0.1, 0, 1.25, 0, BOARD); put(0.34, 0.06, g.L + 0.36, 0, g.h - 0.06, 0, POST);

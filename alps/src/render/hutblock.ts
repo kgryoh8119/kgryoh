@@ -1,6 +1,7 @@
 // 実物の外形から置いた小屋の棟（sim/hutsites.ts の表、sim/hutplace.ts の床と下の階）。
 // 入口の階を高い側の地面に合わせ、低い側には下の階の壁を見せて、残りを石垣で受ける
 import * as THREE from 'three';
+import { openAt } from '../sim/hutopen.ts';
 import { heightAt, snowAt, trailDistAt, type HutBox, type Terrain } from '../sim/terrain.ts';
 import type { BlockInfo, Deck } from '../sim/hutplace.ts';
 import { hash2 } from '../sim/trees.ts';
@@ -210,7 +211,9 @@ export function deckGeometry(P: Parts, hb: HutBox, d: Deck, t: Terrain) {
   const world = (u: number, v: number): [number, number] => [d.x + u * cs + v * sn, d.z - u * sn + v * cs];
   const loc = (u: number, v: number): [number, number] => { const [x, z] = world(u, v); const dx = x - hb.x, dz = z - hb.z; return [dx * c0 - dz * s0, dx * s0 + dz * c0]; };
   const g = (u: number, v: number) => heightAt(t, ...world(u, v));
-  const box = (w: number, h: number, l: number, u: number, y: number, v: number, c: THREE.Color | ((x: number, y: number, z: number, tri: number) => THREE.Color)) => { const [x, z] = loc(u, v); P.box(w, h, l, x, y, z, c, 0, rel); };
+  const box = (w: number, h: number, l: number, u: number, y: number, v: number, c: THREE.Color | ((x: number, y: number, z: number, tri: number) => THREE.Color), seg?: [number, number, number]) => { const [x, z] = loc(u, v); P.box(w, h, l, x, y, z, c, 0, rel, seg); };
+  /** 石垣の目：横 0.6 m・縦 0.42 m ごと */
+  const cut = (m: number, k: number) => Math.max(1, Math.min(14, Math.round(m / k)));
   const inHut = (u: number, v: number, m: number) => {
     const [x, z] = world(u, v);
     return t.huts.some((o) => { const dx = x - o.x, dz = z - o.z, a = Math.cos(o.rot), b = Math.sin(o.rot); return Math.abs(dx * a - dz * b) < o.hw + m && Math.abs(dx * b + dz * a) < o.hd + m; });
@@ -218,8 +221,8 @@ export function deckGeometry(P: Parts, hb: HutBox, d: Deck, t: Terrain) {
   const td = (u: number, v: number) => trailDistAt(t, ...world(u, v));
   const T = 1.2, nu = Math.max(1, Math.round((d.hw * 2) / T)), nv = Math.max(1, Math.round((d.hd * 2) / T)), tu = (d.hw * 2) / nu, tv = (d.hd * 2) / nv;
   const FLAG = C(160, 154, 144), YARD = t.season.id === 'winter' ? C(226, 231, 240) : C(172, 168, 160);
-  /** 冬の深い雪の下：石畳は見えない。板のすき間も雪で埋まる */
-  const deep = snowAt(t, d.x, d.z) > 0.3 && t.season.id === 'winter';
+  /** 冬の深い雪の下：石畳は見えない。板のすき間も雪で埋まる。春も、まだ開いていない小屋のデッキは掘り出していない */
+  const deep = snowAt(t, d.x, d.z) > 0.3 && (t.season.id === 'winter' || (t.season.id === 'spring' && !openAt(t, hb.name ?? '')));
   if (d.def.kind === 'stone' && !deep) flagstones(P, d, FLAG, (u, v) => { if (inHut(u, v, -0.3)) return null; const [x, z] = loc(u, v); return [x, z]; });
   for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
     const u = -d.hw + (i + 0.5) * tu, v = -d.hd + (j + 0.5) * tv;
@@ -227,12 +230,12 @@ export function deckGeometry(P: Parts, hb: HutBox, d: Deck, t: Terrain) {
     const k = hash2(i + Math.round(d.x), j + Math.round(d.z), 51);
     if (d.def.kind === 'gravel' || d.def.kind === 'stone') { /* 地面のまま・上で敷いた */ }
     else if (d.def.kind === 'yard') box(tu, 0.14, tv, u, d.y - 0.03, v, YARD.clone().multiplyScalar(0.9 + 0.12 * hash2((i + Math.round(d.x)) >> 1, (j + Math.round(d.z)) >> 1, 53) + 0.05 * k));
-    else for (let q = 0; q < 4; q++) box(tu - (deep ? -0.02 : 0.01), 0.12, tv / 4 - (deep ? -0.02 : 0.02), u, d.y - 0.01, v + ((q + 0.5) / 4 - 0.5) * tv, PLANK.clone().multiplyScalar(0.84 + 0.26 * hash2(i, j * 4 + q, 52)));
+    else for (let q = 0; q < 4; q++) box(tu - (deep ? -0.02 : 0.01), 0.12, tv / 4 - (deep ? -0.02 : 0.02), u, d.y - 0.01, v + ((q + 0.5) / 4 - 0.5) * tv, deep ? C(226, 231, 240) : PLANK.clone().multiplyScalar(0.84 + 0.26 * hash2(i, j * 4 + q, 52)));
     // ふちの下：石垣（ならした土の面を隠す）
     for (const [eu, ev, on] of [[1, 0, i === nu - 1], [-1, 0, i === 0], [0, 1, j === nv - 1], [0, -1, j === 0]] as [number, number, boolean][]) {
       if (!on) continue;
       const lo = g(u + eu * (tu / 2 + 1.4), v + ev * (tv / 2 + 1.4));
-      if (d.y - lo > 0.35) box(eu ? 0.5 : tu + 0.1, d.y - 0.1 - lo + 0.6, eu ? tv + 0.1 : 0.5, u + eu * (tu / 2 + 0.1), (d.y - 0.1 + lo - 0.6) / 2, v + ev * (tv / 2 + 0.1), masonry);
+      if (d.y - lo > 0.35) box(eu ? 0.5 : tu + 0.1, d.y - 0.1 - lo + 0.6, eu ? tv + 0.1 : 0.5, u + eu * (tu / 2 + 0.1), (d.y - 0.1 + lo - 0.6) / 2, v + ev * (tv / 2 + 0.1) - (d.def.skirt ? ev * 0.24 : 0), d.def.skirt ? PLANK.clone().multiplyScalar(0.55) : masonry, d.def.skirt ? undefined : [eu ? 1 : cut(tu, 0.6), cut(d.y - lo + 0.5, 0.42), eu ? cut(tv, 0.6) : 1]);
       // 手すり：1 m 以上の落差があり、登山道が通らず、建物に接していない所
       const u1 = u + eu * (tu / 2 + 0.05), v1 = v + ev * (tv / 2 + 0.05), out = g(u + eu * (tu / 2 + 4.2), v + ev * (tv / 2 + 4.2));
       if (d.def.rail === false || d.y - out < 1.2 || td(u1, v1) < 1.3 || inHut(u1, v1, 0.4)) continue;

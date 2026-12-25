@@ -1,4 +1,4 @@
-// 穂高の小屋の前庭に置く物：机、石で囲んだ丸い席、石積みの塀と風よけ、水場、貯水タンク、案内板、太陽光の板、東屋。
+// 小屋の前庭に置く物：机、石で囲んだ丸い席、石積みの塀と風よけ、水場、貯水タンク、案内板、太陽光の板、東屋、角材のベンチ、くり抜き丸太の水槽。
 // 位置と数は空中写真（±1 m）と、山行記録の写真から。1 台ずつの細かな向きと、東屋・水場の寸法は推定。
 // 描くのは render/hutgoods.ts、通れない所は landmarks.ts（どちらもこの表から）
 import { heightAt, trailDistAt, type Terrain } from './terrain.ts';
@@ -7,11 +7,12 @@ import { outAt } from './hutopen.ts';
 
 /**
  * table 長いす付きの机　ring 石の机を、丸太のいすと低い石の輪で囲んだ席　wall 石積み　tank 白い貯水タンク　board 案内板（絵は架空の色面）
+ * beam 角材を 2 本ならべた低いベンチ　rim 板のデッキのふちに置いた低い角材　trough 丸太をくり抜いた水槽（引いた水を流したまま）　island デッキのまん中に残した石と草
  * solar 架台に載せた太陽光の板　tap 石の水場　roof 柱と赤い波板の屋根だけの東屋　panel 石垣の途中の白い壁
  */
-export type GoodKind = 'table' | 'ring' | 'wall' | 'tank' | 'board' | 'solar' | 'tap' | 'roof' | 'panel';
+export type GoodKind = 'table' | 'ring' | 'wall' | 'tank' | 'board' | 'solar' | 'tap' | 'roof' | 'panel' | 'beam' | 'rim' | 'trough' | 'island';
 /** e・s は小屋の基準点から東・南へ（m）、az は長い辺の方位。L 長さ・W 奥行き・h 高さ */
-export interface HutGood { k: GoodKind; e: number; s: number; az: number; L: number; W: number; h: number; /** 机の色 */ col?: 'orange' | 'dark' | 'grey' | 'teal' }
+export interface HutGood { k: GoodKind; e: number; s: number; az: number; L: number; W: number; h: number; /** 机の色 */ col?: 'orange' | 'dark' | 'grey' | 'teal' | 'pale' | 'white' | 'blue' }
 
 const good = (k: GoodKind, e: number, s: number, az: number, L: number, W: number, h: number, col?: HutGood['col']): HutGood => ({ k, e, s, az, L, W, h, col });
 /** 方位 az の向きを u、その右を v とした目盛りから、東・南へ */
@@ -62,12 +63,40 @@ export const HUT_GOODS: Record<string, HutGood[]> = {
     good('tank', 2.2, 21.6, 0, 2.5, 2.5, 1.9, 'teal'), good('tank', 1.6, 24.8, 0, 2.5, 2.5, 1.9, 'teal'),
     good('table', 27.4, 5.2, 13, 1.9, 1.5, 0.72, 'grey'), good('table', 28.4, 8.6, 18, 1.9, 1.5, 0.72, 'grey'), good('table', 28.8, 12.2, 10, 1.9, 1.5, 0.72, 'grey'),
   ],
+  // 双六小屋：L 字の棟に囲まれた中庭に、明るい木の机が 8 台ずつ 2 列。東の斜面を押さえる石垣、裏の白い貯水タンク（どれも空中写真）
+  双六小屋: [
+    ...[0, 1].flatMap((r) => [0, 1, 2, 3, 4, 5, 6, 7].map((i) => good('table', -4.6 + 1.78 * i + r * 0.5, -26.4 + 0.5 * i + r * 3.3, 16, 1.9, 1.35, 0.72, 'pale'))),
+    good('wall', 18.2, -26, 161, 10.6, 0.7, 1.2), good('wall', 19, -13.5, 188, 15, 0.7, 1.2), good('wall', 17.3, -1, 188, 10, 0.7, 1),
+    good('tank', -28, -29, 0, 2.2, 2.2, 2), good('tank', -29, -26, 0, 2.2, 2.2, 2), good('tank', -27, -32, 0, 2.2, 2.2, 2), good('tank', -26.5, -37, 0, 1.7, 1.7, 1.7, 'teal'),
+  ],
+  // 鏡平山荘：東のデッキに、赤茶の机。鏡池のほとりの板のデッキに、角材のベンチと低いふち（数と並びは写真、1 台ずつの場所は推定）
+  鏡平山荘: [
+    ...[-1.7, 1.7].flatMap((v) => [-4, 0, 4].map((u) => { const [e, s] = grid(176)(u, v); return good('table', 17.8 + e, 3.4 + s, 86, 1.9, 1.5, 0.72, 'dark'); })),
+    ...[[-3.6, -1.5], [-3.6, 1.4], [-0.4, -1.5], [-0.4, 1.4], [2.8, -0.9], [2.8, 1.5]].map(([u, v]) => { const [e, s] = grid(168)(u, v); return good('beam', -44.9 + e, 56.8 + s, 78, 1.9, 0.4, 0.4); }),
+    ...([[0, -3.1, 168, 11.4], [0, 3.1, 168, 11.4], [5.7, 0, 78, 6]] as const).map(([u, v, az, L]) => { const [e, s] = grid(168)(u, v); return good('rim', -44.9 + e, 56.8 + s, az, L, 0.16, 0.16); }),
+  ],
+  // 三俣山荘：砂れきの庭に、灰色に枯れた長い板の机 2 台と白い机。庭の南のふちの、低い石のならび
+  三俣山荘: [
+    good('table', -1.5, 6.4, 20, 2.6, 1.5, 0.72, 'grey'), good('table', 2.6, 4.6, 20, 2.6, 1.5, 0.72, 'grey'), good('table', 12, 12, 100, 1.8, 1.5, 0.72, 'white'),
+    good('wall', 11, 18, 236, 7.2, 0.5, 0.45),
+  ],
+  // ワサビ平小屋：玄関の前の丸太をくり抜いた水槽 2 つ（果物や飲み物を冷やす）、濃い茶の机、石の机を丸太のいすで囲んだ席
+  ワサビ平小屋: [
+    good('trough', -9.9, 3.2, 27, 2.6, 0.75, 0.62), good('trough', -7.5, -5.4, 27, 2, 0.7, 0.62),
+    good('table', -11.6, -2.6, 27, 1.9, 1.5, 0.72, 'dark'), good('ring', -16, -7, 0, 2.5, 2.5, 0.62), good('ring', -13.6, 7.6, 40, 2.5, 2.5, 0.62),
+  ],
+  // 西穂山荘：前のデッキに明るい木の机と角材のベンチ、デッキに残した石と草の島、北西の水色の貯水タンク、テント場への板
+  西穂山荘: [
+    ...([[12.4, 8.2], [15.8, 6.8], [19.6, 9.4], [13.2, 14.6]] as const).map(([e, s]) => good('table', e, s, 118, 1.8, 1.5, 0.72, 'pale')),
+    good('beam', 21.2, 13.4, 28, 2, 0.4, 0.4), good('beam', 10.2, 12, 28, 2, 0.4, 0.4),
+    good('island', 16.6, 11.6, 118, 2.4, 1.6, 0.5), good('tank', -15, 10, 0, 1.8, 1.8, 1.8, 'blue'), good('board', 19, 22.6, 118, 1.6, 0.16, 1.9),
+  ],
 };
 
 /** 描く・当たる 1 区切り。壁は約 1.2 m ごとに地面にそって段をつける */
 export interface GoodPart { g: HutGood; x: number; z: number; /** 向き（長い辺が sin/cos） */ rot: number; hw: number; hd: number; y: number; i: number }
 /** 登山道とのあいだに空ける幅（m） */
-const GAP = { wall: 1.15, table: 1.6, ring: 1.6 } as const;
+const GAP = { wall: 1.15, table: 1.6, ring: 1.6, trough: 1.3, beam: 1.2, island: 1.6 } as const;
 export function goodParts(t: Terrain, hut: string): GoodPart[] {
   const list = HUT_GOODS[hut], site = t.huts.find((h) => h.name === hut && h.block?.def.main)?.block?.site;
   if (!list || !site) return [];

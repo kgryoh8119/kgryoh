@@ -30,6 +30,7 @@ import { azusaCell, azusaIn, azusaShore } from './azusa.ts';
 import type { Way } from './ways.ts';
 import { waterOf, type Water } from './water.ts';
 import { makePonds, pondDist, pondHeight, pondSeason, pondShore, type PondSet } from './ponds.ts';
+import { dryBanks, fixStreamFlags, fixStreams } from './streamfix.ts';
 import { makeSpans, spanHeight, spanLifted, spanPath, spanRivers, spanRough, spanWalkY, spanXZ, type Span } from './spans.ts';
 import { SHI, makeShinmura, shiHeight, shiNear, shiShore, shiWalkY, shiWarp, type Shinmura } from './shinmura.ts';
 import { KAMI_OWN, vcLevels, vcWalkY, type VcLevels } from './kamiterm.ts';
@@ -353,6 +354,7 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
   }
   // 岳沢の登山口：沢は橋の下を流れる（空中写真では、道の始まりは林の中）。升の水が道の上まで広がるのを外す
   if (alps) for (const [x, z] of [[6825, 18630], [6840, 18630], [6825, 18645], [6840, 18645]]) t.flags[(z / cell) * nx + x / cell] &= ~F.WATER;
+  if (alps) fixStreamFlags(t.flags, nx, cell);
   // 三股：烏川の升の水を消し、谷の底の近くだけ川原にする。水は線で描く
   if (alps) for (let iz = Math.ceil(13260 / cell); iz * cell < 13400; iz++) for (let ix = Math.ceil(17360 / cell); ix * cell < 17605; ix++) {
     const k = iz * nx + ix;
@@ -421,9 +423,11 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
   if (ya) { t.patch = ya.patch; t.yari = ya.yari; }
   // 調べた短い橋：両岸のたもとと沢の底、道と沢の線
   t.spans = makeSpans(region.id, meta, (x, z) => heightBase(t, x, z));
-  t.rivers = fallRivers(t, spanRivers(t.spans, t.rivers, meta));
+  t.rivers = fallRivers(t, spanRivers(t.spans, alps ? fixStreams(t.rivers) : t.rivers, meta));
+  if (alps) dryBanks(t.flags, t.h, nx, nz, cell, t.rivers, (x, z) => heightBase(t, x, z), azusaIn);
   const over = (L: [number, number][]) => spanPath(t.spans, L);
-  buildTrails(t, ya ? { ...J2, path: ya.paths.map(over) } : alps ? { ...J2, path: PATH.map(over) } : { ...J.lines, path: [...J.lines.path, ...practiceLinks(t)].map(over), road: J.lines.road.map(over), track: J.lines.track.map(over) });
+  const roadOver = J2.road.map((L) => spanPath(t.spans.filter((q) => q.style === 'conc'), L));
+  buildTrails(t, ya ? { ...J2, path: ya.paths.map(over), road: roadOver } : alps ? { ...J2, path: PATH.map(over), road: roadOver } : { ...J.lines, path: [...J.lines.path, ...practiceLinks(t)].map(over), road: J.lines.road.map(over), track: J.lines.track.map(over) });
   computeTrailDist(t);
   computeRough(t);
   if (alps) buildPlaces(t, PL);

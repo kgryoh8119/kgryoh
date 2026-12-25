@@ -69,6 +69,8 @@ export const ROUTE_BLDS: RouteBld[] = [
   { own: 'tsubawc', region: 'alps', at: [36.40016, 137.71544], e: -8.7, n: 18.8, L: 6.2, W: 4.2, az: 141, h: 2.8, front: 141, floor: 2693 },
   // 中房温泉の登山口の日帰り湯：橙がかった茶の板壁に暗い屋根、丸い大石の石垣（地図の外形のうち、道の北の大きいほう）
   { own: 'nakabusa', region: 'alps', at: [36.392869, 137.746947], e: 0, n: 2, L: 12, W: 10, az: 168, h: 3.4, front: 180, from: [16541.1, 3398.5] },
+  // 新穂高の登山センター：棟が南北の、大きな切妻。空中写真の屋根は東西 約 25 m・南北 約 15 m（地図の外形は、軒の庇の分だけずれている）
+  { own: 'shinhotaka', region: 'alps', at: [36.28361, 137.57489], e: -6.4, n: -3.2, L: 14.4, W: 24.6, az: 0, h: 5.6, front: 180, floor: 1079.62, from: [1111.1, 15521.3] },
   // 観音茶屋：道の左（山側）に小屋、右（谷側）に板のデッキとトイレ
   { own: 'kannon', region: 'tanzawa', at: KANNON, e: -10.1, n: -7.8, L: 6, W: 4, az: 0, h: 2.4, front: 90, floor: 474, from: [4293.2, 8690.1] },
   { own: 'kannonwc', region: 'tanzawa', at: KANNON, e: 2.6, n: -8.8, L: 5, W: 3, az: 0, h: 2.4, front: 270, floor: 473.9, pads: [{ u: 0.6, v: -2.2, hw: 0.4, hd: 3, y: 473.65, kind: 'deck' }] },
@@ -85,7 +87,7 @@ export const ROUTE_BLDS: RouteBld[] = [
 ];
 /** 上の建物に含めた、地図の外形（まん中。山域の座標） */
 export const ROUTE_DROP: { region: RegionId; x: number; z: number }[] = [
-  { region: 'alps', x: 9411.5, z: 19251.2 }, { region: 'alps', x: 9418, z: 19253.1 },
+  { region: 'alps', x: 1110.9, z: 15514.8 }, { region: 'alps', x: 9411.5, z: 19251.2 }, { region: 'alps', x: 9418, z: 19253.1 },
   // 熊穴沢の避難小屋の南の、18×10 m の外形：空中写真には建物がなく、低い木の茂みだけ
   { region: 'tanigawa', x: 4544.9, z: 7204.3 },
 ];
@@ -133,6 +135,8 @@ export const SEATS: Record<string, (hu: number, hv: number) => Seat[]> = {
   '大滝山荘:main': (_, hv) => [...benches(1.4, [[-3.5, hv + 0.8, 0], [-1.7, hv + 0.7, 0]]), ...tables(1.8, [[-6.6, hv + 1.8, 0.2]])],
   kannon: (_, hv) => benches(1.8, [[-1.3, hv + 1.1, 0]]),
   kannonwc: (hu) => [...benches(1.9, [[-hu - 3, -0.6, 0]], -0.1), ...benches(1.6, [[-hu - 4.8, 0.4, Math.PI / 2]], -0.1)],
+  // 正面の前の、背のない太い木の長いす 4 台（空中写真の影と、記録の写真）
+  shinhotaka: (_, hv) => benches(2.1, [[1.6, hv + 2.6, 0], [4.4, hv + 2.6, 0], [7.2, hv + 2.6, 0], [10, hv + 2.6, 0]]),
   nakabusa: (_, hv) => benches(1.8, [[-3.2, hv + 0.7, 0], [3.2, hv + 0.7, 0]], -0.06),
   tanbase: (hu, hv) => benches(1.9, [[-1.7, hv + 0.75, 0], [hu + 1.6, hv - 0.4, 0]]),
 };

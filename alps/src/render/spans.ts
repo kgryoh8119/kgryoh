@@ -4,6 +4,8 @@
 // logs：白木の角材 5 本を縦に並べただけ　plank：車も通る幅の板の橋　ridge：やせた鞍部の板の橋（右に青い鉄パイプ、左に杭とロープ）
 // ford：橋のない沢の飛び石　yoko：縦の丸太に短い横木を並べた、手すりのない低い橋
 // pier：岩の斜面の桟橋。縦の丸太 2 本に短い板を打ち、谷側を丸太の組み脚で支える
+// kago：秩父沢。石を詰めた金網のかごに、赤茶の板 3 枚ずつ
+// conc：左俣林道。灰色のコンクリートの床に、低い白い縁。橋脚 2 本
 // ike：鏡平の池の橋。厚い板 2 枚を縦に並べ、両わきに丸太の杭と緑のロープ
 // wire：本谷橋。角材 2 列の上に赤茶の横板、両わきに角材、細い銀色の鉄の柱と横のワイヤ 3 段、上に太いワイヤ。左岸に灰色の角柱 2 本　spare：板 2 枚の仮の橋（オレンジの細い杭とロープ）
 import * as THREE from 'three';
@@ -193,6 +195,30 @@ export function buildSpan(b: Buf, s: Span, t: Terrain, lod: 0 | 1, surf: (x: num
     if (hi) for (const u of [-0.35, L + 0.35]) b.bar(P(u, (u < 0 ? s.y0 : s.y1) + H - 0.5, -vp), P(u, (u < 0 ? s.y0 : s.y1) + H - 0.5, vp), 0.05, IRON);
     abut(hw + 0.75, 1.7, MOSS, -0.03);
     for (const e of [0, 1]) { const y = e ? s.y1 : s.y0, u = e ? L + 1.75 : -1.75, g = Math.min(gy(u, -1), gy(u, 1)) - 0.4; b.box(P(u, (y - 0.2 + g) / 2, 0), [s.dx * 0.35, 0, s.dz * 0.35], Y((y - 0.2 - g) / 2), W(hw + 0.9), top(MOSS), 0.9); }
+  } else if (s.style === 'kago') {
+    // ---- 秩父沢：石を詰めた金網のかごを台にして、赤茶の厚い板 3 枚ずつを 2 つ渡す
+    const RED = C(134, 80, 58), RED_D = C(112, 66, 50), MESH = C(120, 124, 124), r = hw / 3, mid = L / 2;
+    for (const [u0, u1, k] of [[-0.25, mid + 0.1, 0], [mid - 0.1, L + 0.25, 1]] as const) for (let j = 0; j < 3; j++) { const q = hash2(j, k + 4, seed); beam(u0 + 0.08 * q, u1 - 0.06 * q, (k ? 0 : 0.012) - 0.03, -hw + r * (2 * j + 1), 0.03, r - 0.012, top(q > 0.6 ? RED_D : RED), 0.86 + 0.26 * q); }
+    [0, mid, L].forEach((u, i) => {
+      const wd = hw + 0.28, l = i === 1 ? 0.42 : 0.5, yt = deck(u) - 0.07, lo = Math.min(gy(u, -wd), gy(u, wd), gy(u, 0)) - 0.25, hh = Math.max(0.12, (yt - lo) / 2), box = (k: number, col: THREE.Color, sh: number) => b.box(P(u, yt - hh, 0), [s.dx * l * k, 0, s.dz * l * k], Y(hh * (k === 1 ? 1 : 0.98)), W(wd * k), col, sh);
+      box(hi ? 0.9 : 1, STONES[2], hi ? 0.5 : 0.9);
+      if (!hi) return;
+      const rows = Math.max(1, Math.round((hh * 2) / 0.26));
+      for (let y = 0; y < rows; y++) for (const e of [-1, 1]) {
+        for (let m = 0; m < 6; m++) { const [x, z] = spanXZ(s, u + e * (l - 0.1), -wd + (wd * (2 * m + 1)) / 6); stone(x, lo + ((y + 0.5) * hh * 2) / rows, z, 0.15 + 0.04 * hash2(m, y, 171 + i), 1710 + i * 97 + y * 13 + m + (e > 0 ? 50 : 0), STONES[(m + y + i) % 4], 0.86); }
+        for (let m = 0; m < 3; m++) { const [x, z] = spanXZ(s, u - l + (l * (2 * m + 1)) / 3, e * (wd - 0.1)); stone(x, lo + ((y + 0.5) * hh * 2) / rows, z, 0.15 + 0.04 * hash2(m, y, 181 + i), 1810 + i * 97 + y * 13 + m + (e > 0 ? 50 : 0), STONES[(m + y) % 4], 0.86); }
+      }
+      // 金網のふち
+      for (const y of [yt, lo + hh, lo + 0.2]) for (const e of [-1, 1]) { b.bar(P(u - l, y, e * wd), P(u + l, y, e * wd), 0.008, MESH); b.bar(P(u + e * l, y, -wd), P(u + e * l, y, wd), 0.008, MESH); }
+      for (const e of [-1, 1]) for (const f of [-1, 0, 1]) b.bar(P(u + e * l, lo, f * wd), P(u + e * l, yt, f * wd), 0.008, MESH);
+    });
+  } else if (s.style === 'conc') {
+    const N = Math.round(L / 4), PALE = C(206, 204, 196), D = C(118, 116, 110);
+    for (let i = 0; i < N; i++) beam((L * i) / N, (L * (i + 1)) / N, -0.2, 0, 0.2, hw, top(CONC), 0.97 + 0.07 * hash2(i, 3, seed));
+    for (const v of [-1.2, 1.2]) beam(0.2, L - 0.2, -0.75, v, 0.36, 0.24, D, 0.9);
+    for (const e of [-1, 1]) for (let i = 0; i < N; i++) beam((L * i) / N + 0.02, (L * (i + 1)) / N - 0.02, 0.2, e * (hw - 0.14), 0.2, 0.14, top(PALE), 0.94 + 0.08 * hash2(i, 4 + e, seed));
+    for (const k of [1 / 3, 2 / 3]) { const u = L * k, y = deck(u) - 1.1, lo = Math.min(gy(u, -1.4), gy(u, 1.4)) - 0.8; post(u, 0, lo, y, 0.1, D); b.box(P(u, (y + lo) / 2, 0), U(0.55), Y((y - lo) / 2), W(hw * 0.72), CONC, 0.9); }
+    abut(hw + 0.2, 1.6, CONC, -0.04);
   } else if (s.style === 'pier') {
     // 片側に、木の杭と、たるんだロープ
     for (const e of [0, 1]) if (s.rail[e]) {

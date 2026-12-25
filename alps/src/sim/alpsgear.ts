@@ -39,7 +39,8 @@ export const ALPS_RUNS: { name: string; kind: 'stairs' | 'board' | 'rope'; a: LL
   { name: '大天荘の下の丸太の階段', kind: 'stairs', a: [36.36281, 137.69898], b: [36.36266, 137.69877], g: 0.2, sure: 'estimated' },
   { name: '燕岳から大天井岳への稜線のロープ', kind: 'rope', a: [36.37767, 137.70819], b: [36.37717, 137.70857], g: 0.3, sure: 'estimated' },
   { name: '東天井岳の広場のロープ', kind: 'rope', a: [36.3505, 137.7211], b: [36.35092, 137.72065], g: 0.3, sure: 'estimated' },
-  { name: '双六池の木道', kind: 'board', a: [36.36659, 137.60109], b: [36.36758, 137.6013], g: 0.16, sure: 'verified' },
+  { name: '双六池の木道', kind: 'board', a: [36.366091, 137.600928], b: [36.368850, 137.601642], g: 0.16, sure: 'verified' },
+  { name: '独標の手前の丸太の階段', kind: 'stairs', a: [36.271369, 137.625462], b: [36.271989, 137.626094], g: 0.2, sure: 'estimated' },
   { name: '西穂高口から西穂山荘への木道', kind: 'board', a: [36.26794, 137.61401], b: [36.26795, 137.61362], g: 0.3, sure: 'estimated' },
 ];
 

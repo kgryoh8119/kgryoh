@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { clamp } from '../sim/noise.ts';
 import { onPlaza, plazaIn } from '../sim/landmarks.ts';
-import { laneBack, laneWet } from '../sim/spans.ts';
+import { laneBack, laneWet, spanWalkY } from '../sim/spans.ts';
 import type { Terrain, Trail, TrailPt } from '../sim/terrain.ts';
 import { wayAt } from '../sim/ways.ts';
 
@@ -52,7 +52,7 @@ export function addRoads(
         let w = 1;
         if (i === 0 && u * L < 3) { end0 ??= !joined(tr, P[0].x, P[0].z); if (end0) w = Math.sqrt(clamp((u * L) / 3, 0.01, 1)); }
         if (i === P.length - 2 && (1 - u) * L < 3) { end1 ??= !joined(tr, p2.x, p2.z); if (end1) w = Math.min(w, Math.sqrt(clamp(((1 - u) * L) / 3, 0.01, 1))); }
-        if (skip(x, z) || onPlaza(t, x, z) || laneWet(t.spans, x, z)) { prev = -1; continue; }
+        if (skip(x, z) || onPlaza(t, x, z) || laneWet(t.spans, x, z) || spanWalkY(t.spans, x, z) !== null) { prev = -1; continue; }
         const way = ways.length ? wayAt(ways, p1.s + (p2.s - p1.s) * u) : undefined, dirt = way?.form === 'path', leaf = way?.form === 'track', paved = hard && !way;
         if (dirt) w *= (way.hw ?? 0.5) / HALF;
         const base = out.pos.length / 3;

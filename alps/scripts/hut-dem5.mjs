@@ -9,7 +9,7 @@ import { PNG } from 'pngjs';
 
 const CACHE = process.argv[2] ?? '.cache/gsi';
 mkdirSync(CACHE, { recursive: true });
-const STEP = 3, FINE = new Set(['槍ヶ岳山荘']), FILL = new Set(['燕山荘', '大天荘']);
+const STEP = 3, FINE = new Set(['槍ヶ岳山荘', '双六小屋', '鏡平山荘', 'ワサビ平小屋']), FILL = new Set(['燕山荘', '大天荘']);
 const LAYER = { 5: ['dem5a_png', 15], 1: ['dem1a_png', 17], 10: ['dem_png', 14] };
 const core = (r) => JSON.parse(readFileSync(`public/data/${r}/core.json`, 'utf8'));
 const META = { alps: core('alps'), tanzawa: core('tanzawa') };
@@ -24,6 +24,8 @@ const SITES = [
   ['大天荘', 36.36374, 137.70312, 69], ['大天井ヒュッテ', 36.36288, 137.69564, 57],
   // 常念山脈の 4 軒
   ['常念小屋', 36.33335, 137.72700, 66], ['蝶ヶ岳ヒュッテ', 36.28880, 137.72545, 75], ['大滝山荘', 36.27371, 137.74243, 45], ['前常念岳避難小屋', 36.32297, 137.73826, 36],
+  // 双六と西穂の側の 4 軒（西穂山荘は前から）
+  ['双六小屋', 36.36940, 137.60170, 66], ['鏡平山荘', 36.34572, 137.60388, 54], ['ワサビ平小屋', 36.31056, 137.59562, 48], ['三俣山荘', 36.39508, 137.59692, 66],
   // 塔ノ岳の山頂の広場
   ['塔ノ岳', 35.45403, 139.16335, 84, 'tanzawa'],
 ];
