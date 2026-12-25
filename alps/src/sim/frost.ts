@@ -4,6 +4,7 @@ import { clamp, smoothstep } from './noise.ts';
 import { baseTemp, dayOfYear, fallAt, type SeasonDef } from './season.ts';
 import type { GameState } from './state.ts';
 import { F, S, V, type Terrain } from './terrain.ts';
+import { COVER } from './coverbands.ts';
 import { hash2 } from './trees.ts';
 import { airTemp } from './weather.ts';
 
@@ -34,7 +35,8 @@ export function litterField(t: Terrain): ((x: number, z: number) => [number, num
       const k = (iz + (q >> 1)) * nx + ix + (q & 1), w = (q & 1 ? u : 1 - u) * (q >> 1 ? v : 1 - v);
       y += h[k] * w;
       if (ground[k] !== S.FOREST || flags[k] & F.WATER) continue;
-      if (veg[k] === V.BROAD) b += w; else if (alps) { l += w * 0.55 * (1 - smoothstep(1550, 1900, h[k])); b += w * 0.12; } else b += w * 0.2;
+      const code = t.shrub?.[k] ?? 0;
+      if (veg[k] === V.BROAD) b += w; else if (code === COVER.LARCH) l += w; else if (code === COVER.KASHI) b += w * 0.35; else if (alps) { l += w * 0.55 * (1 - smoothstep(1550, 1900, h[k])); b += w * 0.12; } else b += w * 0.2;
     }
     return [b * at(B, y), l * at(L, y)];
   };

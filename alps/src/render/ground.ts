@@ -4,6 +4,8 @@
 // ・その外側の山並み（250 m・1 km 格子、±170 km）。地球の丸みで遠い山は沈む
 import * as THREE from 'three';
 import { clamp, smoothstep } from '../sim/noise.ts';
+import { bandAt, COVER, inClump, type BandHit } from '../sim/coverbands.ts';
+import { floorKind } from '../sim/trees.ts';
 import { bareAt, gareAt } from '../sim/bare.ts';
 import { yardAt } from '../sim/yards.ts';
 import { graniteAt } from '../sim/granite.ts';
@@ -121,7 +123,7 @@ function cellColor(t: Terrain, pals: Pal, i: number, slope: number, out: number[
   } else if (g === S.WATER) c = pal.water;
   else if (f & F.GRAVEL) c = t.kappa && y < 1660 && azusaIn((i % t.nx) * t.cell, Math.floor(i / t.nx) * t.cell) ? KAPPA_GRAVEL : pal.gravel;
   else if (g === S.ROCK) c = (f & F.CLIFF) || slope > 1.4 ? pal.cliff : pal.rock;
-  else if (g === S.SCREE) c = pal.scree;
+  else if (g === S.SCREE) c = t.shrub?.[i] === COVER.BED ? pal.gravel : pal.scree;
   else if (g === S.FOREST) {
     if (v === V.BROAD) {
       c = r > 0.55 ? pal.broad2 : pal.broad;
@@ -188,6 +190,22 @@ const OKU_BED: RGB = C(126, 122, 94), OKU_DEEP: RGB = C(58, 72, 56);
 const SEDGE: RGB = C(150, 142, 88), BOG: RGB = C(74, 82, 50);
 /** 富士山の赤い砂れき（スコリア）と黒い砂れき */
 const LAVA_RED: RGB = C(122, 74, 58), LAVA_BLACK: RGB = C(62, 56, 56);
+/** 沢の白い石・苔・杉やヒノキの枯れ葉 */
+const BED_STONE: RGB = C(148, 144, 133), MOSS: RGB = C(74, 96, 40), NEEDLES: RGB = C(118, 84, 52);
+/** 帯の中の、足もとの地面の色（c に重ねる）。k はふちの 5 m ほどでなじませる */
+function bandTint(t: Terrain, h: BandHit, x: number, y: number, z: number, open: number, pal: Pal1, c: number[]) {
+  const e = h.over + 5 + 4 * t.noiseA(x / 7, z / 7), k = (1 - smoothstep(-2, 2.5, e)) * open, m = 0.5 + 0.5 * t.noiseB(x / 1.7, z / 1.7), lava = t.region.above === 'lava';
+  if (k <= 0) return;
+  let q: RGB | null = null, w = 0.9;
+  switch (h.b.kind) {
+    case 'riverbed': q = BED_STONE; break;
+    case 'scree': if (!lava) q = BED_STONE; break;
+    case 'stony': q = pal.scree; w = 0.85 * smoothstep(-0.15, 0.15, t.noiseA(x / 9 + 7, z / 9)); break;
+    case 'clump': if (inClump(x, z, y)) { q = pal.meadow; w = 0.6; } break;
+    case 'grass': case 'firebreak': case 'openwood': q = mix3(t.noiseA(x / 11, z / 11) > 0.05 ? pal.sasa : pal.low, LOW_SOIL, 0.25 * m); w = 0.85; break;
+  }
+  if (q) for (let i = 0; i < 3; i++) c[i] += (q[i] * (0.86 + 0.26 * m) - c[i]) * k * w;
+}
 /** 秋の林の地面（落ち葉と下草） */
 const AUTUMN_FLOOR: RGB = C(98, 96, 60);
 /** 低い山の草地の土と草の色 */
@@ -253,7 +271,7 @@ export function createGround(): Ground {
   const coreMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: 'core', curv: true, hole: holeCore, detail: true, snow: true, wet: 0.64 });
   // 槍の穂先の細かい地面（0.75 m 格子）を描いている間は、足もとの 3 m 格子をその範囲だけ抜く
   const holeFine = { value: new THREE.Vector4(1, 1, 0, 0) };
-  const nearMat = patchMaterial(closeGround(new THREE.MeshLambertMaterial({ vertexColors: true })), { key: 'near', detail: true, hole: holeFine, snow: true, wet: 0.64, litter: true });
+  const nearMat = patchMaterial(closeGround(new THREE.MeshLambertMaterial({ vertexColors: true }), true), { key: 'near', detail: true, hole: holeFine, snow: true, wet: 0.64, litter: true });
   // 割れた岩の面がわかるよう、面ごとに陰をつける
   const fineMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), { key: 'fine', detail: true, rock: true, snow: true, wet: 0.7 });
   const ringMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: 'ring', curv: true, hole: holeRing, detail: true });
@@ -450,7 +468,11 @@ export function createGround(): Ground {
       if (fw > 0) {
         const mott = 0.5 + 0.5 * tt.noiseA(pos[o] / 6.1, pos[o + 2] / 6.1);
         const kf = fw * (0.62 + 0.3 * mott) * (1 - smoothstep(NEAR_H * 0.45, NEAR_H * 0.9, dc));
-        const pf = pal.at(tt.h[ks[0]]), fc = tt.region.id === 'alps' ? pf.moss : pf.floor;
+        const pf = pal.at(tt.h[ks[0]]), fk = floorKind(tt, ks[(u > 0.5 ? 1 : 0) + (v > 0.5 ? 2 : 0)]);
+        // 亜高山の針葉樹の林は、苔の緑が 4 割ほど。植林は茶色い枯れ葉
+        let fc = tt.region.id === 'alps' ? pf.moss : pf.floor;
+        if (fk === 'moss') fc = mix3(fc, MOSS, 0.75 * smoothstep(0.05, 0.3, tt.noiseA(pos[o] / 8.7 + 31, pos[o + 2] / 8.7)));
+        else if (fk === 'plant') fc = mix3(fc, NEEDLES, 0.5);
         const lit = 0.85 + 0.3 * (0.5 + 0.5 * tt.noiseB(pos[o] / 2.3, pos[o + 2] / 2.3));
         acc[0] += (fc[0] * lit - acc[0]) * kf; acc[1] += (fc[1] * lit - acc[1]) * kf; acc[2] += (fc[2] * lit - acc[2]) * kf;
       }
@@ -461,6 +483,9 @@ export function createGround(): Ground {
       const yk = open <= 0 || tt.region.id !== 'alps' || pos[o + 1] < 2100 ? 0 : yardAt(tt, pos[o], pos[o + 2]) * open;
       if (yk > bk) for (let q = 0; q < 3; q++) acc[q] += (BARE[q] * YARD[q] * (0.88 + 0.2 * tt.noiseB(pos[o] / 3.1, pos[o + 2] / 3.1)) - acc[q]) * yk * 0.85;
       if (bk > 0) for (let q = 0; q < 3; q++) acc[q] += (BARE[q] * (0.92 + 0.12 * tt.noiseB(pos[o] / 3.1, pos[o + 2] / 3.1)) - acc[q]) * bk * 0.9;
+      // 道に沿った植生の帯：ふちは 15 m のます目でなく、道からの距離で決めて少しゆらす
+      const bh = open > 0 ? bandAt(tt, pos[o], pos[o + 2], 5) : null;
+      if (bh && bh.over <= 0) bandTint(tt, bh, pos[o], pos[o + 1], pos[o + 2], open, pal.at(pos[o + 1]), acc);
       // 青ガレ・Sガレ：白っぽい角ばった石の斜面。石の影で、細かくまだらに
       const gk = open > 0 ? gareAt(tt, pos[o], pos[o + 2]) * open : 0;
       if (gk > 0) for (let q = 0; q < 3; q++) acc[q] += (BARE[q] * (0.93 + 0.2 * tt.noiseB(pos[o] / 1.3, pos[o + 2] / 1.3)) - acc[q]) * gk * 0.92;

@@ -1,6 +1,7 @@
 // ハイマツの株と、岩場の石の位置・大きさ。描画（render/props.ts・render/alpine.ts）と、ライチョウの居場所（party.ts）で同じものを使う。
 // 4 m 間隔の格子に 1 つずつ、少しずらして置く（大きさ・割合は見た目で決めた推定）
 import { S, trailDistAt, type Terrain } from './terrain.ts';
+import { COVER } from './coverbands.ts';
 import { hash2 } from './trees.ts';
 import { siteRough } from './hutplace.ts';
 import { onYard } from './yards.ts';
@@ -48,8 +49,11 @@ export function scrubAt(t: Terrain, gx: number, gz: number): Scrub | null {
     }
     return { kind: 'pine', x, z, rot: r1 * 30, sx: s, sy: s * (0.45 + 0.4 * hash2(gx, gz, 16)), sz: s * (0.8 + 0.4 * hash2(gx, gz, 19)), i };
   }
-  if ((g === S.SCREE || g === S.ROCK) && r1 < 0.3) {
-    const s = 0.4 + 1.4 * hash2(gx, gz, 17) ** 2;
+  // 沢の石の帯（coverbands.ts）は、大小の石が重なる
+  const bed = t.shrub?.[i] === COVER.BED;
+  if ((g === S.SCREE || g === S.ROCK) && r1 < (bed ? 0.85 : 0.3)) {
+    const s = 0.4 + (bed ? 1.8 : 1.4) * hash2(gx, gz, 17) ** 2;
+    if (bed && trailDistAt(t, x, z) < 1.1 + 0.6 * s) return null;
     return { kind: 'rock', x, z, rot: r1 * 50, sx: s, sy: s, sz: s, i };
   }
   return null;

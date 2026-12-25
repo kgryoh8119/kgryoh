@@ -2,6 +2,7 @@
 //  - 暑さ指数：小野・登内（2014）の推定式。日射は 1 kW/m²、風は m/s（式の係数は、手もとの知識で入れた。原典との照らし合わせはまだ）
 //  - 段階：環境省の「運動に関する指針」（25 警戒・28 厳重警戒・31 危険）
 //  - 湿度の目安・木かげの日射・汗の効き・体温ごとの動きにくさは、ゲームの値（推定）。手当ての細かい医学的なことは書かない
+import { lowWood } from './coverbands.ts';
 import { mulberry32 } from './rng.ts';
 import { groundAt, S } from './terrain.ts';
 import { clamp } from './noise.ts';
@@ -50,7 +51,7 @@ export const newHeat = (): Heat => ({ wbgt: 0, stage: 0, coolUntil: -1, rest: fa
 /** 1 ステップ。汗の効きを返す（体温の計算に渡す） */
 export function stepHeat(s: GameState, dt: number, o: { air: number; wind: number; indoor: boolean }): number | undefined {
   const p = s.player, q = s.heat;
-  const shade = o.indoor || groundAt(s.terrain, p.x, p.z).surf === S.FOREST || nearTrees(s);
+  const shade = o.indoor || (groundAt(s.terrain, p.x, p.z).surf === S.FOREST && tallAt(s, 0, 0)) || nearTrees(s);
   const sr = o.indoor ? 0 : sunKw(s.sun.elev, s.weather.kind, shade) * (hatted(s) ? 0.85 : 1);
   q.wbgt = wbgt(o.air, s.weather.now.hum ?? humidityOf(s.weather.kind, s.clock), sr, o.wind);
   const st = heatStage(p.core);
@@ -74,11 +75,13 @@ export function stepHeat(s: GameState, dt: number, o: { air: number; wind: numbe
   return s.play === 'real' ? sweatPower(q.wbgt, p.thirst / ((p.kg ?? 65) / 100), s.hours < q.coolUntil) : undefined;
 }
 
-/** 道の上でも、まわり 16 m に林があれば木かげ */
-function nearTrees(s: GameState): boolean {
-  const t = s.terrain, p = s.player, at = (dx: number, dz: number) => t.ground[clamp(Math.round((p.z + dz) / t.cell), 0, t.nz - 1) * t.nx + clamp(Math.round((p.x + dx) / t.cell), 0, t.nx - 1)];
-  return [[16, 0], [-16, 0], [0, 16], [0, -16]].filter(([a, b]) => at(a, b) === S.FOREST).length >= 2;
+/** 頭の上をおおう林か（背の低い木の帯は、日が当たる） */
+function tallAt(s: GameState, dx: number, dz: number): boolean {
+  const t = s.terrain, p = s.player, i = clamp(Math.round((p.z + dz) / t.cell), 0, t.nz - 1) * t.nx + clamp(Math.round((p.x + dx) / t.cell), 0, t.nx - 1);
+  return t.ground[i] === S.FOREST && !lowWood(t, i);
 }
+/** 道の上でも、まわり 16 m に林があれば木かげ */
+const nearTrees = (s: GameState) => [[16, 0], [-16, 0], [0, 16], [0, -16]].filter(([a, b]) => tallAt(s, a, b)).length >= 2;
 
 /** 首すじ・腕を水でぬらして冷やす（20 分ほど、熱が逃げやすくなる） */
 export function coolDown(s: GameState) {

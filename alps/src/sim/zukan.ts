@@ -669,7 +669,7 @@ export const animalSpeciesId = (k: Animal['kind']) => ANIMAL_ID[k];
 export function treeSpecies(kind: TreeKind, alt: number, r: number): string {
   switch (kind) {
     // 低い山のモミとスギは図鑑の種にない（北アルプスの木だけを載せている）
-    case 'sugi': return '';
+    case 'sugi': case 'kashi': return '';
     case 'fir': return alt < 1400 ? '' : alt > 2000 + 150 * r ? 'oshirabiso' : 'shirabiso';
     case 'hemlock': return 'komatsuga';
     case 'larch': return 'karamatsu';

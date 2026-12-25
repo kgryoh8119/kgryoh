@@ -130,7 +130,8 @@ export function groundTexture(): THREE.Texture {
  * 地面の材質に、近くだけ見える細かい模様を足す（patchMaterial の前に呼ぶ）。
  * 草の色の所は草の筋、灰色の所は砂礫。森林限界より上の草・ハイマツの所は、ところどころ砂礫の地面がのぞく。絵を引くのは 1 画素に 2 回
  */
-export function closeGround<T extends THREE.Material>(mat: T): T {
+/** wood：属性 aLit の w（森の中の割合）がある地面。森の中には、稜線の砂れきのまだらを出さない */
+export function closeGround<T extends THREE.Material>(mat: T, wood = false): T {
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uGndTex = { value: groundTexture() };
     sh.uniforms.uGndR = gndR;
@@ -147,7 +148,7 @@ export function closeGround<T extends THREE.Material>(mat: T): T {
   float gk = 1.0 - smoothstep(uGndR * 0.25, uGndR, gd);
   vec3 gc = diffuseColor.rgb;
   float gGreen = smoothstep(0.02, 0.22, (gc.g - max(gc.r * 0.96, gc.b)) / max(gc.g, 1e-3));
-  float gHigh = smoothstep(2250.0, 2450.0, vW.y);
+  float gHigh = smoothstep(2250.0, 2450.0, vW.y)${wood ? ' * (1.0 - vLit.w)' : ''};
   float gBare = gGreen * gHigh * smoothstep(0.50, 0.62, gb.b * 0.72 + ga.b * 0.28) * 0.85;
   float gSnow = smoothstep(0.55, 0.75, min(gc.r, min(gc.g, gc.b)));
   // 草の地面：暗いすき間と、枯れ葉まじりの明るい葉

@@ -16,6 +16,7 @@ import { peakDef } from './mountains.ts';
 import { addPracticePlaces, practiceLinks } from './regionplaces.ts';
 import { hutInfo, type HutInfo } from './huts.ts';
 import { addBuildings, ownBuildings, bldsNear, pruneBuildings, realHut, routeBuildings } from './buildings.ts';
+import { applyBands, lowWood } from './coverbands.ts';
 import { addHeadHuts, addLandmarks, applyCover, fitPeaks, styleBuildings, type Marks } from './landmarks.ts';
 import { levelPads, sculptSpires, type SpireInfo } from './spire.ts';
 import { fineDelta, type FineDem } from './finedem.ts';
@@ -280,7 +281,7 @@ export interface Terrain {
   /** 町・駅・茶屋などの建物（練習の山だけ。地理院の建物の外形。buildings.ts） */
   blds: HutBox[];
   bldIndex: Map<number, HutBox[]>;
-  /** 背の低い木（2〜5 m）の所（練習の山の植生の上書き）。ないときは null */
+  /** 植生の上書きの種類（低木・植林など。landmarks.ts の applyCover と coverbands.ts の COVER）。ないときは null */
   shrub: Uint8Array | null;
   /** 山ごとの目印：広場・ベンチ・ケーブルカー・像など（練習の山だけ。landmarks.ts） */
   marks: Marks | null;
@@ -404,6 +405,7 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
   for (const k of rg?.cliffs ?? []) t.flags[k] |= F.CLIFF;
   classifyGround(t);
   if (!alps) applyCover(t);
+  applyBands(t);
   computeExposure(t);
   // 槍ヶ岳の穂先：細かい格子と、登り専用・下り専用のルート（地図の道は分岐までにする）
   const ya = !alps ? null : buildYari(spires, (x, z) => heightBase(t, x, z), PATH, t.noiseA, t.noiseB);
@@ -495,7 +497,7 @@ function classifyGround(t: Terrain) {
 
 /** 地形の凸凹の大きさ（周りより高い尾根ほど風が強い） */
 function computeExposure(t: Terrain) {
-  const { nx, nz, h, ground, exposure } = t;
+  const { nx, nz, h, ground, exposure } = t, alps = t.region.id === 'alps';
   const shift = t.region.vegShift;
   const W = nx + 1;
   const sat = new Float64Array(W * (nz + 1));
@@ -515,7 +517,7 @@ function computeExposure(t: Terrain) {
     const i = iz * nx + ix;
     const big = h[i] - mean(ix, iz, 20), small = h[i] - mean(ix, iz, 4);
     let e = 0.42 + big / 160 + small / 45 + smoothstep(2300, 3050, h[i] + shift) * 0.18;
-    if (ground[i] === S.FOREST) e *= 0.45;
+    if (ground[i] === S.FOREST) e *= lowWood(t, i) && alps ? 0.7 : 0.45; // 背の低い木は、風をあまりさえぎらない
     exposure[i] = Math.round(clamp(e, 0, 1) * 255);
   }
 }

@@ -144,7 +144,7 @@ export function larchGeo(lo: boolean, bare = false) {
     const r = 0.15 * Math.pow(1 - f, 0.9) * (0.8 + 0.4 * hash2(i, 9, 70)) + 0.015;
     parts.push(tier(r, lo ? 0.22 : 0.13, y0, radial, 20 + i, 0.06));
   }
-  parts.push(colored(new THREE.CylinderGeometry(0.004, 0.024, 1, lo ? 3 : 5, 1, true).translate(0, 0.5, 0), gray(lo ? 0.5 : 0.55)));
+  parts.push(colored(new THREE.CylinderGeometry(0.004, 0.024, 1, lo ? 3 : 5, 1, true).translate(0, 0.5, 0), gray(0.4)));
   return shadeByHeight(mergeGeometries(parts), 0.25, 1.0, 0.65, 1.1);
 }
 
