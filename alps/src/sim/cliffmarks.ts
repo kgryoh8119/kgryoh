@@ -1,5 +1,6 @@
 // 崖の印（指示書 19-4）：色を見分けなくても分かるように、進めない所を形で示す。
 // 地形図の崖の記号と同じ、横線から下り側へ歯が出る「くし」の形。地図・紙の地図・足もとで同じ形を使う
+import { mayTread } from './yards.ts';
 import { heightAt, trailDistAt, type Terrain } from './terrain.ts';
 import { cliffAt, EDGE_M } from './offcourse.ts';
 
@@ -55,6 +56,8 @@ export function cliffEdge(t: Terrain, x: number, z: number, r: number): EdgePiec
     for (let k = 0; k < n; k++) {
       const u = ((k + 0.5) / n - 0.5) * c, px = (i + di / 2) * c + dj * u, pz = (j + dj / 2) * c + di * u;
       if (Math.hypot(px - x, pz - z) > r || trailDistAt(t, px, pz) <= EDGE_M) continue;
+      // 頂上の台のまわりなど、崖のマスでも歩ける所には出さない
+      if (mayTread(t, px + di * s, pz + dj * s)) continue;
       out.push({ x: px, z: pz, tx: dj, tz: di, dx: di * s, dz: dj * s });
     }
   };
