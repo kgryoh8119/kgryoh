@@ -73,13 +73,15 @@ describe('2 つのルートの小屋', () => {
 });
 
 describe('2 つのルートの道ばたの物', () => {
+  // 丹沢山の稜線（z < 4080）と一ノ倉沢への道は、tanzawasan.test.ts・ichinokura.test.ts で数える
+  const old = (r: string) => { const o: Record<string, number> = {}; for (const q of things(r)) if (r === 'tanzawa' ? q.z >= 4080 : q.kind === 'pylon' || !(q.x > 5050 && q.z < 5760)) o[q.kind] = (o[q.kind] ?? 0) + 1; return o; };
   it('種類と数：番号標識は 0〜45 番の 46 本、ほかは写真で見た数', () => {
-    expect(kinds('tanzawa')).toEqual({ num: 46, low: 7, pillar: 2, guide: 1, fence: 1, tap: 1, gate: 1, net: 26, logrow: 27, trisign: 1, statue: 1, depot: 1, falls: 1, stake: 1, treetag: 1, board: 7 });
+    expect(old('tanzawa')).toEqual({ num: 46, low: 7, pillar: 2, guide: 1, fence: 1, tap: 1, gate: 1, net: 26, logrow: 27, trisign: 1, statue: 1, depot: 1, falls: 1, stake: 1, treetag: 1, board: 7 });
     const { paint, cable, ...rest } = kinds('alps');
     // mark から logrow までは合戦尾根と燕岳（板は 4 枚、丸太は 8 本）。残りの板 10 枚と stick・seat・desk は、横尾〜涸沢〜北穂高岳。
     // relief・log 2 本・板 2 枚・logrow 12 本は、表銀座と東鎌尾根。disc（番号札）から後ろと板 5 枚・stick 1 本は、岳沢と穂高の稜線。spring から後ろと log 4 本・wall 3 つ・mark・postbox・板 4 枚・stick 1 本・seat 1 台は、常念山脈。low・guide と letters 2 つ・log 4 本・wall 1 つ・spring 1 つ・stick 2 本・板 5 枚は、双六と西穂
     expect(rest).toEqual({ gabion: 10, relief: 1, log: 12, wall: 5, low: 2, guide: 1, plank: 1, mark: 2, postbox: 2, board: 31, nobori: 1, sankaku: 1, logrow: 20, stick: 6, seat: 3, desk: 1, disc: 10, letters: 5, blades: 8, brace: 1, pegs: 3, ring: 1, spring: 2, stump: 1, dial: 1, cairn: 5 });
-    expect(kinds('tanigawa')).toEqual({ cairn: 1, drum: 3, stick: 4, natural: 1, pylon: 1, board: 7 });
+    expect(old('tanigawa')).toEqual({ cairn: 1, drum: 3, stick: 4, natural: 1, pylon: 1, board: 7 });
     expect(cable).toBe(32);
     expect(paint).toBeGreaterThan(40);
     expect(things('tanzawa').filter((q) => q.kind === 'num').map((q) => Number(q.text))).toEqual(NUMBERS.map((n) => n[0]));
@@ -89,8 +91,8 @@ describe('2 つのルートの道ばたの物', () => {
       // 頭の上のケーブルと、テント場の土留めは道から離れている
       if (q.kind === 'cable' || q.kind === 'logrow') continue;
       const t = T[r], d = trailDistAt(t, q.x, q.z), n = `${q.kind} ${q.text ?? ''} ${q.x.toFixed(0)},${q.z.toFixed(0)} ${d.toFixed(2)}`;
-      // 谷川岳の肩の広場のケルン、小屋の壁の板とトイレは、道から離れている
-      expect(d, n).toBeLessThan(r === 'tanigawa' ? 25 : 7);
+      // 谷川岳の肩の広場のケルン、小屋の壁の板とトイレ、丹沢山の鹿柵と頂上の広場の物は、道から離れている
+      expect(d, n).toBeLessThan(r === 'tanigawa' ? 25 : r === 'tanzawa' && q.z < 4080 ? 14 : 7);
       // チムニーに打った足場の金具と、馬の背の薄い岩は、手足をかけて登る物なので、道の上にある
       if (q.kind === 'pegs' || q.kind === 'blades') { expect(d, n).toBeLessThan(0.5); expect(bitSolid(q), n).toBeNull(); continue; }
       if (q.kind !== 'plank') expect(d, n).toBeGreaterThan(0.8);
