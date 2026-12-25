@@ -483,7 +483,7 @@ export interface GameState {
     /** ご来光を見た山頂 */
     sunrise: string | null;
     /** 雲海・ブロッケン現象を見た・写真に撮った（cloudsea.ts） */
-    sea?: boolean; brocken?: boolean; shots?: { sea?: boolean; brocken?: boolean };
+    sea?: boolean; brocken?: boolean; /** 虹・笠雲・川霧・ダイヤモンド富士を知らせたか */ shows?: { bow?: boolean; cap?: boolean; mist?: boolean; diamond?: boolean }; shots?: { sea?: boolean; brocken?: boolean };
   };
   /** 通った地点の名前（難所を越えたかの判定） */
   touched: Set<string>;

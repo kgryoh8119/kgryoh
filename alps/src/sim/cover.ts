@@ -80,8 +80,8 @@ export function coverLine(v: number[]): { y: number; amt: number } {
 export const freshAt = (c: Cover, y: number) => { const f = clamp(y / BAND, 0, BANDS - 1.001), k = Math.floor(f); return c.cold[k] + (c.cold[k + 1] - c.cold[k]) * (f - k); };
 
 /** 確認モードの空もよう */
-export type Sky = 'clear' | 'rain' | 'after' | 'snow' | 'frost';
-export const SKIES: [Sky, string][] = [['clear', '晴れ'], ['rain', '雨'], ['after', '雨上がり'], ['snow', '雪の朝'], ['frost', '霜の朝（冷えこんだ朝）']];
+export type Sky = 'clear' | 'rain' | 'after' | 'snow' | 'frost' | 'bow' | 'cap';
+export const SKIES: [Sky, string][] = [['clear', '晴れ'], ['rain', '雨'], ['after', '雨上がり'], ['snow', '雪の朝'], ['frost', '霜の朝（冷えこんだ朝）'], ['bow', '虹（雨の上がりぎわ）'], ['cap', '下り坂の前（富士山の笠雲）']];
 
 /** 確認モード：空もようを決め、地面をその状態にする。雪の朝は、夜に 10 cm 降った次の朝（朝 5 時に 1℃ より寒い標高から上）。その場所に積もらなければ false */
 export function setSky(s: GameState, sky: Sky, y: number): boolean {
@@ -95,6 +95,10 @@ export function setSky(s: GameState, sky: Sky, y: number): boolean {
   if (sky === 'after') c.wet = 0.85;
   c.shimo = sky === 'frost';
   setFrost(s, sky === 'frost', y);
+  // 虹：雨が弱まり、雲が切れたところ
+  if (sky === 'bow') { Object.assign(s.weather.now, { rain: 0.16, cloud: 0.3 }); c.wet = 1; }
+  // 笠雲：いまは晴れ。3 時間あとから風と雨
+  if (sky === 'cap') { const b = Math.floor(s.hours / 3); s.weather.plan = s.weather.plan.map((k, i) => (i > b ? 'storm' : k)); }
   if (sky !== 'snow') return true;
   // 寒気が入った朝：いつもの晴れた朝より 4℃ 低い
   for (let k = 0; k < BANDS; k++) {

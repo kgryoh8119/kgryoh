@@ -11,6 +11,7 @@ import { FITNESS, pandolf, tobler, TUNE, type FitnessId } from './body.ts';
 import { freshBody, stepBody } from './physio.ts';
 import { has } from './gear.ts';
 import { say, holdFor } from './log.ts';
+import { diamondCrowd } from './skyshow.ts';
 import { KINDS, KIND_NAME, isWeekend, crowdMul, crowdsOf, greeting, pickKind, pickTrouble, troubleDef, type NpcKind } from './folk.ts';
 import { incidentBusy, markIncident } from './incident.ts';
 import type { GameState, Member, Npc, Animal } from './state.ts';
@@ -313,6 +314,8 @@ function onewaySwap(t: GameState['terrain'], path: { x: number; z: number; y: nu
 /** 人だかり（高尾山の山頂・ケーブルカーの駅）：近づいたら、立って休んでいる人を並べる */
 function stepCrowds(s: GameState, timeF: number) {
   if (s.season.crowd <= 0 || timeF < 0.4) return;
+  // ダイヤモンド富士の夕方：高尾山の山頂の人は、みんな富士山（方位 238°）を向く
+  const fuji = diamondCrowd(s) && s.clock > 15.3 ? Math.atan2(Math.sin(4.152), -Math.cos(4.152)) : null;
   for (const c of crowdsOf(s.terrain)) {
     if (Math.hypot(c.x - s.player.x, c.z - s.player.z) > 200) continue;
     if (s.npcs.some((n) => n.still && Math.hypot(n.x - c.x, n.z - c.z) < c.r + 2)) continue;
@@ -337,7 +340,7 @@ function stepCrowds(s: GameState, timeF: number) {
       if (k % 3 === 0) gid = s.nextId;
       const kind: NpcKind = g % 2 ? 'tourist' : 'family';
       s.npcs.push({
-        id: s.nextId++, x, z, y: heightAt(s.terrain, x, z), heading: Math.atan2(-Math.cos(a), -Math.sin(a)), path: [], s: 0, len: 0, dir: 1, v: 0, aside: 0,
+        id: s.nextId++, x, z, y: heightAt(s.terrain, x, z), heading: fuji !== null && c.name === '高尾山' ? fuji + 0.3 * Math.sin(k * 2.7) : Math.atan2(-Math.cos(a), -Math.sin(a)), path: [], s: 0, len: 0, dir: 1, v: 0, aside: 0,
         greeted: false, wait: 1e9, look: Math.floor(s.rng() * 1000), party: 3, kind, gid, nth: k % 3, still: true, speech: null, speechT: 0,
       });
     }

@@ -6,6 +6,7 @@ import type { GameState } from '../sim/state.ts';
 import { LAYER_FAR, LAYER_NEAR, SKY_GLSL, SUNLIT_GLSL, U } from './shared.ts';
 import { createStars, type Stars } from './stars.ts';
 import { limitMag, meteorRate, moonAt, moonlight, NIGHT, nightDamp } from '../sim/moon.ts';
+import { hazeSeason } from '../sim/skyshow.ts';
 import { applyM, eqToLocal, eqVec, GAL_CENTER, GAL_POLE, localSidereal } from '../sim/stars.ts';
 
 const NOISE_GLSL = /* glsl */ `
@@ -88,7 +89,7 @@ export function createSky(): Sky {
         vec3 c = skyColor(d);
         float cs = dot(d, uSunDir);
         float sunVis = (1.0 - 0.9 * uOvercast) * smoothstep(-0.03, 0.01, uSunDir.y + d.y * 0.0);
-        c += vec3(1.0, 0.86, 0.62) * smoothstep(0.99968, 0.99988, cs) * 40.0 * sunVis;
+        c += vec3(1.0, 0.86, 0.62) * smoothstep(0.99980, 0.99988, cs) * 40.0 * sunVis;
         // 街明かり：その方角の低い空がほんのり明るい（xy が向き、z が強さ）
         vec2 hd = normalize(d.xz + vec2(1e-5));
         for (int i = 0; i < 2; i++) c += vec3(0.034, 0.027, 0.018) * uTown[i].z * exp(-max(d.y, 0.0) * 7.0) * pow(max(dot(hd, uTown[i].xy), 0.0), 3.0) * uStars * (1.0 - 0.5 * uOvercast);
@@ -133,6 +134,7 @@ export function createSky(): Sky {
           vec3 cc = lit * (0.004 + 0.996 * uDay) * shade * (1.0 - 0.45 * uOvercast);
           c = mix(c, cc, cov * smoothstep(0.0, 0.1, d.y) * (1.0 - 0.5 * uOvercast) * (1.0 - uWhite));
         }
+        if (uBow > 0.0 && d.y > -0.05) c = max(c + bowColor(d), vec3(0.0));
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -259,7 +261,8 @@ export function createSky(): Sky {
       }
       lastT = s ? s.t : -1;
       // 見通し：晴れでも昼過ぎは少しかすむ
-      const haze = 1 + 0.6 * smoothstep(10, 15, o.hour) - 0.3 * smoothstep(16, 19, o.hour);
+      // 冬は澄み、春と夏はかすむ（倍率は推定。sim/skyshow.ts）
+      const haze = (1 + 0.6 * smoothstep(10, 15, o.hour) - 0.3 * smoothstep(16, 19, o.hour)) * hazeSeason(doy, o.fog);
       U.uFogDen.value = Math.max(o.fog, 1 / 110000) * haze;
       U.uFogLight.value = 1;
       // 太陽の光

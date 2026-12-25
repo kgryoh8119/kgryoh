@@ -44,6 +44,7 @@ import { removeLeech, stepLeech } from './leech.ts';
 import { coolDown, heatSpeed, hotDay, newHeat, stepHeat } from './heat.ts';
 import { nightMul, queueGate, stepQueue, tentFull, weekOf, weekOfDate, type DayPick } from './crowd.ts';
 import { seaForecast, seaWord, stepSkyShow } from './cloudsea.ts';
+import { stepSkyExtras } from './skyshow.ts';
 import { watchNext, watchTick } from './watch.ts';
 import { careFoot, legsMoved, legsRest, legsSlept, legsSpeed, legsTired, newLegs } from './legs.ts';
 import { hiveQuiet, placeHives, stepHives, stungSpeed } from './hive.ts';
@@ -410,7 +411,7 @@ function substep(s: GameState, input: Input, dt: number) {
   advanceClock(s, dt);
   stepWeather(s.weather, s.hours, dt, s.player.y < s.terrain.region.ridgeY);
   if (s.player.fit.skills?.includes('forecast')) readSky(s);
-  if (Math.floor(s.t / 4) !== Math.floor((s.t - dt) / 4)) stepSkyShow(s, (x) => say(s, x, 'good', 3));
+  if (Math.floor(s.t / 4) !== Math.floor((s.t - dt) / 4)) { stepSkyShow(s, (x) => say(s, x, 'good', 3)); stepSkyExtras(s, (x) => say(s, x, 'good', 3)); }
 
   // ハプニング（地震）。ほかのできごとの最中や、そのすぐあとには起こさない
   stepCalm(s, dt);

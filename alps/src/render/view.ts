@@ -31,6 +31,7 @@ import { createGround, NEAR_H } from './ground.ts';
 import { createMountainShade } from './shade.ts';
 import { createSky } from './sky.ts';
 import { createGlory } from './glory.ts';
+import { createSkyShow } from './skyshow.ts';
 import { brocken, cloudSea } from '../sim/cloudsea.ts';
 import { createProps } from './props.ts';
 import { createLandmarks } from './landmarks.ts';
@@ -248,7 +249,8 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
   const snowFx = createSnowFx(), cliffs = createCliffEdge(scene);
   const rime = createRime(), cold = createColdFx();
   scene.add(cold.group);
-  scene.add(rime.group, glory.mesh);
+  const skyShow = createSkyShow(ground);
+  scene.add(rime.group, glory.mesh, skyShow.group);
   scene.add(lamps.group, snowFx.group, hives.group, city.mesh);
 
   const cam: CamState = { yaw: 0, pitch: 0.32, dist: 9, mode: 'follow', manual: 0, focus: { x: 0, y: 0, z: 0 } };
@@ -1202,6 +1204,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     });
     const day = U.uDay.value;
     if (s) glory.update(gl, gloryAt.set(s.player.x, s.player.y + 1.6, s.player.z), dt, day); else glory.mesh.visible = false;
+    skyShow.update(s, cp, px, pz, dt, quality === 'low', roomOn);
     // 小屋の窓：消灯のあとは入口の明かりだけ。無人の小屋のまわりでは灯らない
     props.setNight(smoothstep(0.55, 0.1, day) * (s ? nearLight(terrain, px, pz, hour, s.season).lit : 1));
     marks.setNight(smoothstep(0.55, 0.1, day));
@@ -1439,7 +1442,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       };
     },
     starSky: () => ({ m: sky.eq, clear: U.uStars.value * (1 - U.uOvercast.value), air: 1 - U.uOvercast.value }),
-    dbg: { interior, folk, alpine, scene, ground, props, sky, labels, farCam, nearCam, THREE, people: () => ({ me, members, npcs }), camOverride, helis, animals, groundOf },
+    dbg: { skyShow, interior, folk, alpine, scene, ground, props, sky, labels, farCam, nearCam, THREE, people: () => ({ me, members, npcs }), camOverride, helis, animals, groundOf },
     visit(s, o) { visitors.show({ ...o, winter: s.season.id === 'winter' || s.season.id === 'spring' }, s.terrain, farCam, (x, z) => props.groundY(x, z) ?? ground.surfaceY(x, z)); },
     visitor: () => visitors.current(),
     info() {

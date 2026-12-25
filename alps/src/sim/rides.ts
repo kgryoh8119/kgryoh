@@ -10,7 +10,8 @@ export type Ride = 'cable' | 'chair' | 'gondola';
 export function rideHours(region: RegionId, ride: Ride, month: number, day: number, off: boolean): [number, number] {
   const md = month * 100 + day;
   if (region === 'takao') {
-    if (ride === 'cable') return [8, md >= 615 && md <= 1015 ? 21.25 : month === 11 && off ? 18.5 : month === 12 || month <= 2 ? 17.25 : 17.75];
+    // 冬至の前後は、ダイヤモンド富士を見る人のために夕方おそくまで動く（18 時は推定）
+    if (ride === 'cable') return [8, md >= 1220 && md <= 1224 ? 18 : md >= 615 && md <= 1015 ? 21.25 : month === 11 && off ? 18.5 : month === 12 || month <= 2 ? 17.25 : 17.75];
     return [9, month === 12 || month <= 4 ? 16 : 16.5];
   }
   if (region === 'tanigawa') {

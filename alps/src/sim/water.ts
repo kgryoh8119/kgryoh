@@ -8,9 +8,11 @@ const wrap = (doy: number) => ((doy - 1) % YEAR + YEAR) % YEAR + 1;
 
 /** 沢の水の量（ふだんを 1）。1〜12 月。全部推定（雪解けの 5〜6 月と梅雨に多く、冬は少ない） */
 const HIGH = [0.4, 0.4, 0.4, 1.0, 1.7, 1.8, 1.4, 0.9, 1.0, 0.8, 0.6, 0.5], LOW = [0.5, 0.5, 0.5, 0.8, 0.9, 1.3, 1.3, 1.0, 1.3, 1.0, 0.7, 0.5];
-/** その日の水の量：月の真ん中の値のあいだを、なめらかにつなぐ */
-export function flowOf(region: string, doy: number): number {
-  const T = region === 'takao' || region === 'tanzawa' ? LOW : HIGH, m = ((((doy - 15.5) / YEAR) * 12) % 12 + 12) % 12, i = Math.floor(m), f = m - i;
+/** その日の水の量 */
+export const flowOf = (region: string, doy: number): number => monthly(region === 'takao' || region === 'tanzawa' ? LOW : HIGH, doy);
+/** 1〜12 月の値を、月の真ん中のあいだでなめらかにつなぐ */
+export function monthly(T: number[], doy: number): number {
+  const m = ((((doy - 15.5) / YEAR) * 12) % 12 + 12) % 12, i = Math.floor(m), f = m - i;
   return T[i] + (T[(i + 1) % 12] - T[i]) * (f * f * (3 - 2 * f));
 }
 /** 上高地の池の氷 0〜1：12/15 から凍り、1/5 に全面（1 月はじめの全面は確か）、3/20 から割れて 4/5 に水面へ戻る（ほかの日は推定） */

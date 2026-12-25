@@ -23,6 +23,8 @@ export const U = {
   uWhite: { value: 0 },
   uCurv: { value: 1 / (2 * R_EFF) },
   uTime: { value: 0 },
+  /** 虹の濃さ 0〜1（sim/skyshow.ts） */
+  uBow: { value: 0 },
   /** 雲の量 0〜1 */
   uCloud: { value: 0.3 },
   /** 風：吹いていく向き（x, z）に強さ（m/s）を掛けたもの */
@@ -100,6 +102,16 @@ uniform float uDay;
 uniform float uOvercast;
 uniform float uGlow;
 uniform float uWhite;
+uniform float uBow;
+// 虹：太陽と反対の向きから 42°（外が赤、内が紫）。51° に、色の並びが逆の淡い 2 本めと、そのあいだの少し暗い帯
+vec3 bowColor(vec3 d) {
+  float cs = -dot(d, uSunDir);
+  if (cs < 0.55 || cs > 0.999) return vec3(0.0);
+  float a = degrees(acos(cs));
+  vec3 p = (vec3(a) - vec3(42.1, 41.45, 40.75)) / vec3(0.62, 0.55, 0.6), q = (vec3(a) - vec3(50.6, 51.6, 52.7)) / vec3(0.95);
+  vec3 c = exp(-p * p) + 0.16 * exp(-q * q) + 0.09 * smoothstep(42.0, 40.0, a) * smoothstep(20.0, 40.0, a) - 0.06 * smoothstep(42.4, 43.4, a) * smoothstep(50.4, 49.4, a);
+  return c * mix(vec3(0.29, 0.28, 0.28), vec3(0.44, 0.20, 0.09), uGlow) * (0.1 + 0.9 * uDay) * uBow;
+}
 vec3 skyColor(vec3 d) {
   float y = max(d.y, 0.0);
   float day = uDay;
@@ -113,6 +125,14 @@ vec3 skyColor(vec3 d) {
   zen = mix(zen, vec3(0.10, 0.12, 0.30) * max(day, 0.35), uGlow * 0.35);
   float g = pow(1.0 - y, 4.0);
   vec3 c = mix(zen, hor, g);
+  // 日の出前と日没後（太陽が -1〜-6°）の、太陽と反対側：低い所に地球の影の青い帯、その上に桃色の帯。日が沈むほど影が高くなる
+  float av = smoothstep(-0.004, -0.028, uSunDir.y) * smoothstep(-0.125, -0.085, uSunDir.y) * (1.0 - uOvercast);
+  if (av > 0.0) {
+    av *= smoothstep(-0.05, -0.8, dot(dh, sh));
+    float lm = dot(c, vec3(0.3, 0.5, 0.2)), top = 0.01 - uSunDir.y * 1.25, pk = (y - top - 0.075) / 0.062;
+    c = mix(c, lm * vec3(1.75, 1.02, 1.12), av * 0.8 * exp(-pk * pk));
+    c = mix(c, lm * vec3(0.62, 0.80, 1.18), av * 0.85 * smoothstep(top + 0.04, top - 0.03, y));
+  }
   float cs = max(dot(d, uSunDir), 0.0);
   float sunUp = smoothstep(-0.12, 0.02, uSunDir.y);
   c += vec3(1.0, 0.78, 0.5) * (pow(cs, 6.0) * 0.18 + pow(cs, 48.0) * 0.45) * sunUp * (1.0 - 0.8 * uOvercast) * (0.4 + 0.6 * day);
@@ -374,6 +394,8 @@ ${lam ? `  // ぬれた面のつやと、水たまりに映る空
   float wh = smoothstep(0.55, 0.8, min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)));
   f = max(f, uWhite * wh * smoothstep(2.0, 13.0, fd) * 0.97);
   outgoingLight = mix(outgoingLight, fc, clamp(f, 0.0, 1.0));
+  // 虹は、向かいの山の手前にもかかる
+  if (uBow > 0.0 && fd > 250.0) outgoingLight = max(outgoingLight + bowColor(dir) * smoothstep(250.0, 1800.0, fd), vec3(0.0));
 }
 #include <opaque_fragment>`);
   };
