@@ -203,9 +203,16 @@ export function buildTrailDetail(
     }
   }
   // 林道・車道の帯の上（登山道の道ばたの草が、合流する所で舗装の上に生えないように）
-  const lanes: [number, number, number, number][] = [];
-  for (const tr of t.trails) if (tr.kind !== 'path') for (let i = 1; i < tr.pts.length; i++) { const a = tr.pts[i - 1], b = tr.pts[i]; if (inNear(a.x, a.z, 12) || inNear(b.x, b.z, 12)) lanes.push([a.x, a.z, b.x - a.x, b.z - a.z]); }
-  const onLane = (x: number, z: number) => lanes.some(([ax, az, dx, dz]) => { const u = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1); return Math.hypot(ax + dx * u - x, az + dz * u - z) < 1.9; });
+  const LC = 12, lanes = new Map<string, [number, number, number, number][]>(), cellOf = (x: number, z: number) => `${Math.floor(x / LC)},${Math.floor(z / LC)}`;
+  for (const tr of t.trails) if (tr.kind !== 'path') for (let i = 1; i < tr.pts.length; i++) {
+    const a = tr.pts[i - 1], b = tr.pts[i]; if (!inNear(a.x, a.z, 12) && !inNear(b.x, b.z, 12)) continue;
+    const l: [number, number, number, number] = [a.x, a.z, b.x - a.x, b.z - a.z];
+    // 道の幅（1.9 m）だけ広げた升に入れておく（近くの升だけ見ればよい）
+    for (let gx = Math.floor((Math.min(a.x, b.x) - 2) / LC); gx <= Math.floor((Math.max(a.x, b.x) + 2) / LC); gx++) for (let gz = Math.floor((Math.min(a.z, b.z) - 2) / LC); gz <= Math.floor((Math.max(a.z, b.z) + 2) / LC); gz++) {
+      const k = `${gx},${gz}`, c = lanes.get(k); if (c) c.push(l); else lanes.set(k, [l]);
+    }
+  }
+  const onLane = (x: number, z: number) => !!lanes.size && !!lanes.get(cellOf(x, z))?.some(([ax, az, dx, dz]) => { const u = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1); return Math.hypot(ax + dx * u - x, az + dz * u - z) < 1.9; });
   for (const tr of t.trails) {
     // 槍の穂先の登り・下り専用の道は hosaki.ts で作る
     // 幅のある道（track）は roadribbon.ts。木道の区間だけここで作る
