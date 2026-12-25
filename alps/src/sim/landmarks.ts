@@ -496,7 +496,7 @@ export function addLandmarks(t: Terrain) {
   // 同じルートの小屋の前の机・ベンチ・デッキの手すり
   for (const hb of [...t.huts, ...t.blds.filter((b) => b.own)]) for (const q of routeSolids(hb)) if (trailDistAt(t, q.x, q.z) > (q.kind ? SEAT_GAP : SOLID_GAP)) { const b = solid(t, q, q.hw, q.hd); if (q.kind) b.out = { hut: ownerOf(hb), snow: q.kind === 'bench' }; }
   // 穂高の小屋の前庭の机・石積み・風よけ（hutgoods.ts）
-  for (const hut of Object.keys(HUT_GOODS)) for (const q of goodParts(t, hut)) if (q.g.k !== 'panel') { const b = solid(t, { x: q.x, z: q.z, yaw: q.rot }, q.hw, q.hd); if (q.g.k === 'table') b.out = { hut, snow: false }; }
+  for (const hut of Object.keys(HUT_GOODS)) for (const q of goodParts(t, hut)) if (q.g.k !== 'panel') { const b = solid(t, { x: q.x, z: q.z, yaw: q.rot }, q.hw, q.hd); if (q.g.k === 'table' || q.g.k === 'ring') b.out = { hut, snow: false }; }
   // 頂上の祠の台・方位盤・石の柱
   for (const p of t.places) if (p.kind === 'peak') for (const q of summitSolids(t, p)) solid(t, q, q.hw, q.hd);
   for (const q of def.worn ?? []) { const p = peak(q.peak); if (p) M.worn.push({ x: p.x, z: p.z, r: q.r, k: q.k, red: !!q.red }); }
