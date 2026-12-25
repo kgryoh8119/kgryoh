@@ -319,6 +319,18 @@ export function buildRouteBit(b: Buf, q: RouteBit, surf: Surf, near: boolean) {
       }
       return;
     }
+    case 'blades': {
+      // 薄い板を、道の向きに立てて少しずつ重ねる。道のわき 0.75 m より内側には出さない
+      for (const s of [-1, 1]) for (let i = 0; i < 9; i++) {
+        const r = (n: number) => hash2(S + s * 31, i, n), o = s * (0.78 + 1.5 * r(1) ** 1.3), d = -L + q.len * ((i + r(2)) / 9), w = 0.35 + 0.6 * r(3), T = 0.035 + 0.05 * r(4), h = (0.3 + 0.75 * r(5)) * (Math.abs(o) < 1.1 ? 0.75 : 1), tilt = s * (0.04 + 0.2 * r(6)), sk = 0.35 * (r(7) - 0.5);
+        const base = Math.min(g(o, d - w), g(o, d + w), g(o + s * 0.15, d)) - 0.3, top = g(o, d), c = shade(C(126, 127, 116), 0.72 + 0.45 * r(8));
+        const V = (e: number, y1: number, f: number): V3 => P(o + e + tilt * (y1 - top), y1, d + f + sk * (y1 - top));
+        const A = (e: number) => [V(e, base, -w), V(e, base, w), V(e, top + h * (0.35 + 0.5 * r(9)), w * 0.75), V(e, top + h, w * (0.5 * r(10) - 0.3)), V(e, top + h * (0.3 + 0.5 * r(11)), -w * 0.8)], F = A(T), B = A(-T);
+        b.quad(F[0], F[1], F[2], F[3], c); b.quad(F[0], F[3], F[4], F[0], c); b.quad(B[3], B[2], B[1], B[0], c); b.quad(B[0], B[4], B[3], B[0], c);
+        for (let k = 1; k < 5; k++) { const n = (k + 1) % 5; b.quad(F[k], B[k], B[n], F[n], shade(c, 1.12)); }
+      }
+      return;
+    }
     case 'ring': {
       if (!near) return;
       const H = y + (q.up ?? 1.2), n = 20, at = (a: number, r: number): V3 => P(Math.cos(a) * r, H + Math.sin(a) * r, 0);

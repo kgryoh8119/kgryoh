@@ -53,8 +53,8 @@ const PAINT_RUNS: [a: [number, number], b: [number, number], gap: number, all?: 
  * gate 林道の門（灰色の柱 2 本と、黄色い帯の低い鉄の扉）　net 青緑の獣よけの網　trisign 三角形の大きな木の看板　depot 小屋へ運ぶ水の置き場
  * relief 岩に埋めた、横顔の浮き彫りの銅板（字は入れない）　falls 岩の壁を落ちる細い滝　statue 台の上の銅像　treetag マツの幹に付けた札　stake 赤い杭
  */
-/** disc 杭に打った丸い木の番号札　letters 平たい岩に白いペンキの字　brace ハシゴの根元の丸太とワイヤー　pegs 岩に打ったコの字の鉄（h 本）　ring 岩の面の白い丸 */
-export type RouteBitKind = 'disc' | 'letters' | 'brace' | 'pegs' | 'ring' | 'gate' | 'net' | 'trisign' | 'depot' | 'falls' | 'statue' | 'treetag' | 'relief' | 'stake' | 'stick' | 'seat' | 'desk' | 'board' | 'mark' | 'nobori' | 'postbox' | 'sankaku' | 'logrow' | 'cable' | 'num' | 'low' | 'log' | 'pillar' | 'guide' | 'fence' | 'tap' | 'gabion' | 'wall' | 'plank' | 'paint' | 'cairn' | 'pylon' | 'drum' | 'natural';
+/** disc 杭に打った丸い木の番号札　letters 平たい岩に白いペンキの字　brace ハシゴの根元の丸太とワイヤー　pegs 岩に打ったコの字の鉄（h 本）　ring 岩の面の白い丸　blades 縦に薄く割れた岩の並び（道の両わき） */
+export type RouteBitKind = 'disc' | 'letters' | 'brace' | 'pegs' | 'ring' | 'blades' | 'gate' | 'net' | 'trisign' | 'depot' | 'falls' | 'statue' | 'treetag' | 'relief' | 'stake' | 'stick' | 'seat' | 'desk' | 'board' | 'mark' | 'nobori' | 'postbox' | 'sankaku' | 'logrow' | 'cable' | 'num' | 'low' | 'log' | 'pillar' | 'guide' | 'fence' | 'tap' | 'gabion' | 'wall' | 'plank' | 'paint' | 'cairn' | 'pylon' | 'drum' | 'natural';
 /** yaw は正面の向き（道の側）。長い物（len）は、正面に向かって横に長い */
 export interface RouteBit { /** この小屋が開いている日だけ出す */ hut?: string; kind: RouteBitKind; x: number; z: number; yaw: number; len: number; text?: string; /** 壁に掛けた板（柱なし） */ hang?: boolean; /** 板の地の色 */ look?: BoardLook; /** 板の高さ（m）と、まん中の地面からの高さ */ h?: number; up?: number; /** ケーブル：両端の標高 */ y0?: number; y1?: number }
 export type BoardLook = 'green' | 'brown' | 'wood' | 'white' | 'yellow' | 'red' | 'warn' | 'plate' | 'gray' | 'black';
@@ -163,7 +163,7 @@ const DEFS: Record<string, Def[]> = {
     { kind: 'desk', at: [36.30375, 137.65275, 0], off: 10.6, on: 7.3, len: 1.8, face: 235 },
     { kind: 'board', at: [36.30375, 137.65275, 0], off: 5.86, on: 8.74, len: 0.24, h: 1.15, up: 1.5, face: 55, look: 'wood', hang: true, text: '北\n穂\n高\n小\n屋' },
     // 岳沢の道：登山口の 10 番から小屋の手前の 1 番へ減っていく、丸い木の番号札（記録の文。7 番は風穴。ほかは 10・7・1 番の間を等間隔に割った推定）
-    ...([[10, 36.255680, 137.638920, 43], [9, 36.258177, 137.640388, 19], [8, 36.260498, 137.642447, 23], [7, 36.262661, 137.643316, 36], [6, 36.264069, 137.643562, 3],
+    ...([[10, 36.255680, 137.638920, 43], [9, 36.258177, 137.640388, 19], [8, 36.260498, 137.642447, 23], [7, 36.262657, 137.643291, 36], [6, 36.264069, 137.643562, 3],
       [5, 36.265411, 137.643330, 10], [4, 36.266827, 137.644117, 1], [3, 36.268427, 137.644241, 6], [2, 36.269915, 137.644658, 32], [1, 36.271536, 137.644570, 13]] as const)
       .map(([n, lat, lon, az]): Def => ({ kind: 'disc', at: [lat, lon, az], off: 1.3, len: 0.24, face: az + 215, text: String(n) })),
     { kind: 'board', at: [36.255632, 137.638860, 43], off: -1.9, on: 1.5, len: 1.1, h: 0.42, up: 1.3, face: 200, look: 'wood', text: '岳沢・天狗のコル\n7km 5時間' },
@@ -177,6 +177,8 @@ const DEFS: Record<string, Def[]> = {
     { kind: 'pegs', at: [36.306640, 137.650571, 160], off: 0, len: 4, h: 6 }, { kind: 'pegs', at: [36.306395, 137.650689, 162], off: 0, len: 3.4, h: 5 }, { kind: 'pegs', at: [36.296740, 137.646850, 194], off: 0, len: 4, h: 6 },
     // 奥穂高岳からジャンダルムへ向かう所：灰色の板に注意書き、赤茶の柱
     { kind: 'board', at: [36.288941, 137.647309, 251], off: 1.8, len: 1.0, h: 0.5, up: 1.05, face: 45, look: 'gray', text: '奥穂高岳⇔西穂高岳\n一般登山道では\nありません' },
+    // 馬の背：縦に薄く割れた灰緑の岩が、刃のように並ぶ（鎖はない）。1 枚ずつの形は推定
+    ...([[36.288316, 137.645802, 262], [36.288311, 137.645758, 263], [36.288307, 137.645711, 263], [36.288302, 137.645663, 263], [36.288299, 137.645616, 258], [36.288288, 137.645571, 250], [36.288274, 137.645529, 247], [36.288260, 137.645487, 247]] as const).map(([lat, lon, az]): Def => ({ kind: 'blades', at: [lat, lon, az], off: 0, len: 4.3 })),
     // 間ノ岳：赤茶の四角い大岩に、白いペンキの丸が 1 つ
     { kind: 'ring', at: [36.281531, 137.633611, 255], off: 1.12, on: -0.45, len: 0.5, up: 1.25, face: 170 },
     // 涸沢ヒュッテ：石段の上のテント場への矢羽、宿泊受付の札
