@@ -292,7 +292,8 @@ export function bitSolid(q: RouteBit): [hw: number, hd: number] | null {
     case 'statue': return [0.5, 0.5];
     case 'relief': return [q.len / 2, 0.55];
     case 'treetag': return [0.2, 0.2];
-    case 'rail': case 'ifence': return [q.len / 2, 0.12];
+    case 'rail': if (q.look === 'white') return null; return [q.len / 2, 0.12]; // 銀色の手すり（高尾の石段のわき）は、歩く幅の中にあるので当たらない
+    case 'ifence': return [q.len / 2, 0.12];
     case 'crib': case 'steel': return [q.len / 2, 0.45];
     case 'koma': return [0.4, 0.55];
     case 'lantern': return [0.3, 0.3];
