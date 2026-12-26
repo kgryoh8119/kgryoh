@@ -489,6 +489,8 @@ export interface Landmarks {
   group: THREE.Group;
   /** 稜線の岩：近くの網目の中の三角形の始まり（1 つ ICO.idx の長さ） */
   crops: { mesh: THREE.Mesh; list: { x: number; z: number; s: number; from: number }[]; len: number };
+  /** 冬の稜線で霧氷の付く物（鳥居・社・標柱など）：crops と同じ網目の中の、三角形の始まりと終わり */
+  frosty: { x: number; z: number; from: number; to: number }[];
   setTerrain(t: Terrain): void;
   rebuild(t: Terrain, px: number, pz: number, inNear: (x: number, z: number, m?: number) => boolean, surf: Surf): void;
   /** 乗り物を動かす。clock は時刻（時）、on は日付（off は休みの日） */
@@ -504,13 +506,16 @@ export function createLandmarks(): Landmarks {
   const lam = () => new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
   const matN = patchMaterial(lam(), { key: 'lm-near', glow }), matF = patchMaterial(lam(), { key: 'lm-far', glow, curv: true });
   const near = new THREE.Mesh(new THREE.BufferGeometry(), matN);
-  const crops: Landmarks['crops']['list'] = [];
+  const crops: Landmarks['crops']['list'] = [], frosty: Landmarks['frosty'] = [];
   near.layers.set(LAYER_NEAR); near.castShadow = near.receiveShadow = true; near.frustumCulled = false;
   const overMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), { key: 'lm-over', fresh: 0.95, wet: 0.7 });
   const over = new THREE.Mesh(new THREE.BufferGeometry(), overMat);
   over.layers.set(LAYER_NEAR); over.receiveShadow = true; over.frustumCulled = false; over.renderOrder = -1;
-  group.add(near, over);
-  near.visible = over.visible = false;
+  // 吹きだまり：角の見えない、なめらかな面
+  const heap = new THREE.Mesh(new THREE.BufferGeometry(), patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: 'lm-heap' }));
+  heap.layers.set(LAYER_NEAR); heap.receiveShadow = true; heap.frustumCulled = false;
+  group.add(near, over, heap);
+  near.visible = over.visible = heap.visible = false;
   let far: THREE.Mesh[] = [];
   let M: Marks | null = null, T: Terrain | null = null;
   let movers: { near: THREE.InstancedMesh; far: THREE.InstancedMesh; rope?: Rope; rail?: Rail; n: number; s: number; cum: number[]; len: number }[] = [];
@@ -562,7 +567,7 @@ export function createLandmarks(): Landmarks {
     far = []; movers = []; dikes = []; boards = []; signs.clear();
     M = t.marks; T = t;
     tono.setTerrain(t);
-    near.visible = over.visible = false;
+    near.visible = over.visible = heap.visible = false;
     if (!M) return;
     // 遠くの形：512 m 四方ごと
     const tiles = new Map<number, Buf>(), G = 512;
@@ -607,7 +612,9 @@ export function createLandmarks(): Landmarks {
   function rebuild(t: Terrain, px: number, pz: number, inNear: (x: number, z: number, m?: number) => boolean, surf: Surf) {
     if (!M || t !== T) return;
     const b = new Buf(), D = (p: { x: number; z: number }) => Math.hypot(p.x - px, p.z - pz);
-    for (const hb of t.blds) if (hb.label !== 'statue' && inNear(hb.x, hb.z, -6)) building(b, hb, D(hb) < DETAIL_R + hb.hd ? 1 : 0, snowAt(t, hb.x, hb.z), surf, t);
+    frosty.length = 0;
+    const frost = (q: { x: number; z: number }, f: () => void) => { const from = b.idx.length; f(); if (icy && D(q) < 60 && b.idx.length > from) frosty.push({ x: q.x, z: q.z, from, to: b.idx.length }); }, icy = t.region.id === 'kisokoma' && t.season.id === 'winter';
+    for (const hb of t.blds) if (hb.label !== 'statue' && inNear(hb.x, hb.z, -6)) frost(hb, () => building(b, hb, D(hb) < DETAIL_R + hb.hd ? 1 : 0, snowAt(t, hb.x, hb.z), surf, t));
     for (const r of M.rails) for (let i = 1; i < r.pts.length; i++) if (inNear(r.pts[i].x, r.pts[i].z, -6)) railPiece(b, r, i, t, D(r.pts[i]) < DETAIL_R ? 1 : 0);
     for (const r of M.ropes) r.posts.forEach((p, i) => {
       if (inNear(p.x, p.z, -4)) ropePost(b, r, i, t);
@@ -655,7 +662,6 @@ export function createLandmarks(): Landmarks {
     if (t.yokoo && inNear(YOK.x, YOK.z, 60)) buildYokoo(b, t.yokoo, t, D(YOK) < 260 ? 1 : 0, surf);
     if (t.shin && inNear(SHI.x, SHI.z, 60)) buildShinmura(b, t.shin, t, D(SHI) < 260 ? 1 : 0, surf);
     if (t.kappa && inNear(TAS.x, TAS.z, 40)) buildTashiro(b, t, D(TAS) < 260 ? 1 : 0, surf);
-    for (const q of drifts(t)) if (inNear(q.x, q.z, 20)) buildDrift(b, q, t, surf);
     for (const q of t.spans) if (inNear(q.x, q.z, 20)) buildSpan(b, q, t, D(q) < 200 ? 1 : 0, surf);
     if (t.kappa) buildKamiGround(b, t, surf, vis);
     if (t.kappa && inNear(OKU.x, OKU.z, 40)) buildOkumiya(b, t, D(OKU) < 260 ? 1 : 0, surf, px, pz);
@@ -668,7 +674,7 @@ export function createLandmarks(): Landmarks {
     /** 雪に埋まる深さ。壁に掛けた板・索道・鉄塔は、雪で動かさない */
     const sinkOf = (q: RouteBit) => (q.hang || q.kind === 'cable' || q.kind === 'pylon' || shutBits(t).includes(q) ? 0 : snowSink(t, q.x, q.z));
     const shuts = shutBits(t), things = M.things.filter((q) => !q.hut || openAt(t, q.hut)).concat(shuts);
-    for (const q of things) if (vis(q, q.kind === 'cable' ? 420 : q.kind === 'gabion' || q.kind === 'wall' || q.kind === 'logrow' ? 260 : 160)) { const d = sinkOf(q); buildRouteBit(b, q, d ? (x, z) => surf(x, z) - d : surf, D(q) < 45, t.season.id === 'winter'); }
+    for (const q of things) if (vis(q, q.kind === 'cable' ? 420 : q.kind === 'gabion' || q.kind === 'wall' || q.kind === 'logrow' ? 260 : 160)) { const d = sinkOf(q); frost(q, () => buildRouteBit(b, q, d ? (x, z) => surf(x, z) - d : surf, D(q) < 45, t.season.id === 'winter')); }
     signs.update(things, vis, (x, z, q) => surf(x, z) - sinkOf(q), LAYER_NEAR);
     if (!shut) for (const q of M.cars) if (vis(q, 300)) carAt(b, q, surf);
     if (t.ichi && inNear(DAM.a.x, DAM.a.z, 40)) buildDam(b, t, t.ichi, D(DAM.a) < 260 ? 1 : 0);
@@ -687,6 +693,10 @@ export function createLandmarks(): Landmarks {
       if (inNear(M.tono.x, M.tono.z, -6)) tono.buildings(b, M.tono, snowy);
       tono.rebuild(b, surf, vis, snowy, (x, y, z, s, seed, white) => crop(b, x, y, z, s, seed, white));
     }
+    const pile = new Buf();
+    for (const q of drifts(t)) if (inNear(q.x, q.z, 20)) buildDrift(pile, q, t, surf);
+    heap.geometry.dispose(); heap.geometry = pile.geometry(); heap.visible = pile.idx.length > 0;
+    if (heap.visible) heap.geometry.computeVertexNormals();
     near.geometry.dispose(); near.geometry = b.geometry(); near.visible = b.idx.length > 0;
     overlay(t, inNear, surf, D);
   }
@@ -818,7 +828,7 @@ export function createLandmarks(): Landmarks {
 
   return {
     group,
-    crops: { mesh: near, list: crops, len: ICO.idx.length }, setTerrain, rebuild, update,
+    crops: { mesh: near, list: crops, len: ICO.idx.length }, frosty, setTerrain, rebuild, update,
     setNight(k) { glow.value = k; },
     groundY(x, z) {
       const ty = tono.groundY(x, z);

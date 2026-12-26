@@ -8,7 +8,7 @@ import { S, trailDistAt, type Terrain } from '../sim/terrain.ts';
 import { hash2 } from '../sim/trees.ts';
 import { inMarsh, taishoDist } from '../sim/taisho.ts';
 import { inScrub, scrubAt, SCRUB_SP } from '../sim/scrub.ts';
-import { clumpAt, CLUMP_SP, landAt } from '../sim/land.ts';
+import { clumpAt, CLUMP_SP, landAt, whiteOf } from '../sim/land.ts';
 import { mayTread } from '../sim/yards.ts';
 import { sugoStone, sugoTuft } from '../sim/sugoroku.ts';
 import { wetNoPlant } from '../sim/falls.ts';
@@ -302,7 +302,7 @@ export function createAlpine(): Alpine {
       const ONE = new THREE.Color(1, 1, 1);
       if (t.h[i0] > 1900) {
         // ---- ハイマツの針葉
-        const land = landAt(t, px, pz) >= 0, R = land ? 4 + 7 * k : 6 + 10 * k;
+        const land = landAt(t, px, pz) >= 0 && !whiteOf(t), R = land ? 4 + 7 * k : 6 + 10 * k;
         if (land) for (let gz = Math.floor((pz - R) / CLUMP_SP) - 1; gz <= (pz + R) / CLUMP_SP; gz++) for (let gx = Math.floor((px - R) / CLUMP_SP) - 1; gx <= (px + R) / CLUMP_SP; gx++) {
           const b = clumpAt(t, gx, gz), d = b ? Math.hypot(b.x - px, b.z - pz) : 1e9;
           if (!b?.pine || d > R || !inNear(b.x, b.z, 3)) continue;

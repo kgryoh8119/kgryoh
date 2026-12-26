@@ -74,9 +74,27 @@ const hollow = (d1: number, d2: number, north: number, east: number) => clamp(Ma
 const CLEAR: [number, number][] = [[1500, D(4, 12)], [1830, D(5, 1)], [1990, D(6, 5)], [2100, D(7, 8)], [2350, D(7, 24)], [2550, D(7, 18)], [2700, D(6, 26)], [3100, D(6, 26)]];
 /** 中央アルプスの道の雪は 6 月下旬に消える（会社の案内）。下のほうは推定 */
 const CLEAR_KISO: [number, number][] = [[1500, D(4, 12)], [1700, D(4, 28)], [2300, D(6, 8)], [2600, D(6, 24)], [2960, D(6, 24)]];
+/**
+ * 中央アルプスの残雪：岩壁の下の平らな斜面から先に消え、斜面を下る溝の中だけに、細長い筋で残る（2025 年 6 月 28 日の写真。1 年分の記録なので、年による差はある）。
+ * 溝は、斜面を横切る向きに両わきより低い所。溝の深さで、6/16 から 7/14 まで消える日をずらす（日付は推定）。冬の深さは変えず、とける速さだけを変える
+ */
+function gullyMelt(t: Terrain, W: Float32Array): Map<number, number> {
+  const out = new Map<number, number>(), { nx, nz, h, cell } = t, ns = makeNoise2(87), T = Array.from({ length: 8 }, (_, i) => meltTable(D(6, 16) + i * 4));
+  const at = (x: number, z: number) => { const i = clamp(x, 0, nx - 1.001), k = clamp(z, 0, nz - 1.001), a = Math.floor(i), b = Math.floor(k), u = i - a, v = k - b, o = b * nx + a; return (h[o] * (1 - u) + h[o + 1] * u) * (1 - v) + (h[o + nx] * (1 - u) + h[o + nx + 1] * u) * v; };
+  for (let k = 3; k < nz - 3; k++) for (let i = 3; i < nx - 3; i++) {
+    const n = k * nx + i, y = h[n];
+    if (W[n] <= 0 || y < 2350) continue;
+    const gx = at(i + 1.5, k) - at(i - 1.5, k), gz = at(i, k + 1.5) - at(i, k - 1.5), g = Math.hypot(gx, gz) || 1, px = -gz / g, pz = gx / g, slope = g / (3 * cell);
+    // 溝の深さ（m）：横へ 18 m と 30 m の両わきの低いほうとの差
+    const dip = Math.max(...[18, 30].map((d) => Math.min(at(i + (px * d) / cell, k + (pz * d) / cell), at(i - (px * d) / cell, k - (pz * d) / cell)) - y));
+    const q = clamp(smoothstep(1.2, 7, dip) * smoothstep(0.32, 0.55, slope) + 0.12 * ns(i / 3, k / 3), 0, 1) * 7, j = Math.min(6, Math.floor(q)), cap = T[j](y) + (T[j + 1](y) - T[j](y)) * (q - j);
+    if (W[n] > cap) out.set(n, W[n] / Math.max(cap, 0.05));
+  }
+  return out;
+}
 /** 登山道とそのまわりのマスの、雪のとける速さの倍率（ふつうは 1）。冬の深さは変えない */
 export function trailMelt(t: Terrain, W: Float32Array): Map<number, number> {
-  const out = new Map<number, number>();
+  const out = t.region.id === 'kisokoma' ? gullyMelt(t, W) : new Map<number, number>();
   if (t.region.id !== 'alps' && t.region.id !== 'kisokoma') return out;
   const { nx, nz, h, cell } = t, ns = makeNoise2(61), near = new Map<number, number>(), R = Math.ceil(30 / cell);
   for (const tr of t.trails) for (const p of tr.pts) {
@@ -91,7 +109,7 @@ export function trailMelt(t: Terrain, W: Float32Array): Map<number, number> {
   for (const [n, d] of near) {
     if (W[n] <= 0) continue;
     const cap = meltTo(Math.round(line(t.region.id === 'kisokoma' ? CLEAR_KISO : CLEAR, h[n])), h[n]) * (0.86 + 0.18 * ns(((n % nx) * cell) / 45, (Math.floor(n / nx) * cell) / 45)), w = 1 - smoothstep(9, 30, d);
-    if (W[n] > cap) out.set(n, 1 + (W[n] / Math.max(cap, 0.05) - 1) * w);
+    if (W[n] > cap) out.set(n, Math.max(out.get(n) ?? 1, 1 + (W[n] / Math.max(cap, 0.05) - 1) * w));
   }
   return out;
 }

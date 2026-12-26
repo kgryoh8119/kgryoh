@@ -45,10 +45,10 @@ export function snowPathAt(t: Terrain, x: number, z: number): SnowPath {
  * 埋まる深さの上限がわかっている所：千畳敷の広場は風で飛ばされ、3 月でも看板は下から 4 割ほどしか埋まらない（2016 年 3 月の記録）。
  * 神社も同じ広場なので、同じ深さとした（推定）
  */
-const BURY: { region: string; at: [number, number]; r: number; max: number; drift?: number }[] = [
+const BURY: { region: string; at: [number, number]; r: number; max: number; drift?: number; lo?: number }[] = [
   { region: 'kisokoma', at: [35.77765, 137.81325], r: 62, max: 1 },
   // 稜線：風で飛ばされた雪が、建物のまわりに吹きだまる。3 月は宝剣山荘と天狗荘の大部分が雪の中、木曽駒ヶ岳の山頂の神社は鳥居の上だけが出る（記録の写真）。深さは建物の高さからの推定
-  { region: 'kisokoma', at: [35.78315, 137.80895], r: 30, max: 0, drift: 3.4 }, { region: 'kisokoma', at: [35.78383, 137.80867], r: 28, max: 0, drift: 3.4 },
+  { region: 'kisokoma', at: [35.78315, 137.80895], r: 30, max: 0, drift: 3.9, lo: 0.86 }, { region: 'kisokoma', at: [35.78383, 137.80867], r: 28, max: 0, drift: 3.9, lo: 0.86 },
   { region: 'kisokoma', at: [35.78785, 137.80657], r: 28, max: 0, drift: 2 }, { region: 'kisokoma', at: [35.78960, 137.80286], r: 28, max: 0, drift: 2.4 },
   { region: 'kisokoma', at: [35.78962, 137.80442], r: 13, max: 1.5, drift: 0.8 }, { region: 'kisokoma', at: [35.78950, 137.80466], r: 11, max: 1, drift: 0.7 },
 ];
@@ -59,7 +59,9 @@ const lying = (t: Terrain) => (t.season.id === 'winter' ? 1 : t.season.id === 's
 export function bury(t: Terrain, x: number, z: number): number {
   const q = capAt(t, x, z);
   if (!q || t.season.id !== 'winter' && t.season.id !== 'spring') return 0;
-  return clamp(snowOn(t.region.id, t.doy ?? dayOfYear(t.season.month, t.season.day))(3.9, 2612), 0, q.max);
+  // 12 月末は 3 割、3 月は 4 割
+  const d = snowOn(t.region.id, t.doy ?? dayOfYear(t.season.month, t.season.day))(3.9, 2612);
+  return clamp(d, 0, q.max * (0.72 + 0.28 * smooth(1.6, 2.8, d)));
 }
 /** 建物のまわりに吹きだまる雪のある所（中心と半径） */
 export const drifts = (t: Terrain) => (lying(t) > 0.2 ? BURY.filter((q) => q.drift && q.region === t.region.id).map((q) => { const [x, z] = fromLonLat(t, q.at[1], q.at[0]); return { x, z, r: q.r }; }) : []);
@@ -68,15 +70,16 @@ export function driftAt(t: Terrain, x: number, z: number): number {
   const q = capAt(t, x, z), d = q?.drift ? Math.min(lying(t), q.drift) : 0;
   if (d < 0.05) return 0;
   let k = 0;
+  const lo = q?.lo ?? 0.62;
   for (const h of [...t.huts, ...t.blds]) {
     if (h.hw * h.hd < 8 || Math.abs(h.x - x) > 34 || Math.abs(h.z - z) > 34) continue;
     const c = Math.cos(h.rot), n = Math.sin(h.rot), dx = x - h.x, dz = z - h.z, u = Math.max(0, Math.abs(dx * c - dz * n) - h.hw), v = Math.max(0, Math.abs(dx * n + dz * c) - h.hd), r = Math.hypot(u, v);
     // 風下（東）は 13 m、風上（西）は 5 m で消える。屋根の雪が落ちる軒下がいちばん高い
     const lee = smooth(-6, 6, dx), reach = 5 + 8 * lee;
-    k = Math.max(k, (0.62 + 0.38 * lee) * (1 - smooth(0.6, reach, r)));
+    k = Math.max(k, (lo + (1 - lo) * lee) * (1 - smooth(0.6, reach, r)));
   }
   if (!k) return 0;
-  k *= smooth(1.5, 4.6, trailDistAt(t, x, z)) * (0.86 + 0.2 * t.noiseA(x / 6, z / 6));
+  k *= smooth(1.4, lo > 0.7 ? 3.2 : 4.6, trailDistAt(t, x, z)) * (0.86 + 0.2 * t.noiseA(x / 6, z / 6));
   if (k > 0.02 && t.places.some((p) => p.kind === 'tentsite' && Math.abs(p.x - x) < 40 && Math.abs(p.z - z) < 40 && inTentSite(t, p, x, z, 3))) return 0;
   return Math.max(0, d * k);
 }

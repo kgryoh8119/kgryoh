@@ -39,10 +39,12 @@ export function createRime() {
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), Pp = new THREE.Vector3(), Sc = new THREE.Vector3(), I = new THREE.Matrix4(), N = new THREE.Vector3(), B = new THREE.Box3(), A = new THREE.Vector3(), D = new THREE.Vector3(), F = new THREE.Vector3();
   let sig = '', cx = 1e9, cz = 1e9, n = 0;
 
+  const E1 = new THREE.Vector3(), E2 = new THREE.Vector3(), E3 = new THREE.Vector3();
+
   return {
     group,
     /** sources：岩を並べた群れ。signs：道標の群れ */
-    update(s: GameState, px: number, pz: number, rocks: THREE.Object3D[], signs: THREE.Object3D, crops: Landmarks['crops'], trail: THREE.Mesh, redo: boolean) {
+    update(s: GameState, px: number, pz: number, rocks: THREE.Object3D[], signs: THREE.Object3D, crops: Landmarks['crops'], trail: THREE.Mesh, redo: boolean, frosty: Landmarks['frosty'] = []) {
       const amt = rimeAt(s, s.player.y, 1), key = `${s.season.id}|${Math.round(amt * 8)}|${signs.children.length}`;
       if (!redo && key === sig && Math.hypot(px - cx, pz - cz) < 14) return;
       sig = key; cx = px; cz = pz; n = 0;
@@ -126,6 +128,22 @@ export function createRime() {
         if (area < 1e-5 || Math.abs(N.y) / (area * 2) > 0.9) continue;
         const k = rimeAt(s, A.y, 1), want = Math.min(24, area * (dx * dx + dz * dz < 100 ? 130 : 60)), num = Math.floor(want) + (hash2(f, 5, 41) < want % 1 ? 1 : 0);
         for (let j = 0; j < num; j++) { onFace(f, j, k * 0.9, true); A.fromBufferAttribute(tp, a); D.fromBufferAttribute(tp, ti ? ti.getX(f + 1) : f + 1); F.fromBufferAttribute(tp, ti ? ti.getX(f + 2) : f + 2); }
+      }
+      // 鳥居・社・標柱・玉垣（中央アルプスの稜線）：風上を向いた面に、広さに合わせて
+      const mp = crops.mesh.geometry.getAttribute('position'), mi = crops.mesh.geometry.index;
+      if (mp && mi) for (const o of frosty) {
+        const d = Math.hypot(o.x - px, o.z - pz);
+        if (d > REACH || n >= CAP * 0.7) continue;
+        const k = rimeAt(s, s.player.y, exposureAt(t, o.x, o.z)), den = d < 18 ? 210 : 70;
+        if (k < 0.06) continue;
+        for (let f = o.from; f + 2 < o.to && n < CAP * 0.7; f += 3) {
+          E1.fromBufferAttribute(mp, mi.getX(f)); E2.fromBufferAttribute(mp, mi.getX(f + 1)); E3.fromBufferAttribute(mp, mi.getX(f + 2));
+          N.copy(E2).sub(E1).cross(Pp.copy(E3).sub(E1));
+          const ar = N.length() / 2, face = (N.x * ux + N.z * uz) / Math.max(1e-9, ar * 2);
+          if (ar < 1e-5 || face < 0.25) continue;
+          const want = Math.min(400, ar * den), num = Math.floor(want) + (hash2(f, 5, 43) < want % 1 ? 1 : 0);
+          for (let j = 0; j < num; j++) { A.copy(E1); D.copy(E2); F.copy(E3); onFace(f, j, k * 0.62); }
+        }
       }
       // 稜線の岩・道のまわりの石・岩壁の岩：近い物から
       const cp = crops.mesh.geometry.getAttribute('position'), ci = crops.mesh.geometry.index;

@@ -399,6 +399,7 @@ ${o.rock ? `  float s1 = vnoise(vec2((vW.x + vW.z) * 0.16, vW.y * 1.6));
   float fd = length(vW - cameraPosition), nk = 1.0 - smoothstep(40.0, 500.0, fd), s = vSnow.x;
   float steep = smoothstep(0.70, 0.46, (normal * mat3(viewMatrix)).y);
   float e = (vnoise(vW.xz * 0.028) - 0.5) * 0.55 + (vnoise(vW.xz * 0.11 + 7.3) - 0.5) * 0.45 + (vnoise(vW.xz * 0.55) - 0.5) * 0.25 * nk;
+  ${lam ? '// 風で飛ばされた薄い雪のふちは細かい\n  e += uScour * nk * ((vnoise(vW.xz * 1.6 + 5.0) - 0.5) * 0.36 + (vnoise(vW.xz * 4.7) - 0.5) * 0.30 * (1.0 - smoothstep(20.0, 70.0, fd)));' : ''}
   float ledge = vnoise(vec2((vW.x + vW.z) * 0.035, vW.y * 0.13)) * 0.6 + vnoise(vec2((vW.x - vW.z) * 0.12, vW.y * 0.45 + 3.7)) * 0.4;
   float h = s + e * smoothstep(0.0, 0.3, s) * (1.0 - smoothstep(0.72, 0.98, s)) - steep * (0.95 - 0.95 * ledge) * (1.0 - 0.4 * uSnowStick);
   float wd = mix(0.16, 0.05, nk);

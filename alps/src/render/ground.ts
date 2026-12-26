@@ -12,6 +12,7 @@ import { graniteAt } from '../sim/granite.ts';
 import { sugoStone, sugoTuft } from '../sim/sugoroku.ts';
 import { S, V, F, heightAt, heightBase, detailAt, type Terrain } from '../sim/terrain.ts';
 import { APRON, edgeCell, outDist, outsideY } from '../sim/outside.ts';
+import { dustOf, whiteOf } from '../sim/land.ts';
 import { townMap } from '../sim/landmarks.ts';
 import { kappaPaved, kappaShore, type Shore } from '../sim/kappabashi.ts';
 import { flowNow } from '../sim/water.ts';
@@ -101,18 +102,17 @@ function snowAt(t: Terrain, i: number): number {
   const x = i % nx, z = (i - x) / nx, b = (z >> 5) * bw + (x >> 5);
   if (!shDone[b]) {
     shDone[b] = 1;
-    const w = [1, 2, 1], s = t.snow, x0 = x & ~31, z0 = z & ~31, x1 = Math.min(nx, x0 + 32), z1 = Math.min(nz, z0 + 32);
+    const w = [1, 2, 1], dust = whiteOf(t) > 0, s = t.snow, x0 = x & ~31, z0 = z & ~31, x1 = Math.min(nx, x0 + 32), z1 = Math.min(nz, z0 + 32);
     for (let c = z0; c < z1; c++) for (let a = x0; a < x1; a++) {
       let v = 0;
       for (let q = -1; q <= 1; q++) { const r = clamp(c + q, 0, nz - 1) * nx; for (let p = -1; p <= 1; p++) { const sn = s[r + clamp(a + p, 0, nx - 1)]; if (sn > 0.02) v += w[q + 1] * w[p + 1] * smoothstep(0.02, 0.38, sn); } }
       const own = smoothstep(0.02, 0.38, s[c * nx + a]);
-      shA[c * nx + a] = own * 0.4 + (v / 16) * 0.6;
+      shA[c * nx + a] = Math.max(own * 0.4 + (v / 16) * 0.6, dust ? dustOf(t, c * nx + a) : 0);
     }
   }
   return shA[i];
 }
 
-const RIDGE_ICE = C(196, 204, 212);
 /** out は、雪のない地面の色 3 つと、雪のある割合、雪のいちばん濃い白さ（canopy 1：遠くの森は、木の枝の色が混ざる） */
 function cellColor(t: Terrain, pals: Pal, i: number, slope: number, out: number[], canopy = 1) {
   const g = t.ground[i], v = t.veg[i], y = t.h[i], f = t.flags[i], pal = pals.at(y);
@@ -156,8 +156,8 @@ function cellColor(t: Terrain, pals: Pal, i: number, slope: number, out: number[
   if (sg > 0) c = mix3(c, mix3(SHINGLE, pal.meadow, 0.22), sg * 0.9);
   // 東鎌尾根の三連ハシゴのあたり：赤茶の岩と崩れた斜面（範囲は推定）
   if (t.kappa && (g === S.ROCK || g === S.SCREE)) { const d = Math.hypot(((i % t.nx) * t.cell - 9228) / 95, (Math.floor(i / t.nx) * t.cell - 9560) / 45); if (d < 1.3) c = mix3(c, RUDDY, 0.6 * (1 - smoothstep(0.7, 1.3, d))); }
-  // 中央アルプスの冬の稜線：風で雪が飛び、枯れ草と砂れきと、うすく張った氷が出る（緑の地面にしない。色は推定）
-  if (t.region.id === 'kisokoma' && t.season.id === 'winter' && y > 2500 && g !== S.WATER && t.snow[i] < 0.6) c = mix3(mix3(pal.scree, c, g === S.HAIMATSU ? 0.22 : 0.3), RIDGE_ICE, 0.18 + 0.4 * smoothstep(0.35, 0.8, 0.5 + 0.5 * t.noiseA((i % t.nx) * 0.31, Math.floor(i / t.nx) * 0.31)));
+  // 中央アルプスの冬の稜線：風で雪が飛び、枯れ草と砂れきに、うすい雪が残る（雪は dustOf）（緑の地面にしない。色は推定）
+  if (t.region.id === 'kisokoma' && t.season.id === 'winter' && y > 2500 && g !== S.WATER && t.snow[i] < 0.6) c = mix3(pal.scree, c, g === S.HAIMATSU ? 0.22 : 0.3);
   const k = gr > 0.5 ? 0.95 + r * 0.1 : 0.9 + r * 0.2;
   out[0] = c[0] * k; out[1] = c[1] * k; out[2] = c[2] * k;
   // 岩：格子ごとに少し茶色・紫がかった灰色に振る（一色の岩壁にしない）

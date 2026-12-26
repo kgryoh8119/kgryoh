@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { COVER } from '../sim/coverbands.ts';
 import { graniteAt } from '../sim/granite.ts';
 import { siteRough } from '../sim/hutplace.ts';
-import { canopyAt, clumpAt, CLUMP_SP, gritAt, LAND, LAND_LOW, landAt, landBox, talusAt, type Clump } from '../sim/land.ts';
+import { canopyAt, clumpAt, CLUMP_SP, gritAt, LAND, LAND_LOW, landAt, landBox, talusAt, whiteOf, type Clump } from '../sim/land.ts';
 import { smoothstep } from '../sim/noise.ts';
 import { grassAt, leafAt } from '../sim/season.ts';
 import { heightBase, S, trailDistAt, type Terrain } from '../sim/terrain.ts';
@@ -17,18 +17,18 @@ import { LAYER_NEAR, landTex, patchMaterial, srgb } from './shared.ts';
 type RGB = [number, number, number];
 const C = (r: number, g: number, b: number): RGB => { const c = srgb(r, g, b); return [c.r, c.g, c.b]; };
 const mix = (a: RGB, b: RGB, k: number): RGB => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
-const PINE: RGB[] = [C(42, 64, 42), C(52, 76, 46), C(48, 72, 54)], LEAF: RGB[] = [C(74, 100, 52), C(92, 116, 60), C(66, 94, 58), C(106, 124, 70)], YOUNG = C(140, 172, 84), TWIG = C(112, 96, 84);
+const PINE: RGB[] = [C(42, 64, 42), C(52, 76, 46), C(48, 72, 54)], LEAF: RGB[] = [C(74, 100, 52), C(92, 116, 60), C(66, 94, 58), C(106, 124, 70)], RIME = C(222, 230, 240), YOUNG = C(140, 172, 84), TWIG = C(112, 96, 84);
 /** 秋の色：黄（ダケカンバ・ミネカエデ）7、橙と茶 2、赤（ナナカマド）1。割合は記録の写真の見た目からの推定 */
-const FALL: RGB[] = [C(214, 168, 54), C(200, 150, 52), C(206, 176, 78), C(204, 112, 44), C(150, 104, 60), C(190, 56, 36)];
-const fallOf = (q: number) => FALL[q < 0.28 ? 0 : q < 0.52 ? 1 : q < 0.7 ? 2 : q < 0.8 ? 3 : q < 0.9 ? 4 : 5];
+const FALL: RGB[] = [C(200, 158, 62), C(186, 142, 58), C(192, 166, 84), C(184, 108, 50), C(144, 106, 64), C(168, 58, 40)];
+const fallOf = (q: number) => FALL[q < 0.28 ? 0 : q < 0.52 ? 1 : q < 0.7 ? 2 : q < 0.8 ? 3 : q < 0.91 ? 4 : 5];
 const GRASS = { green: C(130, 138, 88), turn: C(166, 134, 78), dead: C(150, 136, 110) }, STONE: RGB = C(176, 172, 162);
 
 /** 低い落葉樹の色と、葉の量（q は株ごとの乱数） */
-function leafCol(t: Terrain, y: number, q: number, q2: number): { c: RGB; leaf: number } {
+export function leafCol(t: Terrain, y: number, q: number, q2: number): { c: RGB; leaf: number } {
   const f = leafAt(t.season, y, { later: (q2 - 0.5) * 8 }), g = mix(LEAF[Math.floor(q * 3.99)], YOUNG, f.young);
   return { c: mix(TWIG, mix(g, fallOf(q2), f.turn), f.leaf), leaf: f.leaf };
 }
-const grassCol = (t: Terrain, y: number): RGB => { const g = grassAt(t.season, y, 0); return mix(mix(GRASS.dead, GRASS.green, g.green), mix(GRASS.turn, GRASS.dead, g.dead), g.turn); };
+export const grassCol = (t: Terrain, y: number): RGB => { const g = grassAt(t.season, y, 0); return mix(mix(GRASS.dead, GRASS.green, g.green), mix(GRASS.turn, GRASS.dead, g.dead), g.turn); };
 
 // ---------------------------------------------------------------- 遠くの地面の色
 
@@ -42,6 +42,7 @@ export function landTexture(t: Terrain) {
   if (!B) return;
   const w = Math.floor((B.x1 - B.x0) / TX), h = Math.floor((B.z1 - B.z0) / TX), D = new Uint8Array(w * h * 4), grit = new Uint8Array(w * h), cols = new Map<number, RGB>(), { cell, nx } = t;
   const turf = (y: number) => { const k = Math.round(y / 50); let c = cols.get(k); if (!c) cols.set(k, (c = grassCol(t, k * 50))); return c; };
+  const wh = whiteOf(t), lit = t.season.month === 10 || t.season.month === 11;
   for (let j = 0, o = 0; j < h; j++) for (let i = 0; i < w; i++, o += 4) {
     const x = B.x0 + (i + 0.5) * TX, z = B.z0 + (j + 0.5) * TX, m = Math.round(z / cell) * nx + Math.round(x / cell), g = t.ground[m], y = t.h[m];
     if (g !== S.WATER && g !== S.FOREST && y > 2560) grit[j * w + i] = 255 * gritAt(t, x, z) * (1 - smoothstep(0.35, 0.8, t.snow[m]));
@@ -55,7 +56,11 @@ export function landTexture(t: Terrain) {
     }
     if (a <= 0) continue;
     const k = landAt(t, x, z), q = hash2(i, j, 621), n = 0.5 + 0.5 * t.noiseB(x / 6, z / 6);
-    const c: RGB = k === LAND.PINE ? PINE[Math.floor(q * 2.99)] : k === LAND.SHRUB ? leafCol(t, y, q, hash2(i >> 1, j >> 1, 622)).c : k === LAND.STONE ? mix(STONE, turf(y), (0.12 + 0.3 * n) * (1 - 0.8 * talusAt(t, x, z))) : mix(mix(turf(y), leafCol(t, y, q, hash2(i >> 1, j >> 1, 622)).c, 0.45 * n * n), STONE, q < 0.12 ? 0.55 : 0.05);
+    let c: RGB = k === LAND.PINE ? PINE[Math.floor(q * 2.99)] : k === LAND.SHRUB ? leafCol(t, y, q, hash2(i >> 1, j >> 1, 622)).c : k === LAND.STONE ? mix(STONE, turf(y), (0.12 + 0.3 * n) * (1 - 0.8 * talusAt(t, x, z))) : mix(mix(turf(y), leafCol(t, y, q, hash2(i >> 1, j >> 1, 622)).c, 0.45 * n * n), STONE, q < 0.12 ? 0.55 : 0.05);
+    // 散った葉：10 月中ごろから、低木のまわりの地面に細かい色のむらで
+    if (lit && k !== LAND.PINE && k !== LAND.STONE) { const f = leafAt(t.season, y), q2 = hash2(i, j, 623); c = mix(c, fallOf(q2), (k === LAND.SHRUB ? 0.55 : 0.2) * f.turn * (1 - f.leaf) * hash2(i, j, 624)); }
+    // 冬：ハイマツは雪の下。出ている所は霧氷で白い
+    if (wh) c = k === LAND.PINE ? (hash2(i >> 1, j >> 1, 625) < wh ? STONE : mix(c, RIME, 0.5)) : c;
     const s = (k === LAND.PINE || k === LAND.SHRUB ? 0.7 : 0.88) * (0.84 + 0.32 * n);
     for (let p = 0; p < 3; p++) D[o + p] = Math.min(255, Math.sqrt(c[p] * s) * 255);
     D[o + 3] = a * 235;
@@ -104,7 +109,7 @@ export function createCanopy(): Canopy {
 
   function build(t: Terrain, s: Sheet, surf: (x: number, z: number) => number) {
     const { step, half, cx, cz } = s, n = Math.round((half * 2) / step) + 1, x0 = cx - half, z0 = cz - half, lift = new Float32Array(n * n), who = new Array<Clump | null>(n * n), best: { c: Clump | null } = { c: null }, fine = step < 1;
-    const W = t.width, D = t.depth;
+    const W = t.width, D = t.depth, wh = whiteOf(t);
     for (let j = 0, k = 0; j < n; j++) for (let i = 0; i < n; i++, k++) {
       const x = x0 + i * step, z = z0 + j * step;
       lift[k] = x < 8 || z < 8 || x > W - 8 || z > D - 8 ? 0 : canopyAt(t, x, z, best); who[k] = best.c;
@@ -128,11 +133,11 @@ export function createCanopy(): Canopy {
       const gx = (surf(x + e, z) - surf(x - e, z)) / (2 * e) + ((hr - hl) / (2 * step)) * (fine ? 0.75 : 1), gz = (surf(x, z + e) - surf(x, z - e)) / (2 * e) + ((hd - hu) / (2 * step)) * (fine ? 0.75 : 1), l = Math.hypot(gx, 1, gz);
       nor[v * 3] = -gx / l; nor[v * 3 + 1] = 1 / l; nor[v * 3 + 2] = -gz / l;
       const gi = Math.round(x / 1.7), gj = Math.round(z / 1.7), q = c ? hash2(Math.round(c.x * 10), Math.round(c.z * 10), 631) : hash2(gi, gj, 631), q2 = c ? hash2(Math.round(c.x * 10), Math.round(c.z * 10), 632) : 0.5;
-      const mi = Math.round(z / t.cell) * t.nx + Math.round(x / t.cell), y = t.h[mi], f = c && !c.pine ? leafCol(t, y, q, q2) : null, base = f ? f.c : PINE[Math.floor(q * 2.99)];
+      const mi = Math.round(z / t.cell) * t.nx + Math.round(x / t.cell), y = t.h[mi], f = c && !c.pine ? leafCol(t, y, q, q2) : null, base = f ? f.c : wh ? mix(PINE[Math.floor(q * 2.99)], RIME, 0.62) : PINE[Math.floor(q * 2.99)];
       // 株の根もとと、すき間は暗い
       const s1 = (0.62 + 0.5 * Math.min(1, c ? lift[k] / c.h : 0)) * (0.88 + 0.24 * q2);
       col[v * 3] = base[0] * s1; col[v * 3 + 1] = base[1] * s1; col[v * 3 + 2] = base[2] * s1;
-      sn[v * 2] = smoothstep(0.02, 0.38, t.snow[mi]) * 0.8; sn[v * 2 + 1] = 1;
+      sn[v * 2] = Math.max(smoothstep(0.02, 0.38, t.snow[mi]) * 0.8, wh ? 0.45 : 0); sn[v * 2 + 1] = 1;
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.setAttribute('aSnow', new THREE.BufferAttribute(sn, 2));
@@ -150,7 +155,7 @@ export function createCanopy(): Canopy {
   let lk = '', lq = 0, lx = 1e9, lz = 1e9;
   function sprigs(t: Terrain, px: number, pz: number, surf: (x: number, z: number) => number, inNear: (x: number, z: number, m?: number) => boolean, q: number) {
     leafy.count = twigs.count = 0;
-    const R0 = 5 + 9 * q, R1 = 20 + 26 * q;
+    const R0 = 5 + 9 * q, R1 = (20 + 26 * q) * (whiteOf(t) ? 1.9 : 1);
     for (let j = Math.floor((pz - R1) / CLUMP_SP); j <= (pz + R1) / CLUMP_SP; j++) for (let i = Math.floor((px - R1) / CLUMP_SP); i <= (px + R1) / CLUMP_SP; i++) {
       const c = clumpAt(t, i, j), d = c && !c.pine ? Math.hypot(c.x - px, c.z - pz) : 1e9;
       if (!c || d > R1 || !inNear(c.x, c.z, 3)) continue;

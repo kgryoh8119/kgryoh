@@ -516,6 +516,7 @@ export function buildStakeRope(g: GeoBuf, R: RunArrays, a: number, b: number, su
       g.bar([p[0], y - 0.12, p[2]], [tx, ty, tz], 0.009, IRON_R);
       const c = (i: number): V3 => { const w = (i / 7) * 6.2832 - 1.5708; return [tx + nx * r * Math.cos(w), ty + r + r * Math.sin(w), tz + nz * r * Math.cos(w)]; };
       for (let i = 0; i < 7; i++) g.bar(c(i), c(i + 1), 0.006, IRON_R);
+      g.posts.push([tx, y + 0.53, tz]);
     } else g.bar([p[0], y - 0.12, p[2]], [p[0], y + 0.5, p[2]], 0.04, WOOD);
     const top: V3 = [p[0], y + (iron ? 0.51 : 0.43), p[2]];
     if (last) {

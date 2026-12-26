@@ -136,12 +136,12 @@ describe('中央アルプス：冬と秋', () => {
     expect(on(planOpen(t, stops('senjojiki'), DEC))).toBe(false);
     for (const id of ['hoken', 'gokuraku']) { expect(planOpen(t, stops(id), DEC)).toBeNull(); expect(shutWhy(t, stops(id), DEC)).toContain('宝剣岳'); expect(shutWhy(t, stops(id), AUG)).toBeNull(); }
   });
-  it('冬の看板と社は雪に埋まる（12 月末は上のほう、3 月は 6 割が見える）。夏は埋まらない', () => {
+  it('冬の看板と社は雪に埋まる（12 月末は 3 割、3 月は 4 割）。夏は埋まらない', () => {
     const [x, z] = xz(35.77765, 137.8133);
     expect(bury(t, x, z)).toBe(0);
     applySeason(t, 'winter');
     try {
-      expect(bury(t, x, z)).toBeGreaterThan(0.8); expect(bury(t, x, z)).toBeLessThanOrEqual(1);
+      expect(bury(t, x, z)).toBeGreaterThan(0.6); expect(bury(t, x, z)).toBeLessThanOrEqual(0.8);
       // 稜線は風で飛ばされて薄く、カールの底は深い
       const at = (la: number, lo: number) => snowAt(t, ...(xz(la, lo) as [number, number]));
       expect(at(35.78317, 137.81024)).toBeLessThan(0.15); expect(at(35.7793, 137.8138)).toBeGreaterThan(1);

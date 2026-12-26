@@ -5,6 +5,7 @@
 // 山ごとの違いは RockFace（範囲・色・岩の出やすさ）で渡す
 import * as THREE from 'three';
 import { siteRough } from '../sim/hutplace.ts';
+import { dustOf } from '../sim/land.ts';
 import { smoothstep } from '../sim/noise.ts';
 import { detailAt, heightBase, S, trailDistAt, type Terrain } from '../sim/terrain.ts';
 import { hash2 } from '../sim/trees.ts';
@@ -46,8 +47,10 @@ const SKIN = `{
   // ガレ：角ばった石の明るい面と、すき間の影
   vec2 p = vW.xz * 1.1; float s1 = vnoise(p * 1.9), s2 = vnoise(p * 5.3 + 3.0);
   vec3 g = diffuseColor.rgb * (1.0 + mid * 0.30 * (vnoise(p * 0.55) - 0.5) + near * (0.55 * (s1 - 0.5) + 0.5 * (s2 - 0.5)));
+  // 色みの強い所は草木、灰色の所はガレ
+  float hi = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), leafy = smoothstep(0.24, 0.42, (hi - min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b))) / max(hi, 1e-3));
   g = pebble(g, vW.xz, 0.95, fd);
-  diffuseColor.rgb = mix(mix(g, diffuseColor.rgb * (1.0 + mid * (0.42 * (vnoise(vW.xz * 0.62) - 0.5) + 0.34 * (vnoise(vW.xz * 1.9) - 0.5)) + near * 0.3 * (vnoise(vW.xz * 9.0) - 0.5)), smoothstep(1.02, 1.12, diffuseColor.g / max(diffuseColor.r, 1e-3))), r, rk);
+  diffuseColor.rgb = mix(mix(g, diffuseColor.rgb * (1.0 + mid * (0.42 * (vnoise(vW.xz * 0.62) - 0.5) + 0.34 * (vnoise(vW.xz * 1.9) - 0.5)) + near * 0.3 * (vnoise(vW.xz * 9.0) - 0.5)), leafy), r, rk);
 }`;
 
 export function rockMaterial() {
@@ -138,7 +141,7 @@ function survey(t: Terrain, R: RockFace): Field {
     cap[q] = c;
     // この面で描く所：岩とガレと、そのあいだの緑
     on[q] = k[q] > 0.12 || s[q] > 0.2 ? 1 : 0;
-    const ix = Math.min(t.nx - 2, x / t.cell), iz = Math.min(t.nz - 2, z / t.cell), a = Math.floor(ix), b = Math.floor(iz), u = ix - a, v = iz - b, o = b * t.nx + a, sn = (m: number) => smoothstep(0.02, 0.38, t.snow[m]);
+    const ix = Math.min(t.nx - 2, x / t.cell), iz = Math.min(t.nz - 2, z / t.cell), a = Math.floor(ix), b = Math.floor(iz), u = ix - a, v = iz - b, o = b * t.nx + a, sn = (m: number) => Math.max(smoothstep(0.02, 0.38, t.snow[m]), dustOf(t, m));
     snow[q] = (sn(o) * (1 - u) + sn(o + 1) * u) * (1 - v) + (sn(o + t.nx) * (1 - u) + sn(o + t.nx + 1) * u) * v;
   }
   return { nx, nz, x0, z0, h, gx, gz, k, s, g, cap, crest, snow, on };

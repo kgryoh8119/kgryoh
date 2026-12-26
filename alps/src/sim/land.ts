@@ -104,9 +104,15 @@ export interface Clump {
   r: number; h: number;
   /** ハイマツか（でなければ低い落葉樹） */
   pine: boolean;
+  /** 雪の上に、枝の先だけが出ている */
+  twig?: boolean;
 }
 const clumps = new WeakMap<Terrain, { key: string; m: Map<number, (Clump | null)[]> }>(), CB = 16;
 /** 株。(gx, gz) は CLUMP_SP の格子。冬に雪にうまる株は返さない */
+/** 冬の中央アルプスで、ハイマツが雪の下になっている割合（12 月末 0.8、3 月 1）。ほかの季節と山域は 0 */
+export const whiteOf = (t: Terrain): number => { const m = t.season.month; return t.region.id !== 'kisokoma' || t.season.id !== 'winter' ? 0 : 0.8 + 0.2 * smoothstep(0, 50, m > 6 ? 0 : (m - 1) * 30 + t.season.day); };
+/** 中央アルプスの冬の稜線：風で飛ばされたあとに残る、薄い雪。石の頭が点々と出る（見た目だけ。歩きやすさの雪の深さは変えない） */
+export const dustOf = (t: Terrain, i: number): number => (!whiteOf(t) || t.h[i] < 2500 || t.ground[i] === S.WATER ? 0 : 0.44 + (t.ground[i] === S.HAIMATSU ? 0.18 : 0) + 0.14 * t.noiseA((i % t.nx) * 0.31, Math.floor(i / t.nx) * 0.31));
 export function clumpAt(t: Terrain, gx: number, gz: number): Clump | null {
   let c = clumps.get(t);
   const key = `${t.season.id}:${t.season.month}:${t.season.day}:${t.rev}`;
@@ -120,8 +126,8 @@ function make(t: Terrain, gx: number, gz: number): Clump | null {
   const x = (gx + 0.12 + 0.76 * hash2(gx, gz, 611)) * CLUMP_SP, z = (gz + 0.12 + 0.76 * hash2(gx, gz, 612)) * CLUMP_SP, k = landAt(t, x, z);
   if (k !== LAND.SHRUB && k !== LAND.PINE) return null;
   const i = Math.round(z / t.cell) * t.nx + Math.round(x / t.cell), y = t.h[i];
-  if (t.ground[i] === S.WATER || y < LAND_LOW || t.snow[i] > 0.6 || (t.ground[i] === S.FOREST && t.shrub?.[i] !== COVER.LOW)) return null;
-  const pine = k === LAND.PINE, n = 0.5 + 0.5 * t.noiseB(x / 15 + 3, z / 15), q = hash2(gx, gz, 613);
+  if (t.ground[i] === S.WATER || y < LAND_LOW || (t.snow[i] > 0.6 && !(whiteOf(t) && k === LAND.SHRUB)) || (t.ground[i] === S.FOREST && t.shrub?.[i] !== COVER.LOW)) return null;
+  const pine = k === LAND.PINE, wh = whiteOf(t), n = 0.5 + 0.5 * t.noiseB(x / 15 + 3, z / 15), q = hash2(gx, gz, 613);
   let r = (pine ? 1.05 : 0.95) + 0.75 * hash2(gx, gz, 614), h = pine ? (0.45 + 0.65 * n + 0.35 * q) * (1 - 0.4 * smoothstep(2740, 2880, y)) : (0.65 + 0.75 * n + 0.5 * q) * (1 - 0.35 * smoothstep(2650, 2780, y));
   // 道のわきは空ける（歩く所と、道ばたの花）。空ける幅はそろえない
   if (t.trailDist[i] < 20) { const room = trailDistAt(t, x, z) - (2.1 + 1.6 * (0.5 + 0.5 * t.noiseA(x / 7, z / 7 + 3))); if (room < 0.25) return null; r = Math.min(r, 0.45 + room); h = Math.min(h, 0.45 + 0.45 * room); }
@@ -129,6 +135,12 @@ function make(t: Terrain, gx: number, gz: number): Clump | null {
   if (Math.hypot(sx, sz) / 3 > 1.15) return null;
   if (t.huts.some((b) => Math.abs(b.x - x) < 40 && Math.abs(b.z - z) < 40 && insideHut(b, x, z, r + 1.6)) || (t.sites && siteRough(t.sites, x, z) < 0.7) || onYard(t, x, z) || graniteAt(t, x, z) > 0.4 || wetNoPlant(t, x, z, 1.2)) return null;
   for (const p of t.marks?.things ?? []) if (Math.abs(p.x - x) < 3.4 && Math.abs(p.z - z) < 3.4) return null;
+  if (wh) {
+    // 冬：ハイマツは 8 割、3 月は全部が雪の下。低木は、枝の先だけがカールの下半分に出て、3 月は減る（割合は記録の写真の見た目からの推定）
+    const up = hash2(gx, gz, 615);
+    if (pine) { if (up < wh) return null; h *= 0.62; r *= 0.8; }
+    else { if (up > 0.5 * (1 - smoothstep(2640, 2720, y)) * (1 - (wh - 0.8) * 3.9) || t.snow[i] > 3.2) return null; return { x, z, r: r * 0.6, h: 0.3 + 0.4 * q, pine, twig: true }; }
+  }
   return { x, z, r, h, pine };
 }
 /** (x, z) の株の高さ（m。株のない所は 0）。株は重なり合い、すき間は低い枝でつながる。最も高い株を best に返す */
@@ -137,6 +149,7 @@ export function canopyAt(t: Terrain, x: number, z: number, best?: { c: Clump | n
   let y = 0, b: Clump | null = null;
   for (let j = cz - 1; j <= cz + 1; j++) for (let i = cx - 1; i <= cx + 1; i++) {
     const c = clumpAt(t, i, j);
+    if (c?.twig) continue;
     if (!c) continue;
     const u = ((x - c.x) ** 2 + (z - c.z) ** 2) / (c.r * c.r);
     if (u >= 1) continue;

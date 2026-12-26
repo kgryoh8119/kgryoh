@@ -7,8 +7,10 @@ import { cragAt } from '../sim/land.ts';
 import { heightBase, nearestTrail, placeByName, type Terrain } from '../sim/terrain.ts';
 import { finsOf, rockMid, rockXZ, rocksOf } from '../sim/granite.ts';
 import { smoothstep } from '../sim/noise.ts';
+import { leafAt } from '../sim/season.ts';
 import { hash2 } from '../sim/trees.ts';
 import { graniteBlock, graniteMaterial } from './graniteblock.ts';
+import { grassCol, leafCol } from './canopy.ts';
 import { createRockFace, type RockFace } from './rockface.ts';
 import { LAYER_NEAR, srgb } from './shared.ts';
 
@@ -70,11 +72,14 @@ export function createHokenRock() {
   }
   /** 岩壁の範囲と色 */
   function wallOf(t: Terrain): RockFace {
-    const X = (lon: number) => (lon - t.meta.lonW) * t.meta.mLon, Z = (lat: number) => (t.meta.latN - lat) * t.meta.mLat, rgb = (c: THREE.Color) => [c.r, c.g, c.b] as const, cold = t.season.id === 'winter', a = rgb(cold ? FROST : HAI), b = rgb(cold ? DEAD : BUSH), c = rgb(cold ? DEAD : TURF);
+    const X = (lon: number) => (lon - t.meta.lonW) * t.meta.mLon, Z = (lat: number) => (t.meta.latN - lat) * t.meta.mLat, rgb = (c: THREE.Color) => [c.r, c.g, c.b] as const, cold = t.season.id === 'winter', a = rgb(cold ? FROST : HAI);
+    let b = rgb(cold ? DEAD : BUSH), c = rgb(cold ? DEAD : TURF);
+    const f = leafAt(t.season, 2750), G = 2.4, tint = !cold && (f.turn > 0.02 || f.young > 0.02 || f.leaf < 0.98) ? (y: number, x: number, z: number) => leafCol(t, Math.round(y / 40) * 40, hash2(Math.floor(x / G), Math.floor(z / G), 81), hash2(Math.floor(x / G), Math.floor(z / G), 82)).c : null;
     const keep = rocksOf(t).flatMap((q) => (q.joint ? [...finsOf(t, q).map((f) => [...rockXZ(t, q, f[0], f[1]), 1] as const), ...(q.slab ? [[...rockMid(t, q), 2] as const] : [])] : []));
     return {
       x0: X(BOX[2]), x1: X(BOX[3]), z0: Z(BOX[1]), z1: Z(BOX[0]), tones: TONE.map(rgb), scree: rgb(SCREE), keep,
-      green: (_y, m) => { const [p, q, k] = m < 0.5 ? [a, b, smoothstep(0.3, 0.5, m)] : [b, c, smoothstep(0.55, 0.8, m)]; return [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k, p[2] + (q[2] - p[2]) * k]; },
+      // 若葉と紅葉のころは、カールの低木と草と同じ日付の色（ハイマツは緑のまま）
+      green: (y, m, x, z) => { if (tint) { b = tint(y, x, z); c = grassCol(t, Math.round(y / 40) * 40); } const [p, q, k] = m < 0.5 ? [a, b, smoothstep(0.3, 0.5, m)] : [b, c, smoothstep(0.55, 0.8, m)]; return [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k, p[2] + (q[2] - p[2]) * k]; },
       // 鎖場の道の両わきは、傾きがゆるくても岩
       loose: (x, z) => cragAt(t, x, z),
       // 八丁坂の上半分は、ガレの外側に岩壁が迫る
