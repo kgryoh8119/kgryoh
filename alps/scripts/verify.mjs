@@ -9,9 +9,10 @@ import { mkdirSync, readFileSync, existsSync } from 'node:fs';
 import { resolve, join, extname } from 'node:path';
 
 // playwright はこのリポジトリの依存には入れていない（入っている環境のものを使う）
-const { chromium, webkit, devices } = createRequire(import.meta.url)('playwright');
-// BROWSER=webkit で、Safari と同じエンジン（WebKit）で動かす（Playwright の WebKit が入っている環境だけ）
-const WK = process.env.BROWSER === 'webkit';
+const { chromium, devices } = createRequire(import.meta.url)('playwright');
+// BROWSER=webkit で、Safari と同じ系統のエンジン（WebKitGTK）を WebDriver で動かす（ONLY=touch の流れだけ。wkdriver.mjs）
+const WK = process.env.BROWSER === 'webkit', wk = WK ? await import('./wkdriver.mjs') : null;
+if (WK) process.env.ONLY = 'touch';
 
 const out = resolve(process.argv[2] ?? 'shots');
 mkdirSync(out, { recursive: true });
@@ -21,13 +22,13 @@ const server = createServer((req, res) => {
   const path = join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/\/$/, '/index.html'));
   if (!path.startsWith(root) || !existsSync(path)) { res.writeHead(404); res.end(); return; }
   res.writeHead(200, { 'Content-Type': TYPES[extname(path)] ?? 'application/octet-stream' });
-  res.end(readFileSync(path));
+  res.end(wk && path.endsWith('index.html') ? wk.dress(readFileSync(path, 'utf8')) : readFileSync(path));
 });
 await new Promise((ok) => server.listen(0, ok));
 const url = `http://localhost:${server.address().port}/`;
 
-const browser = await (WK ? webkit.launch() : chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }));
-console.log('ブラウザ', WK ? 'WebKit' : 'Chromium', browser.version());
+const browser = await (wk ? wk.launch() : chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }));
+if (!WK) console.log('ブラウザ Chromium', browser.version());
 const errors = [];
 
 async function phone(name, width, height) {
@@ -281,35 +282,49 @@ async function iphone(name) {
   page.on('pageerror', (e) => errors.push(`${name}: ${e}`));
   const shot = (n) => page.screenshot({ path: `${out}/${name}-${n}.png` });
   const ok = (what, v, note = '') => { console.log(name, v ? '○' : '×', what, note); if (!v) ng.push(what); };
-  /** 指で押したまま動かす。Chromium は本物のタッチ、WebKit はタッチの引きずりを送る口がないので、同じポインターのイベントをマウスで */
+  /** 指で押したまま動かす。Chromium は本物のタッチ。WebKitGTK の WebDriver はタッチを送れないので、同じポインターのイベントをマウスで */
   const cdp = WK ? null : await ctx.newCDPSession(page);
   const drag = async (x, y, dx, dy, hold = 0) => {
     const n = 8, at = (k) => [x + (dx * k) / n, y + (dy * k) / n];
     const send = (type, k) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: at(k)[0], y: at(k)[1] }] });
     if (cdp) { await send('touchStart', 0); for (let k = 1; k <= n; k++) { await send('touchMove', k); await wait(20); } await wait(hold); await send('touchEnd', n); }
-    else { await page.mouse.move(x, y); await page.mouse.down(); for (let k = 1; k <= n; k++) { await page.mouse.move(...at(k)); await wait(20); } await wait(hold); await page.mouse.up(); }
+    else await page.drag(Array.from({ length: n + 1 }, (_, k) => at(k)), 20, hold);
   };
   /** 画面に出ている文字の欄で、16 px より小さい物（iPhone の Safari は、押すと画面を拡大する） */
   const small = () => page.evaluate(() => [...document.querySelectorAll('input, select, textarea')].filter((e) => !['checkbox', 'radio', 'range', 'file', 'hidden'].includes(e.type) && e.offsetParent && parseFloat(getComputedStyle(e).fontSize) < 16).map((e) => `${e.id || e.className || e.tagName} ${getComputedStyle(e).fontSize}`));
   const fields = async (at) => { const v = await small(); ok(`${at}：文字の欄は 16 px 以上（押しても拡大しない）`, !v.length, v.join('、')); };
   /** 見えているボタンのうち、画面の外へはみ出している物 */
   const outside = () => page.evaluate(() => [...document.querySelectorAll('#hud button, #hud header, #joy')].filter((e) => { const r = e.getBoundingClientRect(); return e.offsetParent && r.width && getComputedStyle(e).visibility !== 'hidden' && (r.left < -2 || r.top < -2 || r.right > innerWidth + 2 || r.bottom > innerHeight + 2); }).map((e) => e.id || e.className));
+  /** 重なっているボタンや文字と、切れている文字。まん中を押したとき、別の物に当たるボタン */
+  const clash = () => page.evaluate(() => {
+    const seen = (e) => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 3 && r.height > 3 && e.offsetParent !== null && s.visibility !== 'hidden' && +s.opacity > 0.05; }, name = (e) => e.id || e.textContent.trim().slice(0, 12) || e.className;
+    const ring = document.querySelector('#ring:not(.hidden)'), all = [...(ring ?? document.body).querySelectorAll('*')].filter(seen), bad = [];
+    for (const b of all.filter((e) => e.matches('button, select, input, #joy'))) { const r = b.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2; if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue; const under = (px, py) => { const h = document.elementFromPoint(px, py); return h && h !== b && !b.contains(h) && !h.contains(b) && !h.closest('label') ? h : null; };
+      if (!under(x, y)) continue; const P = []; for (let e = b.parentElement; e; e = e.parentElement) P.push([e, e.scrollTop, e.scrollLeft]); b.scrollIntoView({ block: 'center' }); const q = b.getBoundingClientRect(), h = under(q.x + q.width / 2, q.y + q.height / 2); for (const [e, a, c] of P) { e.scrollTop = a; e.scrollLeft = c; } if (h) bad.push(`${name(b)} の上に ${name(h)}`); }
+    const words = all.filter((e) => [...e.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim()) && !e.closest('#labels'));
+    for (const e of words) if (['hidden', 'clip'].includes(getComputedStyle(e).overflowX) && e.scrollWidth > e.clientWidth + 1) bad.push(`切れた字 ${name(e)}`);
+    for (const e of words) { const q = e.getBoundingClientRect(); if (q.top < 0 && q.bottom > 0 && !all.some((p) => p.contains(e) && p.scrollTop > 0)) bad.push(`上が切れた字 ${name(e)}`); }
+    const box = (e) => { const g = document.createRange(); g.selectNodeContents(e); return g.getBoundingClientRect(); }, top = (e) => { const r = box(e), h = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return h && (h === e || e.contains(h) || h.contains(e)); };
+    const W = words.filter(top); for (let i = 0; i < W.length; i++) for (let j = i + 1; j < W.length; j++) { if (W[i].contains(W[j]) || W[j].contains(W[i])) continue; const a = box(W[i]), b = box(W[j]), w = Math.min(a.right, b.right) - Math.max(a.left, b.left), h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top); if (w > 4 && h > 5) bad.push(`字の重なり ${name(W[i])}／${name(W[j])}`); }
+    return [...new Set(bad)];
+  });
+  const tidy = async (at) => { const v = await clash(); ok(`${at}：ボタンと文字が重ならず、切れない`, !v.length, v.slice(0, 8).join('、')); };
   await page.addInitScript(() => localStorage.setItem('alps-fx', 'off'));
   const t0 = Date.now();
   await page.goto(url);
   await page.waitForFunction(() => document.getElementById('title')?.classList.contains('hidden') === false, null, { timeout: 120000 });
   ok('起動してタイトルが出る', true, `${((Date.now() - t0) / 1000).toFixed(1)} 秒`);
-  await wait(1500); await shot('i0-title');
+  if (WK) console.log('ブラウザ WebKitGTK', browser.version()); await wait(1500); await shot('i0-title'); await tidy('タイトル'); await page.setViewportSize(L); await wait(800); await shot('i0-title-land'); await tidy('横向きのタイトル'); await page.setViewportSize(D.viewport); await wait(800);
   await page.tap('#tPlan'); await wait(600);
   await page.tap('#charaGo'); await wait(800); await shot('i1-plan');
-  await fields('計画');
+  await fields('計画'); await tidy('計画');
   await page.tap('#toPack'); await wait(500);
   await page.tap('#goBtn'); await wait(400);
   await page.tap('#readyGo');
   await page.waitForFunction(() => window.__alps.state && window.__alps.view, null, { timeout: 60000 });
   await page.evaluate(() => { window.__alps.state.autoQuake = false; });
   await wait(3000); await page.evaluate(() => document.querySelector('#hint .hOk')?.click()); await wait(300);
-  await shot('i2-start');
+  await shot('i2-start'); await tidy('歩く画面');
   const box = async (q) => { const b = await page.locator(q).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
   const st = () => page.evaluate(() => { const a = window.__alps; return { d: a.state.stats.dist, yaw: a.view.cam.yaw }; });
   const a0 = await st(), j = await box('#joy');
@@ -325,7 +340,7 @@ async function iphone(name) {
   ok('画面をなぞると向きが変わる', Math.abs(a2.yaw - a1.yaw) > 0.1, `${(a2.yaw - a1.yaw).toFixed(2)} ラジアン ${free ? '' : '（なぞれる所がない）'}`);
   const open = () => page.evaluate(() => !document.querySelector('#ring').classList.contains('hidden'));
   await page.tap('#aRing'); await wait(400);
-  const op = await open(); await shot('i3-ring');
+  const op = await open(); await shot('i3-ring'); await tidy('行動の輪');
   await page.tap('#aDrink'); await wait(400);
   ok('「行動」の輪を指で開き、「飲む」で閉じる', op && !(await open()));
   // カメラの視点：輪の「視点」で、うしろ（9 m）と近く（4 m）を行き来する。景色を見て戻っても、選んだ視点のまま
@@ -354,15 +369,18 @@ async function iphone(name) {
     await page.setViewportSize(v); await wait(1500);
     const c = await page.evaluate(() => { const r = document.getElementById('c').getBoundingClientRect(); return [r.width, r.height, innerWidth, innerHeight, document.documentElement.scrollWidth]; }), o = await outside();
     ok(`${n}向きに変えると、画面の大きさが合い、ボタンがはみ出さない`, Math.abs(c[0] - c[2]) < 2 && Math.abs(c[1] - c[3]) < 2 && c[4] <= c[2] + 1 && !o.length, `${c.join(' ')} ${o.join('、')}`);
-    await shot(`i4-${n === '横' ? 'land' : 'port'}`);
+    await shot(`i4-${n === '横' ? 'land' : 'port'}`); await tidy(`${n}向き`);
+    await page.tap('#aRing'); await wait(500); await shot(`i4-${n === '横' ? 'land' : 'port'}-ring`); await tidy(`${n}向きの行動の輪`); await page.tap('#aDrink'); await wait(400);
   }
   // もう一度開いて、タイトルから確認モードへ
   await page.reload();
   await page.waitForFunction(() => document.getElementById('title')?.classList.contains('hidden') === false, null, { timeout: 120000 });
   await wait(1000); await page.tap('#tCheck'); await wait(800);
-  await fields('確認モード'); await shot('i5-check');
+  await fields('確認モード'); await shot('i5-check'); await tidy('確認モード');
+  const dim = await page.evaluate(() => [...document.querySelectorAll('#checkBody select')].map((e) => { const n = (c) => c.match(/[\d.]+/g).map(Number), s = getComputedStyle(e); let p = e, b = n(s.backgroundColor); while (p.parentElement && (b[3] ?? 1) < 0.5) { p = p.parentElement; b = n(getComputedStyle(p).backgroundColor); } const L = (c) => c.slice(0, 3).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0), x = L(n(s.color)), y = L(b); return +((Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)).toFixed(1); }));
+  ok('確認モードの選択欄の字が見える（字と地の明るさの比 4.5 以上）', dim.length > 0 && Math.min(...dim) >= 4.5, dim.join(' '));
   await page.setViewportSize(L);
-  for (const [r, n, f] of [['alps', '一ノ俣橋：手前から', 'bridge-yari'], ['alps', '槍沢ロッヂ：庭から', 'hut-yari'], ['tanzawa', 'やせた鞍部の橋：手前から', 'bridge-okura'], ['tanzawa', '駒止茶屋：正面', 'hut-okura']]) {
+  for (const [r, n, f] of [['alps', '一ノ俣橋：手前から', 'bridge-yari'], ['alps', '槍沢ロッヂ：庭から', 'hut-yari'], ['tanzawa', 'やせた鞍部の橋：手前から', 'bridge-okura'], ['tanzawa', '駒止茶屋：正面', 'hut-okura'], ['kisokoma', '千畳敷カールの看板', 'kiso-curl'], ['kisokoma', '宝剣山荘の正面', 'kiso-hut'], ['kisokoma', '木曽駒ヶ岳の山頂の神社と鳥居', 'kiso-top']]) {
     // 山域の欄で切り替え、一覧の名前のボタンを押す
     if (await page.locator('#ckList').isVisible()) { await page.tap('#ckList'); await wait(600); }
     const sel = page.locator('#checkBody .ckOpts select').first();

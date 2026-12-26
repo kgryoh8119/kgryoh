@@ -41,6 +41,8 @@ html, body {
 /* iPhone：文字の欄は 16px 未満だと、入力するときに画面が勝手に拡大される */
 /* iPhone の Safari は、16px より小さい欄を押すと画面を拡大する。場所ごとの font: inherit より強く、16px を下回らないようにする */
 textarea, input, select { font-size: max(16px, calc(16px * var(--fs))) !important; }
+/* 選ぶ欄は、端末の部品の見た目をやめて自分で塗る（WebKit では、地が部品の白のまま、字だけが白くなって読めない） */
+select { -webkit-appearance: none !important; appearance: none !important; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23e8eef6' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E") !important; background-repeat: no-repeat !important; background-position: right 10px center !important; padding-right: 30px !important; }
 button {
   font: inherit;
   color: inherit;
@@ -201,13 +203,14 @@ body.qteOn #banner { visibility: hidden; }
 @keyframes glow { 50% { box-shadow: 0 0 0 4px rgba(255, 196, 80, 0.55); } }
 
 /* 行動の輪 */
-#ring { position: fixed; inset: 0; z-index: 30; background: rgba(6, 10, 16, 0.32); touch-action: none; }
+/* 輪は、案内の札（#hint・#cue）より上。横の画面では札が輪にかぶって、押せなくなるため。チュートリアルの札（#coach）よりは下 */
+#ring { position: fixed; inset: 0; z-index: 42; background: rgba(6, 10, 16, 0.32); touch-action: none; }
 #ringWheel { position: absolute; width: 0; height: 0; --R: 100px; }
 #ringWheel::before { content: ''; position: absolute; left: calc(-1 * var(--R) - 40px); top: calc(-1 * var(--R) - 40px);
   width: calc(2 * var(--R) + 80px); height: calc(2 * var(--R) + 80px); border-radius: 50%;
   background: radial-gradient(circle, rgba(16, 22, 30, 0.55) 0 30%, rgba(16, 22, 30, 0.78) 31% 100%); border: 1px solid rgba(255, 255, 255, 0.16);
-  transform: scale(0.55); opacity: 0; transition: transform 0.16s ease-out, opacity 0.16s; }
-#ring.shown #ringWheel::before { transform: none; opacity: 1; }
+  opacity: 0; transition: opacity 0.16s; } /* 広げる動きは付けない（WebKitGTK で、小さいときの範囲しか塗られず、丸が欠ける） */
+#ring.shown #ringWheel::before { opacity: 1; }
 #ringHub { position: absolute; left: -54px; top: -54px; width: 108px; height: 108px; border-radius: 50%; display: flex; flex-direction: column;
   align-items: center; justify-content: center; text-align: center; gap: 4px; pointer-events: none; }
 #ringHub b { font-size: calc(12.5px * var(--fs)); line-height: 1.25; max-width: 104px; }
@@ -697,6 +700,7 @@ body.cinema #hud, body.cinema #labels, body.photo #hud, body.reel #hud { display
   display: flex; gap: 10px; padding: 10px 12px; border-radius: 14px; background: rgba(18, 32, 48, 0.94); border: 1px solid rgba(255, 200, 90, 0.55);
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45); color: #eef3f8; animation: hintIn 0.35s ease-out; }
 #hint.hidden { display: none; }
+body:has(#ring.shown) #hint { opacity: 0.12; }
 #hint .hIcon { font-size: calc(26px * var(--fs)); line-height: 1; padding-top: 2px; }
 #hint .hBody { flex: 1; min-width: 0; }
 #hint .hTitle { display: block; font-size: calc(14.5px * var(--fs)); color: #ffd27a; margin-bottom: 3px; }
@@ -802,8 +806,10 @@ body.endOn #hud, body.endOn #photoUi { display: none; }
 /* 背が足りないときは上から並べてスクロール（真ん中寄せのまま上が切れないように） */
 #title { overflow-y: auto; align-items: flex-start; }
 #title > .titleBox { margin: auto 0; }
+/* 縦の画面で中身が長いとき、題字が画面の上で切れたり、右上の言葉のボタンに重なったりしないように空ける */
+@media (orientation: portrait) { #title > .titleBox { padding-top: calc(env(safe-area-inset-top, 0px) + 56px); } }
 @media (orientation: landscape) and (max-height: 520px) {
-  .titleBox { padding-bottom: calc(var(--sb) + 10px); }
+  .titleBox { padding-top: calc(env(safe-area-inset-top, 0px) + 12px); padding-bottom: calc(var(--sb) + 10px); }
   .titleBox h1 { font-size: calc(28px * var(--fs)); }
   .titleBox h1 span { font-size: calc(22px * var(--fs)); }
   .titleBox .lead { margin-top: 6px; font-size: calc(13px * var(--fs)); line-height: 1.5; }
