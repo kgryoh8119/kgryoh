@@ -86,10 +86,15 @@ export class Buf {
   }
   /** 点をつないだ、太さの変わる管 */
   tube(P: V3[], R: number[], n: number, col: THREE.Color) {
-    const up = new THREE.Vector3(0, 0, 1), i0 = this.pos.length / 3;
+    const up = new THREE.Vector3(0, 0, 1), last = new THREE.Vector3(), i0 = this.pos.length / 3;
     P.forEach((p, i) => {
       const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)];
-      const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize(), s = new THREE.Vector3().crossVectors(d, up).normalize(), u = new THREE.Vector3().crossVectors(s, d);
+      const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize(), s = new THREE.Vector3().crossVectors(d, up);
+      // 向きが南北にぴったり重なると断面がつぶれ、行き過ぎると裏返る：前の断面の向きを引き継ぐ
+      if (s.lengthSq() < 1e-6) s.copy(i ? last : new THREE.Vector3(1, 0, 0)).addScaledVector(d, -d.dot(s));
+      else if (i && s.dot(last) < 0) s.negate();
+      s.normalize(); last.copy(s);
+      const u = new THREE.Vector3().crossVectors(s, d);
       for (let k = 0; k < n; k++) {
         const t = (k / n) * Math.PI * 2, x = Math.cos(t) * R[i], y = Math.sin(t) * R[i];
         this.v([p[0] + s.x * x + u.x * y, p[1] + s.y * x + u.y * y, p[2] + s.z * x + u.z * y], col);
