@@ -1176,11 +1176,11 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       props.rebuild(terrain, px, pz, ground.inNear, ground.surfaceY, ground.outY);
       marks.rebuild(terrain, px, pz, ground.inNear, ground.surfaceY);
       ridgeCrags.rebuild(terrain, px, pz, ground.surfaceY);
-      hokenRock.rebuild(terrain, px, pz, ground.surfaceY);
       tors.update(terrain, px, pz);
       crags.rebuild(terrain, px, pz, ground.inNear, ground.surfaceY);
     }
     tors.refine(terrain, px, pz);
+    hokenRock.rebuild(terrain, px, pz, ground.surfaceY);
     if (s) visitors.update(dt, px, pz);
     if (s) hives.update(s, dt, (x, z) => ground.surfaceY(x, z));
     if (s) snowFx.update(s, px, pz, ground.surfaceY, ground.inNear, redo);
