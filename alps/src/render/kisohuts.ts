@@ -129,7 +129,7 @@ const romen: Draw = (K, k) => {
   for (const f of ['F', 'L', 'R'] as Side[]) K.wins(t, f, F + H - 1.9, 2, 1.3, 1, fr, 2);
   // 広場の側：ガラスの入口と庇、2 階の窓
   K.quad(r, 'F', -hu + 0.7, hu - 0.7, F, F + 2.75, 0.03, fr); const n = 7; for (let i = 0; i < n; i++) { const a = -hu + 0.76 + ((2 * hu - 1.52) * i) / n; K.quad(r, 'F', a + 0.05, a + (2 * hu - 1.52) / n - 0.05, F + 0.06, F + 2.68, 0.06, GLASS, 1); }
-  K.box(2 * hu - 0.6, 0.2, 1.5, 0, F + 3, hv + 0.72, mul(fr, 1.1));
+  K.box(2 * hu - 0.6, 0.2, 1.5, 0, F + 3, hv + 0.72, mul(fr, 1.1)); if (K.winter) K.box(2 * hu - 0.7, 0.16, 1.4, 0, F + 3.17, hv + 0.71, SNOW);
   K.wins(r, 'F', F + 5.4, 3, 1.9, 1.2, fr); for (const f of ['L', 'R'] as Side[]) { K.wins(r, f, F + 5, 5, 1.9, 1.2, fr); K.wins(r, f, F + 1.7, 5, 1.9, 1.2, fr); }
   // ゴンドラの口：柱で 2 つに分けた、床から屋根までの開口と、張り出した乗り場
   K.quad(r, 'B', -hu + 0.8, hu - 0.8, F + 0.2, F + E - 0.7, 0.08, INSIDE, 0.35);

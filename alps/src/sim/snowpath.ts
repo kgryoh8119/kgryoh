@@ -1,7 +1,7 @@
 // 残雪の道：6 月〜7 月中旬の槍沢と涸沢の雪渓は、小屋の人が幅約 0.6 m に切った道が付き、赤い布の竹ざおが 20〜30 m おきに立つ。
 // 合戦尾根は、4 月下旬〜5 月に赤い布の竹ざお。始まりと終わりの日、さおの高さは推定
 import { clamp } from './noise.ts';
-import { fromLonLat, trailDistAt, type Terrain } from './terrain.ts';
+import { fromLonLat, trailDistAt, type HutBox, type Terrain } from './terrain.ts';
 import { inTentSite } from './tents.ts';
 import { dayOfYear } from './season.ts';
 import { snowOn } from './snowdate.ts';
@@ -55,13 +55,44 @@ const BURY: { region: string; at: [number, number]; r: number; max: number; drif
 const capAt = (t: Terrain, x: number, z: number) => BURY.find((q) => { if (q.region !== t.region.id) return false; const [a, b] = fromLonLat(t, q.at[1], q.at[0]); return Math.hypot(a - x, b - z) < q.r; });
 /** 千畳敷の積雪（m）に合わせた、その日の埋まり方。春は、小屋が開く前に掘り出される */
 const lying = (t: Terrain) => (t.season.id === 'winter' ? 1 : t.season.id === 'spring' ? 0.3 : 0) && snowOn(t.region.id, t.doy ?? dayOfYear(t.season.month, t.season.day))(3.9, 2612) * (t.season.id === 'spring' ? 0.3 : 1);
-/** 建物が雪に埋まる深さ（m）。わかっている所だけ */
+/** 社・鳥居・標柱・看板が雪に埋まる深さ（m）。わかっている所だけ */
 export function bury(t: Terrain, x: number, z: number): number {
   const q = capAt(t, x, z);
   if (!q || t.season.id !== 'winter' && t.season.id !== 'spring') return 0;
   // 12 月末は 3 割、3 月は 4 割
   const d = snowOn(t.region.id, t.doy ?? dayOfYear(t.season.month, t.season.day))(3.9, 2612);
   return clamp(d, 0, q.max * (0.72 + 0.28 * smooth(1.6, 2.8, d)));
+}
+/** まるごと雪に埋まっていく、人の入らない小さな社。ほかの建物（駅・小屋・別棟）は雪かきして使うので、どの日も沈めない */
+const SMALL_SHRINE = new Set(['yashiro', 'okusha', 'inasha']);
+export const smallShrine = (hb: HutBox) => SMALL_SHRINE.has(hb.block?.def.fj?.form ?? '');
+export const houseSink = (t: Terrain, hb: HutBox) => (smallShrine(hb) ? bury(t, hb.x, hb.z) : 0);
+/** 棟の正面から見た座標（u は右、v は手前）と、その半分の幅 */
+function front(h: HutBox, x: number, z: number): [number, number, number, number] {
+  const c = Math.cos(h.rot), n = Math.sin(h.rot), dx = x - h.x, dz = z - h.z, X = dx * c - dz * n, Z = dx * n + dz * c, [a, b] = h.block!.front;
+  return [X * b - Z * a, X * a + Z * b, a ? h.hd : h.hw, a ? h.hw : h.hd];
+}
+/** ホテルの前の板のテラスの上か（2 つの棟のテラスは、折れ目で続いている） */
+export const onTerrace = (t: Terrain, x: number, z: number) => t.huts.some((h) => {
+  const T = h.block?.def.fj?.terrace;
+  if (!T || Math.abs(h.x - x) > 40 || Math.abs(h.z - z) > 40) return false;
+  const [u, v, hu, hv] = front(h, x, z); return v > hv - 0.3 && v < hv + T + 0.5 && Math.abs(u) < hu + 1.6 + v * 0.37;
+});
+/** 冬も開く千畳敷の駅とホテル：壁ぎわに、かき寄せた雪と屋根から落ちた雪が盛り上がる。戸の前とテラスは雪かきしてある（高さと幅は推定） */
+const BANKS: { region: string; at: [number, number]; r: number; h: number }[] = [{ region: 'kisokoma', at: [35.77763, 137.81368], r: 34, h: 1.7 }];
+export const banks = (t: Terrain) => (t.season.id === 'winter' ? BANKS.filter((q) => q.region === t.region.id).map((q) => { const [x, z] = fromLonLat(t, q.at[1], q.at[0]); return { x, z, r: q.r, h: q.h * (0.66 + 0.34 * smooth(1.6, 2.8, lying(t))) }; }) : []);
+/** 壁ぎわの雪の、地面からの高さ（m） */
+export function bankAt(t: Terrain, h: number, x: number, z: number): number {
+  let k = 0, dug = 1;
+  for (const b of [...t.huts, ...t.blds]) {
+    if (!b.block || smallShrine(b) || Math.abs(b.x - x) > 24 || Math.abs(b.z - z) > 24) continue;
+    const [u, v, hu, hv] = front(b, x, z), r = Math.hypot(Math.max(0, Math.abs(u) - hu), Math.max(0, Math.abs(v) - hv)), big = hu > 4;
+    k = Math.max(k, (big ? 1 : 0.62) * (1 - smooth(0.5, big ? 4.6 : 2.8, r)));
+    // 正面：大きな棟はガラスの入口が端まで続くので全部、小さな棟は戸の幅だけ掘ってある
+    if (v > hv - 0.4) dug = Math.min(dug, Math.max(smooth(0, 1.2, Math.abs(u) - (big ? hu + 0.2 : 0.8)), smooth(big ? 7 : 3, big ? 10 : 5, v - hv)));
+  }
+  if (!k || !dug || onTerrace(t, x, z)) return 0;
+  return h * k * dug * smooth(1.4, 3.6, trailDistAt(t, x, z)) * (0.84 + 0.26 * t.noiseA(x / 5, z / 5));
 }
 /** 建物のまわりに吹きだまる雪のある所（中心と半径） */
 export const drifts = (t: Terrain) => (lying(t) > 0.2 ? BURY.filter((q) => q.drift && q.region === t.region.id).map((q) => { const [x, z] = fromLonLat(t, q.at[1], q.at[0]); return { x, z, r: q.r }; }) : []);
@@ -87,7 +118,8 @@ const smooth = (a: number, b: number, x: number) => { const u = clamp((x - a) / 
 /** 道ばたの物（ベンチ・道標・柵）が、積もった雪に埋まる深さ（m）。小屋のまわりは雪かきされているので浅い */
 export function snowSink(t: Terrain, x: number, z: number): number {
   const cap = capAt(t, x, z);
-  if (cap?.max) return bury(t, x, z);
+  // 板に雪がない日のテラスの上の物は、板の上に立つ
+  if (cap?.max) return t.season.id !== 'winter' && onTerrace(t, x, z) ? 0 : bury(t, x, z);
   if (cap) return driftAt(t, x, z);
   const fx = clamp(x / t.cell, 0, t.nx - 1.001), fz = clamp(z / t.cell, 0, t.nz - 1.001), i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, k = j * t.nx + i, s = t.snow;
   const d = (s[k] * (1 - u) + s[k + 1] * u) * (1 - v) + (s[k + t.nx] * (1 - u) + s[k + t.nx + 1] * u) * v - 0.12;

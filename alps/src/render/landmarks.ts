@@ -34,7 +34,7 @@ import { DAM } from '../sim/ichi.ts';
 import { buildRouteBld, isRouteBld } from './routehuts.ts';
 import { RouteSigns, buildRouteBit } from './routebits.ts';
 import type { RouteBit } from '../sim/routebits.ts';
-import { bury, driftAt, drifts, snowSink } from '../sim/snowpath.ts';
+import { bankAt, banks, driftAt, drifts, houseSink, smallShrine, snowSink } from '../sim/snowpath.ts';
 import { shutBits } from '../sim/closure.ts';
 import { buildDam, buildGuide, buildShrine, buildTap, buildWc } from './ichi.ts';
 
@@ -114,10 +114,10 @@ export class Buf {
 }
 
 /** 建物のまわりの吹きだまり：地面から盛り上がる、なめらかな雪の面 */
-function buildDrift(b: Buf, q: { x: number; z: number; r: number }, t: Terrain, surf: Surf) {
-  const st = 1.4, n = Math.ceil(q.r / st), W = 2 * n + 1, id = new Int32Array(W * W).fill(-1), D = new Float32Array(W * W), col = C(232, 238, 247);
+function buildDrift(b: Buf, q: { x: number; z: number; r: number }, surf: Surf, high: (x: number, z: number) => number, t: Terrain, st = 1.4) {
+  const n = Math.ceil(q.r / st), W = 2 * n + 1, id = new Int32Array(W * W).fill(-1), D = new Float32Array(W * W), col = C(232, 238, 247);
   const at = (i: number) => (i - n) * st;
-  for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) D[j * W + i] = Math.hypot(at(i), at(j)) < q.r - 1.5 ? driftAt(t, q.x + at(i), q.z + at(j)) : 0;
+  for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) D[j * W + i] = Math.hypot(at(i), at(j)) < q.r - 1.5 ? high(q.x + at(i), q.z + at(j)) : 0;
   for (let j = 0; j < W - 1; j++) for (let i = 0; i < W - 1; i++) {
     const K = [j * W + i, j * W + i + 1, (j + 1) * W + i, (j + 1) * W + i + 1];
     if (Math.max(...K.map((k) => D[k])) < 0.06) continue;
@@ -129,10 +129,10 @@ function buildDrift(b: Buf, q: { x: number; z: number; r: number }, t: Terrain, 
 // ---------------------------------------------------------------- 建物
 
 /** 0：遠く（箱と屋根）、1：近く（窓・柱・ひさし） */
-function building(b: Buf, hb: HutBox, lod: 0 | 1, snow: boolean, ground: Surf, t: Terrain) {
+export function building(b: Buf, hb: HutBox, lod: 0 | 1, snow: boolean, ground: Surf, t: Terrain) {
   if (isRouteBld(hb.own)) {
-    // 屋根や柱の途中まで雪に埋まる建物は、まるごと沈めて描く（中央アルプスの神社など）
-    const d = bury(t, hb.x, hb.z), k = b.pos.length;
+    // 雪に埋まっていく小さな社は、まるごと沈めて描く。人の使う建物は沈めない（まわりの雪を盛り上げる）
+    const d = houseSink(t, hb), k = b.pos.length;
     buildRouteBld(b, hb, lod === 1, t, snow);
     if (d) for (let i = k + 1; i < b.pos.length; i += 3) b.pos[i] -= d;
     return;
@@ -620,7 +620,9 @@ export function createLandmarks(): Landmarks {
     const b = new Buf(), D = (p: { x: number; z: number }) => Math.hypot(p.x - px, p.z - pz);
     frosty.length = 0;
     const frost = (q: { x: number; z: number }, f: () => void) => { const from = b.idx.length; f(); if (icy && D(q) < 60 && b.idx.length > from) frosty.push({ x: q.x, z: q.z, from, to: b.idx.length }); }, icy = t.region.id === 'kisokoma' && t.season.id === 'winter';
-    for (const hb of t.blds) if (hb.label !== 'statue' && inNear(hb.x, hb.z, -6)) frost(hb, () => building(b, hb, D(hb) < DETAIL_R + hb.hd ? 1 : 0, snowAt(t, hb.x, hb.z), surf, t));
+    // 千畳敷の駅と小屋は、人が戸を開けて使い、暖かいので、霧氷を付けない
+    const warm = banks(t);
+    for (const hb of t.blds) if (hb.label !== 'statue' && inNear(hb.x, hb.z, -6)) { const f = () => building(b, hb, D(hb) < DETAIL_R + hb.hd ? 1 : 0, snowAt(t, hb.x, hb.z), surf, t); if (!smallShrine(hb) && warm.some((q) => Math.hypot(q.x - hb.x, q.z - hb.z) < q.r)) f(); else frost(hb, f); }
     for (const r of M.rails) for (let i = 1; i < r.pts.length; i++) if (inNear(r.pts[i].x, r.pts[i].z, -6)) railPiece(b, r, i, t, D(r.pts[i]) < DETAIL_R ? 1 : 0);
     for (const r of M.ropes) r.posts.forEach((p, i) => {
       if (inNear(p.x, p.z, -4)) ropePost(b, r, i, t);
@@ -680,7 +682,7 @@ export function createLandmarks(): Landmarks {
     /** 雪に埋まる深さ。壁に掛けた板・索道・鉄塔は、雪で動かさない */
     const sinkOf = (q: RouteBit) => (q.hang || q.kind === 'cable' || q.kind === 'pylon' || shutBits(t).includes(q) ? 0 : snowSink(t, q.x, q.z));
     const shuts = shutBits(t), things = M.things.filter((q) => !q.hut || openAt(t, q.hut)).concat(shuts);
-    for (const q of things) if (vis(q, q.kind === 'cable' ? 420 : q.kind === 'gabion' || q.kind === 'wall' || q.kind === 'logrow' ? 260 : 160)) { const d = sinkOf(q); frost(q, () => buildRouteBit(b, q, d ? (x, z) => surf(x, z) - d : surf, D(q) < 45, t.season.id === 'winter')); }
+    for (const q of things) if (vis(q, q.kind === 'cable' ? 420 : q.kind === 'gabion' || q.kind === 'wall' || q.kind === 'logrow' ? 260 : 160)) { const d = sinkOf(q); const f = () => buildRouteBit(b, q, d ? (x, z) => surf(x, z) - d : surf, D(q) < 45, t.season.id === 'winter'); if (q.hang) f(); else frost(q, f); }
     signs.update(things, vis, (x, z, q) => surf(x, z) - sinkOf(q), LAYER_NEAR);
     if (!shut) for (const q of M.cars) if (vis(q, 300)) carAt(b, q, surf);
     if (t.ichi && inNear(DAM.a.x, DAM.a.z, 40)) buildDam(b, t, t.ichi, D(DAM.a) < 260 ? 1 : 0);
@@ -700,7 +702,8 @@ export function createLandmarks(): Landmarks {
       tono.rebuild(b, surf, vis, snowy, (x, y, z, s, seed, white) => crop(b, x, y, z, s, seed, white));
     }
     const pile = new Buf();
-    for (const q of drifts(t)) if (inNear(q.x, q.z, 20)) buildDrift(pile, q, t, surf);
+    for (const q of drifts(t)) if (inNear(q.x, q.z, 20)) buildDrift(pile, q, surf, (x, z) => driftAt(t, x, z), t);
+    for (const q of banks(t)) if (inNear(q.x, q.z, 20)) buildDrift(pile, q, surf, (x, z) => bankAt(t, q.h, x, z), t, 1);
     heap.geometry.dispose(); heap.geometry = pile.geometry(); heap.visible = pile.idx.length > 0;
     if (heap.visible) heap.geometry.computeVertexNormals();
     near.geometry.dispose(); near.geometry = b.geometry(); near.visible = b.idx.length > 0;
