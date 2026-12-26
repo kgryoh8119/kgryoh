@@ -1,6 +1,6 @@
 // 家・塀・石垣などの面の模様（瓦の筋、波板とさび、板張り、窓の枠とカーテンなど）。形を増やさず、画素ごとに描く。
 // 面ごとの属性 aSkin =（種類, 横の位置 m, 縦の位置 m, そのほか）。render/landmarks.ts の Buf.sq で付ける。遠くの形には付けない
-export const SK = { none: 0, kawara: 1, seam: 2, wave: 3, siding: 4, board: 5, mortar: 6, window: 7, door: 8, shutter: 9, stone: 10, block: 11, conc: 12, hedge: 13, vinyl: 14, yard: 15 } as const;
+export const SK = { none: 0, kawara: 1, seam: 2, wave: 3, siding: 4, board: 5, mortar: 6, window: 7, door: 8, shutter: 9, stone: 10, block: 11, conc: 12, hedge: 13, vinyl: 14, yard: 15, furrow: 16 } as const;
 
 export const SKIN_GLSL = /* glsl */ `
 varying vec4 vSkin;
@@ -73,6 +73,13 @@ vec3 skinCol(vec3 c, vec4 q, vec2 fw, float night) {
     float k = 1.0 - smoothstep(0.012, 0.05, max(fw.x, fw.y)), n = vnoise(p * 1.1), m = vnoise(p * 5.3), g = hash12(floor(p / 0.045 + 0.5 * vnoise(p * 9.0))), s = step(0.93 - 0.5 * q.w, g);
     c *= 0.86 + 0.20 * n + 0.10 * m;
     c *= 1.0 + k * (s * (0.30 * (hash12(floor(p / 0.045)) - 0.35)) - 0.10 * (vnoise(p * 27.0) - 0.4) - 0.24 * q.w * smoothstep(0.5, 0.2, vnoise(p * 21.0)));
+  } else if (ty == 16) { // 畑のうね（1 m おき）。q.w の整数は作物の色、小数は葉のおおう割合
+    float x = p.x, f = fw.x, near = 1.0 - smoothstep(0.3, 0.9, f), row = 0.5 + 0.5 * cos(6.2832 * x), kd = floor(q.w), cv = fract(q.w), fine = 1.0 - smoothstep(0.02, 0.08, max(fw.x, fw.y));
+    vec3 g = kd < 1.5 ? vec3(0.080, 0.145, 0.040) : kd < 2.5 ? vec3(0.075, 0.150, 0.085) : kd < 3.5 ? mix(vec3(0.10, 0.17, 0.045), vec3(0.60, 0.48, 0.035), smoothstep(0.25, 0.7, vnoise(p * vec2(6.0, 7.0)))) : kd < 4.5 ? vec3(0.255, 0.165, 0.060) : vec3(0.055, 0.125, 0.025);
+    c *= (0.88 + 0.22 * vnoise(p * vec2(0.8, 0.21))) * (1.0 - near * 0.38 * (1.0 - row)) * (1.0 + near * 0.10 * sin(6.2832 * x));
+    c *= 1.0 - fine * 0.26 * (vnoise(p * 23.0) - 0.45) - fine * 0.12 * (vnoise(p * 9.0) - 0.5);
+    float clump = vnoise(vec2(floor(x) * 7.3, p.y * 2.3)), a = cv * mix(0.85, smoothstep(0.10, 0.75, row + 0.35 * (clump - 0.5)) * 1.25, near) * mix(1.0, step(0.12, clump), near * step(cv, 0.8));
+    c = mix(c, g * (0.72 + 0.5 * vnoise(p * vec2(3.1, 5.3))), clamp(a, 0.0, 1.0));
   }
   return max(c, vec3(0.0));
 }`;

@@ -1,11 +1,11 @@
 // 大倉の集落の、家のまわりと道ばた：庭の土、生垣・ブロック塀・玉石積み、庭木、電柱と電線、車や農具小屋などの小物。
 // 置く所は sim/village.ts。形・寸法・色は、農家のまわりに多い物からの推定（実在の 1 軒ずつの写しではない。番号や名前は書かない）
 import * as THREE from 'three';
-import { heightBase, type Terrain } from '../sim/terrain.ts';
+import { heightBase, type HutBox, type Terrain } from '../sim/terrain.ts';
 import { hash2 } from '../sim/trees.ts';
 import { clamp, smoothstep } from '../sim/noise.ts';
 import { dayOfYear, grassAt, leafAt } from '../sim/season.ts';
-import { bloomOf, kakiFruit, villageOf, V_STEP, type GardenTree, type Prop, type Tree, type Village } from '../sim/village.ts';
+import { bloomOf, cropLook, kakiFruit, villageOf, V_STEP, type CropLook, type Field, type GardenTree, type Prop, type Tree, type Village } from '../sim/village.ts';
 import type { Buf, V3 } from './landmarks.ts';
 import { LAYER_NEAR, patchMaterial } from './shared.ts';
 import { SK } from './skins.ts';
@@ -31,7 +31,28 @@ function blob(b: Buf, x: number, y: number, z: number, r: number, h: number, col
 }
 const mix = (a: THREE.Color, c: THREE.Color, k: number) => a.clone().lerp(c, clamp(k, 0, 1));
 
-export interface VillageView { group: THREE.Group; setTerrain(t: Terrain): void; far(t: Terrain, at: (x: number, z: number) => Buf): void; near(b: Buf, t: Terrain, px: number, pz: number, inNear: Near, surf: Surf): void; setNight(k: number): void }
+export interface VillageView { group: THREE.Group; setTerrain(t: Terrain): void; far(t: Terrain, at: (x: number, z: number) => Buf): void; near(b: Buf, t: Terrain, px: number, pz: number, inNear: Near, surf: Surf): void; /** 足もとの作物とうね。動いたら作り直す */
+  update(px: number, pz: number): void; setNight(k: number): void }
+
+/** 畑の中の位置：うねを横切る向き s（整数がうねのまん中）と、うねに沿う向き u（m） */
+const along = (f: Field, x: number, z: number): [number, number] => [-(x - f.x0) * f.uz + (z - f.z0) * f.ux, (x - f.x0) * f.ux + (z - f.z0) * f.uz];
+
+/** 作物 1 株の形（根もとが原点）。葉は面を 2 つ折りにして立てる */
+function plantGeo(kind: 'leaf' | 'negi' | 'low' | 'nano') {
+  const P: number[] = [], N: number[] = [], K: number[] = [], I: number[] = [];
+  const leaf = (a: number, r0: number, r1: number, w: number, y0: number, y1: number, y2: number, k: number) => {
+    const s = Math.sin(a), c = Math.cos(a), n = P.length / 3, m = (r0 + r1) / 2;
+    for (const [r, o, y, q] of [[r0, 0, y0, 0.55], [m, -w, y1, 0.95], [m, w, y1, 0.95], [r1, 0, y2, 1.1]]) { P.push(s * r + c * o, y, c * r - s * o); N.push(s * 0.35, 0.9, c * 0.35); K.push(q * k, q * k, q * k); }
+    I.push(n, n + 1, n + 2, n + 1, n + 3, n + 2);
+  };
+  if (kind === 'leaf') { for (let i = 0; i < 8; i++) leaf(i * 0.785 + 0.2, 0.02, 0.24 + 0.03 * (i % 3), 0.1, 0.02, 0.13, 0.1 + 0.05 * (i % 2), 1); for (let i = 0; i < 5; i++) leaf(i * 1.257, 0, 0.12, 0.08, 0.06, 0.2, 0.22, 1.14); }
+  else if (kind === 'negi') for (let i = 0; i < 7; i++) { const a = i * 2.4; leaf(a, 0.01, 0.06 + 0.02 * (i % 3), 0.014, 0, 0.55, 1 - 0.08 * (i % 3), 1); }
+  else if (kind === 'low') for (let i = 0; i < 11; i++) { const a = i * 2.4, r = 0.12 + 0.03 * i; leaf(a, r * 0.4, r + 0.13, 0.11, 0.45, 0.95 - 0.05 * i, 0.72 - 0.05 * i, 0.9 + 0.03 * (i % 5)); }
+  else { for (let i = 0; i < 5; i++) leaf(i * 1.257, 0.01, 0.17, 0.05, 0.05, 0.3, 0.32, 0.5); for (let i = 0; i < 9; i++) { const a = i * 2.4, r = 0.04 + 0.02 * i; leaf(a, r - 0.04, r + 0.05, 0.05, 0.86, 1 - 0.02 * i, 0.9, 1.05); } }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(K, 3)); g.setIndex(I);
+  return g;
+}
 
 export function createVillageView(): VillageView {
   const group = new THREE.Group();
@@ -43,7 +64,13 @@ export function createVillageView(): VillageView {
   const pool = new THREE.Mesh(new THREE.BufferGeometry(), poolMat);
   pool.layers.set(LAYER_NEAR); pool.frustumCulled = false; pool.renderOrder = 2;
   group.add(yard, pool);
-  const clear = () => { yard.visible = pool.visible = false; };
+  // 足もとの畑：うねの盛り上がりと、作物の株
+  const ridge = new THREE.Mesh(new THREE.BufferGeometry(), patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: 'vil-ridge', fresh: 0.95, wet: 0.7, skin: true, glow: { value: 0 } }));
+  ridge.layers.set(LAYER_NEAR); ridge.receiveShadow = true; ridge.frustumCulled = false; group.add(ridge);
+  const PLANTS = ['leaf', 'negi', 'low', 'nano'] as const, MAXP = 2600, plantMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { key: 'vil-plant' });
+  const plants = PLANTS.map((k) => { const m = new THREE.InstancedMesh(plantGeo(k), plantMat, MAXP); m.setColorAt(0, WHITE); m.count = 0; m.visible = false; m.layers.set(LAYER_NEAR); m.frustumCulled = false; m.receiveShadow = true; group.add(m); return m; });
+  let T0: Terrain | null = null, T: Terrain | null = null, S: Surf | null = null, NR: Near | null = null, cx = 1e9, cz = 1e9;
+  const clear = () => { yard.visible = pool.visible = ridge.visible = false; for (const m of plants) m.visible = false; T = null; };
   clear();
   let lamps = false;
 
@@ -241,6 +268,23 @@ export function createVillageView(): VillageView {
       const q = [put(k), put(k + 1), put(k + v.nx), put(k + v.nx + 1)], odd = (Math.floor(Math.round(x / V_STEP) / 2) + Math.floor(Math.round(z / V_STEP) / 2)) & 1;
       if (odd) idx.push(q[0], q[2], q[1], q[1], q[2], q[3]); else idx.push(q[0], q[2], q[3], q[0], q[3], q[1]);
     }
+    // 畑：うねの向きに沿った模様。ふちは草の土手へ溶かす
+    const doy = dayOfYear(t.season.month, t.season.day), PAL = { none: 1, low: 1, bean: 1, leaf: 1, negi: 2, nano: 3, dead: 4 };
+    for (const f of v.fields) {
+      if (f.crop === 'grass' || Math.max(f.x0 - px, px - f.x1) > R || Math.max(f.z0 - pz, pz - f.z1) > R) continue;
+      const c0 = cropLook(f.crop, f.id, doy), a0 = Math.floor((f.x0 - v.x0) / V_STEP) - 1, a1 = Math.ceil((f.x1 - v.x0) / V_STEP) + 1, d0 = Math.floor((f.z0 - v.z0) / V_STEP) - 1, d1 = Math.ceil((f.z1 - v.z0) / V_STEP) + 1, W = a1 - a0 + 1, b0 = pos.length / 3, al: number[] = [], w = PAL[c0.kind] + Math.min(0.95, c0.cover * (c0.stake ? 0.35 : 1)), so = C(...c0.soil);
+      for (let j = d0; j <= d1; j++) for (let i = a0; i <= a1; i++) {
+        const x = v.x0 + i * V_STEP, z = v.z0 + j * V_STEP, y = surf(x, z), e = 1.5, gx = (surf(x + e, z) - surf(x - e, z)) / (2 * e), gz = (surf(x, z + e) - surf(x, z - e)) / (2 * e), g = Math.hypot(gx, 1, gz), k = j * v.nx + i, ins = v.field[k] === f.id ? v.inside[k] : -2, m = 0.93 + 0.14 * t.noiseA(x / 7, z / 7);
+        const A = inNear(x, z, 4) && !snowy(t, x, z) ? smoothstep(-0.5, 0.9, ins) * smoothstep(0.2, 0.9, v.road[k]) * (v.bld[k] < 1 ? 0 : 1) : 0;
+        al.push(A); pos.push(x, y + 0.014, z); nor.push(-gx / g, 1 / g, -gz / g); col.push(so.r * m, so.g * m, so.b * m, A);
+        const [s, u] = along(f, x, z); skin.push(SK.furrow, s, u, w);
+      }
+      for (let j = 0; j < d1 - d0; j++) for (let i = 0; i < W - 1; i++) {
+        const k = j * W + i; if (al[k] + al[k + 1] + al[k + W] + al[k + W + 1] < 0.03) continue;
+        const q = b0 + k, odd = (Math.floor(Math.round((v.x0 + (a0 + i) * V_STEP) / V_STEP) / 2) + Math.floor(Math.round((v.z0 + (d0 + j) * V_STEP) / V_STEP) / 2)) & 1;
+        if (odd) idx.push(q, q + W, q + 1, q + 1, q + W, q + W + 1); else idx.push(q, q + W, q + W + 1, q, q + W + 1, q + 1);
+      }
+    }
     // 門：道のふちから玄関へ、コンクリートの通り道（庭の面のすぐ上に重ねて描く）
     v.lots.forEach((l, i) => {
       if (!l.gate || Math.hypot(l.gate.x - px, l.gate.z - pz) > 200 || !inNear(l.gate.x, l.gate.z, 5) || snowy(t, l.gate.x, l.gate.z)) return;
@@ -291,11 +335,95 @@ export function createVillageView(): VillageView {
       for (const q of v.drops) if (D(q) < 160 && inNear(q.x, q.z, 1)) { const p = v.poles[q.pole], y = surf(p.x, p.z), dy = y - p.y; line(b, [p.x, y + LO, p.z], [q.x, q.y + dy, q.z], 0.3, 0.012, 6); }
       for (const q of v.props) if (D(q) < 220 && inNear(q.x, q.z, 1)) prop(b, q, surf, snowy(t, q.x, q.z), D(q) < 120);
       if (inNear(v.mast.x, v.mast.z, 0)) mast(b, v, 1, surf);
+      const doy = dayOfYear(t.season.month, t.season.day);
+      for (const f of v.fields) if (f.crop === 'bean' && Math.max(f.x0 - px, px - f.x1, f.z0 - pz, pz - f.z1) < 100 && inNear((f.x0 + f.x1) / 2, (f.z0 + f.z1) / 2, 5)) stakes(b, v, f, cropLook(f.crop, f.id, doy), px, pz, surf);
+      T0 = t;
+      for (const run of v.tea) if (D(run[0]) < 260 && inNear(run[0].x, run[0].z, 2)) tea(b, run, surf, D(run[0]) < 150, snowy(t, run[0].x, run[0].z));
+      for (const w of v.walls) if (D(w[0]) < 260 && inNear(w[0].x, w[0].z, 2)) curb(b, w, surf, snowy(t, w[0].x, w[0].z));
       yards(v, t, px, pz, inNear, surf);
+      T = t; S = surf; NR = inNear; cx = 1e9;
       pools(v, surf, inNear);
+    },
+    update(px, pz) {
+      if (!T || !S || !NR || Math.hypot(px - cx, pz - cz) < 7) return;
+      cx = px; cz = pz; crops(T, villageOf(T)!, px, pz, NR, S);
     },
     setNight(k) { poolMat.opacity = k; pool.visible = lamps && k > 0.01; },
   };
+
+  /** 茶の列：丸く刈った低い生垣 */
+  function tea(b: Buf, P: { x: number; z: number }[], surf: Surf, det: boolean, snow: boolean) {
+    const G = P.map((p) => surf(p.x, p.z)), col = C(58, 88, 44), Q = [-0.5, -0.46, -0.24, 0.24, 0.46, 0.5], H = [-0.15, 0.36, 0.66, 0.66, 0.36, -0.15];
+    const V = (k: number, m: number): V3 => { const a = P[Math.max(0, k - 1)], c = P[Math.min(P.length - 1, k + 1)], l = Math.hypot(c.x - a.x, c.z - a.z) || 1, j = det ? (hash2(k + Math.round(P[0].x), m, 79) - 0.5) * 0.09 : 0; return [P[k].x - ((c.z - a.z) / l) * Q[m], G[k] + H[m] + j, P[k].z + ((c.x - a.x) / l) * Q[m]]; };
+    for (let k = 1; k < P.length; k++) for (let m = 1; m < 6; m++) b.sq(V(k - 1, m - 1), V(k - 1, m), V(k, m), V(k, m - 1), snow && m === 3 ? SNOW : col, det ? SK.hedge : 0, k * 0.9 - 0.9, m * 0.35, k * 0.9, m * 0.35 + 0.35, 0.4, m === 3 ? 1.15 : 0.9);
+    for (const k of [0, P.length - 1]) b.sp([0, 1, 2, 3, 4, 5].map((m) => V(k, m)), Q.map((q, m): [number, number] => [q, H[m]]), col, det ? SK.hedge : 0, 0.4, 0.85);
+  }
+  /** 道ぞいの低い土留め：道の側は垂直のコンクリート、上は 0.12 m の縁 */
+  function curb(b: Buf, W: Village['walls'][number], surf: Surf, snow: boolean) {
+    const at = (k: number, o: number, y: number): V3 => [W[k].x + W[k].nx * o, y, W[k].z + W[k].nz * o], top = W.map((w, k) => { const q = surf(w.x - w.nx * 0.45, w.z - w.nz * 0.45), e = Math.min(k, W.length - 1 - k); return q + Math.min(w.y - heightBase(T0!, w.x - w.nx * 0.45, w.z - w.nz * 0.45), 0.2 + 0.2 * e); });
+    for (let k = 1; k < W.length; k++) {
+      b.sq(at(k - 1, 0, W[k - 1].y - 1.2), at(k - 1, 0, top[k - 1]), at(k, 0, top[k]), at(k, 0, W[k].y - 1.2), CONC, SK.conc, k * 0.75, 0, k * 0.75 + 0.75, 1, 0, 0.92);
+      b.sq(at(k - 1, 0, top[k - 1]), at(k - 1, 0.13, top[k - 1]), at(k, 0.13, top[k]), at(k, 0, top[k]), snow ? SNOW : CONC, snow ? 0 : SK.conc, k * 0.75, 0, k * 0.75 + 0.75, 0.13);
+      b.quad(at(k - 1, 0.13, top[k - 1] - 0.5), at(k - 1, 0.13, top[k - 1]), at(k, 0.13, top[k]), at(k, 0.13, top[k] - 0.5), CONC, 0.8);
+    }
+  }
+
+  /** 足もと（40 m ほど）の畑：うねの山と、作物の株。離れるほど低くして、切りかわりを見せない */
+  function crops(t: Terrain, v: Village, px: number, pz: number, inNear: Near, surf: Surf) {
+    const R = 40, doy = dayOfYear(t.season.month, t.season.day), pos: number[] = [], nor: number[] = [], col: number[] = [], skin: number[] = [], idx: number[] = [], n = [0, 0, 0, 0], M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), A = new THREE.Vector3(), Z = new THREE.Vector3(), K = new THREE.Color();
+    const inn = (f: Field, x: number, z: number) => { const i = Math.round((x - v.x0) / V_STEP), j = Math.round((z - v.z0) / V_STEP), k = j * v.nx + i; return v.field[k] === f.id && v.inside[k] > 0.4 && v.road[k] > 0.9 && v.bld[k] > 1.2; };
+    for (const f of v.fields) {
+      if (f.crop === 'grass' || Math.max(f.x0 - px, px - f.x1) > R || Math.max(f.z0 - pz, pz - f.z1) > R || !inNear(px, pz, 45) || snowy(t, (f.x0 + f.x1) / 2, (f.z0 + f.z1) / 2)) continue;
+      const c = cropLook(f.crop, f.id, doy), [s0, u0] = along(f, px, pz), so = C(...c.soil), pl = C(...c.rgb), at = (s: number, u: number): [number, number] => [f.x0 - s * f.uz + u * f.ux, f.z0 + s * f.ux + u * f.uz], w = ({ none: 1, low: 1, bean: 1, leaf: 1, negi: 2, nano: 3, dead: 4 })[c.kind] + Math.min(0.95, c.cover * (c.stake ? 0.35 : 1));
+      const kind = c.kind === 'leaf' ? 0 : c.kind === 'negi' ? 1 : c.kind === 'nano' ? 3 : 2, step = c.kind === 'leaf' ? 0.42 : c.kind === 'negi' ? 0.13 : c.kind === 'nano' ? 0.34 : 0.5;
+      for (let s = Math.ceil(s0 - R); s <= s0 + R; s++) {
+        const half = Math.sqrt(R * R - (s - s0) ** 2);
+        // うね：0.75 m ごとの、低い山形
+        if (c.ridge > 0.05) {
+          let prev = -1;
+          for (let u = Math.ceil((u0 - half) / 0.75) * 0.75; u <= u0 + half; u += 0.75) {
+            const [x, z] = at(s, u);
+            if (!inn(f, x, z)) { prev = -1; continue; }
+            const d = Math.hypot(x - px, z - pz), h = c.ridge * smoothstep(R, R - 9, d) * (0.85 + 0.3 * hash2(s, Math.round(u * 4), 81)), b0 = pos.length / 3;
+            for (const [o, q, k] of [[-0.47, -0.02, 0.7], [-0.2, h, 1.02], [0.2, h, 1.06], [0.47, -0.02, 0.74]]) { const X = x - f.uz * o, Zz = z + f.ux * o; pos.push(X, surf(X, Zz) + q, Zz); const m = Math.sign(o) * (Math.abs(o) > 0.3 ? 0.55 : 0.25), l = Math.hypot(m, 1); nor.push((-f.uz * m) / l, 1 / l, (f.ux * m) / l); col.push(so.r * k, so.g * k, so.b * k); skin.push(SK.furrow, s + o, u, w); }
+            if (prev >= 0) for (let m = 0; m < 3; m++) { const a = prev + m, e = b0 + m; idx.push(a, e, a + 1, a + 1, e, e + 1); }
+            prev = b0;
+          }
+        }
+        // 株
+        if (c.kind === 'none' || c.kind === 'bean' || c.kind === 'dead') continue;
+        for (let i = Math.ceil((u0 - half) / step); i * step <= u0 + half; i++) {
+          if (hash2(i, s, 82 + f.id) > c.cover + 0.12 || n[kind] >= MAXP) continue;
+          const u = i * step + (hash2(i, s, 83) - 0.5) * step * 0.5, o = (hash2(i, s, 84) - 0.5) * 0.12 + (c.kind === 'leaf' ? (i % 2 ? 0.14 : -0.14) : 0), [x, z] = at(s + o, u);
+          if (!inn(f, x, z)) continue;
+          const d = Math.hypot(x - px, z - pz), g = smoothstep(R, R - 10, d) * (0.8 + 0.4 * hash2(i, s, 85)), hh = c.kind === 'leaf' ? c.h / 0.24 : c.h, ww = c.kind === 'leaf' ? c.h / 0.27 : c.kind === 'low' ? 0.75 + 0.5 * c.h : 1;
+          M.compose(A.set(x, surf(x, z) + c.ridge * 0.9 * smoothstep(R, R - 9, d), z), Q.setFromEuler(E.set(0, hash2(i, s, 86) * 6.283, 0)), Z.set(ww * g, hh * g, ww * g));
+          plants[kind].setMatrixAt(n[kind], M); plants[kind].setColorAt(n[kind]++, K.copy(pl).multiplyScalar(0.85 + 0.35 * hash2(i, s, 87)));
+        }
+      }
+    }
+    plants.forEach((m, i) => { m.count = n[i]; m.visible = n[i] > 0; m.instanceMatrix.needsUpdate = true; m.instanceColor!.needsUpdate = true; });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('aSkin', new THREE.Float32BufferAttribute(skin, 4)); g.setAttribute('aGlow', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3), 1));
+    g.setIndex(idx); ridge.geometry.dispose(); ridge.geometry = g; ridge.visible = idx.length > 0;
+  }
+
+  /** 支柱：2 本を上で組んだ列と、はい上がったつる */
+  function stakes(b: Buf, v: Village, f: Field, c: CropLook, px: number, pz: number, surf: Surf) {
+    const L = Math.hypot(f.x1 - f.x0, f.z1 - f.z0), GR = C(76, 122, 84), pl = C(...c.rgb), ok = (x: number, z: number) => { const k = Math.round((z - v.z0) / V_STEP) * v.nx + Math.round((x - v.x0) / V_STEP); return v.field[k] === f.id && v.inside[k] > 1 && v.road[k] > 1.4; };
+    for (let s = -Math.ceil(L); s <= L; s += 2) {
+      if (hash2(s, f.id, 88) > c.stake) continue;
+      let prev: V3 | null = null;
+      for (let u = -Math.ceil(L); u <= L; u += 1.2) {
+        const x = f.x0 - s * f.uz + u * f.ux, z = f.z0 + s * f.ux + u * f.uz;
+        if (!ok(x, z) || Math.hypot(x - px, z - pz) > 110) { prev = null; continue; }
+        const y = surf(x, z), top: V3 = [x, y + 1.85, z];
+        for (const o of [-0.42, 0.42]) b.bar([x - f.uz * o, y - 0.1, z + f.ux * o], [x + f.uz * o * 0.12, y + 2, z - f.ux * o * 0.12], 0.011, GR);
+        if (prev) { b.bar(prev, top, 0.011, GR); if (c.cover > 0.1 && c.h > 0.4) for (const o of [-1, 1]) { const h = c.h * (0.85 + 0.25 * hash2(Math.round(u * 5), s, 89)), q = (p: V3, yy: number, w: number): V3 => [p[0] - f.uz * o * w, p[1] - 1.85 + yy, p[2] + f.ux * o * w]; if (hash2(Math.round(u * 5), s + o, 90) < c.cover + 0.1) b.sq(q(prev, 0.05, 0.44), q(prev, h, 0.12), q(top, h * (0.9 + 0.2 * hash2(s, Math.round(u * 5), 91)), 0.12), q(top, 0.05, 0.44), pl, SK.hedge, u, 0, u + 1.2, h, 0.3); } }
+        prev = top;
+      }
+    }
+  }
 
   /** 西の畑の高い柱：灰色の鋼の管、上に板のアンテナ 3 組、根もとに箱と金網 */
   function mast(b: Buf, v: Village, lod: 0 | 1, surf: Surf) {
@@ -309,4 +437,46 @@ export function createVillageView(): VillageView {
     const w = 2.3, K = [[-w, -w], [w, -w], [w, w], [-w, w]];
     for (let k = 0; k < 4; k++) { const [ax, az] = K[k], [cx, cz] = K[(k + 1) % 4]; for (let m = 0; m < 3; m++) { const u = m / 3, e = (m + 1) / 3, p = (f: number, hh: number): V3 => { const qx = x + ax + (cx - ax) * f, qz = z + az + (cz - az) * f; return [qx, surf(qx, qz) + hh, qz]; }; b.bar(p(u, -0.2), p(u, 1.8), 0.025, STEEL); for (const hh of [0.1, 0.95, 1.78]) b.bar(p(u, hh), p(e, hh), 0.012, STEEL); for (let c = 1; c < 7; c++) b.bar(p(u + ((e - u) * c) / 7, 0.1), p(u + ((e - u) * c) / 7, 1.78), 0.004, STEEL); } }
   }
+}
+
+/** 西の沢ぞいの棟：半透明のビニールハウス（かまぼこ形の列）と、壁の低い畜舎。会社の名は書かない */
+export function buildFarm(b: Buf, hb: HutBox, q: { kind: 'vinyl' | 'barn'; n: number; cross: boolean }, lod: 0 | 1, snow: boolean) {
+  // a は棟を横切る向き、l は棟の向き
+  const cs = Math.cos(hb.rot), sn = Math.sin(hb.rot), A = q.cross ? hb.hd : hb.hw, L = q.cross ? hb.hw : hb.hd, y0 = hb.y - 0.5, F = hb.yTop + 0.05;
+  const P = (a: number, y: number, l: number): V3 => { const u = q.cross ? l : a, w = q.cross ? a : l; return [hb.x + u * cs + w * sn, y, hb.z - u * sn + w * cs]; };
+  const seed = Math.round(hb.x * 10) ^ Math.round(hb.z * 10), r = (k: number) => hash2(seed, 92, k);
+  if (q.kind === 'vinyl') {
+    const w = A / q.n, col = C(214, 222, 218), n = lod ? 8 : 4, side = 1.5, rise = Math.min(1.7, w * 0.55);
+    for (let i = 0; i < q.n; i++) {
+      const c = -A + (2 * i + 1) * w, S: [number, number][] = [[-w * 0.98, y0]];
+      for (let k = 0; k <= n; k++) { const g = Math.PI * (1 - k / n); S.push([Math.cos(g) * w * 0.98, F + side + Math.sin(g) * rise]); }
+      S.push([w * 0.98, y0]);
+      let t = 0;
+      for (let k = 1; k < S.length; k++) { const [a0, h0] = S[k - 1], [a1, h1] = S[k], d = Math.hypot(a1 - a0, h1 - h0), wall = k === 1 || k === S.length - 1; b.sq(P(c + a0, h0, -L), P(c + a1, h1, -L), P(c + a1, h1, L), P(c + a0, h0, L), snow && !wall && k > 2 && k < S.length - 2 ? SNOW : col, lod ? SK.vinyl : 0, 0, t, 2 * L, t + d, 0, wall ? 0.84 : 1); t += d; }
+      for (const s of [-1, 1]) {
+        b.sp(S.map(([a, h]) => P(c + a, h, s * L)), S.map(([a, h]): [number, number] => [a + w, h - y0]), col, lod ? SK.vinyl : 0, 0, 0.9);
+        if (!lod) continue;
+        // 妻の出入口：白い枠の引き戸
+        for (const [a0, a1, h0, h1, cc, o] of [[-0.95, 0.95, -0.1, 2.05, C(196, 200, 198), 0.02], [-0.85, -0.04, 0.05, 1.95, C(150, 168, 160), 0.03], [0.04, 0.85, 0.05, 1.95, C(158, 176, 168), 0.03]] as const) b.quad(P(c + a0, F + h0, s * (L + o)), P(c + a0, F + h1, s * (L + o)), P(c + a1, F + h1, s * (L + o)), P(c + a1, F + h0, s * (L + o)), cc);
+      }
+      if (lod) for (const s of [-1, 1]) b.bar(P(c + s * w * 0.99, F + 0.9, -L), P(c + s * w * 0.99, F + 0.9, L), 0.03, STEEL, 0.9); // 巻き上げの管
+    }
+    return;
+  }
+  const eave = F + 2.7, pitch = 0.3, ov = 0.7, top = eave + pitch * A, green = r(1) < 0.4, roof = green ? C(96, 118, 104) : [C(140, 138, 132), C(126, 122, 118), C(152, 146, 136)][Math.floor(r(2) * 3)], w0 = C(156, 152, 142), n = Math.max(2, Math.round((2 * L) / 3.8));
+  for (const s of [-1, 1]) {
+    const V = [P(s * (A + ov), eave - pitch * ov, -L - 0.5), P(s * (A + ov), eave - pitch * ov, L + 0.5), P(0, top, L + 0.5), P(0, top, -L - 0.5)];
+    b.sp(V, [[0, 0], [2 * L + 1, 0], [2 * L + 1, A + ov], [0, A + ov]], snow ? SNOW : roof, lod && !snow ? SK.wave : 0, green ? 0.15 : 0.5);
+    if (lod) b.sp(V.map((p): V3 => [p[0], p[1] - 0.08, p[2]]), [[0, 0], [2 * L, 0], [2 * L, A], [0, A]], WOOD, SK.board, 0, 0.55);
+    // 腰の高さのブロックの壁。上は開いていて、中は暗い
+    b.sq(P(s * A, y0, -L), P(s * A, F + 1.05, -L), P(s * A, F + 1.05, L), P(s * A, y0, L), w0, lod ? SK.block : 0, 0, 0, 2 * L, F + 1.05 - y0);
+    b.quad(P(s * (A - 0.5), F, -L + 0.4), P(s * (A - 0.5), eave + 0.1, -L + 0.4), P(s * (A - 0.5), eave + 0.1, L - 0.4), P(s * (A - 0.5), F, L - 0.4), DARK, 0.9);
+    const g = [P(-A, y0, s * L), P(-A, eave, s * L), P(0, top, s * L), P(A, eave, s * L), P(A, y0, s * L)];
+    b.sp(g, [[0, 0], [0, eave - y0], [A, top - y0], [2 * A, eave - y0], [2 * A, 0]], w0, lod ? SK.wave : 0, 0.35, 0.95);
+    if (lod) {
+      for (let k = 0; k <= n; k++) { const l = -L + (2 * L * k) / n; b.bar(P(s * A, y0, l), P(s * A, eave, l), 0.06, WOOD, 0.8); }
+      const D = Math.min(A * 0.55, 1.8); b.quad(P(-D, F - 0.05, s * (L + 0.03)), P(-D, F + 2.4, s * (L + 0.03)), P(D, F + 2.4, s * (L + 0.03)), P(D, F - 0.05, s * (L + 0.03)), DARK, 1.2);
+    }
+  }
+  if (lod) b.bar(P(0, top + 0.04, -L - 0.5), P(0, top + 0.04, L + 0.5), 0.09, snow ? SNOW : roof, 0.85);
 }

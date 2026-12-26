@@ -14,6 +14,7 @@ import { S, V, F, heightAt, heightBase, detailAt, type Terrain } from '../sim/te
 import { APRON, edgeCell, outDist, outsideY } from '../sim/outside.ts';
 import { dustOf, hokenRockAt, whiteOf } from '../sim/land.ts';
 import { townMap } from '../sim/landmarks.ts';
+import { cellOf, fieldTone, villageK, villageOf, V_STEP, YARD_TONE } from '../sim/village.ts';
 import { kappaPaved, kappaShore, type Shore } from '../sim/kappabashi.ts';
 import { flowNow } from '../sim/water.ts';
 import { litterField } from '../sim/frost.ts';
@@ -113,6 +114,27 @@ function snowAt(t: Terrain, i: number): number {
   return shA[i];
 }
 
+/** 大倉の集落：15 m のます目の中の、畑・庭・草をならした色 */
+const villTone = new WeakMap<Terrain, Map<number, { f: [number, number, number]; k: number }>>();
+function villageCellTone(t: Terrain, i: number, grass: number[]): [number, number, number] {
+  let m = villTone.get(t);
+  if (!m) villTone.set(t, (m = new Map()));
+  let q = m.get(i);
+  if (!q) {
+    const v = villageOf(t)!, doy = dayOfYear(t.season.month, t.season.day), x = (i % t.nx) * t.cell, z = Math.floor(i / t.nx) * t.cell, f: [number, number, number] = [0, 0, 0];
+    let k = 0, n = 0;
+    for (let a = -7; a <= 7; a += V_STEP) for (let b = -7; b <= 7; b += V_STEP) {
+      n++;
+      const c = cellOf(v, x + a, z + b);
+      if (c < 0) continue;
+      const tone = v.field[c] >= 0 && v.inside[c] > 0.4 ? fieldTone(v.fields[v.field[c]], doy) : v.yard[c] > 0.4 ? YARD_TONE : null;
+      if (tone) { const w = C(...tone); f[0] += w[0]; f[1] += w[1]; f[2] += w[2]; k++; }
+    }
+    m.set(i, (q = { f: k ? [f[0] / k, f[1] / k, f[2] / k] : f, k: k / n }));
+  }
+  return [grass[0] + (q.f[0] - grass[0]) * q.k, grass[1] + (q.f[1] - grass[1]) * q.k, grass[2] + (q.f[2] - grass[2]) * q.k];
+}
+
 /** out は、雪のない地面の色 3 つと、雪のある割合、雪のいちばん濃い白さ（canopy 1：遠くの森は、木の枝の色が混ざる） */
 function cellColor(t: Terrain, pals: Pal, i: number, slope: number, out: number[], canopy = 1) {
   const g = t.ground[i], v = t.veg[i], y = t.h[i], f = t.flags[i], pal = pals.at(y);
@@ -146,7 +168,9 @@ function cellColor(t: Terrain, pals: Pal, i: number, slope: number, out: number[
     // 低い山の草地は、草と土と踏み跡の混ざり。建物のまわりは舗装や砂利
     if (g === S.MEADOW && v !== V.SASA) c = mix3(pal.low, LOW_SOIL, 0.12 + 0.4 * hash(i + 4241));
     const town = townMap(t);
-    if (town && town[i]) c = mix3(c, pal.town, (town[i] / 255) * 0.8);
+    const vx = (i % t.nx) * t.cell, vz = Math.floor(i / t.nx) * t.cell, vk = t.region.id === 'tanzawa' ? villageK(t, vx, vz) : 0;
+    if (town && town[i]) c = mix3(c, pal.town, (town[i] / 255) * 0.8 * (1 - vk));
+    if (vk > 0 && g !== S.FOREST) c = mix3(c, villageCellTone(t, i, c), vk);
   }
   // 燕岳：白い花こう岩の砂れき
   const gr = g === S.WATER ? 0 : graniteAt(t, (i % t.nx) * t.cell, Math.floor(i / t.nx) * t.cell);
@@ -462,7 +486,7 @@ export function createGround(): Ground {
     // 梓川：水の多い季節は川原へ広がり、少ない冬は細くなる。大雨のあとは茶色
     const lit = g.attributes.aLit.array as Float32Array, litF = litterField(tt);
     const tide = clamp((flowNow(tt.water) - 1) * (tt.water.base < 1 ? 1 : 0.7), -0.6, 0.7), mud = 0.65 * tt.water.rain;
-    const tmp = [0, 0, 0, 0, 0], acc = [0, 0, 0];
+    const tmp = [0, 0, 0, 0, 0], acc = [0, 0, 0], vill = tt.region.id === 'tanzawa' ? villageOf(tt) : null, villDoy = dayOfYear(tt.season.month, tt.season.day);
     const { nx, cell } = tt;
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       const k = j * N + i, o = k * 3;
@@ -499,6 +523,12 @@ export function createGround(): Ground {
         else if (fk === 'plant') fc = mix3(fc, NEEDLES, 0.5);
         const lit = 0.85 + 0.3 * (0.5 + 0.5 * tt.noiseB(pos[o] / 2.3, pos[o + 2] / 2.3));
         acc[0] += (fc[0] * lit - acc[0]) * kf; acc[1] += (fc[1] * lit - acc[1]) * kf; acc[2] += (fc[2] * lit - acc[2]) * kf;
+      }
+      // 大倉の集落：ます目のならした色でなく、草の上に、畑と庭の形を細かく出す
+      const vk = vill && fw < 0.99 ? villageK(tt, pos[o], pos[o + 2]) * (1 - fw) : 0;
+      if (vk > 0) {
+        const c = cellOf(vill!, pos[o], pos[o + 2]), mm = 0.5 + 0.5 * tt.noiseA(pos[o] / 9.3, pos[o + 2] / 9.3), gr = mix3(pal.at(tt.h[ks[0]]).low, LOW_SOIL, 0.1 + 0.28 * mm), fd = vill!.field[c], tone = fd >= 0 && vill!.inside[c] > 0.5 ? fieldTone(vill!.fields[fd], villDoy) : null, w = tone ? C(...tone) : vill!.yard[c] > 0.5 ? C(...YARD_TONE) : gr, l1 = 0.94 + 0.12 * tt.noiseB(pos[o] / 3.3, pos[o + 2] / 3.3);
+        for (let q = 0; q < 3; q++) acc[q] += (w[q] * l1 - acc[q]) * vk;
       }
       // 小屋の前庭・砂利のヘリポート：草の生えない砂れき
       const open = 1 - smoothstep(0.08, 0.3, tt.snow[ks[0]] * ww[0] + tt.snow[ks[1]] * ww[1] + tt.snow[ks[2]] * ww[2] + tt.snow[ks[3]] * ww[3]); // 雪の下は塗らない

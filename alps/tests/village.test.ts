@@ -4,7 +4,7 @@ import { decodeCore } from '../src/sim/data.ts';
 import type { RegionId } from '../src/sim/regions.ts';
 import { buildTerrain, heightBase, trailDistAt } from '../src/sim/terrain.ts';
 import { treeAt, TREE_SP } from '../src/sim/trees.ts';
-import { bloomOf, boxDist, kakiFruit, polyIn, ROAD_HALF, villageOf } from '../src/sim/village.ts';
+import { bloomOf, boxDist, cellOf, cropLook, farmOf, fieldTone, kakiFruit, polyIn, ROAD_HALF, villageK, villageOf } from '../src/sim/village.ts';
 
 const world = (id: RegionId) => { const D = new URL(`../public/data/${id}/`, import.meta.url); return buildTerrain(decodeCore(JSON.parse(readFileSync(new URL('core.json', D), 'utf8')), new Uint8Array(readFileSync(new URL('core.bin.gz', D)))), 'summer'); };
 const t = world('tanzawa'), v = villageOf(t)!;
@@ -55,6 +55,32 @@ describe('大倉の集落の家のまわり', () => {
     expect(bloomOf('sakura', 94)).toBe(1); expect(bloomOf('momo', 94)).toBe(1); expect(bloomOf('ume', 52)).toBe(1);
     for (const d of [20, 200, 335]) for (const k of ['ume', 'sakura', 'momo'] as const) expect(bloomOf(k, d)).toBe(0);
     expect(kakiFruit(315)).toBe(1); expect(kakiFruit(200)).toBe(0); expect(bloomOf('kaki', 94)).toBe(0);
+  });
+  it('畑は 7 種類の作物で、道と家に重ならない', () => {
+    expect(v.fields.length).toBe(46);
+    expect(new Set(v.fields.map((f) => f.crop)).size).toBe(7);
+    for (let k = 0; k < v.field.length; k++) if (v.field[k] >= 0 && v.inside[k] > 1.2 && v.bld[k] > 1.8) { expect(v.road[k]).toBeGreaterThan(0.3); expect(v.yard[k]).toBeLessThan(0.99); }
+  });
+  it('作物は季節で変わる', () => {
+    const sp = 98, su = 213, au = 325, wi = 20, k = (c: Parameters<typeof cropLook>[0], d: number) => cropLook(c, 2, d).kind;
+    expect([sp, su, au, wi].map((d) => k('leaf', d))).toEqual(['nano', 'low', 'leaf', 'leaf']);
+    expect([sp, su, au, wi].map((d) => k('imo', d))).toEqual(['none', 'low', 'dead', 'none']);
+    expect([sp, su, au, wi].map((d) => k('bean', d))).toEqual(['none', 'bean', 'dead', 'none']);
+    expect(cropLook('bean', 2, su).h).toBeGreaterThan(1.6);
+    for (let d = 1; d <= 365; d++) for (const f of v.fields) { const c = cropLook(f.crop, f.id, d), q = fieldTone(f, d); expect(c.cover).toBeGreaterThanOrEqual(0); expect(c.cover).toBeLessThan(1); if (q) for (const w of q) { expect(w).toBeGreaterThan(20); expect(w).toBeLessThan(235); } }
+  });
+  it('集落の道のわき 20 m に、灰色の石の地面が残らない（公園とバスターミナルの建物のまわりは除く）', () => {
+    let n = 0, bad = 0;
+    for (const p of v.poles) for (let a = 0; a < 6.28; a += 0.5) for (const r of [6, 12, 20]) { const x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r; if (v.pub[cellOf(v, x, z)] < 30) continue; n++; if (villageK(t, x, z) < 0.99) bad++; }
+    expect(n).toBeGreaterThan(300); expect(bad).toBe(0);
+  });
+  it('茶の列と低い土留めは、歩く線と建物をよける', () => {
+    for (const run of v.tea) for (const p of run) { expect(trailDistAt(t, p.x, p.z)).toBeGreaterThan(1.5); expect(wall(p)).toBeGreaterThan(0.9); }
+    for (const w of v.walls) for (const p of w) { expect(trailDistAt(t, p.x, p.z)).toBeGreaterThan(1.4); expect(wall(p)).toBeGreaterThan(0.6); }
+  });
+  it('西の細長い棟は、ビニールハウス 4 棟と、壁のある畜舎か倉庫', () => {
+    const q = t.blds.map((h) => farmOf(t, h)).filter((f) => f !== null);
+    expect(q.filter((f) => f.kind === 'vinyl').length).toBe(4); expect(q.filter((f) => f.kind === 'barn').length).toBeGreaterThan(5);
   });
   it('多角形の中と外を見分ける', () => { const P = [{ x: 0, z: 0 }, { x: 10, z: 0 }, { x: 10, z: 10 }, { x: 0, z: 10 }]; expect(polyIn(P, 5, 5)).toBeCloseTo(5); expect(polyIn(P, 13, 5)).toBeCloseTo(-3); });
 });

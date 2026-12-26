@@ -4,7 +4,7 @@
 import { houseForm, houseFront } from './houseform.ts';
 import { isTownHouse, OKURA } from './buildings.ts';
 import { clamp, smoothstep } from './noise.ts';
-import { fromLonLat, heightBase, type HutBox, type Terrain } from './terrain.ts';
+import { fromLonLat, heightBase, S, type HutBox, type Terrain } from './terrain.ts';
 import { hash2 } from './trees.ts';
 
 type XZ = { x: number; z: number };
@@ -83,6 +83,10 @@ export interface Village {
   x0: number; z0: number; nx: number; nz: number; road: Float32Array; bld: Float32Array; own: Int16Array; yard: Float32Array;
   /** 畑の番号（-1 なし）と、ふちから中への距離 */
   field: Int16Array; inside: Float32Array;
+  /** 村の家でない建物（ターミナル・公園）までの距離 */
+  pub: Float32Array;
+  /** 畑の境の茶の列と、道ぞいの低い土留め（top は上のふちの標高） */
+  tea: XZ[][]; walls: (XZ & { y: number; nx: number; nz: number })[][];
   lots: Lot[]; fences: FenceRun[]; trees: Tree[]; poles: Pole[]; drops: { pole: number; x: number; y: number; z: number }[]; props: Prop[]; fields: Field[]; mast: XZ & { h: number };
 }
 export const V_STEP = 1.5;
@@ -110,6 +114,70 @@ export function bloomOf(kind: GardenTree, doy: number): number {
 /** 柿の実の残り 0〜1 */
 export const kakiFruit = (doy: number) => smoothstep(270, 290, doy) * smoothstep(365, 335, doy);
 
+type RGB = [number, number, number];
+/** 畑の土（関東ローム。乾くと明るい茶） */
+export const FIELD_SOIL: RGB = [126, 100, 76];
+/** 作物の、その日の姿。cover は葉のおおう割合、h は高さ（m）、kind は立体の形、stake は支柱の残り */
+export interface CropLook { kind: 'none' | 'leaf' | 'nano' | 'negi' | 'bean' | 'low' | 'dead'; cover: number; h: number; rgb: RGB; /** うねの高さ（m） */ ridge: number; stake: number; soil: RGB }
+/** 畑 1 枚の、その日の作物（時期は神奈川の露地の作りかたからの推定） */
+export function cropLook(crop: Crop, id: number, doy: number): CropLook {
+  const up = (a: number, b: number) => smoothstep(a, b, doy), o = (kind: CropLook['kind'], cover: number, h: number, rgb: RGB, ridge = 0.15, stake = 0, soil = FIELD_SOIL): CropLook => ({ kind: cover > 0.03 ? kind : 'none', cover, h, rgb, ridge, stake, soil });
+  switch (crop) {
+    case 'leaf': // 秋まきの葉物。冬に少しずつ穫り、春は残りに菜の花が咲く。夏は芋づる
+      if (doy >= 244) return o('leaf', 0.25 + 0.6 * up(244, 310), 0.1 + 0.2 * up(250, 320), [92, 126, 62]);
+      if (doy < 74) return o('leaf', 0.82 - 0.32 * up(5, 70), 0.29, [84, 114, 62]);
+      if (doy < 116) return o('nano', 0.5 + 0.2 * up(74, 88), 0.35 + 0.55 * up(74, 92), [190, 182, 62]);
+      if (doy < 140) return o('none', 0, 0, [0, 0, 0], 0.08);
+      return o('low', 0.3 + 0.6 * up(140, 190), 0.16 + 0.12 * up(140, 200), [62, 98, 44]);
+    case 'negi': return doy > 90 && doy < 180 ? o('negi', 0.45, 0.22 + 0.15 * up(100, 180), [92, 134, 88]) : o('negi', 0.8, 0.58, [86, 124, 92], 0.24);
+    case 'bean': // 支柱につるをはわせる。秋は枯れたまま残り、冬は支柱だけ
+      if (doy < 121) return o('none', 0, 0, [0, 0, 0], 0.1, 0.35);
+      if (doy < 288) return o('bean', 0.3 + 0.6 * up(125, 175), 0.3 + 1.5 * up(125, 185), [70, 112, 48], 0.12, 1);
+      if (doy < 345) return o('dead', 0.45, 1.5, [140, 112, 66], 0.12, 1);
+      return o('none', 0, 0, [0, 0, 0], 0.1, 0.35);
+    case 'imo':
+      if (doy < 125) return o('none', 0, 0, [0, 0, 0], 0.12);
+      if (doy < 300) return o('low', 0.25 + 0.65 * up(130, 195), 0.2 + 0.6 * up(130, 215), [66, 108, 50], 0.18);
+      return doy < 345 ? o('dead', 0.4, 0.22, [136, 110, 68], 0.18) : o('none', 0, 0, [0, 0, 0], 0.12);
+    case 'straw': { const st: RGB = [178, 158, 112]; return doy > 135 && doy < 260 ? o('low', 0.25 + 0.5 * up(135, 190), 0.25, [78, 116, 52], 0.06, 0, st) : o('none', 0, 0, [0, 0, 0], 0.06, 0, st); }
+    case 'soil': // 何もない土。半分ほどは、夏だけ落花生
+      if (id % 2 && doy > 145 && doy < 285) return o('low', 0.2 + 0.6 * up(150, 205), 0.16 + 0.14 * up(150, 210), [88, 124, 54], 0.1);
+      return o(doy > 140 && doy < 300 ? 'low' : 'none', doy > 140 && doy < 300 ? 0.12 : 0, 0.1, [96, 122, 60], 0.08);
+    default: return o('none', 0, 0, [0, 0, 0], 0);
+  }
+}
+/** 畑を遠くから見た、ならした色（sRGB） */
+export function fieldTone(f: Field, doy: number): RGB | null {
+  if (f.crop === 'grass') return null;
+  const c = cropLook(f.crop, f.id, doy), k = 0.85 * c.cover;
+  return [0, 1, 2].map((i) => c.soil[i] * (1 - k) + c.rgb[i] * k) as RGB;
+}
+/** 庭の、遠くからの色 */
+export const YARD_TONE: RGB = [138, 124, 98];
+export function cellOf(v: Village, x: number, z: number): number {
+  const i = Math.round((x - v.x0) / V_STEP), j = Math.round((z - v.z0) / V_STEP);
+  return i < 0 || j < 0 || i >= v.nx || j >= v.nz ? -1 : j * v.nx + i;
+}
+/** 集落の地面か：0〜1。バスターミナルや公園の建物のまわり（舗装のまま）は 0 */
+export function villageK(t: Terrain, x: number, z: number): number {
+  const v = villageOf(t);
+  if (!v) return 0;
+  const k = cellOf(v, x, z);
+  if (k < 0) return 0;
+  const d = Math.max(Math.abs(x - v.x0 - (v.nx * V_STEP) / 2), Math.abs(z - v.z0 - (v.nz * V_STEP) / 2));
+  return smoothstep(560, 530, d) * smoothstep(14, 30, v.pub[k]);
+}
+
+/** 西の沢ぞいの、壁のない細長い棟：空中写真で白く光る棟は半透明のビニールハウス、ほかは壁の低い畜舎か農業倉庫（読み取り）。cross は筋が短い辺に沿う */
+const VINYL: [number, number, number, boolean?][] = [[35.40487, 139.16140, 1], [35.40473, 139.16151, 2], [35.40423, 139.16235, 2], [35.40379, 139.16284, 5, true]];
+export function farmOf(t: Terrain, h: HutBox): { kind: 'vinyl' | 'barn'; n: number; cross: boolean } | null {
+  if (t.region.id !== 'tanzawa' || h.label !== 'open' || h.own) return null;
+  const [ax, az] = fromLonLat(t, 139.1605, 35.4058), [bx, bz] = fromLonLat(t, 139.1642, 35.4030);
+  if (h.x < ax || h.x > bx || h.z < az || h.z > bz) return null;
+  for (const [la, lo, n, cross] of VINYL) { const [x, z] = fromLonLat(t, lo, la); if (Math.hypot(h.x - x, h.z - z) < 4) return { kind: 'vinyl', n, cross: !!cross }; }
+  return { kind: 'barn', n: 1, cross: false };
+}
+
 const cache = new WeakMap<Terrain, { trails: unknown; v: Village | null }>();
 /** 集落の配置（丹沢だけ。はじめに呼んだときに作る） */
 export function villageOf(t: Terrain): Village | null {
@@ -119,7 +187,6 @@ export function villageOf(t: Terrain): Village | null {
   cache.set(t, { trails: t.trails, v });
   return v;
 }
-const cellOf = (v: Village, x: number, z: number) => { const i = Math.round((x - v.x0) / V_STEP), j = Math.round((z - v.z0) / V_STEP); return i < 0 || j < 0 || i >= v.nx || j >= v.nz ? -1 : j * v.nx + i; };
 /** 庭か畑の上か（野の草や落ち葉を置かない） */
 export function onVillage(t: Terrain, x: number, z: number): boolean {
   if (t.region.id !== 'tanzawa') return false;
@@ -137,7 +204,7 @@ function build(t: Terrain): Village {
   const [ox, oz] = fromLonLat(t, OKURA[1], OKURA[0]), R = 560, ll = (a: [number, number]) => { const [x, z] = fromLonLat(t, a[1], a[0]); return { x, z }; };
   const x0 = Math.floor((ox - R) / V_STEP) * V_STEP, z0 = Math.floor((oz - R) / V_STEP) * V_STEP, nx = Math.ceil((2 * R) / V_STEP) + 1, nz = nx, n = nx * nz;
   const road = new Float32Array(n).fill(99), bld = new Float32Array(n).fill(99), own = new Int16Array(n).fill(-1), yard = new Float32Array(n), field = new Int16Array(n).fill(-1), inside = new Float32Array(n).fill(-99);
-  const v: Village = { x0, z0, nx, nz, road, bld, own, yard, field, inside, lots: [], fences: [], trees: [], poles: [], drops: [], props: [], fields: [], mast: { ...ll(MAST), h: 25 } };
+  const v: Village = { x0, z0, nx, nz, road, bld, own, yard, field, inside, pub: new Float32Array(n).fill(99), tea: [], walls: [], lots: [], fences: [], trees: [], poles: [], drops: [], props: [], fields: [], mast: { ...ll(MAST), h: 25 } };
   const stamp = (ax: number, az: number, bx: number, bz: number, f: (k: number, x: number, z: number) => void) => {
     const i0 = Math.max(0, Math.floor((ax - x0) / V_STEP)), i1 = Math.min(nx - 1, Math.ceil((bx - x0) / V_STEP)), j0 = Math.max(0, Math.floor((az - z0) / V_STEP)), j1 = Math.min(nz - 1, Math.ceil((bz - z0) / V_STEP));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) f(j * nx + i, x0 + i * V_STEP, z0 + j * V_STEP);
@@ -162,9 +229,11 @@ function build(t: Terrain): Village {
     v.fields.push(f);
     stamp(f.x0 - 3, f.z0 - 3, f.x1 + 3, f.z1 + 3, (k, x, z) => { const d = polyIn(pts, x, z); if (d > inside[k]) { inside[k] = d; field[k] = d > -2 ? id : -1; } });
   });
+  for (let k = 0; k < field.length; k++) if (field[k] >= 0 && road[k] < 0.4) { field[k] = -1; inside[k] = -9; } // 読み取りの誤差で道に重なる所は、道を残す
   // 家ごとの敷地：母屋と、そばの納屋
   const all = t.blds.filter((h) => h.label !== 'statue' && Math.abs(h.x - ox) < R + 50 && Math.abs(h.z - oz) < R + 50), town = all.filter((h) => isTownHouse(t, h) && Math.abs(h.x - ox) < R - 20 && Math.abs(h.z - oz) < R - 20), main = town.filter((h) => houseForm(h).form !== 'barn');
   for (const h of all) { const m = Math.hypot(h.hw, h.hd) + 14; stamp(h.x - m, h.z - m, h.x + m, h.z + m, (k, x, z) => { bld[k] = Math.min(bld[k], boxDist(h, x, z)); }); }
+  for (const h of all) if (!town.includes(h) && h.label !== 'open' && h.x > ox + 250) { const m = Math.hypot(h.hw, h.hd) + 32; stamp(h.x - m, h.z - m, h.x + m, h.z + m, (k, x, z) => { v.pub[k] = Math.min(v.pub[k], boxDist(h, x, z)); }); }
   const bldD = (x: number, z: number) => { let d = 99; for (const h of all) if (Math.abs(h.x - x) < 45 && Math.abs(h.z - z) < 45) d = Math.min(d, boxDist(h, x, z)); return d; };
   const gap = (a: HutBox, b: HutBox) => Math.hypot(a.x - b.x, a.z - b.z) - Math.min(a.hw, a.hd) - Math.min(b.hw, b.hd);
   for (const h of main) {
@@ -271,6 +340,28 @@ function build(t: Terrain): Village {
   const J: XZ[] = [];
   for (const q of roads) for (const p of [q.pts[0], q.pts[q.pts.length - 1]]) if (q.kind === 'road' && !J.some((j) => Math.hypot(j.x - p.x, j.z - p.z) < 45) && v.poles.some((c) => Math.hypot(c.x - p.x, c.z - p.z) < 40) && roads.filter((o) => o.kind === 'road' && o.pts.some((c) => Math.hypot(c.x - p.x, c.z - p.z) < 1)).length > 1) J.push(p);
   J.forEach((p, i) => { for (let k = 0; k < 24; k++) { const a = (k / 24) * 6.283 + i, x = p.x + Math.sin(a) * 2.7, z = p.z + Math.cos(a) * 2.7; if (roadD(x, z) > 0.42 && bldD(x, z) > 0.5 && poleD(x, z) > 1.2 && !v.fences.some((f) => f.pts.some((c) => Math.hypot(c.x - x, c.z - z) < 0.45))) { v.props.push({ kind: 'mirror', x, z, yaw: Math.atan2(p.x - x, p.z - z), seed: i }); break; } } });
+  // 茶の列：畑のふちの一部。道・家・小物をよける
+  for (const f of v.fields) for (let i = 0; i < f.pts.length; i++) {
+    if (hash2(f.id, i, 75) > 0.13) continue;
+    const a = f.pts[i], b = f.pts[(i + 1) % f.pts.length], l = Math.hypot(b.x - a.x, b.z - a.z), run: XZ[] = [];
+    for (let d = 2; d < Math.min(l - 2, 24); d += 0.9) { const x = a.x + ((b.x - a.x) * d) / l, z = a.z + ((b.z - a.z) * d) / l; if (roadD(x, z) > 1.2 && bldD(x, z) > 1.5 && poleD(x, z) > 1 && !v.trees.some((q) => Math.hypot(q.x - x, q.z - z) < q.r + 0.4)) run.push({ x, z }); else if (run.length) break; }
+    if (run.length > 5) v.tea.push(run);
+  }
+  // 低い土留め：道のわきが 0.45 m より高くなる所に、高さ 0.3〜0.6 m のコンクリート
+  for (const q of roads) if (q.kind !== 'path') for (const sd of [-1, 1]) {
+    let cur: Village['walls'][number] = [];
+    const flush = () => { if (cur.length > 5) v.walls.push(cur); cur = []; };
+    for (let i = 1; i < q.pts.length; i++) {
+      const a = q.pts[i - 1], b = q.pts[i], l = Math.hypot(b.x - a.x, b.z - a.z) || 1, dx = (b.x - a.x) / l, dz = (b.z - a.z) / l;
+      if (Math.abs(a.x - ox) > R || Math.abs(a.z - oz) > R) { flush(); continue; }
+      for (let s = 0; s < l; s += 0.75) {
+        const P2 = (o: number) => ({ x: a.x + dx * s - dz * o * sd, z: a.z + dz * s + dx * o * sd }), p = P2(ROAD_HALF + 0.75), g = P2(ROAD_HALF + 0.3), h = P2(ROAD_HALF + 2.6), y0 = heightBase(t, g.x, g.z), up = heightBase(t, h.x, h.z) - y0, k = at(p.x, p.z);
+        if (k < 0 || up < 0.45 || up > 2.4 || roadD(p.x, p.z) < 0.6 || bldD(p.x, p.z) < 0.9 || poleD(p.x, p.z) < 0.45 || t.ground[Math.round(p.z / t.cell) * t.nx + Math.round(p.x / t.cell)] === S.FOREST || v.fences.some((f) => f.pts.some((c) => Math.abs(c.x - p.x) < 1 && Math.abs(c.z - p.z) < 1))) { flush(); continue; }
+        cur.push({ ...p, y: y0 + clamp(up * 0.75, 0.3, 0.6), nx: -dz * sd, nz: dx * sd });
+      }
+    }
+    flush();
+  }
   // 畑のすみ：支柱の束、青いシート、肥料の袋
   for (const f of v.fields) if (f.crop !== 'grass') {
     const q = hash2(f.id, 5, 73), kind: PropKind | null = q < 0.3 ? 'stakes' : q < 0.5 ? 'sheet' : q < 0.7 ? 'bags' : null, c = f.pts[Math.floor(hash2(f.id, 6, 73) * f.pts.length)], mx = (f.x0 + f.x1) / 2, mz = (f.z0 + f.z1) / 2, l = Math.hypot(mx - c.x, mz - c.z), x = c.x + ((mx - c.x) / l) * 2.2, z = c.z + ((mz - c.z) / l) * 2.2;

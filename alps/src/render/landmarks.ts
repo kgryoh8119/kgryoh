@@ -38,7 +38,8 @@ import { RouteSigns, buildRouteBit } from './routebits.ts';
 import type { RouteBit } from '../sim/routebits.ts';
 import { bankAt, banks, driftAt, drifts, houseSink, smallShrine, snowSink } from '../sim/snowpath.ts';
 import { shutBits } from '../sim/closure.ts';
-import { createVillageView } from './village.ts';
+import { buildFarm, createVillageView } from './village.ts';
+import { farmOf } from '../sim/village.ts';
 import { buildDam, buildGuide, buildShrine, buildTap, buildWc } from './ichi.ts';
 
 export type V3 = [number, number, number];
@@ -161,6 +162,8 @@ export function building(b: Buf, hb: HutBox, lod: 0 | 1, snow: boolean, ground: 
   if (hb.own) return (KAMI_NAMES.has(hb.own) ? buildKamiHouse : buildOkuHouse)(b, hb, lod === 1, snow, ground);
   if (hb.label === 'guide') return buildGuide(b, hb, lod, snow, ground);
   if (hb.label === 'wc') return buildWc(b, hb, lod, snow);
+  const farm = farmOf(t, hb);
+  if (farm) return buildFarm(b, hb, farm, lod, snow);
   if (isTownHouse(t, hb)) return buildHouse(b, hb, lod, snow, ground);
   const cs = Math.cos(hb.rot), sn = Math.sin(hb.rot), W = hb.hw, L = hb.hd, F = hb.floor, kind = hb.label ?? 'house';
   const P = (u: number, y: number, v: number): V3 => [hb.x + u * cs + v * sn, y, hb.z - u * sn + v * cs];
@@ -822,6 +825,7 @@ export function createLandmarks(): Landmarks {
   /** on は日付（動く時刻は sim/rides.ts） */
   function update(dt: number, clock: number, inNear: (x: number, z: number, m?: number) => boolean, px: number, pz: number, on: { month: number; day: number; off: boolean }) {
     if (!M || !T) return;
+    village.update(px, pz);
     // 確認モードなど時計の止まった所では、ケーブルカーを待ち時間なしで行き来させて見せる
     still = clock === lastClock ? still + dt : 0; lastClock = clock;
     for (const v of movers) {
