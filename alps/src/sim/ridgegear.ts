@@ -152,10 +152,13 @@ export const gearEnds = (t: Pick<Terrain, 'meta'>, g: Gear) => {
 /** 作りの決まったハシゴか（区間のまん中から 3 m まで） */
 export const ladderLook = (t: Terrain, x: number, z: number) => t.region.id === 'alps' ? RIDGE_GEAR.find((g) => { if (!g.rust && !g.log && !g.flat) return false; const [a, b] = gearEnds(t, g); return Math.hypot((a.x + b.x) / 2 - x, (a.z + b.z) / 2 - z) < 3; }) : undefined;
 
-/** 岩に打った環に留めた鎖なら、その鎖（近くの 1 本） */
+/** 岩に打った環に留めた鎖なら、その鎖（近くの 1 本）。長い区間のまん中から見るので、鎖の線までの近さで探す */
 export const chainLook = (t: Terrain, x: number, z: number) => {
-  let best: Gear | undefined, bd = 9;
-  for (const g of kitGear(t.region.id)) { const [a, b] = gearEnds(t, g), d = Math.hypot((a.x + b.x) / 2 - x, (a.z + b.z) / 2 - z); if (d < bd) { bd = d; best = g; } }
+  let best: Gear | undefined, bd = 25;
+  for (const g of kitGear(t.region.id)) if (g.kind === 'chain') {
+    const [a, b] = gearEnds(t, g), ux = b.x - a.x, uz = b.z - a.z, f = Math.max(0, Math.min(1, ((x - a.x) * ux + (z - a.z) * uz) / (ux * ux + uz * uz || 1))), d = Math.hypot(a.x + ux * f - x, a.z + uz * f - z);
+    if (d < bd) { bd = d; best = g; }
+  }
   return best;
 };
 

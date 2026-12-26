@@ -114,15 +114,16 @@ export const flowerGeos = (): THREE.BufferGeometry[] => FLOWER_SHAPES.map(build)
 
 /** 低い木の枝先（はじめの 15 は上、あとの 8 は横に低く出る枝） */
 const TIPS: number[][] = Array.from({ length: 23 }, (_, k) => { const s = Math.sin(k * 127.1 + 4.3) * 43758.5453, h = s - Math.floor(s), a = k * 2.4; if (k < 15) { const r = 0.4 * Math.sqrt((k + 0.4) / 15); return [Math.cos(a) * r, 0.5 - 0.75 * r * r - 0.1 * h, Math.sin(a) * r]; } return [Math.cos(k * 0.785) * 0.32, 0.19 + 0.1 * h, Math.sin(k * 0.785) * 0.32]; });
-/** 近くで見る低い落葉樹（ナナカマドなど）：葉の面の集まりと、中の暗い塊（半径 0.5、高さ 0〜0.62）。bare は枝だけ */
-export function thicketGeo(bare = false): THREE.BufferGeometry {
+/** 近くで見る低い落葉樹（ナナカマドなど）：葉の面の集まりと、中の暗い塊（半径 0.5、高さ 0〜0.62）。bare は枝だけ、far は遠くの株用（枝の面を減らし、そのぶん太くする） */
+export function thicketGeo(bare = false, far = false): THREE.BufferGeometry {
   const pos: number[] = [], col: number[] = [], nor: number[] = [], h = (a: number) => { const s = Math.sin(a * 127.1 + 4.3) * 43758.5453; return s - Math.floor(s); };
   const put = (p: number[][], d: number, n?: number[]) => { const q = n ?? new THREE.Vector3().crossVectors(new THREE.Vector3(p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]), new THREE.Vector3(p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2])).normalize().toArray(); for (const v of p) { pos.push(...v); col.push(d, d, d); nor.push(...q); } };
   const tips = bare ? TIPS.slice(0, 15) : TIPS;
   for (const [k, t] of tips.entries()) {
     const b = [t[0] * 0.25, 0, t[2] * 0.25], w = bare ? 0.009 : 0.006;
-    for (let q = 0; q < 3; q++) { const u = q * 2.094, v = u + 2.094; put([[b[0] + Math.cos(u) * w, 0, b[2] + Math.sin(u) * w], [t[0], t[1], t[2]], [b[0] + Math.cos(v) * w, 0, b[2] + Math.sin(v) * w]], bare ? 0.9 : 0.34); }
-    if (bare) for (let q = 0; q < 5; q++) { const u = h(k * 9 + q) * 6.28, m = 0.45 + 0.5 * h(k * 9 + q + 50), p = [b[0] + (t[0] - b[0]) * m, t[1] * m, b[2] + (t[2] - b[2]) * m], e = [p[0] + Math.cos(u) * 0.09, p[1] + 0.1, p[2] + Math.sin(u) * 0.09]; put([[p[0] - 0.004, p[1], p[2]], e, [p[0] + 0.004, p[1] + 0.004, p[2]]], 0.85); put([[p[0] + 0.004, p[1], p[2]], e, [p[0] - 0.004, p[1] + 0.004, p[2]]], 0.75); }
+    for (let q = 0; q < (far ? 2 : 3); q++) { const u = q * 2.094, v = u + 2.094; put([[b[0] + Math.cos(u) * w, 0, b[2] + Math.sin(u) * w], [t[0], t[1], t[2]], [b[0] + Math.cos(v) * w, 0, b[2] + Math.sin(v) * w]], bare ? 0.9 : 0.34); }
+    if (bare && far) for (let q = 0; q < 3; q++) { const u = h(k * 9 + q) * 6.28, m = 0.45 + 0.5 * h(k * 9 + q + 50), p = [b[0] + (t[0] - b[0]) * m, t[1] * m, b[2] + (t[2] - b[2]) * m]; put([[p[0] - 0.007, p[1], p[2]], [p[0] + Math.cos(u) * 0.09, p[1] + 0.1, p[2] + Math.sin(u) * 0.09], [p[0] + 0.007, p[1] + 0.006, p[2]]], 0.85); }
+    else if (bare) for (let q = 0; q < 5; q++) { const u = h(k * 9 + q) * 6.28, m = 0.45 + 0.5 * h(k * 9 + q + 50), p = [b[0] + (t[0] - b[0]) * m, t[1] * m, b[2] + (t[2] - b[2]) * m], e = [p[0] + Math.cos(u) * 0.09, p[1] + 0.1, p[2] + Math.sin(u) * 0.09]; put([[p[0] - 0.004, p[1], p[2]], e, [p[0] + 0.004, p[1] + 0.004, p[2]]], 0.85); put([[p[0] + 0.004, p[1], p[2]], e, [p[0] - 0.004, p[1] + 0.004, p[2]]], 0.75); }
   }
   if (!bare) {
     const core = new THREE.IcosahedronGeometry(1, 1).toNonIndexed(), c = core.attributes.position;

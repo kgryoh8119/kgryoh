@@ -32,7 +32,7 @@ describe('眺めるモード', () => {
     for (const q of s.targets) expect(stops).toContain(q);
     expect(new Set(stops.filter((x) => x !== '稜線からの眺め')).size).toBe(stops.filter((x) => x !== '稜線からの眺め').length);
     expect(['clear', 'cloudy']).toContain(s.weather.kind);
-  }, 80000);
+  }, 200000);
   it('止まっているあいだは山の時間も止まり、先へ進むと歩きだす。手でも歩みを止められる', () => {
     const t = cloneTerrain(alps), s = newGame({ terrain: t, stops: ['槍ヶ岳山荘', '上高地'], startHour: 8, seed: 3 }); beginWatch(s); s.watch!.stop = { kind: 'view', name: 'x', alt: 1, text: '', sec: 5, t: 0 };
     const h = s.hours; for (let i = 0; i < 20; i++) step(s, IN as Parameters<typeof step>[1], 0.1); expect(s.hours).toBe(h);

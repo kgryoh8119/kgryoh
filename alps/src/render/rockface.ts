@@ -24,6 +24,8 @@ export interface RockFace {
   ridge?(x: number, z: number, td: number): number;
   /** 岩のあいだを、緑でなく角石のガレにする所（岩の出ない所は面を沈め、地面の石を見せる） */
   loose?(x: number, z: number): boolean;
+  /** 岩のくぼみにも緑を入れず、割れた石で埋める割合（山頂のまわり。0〜1） */
+  bare?(x: number, z: number): number;
   /** ほかの岩が立つ所。面を沈める [x, z, 半径] */
   keep?: readonly (readonly [number, number, number])[];
 }
@@ -132,6 +134,7 @@ function survey(t: Terrain, R: RockFace): Field {
     const i = q % nx, x = x0 + i * F, z = z0 + ((q - i) / nx) * F, n = t.noiseA(x / 8, z / 8);
     s[q] = smoothstep(3.4, 8.5, Math.max(st[q], st1[q] * 1.3) * (1 + 0.45 * n)) * (1 - smoothstep(0.5, 0.75, k[q]));
     if (R.loose?.(x, z)) s[q] = Math.max(s[q], smoothstep(0.7, 0.45, k[q]));
+    if (R.bare) s[q] = Math.max(s[q], R.bare(x, z));
     g[q] = 1 - s[q];
     // 道のわきでは低く、道の上では地面の下へ
     let c = Math.min(5, (td[q] - 1.2) * 0.8);

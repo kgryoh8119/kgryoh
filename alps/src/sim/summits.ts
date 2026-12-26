@@ -72,7 +72,7 @@ const D: Record<string, SummitDef> = {
   // 蝶槍は低い柱に白い板、前常念岳は石室の前の灰色の板、大滝山は小さい板（写真）
   蝶槍: { form: 'small' }, 前常念岳: { form: 'small' }, 大滝山: { form: 'small' },
   // 中央アルプス：木曽駒ヶ岳の角柱と板、中岳・伊那前岳の焦げ茶の板は sim/kisoroad.ts で置く
-  木曽駒ヶ岳: { form: 'none' }, '中岳（中央アルプス）': { form: 'none' }, 伊那前岳: { form: 'none' }, 宝剣岳: { form: 'none' }, 和合山: { form: 'small' },
+  木曽駒ヶ岳: { form: 'none', /** 石を積んだ台の方位盤（写真）。場所は推定 */ dial: [-1.4, -4.8] }, '中岳（中央アルプス）': { form: 'none' }, 伊那前岳: { form: 'none' }, 宝剣岳: { form: 'none' }, 和合山: { form: 'small' },
   // 高尾・陣馬：太い角柱（高尾山は灰色に枯れた木に黒い金属の帽子と赤茶の板、城山と景信山は薄茶の木）、陣馬山は赤茶の自然石の碑（写真。寸法は推定）
   高尾山: { form: 'square', text: '高尾山頂|599.15m|#8a4632|2.7' }, 小仏城山: { form: 'square', text: '小仏城山|670.3m|#6b4a30|1.7' }, 景信山: { form: 'square', text: '景信山|727.1m|#e8e4d8|2.1' }, 陣馬山: { form: 'rock' },
   剣ヶ峰: { form: 'pillar', at: [-2.7, 1.2], text: '日本最高峰富士山剣ヶ峰' },

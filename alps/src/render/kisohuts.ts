@@ -156,7 +156,7 @@ const yashiro: Draw = (K, k) => {
   for (const s of [-1, 1]) for (const v of [q.v0 + 0.2, q.v1 - 0.1]) { const u = s * (hu + 0.6); K.bar([s * q.u1, f0 + E - 0.3, v], [u, K.g(u, v) - 0.1, v + 0.12], 0.08, 0.08, mul(w, 0.9)); }
 };
 
-const BLUE = C(84, 142, 186), BOARDG = C(142, 146, 146), TEAL = C(62, 122, 120), GREYF = C(176, 178, 176), COBBLE = C(150, 146, 138), GRAN = C(176, 172, 162), LICHEN = C(140, 142, 122);
+const BLUE = C(84, 142, 186), BOARDG = C(142, 146, 146), TEAL = C(62, 122, 120), GREYF = C(176, 178, 176), COBBLE = C(150, 146, 138), GRAN = C(176, 172, 162), LICHEN = C(150, 151, 138);
 /** 急な屋根の面（s 1 手前・-1 奥）の、棟からの割合 f の所の高さと奥行き */
 const onRoof = (K: Carpenter, E: number, p: number, f: number, s: number): [number, number] => [K.F + E + K.hv * p * (1 - f), s * K.hv * f];
 /** 屋根の小窓：前へ出た箱に、白い枠の窓と三角の青い頬 */
@@ -264,62 +264,101 @@ const kisogoya: Draw = (K, k) => {
   return porch(K, hu * 0.2, 2.3, 2.3, wall, red);
 };
 
-/** 自然の石を積んだ壁の、1 つの石 */
-const rock = (K: Carpenter, w: number, h: number, d: number, u: number, y: number, v: number, i: number, a = 0) => K.box(w, h, d, u, y, v, (hash2(i, 9, 71) > 0.8 ? LICHEN : GRAN).clone().multiplyScalar(0.72 + 0.36 * hash2(i, 7, 72)), 0, a + (hash2(i, 5, 73) - 0.5) * 0.7);
-/** 小さな社：台、板の壁、格子戸、急な切妻。棟に千木と 6 本の鰹木 */
-function hokora(K: Carpenter, k: FujiLook, u: number, v: number, f: number, hw: number, hd: number) {
+/** 小さな社：台、板の壁、格子戸、急な切妻。棟に千木と 6 本の鰹木。無人なので、夜も中は光らせない */
+function hokora(K: Carpenter, k: FujiLook, u: number, v: number, f: number, hw: number, hd: number, /** 千木と鰹木のない、こけら葺き */ bare = false) {
   const w = P0(k.w), t = P0(k.t), q: Rect = { u0: u - hw, u1: u + hw, v0: v - hd, v1: v + hd }, E = k.eave!, p = k.pitch!, y = f + 0.22;
   K.box(2 * hw + 0.5, 0.22, 2 * hd + 0.6, u, f + 0.11, v, mul(w, 0.8));
   K.mass(q, y, E, { mat: 'vboard', col: w, corner: mul(w, 1.12) }, { col: P0(k.r), edge: t, pitch: p, along: 'u', ov: 0.34, th: 0.09, seam: 0.3 });
-  K.quad(q, 'F', u - hw * 0.62, u + hw * 0.62, y + 0.08, y + E - 0.2, 0.03, INSIDE, 0.1);
+  K.quad(q, 'F', u - hw * 0.62, u + hw * 0.62, y + 0.08, y + E - 0.2, 0.03, INSIDE);
   for (let i = 0; i <= 6; i++) { const a = u - hw * 0.62 + (hw * 1.24 * i) / 6; K.quad(q, 'F', a - 0.018, a + 0.018, y + 0.08, y + E - 0.2, 0.05, mul(w, 1.1)); }
   const Y = y + E + hd * p + 0.22;
+  if (bare) {
+    // 薄い板を重ねた屋根：段の影と、棟をおさえる板
+    for (const d of [-1, 1]) for (let i = 1; i < 5; i++) { const v1 = v + d * (hd + 0.34) * (i / 5), y1 = y + E + hd * p + 0.1 - (hd + 0.34) * (i / 5) * p; K.box(2 * hw + 0.66, 0.035, 0.05, u, y1 + 0.02, v1, mul(P0(k.r), 0.74 + 0.1 * (i & 1))); }
+    K.box(2 * hw + 0.74, 0.07, 0.26, u, Y - 0.08, v, mul(t, 1.05));
+    return;
+  }
   for (let i = 0; i < 6; i++) K.box(0.1, 0.1, 0.42, u - hw * 0.8 + (hw * 1.6 * i) / 5, Y + 0.02, v, mul(t, 1.15));
   for (const s of [-1, 1]) for (const d of [-1, 1]) K.bar([u + s * (hw + 0.28), Y - 0.1, v + d * 0.14], [u + s * (hw + 0.28), Y + 0.42, v - d * 0.2], 0.06, 0.09, mul(t, 1.15));
 }
 
-/** 山頂の神社：四角い花こう岩を積んだ 2 段の台と玉垣、まん中の石段、奥の段に小さな社。両わきに積み石の山 */
+/** 切石を積んだ壁の 1 面：段の高さも石の幅もそろえず、1 つずつ少し出入りさせる。目地の奥は暗い */
+function cutWall(K: Carpenter, r: Rect, f: Side, a: number, b: number, lo: number, hi: number, seed: number) {
+  const out = f === 'F' || f === 'R' ? 1 : -1, at = f === 'F' ? r.v1 : f === 'B' ? r.v0 : f === 'R' ? r.u1 : r.u0, along = f === 'F' || f === 'B';
+  for (let y = lo, j = 0; y < hi - 0.02; j++) {
+    const left = hi - y, h = left < 0.5 ? left : Math.min(left - 0.16, 0.26 + 0.24 * hash2(seed, j, 781));
+    for (let s = a, i = 0; s < b - 0.02; i++) {
+      const w = Math.min(b - s, (b - s) < 0.62 ? 9 : 0.34 + 0.56 * hash2(seed + j * 13, i, 782)), jut = 0.05 * hash2(seed + j, i, 783), c = mul(hash2(seed + j, i, 784) > 0.62 ? LICHEN : GRAN, 0.6 + 0.34 * hash2(seed + j, i, 785)), d = 0.24, o = at + out * (jut - d / 2 + 0.05), m = s + w / 2;
+      K.box(along ? w - 0.035 : d, h - 0.035, along ? d : w - 0.035, along ? m : o, y + h / 2, along ? o : m, c);
+      s += w;
+    }
+    y += h;
+  }
+}
+
+/** 山頂の神社：大きさの違う切石を積んだ台と石の玉垣、まん中の 6 段の石段、奥の段に小さな社。両わきに、角ばった自然石を積んだ山 */
 const okusha: Draw = (K, k) => {
   const { hu, hv, F } = K, r: Rect = { u0: -hu, u1: hu, v0: -hv, v1: hv - 0.9 }, H = F + 1.25, st = 0.95, col = GRAN;
-  // 下の段：石を 3 段に積んだ壁。まん中は石段であく
-  const wallRow = (a: number, b: number, f: Side) => { const n = Math.max(1, Math.round((b - a) / 0.62)); for (let j = -2; j < 3; j++) for (let i = 0; i < n; i++) K.quad(r, f, a + ((b - a) * i) / n + 0.012, a + ((b - a) * (i + 1)) / n - 0.012, F + j * 0.41 + 0.012, F + (j + 1) * 0.41, 0.02, mul(col, 0.7 + 0.32 * hash2(i, j + (f === 'F' ? 7 : 3), 74))); };
   const lo = K.gMin(r, 0.2) - 0.6;
-  for (const f of ['F', 'B', 'L', 'R'] as Side[]) K.face(r, f, lo, () => H, { mat: 'plain', col: mul(col, 0.56) });
-  wallRow(r.u0, -st, 'F'); wallRow(st, r.u1, 'F'); wallRow(r.v0, r.v1, 'L'); wallRow(r.v0, r.v1, 'R'); wallRow(r.u0, r.u1, 'B');
-  K.W.poly([[r.u0, H, r.v0], [r.u1, H, r.v0], [r.u1, H, r.v1], [r.u0, H, r.v1]], [0, 1, 0], K.winter ? SNOW : mul(col, 0.92));
-  // 石段と、両わきの低い石の手すり
-  for (let i = 0; i < 6; i++) K.box(2 * st - 0.3, 0.26, 0.34, 0, F + 0.08 + i * 0.21, r.v1 + 1.02 - i * 0.2, mul(col, 0.84 + 0.03 * i));
-  for (const s of [-1, 1]) { K.bar([s * st, F + 0.3, r.v1 + 1.1], [s * st, H + 0.16, r.v1 - 0.05], 0.24, 0.3, mul(col, 0.8)); }
-  // 玉垣：四角い石の柱を並べ、横の石でつなぐ
-  const fence = (a: [number, number], b: [number, number], y: number, h: number) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(L / 0.46)); for (let i = 0; i <= n; i++) { const u = a[0] + ((b[0] - a[0]) * i) / n, v = a[1] + ((b[1] - a[1]) * i) / n; K.box(0.22, h, 0.22, u, y + h / 2, v, mul(LICHEN, 0.72 + 0.3 * hash2(i, a[0] * 3 + v, 75))); } K.bar([a[0], y + h * 0.55, a[1]], [b[0], y + h * 0.55, b[1]], 0.1, 0.14, mul(col, 0.7)); };
-  const m = 0.16, U = hu - m, V0 = r.v0 + m, V1 = r.v1 - m;
+  for (const f of ['F', 'B', 'L', 'R'] as Side[]) K.face(r, f, lo, () => H, { mat: 'plain', col: mul(col, 0.3) });
+  cutWall(K, r, 'F', r.u0, -st, F - 0.4, H, 1); cutWall(K, r, 'F', st, r.u1, F - 0.4, H, 2); cutWall(K, r, 'L', r.v0, r.v1, F - 0.7, H, 3); cutWall(K, r, 'R', r.v0, r.v1, F - 0.7, H, 4); cutWall(K, r, 'B', r.u0, r.u1, F - 0.7, H, 5);
+  K.W.poly([[r.u0, H, r.v0], [r.u1, H, r.v0], [r.u1, H, r.v1], [r.u0, H, r.v1]], [0, 1, 0], K.winter ? SNOW : mul(col, 0.8));
+  // 石段 6 段と、両わきの石の手すり。その手前は、自然の石を置いた段
+  for (let i = 0; i < 6; i++) K.box(2 * st - 0.3, 0.26, 0.34, 0, F + 0.08 + i * 0.21, r.v1 + 1.02 - i * 0.2, mul(LICHEN, 0.86 + 0.05 * i + 0.06 * hash2(i, 3, 786)));
+  for (const s of [-1, 1]) { K.bar([s * st, F + 0.3, r.v1 + 1.1], [s * st, H + 0.16, r.v1 - 0.05], 0.24, 0.3, mul(LICHEN, 0.84)); }
+  for (let i = 0; i < 7; i++) { const v = r.v1 + 1.45 + Math.floor(i / 2) * 0.42, u = (i & 1 ? 0.42 : -0.42) + 0.2 * (hash2(i, 1, 787) - 0.5); boulder(K, u, K.g(u, v) + 0.03, v, 0.44, 0.1, 0.24, 0.3 * (hash2(i, 2, 787) - 0.5), mul(col, 0.84 + 0.2 * hash2(i, 3, 787)), i + 40, 0.3); }
+  // 玉垣：地衣の付いた灰色の石の角柱を、すき間より太く並べる。頭は少し細い。細い棒が 1 本通る
+  const fence = (a: [number, number], b: [number, number], y: number, h: number) => {
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(L / 0.42));
+    for (let i = 0; i <= n; i++) {
+      const u = a[0] + ((b[0] - a[0]) * i) / n, v = a[1] + ((b[1] - a[1]) * i) / n, q = hash2(i, Math.round(a[0] * 30 + v * 7 + y * 11), 75), g = h * (0.94 + 0.12 * q), c = mul(q > 0.55 ? LICHEN : C(150, 150, 144), 0.8 + 0.26 * hash2(i, Math.round(u * 13 + v * 5), 788)), t = 0.06 * (hash2(i, Math.round(v * 9 + u), 789) - 0.5);
+      K.box(0.25, g, 0.25, u, y + g / 2, v, c, 0, t); K.box(0.2, 0.05, 0.2, u, y + g + 0.02, v, mul(c, 1.08), 0, t);
+    }
+    K.bar([a[0], y + h * 0.66, a[1]], [b[0], y + h * 0.66, b[1]], 0.035, 0.035, C(96, 98, 98));
+  };
+  const m = 0.18, U = hu - m, V0 = r.v0 + m, V1 = r.v1 - m;
   fence([-U, V1], [-st - 0.12, V1], H, 0.82); fence([st + 0.12, V1], [U, V1], H, 0.82); fence([-U, V0], [-U, V1], H, 0.82); fence([U, V0], [U, V1], H, 0.82); fence([-U, V0], [U, V0], H, 0.82);
   // 上の段と社
   const q: Rect = { u0: -1.55, u1: 1.55, v0: r.v0 + 0.5, v1: r.v0 + 3.1 }, Y = H + 0.62;
-  for (const f of ['F', 'B', 'L', 'R'] as Side[]) K.face(q, f, H, () => Y, { mat: 'cobble', col });
-  K.W.poly([[q.u0, Y, q.v0], [q.u1, Y, q.v0], [q.u1, Y, q.v1], [q.u0, Y, q.v1]], [0, 1, 0], mul(col, 0.95));
-  for (let i = 0; i < 3; i++) K.box(1.1, 0.2, 0.3, 0, H + 0.1 + i * 0.2, q.v1 + 0.62 - i * 0.22, mul(col, 0.86));
-  fence([-1.45, q.v1 - 0.1], [-0.62, q.v1 - 0.1], Y, 1); fence([0.62, q.v1 - 0.1], [1.45, q.v1 - 0.1], Y, 1); fence([-1.45, q.v0 + 0.1], [-1.45, q.v1 - 0.1], Y, 0.9); fence([1.45, q.v0 + 0.1], [1.45, q.v1 - 0.1], Y, 0.9);
+  for (const f of ['F', 'B', 'L', 'R'] as Side[]) K.face(q, f, H, () => Y, { mat: 'plain', col: mul(col, 0.3) });
+  cutWall(K, q, 'F', q.u0, q.u1, H, Y, 6); cutWall(K, q, 'L', q.v0, q.v1, H, Y, 7); cutWall(K, q, 'R', q.v0, q.v1, H, Y, 8); cutWall(K, q, 'B', q.u0, q.u1, H, Y, 9);
+  K.W.poly([[q.u0, Y, q.v0], [q.u1, Y, q.v0], [q.u1, Y, q.v1], [q.u0, Y, q.v1]], [0, 1, 0], mul(col, 0.84));
+  for (let i = 0; i < 3; i++) K.box(1.1, 0.2, 0.3, 0, H + 0.1 + i * 0.2, q.v1 + 0.62 - i * 0.22, mul(LICHEN, 0.96));
+  fence([-1.45, q.v1 - 0.1], [-0.68, q.v1 - 0.1], Y, 1); fence([0.68, q.v1 - 0.1], [1.45, q.v1 - 0.1], Y, 1); fence([-1.45, q.v0 + 0.1], [-1.45, q.v1 - 0.1], Y, 0.9); fence([1.45, q.v0 + 0.1], [1.45, q.v1 - 0.1], Y, 0.9);
   hokora(K, k, 0, q.v0 + 1.2, Y, 0.72, 0.6);
-  // 台の前の両わきの、積み石の山
-  for (let i = 0; i < 46; i++) { const s = i & 1 ? 1 : -1, a = hash2(i, 1, 76), b = hash2(i, 2, 76), u = s * (1.9 + a * (hu - 2)), v = r.v1 + 0.5 + b * 1.3, g = K.g(u, v), d = 0.35 + 0.4 * hash2(i, 3, 76); if (K.td(u, v) > 1.2) rock(K, d * 1.2, d * 0.8, d, u, g + 0.15 + (1 - b) * 0.75 * hash2(i, 4, 76), v, i); }
+  // 台の前の両わきの、積み石の山：外と台の側が高く、石段の側へ低くなる
+  for (let i = 0; i < 128; i++) {
+    const s = i & 1 ? 1 : -1, a = hash2(i, 1, 76), b = hash2(i, 2, 76), u = s * (1.42 + a * (hu - 1.5)), v = r.v1 + 0.45 + b * 1.55, g = K.g(u, v), d = 0.13 + 0.2 * hash2(i, 3, 76) ** 1.4, top = 0.95 * Math.min(1, 0.35 + a * 1.6) * (1 - 0.55 * b);
+    if (K.td(u, v) > 1.2) boulder(K, u, g + 0.06 + top * hash2(i, 4, 76), v, d * 1.35, d * 0.8, d, hash2(i, 5, 76) * 6.3, mul(hash2(i, 6, 76) > 0.8 ? LICHEN : GRAN, 0.72 + 0.34 * hash2(i, 7, 76)), i, 0.22);
+  }
 };
 
-/** もう 1 つの神社：人の背より高い、丸く積んだ石の囲い。手前があき、中にこけら葺きの社 */
+/** もう 1 つの神社：人の背より高い、丸みのある自然石を積んだ囲い。手前があき、中に横長の、こけら葺きの社 */
 const inasha: Draw = (K, k) => {
-  const { hu, hv, F } = K, R = Math.min(hu, hv) - 0.55, n = 22, rows = 6;
-  for (let j = 0; j < rows; j++) for (let i = 0; i < n; i++) {
-    // 手前（+v）の 60° はあける
-    const a = (0.62 + ((2 * Math.PI - 1.24) * (i + (j & 1 ? 0.5 : 0) + 0.25)) / n), u = Math.sin(a) * (R - j * 0.05), v = Math.cos(a) * (R - j * 0.05), low = 0.34 * Math.abs(Math.sin(a * 2.3 + 1));
-    if (j === rows - 1 && hash2(i, j, 77) < 0.35) continue;
-    const y = Math.min(K.g(u, v), F) - 0.12 + j * 0.36;
-    if (y - F > 1.75 - low) continue;
-    rock(K, 0.82, 0.4, 0.62, u, y + 0.18, v, i * 7 + j, a);
-    if (j < 4) rock(K, 0.7, 0.42, 0.5, u * 1.13, y + 0.1, v * 1.13, i * 5 + j + 200, a);
+  const { hu, hv, F } = K, R = Math.min(hu, hv) - 0.62, A0 = 0.52, A1 = 2 * Math.PI - 0.52, T = 2.15;
+  /** 積んだ高さ：あいた口へ向けて低くなり、上は不ぞろい */
+  const topAt = (a: number) => T * (0.7 + 0.3 * Math.min(1, Math.min(a - A0, A1 - a) / 0.55)) + 0.16 * Math.sin(a * 5 + 1) + 0.09 * Math.sin(a * 11);
+  for (let i = 0; i < 30; i++) { const a = A0 + 0.17 + ((A1 - A0 - 0.34) * (i + 0.5)) / 30, u = Math.sin(a) * R, v = Math.cos(a) * R, g = Math.min(K.g(u, v), F) - 0.2, h = F + topAt(a) - 0.2 - g; K.box(0.62, h, 0.5, u, g + h / 2, v, mul(GRAN, 0.26), 0, a); }
+  // 内と外の 2 つの面。石は 0.15〜0.6 m、下ほど大きい
+  for (const [side, off] of [[1, 0.36], [-1, 0.3]] as const) for (let y = -0.25, j = 0; y < T + 0.2; j++) {
+    const rh = 0.17 + 0.2 * hash2(j, side + 2, 791) * (1.25 - y / T / 2), q = R + side * (off + 0.05 - 0.07 * (y / T));
+    for (let a = A0 + 0.06 * hash2(j, side, 792), i = 0; a < A1; i++) {
+      const h = (n: number) => hash2(j * 41 + side + 1, i, 793 + n), w = Math.min(0.62, rh * (0.85 + 1.2 * h(0))), c = a + w / 2 / q, u = Math.sin(c) * q, v = Math.cos(c) * q, base = side > 0 ? Math.min(K.g(u, v), F) : F;
+      a += (w * 0.95) / q;
+      if (base + 0 > F + topAt(c) || F + y > F + topAt(c) - 0.02) continue;
+      const Y = side > 0 && y < 0.5 ? base + ((F + 0.5 - base) * (y + 0.25)) / 0.75 : F + y;
+      if (side < 0 && y < -0.1) continue;
+      boulder(K, u, Y + rh / 2, v, w * 0.54, rh * 0.58, 0.17 + 0.07 * h(1), c + (h(2) - 0.5) * 0.3, mul(h(3) > 0.74 ? LICHEN : GRAN, 0.66 + 0.42 * h(4)), j * 97 + i * 3 + side, 0.62);
+    }
+    y += rh * 0.95;
   }
-  K.box(2.4, 0.3, 2.2, 0, F + 0.06, -0.35, mul(GRAN, 0.9));
-  hokora(K, k, 0, -0.45, F + 0.2, 0.8, 0.68);
-  for (const s of [-1, 1]) K.box(0.24, 0.62, 0.24, s * 0.95, F + 0.3, 1.1, mul(GRAN, 0.86));
+  // あいた口の両わきの、積んだ端
+  for (const s of [-1, 1]) for (let y = -0.1, i = 0; y < T * 0.68; i++) { const h = 0.2 + 0.14 * hash2(i, s + 3, 795), a = (s > 0 ? A0 : A1) + s * 0.04, q = R + 0.16 * (i & 1 ? 1 : -1); boulder(K, Math.sin(a) * q, F + y + h / 2, Math.cos(a) * q, 0.26, h * 0.58, 0.3, a + 0.4 * (hash2(i, s + 3, 796) - 0.5), mul(GRAN, 0.7 + 0.34 * hash2(i, s + 3, 797)), i + 900 + s * 50, 0.55); y += h * 0.95; }
+  // 上にのせた石
+  for (let i = 0; i < 46; i++) { const a = A0 + ((A1 - A0) * (i + hash2(i, 1, 794))) / 46, q = R + 0.5 * (hash2(i, 2, 794) - 0.5), d = 0.12 + 0.14 * hash2(i, 3, 794); boulder(K, Math.sin(a) * q, F + topAt(a) - 0.04, Math.cos(a) * q, d * 1.3, d * 0.75, d, i * 1.7, mul(GRAN, 0.8 + 0.3 * hash2(i, 4, 794)), i + 700, 0.6); }
+  K.box(2.5, 0.3, 1.9, 0, F + 0.06, -0.85, mul(GRAN, 0.9));
+  hokora(K, k, 0, -0.95, F + 0.2, 0.9, 0.5, true);
+  for (const s of [-1, 1]) K.box(0.22, 0.5, 0.22, s * 0.95, F + 0.24, 0.5, mul(GRAN, 0.86));
 };
 
 export const KISO_FORMS = { senjo, romen, yashiro, hoken, tengu, chojo, kisogoya, okusha, inasha };

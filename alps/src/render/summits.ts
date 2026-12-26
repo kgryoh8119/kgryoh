@@ -2,6 +2,7 @@
 // 祠と台の寸法は、写真に写った人や石との比べから読んだ推定
 import * as THREE from 'three';
 import { heightAt, type Place, type Terrain } from '../sim/terrain.ts';
+import { lump } from './stonework.ts';
 import { hash2 } from '../sim/trees.ts';
 import type { SummitSpots } from '../sim/summits.ts';
 import { Buf, type V3 } from './landmarks.ts';
@@ -78,10 +79,15 @@ export function hokora(b: Buf, P: At, yaw: number, y: number, w: number, d: numb
 }
 
 /** 方位盤：石を丸く積んだ台の上に、金属の円い盤。rings は、盤をまたぐ金属の輪の数 */
-function dial(b: Buf, P: At, yaw: number, y0: number, H: number, R: number, rings: number, seed: number) {
+function dial(b: Buf, P: At, yaw: number, y0: number, H: number, R: number, rings: number, seed: number, /** 角の取れた自然石で積む */ natural = false) {
   let n = seed * 50;
   b.tube([P(0, y0 - 0.3, 0), P(0, H - 0.05, 0)], [R - 0.12, R - 0.16], 12, CORE);
-  for (let y = y0 - 0.3; y < H - 0.04;) {
+  if (natural) for (let y = y0 - 0.25; y < H - 0.05;) {
+    const h = Math.min(H - y, 0.13 + 0.13 * hash2(++n, 1, 85)), r = R * (1.12 - (0.2 * (y - y0)) / Math.max(0.3, H - y0));
+    for (let a = 0; a < 6.1;) { const w = (0.15 + 0.3 * hash2(++n, 2, 85)) / r, m = a + w / 2, q = r - 0.06 + 0.05 * hash2(n, 5, 85); lump(b, P(Math.sin(m) * q, y + h / 2, Math.cos(m) * q), (w * r) * 0.54, h * 0.57, 0.12, yaw + m, new THREE.Color().copy(ROCK[n % 4]).multiplyScalar(0.82 + 0.3 * hash2(n, 3, 85)), n, 0.5); a += w * 0.96; }
+    y += h * 0.95;
+  }
+  else for (let y = y0 - 0.3; y < H - 0.04;) {
     const h = Math.min(H - y, 0.15 + 0.09 * hash2(++n, 1, 85)), r = R * (1 - (0.14 * (y - y0)) / Math.max(0.3, H - y0));
     for (let a = 0; a < 6.1;) {
       const w = Math.min(6.2832 - a, (0.18 + 0.32 * hash2(++n, 2, 85) ** 1.5) / r), m = a + w / 2, d = 0.1, z = 0.82 + 0.45 * hash2(n, 4, 85);
@@ -118,7 +124,7 @@ function textFace(w: number, h: number, bg: string, ink: string, draw: (q: Canva
 /** 祠・方位盤・小さい標識・石の柱。木の柱（post）の山では null */
 export function makeSummitForm(pl: Place, t: Terrain, q: SummitSpots): THREE.Group | null {
   if (q.form === 'post') return null;
-  if (q.form === 'none') return new THREE.Group();
+  if (q.form === 'none' && !q.dial) return new THREE.Group();
   const g = new THREE.Group(), b = new Buf(), y = heightAt(t, q.x, q.z), P = frame([0, 0, 0], q.yaw), hAt = (x: number, z: number) => heightAt(t, x, z) - y;
   g.position.set(q.x, y, q.z);
   const alt = pl.alt ?? Math.round(pl.y), corner = (hu: number, hv: number) => [[-hu, -hv], [hu, -hv], [hu, hv], [-hu, hv], [0, hv]].map(([u, v]) => { const p = P(u, 0, v); return hAt(q.x + p[0], q.z + p[2]); });
@@ -190,7 +196,7 @@ export function makeSummitForm(pl: Place, t: Terrain, q: SummitSpots): THREE.Gro
   }
   if (q.dial) {
     const o: V3 = [q.dial.x - q.x, 0, q.dial.z - q.z], h = hAt(q.dial.x, q.dial.z), big = q.form === 'tower';
-    dial(b, frame(o, q.yaw), q.yaw, h - 0.2, h + (big ? 1.25 : 0.86), big ? 0.62 : 0.52, big ? 0 : 2, big ? 7 : 9);
+    dial(b, frame(o, q.yaw), q.yaw, h - 0.2, h + (big ? 1.25 : 0.86), big ? 0.62 : 0.52, big ? 0 : q.form === 'none' ? 0 : 2, big ? 7 : 9, q.form === 'none');
   }
   g.add(new THREE.Mesh(b.geometry(), lam()));
   return g;

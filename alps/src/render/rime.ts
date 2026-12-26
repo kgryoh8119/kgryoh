@@ -11,11 +11,11 @@ import { LAYER_NEAR, patchMaterial } from './shared.ts';
 
 const CAP = 14000, REACH = 46;
 
-/** 1 本の氷：根もとが細く、風上へ向かって羽のように広がる。+z が風上。長さ 1 */
-function feather(seed: number): THREE.BufferGeometry {
+/** 1 本の氷：根もとが細く、風上へ向かって羽のように広がる。+z が風上。長さ 1。lay はうろこの数（遠くの物は 2） */
+function feather(seed: number, lay = 4): THREE.BufferGeometry {
   const P: number[] = [], C: number[] = [], I: number[] = [];
-  const LAY = 4;
-  for (let k = 0; k < LAY; k++) {
+  for (let q = 0; q < lay; q++) {
+    const k = lay === 4 ? q : 1 + q * 2;
     // 重なったうろこ：先へ行くほど大きい
     const z0 = k * 0.19, z1 = z0 + 0.43, w = 0.09 + 0.075 * k + 0.02 * hash2(k, seed, 3), h = 0.05 + 0.03 * k, up = 0.03 * k;
     const b = P.length / 3, c = 0.8 + 0.06 * k;
@@ -35,7 +35,7 @@ function feather(seed: number): THREE.BufferGeometry {
 export function createRime() {
   const mat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: 0x223040, emissiveIntensity: 0.5 }), { key: 'rime', fresh: 'off' });
   const group = new THREE.Group();
-  const kinds = [feather(1), feather(2)].map((g) => { const m = new THREE.InstancedMesh(g, mat, CAP / 2); m.count = 0; m.frustumCulled = false; m.layers.set(LAYER_NEAR); m.receiveShadow = true; group.add(m); return m; });
+  const kinds = [feather(1), feather(2), feather(1, 2)].map((g, i) => { const m = new THREE.InstancedMesh(g, mat, i < 2 ? CAP / 2 : CAP); m.count = 0; m.frustumCulled = false; m.layers.set(LAYER_NEAR); m.receiveShadow = true; group.add(m); return m; });
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), Pp = new THREE.Vector3(), Sc = new THREE.Vector3(), I = new THREE.Matrix4(), N = new THREE.Vector3(), B = new THREE.Box3(), A = new THREE.Vector3(), D = new THREE.Vector3(), F = new THREE.Vector3();
   let sig = '', cx = 1e9, cz = 1e9, n = 0;
 
@@ -50,12 +50,12 @@ export function createRime() {
       sig = key; cx = px; cz = pz; n = 0;
       for (const m of kinds) m.count = 0;
       if (amt < 0.06) return;
-      const t = s.terrain;
+      const t = s.terrain, lite = t.region.id === 'kisokoma'; // 遠くの氷を簡単な形にするのは、社の氷が加わる中央アルプスだけ
       // 冬の決まった向きの風（北西から）の風上
       const to = windToward('snow', 'winter'), ux = -Math.sin(to), uz = -Math.cos(to), yaw = Math.atan2(ux, uz);
       const put = (x: number, y: number, z: number, len: number) => {
-        const m = kinds[n & 1];
-        if (m.count >= CAP / 2) return;
+        const m = kinds[lite && (x - px) ** 2 + (z - pz) ** 2 > 100 ? 2 : n & 1];
+        if (m.count >= m.instanceMatrix.count) return;
         const a = hash2(Math.round(x * 40), Math.round(z * 40), Math.round(y * 40) & 63), b = hash2(Math.round(z * 40), Math.round(x * 40), 7 + (Math.round(y * 30) & 63));
         E.set((a - 0.5) * 0.5 - 0.06, yaw + (b - 0.5) * 0.5, (a - 0.5) * 1.6, 'YXZ');
         const L = len * (0.55 + 0.75 * b);
@@ -131,20 +131,23 @@ export function createRime() {
       }
       // 鳥居・社・標柱・玉垣（中央アルプスの稜線）：風上を向いた面に、広さに合わせて
       const mp = crops.mesh.geometry.getAttribute('position'), mi = crops.mesh.geometry.index;
-      if (mp && mi) for (const o of frosty) {
+      // 数は 1,700 本まで（近い物から）。1 本を大きくして、見える白さは保つ
+      const lim = Math.min(CAP * 0.7, n + 1700), n0 = n;
+      if (mp && mi) for (const o of [...frosty].sort((a, b) => Math.hypot(a.x - px, a.z - pz) - Math.hypot(b.x - px, b.z - pz))) {
         const d = Math.hypot(o.x - px, o.z - pz);
-        if (d > REACH || n >= CAP * 0.7) continue;
-        const k = rimeAt(s, s.player.y, exposureAt(t, o.x, o.z)), den = d < 18 ? 210 : 70;
+        if (d > REACH || n >= lim) continue;
+        const k = rimeAt(s, s.player.y, exposureAt(t, o.x, o.z)), den = d < 18 ? 55 : 14;
         if (k < 0.06) continue;
-        for (let f = o.from; f + 2 < o.to && n < CAP * 0.7; f += 3) {
+        for (let f = o.from; f + 2 < o.to && n < lim; f += 3) {
           E1.fromBufferAttribute(mp, mi.getX(f)); E2.fromBufferAttribute(mp, mi.getX(f + 1)); E3.fromBufferAttribute(mp, mi.getX(f + 2));
           N.copy(E2).sub(E1).cross(Pp.copy(E3).sub(E1));
           const ar = N.length() / 2, face = (N.x * ux + N.z * uz) / Math.max(1e-9, ar * 2);
           if (ar < 1e-5 || face < 0.25) continue;
-          const want = Math.min(400, ar * den), num = Math.floor(want) + (hash2(f, 5, 43) < want % 1 ? 1 : 0);
-          for (let j = 0; j < num; j++) { A.copy(E1); D.copy(E2); F.copy(E3); onFace(f, j, k * 0.62); }
+          const want = Math.min(180, ar * den), num = Math.floor(want) + (hash2(f, 5, 43) < want % 1 ? 1 : 0);
+          for (let j = 0; j < num; j++) { A.copy(E1); D.copy(E2); F.copy(E3); onFace(f, j, k * (d < 18 ? 1.05 : 1.4)); }
         }
       }
+      const lim0 = n > n0 ? Math.max(n + 800, 3200) : 0;
       // 稜線の岩・道のまわりの石・岩壁の岩：近い物から
       const cp = crops.mesh.geometry.getAttribute('position'), ci = crops.mesh.geometry.index;
       const todo: { d: number; q: THREE.InstancedMesh | null; i: number }[] = [];
@@ -158,6 +161,8 @@ export function createRime() {
       todo.sort((p, q) => p.d - q.d);
       for (const { d, q, i } of todo) {
         if (n >= CAP) break;
+        // 社や鳥居のある所では、遠い岩の氷を減らして、全部の数を増やさない
+        if (lim0 && n > lim0) break;
         if (!q) {
           const c = crops.list[i], k = rimeAt(s, s.player.y, exposureAt(t, c.x, c.z)), tries = Math.min(d < 16 ? 160 : 40, (d < 16 ? 60 : 16) * c.s);
           for (let j = 0; j < tries; j++) {

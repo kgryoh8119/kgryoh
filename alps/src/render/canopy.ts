@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { COVER } from '../sim/coverbands.ts';
 import { graniteAt } from '../sim/granite.ts';
 import { siteRough } from '../sim/hutplace.ts';
-import { canopyAt, clumpAt, CLUMP_SP, gritAt, LAND, LAND_LOW, landAt, landBox, talusAt, whiteOf, type Clump } from '../sim/land.ts';
+import { canopyAt, clumpAt, CLUMP_SP, gritAt, hokenRockAt, LAND, LAND_LOW, landAt, landBox, talusAt, whiteOf, type Clump } from '../sim/land.ts';
 import { smoothstep } from '../sim/noise.ts';
 import { pondNoPlant } from '../sim/ponds.ts';
 import { grassAt, leafAt } from '../sim/season.ts';
@@ -46,7 +46,7 @@ export function landTexture(t: Terrain) {
   const wh = whiteOf(t), lit = t.season.month === 10 || t.season.month === 11;
   for (let j = 0, o = 0; j < h; j++) for (let i = 0; i < w; i++, o += 4) {
     const x = B.x0 + (i + 0.5) * TX, z = B.z0 + (j + 0.5) * TX, m = Math.round(z / cell) * nx + Math.round(x / cell), g = t.ground[m], y = t.h[m];
-    if (g !== S.WATER && g !== S.FOREST && y > 2560 && !pondNoPlant(t.ponds, x, z, 1.5)) grit[j * w + i] = 255 * gritAt(t, x, z) * (1 - smoothstep(0.35, 0.8, t.snow[m]));
+    if (g !== S.WATER && g !== S.FOREST && y > 2560 && !pondNoPlant(t.ponds, x, z, 1.5)) grit[j * w + i] = 255 * gritAt(t, x, z) * (1 - 0.85 * hokenRockAt(t, x, z)) * (1 - smoothstep(0.35, 0.8, t.snow[m]));
     let a = g === S.WATER || g === S.FOREST && t.shrub?.[m] !== COVER.LOW || pondNoPlant(t.ponds, x, z, 1.5) ? 0 : Math.min(1, Math.min(i, j, w - 1 - i, h - 1 - j) / 14) * smoothstep(LAND_LOW, LAND_LOW + 40, y);
     if (a > 0) {
       const sl = Math.hypot(t.h[m + 1] - t.h[m - 1], t.h[m + nx] - t.h[m - nx]) / (2 * cell);
@@ -147,28 +147,28 @@ export function createCanopy(): Canopy {
   }
 
   // 低い落葉樹の葉と枝：足もとのまわりの株にだけ、葉の見える形をかぶせる。葉のない時期は枝だけ（少し遠くまで）
-  const inst = (bare: boolean, cap: number) => {
-    const m = new THREE.InstancedMesh(thicketGeo(bare), patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { key: 'sprig', fade: true, fadeR: 0.5 }), cap);
+  const inst = (bare: boolean, cap: number, far = false) => {
+    const m = new THREE.InstancedMesh(thicketGeo(bare, far), patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { key: 'sprig', fade: true, fadeR: 0.5 }), cap);
     m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); m.count = 0; m.frustumCulled = false; m.receiveShadow = true; m.layers.set(LAYER_NEAR); group.add(m);
     return m;
   };
-  const leafy = inst(false, 150), twigs = inst(true, 900), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), V = new THREE.Vector3(), col = new THREE.Color();
+  const leafy = inst(false, 150), twigs = inst(true, 300), thin = inst(true, 900, true), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), V = new THREE.Vector3(), col = new THREE.Color();
   let lk = '', lq = 0, lx = 1e9, lz = 1e9;
   function sprigs(t: Terrain, px: number, pz: number, surf: (x: number, z: number) => number, inNear: (x: number, z: number, m?: number) => boolean, q: number) {
-    leafy.count = twigs.count = 0;
+    leafy.count = twigs.count = thin.count = 0;
     const R0 = 5 + 9 * q, R1 = (20 + 26 * q) * (whiteOf(t) ? 1.9 : 1);
     for (let j = Math.floor((pz - R1) / CLUMP_SP); j <= (pz + R1) / CLUMP_SP; j++) for (let i = Math.floor((px - R1) / CLUMP_SP); i <= (px + R1) / CLUMP_SP; i++) {
       const c = clumpAt(t, i, j), d = c && !c.pine ? Math.hypot(c.x - px, c.z - pz) : 1e9;
       if (!c || d > R1 || !inNear(c.x, c.z, 3)) continue;
-      const y = t.h[Math.round(c.z / t.cell) * t.nx + Math.round(c.x / t.cell)], q1 = hash2(Math.round(c.x * 10), Math.round(c.z * 10), 631), q2 = hash2(Math.round(c.x * 10), Math.round(c.z * 10), 632), f = leafCol(t, y, q1, q2), bare = f.leaf < 0.35, m = bare ? twigs : leafy;
+      const y = t.h[Math.round(c.z / t.cell) * t.nx + Math.round(c.x / t.cell)], q1 = hash2(Math.round(c.x * 10), Math.round(c.z * 10), 631), q2 = hash2(Math.round(c.x * 10), Math.round(c.z * 10), 632), f = leafCol(t, y, q1, q2), bare = f.leaf < 0.35, m = !bare ? leafy : d < 15 && twigs.count < 300 ? twigs : thin;
       if ((!bare && d > R0) || m.count >= m.instanceMatrix.count) continue;
       const w = c.r * 2.1 * (bare ? 1 : 0.86 + 0.14 * Math.min(1, (R0 - d) / 3));
       M.compose(P.set(c.x, surf(c.x, c.z) - 0.05, c.z), Q.setFromAxisAngle(UP, q1 * 40), V.set(w, (c.h * 1.1) / 0.56, w)); m.setMatrixAt(m.count, M);
       m.setColorAt(m.count++, col.setRGB(...(bare ? TWIG : f.c)).multiplyScalar(1.05 + 0.25 * q2));
     }
-    for (const m of [leafy, twigs]) { m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; m.instanceColor!.needsUpdate = true; }
+    for (const m of [leafy, twigs, thin]) { m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; m.instanceColor!.needsUpdate = true; }
   }
-  const clear = () => { sheets.forEach(drop); leafy.count = twigs.count = 0; leafy.visible = twigs.visible = false; lk = ''; };
+  const clear = () => { sheets.forEach(drop); leafy.count = twigs.count = thin.count = 0; leafy.visible = twigs.visible = thin.visible = false; lk = ''; };
 
   return {
     group,

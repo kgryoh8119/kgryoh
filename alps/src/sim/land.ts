@@ -3,6 +3,7 @@
 import { COVER } from './coverbands.ts';
 import { COVER_GRID } from './covergrid.ts';
 import { wetNoPlant } from './falls.ts';
+import { fineWeight } from './finedem.ts';
 import { graniteAt } from './granite.ts';
 import { siteRough } from './hutplace.ts';
 import { smoothstep } from './noise.ts';
@@ -57,6 +58,15 @@ const bandCell = (b: Band, x: number, z: number) => { const i = Math.round((x - 
 export const talusAt = (t: Terrain, x: number, z: number): number => { const b = bandOf(t); return b ? (bandCell(b, x, z) & 127) / 127 : 0; };
 /** 道の両わきに岩壁が迫る所か */
 export const cragAt = (t: Terrain, x: number, z: number): boolean => { const b = bandOf(t); return !!b && bandCell(b, x, z) > 127; };
+
+/** 宝剣岳の岩場（鎖場の道の両わき 12 m ほど）の濃さ（0〜1）。平らな砂れきの分岐では 0 */
+export function hokenRockAt(t: Terrain, x: number, z: number): number {
+  if (t.region.id !== 'kisokoma' || !t.ridge) return 0;
+  const f = fineWeight(t.ridge, x, z);
+  if (f < 0.2) return 0;
+  const m = t.marks?.things.find((q) => q.kind === 'himon');
+  return smoothstep(0.2, 0.6, f) * smoothstep(15, 9, trailDistAt(t, x, z)) * (m ? smoothstep(9, 17, Math.hypot(x - m.x, z - m.z)) : 1);
+}
 
 /** 区分の入っている四角（m）。ない山域は null */
 export function landBox(t: Terrain): { x0: number; z0: number; x1: number; z1: number } | null {

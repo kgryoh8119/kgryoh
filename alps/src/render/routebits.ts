@@ -429,7 +429,7 @@ export function buildRouteBit(b: Buf, q: RouteBit, surf: Surf, near: boolean, wi
     }
     case 'pegs': {
       // コの字の鉄：幅 30 cm、斜面に沿って左右へ少しずらす
-      const n = q.h ?? 5, RU = C(118, 72, 50);
+      const n = q.h ?? 5, RU = q.look === 'yellow' ? C(196, 104, 48) : C(118, 72, 50); // 宝剣岳だけ、色あせた橙（2025 年 8 月の記録の写真）
       for (let i = 0; i < n; i++) {
         const d = L - (q.len * (i + 0.5)) / n, o = i % 2 ? 0.17 : -0.17, h = (e: number) => P(e, g(e, d) + 0.14, d + 0.1), k = (e: number) => P(e, g(e, d - 0.05) - 0.04, d - 0.06);
         const p = h(o - 0.15), r = h(o + 0.15); b.bar(p, r, 0.013, RU); b.bar(k(o - 0.15), p, 0.012, RU); b.bar(k(o + 0.15), r, 0.012, RU);
@@ -685,7 +685,7 @@ function signOf(q: RouteBit): { mesh: Sign; y: number; d: number } | null {
   if (q.kind === 'hyochu') {
     const t = [...(q.text ?? '')];
     if (q.look === 'white') { const h = (q.h ?? 3.3) - 0.5; return { mesh: new THREE.Mesh(new THREE.PlaneGeometry(0.36, h), canvas(96, 720, (g) => { g.fillStyle = '#e2e0d8'; g.fillRect(0, 0, 96, 720); g.fillStyle = '#1b1916'; const s = Math.min(82, 700 / t.length); g.font = `bold ${s}px ${BRUSH}`; t.forEach((c, i) => g.fillText(c, 48, 360 + (i - (t.length - 1) / 2) * s * 1.04)); }, 'rb-hyochu')), y: 0.4 + h / 2, d: 0.079 }; }
-    return { mesh: new THREE.Mesh(new THREE.PlaneGeometry(0.24, 1.8), canvas(72, 540, (g) => { g.fillStyle = q.look === 'gray' ? '#8f887c' : '#cdbf9f'; g.fillRect(0, 0, 72, 540); g.fillStyle = '#1f1b16'; const s = Math.min(64, 520 / t.length); g.font = `bold ${s * 0.92}px ${FONT}`; t.forEach((c, i) => g.fillText(c, 36, 270 + (i - (t.length - 1) / 2) * s)); }, 'rb-hyochu')), y: 1.3, d: 0.134 };
+    return { mesh: new THREE.Mesh(new THREE.PlaneGeometry(0.24, 1.8), canvas(72, 540, (g) => { g.fillStyle = q.look === 'gray' ? '#8f887c' : '#cdbf9f'; g.fillRect(0, 0, 72, 540); g.fillStyle = '#1f1b16'; const s = Math.min(64, 520 / t.length); g.font = `bold ${s * 0.92}px ${q.look === 'gray' ? BRUSH : FONT}`; t.forEach((c, i) => g.fillText(c, 36, 270 + (i - (t.length - 1) / 2) * s)); }, 'rb-hyochu')), y: (q.h ?? 2.3) - 1, d: 0.134 };
   }
   if (q.kind === 'trisign') {
     // 三角の板に収まるように、上は小さく 2 行

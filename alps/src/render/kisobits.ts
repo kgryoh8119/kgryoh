@@ -52,7 +52,7 @@ export function buildKisoBit(b: Buf, q: RouteBit, T: BitTools, near: boolean): b
       }
       // 白木の四角い標柱。頭は四角すい
       b.box(P(0, y + (q.h ?? 2.3) / 2 - 0.15, 0), side(0.13), up((q.h ?? 2.3) / 2 + 0.15), fwd(0.13), q.look === 'gray' ? OLD : PALE);
-      { const h = y + (q.h ?? 2.3), t = P(0, h + 0.14, 0), k = ([[-0.13, 0.13], [0.13, 0.13], [0.13, -0.13], [-0.13, -0.13]] as const).map(([u, v]) => P(u, h, v)); for (let i = 0; i < 4; i++) b.tri(k[i], k[(i + 1) % 4], t, q.look === 'gray' ? OLD : PALE, 0.9 + 0.04 * i); }
+      { const h = y + (q.h ?? 2.3), t = P(0, h + (q.look === 'gray' ? 0.2 : 0.14), 0), k = ([[-0.13, 0.13], [0.13, 0.13], [0.13, -0.13], [-0.13, -0.13]] as const).map(([u, v]) => P(u, h, v)); for (let i = 0; i < 4; i++) b.tri(k[i], k[(i + 1) % 4], t, q.look === 'gray' ? OLD : PALE, 0.9 + 0.04 * i); }
       for (let i = 0; i < 6; i++) { const a = i * 1.05, o = Math.cos(a) * 0.3, d = Math.sin(a) * 0.3; stone(b, P(o, g(o, d) + 0.05, d), 0.13, 0.11, 0.12, a, shade(GRAN, 0.85 + 0.2 * hash2(S, i, 6)), S + i); }
       return true;
     case 'marutorii': {

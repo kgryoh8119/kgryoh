@@ -12,7 +12,7 @@ import { graniteAt } from '../sim/granite.ts';
 import { sugoStone, sugoTuft } from '../sim/sugoroku.ts';
 import { S, V, F, heightAt, heightBase, detailAt, type Terrain } from '../sim/terrain.ts';
 import { APRON, edgeCell, outDist, outsideY } from '../sim/outside.ts';
-import { dustOf, whiteOf } from '../sim/land.ts';
+import { dustOf, hokenRockAt, whiteOf } from '../sim/land.ts';
 import { townMap } from '../sim/landmarks.ts';
 import { kappaPaved, kappaShore, type Shore } from '../sim/kappabashi.ts';
 import { flowNow } from '../sim/water.ts';
@@ -233,6 +233,8 @@ const komaTone = (t: Terrain, x: number, z: number): RGB => {
 };
 /** 双六岳の台地の、灰色の小石 */
 const SHINGLE: RGB = C(150, 144, 133);
+/** 宝剣岳の岩場の足もと */
+const CRAG: RGB = C(150, 147, 139);
 /** 踏まれた砂れき（花こう岩・砂利）の色 */
 const BARE = C(174, 166, 150);
 /** 前庭の色：BARE に掛ける（暗めで、少し土の色） */
@@ -517,6 +519,9 @@ export function createGround(): Ground {
       // 燕岳：格子の色を混ぜるだけだとハイマツの島のふちがぼやけるので、足もとは細かく決める
       const gr = open > 0 ? graniteAt(tt, pos[o], pos[o + 2]) * open : 0, sand = gr > 0 && tt.region.id === 'kisokoma' ? komaTone(tt, pos[o], pos[o + 2]) : GRANITE;
       if (gr > 0) for (let q = 0; q < 3; q++) acc[q] += (sand[q] * (0.96 + 0.07 * tt.noiseB(pos[o] / 2.7, pos[o + 2] / 2.7)) - acc[q]) * smoothstep(0.3, 0.6, gr) * 0.9;
+      // 鎖場の道の足もとは、土でなく灰色の岩
+      const cg = open > 0 ? hokenRockAt(tt, pos[o], pos[o + 2]) * open : 0;
+      if (cg > 0) { const k1 = 0.86 + 0.2 * tt.noiseB(pos[o] / 1.4, pos[o + 2] / 1.4) + 0.1 * tt.noiseA(pos[o] / 5, pos[o + 2] / 5); for (let q = 0; q < 3; q++) acc[q] += (CRAG[q] * k1 - acc[q]) * 0.85 * cg; }
       const sg = open > 0 ? sugoStone(tt, pos[o], pos[o + 2]) * open : 0;
       if (sg > 0) { const tf = 0.07 + 0.65 * sugoTuft(tt, pos[o], pos[o + 2]), gc = pal.at(pos[o + 1]).meadow, k1 = 0.93 + 0.13 * tt.noiseB(pos[o] / 2.1, pos[o + 2] / 2.1); for (let q = 0; q < 3; q++) acc[q] += (SHINGLE[q] * k1 * (1 - tf) + gc[q] * tf - acc[q]) * smoothstep(0.3, 0.6, sg) * 0.92; }
       // 河童橋・明神橋のまわり：岸の線は 15 m 格子より細かく決める（水・川原の白い石・石積みの土手・岸の草）

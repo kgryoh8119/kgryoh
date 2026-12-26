@@ -25,6 +25,7 @@ import { graniteAt, graniteRidge } from '../sim/granite.ts';
 import { sugoRidge, sugoStone } from '../sim/sugoroku.ts';
 import { mayTread } from '../sim/yards.ts';
 import { hash2, treesNear } from '../sim/trees.ts';
+import { hokenRockAt } from '../sim/land.ts';
 import { chainLook, ladderLook } from '../sim/ridgegear.ts';
 import { FORMS, TWIN_HALF, TWIN_OFF, wayAt, wayHalf, type Way } from '../sim/ways.ts';
 import { CUT_HALF, POLE_GAP, snowPathAt, snowSink } from '../sim/snowpath.ts';
@@ -97,6 +98,8 @@ const C = (r: number, g: number, b: number) => new THREE.Color().setRGB(r / 255,
 const SOIL = [C(98, 78, 56), C(112, 94, 68), C(132, 124, 110), C(138, 130, 120), C(200, 194, 180), C(228, 230, 236)];
 /** 砕けた白っぽい石・石まじりの土・川原の砂 */
 const GRANITE = C(170, 166, 156);
+/** 宝剣岳の鎖場の踏み面：土でなく灰色の岩 */
+const CRAG_WAY = C(152, 148, 140);
 const PALE = C(186, 178, 160), GRIT = C(140, 128, 110), SAND = C(160, 150, 128), CONC = C(158, 156, 150), STONY = C(128, 124, 114), SLAB = C(134, 132, 126), SLAB_BR = C(148, 122, 102), DEBRIS = C(186, 180, 168), PATH_SAND = C(206, 197, 176), SHINGLE_WAY = C(160, 148, 128), EARTH = C(126, 98, 70);
 /** 富士山の溶岩と砂れきの道 */
 /** 富士山の、踏まれた砂れき */
@@ -459,6 +462,8 @@ export function buildTrailDetail(
     // ---- 横の幅（ギザギザ）と頂点
     const hw = new Float64Array(n);
     type PV = { k: number; y: number; c: THREE.Color; riser: boolean };
+    // 宝剣岳の岩場では、道のふちも草の色にしない
+    const edgeOf = (q: number, z: number) => { const k = z !== Z.SNOW ? hokenRockAt(t, X[q], Zs[q]) : 0; return k > 0 ? EDGES[z].clone().lerp(CRAG_WAY, k) : EDGES[z]; };
     const prof: PV[] = [];
     for (let q = 0; q < n; q++) {
       const zn = zones[q].zone;
@@ -468,6 +473,8 @@ export function buildTrailDetail(
       if (onSnow[q]?.cut) c.lerp(CUT_SNOW, 0.75 + 0.25 * n1(SS[q] * 0.35, seed + 13));
       if (w?.conc && zn !== Z.SNOW) c.lerp(CONC, 0.94);
       if (w?.earth && w.form === 'path' && zn !== Z.SNOW) c.lerp(EARTH, 0.85);
+      const hk = zn !== Z.SNOW ? hokenRockAt(t, X[q], Zs[q]) : 0;
+      if (hk > 0) c.lerp(CRAG_WAY, 0.75 * hk);
       if (shingle[q] > 0.3 && zn !== Z.SNOW) c.lerp(SHINGLE_WAY, 0.8 * shingle[q]);
       if (w?.pale && w.form === 'path' && zn !== Z.SNOW) c.lerp(PATH_SAND, white[q] > 0.4 ? 0.92 : 0.6);
       if (w && zn !== Z.SNOW && w.form !== 'path') {
@@ -496,7 +503,7 @@ export function buildTrailDetail(
       const wr = W * (even ? 1 : rocky ? 0.8 + 0.6 * n1(SS[q] * 1.6, seed + 2) : 0.72 + vary * n1(SS[q] * 0.9, seed + 2));
       hw[q] = Math.max(wl, wr) + 0.05;
       const zn = zones[q].zone;
-      const wf = way[q]?.form, edgeC = white[q] > 0.4 && zn !== Z.SNOW ? PATH_SAND : zn !== Z.SNOW && way[q]?.ruddy ? DEBRIS : zn !== Z.SNOW && zn !== Z.ROCK && (wf === 'sand' || wf === 'steps' || wf === 'scree') ? EDGES[Z.HAIMATSU].clone().lerp(SAND, 0.6) : EDGES[chain[q] ? Z.ROCK : zn];
+      const wf = way[q]?.form, edgeC = white[q] > 0.4 && zn !== Z.SNOW ? PATH_SAND : zn !== Z.SNOW && way[q]?.ruddy ? DEBRIS : zn !== Z.SNOW && zn !== Z.ROCK && (wf === 'sand' || wf === 'steps' || wf === 'scree') ? EDGES[Z.HAIMATSU].clone().lerp(SAND, 0.6) : edgeOf(q, chain[q] ? Z.ROCK : zn);
       const gully = zn === Z.SNOW ? 0 : 0.035;
       const offs = [-wl - Math.min(wl * 0.45, 0.3), -wl, -wl * 0.38, wr * 0.38, wr, wr + Math.min(wr * 0.45, 0.3)];
       for (let s = 0; s < nv; s++) {
