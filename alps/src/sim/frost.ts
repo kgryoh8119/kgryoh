@@ -26,7 +26,7 @@ export const litterFresh = (se: Day, y: number) => { const d = dayOfYear(se.mont
 export function litterField(t: Terrain): ((x: number, z: number) => [number, number]) | null {
   const se = t.season, vs = t.region.vegShift * 0.5, B = Array.from({ length: 41 }, (_, i) => litterOf(se, i * 100 + vs)), L = Array.from({ length: 41 }, (_, i) => litterOf(se, i * 100 + vs, 12));
   if (Math.max(...B) < 0.02 && Math.max(...L) < 0.02) return null;
-  const { nx, nz, cell, ground, veg, h, flags } = t, alps = t.region.id === 'alps' || t.region.id === 'tanigawa';
+  const { nx, nz, cell, ground, veg, h, flags } = t, alps = t.region.alpine || t.region.id === 'tanigawa';
   const at = (T: number[], y: number) => { const f = clamp(y / 100, 0, 39.99), i = Math.floor(f); return T[i] + (T[i + 1] - T[i]) * (f - i); };
   return (x, z) => {
     const fx = clamp(x / cell, 0, nx - 1.001), fz = clamp(z / cell, 0, nz - 1.001), ix = Math.floor(fx), iz = Math.floor(fz), u = fx - ix, v = fz - iz;
@@ -64,7 +64,7 @@ export const newFrost = (): Frost => ({ shade: 0, sun: 0, rime: 0, pillar: 0, mu
 /** 晴れた静かな夜は、草や木の床が空気より 4℃ ほど冷える。上高地の谷の底は、冷えた空気がたまってさらに 3℃ 低い（推定） */
 const cool = (region: string, y: number) => (region === 'alps' ? 7 - 3 * smoothstep(1550, 1900, y) : 4);
 /** 霧氷が木に付く下の端の標高：森の境から 200 m ほど下。低い高尾では付かない */
-export const rimeLine = (region: string) => ({ alps: 2200, tanigawa: 1300, fuji: 2200, tanzawa: 1300 } as Record<string, number>)[region] ?? 1e5;
+export const rimeLine = (region: string) => ({ alps: 2200, kisokoma: 2200, tanigawa: 1300, fuji: 2200, tanzawa: 1300 } as Record<string, number>)[region] ?? 1e5;
 const soily = (region: string) => region === 'takao' || region === 'tanzawa';
 
 /** 前の夜が晴れて静かだったときの、朝の霜 */

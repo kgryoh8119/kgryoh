@@ -43,7 +43,7 @@ export function addPracticePlaces(t: Terrain, raw: RawPlace[]) {
       // 地図で読んだ点から、すぐまわり（40 m）のいちばん高い所へ
       const [x0, z0] = xz(q);
       let x = x0, z = z0, best = heightBase(t, x0, z0);
-      for (let dz = -40; dz <= 40; dz += 5) for (let dx = -40; dx <= 40; dx += 5) {
+      if (!q.fine) for (let dz = -40; dz <= 40; dz += 5) for (let dx = -40; dx <= 40; dx += 5) {
         if (dx * dx + dz * dz > 1600) continue;
         const y = heightBase(t, x0 + dx, z0 + dz);
         if (y > best) { best = y; x = x0 + dx; z = z0 + dz; }

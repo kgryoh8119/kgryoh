@@ -8,6 +8,7 @@ import type { ZoneDef } from './zones.ts';
 import type { PlaceKind } from './terrain.ts';
 import type { RegionId } from './regions.ts';
 import { FUJI } from './fuji.ts';
+import { KISOKOMA } from './kisokoma.ts';
 
 /** 塔ノ岳の山頂（OpenStreetMap の点）。広場の物はここからの東・南 m で置く（tonodake.ts） */
 export const TONO_AT: [number, number] = [35.45407, 139.163317];
@@ -24,7 +25,8 @@ export interface At {
 export interface PracticeRegion {
   id: Exclude<RegionId, 'alps'>;
   /** 山頂。map は地図の注記の名前（違うとき）。open は木のない広場・草地の半径（m、推定） */
-  peaks: (PeakDef & At & { kana?: string; map?: string; open?: number })[];
+  /** fine：頂のまわりに細かい標高（ridge.ts・routedem.ts）があるので、fitPeaks で高さを合わせない。点は書いた座標のまま */
+  peaks: (PeakDef & At & { kana?: string; map?: string; open?: number; fine?: true })[];
   /** 小屋・茶屋（避難小屋は shelter） */
   /** box は空中写真の屋根から決めた外形（at から東・南 m、長さ・幅、長い辺の方位。at がなければ塔ノ岳の山頂の点から）。地理院の外形の代わりに使う */
   huts: (HutInfo & At & { kind?: 'hut' | 'shelter'; map?: string; box?: { at?: [number, number]; dx: number; dz: number; L: number; W: number; az: number } })[];
@@ -366,6 +368,6 @@ const TANIGAWA: PracticeRegion = {
   ],
 };
 
-export const PRACTICE: PracticeRegion[] = [TAKAO, TANZAWA, TANIGAWA, FUJI];
+export const PRACTICE: PracticeRegion[] = [TAKAO, TANZAWA, TANIGAWA, FUJI, KISOKOMA];
 
 export const practiceOf = (id: RegionId): PracticeRegion | undefined => PRACTICE.find((r) => r.id === id);

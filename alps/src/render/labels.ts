@@ -126,7 +126,7 @@ export function createLabels(host: HTMLElement): Labels {
       const { lonW, latN, mLat, mLon } = nt.meta;
       for (const [name, lat, lon, alt] of FAR_PEAKS) {
         let x = (lon - lonW) * mLon, z = (latN - lat) * mLat;
-        if (x > 0 && z > 0 && x < nt.width && z < nt.depth) continue;
+        if (x > 0 && z > 0 && x < nt.width && z < nt.depth) continue; // その山域では、手前の地形の山と重ねない
         // 近くの最も高い所へ寄せる
         const r = Math.hypot(x - nt.width / 2, z - nt.depth / 2) < 40000 ? mid : far;
         let best = -1, bx = x, bz = z;

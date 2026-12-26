@@ -11,6 +11,8 @@ const REGION_SNOW: Record<RegionId, { line: number; per: number; base: number; k
   tanigawa: { line: 300, per: 3.0, base: 0.25, k: [950, 1250], on: -700 },
   fuji: { line: 1600, per: 0.9, base: 0.25, k: [2400, 2900], on: 200 },
   tanzawa: { line: 1150, per: 0.6, base: 0.05, k: [1300, 1500], on: 200 },
+  // 積もり始める 1,000 m と、上がるごとの深さは、千畳敷の案内の雪に合わせた（4 章で確かめる。推定）
+  kisokoma: { line: 1000, per: 2.25, base: 0.25, k: [1850, 2150], on: 0 },
   takao: null,
 };
 

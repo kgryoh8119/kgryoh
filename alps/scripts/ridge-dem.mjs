@@ -1,6 +1,7 @@
 // 岩稜（大キレット・北穂・涸沢岳・奥穂・ジャンダルム・前穂・西穂・独標）の細かい地形を、
 // 国土地理院の DEM1A（航空レーザ測量・1 m 格子）から作る。DEM1A が欠ける点は DEM5A で補う
-//   node scripts/ridge-dem.mjs [キャッシュの置き場所]
+//   node scripts/ridge-dem.mjs [キャッシュの置き場所] [kisokoma]
+// kisokoma は宝剣岳（中央アルプス）。1 m 標高のない南の端（北緯 35.7800 より南）は DEM5A
 // 出力：src/sim/ridgedem.ts（稜線の道の両側 72 m、3 m 間隔。足もとの地面を描く網目と同じ点）
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { deflateSync } from 'fflate';
@@ -8,11 +9,13 @@ import { PNG } from 'pngjs';
 
 const CACHE = process.argv[2] ?? '.cache/gsi';
 mkdirSync(CACHE, { recursive: true });
-const J = JSON.parse(readFileSync('public/data/alps/core.json', 'utf8'));
+const KISO = process.argv[3] === 'kisokoma', REGION = KISO ? 'kisokoma' : 'alps', OUT = KISO ? 'src/sim/ridgedem-kisokoma.ts' : 'src/sim/ridgedem.ts';
+const J = JSON.parse(readFileSync(`public/data/${REGION}/core.json`, 'utf8'));
 const D = JSON.parse(readFileSync('data/sources/north-alps-spots.json', 'utf8'));
-const STEP = 3, R = 72;
+const STEP = 3, R = KISO ? 96 : 72;
 const X = (lon) => (lon - J.lonW) * J.mLon, Z = (lat) => (J.latN - lat) * J.mLat;
-const lines = ['daikiretto', 'okuho_saiho', 'kitaho_hotaka', 'tsurione'].map((id) => D.routes.find((r) => r.id === id).polyline.map(([la, lo]) => [X(lo), Z(la)]));
+const lines = KISO ? [JSON.parse(readFileSync('data/sources/kisokoma-lines.json', 'utf8')).path[41].map(([la, lo]) => [X(lo), Z(la)])]
+  : ['daikiretto', 'okuho_saiho', 'kitaho_hotaka', 'tsurione'].map((id) => D.routes.find((r) => r.id === id).polyline.map(([la, lo]) => [X(lo), Z(la)]));
 
 const tiles = new Map();
 let fetched = 0;
@@ -95,7 +98,7 @@ for (const p of J.places.filter((p) => PK[p.name])) {
   console.log(p.name, '公表', PK[p.name], '3 m 格子の最高', m / 10, 'ずれ', Math.round(mx - p.x), Math.round(mz - p.z));
 }
 const b64 = Buffer.from(zip).toString('base64').match(/.{1,200}/g).map((s) => `'${s}'`).join(' +\n  ');
-writeFileSync('src/sim/ridgedem.ts', `// 自動生成（scripts/ridge-dem.mjs）。手で直さない
+writeFileSync(OUT, `// 自動生成（scripts/ridge-dem.mjs）。手で直さない
 // 岩稜の道の両側 ${R} m の標高（3 m 間隔、0.1 m 単位）。出典：国土地理院（標高タイル DEM1A）
 export const RIDGE_DEM = { x0: ${x0}, z0: ${z0}, nx: ${nx}, nz: ${nz}, step: ${STEP}, count: ${count}, runs: ${runs.length}, b64:
   ${b64} };

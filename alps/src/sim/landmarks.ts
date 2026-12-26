@@ -379,6 +379,7 @@ const PEAK_R = 40, FIT_R = 110;
 export function fitPeaks(h: Float32Array, J: Pick<CoreJson, 'region' | 'nx' | 'nz' | 'cell' | 'lonW' | 'latN' | 'mLon' | 'mLat'>) {
   const t = { h, nx: J.nx, nz: J.nz, cell: J.cell, patch: null, way: [] } as unknown as Terrain;
   for (const p of practiceOf(J.region as RegionId)?.peaks ?? []) {
+    if (p.fine) continue;
     const x0 = (p.lon - J.lonW) * J.mLon, z0 = (J.latN - p.lat) * J.mLat;
     for (let pass = 0; pass < 2; pass++) {
       let x = x0, z = z0, best = -Infinity;

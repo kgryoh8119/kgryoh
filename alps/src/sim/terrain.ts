@@ -333,10 +333,10 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
     rev: 0,
   };
   // 岩稜：細かい標高を入れ、地図の道を稜線・岩棚へ寄せる
-  const rg = alps ? buildRidge(h, nx, nz, cell, (x, z) => heightBase(t, x, z), J.lines.path, J.places, pinnedLine) : null;
+  const rg = buildRidge(region.id, h, nx, nz, cell, (x, z) => heightBase(t, x, z), J.lines.path, J.places, pinnedLine);
   // 線を寄せたあとも、ハシゴの両端が道の点になるように入れ直す
-  if (rg) cutRisers(rg.paths);
-  const PL = rg?.places ?? J.places, PATH = alps ? (rg?.paths ?? J.lines.path).map((l) => warpPath(yokPath(tasPath(l)), shiNear, shiWarp)) : region.id === 'fuji' ? J.lines.path.map((l) => fujiPath(l as [number, number][])) : J.lines.path;
+  if (rg && alps) cutRisers(rg.paths);
+  const PL = rg?.places ?? J.places, PATH = alps ? (rg?.paths ?? J.lines.path).map((l) => warpPath(yokPath(tasPath(l)), shiNear, shiWarp)) : region.id === 'fuji' ? J.lines.path.map((l) => fujiPath(l as [number, number][])) : rg?.paths ?? J.lines.path;
   t.ridge = rg?.ridge ?? null;
   // 2 つのルートの道ぞい：地面を 1 m 標高（3 m 間隔）に
   const refitWay = buildRouteGround(h, nx, nz, cell, (x, z) => heightBase(t, x, z), region.id, t.way);
@@ -522,7 +522,7 @@ function classifyGround(t: Terrain) {
 
 /** 地形の凸凹の大きさ（周りより高い尾根ほど風が強い） */
 function computeExposure(t: Terrain) {
-  const { nx, nz, h, ground, exposure } = t, alps = t.region.id === 'alps';
+  const { nx, nz, h, ground, exposure } = t, alps = !!t.region.alpine;
   const shift = t.region.vegShift;
   const W = nx + 1;
   const sat = new Float64Array(W * (nz + 1));

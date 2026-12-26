@@ -4,7 +4,7 @@
 import { SEASONS, type SeasonDef, type SeasonId } from './season.ts';
 import { LOW_THUNDER, type Storms, type WeatherKind } from './weather.ts';
 
-export type RegionId = 'alps' | 'takao' | 'tanzawa' | 'tanigawa' | 'fuji';
+export type RegionId = 'alps' | 'takao' | 'tanzawa' | 'tanigawa' | 'fuji' | 'kisokoma';
 
 export interface RegionDef {
   id: RegionId;
@@ -35,6 +35,8 @@ export interface RegionDef {
   vegShift: number;
   /** 森林限界より上：ハイマツ（北アルプス）か、ササの草原（谷川岳）か、溶岩と砂れき（富士山。ハイマツは生えていない） */
   above: 'haimatsu' | 'sasa' | 'lava';
+  /** 高い山（森林限界より上を歩く本番の山域）の見た目と決まり：木の低くなり方、ハイマツの根もとの草木、霜、動物、小屋の形、計画書の届け出など。上高地や槍だけの物は id で見る */
+  alpine?: true;
   /** 高山病の強い山域：登る速さと、体の慣れで決める（physio.ts） */
   thinAir?: boolean;
   /** この高さ（m）より下のゆるい所は、町と畑で森ではない（地図の植生は町の中まで広がって入るため。推定） */
@@ -77,7 +79,7 @@ export const REGIONS: RegionDef[] = [
     // 上高地（大正池）〜明神〜徳沢〜横尾の谷。10 m の標高は谷の底で 2〜10 m 高い
     fineLine: { line: [[5250, 20500], [5590, 19920], [6400, 19600], [6755, 19378], [7900, 18950], [9311, 18985], [10200, 18330], [11430, 17640], [11440, 16670], [11800, 15500], [12230, 14430]], r: 660, blend: 210 },
     fine: [{ x0: 3900, x1: 6300, z0: 20430, z1: 22500, blend: 180 }, { x0: 11820, x1: 12525, z0: 13995, z1: 14805, blend: 90 }, { x0: 11145, x1: 11745, z0: 16365, z1: 16965, blend: 90 }], cell: 15, dem: { kind: 'dem_png', z: 14 },
-    sun: { lat: 36.33, lon: 137.68 }, vegShift: 0, above: 'haimatsu', signalY: [2250, 2950], signalDir: [1, 0], ridgeY: 2400,
+    sun: { lat: 36.33, lon: 137.68 }, vegShift: 0, above: 'haimatsu', alpine: true, signalY: [2250, 2950], signalDir: [1, 0], ridgeY: 2400,
   },
   {
     id: 'takao', name: '高尾・陣馬（練習の山）', note: 'はじめての山歩きに。高尾山口から小仏城山・景信山を通って陣馬山・和田峠まで。東京と神奈川の境の低い山',
@@ -155,6 +157,14 @@ export const REGIONS: RegionDef[] = [
         winter: { clear: 5, cloudy: 2, snow: 1.2, blizzard: 2 },
       },
     },
+  },
+  {
+    id: 'kisokoma', name: '中央アルプス', note: '千畳敷カールから木曽駒ヶ岳と宝剣岳へ。ロープウェイで 2,612 m まで上がり、白い花こう岩の稜線を歩く',
+    lonW: 137.78, lonE: 137.85, latN: 35.812, latS: 35.757,
+    // 範囲の全部に DEM5A がある（航空レーザ測量・写真測量）ので、全部を差し替える。もとの 10 m の標高は、ふちをまわりの山へつなぐ所だけ
+    fine: [{ x0: 0, x1: 6315, z0: 0, z1: 6090, blend: 90 }], cell: 15, dem: { kind: 'dem_png', z: 14 },
+    sun: { lat: 35.78, lon: 137.81 }, vegShift: 0, above: 'haimatsu', alpine: true, signalY: [2450, 2600], signalDir: [1, 0], ridgeY: 2700,
+    parkRule: '中央アルプス国定公園では、決められたテント場以外でテントは張れない（命を守るための緊急のビバークを除く）',
   },
 ];
 

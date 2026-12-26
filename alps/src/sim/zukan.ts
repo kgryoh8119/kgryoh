@@ -574,7 +574,7 @@ export function flowerAt(t: Terrain, x: number, z: number, alt: number, doy: num
   if (sp && !inBloom(sp, gone, doy)) sp = null;
   if (!sp && now > 6 && now < 10) { const q = flowerPick(hab, alt + t.region.vegShift, monthOfDoy(late), r); if (q && inBloom(q, gone, doy)) sp = q; }
   // コマクサは北アルプスの砂れき地だけに咲かせる（練習の山域では、咲くことを確かめていない）
-  return sp?.id === 'komakusa' && t.region.id !== 'alps' ? null : sp;
+  return sp?.id === 'komakusa' && !t.region.alpine ? null : sp;
 }
 
 // ---------------------------------------------------------------- 保存
@@ -779,7 +779,7 @@ export function zukanTick(s: GameState, z: ZukanSave, run: ZukanRun, dt: number,
     for (const sp of SPECIES) {
       if (!sp.ambient) continue;
       // 練習の山域では、クマタカだけ（ほかの種は標高の表が北アルプスのもの。推定）
-      if (sp.id === 'musasabi' ? t.region.id !== 'takao' : t.region.id !== 'alps' && sp.id !== 'kumataka') continue;
+      if (sp.id === 'musasabi' ? t.region.id !== 'takao' : !t.region.alpine && sp.id !== 'kumataka') continue;
       if (sp.id === 'musasabi' && s.light > 0.45) continue;
       const rate = ambientRate(sp, hab, alt, month, s);
       if (rate <= 0 || rng() > (rate * step) / 3600 * (z.e[sp.id] ? 0.4 : 1)) continue;

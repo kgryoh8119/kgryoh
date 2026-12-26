@@ -66,12 +66,13 @@ export interface Night {
   /** 街明かり：方位（北から時計回り、度）と強さ */
   glow: [number, number][];
 }
-/** 街に近い順に明るい：高尾 → 丹沢 → 富士山・谷川岳 → 北アルプス */
+/** 街に近い順に明るい：高尾 → 丹沢 → 富士山・谷川岳 → 中央アルプス → 北アルプス */
 export const NIGHT: Record<RegionId, Night> = {
   takao: { mag: 19.3, glow: [[80, 1], [140, 0.7]] },
   tanzawa: { mag: 20, glow: [[65, 0.9], [130, 0.7]] },
   fuji: { mag: 20.9, glow: [[175, 0.5], [75, 0.45]] },
   tanigawa: { mag: 21.2, glow: [[165, 0.4], [345, 0.2]] },
+  kisokoma: { mag: 21.4, glow: [[110, 0.3], [150, 0.22]] },
   alps: { mag: 21.6, glow: [[125, 0.3], [320, 0.22]] },
 };
 

@@ -676,7 +676,7 @@ export function createProps(): Props {
       putTree(tr.kind, sc, hi, near, x, y, z, rot, w, hgt, jit, tilt, snowy, gx, gz, late, cold, t.season);
     }
     // 道のわきの、細い幹と若い木（足もとのまわりだけ。軽い形で描く）
-    if (t.region.id === 'alps') {
+    if (t.region.alpine) {
       const R1 = 34 + 34 * density;
       for (let gz = Math.floor((pz - R1) / YOUNG_SP); gz <= Math.ceil((pz + R1) / YOUNG_SP); gz++) for (let gx = Math.floor((px - R1) / YOUNG_SP); gx <= Math.ceil((px + R1) / YOUNG_SP); gx++) {
         if (hash2(gx, gz, 87) > density || Math.hypot((gx + 0.5) * YOUNG_SP - px, (gz + 0.5) * YOUNG_SP - pz) > R1) continue;
@@ -718,7 +718,7 @@ export function createProps(): Props {
       if ((!bed && g !== S.SCREE && g !== S.ROCK) || trailDistAt(t, x, z) < (bed ? 0.7 : 1) + 0.6 * s || onSummitThing(t, x, z) || (!bed && gareAt(t, x, z) > 0.4) || (bed && spanWater(t.spans, x, z) !== null) || (t.sites && siteRough(t.sites, x, z) < 0.6)) continue;
       const near = inNear(x, z, 3);
       col.copy(bed ? BED_STONE[(gx * 7 + gz * 3 + k) & 3] : g === S.ROCK ? srgb(128, 120, 112) : srgb(156, 148, 136)).multiplyScalar(0.82 + 0.34 * hash2(gx, gz, 144 + k));
-      if (winter && t.region.id === 'alps') col.lerp(srgb(230, 234, 242), 0.6);
+      if (winter && t.region.alpine) col.lerp(srgb(230, 234, 242), 0.6);
       put(rocks, near, x, (near ? (surf ?? ((p, q) => heightAt(t, p, q)))(x, z) : heightBase(t, x, z)) - 0.08, z, hash2(gx, gz, 150 + k) * 7, s, s * (bed ? 1 : 0.7 + 0.5 * hash2(gx, gz, 138 + k)), s, col);
     }
     // 双六岳の台地：割れた小石が一面に（足もとのまわりだけ。当たり判定はない）
@@ -745,13 +745,13 @@ export function createProps(): Props {
       }
       const bare = hash2(gx, gz, 95) >= f.leaf || f.leaf <= 0.02, fine = near && density > 0.6 && d < 50;
       if (bare) col.copy(C(116, 92, 78));
-      else if (t.region.id === 'alps') col.copy(C(84, 122, 56)).lerp(C(146, 180, 88), f.young).lerp(q < 0.35 ? C(196, 52, 32) : q < 0.55 ? C(214, 108, 38) : q < 0.85 ? C(220, 172, 52) : C(122, 120, 58), f.turn);
+      else if (t.region.alpine) col.copy(C(84, 122, 56)).lerp(C(146, 180, 88), f.young).lerp(q < 0.35 ? C(196, 52, 32) : q < 0.55 ? C(214, 108, 38) : q < 0.85 ? C(220, 172, 52) : C(122, 120, 58), f.turn);
       else col.copy(C(88, 124, 58)).lerp(C(146, 180, 88), f.young).lerp(q < 0.6 ? C(208, 162, 58) : C(130, 118, 62), f.turn);
       col.multiplyScalar(0.8 + 0.35 * hash2(gx, gz, 99));
       if (fine) put(bare ? twigs : thicket, near, b.x, by + 0.06, b.z, q * 40, b.w, b.h, b.d, col); else put(bush, near, b.x, by, b.z, q * 40, b.w, b.h * (bare ? 0.6 : 0.85), b.d, col);
-      if (t.region.id === 'alps' && q < 0.35 && fine && hash2(gx, gz, 89) < 0.7 * berryAmt(t.doy ?? doy)) put(berry, near, b.x, by + 0.06, b.z, q * 40, b.w, b.h, b.d, col.copy(C(206, 40, 24)));
+      if (t.region.alpine && q < 0.35 && fine && hash2(gx, gz, 89) < 0.7 * berryAmt(t.doy ?? doy)) put(berry, near, b.x, by + 0.06, b.z, q * 40, b.w, b.h, b.d, col.copy(C(206, 40, 24)));
     }
-    if (t.region.id === 'alps' && !winter) {
+    if (t.region.alpine && !winter) {
       const SP3 = 3.2, berries = berryAmt(t.doy ?? dayOfYear(t.season.month, t.season.day));
       const huts = t.places.filter((p) => p.kind !== 'peak' && Math.hypot(p.x - px, p.z - pz) < R2 + 40);
       for (let gz = Math.floor((pz - R2) / SP3); gz <= Math.ceil((pz + R2) / SP3); gz++) for (let gx = Math.floor((px - R2) / SP3); gx <= Math.ceil((px + R2) / SP3); gx++) {

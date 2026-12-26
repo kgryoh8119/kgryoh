@@ -1,28 +1,41 @@
 // 岩稜の細かい地形（大キレット〜北穂〜涸沢岳〜奥穂〜ジャンダルム〜西穂独標、吊尾根・前穂）。
 // 標高は国土地理院の DEM1A（航空レーザ測量）を 3 m 間隔にしたもの（ridgedem.ts）。15 m 格子の地形との差だけを持ち、heightBase（terrain.ts）で足す。
 // 地図の登山道は実物の稜線から 10 m ほどずれる所があるので、道を歩ける所（稜線・岩棚）へ寄せ、道の幅だけ足場をならす（寄せ方・足場は推定）
-import { decodeDem, edgeDist, matchGrid, packDelta, sm, type FineDem } from './finedem.ts';
-import { RIDGE_DEM as D } from './ridgedem.ts';
+import { decodeDem, edgeDist, matchGrid, packDelta, sm, type DemPack, type FineDem } from './finedem.ts';
+import { RIDGE_DEM } from './ridgedem.ts';
+import { RIDGE_DEM as HOKEN_DEM } from './ridgedem-kisokoma.ts';
 
 type Line = [number, number][];
-const STEP = D.step;
+const STEP = RIDGE_DEM.step;
 
 /** 公表の山頂の標高（国土地理院「日本の主な山岳標高」・地形図の標高点）。3 m 間隔では頂の岩がならされるので、いちばん高い点をこの高さにする */
 export const SUMMITS: Record<string, number> = {
   北穂高岳: 3106, 涸沢岳: 3110, 奥穂高岳: 3190, ジャンダルム: 3163, 前穂高岳: 3090, 西穂高岳: 2909, 西穂独標: 2701, 間ノ岳: 2907, 天狗ノ頭: 2909,
 };
 
+/** 宝剣岳（中央アルプス）：1 m 標高（南の端は 5 m 標高）。頂の一枚岩は 2,931.2 m と出る */
+const HOKEN: Record<string, number> = { 宝剣岳: 2931 };
+
 /** 地図の山の点がずれているもの（細かい標高の頂の座標）。独標は OSM の座標（36.27254, 137.62639）のそばの 2,702 m の峰 */
 const TOP_AT: Record<string, [number, number]> = { 西穂独標: [5715, 16734] };
 /** 縦走路が頂を通る山。地図の線は 20 m ほど横を通っているので、頂へ寄せる（ジャンダルム・奥穂の頂は、実物も縦走路から少し外れる） */
 const THROUGH = ['北穂高岳', '西穂高岳', '間ノ岳', '西穂独標', '天狗ノ頭'];
 
+/** 山域ごとの岩稜 */
+const RIDGES: Record<string, { D: DemPack; summits: Record<string, number>; topAt: Record<string, [number, number]>; through: string[] }> = {
+  alps: { D: RIDGE_DEM, summits: SUMMITS, topAt: TOP_AT, through: THROUGH },
+  kisokoma: { D: HOKEN_DEM, summits: HOKEN, topAt: {}, through: ['宝剣岳'] },
+};
+
 /**
- * 岩稜の地形を作る。h（15 m 格子）は岩稜の所を細かい標高に合わせて書き換える。base は h を三次補間した高さ。
+ * 岩稜の地形を作る（岩稜のない山域は null）。h（15 m 格子）は岩稜の所を細かい標高に合わせて書き換える。base は h を三次補間した高さ。
  * 寄せた登山道と、頂に合わせた山の点も返す
  */
-export function buildRidge<P extends { name: string; kind: string; x: number; z: number }>(h: Float32Array, nx: number, nz: number, cell: number,
-  base: (x: number, z: number) => number, paths: Line[], places: P[], fixed: (L: Line) => boolean = () => false): { ridge: FineDem; paths: Line[]; places: P[]; cliffs: number[] } {
+export function buildRidge<P extends { name: string; kind: string; x: number; z: number }>(region: string, h: Float32Array, nx: number, nz: number, cell: number,
+  base: (x: number, z: number) => number, paths: Line[], places: P[], fixed: (L: Line) => boolean = () => false): { ridge: FineDem; paths: Line[]; places: P[]; cliffs: number[] } | null {
+  const R = RIDGES[region];
+  if (!R) return null;
+  const { D, summits, topAt, through } = R;
   const { h: raw, mask } = decodeDem(D), W = D.nx, H = D.nz, N = W * H;
   // 範囲のふちからの距離 → 効き方
   const e = edgeDist(D, mask);
@@ -39,10 +52,10 @@ export function buildRidge<P extends { name: string; kind: string; x: number; z:
   };
   // 山頂：いちばん高い点を公表の標高に。山の点もそこへ移す
   const outPlaces = places.map((p) => {
-    const y = p.kind === 'peak' ? SUMMITS[p.name] : undefined;
+    const y = p.kind === 'peak' ? summits[p.name] : undefined;
     if (y === undefined) return p;
     let best = -1;
-    const [px, pz] = TOP_AT[p.name] ?? [p.x, p.z];
+    const [px, pz] = topAt[p.name] ?? [p.x, p.z];
     const ci = Math.round((px - D.x0) / STEP), cj = Math.round((pz - D.z0) / STEP);
     for (let b = -8; b <= 8; b++) for (let a = -8; a <= 8; a++) {
       const k = (cj + b) * W + ci + a;
@@ -57,9 +70,9 @@ export function buildRidge<P extends { name: string; kind: string; x: number; z:
     crowns.push([best, y]);
     return { ...p, x: D.x0 + (best % W) * STEP, z: D.z0 + Math.floor(best / W) * STEP };
   });
-  const tops = outPlaces.filter((p) => p.kind === 'peak' && SUMMITS[p.name]);
-  const outPaths = snapPaths(pullToTops(paths, outPlaces.filter((p) => p.kind === 'peak' && THROUGH.includes(p.name))), T, e, tops, fixed);
-  bench(outPaths, T, e);
+  const tops = outPlaces.filter((p) => p.kind === 'peak' && summits[p.name]);
+  const outPaths = snapPaths(D, pullToTops(paths, outPlaces.filter((p) => p.kind === 'peak' && through.includes(p.name))), T, e, tops, fixed);
+  bench(D, outPaths, T, e);
   for (const [k, y] of crowns) crown(k, y); // 道をならして低くなった頂を戻す
   // 15 m 格子の点（細かい格子の点と重なる）も同じ高さに。遠くから見た形と、斜面の分け方に使う
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
@@ -108,7 +121,7 @@ function pullToTops(paths: Line[], tops: { x: number; z: number }[]): Line[] {
 }
 
 /** 細かい格子の高さ・ふちからの距離 */
-function sampler(a: Float32Array) {
+function sampler(D: DemPack, a: Float32Array) {
   return (x: number, z: number) => {
     const fx = (x - D.x0) / STEP, fz = (z - D.z0) / STEP, i = Math.floor(fx), j = Math.floor(fz);
     if (i < 0 || j < 0 || i >= D.nx - 1 || j >= D.nz - 1) return 0;
@@ -121,8 +134,8 @@ function sampler(a: Float32Array) {
  * 地図の道を、±14 m の中で歩きやすい所へ寄せる。4 m おきに、道に直角なずれ o を動的計画法で選ぶ：
  * 横に傾かない（稜線・岩棚の上）・急に上下しない・もとの線から離れすぎない・ふらつかない
  */
-function snapPaths(paths: Line[], T: Float32Array, e: Float32Array, tops: { x: number; z: number }[], fixed: (L: Line) => boolean): Line[] {
-  const hAt = sampler(T), eAt = sampler(e), DS = 4, O = 14, K = 2 * O + 1;
+function snapPaths(D: DemPack, paths: Line[], T: Float32Array, e: Float32Array, tops: { x: number; z: number }[], fixed: (L: Line) => boolean): Line[] {
+  const hAt = sampler(D, T), eAt = sampler(D, e), DS = 4, O = 14, K = 2 * O + 1;
   const ends = new Map<string, number>(), key = (p: [number, number]) => `${Math.round(p[0])},${Math.round(p[1])}`;
   // ほかの道の途中・端につながる点は動かさない
   for (const L of paths) L.forEach((p) => ends.set(key(p), (ends.get(key(p)) ?? 0) + 1));
@@ -183,8 +196,8 @@ function snapPaths(paths: Line[], T: Float32Array, e: Float32Array, tops: { x: n
 }
 
 /** 道の幅（1.6 m ほど）だけ足場をならす：道の上の高さを ±6 m でならし、わきは急な岩でもとの地形へ */
-function bench(paths: Line[], T: Float32Array, e: Float32Array) {
-  const hAt = sampler(T), eAt = sampler(e), S = new Map<number, [number, number]>();
+function bench(D: DemPack, paths: Line[], T: Float32Array, e: Float32Array) {
+  const hAt = sampler(D, T), eAt = sampler(D, e), S = new Map<number, [number, number]>();
   for (const L of paths) {
     if (!L.some((p) => eAt(p[0], p[1]) > 40)) continue;
     const Q: [number, number, number][] = [];

@@ -63,7 +63,7 @@ export function inBloom(sp: Species, gone: number, doy: number): boolean {
 /** チングルマの花のあと：綿毛（7 月下旬から）、赤い葉（9 月中旬から、雪が来るまで） */
 export function chinguAfter(t: Terrain, sp: Species, hab: string, alt: number, gone: number, doy: number, r: number): 'fluff' | 'red' | null {
   const d = ((doy - 1) % 365 + 365) % 365 + 1, y = alt + t.region.vegShift;
-  if ((t.region.id !== 'alps' && t.region.id !== 'tanigawa') || r > 0.4 || (hab !== 'wet' && hab !== 'meadow') || y < sp.alt[0] || y > sp.alt[1] || inBloom(sp, gone, d) || d < Math.max(D(7, 20), gone + 35)) return null;
+  if ((!t.region.alpine && t.region.id !== 'tanigawa') || r > 0.4 || (hab !== 'wet' && hab !== 'meadow') || y < sp.alt[0] || y > sp.alt[1] || inBloom(sp, gone, d) || d < Math.max(D(7, 20), gone + 35)) return null;
   return d >= D(9, 14) ? (d <= D(10, 25) ? 'red' : null) : 'fluff';
 }
 /** ナナカマドの赤い実 0〜1：9 月中旬〜11 月 */

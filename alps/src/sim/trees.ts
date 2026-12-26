@@ -72,7 +72,7 @@ function bandTree(t: Terrain, hit: BandHit | null, x: number, z: number, y: numb
     case 'stony': return r < 0.5 ? { h: lo + (hi - lo) * q, kind: small } : null;
     case 'clump': return inClump(x, z, y) ? { h: (1.5 + 2.5 * q) * (1 - 0.35 * smoothstep(2250, 2625, y)), kind: small } : null;
     case 'openwood': return r < 0.3 ? { h: 5 + 4 * q, kind: 'beech' } : null;
-    case 'birch': return { h: lo + (hi - lo) * q, kind: t.region.id !== 'alps' && hash2(gx, gz, 46) < 0.55 ? 'beech' : 'birch' };
+    case 'birch': return { h: lo + (hi - lo) * q, kind: !t.region.alpine && hash2(gx, gz, 46) < 0.55 ? 'beech' : 'birch' };
     default: return undefined;
   }
 }
@@ -90,7 +90,7 @@ export function treeAt(t: Terrain, gx: number, gz: number): Tree | null {
   // 水の色がかかる所（川原・池のふち）には立てない。木の格子点そのものは森でも、となりの格子点が水面だと、地面は水色に塗られて木が水に立って見える
   if (waterShade(t, x, z) > 0.35) return null;
   const y = heightBase(t, x, z);
-  const alps = t.region.id === 'alps', yv = y + t.region.vegShift;
+  const alps = !!t.region.alpine, yv = y + t.region.vegShift;
   const own = bandTree(t, band, x, z, y, gx, gz);
   if (own === null) return null;
   // 冬と春、背の低い木は雪の下
@@ -139,7 +139,7 @@ export interface Young { x: number; z: number; h: number; kind: TreeKind; /** �
  */
 export function youngAt(t: Terrain, gx: number, gz: number): Young | null {
   const r = hash2(gx, gz, 81);
-  if (r > 0.8 || t.region.id !== 'alps') return null;
+  if (r > 0.8 || !t.region.alpine) return null;
   const x = (gx + hash2(gx, gz, 82)) * YOUNG_SP, z = (gz + hash2(gx, gz, 83)) * YOUNG_SP;
   if (x < 1 || z < 1 || x > t.width - 1 || z > t.depth - 1) return null;
   const i = Math.min(t.nz - 1, Math.round(z / t.cell)) * t.nx + Math.min(t.nx - 1, Math.round(x / t.cell)), code = t.shrub?.[i] ?? 0;
@@ -167,7 +167,7 @@ export function treeOutside(t: Terrain, gx: number, gz: number, outY: (x: number
   if (y < 1 || !outsideForest(t, x, z, y, Math.hypot(outY(x + 10, z) - outY(x - 10, z), outY(x, z + 10) - outY(x, z - 10)) / 20)) return null;
   const i = edgeCell(t, x, z), yv = y + t.region.vegShift;
   const broad = t.ground[i] === S.FOREST ? t.veg[i] === V.BROAD && yv <= 2300 : yv < 1650 && hash2(gx, gz, 41) < 0.6;
-  const kind = treeKind(t, x, z, y, broad, gx, gz, i), tall = tallAt(t.region.id === 'alps', yv);
+  const kind = treeKind(t, x, z, y, broad, gx, gz, i), tall = tallAt(!!t.region.alpine, yv);
   const h = (kind === 'sugi' ? 1.45 : 1) * tall * (0.65 + 0.6 * hash2(gx, gz, 4)), C = CANOPY[kind];
   return { gx, gz, x, z, y, r1, h, broad, kind, canopyR: C[0] * h, canopyY: C[1] * h, hitR: 0.5 };
 }
@@ -179,12 +179,12 @@ export function treeOutside(t: Terrain, gx: number, gz: number, outY: (x: number
  */
 export type FloorKind = 'moss' | 'plant' | 'deer' | 'leaf' | 'conifer';
 export function floorKind(t: Terrain, i: number): FloorKind {
-  const y = t.h[i], id = t.region.id, broad = t.veg[i] === V.BROAD;
+  const y = t.h[i], id = t.region.id, alpine = !!t.region.alpine, broad = t.veg[i] === V.BROAD;
   if (t.shrub?.[i] === COVER.KASHI) return 'conifer';
   if (t.shrub?.[i] === 3 || t.shrub?.[i] === COVER.SUGI || (!broad && (id === 'takao' || (id === 'tanzawa' && y < 1000)))) return 'plant';
   if (id === 'tanzawa' && y > 1200) return 'deer';
-  if (broad && !(id === 'alps' && y > 2300 && !lowWood(t, i))) return 'leaf';
-  return id === 'alps' && y > 1950 ? 'moss' : 'conifer';
+  if (broad && !(alpine && y > 2300 && !lowWood(t, i))) return 'leaf';
+  return alpine && y > 1950 ? 'moss' : 'conifer';
 }
 
 /** 枝の広がりの半径と、いちばん下の枝の高さ（木の高さに対する割合） */
@@ -204,7 +204,7 @@ export function treeKind(t: Terrain, x: number, z: number, y: number, broad: boo
   if (code === 3 || code === COVER.SUGI) return 'sugi'; // 植林
   if (code === COVER.KASHI) return 'kashi';
   if (code === COVER.LARCH) return hash2(gx, gz, 34) < 0.9 ? 'larch' : 'fir';
-  if (t.region && t.region.id !== 'alps') {
+  if (t.region && !t.region.alpine) {
     // 富士山の五合目のまわり：カラマツ・ダケカンバとシラビソなど
     if (t.region.id === 'fuji') return broad ? (y > 1750 + 150 * hash2(gx, gz, 32) ? 'birch' : 'beech') : hash2(gx, gz, 31) < 0.2 + 0.65 * smoothstep(2000, 2300, y) ? 'larch' : hash2(gx, gz, 31) > 0.85 ? 'hemlock' : 'fir';
     if (broad) return y + t.region.vegShift > 2150 + 100 * hash2(gx, gz, 32) ? 'birch' : 'beech';

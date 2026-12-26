@@ -430,6 +430,13 @@ const lines = {};
 for (const kind of ['path', 'track', 'road', 'river']) {
   const j = joinLines(segs[kind]).map((l) => simplify(l, kind === 'river' ? 3 : 1)).filter((l) => l.some(inCore));
   lines[kind] = j.map(round).filter((l) => l.length >= 2);
+  // 地図の線が実物とずれる道は、空中写真と細かい標高から読んだ線に置きかえる（番号が合っているかは、両端の近さで確かめる）
+  const own = `data/sources/${CORE.id}-lines.json`;
+  if (existsSync(own)) for (const [i, pts] of Object.entries(JSON.parse(readFileSync(own, 'utf8'))[kind] ?? {})) {
+    const P = pts.map(([la, lo]) => toLocal(lo, la)), L = lines[kind][i], far = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+    if (!L || Math.min(Math.max(far(P[0], L[0]), far(P[P.length - 1], L[L.length - 1])), Math.max(far(P[0], L[L.length - 1]), far(P[P.length - 1], L[0]))) > 40) throw new Error(`${own} の ${kind} ${i} が地図の線と合わない`);
+    lines[kind][i] = round(P);
+  }
   const len = lines[kind].reduce((s, l) => s + l.reduce((a, p, i) => (i ? a + Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) : 0), 0), 0);
   console.log(`${kind}: ${lines[kind].length} 本・${(len / 1000).toFixed(1)} km`);
 }

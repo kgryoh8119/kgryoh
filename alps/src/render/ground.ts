@@ -117,7 +117,7 @@ function cellColor(t: Terrain, pals: Pal, i: number, slope: number, out: number[
   let c: RGB;
   const r = hash(i);
   // 低い山の谷川は幅が数 m。15 m の格子の色だと大きな川に見えるので、細い流れは岸の草の色を混ぜる
-  if (g === S.WATER && t.region.id !== 'alps') {
+  if (g === S.WATER && !t.region.alpine) {
     let n = 0;
     for (const d of [-t.nx - 1, -t.nx, -t.nx + 1, -1, 1, t.nx - 1, t.nx, t.nx + 1]) if (t.ground[i + d] === S.WATER) n++;
     c = n >= 5 ? pal.water : mix3(pal.water, pal.meadow, 0.7);
@@ -140,7 +140,7 @@ function cellColor(t: Terrain, pals: Pal, i: number, slope: number, out: number[
     const ix = i % t.nx, iz = Math.floor(i / t.nx), n = 0.5 + 0.5 * t.noiseA(ix / 23, iz / 23), m = 0.5 + 0.5 * t.noiseB(ix / 7, iz / 7);
     if (g === S.SCREE || g === S.ROCK) c = mix3(mix3(c, LAVA_RED, 0.75 * smoothstep(0.55, 0.8, n) * smoothstep(2300, 2900, y)), LAVA_BLACK, Math.max(0.55 * smoothstep(0.5, 0.8, m), 0.6 * smoothstep(2750, 2450, y)));
     else if (g === S.MEADOW && y > 2200) c = mix3(pal.scree, pal.meadow, clamp(0.75 - (y - 2380) / 500 + 0.5 * (m - 0.5), 0.1, 0.8));
-  } else if (t.region.id !== 'alps') {
+  } else if (!t.region.alpine) {
     // 低い山の草地は、草と土と踏み跡の混ざり。建物のまわりは舗装や砂利
     if (g === S.MEADOW && v !== V.SASA) c = mix3(pal.low, LOW_SOIL, 0.12 + 0.4 * hash(i + 4241));
     const town = townMap(t);
@@ -162,7 +162,7 @@ function cellColor(t: Terrain, pals: Pal, i: number, slope: number, out: number[
     if (q < 0.3) { out[0] *= 1.08; out[1] *= 1.0; out[2] *= 0.92; } else if (q > 0.8) { out[0] *= 1.02; out[1] *= 0.96; out[2] *= 1.03; }
   }
   // 雪（色はシェーダーで重ねる）。大きな川は冬も流れていて、うもれない
-  out[3] = g === S.WATER && y < (t.region.id === 'alps' ? 1750 : 900) ? 0 : snowAt(t, i);
+  out[3] = g === S.WATER && y < (t.region.alpine ? 1750 : 900) ? 0 : snowAt(t, i);
   out[4] = g === S.FOREST ? 1 - canopy * (v === V.BROAD ? 0.2 + 0.25 * pal.leafy : 0.45) : 1;
   // 登山道（遠くからはうっすら）
   const td = t.trailDist[i];
@@ -479,7 +479,7 @@ export function createGround(): Ground {
         const kf = fw * (0.62 + 0.3 * mott) * (1 - smoothstep(NEAR_H * 0.45, NEAR_H * 0.9, dc));
         const pf = pal.at(tt.h[ks[0]]), fk = floorKind(tt, ks[(u > 0.5 ? 1 : 0) + (v > 0.5 ? 2 : 0)]);
         // 亜高山の針葉樹の林は、苔の緑が 4 割ほど。植林は茶色い枯れ葉
-        let fc = tt.region.id === 'alps' ? pf.moss : pf.floor;
+        let fc = tt.region.alpine ? pf.moss : pf.floor;
         if (fk === 'moss') fc = mix3(fc, MOSS, 0.75 * smoothstep(0.05, 0.3, tt.noiseA(pos[o] / 8.7 + 31, pos[o + 2] / 8.7)));
         else if (fk === 'plant') fc = mix3(fc, NEEDLES, 0.5);
         const lit = 0.85 + 0.3 * (0.5 + 0.5 * tt.noiseB(pos[o] / 2.3, pos[o + 2] / 2.3));
@@ -489,7 +489,7 @@ export function createGround(): Ground {
       const open = 1 - smoothstep(0.08, 0.3, tt.snow[ks[0]] * ww[0] + tt.snow[ks[1]] * ww[1] + tt.snow[ks[2]] * ww[2] + tt.snow[ks[3]] * ww[3]); // 雪の下は塗らない
       const bk = open > 0 ? bareAt(tt, pos[o], pos[o + 2]) * open : 0;
       // 高い所の小屋の前庭とテント場：踏み固められた、少し土の混じる砂れき
-      const yk = open <= 0 || tt.region.id !== 'alps' || pos[o + 1] < 2100 ? 0 : yardAt(tt, pos[o], pos[o + 2]) * open;
+      const yk = open <= 0 || !tt.region.alpine || pos[o + 1] < 2100 ? 0 : yardAt(tt, pos[o], pos[o + 2]) * open;
       if (yk > bk) for (let q = 0; q < 3; q++) acc[q] += (BARE[q] * YARD[q] * (0.88 + 0.2 * tt.noiseB(pos[o] / 3.1, pos[o + 2] / 3.1)) - acc[q]) * yk * 0.85;
       if (bk > 0) for (let q = 0; q < 3; q++) acc[q] += (BARE[q] * (0.92 + 0.12 * tt.noiseB(pos[o] / 3.1, pos[o + 2] / 3.1)) - acc[q]) * bk * 0.9;
       // 道に沿った植生の帯：ふちは 15 m のます目でなく、道からの距離で決めて少しゆらす
@@ -772,7 +772,7 @@ export function createGround(): Ground {
     const pos = new Float32Array(n * n * 3), col = new Float32Array(n * n * 3), nor = new Float32Array(n * n * 3);
     const share = t ? snowShare(t) : () => 0;
     // 植生の境目の高さ（森林限界の低い山域ではずらす）。練習の山は町の近くの低い山なので、700 m より下でも斜面は森にする
-    const shift = t?.region.vegShift ?? 0, low = !!t && t.region.id !== 'alps';
+    const shift = t?.region.vegShift ?? 0, low = !!t && !t.region.alpine;
     const hAt = (i: number, j: number) => {
       const v = r.h[clamp(j, 0, n - 1) * n + clamp(i, 0, n - 1)];
       return v < 0 ? -2 : v;

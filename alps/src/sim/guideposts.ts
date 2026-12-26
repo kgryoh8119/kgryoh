@@ -190,7 +190,7 @@ function follow(t: Terrain, q: Net, start: number, ban: Set<number>, shut: Set<n
 
 /** 山域の道標をまとめて作る */
 export function buildGuideposts(t: Terrain): GuidePost[] {
-  const g = t.graph, alps = t.region.id === 'alps';
+  const g = t.graph, alps = t.region.id === 'alps', alpine = !!t.region.alpine;
   const ll = ([lat, lon]: LL) => ({ x: (lon - t.meta.lonW) * t.meta.mLon, z: (t.meta.latN - lat) * t.meta.mLat });
   // 地点 → 近くの道の点
   const places = new Map<number, Place>();
@@ -203,7 +203,7 @@ export function buildGuideposts(t: Terrain): GuidePost[] {
   const cands: { x: number; z: number; sure: boolean }[] = [];
   const add = (x: number, z: number, sure: boolean, gap: number) => { if (!cands.some((c) => Math.hypot(c.x - x, c.z - z) < gap)) cands.push({ x, z, sure }); };
   if (alps) for (const q of OSM_POSTS) { const p = ll(q); add(p.x, p.z, true, 12); }
-  for (const q of TRICKY) if (q.region === t.region.id) { const p = ll(q.at); add(p.x, p.z, alps, 40); }
+  for (const q of TRICKY) if (q.region === t.region.id) { const p = ll(q.at); add(p.x, p.z, alpine, 40); }
   // 小屋の前には、小屋の道標がもうある（render/signs.ts）
   const atHut = t.huts.filter((h) => !h.annex).map((h) => nearestTrail(t, h.x, h.z).pt);
   for (const k of [...g.links.keys()].sort((a, b) => a - b)) if (!t.trails[g.trail[k]].oneway) add(g.x[k], g.z[k], false, 60);

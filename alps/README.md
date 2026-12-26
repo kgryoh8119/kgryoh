@@ -667,6 +667,19 @@ OpenStreetMap にある道標 41 か所はその位置に、ほかは道の分�
 - 石段のわきの銀色の手すりは、歩く幅の中にあるので体は当たらない。ほかの物は、道の線から 0.6 m より内に入らない（`tests/takao.test.ts`）
 - 参道の朱の灯籠と街灯は夜に灯る。確認モードの「1号路と薬王院」「6号路と稲荷山コース」「奥高尾と陣馬山」
 
+### 中央アルプス：木曽駒ヶ岳と宝剣岳（`src/sim/kisokoma.ts`・`routedem.ts`・`ridgedem-kisokoma.ts`）
+
+千畳敷カールから木曽駒ヶ岳まで、宝剣岳・伊那前岳・濃ヶ池・馬の背をふくむ 6.3 × 6.1 km。北アルプスと同じ「高い山」として扱う（`regions.ts` の `alpine`：ハイマツ・霜・動物・小屋の形などの決まりを北アルプスと共にする）。
+
+| 項目 | もと | 確かさ |
+|---|---|---|
+| 地形 | 国土地理院の標高タイル（DEM5A、15 m 間隔）。道ぞいは 1 m 間隔（DEM1A）から 3 m の細かさで重ねる（`scripts/route-dem.mts`）。宝剣岳の岩の稜線は別の細かい格子（`scripts/ridge-dem.mjs .cache/gsi kisokoma`） | 確か |
+| 道の線 | 地理院地図の線を、空中写真に見える道と 1 m 標高に出る道の段に合わせて動かした（`data/sources/kisokoma-lines.json`。`build-data.mjs` が地図の線と置きかえる）。本線は片道約 1.87 km | 本線・八丁坂・稜線は確か（±1〜2 m）。馬の背と濃ヶ池のまわりは地図の線のまま（±5 m ほど） |
+| 山頂と地点 | 国土地理院の地図と空中写真。一部は OpenStreetMap（© OpenStreetMap contributors、ODbL）と見比べた | 濃ヶ池分岐だけ推定 |
+| 夜のふもとの明かり | 駒ヶ根・宮田・伊那・飯田・木曽福島などの市街の位置（`towns.ts`） | 位置は確か。明るさと、空の暗さの等級は推定 |
+
+地形を作り直すとき：`node scripts/build-data.mjs kisokoma` → 道の線を変えたら `node scripts/ridge-dem.mjs .cache/gsi kisokoma` と `npx tsx scripts/route-dem.mts .cache/gsi`。
+
 ### 大槍から槍の肩への道（`src/sim/spans.ts`・`ridgegear.ts`・`routeground.ts`）
 
 岩の斜面を横切る桟橋（約 5×0.6 m、丸太を組んだ脚）、10 段の鉄のハシゴ、短い丸太のハシゴ、白い丸の印を足した。あることと順番は道案内の写真から確か。位置（±40 m）、寸法、印の場所は推定。確認モードの「大槍から槍の肩への道」。

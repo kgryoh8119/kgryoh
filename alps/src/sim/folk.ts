@@ -51,7 +51,7 @@ export const KINDS: Record<NpcKind, KindDef> = {
   tourist: K(0, 0, [2, 3], [0.6, 0.8], ['こんにちは〜 山頂はまだですか？', 'こんにちは！ お団子、おいしかったですよ'], ['こんにちは〜 帰りはケーブルカーにします']),
 };
 
-const isLow = (t: Terrain) => t.region.id !== 'alps' && t.region.id !== 'fuji';
+const isLow = (t: Terrain) => !t.region.alpine && t.region.id !== 'fuji';
 
 /** 顔ぶれを選ぶ */
 export function pickKind(s: GameState): NpcKind {
@@ -206,7 +206,7 @@ export const TROUBLES: TroubleDef[] = [
     options: [advise('道に戻るように伝える', 'すみません、すぐ戻ります！', '近道やお花畑への踏みこみは、植物を傷め、道迷いや滑落のもとになる。山の植物は、元に戻るまで何十年もかかる', 'go')],
   },
   {
-    id: 'jam', w: 8, still: true, sees: '岩場の手前で足がすくんで、動けなくなっている', says: 'こ、こわくて…足が出ないんです', when: (s) => s.terrain.region.id === 'alps' && s.player.y > 2300,
+    id: 'jam', w: 8, still: true, sees: '岩場の手前で足がすくんで、動けなくなっている', says: 'こ、こわくて…足が出ないんです', when: (s) => !!s.terrain.region.alpine && s.player.y > 2300,
     options: [advise('手と足の置き場を声で教える', 'はい、右足…、左手…。できました！ ありがとうございます', '三点支持（手足 4 つのうち 3 つを着けておく）で、1 人ずつ通る。こわいときは早めに引き返してよい', 'go'),
       { id: 'wait', label: '後ろで静かに待つ', sub: 'あわてさせない', reply: '…お待たせしました。先にどうぞ', learn: '岩場では間をあけて待つ。せかすと事故につながる', good: false, after: 'go' }],
   },

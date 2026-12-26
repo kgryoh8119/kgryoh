@@ -573,7 +573,7 @@ export function groundEvidence(t: Terrain, x: number, z: number): { text: string
   const w5 = t.way.filter((w) => !w.made && fineWeight(w, x, z) > 0.3);
   if (!w5.length && t.way.some((w) => w.made && fineWeight(w, x, z) > 0.3)) return { text: 'ハシゴを立てかけるために作った岩の段。高さと形は推定', from: ['dem10', 'yamap'] };
   if (w5.length && w5.every((w) => w.dem5)) return { text: '地形は 5 m 間隔の標高（航空レーザ測量）から、3 m の細かさで作った。1 m 標高は、ここではまだ公開されていない', from: ['dem5'] };
-  if ((t.ridge && fineWeight(t.ridge, x, z) > 0.3) || w5.length) return t.region.id === 'tanigawa' ? { text: '地形は 5 m 間隔の標高（航空レーザ測量）から、3 m の細かさで作った。熊穴沢のあたりは 1 m 間隔の標高がある', from: ['dem5', 'dem1'] } : t.region.id === 'tanzawa' ? { text: '地形は 1 m 間隔の標高（航空レーザ測量）から、3 m の細かさで作った。1 m 標高の無い花立から上は、5 m 間隔の標高で補った', from: ['dem1', 'dem5'] } : { text: '地形は 1 m 間隔の標高（航空レーザ測量）から、3 m の細かさで作った', from: ['dem1'] };
+  if ((t.ridge && fineWeight(t.ridge, x, z) > 0.3) || w5.length) return t.region.id === 'kisokoma' ? { text: '地形は 1 m 間隔の標高（航空レーザ測量）から、3 m の細かさで作った。道の線は、空中写真と 1 m 標高に出る道の段に合わせて数 m 動かした', from: ['dem1', 'dem5'] } : t.region.id === 'tanigawa' ? { text: '地形は 5 m 間隔の標高（航空レーザ測量）から、3 m の細かさで作った。熊穴沢のあたりは 1 m 間隔の標高がある', from: ['dem5', 'dem1'] } : t.region.id === 'tanzawa' ? { text: '地形は 1 m 間隔の標高（航空レーザ測量）から、3 m の細かさで作った。1 m 標高の無い花立から上は、5 m 間隔の標高で補った', from: ['dem1', 'dem5'] } : { text: '地形は 1 m 間隔の標高（航空レーザ測量）から、3 m の細かさで作った', from: ['dem1'] };
   if (t.region.id === 'alps' && t.sites && onHutDem(t.sites, x, z)) return { text: '小屋の敷地の地形は 5 m 間隔の標高（航空レーザ測量）から、3 m の細かさで作った', from: ['dem5'] };
   return { text: `地形は ${t.cell} m の細かさ。それより小さい岩・段差・木の位置は、本物の写しではない`, from: ['dem10', 'vector'] };
 }

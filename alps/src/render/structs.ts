@@ -767,7 +767,7 @@ export function buildRivers(t: Terrain, px: number, pz: number, R: number, inNea
   /** 地面が水色に塗られている広い川か。低い山の谷川は、まわりも水面でなければ塗られない（ground.ts の cellColor） */
   const painted = (x: number, z: number, dx: number, dz: number) => {
     if (wetW(x, z, dx, dz) < 3) return false;
-    if (t.region.id === 'alps') return true;
+    if (t.region.alpine) return true;
     let k = 0;
     for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if ((i || j) && wet(x + i * t.cell, z + j * t.cell)) k++;
     return k >= 5;
