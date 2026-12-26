@@ -85,7 +85,7 @@ export function landTexture(t: Terrain) {
 /** 茂みの色：近くの面（0.75 m 格子）は、上を向いた枝先の束と、そのあいだの暗いすき間。外側の面（3 m 格子）は、丸い株の重なり（shared.ts の clumps()） */
 const LEAVES = (fine: boolean) => `{
   float fd = length(vW - cameraPosition), n1 = 1.0 - smoothstep(8.0, 45.0, fd), n2 = 1.0 - smoothstep(60.0, 260.0, fd);
-  vec3 wn = normalize(vNormal) * mat3(viewMatrix), nn = abs(normalize(cross(dFdx(vW), dFdy(vW)))); vec2 q = nn.y > 0.6 ? vW.xz : nn.x > nn.z ? vW.zy : vW.xy;
+  vec3 wn = normalize(vNormal) * mat3(viewMatrix), nn = abs((normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))) * mat3(viewMatrix))); vec2 q = nn.y > 0.6 ? vW.xz : nn.x > nn.z ? vW.zy : vW.xy;
   float b = vnoise(q * 7.1 + 3.0), c = vnoise(q * 24.0 + 9.0);
   diffuseColor.rgb = ${fine ? 'clumps(diffuseColor.rgb, wn, 0.3, 0.3, 1.2, 1.0, 1.0)' : 'clumps(diffuseColor.rgb, wn, 2.3, 1.1, 5.0, 0.0, 1.0)'};
   diffuseColor.rgb *= 1.0 + n2 * ${fine ? '0.25' : '0.6'} * (b - 0.5) + n1 * 0.7 * (c - 0.5);
@@ -94,7 +94,7 @@ const LEAVES = (fine: boolean) => `{
 const BUMP = `{
   float bd = length(vViewPosition), bk = 1.0 - smoothstep(25.0, 90.0, bd);
   if (bk > 0.02) {
-    vec3 wn = abs(normalize(cross(dFdx(vW), dFdy(vW)))); vec2 q = wn.y > 0.6 ? vW.xz : wn.x > wn.z ? vW.zy : vW.xy;
+    vec3 wn = abs((normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))) * mat3(viewMatrix))); vec2 q = wn.y > 0.6 ? vW.xz : wn.x > wn.z ? vW.zy : vW.xy;
     float b = 0.30 * vnoise(q * 1.9) + 0.13 * vnoise(q * 5.1 + 4.0) + 0.06 * (1.0 - smoothstep(8.0, 30.0, bd)) * vnoise(q * 14.0);
     vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float dt = dot(sx, r1);
     vec3 gr = sign(dt) * (dFdx(b) * r1 + dFdy(b) * r2);

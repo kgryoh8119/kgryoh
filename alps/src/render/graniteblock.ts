@@ -5,7 +5,7 @@ import { patchMaterial } from './shared.ts';
 
 /** 花崗岩の肌：粒、縦の水の筋、黒と黄緑の地衣 */
 const SKIN = `{
-  vec3 fn = normalize(cross(dFdx(vW), dFdy(vW)));
+  vec3 fn = (normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))) * mat3(viewMatrix));
   // 面の向きは 3 つに分ける（向きをそのまま使うと、座標が大きいので画素ごとにちらつく）
   vec2 q = abs(fn.y) > 0.62 ? vW.xz : abs(fn.x) > abs(fn.z) ? vW.zy : vW.xy;
   float near = 1.0 - smoothstep(18.0, 90.0, length(vW - cameraPosition)), st = abs(fn.y) > 0.62 ? vnoise(q * 0.9) : vnoise(vec2(q.x * 2.3, q.y * 0.28));
@@ -13,13 +13,27 @@ const SKIN = `{
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.075, 0.074, 0.068), (0.3 + 0.25 * near) * smoothstep(0.56, 0.80, vnoise(q * 1.3 + 7.3) * 0.6 + vnoise(q * 4.3) * 0.4));
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.31, 0.15), near * 0.34 * smoothstep(0.62, 0.82, vnoise(q * 3.1 + 11.0)));
   diffuseColor.rgb *= 1.0 + near * (0.16 * (vnoise(q * 21.0) - 0.5) + 0.14 * (vnoise(q * 7.0) - 0.5));
+  // すぐ近くでは、黒い粒（黒雲母）の混ざった花こう岩のざらつき
+  float cl = 1.0 - smoothstep(2.0, 9.0, length(vW - cameraPosition));
+  if (cl > 0.0) diffuseColor.rgb *= 1.0 + cl * (0.22 * (vnoise(q * 55.0) - 0.5) - 0.3 * smoothstep(0.74, 0.86, vnoise(q * 38.0 + 5.0)));
+  // 割れ目：塊の面を保ったまま、浅い段と暗いすじを入れる
+  float jt, px = max(length(dFdx(vViewPosition)), length(dFdy(vViewPosition))); jN = joints(vW, NN, px, jt, jWt);
+  diffuseColor.rgb *= (1.0 + 0.2 * jWt * jt) * (1.0 - JD * jWt * jN.w);
 }`;
 
-/** 割れた花崗岩の材質（色は塊ごとの色に掛ける） */
-export function graniteMaterial(key: string): THREE.Material {
-  const base = new THREE.MeshLambertMaterial({ flatShading: true });
-  base.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n${SKIN}`); };
-  return patchMaterial(base, { key, wet: 0.7, fade: true, fadeR: 0.45 });
+/**
+ * 割れた花崗岩の材質（色は塊ごとの色に掛ける）。crack は割れ目の暗さ、relief は割れ目の段の深さ。
+ * mask を渡すと、頂点の値 aRock（0〜1）の所だけに肌を付ける（道の面のように、砂れきと岩が 1 つの形に入っているとき）。fade はカメラと人の間で透かすか
+ */
+export function graniteMaterial(key: string, crack = 0.5, relief = 0.3, mask?: { base: THREE.MeshLambertMaterialParameters; patch: Partial<Parameters<typeof patchMaterial>[1]> }, fade = true): THREE.Material {
+  const base = new THREE.MeshLambertMaterial(mask?.base), k = mask ? 'vRock' : '1.0';
+  base.onBeforeCompile = (sh) => {
+    if (mask) sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aRock; varying float vRock;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRock = min(1.0, aRock * 1.7);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvec4 jN = vec4(0.0); float jWt = 0.0;${mask ? ' varying float vRock;' : ''}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${mask ? 'vec3 bare = diffuseColor.rgb; if (vRock > 0.01) ' : ''}${SKIN.replace('JD', crack.toFixed(3)).replace('NN', mask?.base.flatShading ? 'fn' : 'normalize(normalize(vNormal) * mat3(viewMatrix))')}${mask ? '\ndiffuseColor.rgb = mix(bare, diffuseColor.rgb, vRock);' : ''}`)
+      .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>\nnormal = normalize(mix(normal, (viewMatrix * vec4(jN.xyz, 0.0)).xyz, ${relief.toFixed(3)} * jWt * ${k}));`);
+  };
+  return patchMaterial(base, { key, wet: 0.7, ...(mask ? mask.patch : fade ? { fade: true, fadeR: 0.45 } : {}), joint: true });
 }
 
 type P3 = [number, number, number];

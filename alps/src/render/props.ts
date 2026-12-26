@@ -19,6 +19,8 @@ import { siteRough } from '../sim/hutplace.ts';
 import type { GameState } from '../sim/state.ts';
 import { LAYER_FAR, LAYER_NEAR, patchMaterial, srgb } from './shared.ts';
 
+import { graniteMaterial } from './graniteblock.ts';
+import { roundRock } from './joints.ts';
 import { floorKind, hash2, treeAt, treeOutside, TREE_SP, youngAt, YOUNG_SP, type TreeKind } from '../sim/trees.ts';
 import { closeGround, needleSkin } from './alpine.ts';
 import { bandAt, bandsNear, lowWood, tallBand } from '../sim/coverbands.ts';
@@ -252,8 +254,9 @@ export function createProps(): Props {
   const shelterMesh = makeScatter(rockGeo(), 800, 'shelter', true);
   group.add(shelterMesh.near);
   // 足もとの登山道（段・丸太・石・根・道ばたの草）
-  const detailMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), { key: 'trail-d', fresh: 0.7, wet: 0.66, litter: true });
-  const detailMesh = new THREE.Mesh(new THREE.BufferGeometry(), detailMat);
+  const DETAIL = { vertexColors: true, flatShading: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 };
+  const detailMat = patchMaterial(new THREE.MeshLambertMaterial(DETAIL), { key: 'trail-d', fresh: 0.7, wet: 0.66, litter: true });
+  const detailMesh: THREE.Mesh = new THREE.Mesh(new THREE.BufferGeometry(), detailMat);
   detailMesh.layers.set(LAYER_NEAR);
   detailMesh.receiveShadow = true;
   detailMesh.frustumCulled = false;
@@ -267,6 +270,8 @@ export function createProps(): Props {
   const decoSasa = makeScatter(sasaGeo(), 9000, 'sasa', false, true);
   const decoGrass = makeScatter(grassGeo(), 9000, 'grass', false, true);
   const decoFlowers = flowerGeos().map((g, i) => makeScatter(g, FLOWER_CAP[i], `flower${i}`));
+  const plain = [decoStone, rocks, shelterMesh].map((q) => ({ geo: q.near.geometry, mat: q.near.material }));
+  let granite: { geo: THREE.BufferGeometry; mat: THREE.Material; way: THREE.Material } | null = null;
   const decos = [decoLog, decoStake, decoStone, decoRoot, decoSasa, decoGrass, ...decoFlowers];
   for (const d of decos) group.add(d.near);
   for (const d of [decoSasa, decoGrass, ...decoFlowers]) (d.near.material as THREE.Material).side = THREE.DoubleSide;
@@ -635,6 +640,11 @@ export function createProps(): Props {
     fallMesh.geometry = detail.fallGeo;
     fillDeco(decoLog, detail.logs);
     fillDeco(decoStake, detail.stakes);
+    // 花こう岩の山（木曽駒）の道の石は、縁の丸い割れた岩の形にする（ほかの山は前のまま）
+    const block = t.region.id === 'kisokoma';
+    if (block) granite ??= { geo: roundRock(41, { n: 4, chip: 0.36, soft: 0.07, seg: 2 }).scale(1, 0.8, 1), mat: graniteMaterial('trail-stone', 0.35, 0.22, undefined, false), way: graniteMaterial('trail-g', 0.5, 0.45, { base: DETAIL, patch: { fresh: 0.7, wet: 0.66, litter: true } }) };
+    detailMesh.material = block ? granite!.way : detailMat;
+    for (const [sc, k] of [[decoStone, 0], [rocks, 1], [shelterMesh, 2]] as const) { sc.near.geometry = block ? granite!.geo : plain[k].geo; sc.near.material = block ? granite!.mat : plain[k].mat; }
     fillDeco(decoStone, detail.stones);
     fillDeco(decoRoot, detail.roots);
     fillDeco(decoSasa, detail.sasa);

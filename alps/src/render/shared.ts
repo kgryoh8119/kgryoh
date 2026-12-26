@@ -1,4 +1,5 @@
 // 描画で共有するもの：空の色の式（空・遠景のかすみで同じ式を使う）、地球の丸み、描画の層（遠景と近景の 2 回描き）
+import { JOINT_GLSL } from './joints.ts';
 import * as THREE from 'three';
 
 /** 遠景（空・遠くの山・広い地形）と近景（足もとの細かい地形・人・木）を別のカメラで描く */
@@ -245,6 +246,8 @@ export interface PatchOpts {
   land?: boolean;
   /** 材料の側の色づけで clumps()（株の起伏）を使う */
   clump?: boolean;
+  /** 材料の側で joints()（花こう岩の割れ目。render/joints.ts）を使う */
+  joint?: boolean;
   /** 材料の側の色づけで pebble()（小石の模様）を使う */
   pebble?: boolean;
   /** 地球の丸みで遠くを下げる（地形だけ） */
@@ -405,7 +408,8 @@ float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.y
 float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash12(i), hash12(i + vec2(1, 0)), u.x), mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), u.x), u.y); }
 ${o.land || o.pebble ? PEBBLE_GLSL : ''}
-${o.land || o.clump ? CLUMP_GLSL : ''}`)
+${o.land || o.clump ? CLUMP_GLSL : ''}
+${o.joint ? JOINT_GLSL : ''}`)
       .replace('void main() {', `void main() {
 if (uRoomH.z > 0.5) { vec2 rd = vW.xz - uRoom.xy; if (abs(rd.x * uRoom.w - rd.y * uRoom.z) < uRoomH.x && abs(rd.x * uRoom.z + rd.y * uRoom.w) < uRoomH.y) discard; }
 ${o.hole ? 'if (vW.x > uHole.x && vW.x < uHole.z && vW.z > uHole.y && vW.z < uHole.w) discard;' : ''}
@@ -416,8 +420,8 @@ ${o.fade ? `{
   float dd = length(vW - (cameraPosition + ab * tt));
   // カメラと人を結ぶ線のまわり、とカメラのすぐそばを透かす
   float fr = ${(o.fadeR ?? 1).toFixed(3)};
-  float k = smoothstep(3.4 * fr, 1.6 * fr, dd) * smoothstep(0.97, 0.8, tt);
-  k = max(k, smoothstep(uCamFade * fr, uCamFade * fr * 0.45, length(vW - cameraPosition)));
+  float k = uTarget.y < -1e5 ? 0.0 : smoothstep(3.4 * fr, 1.6 * fr, dd) * smoothstep(0.97, 0.8, tt); // 人を追っていないときは、カメラの真下を抜かない
+${o.joint ? '  // 岩は、カメラと人のあいだだけを透かす（まわりの岩に網目を出さない）。目の前 0.25 m だけは、画面をふさがないように抜く\n  k = max(k, smoothstep(0.25, 0.12, length(vW - cameraPosition)));' : '  k = max(k, smoothstep(uCamFade * fr, uCamFade * fr * 0.45, length(vW - cameraPosition)));'}
   ${o.fadeCrown ? 'k = max(k, vTreeK * 1.1);' : ''}
   // 4×4 の細かい網目で抜いて、半透明のように見せる（縞にならないように）
   ivec2 q = ivec2(mod(floor(gl_FragCoord.xy), 4.0));

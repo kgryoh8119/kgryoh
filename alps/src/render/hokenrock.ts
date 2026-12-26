@@ -4,38 +4,34 @@
 import * as THREE from 'three';
 import { fineWeight } from '../sim/finedem.ts';
 import { cragAt, hokenRockAt } from '../sim/land.ts';
-import { heightBase, nearestTrail, placeByName, trailDistAt, type Terrain } from '../sim/terrain.ts';
+import { heightBase, hutLocal, nearestTrail, placeByName, trailDistAt, type HutBox, type Terrain } from '../sim/terrain.ts';
 import { finsOf, rockMid, rockXZ, rocksOf } from '../sim/granite.ts';
 import { smoothstep } from '../sim/noise.ts';
 import { leafAt } from '../sim/season.ts';
 import { hash2 } from '../sim/trees.ts';
-import { graniteBlock, graniteMaterial } from './graniteblock.ts';
+import { graniteMaterial } from './graniteblock.ts';
 import { grassCol, leafCol } from './canopy.ts';
+import { roundRock } from './joints.ts';
 import { createRockFace, type RockFace } from './rockface.ts';
 import { LAYER_NEAR, srgb } from './shared.ts';
 
 const R = 74, CAP = 120;
 /** 岩のトンネルの、もたれた大岩：上の面のまん中の横・前後・高さ（トンネルの高さとの比）、横と前後の傾き。道が登っていくので、前後にも道に合わせて傾ける。下の面は、道のまん中で約 2 m、谷側へ下がって地面に着く（人の背は約 1.7 m） */
 const LEAN = [1.2, 0.1, 1.25, -0.78, -0.6] as const;
+/** 建物の壁までの距離（m。中なら 0） */
+const hutDist = (h: HutBox, x: number, z: number) => { const [u, v] = hutLocal(h, x, z); return Math.hypot(Math.max(0, Math.abs(u) - h.hw), Math.max(0, Math.abs(v) - h.hd)); };
 /** 岩壁の範囲（緯度・経度） */
 const BOX = [35.7762, 35.7840, 137.8052, 137.8172] as const;
 const TONE = [srgb(158, 156, 149), srgb(141, 139, 133), srgb(172, 169, 161), srgb(122, 120, 115), srgb(150, 144, 131)], SNOW = srgb(230, 234, 242);
 
 const HAI = srgb(52, 80, 42), BUSH = srgb(84, 112, 50), TURF = srgb(118, 134, 72), SCREE = srgb(180, 176, 166), FROST = srgb(92, 95, 86), DEAD = srgb(120, 114, 100);
 
-/** 山頂の一枚岩：上へ少しずつ細くなる、太い台形。角は欠けている */
-function trapezoid() {
-  const g = graniteBlock(21, 8, 0.34), p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) { const u = p.getY(i) + 0.5, k = 1.08 - 0.42 * u; p.setXYZ(i, p.getX(i) * k - 0.05 * u, p.getY(i), p.getZ(i) * k); }
-  g.computeVertexNormals();
-  return g;
-}
-
 export function createHokenRock() {
   const group = new THREE.Group(), face = createRockFace(group);
-  const mat = graniteMaterial('hokenrock');
-  // 上の面が原点、下へ -1 まで。前の 4 つは角ばった塊、後ろの 2 つは先の細い岩
-  const make = () => [...[3, 5, 8, 14].map((s) => graniteBlock(s, 9, 0.42)), graniteBlock(5, 7, 0.4, 1), graniteBlock(9, 7, 0.4, 0.5), trapezoid()].map((g) => {
+  const mat = graniteMaterial('hokenrock', 0.4, 0.24);
+  // 上の面が原点、下へ -1 まで。0〜3 は角ばった塊、4・5 は先の細い岩、6 は山頂の先の丸い岩、7〜9 は近くで見る大きな塊（細かく割る）
+  const make = () => [...[3, 5, 8, 14].map((q) => roundRock(q, { n: 5, chip: 0.42, soft: 0.045, seg: 4 })), roundRock(5, { n: 5, chip: 0.3, soft: 0.08, seg: 7, taper: 0.4 }), roundRock(9, { n: 5, chip: 0.34, soft: 0.08, seg: 7, taper: 0.66 }),
+    roundRock(21, { n: 4, chip: 0.2, soft: 0.13, seg: 10, taper: 0.44, dome: 0.12 }), ...[4, 11, 16].map((q) => roundRock(q, { n: 4, chip: 0.26, soft: 0.035, seg: 6, taper: 0.92 }))].map((g) => {
     const m = new THREE.InstancedMesh(g.translate(0, -0.5, 0), mat, CAP);
     m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 3), 3);
     m.count = 0; m.visible = false; m.frustumCulled = false; m.castShadow = true; m.receiveShadow = true; m.layers.set(LAYER_NEAR);
@@ -57,11 +53,18 @@ export function createHokenRock() {
         ? [[-1.95, -0.5, 2.1, 2, H * 1.62, 7, 0.03], [-1.9, 1.3, 1.9, 1.5, H * 1.05, 6, -0.04], [-3.1, 0.4, 2, 2.6, H * 1.3, 7, 0.05], [2.95, -0.9, 1.5, 1.5, 0.75, 4, -0.1], [LEAN[0], LEAN[1], 4.9, 3, H * LEAN[2], 1.25, LEAN[3], LEAN[4]], [2.7, 1.5, 1.3, 1.2, 0.55, 4, 0.12]]
         : [[-1.25, -0.6, 1.3, 1.3, H * 0.95, 5, 0.03], [-1.35, 0.8, 1.5, 1.4, H * 0.7, 5, -0.04], [1.25, -0.5, 1.3, 1.5, H * 0.8, 5, -0.03], [1.4, 0.95, 1.5, 1.2, H * 1.05, 5, 0.05]];
       list.forEach(([o, d, w, l, up, h, tilt, pitch = 0], i) => {
-        const x = q.x + fz * o + fx * d, z = q.z - fx * o + fz * d, m = L[i % 4];
-        if (m.count >= m.instanceMatrix.count) return;
-        E.set(pitch, q.yaw + 0.12 * (hash2(i, 5, 3) - 0.5), tilt);
-        M.compose(P.set(x, y + up, z), Q.setFromEuler(E), V.set(w, h, l)); m.setMatrixAt(m.count, M);
-        m.setColorAt(m.count++, col.copy(TONE[i % TONE.length]).multiplyScalar(0.72 + 0.14 * hash2(i, 9, 3)));
+        const x = q.x + fz * o + fx * d, z = q.z - fx * o + fz * d, one = (n: number, top: number, hh: number, kw: number, kl: number, dx: number, dz: number, turn: number) => {
+          const m = L[7 + (n % 3)];
+          if (m.count >= m.instanceMatrix.count) return;
+          E.set(pitch, q.yaw + 0.12 * (hash2(i, 5, 3) - 0.5) + turn, tilt);
+          M.compose(P.set(x + dx, y + top, z + dz), Q.setFromEuler(E), V.set(w * kw, hh, l * kl)); m.setMatrixAt(m.count, M);
+          m.setColorAt(m.count++, col.copy(TONE[(i + n) % TONE.length]).multiplyScalar(0.72 + 0.14 * hash2(i, 9 + n, 3)));
+        };
+        if (pitch || up < 1.4) { one(i, up, h, 1, 1, 0, 0, 0); return; }
+        // 高い岩は、寝た割れ目で上下に割れ、縦の割れ目で 2 枚に分かれて、段になって重なる
+        const c = 0.5 + 0.16 * hash2(i, 6, 3), s = hash2(i, 7, 3) > 0.5 ? 1 : -1;
+        one(i, up * c, h - up * (1 - c), 1.06, 1.06, 0, 0, 0);
+        one(i + 1, up, up * (1 - c) + 0.3, 0.98, 0.56, fx * l * 0.2 * s, fz * l * 0.2 * s, 0.05); one(i + 2, up * (0.86 + 0.06 * c), up * (1 - c) + 0.2, 0.9, 0.46, -fx * l * 0.27 * s, -fz * l * 0.27 * s, -0.08);
       });
     }
   }
@@ -81,13 +84,21 @@ export function createHokenRock() {
       }
     };
     for (const q of rocksOf(t)) if (q.joint) {
-      finsOf(t, q).forEach(([e, s, a, b, az, h, , , k = 0.5], i) => { const [x, z] = rockXZ(t, q, e, s), y = heightBase(t, x, z); const big = h > 3 && k < 0.4; add(L[big ? 6 : k < 0.5 ? 4 : 5], x, y + h, z, Math.PI / 2 - (az * Math.PI) / 180, a * (big ? 2.3 : 2), h + 1.6, b * (big ? 2.2 : 2), 0, i); });
+      finsOf(t, q).forEach(([e, s, a, b, az, h, , , k = 0.5], i) => {
+        const [x, z] = rockXZ(t, q, e, s), y = heightBase(t, x, z), r = Math.PI / 2 - (az * Math.PI) / 180;
+        if (!(h > 3 && k < 0.4)) { add(L[k < 0.5 ? 4 : 7 + (i % 3)], x, y + h, z, r, a * 2, h + 1.6, b * 2, 0, i); return; }
+        // 山頂の岩：縦と横の割れ目で割れた台の岩 4 つ（すき間をあけて並ぶ）の上に、先の細い、頂の丸い岩が立つ（記録の写真。数とすき間は推定）
+        const c = Math.cos(r), n = Math.sin(r), put = (m: number, u: number, v: number, top: number, w: number, hh: number, d: number, yaw: number, tilt: number, j: number) => add(L[m], x + u * c + v * n, y + top, z - u * n + v * c, r + yaw, w, hh, d, tilt, j);
+        put(6, 0.12, 0.05, h, a * 1.6, h * 0.86, b * 1.75, 0.06, 0.02, i);
+        put(7, -a * 0.72, b * 0.1, h * 0.43, a * 0.92, h * 0.43 + 1.4, b * 1.5, 0.08, 0.03, i + 1); put(8, a * 0.78, -b * 0.2, h * 0.34, a * 0.86, h * 0.34 + 1.4, b * 1.3, -0.12, -0.05, i + 2);
+        put(9, a * 0.06, b * 0.86, h * 0.27, a * 0.95, h * 0.27 + 1.3, b * 0.8, 0.14, 0.04, i + 3); put(7, a * 0.1, -b * 0.9, h * 0.38, a * 1.0, h * 0.38 + 1.4, b * 0.78, -0.1, -0.03, i + 4);
+      });
       if (q.at && q.fins.length > 5) boulders(q.at);
       if (!q.slab) continue;
       // 根もとの岩、その上から東の空へ約 4 m 突き出した平たい岩、根もとの重しの岩
       const [x0, z0] = rockXZ(t, q, q.slab.e, q.slab.s), y = heightBase(t, x0, z0), az = (q.slab.az * Math.PI) / 180, ux = Math.sin(az), uz = -Math.cos(az), r = Math.atan2(-uz, ux), at = (u: number) => [x0 + ux * u, z0 + uz * u] as const;
       const [[ax, az0], [bx, bz], [cx, cz]] = [at(-0.6), at(1.2), at(-1.2)];
-      add(L[1], ax, y + 2.25, az0, r, 2.7, 5, 2.5, 0, 1); add(L[2], bx, y + 3.3, bz, r, 6.2, 1.35, 2.3, -0.05, 2); add(L[0], cx, y + 4.2, cz, r, 1.9, 1.3, 2.1, 0.1, 3);
+      add(L[8], ax, y + 2.25, az0, r, 2.7, 5, 2.5, 0, 1); add(L[9], bx, y + 3.3, bz, r, 6.2, 1.35, 2.3, -0.05, 2); add(L[7], cx, y + 4.2, cz, r, 1.9, 1.3, 2.1, 0.1, 3);
     }
   }
   /** 岩壁の範囲と色 */
@@ -99,7 +110,9 @@ export function createHokenRock() {
     // 碑・道標・札・祠のまわりは、岩にうずめない
     for (const m of t.marks?.things ?? []) if (m.x > X(BOX[2]) && m.x < X(BOX[3]) && m.z > Z(BOX[1]) && m.z < Z(BOX[0]) && !['wareme', 'iwatunnel', 'pegs', 'paint'].includes(m.kind)) keep.push([m.x, m.z, m.kind === 'himon' ? 4 : 1.2]);
     const top = placeByName(t, '宝剣岳');
+    const huts = [...t.huts, ...t.blds].filter((h) => h.label !== 'statue' && h.hw * h.hd > 4 && h.x > X(BOX[2]) - 40 && h.x < X(BOX[3]) + 40 && h.z > Z(BOX[1]) - 40 && h.z < Z(BOX[0]) + 40);
     return {
+      open: (x, z) => { let d = 99; for (const h of huts) if (Math.abs(h.x - x) < 45 && Math.abs(h.z - z) < 45) d = Math.min(d, hutDist(h, x, z)); return d; },
       x0: X(BOX[2]), x1: X(BOX[3]), z0: Z(BOX[1]), z1: Z(BOX[0]), tones: TONE.map(rgb), scree: rgb(SCREE), keep,
       // 若葉と紅葉のころは、カールの低木と草と同じ日付の色（ハイマツは緑のまま）
       green: (y, m, x, z) => { if (tint) { b = tint(y, x, z); c = grassCol(t, Math.round(y / 40) * 40); } const [p, q, k] = m < 0.5 ? [a, b, smoothstep(0.3, 0.5, m)] : [b, c, smoothstep(0.55, 0.8, m)]; return [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k, p[2] + (q[2] - p[2]) * k]; },
@@ -112,12 +125,12 @@ export function createHokenRock() {
   }
 
   /** 毎フレーム呼んでよい（動いたときだけ作り直す） */
-  function rebuild(t: Terrain, px: number, pz: number, surf: (x: number, z: number) => number) {
+  function rebuild(t: Terrain, px: number, pz: number, surf: (x: number, z: number) => number, cx = px, cz = pz) {
     const top = t.region.id === 'kisokoma' ? placeByName(t, '宝剣岳') : undefined;
     if (!top) { if (wall) { wall = key = ''; face.clear(); reset(blocks); } return; }
     const w = `${t.season.id}:${t.season.month}:${t.season.day}`, on = Math.hypot(px - top.x, pz - top.z) < 1100;
     if (w !== wall) { wall = w; key = ''; face.setup(t, wallOf(t)); }
-    face.place(t, px, pz, on, surf, `${t.rev}:${w}`);
+    face.place(t, px, pz, on, surf, `${t.rev}:${w}`, cx, cz);
     const k = on ? `${Math.round(px / 18)}:${Math.round(pz / 18)}:${t.rev}:${w}` : 'off';
     if (k === key) return;
     key = k; blocks ??= make(); reset(blocks);

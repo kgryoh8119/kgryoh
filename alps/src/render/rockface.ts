@@ -9,6 +9,7 @@ import { dustOf } from '../sim/land.ts';
 import { smoothstep } from '../sim/noise.ts';
 import { detailAt, heightBase, S, trailDistAt, type Terrain } from '../sim/terrain.ts';
 import { hash2 } from '../sim/trees.ts';
+import { stairs } from './joints.ts';
 import { LAYER_FAR, LAYER_NEAR, patchMaterial } from './shared.ts';
 
 type RGB = readonly [number, number, number];
@@ -26,18 +27,22 @@ export interface RockFace {
   loose?(x: number, z: number): boolean;
   /** 岩のくぼみにも緑を入れず、割れた石で埋める割合（山頂のまわり。0〜1） */
   bare?(x: number, z: number): number;
+  /** いちばん近い小屋の壁までの距離（m）。小屋のまわりは砂れきの広場で、岩の面を沈める */
+  open?(x: number, z: number): number;
   /** ほかの岩が立つ所。面を沈める [x, z, 半径] */
   keep?: readonly (readonly [number, number, number])[];
 }
 
 const F = 3, SUB = 4, HALF = 60, MOVE = 24;
+/** 足もとのいちばん細かい面（0.375 m 格子）の広さの半分と、付け替える間隔 */
+const SUB2 = 8, HALF2 = 15, MOVE2 = 6;
 /** 面を地面の下へ沈める深さ */
 const SINK = -0.45;
 
 /** 花崗岩の肌：粒、縦の水の筋、黒と黄緑の地衣。vRock が 0 に近い所はガレか緑 */
 const SKIN = `{
   float rk = smoothstep(0.35, 0.65, vRock), fd = length(vW - cameraPosition), near = 1.0 - smoothstep(14.0, 70.0, fd), mid = 1.0 - smoothstep(120.0, 1100.0, fd);
-  vec3 fn = normalize(cross(dFdx(vW), dFdy(vW)));
+  vec3 fn = (normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))) * mat3(viewMatrix));
   vec2 q = abs(fn.y) > 0.62 ? vW.xz : abs(fn.x) > abs(fn.z) ? vW.zy : vW.xy;
   // 岩：縦の筋と、まだらの地衣
   float st = abs(fn.y) > 0.62 ? vnoise(q * 0.9) : vnoise(vec2(q.x * 1.9, q.y * 0.24));
@@ -48,12 +53,14 @@ const SKIN = `{
     r = mix(r, vec3(0.30, 0.31, 0.15), near * 0.34 * smoothstep(0.62, 0.82, vnoise(q * 3.1 + 11.0)));
     r *= 1.0 + near * (0.16 * (vnoise(q * 21.0) - 0.5) + 0.14 * (vnoise(q * 7.0) - 0.5));
   }
+  float jt = 0.0, px = max(length(dFdx(vViewPosition)), length(dFdy(vViewPosition)));
+  if (rk > 0.02 && px < 0.6) { jN = joints(vW, normalize(normalize(vNormal) * mat3(viewMatrix)), px, jt, jWt); r *= (1.0 + 0.34 * jWt * jt) * (1.0 - 0.72 * jWt * jN.w); }
   // ガレ：角ばった石の明るい面と、すき間の影
   vec2 p = vW.xz * 1.1; float s1 = near > 0.0 ? vnoise(p * 1.9) : 0.5, s2 = near > 0.0 ? vnoise(p * 5.3 + 3.0) : 0.5;
   vec3 g = diffuseColor.rgb * (1.0 + mid * 0.30 * (vnoise(p * 0.55) - 0.5) + near * (0.55 * (s1 - 0.5) + 0.5 * (s2 - 0.5)));
   // 色みの強い所は草木、灰色の所はガレ
   float hi = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), leafy = smoothstep(0.24, 0.42, (hi - min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b))) / max(hi, 1e-3));
-  g = pebble(g, vW.xz, 0.95, fd);
+  g = mix(g, pebble(g, vW.xz, 0.95, fd), smoothstep(0.62, 0.8, abs(fn.y))); // 急な面には、丸い小石の模様を出さない
   diffuseColor.rgb = mix(mix(g, diffuseColor.rgb * (1.0 + mid * (0.42 * (vnoise(vW.xz * 0.62) - 0.5) + 0.34 * (vnoise(vW.xz * 1.9) - 0.5)) + near * 0.3 * (s2 - 0.5)), leafy), r, rk);
 }`;
 
@@ -61,24 +68,16 @@ export function rockMaterial() {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true });
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aRock; varying float vRock;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRock = aRock;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRock;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRock;\nvec4 jN = vec4(0.0); float jWt = 0.0;')
       .replace('#include <color_fragment>', `#include <color_fragment>\n${SKIN}`)
-      // 岩は面ごとの平らな陰、ガレと緑はなめらかな陰
+      // 岩：遠くは面ごとの平らな陰、近くは割れ目で割れた塊の階段（joints.ts）。ガレと緑はなめらかな陰
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
-{ vec3 fl = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))); if (dot(fl, normal) < 0.0) fl = -fl; normal = normalize(mix(normal, fl, 0.25 + 0.75 * smoothstep(0.3, 0.6, vRock)));
-  // 近くの岩肌：欠けと浅い割れ目のでこぼこ
-  float bd = length(vViewPosition), bk = vRock * (1.0 - smoothstep(12.0, 45.0, bd));
-  if (bk > 0.02) {
-    vec3 wn = normalize(cross(dFdx(vW), dFdy(vW))); vec2 q = abs(wn.y) > 0.62 ? vW.xz : abs(wn.x) > abs(wn.z) ? vW.zy : vW.xy;
-    // 割れて段になった小さな面（ゆがめた格子の階段）と、粒
-    vec2 w = q + 0.35 * vec2(vnoise(q * 1.1), vnoise(q * 1.1 + 9.0)), c = vec2(w.x * 1.1 + 0.25 * w.y, w.y * 0.55 - 0.2 * w.x);
-    float b = 0.16 * vnoise(c * 1.6) + 0.10 * abs(vnoise(c * 3.7 + 5.0) - 0.5) + 0.045 * vnoise(q * 6.3) + 0.016 * vnoise(q * 17.0);
-    vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float dt = dot(sx, r1);
-    vec3 gr = sign(dt) * (dFdx(b) * r1 + dFdy(b) * r2);
-    normal = normalize(mix(normal, normalize(max(abs(dt), 1e-6) * normal - gr), bk));
-  } }`);
+{ vec3 fl = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))); if (dot(fl, normal) < 0.0) fl = -fl;
+  float rk = smoothstep(0.3, 0.6, vRock); vec3 sm = normal; normal = normalize(mix(normal, fl, 0.25 + 0.75 * rk));
+  if (rk > 0.02 && jWt > 0.0) normal = normalize(mix(normal, (viewMatrix * vec4(jN.xyz, 0.0)).xyz, 0.94 * rk * jWt));
+}`);
   };
-  return patchMaterial(m, { key: 'rockface', wet: 0.7, fade: true, fadeR: 0.45, snow: true, pebble: true });
+  return patchMaterial(m, { key: 'rockface', wet: 0.7, fade: true, fadeR: 0.45, snow: true, pebble: true, joint: true });
 }
 
 /** 3 m 格子の下ごしらえ：高さ、岩の出やすさ、ガレ、緑、道からの離れ */
@@ -132,6 +131,8 @@ function survey(t: Terrain, R: RockFace): Field {
     for (let d = 0; d < 8; d++) if (w[d]) st[q + D[d]] += (st[q] * keep * w[d]) / sum;
   }
   const st1 = blur(st, 1);
+  /** 広場のふちまでの距離（m。負なら中）：小屋の壁から 15 m（推定）。平らな所（乗越浄土の鞍部）では 40 m まで */
+  const yard = (x: number, z: number, q: number) => R.open!(x, z) - 15 - 25 * smoothstep(0.55, 0.35, Math.hypot(gx[q], gz[q]));
   for (let q = 0; q < N; q++) {
     const i = q % nx, x = x0 + i * F, z = z0 + ((q - i) / nx) * F, n = t.noiseA(x / 8, z / 8);
     s[q] = smoothstep(3.4, 8.5, Math.max(st[q], st1[q] * 1.3) * (1 + 0.45 * n)) * (1 - smoothstep(0.5, 0.75, k[q]));
@@ -142,10 +143,11 @@ function survey(t: Terrain, R: RockFace): Field {
     let c = Math.min(5, (td[q] - 1.2) * 0.8);
     if (t.sites) { const r = siteRough(t.sites, x, z); if (r < 1) c = Math.min(c, SINK); }
     for (const [ax, az, r] of R.keep ?? []) { const d = Math.hypot(x - ax, z - az); if (d < r + 4) c = Math.min(c, (d - r) * 0.8); }
+    if (R.open) { const d = yard(x, z, q); if (d < 5) { c = Math.min(c, Math.max(SINK, d * 0.8 - 0.45)); if (d < 0) k[q] = 0; } }
     if (k[q] < 0.42 && R.loose?.(x, z)) c = Math.min(c, SINK);
     cap[q] = c;
     // この面で描く所：岩とガレと、そのあいだの緑
-    on[q] = k[q] > 0.12 || s[q] > 0.2 ? 1 : 0;
+    on[q] = (k[q] > 0.12 || s[q] > 0.2) && !(R.open && yard(x, z, q) < 0) ? 1 : 0;
     const ix = Math.min(t.nx - 2, x / t.cell), iz = Math.min(t.nz - 2, z / t.cell), a = Math.floor(ix), b = Math.floor(iz), u = ix - a, v = iz - b, o = b * t.nx + a, sn = (m: number) => Math.max(smoothstep(0.02, 0.38, t.snow[m]), dustOf(t, m));
     snow[q] = (sn(o) * (1 - u) + sn(o + 1) * u) * (1 - v) + (sn(o + t.nx) * (1 - u) + sn(o + t.nx + 1) * u) * v;
   }
@@ -188,7 +190,7 @@ function layer(D: Field, t: Terrain, sp: number, seed: number, real: boolean) {
 export function createRockFace(group: THREE.Group) {
   const mat = rockMaterial();
   const mesh = (far: boolean) => { const m = new THREE.Mesh(new THREE.BufferGeometry(), mat); m.frustumCulled = far; m.castShadow = !far; m.receiveShadow = true; m.layers.set(LAYER_NEAR); if (far) m.layers.enable(LAYER_FAR); m.visible = false; group.add(m); return m; };
-  const far = mesh(true), near = mesh(false);
+  const far = mesh(true), near = mesh(false), close = mesh(false);
   let D: Field | null = null, R: RockFace | null = null, L1: ReturnType<typeof layer>, L2: ReturnType<typeof layer>, farY = new Float32Array(0);
   const o1 = [0, 0, 0], o2 = [0, 0, 0], v = new Float32Array(8);
   /** 面の、地面からの高さと、色・岩の割合。out = [高さ, r, g, b, 岩, 雪] */
@@ -207,6 +209,8 @@ export function createRockFace(group: THREE.Group) {
     // ガレと緑は、地面のすぐ上
     const soft = 0.12 + (s > 0.4 ? 0.3 * (m2 - 0.4) : 0.75 * m1 * m2) * (fine ? 1 : 1.3);
     rock = smoothstep(-0.15, 0.35, up - soft);
+    // 近くは、割れ目の段をつける
+    if (fine && rock > 0.05) up += (stairs(x, y + up, z) - y - up) * 0.85 * rock;
     up = Math.min(Math.max(up, soft), Math.max(SINK, cap));
     out[0] = up; out[4] = rock; out[5] = b(d.snow);
     const gr = r.green(y, m1 * 0.6 + m2 * 0.4, x, z), sc = 0.86 + 0.24 * m2;
@@ -250,6 +254,8 @@ export function createRockFace(group: THREE.Group) {
     fill(m, pos, nor, col, rock, snow, idx.slice());
     return { idx, cell };
   };
+  /** 近い面の格子と、いちばん細かい面で抜く前の三角形 */
+  let N1: { X0: number; Z0: number; W: number; st: number; gr: Float32Array; off: Float32Array; dt: Float32Array; tri: { idx: Uint32Array; cell: number[] }; use: (i: number, j: number) => boolean } | null = null, hole2 = '';
   let hole = '', dat = new Float32Array(0), ground = new Float32Array(0);
   /** 遠い面の三角形（格子の 1 ますに 2 つ）から、近い面の四角の中を抜く */
   let farAll: { idx: Uint32Array; cell: number[] } | null = null;
@@ -259,6 +265,60 @@ export function createRockFace(group: THREE.Group) {
     const ix = far.geometry.index!, a = ix.array as Uint32Array; let q = 0;
     farAll.cell.forEach((c, k) => { const i = c % d.nx, j = (c - i) / d.nx; if (i >= i0 && i < i0 + n && j >= j0 && j < j0 + n) return; a.set(farAll!.idx.subarray(k * 6, k * 6 + 6), q); q += 6; });
     ix.needsUpdate = true; far.geometry.setDrawRange(0, q);
+  };
+  /** 自分のまわりの細かい面（0.75 m 格子） */
+  const placeNear = (t: Terrain, px: number, pz: number, surf: (x: number, z: number) => number, key: string) => {
+    const D0 = D!, cx = Math.round(px / MOVE) * MOVE, cz = Math.round(pz / MOVE) * MOVE, k = `${cx}:${cz}:${key}`;
+    if (k === hole) return;
+    hole = k;
+    cutFar(cx, cz);
+    const st = F / SUB, W = (2 * HALF) / st + 1, X0 = cx - HALF, Z0 = cz - HALF, gr = new Float32Array(W * W), off = new Float32Array(W * W).fill(SINK), dt = new Float32Array(W * W * 5), d = D0;
+    const use = (i: number, j: number) => { const a = Math.floor((X0 + i * st - d.x0) / F + 1e-6), b = Math.floor((Z0 + j * st - d.z0) / F + 1e-6); return a >= 0 && b >= 0 && a < d.nx - 1 && b < d.nz - 1 && (d.on[b * d.nx + a] || d.on[b * d.nx + a + 1] || d.on[(b + 1) * d.nx + a] || d.on[(b + 1) * d.nx + a + 1]) > 0; };
+    for (let j = 0, q = 0; j < W; j++) for (let i = 0; i < W; i++, q++) {
+      if (!use(i, j) && !use(i - 1, j) && !use(i, j - 1) && !use(i - 1, j - 1)) continue;
+      const x = X0 + i * st, z = Z0 + j * st, edge = i === 0 || j === 0 || i === W - 1 || j === W - 1;
+      gr[q] = surf(x, z);
+      if (edge) {
+        // ふちは、遠い面の 3 m ごとの点のあいだをまっすぐつなぐ
+        const fx = (x - d.x0) / F, fz = (z - d.z0) / F, a = Math.min(d.nx - 2, Math.floor(fx + 1e-6)), b = Math.min(d.nz - 2, Math.floor(fz + 1e-6)), u = fx - a, w = fz - b, o = b * d.nx + a, p = u > 1e-3 ? o + 1 : o + d.nx, e = u > 1e-3 ? u : w;
+        off[q] = (ground[o] + farY[o]) * (1 - e) + (ground[p] + farY[p]) * e - gr[q];
+        for (let c = 0; c < 5; c++) dt[q * 5 + c] = dat[o * 5 + c] * (1 - e) + dat[p * 5 + c] * e;
+        continue;
+      }
+      sample(t, x, z, v, true); off[q] = v[0]; dt[q * 5] = v[1]; dt[q * 5 + 1] = v[2]; dt[q * 5 + 2] = v[3]; dt[q * 5 + 3] = v[4]; dt[q * 5 + 4] = v[5];
+      // 描く範囲のふちでは、地面の下へ
+      const a = Math.round((x - d.x0) / F), b = Math.round((z - d.z0) / F); if (!d.on[b * d.nx + a] && v[4] < 0.5) off[q] = Math.min(off[q], SINK);
+    }
+    // 道のすぐわき：3 m 格子では道の線を外すので、点ごとに測り直す
+    for (let j = 1, q = W; j < W - 1; j++, q = j * W) for (let i = 1; i < W - 1; i++) { const p = q + i; if (off[p] > SINK && off[p] > -0.2) { const td = trailDistAt(t, X0 + i * st, Z0 + j * st); if (td < 6) off[p] = Math.min(off[p], Math.max(SINK, (td - 0.85) * 0.9)); } }
+    N1 = { X0, Z0, W, st, gr, off, dt, tri: build(near, W, W, X0, Z0, st, gr, off, dt, use), use }; hole2 = '';
+  };
+  /** 足もとのいちばん細かい面（0.375 m 格子）。ふちは、近い面の辺の上に置く */
+  const placeClose = (t: Terrain, px: number, pz: number, surf: (x: number, z: number) => number, key: string) => {
+    const n1 = N1!, d = D!, cl = (v: number, o: number) => Math.min(o + 2 * HALF - HALF2 - n1.st, Math.max(o + HALF2 + n1.st, Math.round(v / MOVE2) * MOVE2)), cx = cl(px, n1.X0), cz = cl(pz, n1.Z0), k = `${cx}:${cz}:${key}`;
+    if (k === hole2) return;
+    hole2 = k;
+    const st = F / SUB2, W = Math.round((2 * HALF2) / st) + 1, X0 = cx - HALF2, Z0 = cz - HALF2, gr = new Float32Array(W * W), off = new Float32Array(W * W).fill(SINK), dt = new Float32Array(W * W * 5), i0 = Math.round((X0 - n1.X0) / n1.st), j0 = Math.round((Z0 - n1.Z0) / n1.st), m = Math.round((2 * HALF2) / n1.st);
+    const use = (i: number, j: number) => n1.use(i0 + (i >> 1), j0 + (j >> 1));
+    for (let j = 0, q = 0; j < W; j++) for (let i = 0; i < W; i++, q++) {
+      const a = i0 + (i >> 1), b = j0 + (j >> 1), o = b * n1.W + a, x = X0 + i * st, z = Z0 + j * st;
+      if (i === 0 || j === 0 || i === W - 1 || j === W - 1) {
+        const p = i & 1 ? o + 1 : j & 1 ? o + n1.W : o;
+        gr[q] = surf(x, z); off[q] = (n1.gr[o] + n1.off[o] + n1.gr[p] + n1.off[p]) / 2 - gr[q];
+        for (let c = 0; c < 5; c++) dt[q * 5 + c] = (n1.dt[o * 5 + c] + n1.dt[p * 5 + c]) / 2;
+        continue;
+      }
+      if (!use(i, j) && !use(i - 1, j) && !use(i, j - 1) && !use(i - 1, j - 1)) continue;
+      gr[q] = surf(x, z);
+      if (!(i & 1) && !(j & 1)) { off[q] = n1.off[o]; for (let c = 0; c < 5; c++) dt[q * 5 + c] = n1.dt[o * 5 + c]; continue; }
+      sample(t, x, z, v, true); off[q] = v[0]; dt[q * 5] = v[1]; dt[q * 5 + 1] = v[2]; dt[q * 5 + 2] = v[3]; dt[q * 5 + 3] = v[4]; dt[q * 5 + 4] = v[5];
+      const e = Math.round((x - d.x0) / F), f = Math.round((z - d.z0) / F); if (!d.on[f * d.nx + e] && v[4] < 0.5) off[q] = Math.min(off[q], SINK);
+      if (off[q] > -0.2) { const td = trailDistAt(t, x, z); if (td < 6) off[q] = Math.min(off[q], Math.max(SINK, (td - 0.85) * 0.9)); }
+    }
+    build(close, W, W, X0, Z0, st, gr, off, dt, use);
+    const ix = near.geometry.index!, a = ix.array as Uint32Array; let q = 0;
+    n1.tri.cell.forEach((c, k2) => { const i = c % n1.W, j = (c - i) / n1.W; if (i >= i0 && i < i0 + m && j >= j0 && j < j0 + m) return; a.set(n1.tri.idx.subarray(k2 * 6, k2 * 6 + 6), q); q += 6; });
+    ix.needsUpdate = true; near.geometry.setDrawRange(0, q);
   };
   return {
     /** 山を読んだとき（季節が変わったときも）：遠い面を作る */
@@ -273,36 +333,14 @@ export function createRockFace(group: THREE.Group) {
       }
     },
     /** 自分のまわりの細かい面。on が false なら遠い面だけ */
-    place(t: Terrain, px: number, pz: number, on: boolean, surf: (x: number, z: number) => number, key: string) {
+    place(t: Terrain, px: number, pz: number, on: boolean, surf: (x: number, z: number) => number, key: string, cx = px, cz = pz) {
       if (!D) return;
-      const cx = Math.round(px / MOVE) * MOVE, cz = Math.round(pz / MOVE) * MOVE, k = on ? `${cx}:${cz}:${key}` : 'far';
-      if (k === hole) return;
-      hole = k;
-      if (!on) { cutFar(1e9, 1e9); near.visible = false; return; }
-      cutFar(cx, cz);
-      const st = F / SUB, W = (2 * HALF) / st + 1, X0 = cx - HALF, Z0 = cz - HALF, gr = new Float32Array(W * W), off = new Float32Array(W * W).fill(SINK), dt = new Float32Array(W * W * 5), d = D;
-      const use = (i: number, j: number) => { const a = Math.floor((X0 + i * st - d.x0) / F + 1e-6), b = Math.floor((Z0 + j * st - d.z0) / F + 1e-6); return a >= 0 && b >= 0 && a < d.nx - 1 && b < d.nz - 1 && (d.on[b * d.nx + a] || d.on[b * d.nx + a + 1] || d.on[(b + 1) * d.nx + a] || d.on[(b + 1) * d.nx + a + 1]) > 0; };
-      for (let j = 0, q = 0; j < W; j++) for (let i = 0; i < W; i++, q++) {
-        if (!use(i, j) && !use(i - 1, j) && !use(i, j - 1) && !use(i - 1, j - 1)) continue;
-        const x = X0 + i * st, z = Z0 + j * st, edge = i === 0 || j === 0 || i === W - 1 || j === W - 1;
-        gr[q] = surf(x, z);
-        if (edge) {
-          // ふちは、遠い面の 3 m ごとの点のあいだをまっすぐつなぐ
-          const fx = (x - d.x0) / F, fz = (z - d.z0) / F, a = Math.min(d.nx - 2, Math.floor(fx + 1e-6)), b = Math.min(d.nz - 2, Math.floor(fz + 1e-6)), u = fx - a, w = fz - b, o = b * d.nx + a, p = u > 1e-3 ? o + 1 : o + d.nx, e = u > 1e-3 ? u : w;
-          off[q] = (ground[o] + farY[o]) * (1 - e) + (ground[p] + farY[p]) * e - gr[q];
-          for (let c = 0; c < 5; c++) dt[q * 5 + c] = dat[o * 5 + c] * (1 - e) + dat[p * 5 + c] * e;
-          continue;
-        }
-        sample(t, x, z, v, true); off[q] = v[0]; dt[q * 5] = v[1]; dt[q * 5 + 1] = v[2]; dt[q * 5 + 2] = v[3]; dt[q * 5 + 3] = v[4]; dt[q * 5 + 4] = v[5];
-        // 描く範囲のふちでは、地面の下へ
-        const a = Math.round((x - d.x0) / F), b = Math.round((z - d.z0) / F); if (!d.on[b * d.nx + a] && v[4] < 0.5) off[q] = Math.min(off[q], SINK);
-      }
-      // 道のすぐわき：3 m 格子では道の線を外すので、点ごとに測り直す
-      for (let j = 1, q = W; j < W - 1; j++, q = j * W) for (let i = 1; i < W - 1; i++) { const p = q + i; if (off[p] > SINK && off[p] > -0.2) { const td = trailDistAt(t, X0 + i * st, Z0 + j * st); if (td < 6) off[p] = Math.min(off[p], Math.max(SINK, (td - 0.85) * 0.9)); } }
-      build(near, W, W, X0, Z0, st, gr, off, dt, use);
+      if (on) { placeNear(t, px, pz, surf, key); placeClose(t, cx, cz, surf, key); return; }
+      if (hole === 'far') return;
+      hole = 'far'; hole2 = ''; N1 = null; cutFar(1e9, 1e9); near.visible = close.visible = false;
     },
-    clear() { D = null; hole = ''; far.visible = near.visible = false; },
+    clear() { D = null; hole = ''; hole2 = ''; N1 = null; far.visible = near.visible = close.visible = false; },
     /** 数（確かめ用） */
-    size: () => [far, near].map((m) => Math.min(m.geometry.index?.count ?? 0, m.geometry.drawRange.count) / 3),
+    size: () => [far, near, close].map((m) => Math.min(m.geometry.index?.count ?? 0, m.geometry.drawRange.count) / 3),
   };
 }

@@ -117,6 +117,8 @@ export function buildTrailDetail(
   surf: (x: number, z: number) => number,
 ): TrailDetail {
   const pos: number[] = [], cols: number[] = [], idx: number[] = [];
+  /** 頂点ごとの、花こう岩の岩場の強さ（宝剣岳だけ）。材質が割れ目の肌を付ける */
+  const granite = t.region.id === 'kisokoma', rk: number[] = [];
   const logs: DecoList = [], stakes: DecoList = [], stones: DecoList = [], roots: DecoList = [];
   const sasa: DecoList = [], grass: DecoList = [], flowers: DecoList[] = FLOWER_SHAPES.map(() => []);
   const huts = hutsNear(t, px, pz, DETAIL_R + 60);
@@ -461,7 +463,7 @@ export function buildTrailDetail(
     const shingle = Float32Array.from({ length: n }, (_, q) => (t.season.id === 'winter' ? 0 : Math.max(sugoStone(t, X[q], Zs[q]), sugoRidge(t, X[q], Zs[q]) ? 0.7 : 0)));
     // ---- 横の幅（ギザギザ）と頂点
     const hw = new Float64Array(n);
-    type PV = { k: number; y: number; c: THREE.Color; riser: boolean };
+    type PV = { k: number; y: number; c: THREE.Color; riser: boolean; rock: number };
     // 宝剣岳の岩場では、道のふちも草の色にしない
     const edgeOf = (q: number, z: number) => { const k = z !== Z.SNOW ? hokenRockAt(t, X[q], Zs[q]) : 0; return k > 0 ? EDGES[z].clone().lerp(CRAG_WAY, k) : EDGES[z]; };
     const prof: PV[] = [];
@@ -485,9 +487,9 @@ export function buildTrailDetail(
       if (ash(q) && zones[q].zone !== Z.SNOW) c.lerp(ASH, 0.55).multiplyScalar(0.86 + 0.24 * n1(SS[q] * 0.7, seed + 9) + 0.1 * (hash2(sAbs(q), seed, 8) - 0.5));
       if (riser[q] && q > 0) {
         const dark = c.clone().multiplyScalar(w?.granite ? 0.9 : 0.62);
-        prof.push({ k: q, y: lvl[q - 1], c, riser: false }, { k: q, y: lvl[q - 1], c: dark, riser: true }, { k: q, y: lvl[q], c: dark, riser: true });
+        prof.push({ k: q, y: lvl[q - 1], c, riser: false, rock: hk }, { k: q, y: lvl[q - 1], c: dark, riser: true, rock: hk }, { k: q, y: lvl[q], c: dark, riser: true, rock: hk });
       }
-      prof.push({ k: q, y: lvl[q], c, riser: false });
+      prof.push({ k: q, y: lvl[q], c, riser: false, rock: hk });
     }
     const nv = 6;
     const v0 = pos.length / 3;
@@ -523,7 +525,7 @@ export function buildTrailDetail(
         if (s === 0 || s === 5) col.copy(pv.c).lerp(edgeC, 0.7).multiplyScalar(0.8);
         else if (s === 1 || s === 4) col.copy(pv.c).lerp(edgeC, pv.riser ? 0.15 : 0.45);
         else col.copy(pv.c);
-        cols.push(col.r, col.g, col.b);
+        cols.push(col.r, col.g, col.b); if (granite) rk.push(pv.rock);
       }
       // 橋の上は道の面を張らない（川底へ下りる面ができないように）
       if (pi > 0 && !(ft[q] === 4 && ft[prof[pi - 1].k] === 4)) {
@@ -855,6 +857,7 @@ export function buildTrailDetail(
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+  if (granite) geo.setAttribute('aRock', new THREE.Float32BufferAttribute(rk, 1));
   geo.setIndex(idx);
   geo.computeVertexNormals();
 

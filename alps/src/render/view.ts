@@ -1183,10 +1183,10 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       crags.rebuild(terrain, px, pz, ground.inNear, ground.surfaceY);
     }
     tors.refine(terrain, px, pz);
-    hokenRock.rebuild(terrain, px, pz, ground.surfaceY);
     const fine = quality === 'low' ? 0.35 : quality === 'mid' ? 0.65 : 1;
     // 確認モードではカメラが見る先から離れるので、細かい葉と石はカメラのまわりに置く
     const off = Math.hypot(cp.x - px, cp.z - pz) > 16, nx = off ? cp.x : px, nz = off ? cp.z : pz, close = off && !ground.inNear(nx, nz, 48);
+    hokenRock.rebuild(terrain, px, pz, ground.surfaceY, nx, nz);
     canopy.rebuild(terrain, px, pz, ground.surfaceY, ground.inNear, fine, close ? px : nx, close ? pz : nz);
     stones.update(terrain, px, pz, ground.surfaceY, ground.inNear, fine, close ? px : nx, close ? pz : nz);
     if (s) visitors.update(dt, px, pz);
