@@ -160,8 +160,8 @@ export function pruneBuildings(t: Terrain) {
   t.blds = t.blds.filter((hb) => {
     if (t.huts.some((o) => Math.hypot(o.x - hb.x, o.z - hb.z) < Math.min(o.hw, o.hd) + Math.min(hb.hw, hb.hd))) return false;
     // 富士山：測った棟の表がある小屋のそばの、地図の外形（同じ小屋を 5〜10 m ずれて写したもの）は使わない
-    // 地図の建物のうち、空中写真では草木だけの所
-    if (t.region.id === 'kisokoma' && !hb.own && Math.hypot(2979 - hb.x, 3821 - hb.z) < 4) return false;
+    // 地図の建物のうち、空中写真では草木だけの所と、木曽駒ヶ岳の山頂の神社の囲いを大きな建物として写した所
+    if (t.region.id === 'kisokoma' && !hb.own && [[2979, 3821], [2206.5, 2465.2]].some(([x, z]) => Math.hypot(x - hb.x, z - hb.z) < 4)) return false;
     if (t.region.id === 'fuji' && !hb.own && FUJI_GONE.some(([x, z]) => Math.hypot(x - hb.x, z - hb.z) < 4)) return false;
     if (t.region.id === 'fuji' && hb.label === 'lodge' && t.huts.some((o) => o.block && Math.hypot(o.x - hb.x, o.z - hb.z) < 17)) return false;
     if (hb.own?.startsWith('fj:') || hb.own?.startsWith('tk:') || hb.own?.startsWith('tz:') || hb.own?.startsWith('tn:') || hb.own?.startsWith('km:')) return true;

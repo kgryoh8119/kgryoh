@@ -24,7 +24,8 @@ const load = (r: RegionId): Terrain => {
 };
 const lay = (t: Terrain, m: number, d: number) => { applySeason(t, seasonOfDate(m, d), undefined, { month: m, day: d }); };
 const FUJI = ['花小屋', '太子館', '元祖室', '東洋館', '大陽館', '下江戸屋', '雲海荘', '大石茶屋', '半蔵坊', 'わらじ館', '砂走館', '赤岩八合館'];
-const ALPS = Object.keys(HUT_DATES).filter((n) => !FUJI.includes(n) && n !== '谷川岳肩ノ小屋');
+const KISO = ['ホテル千畳敷', '宝剣山荘', '天狗荘', '駒ヶ岳頂上山荘', '頂上木曽小屋'];
+const ALPS = Object.keys(HUT_DATES).filter((n) => !FUJI.includes(n) && n !== '谷川岳肩ノ小屋' && !KISO.includes(n));
 const VALLEY = ['槍ヶ岳山荘', '穂高岳山荘', '涸沢小屋', '涸沢ヒュッテ', '岳沢小屋', '槍沢ロッヂ', '横尾山荘', '徳澤園', '北穂高小屋', '常念小屋', '蝶ヶ岳ヒュッテ', '徳沢ロッヂ', '明神館', '燕山荘', '西穂山荘'];
 /** 表10 から手で拾った、その日に開いている小屋 */
 const WANT: [number, number, string[]][] = [

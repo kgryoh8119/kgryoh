@@ -4,6 +4,7 @@
 import { smoothstep } from './noise.ts';
 import { hash2 } from './trees.ts';
 import { gradAt, heightBase, trailDistAt, type Terrain } from './terrain.ts';
+import { komaSand } from './komasand.ts';
 import { GRANITE_MAP as G, graniteMap } from './granitemap.ts';
 
 export interface Tor {
@@ -20,7 +21,7 @@ export type Fin = [e: number, s: number, a: number, b: number, az: number, h: nu
 /** 横から見た輪郭で作る岩：u は輪郭の横軸の方位、[u, 高さ] の輪、上と下の厚みの半分、あいた穴 [u, 高さ, 幅の半分, 高さの半分] */
 export interface Slab { e: number; s: number; az: number; line: [number, number][]; top: number; foot: number; holes?: [number, number, number, number][] }
 /** at は、この群れの基準点（緯度・経度。なければ燕岳の稜線の基準点）。tone は岩の色：dark 黒っぽい、grey 灰色（なければ花こう岩の灰白） */
-export interface RockSet { name?: string; at?: readonly [number, number]; tone?: 'dark' | 'grey' | 'red'; fins: Fin[]; slab?: Slab }
+export interface RockSet { name?: string; at?: readonly [number, number]; tone?: 'dark' | 'grey' | 'red' | 'pale'; fins: Fin[]; slab?: Slab }
 
 export const ROCKS: RockSet[] = [
   // イルカ岩：燕山荘のほうの側が切り立ち、2 つに割れた先が真上を向く。背は西へ斜めに落ちる
@@ -91,8 +92,21 @@ export const ROCKS_TANIGAWA: RockSet[] = [
   // ラクダの背の岩のこぶ
   { at: [36.831283, 138.942078], tone: 'grey', fins: [[-3.4, 3.4, 1.7, 1.2, 100, 1.4, 0, 0, 0.5], [4.9, -4, 1.9, 1.3, 80, 1.5, 0, 0, 0.5], [0.8, 5.4, 1.4, 1, 60, 1.1, 0, 0, 0.5]] },
 ];
+/**
+ * 中央アルプスの稜線の大岩（指示書の 5 通目）。中岳の頂に、丸みのある灰白の岩が高さ 3〜5 m で立ち並ぶことは記録の写真から。1 つずつの場所と大きさは空中写真の影をもとにした推定
+ */
+export const ROCKS_KISO: RockSet[] = [
+  { name: '中岳の大岩', at: [35.786168, 137.807643], tone: 'pale', fins: [
+    [5.4, -4.6, 2.5, 1.9, 40, 4.2, 0.4, -0.2, 0.55], [9.6, -1.6, 2.2, 1.7, 100, 3.1, 0, 0, 0.6], [1.2, -8.2, 2.4, 1.8, 70, 3.4, 0.2, -0.3, 0.5], [13.8, 1.8, 2, 1.6, 30, 2.4, 0, 0, 0.6], [6.2, -9.8, 2.1, 1.6, 120, 2.6, 0, 0, 0.6], [-3.4, -12.2, 2.2, 1.7, 50, 2.9, -0.2, 0, 0.55], [16.8, 7.2, 1.7, 1.3, 80, 1.9, 0, 0, 0.6],
+    [-6.6, 3.2, 2.3, 1.8, 150, 3.2, -0.3, 0.2, 0.55], [-2.6, 6.8, 1.9, 1.5, 20, 2.1, 0, 0, 0.6], [-11.2, 0.4, 2.4, 1.9, 80, 4.6, 0.2, 0.3, 0.45], [-9.4, 7.6, 2.1, 1.7, 110, 2.6, 0, 0, 0.6], [2.4, 12.2, 1.8, 1.4, 60, 1.9, 0, 0, 0.6], [-15.4, 5.2, 2.2, 1.7, 40, 3, 0, 0, 0.5], [-4.6, 12.6, 1.6, 1.3, 0, 1.6, 0, 0, 0.6],
+  ] },
+  { name: '中岳の北の大岩', at: [35.786430, 137.807250], tone: 'pale', fins: [[7.4, -2.6, 2.1, 1.6, 40, 2.8, 0, 0, 0.6], [-5.6, 5.4, 2.4, 1.8, 130, 3.3, 0, 0, 0.5], [10.6, -7.6, 1.9, 1.5, 80, 2.2, 0, 0, 0.6], [-10.2, 1.2, 1.8, 1.5, 20, 2, 0, 0, 0.6], [1.6, -9.8, 1.7, 1.3, 60, 1.8, 0, 0, 0.6]] },
+  // 木曽駒ヶ岳への登りの途中と、山頂の南の岩
+  { at: [35.788700, 137.805360], tone: 'pale', fins: [[8.4, 3.6, 1.7, 1.3, 30, 1.7, 0, 0, 0.6], [11.2, 6.2, 1.3, 1, 90, 1.2, 0, 0, 0.6], [-9.2, -2.4, 1.6, 1.2, 60, 1.5, 0, 0, 0.6]] },
+];
+
 const NONE: RockSet[] = [];
-export const rocksOf = (t: Terrain) => (!t.places.length ? NONE : t.region.id === 'alps' ? ROCKS : t.region.id === 'tanigawa' ? ROCKS_TANIGAWA : NONE);
+export const rocksOf = (t: Terrain) => (!t.places.length ? NONE : t.region.id === 'alps' ? ROCKS : t.region.id === 'tanigawa' ? ROCKS_TANIGAWA : t.region.id === 'kisokoma' ? ROCKS_KISO : NONE);
 
 const on = (t: Terrain) => t.region.id === 'alps' && t.places.length > 0;
 /** 基準点から [東, 南] → 世界の座標 */
@@ -105,6 +119,7 @@ export const rockMid = (t: Terrain, q: RockSet) => { const f = q.slab ?? { e: q.
 
 /** 白い砂れきの効き方（0〜1） */
 export function graniteAt(t: Terrain, x: number, z: number): number {
+  if (t.region.id === 'kisokoma') return komaSand(t, x, z);
   if (t.region.id !== 'alps') return 0;
   const u = (x - (G.lon - t.meta.lonW) * t.meta.mLon - G.e0) / G.step - 0.5, v = (z - (t.meta.latN - G.lat) * t.meta.mLat - G.s0) / G.step - 0.5;
   const i = Math.floor(u), j = Math.floor(v);

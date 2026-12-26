@@ -33,7 +33,7 @@ import { DAM } from '../sim/ichi.ts';
 import { buildRouteBld, isRouteBld } from './routehuts.ts';
 import { RouteSigns, buildRouteBit } from './routebits.ts';
 import type { RouteBit } from '../sim/routebits.ts';
-import { bury, snowSink } from '../sim/snowpath.ts';
+import { bury, driftAt, drifts, snowSink } from '../sim/snowpath.ts';
 import { shutBits } from '../sim/closure.ts';
 import { buildDam, buildGuide, buildShrine, buildTap, buildWc } from './ichi.ts';
 
@@ -104,6 +104,19 @@ export class Buf {
     g.setIndex(this.idx);
     if (this.pos.length) g.computeBoundingSphere();
     return g;
+  }
+}
+
+/** 建物のまわりの吹きだまり：地面から盛り上がる、なめらかな雪の面 */
+function buildDrift(b: Buf, q: { x: number; z: number; r: number }, t: Terrain, surf: Surf) {
+  const st = 1.4, n = Math.ceil(q.r / st), W = 2 * n + 1, id = new Int32Array(W * W).fill(-1), D = new Float32Array(W * W), col = C(232, 238, 247);
+  const at = (i: number) => (i - n) * st;
+  for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) D[j * W + i] = Math.hypot(at(i), at(j)) < q.r - 1.5 ? driftAt(t, q.x + at(i), q.z + at(j)) : 0;
+  for (let j = 0; j < W - 1; j++) for (let i = 0; i < W - 1; i++) {
+    const K = [j * W + i, j * W + i + 1, (j + 1) * W + i, (j + 1) * W + i + 1];
+    if (Math.max(...K.map((k) => D[k])) < 0.06) continue;
+    const v = K.map((k) => { if (id[k] < 0) { const x = q.x + at(k % W), z = q.z + at(Math.floor(k / W)); id[k] = b.v([x, surf(x, z) + (D[k] > 0.05 ? D[k] + 0.02 : -0.12), z], col, 0.97 + 0.05 * t.noiseB(x / 2.7, z / 2.7)); } return id[k]; });
+    b.idx.push(v[0], v[2], v[1], v[1], v[2], v[3]);
   }
 }
 
@@ -642,6 +655,7 @@ export function createLandmarks(): Landmarks {
     if (t.yokoo && inNear(YOK.x, YOK.z, 60)) buildYokoo(b, t.yokoo, t, D(YOK) < 260 ? 1 : 0, surf);
     if (t.shin && inNear(SHI.x, SHI.z, 60)) buildShinmura(b, t.shin, t, D(SHI) < 260 ? 1 : 0, surf);
     if (t.kappa && inNear(TAS.x, TAS.z, 40)) buildTashiro(b, t, D(TAS) < 260 ? 1 : 0, surf);
+    for (const q of drifts(t)) if (inNear(q.x, q.z, 20)) buildDrift(b, q, t, surf);
     for (const q of t.spans) if (inNear(q.x, q.z, 20)) buildSpan(b, q, t, D(q) < 200 ? 1 : 0, surf);
     if (t.kappa) buildKamiGround(b, t, surf, vis);
     if (t.kappa && inNear(OKU.x, OKU.z, 40)) buildOkumiya(b, t, D(OKU) < 260 ? 1 : 0, surf, px, pz);

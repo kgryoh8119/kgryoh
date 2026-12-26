@@ -55,15 +55,30 @@ const KISO_BRIDGE: [Sure, string, SourceId[]] = ['estimated', '白い石の沢�
 const WAY_KISO: Record<string, Row> = {
   '八丁坂のいちばん上の、鉄パイプの枠の階段': ['八丁坂のいちばん上の、鉄パイプの枠の階段', 'verified', '乗越浄土のすぐ下に、鉄の手すりの付いた板の階段があることは記録の写真から。長さと段の数は推定', ['yamap', 'dem1']],
   八丁坂の石と丸太の急な段: ['八丁坂の石と丸太の急な段', 'verified', '白い角石と横の丸太の段、緑のロープと杭が続くことは記録の写真から。道の線と傾きは空中写真と 1 m 標高から。段の数は推定', ['yamap', 'photo', 'dem1']],
+  乗越浄土から宝剣山荘への砂と石の道: ['乗越浄土の砂地', 'verified', '黄土色の砂と石の広い平らと、緑のロープの柵は記録の写真から。砂地の広がり（±3〜5 m）は空中写真から', ['yamap', 'photo']],
+  天狗荘の前の広い砂れき: ['天狗荘の前の砂れき', 'verified', '幅の広い砂れきの道と緑のロープは記録の写真、広がりは空中写真から', ['yamap', 'photo']],
+  中岳の登り: ['中岳の登り', 'verified', '砂れきの登りと、頂の丸い大岩は記録の写真から。岩の 1 つずつの場所と大きさは推定', ['yamap', 'photo']],
+  木曽駒ヶ岳への広い砂れきの登り: ['木曽駒ヶ岳への登り', 'verified', '幅の広い砂れきと、両わきの緑のロープは記録の写真、広がりは空中写真、傾きは 1 m 標高から', ['yamap', 'photo', 'dem1']],
+  中岳の巻き道: ['中岳の巻き道', 'verified', '大岩のあいだの細い道で、西が切れ落ちることは記録の写真と 1 m 標高から。岩の 1 つずつの場所は推定', ['yamap', 'dem1']],
 };
 const HUT_KISO: Record<string, Row> = {
   ホテル千畳敷: ['ホテル千畳敷', 'verified', '折れ曲がった棟の位置・向き・大きさ（±1.5 m）は空中写真、床の標高（約 2,644 m）は 1 m 標高、サーモン色の壁・赤い屋根・ガラスの 1 階・板のテラスは記録の写真から。軒の高さ、窓の数、テラスの物の数は推定', ['photo', 'dem1', 'yamap']],
   'km:eki': ['千畳敷駅', 'verified', '棟の位置と大きさは空中写真、灰色の屋根と、ゴンドラが入る東の大きな口は記録の写真から。階の高さと窓は推定', ['photo', 'yamap']],
+  宝剣山荘: ['宝剣山荘', 'verified', '棟の位置・向き・大きさは空中写真、床の標高（約 2,867 m）は 1 m 標高、青い急な屋根、茶色の 2 階、クリーム色の 1 階、屋根の小窓は記録の写真から。窓の数、軒の高さ、前の机は推定', ['photo', 'dem1', 'yamap']],
+  天狗荘: ['天狗荘', 'verified', '棟の位置・向き・大きさは空中写真、えんじの急な屋根とクリーム色の壁は記録の写真から。入口の向き、窓の割り付け、軒の高さは推定', ['photo', 'dem1', 'yamap']],
+  駒ヶ岳頂上山荘: ['頂上山荘', 'verified', '段ちがいの青い屋根の棟と別棟の位置・大きさ、赤と青のタンクは空中写真、壁の色は記録の写真から。窓の割り付けと軒の高さは推定', ['photo', 'dem1', 'yamap']],
+  頂上木曽小屋: ['頂上木曽小屋', 'verified', '2 つの棟の位置・大きさと、石を並べた赤い屋根は空中写真と記録の写真から。壁の色、窓、入口の向きは推定', ['photo', 'dem1', 'yamap']],
+  'km:akayane': ['赤い屋根の小さな小屋', 'verified', '乗越浄土と宝剣山荘のあいだにあり、位置と大きさは空中写真、壁と屋根の形は記録の写真から。使い道は確かめられていない', ['photo', 'yamap']],
+  'km:okusha': ['木曽駒ヶ岳の山頂の神社（石段と玉垣）', 'verified', '石の囲いの場所と大きさ（±2 m）は空中写真、丸太の鳥居、石段、石の玉垣、小さな木の社は記録の写真から。向き、段の数、社の寸法は推定。神紋と、奉納した人の名前は写していない', ['photo', 'yamap']],
+  'km:inasha': ['木曽駒ヶ岳の山頂の神社（石積みの囲い）', 'verified', '丸い石積みの場所と大きさ（±2 m）は空中写真、人の背ほどの石積みと、こけら葺きの社は記録の写真から。向きと社の寸法は推定', ['photo', 'yamap']],
   'km:yashiro': ['信州駒ヶ岳神社', 'verified', '社の場所（±2 m）は空中写真、灰色の金属の屋根、格子戸、斜めの支え棒、丸太の鳥居、石畳、白木の標柱は記録の写真から。寸法は推定。神紋は描いていない', ['photo', 'yamap']],
 };
 const BIT_KISO: Partial<Record<RouteBitKind, Row>> = {
   senjo: ['千畳敷カールの看板', 'estimated', '左右の高さの違う灰色の柱、太い横板、足もとの丸太と石は記録の写真から。高さ（約 2.4 m）は人の背丈から測った推定。場所は ±5 m。字の形は写していない', ['yamap']],
   marutorii: ['信州駒ヶ岳神社の鳥居', 'estimated', '皮をむいた丸太だけの鳥居は記録の写真から。寸法は推定', ['yamap']],
+  sekihi: ['巻き道の 3 つの石碑', 'estimated', '中岳の巻き道の途中に、字の読みにくい石碑が 3 つ並ぶことは記録の写真から。場所と大きさは推定。字は写していない', ['yamap']],
+  hokoraato: ['中岳の、石を積んだ祠のあと', 'estimated', '中岳の頂の岩かげに石を積んだ所があることは記録の写真から。場所と大きさは推定', ['yamap']],
+  hyochu: ['木曽駒ヶ岳の山頂の角柱', 'estimated', '灰色の角材の柱と、足もとの横長の板があることは記録の写真から。場所（±3 m）と寸法は推定。字の形は写していない', ['yamap']],
   gabion: ['八丁坂の石のかご', 'estimated', '赤くさびた金網に石を詰めたかごが、登りの左に並ぶことは記録の写真から。始まりと終わり、大きさは推定', ['yamap']],
   ishigaki: ['八丁坂の石積み', 'estimated', '登りの左の石積みは記録の写真から。始まりと終わり、高さは推定', ['yamap']],
   ottosei: ['オットセイ岩', 'estimated', '頭をもたげた動物のように見える岩が八丁坂にあることは記録の写真から。場所（道の右、坂のまん中あたり）と大きさは推定', ['yamap']],
@@ -491,7 +506,7 @@ function all(t: Terrain): Omit<Evidence, 'd'>[] {
   if (t.region.id === 'takao') { for (const n of Object.keys(TAKAO_SITES)) { const p = placeByName(t, n); if (p) put(p.x, p.z, HUT_TAKAO); } for (const b of t.blds) if (b.own?.startsWith('tk:') && b.own !== 'tk:kinpira') put(b.x, b.z, HUT_TAKAO); put(...Object.values(ll(...KINPIRA)) as [number, number], ['金比羅台の広場', 'estimated', '東西に平らな所の場所と高さは 1 m 標高から。土の広場、東の見晴らし、低い木の柵、案内板、厚い板の机とベンチ、竹垣の奥の社と鳥居があることは案内から。並び方・数・大きさは推定', ['dem1', 'pics']]); }
   if (t.region.id === 'tanzawa') { const p = placeByName(t, 'みやま山荘'), b = t.blds.find((q) => q.own === 'tz:wc'); if (p) put(p.x, p.z, HUT_TANZAWASAN.みやま山荘); if (b) put(b.x, b.z, HUT_TANZAWASAN['tz:wc']); }
   if (t.region.id === 'kisokoma') {
-    const p = placeByName(t, 'ホテル千畳敷'); if (p) put(p.x, p.z, HUT_KISO.ホテル千畳敷);
+    for (const n of ['ホテル千畳敷', '宝剣山荘', '天狗荘', '駒ヶ岳頂上山荘', '頂上木曽小屋']) { const p = placeByName(t, n); if (p) put(p.x, p.z, HUT_KISO[n]); }
     for (const b of t.blds) if (b.own && HUT_KISO[b.own]) put(b.x, b.z, HUT_KISO[b.own]);
     for (const q of t.ponds?.list ?? []) put(q.x, q.z, [q.name, 'verified', '草の島を囲む岸の形は空中写真、水面の高さ（約 2,607.7 m）は 1 m 標高から。深さ、水の色、夏の終わりに水が減る量は推定', ['photo', 'dem1']]);
     for (const r of t.marks?.ropes ?? []) for (const q of r.posts.slice(1, -1)) put(q.x, q.z, ['駒ヶ岳ロープウェイの鉄塔', 'verified', '赤い鉄塔 6 基の位置（±3 m）は空中写真から、2 台がつるべ式に入れ替わることは会社の案内から。塔の高さ、骨組みの形、白と緑のゴンドラの寸法は推定', ['photo', 'yamap']]);

@@ -26,8 +26,8 @@ export function buildKisoBit(b: Buf, q: RouteBit, T: BitTools, near: boolean): b
     }
     case 'hyochu':
       // 白木の四角い標柱。頭は四角すい
-      b.box(P(0, y + (q.h ?? 2.3) / 2 - 0.15, 0), side(0.13), up((q.h ?? 2.3) / 2 + 0.15), fwd(0.13), PALE);
-      { const h = y + (q.h ?? 2.3), t = P(0, h + 0.14, 0), k = ([[-0.13, 0.13], [0.13, 0.13], [0.13, -0.13], [-0.13, -0.13]] as const).map(([u, v]) => P(u, h, v)); for (let i = 0; i < 4; i++) b.tri(k[i], k[(i + 1) % 4], t, PALE, 0.9 + 0.04 * i); }
+      b.box(P(0, y + (q.h ?? 2.3) / 2 - 0.15, 0), side(0.13), up((q.h ?? 2.3) / 2 + 0.15), fwd(0.13), q.look === 'gray' ? OLD : PALE);
+      { const h = y + (q.h ?? 2.3), t = P(0, h + 0.14, 0), k = ([[-0.13, 0.13], [0.13, 0.13], [0.13, -0.13], [-0.13, -0.13]] as const).map(([u, v]) => P(u, h, v)); for (let i = 0; i < 4; i++) b.tri(k[i], k[(i + 1) % 4], t, q.look === 'gray' ? OLD : PALE, 0.9 + 0.04 * i); }
       for (let i = 0; i < 6; i++) { const a = i * 1.05, o = Math.cos(a) * 0.3, d = Math.sin(a) * 0.3; stone(b, P(o, g(o, d) + 0.05, d), 0.13, 0.11, 0.12, a, shade(GRAN, 0.85 + 0.2 * hash2(S, i, 6)), S + i); }
       return true;
     case 'marutorii': {
@@ -39,6 +39,18 @@ export function buildKisoBit(b: Buf, q: RouteBit, T: BitTools, near: boolean): b
       // しめ縄
       const m = near ? 8 : 3, c = (f: number): V3 => P(-L * 0.9 + 1.8 * L * f, y + H - 0.66 - 0.14 * (1 - (2 * f - 1) ** 2), 0.02);
       for (let i = 0; i < m; i++) b.bar(c(i / m), c((i + 1) / m), 0.045, C(206, 190, 146));
+      return true;
+    }
+    case 'sekihi': {
+      // 自然の石を立てた碑：上がまるく、下ほど太い。足もとに石
+      const H = q.h ?? 1, col = shade(GRAN, 0.7 + 0.12 * hash2(S, 1, 7)), lo = y - 0.2;
+      for (let i = 0; i < 4; i++) { const w = L * (1 - 0.1 * i) * (i === 3 ? 0.78 : 1), h = (H + 0.2) / 4; b.box(P(0.02 * (i & 1), lo + h * (i + 0.5), 0), side(w), up(h / 2 + 0.01), fwd(0.13 - 0.015 * i), shade(col, 0.94 + 0.04 * i)); }
+      for (let i = 0; i < 5; i++) { const o = -L * 1.5 + (i * L * 3) / 4, r = 0.13 + 0.1 * hash2(S, i, 5); stone(b, P(o, g(o, 0.24) + r * 0.4, 0.24), r, r * 0.7, r, i, shade(GRAN, 0.75 + 0.3 * hash2(S, i, 6)), S + i); }
+      return true;
+    }
+    case 'hokoraato': {
+      // 石を積んだ、低いコの字の囲い
+      for (let i = 0; i < 26; i++) { const w = i % 3, a = hash2(S, i, 5), j = Math.floor(i / 9), o = w === 0 ? -L : w === 1 ? L : -L + 2 * L * a, d = w === 2 ? -0.5 : -0.5 + 0.9 * a, r = 0.17 + 0.09 * hash2(S, i, 6); stone(b, P(o, g(o, d) + r * 0.5 + j * 0.26, d), r * 1.25, r * 0.8, r, i * 1.3, shade(GRAN, 0.72 + 0.36 * hash2(S, i, 7)), S + i); }
       return true;
     }
     case 'ottosei': {

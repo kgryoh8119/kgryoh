@@ -1,4 +1,4 @@
-// 千畳敷のホテル・駅と、神社の形（棟と色の表は sim/kisohuts.ts）。空中写真と記録の写真を見て作った（写真は使わない）。細かい寸法は推定。
+// 千畳敷のホテル・駅、稜線の山荘と、神社の形（棟と色の表は sim/kisohuts.ts）。空中写真と記録の写真を見て作った（写真は使わない）。細かい寸法は推定。
 // 座標は「正面から見た図」：u は右、v は手前（render/routehuts.ts の Carpenter）
 import * as THREE from 'three';
 import type { FujiLook } from '../sim/fujihuts.ts';
@@ -8,7 +8,7 @@ import type { Carpenter, Rect } from './routehuts.ts';
 
 type P3 = [number, number, number];
 type Side = 'F' | 'B' | 'L' | 'R';
-type Draw = (K: Carpenter, k: FujiLook) => void;
+type Draw = (K: Carpenter, k: FujiLook) => ReturnType<Carpenter['sign']> | void;
 const mul = (c: THREE.Color, k: number) => c.clone().multiplyScalar(k);
 const SNOW = C(232, 236, 244), CONC = C(168, 162, 152), GLASS = C(58, 72, 82), INSIDE = C(38, 33, 30), PLANK = C(150, 138, 122), POLE = C(42, 42, 44), STONE = C(158, 154, 146), WOOD = C(150, 116, 80), NET = C(70, 116, 82), IRON = C(120, 124, 128);
 const boxOf = (K: Carpenter): Rect => ({ u0: -K.hu, u1: K.hu, v0: -K.hv, v1: K.hv });
@@ -154,4 +154,141 @@ const yashiro: Draw = (K, k) => {
   const h = (x: number): P3 => [x, f0 + 1.98 - 0.12 * (1 - (x / 0.8) ** 2), q.v1 + 0.12]; for (let i = 0; i < 6; i++) K.bar(h(-0.8 + i * 0.267), h(-0.8 + (i + 1) * 0.267), 0.08, 0.08, C(206, 188, 142));
 };
 
-export const KISO_FORMS = { senjo, romen, yashiro };
+const BLUE = C(58, 104, 152), BROWNB = C(112, 78, 60), GREYF = C(176, 178, 176), COBBLE = C(150, 146, 138), GRAN = C(176, 172, 162), LICHEN = C(140, 142, 122);
+/** 急な屋根の面（s 1 手前・-1 奥）の、棟からの割合 f の所の高さと奥行き */
+const onRoof = (K: Carpenter, E: number, p: number, f: number, s: number): [number, number] => [K.F + E + K.hv * p * (1 - f), s * K.hv * f];
+/** 屋根の小窓：前へ出た箱に、白い枠の窓と三角の青い頬 */
+function dormers(K: Carpenter, E: number, p: number, n: number, s: number, col: THREE.Color, w = 0.95) {
+  const [y, v] = onRoof(K, E, p, 0.62, s);
+  for (let i = 0; i < n; i++) {
+    const u = -K.hu + (2 * K.hu * (i + 0.5)) / n, d = 0.95;
+    K.box(w + 0.16, 0.95, d, u, y + 0.42, v - s * 0.1, col); K.box(w + 0.3, 0.07, d + 0.2, u, y + 0.93, v - s * 0.06, K.winter ? SNOW : mul(col, 0.86));
+    K.box(w, 0.66, 0.04, u, y + 0.44, v + s * (d / 2 - 0.08), C(214, 214, 208)); for (const q of [-1, 1]) K.box(w / 2 - 0.08, 0.54, 0.03, u + (q * w) / 4, y + 0.44, v + s * (d / 2 - 0.05), GLASS, 1);
+  }
+}
+/** 白木の横看板のかかった、張り出した入口。戸は灰色の二枚の引き戸 */
+function porch(K: Carpenter, u: number, w: number, h: number, wall: THREE.Color, roof: THREE.Color) {
+  const { hv, F } = K, q: Rect = { u0: u - w / 2, u1: u + w / 2, v0: hv - 0.1, v1: hv + 1.1 };
+  K.mass(q, F, h, { mat: 'tin', col: wall, corner: mul(wall, 0.9) }, { col: roof, edge: mul(roof, 0.8), pitch: 0.16, along: 'u', shed: 'F', ov: 0.2, th: 0.1 }, ['B']);
+  K.door(q, 'F', u, F, w - 0.7, 2.05, GREYF, C(150, 152, 152), 2, 0.72);
+  return K.sign(q, 'F', u, F + h - 0.18, w + 0.2, 0.52, true);
+}
+
+/** 宝剣山荘 */
+const hoken: Draw = (K, k) => {
+  const { hu, hv, F } = K, r = boxOf(K), E = k.eave!, p = k.pitch!, blue = K.winter ? SNOW : P0(k.r), wall = P0(k.w);
+  K.stone(r, F, 0.12, COBBLE);
+  K.mass(r, F, E, { mat: 'vboard', col: BROWNB, k: 0.86 }, { col: blue, edge: BLUE, pitch: p, along: 'u', ov: 0.55, th: 0.12, seam: 0.42 });
+  // 1 階は、少し張り出したクリーム色の波板。上に細い青の水切り
+  const low: Rect = { u0: -hu - 0.06, u1: hu + 0.06, v0: -hv - 0.06, v1: hv + 0.22 };
+  for (const f of ['F', 'B', 'L', 'R'] as Side[]) K.face(low, f, F, () => F + 2.75, { mat: 'tin', col: wall });
+  K.W.poly([[low.u0, F + 2.75, hv], [low.u1, F + 2.75, hv], [low.u1, F + 2.75, low.v1], [low.u0, F + 2.75, low.v1]], [0, 1, 0], BLUE);
+  K.quad(low, 'F', low.u0, low.u1, F + 2.66, F + 2.78, 0.05, BLUE); K.quad(low, 'B', low.u0, low.u1, F + 2.66, F + 2.78, 0.05, BLUE);
+  K.wins(low, 'F', F + 1.55, 6, 1.5, 0.95, GREYF, 2); K.wins(low, 'B', F + 1.6, 6, 1.3, 0.8, GREYF, 2); K.wins(low, 'L', F + 1.55, 2, 1.4, 0.9, GREYF); K.wins(low, 'R', F + 1.55, 2, 1.4, 0.9, GREYF);
+  for (const f of ['F', 'B'] as Side[]) K.wins(r, f, F + 3.32, 7, 0.9, 0.72, C(222, 222, 216), 1);
+  for (const f of ['L', 'R'] as Side[]) { K.wins(r, f, F + 3.55, 3, 1.1, 0.8, C(222, 222, 216)); K.wins(r, f, F + E + 1.7, 1, 1.3, 0.8, C(222, 222, 216)); }
+  for (const s of [1, -1]) dormers(K, E, p, 8, s, K.winter ? mul(BLUE, 1.1) : mul(P0(k.r), 0.9));
+  K.flue(hu * 0.55, -hv * 0.35, F + E + 2, F + E + 4.2);
+  const b = porch(K, 1.6, 3.4, 2.95, wall, K.winter ? SNOW : BLUE);
+  if (!K.winter) { K.table(-3.6, hv + 3.2, 0, WOOD, 1.7); K.table(6.6, hv + 3.4, 0, WOOD, 1.7); }
+  return b;
+};
+
+/** 天狗荘：えんじの急な切妻。妻の壁に 3 段の窓 */
+const tengu: Draw = (K, k) => {
+  const { hu, hv, F } = K, r = boxOf(K), E = k.eave!, p = k.pitch!, wall = P0(k.w), fr = P0(k.t), red = P0(k.r);
+  K.stone(r, F, 0.12, COBBLE);
+  K.mass(r, F, E, { mat: 'plain', col: wall }, { col: red, edge: mul(red, 0.8), pitch: p, along: 'u', ov: 0.6, th: 0.14, seam: 0.42 });
+  for (const f of ['L', 'R'] as Side[]) { K.wins(r, f, F + 1.5, 4, 1.5, 0.95, fr); K.wins(r, f, F + E + 0.55, 3, 1.4, 0.95, fr, 2, -hv * 0.72, hv * 0.72); K.wins(r, f, F + E + 2.9, 1, 1.4, 0.85, fr); }
+  K.wins(r, 'F', F + 1.6, 7, 1.5, 0.95, fr); K.wins(r, 'B', F + 1.6, 7, 1.4, 0.85, fr);
+  for (const s of [1, -1]) dormers(K, E, p, 5, s, mul(red, 0.92), 1.1);
+  return porch(K, -hu * 0.3, 3, 2.6, wall, red);
+};
+
+/** 駒ヶ岳頂上山荘：奥が高い切妻、手前が低い片流れ。あいだに白い帯の壁 */
+const chojo: Draw = (K, k) => {
+  const { hu, hv, F } = K, E = k.eave!, p = k.pitch!, wall = P0(k.w), fr = P0(k.t), sky = P0(k.r), m = 0.7, skin = { mat: 'tin' as const, col: wall, corner: fr };
+  K.stone(boxOf(K), F, 0.14, COBBLE);
+  const back: Rect = { u0: -hu, u1: hu, v0: -hv, v1: m }, front: Rect = { u0: -hu, u1: hu, v0: m, v1: hv };
+  K.mass(back, F, E + 1.9, skin, { col: mul(sky, 0.86), edge: fr, pitch: p, along: 'u', ov: 0.4, th: 0.12, seam: 0.42 });
+  K.mass(front, F, E, { ...skin, col: mul(wall, 0.98) }, { col: mul(sky, 1.1), edge: fr, pitch: 0.24, along: 'u', shed: 'F', ov: 0.42, th: 0.12, seam: 0.42 }, ['B']);
+  K.quad(back, 'F', -hu + 0.1, hu - 0.1, F + E + 1.15, F + E + 1.8, 0.04, C(226, 228, 226));
+  K.wins(front, 'F', F + 1.5, 7, 1.5, 0.95, GREYF); K.wins(back, 'B', F + 1.5, 7, 1.3, 0.8, GREYF); K.wins(back, 'B', F + E + 0.9, 6, 1.1, 0.7, GREYF);
+  for (const f of ['L', 'R'] as Side[]) { K.wins(back, f, F + 1.5, 1, 1.4, 0.9, GREYF); K.wins(back, f, F + E + 1, 1, 1.4, 0.8, GREYF); K.wins(front, f, F + 1.5, 1, 1.2, 0.8, GREYF); }
+  // 北東のわきの、赤と青の丸いタンク
+  if (!K.winter) for (const [u, v, c] of [[hu + 6.4, 0.6, C(178, 52, 46)], [hu + 8.6, 1.8, C(52, 128, 172)], [hu + 8.4, -0.4, C(52, 128, 172)]] as const) if (K.td(u, v) > 2) { const g = K.g(u, v); K.tube(u, v, g - 0.2, g + 1.35, 0.85, c, 14); K.tube(u, v, g + 1.35, g + 1.5, 0.3, mul(c, 0.8), 10); }
+  return porch(K, -hu * 0.42, 2.6, 2.45, wall, fr);
+};
+
+/** 頂上木曽小屋：低い板の小屋。赤い屋根に、重しの石を列にして並べる */
+const kisogoya: Draw = (K, k) => {
+  const { hu, hv, F } = K, r = boxOf(K), E = k.eave!, p = k.pitch!, wall = P0(k.w), fr = P0(k.t), red = P0(k.r);
+  K.stone(r, F, 0.14, COBBLE);
+  K.mass(r, F, E, { mat: 'board', col: wall, corner: fr, k: 0.86 }, { col: red, edge: mul(red, 0.7), pitch: p, along: 'u', ov: 0.5, th: 0.12, seam: 0.5 });
+  if (!K.winter) for (const s of [1, -1]) for (const f of [0.32, 0.66, 0.96]) { const [y, v] = onRoof(K, E, p, f, s), n = Math.round(hu * 2.4); for (let i = 0; i < n; i++) if (hash2(i, f * 100 + s, 61) > 0.16) { const w = 0.24 + 0.2 * hash2(i, f * 90, 62); K.box(w, 0.2, w * 0.8, -hu + (2 * hu * (i + 0.5)) / n, y + 0.26, v, mul(GRAN, 0.85 + 0.35 * hash2(i, s, 63)), 0, hash2(i, 2, 64) * 3); } }
+  K.wins(r, 'F', F + 1.35, 4, 1.4, 0.85, fr); K.wins(r, 'B', F + 1.5, 3, 1.1, 0.6, fr); K.wins(r, 'L', F + 1.35, 1, 1.2, 0.8, fr); K.wins(r, 'R', F + 1.35, 1, 1.2, 0.8, fr);
+  // 風をよける石積みを、谷側の角に
+  if (k.door === null) return;
+  K.flue(-hu * 0.6, -hv * 0.3, F + E + 0.6, F + E + 2.6);
+  return porch(K, hu * 0.2, 2.3, 2.3, wall, red);
+};
+
+/** 自然の石を積んだ壁の、1 つの石 */
+const rock = (K: Carpenter, w: number, h: number, d: number, u: number, y: number, v: number, i: number, a = 0) => K.box(w, h, d, u, y, v, (hash2(i, 9, 71) > 0.8 ? LICHEN : GRAN).clone().multiplyScalar(0.72 + 0.36 * hash2(i, 7, 72)), 0, a + (hash2(i, 5, 73) - 0.5) * 0.7);
+/** 小さな社：台、板の壁、格子戸、急な切妻。棟に千木と 6 本の鰹木 */
+function hokora(K: Carpenter, k: FujiLook, u: number, v: number, f: number, hw: number, hd: number) {
+  const w = P0(k.w), t = P0(k.t), q: Rect = { u0: u - hw, u1: u + hw, v0: v - hd, v1: v + hd }, E = k.eave!, p = k.pitch!, y = f + 0.22;
+  K.box(2 * hw + 0.5, 0.22, 2 * hd + 0.6, u, f + 0.11, v, mul(w, 0.8));
+  K.mass(q, y, E, { mat: 'vboard', col: w, corner: mul(w, 1.12) }, { col: P0(k.r), edge: t, pitch: p, along: 'u', ov: 0.34, th: 0.09, seam: 0.3 });
+  K.quad(q, 'F', u - hw * 0.62, u + hw * 0.62, y + 0.08, y + E - 0.2, 0.03, INSIDE, 0.1);
+  for (let i = 0; i <= 6; i++) { const a = u - hw * 0.62 + (hw * 1.24 * i) / 6; K.quad(q, 'F', a - 0.018, a + 0.018, y + 0.08, y + E - 0.2, 0.05, mul(w, 1.1)); }
+  const Y = y + E + hd * p + 0.22;
+  for (let i = 0; i < 6; i++) K.box(0.1, 0.1, 0.42, u - hw * 0.8 + (hw * 1.6 * i) / 5, Y + 0.02, v, mul(t, 1.15));
+  for (const s of [-1, 1]) for (const d of [-1, 1]) K.bar([u + s * (hw + 0.28), Y - 0.1, v + d * 0.14], [u + s * (hw + 0.28), Y + 0.42, v - d * 0.2], 0.06, 0.09, mul(t, 1.15));
+}
+
+/** 山頂の神社：四角い花こう岩を積んだ 2 段の台と玉垣、まん中の石段、奥の段に小さな社。両わきに積み石の山 */
+const okusha: Draw = (K, k) => {
+  const { hu, hv, F } = K, r: Rect = { u0: -hu, u1: hu, v0: -hv, v1: hv - 0.9 }, H = F + 1.25, st = 0.95, col = GRAN;
+  // 下の段：石を 3 段に積んだ壁。まん中は石段であく
+  const wallRow = (a: number, b: number, f: Side) => { const n = Math.max(1, Math.round((b - a) / 0.62)); for (let j = -2; j < 3; j++) for (let i = 0; i < n; i++) K.quad(r, f, a + ((b - a) * i) / n + 0.012, a + ((b - a) * (i + 1)) / n - 0.012, F + j * 0.41 + 0.012, F + (j + 1) * 0.41, 0.02, mul(col, 0.7 + 0.32 * hash2(i, j + (f === 'F' ? 7 : 3), 74))); };
+  const lo = K.gMin(r, 0.2) - 0.6;
+  for (const f of ['F', 'B', 'L', 'R'] as Side[]) K.face(r, f, lo, () => H, { mat: 'plain', col: mul(col, 0.56) });
+  wallRow(r.u0, -st, 'F'); wallRow(st, r.u1, 'F'); wallRow(r.v0, r.v1, 'L'); wallRow(r.v0, r.v1, 'R'); wallRow(r.u0, r.u1, 'B');
+  K.W.poly([[r.u0, H, r.v0], [r.u1, H, r.v0], [r.u1, H, r.v1], [r.u0, H, r.v1]], [0, 1, 0], K.winter ? SNOW : mul(col, 0.92));
+  // 石段と、両わきの低い石の手すり
+  for (let i = 0; i < 6; i++) K.box(2 * st - 0.3, 0.26, 0.34, 0, F + 0.08 + i * 0.21, r.v1 + 1.02 - i * 0.2, mul(col, 0.84 + 0.03 * i));
+  for (const s of [-1, 1]) { K.bar([s * st, F + 0.3, r.v1 + 1.1], [s * st, H + 0.16, r.v1 - 0.05], 0.24, 0.3, mul(col, 0.8)); }
+  // 玉垣：四角い石の柱を並べ、横の石でつなぐ
+  const fence = (a: [number, number], b: [number, number], y: number, h: number) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(L / 0.46)); for (let i = 0; i <= n; i++) { const u = a[0] + ((b[0] - a[0]) * i) / n, v = a[1] + ((b[1] - a[1]) * i) / n; K.box(0.22, h, 0.22, u, y + h / 2, v, mul(LICHEN, 0.72 + 0.3 * hash2(i, a[0] * 3 + v, 75))); } K.bar([a[0], y + h * 0.55, a[1]], [b[0], y + h * 0.55, b[1]], 0.1, 0.14, mul(col, 0.7)); };
+  const m = 0.16, U = hu - m, V0 = r.v0 + m, V1 = r.v1 - m;
+  fence([-U, V1], [-st - 0.12, V1], H, 0.82); fence([st + 0.12, V1], [U, V1], H, 0.82); fence([-U, V0], [-U, V1], H, 0.82); fence([U, V0], [U, V1], H, 0.82); fence([-U, V0], [U, V0], H, 0.82);
+  // 上の段と社
+  const q: Rect = { u0: -1.55, u1: 1.55, v0: r.v0 + 0.5, v1: r.v0 + 3.1 }, Y = H + 0.62;
+  for (const f of ['F', 'B', 'L', 'R'] as Side[]) K.face(q, f, H, () => Y, { mat: 'cobble', col });
+  K.W.poly([[q.u0, Y, q.v0], [q.u1, Y, q.v0], [q.u1, Y, q.v1], [q.u0, Y, q.v1]], [0, 1, 0], mul(col, 0.95));
+  for (let i = 0; i < 3; i++) K.box(1.1, 0.2, 0.3, 0, H + 0.1 + i * 0.2, q.v1 + 0.62 - i * 0.22, mul(col, 0.86));
+  fence([-1.45, q.v1 - 0.1], [-0.62, q.v1 - 0.1], Y, 1); fence([0.62, q.v1 - 0.1], [1.45, q.v1 - 0.1], Y, 1); fence([-1.45, q.v0 + 0.1], [-1.45, q.v1 - 0.1], Y, 0.9); fence([1.45, q.v0 + 0.1], [1.45, q.v1 - 0.1], Y, 0.9);
+  hokora(K, k, 0, q.v0 + 1.2, Y, 0.72, 0.6);
+  // 台の前の両わきの、積み石の山
+  for (let i = 0; i < 46; i++) { const s = i & 1 ? 1 : -1, a = hash2(i, 1, 76), b = hash2(i, 2, 76), u = s * (1.9 + a * (hu - 2)), v = r.v1 + 0.5 + b * 1.3, g = K.g(u, v), d = 0.35 + 0.4 * hash2(i, 3, 76); if (K.td(u, v) > 1.2) rock(K, d * 1.2, d * 0.8, d, u, g + 0.15 + (1 - b) * 0.75 * hash2(i, 4, 76), v, i); }
+};
+
+/** もう 1 つの神社：人の背より高い、丸く積んだ石の囲い。手前があき、中にこけら葺きの社 */
+const inasha: Draw = (K, k) => {
+  const { hu, hv, F } = K, R = Math.min(hu, hv) - 0.55, n = 22, rows = 6;
+  for (let j = 0; j < rows; j++) for (let i = 0; i < n; i++) {
+    // 手前（+v）の 60° はあける
+    const a = (0.62 + ((2 * Math.PI - 1.24) * (i + (j & 1 ? 0.5 : 0) + 0.25)) / n), u = Math.sin(a) * (R - j * 0.05), v = Math.cos(a) * (R - j * 0.05), low = 0.34 * Math.abs(Math.sin(a * 2.3 + 1));
+    if (j === rows - 1 && hash2(i, j, 77) < 0.35) continue;
+    const y = Math.min(K.g(u, v), F) - 0.12 + j * 0.36;
+    if (y - F > 1.75 - low) continue;
+    rock(K, 0.82, 0.4, 0.62, u, y + 0.18, v, i * 7 + j, a);
+    if (j < 4) rock(K, 0.7, 0.42, 0.5, u * 1.13, y + 0.1, v * 1.13, i * 5 + j + 200, a);
+  }
+  K.box(2.4, 0.3, 2.2, 0, F + 0.06, -0.35, mul(GRAN, 0.9));
+  hokora(K, k, 0, -0.45, F + 0.2, 0.8, 0.68);
+  for (const s of [-1, 1]) K.box(0.24, 0.62, 0.24, s * 0.95, F + 0.3, 1.1, mul(GRAN, 0.86));
+};
+
+export const KISO_FORMS = { senjo, romen, yashiro, hoken, tengu, chojo, kisogoya, okusha, inasha };

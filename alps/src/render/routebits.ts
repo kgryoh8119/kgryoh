@@ -653,7 +653,7 @@ function signOf(q: RouteBit): { mesh: Sign; y: number; d: number } | null {
   if (q.kind === 'senjo') return { mesh: new THREE.Mesh(new THREE.PlaneGeometry(q.len + 0.3, 0.5), canvas(768, 110, (g) => { g.fillStyle = '#857d72'; g.fillRect(0, 0, 768, 110); g.fillStyle = '#f0ece2'; g.font = `bold 84px ${FONT}`; g.fillText([...(q.text ?? '')].join(' '), 384, 58); }, 'rb-senjo')), y: 1.42, d: 0.104 };
   if (q.kind === 'hyochu') {
     const t = [...(q.text ?? '')];
-    return { mesh: new THREE.Mesh(new THREE.PlaneGeometry(0.24, 1.8), canvas(72, 540, (g) => { g.fillStyle = '#cdbf9f'; g.fillRect(0, 0, 72, 540); g.fillStyle = '#1f1b16'; const s = Math.min(64, 520 / t.length); g.font = `bold ${s * 0.92}px ${FONT}`; t.forEach((c, i) => g.fillText(c, 36, 270 + (i - (t.length - 1) / 2) * s)); }, 'rb-hyochu')), y: 1.3, d: 0.134 };
+    return { mesh: new THREE.Mesh(new THREE.PlaneGeometry(0.24, 1.8), canvas(72, 540, (g) => { g.fillStyle = q.look === 'gray' ? '#8f887c' : '#cdbf9f'; g.fillRect(0, 0, 72, 540); g.fillStyle = '#1f1b16'; const s = Math.min(64, 520 / t.length); g.font = `bold ${s * 0.92}px ${FONT}`; t.forEach((c, i) => g.fillText(c, 36, 270 + (i - (t.length - 1) / 2) * s)); }, 'rb-hyochu')), y: 1.3, d: 0.134 };
   }
   if (q.kind === 'trisign') {
     // 三角の板に収まるように、上は小さく 2 行

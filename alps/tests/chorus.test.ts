@@ -7,7 +7,7 @@ import { birdRhythm } from '../src/sim/chorus.ts';
 
 describe('季節の天気・気温・小鳥', () => {
   it('夏の雷の日は、北アルプス 20%・富士山 16%・ほか 10〜11% の記録に近い', () => {
-    const want: Record<string, number> = { alps: 0.2, fuji: 0.16, tanigawa: 0.1, takao: 0.11, tanzawa: 0.11 };
+    const want: Record<string, number> = { alps: 0.2, fuji: 0.16, tanigawa: 0.1, takao: 0.11, tanzawa: 0.11, /* 記録がないので、北アルプスと同じ（推定） */ kisokoma: 0.2 };
     for (const g of REGIONS) {
       let days = 0, n = 0;
       for (let i = 0; i < 800; i++) { const p = makeWeather('summer', i, undefined, 0, g.climate).plan; for (let d = 0; d < 6; d++) { days++; if (p.slice(d * 8, d * 8 + 8).includes('thunder')) n++; } }

@@ -68,7 +68,7 @@ const PAINT_RUNS: [a: [number, number], b: [number, number], gap: number, all?: 
  * yuka 木のデッキ（h 奥行き）　mokusaku 縦格子の木の柵　rokkaku 低い六角のベンチ　table 机とベンチ　kitsune 白いきつね */
 export type TakaoBitKind = 'toro' | 'jomon' | 'hashira' | 'fuda' | 'jizo' | 'tako' | 'tenchu' | 'tengu' | 'osugi' | 'tanuki' | 'sekihi' | 'sharin' | 'ishimon' | 'tamagaki' | 'ishigaki' | 'kuruma' | 'guard' | 'lamp' | 'benchi' | 'kirikabu' | 'koro' | 'dai' | 'iwaya' | 'kurosaku' | 'tobi' | 'yuka' | 'mokusaku' | 'rokkaku' | 'table' | 'kitsune';
 /** 千畳敷の看板・白木の標柱・丸太の鳥居・動物の形に見える岩（kisoroad.ts） */
-export type KisoBitKind = 'senjo' | 'hyochu' | 'marutorii' | 'ottosei';
+export type KisoBitKind = 'senjo' | 'hyochu' | 'marutorii' | 'ottosei' | /** 字の読めない石碑・石を積んだ祠のあと */ 'sekihi' | 'hokoraato';
 export type RouteBitKind = TakaoBitKind | KisoBitKind | 'rope' | 'rail' | 'ifence' | 'crib' | 'steel' | 'steps' | 'pave' | 'torii' | 'koma' | 'lantern' | 'boulder' | 'disc' | 'letters' | 'brace' | 'pegs' | 'ring' | 'blades' | 'gate' | 'net' | 'trisign' | 'depot' | 'falls' | 'statue' | 'treetag' | 'relief' | 'stake' | 'stick' | 'seat' | 'desk' | 'board' | 'mark' | 'nobori' | 'postbox' | 'sankaku' | 'logrow' | 'cable' | 'num' | 'low' | 'log' | 'pillar' | 'guide' | 'fence' | 'tap' | 'gabion' | 'wall' | 'plank' | 'paint' | 'cairn' | 'pylon' | 'drum' | 'natural' | 'dial' | 'spring' | 'stump';
 /** yaw は正面の向き（道の側）。長い物（len）は、正面に向かって横に長い */
 export interface RouteBit { /** 板の下の、ルートの色の帯 */ band?: string; /** この小屋が開いている日だけ出す */ hut?: string; kind: RouteBitKind; x: number; z: number; yaw: number; len: number; text?: string; /** 壁に掛けた板（柱なし） */ hang?: boolean; /** 板の地の色 */ look?: BoardLook; /** 板の高さ（m）と、まん中の地面からの高さ */ h?: number; up?: number; /** ケーブル：両端の標高 */ y0?: number; y1?: number }

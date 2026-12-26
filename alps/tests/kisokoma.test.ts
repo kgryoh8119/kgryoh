@@ -20,9 +20,11 @@ import { planOpen, shutBits, shutBlock, shutsOf, shutWhy } from '../src/sim/clos
 import { newGame } from '../src/sim/game.ts';
 import { avalancheAt, avyPath, cellNow } from '../src/sim/offcourse.ts';
 import { windNow } from '../src/sim/wind.ts';
-import { bury } from '../src/sim/snowpath.ts';
+import { bury, driftAt } from '../src/sim/snowpath.ts';
 import { applySeason, exposureAt, fromLonLat, snowAt } from '../src/sim/terrain.ts';
 import { newCover } from '../src/sim/cover.ts';
+import { finsOf, graniteAt, rocksOf } from '../src/sim/granite.ts';
+import { tentSpots } from '../src/sim/tents.ts';
 
 const D = new URL('../public/data/kisokoma/', import.meta.url);
 const t: Terrain = buildTerrain(decodeCore(JSON.parse(readFileSync(new URL('core.json', D), 'utf8')), new Uint8Array(readFileSync(new URL('core.bin.gz', D)))), 'summer');
@@ -148,5 +150,33 @@ describe('中央アルプス：冬と秋', () => {
     expect(f(3, 2640).turn).toBeGreaterThan(0.95); expect(f(3, 2640).drop).toBeLessThan(0.2);
     expect(f(13, 2640).drop).toBeGreaterThan(0.9); expect(f(13, 2000).turn).toBeGreaterThan(0.95); expect(f(13, 2000).drop).toBeLessThan(0.1);
     const top = (d: number) => newCover(10, d, 'kisokoma').cold[14]; expect(top(10)).toBe(0); expect(top(16)).toBeGreaterThan(1);
+  });
+});
+
+describe('中央アルプス：稜線と山荘', () => {
+  const near = (la: number, lo: number, r: number, f: (q: { kind: string; text?: string }) => boolean) => { const [x, z] = xz(la, lo); return t.marks!.things.filter((q) => Math.hypot(q.x - x, q.z - z) < r && f(q)); };
+  it('山荘 4 軒が空中写真の場所に建ち、道をふさがない。床は 1 m 標高に合う', () => {
+    for (const [n, la, lo, y] of [['宝剣山荘', 35.78311, 137.808946, 2867.4], ['天狗荘', 35.783808, 137.808694, 2866.4], ['駒ヶ岳頂上山荘', 35.787853, 137.806566, 2866.9], ['頂上木曽小屋', 35.78965, 137.8028, 2906.4]] as const) {
+      const h = t.huts.find((q) => q.name === n && !q.annex)!, [x, z] = xz(la, lo);
+      expect(Math.hypot(h.x - x, h.z - z), n).toBeLessThan(5); expect(Math.abs(h.floor - y), n).toBeLessThan(0.8);
+    }
+    for (const h of [...t.huts, ...t.blds.filter((b) => b.own?.startsWith('km:'))]) for (const tr of t.trails) for (const p of tr.pts) if (Math.hypot(p.x - h.x, p.z - h.z) < 30) expect(insideHut(h, p.x, p.z, 0.3), `${h.name ?? h.own}`).toBe(false);
+  });
+  it('山頂に 2 つの神社と角柱と三角点、中岳に大岩、巻き道に字のない石碑が 3 つ', () => {
+    for (const n of ['km:okusha', 'km:inasha', 'km:akayane']) expect(t.blds.some((b) => b.own === n), n).toBe(true);
+    expect(near(35.78955, 137.80456, 12, (q) => q.kind === 'hyochu').length).toBe(1);
+    expect(near(35.7896, 137.8044, 25, (q) => q.kind === 'marutorii').length).toBe(1);
+    expect(near(35.786168, 137.807643, 8, (q) => q.kind === 'board' && !!q.text?.startsWith('中岳山頂')).length).toBe(1);
+    expect(near(35.7858, 137.8067, 120, (q) => q.kind === 'sekihi').map((q) => q.text)).toEqual([undefined, undefined, undefined]);
+    expect(rocksOf(t).flatMap((q) => finsOf(t, q)).length).toBeGreaterThan(18);
+  });
+  it('乗越浄土・山頂・木曽駒への登りは砂れき、まわりのハイマツの斜面は砂でない', () => {
+    for (const [la, lo] of [[35.7831, 137.81015], [35.78953, 137.80447], [35.788, 137.8059], [35.7877, 137.80705]]) expect(graniteAt(t, ...(xz(la, lo) as [number, number])), `${la}`).toBeGreaterThan(0.8);
+    for (const [la, lo] of [[35.7887, 137.8068], [35.7795, 137.8137]]) expect(graniteAt(t, ...(xz(la, lo) as [number, number])), `${la}`).toBeLessThan(0.1);
+  });
+  it('テント場は 2 つ。冬は山荘のまわりに雪が吹きだまる（道はうまらない）', () => {
+    for (const n of ['頂上山荘のテント場', '宝剣山荘のテント場']) expect(tentSpots(t, t.places.find((p) => p.name === n)!, 1).length, n).toBeGreaterThan(7);
+    applySeason(t, 'winter');
+    try { const [x, z] = xz(35.78311, 137.808946); expect(driftAt(t, x + 9, z)).toBeGreaterThan(0.9); expect(driftAt(t, x + 9, z)).toBeLessThanOrEqual(3.6); for (const p of t.trails.flatMap((q) => q.pts)) if (Math.hypot(p.x - x, p.z - z) < 40) expect(driftAt(t, p.x, p.z)).toBeLessThan(0.05); } finally { applySeason(t, 'summer'); }
   });
 });

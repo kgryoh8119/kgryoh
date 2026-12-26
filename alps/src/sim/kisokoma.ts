@@ -23,7 +23,7 @@ export const KISOKOMA: PracticeRegion = {
   ],
   huts: [
     { name: 'ホテル千畳敷', lat: 35.777673, lon: 137.813802, sure: 'verified', lodge: 15000, cap: 80, water: 200, shop: true, meal: 1200, charge: 'guest', bath: '夕方', signal: true, cafe: '飲み物と軽食', verified: ['lodge', 'signal'], note: 'ロープウェイの駅とつながった、2,612 m のホテル。料金・定員はゲームの目安' },
-    { name: '宝剣山荘', lat: 35.783111, lon: 137.808947, sure: 'verified', lodge: 15000, cap: 100, water: 300, shop: true, meal: 1200, signal: true, verified: ['lodge', 'meal'], note: '乗越浄土のすぐ先、宝剣岳の北の登り口に建つ小屋。ヘルメットを借りられる。料金・定員はゲームの目安' },
+    { name: '宝剣山荘', lat: 35.783111, lon: 137.808947, sure: 'verified', lodge: 15000, cap: 100, tent: { price: 2000, where: '宝剣山荘のテント場' }, water: 300, shop: true, meal: 1200, signal: true, verified: ['lodge', 'meal'], note: '乗越浄土のすぐ先、宝剣岳の北の登り口に建つ小屋。ヘルメットを借りられる。北の砂地に小さなテント場がある。料金・定員はゲームの目安' },
     { name: '天狗荘', lat: 35.783808, lon: 137.808694, sure: 'verified', lodge: 15000, cap: 100, water: 300, shop: true, signal: true, verified: ['lodge'], note: '宝剣山荘のとなりの、えんじ色の屋根の小屋。料金・定員はゲームの目安' },
     { name: '駒ヶ岳頂上山荘', map: '頂上山荘', lat: 35.787854, lon: 137.806565, sure: 'verified', lodge: 15000, cap: 100, tent: { price: 2000, where: '頂上山荘のテント場' }, water: 200, shop: true, meal: 1200, signal: true, verified: ['lodge', 'tent', 'water'], note: '中岳と木曽駒ヶ岳の鞍部に建つ小屋。東に石で囲ったテント場がある。料金・定員はゲームの目安' },
     { name: '頂上木曽小屋', map: '木曽小屋', lat: 35.789598, lon: 137.80286, sure: 'verified', lodge: 15000, cap: 80, water: 300, shop: true, signal: false, verified: ['lodge'], note: '木曽駒ヶ岳の山頂のすぐ西の下。赤い屋根に石を並べた小屋。料金・定員はゲームの目安' },
