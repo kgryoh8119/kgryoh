@@ -63,15 +63,18 @@ export function buildKisoBit(b: Buf, q: RouteBit, T: BitTools, near: boolean): b
       return true;
     }
     case 'himon': {
-      // 石を積んで固めた台の、上の面を斜めに切った所に黒い板（字は入れない）
-      const H = q.h ?? 1.3, n = near ? 5 : 3, lo = Math.min(g(-L, 0), g(L, 0), y) - 0.2;
+      // 石を積んで固めた台の前の面に、黒い板がはまる（字は入れない）。板の所の石は抜き、うすい縁石で囲む
+      const H = q.h ?? 1.3, n = near ? 5 : 3, lo = Math.min(g(-L, 0), g(L, 0), y) - 0.2, w0 = L * 0.62, y0 = lo + H * 0.42, y1 = lo + H * 1.0;
       for (let r = 0; r < n; r++) for (let i = 0; i < 4; i++) for (const d of [0.34, -0.3]) {
-        const w = L * (1 - 0.12 * r / n) / 4, o = -L + w + (i * 2 * L * (1 - 0.06 * r)) / 4 + 0.05 * hash2(S, i, r), h = (H + 0.2) / n;
-        stone(b, P(o, lo + h * (r + 0.5), d * (1 - 0.1 * r / n)), w * 1.25, h * 0.62, 0.34, q.yaw + 0.2 * (hash2(S, i, r + 20) - 0.5), shade(GRAN, 0.66 + 0.3 * hash2(S, i, r + 40)), S + i + r * 9);
+        const w = L * (1 - 0.12 * r / n) / 4, o = -L + w + (i * 2 * L * (1 - 0.06 * r)) / 4 + 0.05 * hash2(S, i, r), h = (H + 0.2) / n, c = lo + h * (r + 0.5);
+        if (d > 0 && c + h * 0.4 > y0 && Math.abs(o) < w0) continue;
+        stone(b, P(o, c, d * (1 - 0.1 * r / n)), w * 1.25, h * 0.62, 0.34, q.yaw + 0.2 * (hash2(S, i, r + 20) - 0.5), shade(GRAN, 0.66 + 0.3 * hash2(S, i, r + 40)), S + i + r * 9);
       }
-      const z = 0.66, y0 = lo + H * 0.5, y1 = lo + H * 1.02, w = L * 0.62, f = (o: number, k: number, e: number): V3 => P(o, y0 + (y1 - y0) * k, z - 0.16 * k + e);
-      b.quad(f(-w - 0.06, -0.08, 0), f(w + 0.06, -0.08, 0), f(w + 0.06, 1.08, 0), f(-w - 0.06, 1.08, 0), shade(GRAN, 0.95));
-      b.quad(f(-w, 0, 0.015), f(w, 0, 0.015), f(w, 1, 0.015), f(-w, 1, 0.015), C(38, 38, 42));
+      const f = (o: number, k: number, e: number): V3 => P(o, y0 + (y1 - y0) * k, 0.84 - 0.1 * k + e), m = w0 + 0.08, ring: [number, number][] = [[-m, -0.12], [m, -0.12], [m, 1.1], [-m, 1.1]];
+      b.quad(f(-m, -0.12, 0), f(m, -0.12, 0), f(m, 1.1, 0), f(-m, 1.1, 0), shade(GRAN, 0.95));
+      // 縁石の厚み（後ろの石まで）
+      ring.forEach(([o, k], i) => { const [p, l] = ring[(i + 1) % 4], a = f(o, k, 0), c = f(p, l, 0), z = P(p, y0 + (y1 - y0) * l, 0), e = P(o, y0 + (y1 - y0) * k, 0); b.quad(c, a, e, z, shade(GRAN, 0.78)); });
+      b.quad(f(-w0, 0, 0.02), f(w0, 0, 0.02), f(w0, 1, 0.02), f(-w0, 1, 0.02), C(56, 56, 60));
       return true;
     }
     case 'hokora': {

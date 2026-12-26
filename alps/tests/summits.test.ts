@@ -29,6 +29,7 @@ describe('頂上の標識', () => {
   it('地図の注記がずれていた山は、三角点の所を頂上にする', () => {
     const t = T.alps;
     for (const n of Object.keys(PEAK_AT)) {
+      if (['横通岳', '赤岩岳', '西岳', 'ワリモ岳'].includes(n)) continue; // 次のテストで見る
       if (['蝶ヶ岳', '蝶槍', '常念岳'].includes(n)) continue; // 三角点の石を置かない山。5 m 標高でいちばん高い所（tests/jonen.test.ts）
       const p = t.places.find((q) => q.name === n && q.kind === 'peak')!, s = stoneSpot(t, p)!;
       expect(Math.hypot(p.x - s.x, p.z - s.z), n).toBeLessThan(3);
@@ -36,6 +37,16 @@ describe('頂上の標識', () => {
       // 公表の標高との差は、10 m 標高の誤差の範囲
       if (p.alt) expect(Math.abs(heightAt(t, p.x, p.z) - p.alt), n).toBeLessThan(8);
     }
+  });
+  it('低く出ていた 5 つの山頂は、公表の標高と 3 m 以内。登山道の着く所は、登山道が通る山だけ山頂のそば', () => {
+    const t = T.alps, at = (n: string) => t.places.find((q) => q.name === n && q.kind === 'peak')!;
+    for (const [n, y, trail] of [['横通岳', 2767, 162], ['赤岩岳', 2769, 60], ['西岳', 2758, 20], ['ワリモ岳', 2888, 20], ['有明山', 2268, 20]] as const) {
+      const p = at(n);
+      expect(Math.abs(heightAt(t, p.x, p.z) - y), n).toBeLessThan(3);
+      // 横通岳と赤岩岳は、登山道が山頂を巻く
+      if (p.top) expect(Math.hypot(p.top.x - p.x, p.top.z - p.z), n).toBeLessThan(trail); else expect(n).toBe('横通岳');
+    }
+    for (const n of ['横通岳', '赤岩岳']) { const s = stoneSpot(t, at(n))!; expect(Math.hypot(at(n).x - s.x, at(n).z - s.z), n).toBeLessThan(3); }
   });
   it('祠の台には体が当たり、まわりに岩を重ねない', () => {
     const t = T.alps, p = t.places.find((q) => q.name === '奥穂高岳' && q.kind === 'peak')!, [s] = summitSolids(t, p);

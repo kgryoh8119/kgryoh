@@ -10,7 +10,7 @@ import { build } from '../scripts/kit/readme.mts';
 import { terrain } from '../scripts/kit/load.mts';
 
 /** 分かっている外れ：15 m の粗い格子で頂が丸まり、公表の標高より 5〜8 m 低い 5 つの山頂（直すと山の形が変わるので、本人が決めるまでこのまま） */
-const KNOWN: Partial<Record<RegionId, string[]>> = { alps: ['横通岳', '有明山', '西岳', '赤岩岳', 'ワリモ岳'] };
+const KNOWN: Partial<Record<RegionId, string[]>> = {};
 
 describe('共通の検査', () => {
   for (const { id } of REGIONS) it(`${id}：分かっている物のほかに外れがない`, () => {
