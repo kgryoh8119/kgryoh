@@ -1562,6 +1562,8 @@ export function digCrater(t: Terrain, x: number, z: number, r: number, depth: nu
 /** やり直し用の複製（崩落のくぼみを元に戻す） */
 export function cloneTerrain(t: Terrain): Terrain {
   // 積雪は季節で書き換えるので、元の地形と分ける（同じ配列のままだと、確認モードで冬にしたあと夏に戻しても雪が残った）
+  // 池は岸の形ごと共有しているので、雪の下か・水がどれだけ減ったかを、この地形の日付に合わせ直す（冬を見たあと夏に戻すと、池が消えたままだった）
+  pondSeason(t.ponds, t.doy ?? dayOfYear(t.season.month, t.season.day), t.season.id === 'winter', (x, z) => snowAt(t, x, z));
   return { ...t, snow: t.snow.slice(), craters: [], rev: t.rev + 1 };
 }
 

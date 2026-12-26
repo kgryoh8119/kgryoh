@@ -4,6 +4,7 @@
 // - 広場・踏み跡は、足もとの地面の三角形にぴったり重ねた面
 // - ケーブルカー・リフト・ロープウェイは動く（並べた物 1 組ずつ）
 import * as THREE from 'three';
+import { pondNoPlant } from '../sim/ponds.ts';
 import { clamp, smoothstep } from '../sim/noise.ts';
 import { KOMA_ROPE, cablePos, rideHours } from '../sim/rides.ts';
 import { plazaD, ropeY, type Marks, type Rail, type Rope } from '../sim/landmarks.ts';
@@ -747,7 +748,7 @@ export function createLandmarks(): Landmarks {
         continue;
       }
       const tint = q.c ? C(...q.c) : null;
-      patch(q.x, q.z, q.r, (x, z, d) => { if (t.snow[cellOf(x, z)] > 0.15) return 0; tmp.copy(tint && q.kind === 'gravel' ? tint : q.kind === 'asphalt' ? asph : q.kind === 'gravel' || q.kind === 'stone' ? grav : joint).multiplyScalar(0.95 + 0.1 * t.noiseA(x / 5, z / 5) + (q.kind === 'gravel' ? 0.14 * t.noiseB(x / 1.7, z / 1.7) : 0)); return edge(x, z, d); });
+      patch(q.x, q.z, q.r, (x, z, d) => { if (t.snow[cellOf(x, z)] > 0.15 || pondNoPlant(t.ponds, x, z, 0.8)) return 0; tmp.copy(tint && q.kind === 'gravel' ? tint : q.kind === 'asphalt' ? asph : q.kind === 'gravel' || q.kind === 'stone' ? grav : joint).multiplyScalar(0.95 + 0.1 * t.noiseA(x / 5, z / 5) + (q.kind === 'gravel' ? 0.14 * t.noiseB(x / 1.7, z / 1.7) : 0)); return edge(x, z, d); });
       if (q.kind === 'asphalt' || q.kind === 'gravel' || t.snow[cellOf(q.x, q.z)] > 0.15) continue;
       const sc = tint ?? (q.kind === 'brick' ? brick : slab);
       if (q.kind === 'stone') {
@@ -755,7 +756,7 @@ export function createLandmarks(): Landmarks {
         const w = 0.95, n = Math.ceil(q.r / w), i0 = Math.round(q.x / w), j0 = Math.round(q.z / w), K = (i: number, j: number): [number, number] => [(i + 0.52 * (hash2(i, j, 34) - 0.5)) * w, (j + 0.52 * (hash2(i, j, 35) - 0.5)) * w];
         for (let j = j0 - n; j <= j0 + n; j++) for (let i = i0 - n; i <= i0 + n; i++) {
           const c = [K(i, j), K(i + 1, j), K(i, j + 1), K(i + 1, j + 1)], mx = (c[0][0] + c[1][0] + c[2][0] + c[3][0]) / 4, mz = (c[0][1] + c[1][1] + c[2][1] + c[3][1]) / 4, e = edge(mx, mz, Math.hypot(mx - q.x, mz - q.z));
-          if (e < 0.45 || hash2(i, j, 36) > 0.5 + e * 0.45) continue;
+          if (e < 0.45 || hash2(i, j, 36) > 0.5 + e * 0.45 || pondNoPlant(t.ponds, mx, mz, 0.6)) continue;
           const b0 = pos.length / 3, k = 0.82 + 0.3 * hash2(i, j, 33);
           for (const [u, v] of c) { const x = mx + (u - mx) * 0.9, z = mz + (v - mz) * 0.9; pos.push(x, surf(x, z) + 0.03, z); nor.push(0, 1, 0); col.push(sc.r * k, sc.g * k, sc.b * k * 0.98, 1); }
           idx.push(b0, b0 + 2, b0 + 3, b0, b0 + 3, b0 + 1);

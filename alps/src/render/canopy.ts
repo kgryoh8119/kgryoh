@@ -7,6 +7,7 @@ import { graniteAt } from '../sim/granite.ts';
 import { siteRough } from '../sim/hutplace.ts';
 import { canopyAt, clumpAt, CLUMP_SP, gritAt, LAND, LAND_LOW, landAt, landBox, talusAt, whiteOf, type Clump } from '../sim/land.ts';
 import { smoothstep } from '../sim/noise.ts';
+import { pondNoPlant } from '../sim/ponds.ts';
 import { grassAt, leafAt } from '../sim/season.ts';
 import { heightBase, S, trailDistAt, type Terrain } from '../sim/terrain.ts';
 import { hash2 } from '../sim/trees.ts';
@@ -45,8 +46,8 @@ export function landTexture(t: Terrain) {
   const wh = whiteOf(t), lit = t.season.month === 10 || t.season.month === 11;
   for (let j = 0, o = 0; j < h; j++) for (let i = 0; i < w; i++, o += 4) {
     const x = B.x0 + (i + 0.5) * TX, z = B.z0 + (j + 0.5) * TX, m = Math.round(z / cell) * nx + Math.round(x / cell), g = t.ground[m], y = t.h[m];
-    if (g !== S.WATER && g !== S.FOREST && y > 2560) grit[j * w + i] = 255 * gritAt(t, x, z) * (1 - smoothstep(0.35, 0.8, t.snow[m]));
-    let a = g === S.WATER || g === S.FOREST && t.shrub?.[m] !== COVER.LOW ? 0 : Math.min(1, Math.min(i, j, w - 1 - i, h - 1 - j) / 14) * smoothstep(LAND_LOW, LAND_LOW + 40, y);
+    if (g !== S.WATER && g !== S.FOREST && y > 2560 && !pondNoPlant(t.ponds, x, z, 1.5)) grit[j * w + i] = 255 * gritAt(t, x, z) * (1 - smoothstep(0.35, 0.8, t.snow[m]));
+    let a = g === S.WATER || g === S.FOREST && t.shrub?.[m] !== COVER.LOW || pondNoPlant(t.ponds, x, z, 1.5) ? 0 : Math.min(1, Math.min(i, j, w - 1 - i, h - 1 - j) / 14) * smoothstep(LAND_LOW, LAND_LOW + 40, y);
     if (a > 0) {
       const sl = Math.hypot(t.h[m + 1] - t.h[m - 1], t.h[m + nx] - t.h[m - nx]) / (2 * cell);
       a *= 1 - smoothstep(1.05, 1.4, sl);

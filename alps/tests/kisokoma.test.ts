@@ -21,7 +21,7 @@ import { newGame } from '../src/sim/game.ts';
 import { avalancheAt, avyPath, cellNow } from '../src/sim/offcourse.ts';
 import { windNow } from '../src/sim/wind.ts';
 import { bury, driftAt } from '../src/sim/snowpath.ts';
-import { applySeason, exposureAt, fromLonLat, snowAt } from '../src/sim/terrain.ts';
+import { applySeason, cloneTerrain, exposureAt, fromLonLat, snowAt } from '../src/sim/terrain.ts';
 import { newCover } from '../src/sim/cover.ts';
 import { finsOf, graniteAt, rocksOf } from '../src/sim/granite.ts';
 import { tentSpots } from '../src/sim/tents.ts';
@@ -111,7 +111,7 @@ describe('中央アルプス：千畳敷と八丁坂', () => {
     const [x, z] = xz(35.777737, 137.813835), h = t.huts.find((q) => q.name === 'ホテル千畳敷' && !q.annex)!;
     expect(Math.hypot(h.x - x, h.z - z)).toBeLessThan(3); expect(h.floor).toBeCloseTo(2644.5, 1);
     for (const n of ['km:eki', 'km:yashiro']) expect(t.blds.some((b) => b.own === n), n).toBe(true);
-    expect(t.spans.length).toBe(2); expect(t.ponds!.list.map((p) => p.name)).toEqual(['剣ヶ池']);
+    expect(t.spans.length).toBe(2); expect(t.ponds!.list.map((p) => p.name)).toEqual(['剣ヶ池', '濃ヶ池', '駒飼ノ池']);
     expect(t.marks!.ropes[0].posts.length).toBe(8);
     const e = evidenceNear(t, h.x, h.z, 180, 10).map((q) => q.name); for (const n of ['ホテル千畳敷', '千畳敷駅']) expect(e).toContain(n);
   });
@@ -129,6 +129,10 @@ describe('中央アルプス：千畳敷と八丁坂', () => {
 
 describe('中央アルプス：冬と秋', () => {
   const stops = (id: string) => courseStops(t, KISOKOMA.courses.find((q) => q.id === id)!), DEC = { month: 12, day: 25 }, AUG = { month: 8, day: 5 };
+  it('雪の時期を見たあとで夏に戻しても、池の水が戻る', () => {
+    const at = (month: number, day: number) => { const c = cloneTerrain(t); if (c.season.month !== month || c.season.day !== day) applySeason(c, 'summer', undefined, { month, day }); return c.ponds!.list.map((p) => p.buried); };
+    expect(at(3, 20)).toEqual([true, true, true]); expect(at(t.season.month, t.season.day)).toEqual([false, false, false]);
+  });
   it('12 月〜4 月は、神社の側の道を通らず剣ヶ池の側を回る。宝剣岳へ行く計画は立てられない', () => {
     const w = shutsOf(t).find((q) => q.id === 'west')!, on = (r: ReturnType<typeof planOpen>) => r!.pts.some((p) => w.nodes.has(p.node));
     expect(on(planOpen(t, stops('kisokoma'), AUG))).toBe(true);

@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { finsOf, graniteAt, rockXZ, rocksOf } from '../sim/granite.ts';
 import { siteRough } from '../sim/hutplace.ts';
 import { gritAt, landBox, talusAt } from '../sim/land.ts';
+import { onPlaza } from '../sim/landmarks.ts';
+import { pondNoPlant } from '../sim/ponds.ts';
 import { heightBase, insideHut, S, trailDistAt, type Terrain } from '../sim/terrain.ts';
 import { hash2 } from '../sim/trees.ts';
 import { onSummitThing } from '../sim/summits.ts';
@@ -48,7 +50,7 @@ export function createStones(): Stones {
     m.setColorAt(m.count++, col.copy(TONE[Math.floor(tone * TONE.length) % TONE.length]).multiplyScalar(k).lerp(SNOW, snow));
   };
   const cellOf = (t: Terrain, x: number, z: number) => Math.round(z / t.cell) * t.nx + Math.round(x / t.cell);
-  const free = (t: Terrain, x: number, z: number, r: number) => !(t.trailDist[cellOf(t, x, z)] < 20 && trailDistAt(t, x, z) < 0.95 + r) && !t.huts.some((b) => Math.abs(b.x - x) < 40 && Math.abs(b.z - z) < 40 && insideHut(b, x, z, r + 0.5)) && !onSummitThing(t, x, z) && !wetNoPlant(t, x, z, 0.3 + r) && !(t.marks?.things ?? []).some((p) => Math.abs(p.x - x) < 1.1 + r && Math.abs(p.z - z) < 1.1 + r);
+  const free = (t: Terrain, x: number, z: number, r: number) => !(t.trailDist[cellOf(t, x, z)] < 20 && trailDistAt(t, x, z) < 0.95 + r) && !t.huts.some((b) => Math.abs(b.x - x) < 40 && Math.abs(b.z - z) < 40 && insideHut(b, x, z, r + 0.5)) && !onSummitThing(t, x, z) && !wetNoPlant(t, x, z, 0.3 + r) && !pondNoPlant(t.ponds, x, z, r) && (r < 0.2 || !onPlaza(t, x, z)) && !(t.marks?.things ?? []).some((p) => Math.abs(p.x - x) < 1.1 + r && Math.abs(p.z - z) < 1.1 + r);
 
   /** 決まった大岩（kit の rock と boulder） */
   function boulders(t: Terrain) {

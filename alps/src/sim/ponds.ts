@@ -34,6 +34,10 @@ export const TONES = {
   dark: { bed: [92, 80, 56], deep: [30, 27, 20], body: '0.020, 0.019, 0.012' },
   /** 浅く、茶色の底が見える：双六池 */
   shallow: { bed: [138, 118, 84], deep: [96, 84, 58], body: '0.052, 0.050, 0.030' },
+  /** 浅く澄んで、茶色の底まで見える：剣ヶ池 */
+  clear: { bed: [124, 106, 72], deep: [78, 67, 44], body: '0.034, 0.030, 0.015' },
+  /** 白い砂が入る浅い池：濃ヶ池・駒飼ノ池 */
+  sand: { bed: [158, 138, 100], deep: [84, 68, 44], body: '0.044, 0.036, 0.020' },
   /** 青：鷲羽池 */
   blue: { bed: [148, 146, 122], deep: [30, 74, 84], body: '0.014, 0.075, 0.092' },
   /** 暗い緑：妖精ノ池 */
@@ -65,6 +69,8 @@ export interface Pond extends PondDef {
   /** 雪と氷にうまっている */
   buried: boolean;
 }
+/** 岸の線がはっきり見えるように描く、浅く澄んだ池（岸のぬれた帯と、石と草の縁を足す） */
+export const crisp = (p: { tone: string }) => p.tone === 'clear' || p.tone === 'sand';
 export interface PondSet { list: Pond[]; cells: Uint8Array; near: Pond[][]; nx: number; nz: number }
 const CELL = 64, EDGE = 14, NONE: Pond[] = [];
 
@@ -122,14 +128,14 @@ export function pondHeight(S: PondSet | null, x: number, z: number, y: number): 
 }
 
 /** 岸の様子。池から離れた所は null */
-export function pondShore(S: PondSet | null, x: number, z: number): (Shore & { bed: number; tone: PondTone }) | null {
+export function pondShore(S: PondSet | null, x: number, z: number): (Shore & { bed: number; tone: PondTone; /** 水ぎわのぬれた暗い帯 */ wet: number }) | null {
   const n = nearest(S, x, z);
   if (!n || n.d >= 7 + n.p.mud) return null;
   const { p, d } = n, wob = 0.3 * Math.sin(x * 0.9 + z * 0.5) + 0.25 * Math.sin(z * 1.13 - x * 0.41), bed = d < 0 ? depthAt(p, d) : 0;
   // 水が減ると、岸から底の泥が出る
   const wet = bed - p.drop, water = p.buried ? 0 : p.drop > 0.01 ? smoothstep(-0.05, 0.06, wet) * (d < 0 ? 1 : 0) : 1 - smoothstep(-0.35, 0.35, d);
   const mud = p.buried ? 0 : d < 0 ? 1 - water : (1 - smoothstep(p.mud * 0.55, p.mud * 1.2, d + wob)) * (1 - water);
-  return { k: 1 - smoothstep(p.mud + 3.5, p.mud + 7, d), water, bank: 0, gravel: mud, d, bed: Math.max(0, wet), lawn: 0.35, tone: TONES[p.tone] };
+  return { k: 1 - smoothstep(p.mud + 3.5, p.mud + 7, d), water, bank: 0, gravel: mud, d, bed: Math.max(0, wet), lawn: 0.35, tone: TONES[p.tone], wet: crisp(p) && !p.buried ? (p.drop > 0.01 ? smoothstep(-0.16, -0.02, wet) * (1 - smoothstep(0, 0.05, wet)) * (d < 0.4 ? 1 : 0) : smoothstep(-0.2, 0.25, d) * (1 - smoothstep(0.45, 1.1, d + wob))) : 0 };
 }
 
 /** 草・木・岩・株を置かない所（m は岸からの余白） */

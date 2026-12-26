@@ -10,22 +10,46 @@ type V3 = [number, number, number];
 const C = (r: number, g: number, b: number) => new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
 const up = (k: number): V3 => [0, k, 0], shade = (c: THREE.Color, k: number) => c.clone().multiplyScalar(k);
 /** 風雨で灰色になった木・皮をむいた丸太・白木・白っぽい花こう岩 */
-const OLD = C(146, 138, 126), LOG = C(156, 144, 126), PALE = C(206, 192, 164), GRAN = C(192, 186, 176);
+const OLD = C(146, 138, 126), LOG = C(184, 176, 160), DEAD = C(178, 172, 160), PALE = C(206, 192, 164), GRAN = C(192, 186, 176);
 
 export function buildKisoBit(b: Buf, q: RouteBit, T: BitTools, near: boolean): boolean {
   const { P, g, side, fwd, stone, seed: S } = T, y = g(0, 0), L = q.len / 2;
   switch (q.kind) {
     case 'senjo': {
       // 看板：左が高い柱、右は積んだ角材にのった低い柱。間に太い横板、足もとに横丸太と石
-      const a = -L, c = L, ga = g(a, 0), gc = g(c, 0);
-      b.box(P(a, ga + 1.05, 0), side(0.13), up(1.4), fwd(0.13), OLD); b.box(P(c, gc + 1.1, 0), side(0.12), up(0.98), fwd(0.12), shade(OLD, 0.94));
-      for (let i = 0; i < 3; i++) b.box(P(c + (i & 1 ? 0.04 : -0.04), gc + 0.04 + i * 0.13, 0), i & 1 ? side(0.12) : side(0.36), up(0.06), i & 1 ? fwd(0.36) : fwd(0.12), shade(OLD, 0.78 + 0.1 * i));
-      b.box(P(0, y + 1.42, 0.05), side(L + 0.18), up(0.27), fwd(0.05), shade(OLD, 0.9), 1, true);
-      const n = near ? 6 : 3; for (const [d, w] of [[0.42, 1.15], [-0.36, 0.9]] as const) b.tube([P(-L * w, g(-L * w, d) + 0.09, d), P(L * w, g(L * w, d) + 0.09, d)], [0.11, 0.1], n + 2, LOG);
+      const a = -L, c = L, ga = g(a, 0), gc = g(c, 0), n = near ? 8 : 5;
+      if (q.look === 'wood') {
+        // 枝の残る、白く枯れた太い丸太 2 本。右が低い。間に古い木の板
+        for (const [o, gy, h, r] of [[a, ga, 2.15, 0.15], [c, gc, 1.62, 0.17]] as const) {
+          const B = (k: number, dx = 0): V3 => P(o + 0.03 * Math.sin(k * 5 + o) + dx, gy + k * h, 0.02 * Math.cos(k * 4 + o));
+          b.tube([P(o, gy - 0.3, 0), B(0.3), B(0.7), B(1)], [r * 1.12, r, r * 0.95, r * 0.8], n, DEAD); b.tube([B(0.995), B(1.02)], [r * 0.78, 0.02], n, shade(DEAD, 1.12));
+          for (const [k, s, l] of [[0.52, 1, 0.24], [0.74, -1, 0.17], [0.87, 1, 0.13]] as const) b.tube([B(k), P(o + s * Math.sign(o) * (r + l * 0.6), gy + k * h + l * 0.35, 0.05 * s), P(o + s * Math.sign(o) * (r + l), gy + k * h + l * 0.8, 0.07 * s)], [0.045, 0.032, 0.012], near ? 5 : 3, shade(DEAD, 0.9));
+          for (let i = 0; i < 5; i++) { const w = i * 1.3 + o, u = o + 0.3 * Math.cos(w), d = 0.3 * Math.sin(w), m = 0.13 + 0.07 * hash2(S, i, 5); stone(b, P(u, g(u, d) + m * 0.4, d), m, m * 0.7, m, w, shade(GRAN, 0.8 + 0.25 * hash2(S, i, 6)), S + i); }
+        }
+        b.box(P(0, y + 1.02, 0.13), side(L - 0.02), up(0.31), fwd(0.03), shade(OLD, 0.95), 1, true);
+        return true;
+      }
+      b.box(P(a, ga + 1.05, 0), side(0.17), up(1.4), fwd(0.11), DEAD); b.box(P(c, gc + 1.15, 0), side(0.16), up(1.0), fwd(0.11), shade(DEAD, 0.95));
+      // 縦の割れ目と、枝のあと
+      if (near) for (const [o, gy, h] of [[a, ga, 2.35], [c, gc, 2.05]] as const) { for (let i = 0; i < 4; i++) b.box(P(o - 0.12 + 0.08 * i, gy + h * (0.35 + 0.4 * hash2(S, i, 8)), 0.108), side(0.006), up(0.18 + 0.3 * hash2(S, i, 9)), fwd(0.004), shade(OLD, 0.55)); for (let i = 0; i < 2; i++) b.box(P(o + 0.1 * (i ? 1 : -0.7), gy + h * (0.3 + 0.42 * i), 0.108), side(0.026), up(0.034), fwd(0.006), shade(OLD, 0.5)); }
+      for (let i = 0; i < 6; i++) for (const s of [-1, 1]) b.box(P(c + (i & 1 ? s * 0.32 : 0.03 * s), gc + 0.05 + i * 0.105, i & 1 ? 0 : s * 0.27), i & 1 ? side(0.075) : side(0.47 + 0.05 * hash2(S, i, 11)), up(0.05), i & 1 ? fwd(0.4) : fwd(0.075), shade(OLD, 0.74 + 0.3 * hash2(S, i * 2 + s, 12)));
+      b.box(P(0, y + 1.42, 0.05), side(L + 0.3), up(0.27), fwd(0.07), shade(DEAD, 0.92), 1, true);
+      for (const [d, w] of [[0.42, 1.15], [-0.36, 0.9]] as const) b.tube([P(-L * w, g(-L * w, d) + 0.09, d), P(L * w, g(L * w, d) + 0.09, d)], [0.11, 0.1], n, shade(DEAD, 0.86));
+      // 前の石の段：平たい白い石を、2 段にばらばらに置く
+      for (let i = 0; i < (near ? 26 : 12); i++) { const o = -L * 1.15 + (L * 2.4 * ((i * 7) % 26)) / 26, d = 0.62 + 0.8 * hash2(S, i, 13), w = 0.16 + 0.17 * hash2(S, i, 14); stone(b, P(o, g(o, d) + 0.05 + (d < 0.95 ? 0.1 : 0), d), w * 1.35, 0.09, w * 0.8, 0.3 * (hash2(S, i, 15) - 0.5), shade(GRAN, 0.86 + 0.24 * hash2(S, i, 16)), S + 40 + i); }
       for (let i = 0; i < 9; i++) { const o = -L * 1.1 + (i * L * 2.2) / 8 + 0.2 * hash2(S, i, 3), d = 0.08 + 0.34 * (hash2(S, i, 4) - 0.5), r = 0.12 + 0.12 * hash2(S, i, 5); stone(b, P(o, g(o, d) + r * 0.4, d), r, r * 0.7, r, i, shade(GRAN, 0.8 + 0.3 * hash2(S, i, 6)), S + i); }
       return true;
     }
     case 'hyochu':
+      if (q.look === 'white') {
+        // 鳥居より高い、白く塗った平たい柱。頭は斜めに切ってある
+        const h = q.h ?? 3.3, W = C(226, 224, 216);
+        b.box(P(0, y + h / 2 - 0.2, 0), side(0.19), up(h / 2 + 0.2), fwd(0.075), W);
+        const k = ([[-0.19, 0.075], [0.19, 0.075], [0.19, -0.075], [-0.19, -0.075]] as const).map(([u, v]) => P(u, y + h, v)), r1 = P(-0.19, y + h + 0.05, 0), r2 = P(0.19, y + h + 0.13, 0);
+        b.tri(k[0], k[1], r2, W, 1); b.tri(k[0], r2, r1, W, 1); b.tri(k[2], k[3], r1, W, 0.9); b.tri(k[2], r1, r2, W, 0.9); b.tri(k[1], k[2], r2, W, 0.95); b.tri(k[3], k[0], r1, W, 0.95);
+        for (let i = 0; i < 6; i++) { const a = i * 1.05, o = Math.cos(a) * 0.36, d = Math.sin(a) * 0.3; stone(b, P(o, g(o, d) + 0.05, d), 0.15, 0.12, 0.13, a, shade(GRAN, 0.85 + 0.2 * hash2(S, i, 6)), S + i); }
+        return true;
+      }
       // 白木の四角い標柱。頭は四角すい
       b.box(P(0, y + (q.h ?? 2.3) / 2 - 0.15, 0), side(0.13), up((q.h ?? 2.3) / 2 + 0.15), fwd(0.13), q.look === 'gray' ? OLD : PALE);
       { const h = y + (q.h ?? 2.3), t = P(0, h + 0.14, 0), k = ([[-0.13, 0.13], [0.13, 0.13], [0.13, -0.13], [-0.13, -0.13]] as const).map(([u, v]) => P(u, h, v)); for (let i = 0; i < 4; i++) b.tri(k[i], k[(i + 1) % 4], t, q.look === 'gray' ? OLD : PALE, 0.9 + 0.04 * i); }
@@ -37,9 +61,6 @@ export function buildKisoBit(b: Buf, q: RouteBit, T: BitTools, near: boolean): b
       for (const o of [-L, L]) { b.tube([P(o, g(o, 0) - 0.3, 0), P(o * 0.96, y + H, 0)], [0.13, 0.11], n, LOG); stone(b, P(o, g(o, 0) + 0.04, 0), 0.26, 0.14, 0.26, o, GRAN, S + o); }
       b.tube([P(-L * 1.42, y + H + 0.1, 0), P(0, y + H + 0.06, 0), P(L * 1.42, y + H + 0.1, 0)], [0.12, 0.115, 0.12], n, shade(LOG, 1.05));
       b.tube([P(-L * 1.16, y + H - 0.48, 0), P(L * 1.16, y + H - 0.48, 0)], [0.06, 0.06], n, shade(LOG, 0.94));
-      // しめ縄
-      const m = near ? 8 : 3, c = (f: number): V3 => P(-L * 0.9 + 1.8 * L * f, y + H - 0.66 - 0.14 * (1 - (2 * f - 1) ** 2), 0.02);
-      for (let i = 0; i < m; i++) b.bar(c(i / m), c((i + 1) / m), 0.045, C(206, 190, 146));
       return true;
     }
     case 'sekihi': {

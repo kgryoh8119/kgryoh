@@ -23,6 +23,10 @@ export interface LakeSpec {
   at(x: number, z: number): [number, number, number];
   /** 深い所の水の色 */
   body: string;
+  /** 濁りの割合（1 が普通。小さいほど底まで見える） */
+  clear?: number;
+  /** 真上から見たときの映り込みの強さ（水は 0.02） */
+  gloss?: number;
   /** 凍らない度合い 0〜1（湧き水・流れ）。書かない池は氷を描かない */
   warm?(x: number, z: number): number;
 }
@@ -116,7 +120,7 @@ function makeMat(rect: { value: THREE.Vector4 }, near: boolean, spec: LakeSpec, 
   // 風の当たる所と、なぎの所のまだら
   g *= 0.35 + 1.1 * smoothstep(0.35, 0.75, vnoise(p * 0.018 - dr * 0.12));
   vec3 N = normalize(vec3(g.x * amp, 1.0, g.y * amp));
-  float F = 0.02 + 0.98 * pow(1.0 - clamp(dot(V, N), 0.0, 1.0), 5.0);
+  float F = ${(spec.gloss ?? 0.02).toFixed(3)} + ${(1 - (spec.gloss ?? 0.02)).toFixed(3)} * pow(1.0 - clamp(dot(V, N), 0.0, 1.0), 5.0);
   vec3 R = reflect(-V, N); R.y = abs(R.y);
   float light = (0.03 + 0.97 * uDay) * (1.0 - 0.45 * uOvercast);
   // 絵がないとき：低い向きは谷の林と山、その上は空
@@ -126,7 +130,7 @@ function makeMat(rect: { value: THREE.Vector4 }, near: boolean, spec: LakeSpec, 
     vec2 uv = q.xy / q.w + N.xz * vec2(1.1, 2.2);
     refl = mix(refl, texture2D(uMirT, clamp(uv, 0.002, 0.998)).rgb, uMirK);
   }
-  float ab = 1.0 - exp(-vWater.x * 0.55 / max(V.y, 0.22));
+  float ab = 1.0 - exp(-vWater.x * ${(0.55 * (spec.clear ?? 1)).toFixed(3)} / max(V.y, 0.22));
   vec3 body = vec3(${spec.body}) * light;
   float a = 1.0 - (1.0 - F) * (1.0 - ab);
   vec3 c = (refl * F + body * ab * (1.0 - F)) / max(a, 1e-3);

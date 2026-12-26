@@ -529,7 +529,7 @@ export function createGround(): Ground {
         for (let q = 0; q < 3; q++) {
           const wat = tai ? (bed[q] + (deep[q] - bed[q]) * smoothstep(pnd ? 0.05 : 0.2, pnd ? 0.75 : 1.8, tai.bed)) * (0.82 + 0.3 * m1) : (KAPPA_WATER[q] + (KAPPA_SHALLOW[q] - KAPPA_WATER[q]) * shal * (0.6 + 0.4 * m1)) * (1 - mud) + MUD[q] * (0.85 + 0.3 * m1) * mud;
           const dry = (sh.gravel * beach[q] * (0.9 + 0.16 * m1) + sh.bank * KAPPA_BANK[q] * (0.85 + 0.25 * m1) + (land - pv) * (pal.at(1500).meadow[q] * (sh.lawn ?? 0.8) + acc[q] * (1 - (sh.lawn ?? 0.8))) + pv * KAPPA_PAVE[q] * (0.96 + 0.08 * m1)) / Math.max(1e-3, 1 - sh.water);
-          const c = sh.water * wat + (1 - sh.water) * dry;
+          const c = (sh.water * wat + (1 - sh.water) * dry) * (1 - 0.42 * (pnd?.wet ?? 0));
           acc[q] += (c - acc[q]) * sh.k;
         }
         // 水の上に雪は積もらない

@@ -6,11 +6,12 @@ import { createRequire } from 'node:module';
 import { writeFileSync } from 'node:fs';
 import { px, tile } from './kit/gsi.mts';
 
-/** 山域ごとの範囲（北・西・南・東） */
-const BOX: Record<string, [number, number, number, number]> = { kisokoma: [35.7930, 137.7990, 35.7730, 137.8195] };
-const [id = 'kisokoma', dbg] = process.argv.slice(2), Z = 17, STEP = 6, [N, W, So, E] = BOX[id];
-const [X0, Y0] = px(Z, N, W), [X1, Y1] = px(Z, So, E), iw = Math.ceil(X1 - X0), ih = Math.ceil(Y1 - Y0);
-const mpp = (156543.03392 * Math.cos((((N + So) / 2) * Math.PI) / 180)) / 2 ** Z, nx = Math.floor((iw * mpp) / STEP), nz = Math.floor((ih * mpp) / STEP);
+/** 山域ごとの範囲（北・西・南・東）。UP は、あとから北へ足した行の数（前からある所の読みは変えない） */
+const BOX: Record<string, [number, number, number, number]> = { kisokoma: [35.7930, 137.7990, 35.7730, 137.8195] }, UP: Record<string, number> = { kisokoma: 74 };
+const [id = 'kisokoma', dbg] = process.argv.slice(2), Z = 17, STEP = 6, [N0, W, So, E] = BOX[id], up = UP[id] ?? 0;
+const mpp = (156543.03392 * Math.cos((((N0 + So) / 2) * Math.PI) / 180)) / 2 ** Z;
+const [X0, Y00] = px(Z, N0, W), Y0 = Y00 - Math.round((up * STEP) / mpp), [X1, Y1] = px(Z, So, E), iw = Math.ceil(X1 - X0), ih = Math.ceil(Y1 - Y0);
+const N = (Math.atan(Math.sinh(Math.PI * (1 - (2 * Y0) / (2 ** Z * 256)))) * 180) / Math.PI, nx = Math.floor((iw * mpp) / STEP), nz = Math.floor((ih * mpp) / STEP);
 const { chromium } = createRequire(import.meta.url)('playwright') as typeof import('playwright');
 const list: [number, number, string][] = [];
 for (let tx = Math.floor(X0 / 256); tx <= Math.floor(X1 / 256); tx++) for (let ty = Math.floor(Y0 / 256); ty <= Math.floor(Y1 / 256); ty++) { const b = await tile('seamlessphoto', Z, tx, ty, 'jpg'); if (b) list.push([tx * 256 - X0, ty * 256 - Y0, b.toString('base64')]); }
@@ -49,7 +50,7 @@ for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
   if (sure[j * nx + i] > 0) continue; dark++;
   const n = [0, 0, 0, 0]; let w = 0;
   for (let R = 4; R <= 40 && w < 30; R += 6) { n.fill(0); w = 0; for (let q = -R; q <= R; q++) for (let p = -R; p <= R; p++) { const a = i + p, b = j + q; if (a < 0 || b < 0 || a >= nx || b >= nz || !(sure[b * nx + a] > 0)) continue; n[c0[b * nx + a]]++; w++; } }
-  let r = Math.min(0.999, Math.max(0, (sm(i / 2.6, j / 2.6) - 0.5) * 1.5 + 0.5)) * Math.max(1, w), k = 0; for (const v of [2, 1, 0, 3]) { k = v; if ((r -= n[v]) < 0) break; } cells[j * nx + i] = k;
+  let r = Math.min(0.999, Math.max(0, (sm(i / 2.6, (j - up) / 2.6) - 0.5) * 1.5 + 0.5)) * Math.max(1, w), k = 0; for (const v of [2, 1, 0, 3]) { k = v; if ((r -= n[v]) < 0) break; } cells[j * nx + i] = k;
 }
 console.log('影から補った割合', (dark / cells.length).toFixed(2));
 const tot = [0, 0, 0, 0]; cells.forEach((v) => tot[v]++); console.log(nx, nz, tot.map((v) => (v / cells.length).toFixed(2)).join(' '));

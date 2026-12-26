@@ -6,7 +6,7 @@ import type { Certain, KitHut } from '../../src/sim/kit/format.ts';
 
 type Rgb = [number, number, number];
 const OK: Certain = { shape: 'verified', place: 'verified' };
-const SALMON: Rgb = [224, 190, 168], RED: Rgb = [158, 52, 40], SASH: Rgb = [92, 78, 70], GREY: Rgb = [136, 138, 140], OLDW: Rgb = [156, 132, 102], IVORY: Rgb = [224, 218, 196], BOARD: Rgb = [140, 48, 38];
+const SALMON: Rgb = [240, 188, 152], RED: Rgb = [158, 52, 40], SASH: Rgb = [92, 78, 70], GREY: Rgb = [136, 138, 140], OLDW: Rgb = [156, 132, 102], IVORY: Rgb = [224, 218, 196], BOARD: Rgb = [140, 48, 38];
 /** 千畳敷の広場の高さ（1 m 標高） */
 const SENJO_Y = 2644.5;
 const hotel = (bend: 1 | -1, terrace: number): FujiLook => ({ form: 'senjo', m: 'plain', w: SALMON, r: RED, t: SASH, eave: 6.2, pitch: 0.42, bend, terrace, pass: terrace, raw: true, glass: true });
@@ -121,7 +121,7 @@ const huts: KitHut[] = [
     sure: OK, errM: 2, src: ['photo', 'yamap'],
     note: '社の場所（±2 m）は空中写真、灰色の金属の屋根、格子戸、斜めの支え棒、丸太の鳥居、石畳、白木の標柱は記録の写真から。寸法は推定。神紋は描いていない',
     blocks: [
-      { part: 'main', e: 0, s: 0, L: 3, W: 2.7, az: 0, front: 90, look: { form: 'yashiro', m: 'vboard', w: OLDW, r: [150, 154, 156], t: [116, 94, 70], eave: 2.1, pitch: 0.7, raw: true } },
+      { part: 'main', e: 0, s: 0, L: 3, W: 2.7, az: 0, front: 90, look: { form: 'yashiro', m: 'vboard', w: [178, 170, 156], r: [98, 102, 106], t: [150, 140, 124], eave: 1.55, pitch: 0.62, raw: true } },
     ],
   },
 ];

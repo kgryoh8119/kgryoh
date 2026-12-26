@@ -99,7 +99,7 @@ function terrace(K: Carpenter, T: number, seam: (v: number) => number, far: numb
     K.tube(u, V - 0.12, y - 0.1, y + 0.98, 0.028, POLE, 6);
     if (i < m && ok(q) && ok((u + q) / 2)) for (const h of [0.52, 0.94]) K.bar([u, y + h, V - 0.12], [q, y + h, V - 0.12], 0.03, 0.03, POLE);
     // 花を守る緑の網
-    if (i < m && ok(q) && ok((u + q) / 2) && e > 0) K.W.poly([[u, y - 0.6, V + 0.5], [q, y - 0.6, V + 0.5], [q, y + 0.35, V + 0.5], [u, y + 0.35, V + 0.5]], [0, 0, 1], NET);
+    if (i < m && ok(q) && ok((u + q) / 2)) K.W.poly([[u, y - 0.6, V + 0.5], [q, y - 0.6, V + 0.5], [q, y + 0.35, V + 0.5], [u, y + 0.35, V + 0.5]], [0, 0, 1], NET);
   }
   if (K.winter) return;
   // 木の机と、低い長いす
@@ -109,7 +109,7 @@ function terrace(K: Carpenter, T: number, seam: (v: number) => number, far: numb
     for (const s of [-0.66, 0.66]) { K.box(1.7, 0.05, 0.28, u, y + 0.42, v + s, mul(WOOD, 0.95)); for (const d of [-0.6, 0.6]) K.box(0.07, 0.4, 0.24, u + d, y + 0.21, v + s, mul(WOOD, 0.7)); }
   };
   const seat = (u: number, v: number, w: number) => { if (K.td(u, v) < 1.2 || K.td(u - w / 2, v) < 1.2 || K.td(u + w / 2, v) < 1.2) return; K.box(w, 0.08, 0.42, u, y + 0.38, v, mul(WOOD, 1.05)); for (const s of [-0.38, 0.38]) K.box(0.12, 0.34, 0.36, u + s * w, y + 0.18, v, mul(WOOD, 0.72)); };
-  if (e < 0) { for (const [u, v] of [[-3.5, 2.1], [-3.5, 4.6], [0.2, 7.4], [4.2, 5], [4.2, 7.6], [8, 5]]) table(u, hv + v); for (const u of [-6, 9]) seat(u, hv + 8.8, 2.6); }
+  if (e < 0) { for (const [u, v] of [[-3.5, 2.1], [-3.5, 4.6], [0.2, 7.4], [4.2, 5], [4.2, 7.6], [8, 5]]) table(u, hv + v); for (const u of [-7.5, -3.9, 9]) seat(u, hv + 8.7, 3.2); }
   else for (let i = 0; i < 4; i++) seat(far + 3 + i * 5.2, hv + 0.62, 2.8);
 }
 
@@ -142,17 +142,18 @@ const romen: Draw = (K, k) => {
 
 /** 神社：石の台にのった白木の社。急な金属の切妻、格子戸、両わきの斜めの支え棒 */
 const yashiro: Draw = (K, k) => {
-  const { hu, hv, F } = K, E = k.eave!, w = P0(k.w), t = P0(k.t), q: Rect = { u0: -hu + 0.35, u1: hu - 0.35, v0: -hv + 0.35, v1: hv - 0.5 }, f0 = F + 0.35;
-  K.stone(boxOf(K), F + 0.12, 0.1, STONE);
-  K.mass(q, f0, E, { mat: 'vboard', col: w, corner: mul(w, 1.12), k: 0.9 }, { col: P0(k.r), edge: t, pitch: k.pitch!, along: 'v', ov: 0.5, th: 0.1, seam: 0.4 });
-  K.box(q.u1 - q.u0 + 0.5, 0.12, 0.7, 0, f0 + 0.02, q.v1 + 0.3, mul(w, 1.05)); K.box(1.4, 0.2, 0.34, 0, F + 0.2, q.v1 + 0.8, mul(w, 0.9));
-  K.quad(q, 'F', -0.72, 0.72, f0 + 0.12, f0 + 1.75, 0.03, INSIDE, 0.12);
-  for (let i = 0; i <= 8; i++) K.quad(q, 'F', -0.72 + i * 0.18 - 0.022, -0.72 + i * 0.18 + 0.022, f0 + 0.12, f0 + 1.75, 0.06, mul(w, 1.1));
-  for (const h of [0.12, 0.65, 1.2, 1.7]) K.quad(q, 'F', -0.74, 0.74, f0 + h, f0 + h + 0.06, 0.07, mul(w, 1.1));
+  const { hu, hv, F } = K, E = k.eave!, w = P0(k.w), t = P0(k.t), q: Rect = { u0: -hu + 0.3, u1: hu - 0.3, v0: -hv + 0.45, v1: hv - 0.75 }, f0 = F + 0.62, W = q.u1 - 0.32, y0 = f0 + 0.1, y1 = f0 + E - 0.18;
+  // 白いコンクリートの台と、前の低い段
+  K.box(2 * hu, 1, 2 * hv - 0.5, 0, F + 0.1, -0.15, C(196, 192, 182)); K.box(1.5, 0.6, 0.45, 0, F + 0.02, hv - 0.2, C(186, 182, 172));
+  K.mass(q, f0, E, { mat: 'vboard', col: w, corner: mul(w, 1.12), k: 0.9 }, { col: P0(k.r), edge: t, pitch: k.pitch!, along: 'u', ov: 0.62, th: 0.12, seam: 0.4 });
+  // 両端の反った棟
+  { const Y = f0 + E + ((q.v1 - q.v0) / 2) * k.pitch! + 0.22, v = (q.v0 + q.v1) / 2, d = mul(P0(k.r), 0.8); K.box(q.u1 * 2 + 1.1, 0.16, 0.24, 0, Y + 0.02, v, K.winter ? SNOW : d); }
+  // 表は 4 枚の白い格子戸
+  K.quad(q, 'F', -W, W, y0, y1, 0.02, C(206, 202, 192));
+  for (let i = 0; i <= 24; i++) { const u = -W + (2 * W * i) / 24, g = i % 6 ? 0.012 : 0.045; K.quad(q, 'F', u - g, u + g, y0, y1, 0.05, mul(w, i % 6 ? 0.74 : 0.95)); }
+  for (let i = 0; i <= 9; i++) { const y = y0 + ((y1 - y0) * i) / 9, g = i % 9 ? 0.01 : 0.045; K.quad(q, 'F', -W, W, y - g, y + g, 0.055, mul(w, i % 9 ? 0.74 : 0.95)); }
   // 雪と風に耐える支え棒
-  for (const s of [-1, 1]) for (const v of [q.v0 + 0.2, q.v1 - 0.2]) { const u = s * (hu + 0.75); K.bar([s * q.u1, f0 + E - 0.35, v], [u, K.g(u, v) - 0.1, v], 0.1, 0.1, mul(w, 0.9)); }
-  // しめ縄
-  const h = (x: number): P3 => [x, f0 + 1.98 - 0.12 * (1 - (x / 0.8) ** 2), q.v1 + 0.12]; for (let i = 0; i < 6; i++) K.bar(h(-0.8 + i * 0.267), h(-0.8 + (i + 1) * 0.267), 0.08, 0.08, C(206, 188, 142));
+  for (const s of [-1, 1]) for (const v of [q.v0 + 0.2, q.v1 - 0.1]) { const u = s * (hu + 0.6); K.bar([s * q.u1, f0 + E - 0.3, v], [u, K.g(u, v) - 0.1, v + 0.12], 0.08, 0.08, mul(w, 0.9)); }
 };
 
 const BLUE = C(84, 142, 186), BOARDG = C(142, 146, 146), TEAL = C(62, 122, 120), GREYF = C(176, 178, 176), COBBLE = C(150, 146, 138), GRAN = C(176, 172, 162), LICHEN = C(140, 142, 122);

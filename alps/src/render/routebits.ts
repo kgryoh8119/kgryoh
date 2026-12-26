@@ -168,7 +168,7 @@ export function buildRouteBit(b: Buf, q: RouteBit, surf: Surf, near: boolean, wi
     case 'board': {
       // 字の板：小さい物は柱 1 本、大きい物は 2 本
       const c = y + (q.up ?? 1.35), h = (q.h ?? 0.6) / 2, col = BOARD[q.look ?? 'brown'].frame;
-      for (const o of q.hang ? [] : q.len < 1 ? [0] : [-L + 0.12, L - 0.12]) b.box(P(o, (g(o, -0.05) - 0.3 + c + h + (q.len < 1 ? -0.02 : 0.12)) / 2, -0.06), side(0.045), up((c + h + (q.len < 1 ? -0.02 : 0.12) - g(o, -0.05) + 0.3) / 2), fwd(0.045), WOOD_D);
+      for (const o of q.hang ? [] : q.len < 1 || TWO(q) ? [0] : [-L + 0.12, L - 0.12]) b.box(P(o, (g(o, -0.05) - 0.3 + c + h + (q.len < 1 ? -0.02 : 0.12)) / 2, -0.06), side(0.045), up((c + h + (q.len < 1 ? -0.02 : 0.12) - g(o, -0.05) + 0.3) / 2), fwd(0.045), WOOD_D);
       b.box(P(0, c, 0), side(L), up(h), fwd(0.018), col, 1, true);
       return;
     }
@@ -614,7 +614,9 @@ export function buildRouteBit(b: Buf, q: RouteBit, surf: Surf, near: boolean, wi
 
 // ---------------------------------------------------------------- 字の入る板（近くだけ作る）
 
-const FONT = '"Hiragino Sans", "Noto Sans JP", sans-serif';
+/** 上に小さい白い字、下に大きい黄色の字の板（band が色でなく字） */
+const TWO = (q: RouteBit) => q.kind === 'board' && !!q.band && q.band[0] !== '#';
+const FONT = '"Hiragino Sans", "Noto Sans JP", sans-serif', BRUSH = '"Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", "Noto Serif CJK JP", serif';
 function canvas(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void, key: string) {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
@@ -639,6 +641,15 @@ function signOf(q: RouteBit): { mesh: Sign; y: number; d: number } | null {
     mat.side = THREE.DoubleSide;
     return { mesh: new THREE.Mesh(geo, mat), y: 1.24, d: 0.005 };
   }
+  if (TWO(q)) {
+    const h = q.h ?? 0.5, H = Math.round((768 * h) / q.len);
+    return { mesh: new THREE.Mesh(new THREE.PlaneGeometry(q.len, h), canvas(768, H, (g) => {
+      g.fillStyle = '#45342c'; g.fillRect(0, 0, 768, H);
+      for (let i = 0; i < 30; i++) { g.fillStyle = i % 3 ? 'rgba(20,14,12,0.3)' : 'rgba(150,132,118,0.28)'; g.fillRect(((i * 271) % 700) - 100, ((i * 17) % 30) / 30 * H, 200 + ((i * 97) % 380), 1 + (i % 2)); }
+      g.fillStyle = '#e8e4da'; g.font = `bold ${H * 0.26}px ${BRUSH}`; g.fillText(q.band!, 270, H * 0.22);
+      g.fillStyle = '#e0a838'; g.font = `bold ${H * 0.52}px ${BRUSH}`; g.fillText([...(q.text ?? '')].join(' '), 440, H * 0.68);
+    }, 'rb-two')), y: q.up ?? 1.35, d: 0.02 };
+  }
   if (q.kind === 'board' || q.kind === 'stick') {
     const H = q.h ?? 0.6, w = 512, h = Math.round((512 * H) / q.len), L = (q.text ?? '').split('\n'), S = BOARD[q.look ?? 'brown'];
     return { mesh: new THREE.Mesh(new THREE.PlaneGeometry(q.len - 0.03, H - 0.03), canvas(w, h, (g) => {
@@ -647,7 +658,7 @@ function signOf(q: RouteBit): { mesh: Sign; y: number; d: number } | null {
       if (q.look === 'warn') { g.fillStyle = '#c62f22'; g.fillRect(0, 0, w, h / L.length); }
       g.fillStyle = S.ink;
       const s = Math.min((h / L.length) * 0.72, ...L.map((l) => (w * 0.92) / [...l].reduce((a, c) => a + (c < '\u3000' ? 0.58 : 1), 0)));
-      if (q.band) { g.fillStyle = q.band; g.fillRect(0, h * 0.955, w, h * 0.045); g.fillStyle = S.ink; }
+      if (q.band && !TWO(q)) { g.fillStyle = q.band; g.fillRect(0, h * 0.955, w, h * 0.045); g.fillStyle = S.ink; }
       g.font = `bold ${s}px ${FONT}`; L.forEach((l, i) => { if (q.look === 'warn') g.fillStyle = i ? S.ink : '#fbf6ea'; g.fillText(l, w / 2, h * ((i + 0.5) / L.length)); });
     }, 'rb-board')), y: q.up ?? 1.35, d: 0.021 };
   }
@@ -661,9 +672,19 @@ function signOf(q: RouteBit): { mesh: Sign; y: number; d: number } | null {
     mat.transparent = true; mat.alphaTest = 0.35; mat.polygonOffset = true; mat.polygonOffsetFactor = -2;
     return { mesh: new THREE.Mesh(new THREE.PlaneGeometry(q.len, Math.min(len, q.len * 0.31)).rotateX(-Math.atan2(2 * D, LETTER.hi - LETTER.lo)), mat), y: (LETTER.lo + LETTER.hi) / 2 + 0.012, d: 0.006 };
   }
-  if (q.kind === 'senjo') return { mesh: new THREE.Mesh(new THREE.PlaneGeometry(q.len + 0.3, 0.5), canvas(768, 110, (g) => { g.fillStyle = '#857d72'; g.fillRect(0, 0, 768, 110); g.fillStyle = '#f0ece2'; g.font = `bold 84px ${FONT}`; g.fillText([...(q.text ?? '')].join(' '), 384, 58); }, 'rb-senjo')), y: 1.42, d: 0.104 };
+  if (q.kind === 'senjo') {
+    // 古い木の板に、黒い筆の字。木目は細い横の筋
+    const wood = q.look === 'wood', w = q.len + (wood ? -0.06 : 0.56), h = wood ? 0.6 : 0.52, H = Math.round((1024 * h) / w);
+    return { mesh: new THREE.Mesh(new THREE.PlaneGeometry(w, h), canvas(1024, H, (g) => {
+      g.fillStyle = '#a39c8e'; g.fillRect(0, 0, 1024, H);
+      for (let i = 0; i < 46; i++) { const y = ((i * 37) % 46) / 46 * H, x = (i * 271) % 900; g.fillStyle = i % 3 ? 'rgba(92,84,72,0.22)' : 'rgba(214,208,194,0.3)'; g.fillRect(x - 200, y, 260 + ((i * 97) % 420), 1 + (i % 3)); }
+      const t = [...(q.text ?? '')], s = Math.min(H * 0.74, 900 / t.length); g.fillStyle = '#191714'; g.font = `bold ${s}px ${BRUSH}`;
+      t.forEach((c, i) => g.fillText(c, 512 + (i - (t.length - 1) / 2) * s * (wood ? 1.55 : 1.02), H * 0.54));
+    }, 'rb-senjo')), y: wood ? 1.02 : 1.42, d: wood ? 0.164 : 0.124 };
+  }
   if (q.kind === 'hyochu') {
     const t = [...(q.text ?? '')];
+    if (q.look === 'white') { const h = (q.h ?? 3.3) - 0.5; return { mesh: new THREE.Mesh(new THREE.PlaneGeometry(0.36, h), canvas(96, 720, (g) => { g.fillStyle = '#e2e0d8'; g.fillRect(0, 0, 96, 720); g.fillStyle = '#1b1916'; const s = Math.min(82, 700 / t.length); g.font = `bold ${s}px ${BRUSH}`; t.forEach((c, i) => g.fillText(c, 48, 360 + (i - (t.length - 1) / 2) * s * 1.04)); }, 'rb-hyochu')), y: 0.4 + h / 2, d: 0.079 }; }
     return { mesh: new THREE.Mesh(new THREE.PlaneGeometry(0.24, 1.8), canvas(72, 540, (g) => { g.fillStyle = q.look === 'gray' ? '#8f887c' : '#cdbf9f'; g.fillRect(0, 0, 72, 540); g.fillStyle = '#1f1b16'; const s = Math.min(64, 520 / t.length); g.font = `bold ${s * 0.92}px ${FONT}`; t.forEach((c, i) => g.fillText(c, 36, 270 + (i - (t.length - 1) / 2) * s)); }, 'rb-hyochu')), y: 1.3, d: 0.134 };
   }
   if (q.kind === 'trisign') {
