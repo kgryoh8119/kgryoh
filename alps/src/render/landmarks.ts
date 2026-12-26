@@ -86,13 +86,13 @@ export class Buf {
   }
   /** 点をつないだ、太さの変わる管 */
   tube(P: V3[], R: number[], n: number, col: THREE.Color) {
-    const up = new THREE.Vector3(0, 0, 1), last = new THREE.Vector3(), i0 = this.pos.length / 3;
+    const up = new THREE.Vector3(0, 0, 1), i0 = this.pos.length / 3;
+    const D = P.map((_, i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)]; return new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize(); });
+    // 向きが南北（z）に近い所を含む管は、断面がねじれて細くくびれる。そのときは、前の断面の向きを引き継ぐ
+    const carry = D.some((d) => Math.hypot(d.x, d.y) < 0.2), last = new THREE.Vector3(1, 0, 0);
     P.forEach((p, i) => {
-      const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)];
-      const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize(), s = new THREE.Vector3().crossVectors(d, up);
-      // 向きが南北にぴったり重なると断面がつぶれ、行き過ぎると裏返る：前の断面の向きを引き継ぐ
-      if (s.lengthSq() < 1e-6) s.copy(i ? last : new THREE.Vector3(1, 0, 0)).addScaledVector(d, -d.dot(s));
-      else if (i && s.dot(last) < 0) s.negate();
+      const d = D[i], s = new THREE.Vector3().crossVectors(d, up);
+      if (carry && (i || s.length() < 0.2)) s.copy(last).addScaledVector(d, -d.dot(last));
       s.normalize(); last.copy(s);
       const u = new THREE.Vector3().crossVectors(s, d);
       for (let k = 0; k < n; k++) {
