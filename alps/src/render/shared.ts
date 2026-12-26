@@ -1,5 +1,6 @@
 // 描画で共有するもの：空の色の式（空・遠景のかすみで同じ式を使う）、地球の丸み、描画の層（遠景と近景の 2 回描き）
 import { JOINT_GLSL } from './joints.ts';
+import { SKIN_GLSL } from './skins.ts';
 import * as THREE from 'three';
 
 /** 遠景（空・遠くの山・広い地形）と近景（足もとの細かい地形・人・木）を別のカメラで描く */
@@ -264,6 +265,8 @@ export interface PatchOpts {
   snow?: boolean;
   /** 窓の明かりなど（属性 aGlow） */
   glow?: { value: number };
+  /** 家や塀の面の模様（属性 aSkin。render/skins.ts） */
+  skin?: boolean;
   /** カメラと人の間にある部分を透かす（木など） */
   fade?: boolean;
   /** 透かす範囲の大きさ（1 が木。岩は小さく） */
@@ -352,6 +355,7 @@ uniform float uCurv;
 ${o.fadeCrown ? 'uniform vec3 uTarget; varying float vTreeK;' : ''}
 ${o.sway ? 'uniform vec2 uWindV; uniform float uTime;' : ''}
 ${o.glow ? 'attribute float aGlow; varying float vGlow;' : ''}
+${o.skin ? 'attribute vec4 aSkin; varying vec4 vSkin;' : ''}
 ${o.snow ? 'attribute vec2 aSnow; varying vec2 vSnow;' : ''}
 ${o.litter ? 'attribute vec4 aLit; varying vec4 vLit;' : ''}`)
       .replace('#include <project_vertex>', `
@@ -364,6 +368,7 @@ ${o.litter ? 'attribute vec4 aLit; varying vec4 vLit;' : ''}`)
   vW = w0.xyz;
   ${o.curv ? 'vec2 dd = vW.xz - cameraPosition.xz; transformed.y -= dot(dd, dd) * uCurv;' : ''}
   ${o.glow ? 'vGlow = aGlow;' : ''}
+  ${o.skin ? 'vSkin = aSkin;' : ''}
   ${o.snow ? 'vSnow = aSnow;' : ''}
   ${o.litter ? 'vLit = aLit;' : ''}
   ${o.fadeCrown ? `vTreeK = 0.0;
@@ -409,7 +414,8 @@ float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 
   return mix(mix(hash12(i), hash12(i + vec2(1, 0)), u.x), mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), u.x), u.y); }
 ${o.land || o.pebble ? PEBBLE_GLSL : ''}
 ${o.land || o.clump ? CLUMP_GLSL : ''}
-${o.joint ? JOINT_GLSL : ''}`)
+${o.joint ? JOINT_GLSL : ''}
+${o.skin ? SKIN_GLSL : ''}`)
       .replace('void main() {', `void main() {
 if (uRoomH.z > 0.5) { vec2 rd = vW.xz - uRoom.xy; if (abs(rd.x * uRoom.w - rd.y * uRoom.z) < uRoomH.x && abs(rd.x * uRoom.z + rd.y * uRoom.w) < uRoomH.y) discard; }
 ${o.hole ? 'if (vW.x > uHole.x && vW.x < uHole.z && vW.z > uHole.y && vW.z < uHole.w) discard;' : ''}
@@ -430,6 +436,7 @@ ${o.joint ? '  // 岩は、カメラと人のあいだだけを透かす（ま�
   if (k * 0.92 > (bm[bi] + 0.5) / 16.0) discard;
 }` : ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
+${o.skin ? `{ vec2 sfw = fwidth(vSkin.yz); if (vSkin.x > 0.5) diffuseColor.rgb = skinCol(diffuseColor.rgb, vSkin, sfw, uGlowAmt); }` : ''}
 ${o.land ? `{
   vec2 lu = (vW.xz - uLandBox.xy) * uLandBox.zw;
   if (uLandBox.z > 0.0 && lu.x > 0.0 && lu.y > 0.0 && lu.x < 1.0 && lu.y < 1.0) { vec4 lc = texture2D(uLand, lu); vec2 gg = texture2D(uGrit, lu).rg; float gr = gg.r, pd = length(vW - cameraPosition);
@@ -484,7 +491,7 @@ ${lam ? coverGlsl(o) : ''}
 #include <lights_lambert_fragment>` : `${lam ? coverGlsl(o) : ''}\n#include <lights_lambert_fragment>`)
       .replace('#include <lights_fragment_begin>', `float sunlitK = sunlit(vW);\n${LIGHTS}`)
       .replace('#include <opaque_fragment>', `
-${o.glow ? '// 窓：昼は暗いガラス、夜は暖かい明かり（明るくしすぎると、色が飛んで白い窓になる）\noutgoingLight = mix(outgoingLight, vec3(1.0, 0.59, 0.22) * 0.85, clamp(vGlow * uGlowAmt, 0.0, 1.0));' : ''}
+${o.glow ? '// 窓：昼は暗いガラス、夜は暖かい明かり（明るくしすぎると、色が飛んで白い窓になる）\noutgoingLight = mix(outgoingLight, vec3(1.0, 0.59, 0.22) * 0.85, clamp(vGlow * uGlowAmt * SKINK, 0.0, 1.0));'.replace('SKINK', o.skin ? 'skinK' : '1.0') : ''}
 {
   vec3 vd = vW - cameraPosition;
   float fd = length(vd);

@@ -31,6 +31,8 @@ import { buildOkuHouse, buildOkumiya } from './okumiya.ts';
 import { KAMI_NAMES, buildKamiGround, buildKamiHouse, buildKamiPave } from './kamiterm.ts';
 import { deadTrees } from '../sim/taisho.ts';
 import { DAM } from '../sim/ichi.ts';
+import { buildHouse } from './houses.ts';
+import { isTownHouse } from '../sim/buildings.ts';
 import { buildRouteBld, isRouteBld } from './routehuts.ts';
 import { RouteSigns, buildRouteBit } from './routebits.ts';
 import type { RouteBit } from '../sim/routebits.ts';
@@ -61,9 +63,22 @@ export class Buf {
   col: number[] = [];
   glow: number[] = [];
   idx: number[] = [];
+  /** 面の模様（skins.ts）の付く頂点と、その 4 つの値 */
+  private skAt: number[] = [];
+  private skV: number[] = [];
   private c = new THREE.Color();
   v(p: V3, c: THREE.Color, k = 1, g = 0) { this.pos.push(p[0], p[1], p[2]); this.col.push(c.r * k, c.g * k, c.b * k); this.glow.push(g); return this.pos.length / 3 - 1; }
   quad(a: V3, b: V3, c: V3, d: V3, col: THREE.Color, k = 1, g = 0) { const i = this.v(a, col, k, g); this.v(b, col, k, g); this.v(c, col, k, g); this.v(d, col, k, g); this.idx.push(i, i + 1, i + 2, i, i + 2, i + 3); }
+  /** 模様つきの面：a は（s0, t0）、c は（s1, t1）。s は横、t は縦の位置（m）、w は模様ごとの値 */
+  sq(a: V3, b: V3, c: V3, d: V3, col: THREE.Color, ty: number, s0: number, t0: number, s1: number, t1: number, w = 0, k = 1, g = 0) {
+    this.sp([a, b, c, d], [[s0, t0], [s0, t1], [s1, t1], [s1, t0]], col, ty, w, k, g);
+  }
+  /** 模様つきの凸多角形 */
+  sp(P: V3[], st: [number, number][], col: THREE.Color, ty: number, w = 0, k = 1, g = 0) {
+    const i = this.pos.length / 3;
+    P.forEach((p, n) => { this.v(p, col, k, g); if (ty) { this.skAt.push(i + n); this.skV.push(ty, st[n][0], st[n][1], w); } });
+    for (let n = 2; n < P.length; n++) this.idx.push(i, i + n - 1, i + n);
+  }
   tri(a: V3, b: V3, c: V3, col: THREE.Color, k = 1) { const i = this.v(a, col, k); this.v(b, col, k); this.v(c, col, k); this.idx.push(i, i + 1, i + 2); }
   /** 中心 o、3 つの向き（半分の長さを掛けたもの）の箱 */
   box(o: V3, x: V3, y: V3, z: V3, col: THREE.Color, k = 1, bottom = false) {
@@ -107,6 +122,11 @@ export class Buf {
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
     g.setAttribute('aGlow', new THREE.Float32BufferAttribute(this.glow, 1));
+    if (this.skAt.length) {
+      const a = new Float32Array((this.pos.length / 3) * 4);
+      this.skAt.forEach((v, i) => a.set([this.skV[i * 4], this.skV[i * 4 + 1], this.skV[i * 4 + 2], this.skV[i * 4 + 3]], v * 4));
+      g.setAttribute('aSkin', new THREE.BufferAttribute(a, 4));
+    }
     g.setIndex(this.idx);
     if (this.pos.length) g.computeBoundingSphere();
     return g;
@@ -140,6 +160,7 @@ export function building(b: Buf, hb: HutBox, lod: 0 | 1, snow: boolean, ground: 
   if (hb.own) return (KAMI_NAMES.has(hb.own) ? buildKamiHouse : buildOkuHouse)(b, hb, lod === 1, snow, ground);
   if (hb.label === 'guide') return buildGuide(b, hb, lod, snow, ground);
   if (hb.label === 'wc') return buildWc(b, hb, lod, snow);
+  if (isTownHouse(t, hb)) return buildHouse(b, hb, lod, snow, ground);
   const cs = Math.cos(hb.rot), sn = Math.sin(hb.rot), W = hb.hw, L = hb.hd, F = hb.floor, kind = hb.label ?? 'house';
   const P = (u: number, y: number, v: number): V3 => [hb.x + u * cs + v * sn, y, hb.z - u * sn + v * cs];
   const seed = Math.round(hb.x * 10) ^ Math.round(hb.z * 10), r = (k: number) => hash2(seed, hb.roof, k);
@@ -510,7 +531,7 @@ export function createLandmarks(): Landmarks {
   const group = new THREE.Group();
   const glow = { value: 0 };
   const lam = () => new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
-  const matN = patchMaterial(lam(), { key: 'lm-near', glow }), matF = patchMaterial(lam(), { key: 'lm-far', glow, curv: true });
+  const matN = patchMaterial(lam(), { key: 'lm-near', glow, skin: true }), matF = patchMaterial(lam(), { key: 'lm-far', glow, curv: true });
   const near = new THREE.Mesh(new THREE.BufferGeometry(), matN);
   const crops: Landmarks['crops']['list'] = [], frosty: Landmarks['frosty'] = [];
   near.layers.set(LAYER_NEAR); near.castShadow = near.receiveShadow = true; near.frustumCulled = false;
