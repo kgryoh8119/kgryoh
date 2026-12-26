@@ -97,8 +97,17 @@ function gullyMelt(t: Terrain, W: Float32Array): Map<number, number> {
 /** 登山道とそのまわりのマスの、雪のとける速さの倍率（ふつうは 1）。冬の深さは変えない */
 export function trailMelt(t: Terrain, W: Float32Array): Map<number, number> {
   const out = t.region.id === 'kisokoma' ? gullyMelt(t, W) : new Map<number, number>();
-  // 八ヶ岳は、森の中の雪が 10 日ほど遅くまで残る（5 月 22 日に、道の上に 5〜30 cm。小屋の案内）
-  if (t.region.id === 'akadake') { const slow = meltTo(D(5, 12), 2400) / meltTo(D(5, 22), 2400); for (let n = 0; n < W.length; n++) if (W[n] > 0 && (t.veg[n] === V.CONIFER || t.veg[n] === V.BROAD)) out.set(n, slow); }
+  // 八ヶ岳：赤岳鉱泉は 5/22 に雪がなく、その上の森の中に 5〜30 cm、稜線は岩と残雪がまじる（小屋の案内）。2,280 m から上は、5/22 にむらになって残る速さで解かす（むらは推定）
+  if (t.region.id === 'akadake') {
+    const T = meltTable(D(5, 22)), ns = makeNoise2(61), { nx, h, cell } = t;
+    for (let n = 0; n < W.length; n++) {
+      const k = smoothstep(2280, 2380, h[n]);
+      if (W[n] <= 0.1 || k <= 0) continue;
+      const wood = t.veg[n] === V.CONIFER || t.veg[n] === V.BROAD, left = (wood ? 0.17 : 0.06) + (wood ? 0.13 : 0.16) * ns(((n % nx) * cell) / 38, (Math.floor(n / nx) * cell) / 38);
+      const f = (W[n] - left) / Math.max(0.05, T(h[n]));
+      if (f < 1) out.set(n, 1 + (Math.max(0.2, f) - 1) * k);
+    }
+  }
   if (t.region.id !== 'alps' && t.region.id !== 'kisokoma') return out;
   const { nx, nz, h, cell } = t, ns = makeNoise2(61), near = new Map<number, number>(), R = Math.ceil(30 / cell);
   for (const tr of t.trails) for (const p of tr.pts) {

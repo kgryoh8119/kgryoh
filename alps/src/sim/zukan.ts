@@ -509,7 +509,7 @@ export const SPECIES: Species[] = [
   },
   {
     id: 'hoteiran', cat: 'flower', name: 'ホテイラン', sci: 'Calypso bulbosa var. speciosa', region: 'verified', where: '八ヶ岳', alt: [1700, 1950], months: [5, 6], habitat: ['forest'],
-    size: S1('花の数', '輪', 1, 1, 1, 0.1, 'estimated', 0),
+    size: S1('草の高さ', 'cm', 6, 10, 15, 2, 'estimated', 0),
     note: '針葉樹の森の苔の中で、5 月の終わりから咲く小さなラン。桃色の花を 1 本に 1 つ付ける。数がとても少ない。株はロープの中で守られているので、入らずに道から見る。',
     flower: { shape: 'bell', color: [226, 128, 170], height: 0.1, size: 0.032, petals: 5 }, bloom: { in: ['akadake'], box: AKA_MINAMI, days: [[5, 24], [6, 15]], p: 0.02, patch: 0.12, n: 1, leaf: 0.04 }, src: ['SPEC-akadake'],
   },

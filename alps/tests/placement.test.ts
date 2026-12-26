@@ -140,7 +140,7 @@ describe('小屋の置き方', () => {
 
 describe('ヘリポートとテント場', () => {
   it('ヘリポートは根拠のある表の小屋だけ。印が確かめられない所は砂利の整地面にする', () => {
-    expect(t.helipads.map((h) => h.hut).sort()).toEqual(Object.keys(HELIPADS).sort());
+    expect(t.helipads.map((h) => h.hut).sort()).toEqual(Object.keys(HELIPADS).filter((n) => n !== '赤岳鉱泉').sort());
     for (const h of t.helipads) {
       const [x, z] = xz(HELIPADS[h.hut].lat, HELIPADS[h.hut].lon);
       expect(Math.hypot(h.x - x, h.z - z)).toBeLessThan(0.1);

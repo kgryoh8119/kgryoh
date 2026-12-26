@@ -1,0 +1,341 @@
+{
+ "region": "akadake",
+ "name": "八ヶ岳（赤岳）",
+ "generated": "2026-12-26",
+ "peaks": [
+  {
+   "name": "赤岳",
+   "lat": 35.97083,
+   "lon": 138.37005,
+   "ele": 2899,
+   "eleGameM": 2897.8,
+   "sure": "verified",
+   "sources": [
+    "国土地理院「地理院地図」（標準地図・全国最新写真・DEM1A・DEM5A）"
+   ],
+   "note": "八ヶ岳の最高峰（2,899 m）。赤茶の岩の頂に三角点と神社があり、北の頂に頂上山荘が建つ。富士山・南アルプス・北アルプスをぐるりと見わたせる"
+  },
+  {
+   "name": "阿弥陀岳",
+   "lat": 35.972353,
+   "lon": 138.358793,
+   "ele": 2805,
+   "eleGameM": 2802.8,
+   "sure": "verified",
+   "sources": [
+    "国土地理院「地理院地図」（標準地図・全国最新写真・DEM1A・DEM5A）"
+   ],
+   "note": "赤岳の西に向かい合う、とがった岩の峰。急なガレとはしごの道が上がる"
+  },
+  {
+   "name": "横岳",
+   "lat": 35.985955,
+   "lon": 138.372836,
+   "ele": 2829,
+   "eleGameM": 2825.4,
+   "sure": "verified",
+   "sources": [
+    "国土地理院「地理院地図」（標準地図・全国最新写真・DEM1A・DEM5A）"
+   ],
+   "note": "赤岳と硫黄岳のあいだに岩峰が続く頂。最高点は奥ノ院とよばれる"
+  },
+  {
+   "name": "硫黄岳",
+   "lat": 35.998421,
+   "lon": 138.36744,
+   "ele": 2760,
+   "eleGameM": 2757.7,
+   "sure": "verified",
+   "sources": [
+    "国土地理院「地理院地図」（標準地図・全国最新写真・DEM1A・DEM5A）"
+   ],
+   "note": "広く平らな石の頂。北側は爆裂火口の崖で、風が強い"
+  }
+ ],
+ "huts": [
+  {
+   "name": "八ヶ岳山荘",
+   "lat": 35.981837,
+   "lon": 138.301368,
+   "eleGameM": 1491.4,
+   "sure": "verified",
+   "sources": [
+    "国土地理院「地理院地図」（標準地図・全国最新写真・DEM1A・DEM5A）",
+    "https://yamahack.com/5855",
+    "https://www.pref.nagano.lg.jp/kankoki/sangyo/kanko/sotaikyo/yamagoya/yamagoya_yatsugatake.html",
+    "https://akadakekousen.jp/"
+   ],
+   "note": "美濃戸口のバス停の前の山荘。登山届の箱がある。料金・定員はゲームの目安"
+  },
+  {
+   "name": "赤岳山荘",
+   "lat": 35.982236,
+   "lon": 138.325048,
+   "eleGameM": 1687.3,
+   "sure": "verified",
+   "sources": [
+    "国土地理院「地理院地図」（標準地図・全国最新写真・DEM1A・DEM5A）",
+    "https://yamahack.com/5855",
+    "https://www.pref.nagano.lg.jp/kankoki/sangyo/kanko/sotaikyo/yamagoya/yamagoya_yatsugatake.html",
+    "https://akadakekousen.jp/"
+   ],
+   "note": "美濃戸の道ばたの山荘。向かいに広い駐車場がある。料金・定員はゲームの目安"
+  },
+  {
+   "name": "美濃戸山荘",
+   "lat": 35.98133,
+   "lon": 138.327865,
+   "eleGameM": 1719,
+   "sure": "verified",
+   "sources": [
+    "国土地理院「地理院地図」（標準地図・全国最新写真・DEM1A・DEM5A）",
+    "https://yamahack.com/5855",
+    "https://www.pref.nagano.lg.jp/kankoki/sangyo/kanko/sotaikyo/yamagoya/yamagoya_yatsugatake.html",
+    "https://akadakekousen.jp/"
+   ],
+   "note": "北沢と南沢の道が分かれる所の、赤い屋根の山荘。料金・定員はゲームの目安"
+  },
+  {
+   "name": "赤岳鉱泉",
+   "lat": 35.986767,
+   "lon": 138.360267,
+   "eleGameM": 2215.1,
+   "sure": "verified",
+   "sources": [
+    "国土地理院「地理院地図」（標準地図・全国最新写真・DEM1A・DEM5A）",
+    "https://yamahack.com/5855",
+    "https://www.pref.nagano.lg.jp/kankoki/sangyo/kanko/sotaikyo/yamagoya/yamagoya_yatsugatake.html",
+    "https://akadakekousen.jp/"
+   ],
+   "note": "横岳と大同心を見上げる森の中の小屋。一年中開いていて、冬は人工の氷の壁「アイスキャンディ」が立つ。料金・定員はゲームの目安"
+  },
+  {
+   "name": "行者小屋",
+   "lat": 35.978959,
+   "lon": 138.364545,
+   "eleGameM": 2348.6,
+   "sure": "verified",
+   "sources": [
+    "国土地理院「地理院地図」（標準地図・全国最新写真・DEM1A・DEM5A）",
+    "https://yamahack.com/5855",
+    "https://www.pref.nagano.lg.jp/kankoki/sangyo/kanko/sotaikyo/yamagoya/yamagoya_yatsugatake.html",
+    "https://akadakekousen.jp/"
+   ],
+   "note": "赤岳の西の壁のま下の小屋。地蔵尾根と文三郎尾根の登り口にあたる。料金・定員はゲームの目安"
+  },
+  {
+   "name": "赤岳天望荘",
+   "lat": 35.975209,
+   "lon": 138.371866,
+   "eleGameM": 2727.5,
+   "sure": "verified",
+   "sources": [
+    "国土地理院「地理院地図」（標準地図・全国最新写真・DEM1A・DEM5A）",
+    "https://yamahack.com/5855",
+    "https://www.pref.nagano.lg.jp/kankoki/sangyo/kanko/sotaikyo/yamagoya/yamagoya_yatsugatake.html",
+    "https://akadakekousen.jp/"
+   ],
+   "note": "赤岳と横岳のあいだの稜線に建つ小屋。日の出と夜の町の灯がよく見える。料金・定員はゲームの目安"
+  },
+  {
+   "name": "赤岳頂上山荘",
+   "lat": 35.971236,
+   "lon": 138.370444,
+   "eleGameM": 2892.4,
+   "sure": "verified",
+   "sources": [
+    "国土地理院「地理院地図」（標準地図・全国最新写真・DEM1A・DEM5A）",
+    "https://yamahack.com/5855",
+    "https://www.pref.nagano.lg.jp/kankoki/sangyo/kanko/sotaikyo/yamagoya/yamagoya_yatsugatake.html",
+    "https://akadakekousen.jp/"
+   ],
+   "note": "赤岳の北の頂に建つ小屋。水場はない。料金・定員はゲームの目安"
+  },
+  {
+   "name": "硫黄岳山荘",
+   "lat": 35.993948,
+   "lon": 138.372346,
+   "eleGameM": 2648.6,
+   "sure": "verified",
+   "sources": [
+    "国土地理院「地理院地図」（標準地図・全国最新写真・DEM1A・DEM5A）",
+    "https://yamahack.com/5855",
+    "https://www.pref.nagano.lg.jp/kankoki/sangyo/kanko/sotaikyo/yamagoya/yamagoya_yatsugatake.html",
+    "https://akadakekousen.jp/"
+   ],
+   "note": "硫黄岳と横岳のあいだの、広い砂礫の鞍部に建つ小屋。料金・定員はゲームの目安"
+  }
+ ],
+ "trailheads": [
+  {
+   "name": "美濃戸口",
+   "lat": 35.982134,
+   "lon": 138.301314,
+   "eleGameM": 1491.9,
+   "sure": "verified",
+   "sources": [
+    "国土地理院「地理院地図」（標準地図・全国最新写真・DEM1A・DEM5A）"
+   ],
+   "note": "茅野駅からのバスの終点（標高 1,490 m）。ここから美濃戸までは、車も通る砂利の林道を 1 時間ほど歩く。バスは土日祝と夏休みの期間が中心なので、その日の案内で確かめる"
+  }
+ ],
+ "junctions": [
+  {
+   "name": "堰堤広場",
+   "lat": 35.986143,
+   "lon": 138.344156,
+   "eleGameM": 1948.4,
+   "sure": "verified",
+   "sources": [
+    "国土地理院「地理院地図」（標準地図・全国最新写真・DEM1A・DEM5A）",
+    "https://yamahack.com/5855"
+   ]
+  },
+  {
+   "name": "中山乗越",
+   "lat": 35.982418,
+   "lon": 138.363679,
+   "eleGameM": 2350.7,
+   "sure": "estimated",
+   "sources": [
+    "国土地理院「地理院地図」（標準地図・全国最新写真・DEM1A・DEM5A）",
+    "https://yamahack.com/5855"
+   ]
+  },
+  {
+   "name": "地蔵の頭",
+   "lat": 35.976631,
+   "lon": 138.372014,
+   "eleGameM": 2720.3,
+   "sure": "verified",
+   "sources": [
+    "国土地理院「地理院地図」（標準地図・全国最新写真・DEM1A・DEM5A）",
+    "https://yamahack.com/5855"
+   ]
+  },
+  {
+   "name": "文三郎尾根分岐",
+   "lat": 35.971095,
+   "lon": 138.367801,
+   "eleGameM": 2738.9,
+   "sure": "verified",
+   "sources": [
+    "国土地理院「地理院地図」（標準地図・全国最新写真・DEM1A・DEM5A）",
+    "https://yamahack.com/5855"
+   ]
+  },
+  {
+   "name": "竜頭峰分岐",
+   "lat": 35.970354,
+   "lon": 138.370118,
+   "eleGameM": 2871.5,
+   "sure": "estimated",
+   "sources": [
+    "国土地理院「地理院地図」（標準地図・全国最新写真・DEM1A・DEM5A）",
+    "https://yamahack.com/5855"
+   ]
+  },
+  {
+   "name": "キレット分岐",
+   "lat": 35.970315,
+   "lon": 138.368755,
+   "eleGameM": 2792.2,
+   "sure": "estimated",
+   "sources": [
+    "国土地理院「地理院地図」（標準地図・全国最新写真・DEM1A・DEM5A）",
+    "https://yamahack.com/5855"
+   ]
+  },
+  {
+   "name": "中岳のコル",
+   "lat": 35.971945,
+   "lon": 138.361076,
+   "eleGameM": 2642.5,
+   "sure": "verified",
+   "sources": [
+    "国土地理院「地理院地図」（標準地図・全国最新写真・DEM1A・DEM5A）",
+    "https://yamahack.com/5855"
+   ]
+  },
+  {
+   "name": "中ノ行者小屋跡",
+   "lat": 35.977733,
+   "lon": 138.345701,
+   "eleGameM": 2061.2,
+   "sure": "estimated",
+   "sources": [
+    "国土地理院「地理院地図」（標準地図・全国最新写真・DEM1A・DEM5A）",
+    "https://yamahack.com/5855"
+   ]
+  },
+  {
+   "name": "赤岩ノ頭",
+   "lat": 35.995569,
+   "lon": 138.364296,
+   "eleGameM": 2648.3,
+   "sure": "verified",
+   "sources": [
+    "国土地理院「地理院地図」（標準地図・全国最新写真・DEM1A・DEM5A）",
+    "https://yamahack.com/5855"
+   ]
+  }
+ ],
+ "courses": [
+  {
+   "name": "赤岳の周回（北沢→地蔵尾根→赤岳→文三郎尾根→南沢）",
+   "stops": [
+    "美濃戸口",
+    "美濃戸山荘",
+    "堰堤広場",
+    "赤岳鉱泉",
+    "中山乗越",
+    "行者小屋",
+    "地蔵の頭",
+    "赤岳",
+    "文三郎尾根分岐",
+    "行者小屋",
+    "美濃戸山荘",
+    "美濃戸口"
+   ],
+   "note": "苔の森と何本もの橋の北沢を赤岳鉱泉へ。次の日は鉄の階段と鎖の地蔵尾根から稜線に出て、赤岳の頂へ。文三郎尾根の長い階段を下り、南沢の川原と苔の森を帰る",
+   "sources": [
+    "https://yamahack.com/5855"
+   ]
+  }
+ ],
+ "sources": {
+  "loop": [
+   "https://yamahack.com/5855",
+   "https://yamahack.com/2410"
+  ],
+  "ridge": [
+   "https://yamahack.com/5856",
+   "https://yamahack.com/5857",
+   "http://japanesealps.net/yatsugatake/yokodake/juso-2/"
+  ],
+  "huts": [
+   "https://akadakekousen.jp/",
+   "https://www.pref.nagano.lg.jp/kankoki/sangyo/kanko/sotaikyo/yamagoya/yamagoya_yatsugatake.html"
+  ],
+  "snow": [
+   "https://akadakekousen.jp/",
+   "https://www.yamakei-online.com/"
+  ],
+  "iceWall": [
+   "https://akadakekousen.jp/",
+   "https://yamahack.com/4089",
+   "個人の記録（高さ約 15 m）"
+  ],
+  "bus": [
+   "アルピコ交通 美濃戸口線の時刻表（2026 年夏・冬）"
+  ],
+  "weather": [
+   "data/sources/weather.md"
+  ],
+  "nature": [
+   "長野県の八ヶ岳の自然の資料",
+   "現地の案内の記録（2021〜26 年）"
+  ]
+ },
+ "note": "道の設備・小屋・物の「確か・推定」は regions/akadake/ の items と huts（README の表）。写真は見て確かめただけで、保存していない。ホテイランの場所は細かく書かない"
+}

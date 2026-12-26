@@ -60,7 +60,7 @@ import { planRoute, progressOn, advanceProgress, type Route } from './route.ts';
 import { planOpen, shutBlock } from './closure.ts';
 import { seasonOf } from './regions.ts';
 import { dayOfYear, sunPosition, daylight, withDate, withFall, type Fall, type SeasonId } from './season.ts';
-import { hutStaffed, clinicOpen, PARK_RULE, type HutInfo } from './huts.ts';
+import { hutStaffed, bathOpen, clinicOpen, PARK_RULE, type HutInfo } from './huts.ts';
 import { closedText } from './hutopen.ts';
 import { say, clockText, holdFor } from './log.ts';
 import { heldNow, newHold, skipHold, stepHold, strollRate } from './hold.ts';
@@ -1810,7 +1810,7 @@ function doAction(s: GameState, a: Action) {
       return;
     }
     if (a === 'bath') {
-      if (!h.bath) { say(s, 'この小屋にはお風呂がない', 'warn'); return; }
+      if (!bathOpen(h, s.season.month)) { say(s, h.bath ? 'いまの季節、お風呂は休み' : 'この小屋にはお風呂がない', 'warn'); return; }
       if (s.checkedIn !== h.name) { say(s, 'お風呂は宿泊者のみ（先に宿泊の手続きを）', 'warn'); return; }
       (s as GameState & { bathed?: boolean }).bathed = true;
       p.mental = Math.min(100, p.mental + 12);

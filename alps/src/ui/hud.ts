@@ -14,7 +14,7 @@ import { WEATHER } from '../sim/weather.ts';
 import { PACE } from '../sim/body.ts';
 import { ENERGY_MAX, bodyNotes, thirstPct } from '../sim/physio.ts';
 import { has, STAY_LABEL } from '../sim/gear.ts';
-import { clinicOpen, type HutInfo, type Facility } from '../sim/huts.ts';
+import { bathOpen, clinicOpen, type HutInfo, type Facility } from '../sim/huts.ts';
 import { OPEN_NOTE, closedText } from '../sim/hutopen.ts';
 import { carriedKg, hutAt, monthDay, TIME_SCALES, type Action } from '../sim/game.ts';
 import { hm } from '../sim/route.ts';
@@ -726,7 +726,7 @@ export function createHud(o: HudOpts): Hud {
     } else if (q?.id === 'packs') { btns.push(btn('持ち物を見る', 'ザックの中を確かめる', () => openSheet('gear')), rest()); }
     else if (q?.id === 'hall' && h) {
       btns.push(btn('トイレ', TOILET_NOTE, 'toilet'));
-      if (h.bath) btns.push(btn('お風呂に入る', checked ? h.bath : '宿泊者のみ', 'bath', false, !checked));
+      if (bathOpen(h, s.season.month)) btns.push(btn('お風呂に入る', checked ? h.bath : '宿泊者のみ', 'bath', false, !checked));
       if (h.lodge) btns.push(btn(checked ? '宿泊の手続き済み' : '泊まる', checked ? '' : '受付で手続きする', 'go:desk', false, checked));
     } else if (q?.id === 'bench') {
       if (i.winter && h?.winterRoom) btns.push(btn('冬期小屋に泊まる', yen(h.winterRoom * n), 'stay:winter'));
@@ -776,7 +776,7 @@ export function createHud(o: HudOpts): Hud {
     li('shop', h.shop ? '行動食・飲み物・手ぬぐい・バッジなど' : 'なし');
     if (h.meal) li('meal', `軽食・弁当 ${yen(h.meal)}`);
     li('charge', !h.charge ? 'なし' : h.charge === 'guest' ? '宿泊者のみ（館内のコンセント）' : `1 回 ${yen(h.charge)}`);
-    if (h.bath) li('bath', h.bath);
+    if (bathOpen(h, s.season.month)) li('bath', h.bath);
     if (h.clinic) li('clinic', h.clinic);
     if (h.winterRoom) li('winterRoom', `${yen(h.winterRoom)}（小屋が閉まっている間に使える避難用の部屋）`);
     li('signal', h.signal ? '小屋の前で入る' : '入らない');
@@ -794,7 +794,7 @@ export function createHud(o: HudOpts): Hud {
     if (h.shop) btns.push(btn(kid ? 'ジュースを飲む' : 'ビールを飲む', kid ? '500 円・15 分' : '900 円・15 分', 'buy:beer', false, !open));
     if (h.meal) btns.push(btn('食堂で食べる', `${yen(h.meal * people)}・30 分`, 'buy:meal', false, !open));
     if (h.charge) btns.push(btn('スマホを充電', h.charge === 'guest' ? (checked ? '宿泊者・1 時間' : '宿泊者のみ') : `${yen(h.charge)}・1 時間`, 'charge', false, !open || (h.charge === 'guest' && !checked)));
-    if (h.bath) btns.push(btn('お風呂に入る', checked ? h.bath : '宿泊者のみ', 'bath', false, !open || !checked));
+    if (bathOpen(h, s.season.month)) btns.push(btn('お風呂に入る', checked ? h.bath : '宿泊者のみ', 'bath', false, !open || !checked));
     if (h.clinic) btns.push(btn('診療所', clinicOpen(h, s.season) ? '手当てを受ける' : '夏山のあいだだけ', 'clinic', false, !clinicOpen(h, s.season)));
     btns.push(btn('トイレ', TOILET_NOTE, 'toilet', false, !open));
     btns.push(btn(p.mode === 'rest' ? '休憩をやめる' : 'ベンチで休憩', '', 'rest', p.mode === 'rest'));

@@ -28,6 +28,8 @@ export interface HutInfo {
   charge?: 'guest' | number;
   /** 風呂 */
   bath?: string;
+  /** お風呂のある月（書かなければ、開いている間はいつも） */
+  bathMonths?: [number, number];
   /** 夏の診療所 */
   clinic?: string;
   /** 冬期小屋（1 泊、円） */
@@ -126,3 +128,6 @@ export const hutStaffed = (region: RegionId, se: OpenDate, h?: HutInfo, day = 0)
 export const clinicOpen = (h: HutInfo, se: Pick<SeasonDef, 'id'>) => !!h.clinic && se.id === 'summer';
 
 export const PARK_RULE = '中部山岳国立公園では、決められたテント場以外でのキャンプは禁止（命を守るための緊急のビバークを除く）';
+
+/** その月にお風呂に入れるか */
+export const bathOpen = (h: HutInfo, month: number): h is HutInfo & { bath: string } => !!h.bath && (!h.bathMonths || (month >= h.bathMonths[0] && month <= h.bathMonths[1]));
