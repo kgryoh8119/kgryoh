@@ -220,7 +220,7 @@ export function treeKind(t: Terrain, x: number, z: number, y: number, broad: boo
     return 'beech';
   }
   // 亜高山帯の針葉樹林に、ダケカンバが 1〜2 割まじる
-  if (y > 1850 && hash2(gx, gz, 33) < 0.15) return 'birch';
+  if (y > 1850 && hash2(gx, gz, 33) < (t.region?.id === 'akadake' && y < 2300 ? 0.03 : 0.15)) return 'birch';
   const larch = 0.25 * (1 - smoothstep(1550, 1900, y));
   if (r < larch) return 'larch';
   const sl = slopeAt(t, i);
@@ -250,7 +250,8 @@ export function nearWater(t: Terrain, x: number, z: number, k: number): boolean 
 function waterShade(t: Terrain, x: number, z: number): number {
   const fx = Math.min(Math.max(x / t.cell, 0), t.nx - 1.001), fz = Math.min(Math.max(z / t.cell, 0), t.nz - 1.001);
   const ix = Math.floor(fx), iz = Math.floor(fz), ax = fx - ix, az = fz - iz, i = iz * t.nx + ix;
-  const w = (k: number) => ((t.flags[k] & F.WATER) !== 0 ? 1 : 0);
+  // 八ヶ岳の沢は幅が数 m で、線で描く（細い沢の升は、もう水の地面ではない）
+  const aka = t.region.id === 'akadake', w = (k: number) => ((t.flags[k] & F.WATER) !== 0 && !(aka && t.ground[k] !== S.WATER) ? 1 : 0);
   return (w(i) * (1 - ax) + w(i + 1) * ax) * (1 - az) + (w(i + t.nx) * (1 - ax) + w(i + t.nx + 1) * ax) * az;
 }
 

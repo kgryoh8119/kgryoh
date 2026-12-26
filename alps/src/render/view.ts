@@ -48,6 +48,7 @@ import { createPrecip } from './fx.ts';
 import { createLabels, type Labels } from './labels.ts';
 import { createSigns } from './signs.ts';
 import { createTors } from './tors.ts';
+import { createAkaRocks } from './akarocks.ts';
 import { createCrags } from './crags.ts';
 import { createRidgeCrags } from './ridgecrags.ts';
 import { createHokenRock } from './hokenrock.ts';
@@ -201,11 +202,11 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
   const precip = createPrecip();
   const labels = createLabels(labelsEl);
   const signs = createSigns();
-  const crags = createCrags(), ridgeCrags = createRidgeCrags(), hokenRock = createHokenRock(), canopy = createCanopy(), stones = createStones(), tors = createTors();
+  const crags = createCrags(), ridgeCrags = createRidgeCrags(), hokenRock = createHokenRock(), canopy = createCanopy(), stones = createStones(), tors = createTors(), akaRocks = createAkaRocks();
   const insects = createInsects();
   scene.add(insects.group);
   const alpine = createAlpine(), visitors = createVisitors(), lake = createLake(), oku = createLake(OKU_LAKE), ponds = createPonds(), city = createCityLights(), rideDay = { month: 8, day: 5, off: false };
-  scene.add(lake.group, oku.group, ponds.group, visitors.group, alpine.group, ground.group, sky.group, props.group, marks.group, precip.group, signs.group, crags.group, canopy.group, stones.group, ridgeCrags.group, hokenRock.group, tors.group);
+  scene.add(akaRocks.group, lake.group, oku.group, ponds.group, visitors.group, alpine.group, ground.group, sky.group, props.group, marks.group, precip.group, signs.group, crags.group, canopy.group, stones.group, ridgeCrags.group, hokenRock.group, tors.group);
   // 追い払うときの煙・光
   const puffs: { m: THREE.Mesh; t: number; life: number; v: THREE.Vector3; grow: number }[] = [];
   const puffGeo = new THREE.SphereGeometry(0.5, 10, 8);
@@ -1106,7 +1107,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     if (s) {
       const a = coverLine(s.cover.cold), b = coverLine(s.cover.sun);
       U.uFresh.value.set(a.y, a.amt, b.y, b.amt); U.uFreshT.value = s.cover.tree;
-      U.uScour.value = s.terrain.region.id === 'kisokoma' && s.season.id === 'winter' ? 0.9 * (1 - s.weather.now.snowfall) : 0;
+      U.uScour.value = (s.terrain.region.id === 'kisokoma' || s.terrain.region.id === 'akadake') && s.season.id === 'winter' ? 0.9 * (1 - s.weather.now.snowfall) : 0;
       const fr = s.cover.frost, wd = s.wind.dir;
       U.uFrost.value.set(fr.shade, fr.sun); U.uPillar.value.set(fr.pillar, fr.mud); U.uLeafNew.value = litterFresh(s.season, s.player.y + s.terrain.region.vegShift * 0.5);
       U.uRimeT.value.set(rimeLine(s.terrain.region.id), fr.rime, -Math.sin(wd), -Math.cos(wd)); U.uWet.value = s.cover.wet; U.uPud.value = quality === 'low' ? 0 : s.cover.wet;
@@ -1178,7 +1179,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       props.rebuild(terrain, px, pz, ground.inNear, ground.surfaceY, ground.outY);
       marks.rebuild(terrain, px, pz, ground.inNear, ground.surfaceY);
       ridgeCrags.rebuild(terrain, px, pz, ground.surfaceY);
-      tors.update(terrain, px, pz);
+      tors.update(terrain, px, pz); akaRocks.update(terrain);
       crags.rebuild(terrain, px, pz, ground.inNear, ground.surfaceY);
     }
     tors.refine(terrain, px, pz);

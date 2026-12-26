@@ -6,6 +6,7 @@ import type { BoardLook, RouteBit } from '../sim/routebits.ts';
 import type { Buf } from './landmarks.ts';
 import { buildTakaoBit } from './takaobits.ts';
 import { buildKisoBit } from './kisobits.ts';
+import { buildAkaBit } from './akabits.ts';
 import { patchMaterial } from './shared.ts';
 
 type V3 = [number, number, number];
@@ -31,6 +32,7 @@ const BOARD: Record<BoardLook, { bg: string; ink: string; frame: THREE.Color }> 
   yellow: { bg: '#e2bc3c', ink: '#26241f', frame: C(120, 100, 60) }, red: { bg: '#a23b2c', ink: '#f2cf3e', frame: C(150, 56, 44) },
   log: { bg: '#8a6a48', ink: '#f2ede2', frame: C(122, 96, 70) },
   net: { bg: '#201e1c', ink: '#f2efe6', frame: C(40, 38, 35) }, flower: { bg: '#8d8f8c', ink: '#1d1c1a', frame: C(140, 138, 130) },
+  ao: { bg: '#24509a', ink: '#f4f6fa', frame: C(36, 80, 154) },
   akaji: { bg: '#eceae2', ink: '#b5261c', frame: C(206, 204, 196) },
   enji: { bg: '#6e2b2a', ink: '#f4ece0', frame: C(96, 42, 40) }, dark: { bg: '#3a2a20', ink: '#d8b45a', frame: C(70, 52, 40) }, rust: { bg: '#7a4a30', ink: '#f2ede2', frame: C(122, 74, 48) },
   gray: { bg: '#8d8f8c', ink: '#1d1c1a', frame: C(122, 58, 42) }, black: { bg: '#201e1c', ink: '#f2efe6', frame: C(40, 38, 35) },
@@ -158,6 +160,7 @@ export function buildRouteBit(b: Buf, q: RouteBit, surf: Surf, near: boolean, wi
       return;
     }
     case 'boulder': {
+      if (q.look === 'green') { buildAkaBit(b, q, { P, g, side, fwd, stone, seed: S }, near); return; } // 苔の大岩
       if (q.look === 'white') return; // 割れた塊の重なりで描く（stones.ts）
       const r = L, c = y > 3000 ? C(108, 84, 78) : C(82, 76, 76), lo = Math.min(g(-r, 0), g(r, 0), g(0, r), g(0, -r));
       // 角ばった、頭の平たくない岩：すそ・肩・頂の輪をずらして張る
@@ -608,7 +611,7 @@ export function buildRouteBit(b: Buf, q: RouteBit, surf: Surf, near: boolean, wi
         b.quad(G(Math.cos(a0) * ri, Math.sin(a0) * ri), G(Math.cos(a0) * r(a0), Math.sin(a0) * r(a0)), G(Math.cos(a1) * r(a1), Math.sin(a1) * r(a1)), G(Math.cos(a1) * ri, Math.sin(a1) * ri), PAINT);
       }
     }
-    default: { const T = { P, g, side, fwd, stone, seed: S }; if (!buildKisoBit(b, q, T, near)) buildTakaoBit(b, q, T, near, winter); }
+    default: { const T = { P, g, side, fwd, stone, seed: S }; if (!buildKisoBit(b, q, T, near) && !buildAkaBit(b, q, T, near)) buildTakaoBit(b, q, T, near, winter); }
   }
 }
 
@@ -682,6 +685,7 @@ function signOf(q: RouteBit): { mesh: Sign; y: number; d: number } | null {
       t.forEach((c, i) => g.fillText(c, 512 + (i - (t.length - 1) / 2) * s * (wood ? 1.55 : 1.02), H * 0.54));
     }, 'rb-senjo')), y: wood ? 1.02 : 1.42, d: wood ? 0.164 : 0.124 };
   }
+  if (q.kind === 'iyasaka') { const r = q.len / 2 + 0.006, n = [...(q.text ?? '')], H = q.h ?? 1.9; return { mesh: new THREE.Mesh(new THREE.CylinderGeometry(r, r, H * 0.62, 10, 1, true, -0.7, 1.4), canvas(200, 400, (g) => { g.fillStyle = '#264a94'; g.fillRect(0, 0, 200, 400); g.fillStyle = '#e8c566'; g.font = `bold 128px ${FONT}`; n.forEach((c, i) => g.fillText(c, 100, 110 + i * 180)); }, 'rb-iyasaka')), y: H * 0.5, d: 0 }; }
   if (q.kind === 'hyochu') {
     const t = [...(q.text ?? '')];
     if (q.look === 'white') { const h = (q.h ?? 3.3) - 0.5; return { mesh: new THREE.Mesh(new THREE.PlaneGeometry(0.36, h), canvas(96, 720, (g) => { g.fillStyle = '#e2e0d8'; g.fillRect(0, 0, 96, 720); g.fillStyle = '#1b1916'; const s = Math.min(82, 700 / t.length); g.font = `bold ${s}px ${BRUSH}`; t.forEach((c, i) => g.fillText(c, 48, 360 + (i - (t.length - 1) / 2) * s * 1.04)); }, 'rb-hyochu')), y: 0.4 + h / 2, d: 0.079 }; }
@@ -729,7 +733,7 @@ function signOf(q: RouteBit): { mesh: Sign; y: number; d: number } | null {
   return null;
 }
 
-const LETTERED = new Set<RouteBit['kind']>(['disc', 'letters', 'num', 'guide', 'board', 'stick', 'mark', 'nobori', 'postbox', 'natural', 'trisign', 'treetag', 'senjo', 'hyochu']);
+const LETTERED = new Set<RouteBit['kind']>(['disc', 'letters', 'num', 'guide', 'board', 'stick', 'mark', 'nobori', 'postbox', 'natural', 'trisign', 'treetag', 'senjo', 'hyochu', 'iyasaka']);
 /** 近くの字の板を、作ったり片付けたりする */
 export class RouteSigns {
   private live = new Map<RouteBit, Sign>();

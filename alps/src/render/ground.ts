@@ -4,6 +4,7 @@
 // ・その外側の山並み（250 m・1 km 格子、±170 km）。地球の丸みで遠い山は沈む
 import * as THREE from 'three';
 import { clamp, smoothstep } from '../sim/noise.ts';
+import { akaRed } from '../sim/akawood.ts';
 import { bandAt, COVER, inClump, type BandHit } from '../sim/coverbands.ts';
 import { floorKind } from '../sim/trees.ts';
 import { bareAt, gareAt } from '../sim/bare.ts';
@@ -124,7 +125,7 @@ function cellColor(t: Terrain, pals: Pal, i: number, slope: number, out: number[
     for (const d of [-t.nx - 1, -t.nx, -t.nx + 1, -1, 1, t.nx - 1, t.nx, t.nx + 1]) if (t.ground[i + d] === S.WATER) n++;
     c = n >= 5 ? pal.water : mix3(pal.water, pal.meadow, 0.7);
   } else if (g === S.WATER) c = pal.water;
-  else if (f & F.GRAVEL) c = t.kappa && y < 1660 && azusaIn((i % t.nx) * t.cell, Math.floor(i / t.nx) * t.cell) ? KAPPA_GRAVEL : pal.gravel;
+  else if (f & F.GRAVEL && !(g === S.FOREST && t.region.id === 'akadake')) c = t.kappa && y < 1660 && azusaIn((i % t.nx) * t.cell, Math.floor(i / t.nx) * t.cell) ? KAPPA_GRAVEL : pal.gravel;
   else if (g === S.ROCK) c = (f & F.CLIFF) || slope > 1.4 ? pal.cliff : pal.rock;
   else if (g === S.SCREE) c = t.shrub?.[i] === COVER.BED ? pal.gravel : pal.scree;
   else if (g === S.FOREST) {
@@ -133,6 +134,8 @@ function cellColor(t: Terrain, pals: Pal, i: number, slope: number, out: number[
       // 秋：紅葉の色は木（props.ts）が持つ。地面は落ち葉と下草の色にとどめ、格子ごとにむらを付ける
       // （地面まで紅葉の色に塗ると、涸沢が一面オレンジになった。指示書 18-9）
       if (pal.fallen > 0) c = mix3(c, AUTUMN_FLOOR, (0.5 + 0.3 * r) * pal.fallen);
+      // 八ヶ岳のダケカンバは、針葉樹の中に少しずつまじる（升ごとの黄緑のむらにしない）
+      if (t.region.id === 'akadake' && y > 1800) c = mix3(pal.conifer, c, 0.35);
     } else c = pal.conifer;
   } else if (g === S.HAIMATSU) c = pal.haimatsu;
   else if (g === S.MEADOW) c = v === V.SASA ? pal.sasa : pal.meadow;
@@ -151,13 +154,15 @@ function cellColor(t: Terrain, pals: Pal, i: number, slope: number, out: number[
   // 燕岳：白い花こう岩の砂れき
   const gr = g === S.WATER ? 0 : graniteAt(t, (i % t.nx) * t.cell, Math.floor(i / t.nx) * t.cell);
   if (gr > 0) c = t.region.id === 'kisokoma' ? mix3(c, komaTone(t, (i % t.nx) * t.cell, Math.floor(i / t.nx) * t.cell), gr * 0.92) : mix3(c, GRANITE, gr * 0.92);
+  // 八ヶ岳：赤茶の岩とザレ
+  if (g === S.ROCK || g === S.SCREE) { const q = akaRed(t, (i % t.nx) * t.cell, Math.floor(i / t.nx) * t.cell, y); if (q > 0) c = mix3(c, g === S.ROCK ? AKA_ROCK : AKA_SAND, q * 0.8); }
   // 双六岳の台地：灰色の小石と、まばらな草
   const sg = g === S.WATER ? 0 : sugoStone(t, (i % t.nx) * t.cell, Math.floor(i / t.nx) * t.cell);
   if (sg > 0) c = mix3(c, mix3(SHINGLE, pal.meadow, 0.22), sg * 0.9);
   // 東鎌尾根の三連ハシゴのあたり：赤茶の岩と崩れた斜面（範囲は推定）
   if (t.kappa && (g === S.ROCK || g === S.SCREE)) { const d = Math.hypot(((i % t.nx) * t.cell - 9228) / 95, (Math.floor(i / t.nx) * t.cell - 9560) / 45); if (d < 1.3) c = mix3(c, RUDDY, 0.6 * (1 - smoothstep(0.7, 1.3, d))); }
   // 中央アルプスの冬の稜線：風で雪が飛び、枯れ草と砂れきに、うすい雪が残る（雪は dustOf）（緑の地面にしない。色は推定）
-  if (t.region.id === 'kisokoma' && t.season.id === 'winter' && y > 2500 && g !== S.WATER && t.snow[i] < 0.6) c = mix3(pal.scree, c, g === S.HAIMATSU ? 0.22 : 0.3);
+  if ((t.region.id === 'kisokoma' || t.region.id === 'akadake') && t.season.id === 'winter' && y > (t.region.id === 'akadake' ? 2560 : 2500) && g !== S.WATER && t.snow[i] < 0.6) c = mix3(pal.scree, c, g === S.HAIMATSU ? 0.22 : 0.3);
   const k = gr > 0.5 ? 0.95 + r * 0.1 : 0.9 + r * 0.2;
   out[0] = c[0] * k; out[1] = c[1] * k; out[2] = c[2] * k;
   // 岩：格子ごとに少し茶色・紫がかった灰色に振る（一色の岩壁にしない）
@@ -199,6 +204,8 @@ const OKU_BED: RGB = C(126, 122, 94), OKU_DEEP: RGB = C(58, 72, 56);
 /** 湿原：スゲの枯れ葉、水のしみた泥 */
 const SEDGE: RGB = C(150, 142, 88), BOG: RGB = C(74, 82, 50);
 /** 富士山の赤い砂れき（スコリア）と黒い砂れき */
+/** 八ヶ岳の赤茶の岩と、茶色いザレ（色は記録の写真から推定） */
+const AKA_ROCK: RGB = C(134, 98, 82), AKA_SAND: RGB = C(156, 122, 100);
 const RUDDY: RGB = C(140, 98, 76);
 const LAVA_RED: RGB = C(122, 74, 58), LAVA_BLACK: RGB = C(62, 56, 56);
 /** 沢の白い石・苔・杉やヒノキの枯れ葉 */
@@ -210,7 +217,7 @@ function bandTint(t: Terrain, h: BandHit, x: number, y: number, z: number, open:
   let q: RGB | null = null, w = 0.9;
   switch (h.b.kind) {
     case 'riverbed': q = BED_STONE; break;
-    case 'scree': if (!lava) q = BED_STONE; break;
+    case 'scree': if (!lava) q = t.region.id === 'akadake' ? mix3(BED_STONE, AKA_SAND, Math.min(1, 0.25 + akaRed(t, x, z, y))) : BED_STONE; break;
     case 'stony': q = pal.scree; w = 0.85 * smoothstep(-0.15, 0.15, t.noiseA(x / 9 + 7, z / 9)); break;
     case 'clump': if (inClump(x, z, y)) { q = pal.meadow; w = 0.6; } break;
     case 'grass': case 'firebreak': case 'openwood': q = mix3(t.noiseA(x / 11, z / 11) > 0.05 ? pal.sasa : pal.low, LOW_SOIL, 0.25 * m); w = 0.85; break;

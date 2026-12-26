@@ -11,7 +11,7 @@ import type { GameState } from './state.ts';
 import type { RegionId } from './regions.ts';
 
 /** 雲の上の面の高さ（m）：低い朝と高い朝 */
-const TOP: Record<RegionId, [number, number]> = { alps: [1750, 2450], fuji: [1200, 2500], tanigawa: [800, 1600], tanzawa: [450, 1100], takao: [220, 480], kisokoma: [1500, 2500] /* 推定 */ };
+const TOP: Record<RegionId, [number, number]> = { alps: [1750, 2450], fuji: [1200, 2500], tanigawa: [800, 1600], tanzawa: [450, 1100], takao: [220, 480], kisokoma: [1500, 2500] /* 推定 */, akadake: [1500, 2300] /* 推定 */ };
 const SEASON: Record<SeasonId, number> = { spring: 0.05, rainy: 0.1, summer: 0.02, autumn: 0.16, winter: -0.12 };
 const DAMP: Partial<Record<WeatherKind, number>> = { rain: 1, thunder: 1, storm: 1, fog: 0.8, snow: 0.6, blizzard: 0.5, cloudy: 0.25 };
 const hash = (a: number, b: number) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };

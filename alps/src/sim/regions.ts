@@ -5,7 +5,7 @@ import { SEASONS, type SeasonDef, type SeasonId } from './season.ts';
 import { kitDefs } from './kit/index.ts';
 import { LOW_THUNDER, type Noon, type Storms, type WeatherKind } from './weather.ts';
 
-export type RegionId = 'alps' | 'takao' | 'tanzawa' | 'tanigawa' | 'fuji' | 'kisokoma';
+export type RegionId = 'alps' | 'takao' | 'tanzawa' | 'tanigawa' | 'fuji' | 'kisokoma' | 'akadake';
 
 export interface RegionDef {
   id: RegionId;
@@ -22,7 +22,7 @@ export interface RegionDef {
   /** 谷に沿う帯で細かい標高（DEM5A）に差し替える所：真ん中の線（ゲームの座標、m）、線からの幅、ふちをつなぐ幅。土手がとぎれないよう 15 m 四方の平均を使う */
   fineLine?: { line: [number, number][]; r: number; blend: number };
   /** 細かい標高（DEM5A）に差し替える所：ゲームの座標（格子の間隔の倍数、m）と、ふちをつなぐ幅。fineLine の上に重ねる */
-  fine?: { x0: number; x1: number; z0: number; z1: number; blend: number }[];
+  fine?: { x0: number; x1: number; z0: number; z1: number; blend: number; /** 'base'＝測れていない所を、もとの標高で埋める（深い谷の欠け。なければ、まわりの低い値から広げる＝水面） */ holes?: 'base' }[];
   /** 高さの格子の間隔（m） */
   cell: number;
   /** 高さのもと（国土地理院の標高タイル） */

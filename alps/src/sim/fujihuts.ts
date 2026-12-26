@@ -40,7 +40,7 @@ export interface FujiLook {
   raw?: boolean;
   // ---- ここから下は高尾（takaohuts.ts）
   /** 形の種類（render/takaohuts.ts の FORMS） */
-  form?: 'senjo' | 'romen' | 'yashiro' | /** 中央アルプスの稜線の山荘と、山頂の 2 つの神社 */ 'hoken' | 'tengu' | 'chojo' | 'kisogoya' | 'okusha' | 'inasha' | 'house' | 'chaya' | 'open' | 'temple' | 'gate' | 'stupa' | 'dome' | 'agable' | 'kuma' | 'pergola' | 'box' | 'hogyo' | /** みやま山荘 */ 'miyama' | /** かまぼこ屋根の波板の小屋 */ 'barrel' | /** 谷川岳：土合口駅・山岳資料館・登山指導センター・一ノ倉沢の避難小屋 */ 'eki' | 'shiryo' | 'center' | 'bunker';
+  form?: /** 八ヶ岳の小屋（render/akahuts.ts） */ 'kosen' | 'gyoja' | 'tenbo' | 'itadaki' | 'senjo' | 'romen' | 'yashiro' | /** 中央アルプスの稜線の山荘と、山頂の 2 つの神社 */ 'hoken' | 'tengu' | 'chojo' | 'kisogoya' | 'okusha' | 'inasha' | 'house' | 'chaya' | 'open' | 'temple' | 'gate' | 'stupa' | 'dome' | 'agable' | 'kuma' | 'pergola' | 'box' | 'hogyo' | /** みやま山荘 */ 'miyama' | /** かまぼこ屋根の波板の小屋 */ 'barrel' | /** 谷川岳：土合口駅・山岳資料館・登山指導センター・一ノ倉沢の避難小屋 */ 'eki' | 'shiryo' | 'center' | 'bunker';
   /** 千畳敷のホテル：となりの棟と継ぐ端（1 右、-1 左）と、前のテラスの奥行き（m） */
   bend?: 1 | -1;
   terrace?: number;

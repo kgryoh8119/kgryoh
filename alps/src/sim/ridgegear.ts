@@ -24,7 +24,7 @@ export interface Gear {
   /** 太さ約 10 cm の丸太 2 本に、横木を約 30 cm おきに渡したハシゴ */
   log?: boolean;
   /** 鎖：支柱がなく岩に打った環に留める・2 本が並ぶ・両わきの岩に渡してたるむ */
-  pin?: boolean; twin?: boolean; hang?: boolean;
+  pin?: boolean; twin?: boolean; hang?: boolean; /** 道の両わきに支柱と鎖（鎖の rust は茶色くさびた鎖） */ both?: boolean;
   /** 前後に鎖はない（急なだけの所を、鎖場にしない） */
   alone?: boolean;
 }

@@ -31,6 +31,7 @@ import { azusaCell, azusaIn, azusaShore } from './azusa.ts';
 import type { Way } from './ways.ts';
 import { waterOf, type Water } from './water.ts';
 import { makePonds, pondDist, pondHeight, pondSeason, pondShore, type PondSet } from './ponds.ts';
+import { akaBanks, akaWood, kooriUp } from './akawood.ts';
 import { dryBanks, fixStreamFlags, fixStreams, narrowStreams, softCuts } from './streamfix.ts';
 import { makeSpans, spanHeight, spanLifted, spanPath, spanRivers, spanRough, spanWalkY, spanXZ, type Span } from './spans.ts';
 import { SHI, makeShinmura, shiHeight, shiNear, shiShore, shiWalkY, shiWarp, type Shinmura } from './shinmura.ts';
@@ -417,10 +418,12 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
   }
   for (const k of rg?.cliffs ?? []) t.flags[k] |= F.CLIFF;
   if (!alps) dryBanks(t.flags, h, nx, nz, cell, t.rivers, (x, z) => heightBase(t, x, z), () => false);
-  if (region.id === 'takao') softCuts(t.flags, t.veg);
+  if (region.id === 'takao' || region.id === 'akadake') softCuts(t.flags, t.veg);
+  if (region.id === 'akadake') akaBanks(t);
   classifyGround(t);
-  if (region.id === 'takao') narrowStreams(t.ground, t.veg, nx, nz); // 地図の絵（mapimage・papermap・mapread）は、印（flags）の方で水にする
+  if (region.id === 'takao' || region.id === 'akadake') narrowStreams(t.ground, t.veg, nx, nz); // 地図の絵（mapimage・papermap・mapread）は、印（flags）の方で水にする
   if (!alps) applyCover(t);
+  if (region.id === 'akadake') akaWood(t);
   applyBands(t);
   computeExposure(t);
   // 槍ヶ岳の穂先：細かい格子と、登り専用・下り専用のルート（地図の道は分岐までにする）
@@ -443,7 +446,7 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
   // 新穂高温泉・中房温泉・一ノ沢・三股・西穂高口の建物も同じ
   if (alps) { addBuildings(t, KAMI_BLDS); addBuildings(t, TAISHO_BLDS); addBuildings(t, HEAD_BLDS); addHeadHuts(t); styleBuildings(t); ownBuildings(t, [...OKU_BLDS, ...KAMI_OWN]); t.vc = vcLevels(t.blds.find((q) => q.own === 'vcw')!.floor, (x, z) => heightAt(t, x, z)); }
   routeBuildings(t);
-  if (region.id === 'fuji' || region.id === 'takao' || region.id === 'tanzawa' || region.id === 'tanigawa' || region.id === 'kisokoma') fujiBuildings(t);
+  if (region.id === 'fuji' || region.id === 'takao' || region.id === 'tanzawa' || region.id === 'tanigawa' || region.id === 'kisokoma' || region.id === 'akadake') fujiBuildings(t);
   if (blds || alps) pruneBuildings(t);
   // ハシゴ・クサリ・階段・木道・橋（道の通りやすさに効くので、経路網より先に）
   applyFeatures(t);
@@ -1227,6 +1230,7 @@ export function goneDay(t: Terrain, x: number, z: number): number {
 export function layDate(t: Terrain, n: number) {
   const se = t.season, id = se.id, doy = dayOfYear(se.month, se.day) + n, { nx, nz, h, flags, snow } = t;
   t.doy = doy;
+  if (t.region.id === 'akadake') for (const b of t.blds) if (b.name === 'koori') b.hd = kooriUp(doy) < 0 ? 0.01 : 4; // 夏は氷の壁の足場がない
   const { W, fast } = peakOf(t), f = snowOn(t.region.id, doy), field = fieldSnow(t.region.id, doy);
   for (let i = 0; i < snow.length; i++) snow[i] = f(W[i], h[i]);
   for (const [i, k] of fast) snow[i] = f(W[i], h[i], k);

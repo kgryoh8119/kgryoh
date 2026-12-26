@@ -1,6 +1,7 @@
 // 山の表（regions/<id>/）を、いまある部品の表の形にして渡すつなぎ：橋（spans.ts）・道の段（ways.ts）・鎖（ridgegear.ts）・池（ponds.ts）・岩（granite.ts）・
 // ロープウェイと広場（landmarks.ts）・棟（hutplace.ts）・営業の期間（hutopen.ts）・確認モードの場所（ui/check.ts）。道の線の上へ置く物は place.ts、根拠は kitproof.ts。
 // 山を足すときは、下の KITS に 1 行足す。部品の側に、山の名前で分ける行は足さない
+import AKADAKE from '../../../regions/akadake/index.ts';
 import KISOKOMA from '../../../regions/kisokoma/index.ts';
 import TANZAWA from '../../../regions/tanzawa/index.ts';
 import type { RockSet } from '../granite.ts';
@@ -15,7 +16,7 @@ import type { SpanDef } from '../spans.ts';
 import type { WayDef } from '../ways.ts';
 import type { Item, Kit, KitHut, View } from './format.ts';
 
-export const KITS: readonly Kit[] = [KISOKOMA, TANZAWA];
+export const KITS: readonly Kit[] = [KISOKOMA, TANZAWA, AKADAKE];
 const byId = new Map<string, Kit>(KITS.map((k) => [k.region.id, k]));
 export const kitOf = (region: string): Kit | undefined => byId.get(region);
 

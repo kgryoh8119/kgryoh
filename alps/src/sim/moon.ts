@@ -73,6 +73,8 @@ export const NIGHT: Record<RegionId, Night> = {
   fuji: { mag: 20.9, glow: [[175, 0.5], [75, 0.45]] },
   tanigawa: { mag: 21.2, glow: [[165, 0.4], [345, 0.2]] },
   kisokoma: { mag: 21.4, glow: [[110, 0.3], [150, 0.22]] },
+  // 西に諏訪と茅野、南東に甲府（方角は地図から、明るさは推定）
+  akadake: { mag: 21.3, glow: [[285, 0.34], [150, 0.3]] },
   alps: { mag: 21.6, glow: [[125, 0.3], [320, 0.22]] },
 };
 

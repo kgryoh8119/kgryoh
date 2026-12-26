@@ -1,11 +1,12 @@
 // 気象庁「過去の気象データ」から、本物の天気の記録（public/data/wx/<山域>.bin.gz）を作る
-//   node scripts/jma-wx.mjs <落としたファイルのフォルダ>
+//   node scripts/jma-wx.mjs <落としたファイルのフォルダ> [山域]
+//   山域を書くと、その山域だけを作る。上空のファイルがなければ、同じ上空を使うほかの山域の記録（copy）から写す
 // ・ふもと：https://www.data.jma.go.jp/risk/obsdl/ の CSV（時別値：気温・降水量・日照時間・風向風速・相対湿度）を *.csv で置く
 // ・上空：https://www.data.jma.go.jp/stats/etrn/upper/ の「日ごとの値」700 hPa（輪島・館野）を u<地点>-<年>-<月>-<時>.html で置く
 // 取りに行くのは手でも、間隔をあけた少ない回数の自動でもよいが、「自動化ツール等による過度のアクセスはお控えください」（気象庁）を守る
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { gzipSync } from 'node:zlib';
+import { gunzipSync, gzipSync } from 'node:zlib';
 
 const dir = process.argv[2], FROM = '2022-01-01', TO = '2026-11-30', H = 3600e3, T0 = Date.parse(`${FROM}T00:00:00Z`);
 const DAYS = Math.round((Date.parse(`${TO}T00:00:00Z`) - T0) / (24 * H)) + 1, N = DAYS * 24 + 1;
@@ -44,7 +45,10 @@ for (const f of files) {
 
 /** 先に書いた観測所を使い、記録のない時刻だけ次の観測所で埋める */
 const of = (key, ...names) => { const a = new Float32Array(N).fill(NaN); for (const n of names) st[n]?.[key]?.forEach((v, i) => { if (Number.isNaN(a[i])) a[i] = v; }); return a; };
+/** 上空のファイルがないときに写す山域 */
+let copy;
 const sky = (j, step, off, ...ids) => {
+  if (copy && !ids.some((q) => up[q])) return from(copy, ['t1', 'h1', 'w1'][j]);
   const n = Math.ceil((DAYS * 24 - off) / step), a = new Float32Array(n).fill(NaN);
   for (const id of ids) for (const at of Object.values(up[id] ?? {})) for (const [h, v] of Object.entries(at)) { const i = (h - off) / step; if (Number.isInteger(i) && i < n && Number.isNaN(a[i])) a[i] = v[j]; }
   return a;
@@ -55,6 +59,8 @@ const REGIONS = {
   alps: { low: '松本・上高地・栃尾', lowZ: 610, high: '輪島の上空', highZ: WZ, t0: of('t', '松本'), r0: of('r', '上高地', '栃尾', '松本'), sun: of('sun', '松本'), w0: of('w', '松本'), h0: of('h', '松本'), sky: [12, 9, WAJIMA, TATENO] },
   // 中央アルプス：東のふもとの伊那。雨は 1,664 m の宮田高原（雨だけの観測所）、湿度は飯田
   kisokoma: { low: '伊那・宮田高原・飯田', lowZ: 633, high: '輪島の上空', highZ: WZ, t0: of('t', '伊那', '飯田'), r0: of('r', '宮田高原', '伊那'), sun: of('sun', '伊那', '飯田'), w0: of('w', '伊那', '飯田'), h0: of('h', '飯田'), sky: [12, 9, WAJIMA, TATENO] },
+  // 八ヶ岳：西のふもとの原村（1,019 m）。湿度は諏訪、欠けた時刻も諏訪。上空は、丹沢の記録に入れた館野と同じ
+  akadake: { low: '原村・諏訪', lowZ: 1019, high: '館野の上空', highZ: WZ, t0: of('t', '原村', '諏訪'), r0: of('r', '原村', '諏訪'), sun: of('sun', '原村', '諏訪'), w0: of('w', '原村', '諏訪'), h0: of('h', '諏訪'), sky: [24, 9, TATENO], copy: 'tanzawa' },
   tanigawa: { low: 'みなかみ', lowZ: 524, high: '輪島の上空', highZ: WZ, t0: of('t', 'みなかみ'), r0: of('r', 'みなかみ'), sun: of('sun', 'みなかみ'), w0: of('w', 'みなかみ'), h0: of('h', 'みなかみ'), sky: [12, 9, WAJIMA, TATENO] },
   takao: { low: '八王子', lowZ: 123, high: '館野の上空', highZ: WZ, t0: of('t', '八王子'), r0: of('r', '八王子'), sun: of('sun', '八王子'), w0: of('w', '八王子'), h0: of('h', '八王子'), sky: [24, 9, TATENO] },
   tanzawa: { low: '海老名・丹沢湖', lowZ: 17, high: '館野の上空', highZ: WZ, t0: of('t', '海老名'), r0: of('r', '丹沢湖', '海老名'), sun: of('sun', '海老名'), w0: of('w', '海老名'), h0: of('h', '海老名'), sky: [24, 9, TATENO] },
@@ -64,7 +70,11 @@ const REGIONS = {
 const SCALE = { t0: 0.5, r0: 0.5, sun: 0.1, w0: 0.5, h0: 1, t1: 0.5, h1: 1, w1: 1 };
 const out = 'public/data/wx';
 mkdirSync(out, { recursive: true });
+/** ほかの山域のファイルから、列の値を読む */
+const from = (id, key) => { const b = gunzipSync(readFileSync(join(out, `${id}.bin.gz`))), n = b.indexOf(10), head = JSON.parse(b.subarray(0, n)); let o = n + 1; for (const c of head.cols) { if (c.key === key) return Float32Array.from(new Int8Array(b.buffer, b.byteOffset + o, c.n), (v) => (v === -128 ? NaN : v * c.scale)); o += c.n; } };
 for (const [id, r] of Object.entries(REGIONS)) {
+  if (process.argv[3] && process.argv[3] !== id) continue;
+  copy = r.copy;
   const [step, off, ...ids] = r.sky, cols = [], parts = [];
   const put = (key, a, s, o) => {
     const q = Int8Array.from(a, (v) => (Number.isNaN(v) ? -128 : Math.max(-127, Math.min(127, Math.round(v / SCALE[key])))));

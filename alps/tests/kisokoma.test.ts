@@ -71,7 +71,7 @@ describe('中央アルプス：地形と道', () => {
     expect(r.length / 1000).toBeGreaterThan(3.6); expect(r.length / 1000).toBeLessThan(3.9);
   });
   it('高い山の見た目と決まりは北アルプスと同じ組（alpine）。ほかの山域には付かない', () => {
-    expect(REGIONS.filter((r) => r.alpine).map((r) => r.id)).toEqual(['alps', 'kisokoma']);
+    expect(REGIONS.filter((r) => r.alpine).map((r) => r.id)).toEqual(['alps', 'kisokoma', 'akadake']);
   });
 });
 

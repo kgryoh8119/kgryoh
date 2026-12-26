@@ -13,6 +13,8 @@ const REGION_SNOW: Record<RegionId, { line: number; per: number; base: number; k
   tanzawa: { line: 1150, per: 0.6, base: 0.05, k: [1300, 1500], on: 200 },
   // 積もり始める 1,000 m と、上がるごとの深さは、千畳敷の案内の雪（3 月の平均 390 cm）に合わせた
   kisokoma: { line: 1000, per: 2.25, base: 0.25, k: [1850, 2150], on: 0 },
+  // 太平洋側で雪が少ない。赤岳鉱泉と行者小屋の公式の案内の深さ（1〜5 月）に合わせた（推定）
+  akadake: { line: 1500, per: 0.6, base: 0.05, k: [2300, 2600], on: 200 },
   takao: null,
 };
 
@@ -95,6 +97,8 @@ function gullyMelt(t: Terrain, W: Float32Array): Map<number, number> {
 /** 登山道とそのまわりのマスの、雪のとける速さの倍率（ふつうは 1）。冬の深さは変えない */
 export function trailMelt(t: Terrain, W: Float32Array): Map<number, number> {
   const out = t.region.id === 'kisokoma' ? gullyMelt(t, W) : new Map<number, number>();
+  // 八ヶ岳は、森の中の雪が 10 日ほど遅くまで残る（5 月 22 日に、道の上に 5〜30 cm。小屋の案内）
+  if (t.region.id === 'akadake') { const slow = meltTo(D(5, 12), 2400) / meltTo(D(5, 22), 2400); for (let n = 0; n < W.length; n++) if (W[n] > 0 && (t.veg[n] === V.CONIFER || t.veg[n] === V.BROAD)) out.set(n, slow); }
   if (t.region.id !== 'alps' && t.region.id !== 'kisokoma') return out;
   const { nx, nz, h, cell } = t, ns = makeNoise2(61), near = new Map<number, number>(), R = Math.ceil(30 / cell);
   for (const tr of t.trails) for (const p of tr.pts) {

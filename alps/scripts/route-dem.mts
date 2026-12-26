@@ -1,6 +1,7 @@
 // 調べたルート（横尾〜槍ヶ岳山荘、大倉バス停〜塔ノ岳、合戦尾根、小池新道など）の道ぞいの細かい地形を、国土地理院の DEM1A（航空レーザ測量・1 m 格子）から作る。
 // DEM1A が欠ける点（大倉尾根の花立から上など）は DEM5A で補う。合戦尾根は DEM5A だけ（1 m 標高は公開されていない）。
-//   npx tsx scripts/route-dem.mts [キャッシュの置き場所]
+//   npx tsx scripts/route-dem.mts [キャッシュの置き場所] [山域]
+//   山域を書くと、その山域だけを作り直す（ほかの山域の行は、いまのファイルのまま写す）
 // 出力：src/sim/routedem.ts
 //   ・道の両側 40 m の標高（3 m 間隔。足もとの地面を描く網目と同じ点）
 //   ・実物の道の段に乗せた線。地図の道の線は、1 m 標高に出る道の段（斜面を横切る細い平らな筋）から 1〜10 m 横にずれているので、±12 m の中でいちばん段に合う所へ寄せる
@@ -9,8 +10,10 @@ import { deflateSync } from 'fflate';
 import { PNG } from 'pngjs';
 import { decodeCore } from '../src/sim/data.ts';
 
-const CACHE = process.argv[2] ?? '.cache/gsi', STEP = 3, R = 40, DS = 4, MAX = 12;
+const ONLY = process.argv[3], CACHE = process.argv[2] ?? '.cache/gsi', STEP = 3, R = 40, DS = 4, MAX = 12;
 mkdirSync(CACHE, { recursive: true });
+/** 標高から読んで置きかえた沢の線の番号（赤岳だけ） */
+const OWN_RIVER: Record<string, Set<number>> = { akadake: new Set(Object.keys(JSON.parse(readFileSync('data/sources/akadake-lines.json', 'utf8')).river).map(Number)) };
 type P2 = [number, number];
 type LL = [number, number];
 
@@ -67,6 +70,7 @@ interface Def {
   spot?: [LL, number];
 }
 const TONO: LL = [35.453785, 139.163309];
+const HEAD_A: LL = [35.982134, 138.301314], SANSO_A: LL = [35.981247, 138.32764], GYOJA_A: LL = [35.978897, 138.364415], TOP_A: LL = [35.97083, 138.37005];
 const DEFS: Def[] = [
   { id: 'alps', name: '横尾〜槍ヶ岳山荘', via: [[36.29693, 137.69922], [36.318267, 137.683625], [36.34115, 137.64595]], keep: [[0, 60], [-90, 0]], tight: 6900, hold: [[[36.316001, 137.695284], 26]], edit: [
     // 二ノ俣橋の手前：地図の線は沢のふち（1705 m）を通るが、橋の床は約 1708 m。道の段は、その山側の棚（1707〜1708.5 m）にある
@@ -162,10 +166,26 @@ const DEFS: Def[] = [
   { id: 'kisokoma', name: '乗越浄土〜伊那前岳', still: true, via: [[35.783168, 137.810244], [35.784051, 137.819703]], keep: [] },
   { id: 'kisokoma', name: '乗越浄土〜駒飼ノ池〜濃ヶ池〜分岐', still: true, via: [[35.783169, 137.809691], [35.78679, 137.81197], [35.79481, 137.816326], [35.79870, 137.82005]], keep: [] },
   { id: 'kisokoma', name: '木曽駒ヶ岳〜馬の背〜濃ヶ池分岐', via: [[35.789547, 137.804571], [35.79079, 137.80883], [35.79864, 137.81986]], keep: [[0, 20], [-30, 0]] },
+  // 八ヶ岳（赤岳）：美濃戸の林道・北沢・稜線は 1 m 標高、赤岳鉱泉・行者小屋・文三郎尾根の下半分・南沢の上は 5 m 標高だけ（1 m 標高のない所では、線は動かない）。
+  // 階段と鎖の続く地蔵尾根・赤岳の下り・文三郎尾根は、道の段がなく鉄の階段がまっすぐ上がるので、線は寄せない（地図の線は、GPS の線と中央 1〜2 m で合う）
+  { id: 'akadake', name: '美濃戸口〜美濃戸山荘', via: [HEAD_A, SANSO_A], keep: [[0, 60], [-60, 0]], hold: [[[35.982236, 138.325048], 40]] },
+  { id: 'akadake', name: '北沢（美濃戸山荘〜赤岳鉱泉）', via: [SANSO_A, [35.986143, 138.344156], [35.986767, 138.360267]], keep: [[0, 40], [-60, 0]] },
+  { id: 'akadake', name: '赤岳鉱泉〜中山乗越〜行者小屋', still: true, via: [[35.986767, 138.360267], [35.982418, 138.363679], GYOJA_A], keep: [], also: [[[35.98676, 138.36010], [35.98640, 138.35960]], [[35.97890, 138.36440], [35.97850, 138.36500]]] },
+  // 南沢の橋1・橋4・橋5 のあたりは、地図の線が沢の筋そのものを通る。沢の底を歩かないよう、記録の向き（右岸・左岸）の岸へ 4〜5 m よけた
+  { id: 'akadake', name: '南沢（美濃戸山荘〜行者小屋）', via: [SANSO_A, [35.978156, 138.346515], GYOJA_A], keep: [[0, 40], [-60, 0]], hold: [[[35.97934, 138.35335], 28], [[35.97743, 138.34485], 30]], edit: [
+    { line: 103, pts: [{ keep: [0, 14] }, [35.977385, 138.344480], [35.977398, 138.344540], [35.977345, 138.344745], [35.977385, 138.344810], [35.977434, 138.344889], [35.977437, 138.344973], [35.977540, 138.345112], { keep: [16, 51] }, [35.979262, 138.353150], [35.979385, 138.353235], [35.979395, 138.353389], [35.979395, 138.353460], [35.979300, 138.353620], { keep: [54, 72] }] },
+  ] },
+  { id: 'akadake', name: '地蔵尾根（行者小屋〜地蔵の頭）', still: true, via: [GYOJA_A, [35.976631, 138.372014]], keep: [] },
+  { id: 'akadake', name: '稜線（地蔵の頭〜赤岳天望荘〜赤岳）', still: true, via: [[35.976631, 138.372014], [35.975209, 138.371866], TOP_A], keep: [], also: [[TOP_A, [35.971236, 138.370444], [35.97160, 138.37060]]] },
+  { id: 'akadake', name: '赤岳〜文三郎尾根〜行者小屋', still: true, via: [TOP_A, [35.970354, 138.370118], [35.971095, 138.367801], [35.97589, 138.364664], GYOJA_A], keep: [] },
+  // 道の両側 40 m に入らない赤岳の頂の東と南、赤岳鉱泉から見上げる 2 つの岩塔（15 m 格子では丸い塔の形が出ない）
+  ...([['赤岳の頂', 35.97083, 138.37005, 75], ['大同心', 35.98767, 138.37099, 90], ['小同心', 35.98603, 138.37170, 80]] as [string, number, number, number][])
+    .map(([name, lat, lon, rad]): Def => ({ id: 'akadake', name, still: true, via: [], keep: [], spot: [[lat, lon], rad] })),
 ];
 
 const out: Record<string, string[]> = {};
 for (const D of DEFS) {
+  if (ONLY && D.id !== ONLY) continue;
   const dir = `public/data/${D.id}/`;
   const J = decodeCore(JSON.parse(readFileSync(dir + 'core.json', 'utf8')), new Uint8Array(readFileSync(dir + 'core.bin.gz'))).json;
   const orig = new Map(D.edit?.map(({ line: l, kind = 'path' }) => [`${kind},${l}`, J.lines[kind][l]]));
@@ -337,6 +357,7 @@ for (const D of DEFS) {
   // ---- 沢の線：道から 40 m までの所を、水の筋（1 m 標高の欠け＝水面、なければいちばん低い所）へ寄せる。橋の座標で決めた沢はあとで上書きされる（sim/spans.ts）
   const RIV = 20, nearT = (x: number, z: number) => line.reduce((b, p) => Math.min(b, Math.hypot(p[0] - x, p[1] - z)), Infinity);
   for (const [l, L] of D.still ? [] : J.lines.river.entries()) {
+    if (OWN_RIVER[D.id]?.has(l)) continue; // 標高から読んだ沢の線（data/sources/<山域>-lines.json）は、もう谷底にある
     const P: { x: number; z: number; nx: number; nz: number; w: number }[] = [];
     for (let i = 0; i + 1 < L.length; i++) {
       const [ax, az] = L[i], [bx, bz] = L[i + 1], d = Math.hypot(bx - ax, bz - az);
@@ -441,6 +462,8 @@ for (const D of DEFS) {
   const b64 = Buffer.from(zip).toString('base64').match(/.{1,200}/g)!.map((s) => `'${s}'`).join(' +\n    ');
   (out[D.id] ??= []).push(`    // ${D.name}\n    { x0: ${x0}, z0: ${z0}, nx: ${nx}, nz: ${nz}, step: ${STEP}, count: ${count}, runs: ${runs.length}, dem5: ${D.spot ? holes5 > count / 2 : !!D.still}, lines: [${recs.length ? `\n    ${recs.join(',\n    ')},\n  ` : ''}], b64:\n    ${b64} },`);
 }
+const blocks = new Map(Object.entries(out).map(([k, v]) => [k, `  ${k}: [\n${v.join('\n')}\n  ],`]));
+if (ONLY) { const had = [...readFileSync('src/sim/routedem.ts', 'utf8').matchAll(/^  (\w+): \[\n[^]*?\n  \],$/gm)].map((m): [string, string] => [m[1], m[0]]), mine = blocks.get(ONLY)!; blocks.clear(); had.forEach(([k, v]) => blocks.set(k, v)); blocks.set(ONLY, mine); }
 writeFileSync('src/sim/routedem.ts', `// 自動生成（scripts/route-dem.mts）。手で直さない
 // 調べたルートの道の両側 ${R} m の標高（3 m 間隔、0.1 m 単位）と、実物の道の段に乗せた線。出典：国土地理院（標高タイル DEM1A、欠けは DEM5A）
 import type { DemPack } from './finedem.ts';
@@ -448,6 +471,6 @@ import type { DemPack } from './finedem.ts';
 /** [種類, もとの線の番号, もとの点の数, もとの始めの点 x・z（0.1 m）, 新しい点（前の点からの差、0.1 m）] */
 export type RouteLine = [kind: 'path' | 'track' | 'road' | 'river', index: number, n: number, x: number, z: number, pts: string];
 export const ROUTE_DEM: Record<string, (DemPack & { lines: RouteLine[]; /** 5 m 標高（DEM5A）だけで作った */ dem5: boolean })[]> = {
-${Object.entries(out).map(([k, v]) => `  ${k}: [\n${v.join('\n')}\n  ],`).join('\n')}
+${[...blocks.values()].join('\n')}
 };
 `);

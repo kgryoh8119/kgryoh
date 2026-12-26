@@ -18,7 +18,7 @@ type UV = readonly [number, number];
 // hari 太い角材を 2 本ならべただけの、手すりのない橋（桃色のリボンの目印）
 // hashi 岩壁のわきの、アルミのハシゴを寝かせて横板を並べた橋
 // conc 林道の、低い白い縁の付いたコンクリートの長い橋（人の道でなく、車の道をつなぐ）
-export type SpanStyle = 'ichi' | 'nino' | 'logs' | 'plank' | 'ridge' | 'wire' | 'spare' | 'ford' | 'yoko' | 'ike' | 'pier' | 'tsuri' | 'kago' | 'conc' | 'hari' | 'hashi';
+export type SpanStyle = 'ichi' | 'nino' | 'logs' | 'plank' | 'ridge' | 'wire' | 'spare' | 'ford' | 'yoko' | 'ike' | 'pier' | 'tsuri' | 'kago' | 'conc' | 'hari' | 'hashi' | /** 八ヶ岳（render/akabits.ts）：白木の板の橋・赤い鉄の橋・管の脚の橋 */ 'ita' | 'akai' | 'kuda';
 
 export interface SpanDef {
   name: string;

@@ -148,7 +148,7 @@ export function applyFeatures(t: Terrain) {
   const ll = ([lat, lon]: [number, number]) => ({ x: (lon - t.meta.lonW) * t.meta.mLon, z: (t.meta.latN - lat) * t.meta.mLat });
   const segs = (alps ? ALPS_SEGS : practiceOf(t.region.id)?.segs ?? []).map((s) => ({ s, a: ll(s.a), b: ll(s.b) }));
   const sand = (practiceOf(t.region.id)?.sand ?? []).map((L) => L.map(ll));
-  if (alps || t.region.id === 'kisokoma') applyRidgeGear(t, paths);
+  if (alps || t.region.id === 'kisokoma' || t.region.id === 'akadake') applyRidgeGear(t, paths);
   // 写真の座標で分かった区間：両端が同じ道に乗るとき、その間の急な所（階段）・ゆるい所（木道）に付ける
   if (alps) for (const r of ALPS_RUNS) {
     const a = ll(r.a), b = ll(r.b), ha = nearestTrail(t, a.x, a.z), hb = nearestTrail(t, b.x, b.z);
@@ -207,7 +207,7 @@ export function applyFeatures(t: Terrain) {
     const nx = -(b.z - a.z) / l, nz = (b.x - a.x) / l;
     t.benches.push({ name: q.name, x: hit.pt.x + nx * 1.8, z: hit.pt.z + nz * 1.8, y: hit.pt.y, yaw: Math.atan2(-nx, -nz) });
   }
-  t.helipads = alps ? findHelipads(t) : [];
+  t.helipads = alps || t.region.id === 'akadake' ? findHelipads(t) : [];
 }
 
 /** 折れ線から r m の内か */

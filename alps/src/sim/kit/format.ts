@@ -67,7 +67,7 @@ export type PostItem = On<'post', AtPlace | LinePlace, { look: BoardLook; rows: 
 export type Item =
   | On<'bridge', Ends, Omit<SpanDef, 'a' | 'b' | 'w' | 'lift' | 'name'> & { name?: string }>
   | On<'way', Ends, Omit<WayDef, 'a' | 'b' | 'hw' | 'name'> & { name?: string }>
-  | On<'chain', Ends, Pick<Gear, 'pin' | 'twin' | 'hang'>>
+  | On<'chain', Ends, Pick<Gear, 'pin' | 'twin' | 'hang' | 'rust' | 'both'>>
   | On<'pond', { ring: LL[] }, Omit<PondDef, 'at' | 'name'>>
   | On<'rock', { at: LL }, Omit<RockSet, 'at' | 'name'> & { name?: string }>
   | On<'ropeway', { via: LL[] }, Omit<NonNullable<LandDef['ropes']>[number], 'posts' | 'h' | 'note'>>

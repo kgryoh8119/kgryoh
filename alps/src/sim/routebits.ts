@@ -69,10 +69,12 @@ const PAINT_RUNS: [a: [number, number], b: [number, number], gap: number, all?: 
 export type TakaoBitKind = 'toro' | 'jomon' | 'hashira' | 'fuda' | 'jizo' | 'tako' | 'tenchu' | 'tengu' | 'osugi' | 'tanuki' | 'sekihi' | 'sharin' | 'ishimon' | 'tamagaki' | 'ishigaki' | 'kuruma' | 'guard' | 'lamp' | 'benchi' | 'kirikabu' | 'koro' | 'dai' | 'iwaya' | 'kurosaku' | 'tobi' | 'yuka' | 'mokusaku' | 'rokkaku' | 'table' | 'kitsune';
 /** 千畳敷の看板・白木の標柱・丸太の鳥居・動物の形に見える岩（regions/kisokoma） */
 export type KisoBitKind = 'senjo' | 'hyochu' | 'marutorii' | 'ottosei' | /** 字の読めない石碑・石を積んだ祠のあと */ 'sekihi' | 'hokoraato' | /** 宝剣岳（hoken.ts）：石を積んだ上に黒い板の碑・岩の間の祠・道の両わきの岩・頭の上に大岩のかぶさる所・岩に張ったロープ */ 'himon' | 'hokora' | 'wareme' | 'iwatunnel' | 'nawa';
-export type RouteBitKind = TakaoBitKind | KisoBitKind | 'rope' | 'rail' | 'ifence' | 'crib' | 'steel' | 'steps' | 'pave' | 'torii' | 'koma' | 'lantern' | 'boulder' | 'disc' | 'letters' | 'brace' | 'pegs' | 'ring' | 'blades' | 'gate' | 'net' | 'trisign' | 'depot' | 'falls' | 'statue' | 'treetag' | 'relief' | 'stake' | 'stick' | 'seat' | 'desk' | 'board' | 'mark' | 'nobori' | 'postbox' | 'sankaku' | 'logrow' | 'cable' | 'num' | 'low' | 'log' | 'pillar' | 'guide' | 'fence' | 'tap' | 'gabion' | 'wall' | 'plank' | 'paint' | 'cairn' | 'pylon' | 'drum' | 'natural' | 'dial' | 'spring' | 'stump';
+/** 八ヶ岳（regions/akadake）：御柱・頭が金色の青い円柱・赤い板の祠・石の祠 */
+export type AkaBitKind = 'onbashira' | 'iyasaka' | 'akahokora' | 'ishihokora' | /** 赤岳鉱泉の人工の氷の壁：up 0 足場だけ・1 薄い氷・2 厚い氷 */ 'koori';
+export type RouteBitKind = TakaoBitKind | KisoBitKind | AkaBitKind | 'rope' | 'rail' | 'ifence' | 'crib' | 'steel' | 'steps' | 'pave' | 'torii' | 'koma' | 'lantern' | 'boulder' | 'disc' | 'letters' | 'brace' | 'pegs' | 'ring' | 'blades' | 'gate' | 'net' | 'trisign' | 'depot' | 'falls' | 'statue' | 'treetag' | 'relief' | 'stake' | 'stick' | 'seat' | 'desk' | 'board' | 'mark' | 'nobori' | 'postbox' | 'sankaku' | 'logrow' | 'cable' | 'num' | 'low' | 'log' | 'pillar' | 'guide' | 'fence' | 'tap' | 'gabion' | 'wall' | 'plank' | 'paint' | 'cairn' | 'pylon' | 'drum' | 'natural' | 'dial' | 'spring' | 'stump';
 /** yaw は正面の向き（道の側）。長い物（len）は、正面に向かって横に長い */
 export interface RouteBit { /** 板の下の、ルートの色の帯 */ band?: string; /** この小屋が開いている日だけ出す */ hut?: string; kind: RouteBitKind; x: number; z: number; yaw: number; len: number; text?: string; /** 壁に掛けた板（柱なし） */ hang?: boolean; /** 板の地の色 */ look?: BoardLook; /** 板の高さ（m）と、まん中の地面からの高さ */ h?: number; up?: number; /** ケーブル：両端の標高 */ y0?: number; y1?: number }
-export type BoardLook = 'green' | 'brown' | 'wood' | 'white' | 'yellow' | 'red' | 'warn' | 'plate' | 'gray' | 'black' | 'log' | /** 丹沢の鹿柵の黒い網・花びらの形の碑 */ 'net' | 'flower' | /** えんじ色の注意板・焦げ茶に金の字・さびた金網 */ 'enji' | 'dark' | 'rust' | /** 白地に赤い字 */ 'akaji';
+export type BoardLook = 'green' | 'brown' | 'wood' | 'white' | 'yellow' | 'red' | 'warn' | 'plate' | 'gray' | 'black' | 'log' | /** 丹沢の鹿柵の黒い網・花びらの形の碑 */ 'net' | 'flower' | /** えんじ色の注意板・焦げ茶に金の字・さびた金網 */ 'enji' | 'dark' | 'rust' | /** 白地に赤い字 */ 'akaji' | /** 青地に白い字 */ 'ao';
 
 interface Def { hut?: string; /** 道の曲がりに沿って置く（on は道の上の距離） */ bend?: boolean; kind: RouteBitKind; at: At; /** 登りで右へ（負は左へ、m） */ off: number; /** 登りの先へ（m） */ on?: number; len?: number; text?: string; hang?: boolean; /** 正面を道の向きにそろえる（門柱・渡し板） */ along?: boolean; /** 正面の方位（度）。なければ道の側 */ face?: number; look?: BoardLook; h?: number; up?: number }
 const DEFS: Record<string, Def[]> = {
@@ -306,6 +308,10 @@ export function bitSolid(q: RouteBit): [hw: number, hd: number] | null {
     case 'boulder': return [q.len * 0.4, q.len * 0.4];
     case 'stake': case 'disc': return [0.05, 0.05];
     case 'letters': return [q.len / 2, 0.45];
+    case 'koori': return [q.len / 2 + 0.6, 4];
+    case 'onbashira': return [q.len / 2 + 0.05, q.len / 2 + 0.05];
+    case 'iyasaka': return [q.len / 2 + 0.05, q.len / 2 + 0.05];
+    case 'akahokora': case 'ishihokora': return [q.len * 0.58, q.len * 0.5];
     default: return takaoSolid(q) ?? hokenSolid(q) ?? null;
   }
 }

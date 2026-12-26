@@ -7,7 +7,7 @@
 import type { GameState, Animal } from './state.ts';
 import { F, goneDay, S, heightAt, type Terrain } from './terrain.ts';
 import { shimoAmt, shimoSpot } from './frost.ts';
-import { CARL, GOKU, KEN, KOMA, MAEDAKE, inBox, ICHO, inBloom, musasabiRate, KAMI, ROKU, SHIMO_AT, TASH, wildAmt, wildAt, type Bloom } from './bloom.ts';
+import { AKA_IOU, AKA_MINAMI, AKA_RIDGE, AKA_YOKO, CARL, GOKU, KEN, KOMA, MAEDAKE, inBox, ICHO, inBloom, musasabiRate, KAMI, ROKU, SHIMO_AT, TASH, wildAmt, wildAt, type Bloom } from './bloom.ts';
 import { type Tree, treesNear, hash2, type TreeKind } from './trees.ts';
 import { dateText, dayOfYear, sunTimes, type SeasonId } from './season.ts';
 import { PEAKS } from './mountains.ts';
@@ -472,10 +472,10 @@ export const SPECIES: Species[] = [
     flower: { shape: 'bush', color: [244, 206, 218], height: 1.7, size: 1.1, petals: 5 }, bloom: { in: ['kisokoma'], box: KEN, days: [[6, 6], [6, 28]], p: 0.035, patch: 0.7, n: 1, leaf: 0 }, src: ['SPEC-kisokoma'],
   },
   {
-    id: 'kibanashakunage', cat: 'flower', name: 'キバナシャクナゲ', sci: 'Rhododendron aureum', region: 'verified', where: '中央アルプス', alt: [2700, 2960], months: [6, 7], habitat: ['haimatsu', 'rock', 'gravel', 'meadow'],
+    id: 'kibanashakunage', cat: 'flower', name: 'キバナシャクナゲ', sci: 'Rhododendron aureum', region: 'verified', where: '中央アルプス・八ヶ岳', alt: [2700, 2960], months: [6, 7], habitat: ['haimatsu', 'rock', 'gravel', 'meadow'],
     size: S1('花の数', '輪', 3, 6, 12, 2, 'estimated', 0),
     note: '稜線のハイマツのふちに、地をはうように生える低い木。淡いクリーム色の花を付ける。',
-    flower: { shape: 'bush', color: [246, 240, 196], height: 0.32, size: 0.5, petals: 5 }, bloom: { in: ['kisokoma'], box: [GOKU, KOMA, MAEDAKE], days: [[6, 12], [7, 14]], p: 0.09, patch: 0.45, n: 1, leaf: 0 }, src: ['SPEC-kisokoma'],
+    flower: { shape: 'bush', color: [246, 240, 196], height: 0.32, size: 0.5, petals: 5 }, bloom: { in: ['kisokoma', 'akadake'], box: [GOKU, KOMA, MAEDAKE, AKA_RIDGE], days: [[6, 12], [7, 14]], p: 0.09, patch: 0.45, n: 1, leaf: 0 }, src: ['SPEC-kisokoma'],
   },
   {
     id: 'shinanokinbai', cat: 'flower', name: 'シナノキンバイ', sci: 'Trollius japonicus', region: 'verified', where: '中央アルプス', alt: [2560, 2820], months: [7, 8], habitat: ['meadow', 'wet'],
@@ -496,16 +496,70 @@ export const SPECIES: Species[] = [
     flower: { shape: 'bell', color: [70, 68, 168], height: 0.5, size: 0.032, petals: 5 }, bloom: { in: ['kisokoma'], box: CARL, days: [[8, 8], [9, 14]], p: 0.13, patch: 0.45, n: 4, leaf: 0.22 }, src: ['SPEC-kisokoma'],
   },
   {
-    id: 'touyakurindou', cat: 'flower', name: 'トウヤクリンドウ', sci: 'Gentiana algida', region: 'verified', where: '中央アルプス', alt: [2650, 2960], months: [8, 9], habitat: ['gravel', 'meadow', 'rock', 'haimatsu'],
+    id: 'touyakurindou', cat: 'flower', name: 'トウヤクリンドウ', sci: 'Gentiana algida', region: 'verified', where: '中央アルプス・八ヶ岳', alt: [2650, 2960], months: [8, 9], habitat: ['gravel', 'meadow', 'rock', 'haimatsu'],
     size: S1('花の数', '輪', 1, 3, 7, 1.5, 'estimated', 0),
     note: '淡い黄色に緑の点が入る、筒の形のリンドウ。秋の近い稜線の砂れき地に咲く。',
-    flower: { shape: 'bell', color: [226, 226, 176], height: 0.13, size: 0.03, petals: 5 }, bloom: { in: ['kisokoma'], box: [CARL, GOKU, KOMA], days: [[8, 10], [9, 20]], p: 0.12, patch: 0.4, n: 3, leaf: 0.08 }, src: ['SPEC-kisokoma'],
+    flower: { shape: 'bell', color: [226, 226, 176], height: 0.13, size: 0.03, petals: 5 }, bloom: { in: ['kisokoma', 'akadake'], box: [CARL, GOKU, KOMA, AKA_RIDGE], days: [[8, 10], [9, 20]], p: 0.12, patch: 0.4, n: 3, leaf: 0.08 }, src: ['SPEC-kisokoma'],
   },
   {
-    id: 'umebachisou', cat: 'flower', name: 'ウメバチソウ', sci: 'Parnassia palustris', region: 'verified', where: '中央アルプス', alt: [2560, 2860], months: [8, 9], habitat: ['meadow', 'wet', 'gravel'],
+    id: 'umebachisou', cat: 'flower', name: 'ウメバチソウ', sci: 'Parnassia palustris', region: 'verified', where: '中央アルプス・八ヶ岳', alt: [2560, 2860], months: [8, 9], habitat: ['meadow', 'wet', 'gravel'],
     size: S1('花の数', '輪', 1, 1, 5, 1, 'estimated', 0),
     note: '1 本の茎の先に、梅の花に似た白い花を 1 つだけ付ける。湿った草地に咲く。',
-    flower: { shape: 'star5', color: [250, 251, 246], height: 0.18, size: 0.022, petals: 5 }, bloom: { in: ['kisokoma'], box: [CARL, GOKU], days: [[8, 6], [9, 16]], p: 0.13, patch: 0.4, n: 4, leaf: 0.05 }, src: ['SPEC-kisokoma'],
+    flower: { shape: 'star5', color: [250, 251, 246], height: 0.18, size: 0.022, petals: 5 }, bloom: { in: ['kisokoma', 'akadake'], box: [CARL, GOKU, AKA_RIDGE], days: [[8, 6], [9, 16]], p: 0.13, patch: 0.4, n: 4, leaf: 0.05 }, src: ['SPEC-kisokoma'],
+  },
+  {
+    id: 'hoteiran', cat: 'flower', name: 'ホテイラン', sci: 'Calypso bulbosa var. speciosa', region: 'verified', where: '八ヶ岳', alt: [1700, 1950], months: [5, 6], habitat: ['forest'],
+    size: S1('花の数', '輪', 1, 1, 1, 0.1, 'estimated', 0),
+    note: '針葉樹の森の苔の中で、5 月の終わりから咲く小さなラン。桃色の花を 1 本に 1 つ付ける。数がとても少ない。株はロープの中で守られているので、入らずに道から見る。',
+    flower: { shape: 'bell', color: [226, 128, 170], height: 0.1, size: 0.032, petals: 5 }, bloom: { in: ['akadake'], box: AKA_MINAMI, days: [[5, 24], [6, 15]], p: 0.02, patch: 0.12, n: 1, leaf: 0.04 }, src: ['SPEC-akadake'],
+  },
+  {
+    id: 'tsukumogusa', cat: 'flower', name: 'ツクモグサ', sci: 'Pulsatilla nipponica', region: 'verified', where: '八ヶ岳', alt: [2700, 2900], months: [5, 6], habitat: ['rock', 'gravel', 'meadow', 'haimatsu'],
+    size: S1('花の数', '輪', 1, 2, 6, 1, 'estimated', 0),
+    note: '本州では横岳のあたりと白馬岳だけに咲く、うすい黄色のオキナグサの仲間。絹のような長い毛に包まれ、日が当たると開く。',
+    flower: { shape: 'star6', color: [240, 232, 172], height: 0.11, size: 0.034, petals: 6 }, bloom: { in: ['akadake'], box: AKA_YOKO, days: [[5, 24], [6, 18]], p: 0.16, patch: 0.35, n: 3, leaf: 0.06 }, src: ['SPEC-akadake'],
+  },
+  {
+    id: 'oyamanoendou', cat: 'flower', name: 'オヤマノエンドウ', sci: 'Oxytropis japonica', region: 'verified', where: '八ヶ岳', alt: [2550, 2900], months: [6, 7], habitat: ['gravel', 'rock', 'meadow', 'haimatsu'],
+    size: S1('花の数', '輪', 2, 8, 20, 4, 'estimated', 0),
+    note: '稜線の砂れき地に、青むらさきの花をじゅうたんのように低く広げるマメの仲間。',
+    flower: { shape: 'cluster', color: [104, 72, 178], height: 0.06, size: 0.026, petals: 5 }, bloom: { in: ['akadake'], box: AKA_RIDGE, days: [[6, 1], [7, 5]], p: 0.2, patch: 0.4, n: 5, leaf: 0.09 }, src: ['SPEC-akadake'],
+  },
+  {
+    id: 'iwaume', cat: 'flower', name: 'イワウメ', sci: 'Diapensia lapponica subsp. obovata', region: 'verified', where: '八ヶ岳', alt: [2600, 2900], months: [6, 7], habitat: ['rock', 'gravel', 'haimatsu'],
+    size: S1('花の数', '輪', 3, 15, 60, 12, 'estimated', 0),
+    note: '岩にはりつくように葉を広げ、梅に似たクリーム色の花を一面に付ける、小さな低い木。',
+    flower: { shape: 'star5', color: [248, 246, 226], height: 0.045, size: 0.022, petals: 5 }, bloom: { in: ['akadake'], box: AKA_RIDGE, days: [[6, 4], [7, 8]], p: 0.16, patch: 0.4, n: 6, leaf: 0.1 }, src: ['SPEC-akadake'],
+  },
+  {
+    id: 'uruppusou', cat: 'flower', name: 'ウルップソウ', sci: 'Lagotis glauca', region: 'verified', where: '八ヶ岳', alt: [2600, 2900], months: [6, 7], habitat: ['gravel', 'rock', 'meadow'],
+    size: S1('花の数', '輪', 10, 40, 90, 16, 'estimated', 0),
+    note: '千島の島の名が付いた、北の花。つやのある丸い葉の上に、青むらさきの花の穂を立てる。本州では八ヶ岳と白馬岳のあたりだけに咲く。',
+    flower: { shape: 'stalk', color: [104, 112, 196], height: 0.17, size: 0.045, petals: 5 }, bloom: { in: ['akadake'], box: AKA_IOU, days: [[6, 8], [7, 8]], p: 0.16, patch: 0.4, n: 3, leaf: 0.14 }, src: ['SPEC-akadake'],
+  },
+  {
+    id: 'yatsukisumire', cat: 'flower', name: 'ヤツガタケキスミレ', sci: 'Viola crassa subsp. yatsugatakeana', region: 'verified', where: '八ヶ岳', alt: [2600, 2900], months: [6, 7], habitat: ['gravel', 'rock'],
+    size: S1('花の数', '輪', 1, 3, 8, 1.5, 'estimated', 0),
+    note: '八ヶ岳の稜線の砂れき地に咲く、黄色いスミレ。厚くてつやのある葉を付ける。',
+    flower: { shape: 'star5', color: [248, 206, 36], height: 0.08, size: 0.02, petals: 5 }, bloom: { in: ['akadake'], box: AKA_RIDGE, days: [[6, 28], [7, 28]], p: 0.13, patch: 0.4, n: 4, leaf: 0.07 }, src: ['SPEC-akadake'],
+  },
+  {
+    id: 'chishimagikyou', cat: 'flower', name: 'チシマギキョウ', sci: 'Campanula chamissonis', region: 'verified', where: '八ヶ岳', alt: [2550, 2900], months: [7, 8], habitat: ['rock', 'gravel', 'meadow', 'haimatsu'],
+    size: S1('花の数', '輪', 1, 2, 5, 1, 'estimated', 0),
+    note: '岩のすき間に咲く、青むらさきのつり鐘の花。花びらのふちに長い毛がある。',
+    flower: { shape: 'bell', color: [98, 92, 196], height: 0.1, size: 0.036, petals: 5 }, bloom: { in: ['akadake'], box: AKA_RIDGE, days: [[7, 6], [8, 18]], p: 0.14, patch: 0.4, n: 3, leaf: 0.06 }, src: ['SPEC-akadake'],
+  },
+  {
+    id: 'miyamadaikonsou', cat: 'flower', name: 'ミヤマダイコンソウ', sci: 'Geum calthifolium var. nipponicum', region: 'verified', where: '八ヶ岳', alt: [2550, 2900], months: [7, 8], habitat: ['rock', 'gravel', 'meadow', 'haimatsu'],
+    size: S1('花の数', '輪', 1, 4, 10, 2, 'estimated', 0),
+    note: '大きくて丸い葉と、黄色い花が目を引く岩場の花。秋は葉が赤くなる。',
+    flower: { shape: 'star5', color: [250, 210, 34], height: 0.2, size: 0.026, petals: 5 }, bloom: { in: ['akadake'], box: AKA_RIDGE, days: [[6, 28], [8, 8]], p: 0.16, patch: 0.4, n: 4, leaf: 0.16 }, src: ['SPEC-akadake'],
+  },
+  {
+    id: 'takanetsumekusa', cat: 'flower', name: 'タカネツメクサ', sci: 'Minuartia arctica var. hondoensis', region: 'verified', where: '八ヶ岳', alt: [2550, 2900], months: [7, 8], habitat: ['gravel', 'rock'],
+    size: S1('花の数', '輪', 2, 8, 25, 5, 'estimated', 0),
+    note: '砂れき地に、針のような葉の低い株を作り、白い小さな花をたくさん付ける。',
+    flower: { shape: 'star5', color: [250, 251, 246], height: 0.045, size: 0.016, petals: 5 }, bloom: { in: ['akadake'], box: AKA_RIDGE, days: [[7, 4], [8, 16]], p: 0.16, patch: 0.4, n: 6, leaf: 0.07 }, src: ['SPEC-akadake'],
   },
 ];
 
@@ -633,6 +687,12 @@ export function flowerAt(t: Terrain, x: number, z: number, alt: number, doy: num
     if (sp?.id === 'komakusa' && !inBox([GOKU, KOMA], lat, lon) && Math.hypot((lat - 35.7831) * t.meta.mLat, (lon - 137.80895) * t.meta.mLon) > 130) return null;
     // ハクサンイチゲは、八丁坂の上のほうで 6 月の下旬から咲く（2025/6/28 の記録）
     if (!sp && now === 6 && doy >= dayOfYear(6, 18) && doy > gone + 10 && (hab === 'meadow' || hab === 'wet' || hab === 'trail') && alt < 2860 && r < 0.3) return speciesById('hakusanichige')!;
+  }
+  if (t.region.id === 'akadake') {
+    const lat = t.meta.latN - z / t.meta.mLat, lon = t.meta.lonW + x / t.meta.mLon;
+    // コマクサは、硫黄岳山荘〜台座ノ頭の砂れき地だけ。ハクサンイチゲは、横岳から硫黄岳山荘で 6 月に咲く
+    if (sp?.id === 'komakusa' && !inBox(AKA_IOU, lat, lon)) return null;
+    if (!sp && now === 6 && doy >= dayOfYear(6, 5) && inBox([AKA_YOKO, AKA_IOU], lat, lon) && (hab === 'meadow' || hab === 'trail' || hab === 'haimatsu') && r < 0.3) return speciesById('hakusanichige')!;
   }
   // コマクサは北アルプスの砂れき地だけに咲かせる（練習の山域では、咲くことを確かめていない）
   return sp?.id === 'komakusa' && !t.region.alpine ? null : sp;

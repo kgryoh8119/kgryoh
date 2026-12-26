@@ -107,7 +107,7 @@ export interface RunArrays {
   S: Float64Array;
 }
 
-const P = (R: RunArrays, k: number, y: number, side = 0): V3 => [R.X[k] - R.DZ[k] * side, y, R.Z[k] + R.DX[k] * side];
+export const P = (R: RunArrays, k: number, y: number, side = 0): V3 => [R.X[k] - R.DZ[k] * side, y, R.Z[k] + R.DX[k] * side];
 
 /** ハシゴ（a〜b の点）：手すりを兼ねた 2 本の縦の棒と 30 cm ごとの横木、岩に留める金具。
  *  summit：槍の穂先のような頂上近く。1 なら登りと下りの 2 本を並べる */
@@ -327,7 +327,7 @@ export function buildBoxStairs(g: GeoBuf, R: RunArrays, a: number, b: number, su
 
 const LOG_G = C(150, 136, 116), LOG_NEW = C(186, 156, 112), PIPE = C(188, 192, 194), RAIL_PEEL = C(204, 194, 174), RAIL_OLD = C(126, 100, 72), WIRE = C(92, 88, 82);
 /** 階段を、段ごとの区切り（踏み面の始めと終わりの点、上の段の側）に分ける */
-function eachTread(R: RunArrays, a: number, b: number, f: (k0: number, k1: number, y: number, i: number) => void) {
+export function eachTread(R: RunArrays, a: number, b: number, f: (k0: number, k1: number, y: number, i: number) => void) {
   for (let q0 = a, k = a + 1, i = 0; k <= b; k++) {
     if (Math.abs(R.walk[k] - R.walk[k - 1]) <= 0.04 && k !== b) continue;
     f(q0, k, R.walk[Math.min(b, q0 + 1)], i++);
@@ -335,7 +335,7 @@ function eachTread(R: RunArrays, a: number, b: number, f: (k0: number, k1: numbe
   }
 }
 /** 段をならした高さ（両わきの桁の線） */
-const meanWalk = (R: RunArrays, a: number, b: number, k: number) => { let s = 0, c = 0; for (let q = Math.max(a, k - 4); q <= Math.min(b, k + 4); q++) { s += R.walk[q]; c++; } return s / c; };
+export const meanWalk = (R: RunArrays, a: number, b: number, k: number) => { let s = 0, c = 0; for (let q = Math.max(a, k - 4); q <= Math.min(b, k + 4); q++) { s += R.walk[q]; c++; } return s / c; };
 
 /** 丸太に板をのせた階段：直径 25〜30 cm の横丸太の上に厚さ約 4 cm の板、両わきに丸太の桁。裏は抜けている。1〜2 段おきに、木の杭か銀色の鉄パイプ */
 export function buildPlankStairs(g: GeoBuf, R: RunArrays, a: number, b: number, surf: (x: number, z: number) => number, hw: number) {
@@ -444,14 +444,21 @@ export function buildFrameStairs(g: GeoBuf, R: RunArrays, a: number, b: number, 
     for (const f of [0.08, 0.5, 0.92]) { const x = e0[0] + (e1[0] - e0[0]) * f - R.DZ[m] * sd * 0.1, z = e0[2] + (e1[2] - e0[2]) * f + R.DX[m] * sd * 0.1, y = y0 + (y1 - y0) * f; g.bar([x, Math.min(y, surf(x, z)) - 0.25, z], [x, y + 0.48, z], 0.04, TIMBER_N); }
   }
 }
-const SLEEPER = C(150, 138, 112), STAKE_W = C(120, 104, 82);
+const KANAGU = C(168, 52, 42), SLEEPER = C(150, 138, 112), STAKE_W = C(120, 104, 82);
 /** 枕木の階段：幅約 20 cm・厚さ約 8 cm の板を 2 枚ずつ横に並べて 1 段。手前を木の杭 2 本で留める。間は砂利（trail.ts の道の面） */
-export function buildSleeperStairs(g: GeoBuf, R: RunArrays, a: number, b: number, hw: number) {
+export function buildSleeperStairs(g: GeoBuf, R: RunArrays, a: number, b: number, hw: number, stack = false) {
   for (let k = a + 1; k <= b; k++) {
     if (Math.abs(R.walk[k] - R.walk[k - 1]) <= 0.04) continue;
     const r = (n: number) => hash2(Math.round(R.X[k] * 7), Math.round(R.Z[k] * 7), n), up = R.walk[k] > R.walk[k - 1] ? 1 : -1, q = up > 0 ? k : k - 1, y = Math.max(R.walk[k], R.walk[k - 1]);
     // 段の先（低い側の縁）から奥へ、板 2 枚
     const across: V3 = [-R.DZ[q], 0, R.DX[q]], p0 = P(R, q, 0), into = (d: number, o = 0): [number, number] => [p0[0] + R.DX[q] * up * d - R.DZ[q] * o, p0[2] + R.DZ[q] * up * d + R.DX[q] * o];
+    // 太い角材を 2 段に重ね、両端を赤い金具で留める（中山乗越）
+    if (stack) {
+      const [x, z] = into(0.02), into3: V3 = [R.DX[q] * up, 0, R.DZ[q] * up];
+      for (const j of [0, 1]) g.box([x + (r(50 + j) - 0.5) * 0.03, y - 0.075 - j * 0.15, z], across, [0, 1, 0], hw + 0.06 * (r(52 + j) - 0.5), 0.073, 0.08, SLEEPER, 0.8 + 0.3 * r(54 + j));
+      for (const o of [-hw * 0.8, hw * 0.8]) { const [u, v] = into(-0.066, o); g.box([u, y - 0.14, v], across, [0, 1, 0], 0.03, 0.15, 0.008, KANAGU); g.box([u + into3[0] * 0.07, y + 0.002, v + into3[2] * 0.07], across, [0, 1, 0], 0.03, 0.006, 0.075, KANAGU); }
+      continue;
+    }
     for (const i of [0, 1]) { const [x, z] = into(-0.02 + i * 0.215, (r(50 + i) - 0.5) * 0.08); g.box([x, y - 0.032, z], across, [0, 1, 0], hw + 0.05 * (r(52 + i) - 0.5), 0.042, 0.098, SLEEPER, 0.82 + 0.3 * r(54 + i)); }
     for (const o of [-hw * 0.72, hw * 0.72]) { const [x, z] = into(-0.15, o + (r(56) - 0.5) * 0.1); g.bar([x, y - 0.5, z], [x, y + 0.03, z], 0.032, STAKE_W); }
   }
@@ -573,10 +580,10 @@ export function buildRopeFence(g: GeoBuf, R: RunArrays, a: number, b: number, su
 }
 
 /** 宝剣岳の鎖：くすんだ銀（2025 年 8 月の記録の写真） */
-const PIN = C(176, 180, 182);
+const PIN = C(176, 180, 182), /** 茶色くさびた鎖（赤岳の文三郎尾根側） */ PIN_RUST = C(124, 84, 58);
 
 /** 岩に打った環に留めた鎖（宝剣岳）：岩の面から少し上を、環から環へたるんで伝う。k は太さの倍率、hang は間が長く宙にたるむ */
-function pinChain(g: GeoBuf, R: RunArrays, a: number, b: number, surf: (x: number, z: number) => number, px: number, pz: number, sd: number, up: number, k: number, hang: boolean) {
+function pinChain(g: GeoBuf, R: RunArrays, a: number, b: number, surf: (x: number, z: number) => number, px: number, pz: number, sd: number, up: number, k: number, hang: boolean, col = PIN) {
   const step = hang ? 30 : 13;
   let last: V3 | null = null;
   for (let q = a; ; q += step) {
@@ -588,7 +595,7 @@ function pinChain(g: GeoBuf, R: RunArrays, a: number, b: number, surf: (x: numbe
       let prev = last;
       for (let i = 1; i <= n; i++) {
         const f = i / n, x = last[0] + (top[0] - last[0]) * f, z = last[2] + (top[2] - last[2]) * f, p: V3 = [x, Math.max(last[1] + (top[1] - last[1]) * f - sag * 4 * f * (1 - f), surf(x, z) + 0.12), z];
-        if (near) { const d = sub(p, prev), u: V3 = i % 2 ? [0, 1, 0] : cross(norm(d), [0, 1, 0]); g.box([(p[0] + prev[0]) / 2, (p[1] + prev[1]) / 2, (p[2] + prev[2]) / 2], d, u, len3(d) * 0.62, 0.02 * k, 0.0085 * k, PIN); } else g.bar(prev, p, 0.013 * k, PIN);
+        if (near) { const d = sub(p, prev), u: V3 = i % 2 ? [0, 1, 0] : cross(norm(d), [0, 1, 0]); g.box([(p[0] + prev[0]) / 2, (p[1] + prev[1]) / 2, (p[2] + prev[2]) / 2], d, u, len3(d) * 0.62, 0.02 * k, 0.0085 * k, col); } else g.bar(prev, p, 0.013 * k, col);
         prev = p;
       }
     }
@@ -601,14 +608,18 @@ function pinChain(g: GeoBuf, R: RunArrays, a: number, b: number, surf: (x: numbe
  * 鎖：岩側に 3 m ごとの鉄の支柱、その頭をつなぐ鎖（近くは輪を交互に向けて 1 つずつ、遠くは細い線）
  * 岩側＝道の左右で地面が高いほう
  */
-export function buildChain(g: GeoBuf, R: RunArrays, a: number, b: number, surf: (x: number, z: number) => number, px: number, pz: number, look?: { pin?: boolean; twin?: boolean; hang?: boolean }) {
+export function buildChain(g: GeoBuf, R: RunArrays, a: number, b: number, surf: (x: number, z: number) => number, px: number, pz: number, look?: { pin?: boolean; twin?: boolean; hang?: boolean; rust?: boolean; both?: boolean }) {
   let hi = 0;
   for (let k = a; k <= b; k += 4) {
     const l = P(R, k, 0, -0.9), r = P(R, k, 0, 0.9);
     hi += surf(r[0], r[2]) - surf(l[0], l[2]);
   }
   const sd = hi >= 0 ? 0.6 : -0.6;
-  if (look?.pin) { for (let i = 0; i < (look.twin ? 2 : 1); i++) pinChain(g, R, a, b, surf, px, pz, sd * (1.2 + 0.12 * i), 0.6 + 0.26 * i, look.twin ? 1.5 : 1.25, !!look.hang); return; }
+  if (look?.pin) { for (let i = 0; i < (look.twin ? 2 : 1); i++) pinChain(g, R, a, b, surf, px, pz, sd * (1.2 + 0.12 * i), 0.6 + 0.26 * i, look.twin ? 1.5 : 1.25, !!look.hang, look.rust ? PIN_RUST : PIN); return; }
+  if (look?.both) for (const e of [-1, 1]) postChain(g, R, a, b, surf, px, pz, e * 1.05); else postChain(g, R, a, b, surf, px, pz, sd);
+}
+/** 3 m ごとの鉄の支柱と、その頭をつなぐ鎖（sd は道のまん中からの横のずれ） */
+function postChain(g: GeoBuf, R: RunArrays, a: number, b: number, surf: (x: number, z: number) => number, px: number, pz: number, sd: number) {
   let last: V3 | null = null;
   for (let k = a; k <= b + 14; k += 15) {
     const kk = Math.min(b, k);

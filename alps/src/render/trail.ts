@@ -3,6 +3,7 @@
 // - 道の面は、平場（tread.ts が山側を削り谷側へ盛った、足もとのほぼ平らな所）に沿い、ふちはギザギザ。まん中は少しえぐれる
 // - 小石・木の根・道ばたのササ・草・花（季節と標高で変える）
 // 段の高さは、足を地面に合わせるとき（groundY）にも使う
+import { buildIronStairs, buildMidChain } from './ironstairs.ts';
 import { FUJI_TREAD } from './tread.ts';
 import { plantLife } from '../sim/coverbands.ts';
 import { fujiWay } from '../sim/fujiroad.ts';
@@ -437,7 +438,7 @@ export function buildTrailDetail(
         // 始めと終わりを直線で結ぶと、へこんだ斜面の上で階段が何 m も宙に浮くので、
         // 段ごとにその踏み面の下でいちばん高い地面に載せる（埋まらず、浮いても段の高さほど）
         if (stepped(a)) continue; // 丸太や石の階段は、道の面がそのまま段
-        if (way[a]?.form === 'plank') treads(a, b, HL, 0.22, 0.35, 0.85, walk); else if (way[a]?.form === 'rail') treads(a, b, HL, 0.2, 0.3, 0.8, walk); else if (way[a]?.form === 'slat') treads(a, b, HL, 0.16, 0.38, 0.95, walk); else treads(a, b, way[a] ? HL : H, 0.17, 0.3, 1.2, walk);
+        if (way[a]?.form === 'plank') treads(a, b, HL, 0.22, 0.35, 0.85, walk); else if (way[a]?.form === 'rail') treads(a, b, HL, 0.2, 0.3, 0.8, walk); else if (way[a]?.iron) treads(a, b, HL, way[a]!.steep ? 0.27 : 0.21, way[a]!.steep ? 0.2 : 0.24, way[a]!.steep ? 0.4 : 0.6, walk); else if (way[a]?.form === 'slat') treads(a, b, HL, 0.16, 0.38, 0.95, walk); else treads(a, b, way[a] ? HL : H, 0.17, 0.3, 1.2, walk);
         // 箱型の木の階段は、枠ごと土の上に載っている。ゆるい所でも踏み板が土に埋もれないように、少し浮かせる
         if (way[a]) for (let q = a + 1; q <= b; q++) walk[q] += way[a]!.form === 'plank' ? 0.14 : 0.08;
       } else if (f === 3) {
@@ -567,7 +568,7 @@ export function buildTrailDetail(
       }
       else if (f === 2 && way[a]) {
         const w = way[a]!, h = w.hw ?? FORMS[w.form].hw;
-        if (w.form === 'plank') buildPlankStairs(sb, RA, a, b, surf, h); else if (w.form === 'rail') buildRailStairs(sb, RA, a, b, h, !!w.brown); else if (w.form === 'slat') buildSlatStairs(sb, RA, a, b, h, (k) => !w.pipe && wf[k] > 0.5, w.pipe ? surf : undefined); else if (w.form === 'frame') buildFrameStairs(sb, RA, a, b, surf, h, !!w.fresh); else if (w.form === 'sleeper') buildSleeperStairs(sb, RA, a, b, h); else if (!stepped(a)) buildBoxStairs(sb, RA, a, b, surf, h, !!w.rail);
+        if (w.form === 'plank') buildPlankStairs(sb, RA, a, b, surf, h); else if (w.form === 'rail') buildRailStairs(sb, RA, a, b, h, !!w.brown); else if (w.iron) buildIronStairs(sb, RA, a, b, h, w.iron, !!w.steep, surf); else if (w.form === 'slat') buildSlatStairs(sb, RA, a, b, h, (k) => !w.pipe && wf[k] > 0.5, w.pipe ? surf : undefined); else if (w.form === 'frame') buildFrameStairs(sb, RA, a, b, surf, h, !!w.fresh); else if (w.form === 'sleeper') buildSleeperStairs(sb, RA, a, b, h, !!w.stack); else if (!stepped(a)) buildBoxStairs(sb, RA, a, b, surf, h, !!w.rail);
       }
       else if (f === 3 && way[a]) {
         const w = way[a]!;
@@ -592,6 +593,7 @@ export function buildTrailDetail(
           if (q - p > 4) for (const o of w.twin ? [-(TWIN_HALF + 0.3), h + 0.3] : [-(h + 0.3), h + 0.3]) buildStakeRope(sb, RA, p, q, surf, o * up, w.rope === 'green' ? ROPE_GREEN : undefined, indoors, iron);
         }
         if (w.line) buildHandLine(sb, RA, a, b, surf, WH[(a + b) >> 1] * 0.55);
+        if (w.mid) buildMidChain(sb, RA, a, b, surf);
         if (w.form === 'half') buildHalfBars(sb, RA, a, b, surf, WH[(a + b) >> 1]);
       }
       a = b + 1;

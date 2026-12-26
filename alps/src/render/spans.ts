@@ -14,6 +14,7 @@ import type { Terrain } from '../sim/terrain.ts';
 import { hash2 } from '../sim/trees.ts';
 import { carpenter } from './kappabashi.ts';
 import type { Buf, V3 } from './landmarks.ts';
+import { buildAkaSpan } from './akabits.ts';
 
 const C = (r: number, g: number, b: number) => new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
 const SNOW = C(232, 238, 244), CONC = C(150, 146, 136);
@@ -56,7 +57,7 @@ export function buildSpan(b: Buf, s: Span, t: Terrain, lod: 0 | 1, surf: (x: num
     }
   };
 
-  if (s.style === 'wire') {
+  if (buildAkaSpan(b, s, { P, U, Y, W, beam, log, deck, gy, top, hi, seed, abut })) { /* akabits.ts */ } else if (s.style === 'wire') {
     // ---- 本谷橋：たわんだ床にそって、柱の間ごとに分けて作る。外してある時期は、左岸の角柱だけが残る
     const v0 = hw + 0.13, vp = hw + 0.2, h = s.rail[0], n = Math.round(L / 1.5), at = (i: number) => (L * i) / n;
     for (const e of [-1, 1]) { const g = gy(-0.3, e * vp); post(-0.3, e * vp, g - 0.4, s.y0 + 1.6, 0.13, PILLAR); if (winter) b.box(P(-0.3, s.y0 + 1.66, e * vp), [s.dx * 0.14, 0, s.dz * 0.14], Y(0.06), W(0.14), SNOW); }

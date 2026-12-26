@@ -122,7 +122,7 @@ for (const q of [...caps, ...(CORE.fine ?? [])]) {
   let g = new Float32Array(fx * fz), holes = 0;
   for (let j = 0; j < fz; j++) for (let i = 0; i < fx; i++) {
     const x = q.x0 + i * CORE.cell, z = q.z0 + j * CORE.cell;
-    if (!q.dist) { g[j * fx + i] = d.at(...fromLocal(x, z)); continue; }
+    if (!q.dist) { const v = d.at(...fromLocal(x, z)); g[j * fx + i] = Number.isNaN(v) && q.holes === 'base' ? dem.at(...fromLocal(x, z)) : v; continue; }
     let sum = 0, n = 0;
     for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const v = d.at(...fromLocal(x + a * 5, z + b * 5)); if (!Number.isNaN(v)) { sum += v; n++; } }
     g[j * fx + i] = n ? sum / n : NaN;

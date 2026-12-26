@@ -502,7 +502,7 @@ export function addLandmarks(t: Terrain) {
   }
   // 2 つのルートの道ばたの小物
   M.things = routeBits(t);
-  for (const q of M.things) { const s = bitSolid(q), b = s && solid(t, q, ...s); if (b && q.hut) b.out = { hut: q.hut, snow: true }; }
+  for (const q of M.things) { const s = bitSolid(q), b = s && solid(t, q, ...s); if (b && q.hut) b.out = { hut: q.hut, snow: true }; if (b && q.kind === 'koori') b.name = 'koori'; }
   // 同じルートの小屋の前の机・ベンチ・デッキの手すり
   for (const hb of [...t.huts, ...t.blds.filter((b) => b.own)]) for (const q of routeSolids(hb)) if (trailDistAt(t, q.x, q.z) > (q.kind ? SEAT_GAP : SOLID_GAP)) { const b = solid(t, q, q.hw, q.hd); if (q.kind) b.out = { hut: ownerOf(hb), snow: q.kind === 'bench' }; }
   // 穂高の小屋の前庭の机・石積み・風よけ（hutgoods.ts）
@@ -717,6 +717,8 @@ export function addLandmarks(t: Terrain) {
   for (const q of M.things) clear(q.x, q.z, q.kind === 'guide' || q.kind === 'wall' || q.kind === 'gabion' ? 3 : 1);
   // 短い橋：床とたもと、沢の底
   for (const [x, z, r] of spanClear(t.spans)) clear(x, z, r);
+  // 赤岳鉱泉と行者小屋のまわりは、木を切り開いた庭（広さは空中写真から。±5 m）
+  if (t.region.id === 'akadake') for (const [la, lo, r] of [[35.98662, 138.36005, 40], [35.98708, 138.36005, 30], [35.97868, 138.36448, 28], [35.97845, 138.36446, 22]]) for (let dz = -r; dz <= r; dz += 2.5) for (let dx = -r; dx <= r; dx += 2.5) if (dx * dx + dz * dz <= r * r) M.noTree.add(cut((lo - t.meta.lonW) * t.meta.mLon + dx, (t.meta.latN - la) * t.meta.mLat + dz));
   for (const q of M.plazas) for (let dz = -q.r; dz <= q.r; dz += 4) for (let dx = -q.r; dx <= q.r; dx += 4) if (plazaU(q, q.x + dx, q.z + dz) < 1) M.noTree.add(cut(q.x + dx, q.z + dz));
   if (M.tono) for (let dz = -45; dz <= 32; dz += 2.5) for (let dx = -20; dx <= 20; dx += 2.5) if (tonoOpen(M.tono, M.tono.x + dx, M.tono.z + dz)) M.noTree.add(cut(M.tono.x + dx, M.tono.z + dz));
   for (const g of M.terminal?.greens ?? []) clear(g.x, g.z, 6);

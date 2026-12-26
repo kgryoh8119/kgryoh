@@ -34,7 +34,8 @@ function build(t: Terrain): Map<number, Zone[]> {
     const c = Math.cos(h.rot), s = Math.sin(h.rot), k = FRONT / 2, u = fu * (h.hw + k), v = fv * (h.hd + k);
     box({ x: h.x + u * c + v * s, z: h.z - u * s + v * c, rot: h.rot, hw: fu ? k : h.hw, hd: fv ? k : h.hd }, 2);
   }
-  for (const b of t.blds) box(b, SMALL);
+  // 八ヶ岳の森の大岩と道ばたの物のまわりは、踏まれた庭にしない（苔の床のまま）
+  for (const b of t.blds) if (!(t.region.id === 'akadake' && b.label === 'statue')) box(b, SMALL);
   for (const h of t.helipads) disc(h.x, h.z, Math.max(h.clear, h.r + 2));
   for (const p of t.places) {
     if (p.kind !== 'tentsite') continue;

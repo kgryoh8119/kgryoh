@@ -48,6 +48,12 @@ export interface WayDef {
   big?: boolean;
   /** 鉄パイプの枠と手すりの付いた、板の階段（form: 'slat'） */
   pipe?: boolean;
+  /** 鉄の階段（form: 'slat'）：steel 銀の丸い手すりと赤茶の桁・踏み板の端に黄色い覆い　mesh 金網の段と管の手すり　red 赤い鉄の枠に板の段 */
+  iron?: 'steel' | 'mesh' | 'red';
+  /** 鉄の階段のうち、はしごに近い急な所（手すりは登りの右だけ） */
+  steep?: boolean;
+  /** 道のまん中を、杭と鎖で上りと下りに分ける（form: 'log'） */
+  mid?: boolean;
   /** 浮き石の斜面を、平らな石を並べた細い道が横切る（青ガレ） */
   slabs?: boolean;
   /** 灰色の角ばった花崗岩（宝剣岳の岩場） */

@@ -160,7 +160,7 @@ const BLUE = C(84, 142, 186), BOARDG = C(142, 146, 146), TEAL = C(62, 122, 120),
 /** 急な屋根の面（s 1 手前・-1 奥）の、棟からの割合 f の所の高さと奥行き */
 const onRoof = (K: Carpenter, E: number, p: number, f: number, s: number): [number, number] => [K.F + E + K.hv * p * (1 - f), s * K.hv * f];
 /** 屋根の小窓：前へ出た箱に、白い枠の窓と三角の青い頬 */
-function dormers(K: Carpenter, E: number, p: number, n: number, s: number, col: THREE.Color, w = 0.95) {
+export function dormers(K: Carpenter, E: number, p: number, n: number, s: number, col: THREE.Color, w = 0.95) {
   const [y, v] = onRoof(K, E, p, 0.62, s);
   for (let i = 0; i < n; i++) {
     const u = -K.hu + (2 * K.hu * (i + 0.5)) / n, d = 0.95;
@@ -169,7 +169,7 @@ function dormers(K: Carpenter, E: number, p: number, n: number, s: number, col: 
   }
 }
 /** 白木の横看板のかかった、張り出した入口。戸は灰色の二枚の引き戸 */
-function porch(K: Carpenter, u: number, w: number, h: number, wall: THREE.Color, roof: THREE.Color) {
+export function porch(K: Carpenter, u: number, w: number, h: number, wall: THREE.Color, roof: THREE.Color) {
   const { hv, F } = K, q: Rect = { u0: u - w / 2, u1: u + w / 2, v0: hv - 0.1, v1: hv + 1.1 };
   K.mass(q, F, h, { mat: 'tin', col: wall, corner: mul(wall, 0.9) }, { col: roof, edge: mul(roof, 0.8), pitch: 0.16, along: 'u', shed: 'F', ov: 0.2, th: 0.1 }, ['B']);
   K.door(q, 'F', u, F, w - 0.7, 2.05, GREYF, C(150, 152, 152), 2, 0.72);

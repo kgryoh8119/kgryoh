@@ -117,7 +117,7 @@ export function stepApp(s: GameState, dt: number, say: Say) {
   a.t = 0;
   if (!a.fileTold && s.stats.dist > 250) {
     a.fileTold = true;
-    if (!s.filed) say(s, s.terrain.region.id === 'alps' ? '登山計画書を出していない。北アルプスの登山道は、県の条例で届け出が決まっている。電波のある所で「山アプリ」から出せる' : s.terrain.region.id === 'kisokoma' ? '登山計画書を出していない。中央アルプスの登山道は、県の条例で届け出が決まっている。電波のある所で「山アプリ」から出せる' : '登山計画書を出していない。もしものとき、どこを探せばよいか分からない。電波のある所で「山アプリ」から出せる', 'warn', 3);
+    if (!s.filed) say(s, s.terrain.region.id === 'alps' ? '登山計画書を出していない。北アルプスの登山道は、県の条例で届け出が決まっている。電波のある所で「山アプリ」から出せる' : s.terrain.region.id === 'kisokoma' ? '登山計画書を出していない。中央アルプスの登山道は、県の条例で届け出が決まっている。電波のある所で「山アプリ」から出せる' : s.terrain.region.id === 'akadake' ? '登山計画書を出していない。八ヶ岳の登山道は、県の条例で届け出が決まっている。電波のある所で「山アプリ」から出せる' : '登山計画書を出していない。もしものとき、どこを探せばよいか分からない。電波のある所で「山アプリ」から出せる', 'warn', 3);
   }
   if (a.due !== null && a.search === null && s.hours > a.due + FAMILY_WAIT) {
     // 計画書があると、探す範囲が狭い

@@ -513,7 +513,7 @@ export function repel(s: GameState, id: string) {
  */
 export function raichoRate(s: GameState, surf: number, y: number): number {
   const winter = s.season.id === 'winter';
-  if (y < (winter ? 1900 : 2200)) return 0;
+  if (y < (winter ? 1900 : 2200) || s.terrain.region.id === 'akadake') return 0; // 八ヶ岳のライチョウは絶えている（長野県の資料）
   const cover = surf === S.HAIMATSU || surf === S.ROCK || surf === S.SCREE;
   if (!(cover || surf === S.MEADOW || surf === S.TRAIL)) return 0;
   const w = s.weather.kind;

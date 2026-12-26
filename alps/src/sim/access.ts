@@ -61,8 +61,25 @@ export const lastRide = (foot: string | undefined, on: WayDay, day = 0): number 
   return rideHours('kisokoma', 'gondola', t.getUTCMonth() + 1, t.getUTCDate(), dayOf(on as SeasonDef, day).off)[1];
 };
 
+/** 美濃戸口：茅野駅からのバス（2026 年の時刻表。土日祝と、8/1〜8/30・12/29〜1/4 だけ走る。片道 1,900 円・約 40 分）と、車（駐車場 1 日 1,000 円） */
+const MINOTO = '美濃戸口';
+export function minotoBus(on: WayDay): { up: number; last: number } | null {
+  const md = on.month * 100 + on.day, summer = md >= 502 && md <= 1025;
+  if (!dayOf(on as SeasonDef, 0).off && !(md >= 801 && md <= 830) && md < 1229 && md > 104) return null;
+  return summer ? { up: 9 + 35 / 60, last: 16 } : { up: 9 + 40 / 60, last: 15.25 };
+}
+function minotoWays(on: WayDay | undefined, season: SeasonId): Way[] {
+  const b = minotoBus(on ?? { month: 8, day: 5, crowd: 0 });
+  return [
+    { id: 'car', name: '車', from: 0, yen: 1000, note: season === 'winter' ? '美濃戸口の駐車場（約 150 台、1 日 1,000 円）に置く。道は凍るので冬用のタイヤで。美濃戸までの林道は、四駆に冬用のタイヤとチェーンがないと入れない' : '美濃戸口の駐車場（約 150 台、1 日 1,000 円）に置く。美濃戸まで車で入る人もいるが、林道は細くて荒れている' },
+    ...(b ? [{ id: 'bus' as const, name: '茅野駅からのバス', from: 10.5, yen: 1900, note: `始発は茅野駅西口 ${hhmm(b.up)}、約 40 分。帰りの最終は美濃戸口 ${hhmm(b.last)}。土日祝と夏休み・年末年始だけ走る（2026 年の時刻表）` }] : []),
+    { id: 'stay', name: '八ヶ岳山荘に前の日から泊まる', from: 0, yen: 15000, note: '美濃戸口のバス停の前の山荘。暗いうちから歩き出せる' },
+  ];
+}
+
 export function waysTo(head: string, season: SeasonId, on?: WayDay, hour = 8): Way[] {
   if (head === SENJO) return ropeWays(on, hour);
+  if (head === MINOTO) return minotoWays(on, season);
   if (KAMI.test(head)) {
     if (season === 'winter') return [{ id: 'walk', name: '前の日に歩いて入る', from: 0, yen: 0, note: '冬は道路が全面通行止め。前の日に釜トンネルから歩いて入り、上高地で夜を明かした所から始めます。帰りも歩きです' }];
     return [
@@ -109,7 +126,7 @@ export function homeFrom(foot: string, season: SeasonId, clock: number, o?: { on
 export interface Spa { name: string; yen: number }
 /** 下山後の湯。施設の名前は出さない（入れる時間と料金は、本当に行くときに各施設の公式で確かめる） */
 export function spaAt(foot: string, region: string): Spa {
-  const name = region === 'takao' ? '高尾の湯' : region === 'tanzawa' ? '丹沢のふもとの湯' : region === 'tanigawa' ? '水上の湯' : region === 'fuji' ? '富士のふもとの湯' : region === 'kisokoma' ? '早太郎温泉郷の湯'
+  const name = region === 'takao' ? '高尾の湯' : region === 'tanzawa' ? '丹沢のふもとの湯' : region === 'tanigawa' ? '水上の湯' : region === 'fuji' ? '富士のふもとの湯' : region === 'kisokoma' ? '早太郎温泉郷の湯' : region === 'akadake' ? '八ヶ岳のふもとの湯'
     : /中房/.test(foot) ? '中房温泉の湯' : KAMI.test(foot) ? '上高地の湯' : /新穂高|西穂高口/.test(foot) ? '新穂高温泉の湯' : '安曇野の湯';
   return { name, yen: 800 };
 }

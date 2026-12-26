@@ -52,13 +52,13 @@ describe('本物の天気', () => {
     expect(wxKind({ ...q, snow: 1 }, 1, 8)).toBe('snow');
     expect(wxKind({ ...q, snow: 1, wind: 25 }, 1, 8)).toBe('blizzard');
   });
-  it('同梱した記録：6 つの山域がそろい、値がおかしくない', () => {
-    for (const id of ['alps', 'takao', 'tanzawa', 'tanigawa', 'fuji', 'kisokoma']) {
+  it('同梱した記録：7 つの山域がそろい、値がおかしくない', () => {
+    for (const id of ['alps', 'takao', 'tanzawa', 'tanigawa', 'fuji', 'kisokoma', 'akadake']) {
       const w = decodeWxTable(new Uint8Array(readFileSync(new URL(`../public/data/wx/${id}.bin.gz`, import.meta.url)))), r = wxRange(w);
       expect(r).toEqual({ min: '2022-01-01', max: '2026-11-29' });
       let ok = 0, all = 0;
       for (let d = Date.parse(`${r.min}T00:00:00Z`); d <= Date.parse(`${r.max}T00:00:00Z`); d += 864e5) {
-        const x = wxOn(w, new Date(d).toISOString().slice(0, 10), id === 'fuji' ? 3776 : id === 'alps' ? 3180 : id === 'kisokoma' ? 2956 : 1000);
+        const x = wxOn(w, new Date(d).toISOString().slice(0, 10), id === 'fuji' ? 3776 : id === 'alps' ? 3180 : id === 'kisokoma' ? 2956 : id === 'akadake' ? 2899 : 1000);
         all++; if (!x.ok) continue;
         ok++;
         for (const q of x.wx.hours) if (!(q.temp > -45 && q.temp < 42 && q.wind >= 0 && q.wind < 70 && q.rain >= 0 && q.rain < 64 && q.cloud >= 0 && q.cloud <= 100)) throw new Error(`${id} ${x.wx.date} ${JSON.stringify(q)}`);

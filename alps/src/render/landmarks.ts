@@ -34,6 +34,7 @@ import { DAM } from '../sim/ichi.ts';
 import { buildRouteBld, isRouteBld } from './routehuts.ts';
 import { RouteSigns, buildRouteBit } from './routebits.ts';
 import type { RouteBit } from '../sim/routebits.ts';
+import { kooriUp } from '../sim/akawood.ts';
 import { bankAt, banks, driftAt, drifts, houseSink, smallShrine, snowSink } from '../sim/snowpath.ts';
 import { shutBits } from '../sim/closure.ts';
 import { buildDam, buildGuide, buildShrine, buildTap, buildWc } from './ichi.ts';
@@ -681,8 +682,8 @@ export function createLandmarks(): Landmarks {
     }
     /** 雪に埋まる深さ。壁に掛けた板・索道・鉄塔は、雪で動かさない */
     const sinkOf = (q: RouteBit) => (q.hang || q.kind === 'cable' || q.kind === 'pylon' || shutBits(t).includes(q) ? 0 : snowSink(t, q.x, q.z));
-    const shuts = shutBits(t), things = M.things.filter((q) => !q.hut || openAt(t, q.hut)).concat(shuts);
-    for (const q of things) if (vis(q, q.kind === 'cable' ? 420 : q.kind === 'gabion' || q.kind === 'wall' || q.kind === 'logrow' ? 260 : 160)) { const d = sinkOf(q); const f = () => buildRouteBit(b, q, d ? (x, z) => surf(x, z) - d : surf, D(q) < 45, t.season.id === 'winter'); if (q.hang) f(); else frost(q, f); }
+    const shuts = shutBits(t), ice = kooriUp(t.doy ?? 217), things = M.things.filter((q) => (!q.hut || openAt(t, q.hut)) && (q.kind !== 'koori' || ice >= 0)).map((q) => (q.kind === 'koori' ? { ...q, up: ice } : q)).concat(shuts);
+    for (const q of things) if (vis(q, q.kind === 'cable' || q.kind === 'koori' ? 420 : q.kind === 'gabion' || q.kind === 'wall' || q.kind === 'logrow' ? 260 : 160)) { const d = sinkOf(q); const f = () => buildRouteBit(b, q, d ? (x, z) => surf(x, z) - d : surf, D(q) < 45, t.season.id === 'winter'); if (q.hang) f(); else frost(q, f); }
     signs.update(things, vis, (x, z, q) => surf(x, z) - sinkOf(q), LAYER_NEAR);
     if (!shut) for (const q of M.cars) if (vis(q, 300)) carAt(b, q, surf);
     if (t.ichi && inNear(DAM.a.x, DAM.a.z, 40)) buildDam(b, t, t.ichi, D(DAM.a) < 260 ? 1 : 0);

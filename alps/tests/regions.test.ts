@@ -75,6 +75,7 @@ for (const R of PRACTICE) {
       if (R.id === 'takao') near.push(...t.blds.filter((b) => b.own?.startsWith('tk:')), ...Object.keys(TAKAO_SITES).map((n) => placeByName(t, n)!), { x: (KINPIRA[1] - t.meta.lonW) * t.meta.mLon, z: (t.meta.latN - KINPIRA[0]) * t.meta.mLat });
       // 丹沢は、みやま山荘と丹沢山のトイレの整地
       if (R.id === 'kisokoma') near.push(...t.blds.filter((b) => b.own?.startsWith('km:')), ...t.huts);
+      if (R.id === 'akadake') near.push(...t.blds.filter((b) => b.own?.startsWith('ak:')), ...t.huts);
       if (R.id === 'tanzawa') near.push(...t.blds.filter((b) => b.own?.startsWith('tz:')), t.huts.find((h) => h.name === 'みやま山荘')!);
       if (R.id === 'tanigawa') near.push(...t.blds.filter((b) => b.own?.startsWith('tn:')), ...ICHINOKURA_YARDS.map((q) => { const [lat, lon] = yardLL(q); return { x: (lon - t.meta.lonW) * t.meta.mLon, z: (t.meta.latN - lat) * t.meta.mLat }; }));
       if (R.id !== 'fuji') for (const p of t.sites!.pads) expect(near.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 14), `${p.x.toFixed(0)},${p.z.toFixed(0)}`).toBe(true);

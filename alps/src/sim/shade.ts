@@ -12,7 +12,7 @@ export interface Rings3 { near: RingData; mid: RingData; far: RingData }
 /** 格子の細かさと、地図の外へ足す幅（m）。狭い谷の高尾は細かく（粗いと琵琶滝の谷の時刻が合わない） */
 const GRID: Record<RegionId, { cell: number; pad: number; lift?: number; soft?: number }> = {
   alps: { cell: 100, pad: 8000 }, tanzawa: { cell: 50, pad: 8000 }, tanigawa: { cell: 50, pad: 8000 }, fuji: { cell: 50, pad: 8000 }, // 中央アルプス：山のすぐ下の陰る時刻を表に合わせるため、細かくして、ゆるす高さを小さく
-  kisokoma: { cell: 25, pad: 4000, lift: 4, soft: 4 }, takao: { cell: 25, pad: 1500 },
+  akadake: { cell: 50, pad: 8000 }, kisokoma: { cell: 25, pad: 4000, lift: 4, soft: 4 }, takao: { cell: 25, pad: 1500 },
 };
 
 const ringY = (r: RingData, x: number, z: number): number | null => {
