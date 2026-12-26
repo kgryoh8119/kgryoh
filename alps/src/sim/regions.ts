@@ -2,7 +2,8 @@
 // 北アルプス（alps）は最初からある山域で、値を変えると地形も遊びの結果も変わるので動かさない。
 // ほかの山域は「練習の山」（指示書 8 章）。山・小屋・コースの中身は practice.ts
 import { SEASONS, type SeasonDef, type SeasonId } from './season.ts';
-import { KISO_NOON, LOW_THUNDER, type Noon, type Storms, type WeatherKind } from './weather.ts';
+import { kitDefs } from './kit/index.ts';
+import { LOW_THUNDER, type Noon, type Storms, type WeatherKind } from './weather.ts';
 
 export type RegionId = 'alps' | 'takao' | 'tanzawa' | 'tanigawa' | 'fuji' | 'kisokoma';
 
@@ -160,22 +161,8 @@ export const REGIONS: RegionDef[] = [
       },
     },
   },
-  {
-    id: 'kisokoma', name: '中央アルプス', note: '千畳敷カールから木曽駒ヶ岳と宝剣岳へ。ロープウェイで 2,612 m まで上がり、白い花こう岩の稜線を歩く',
-    lonW: 137.78, lonE: 137.85, latN: 35.812, latS: 35.757,
-    // 範囲の全部に DEM5A がある（航空レーザ測量・写真測量）ので、全部を差し替える。もとの 10 m の標高は、ふちをまわりの山へつなぐ所だけ
-    fine: [{ x0: 0, x1: 6315, z0: 0, z1: 6090, blend: 90 }], cell: 15, dem: { kind: 'dem_png', z: 14 },
-    sun: { lat: 35.78, lon: 137.81 }, vegShift: 0, above: 'haimatsu', alpine: true, thinAir: 'quick', signalY: [2620, 2900], signalDir: [1, 0], signalHead: 260, ridgeY: 2700,
-    climate: { storms: { 12: 0.04, 15: 0.17, 18: 0.05 }, noon: KISO_NOON },
-    season: {
-      spring: { note: 'まだ一面の雪で、千畳敷でも 3 m 前後。八丁坂は急な雪の斜面で、アイゼン・ピッケルが必要' },
-      rainy: { note: '道の雪はほぼ消えるが、岩の溝やくぼ地には残る。雷鳥のひなや、早い花に会える' },
-      summer: { note: 'カールの花の盛り。休日はロープウェイに長い列。午後はガスと雷、着いてすぐの高山病に注意' },
-      autumn: { note: '9 月下旬から 10 月上旬がカールの紅葉の見ごろ。ロープウェイも混む。朝晩は氷点下になることも' },
-      winter: { note: 'ロープウェイは冬も動くが、八丁坂は雪崩の通り道で、稜線は強い風と氷。上級者向け' },
-    },
-    parkRule: '中央アルプス国定公園では、決められたテント場以外でテントは張れない（命を守るための緊急のビバークを除く）',
-  },
+  // 山の表（regions/<id>/region.ts）で書いた山域
+  ...kitDefs(),
 ];
 
 const byId = new Map(REGIONS.map((r) => [r.id, r]));

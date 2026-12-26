@@ -1,6 +1,7 @@
 // 練習の山の目印：山頂の高さ合わせ、広場・ベンチ・木の段、ケーブルカー・リフト・ロープウェイ、薬王院、白馬の像、稜線の岩。
 // 線路・索道・支柱・駅・お堂の位置は OpenStreetMap（© OpenStreetMap contributors）、建物の外形は地理院の地図（buildings.ts）。
 // 高さ・本数・色など、資料で確かめられなかったものは「推定」と書く。形は render/landmarks.ts。ロゴや看板の文字は写さない
+import { kitLand } from './kit/index.ts';
 import { KAPPA_WILLOWS, kappaPaved, kappaXZ } from './kappabashi.ts';
 import { myoXZ } from './myojin.ts';
 import { yokClear, yokXZ } from './yokoo.ts';
@@ -137,7 +138,7 @@ const cut = (x: number, z: number) => Math.floor(x / 5) + Math.floor(z / 5) * 16
 /** 線路・索道の下などで、木を切り払ってある所か */
 export const noTreeAt = (t: Terrain, x: number, z: number) => !!t.marks && t.marks.noTree.has(cut(x, z));
 
-interface Def {
+export interface LandDef {
   rails?: { pts: LL[]; tunnels: [LL, LL][]; note: string }[];
   ropes?: { kind: Rope['kind']; gap: number; posts: LL[]; h: number; every: number; speed: number; tram?: boolean; note: string }[];
   plazas?: { at: LL; r: number; kind: PlazaKind; rect?: [number, number, number]; c?: [number, number, number] }[];
@@ -175,7 +176,7 @@ interface Def {
   rocky?: { pts: LL[]; w: number; n: number }[];
 }
 
-const DEFS: Partial<Record<RegionId, Def>> = {
+const DEFS: Partial<Record<RegionId, LandDef>> = {
   // 上高地（指示書 17-1）：建物の外形は地理院（kamiblds.ts）。どの棟が何かと 2 階建ての別は OpenStreetMap。
   // ホテルの階数・屋根の色（赤い三角屋根の 1 軒をのぞく）・広場の形・バスの数は推定。看板は一般名だけ
   // 新穂高温泉・中房温泉・一ノ沢・三股（18-9）：建物の外形は地理院（headblds.ts）。駐車場・ロープウェイの線・宿とお風呂の別は OpenStreetMap。
@@ -314,17 +315,6 @@ const DEFS: Partial<Record<RegionId, Def>> = {
     ],
   },
   // 駒ヶ岳ロープウェイ：赤い鉄塔 6 基と両端の駅の位置は空中写真から。塔の高さは推定
-  kisokoma: {
-    ropes: [{
-      note: '駒ヶ岳ロープウェイ（2 台がつるべ式に入れ替わる）。鉄塔の位置は空中写真、高さは推定', kind: 'gondola', gap: 7.5, h: 20, every: 2, speed: 5, tram: true,
-      posts: [[35.777432, 137.813688], [35.776409, 137.815871], [35.776053, 137.81661], [35.773788, 137.821367], [35.773033, 137.822933], [35.770195, 137.828924], [35.768635, 137.832177], [35.76784, 137.833864]],
-    }],
-    // 剣ヶ池の東と北東の石畳
-    plazas: [{ at: [35.778835, 137.815075], r: 11, kind: 'stone', rect: [8, 5.5, 2.4] }, { at: [35.778520, 137.815115], r: 9, kind: 'stone', rect: [6, 5.5, 2.9] },
-      // しらび平駅の前の舗装（広さは空中写真から、±5 m）
-      { at: [35.76802, 137.83405], r: 24, kind: 'asphalt', rect: [20, 12, 0.6] }],
-    styles: [{ at: [35.76784, 137.833864], kind: 'station', h: 9 }],
-  },
   tanigawa: {
     ropes: [
       {
@@ -376,6 +366,8 @@ const DEFS: Partial<Record<RegionId, Def>> = {
     ],
   },
 };
+/** 山の表（regions/<id>/items.ts）で書いた山域は、そのロープウェイと広場 */
+const landOf = (r: RegionId): LandDef | undefined => DEFS[r] ?? kitLand(r);
 
 const hash = (a: number, b: number, k: number) => {
   let h = Math.imul(a * 73856093 ^ b * 19349663 ^ k * 83492791, 0x85ebca6b);
@@ -414,7 +406,7 @@ export function fitPeaks(h: Float32Array, J: Pick<CoreJson, 'region' | 'nx' | 'n
 
 /** 駅・お堂・門など、使い方の分かっている建物の種類を決める（buildings.ts の pruneBuildings より先に） */
 export function styleBuildings(t: Terrain) {
-  const def = DEFS[t.region.id];
+  const def = landOf(t.region.id);
   if (!def) return;
   const xz = toXZ(t);
   for (const q of def.styles ?? []) {
@@ -441,7 +433,7 @@ export function addHeadHuts(t: Terrain) {
     (t.headNames ??= []).push({ ...q.at, text: q.text });
   }
   if (t.ichi) addBuildings(t, []); // 升の表を作り直す
-  for (const q of DEFS[t.region.id]?.heads ?? []) {
+  for (const q of landOf(t.region.id)?.heads ?? []) {
     const c = q.at ? xz(q.at) : t.places.find((p) => p.name === q.near);
     if (!c) continue;
     for (const what of q.what) {
@@ -491,7 +483,7 @@ export function applyCover(t: Terrain) {
 }
 
 export function addLandmarks(t: Terrain) {
-  const def = DEFS[t.region.id];
+  const def = landOf(t.region.id);
   if (!def) return;
   const xz = toXZ(t);
   const M: Marks = { rails: [], ropes: [], plazas: [], worn: [], tables: [], benches: [], tono: null, fences: [], dikes: [], boards: [], terminal: null, bridge: null, deer: [], bits: [], cars: [], buses: [], statue: null, crops: [], okuTorii: null, things: [], noTree: new Set() };

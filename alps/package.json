@@ -12,6 +12,11 @@
     "test:courses": "vitest run tests/courses.test.ts",
     "typecheck": "tsc --noEmit",
     "relief": "node scripts/relief.mjs",
+    "check:region": "node --no-warnings --experimental-transform-types scripts/kit/check.mts",
+    "kit:heights": "NODE_USE_ENV_PROXY=1 node --no-warnings --experimental-transform-types scripts/kit/heights.mts",
+    "kit:overlay": "NODE_USE_ENV_PROXY=1 node --no-warnings --experimental-transform-types scripts/kit/overlay.mts",
+    "kit:shots": "node --no-warnings --experimental-transform-types scripts/kit/shots.mts",
+    "kit:readme": "node --no-warnings --experimental-transform-types scripts/kit/readme.mts",
     "verify": "vite build && node scripts/verify.mjs"
   },
   "dependencies": {

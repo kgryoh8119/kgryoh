@@ -1,9 +1,20 @@
-// 中央アルプス（木曽駒ヶ岳・宝剣岳）の中身：地点・小屋・コース。
+// 中央アルプス（木曽駒ヶ岳・宝剣岳）の土台：範囲と気候、公表の標高、数えた数、道の線、地点・小屋の設備・コース。
 // 位置は国土地理院の地図と空中写真・標高データ、OpenStreetMap（© OpenStreetMap contributors）から読んだ。
-// 小屋の料金・定員・水の値段はゲーム上の目安（推定）。営業の期間は hutopen.ts、ロープウェイの時刻は rides.ts
-import type { PracticeRegion } from './practice.ts';
+// 小屋の料金・定員・水の値段はゲーム上の目安（推定）。営業の期間は huts.ts、ロープウェイの時刻は sim/rides.ts
+import type { KitRegion, LL } from '../../src/sim/kit/format.ts';
+import type { PracticeRegion } from '../../src/sim/practice.ts';
+import type { RegionDef } from '../../src/sim/regions.ts';
 
 export const SENJO = '千畳敷駅（駒ヶ岳ロープウェイ）', NOKKOSHI = '乗越浄土', NAKADAKE = '中岳（中央アルプス）';
+
+/** 分岐と頂の点（道の線と items が使う） */
+export const JINJA: LL = [35.777631, 137.813234], BUNKI: LL = [35.780682, 137.812556], JODO: LL = [35.783168, 137.810244], SANSO: LL = [35.782971, 137.808884], MAKIBUN: LL = [35.784445, 137.807869];
+export const NAKA: LL = [35.786168, 137.807643], CHOJOBUN: LL = [35.787499, 137.806369], KEN: LL = [35.778645, 137.815093], SANNO: LL = [35.779163, 137.808611];
+
+const official = [
+  { name: '木曽駒ヶ岳', alt: 2956 }, { name: '宝剣岳', alt: 2931 }, { name: NAKADAKE, alt: 2925 }, { name: '伊那前岳', alt: 2884 }, { name: '和合山', alt: 2911 },
+].map((q) => ({ ...q, src: '国土地理院の地図（電子国土 Web）の山頂の標高' }));
+const alt = (name: string) => { const { alt } = official.find((q) => q.name === name)!; return { name, alt }; };
 
 /** 往復の道の地点と、区間ごとの標準の時間（分）：駅→八丁坂分岐→宝剣山荘→巻き道の分岐→中岳→頂上山荘→山頂 */
 const UP = [SENJO, '八丁坂分岐', '宝剣山荘', '中岳の巻き道の分岐', NAKADAKE, '頂上山荘分岐'], DOWN = [...UP].reverse();
@@ -14,14 +25,14 @@ const WINTER = { stay: 'day' as const, nights: 0, start: 9.5, turnBack: 12.5, le
 const SPRING = { hard: '八丁坂は急な雪の斜面で、雪崩と滑落が起こる', turnBack: 13, back: { at: '宝剣山荘', to: '千畳敷', why: '八丁坂の雪がゆるむ前に下りる' } };
 const ICE = '岩に雪と氷がつき、鎖も埋まる。冬の登攀の道具と技術がなければ登れない';
 
-export const KISOKOMA: PracticeRegion = {
+const practice: PracticeRegion = {
   id: 'kisokoma',
   peaks: [
-    { name: '木曽駒ヶ岳', alt: 2956, rank: '百名山', area: '中央アルプス', note: '中央アルプスの最高峰。広い山頂に神社が 2 つあり、御嶽山・北アルプス・南アルプス・富士山をぐるりと見わたせる', kana: 'きそこまがたけ', map: '駒ヶ岳', lat: 35.789551, lon: 137.804563, sure: 'verified' },
-    { name: '宝剣岳', alt: 2931, area: '中央アルプス', note: '千畳敷カールの上にそびえる岩の峰。山頂の岩の上に立てるのは数人で、北も南も鎖場が続く', kana: 'ほうけんだけ', fine: true, lat: 35.781423, lon: 137.809153, sure: 'verified' },
-    { name: NAKADAKE, alt: 2925, area: '中央アルプス', note: '宝剣山荘と木曽駒ヶ岳のあいだの、丸い大岩が立ち並ぶ頂', kana: 'なかだけ', map: '中岳', fine: true, lat: 35.786168, lon: 137.807643, sure: 'verified' },
-    { name: '伊那前岳', alt: 2884, area: '中央アルプス', note: '乗越浄土から東へのびる尾根の頂。千畳敷カールと宝剣岳の岩壁を見下ろす', kana: 'いなまえだけ', lat: 35.784051, lon: 137.819703, sure: 'verified' },
-    { name: '和合山', alt: 2911, area: '中央アルプス', note: '乗越浄土と伊那前岳のあいだの頂', kana: 'わごうやま', lat: 35.784176, lon: 137.814164, sure: 'verified' },
+    { ...alt('木曽駒ヶ岳'), rank: '百名山', area: '中央アルプス', note: '中央アルプスの最高峰。広い山頂に神社が 2 つあり、御嶽山・北アルプス・南アルプス・富士山をぐるりと見わたせる', kana: 'きそこまがたけ', map: '駒ヶ岳', lat: 35.789551, lon: 137.804563, sure: 'verified' },
+    { ...alt('宝剣岳'), area: '中央アルプス', note: '千畳敷カールの上にそびえる岩の峰。山頂の岩の上に立てるのは数人で、北も南も鎖場が続く', kana: 'ほうけんだけ', fine: true, lat: 35.781423, lon: 137.809153, sure: 'verified' },
+    { ...alt(NAKADAKE), area: '中央アルプス', note: '宝剣山荘と木曽駒ヶ岳のあいだの、丸い大岩が立ち並ぶ頂', kana: 'なかだけ', map: '中岳', fine: true, lat: 35.786168, lon: 137.807643, sure: 'verified' },
+    { ...alt('伊那前岳'), area: '中央アルプス', note: '乗越浄土から東へのびる尾根の頂。千畳敷カールと宝剣岳の岩壁を見下ろす', kana: 'いなまえだけ', lat: 35.784051, lon: 137.819703, sure: 'verified' },
+    { ...alt('和合山'), area: '中央アルプス', note: '乗越浄土と伊那前岳のあいだの頂', kana: 'わごうやま', lat: 35.784176, lon: 137.814164, sure: 'verified' },
   ],
   huts: [
     { name: 'ホテル千畳敷', lat: 35.777673, lon: 137.813802, sure: 'verified', lodge: 15000, cap: 80, water: 200, shop: true, meal: 1200, charge: 'guest', bath: '夕方', signal: true, cafe: '飲み物と軽食', verified: ['lodge', 'signal'], note: 'ロープウェイの駅とつながった、2,612 m のホテル。料金・定員はゲームの目安' },
@@ -59,7 +70,7 @@ export const KISOKOMA: PracticeRegion = {
       stay: 'day', nights: 0, start: 9, plan: '日帰り（1 時間ほど）',
       winter: { stay: 'day', nights: 0, start: 9.5, turnBack: 14, plan: '冬も日帰り（駅のまわりまで）', hard: 'カールの底は、まわりの斜面から雪崩が届く。係の人の案内に従い、雪の多い日は駅から離れない' },
       note: '氷河が削ったお椀の形のカールを、池と花を見ながら一周する。山頂はない', unlock: { level: 1 },
-      std: { min: 40, km: 0.9, src: 'ロープウェイの会社の案内（花や池を見る時間を入れて約 40 分）' },
+      std: { min: 40, km: 0.9, src: 'ロープウェイの会社の案内（花や池を見る時間を入れて約 40 分）', incl: '花や池を見る時間' },
     },
     {
       id: 'kisokoma', name: '木曽駒ヶ岳（千畳敷カールから往復）', kind: 'ピストン', stars: 2, area: '中央アルプス',
@@ -101,3 +112,36 @@ export const KISOKOMA: PracticeRegion = {
     },
   ],
 };
+
+/** 範囲・標高のもと・天気・季節の説明 */
+const def: RegionDef = {
+  id: 'kisokoma', name: '中央アルプス', note: '千畳敷カールから木曽駒ヶ岳と宝剣岳へ。ロープウェイで 2,612 m まで上がり、白い花こう岩の稜線を歩く',
+  lonW: 137.78, lonE: 137.85, latN: 35.812, latS: 35.757,
+  // 範囲の全部に DEM5A がある（航空レーザ測量・写真測量）ので、全部を差し替える。もとの 10 m の標高は、ふちをまわりの山へつなぐ所だけ
+  fine: [{ x0: 0, x1: 6315, z0: 0, z1: 6090, blend: 90 }], cell: 15, dem: { kind: 'dem_png', z: 14 },
+  sun: { lat: 35.78, lon: 137.81 }, vegShift: 0, above: 'haimatsu', alpine: true, thinAir: 'quick', signalY: [2620, 2900], signalDir: [1, 0], signalHead: 260, ridgeY: 2700,
+  climate: { storms: { 12: 0.04, 15: 0.17, 18: 0.05 }, noon: { 9: [0.25, 0], 12: [0.5, 0.35], 15: [0.45, 0.4] } },
+  season: {
+    spring: { note: 'まだ一面の雪で、千畳敷でも 3 m 前後。八丁坂は急な雪の斜面で、アイゼン・ピッケルが必要' },
+    rainy: { note: '道の雪はほぼ消えるが、岩の溝やくぼ地には残る。雷鳥のひなや、早い花に会える' },
+    summer: { note: 'カールの花の盛り。休日はロープウェイに長い列。午後はガスと雷、着いてすぐの高山病に注意' },
+    autumn: { note: '9 月下旬から 10 月上旬がカールの紅葉の見ごろ。ロープウェイも混む。朝晩は氷点下になることも' },
+    winter: { note: 'ロープウェイは冬も動くが、八丁坂は雪崩の通り道で、稜線は強い風と氷。上級者向け' },
+  },
+  parkRule: '中央アルプス国定公園では、決められたテント場以外でテントは張れない（命を守るための緊急のビバークを除く）',
+};
+
+const region: KitRegion = {
+  id: 'kisokoma', name: '中央アルプス', scope: 'all', alpine: true, budgetMB: 1.5, official, def, practice,
+  counts: { chain: 9, bridge: 2, way: 15, hut: 5, src: '鎖は山行記録 9 件の写真、橋は空中写真、小屋は国土地理院の地図' },
+  lines: {
+    west: { via: [JINJA, [35.779208, 137.812884], [35.780587, 137.812485], [35.782802, 137.81067], JODO] },
+    east: { via: [[35.777719, 137.813492], KEN, [35.779564, 137.813498], [35.780587, 137.812485]] },
+    ridge: { via: [JODO, SANSO, MAKIBUN, NAKA, CHOJOBUN, [35.789547, 137.804571]] },
+    maki: { via: [CHOJOBUN, [35.7862, 137.806251], [35.785098, 137.807128], MAKIBUN] },
+    ina: { via: [JODO, [35.784051, 137.819703]] },
+    /** 三ノ沢分岐 → 宝剣岳 → 宝剣山荘の南 */
+    hoken: { via: [SANNO, [35.781380, 137.809150], SANSO], smooth: 1.5 },
+  },
+};
+export default region;

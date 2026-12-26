@@ -1,6 +1,7 @@
 // 小屋の営業期間（季節の直し 10 通目・表10）。2026 年の案内の月日を、毎年そのまま使う例。
 // もと：長野県の山小屋の一覧、燕山荘・合戦小屋・双六小屋グループ・槍平小屋の公式、上高地の営業終了日の一覧、富士登山オフィシャルサイトの供用期間、吉田口の山小屋の一覧。
 // 終わりの日は「最後に泊まれる夜」とみる（推定）。その年だけの休み（改修や人数の制限）は入れない。画面には公式サイトで確かめる案内を出す
+import { kitDates } from './kit/index.ts';
 import { fujiOpen, FUJI_RULE, FUJI_ROUTES, type FujiRoute } from './fujirules.ts';
 import type { RegionId } from './regions.ts';
 import { dayOfYear, type SeasonDef } from './season.ts';
@@ -51,12 +52,6 @@ export const HUT_DATES: Record<string, HutDates> = {
   槍平小屋: D('7/10', '10/12'),
   湯俣山荘: { on: [span('5/1', '5/6'), span('7/18', '11/7')], sure: 'sure' },
   晴嵐荘: D('7/17', '10/18'),
-  // 中央アルプス：上旬・中旬とだけ案内される日は、日付を推定
-  ホテル千畳敷: YEAR,
-  宝剣山荘: { on: [span('1/1', '1/3'), span('4/5', '11/5'), span('12/28', '12/31')], sure: 'guess' },
-  天狗荘: D('7/4', '10/8', 'guess'),
-  駒ヶ岳頂上山荘: D('7/4', '10/8', 'guess'),
-  頂上木曽小屋: D('7/11', '10/15', 'guess'),
   谷川岳肩ノ小屋: D('4/25', '11/5', 'guess'),
   // 富士山：ここにない小屋は、登山道の開山期間（fujirules.ts）に合わせる
   花小屋: D('7/1', '9/15'),
@@ -71,6 +66,8 @@ export const HUT_DATES: Record<string, HutDates> = {
   わらじ館: D('7/1', '9/9', 'guess'),
   砂走館: D('7/10', '9/9', 'guess'),
   赤岩八合館: D('7/1', '9/9', 'guess'),
+  // 山の表（regions/<id>/huts.ts）の小屋
+  ...kitDates(),
 };
 
 /** 山域ぜんぶが一年中のところ（高尾・丹沢） */

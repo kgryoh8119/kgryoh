@@ -4,9 +4,8 @@ import { TONO_AT, practiceOf } from './practice.ts';
 import { openAt, outAt } from './hutopen.ts';
 import { FUJI_BLDS } from './fujihuts.ts';
 import { TAKAO_BLDS, TAKAO_GONE } from './takaohuts.ts';
-import { TANZAWA_BLDS } from './tanzawasan.ts';
 import { TANIGAWA_BLDS } from './ichinokura.ts';
-import { KISO_BLDS } from './kisohuts.ts';
+import { kitSites } from './kit/index.ts';
 import { ROUTE_BLDS, ROUTE_DROP, ROUTE_HUTS, bldXZ } from './routehuts.ts';
 import { heightBase, insideHut, setHutFloor, trailDistAt, type HutBox, type Place, type Terrain } from './terrain.ts';
 
@@ -60,7 +59,7 @@ const FUJI_GONE: [number, number][] = [
 /** 富士山と高尾の、泊まれない建物（fujihuts.ts の FUJI_BLDS、takaohuts.ts の TAKAO_BLDS）。近くにある地図の外形と入れかえる */
 export function fujiBuildings(t: Terrain) {
   const takao = t.region.id !== 'fuji';
-  for (const own of Object.keys(t.region.id === 'tanzawa' ? TANZAWA_BLDS : t.region.id === 'tanigawa' ? TANIGAWA_BLDS : t.region.id === 'kisokoma' ? KISO_BLDS : takao ? TAKAO_BLDS : FUJI_BLDS)) for (const b of t.sites?.boxes.get(own) ?? []) {
+  for (const own of Object.keys({ tanigawa: TANIGAWA_BLDS, takao: TAKAO_BLDS, fuji: FUJI_BLDS }[t.region.id as string] ?? kitSites(t.region.id).blds)) for (const b of t.sites?.boxes.get(own) ?? []) {
     for (const o of bldsNear(t, b.x, b.z, 12)) if (!o.own && Math.hypot(o.x - b.x, o.z - b.z) < (takao ? 4 : Math.max(13, Math.min(b.hd, 20)))) t.blds.splice(t.blds.indexOf(o), 1);
     const { def } = b.info, hb = seat(t, { placeId: '', name: '', x: b.x, z: b.z, y: 0, yTop: 0, floor: 0, hw: b.hw, hd: b.hd, height: (def.fj?.eave ?? 2.4) + 0.5, rot: b.rot, roof: 0, annex: 2, own, label: def.fj?.thru ? (def.fj.form === 'gate' ? 'gate' : 'open') : 'alpine', block: b.info });
     hb.floor = b.floor;

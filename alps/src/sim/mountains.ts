@@ -94,7 +94,7 @@ export interface Course {
   /** ボッカ（荷物運び）の練習：from で kg の水を背負い、to で小屋に届ける（bokka.ts） */
   bokka?: { from: string; to: string; kg: number };
   /** 練習の山のコース：公表されている標準の時間（分、休憩なし）・距離（km）。to があればその地点まで（片道）。legs は時間の分かっている区間（はじめから順に、分）。テストでゲームのコースタイムと比べる */
-  std?: { min: number; km?: number; src: string; to?: string; down?: number; legs?: number[] };
+  std?: { min: number; km?: number; src: string; to?: string; down?: number; legs?: number[]; /** 公表の時間に入っている、歩く以外の時間（あれば、短いほうの検査はしない） */ incl?: string };
 }
 
 export const courseLevel = (c: Course): CourseLevel => (c.stars <= 2 ? '初級' : c.stars === 3 ? '中級' : '上級');

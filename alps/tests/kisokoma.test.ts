@@ -7,7 +7,7 @@ import { REGIONS } from '../src/sim/regions.ts';
 import { buildTerrain, heightAt, heightBase, nearestTrail, placeByName, S, type Terrain } from '../src/sim/terrain.ts';
 import { planRoute } from '../src/sim/route.ts';
 import { courseStops } from '../src/sim/mountains.ts';
-import { KISOKOMA, SENJO } from '../src/sim/kisokoma.ts';
+import KISO_REGION, { SENJO } from '../regions/kisokoma/region.ts';
 import { homeFrom, lastRide, ropeShut, wayFor, waysTo } from '../src/sim/access.ts';
 import { rideHours, ropeWait } from '../src/sim/rides.ts';
 import { freshBody, stepBody } from '../src/sim/physio.ts';
@@ -25,7 +25,8 @@ import { applySeason, exposureAt, fromLonLat, snowAt } from '../src/sim/terrain.
 import { newCover } from '../src/sim/cover.ts';
 import { finsOf, graniteAt, rocksOf } from '../src/sim/granite.ts';
 import { tentSpots } from '../src/sim/tents.ts';
-import { HOKEN_GEAR, hokenBad, hokenLine, hokenQueue, stepHoken } from '../src/sim/hoken.ts';
+import { kitGear } from '../src/sim/kit/index.ts';
+import { hokenBad, hokenLine, hokenQueue, stepHoken } from '../src/sim/hoken.ts';
 import { chainMin, queueGate, stepQueue, weekOf } from '../src/sim/crowd.ts';
 import { SEASONS, sunPosition } from '../src/sim/season.ts';
 import { buildShadeGrid, sunlitAt } from '../src/sim/shade.ts';
@@ -38,6 +39,8 @@ import { makeWeather } from '../src/sim/weather.ts';
 import { cityLights } from '../src/sim/towns.ts';
 import { openOn } from '../src/sim/hutopen.ts';
 import { hatchoIce } from '../src/sim/offcourse.ts';
+
+const KISOKOMA = KISO_REGION.practice!, HOKEN_GEAR = kitGear('kisokoma');
 
 const D = new URL('../public/data/kisokoma/', import.meta.url);
 const t: Terrain = buildTerrain(decodeCore(JSON.parse(readFileSync(new URL('core.json', D), 'utf8')), new Uint8Array(readFileSync(new URL('core.bin.gz', D)))), 'summer');
@@ -110,7 +113,7 @@ describe('中央アルプス：千畳敷と八丁坂', () => {
     for (const n of ['km:eki', 'km:yashiro']) expect(t.blds.some((b) => b.own === n), n).toBe(true);
     expect(t.spans.length).toBe(2); expect(t.ponds!.list.map((p) => p.name)).toEqual(['剣ヶ池']);
     expect(t.marks!.ropes[0].posts.length).toBe(8);
-    const e = evidenceNear(t, h.x, h.z).map((q) => q.name); for (const n of ['ホテル千畳敷', '千畳敷駅']) expect(e).toContain(n);
+    const e = evidenceNear(t, h.x, h.z, 180, 10).map((q) => q.name); for (const n of ['ホテル千畳敷', '千畳敷駅']) expect(e).toContain(n);
   });
   it('道の上に、建物も道ばたの物もかぶらない', () => {
     for (const tr of t.trails) for (const p of tr.pts) expect(t.huts.concat(t.blds).some((h) => Math.hypot(h.x - p.x, h.z - p.z) < 40 && insideHut(h, p.x, p.z, 0)), `${tr.name} ${p.s.toFixed(0)}`).toBe(false);

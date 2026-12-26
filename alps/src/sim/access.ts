@@ -11,7 +11,7 @@
 // 前泊・夜行バス・タクシー・入浴の値段、乗っている時間、最終バスの時刻は、ゲームの値（推定）
 import type { SeasonDef, SeasonId } from './season.ts';
 import { dayOf } from './crowd.ts';
-import { SENJO } from './kisokoma.ts';
+import { SENJO } from '../../regions/kisokoma/region.ts';
 import { KOMA_ROPE, rideHours, ropeResting, ropeWait } from './rides.ts';
 
 export type WayId = 'bus' | 'night' | 'stay' | 'car' | 'walk';

@@ -8,7 +8,7 @@ import type { ZoneDef } from './zones.ts';
 import type { PlaceKind } from './terrain.ts';
 import type { RegionId } from './regions.ts';
 import { FUJI } from './fuji.ts';
-import { KISOKOMA } from './kisokoma.ts';
+import { kitPractice } from './kit/index.ts';
 
 /** 塔ノ岳の山頂（OpenStreetMap の点）。広場の物はここからの東・南 m で置く（tonodake.ts） */
 export const TONO_AT: [number, number] = [35.45407, 139.163317];
@@ -368,6 +368,6 @@ const TANIGAWA: PracticeRegion = {
   ],
 };
 
-export const PRACTICE: PracticeRegion[] = [TAKAO, TANZAWA, TANIGAWA, FUJI, KISOKOMA];
+export const PRACTICE: PracticeRegion[] = [TAKAO, TANZAWA, TANIGAWA, FUJI, ...kitPractice()];
 
 export const practiceOf = (id: RegionId): PracticeRegion | undefined => PRACTICE.find((r) => r.id === id);

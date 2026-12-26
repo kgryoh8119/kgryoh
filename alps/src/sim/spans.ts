@@ -3,6 +3,7 @@
 // 確か：一ノ俣橋・二ノ俣橋の両端と長さ（OpenStreetMap）、床の標高と沢のいちばん低い所（1 m 標高、±0.3〜0.4 m）、槍見沢の橋の位置（1 m 標高の沢の筋、±10 m）、
 //   鞍部の橋の位置（5 m 標高でいちばん低い所、±8 m）、本谷橋の両端（空中写真に写った橋、±1.5 m）と両岸の標高（1 m 標高）、橋の作り（2024〜2026 年の記録の写真）。
 // 推定：幅と手すりの高さ（写真で人と比べた）、沢の幅、二ノ俣橋の手前の盛り土、槍見沢の橋の長さ、徳沢の 2 本の形、本谷橋の幅・たわみ・柱の間、その上流の仮の板橋（2019 年の写真。いまもあるかは分からない）。
+import { kitSpans } from './kit/index.ts';
 import type { Bridge } from './features.ts';
 import { clamp, smoothstep } from './noise.ts';
 import type { SeasonDef } from './season.ts';
@@ -19,7 +20,7 @@ type UV = readonly [number, number];
 // conc 林道の、低い白い縁の付いたコンクリートの長い橋（人の道でなく、車の道をつなぐ）
 export type SpanStyle = 'ichi' | 'nino' | 'logs' | 'plank' | 'ridge' | 'wire' | 'spare' | 'ford' | 'yoko' | 'ike' | 'pier' | 'tsuri' | 'kago' | 'conc' | 'hari' | 'hashi';
 
-interface SpanDef {
+export interface SpanDef {
   name: string;
   style: SpanStyle;
   /** 登りの手前の端と、先の端 */
@@ -68,10 +69,6 @@ export interface Span extends SpanDef { x: number; z: number; dx: number; dz: nu
 
 const DEFS: Record<string, SpanDef[]> = {
   // 千畳敷カールの、白い石の沢を渡る 2 つの短い板の橋。位置は空中写真、形は推定
-  kisokoma: [
-    { name: '', style: 'plank', a: [35.779416, 137.812722], b: [35.779468, 137.812698], w: 1.5, up: [0.1, 0.1], rail: [0, 0], bed: { u: 3, k: 0.3, half: 1.1, bank: 2.6, deep: 0.7, reach: 12 }, from: [-3, 0], to: [9, 0] },
-    { name: '', style: 'plank', a: [35.779537, 137.813514], b: [35.779591, 137.813482], w: 1.5, up: [0.1, 0.1], rail: [0, 0], bed: { u: 3.3, k: -0.3, half: 1.1, bank: 2.6, deep: 0.7, reach: 12 }, from: [-3, 0], to: [9.6, 0] },
-  ],
   alps: [
     { name: '', style: 'plank', a: [36.2626525, 137.6872302], b: [36.2627522, 137.6873254], w: 2.8, up: [0.12, 0.3], rail: [0, 0], bed: { u: 8, k: 0, half: 2.6, bank: 5.6, deep: 0.7, reach: 12 }, from: [-3, 0.2], to: [16, 0] },
     { name: '', style: 'plank', a: [36.2658695, 137.6902551], b: [36.2659344, 137.6902161], w: 2.8, up: [0.32, 0.4], rail: [0, 0], bed: { u: 4, k: 0, half: 1.5, bank: 3.1, deep: 0.7, reach: 10 }, from: [-3, 0], to: [11, 0] },
@@ -134,7 +131,7 @@ type Meta = { lonW: number; latN: number; mLon: number; mLat: number };
 const llXZ = ([lat, lon]: LL, m: Meta): [number, number] => [(lon - m.lonW) * m.mLon, (m.latN - lat) * m.mLat];
 /** 地域の橋。base は橋を入れる前の地面の高さ */
 export function makeSpans(region: string, meta: Meta, base: (x: number, z: number) => number): Span[] {
-  return (DEFS[region] ?? []).map((d) => {
+  return [...(DEFS[region] ?? []), ...kitSpans(region)].map((d) => {
     const [x, z] = llXZ(d.a, meta), [x1, z1] = llXZ(d.b, meta), len = Math.hypot(x1 - x, z1 - z);
     return { ...d, x, z, len, dx: (x1 - x) / len, dz: (z1 - z) / len, y0: d.y?.[0] ?? base(x, z) + d.up[0], y1: d.y?.[1] ?? base(x1, z1) + d.up[1], reach: len + 26, low: d.bed ? base(x + ((x1 - x) * d.bed.u) / len, z + ((z1 - z) * d.bed.u) / len) - d.bed.deep : 0 };
   });

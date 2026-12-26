@@ -1,4 +1,4 @@
-// 千畳敷のホテル・駅、稜線の山荘と、神社の形（棟と色の表は sim/kisohuts.ts）。空中写真と記録の写真を見て作った（写真は使わない）。細かい寸法は推定。
+// 千畳敷のホテル・駅、稜線の山荘と、神社の形（棟と色の表は regions/kisokoma/huts.ts）。空中写真と記録の写真を見て作った（写真は使わない）。細かい寸法は推定。
 // 座標は「正面から見た図」：u は右、v は手前（render/routehuts.ts の Carpenter）
 import * as THREE from 'three';
 import type { FujiLook } from '../sim/fujihuts.ts';

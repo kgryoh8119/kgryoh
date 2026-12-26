@@ -20,17 +20,22 @@ export function pieces(raw) {
   out.push(...raw.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<!--[\s\S]*?-->/g, '').split(/<[a-zA-Z/!][^>]*>|^[^<>]*">|<[a-zA-Z/][^>]*$/).map(squash));
   return out;
 }
+/** 山の表（regions/）のうち、画面に出ない所：公表の標高の出どころ、数えた数、見比べる所 */
+const QUIET = new Set(['official', 'counts', 'look']);
 /** ファイルごとの文 */
 export function extract(filter = () => true) {
   const by = new Map();
-  for (const f of walk(path.join(ROOT, 'src'))) {
-    const rel = path.relative(path.join(ROOT, 'src'), f);
+  for (const f of [...walk(path.join(ROOT, 'src')), ...walk(path.join(ROOT, 'regions'))]) {
+    const rel = path.relative(path.join(ROOT, 'src'), f).replace(/^\.\.\//, '');
     if (rel.startsWith('i18n') || !filter(rel)) continue;
-    const set = new Set();
+    const set = new Set(), kit = rel.startsWith('regions/');
     const visit = (x) => {
       if (!x || typeof x !== 'object') return;
       if (Array.isArray(x)) { x.forEach(visit); return; }
       if (x.type === 'ImportDeclaration' || x.type === 'TSLiteralType') return;
+      if (kit && (x.type === 'Property' && (QUIET.has(x.key.name) && x.value.type !== 'Literal' || x.key.name === 'incl') || x.type === 'VariableDeclarator' && QUIET.has(x.id.name))) return;
+      // 根拠をほかの物にまかせた物（note: { with }）の名前は、画面に出ない
+      if (kit && x.type === 'ObjectExpression' && x.properties.some((q) => q.key?.name === 'note' && q.value.type === 'ObjectExpression')) { x.properties.filter((q) => q.key?.name !== 'name').forEach(visit); return; }
       let t = null;
       if (x.type === 'Literal' && typeof x.value === 'string') t = x.value;
       if (x.type === 'TemplateLiteral') t = x.quasis.map((q) => q.value.cooked).join('{}');

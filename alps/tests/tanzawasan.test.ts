@@ -1,4 +1,4 @@
-// 塔ノ岳〜丹沢山の稜線と頂上：みやま山荘・トイレ・標識、区間ごとの段と木道、道ばたの杭と柵（sim/tanzawasan.ts・ways.ts）
+// 塔ノ岳〜丹沢山の稜線と頂上：みやま山荘・トイレ・標識、区間ごとの段と木道、道ばたの杭と柵（regions/tanzawa）
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { decodeCore } from '../src/sim/data.ts';

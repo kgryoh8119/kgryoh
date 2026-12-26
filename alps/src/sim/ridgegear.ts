@@ -3,7 +3,7 @@
 // 1 本ずつの位置は確かめられないので、区間の中の急な所に置く（推定）。表にない急な岩場は、鎖のない岩場（ペンキの印）として扱う
 import { fineWeight } from './finedem.ts';
 import { riser } from './alpsgear.ts';
-import { HOKEN_GEAR } from './hoken.ts';
+import { kitGear } from './kit/index.ts';
 import type { Terrain, TrailPt } from './terrain.ts';
 
 type LL = [number, number];
@@ -133,7 +133,7 @@ export const RIDGE_GEAR: Gear[] = [
 ];
 
 /** その山域の、岩稜の鎖とハシゴ */
-export const gearOf = (t: Pick<Terrain, 'region'>): Gear[] => (t.region.id === 'alps' ? RIDGE_GEAR : t.region.id === 'kisokoma' ? HOKEN_GEAR : []);
+export const gearOf = (t: Pick<Terrain, 'region'>): Gear[] => (t.region.id === 'alps' ? RIDGE_GEAR : kitGear(t.region.id));
 
 /** 岩稜の道か：細かい地形の範囲と、そこへ登る急な道（重太郎新道・北穂南稜） */
 export function ridgeRoute(t: Terrain, p: { x: number; z: number; y: number }): boolean {
@@ -155,7 +155,7 @@ export const ladderLook = (t: Terrain, x: number, z: number) => t.region.id === 
 /** 岩に打った環に留めた鎖なら、その鎖（近くの 1 本） */
 export const chainLook = (t: Terrain, x: number, z: number) => {
   let best: Gear | undefined, bd = 9;
-  if (t.region.id === 'kisokoma') for (const g of HOKEN_GEAR) { const [a, b] = gearEnds(t, g), d = Math.hypot((a.x + b.x) / 2 - x, (a.z + b.z) / 2 - z); if (d < bd) { bd = d; best = g; } }
+  for (const g of kitGear(t.region.id)) { const [a, b] = gearEnds(t, g), d = Math.hypot((a.x + b.x) / 2 - x, (a.z + b.z) / 2 - z); if (d < bd) { bd = d; best = g; } }
   return best;
 };
 

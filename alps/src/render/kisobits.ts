@@ -1,4 +1,4 @@
-// 中央アルプスの道ばたの物を描く（場所は sim/kisoroad.ts）。形と色は記録の写真を見て作った（写真は使わない）。板の字の形・紋は写さない。寸法は推定
+// 中央アルプスの道ばたの物を描く（場所は regions/kisokoma/items.ts）。形と色は記録の写真を見て作った（写真は使わない）。板の字の形・紋は写さない。寸法は推定
 import * as THREE from 'three';
 import type { RouteBit } from '../sim/routebits.ts';
 import { hash2 } from '../sim/trees.ts';
