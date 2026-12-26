@@ -305,6 +305,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight;
     const pr = Math.min(devicePixelRatio, quality === 'low' ? 1 : quality === 'mid' || saver ? 1.5 : 2);
     props.setDensity((quality === 'low' ? 0.35 : quality === 'mid' ? 0.65 : 1) * (saver ? 0.6 : 1));
+    U.uClumpR.value = saver || quality === 'low' ? 330 : quality === 'mid' ? 620 : 950;
     ground.setDetail(quality === 'low' ? 0.5 : quality === 'mid' ? 0.7 : 1);
     renderer.setPixelRatio(pr);
     renderer.setSize(w, h, false);
