@@ -10,6 +10,8 @@ import { LAYER_FAR, LAYER_NEAR, U, patchMaterial } from './shared.ts';
 /** 1 つの水面：範囲と升の大きさ、平らな所の高さ、水の深さ、映り込みを描く距離 */
 export interface LakeSpec {
   key: string;
+  /** 北アルプスのほかの山域でも描く */
+  any?: boolean;
   x0: number; z0: number; x1: number; z1: number; step: number;
   /** 映り込みの水面の高さ */
   level: number;
@@ -156,8 +158,9 @@ export function createLake(spec: LakeSpec = TAISHO_LAKE): Lake {
   const plane = new THREE.Plane(), clip = new THREE.Vector4(), q4 = new THREE.Vector4(), fwd = new THREE.Vector3(), at = new THREE.Vector3(), sz = new THREE.Vector2();
 
   function setTerrain(t: Terrain) {
-    group.visible = !!t.kappa;
-    if (!t.kappa || geo.index) return;
+    const on = !!t.kappa || !!spec.any;
+    group.visible = on;
+    if (!on || geo.index) return;
     const pos: number[] = [], w: number[] = [], warm: number[] = [], idx: number[] = [], id = new Map<number, number>();
     const nx = Math.floor((spec.x1 - spec.x0) / STEP), nz = Math.floor((spec.z1 - spec.z0) / STEP);
     const vert = (ix: number, iz: number) => {

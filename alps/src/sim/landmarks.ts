@@ -28,7 +28,7 @@ import { F, S, V, heightBase, insideHut, nearestTrail, trailDistAt, type HutBox,
 type LL = [number, number];
 type XZ = { x: number; z: number };
 /** slab：敷石、asphalt：舗装、gravel：砂利、brick：れんが色の敷石、field：畑 */
-export type PlazaKind = 'slab' | 'asphalt' | 'gravel' | 'brick' | 'field';
+export type PlazaKind = /** 形のふぞろいな平石を敷いた所 */ 'stone' | 'slab' | 'asphalt' | 'gravel' | 'brick' | 'field';
 /** 広場のふちまでの割合（0 まん中〜1 ふち）。rect は [半分の幅, 半分の長さ, 長い向き] の四角 */
 export function plazaU(q: Marks['plazas'][number], x: number, z: number) {
   const dx = x - q.x, dz = z - q.z;
@@ -77,6 +77,8 @@ export interface Rope {
   /** 1 台ずつの間隔（m）と速さ（m/s） */
   every: number;
   speed: number;
+  /** 2 台がつるべ式に入れ替わる、赤い鉄塔のロープウェイ */
+  tram?: boolean;
 }
 export interface Rail {
   /** 10 m ごとの点（y はレールの高さ）。tunnel はトンネルの中 */
@@ -137,7 +139,7 @@ export const noTreeAt = (t: Terrain, x: number, z: number) => !!t.marks && t.mar
 
 interface Def {
   rails?: { pts: LL[]; tunnels: [LL, LL][]; note: string }[];
-  ropes?: { kind: Rope['kind']; gap: number; posts: LL[]; h: number; every: number; speed: number; note: string }[];
+  ropes?: { kind: Rope['kind']; gap: number; posts: LL[]; h: number; every: number; speed: number; tram?: boolean; note: string }[];
   plazas?: { at: LL; r: number; kind: PlazaKind; rect?: [number, number, number]; c?: [number, number, number] }[];
   /** 山頂の裸地の丸太の土止め：山頂からの低さ（m）ごとに、等高線に沿って */
   dikes?: { peak: string; drops: number[]; r: [number, number] }[];
@@ -310,6 +312,18 @@ const DEFS: Partial<Record<RegionId, Def>> = {
       { at: [35.40489, 139.16895], kind: 'lodge', h: 3 },
       { at: [35.40492, 139.16943], kind: 'lodge', h: 5 }, { at: [35.40499, 139.16969], kind: 'lodge', h: 5 }, // つながった 1 つの建物
     ],
+  },
+  // 駒ヶ岳ロープウェイ：赤い鉄塔 6 基と両端の駅の位置は空中写真から。塔の高さは推定
+  kisokoma: {
+    ropes: [{
+      note: '駒ヶ岳ロープウェイ（2 台がつるべ式に入れ替わる）。鉄塔の位置は空中写真、高さは推定', kind: 'gondola', gap: 7.5, h: 20, every: 2, speed: 5, tram: true,
+      posts: [[35.777432, 137.813688], [35.776409, 137.815871], [35.776053, 137.81661], [35.773788, 137.821367], [35.773033, 137.822933], [35.770195, 137.828924], [35.768635, 137.832177], [35.76784, 137.833864]],
+    }],
+    // 剣ヶ池の東と北東の石畳
+    plazas: [{ at: [35.778835, 137.815075], r: 11, kind: 'stone', rect: [8, 5.5, 2.4] }, { at: [35.778520, 137.815115], r: 9, kind: 'stone', rect: [6, 5.5, 2.9] },
+      // しらび平駅の前の舗装（広さは空中写真から、±5 m）
+      { at: [35.76802, 137.83405], r: 24, kind: 'asphalt', rect: [20, 12, 0.6] }],
+    styles: [{ at: [35.76784, 137.833864], kind: 'station', h: 9 }],
   },
   tanigawa: {
     ropes: [
@@ -810,7 +824,7 @@ function rail(t: Terrain, line: XZ[], tunnels: [XZ, XZ][]): Rail {
 }
 
 /** 索道：支柱の高さは、あいだの地面と木の上（4 m）を索が通るまで上げる */
-function rope(t: Terrain, q: { kind: Rope['kind']; gap: number; h: number; every: number; speed: number }, line: XZ[]): Rope {
+function rope(t: Terrain, q: { kind: Rope['kind']; gap: number; h: number; every: number; speed: number; tram?: boolean }, line: XZ[]): Rope {
   // リフトの支柱は OSM に一部しかないので、60 m ほどごとに足す（足した分の位置は推定）
   if (q.kind === 'chair') line = line.flatMap((p, i) => {
     if (!i) return [p];
@@ -830,7 +844,7 @@ function rope(t: Terrain, q: { kind: Rope['kind']; gap: number; h: number; every
     if (i > 1) a.top += Math.min(up, 4);
     if (i < posts.length - 1) b.top += Math.min(up, 4);
   }
-  return { kind: q.kind, gap: q.gap, posts, every: q.every, speed: q.speed };
+  return { kind: q.kind, gap: q.gap, posts, every: q.every, speed: q.speed, tram: q.tram };
 }
 
 /** 支柱のあいだの索の高さ（u は 0〜1）。たるみは間隔の 1.5%（推定） */

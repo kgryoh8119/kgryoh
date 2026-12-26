@@ -11,7 +11,7 @@ const REGION_SNOW: Record<RegionId, { line: number; per: number; base: number; k
   tanigawa: { line: 300, per: 3.0, base: 0.25, k: [950, 1250], on: -700 },
   fuji: { line: 1600, per: 0.9, base: 0.25, k: [2400, 2900], on: 200 },
   tanzawa: { line: 1150, per: 0.6, base: 0.05, k: [1300, 1500], on: 200 },
-  // 積もり始める 1,000 m と、上がるごとの深さは、千畳敷の案内の雪に合わせた（4 章で確かめる。推定）
+  // 積もり始める 1,000 m と、上がるごとの深さは、千畳敷の案内の雪（3 月の平均 390 cm）に合わせた
   kisokoma: { line: 1000, per: 2.25, base: 0.25, k: [1850, 2150], on: 0 },
   takao: null,
 };
@@ -19,6 +19,8 @@ const REGION_SNOW: Record<RegionId, { line: number; per: number; base: number; k
 const D = dayOfYear, PEAK = D(3, 20);
 /** 積もり具合：3/20 を 1 とする */
 const PILE: [number, number][] = [[D(10, 1), 0], [D(11, 1), 0.02], [D(12, 1), 0.15], [D(12, 30), 0.5], [365 + D(2, 1), 0.8], [365 + PEAK, 1]];
+/** 中央アルプス：北アルプスより積もり始めが遅い。ロープウェイの会社が毎年出している、千畳敷の雪の深さ（12/11 40 cm、12/25 125 cm、月の平均 1 月 210・2 月 300・3 月 390 cm）に合わせた */
+const PILE_KISO: [number, number][] = [[D(10, 1), 0], [D(11, 15), 0.05], [D(12, 15), 0.15], [D(12, 25), 0.31], [365 + D(1, 15), 0.54], [365 + D(2, 15), 0.77], [365 + PEAK, 1]];
 const line = (T: [number, number][], x: number) => { let i = 0; while (i < T.length - 2 && x > T[i + 1][0]) i++; const [a, u] = T[i], [b, v] = T[i + 1]; return u + (v - u) * clamp((x - a) / (b - a), 0, 1); };
 /** 10 月 1 日から数えた日（年をまたいで続く） */
 const winterDay = (doy: number) => (doy < D(9, 1) ? doy + 365 : doy);
@@ -40,7 +42,7 @@ export function peakSnow(t: Terrain): Float32Array {
   const sum = new Float64Array((nx + 1) * (nz + 1));
   for (let k = 0; k < nz; k++) { let row = 0; for (let i = 0; i < nx; i++) { row += h[k * nx + i]; sum[(k + 1) * (nx + 1) + i + 1] = sum[k * (nx + 1) + i + 1] + row; } }
   const mean = (i: number, k: number, r: number) => { const a = Math.max(0, i - r), b = Math.min(nx, i + r + 1), c = Math.max(0, k - r), d = Math.min(nz, k + r + 1), w = nx + 1; return (sum[d * w + b] - sum[c * w + b] - sum[d * w + a] + sum[c * w + a]) / ((b - a) * (d - c)); };
-  const late = meltTable(D(7, 5)), later = meltTable(D(7, 25)), r1 = Math.max(1, Math.round(120 / cell)), r2 = Math.max(2, Math.round(400 / cell));
+  const mid = t.region.id === 'kisokoma' ? meltTable(D(7, 17)) : null, late = meltTable(D(7, 5)), later = meltTable(D(7, 25)), r1 = Math.max(1, Math.round(120 / cell)), r2 = Math.max(2, Math.round(400 / cell));
   for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
     const n = k * nx + i, y = h[n], d = q.base + ((y - q.line) / 1000) * q.per;
     if (d <= 0) continue;
@@ -52,6 +54,8 @@ export function peakSnow(t: Terrain): Float32Array {
     // 高い木の育つ所はくぼ地でも 7 月上旬、ハイマツや低い木の所は 7 月下旬には雪が消える（それより遅くまで残る所には育たない）
     const g0 = t.veg[n];
     if (hk > 0 && g0) v = Math.min(v, g0 === V.CONIFER || g0 === V.BROAD ? late(y) : g0 === V.HAIMATSU || g0 === V.SASA ? later(y) : v);
+    // 中央アルプスは、くぼ地と岩の溝の雪も 7 月中旬には消える（公式の月平均は 7 月 0 cm）
+    if (mid) v = Math.min(v, mid(y));
     W[n] = v;
   }
   return W;
@@ -65,10 +69,12 @@ const hollow = (d1: number, d2: number, north: number, east: number) => clamp(Ma
  * 記録：4 月下旬は槍沢ロッヂ（約 1,820 m）まで夏道、ババ平（約 1,990 m）から雪。6/27 は殺生の分岐（約 2,700 m）から上に雪がない。8 月は道の上にほとんど残らない。間は推定
  */
 const CLEAR: [number, number][] = [[1500, D(4, 12)], [1830, D(5, 1)], [1990, D(6, 5)], [2100, D(7, 8)], [2350, D(7, 24)], [2550, D(7, 18)], [2700, D(6, 26)], [3100, D(6, 26)]];
+/** 中央アルプスの道の雪は 6 月下旬に消える（会社の案内）。下のほうは推定 */
+const CLEAR_KISO: [number, number][] = [[1500, D(4, 12)], [1700, D(4, 28)], [2300, D(6, 8)], [2600, D(6, 24)], [2960, D(6, 24)]];
 /** 登山道とそのまわりのマスの、雪のとける速さの倍率（ふつうは 1）。冬の深さは変えない */
 export function trailMelt(t: Terrain, W: Float32Array): Map<number, number> {
   const out = new Map<number, number>();
-  if (t.region.id !== 'alps') return out;
+  if (t.region.id !== 'alps' && t.region.id !== 'kisokoma') return out;
   const { nx, nz, h, cell } = t, ns = makeNoise2(61), near = new Map<number, number>(), R = Math.ceil(30 / cell);
   for (const tr of t.trails) for (const p of tr.pts) {
     const i = Math.round(p.x / cell), k = Math.round(p.z / cell);
@@ -81,7 +87,7 @@ export function trailMelt(t: Terrain, W: Float32Array): Map<number, number> {
   }
   for (const [n, d] of near) {
     if (W[n] <= 0) continue;
-    const cap = meltTo(Math.round(line(CLEAR, h[n])), h[n]) * (0.86 + 0.18 * ns(((n % nx) * cell) / 45, (Math.floor(n / nx) * cell) / 45)), w = 1 - smoothstep(9, 30, d);
+    const cap = meltTo(Math.round(line(t.region.id === 'kisokoma' ? CLEAR_KISO : CLEAR, h[n])), h[n]) * (0.86 + 0.18 * ns(((n % nx) * cell) / 45, (Math.floor(n / nx) * cell) / 45)), w = 1 - smoothstep(9, 30, d);
     if (W[n] > cap) out.set(n, 1 + (W[n] / Math.max(cap, 0.05) - 1) * w);
   }
   return out;
@@ -89,8 +95,8 @@ export function trailMelt(t: Terrain, W: Float32Array): Map<number, number> {
 
 /** 夏の終わりへ、くぼ地の雪を 0 へ（富士山は火口の中に残りすぎるので早く）。雪のある広さも縮むように、深さからも引く */
 const fade = (id: RegionId, doy: number) => { const [a, b] = id === 'fuji' ? [D(7, 20), D(8, 10)] : [D(7, 20), D(9, 1)]; return doy < a || doy >= D(10, 1) ? 1 : 1 - clamp((doy - a) / (b - a), 0, 1); };
-/** 雪渓の印のある所の深さ（m）：6/10 の 2.5 m から 10/2 の 0 まで */
-export const fieldSnow = (doy: number) => (doy > D(10, 2) ? 0 : doy < D(3, 1) ? 0 : 2.5 * clamp((D(10, 2) - doy) / (D(10, 2) - D(6, 10)), 0, 1));
+/** 雪渓の印のある所の深さ（m）：6/10 の 2.5 m から 10/2 の 0 まで。中央アルプスの雪は 7 月中旬までに消えるので、印は使わない */
+export const fieldSnow = (id: RegionId, doy: number) => (id === 'kisokoma' || doy > D(10, 2) ? 0 : doy < D(3, 1) ? 0 : 2.5 * clamp((D(10, 2) - doy) / (D(10, 2) - D(6, 10)), 0, 1));
 
 type SnowF = (W: number, y: number, fast?: number) => number;
 /** その日の、深さの式：W と標高から（m）。fast は、とける速さの倍率 */
@@ -104,7 +110,7 @@ function make(id: RegionId, doy0: number): SnowF {
   const q = REGION_SNOW[id], doy = doy0 > 365 && doy0 - 365 >= PEAK ? doy0 - 365 : doy0;
   if (!q) return () => 0;
   if (doy >= PEAK && doy < D(10, 1)) { const melt = meltTable(doy), f = fade(id, doy); return (W, y, fast = 1) => (W <= 0 ? 0 : Math.max(0, (W - melt(y) * fast) * f - 1.2 * (1 - f))); }
-  const w = winterDay(doy), pile = line(PILE, w), on = 3100 + (1000 - 3100) * clamp((w - D(10, 1)) / (D(12, 25) - D(10, 1)), 0, 1) + q.on;
+  const w = winterDay(doy), pile = line(id === 'kisokoma' ? PILE_KISO : PILE, w), on = 3100 + (1000 - 3100) * clamp((w - D(10, 1)) / (D(12, 25) - D(10, 1)), 0, 1) + q.on;
   return (W, y) => W * pile * smoothstep(on - 100, on + 150, y);
 }
 

@@ -45,6 +45,8 @@ export interface WayDef {
   ruddy?: boolean;
   /** 石を階段状に並べた道の石が大きく、押さえの丸太がない（本谷橋の先） */
   big?: boolean;
+  /** 鉄パイプの枠と手すりの付いた、板の階段（form: 'slat'） */
+  pipe?: boolean;
   /** 浮き石の斜面を、平らな石を並べた細い道が横切る（青ガレ） */
   slabs?: boolean;
   /** 新しい木：明るい黄土色で、黒い鉄の帯で留める。わきに、長い角材の土留め */
@@ -85,6 +87,15 @@ export const FORMS: Record<WayForm, { hw: number; feat?: TrailFeat; step?: reado
 export const TWIN_HALF = 0.27, TWIN_OFF = 0.84;
 
 const DEFS: Record<string, WayDef[]> = {
+  // 千畳敷カールと八丁坂（表5。並ぶ順と形は記録の写真、切れ目は推定）
+  kisokoma: [
+    { name: '八丁坂のいちばん上の、鉄パイプの枠の階段', form: 'slat', hw: 0.6, pipe: true, a: [35.782815, 137.810655], b: [35.783045, 137.810385] },
+    { name: '八丁坂の石と丸太の急な段', form: 'pave', hw: 0.75, pale: true, rope: 'green', a: [35.780587, 137.812485], b: [35.782802, 137.81067] },
+    { name: '神社から下る石畳の段', form: 'pave', hw: 0.75, pale: true, rope: 'green', a: [35.777680, 137.813228], b: [35.778630, 137.813030] },
+    { name: 'カールの西の道', form: 'scree', hw: 0.75, pale: true, rope: 'green', a: [35.778630, 137.813030], b: [35.780587, 137.812485] },
+    { name: '剣ヶ池へ下る石の段', form: 'pave', hw: 0.75, pale: true, rope: 'green', a: [35.777800, 137.814100], b: [35.778500, 137.815100] },
+    { name: 'カールの東の道', form: 'scree', hw: 0.75, pale: true, rope: 'green', a: [35.778890, 137.814876], b: [35.780525, 137.812713] },
+  ],
   // 大倉〜塔ノ岳（大倉尾根）。先に書いた区間が優先
   tanzawa: [
     // 大倉〜西山林道〜後沢乗越〜鍋割山〜金冷シ（2026 年 12 月の記録の写真。区間の並びと形は確か、切れ目は推定）

@@ -391,7 +391,19 @@ export function buildRailStairs(g: GeoBuf, R: RunArrays, a: number, b: number, h
 
 const SLAT_W = C(142, 124, 98);
 /** すのこの階段：段ごとに、横板を 3〜5 cm のすき間をあけて並べ、下に細い角材の桁を 2 本。stony の所は、板の間に石がまじる */
-export function buildSlatStairs(g: GeoBuf, R: RunArrays, a: number, b: number, hw: number, stony: (k: number) => boolean) {
+export function buildSlatStairs(g: GeoBuf, R: RunArrays, a: number, b: number, hw: number, stony: (k: number) => boolean, pipe?: (x: number, z: number) => number) {
+  // 鉄パイプの枠と手すり（八丁坂のいちばん上）：1.5 m ごとの柱を地面まで下ろし、上と中ほどに管を渡す
+  if (pipe) for (const sd of [-hw - 0.06, hw + 0.06]) {
+    let prev: V3 | null = null;
+    for (let k = a, s = R.S[a] - 9; k <= b; k++) {
+      if (Math.abs(R.S[k] - s) < 1.5 && k !== b) continue;
+      s = R.S[k];
+      const p = P(R, k, meanWalk(R, a, b, k), sd), top: V3 = [p[0], p[1] + 0.95, p[2]];
+      g.bar([p[0], Math.min(pipe(p[0], p[2]), p[1]) - 0.25, p[2]], top, 0.024, PIPE);
+      if (prev) for (const h of [0, 0.45, 1.06]) g.bar([prev[0], prev[1] - h, prev[2]], [top[0], top[1] - h, top[2]], h > 1 ? 0.03 : 0.022, PIPE);
+      prev = top;
+    }
+  }
   const r = (k: number, n: number) => hash2(Math.round(R.X[k] * 7), Math.round(R.Z[k] * 7), n);
   eachTread(R, a, b, (k0, k1, y) => {
     const s0 = Math.min(R.S[k0], R.S[k1]), L = Math.abs(R.S[k1] - R.S[k0]), n = Math.max(1, Math.round(L / 0.19)), q = (k0 + k1) >> 1;

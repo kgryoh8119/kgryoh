@@ -20,7 +20,7 @@ export function createPonds(): Ponds {
   const group = new THREE.Group();
   let all: { p: Pond; lake: Lake }[] = [];
   const make = (S: PondSet, p: Pond) => createLake({
-    key: `pond-${p.tone}`, x0: p.x0, z0: p.z0, x1: p.x1, z1: p.z1, step: Math.max(p.x1 - p.x0, p.z1 - p.z0) > 90 ? 1.5 : 1, level: p.level, near: MIRROR, body: TONES[p.tone].body,
+    key: `pond-${p.tone}`, any: true, x0: p.x0, z0: p.z0, x1: p.x1, z1: p.z1, step: Math.max(p.x1 - p.x0, p.z1 - p.z0) > 90 ? 1.5 : 1, level: p.level, near: MIRROR, body: TONES[p.tone].body,
     has: (x, z) => pondDist(p, x, z) <= 0.9,
     // 岸の外でも少し水があることにする（ふちは地面が隠す）
     at: (x, z) => [p.level, Math.max(0, p.level - pondHeight(S, x, z, p.level + 0.4)), 0],

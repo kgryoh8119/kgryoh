@@ -41,9 +41,9 @@ export function ropeWait(crowd: number, kind: DayKind, hour: number): number {
 /** ケーブルカー：15 分おきに発車、片道 6 分。2 両がつるべ式に入れ替わる */
 export const CABLE = { every: 15, ride: 6 };
 /** 1 両目のいる所 0（ふもと）〜1（山の上）。時刻の外ではどちらかの駅に止まっている */
-export function cablePos(clock: number, [a, b]: [number, number]): number {
+export function cablePos(clock: number, [a, b]: [number, number], C: { every: number; ride: number } = CABLE): number {
   // 終わりの時刻に出る便まで
-  const m = clamp((clock - a) * 60, 0, (b - a) * 60 + CABLE.ride), n = Math.floor(m / CABLE.every), f = clamp((m - n * CABLE.every) / CABLE.ride, 0, 1);
+  const m = clamp((clock - a) * 60, 0, (b - a) * 60 + C.ride), n = Math.floor(m / C.every), f = clamp((m - n * C.every) / C.ride, 0, 1);
   // 出るときと着くときはゆっくり
   const u = f * f * (3 - 2 * f) * 0.35 + f * 0.65;
   return n % 2 ? 1 - u : u;

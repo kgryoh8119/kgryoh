@@ -443,7 +443,7 @@ export function buildTerrain(core: CoreData, seasonId: SeasonId = 'summer'): Ter
   // 新穂高温泉・中房温泉・一ノ沢・三股・西穂高口の建物も同じ
   if (alps) { addBuildings(t, KAMI_BLDS); addBuildings(t, TAISHO_BLDS); addBuildings(t, HEAD_BLDS); addHeadHuts(t); styleBuildings(t); ownBuildings(t, [...OKU_BLDS, ...KAMI_OWN]); t.vc = vcLevels(t.blds.find((q) => q.own === 'vcw')!.floor, (x, z) => heightAt(t, x, z)); }
   routeBuildings(t);
-  if (region.id === 'fuji' || region.id === 'takao' || region.id === 'tanzawa' || region.id === 'tanigawa') fujiBuildings(t);
+  if (region.id === 'fuji' || region.id === 'takao' || region.id === 'tanzawa' || region.id === 'tanigawa' || region.id === 'kisokoma') fujiBuildings(t);
   if (blds || alps) pruneBuildings(t);
   // ハシゴ・クサリ・階段・木道・橋（道の通りやすさに効くので、経路網より先に）
   applyFeatures(t);
@@ -1207,7 +1207,7 @@ const peakOf = (t: Terrain) => { let q = PEAKS.get(t.h); if (!q) { const W = pea
 /** その季節の、地点の雪の深さの見込み（m）。地形の今の雪は変えない（計画の画面で使う） */
 export function snowGuess(t: Terrain, se: SeasonDef, x: number, z: number): number {
   const i = Math.max(1, Math.min(t.nz - 2, Math.round(z / t.cell))) * t.nx + Math.max(1, Math.min(t.nx - 2, Math.round(x / t.cell))), doy = dayOfYear(se.month, se.day), q = peakOf(t);
-  return Math.max(snowOn(t.region.id, doy)(q.W[i], t.h[i], q.fast.get(i)), t.flags[i] & F.SNOWFIELD ? fieldSnow(doy) : 0);
+  return Math.max(snowOn(t.region.id, doy)(q.W[i], t.h[i], q.fast.get(i)), t.flags[i] & F.SNOWFIELD ? fieldSnow(t.region.id, doy) : 0);
 }
 
 /** 日付の積雪を計算する（式は snowdate.ts）。n は、出発日から数えた日 */
@@ -1221,13 +1221,13 @@ export function goneDay(t: Terrain, x: number, z: number): number {
   const q = peakOf(t) as { W: Float32Array; fast: Map<number, number>; gone?: Map<number, number> }, i = Math.max(0, Math.min(t.nz - 1, Math.round(z / t.cell))) * t.nx + Math.max(0, Math.min(t.nx - 1, Math.round(x / t.cell)));
   const m = (q.gone ??= new Map());
   let d = m.get(i);
-  if (d === undefined) m.set(i, d = t.flags[i] & F.SNOWFIELD ? 275 : goneOn(t.region.id, q.W[i], t.h[i], q.fast.get(i) ?? 1));
+  if (d === undefined) m.set(i, d = t.flags[i] & F.SNOWFIELD && t.region.id !== 'kisokoma' ? 275 : goneOn(t.region.id, q.W[i], t.h[i], q.fast.get(i) ?? 1));
   return d;
 }
 export function layDate(t: Terrain, n: number) {
   const se = t.season, id = se.id, doy = dayOfYear(se.month, se.day) + n, { nx, nz, h, flags, snow } = t;
   t.doy = doy;
-  const { W, fast } = peakOf(t), f = snowOn(t.region.id, doy), field = fieldSnow(doy);
+  const { W, fast } = peakOf(t), f = snowOn(t.region.id, doy), field = fieldSnow(t.region.id, doy);
   for (let i = 0; i < snow.length; i++) snow[i] = f(W[i], h[i]);
   for (const [i, k] of fast) snow[i] = f(W[i], h[i], k);
   if (field > 0) for (let i = 0; i < snow.length; i++) if (flags[i] & F.SNOWFIELD && snow[i] < field) snow[i] = field;

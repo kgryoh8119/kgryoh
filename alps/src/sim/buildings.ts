@@ -6,6 +6,7 @@ import { FUJI_BLDS } from './fujihuts.ts';
 import { TAKAO_BLDS, TAKAO_GONE } from './takaohuts.ts';
 import { TANZAWA_BLDS } from './tanzawasan.ts';
 import { TANIGAWA_BLDS } from './ichinokura.ts';
+import { KISO_BLDS } from './kisohuts.ts';
 import { ROUTE_BLDS, ROUTE_DROP, ROUTE_HUTS, bldXZ } from './routehuts.ts';
 import { heightBase, insideHut, setHutFloor, trailDistAt, type HutBox, type Place, type Terrain } from './terrain.ts';
 
@@ -59,7 +60,7 @@ const FUJI_GONE: [number, number][] = [
 /** 富士山と高尾の、泊まれない建物（fujihuts.ts の FUJI_BLDS、takaohuts.ts の TAKAO_BLDS）。近くにある地図の外形と入れかえる */
 export function fujiBuildings(t: Terrain) {
   const takao = t.region.id !== 'fuji';
-  for (const own of Object.keys(t.region.id === 'tanzawa' ? TANZAWA_BLDS : t.region.id === 'tanigawa' ? TANIGAWA_BLDS : takao ? TAKAO_BLDS : FUJI_BLDS)) for (const b of t.sites?.boxes.get(own) ?? []) {
+  for (const own of Object.keys(t.region.id === 'tanzawa' ? TANZAWA_BLDS : t.region.id === 'tanigawa' ? TANIGAWA_BLDS : t.region.id === 'kisokoma' ? KISO_BLDS : takao ? TAKAO_BLDS : FUJI_BLDS)) for (const b of t.sites?.boxes.get(own) ?? []) {
     for (const o of bldsNear(t, b.x, b.z, 12)) if (!o.own && Math.hypot(o.x - b.x, o.z - b.z) < (takao ? 4 : Math.max(13, Math.min(b.hd, 20)))) t.blds.splice(t.blds.indexOf(o), 1);
     const { def } = b.info, hb = seat(t, { placeId: '', name: '', x: b.x, z: b.z, y: 0, yTop: 0, floor: 0, hw: b.hw, hd: b.hd, height: (def.fj?.eave ?? 2.4) + 0.5, rot: b.rot, roof: 0, annex: 2, own, label: def.fj?.thru ? (def.fj.form === 'gate' ? 'gate' : 'open') : 'alpine', block: b.info });
     hb.floor = b.floor;
@@ -159,9 +160,11 @@ export function pruneBuildings(t: Terrain) {
   t.blds = t.blds.filter((hb) => {
     if (t.huts.some((o) => Math.hypot(o.x - hb.x, o.z - hb.z) < Math.min(o.hw, o.hd) + Math.min(hb.hw, hb.hd))) return false;
     // 富士山：測った棟の表がある小屋のそばの、地図の外形（同じ小屋を 5〜10 m ずれて写したもの）は使わない
+    // 地図の建物のうち、空中写真では草木だけの所
+    if (t.region.id === 'kisokoma' && !hb.own && Math.hypot(2979 - hb.x, 3821 - hb.z) < 4) return false;
     if (t.region.id === 'fuji' && !hb.own && FUJI_GONE.some(([x, z]) => Math.hypot(x - hb.x, z - hb.z) < 4)) return false;
     if (t.region.id === 'fuji' && hb.label === 'lodge' && t.huts.some((o) => o.block && Math.hypot(o.x - hb.x, o.z - hb.z) < 17)) return false;
-    if (hb.own?.startsWith('fj:') || hb.own?.startsWith('tk:') || hb.own?.startsWith('tz:') || hb.own?.startsWith('tn:')) return true;
+    if (hb.own?.startsWith('fj:') || hb.own?.startsWith('tk:') || hb.own?.startsWith('tz:') || hb.own?.startsWith('tn:') || hb.own?.startsWith('km:')) return true;
     if (t.region.id === 'takao' && (TAKAO_GONE.some(([x, z]) => Math.hypot(x - hb.x, z - hb.z) < 3) || t.blds.some((o) => o.own?.startsWith('tk:') && Math.hypot(o.x - hb.x, o.z - hb.z) < Math.min(o.hw, o.hd) + Math.min(hb.hw, hb.hd)))) return false;
     // 壁のない屋根（あずまや・ホーム）と山門は、くぐれるので道の上でもよい
     return hb.label === 'open' || hb.label === 'gate' || trailGap(t, hb) > 0.9;

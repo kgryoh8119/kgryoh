@@ -559,7 +559,7 @@ export function buildTrailDetail(
       }
       else if (f === 2 && way[a]) {
         const w = way[a]!, h = w.hw ?? FORMS[w.form].hw;
-        if (w.form === 'plank') buildPlankStairs(sb, RA, a, b, surf, h); else if (w.form === 'rail') buildRailStairs(sb, RA, a, b, h, !!w.brown); else if (w.form === 'slat') buildSlatStairs(sb, RA, a, b, h, (k) => wf[k] > 0.5); else if (w.form === 'frame') buildFrameStairs(sb, RA, a, b, surf, h, !!w.fresh); else if (w.form === 'sleeper') buildSleeperStairs(sb, RA, a, b, h); else if (!stepped(a)) buildBoxStairs(sb, RA, a, b, surf, h, !!w.rail);
+        if (w.form === 'plank') buildPlankStairs(sb, RA, a, b, surf, h); else if (w.form === 'rail') buildRailStairs(sb, RA, a, b, h, !!w.brown); else if (w.form === 'slat') buildSlatStairs(sb, RA, a, b, h, (k) => !w.pipe && wf[k] > 0.5, w.pipe ? surf : undefined); else if (w.form === 'frame') buildFrameStairs(sb, RA, a, b, surf, h, !!w.fresh); else if (w.form === 'sleeper') buildSleeperStairs(sb, RA, a, b, h); else if (!stepped(a)) buildBoxStairs(sb, RA, a, b, surf, h, !!w.rail);
       }
       else if (f === 3 && way[a]) {
         const w = way[a]!;

@@ -9,6 +9,7 @@ import { hash2 } from '../sim/trees.ts';
 import { C, P0 } from './hutcolor.ts';
 import type { HutBuild } from './huts.ts';
 import { Carpenter, type Rect } from './routehuts.ts';
+import { KISO_FORMS } from './kisohuts.ts';
 
 type P3 = [number, number, number];
 type Side = 'F' | 'B' | 'L' | 'R';
@@ -484,7 +485,7 @@ const bunker: Draw = (K, k) => {
   const R = 2.3, cu = hu * 0.66, n = 12; for (let i = 0; i < n; i++) { const a = 0.25 + ((Math.PI - 0.5) * (i + 0.5)) / n; K.box((R * (Math.PI - 0.5)) / n + 0.06, 2.3, 0.2, cu + Math.cos(a) * R * 1.15, F + 1.05, hv + 0.35 + Math.sin(a) * R, mul(w, 1.08), 0, Math.PI / 2 - a); }
 };
 
-const FORMS: Record<NonNullable<FujiLook['form']>, Draw> = { house, chaya, open: openRoof, temple, gate, stupa, dome, agable, kuma, pergola, box: boxy, hogyo, miyama, barrel, eki, shiryo, center, bunker };
+const FORMS: Record<NonNullable<FujiLook['form']>, Draw> = { house, chaya, open: openRoof, temple, gate, stupa, dome, agable, kuma, pergola, box: boxy, hogyo, miyama, barrel, eki, shiryo, center, bunker, ...KISO_FORMS };
 export function takaoBlock(hb: HutBox, info: BlockInfo, t: Terrain): HutBuild {
   const K = new Carpenter(hb, t, info.front), k = info.def.fj!;
   return K.done(FORMS[k.form ?? 'house'](K, k) ?? undefined);

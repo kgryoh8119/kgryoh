@@ -5,7 +5,7 @@
 // - ケーブルカー・リフト・ロープウェイは動く（並べた物 1 組ずつ）
 import * as THREE from 'three';
 import { clamp, smoothstep } from '../sim/noise.ts';
-import { cablePos, rideHours } from '../sim/rides.ts';
+import { KOMA_ROPE, cablePos, rideHours } from '../sim/rides.ts';
 import { plazaD, ropeY, type Marks, type Rail, type Rope } from '../sim/landmarks.ts';
 import { S, heightBase, type HutBox, type Terrain } from '../sim/terrain.ts';
 import { hash2 } from '../sim/trees.ts';
@@ -243,6 +243,12 @@ function ropePost(b: Buf, r: Rope, i: number, t: Terrain) {
   if (r.kind === 'chair') {
     b.bar([p.x, y0, p.z], [p.x, p.top + 0.3, p.z], 0.2, STEEL);
     b.bar([p.x - nx * (g + 0.4), p.top + 0.2, p.z - nz * (g + 0.4)], [p.x + nx * (g + 0.4), p.top + 0.2, p.z + nz * (g + 0.4)], 0.12, STEEL);
+  } else if (r.tram) {
+    // 赤い鉄骨の塔：4 本の脚と、横と斜めの材
+    const RED = C(178, 48, 40), foot = (k: number, s: number, d: number): V3 => { const w = 3.4 - 1.9 * k; return [p.x + nx * s * w + dx * d * w, y0 + (p.top - y0) * k, p.z + nz * s * w + dz * d * w]; }, n = Math.max(3, Math.round((p.top - y0) / 6));
+    for (const s of [-1, 1]) for (const d of [-1, 1]) b.bar(foot(0, s, d), foot(1, s, d), 0.17, RED, 0.9);
+    for (let i = 0; i < n; i++) for (const [q, e] of [[[-1, -1], [1, -1]], [[1, -1], [1, 1]], [[1, 1], [-1, 1]], [[-1, 1], [-1, -1]]]) { const u = i / n, v = (i + 1) / n; b.bar(foot(v, q[0], q[1]), foot(v, e[0], e[1]), 0.08, RED, 0.85); b.bar(foot(u, q[0], q[1]), foot(v, e[0], e[1]), 0.06, RED, 0.8); }
+    b.bar([p.x - nx * (g + 1.4), p.top + 0.3, p.z - nz * (g + 1.4)], [p.x + nx * (g + 1.4), p.top + 0.3, p.z + nz * (g + 1.4)], 0.32, RED, 0.9);
   } else {
     // フニテルの支柱：太い鋼管の 2 本足と、上の腕木
     for (const s of [-1, 1]) b.bar([p.x + nx * s * 5.5, y0, p.z + nz * s * 5.5], [p.x + nx * s * 2.2, p.top, p.z + nz * s * 2.2], 0.5, WHITE, 0.85);
@@ -256,7 +262,7 @@ function ropePost(b: Buf, r: Rope, i: number, t: Terrain) {
 function cable(b: Buf, r: Rope, i: number, k: number, lod: 0 | 1) {
   const p = r.posts[i - 1], q = r.posts[i], l = Math.hypot(q.x - p.x, q.z - p.z) || 1, nx = -(q.z - p.z) / l, nz = (q.x - p.x) / l;
   const at = (u: number, o: number): V3 => [p.x + (q.x - p.x) * u + nx * o, ropeY(p, q, u), p.z + (q.z - p.z) * u + nz * o];
-  const offs = r.kind === 'gondola' ? [-r.gap / 2 - 1.6, -r.gap / 2 + 1.6, r.gap / 2 - 1.6, r.gap / 2 + 1.6] : [-r.gap / 2, r.gap / 2];
+  const offs = r.tram ? [-r.gap / 2 - 0.4, -r.gap / 2 + 0.4, r.gap / 2 - 0.4, r.gap / 2 + 0.4] : r.kind === 'gondola' ? [-r.gap / 2 - 1.6, -r.gap / 2 + 1.6, r.gap / 2 - 1.6, r.gap / 2 + 1.6] : [-r.gap / 2, r.gap / 2];
   for (const o of offs) b.bar(at(k / 6, o), at((k + 1) / 6, o), lod ? 0.03 : 0.07, STEEL_D, 0.8);
 }
 
@@ -497,12 +503,21 @@ export function createLandmarks(): Landmarks {
   let dikes: { x: number; z: number; ux: number; uz: number; L: number; nx: number; nz: number; ya: number; yb: number; r: number }[] = [];
 
   /** 乗り物の形（原点は索・レールの上。z が進む向き） */
-  function moverGeo(kind: 'chair' | 'gondola' | 'car') {
+  function moverGeo(kind: 'chair' | 'gondola' | 'car' | 'tram') {
     const b = new Buf(), X = (k: number): V3 => [k, 0, 0], Y = (k: number): V3 => [0, k, 0], Zz = (k: number): V3 => [0, 0, k];
     if (kind === 'chair') {
       b.bar([0, 0, 0], [0, -2.1, 0], 0.035, STEEL);
       b.box([0, -2.15, 0.1], X(0.55), Y(0.03), Zz(0.22), C(196, 150, 60), 1, true);
       b.box([0, -1.85, -0.14], X(0.55), Y(0.24), Zz(0.03), C(196, 150, 60), 0.9, true);
+    } else if (kind === 'tram') {
+      // 60 人乗りほどの大きな箱：上が白、下が緑。長い腕で索にぶら下がる
+      const G = C(58, 128, 92);
+      b.box([0, 0.12, 0], X(0.18), Y(0.16), Zz(1.7), STEEL_D); b.bar([0, 0, 0], [0, -2.3, 0], 0.13, STEEL_D);
+      b.box([0, -3.75, 0], X(1.45), Y(1.3), Zz(2.15), C(232, 234, 232), 1, true); b.box([0, -4.6, 0], X(1.47), Y(0.46), Zz(2.17), G);
+      for (const s of [-1, 1]) {
+        for (const c of [-1.05, 1.05]) b.quad([s * 1.465, -4.05, c - 0.92], [s * 1.465, -2.85, c - 0.92], [s * 1.465, -2.85, c + 0.92], [s * 1.465, -4.05, c + 0.92], GLASS);
+        b.quad([-1.25, -4.05, s * 2.165], [-1.25, -2.85, s * 2.165], [1.25, -2.85, s * 2.165], [1.25, -4.05, s * 2.165], GLASS);
+      }
     } else if (kind === 'gondola') {
       for (const s of [-1.6, 1.6]) b.bar([s, 0, 0], [s * 0.4, -1.3, 0], 0.08, STEEL_D);
       b.box([0, -2.6, 0], X(1.35), Y(1.25), Zz(1.6), C(214, 220, 222), 1, true);
@@ -554,7 +569,7 @@ export function createLandmarks(): Landmarks {
       return { q, mesh };
     });
     // 乗り物
-    const add = (kind: 'chair' | 'gondola' | 'car', P: { x: number; z: number }[], n: number, o: { rope?: Rope; rail?: Rail }) => {
+    const add = (kind: 'chair' | 'gondola' | 'car' | 'tram', P: { x: number; z: number }[], n: number, o: { rope?: Rope; rail?: Rail }) => {
       const cum = [0];
       for (let i = 1; i < P.length; i++) cum.push(cum[i - 1] + Math.hypot(P[i].x - P[i - 1].x, P[i].z - P[i - 1].z));
       const geo = moverGeo(kind), mk = (l: number, m: THREE.Material) => { const q = new THREE.InstancedMesh(geo, m, n); q.count = 0; q.layers.set(l); q.frustumCulled = false; q.visible = false; group.add(q); return q; };
@@ -562,7 +577,7 @@ export function createLandmarks(): Landmarks {
     };
     for (const r of M.ropes) {
       const L = r.posts.reduce((s, p, i) => (i ? s + Math.hypot(p.x - r.posts[i - 1].x, p.z - r.posts[i - 1].z) : 0), 0);
-      add(r.kind, r.posts, Math.max(2, Math.round((2 * L) / r.every)), { rope: r });
+      add(r.tram ? 'tram' : r.kind, r.posts, r.tram ? 2 : Math.max(2, Math.round((2 * L) / r.every)), { rope: r });
     }
     for (const r of M.rails) add('car', r.pts, 2, { rail: r });
   }
@@ -701,10 +716,22 @@ export function createLandmarks(): Landmarks {
         continue;
       }
       const tint = q.c ? C(...q.c) : null;
-      patch(q.x, q.z, q.r, (x, z, d) => { if (t.snow[cellOf(x, z)] > 0.15) return 0; tmp.copy(tint && q.kind === 'gravel' ? tint : q.kind === 'asphalt' ? asph : q.kind === 'gravel' ? grav : joint).multiplyScalar(0.95 + 0.1 * t.noiseA(x / 5, z / 5) + (q.kind === 'gravel' ? 0.14 * t.noiseB(x / 1.7, z / 1.7) : 0)); return edge(x, z, d); });
+      patch(q.x, q.z, q.r, (x, z, d) => { if (t.snow[cellOf(x, z)] > 0.15) return 0; tmp.copy(tint && q.kind === 'gravel' ? tint : q.kind === 'asphalt' ? asph : q.kind === 'gravel' || q.kind === 'stone' ? grav : joint).multiplyScalar(0.95 + 0.1 * t.noiseA(x / 5, z / 5) + (q.kind === 'gravel' ? 0.14 * t.noiseB(x / 1.7, z / 1.7) : 0)); return edge(x, z, d); });
       if (q.kind === 'asphalt' || q.kind === 'gravel' || t.snow[cellOf(q.x, q.z)] > 0.15) continue;
-      // 敷石：1.5 m 角、目地 5 cm。1 枚ごとに明るさを変える
       const sc = tint ?? (q.kind === 'brick' ? brick : slab);
+      if (q.kind === 'stone') {
+        // 大きさと形のふぞろいな平石：0.95 m の升の角をずらし、目地を砂で埋める
+        const w = 0.95, n = Math.ceil(q.r / w), i0 = Math.round(q.x / w), j0 = Math.round(q.z / w), K = (i: number, j: number): [number, number] => [(i + 0.52 * (hash2(i, j, 34) - 0.5)) * w, (j + 0.52 * (hash2(i, j, 35) - 0.5)) * w];
+        for (let j = j0 - n; j <= j0 + n; j++) for (let i = i0 - n; i <= i0 + n; i++) {
+          const c = [K(i, j), K(i + 1, j), K(i, j + 1), K(i + 1, j + 1)], mx = (c[0][0] + c[1][0] + c[2][0] + c[3][0]) / 4, mz = (c[0][1] + c[1][1] + c[2][1] + c[3][1]) / 4, e = edge(mx, mz, Math.hypot(mx - q.x, mz - q.z));
+          if (e < 0.45 || hash2(i, j, 36) > 0.5 + e * 0.45) continue;
+          const b0 = pos.length / 3, k = 0.82 + 0.3 * hash2(i, j, 33);
+          for (const [u, v] of c) { const x = mx + (u - mx) * 0.9, z = mz + (v - mz) * 0.9; pos.push(x, surf(x, z) + 0.03, z); nor.push(0, 1, 0); col.push(sc.r * k, sc.g * k, sc.b * k * 0.98, 1); }
+          idx.push(b0, b0 + 2, b0 + 3, b0, b0 + 3, b0 + 1);
+        }
+        continue;
+      }
+      // 敷石：1.5 m 角、目地 5 cm。1 枚ごとに明るさを変える
       const n = Math.ceil(q.r / st), i0 = Math.round(q.x / st), j0 = Math.round(q.z / st);
       for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) {
         const x = (i0 + i) * st, z = (j0 + j) * st;
@@ -734,11 +761,15 @@ export function createLandmarks(): Landmarks {
     still = clock === lastClock ? still + dt : 0; lastClock = clock;
     for (const v of movers) {
       const car = !!v.rail, len = v.len, H = rideHours(T.region.id, car ? 'cable' : v.rope!.kind, on.month, on.day, on.off), run = clock >= H[0] && clock < H[1];
-      if (run) v.s = (v.s + Math.min(dt, 0.1) * (car ? 2.8 : v.rope!.speed)) % (len * (car ? 2.4 : 2)); // ケーブルカーは片道 6 分ほど
+      if (run) v.s = (v.s + Math.min(dt, 0.1) * (car ? 2.8 : v.rope!.speed)) % (v.rope?.tram ? 4.32e5 : len * (car ? 2.4 : 2)); // ケーブルカーは片道 6 分ほど
       let a = 0, c = 0;
       for (let i = 0; i < v.n; i++) {
         let s: number, back: boolean;
-        if (car) {
+        if (v.rope?.tram) {
+          // 2 台がいつも反対の端にいる。1 台目はふもとの駅から（線は上の駅から始まる）
+          const f = still < 2 || !run ? cablePos(clock, H, { every: KOMA_ROPE.every(on.month, on.day), ride: KOMA_ROPE.ride * 60 }) : cablePos(v.s / v.rope.speed / 3600, [0, 24], { every: 9, ride: 7 });
+          s = clamp((i ? f : 1 - f) * len, 3, len - 3); back = !!i;
+        } else if (car) {
           // 2 両がつるべ式に入れ替わる。両端で少し止まる
           const w = v.s % (len * 2.4), f = still < 2 || !run ? cablePos(clock, H) * len : w < len ? w : w < len * 1.2 ? len : w < len * 2.2 ? len * 2.2 - w : 0;
           s = clamp(i ? len - f : f, 7, len - 7); back = false;
@@ -749,7 +780,7 @@ export function createLandmarks(): Landmarks {
         const P = car ? v.rail!.pts : v.rope!.posts, p = P[k - 1], q = P[k];
         const x = p.x + (q.x - p.x) * u, z = p.z + (q.z - p.z) * u;
         // 夜のあいだ、ロープウェイの箱は駅の中にしまう（リフトのいすは線に下がったまま）
-        if (Math.hypot(x - px, z - pz) > 2600 || (!run && !car && v.rope!.kind === 'gondola')) continue;
+        if (Math.hypot(x - px, z - pz) > 2600 || (!run && !car && v.rope!.kind === 'gondola' && !v.rope!.tram)) continue;
         const l = Math.hypot(q.x - p.x, q.z - p.z) || 1;
         let y: number, pitch = 0, off = 0;
         if (car) { const A = v.rail!.pts[k - 1], B = v.rail!.pts[k]; if (A.tunnel && B.tunnel) continue; y = A.y + (B.y - A.y) * u + 0.14; pitch = -Math.atan2(B.y - A.y, l); }

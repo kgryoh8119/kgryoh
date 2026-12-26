@@ -68,10 +68,10 @@ for (const R of PRACTICE) {
       expect(own.map((d) => d.name)).toEqual(R.id === 'tanzawa' ? ['塔ノ岳'] : []);
       expect(t.sites?.dems.map((d) => [d.x0, d.z0])).toEqual(own.map((d) => [d.x0, d.z0]));
       // 中央アルプスの小屋の敷地は、小屋を作るとき（指示書の5通目）に足す
-      if (R.id !== 'kisokoma') expect(t.sites?.boxes.size!).toBeGreaterThan(0);
+      expect(t.sites?.boxes.size!).toBeGreaterThan(0);
       const near = [...terracesOf(R.id), ...ROUTE_BLDS.filter((b) => b.region === R.id).map((b) => bldXZ(b, t.meta)), ...ROUTE_YARDS.filter((q) => q.region === R.id).map((q) => besideXZ(t.meta, q.at, q.off, q.on))];
       // 富士山は、小屋と五合目・山頂の建物の整地（tests/fujiroad.test.ts で確かめる）
-      if (R.id !== 'kisokoma') expect(t.sites!.pads.length).toBeGreaterThan(0);
+      expect(t.sites!.pads.length).toBeGreaterThan(0);
       // 高尾は、茶屋・お堂・駅などの建物と、金比羅台の広場の整地
       if (R.id === 'takao') near.push(...t.blds.filter((b) => b.own?.startsWith('tk:')), ...Object.keys(TAKAO_SITES).map((n) => placeByName(t, n)!), { x: (KINPIRA[1] - t.meta.lonW) * t.meta.mLon, z: (t.meta.latN - KINPIRA[0]) * t.meta.mLat });
       // 丹沢は、みやま山荘と丹沢山のトイレの整地

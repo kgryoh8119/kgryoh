@@ -179,7 +179,7 @@ export function buildTakaoBit(b: Buf, q: RouteBit, T: BitTools, near: boolean, w
     }
     case 'ishigaki': {
       const a = g(-L, 0), e = g(L, 0), rows = Math.max(1, Math.round(H / 0.36)), m = near ? 7 : 3;
-      for (let r = 0; r < rows; r++) for (let i = 0; i < m; i++) { const o = -L + (q.len * (i + 0.5 + (r & 1 ? 0.24 : -0.24))) / m; stone(b, P(o, a + ((e - a) * (o + L)) / q.len + (H * (r + 0.4)) / rows, -0.05 * r), (L / m) * 1.12, (H / rows) * 0.58, 0.26, q.yaw, shade(hash2(S, i, r + 20) < 0.3 ? MOSS : GRAN_D, 0.8 + 0.34 * hash2(S, i, r)), S + i * 7 + r * 31); }
+      for (let r = 0; r < rows; r++) for (let i = 0; i < m; i++) { const o = -L + (q.len * (i + 0.5 + (r & 1 ? 0.24 : -0.24))) / m; stone(b, P(o, a + ((e - a) * (o + L)) / q.len + (H * (r + 0.4)) / rows, -0.05 * r), (L / m) * 1.12, (H / rows) * 0.58, 0.26, q.yaw, shade(q.look === 'white' ? C(186, 180, 170) : hash2(S, i, r + 20) < 0.3 ? MOSS : GRAN_D, 0.8 + 0.34 * hash2(S, i, r)), S + i * 7 + r * 31); }
       return;
     }
     case 'dai': {

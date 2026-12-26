@@ -67,6 +67,11 @@ export const spanLifted = (se: Pick<SeasonDef, 'month' | 'day'>, lift: SpanDef['
 export interface Span extends SpanDef { x: number; z: number; dx: number; dz: number; len: number; y0: number; y1: number; reach: number; /** いまは外してある。沢は雪でうまり、その上を渡る */ off?: boolean; /** 外してあるが、沢に雪がない：河原へ下りて、石づたいに渡る */ dry?: boolean; /** 沢の底の高さ */ low: number; /** 橋へ寄せる前の、車の道の線 */ lane?: UV[] }
 
 const DEFS: Record<string, SpanDef[]> = {
+  // 千畳敷カールの、白い石の沢を渡る 2 つの短い板の橋。位置は空中写真、形は推定
+  kisokoma: [
+    { name: '', style: 'plank', a: [35.779416, 137.812722], b: [35.779468, 137.812698], w: 1.5, up: [0.1, 0.1], rail: [0, 0], bed: { u: 3, k: 0.3, half: 1.1, bank: 2.6, deep: 0.7, reach: 12 }, from: [-3, 0], to: [9, 0] },
+    { name: '', style: 'plank', a: [35.779537, 137.813514], b: [35.779591, 137.813482], w: 1.5, up: [0.1, 0.1], rail: [0, 0], bed: { u: 3.3, k: -0.3, half: 1.1, bank: 2.6, deep: 0.7, reach: 12 }, from: [-3, 0], to: [9.6, 0] },
+  ],
   alps: [
     { name: '', style: 'plank', a: [36.2626525, 137.6872302], b: [36.2627522, 137.6873254], w: 2.8, up: [0.12, 0.3], rail: [0, 0], bed: { u: 8, k: 0, half: 2.6, bank: 5.6, deep: 0.7, reach: 12 }, from: [-3, 0.2], to: [16, 0] },
     { name: '', style: 'plank', a: [36.2658695, 137.6902551], b: [36.2659344, 137.6902161], w: 2.8, up: [0.32, 0.4], rail: [0, 0], bed: { u: 4, k: 0, half: 1.5, bank: 3.1, deep: 0.7, reach: 10 }, from: [-3, 0], to: [11, 0] },

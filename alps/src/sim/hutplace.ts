@@ -7,6 +7,7 @@ import { FUJI_BLDS, FUJI_SITES } from './fujihuts.ts';
 import { KINPIRA, TAKAO_BLDS, TAKAO_SITES } from './takaohuts.ts';
 import { TANZAWA_BLDS, TANZAWA_SITES } from './tanzawasan.ts';
 import { TANIGAWA_BLDS } from './ichinokura.ts';
+import { KISO_BLDS, KISO_SITES } from './kisohuts.ts';
 import { ICHINOKURA_YARDS } from './ichiyards.ts';
 import { hutSite, HELIPADS, type HutSite, type SiteBlock, type SiteDeck, type SiteYard, type YardEdge } from './hutsites.ts';
 
@@ -327,6 +328,7 @@ export function prepareHutSites(meta: { lonW: number; latN: number; mLon: number
     if (region === 'takao') fujiPads([TAKAO_SITES, TAKAO_BLDS]);
     if (region === 'tanzawa') fujiPads([TANZAWA_SITES, TANZAWA_BLDS]);
     if (region === 'tanigawa') fujiPads([TANIGAWA_BLDS]);
+    if (region === 'kisokoma') fujiPads([KISO_SITES, KISO_BLDS]);
     routePads();
     return S;
   }

@@ -5,13 +5,14 @@ import { hash2 } from '../sim/trees.ts';
 import type { BoardLook, RouteBit } from '../sim/routebits.ts';
 import type { Buf } from './landmarks.ts';
 import { buildTakaoBit } from './takaobits.ts';
+import { buildKisoBit } from './kisobits.ts';
 import { patchMaterial } from './shared.ts';
 
 type V3 = [number, number, number];
 type Surf = (x: number, z: number) => number;
 const C = (r: number, g: number, b: number) => new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
 const WOOD = C(134, 110, 84), WOOD_D = C(98, 78, 58), LOG = C(142, 116, 88), CUT = C(188, 162, 126), STEEL = C(150, 154, 156), STEEL_D = C(104, 108, 110), GRANITE = C(172, 168, 160), CONC = C(166, 164, 158);
-const ROCK = C(146, 142, 134), ROCK2 = C(122, 116, 108), PAINT = C(238, 238, 232), WET = C(96, 128, 142);
+const PALE_ROCK = C(186, 180, 170), ROCK = C(146, 142, 134), ROCK2 = C(122, 116, 108), PAINT = C(238, 238, 232), WET = C(96, 128, 142);
 
 /** 物の向きの座標：o 正面に向かって横（右が +）、h 高さ、d 正面へ */
 function frame(q: RouteBit) {
@@ -30,6 +31,7 @@ const BOARD: Record<BoardLook, { bg: string; ink: string; frame: THREE.Color }> 
   yellow: { bg: '#e2bc3c', ink: '#26241f', frame: C(120, 100, 60) }, red: { bg: '#a23b2c', ink: '#f2cf3e', frame: C(150, 56, 44) },
   log: { bg: '#8a6a48', ink: '#f2ede2', frame: C(122, 96, 70) },
   net: { bg: '#201e1c', ink: '#f2efe6', frame: C(40, 38, 35) }, flower: { bg: '#8d8f8c', ink: '#1d1c1a', frame: C(140, 138, 130) },
+  enji: { bg: '#6e2b2a', ink: '#f4ece0', frame: C(96, 42, 40) }, dark: { bg: '#3a2a20', ink: '#d8b45a', frame: C(70, 52, 40) }, rust: { bg: '#7a4a30', ink: '#f2ede2', frame: C(122, 74, 48) },
   gray: { bg: '#8d8f8c', ink: '#1d1c1a', frame: C(122, 58, 42) }, black: { bg: '#201e1c', ink: '#f2efe6', frame: C(40, 38, 35) },
 };
 /** 字を書いた平たい岩：手前と奥のふちの高さ、奥行きの半分（m） */
@@ -155,7 +157,7 @@ export function buildRouteBit(b: Buf, q: RouteBit, surf: Surf, near: boolean, wi
       return;
     }
     case 'boulder': {
-      const r = L, c = y > 3000 ? C(108, 84, 78) : C(82, 76, 76), lo = Math.min(g(-r, 0), g(r, 0), g(0, r), g(0, -r));
+      const r = L, c = q.look === 'white' ? C(188, 182, 172) : y > 3000 ? C(108, 84, 78) : C(82, 76, 76), lo = Math.min(g(-r, 0), g(r, 0), g(0, r), g(0, -r));
       // 角ばった、頭の平たくない岩：すそ・肩・頂の輪をずらして張る
       const n = 7, R = (i: number, k: number): V3 => { const j = i % n, a = ((j + 0.5 * k + 0.7 * hash2(S, j, k + 10)) / n) * Math.PI * 2, m = r * [1, 0.94, 0.46][k] * (0.74 + 0.42 * hash2(S, j, k + 14)); return P(Math.cos(a) * m + r * 0.16 * k * (hash2(S, 5, 5) - 0.5), lo + r * [-0.25, 0.62, 1.22][k] * (k ? 0.8 + 0.4 * hash2(S, j, k + 18) : 1), Math.sin(a) * m * 0.82); }, tone = (i: number, k: number) => shade(c, 0.78 + 0.4 * hash2(S, i, k + 22));
       for (let i = 0; i < n; i++) { for (const k of [0, 1]) b.quad(R(i, k), R(i, k + 1), R(i + 1, k + 1), R(i + 1, k), tone(i, k)); if (i > 0 && i < n - 1) b.tri(R(0, 2), R(i + 1, 2), R(i, 2), tone(i, 3), 1.05); }
@@ -541,9 +543,9 @@ export function buildRouteBit(b: Buf, q: RouteBit, surf: Surf, near: boolean, wi
     }
     case 'gabion': {
       // ふとんかご：金網の箱に、丸みのある石を詰めて並べる。道の側は低く、沢の側は下まで
-      const top = Math.max(g(-L, 0.9), g(L, 0.9)) + 0.18, lo = Math.min(g(-L, -0.5), g(0, -0.5), g(L, -0.5)) - 0.35, hd = 0.45, rows = Math.max(2, Math.ceil((top - lo) / 0.24)), rh = (top - lo) / rows;
-      b.box(P(0, (top + lo) / 2 - 0.05, 0), side(L - 0.06), up((top - lo) / 2 - 0.08), fwd(hd - 0.08), shade(ROCK2, 0.55));
-      const m = near ? 11 : 6, put = (o: number, h: number, d: number, k: number) => { const w = q.len / m; stone(b, P(o + (hash2(S, k, 5) - 0.5) * 0.07, h, d), w * (0.4 + 0.12 * hash2(S, k, 6)), rh * (0.4 + 0.12 * hash2(S, k, 4)), 0.12, q.yaw + (hash2(S, k, 7) - 0.5) * 0.7, shade(hash2(S, k, 8) < 0.35 ? ROCK2 : ROCK, 0.6 + 0.48 * hash2(S, k, 9)), S + k); };
+      const rust = q.look === 'rust', top = rust ? Math.max(g(-L, 0.4), g(L, 0.4)) + 0.3 : Math.max(g(-L, 0.9), g(L, 0.9)) + 0.18, lo = Math.min(g(-L, -0.5), g(0, -0.5), g(L, -0.5)) - 0.35, hd = 0.45, rows = Math.max(2, Math.ceil((top - lo) / 0.24)), rh = (top - lo) / rows;
+      b.box(P(0, (top + lo) / 2 - 0.05, 0), side(L - 0.06), up((top - lo) / 2 - 0.08), fwd(hd - 0.08), shade((rust ? PALE_ROCK : ROCK2), 0.55));
+      const m = rust ? 5 : near ? 11 : 6, put = (o: number, h: number, d: number, k: number) => { const w = q.len / m; stone(b, P(o + (hash2(S, k, 5) - 0.5) * 0.07, h, d), w * (0.4 + 0.12 * hash2(S, k, 6)), rh * (0.4 + 0.12 * hash2(S, k, 4)), 0.12, q.yaw + (hash2(S, k, 7) - 0.5) * 0.7, shade(hash2(S, k, 8) < 0.35 ? ROCK2 : rust ? PALE_ROCK : ROCK, 0.6 + 0.48 * hash2(S, k, 9)), S + k); };
       for (let r = 0; r < rows; r++) for (let i = 0; i < m; i++) {
         const o = -L + (q.len * (i + 0.5 + (r & 1 ? 0.22 : -0.22) * (i && i < m - 1 ? 1 : 0))) / m, h = lo + rh * (r + 0.5);
         put(o, h, -hd + 0.1, r * 40 + i);
@@ -551,7 +553,7 @@ export function buildRouteBit(b: Buf, q: RouteBit, surf: Surf, near: boolean, wi
       }
       if (near) for (let i = 0; i < m; i++) for (const d of [-0.2, 0.02, 0.22]) put(-L + (q.len * (i + 0.5)) / m, top - rh * 0.4, d, 900 + i * 3 + Math.round(d * 10));
       // 金網のふちと、縦横の線
-      const wire = shade(STEEL, 0.8), r1 = near ? 0.007 : 0.012;
+      const wire = rust ? C(128, 74, 48) : shade(STEEL, 0.8), r1 = near ? 0.007 : 0.012;
       for (const d of [-hd - 0.02, hd + 0.02]) { b.bar(P(-L, top, d), P(L, top, d), r1 * 1.6, wire); for (const o of [-L, 0, L]) b.bar(P(o, d < 0 ? lo : top - 0.6, d), P(o, top, d), r1 * 1.6, wire); }
       for (const o of [-L, L]) b.bar(P(o, top, -hd), P(o, top, hd), r1 * 1.6, wire);
       if (near) { for (let h = lo + 0.3; h < top - 0.08; h += 0.24) b.bar(P(-L, h, -hd - 0.025), P(L, h, -hd - 0.025), r1, wire); for (let o = -L + 0.25; o < L; o += 0.25) b.bar(P(o, lo + 0.2, -hd - 0.025), P(o, top, -hd - 0.025), r1, wire); }
@@ -595,7 +597,7 @@ export function buildRouteBit(b: Buf, q: RouteBit, surf: Surf, near: boolean, wi
         b.quad(G(Math.cos(a0) * ri, Math.sin(a0) * ri), G(Math.cos(a0) * r(a0), Math.sin(a0) * r(a0)), G(Math.cos(a1) * r(a1), Math.sin(a1) * r(a1)), G(Math.cos(a1) * ri, Math.sin(a1) * ri), PAINT);
       }
     }
-    default: buildTakaoBit(b, q, { P, g, side, fwd, stone, seed: S }, near, winter);
+    default: { const T = { P, g, side, fwd, stone, seed: S }; if (!buildKisoBit(b, q, T, near)) buildTakaoBit(b, q, T, near, winter); }
   }
 }
 
@@ -648,6 +650,11 @@ function signOf(q: RouteBit): { mesh: Sign; y: number; d: number } | null {
     mat.transparent = true; mat.alphaTest = 0.35; mat.polygonOffset = true; mat.polygonOffsetFactor = -2;
     return { mesh: new THREE.Mesh(new THREE.PlaneGeometry(q.len, Math.min(len, q.len * 0.31)).rotateX(-Math.atan2(2 * D, LETTER.hi - LETTER.lo)), mat), y: (LETTER.lo + LETTER.hi) / 2 + 0.012, d: 0.006 };
   }
+  if (q.kind === 'senjo') return { mesh: new THREE.Mesh(new THREE.PlaneGeometry(q.len + 0.3, 0.5), canvas(768, 110, (g) => { g.fillStyle = '#857d72'; g.fillRect(0, 0, 768, 110); g.fillStyle = '#f0ece2'; g.font = `bold 84px ${FONT}`; g.fillText([...(q.text ?? '')].join(' '), 384, 58); }, 'rb-senjo')), y: 1.42, d: 0.104 };
+  if (q.kind === 'hyochu') {
+    const t = [...(q.text ?? '')];
+    return { mesh: new THREE.Mesh(new THREE.PlaneGeometry(0.24, 1.8), canvas(72, 540, (g) => { g.fillStyle = '#cdbf9f'; g.fillRect(0, 0, 72, 540); g.fillStyle = '#1f1b16'; const s = Math.min(64, 520 / t.length); g.font = `bold ${s * 0.92}px ${FONT}`; t.forEach((c, i) => g.fillText(c, 36, 270 + (i - (t.length - 1) / 2) * s)); }, 'rb-hyochu')), y: 1.3, d: 0.134 };
+  }
   if (q.kind === 'trisign') {
     // 三角の板に収まるように、上は小さく 2 行
     const mat = canvas(512, 224, (g) => { g.fillStyle = '#866e54'; g.fillRect(0, 0, 512, 224); g.fillStyle = '#f2ede0'; g.font = `bold 62px ${FONT}`; g.fillText('丹沢大山', 256, 62); g.font = `bold 86px ${FONT}`; g.fillText('国定公園', 256, 160); }, 'rb-tri');
@@ -690,7 +697,7 @@ function signOf(q: RouteBit): { mesh: Sign; y: number; d: number } | null {
   return null;
 }
 
-const LETTERED = new Set<RouteBit['kind']>(['disc', 'letters', 'num', 'guide', 'board', 'stick', 'mark', 'nobori', 'postbox', 'natural', 'trisign', 'treetag']);
+const LETTERED = new Set<RouteBit['kind']>(['disc', 'letters', 'num', 'guide', 'board', 'stick', 'mark', 'nobori', 'postbox', 'natural', 'trisign', 'treetag', 'senjo', 'hyochu']);
 /** 近くの字の板を、作ったり片付けたりする */
 export class RouteSigns {
   private live = new Map<RouteBit, Sign>();

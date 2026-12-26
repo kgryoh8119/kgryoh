@@ -7,6 +7,8 @@ import { bareAt } from './bare.ts';
 import { inTentSite, tentAreas, tentSpots } from './tents.ts';
 import { polyDist, yardPlanY } from './hutplace.ts';
 import { onSummitThing } from './summits.ts';
+import { plazaD } from './landmarks.ts';
+import { smoothstep } from './noise.ts';
 
 /** 中心・向き・半分の幅と長さ（0 なら円）・外へ広げる幅（m） */
 interface Zone { x: number; z: number; c: number; s: number; hw: number; hd: number; m: number; /** 輪郭のあるテント場 */ poly?: [number, number][] }
@@ -66,6 +68,8 @@ export function yardAt(t: Terrain, x: number, z: number): number {
   let k = bareAt(t, x, z);
   // 石垣で囲んだ庭（すぐ外の斜面にはハイマツが生える）
   for (const y of t.sites?.yards ?? []) if (x > y.box[0] - 3 && z > y.box[1] - 3 && x < y.box[2] + 3 && z < y.box[3] + 3 && (polyDist(y.poly, x, z) < 0.6 || yardPlanY(t.sites, x, z) !== null)) return 1;
+  // 平石を敷いた広場（千畳敷の池のわき）
+  if (t.region.id === 'kisokoma') for (const q of t.marks?.plazas ?? []) if (q.kind === 'stone' && Math.abs(x - q.x) < q.r && Math.abs(z - q.z) < q.r) k = Math.max(k, smoothstep(-0.8, 0.4, plazaD(q, x, z)));
   for (const q of g.get(keyOf(x, z)) ?? []) {
     if (k >= 1) break;
     const dx = x - q.x, dz = z - q.z;

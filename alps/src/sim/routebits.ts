@@ -8,6 +8,7 @@ import { fujiBits } from './fujiroad.ts';
 import { takaoBits, takaoSolid } from './takaoroad.ts';
 import { tanzawasanBits } from './tanzawasan.ts';
 import { ichinokuraBits } from './ichinokura.ts';
+import { kisoBits, kisoSolid } from './kisoroad.ts';
 
 /** 緯度・経度と、登りの向き（方位、度） */
 type At = readonly [lat: number, lon: number, az: number];
@@ -66,10 +67,12 @@ const PAINT_RUNS: [a: [number, number], b: [number, number], gap: number, all?: 
  * sekihi 石碑　sharin 石の玉の柱　ishimon 石の門　tamagaki 石の柵　ishigaki 低い石積み　kuruma 車止め　guard ガードレール　lamp 街灯　benchi 水色のベンチ　kirikabu 切り株のいす　koro 香炉　dai 丸い石積みの台　iwaya 岩の洞　kurosaku 黒い板塀　tobi 沢の飛び石（h 流れの幅）
  * yuka 木のデッキ（h 奥行き）　mokusaku 縦格子の木の柵　rokkaku 低い六角のベンチ　table 机とベンチ　kitsune 白いきつね */
 export type TakaoBitKind = 'toro' | 'jomon' | 'hashira' | 'fuda' | 'jizo' | 'tako' | 'tenchu' | 'tengu' | 'osugi' | 'tanuki' | 'sekihi' | 'sharin' | 'ishimon' | 'tamagaki' | 'ishigaki' | 'kuruma' | 'guard' | 'lamp' | 'benchi' | 'kirikabu' | 'koro' | 'dai' | 'iwaya' | 'kurosaku' | 'tobi' | 'yuka' | 'mokusaku' | 'rokkaku' | 'table' | 'kitsune';
-export type RouteBitKind = TakaoBitKind | 'rope' | 'rail' | 'ifence' | 'crib' | 'steel' | 'steps' | 'pave' | 'torii' | 'koma' | 'lantern' | 'boulder' | 'disc' | 'letters' | 'brace' | 'pegs' | 'ring' | 'blades' | 'gate' | 'net' | 'trisign' | 'depot' | 'falls' | 'statue' | 'treetag' | 'relief' | 'stake' | 'stick' | 'seat' | 'desk' | 'board' | 'mark' | 'nobori' | 'postbox' | 'sankaku' | 'logrow' | 'cable' | 'num' | 'low' | 'log' | 'pillar' | 'guide' | 'fence' | 'tap' | 'gabion' | 'wall' | 'plank' | 'paint' | 'cairn' | 'pylon' | 'drum' | 'natural' | 'dial' | 'spring' | 'stump';
+/** 千畳敷の看板・白木の標柱・丸太の鳥居・動物の形に見える岩（kisoroad.ts） */
+export type KisoBitKind = 'senjo' | 'hyochu' | 'marutorii' | 'ottosei';
+export type RouteBitKind = TakaoBitKind | KisoBitKind | 'rope' | 'rail' | 'ifence' | 'crib' | 'steel' | 'steps' | 'pave' | 'torii' | 'koma' | 'lantern' | 'boulder' | 'disc' | 'letters' | 'brace' | 'pegs' | 'ring' | 'blades' | 'gate' | 'net' | 'trisign' | 'depot' | 'falls' | 'statue' | 'treetag' | 'relief' | 'stake' | 'stick' | 'seat' | 'desk' | 'board' | 'mark' | 'nobori' | 'postbox' | 'sankaku' | 'logrow' | 'cable' | 'num' | 'low' | 'log' | 'pillar' | 'guide' | 'fence' | 'tap' | 'gabion' | 'wall' | 'plank' | 'paint' | 'cairn' | 'pylon' | 'drum' | 'natural' | 'dial' | 'spring' | 'stump';
 /** yaw は正面の向き（道の側）。長い物（len）は、正面に向かって横に長い */
 export interface RouteBit { /** 板の下の、ルートの色の帯 */ band?: string; /** この小屋が開いている日だけ出す */ hut?: string; kind: RouteBitKind; x: number; z: number; yaw: number; len: number; text?: string; /** 壁に掛けた板（柱なし） */ hang?: boolean; /** 板の地の色 */ look?: BoardLook; /** 板の高さ（m）と、まん中の地面からの高さ */ h?: number; up?: number; /** ケーブル：両端の標高 */ y0?: number; y1?: number }
-export type BoardLook = 'green' | 'brown' | 'wood' | 'white' | 'yellow' | 'red' | 'warn' | 'plate' | 'gray' | 'black' | 'log' | /** 丹沢の鹿柵の黒い網・花びらの形の碑 */ 'net' | 'flower';
+export type BoardLook = 'green' | 'brown' | 'wood' | 'white' | 'yellow' | 'red' | 'warn' | 'plate' | 'gray' | 'black' | 'log' | /** 丹沢の鹿柵の黒い網・花びらの形の碑 */ 'net' | 'flower' | /** えんじ色の注意板・焦げ茶に金の字・さびた金網 */ 'enji' | 'dark' | 'rust';
 
 interface Def { hut?: string; /** 道の曲がりに沿って置く（on は道の上の距離） */ bend?: boolean; kind: RouteBitKind; at: At; /** 登りで右へ（負は左へ、m） */ off: number; /** 登りの先へ（m） */ on?: number; len?: number; text?: string; hang?: boolean; /** 正面を道の向きにそろえる（門柱・渡し板） */ along?: boolean; /** 正面の方位（度）。なければ道の側 */ face?: number; look?: BoardLook; h?: number; up?: number }
 const DEFS: Record<string, Def[]> = {
@@ -303,7 +306,7 @@ export function bitSolid(q: RouteBit): [hw: number, hd: number] | null {
     case 'boulder': return [q.len * 0.4, q.len * 0.4];
     case 'stake': case 'disc': return [0.05, 0.05];
     case 'letters': return [q.len / 2, 0.45];
-    default: return takaoSolid(q) ?? null;
+    default: return takaoSolid(q) ?? kisoSolid(q) ?? null;
   }
 }
 
@@ -321,6 +324,7 @@ export function routeBits(t: Terrain): RouteBit[] {
   if (R === 'takao') return takaoBits(t);
   if (R === 'tanzawa') out.push(...tanzawasanBits(t));
   if (R === 'tanigawa') out.push(...ichinokuraBits(t));
+  if (R === 'kisokoma') out.push(...kisoBits(t));
   const free = (x: number, z: number) => !t.huts.some((h) => insideHut(h, x, z, 0.6)) && !bldsNear(t, x, z, 1).some((h) => insideHut(h, x, z, 0.6));
   for (const q of DEFS[R] ?? []) {
     const p = q.kind === 'gabion' || q.bend ? along(t, q) : besideXZ(t.meta, q.at, q.off, q.on);

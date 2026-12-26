@@ -49,6 +49,26 @@ const TAKAO_PLANK: [Sure, string, SourceId[]] = ['estimated', '新ハイキン�
 const TAKAO_BRIDGE: [Sure, string, SourceId[]] = ['estimated', '沢に短い橋があることと場所は、地図の道と沢の交わる所から。橋だけを大きく写した写真が見つからないので、沢の幅に合わせた木の橋にした。形・幅・手すりは推定', ['osm', 'dem1']];
 const SPAN_AT: Record<string, [Sure, string, SourceId[]]> = { 稲荷山コースの入口の橋: TAKAO_BRIDGE, 大山橋: TAKAO_BRIDGE, '新ハイキングコースの板橋（下）': TAKAO_PLANK, '新ハイキングコースの板橋（上）': TAKAO_PLANK, 烏帽子沢の丸太の橋: LOG_BRIDGE, 笠原沢の丸太の橋: LOG_BRIDGE, '胸突八丁の上の桟橋（手前）': NAGA_PIER, '胸突八丁の上の桟橋（先）': NAGA_PIER,
   '焼岳の上高地側の、かれ沢の板の橋': ['verified', '水のない沢に、手すりのない横板の橋が渡ることと場所は、記録 3 件の写真の座標（10 m 以内でそろう）と 1 m 標高から。長さ 約 10 m と幅は推定', ['yamap', 'dem1']] };
+/** 中央アルプス：カールの道・建物・道ばたの物（kisohuts.ts・kisoroad.ts・ways.ts） */
+const KISO_BRIDGE: [Sure, string, SourceId[]] = ['estimated', '白い石の沢を道が渡る所は、空中写真と 1 m 標高から（確か）。橋の形・長さ・幅と、手すりがないことは推定', ['photo', 'dem1']];
+const WAY_KISO: Record<string, Row> = {
+  '八丁坂のいちばん上の、鉄パイプの枠の階段': ['八丁坂のいちばん上の、鉄パイプの枠の階段', 'verified', '乗越浄土のすぐ下に、鉄の手すりの付いた板の階段があることは記録の写真から。長さと段の数は推定', ['yamap', 'dem1']],
+  八丁坂の石と丸太の急な段: ['八丁坂の石と丸太の急な段', 'verified', '白い角石と横の丸太の段、緑のロープと杭が続くことは記録の写真から。道の線と傾きは空中写真と 1 m 標高から。段の数は推定', ['yamap', 'photo', 'dem1']],
+};
+const HUT_KISO: Record<string, Row> = {
+  ホテル千畳敷: ['ホテル千畳敷', 'verified', '折れ曲がった棟の位置・向き・大きさ（±1.5 m）は空中写真、床の標高（約 2,644 m）は 1 m 標高、サーモン色の壁・赤い屋根・ガラスの 1 階・板のテラスは記録の写真から。軒の高さ、窓の数、テラスの物の数は推定', ['photo', 'dem1', 'yamap']],
+  'km:eki': ['千畳敷駅', 'verified', '棟の位置と大きさは空中写真、灰色の屋根と、ゴンドラが入る東の大きな口は記録の写真から。階の高さと窓は推定', ['photo', 'yamap']],
+  'km:yashiro': ['信州駒ヶ岳神社', 'verified', '社の場所（±2 m）は空中写真、灰色の金属の屋根、格子戸、斜めの支え棒、丸太の鳥居、石畳、白木の標柱は記録の写真から。寸法は推定。神紋は描いていない', ['photo', 'yamap']],
+};
+const BIT_KISO: Partial<Record<RouteBitKind, Row>> = {
+  senjo: ['千畳敷カールの看板', 'estimated', '左右の高さの違う灰色の柱、太い横板、足もとの丸太と石は記録の写真から。高さ（約 2.4 m）は人の背丈から測った推定。場所は ±5 m。字の形は写していない', ['yamap']],
+  marutorii: ['信州駒ヶ岳神社の鳥居', 'estimated', '皮をむいた丸太だけの鳥居は記録の写真から。寸法は推定', ['yamap']],
+  gabion: ['八丁坂の石のかご', 'estimated', '赤くさびた金網に石を詰めたかごが、登りの左に並ぶことは記録の写真から。始まりと終わり、大きさは推定', ['yamap']],
+  ishigaki: ['八丁坂の石積み', 'estimated', '登りの左の石積みは記録の写真から。始まりと終わり、高さは推定', ['yamap']],
+  ottosei: ['オットセイ岩', 'estimated', '頭をもたげた動物のように見える岩が八丁坂にあることは記録の写真から。場所（道の右、坂のまん中あたり）と大きさは推定', ['yamap']],
+  guide: ['千畳敷の案内図', 'estimated', '木の額の案内図があることは記録の写真から。絵は描いていない。場所は推定', ['yamap']],
+  low: ['剣ヶ池の長いす', 'estimated', '池のわきに低い長いすがあることは記録の写真から。数と場所は推定', ['yamap']],
+};
 /** 短い橋（spans.ts） */
 const SPAN_NOTE: Record<SpanStyle, [Sure, string, SourceId[]]> = {
   ichi: ['verified', '両端の位置と長さ 24 m は地図から。床の標高 1706.3 m（±0.3 m）と、沢のいちばん低い所（手前の端から 17 m）は 1 m 標高から。横板の床、低い丸太の手すり、外へ張り出した控え、コンクリートの橋台は 2024〜2026 年の写真から。幅と手すりの高さは推定', ['osm', 'dem1', 'pics']],
@@ -461,15 +481,21 @@ function all(t: Terrain): Omit<Evidence, 'd'>[] {
   const out: Omit<Evidence, 'd'>[] = [];
   const put = (x: number, z: number, [name, sure, text, from]: Row) => out.push({ name, sure, text, from, x, z });
   const ll = (lat: number, lon: number) => { const [x, z] = fromLonLat(t, lon, lat); return { x, z }; };
-  for (const s of t.spans) { const e = SPAN_AT[s.name] ?? SPAN_NOTE[s.style]; put(...spanXZ(s, s.len / 2, 0), [s.name || '徳沢の沢の橋', ...e]); }
-  for (const w of t.ways) if (w.form !== 'path') { const p = wayPoint(t, w, 0.5); put(p.x, p.z, WAY_SURE[w.name] ?? WAY_NABEWARI[w.name] ?? WAY_TANIGAWA[w.name] ?? (/^西黒尾根の.つ目の鎖場/.test(w.name) ? CHAIN3 : null) ?? [w.name, 'estimated', '階段・木道・岩の形と、並ぶ順は記録の写真から。区間の端は 30〜80 m ずれている可能性がある。幅と段の高さは推定', ['yamap', 'pics']]); }
+  for (const s of t.spans) { const kiso = t.region.id === 'kisokoma', e = kiso ? KISO_BRIDGE : SPAN_AT[s.name] ?? SPAN_NOTE[s.style]; put(...spanXZ(s, s.len / 2, 0), [s.name || (kiso ? 'カールの沢の板の橋' : '徳沢の沢の橋'), ...e]); }
+  for (const w of t.ways) if (w.form !== 'path') { const p = wayPoint(t, w, 0.5); put(p.x, p.z, WAY_KISO[w.name] ?? WAY_SURE[w.name] ?? WAY_NABEWARI[w.name] ?? WAY_TANIGAWA[w.name] ?? (/^西黒尾根の.つ目の鎖場/.test(w.name) ? CHAIN3 : null) ?? [w.name, 'estimated', '階段・木道・岩の形と、並ぶ順は記録の写真から。区間の端は 30〜80 m ずれている可能性がある。幅と段の高さは推定', ['yamap', 'pics']]); }
   for (const b of t.blds) if (b.own && (OWN[b.own] ?? OWN_ENZAN[b.own])) put(b.x, b.z, OWN[b.own] ?? OWN_ENZAN[b.own]);
   if (t.region.id === 'fuji') for (const n of Object.keys(FUJI_SITES)) { const p = placeByName(t, n); if (p) put(p.x, p.z, HUT_FUJI); }
   if (t.region.id === 'fuji') for (const [k, row] of Object.entries(OWN_FUJI)) { const b = t.blds.find((q) => q.own === `fj:${k}`); if (b) put(b.x, b.z, row); }
   if (t.region.id === 'takao') { for (const n of Object.keys(TAKAO_SITES)) { const p = placeByName(t, n); if (p) put(p.x, p.z, HUT_TAKAO); } for (const b of t.blds) if (b.own?.startsWith('tk:') && b.own !== 'tk:kinpira') put(b.x, b.z, HUT_TAKAO); put(...Object.values(ll(...KINPIRA)) as [number, number], ['金比羅台の広場', 'estimated', '東西に平らな所の場所と高さは 1 m 標高から。土の広場、東の見晴らし、低い木の柵、案内板、厚い板の机とベンチ、竹垣の奥の社と鳥居があることは案内から。並び方・数・大きさは推定', ['dem1', 'pics']]); }
   if (t.region.id === 'tanzawa') { const p = placeByName(t, 'みやま山荘'), b = t.blds.find((q) => q.own === 'tz:wc'); if (p) put(p.x, p.z, HUT_TANZAWASAN.みやま山荘); if (b) put(b.x, b.z, HUT_TANZAWASAN['tz:wc']); }
+  if (t.region.id === 'kisokoma') {
+    const p = placeByName(t, 'ホテル千畳敷'); if (p) put(p.x, p.z, HUT_KISO.ホテル千畳敷);
+    for (const b of t.blds) if (b.own && HUT_KISO[b.own]) put(b.x, b.z, HUT_KISO[b.own]);
+    for (const q of t.ponds?.list ?? []) put(q.x, q.z, [q.name, 'verified', '草の島を囲む岸の形は空中写真、水面の高さ（約 2,607.7 m）は 1 m 標高から。深さ、水の色、夏の終わりに水が減る量は推定', ['photo', 'dem1']]);
+    for (const r of t.marks?.ropes ?? []) for (const q of r.posts.slice(1, -1)) put(q.x, q.z, ['駒ヶ岳ロープウェイの鉄塔', 'verified', '赤い鉄塔 6 基の位置（±3 m）は空中写真から、2 台がつるべ式に入れ替わることは会社の案内から。塔の高さ、骨組みの形、白と緑のゴンドラの寸法は推定', ['photo', 'yamap']]);
+  }
   // 小物は、同じ種類の物が 150 m より離れるごとに 1 つ
-  const B = t.region.id === 'tanigawa' ? BIT_TANIGAWA : t.region.id === 'tanzawa' ? BIT_TANZAWA : t.region.id === 'fuji' ? BIT_FUJI : t.region.id === 'takao' ? BIT_TAKAO : BIT;
+  const B = t.region.id === 'tanigawa' ? BIT_TANIGAWA : t.region.id === 'tanzawa' ? BIT_TANZAWA : t.region.id === 'fuji' ? BIT_FUJI : t.region.id === 'takao' ? BIT_TAKAO : t.region.id === 'kisokoma' ? BIT_KISO : BIT;
   const J = t.region.id === 'alps' ? { ...BIT_SUGOROKU, ...BIT_JONEN } : t.region.id === 'tanzawa' ? BIT_TANZAWASAN : t.region.id === 'tanigawa' ? BIT_ICHINOKURA : {}, local = (x: number, z: number, k: RouteBitKind) => (t.region.id === 'tanzawa' ? (z < 4080 ? BIT_TANZAWASAN[k] : undefined) : t.region.id === 'tanigawa' ? (x > 5050 && z < 5760 ? BIT_ICHINOKURA[k] : undefined) : t.region.id !== 'alps' ? undefined : inJonen(x, z) ? BIT_JONEN[k] : inSugoroku(x) ? BIT_SUGOROKU[k] : undefined);
   for (const k of [...new Set([...Object.keys(B), ...Object.keys(J)])] as RouteBitKind[]) {
     const at: { x: number; z: number }[] = [];

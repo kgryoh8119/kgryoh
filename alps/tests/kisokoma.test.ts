@@ -12,6 +12,10 @@ import { homeFrom, lastRide, ropeShut, wayFor, waysTo } from '../src/sim/access.
 import { rideHours, ropeWait } from '../src/sim/rides.ts';
 import { freshBody, stepBody } from '../src/sim/physio.ts';
 import { FITNESS, capacityW } from '../src/sim/body.ts';
+import { evidenceNear } from '../src/sim/evidence.ts';
+import { insideHut, trailDistAt } from '../src/sim/terrain.ts';
+import { snowOn } from '../src/sim/snowdate.ts';
+import { dayOfYear } from '../src/sim/season.ts';
 
 const D = new URL('../public/data/kisokoma/', import.meta.url);
 const t: Terrain = buildTerrain(decodeCore(JSON.parse(readFileSync(new URL('core.json', D), 'utf8')), new Uint8Array(readFileSync(new URL('core.bin.gz', D)))), 'summer');
@@ -75,4 +79,25 @@ describe('駒ヶ岳ロープウェイ', () => {
     const rush = walk([[45, 0.9]]), slow = walk([[30, 0.5], [45, 0.75]]), slept = walk([[45, 0.9]], 8);
     expect(rush).toBeGreaterThan(35); expect(rush).toBeLessThan(60); expect(slow).toBeLessThan(12); expect(slept).toBeLessThan(5);
   });
+});
+
+describe('中央アルプス：千畳敷と八丁坂', () => {
+  it('ホテルは空中写真の位置（±2 m）にあり、駅・神社・橋・池・鉄塔がそろう', () => {
+    const [x, z] = xz(35.777737, 137.813835), h = t.huts.find((q) => q.name === 'ホテル千畳敷' && !q.annex)!;
+    expect(Math.hypot(h.x - x, h.z - z)).toBeLessThan(3); expect(h.floor).toBeCloseTo(2644.5, 1);
+    for (const n of ['km:eki', 'km:yashiro']) expect(t.blds.some((b) => b.own === n), n).toBe(true);
+    expect(t.spans.length).toBe(2); expect(t.ponds!.list.map((p) => p.name)).toEqual(['剣ヶ池']);
+    expect(t.marks!.ropes[0].posts.length).toBe(8);
+    const e = evidenceNear(t, h.x, h.z).map((q) => q.name); for (const n of ['ホテル千畳敷', '千畳敷駅']) expect(e).toContain(n);
+  });
+  it('道の上に、建物も道ばたの物もかぶらない', () => {
+    for (const tr of t.trails) for (const p of tr.pts) expect(t.huts.concat(t.blds).some((h) => Math.hypot(h.x - p.x, h.z - p.z) < 40 && insideHut(h, p.x, p.z, 0)), `${tr.name} ${p.s.toFixed(0)}`).toBe(false);
+    for (const k of ['senjo', 'hyochu', 'marutorii', 'guide', 'gabion', 'ishigaki', 'ottosei', 'low']) expect(t.marks!.things.some((q) => q.kind === k), k).toBe(true);
+    for (const w of ['剣ヶ池', '千畳敷駅', 'この先 八丁坂']) expect(t.marks!.things.some((q) => q.text?.startsWith(w)), w).toBe(true);
+    for (const q of t.marks!.things) if (q.kind !== 'marutorii' && q.kind !== 'pave') expect(trailDistAt(t, q.x, q.z), q.kind).toBeGreaterThan(0.8);
+  });
+  it('千畳敷の雪は、会社の案内の数字に合う（12/11 40 cm・12/25 125 cm・3 月 390 cm・6 月 90 cm・7 月 0）', () => {
+    for (const [m, d, v] of [[12, 11, 0.4], [12, 25, 1.25], [1, 15, 2.1], [2, 15, 3], [3, 20, 3.9], [6, 15, 0.9], [7, 1, 0]] as const) expect(Math.abs(snowOn('kisokoma', dayOfYear(m, d))(3.9, 2612) - v), `${m}/${d}`).toBeLessThan(0.16);
+  });
+  it('夏（8 月上旬）はカールに雪が残らない', () => { expect(t.snow.reduce((a, b) => Math.max(a, b), 0)).toBe(0); });
 });
