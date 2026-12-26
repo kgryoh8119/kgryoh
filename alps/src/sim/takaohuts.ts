@@ -30,6 +30,8 @@ export const TAKAO_SITES: Record<string, HutSite> = {
 
 const temple = (r: Rgb, w: Rgb, t: Rgb, eave: number, rise: number, o: Partial<FujiLook> = {}): FujiLook => ({ form: 'temple', m: 'board', w, r, t, eave, pitch: rise, ...o });
 const open = (r: Rgb, t: Rgb, eave = 2.5, pitch = 0.3, o: Partial<FujiLook> = {}): FujiLook => ({ form: 'open', m: 'board', w: t, r, t, eave, pitch, ...o });
+/** 金比羅台の広場のまん中（1 m 標高の平らな所。takaoroad.ts と hutplace.ts で使う） */
+export const KINPIRA: readonly [number, number] = [35.635495, 139.261645];
 /** 泊まれない建物 */
 export const TAKAO_BLDS: Record<string, HutSite> = {
   // ---------------------------------------------------------------- 薬王院
@@ -93,7 +95,9 @@ export const TAKAO_BLDS: Record<string, HutSite> = {
   'tk:wadaroof': site([['main', 1853.6, 2042.6, 8.4, 6.2, 55, 325, open([166, 172, 174], [40, 40, 42], 3, 0.1, { shed: 'F', steel: true, thru: true })]]),
   // ---------------------------------------------------------------- 琵琶滝・旭稲荷
   'tk:biwa': site([['main', 10053, 5222.5, 4.4, 4.4, 90, 90, { form: 'hogyo', raw: true, m: 'board', w: [96, 68, 50], r: [116, 84, 64], t: [84, 58, 44], eave: 2.9 }]]),
-  'tk:inari': site([['main', 10802, 5052, 2.6, 2.4, 90, 180, temple([108, 96, 86], [150, 120, 88], [136, 104, 76], 1.9, 1.1)]]),
+  // 金比羅台の奥の小さい社（あることは案内と記録から。大きさ・向き・細かい場所は推定）
+  'tk:kinpira': site([['main', 10262, 4487, 3, 2.6, 0, 90, temple([104, 96, 88], [128, 100, 74], [112, 84, 62], 1.9, 1.1)]]),
+  'tk:inari': site([['main', 10802, 5052, 3, 2.6, 90, 180, temple([108, 96, 86], [150, 120, 88], [136, 104, 76], 1.9, 1.1)]]),
 };
 /** 空中写真と記録で、いまは無いと分かった外形（もみじ台の茶屋は 2025 年に取り壊し）と、上の表で作り直した棟の外形 */
 export const TAKAO_GONE: readonly (readonly [x: number, z: number])[] = [[8398.4, 5668.5], [9808.3, 4984.5], [10747.6, 4982.1], [11029.5, 4827.8], [9239.5, 5582.7], [9264.8, 5587.3], [9304, 5562.7]];

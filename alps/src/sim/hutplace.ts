@@ -4,7 +4,7 @@ import { HUT_DEM, HUT_DEM_STEP } from './hutdem.ts';
 import { ROUTE_BLDS, bldXZ, terracesOf } from './routehuts.ts';
 import { ROUTE_YARDS, besideXZ } from './routebits.ts';
 import { FUJI_BLDS, FUJI_SITES } from './fujihuts.ts';
-import { TAKAO_BLDS, TAKAO_SITES } from './takaohuts.ts';
+import { KINPIRA, TAKAO_BLDS, TAKAO_SITES } from './takaohuts.ts';
 import { TANZAWA_BLDS, TANZAWA_SITES } from './tanzawasan.ts';
 import { TANIGAWA_BLDS } from './ichinokura.ts';
 import { ICHINOKURA_YARDS } from './ichiyards.ts';
@@ -232,6 +232,8 @@ export function prepareHutSites(meta: { lonW: number; latN: number; mLon: number
       const c = besideXZ(meta, [...q.at, q.az], 0), p = besideXZ(meta, [...q.at, q.az], q.off);
       add({ x: p.x, z: p.z, rot: Math.atan2(p.dx, p.dz), hw: q.hw, hd: q.hd, y: nat(c.x, c.z) + q.dy, kind: 'flat', r: 0, g: q.g });
     }
+    // 金比羅台の土の広場（takaoroad.ts）：1 m 標高で東西に平らな所。東の縁を道が通る
+    if (region === 'takao') { const x = (KINPIRA[1] - meta.lonW) * meta.mLon, z = (meta.latN - KINPIRA[0]) * meta.mLat; add({ x, z, rot: 0, hw: 12.5, hd: 6.5, y: nat(x + 3, z), kind: 'flat', r: 0 }); }
     for (const q of ROUTE_YARDS) if (q.region === region) {
       const c = besideXZ(meta, q.at, 0), p = besideXZ(meta, q.at, q.off, q.on);
       add({ x: p.x, z: p.z, rot: Math.atan2(p.dx, p.dz), hw: q.hw, hd: q.hd, y: nat(c.x, c.z) + q.dy, kind: 'flat', r: 0, g: q.g });

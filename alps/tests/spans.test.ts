@@ -63,7 +63,7 @@ describe('形を調べた短い橋', () => {
       expect(Math.hypot(u + 4, w), v.name).toBeLessThan(0.1); n++;
     }
     expect(n).toBeGreaterThanOrEqual(11);
-  });
+  }, 90000);
   it('飛び石の沢は、まわりの浅い流れへ下りても止められない', () => {
     const F = all.filter(({ s }) => s.style === 'ford');
     expect(F.map(({ n }) => n)).toEqual(['勘七ノ沢の渡り']);

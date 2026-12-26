@@ -138,7 +138,7 @@ export const noTreeAt = (t: Terrain, x: number, z: number) => !!t.marks && t.mar
 interface Def {
   rails?: { pts: LL[]; tunnels: [LL, LL][]; note: string }[];
   ropes?: { kind: Rope['kind']; gap: number; posts: LL[]; h: number; every: number; speed: number; note: string }[];
-  plazas?: { at: LL; r: number; kind: PlazaKind; rect?: [number, number, number] }[];
+  plazas?: { at: LL; r: number; kind: PlazaKind; rect?: [number, number, number]; c?: [number, number, number] }[];
   /** 山頂の裸地の丸太の土止め：山頂からの低さ（m）ごとに、等高線に沿って */
   dikes?: { peak: string; drops: number[]; r: [number, number] }[];
   /** 山頂の草地の、土の出る割合（推定） */
@@ -231,6 +231,7 @@ const DEFS: Partial<Record<RegionId, Def>> = {
     plazas: [
       { at: [35.6252, 139.24372], r: 21, kind: 'slab' }, // 高尾山の山頂の広場（大きさは推定）
       { at: [35.6312, 139.26727], r: 17, kind: 'slab' }, // 清滝駅の前の広場（大きさは推定）
+      { at: [35.635495, 139.261645], r: 15, kind: 'gravel', rect: [12.6, 6.6, 0], c: [138, 114, 88] }, // 金比羅台の土の広場
     ],
     worn: [{ peak: '高尾山', r: 44, k: 0.85 }, { peak: '小仏城山', r: 40, k: 0.75 }, { peak: '景信山', r: 38, k: 0.7 }, { peak: '陣馬山', r: 80, k: 0.42 }],
     seats: [
@@ -486,7 +487,7 @@ export function addLandmarks(t: Terrain) {
 
   for (const q of def.rails ?? []) M.rails.push(rail(t, q.pts.map(xz), q.tunnels.map(([a, b]) => [xz(a), xz(b)])));
   for (const q of def.ropes ?? []) M.ropes.push(rope(t, q, q.posts.map(xz)));
-  for (const q of def.plazas ?? []) M.plazas.push({ ...xz(q.at), r: q.r, kind: q.kind, rect: q.rect });
+  for (const q of def.plazas ?? []) M.plazas.push({ ...xz(q.at), r: q.r, kind: q.kind, rect: q.rect, c: q.c });
   // 小屋の前の広場
   for (const h of terracesOf(t.region.id)) for (const q of h.yards) if (q.kind === 'gravel') {
     const cs = Math.cos(h.rot), sn = Math.sin(h.rot);

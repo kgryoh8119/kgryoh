@@ -16,7 +16,7 @@ import { hutInfo } from '../src/sim/huts.ts';
 import { zoneMap } from '../src/sim/zones.ts';
 import { hike } from './hiker.ts';
 import { ROUTE_BLDS, bldXZ, terracesOf } from '../src/sim/routehuts.ts';
-import { TAKAO_SITES } from '../src/sim/takaohuts.ts';
+import { KINPIRA, TAKAO_SITES } from '../src/sim/takaohuts.ts';
 import { ROUTE_YARDS, besideXZ } from '../src/sim/routebits.ts';
 
 const load = (id: string): Terrain => {
@@ -69,8 +69,8 @@ for (const R of PRACTICE) {
       const near = [...terracesOf(R.id), ...ROUTE_BLDS.filter((b) => b.region === R.id).map((b) => bldXZ(b, t.meta)), ...ROUTE_YARDS.filter((q) => q.region === R.id).map((q) => besideXZ(t.meta, q.at, q.off, q.on))];
       // 富士山は、小屋と五合目・山頂の建物の整地（tests/fujiroad.test.ts で確かめる）
       expect(t.sites!.pads.length).toBeGreaterThan(0);
-      // 高尾は、茶屋・お堂・駅などの建物の整地
-      if (R.id === 'takao') near.push(...t.blds.filter((b) => b.own?.startsWith('tk:')), ...Object.keys(TAKAO_SITES).map((n) => placeByName(t, n)!));
+      // 高尾は、茶屋・お堂・駅などの建物と、金比羅台の広場の整地
+      if (R.id === 'takao') near.push(...t.blds.filter((b) => b.own?.startsWith('tk:')), ...Object.keys(TAKAO_SITES).map((n) => placeByName(t, n)!), { x: (KINPIRA[1] - t.meta.lonW) * t.meta.mLon, z: (t.meta.latN - KINPIRA[0]) * t.meta.mLat });
       // 丹沢は、みやま山荘と丹沢山のトイレの整地
       if (R.id === 'tanzawa') near.push(...t.blds.filter((b) => b.own?.startsWith('tz:')), t.huts.find((h) => h.name === 'みやま山荘')!);
       if (R.id === 'tanigawa') near.push(...t.blds.filter((b) => b.own?.startsWith('tn:')), ...ICHINOKURA_YARDS.map((q) => { const [lat, lon] = yardLL(q); return { x: (lon - t.meta.lonW) * t.meta.mLon, z: (t.meta.latN - lat) * t.meta.mLat }; }));

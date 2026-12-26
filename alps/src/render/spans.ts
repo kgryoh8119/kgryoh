@@ -98,7 +98,9 @@ export function buildSpan(b: Buf, s: Span, t: Terrain, lod: 0 | 1, surf: (x: num
     }
   } else if (s.style === 'ichi') {
     // ---- 一ノ俣橋：太い縦桁 3 本、横桁の先から柱への斜めの控え、低い丸太の手すり
-    for (const v of [-0.72, 0, 0.72]) beam(0.1, L - 0.1, -0.42, v, 0.24, 0.13, GREY_D, 0.82);
+    // 沢の短い橋（高尾。長さ 10 m まで）は、桁を床の幅に収め、たもとをコンクリートでなく丸太の土留めにする
+    const small = L < 10, vb = Math.min(0.72, hw - 0.14);
+    for (const v of [-vb, 0, vb]) beam(0.1, L - 0.1, small ? -0.3 : -0.42, v, small ? 0.13 : 0.24, 0.13, GREY_D, 0.82);
     cross(0.21, 0.035, 0.06, GREY, GREY_D);
     const n = Math.round(L / 2), h = s.rail[0];
     for (let i = 0; i <= n; i += hi ? 1 : 2) {
@@ -115,7 +117,11 @@ export function buildSpan(b: Buf, s: Span, t: Terrain, lod: 0 | 1, surf: (x: num
       for (let i = 0; i < m; i++) { const a = (L * i) / m + 0.05, c = (L * (i + 1)) / m + (i + 1 < m ? 0.02 : -0.05), v = e * (hw - 0.02); log(P(a, deck(a) + h + 0.02, v), P(c, deck(c) + h + 0.02, v), 0.085, 0.075, top(GREY), GREY_END); }
       if (hi) beam(0, L, 0.05, e * (hw - 0.12), 0.05, 0.06, GREY, 0.95); // 床の縁の角材
     }
-    abut(hw + 0.35, 1.5, CONC, -0.04);
+    if (small) for (const e of [0, 1]) {
+      const yt = e ? s.y1 : s.y0, w = hw + 0.45, lo = Math.min(gy(e ? L - 0.5 : 0.5, -w), gy(e ? L - 0.5 : 0.5, w)) - 0.3, k = Math.min(9, Math.max(2, Math.ceil((yt - lo) / 0.19)));
+      for (let i = 0; i < k; i++) { const u = e ? L + 0.1 - 0.02 * i : -0.1 + 0.02 * i, y = yt - 0.14 - 0.19 * i, o = 0.12 * hash2(i, e, seed); log(P(u, y, -w - o), P(u, y, w + 0.12 - o), 0.1, 0.095, i ? GREY_D : top(GREY), GREY_END); }
+      for (const v of [-w + 0.12, w - 0.12]) post(e ? L - 0.1 : 0.1, v, lo - 0.3, yt - 0.02, 0.06, GREY_D, 0.9);
+    } else abut(hw + 0.35, 1.5, CONC, -0.04);
   } else if (s.style === 'nino') {
     // ---- 二ノ俣橋：H 形の鉄の桁 2 本、横桁、縦板。両側に角材の柱と横木、上は丸太
     for (const v of [-0.4, 0.4]) {

@@ -6,6 +6,7 @@ import { at, lane, type LL, type P } from './fujiroad.ts';
 import { bldsNear } from './buildings.ts';
 import { heightBase, insideHut, nearestTrail, trailDistAt, type Terrain } from './terrain.ts';
 import { hash2 } from './trees.ts';
+import { KINPIRA } from './takaohuts.ts';
 import type { RouteBit, RouteBitKind } from './routebits.ts';
 
 type XZ = { x: number; z: number };
@@ -66,6 +67,20 @@ export function takaoBits(t: Terrain): RouteBit[] {
   const go = near(A, [35.63545, 139.26055]); for (const [d, h] of [[-3, 1.4], [0, 2.1], [3, 1.6]]) beside('sekihi', A, go + d, 1, 3, { len: 0.8, h });
   const be = near(A, [35.63462, 139.25777]); for (const e of [1, -1]) beside('seat', A, be, e, 2.6, { len: 1.8 });
   facing('mark', A, 1600, 1, 2.7, { len: 0.3, text: '城見台', look: 'yellow' }); for (const d of [3, 4.6, 6.2, 7.8]) beside('kirikabu', A, 1600 + d, 1, 3, { len: 0.5 });
+
+  // ---------------------------------------------------------------- 金比羅台：土の広場、東の見晴らし、低い木の柵、案内板、厚い板の机とベンチ、竹垣の奥の小さい社と鳥居
+  {
+    const c = xz(KINPIRA), at2 = (dx: number, dz: number): XZ => ({ x: c.x + dx, z: c.z + dz }), E = Math.PI / 2;
+    // 東の縁（道の外）の柵と案内板。柵の間から都心の方が見える
+    for (let d = -9; d < 9; d += 3) { const p = nearestTrail(t, c.x + 12, c.z + d + 1.5).pt, q = { x: Math.max(c.x + 12, p.x + 1.9), z: c.z + d + 1.5 }; put('mokusaku', q, -E, { len: 3, look: 'log' }); }
+    { const p = nearestTrail(t, c.x + 12, c.z - 1).pt; put('board', { x: Math.max(c.x + 11.6, p.x + 1.5), z: c.z - 1 }, -E, { len: 1.8, h: 0.6, up: 1, look: 'white', text: '東の眺め' }); }
+    for (const [dx, dz] of [[5.6, 0.4], [0.2, 0], [-5.4, 0.5], [3, -4.3]]) put('table', at2(dx, dz), 0, {});
+    for (const dx of [-1.8, 6.6]) put('low', at2(dx, -4.9), 0, { len: 1.8 });
+    put('guide', at2(-3.6, -4.8), 0, { len: 1.8, text: '金比羅台', band: '高尾山|高尾山口' });
+    // 西の奥：竹垣の間から、鳥居と社
+    for (const [dz, len] of [[-9.6, 2.6], [-3.6, 4.2]]) put('mokusaku', at2(-12, dz), E, { len, look: 'green' });
+    put('torii', at2(-12, -7), E, { len: 1.6, look: 'red' });
+  }
 
   // ---------------------------------------------------------------- 高尾山駅 → たこ杉 → 浄心門 → 男坂 → 権現茶屋
   const B = chain([[35.63084, 139.25575], [35.63000, 139.25378], [35.62912, 139.25192], [35.62845, 139.25176], [35.62765, 139.25025]]), jo = near(B, [35.62998, 139.25330]), wa = near(B, [35.62910, 139.25200]), o0 = near(B, [35.62888, 139.25186]), o1 = near(B, [35.62842, 139.25176]);

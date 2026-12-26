@@ -246,6 +246,20 @@ export function buildTakaoBit(b: Buf, q: RouteBit, T: BitTools, near: boolean, w
       return;
     }
     case 'mokusaku': {
+      // log 低い丸太の柵（杭と横木 2 段）　green 竹垣
+      if (q.look === 'log') {
+        const c = C(128, 102, 78), n = Math.max(1, Math.round(q.len / 1.6)), at = (i: number, h: number): V3 => { const o = -L + (q.len * i) / n; return P(o, g(o, 0) + h, 0); };
+        for (let i = 0; i <= n; i++) { b.bar(at(i, -0.3), at(i, 0.82), 0.065, shade(c, 0.9)); if (i) for (const h of [0.36, 0.7]) b.bar(at(i - 1, h), at(i, h), 0.045, c); }
+        return;
+      }
+      if (q.look === 'green') {
+        const c = C(158, 146, 98), n = near ? Math.round(q.len / 0.09) : 4, y2 = (o: number, h: number) => g(o, 0) + h;
+        for (const o of [-L, L]) b.bar(P(o, y2(o, -0.3), 0), P(o, y2(o, 1.5), 0), 0.05, C(104, 80, 58));
+        if (near) for (let i = 1; i < n; i++) { const o = -L + (q.len * i) / n; b.bar(P(o, y2(o, 0.05), 0), P(o, y2(o, 1.36 + 0.05 * hash2(S, i, 7)), 0), 0.036, shade(c, 0.86 + 0.26 * hash2(S, i, 8))); }
+        else b.quad(P(-L, y2(-L, 0.05), 0), P(L, y2(L, 0.05), 0), P(L, y2(L, 1.38), 0), P(-L, y2(-L, 1.38), 0), c), b.quad(P(L, y2(L, 0.05), 0), P(-L, y2(-L, 0.05), 0), P(-L, y2(-L, 1.38), 0), P(L, y2(L, 1.38), 0), c);
+        for (const h of [0.35, 0.8, 1.22]) b.bar(P(-L, y2(-L, h), 0.05), P(L, y2(L, h), 0.05), 0.03, shade(c, 0.78));
+        return;
+      }
       const c = C(142, 108, 78), a = g(-L, 0), e = g(L, 0), f = (o: number) => a + ((e - a) * (o + L)) / q.len, n = near ? Math.round(q.len / 0.17) : 5;
       for (const o of [-L, L]) b.box(P(o, f(o) + 0.45, 0), side(0.06), up(0.7), fwd(0.06), c); b.bar(P(-L, a + 1.1, 0), P(L, e + 1.1, 0), 0.055, shade(c, 1.08)); b.bar(P(-L, a + 0.2, 0), P(L, e + 0.2, 0), 0.035, c); for (let i = 1; i < n; i++) { const o = -L + (q.len * i) / n; b.box(P(o, f(o) + 0.64, 0), side(0.022), up(0.43), fwd(0.022), c, 0.94); }
       return;

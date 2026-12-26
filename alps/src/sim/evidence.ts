@@ -1,6 +1,6 @@
 // 根拠の台帳をゲームの中で見る（指示書 7・9・10-3）。くわしい台帳は data/sources/。ここは、その要点を場所ごとにまとめたもの
 import { FUJI_SITES } from './fujihuts.ts';
-import { TAKAO_SITES } from './takaohuts.ts';
+import { KINPIRA, TAKAO_SITES } from './takaohuts.ts';
 import { fallsOf } from './falls.ts';
 import { HUTS } from './huts.ts';
 import { PRACTICE } from './practice.ts';
@@ -46,7 +46,8 @@ type Row = [name: string, sure: Sure, text: string, from: SourceId[]];
 const LOG_BRIDGE: [Sure, string, SourceId[]] = ['verified', '丸太を渡した小さい橋で沢を越えることと場所は記録の写真から。本数、長さ、幅は推定（大水で架け替わる）', ['yamap', 'dem1']];
 const NAGA_PIER: [Sure, string, SourceId[]] = ['verified', '急な斜面に、綱の手すりの付いた木の桟橋が続くことと場所は記録の写真の座標から。長さと脚の形は推定', ['yamap', 'dem1']];
 const TAKAO_PLANK: [Sure, string, SourceId[]] = ['estimated', '新ハイキングコースの、くぼみを渡る短い板橋。あることと場所は記録の写真の座標から。長さ・幅・くぼみの深さは推定', ['yamap']];
-const SPAN_AT: Record<string, [Sure, string, SourceId[]]> = { '新ハイキングコースの板橋（下）': TAKAO_PLANK, '新ハイキングコースの板橋（上）': TAKAO_PLANK, 烏帽子沢の丸太の橋: LOG_BRIDGE, 笠原沢の丸太の橋: LOG_BRIDGE, '胸突八丁の上の桟橋（手前）': NAGA_PIER, '胸突八丁の上の桟橋（先）': NAGA_PIER,
+const TAKAO_BRIDGE: [Sure, string, SourceId[]] = ['estimated', '沢に短い橋があることと場所は、地図の道と沢の交わる所から。橋だけを大きく写した写真が見つからないので、沢の幅に合わせた木の橋にした。形・幅・手すりは推定', ['osm', 'dem1']];
+const SPAN_AT: Record<string, [Sure, string, SourceId[]]> = { 稲荷山コースの入口の橋: TAKAO_BRIDGE, 大山橋: TAKAO_BRIDGE, '新ハイキングコースの板橋（下）': TAKAO_PLANK, '新ハイキングコースの板橋（上）': TAKAO_PLANK, 烏帽子沢の丸太の橋: LOG_BRIDGE, 笠原沢の丸太の橋: LOG_BRIDGE, '胸突八丁の上の桟橋（手前）': NAGA_PIER, '胸突八丁の上の桟橋（先）': NAGA_PIER,
   '焼岳の上高地側の、かれ沢の板の橋': ['verified', '水のない沢に、手すりのない横板の橋が渡ることと場所は、記録 3 件の写真の座標（10 m 以内でそろう）と 1 m 標高から。長さ 約 10 m と幅は推定', ['yamap', 'dem1']] };
 /** 短い橋（spans.ts） */
 const SPAN_NOTE: Record<SpanStyle, [Sure, string, SourceId[]]> = {
@@ -465,7 +466,7 @@ function all(t: Terrain): Omit<Evidence, 'd'>[] {
   for (const b of t.blds) if (b.own && (OWN[b.own] ?? OWN_ENZAN[b.own])) put(b.x, b.z, OWN[b.own] ?? OWN_ENZAN[b.own]);
   if (t.region.id === 'fuji') for (const n of Object.keys(FUJI_SITES)) { const p = placeByName(t, n); if (p) put(p.x, p.z, HUT_FUJI); }
   if (t.region.id === 'fuji') for (const [k, row] of Object.entries(OWN_FUJI)) { const b = t.blds.find((q) => q.own === `fj:${k}`); if (b) put(b.x, b.z, row); }
-  if (t.region.id === 'takao') { for (const n of Object.keys(TAKAO_SITES)) { const p = placeByName(t, n); if (p) put(p.x, p.z, HUT_TAKAO); } for (const b of t.blds) if (b.own?.startsWith('tk:')) put(b.x, b.z, HUT_TAKAO); }
+  if (t.region.id === 'takao') { for (const n of Object.keys(TAKAO_SITES)) { const p = placeByName(t, n); if (p) put(p.x, p.z, HUT_TAKAO); } for (const b of t.blds) if (b.own?.startsWith('tk:') && b.own !== 'tk:kinpira') put(b.x, b.z, HUT_TAKAO); put(...Object.values(ll(...KINPIRA)) as [number, number], ['金比羅台の広場', 'estimated', '東西に平らな所の場所と高さは 1 m 標高から。土の広場、東の見晴らし、低い木の柵、案内板、厚い板の机とベンチ、竹垣の奥の社と鳥居があることは案内から。並び方・数・大きさは推定', ['dem1', 'pics']]); }
   if (t.region.id === 'tanzawa') { const p = placeByName(t, 'みやま山荘'), b = t.blds.find((q) => q.own === 'tz:wc'); if (p) put(p.x, p.z, HUT_TANZAWASAN.みやま山荘); if (b) put(b.x, b.z, HUT_TANZAWASAN['tz:wc']); }
   // 小物は、同じ種類の物が 150 m より離れるごとに 1 つ
   const B = t.region.id === 'tanigawa' ? BIT_TANIGAWA : t.region.id === 'tanzawa' ? BIT_TANZAWA : t.region.id === 'fuji' ? BIT_FUJI : t.region.id === 'takao' ? BIT_TAKAO : BIT;
