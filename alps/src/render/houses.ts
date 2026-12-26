@@ -2,6 +2,7 @@
 // 位置・大きさ・向きは地理院の外形のまま。形と色は、座標から決まる乱数で選ぶ（実在の 1 軒ずつの写しではない。表札など、持ち主の分かる物は付けない）。
 // 屋根の種類の並びは国土地理院の空中写真から。割合・軒の高さ・窓と玄関の並びは、農家と住宅に多い形からの推定
 import * as THREE from 'three';
+import { houseForm, houseFront, type Form } from '../sim/houseform.ts';
 import type { HutBox } from '../sim/terrain.ts';
 import { hash2 } from '../sim/trees.ts';
 import type { Buf, V3 } from './landmarks.ts';
@@ -18,27 +19,6 @@ const GLASS = C(70, 80, 90), CONC = C(168, 166, 158), BASE = C(134, 130, 120), W
 
 /** 棟 1 つの範囲：a は正面に向かって横、d は奥行き（正面が大きい） */
 interface Rect { a0: number; a1: number; d0: number; d1: number }
-type Form = 'two' | 'flat' | 'new' | 'barn';
-
-/** 家の正面：4 つの面のうち、いちばん南を向く面（同じくらいなら長い面） */
-export function houseFront(hb: HutBox) {
-  const cs = Math.cos(hb.rot), sn = Math.sin(hb.rot);
-  let best = { nx: 0, nz: 1, half: hb.hw, deep: hb.hd }, bs = -9;
-  for (const [nx, nz, half, deep] of [[cs, -sn, hb.hd, hb.hw], [-cs, sn, hb.hd, hb.hw], [sn, cs, hb.hw, hb.hd], [-sn, -cs, hb.hw, hb.hd]]) {
-    const s = nz + (half > deep ? 0.3 : 0);
-    if (s > bs) { bs = s; best = { nx, nz, half, deep }; }
-  }
-  return best;
-}
-
-/** 家の形：割合は 2 階建ての母屋 5・平屋 3・総 2 階 2。小さい物は納屋を混ぜ、大きい物は 2〜3 棟に分ける */
-export function houseForm(hb: HutBox): { form: Form; split: number } {
-  const seed = Math.round(hb.x * 10) ^ Math.round(hb.z * 10), r = (k: number) => hash2(seed, 17, k), area = hb.hw * hb.hd * 4;
-  if (hb.label === 'shed') return { form: 'barn', split: 0 };
-  if (area < 48) return { form: r(1) < 0.55 ? 'barn' : 'flat', split: 0 };
-  const form: Form = r(1) < 0.5 ? 'two' : r(1) < 0.8 ? 'flat' : 'new';
-  return { form: area > 150 && form === 'new' ? 'two' : form, split: area > 270 ? 2 : area > 150 ? 1 : 0 };
-}
 
 export function buildHouse(b: Buf, hb: HutBox, lod: 0 | 1, snow: boolean, ground: (x: number, z: number) => number) {
   const fr = houseFront(hb), { nx, nz, half: A, deep: D } = fr, ex = nz, ez = -nx;

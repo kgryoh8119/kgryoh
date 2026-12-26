@@ -5,6 +5,7 @@ import { APRON, edgeCell, outDist, outsideForest } from './outside.ts';
 import { smoothstep } from './noise.ts';
 import { bldsNear } from './buildings.ts';
 import { noTreeAt } from './landmarks.ts';
+import { nearLot } from './village.ts';
 import { kamiNoTree } from './kamiterm.ts';
 import { okuNoTree } from './okumiya.ts';
 import { wetNoPlant } from './falls.ts';
@@ -114,7 +115,7 @@ export function treeAt(t: Terrain, gx: number, gz: number): Tree | null {
   if (t.blds.length && bldsNear(t, x, z, canopyR + 1.5).some((hb) => insideHut(hb, x, z, canopyR + 1))) return null;
   // 富士山の五合目と社：店の前の広い通路に、木は立っていない
   if (t.region.id === 'fuji' && bldsNear(t, x, z, canopyR + 7).some((hb) => hb.own && insideHut(hb, x, z, canopyR + 5))) return null;
-  if (wetNoPlant(t, x, z, 1.5) || noTreeAt(t, x, z) || gareAt(t, x, z) > 0.3 || (t.kappa && (okuNoTree(x, z) || kamiNoTree(x, z)))) return null;
+  if (wetNoPlant(t, x, z, 1.5) || noTreeAt(t, x, z) || nearLot(t, x, z) || gareAt(t, x, z) > 0.3 || (t.kappa && (okuNoTree(x, z) || kamiNoTree(x, z)))) return null;
   // テラス・ヘリポートのならした所にも立てない
   // （枝先も、広場や建物の上にかからないように、枝の届く四方まで見る）
   if (t.sites && [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => siteRough(t.sites!, x + a * canopyR, z + b * canopyR) < 1)) return null;

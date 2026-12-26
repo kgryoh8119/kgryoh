@@ -1,6 +1,6 @@
 // 家・塀・石垣などの面の模様（瓦の筋、波板とさび、板張り、窓の枠とカーテンなど）。形を増やさず、画素ごとに描く。
 // 面ごとの属性 aSkin =（種類, 横の位置 m, 縦の位置 m, そのほか）。render/landmarks.ts の Buf.sq で付ける。遠くの形には付けない
-export const SK = { none: 0, kawara: 1, seam: 2, wave: 3, siding: 4, board: 5, mortar: 6, window: 7, door: 8, shutter: 9, stone: 10, block: 11, conc: 12, hedge: 13, vinyl: 14 } as const;
+export const SK = { none: 0, kawara: 1, seam: 2, wave: 3, siding: 4, board: 5, mortar: 6, window: 7, door: 8, shutter: 9, stone: 10, block: 11, conc: 12, hedge: 13, vinyl: 14, yard: 15 } as const;
 
 export const SKIN_GLSL = /* glsl */ `
 varying vec4 vSkin;
@@ -69,6 +69,10 @@ vec3 skinCol(vec3 c, vec4 q, vec2 fw, float night) {
     c *= mix(0.86, 0.50 + 0.62 * a + 0.42 * (e - 0.3), k);
   } else if (ty == 14) { // ビニールハウス：骨組みの筋と、よごれのむら
     c *= 1.0 - 0.30 * ln1(p.x / 0.5, 0.07, fw.x / 0.5) - 0.12 * ln1(p.y / 1.4, 0.03, fw.y / 1.4); c *= 0.88 + 0.18 * big;
+  } else if (ty == 15) { // 庭の土：踏まれたむら、小石、落ち葉のかけら。q.w は砂利の多さ
+    float k = 1.0 - smoothstep(0.012, 0.05, max(fw.x, fw.y)), n = vnoise(p * 1.1), m = vnoise(p * 5.3), g = hash12(floor(p / 0.045 + 0.5 * vnoise(p * 9.0))), s = step(0.93 - 0.5 * q.w, g);
+    c *= 0.86 + 0.20 * n + 0.10 * m;
+    c *= 1.0 + k * (s * (0.30 * (hash12(floor(p / 0.045)) - 0.35)) - 0.10 * (vnoise(p * 27.0) - 0.4) - 0.24 * q.w * smoothstep(0.5, 0.2, vnoise(p * 21.0)));
   }
   return max(c, vec3(0.0));
 }`;

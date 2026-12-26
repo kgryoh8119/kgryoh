@@ -172,7 +172,7 @@ export function pruneBuildings(t: Terrain) {
 }
 
 /** 大倉の集落（丹沢）のまん中と広さ：この中の 260〜420 m² の建物は、平らな屋根のビルではなく農家か納屋（国土地理院の空中写真で、どれも傾いた屋根） */
-const OKURA: [number, number, number] = [35.4048, 139.1650, 560];
+export const OKURA: [number, number, number] = [35.4048, 139.1650, 560];
 /** ふもとの家：母屋・平屋・総 2 階・納屋の形で描く（render/houses.ts）。山小屋と上高地は別 */
 export function isTownHouse(t: Terrain, hb: HutBox): boolean {
   if (hb.own || t.region.alpine) return false;

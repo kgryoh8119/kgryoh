@@ -38,6 +38,7 @@ import { RouteSigns, buildRouteBit } from './routebits.ts';
 import type { RouteBit } from '../sim/routebits.ts';
 import { bankAt, banks, driftAt, drifts, houseSink, smallShrine, snowSink } from '../sim/snowpath.ts';
 import { shutBits } from '../sim/closure.ts';
+import { createVillageView } from './village.ts';
 import { buildDam, buildGuide, buildShrine, buildTap, buildWc } from './ichi.ts';
 
 export type V3 = [number, number, number];
@@ -548,7 +549,8 @@ export function createLandmarks(): Landmarks {
   let movers: { near: THREE.InstancedMesh; far: THREE.InstancedMesh; rope?: Rope; rail?: Rail; n: number; s: number; cum: number[]; len: number }[] = [];
   let boards: { q: Marks['boards'][number]; mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshLambertMaterial> }[] = [];
   const tono = createTono();
-  group.add(tono.group);
+  const village = createVillageView();
+  group.add(tono.group, village.group);
   const signs = new RouteSigns(group);
 
   /** 土止めの上の平らな土（足の高さ用） */
@@ -593,7 +595,7 @@ export function createLandmarks(): Landmarks {
     for (const q of boards) { group.remove(q.mesh); q.mesh.geometry.dispose(); q.mesh.material.map?.dispose(); q.mesh.material.dispose(); }
     far = []; movers = []; dikes = []; boards = []; signs.clear();
     M = t.marks; T = t;
-    tono.setTerrain(t);
+    tono.setTerrain(t); village.setTerrain(t);
     near.visible = over.visible = heap.visible = false;
     if (!M) return;
     // 遠くの形：512 m 四方ごと
@@ -614,6 +616,7 @@ export function createLandmarks(): Landmarks {
     if (M.statue) statue(at(M.statue.x, M.statue.z), M.statue.x, heightBase(t, M.statue.x, M.statue.z), M.statue.z, M.statue.yaw);
     for (const c of M.crops) if (c.s > 1.5) crop(at(c.x, c.z), c.x, heightBase(t, c.x, c.z), c.z, c.s, c.seed, false, t.region.above === 'lava');
     if (M.tono) tono.buildings(at(M.tono.x, M.tono.z), M.tono, snowAt(t, M.tono.x, M.tono.z));
+    village.far(t, at);
     for (const b of tiles.values()) { const m = new THREE.Mesh(b.geometry(), matF); m.layers.set(LAYER_FAR); far.push(m); group.add(m); }
     boards = M.boards.map((q) => {
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(q.w, q.th), boardMat(q.text, q.sub, q.w / q.th));
@@ -722,6 +725,7 @@ export function createLandmarks(): Landmarks {
       if (inNear(M.tono.x, M.tono.z, -6)) tono.buildings(b, M.tono, snowy);
       tono.rebuild(b, surf, vis, snowy, (x, y, z, s, seed, white) => crop(b, x, y, z, s, seed, white));
     }
+    village.near(b, t, px, pz, inNear, surf);
     const pile = new Buf();
     for (const q of drifts(t)) if (inNear(q.x, q.z, 20)) buildDrift(pile, q, surf, (x, z) => driftAt(t, x, z), t);
     for (const q of banks(t)) if (inNear(q.x, q.z, 20)) buildDrift(pile, q, surf, (x, z) => bankAt(t, q.h, x, z), t, 1);
@@ -859,7 +863,7 @@ export function createLandmarks(): Landmarks {
   return {
     group,
     crops: { mesh: near, list: crops, len: ICO.idx.length }, frosty, setTerrain, rebuild, update,
-    setNight(k) { glow.value = k; },
+    setNight(k) { glow.value = k; village.setNight(k); },
     groundY(x, z) {
       const ty = tono.groundY(x, z);
       if (ty !== null) return ty;

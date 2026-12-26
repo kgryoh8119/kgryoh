@@ -6,7 +6,8 @@ import { buildTerrain, fromLonLat, type HutBox, type Terrain } from '../src/sim/
 import { isTownHouse } from '../src/sim/buildings.ts';
 import type { RegionId } from '../src/sim/regions.ts';
 import { Buf } from '../src/render/landmarks.ts';
-import { buildHouse, houseForm, houseFront } from '../src/render/houses.ts';
+import { buildHouse } from '../src/render/houses.ts';
+import { houseForm, houseFront } from '../src/sim/houseform.ts';
 
 const world = (id: RegionId): Terrain => {
   const D = new URL(`../public/data/${id}/`, import.meta.url);

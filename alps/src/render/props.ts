@@ -35,6 +35,7 @@ import { buildTrailDetail, DETAIL_R, type DecoList, type TrailDetail } from './t
 import { boardTexture, hutGeometry } from './huts.ts';
 import { addRoads } from './roadribbon.ts';
 import { onBare } from '../sim/landmarks.ts';
+import { onVillage } from '../sim/village.ts';
 import { gareAt, stonyAt } from '../sim/bare.ts';
 import { sugoStone, sugoTuft } from '../sim/sugoroku.ts';
 import { onSummitThing } from '../sim/summits.ts';
@@ -557,7 +558,7 @@ export function createProps(): Props {
       // 一面のササの斜面（帯の sasa）は、林の外でもササで埋める
       const fb = t.ground[i] !== S.FOREST && t.ground[i] !== S.WATER ? bandAt(t, x, z) : null, field = !!fb?.b.sasa && fb.over <= 0 && slopeAt(t, x, z) < 1.7;
       if ((t.ground[i] !== S.FOREST && !field) || (t.trailDist[i] < 2.2 && !field) || t.snow[i] > (field ? 0.08 : 0.35)) continue;
-      if (!inNear(x, z, 2) || inOpen(x, z, field ? 14 : 55) || onBare(t, x, z) || onYard(t, x, z) || gareAt(t, x, z) > 0.3 || spanNoPlant(t.spans, x, z) || wetNoPlant(t, x, z) || (t.kappa && (okuNoPlant(x, z) || kamiNoPlant(x, z))) || (t.trailDist[i] < 14 && trailDistAt(t, x, z) < 1.3)) continue;
+      if (!inNear(x, z, 2) || inOpen(x, z, field ? 14 : 55) || onVillage(t, x, z) || onBare(t, x, z) || onYard(t, x, z) || gareAt(t, x, z) > 0.3 || spanNoPlant(t.spans, x, z) || wetNoPlant(t, x, z) || (t.kappa && (okuNoPlant(x, z) || kamiNoPlant(x, z))) || (t.trailDist[i] < 14 && trailDistAt(t, x, z) < 1.3)) continue;
       // gy：描いている地面（道のそばは、山側を削って平らにしてある）
       const y0 = heightAt(t, x, z), gy = t.trailDist[i] < 14 ? surf(x, z) : y0;
       const r = hash2(gx, gz, 63);
