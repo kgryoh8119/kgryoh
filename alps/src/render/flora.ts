@@ -129,11 +129,29 @@ export function thicketGeo(bare = false, far = false): THREE.BufferGeometry {
     const core = new THREE.IcosahedronGeometry(1, 1).toNonIndexed(), c = core.attributes.position;
     for (let i = 0; i < c.count; i += 3) put([0, 1, 2].map((e) => [c.getX(i + e) * 0.3, 0.17 + c.getY(i + e) * 0.17, c.getZ(i + e) * 0.3]), 0.2);
     core.dispose();
-    for (const [k, t] of tips.entries()) for (let j = 0; j < 17; j++) {
-      const n = k * 20 + j, a = h(n) * 6.283, e = Math.asin(2 * h(n + 400) - 1), R = 0.15 * Math.cbrt(0.3 + 0.7 * h(n + 800)), s = 0.021 + 0.017 * h(n + 1200), y = h(n + 1600) * 6.283, l = 0.3 + 1.1 * h(n + 2000);
+    for (const [k, t] of tips.entries()) for (let j = 0; j < 20; j++) {
+      const n = k * 20 + j, a = h(n) * 6.283, e = Math.asin(2 * h(n + 400) - 1), R = 0.15 * Math.cbrt(0.3 + 0.7 * h(n + 800)), s = 0.013 + 0.011 * h(n + 1200), y = h(n + 1600) * 6.283, l = 0.3 + 1.1 * h(n + 2000);
       const o = [t[0] + Math.cos(a) * Math.cos(e) * R, Math.max(0.02, t[1] + Math.sin(e) * R * 0.8), t[2] + Math.sin(a) * Math.cos(e) * R], u = [Math.cos(y) * s, 0, Math.sin(y) * s], v = [-Math.sin(y) * Math.cos(l) * s * 1.7, Math.sin(l) * s * 1.2, Math.cos(y) * Math.cos(l) * s * 1.7];
       const N = new THREE.Vector3(o[0], (o[1] - 0.1) * 1.4 + 0.1, o[2]).normalize().toArray(), d = 0.6 + 0.45 * Math.min(1, o[1] / 0.55) * (0.7 + 0.3 * h(n + 2400)), P = (g: number, m: number) => [o[0] + u[0] * g + v[0] * m, o[1] + v[1] * m, o[2] + u[2] * g + v[2] * m];
       put([P(0, -1), P(1, 0), P(0, 1)], d, N); put([P(0, -1), P(0, 1), P(-1, 0)], d * 0.92, N);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  return g;
+}
+
+/** ハイマツの枝先：丸い株（半径 0.5、高さ 1）の面から、上と少し外へ立つ、とがった束。根もとは暗く、先は明るい */
+export function pineGeo(): THREE.BufferGeometry {
+  const pos: number[] = [], col: number[] = [], nor: number[] = [], h = (a: number) => { const s = Math.sin(a * 91.3 + 2.1) * 43758.5453; return s - Math.floor(s); }, n = 84;
+  for (let k = 0; k < n; k++) {
+    const a = k * 2.39996, r = 0.47 * Math.sqrt((k + 0.5) / n), up = Math.sqrt(Math.max(0, 1 - (r / 0.5) ** 2)), x = Math.cos(a) * r, z = Math.sin(a) * r, y = Math.max(0.03, up - 0.1), L = 0.15 + 0.15 * h(k), lean = 0.09 * r / 0.47 + 0.03, w = 0.017 + 0.009 * h(k + 60);
+    const tip = [x + Math.cos(a) * lean + 0.05 * (h(k + 7) - 0.5), y + L, z + Math.sin(a) * lean + 0.05 * (h(k + 9) - 0.5)], ring = (i: number, m: number, s: number) => { const e = (i / 3) * 6.2832 + h(k + 20) * 3; return [x + (tip[0] - x) * m + Math.cos(e) * w * s, y + L * m, z + (tip[2] - z) * m + Math.sin(e) * w * s]; };
+    for (let i = 0; i < 3; i++) {
+      // 中ほどがいちばん太い、筆のような形
+      for (const [p, d] of [[[ring(i, 0, 0.5), ring(i, 0.45, 1), ring(i + 1, 0.45, 1)], [0.42, 0.86, 0.86]], [[ring(i, 0.45, 1), tip, ring(i + 1, 0.45, 1)], [0.86, 1.4, 0.86]]] as [number[][], number[]][]) p.forEach((v, q) => {
+        const e = ((i + 0.5) / 3) * 6.2832 + h(k + 20) * 3, N = [Math.cos(e) * 0.6, 0.8, Math.sin(e) * 0.6]; pos.push(...v); nor.push(...N); col.push(d[q], d[q], d[q] * 0.96);
+      });
     }
   }
   const g = new THREE.BufferGeometry();

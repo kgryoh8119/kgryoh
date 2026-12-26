@@ -89,12 +89,23 @@ export function landAt(t: Terrain, x: number, z: number): number {
   if (c === LAND.SHRUB && y < 2770 && t.noiseA(x / 12 + 70, z / 12 + 11) > 0.42) c = LAND.PINE;
   // 稜線の上には、背の低い落葉樹の茂みはない：ハイマツと、草まじりの砂れき
   if (c === LAND.SHRUB && y > 2770) { const n = 0.5 + 0.5 * t.noiseB(x / 11, z / 11 + 5); if (n < smoothstep(2770, 2830, y) * 1.2) c = n < 0.42 ? LAND.PINE : n < 0.62 ? LAND.GRASS : LAND.STONE; }
-  // 稜線のまわりは、ハイマツの小さな島と石が 2〜6 m で入り混じる（空中写真）
+  // 稜線のまわりは、ハイマツの島と石が入り混じる（空中写真）。島の大きさは 2〜20 m とばらつく
   if (y > 2740 && c !== LAND.SHRUB) {
-    const n = t.noiseB(x / 5.5 + 40, z / 5.5) + 0.5 * t.noiseA(x / 2.3, z / 2.3 + 40);
+    const n = 0.72 * t.noiseB(x / 5.5 + 40, z / 5.5) + 0.32 * t.noiseA(x / 2.3, z / 2.3 + 40) + 0.72 * t.noiseA(x / 16 + 40, z / 16);
     if (c === LAND.PINE) { if (n < -0.62) c = LAND.STONE; } else if (n > 0.16) c = LAND.PINE; else if (c === LAND.GRASS && n < -0.2) c = LAND.STONE;
   }
   return c;
+}
+/** 沢すじ（まわり 30 m よりくぼんだ所）と、岩壁の下や途中の棚（急な斜面）の強さ（0〜1）。秋の赤（ナナカマド）と黄（ダケカンバ）がかたまる所。強さは推定 */
+export function rillAt(t: Terrain, x: number, z: number): number {
+  const fx = Math.max(2, Math.min(t.nx - 4, x / t.cell)), fz = Math.max(2, Math.min(t.nz - 4, z / t.cell)), i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, h = t.h, X = t.nx;
+  const one = (k: number) => {
+    const dip = (h[k - 2] + h[k + 2] + h[k - 2 * X] + h[k + 2 * X]) / 4 - h[k], sl = Math.hypot(h[k + 1] - h[k - 1], h[k + X] - h[k - X]) / (2 * t.cell);
+    return Math.max(smoothstep(1.2, 4.5, dip), 0.85 * smoothstep(0.72, 0.95, sl));
+  };
+  const k = j * X + i, a = (one(k) * (1 - u) + one(k + 1) * u) * (1 - v) + (one(k + X) * (1 - u) + one(k + X + 1) * u) * v;
+  // 一面ではなく、8〜20 m のかたまりで
+  return a * smoothstep(0.3, 0.62, 0.5 + 0.36 * t.noiseA(x / 17 + 9, z / 17) + 0.24 * t.noiseB(x / 7, z / 7 + 21));
 }
 /** 石の多さ（0〜1）：石の区分と、稜線の砂れき（granite.ts）では一面、草地では少し。区分のない山域は 0 */
 export function gritAt(t: Terrain, x: number, z: number): number {

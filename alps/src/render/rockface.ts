@@ -44,15 +44,17 @@ const SKIN = `{
   float li = vnoise(q * 1.3 + 7.3) * 0.6 + vnoise(q * 4.3) * 0.4;
   vec3 r = diffuseColor.rgb * (1.0 + mid * (0.30 * (st - 0.5) + 0.22 * (vnoise(q * 0.4 + 3.1) - 0.5)));
   r = mix(r, vec3(0.075, 0.074, 0.068), (0.35 * mid + 0.25 * near) * smoothstep(0.56, 0.80, li));
-  r = mix(r, vec3(0.30, 0.31, 0.15), near * 0.34 * smoothstep(0.62, 0.82, vnoise(q * 3.1 + 11.0)));
-  r *= 1.0 + near * (0.16 * (vnoise(q * 21.0) - 0.5) + 0.14 * (vnoise(q * 7.0) - 0.5));
+  if (near > 0.0) {
+    r = mix(r, vec3(0.30, 0.31, 0.15), near * 0.34 * smoothstep(0.62, 0.82, vnoise(q * 3.1 + 11.0)));
+    r *= 1.0 + near * (0.16 * (vnoise(q * 21.0) - 0.5) + 0.14 * (vnoise(q * 7.0) - 0.5));
+  }
   // ガレ：角ばった石の明るい面と、すき間の影
-  vec2 p = vW.xz * 1.1; float s1 = vnoise(p * 1.9), s2 = vnoise(p * 5.3 + 3.0);
+  vec2 p = vW.xz * 1.1; float s1 = near > 0.0 ? vnoise(p * 1.9) : 0.5, s2 = near > 0.0 ? vnoise(p * 5.3 + 3.0) : 0.5;
   vec3 g = diffuseColor.rgb * (1.0 + mid * 0.30 * (vnoise(p * 0.55) - 0.5) + near * (0.55 * (s1 - 0.5) + 0.5 * (s2 - 0.5)));
   // 色みの強い所は草木、灰色の所はガレ
   float hi = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), leafy = smoothstep(0.24, 0.42, (hi - min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b))) / max(hi, 1e-3));
   g = pebble(g, vW.xz, 0.95, fd);
-  diffuseColor.rgb = mix(mix(g, diffuseColor.rgb * (1.0 + mid * (0.42 * (vnoise(vW.xz * 0.62) - 0.5) + 0.34 * (vnoise(vW.xz * 1.9) - 0.5)) + near * 0.3 * (vnoise(vW.xz * 9.0) - 0.5)), leafy), r, rk);
+  diffuseColor.rgb = mix(mix(g, diffuseColor.rgb * (1.0 + mid * (0.42 * (vnoise(vW.xz * 0.62) - 0.5) + 0.34 * (vnoise(vW.xz * 1.9) - 0.5)) + near * 0.3 * (s2 - 0.5)), leafy), r, rk);
 }`;
 
 export function rockMaterial() {

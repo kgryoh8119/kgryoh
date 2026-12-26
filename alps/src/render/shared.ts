@@ -41,6 +41,8 @@ export const U = {
   uTarget: { value: new THREE.Vector3(0, -1e6, 0) },
   /** カメラのすぐそばの木を透かす半径（m）。自分の目で見ているときは小さく（歩くたびに網目がちらつかないように） */
   uCamFade: { value: 4.5 },
+  /** ハイマツと低木の株の起伏を描く、いちばん遠い所（m。画質で変える） */
+  uClumpR: { value: 900 },
   /** 小屋の中にいるとき：部屋の中心と向き（x, z, sin, cos）と半分の広さ（w が 0 なら使わない）。部屋の中にかかる外の物を描かない */
   uRoom: { value: new THREE.Vector4(0, 0, 0, 1) },
   uRoomH: { value: new THREE.Vector3(0, 0, 0) },
@@ -241,6 +243,8 @@ export const landTex = { none: NO_LAND, uLand: { value: NO_LAND as THREE.DataTex
 export interface PatchOpts {
   /** 地面の細かい区分（草・低木・ハイマツ・石）の色を重ねる */
   land?: boolean;
+  /** 材料の側の色づけで clumps()（株の起伏）を使う */
+  clump?: boolean;
   /** 材料の側の色づけで pebble()（小石の模様）を使う */
   pebble?: boolean;
   /** 地球の丸みで遠くを下げる（地形だけ） */
@@ -278,6 +282,55 @@ export interface PatchOpts {
   key: string;
 }
 
+/**
+ * 株の起伏（render/canopy.ts のハイマツと低木）：地面や茂みの面の上に、丸い株を並べ、視線の手前へ株の高さの分だけたどって、いちばん手前の株を描く。
+ * 手前の株がすき間を隠すので、低い角度から見ても、塗りが横へ流れない。uGrit の 2 番目の値が、株のある所
+ */
+const CLUMP_GLSL = `
+vec3 gTilt = vec3(0.0);
+/** なめらかな三角の波（-0.5〜0.5。sin より軽い） */
+vec2 wave(vec2 v) { v = abs(fract(v) - 0.5) * 2.0; return v * v * (3.0 - 2.0 * v) - 0.5; }
+vec4 dome(vec2 p, float S, float H, float lod, float all, out vec2 o) {
+  // 格子が見えないように、30° まわし、1 段ごとに半分ずらす
+  vec2 q = vec2(p.x * 0.866 - p.y * 0.5, p.x * 0.5 + p.y * 0.866) / S, c = floor(q); float sh = 0.5 * mod(c.y, 2.0); c.x = floor(q.x + sh) - sh;
+  vec3 r3 = fract(vec3(c.xyx) * vec3(0.1031, 0.1030, 0.0973)); r3 += dot(r3, r3.yxz + 33.33); r3 = fract((r3.xxy + r3.yzz) * r3.zyx);
+  float h = r3.z; vec2 e = c + 0.5 + (r3.xy - 0.5) * 0.36, u = (q - e) / (0.44 + 0.2 * h);
+  o = vec2(e.x * 0.866 + e.y * 0.5, e.y * 0.866 - e.x * 0.5) * S;
+  float k = 1.0 - dot(u, u);
+  if (k <= 0.0) return vec4(0.0, h, 0.0, 0.0);
+  float g = all > 0.5 ? 1.0 : smoothstep(0.3, 0.6, textureLod(uGrit, (o - uLandBox.xy) * uLandBox.zw, lod).g);
+  return vec4(H * (0.55 + 0.6 * h) * g * sqrt(k), h, vec2(u.x * 0.866 + u.y * 0.5, u.y * 0.866 - u.x * 0.5) * g);
+}
+/** col の上に株を描く。S 株の間、H 株の高さ、far たどるいちばん長い距離、N 世界の向きの法線、all 1 なら面の全体が茂み */
+vec3 clumps(vec3 col, vec3 N, float S, float H, float far, float all, float g0) {
+  float px = min(length(dFdx(vW)), length(dFdy(vW))), fade = (1.0 - smoothstep(0.22 * S, 0.62 * S, px)) * (1.0 - smoothstep(0.7, 1.0, length(cameraPosition - vW) / uClumpR));
+  vec3 mean = col * mix(1.0, 0.86, g0);
+  if (fade <= 0.0) return mean;
+  // まわりに株のない所（石と草の広い所）は、たどらない
+  if (all < 0.5 && textureLod(uGrit, (vW.xz - uLandBox.xy) * uLandBox.zw, 1.6).g < 0.04) return mean;
+  vec3 V = cameraPosition - vW, W = vW; int ax = 1; float sg = 1.0;
+  // 近くの茂みの急な横の面は、横向きの面として枝先を並べる
+  if (all > 0.5 && N.y < 0.62) { if (abs(N.x) > abs(N.z)) { ax = 0; sg = sign(N.x); V = vec3(V.y, V.x * sg, V.z); N = vec3(N.y, N.x * sg, N.z); W = vW.yxz; } else { ax = 2; sg = sign(N.z); V = vec3(V.x, V.z * sg, V.y); N = vec3(N.x, N.z * sg, N.y); W = vW.xzy; } }
+  float vl = max(length(V.xz), 1e-3); vec2 vd = V.xz / vl, o, hitO;
+  float m = max(V.y / vl + dot(N.xz, vd) / max(N.y, 0.25), 0.07), d0 = min(H * 1.1 / m, far), lod = max(0.0, log2(px / 3.0)), step0 = d0 / 3.0, d = d0; vec4 r = vec4(0.0), hit = vec4(0.0); float hd = -1.0;
+  // 株の大きさと形をそろえない：大きなうねりで寄せたり離したりし、ふちは細かくでこぼこに
+  vec2 at = W.xz + S * (0.42 * wave(W.zx * (vec2(0.27, 0.23) / S) + 0.35 * wave(W.xz * (0.11 / S))) + 0.19 * wave(W.zx * (vec2(1.37, 1.61) / S) + 0.4 * wave(W.xz * (0.61 / S))));
+  for (int i = 0; i < 4; i++) {
+    r = dome(at + vd * d, S, H, lod, all, o);
+    if (r.x > m * d && r.x > 0.0) { hit = r; hitO = o; hd = d; break; }
+    d -= step0;
+  }
+  if (hd >= 0.0) {
+    // 近めの株だけ、当たった所を 1 回細かくする
+    if (px < 0.05 * S) { float d2 = min(hd + step0 * 0.5, d0); r = dome(at + vd * d2, S, H, lod, all, o); if (r.x > m * d2 && r.x > 0.0) { hit = r; hitO = o; } }
+    vec3 c = all > 0.5 ? col : textureLod(uLand, (hitO - uLandBox.xy) * uLandBox.zw, lod).rgb; if (all < 0.5) c *= c;
+    float t = clamp(hit.x / (H * (0.55 + 0.6 * hit.y)), 0.0, 1.0);
+    vec2 g = hit.zw * fade; gTilt = ax == 1 ? vec3(g.x, 0.0, g.y) : ax == 0 ? vec3(0.0, g.x, g.y) : vec3(g.x, g.y, 0.0);
+    return mix(mean, c * mix(0.34, 1.12, smoothstep(0.1, 0.95, t)) * (0.86 + 0.28 * hit.y) * (0.94 + 0.2 * wave(hitO * 0.031 + hitO.yx * 0.017).x), fade);
+  }
+  return mix(mean, mix(col, mix(col, vec3(dot(col, vec3(0.3, 0.59, 0.11))) * vec3(1.02, 0.98, 0.78), 0.55) * 0.36, g0), fade);
+}`;
+
 export function patchMaterial<T extends THREE.Material>(mat: T, o: PatchOpts): T {
   const prev = mat.onBeforeCompile;
   const lam = (mat as unknown as THREE.MeshLambertMaterial).isMeshLambertMaterial === true && o.fresh !== 'off';
@@ -286,7 +339,7 @@ export function patchMaterial<T extends THREE.Material>(mat: T, o: PatchOpts): T
     prev?.call(mat, sh, r);
     Object.assign(sh.uniforms, U);
     if (o.hole) sh.uniforms.uHole = o.hole;
-    if (o.land) { sh.uniforms.uLand = landTex.uLand; sh.uniforms.uGrit = landTex.uGrit; sh.uniforms.uLandBox = landTex.uLandBox; }
+    if (o.land || o.clump) { sh.uniforms.uLand = landTex.uLand; sh.uniforms.uGrit = landTex.uGrit; sh.uniforms.uLandBox = landTex.uLandBox; }
     if (o.keep) sh.uniforms.uKeep = o.keep;
     if (o.glow) sh.uniforms.uGlowAmt = o.glow;
     sh.vertexShader = sh.vertexShader
@@ -338,7 +391,7 @@ uniform float uFogLight;
 uniform vec4 uRoom;
 uniform vec3 uRoomH;
 ${o.hole ? 'uniform vec4 uHole;' : ''}
-${o.land ? 'uniform sampler2D uLand; uniform sampler2D uGrit; uniform vec4 uLandBox;' : ''}
+${o.land || o.clump ? 'uniform sampler2D uLand; uniform sampler2D uGrit; uniform vec4 uLandBox; uniform float uClumpR;' : ''}
 ${o.keep ? 'uniform vec4 uKeep;' : ''}
 ${o.glow ? 'uniform float uGlowAmt; varying float vGlow;' : ''}
 ${o.snow ? 'uniform vec3 uSnowC; uniform float uSnowDirt; uniform float uSnowStick; varying vec2 vSnow;' : ''}
@@ -351,7 +404,8 @@ ${SUNLIT_GLSL}
 float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash12(i), hash12(i + vec2(1, 0)), u.x), mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), u.x), u.y); }
-${o.land || o.pebble ? PEBBLE_GLSL : ''}`)
+${o.land || o.pebble ? PEBBLE_GLSL : ''}
+${o.land || o.clump ? CLUMP_GLSL : ''}`)
       .replace('void main() {', `void main() {
 if (uRoomH.z > 0.5) { vec2 rd = vW.xz - uRoom.xy; if (abs(rd.x * uRoom.w - rd.y * uRoom.z) < uRoomH.x && abs(rd.x * uRoom.z + rd.y * uRoom.w) < uRoomH.y) discard; }
 ${o.hole ? 'if (vW.x > uHole.x && vW.x < uHole.z && vW.z > uHole.y && vW.z < uHole.w) discard;' : ''}
@@ -374,9 +428,13 @@ ${o.fade ? `{
       .replace('#include <color_fragment>', `#include <color_fragment>
 ${o.land ? `{
   vec2 lu = (vW.xz - uLandBox.xy) * uLandBox.zw;
-  if (uLandBox.z > 0.0 && lu.x > 0.0 && lu.y > 0.0 && lu.x < 1.0 && lu.y < 1.0) { vec4 lc = texture2D(uLand, lu); diffuseColor.rgb = mix(diffuseColor.rgb, lc.rgb * lc.rgb, lc.a);
+  if (uLandBox.z > 0.0 && lu.x > 0.0 && lu.y > 0.0 && lu.x < 1.0 && lu.y < 1.0) { vec4 lc = texture2D(uLand, lu); vec2 gg = texture2D(uGrit, lu).rg; float gr = gg.r, pd = length(vW - cameraPosition);
+    vec3 lcol = lc.rgb * lc.rgb;
+    // 遠いほど、白い石と緑の明るさの差が小さく見える（株のすき間の影と、空気のかすみ）
+    if (pd > 150.0) { vec3 av = textureLod(uLand, lu, 3.5).rgb; lcol = mix(lcol, av * av, 0.42 * smoothstep(150.0, 1100.0, pd)); }
+    if (lc.a > 0.03 && pd > 165.0) lcol = clumps(lcol, normalize(vNormal) * mat3(viewMatrix), 2.3, 1.15, 7.0, 0.0, smoothstep(0.3, 0.7, gg.g));
+    diffuseColor.rgb = mix(diffuseColor.rgb, lcol, lc.a); gTilt *= lc.a;
     // 砂れきの小石（3〜30 cm）は模様で。遠くは、石の散らばりのむらだけ
-    float gr = texture2D(uGrit, lu).r, pd = length(vW - cameraPosition);
     if (gr > 0.02 && pd < 320.0) {
       float sp = vnoise(vW.xz * 1.15) * 0.5 + vnoise(vW.xz * 0.43 + 7.0) * 0.5;
       diffuseColor.rgb *= 1.0 + gr * 0.62 * (sp - 0.5) * (1.0 - smoothstep(120.0, 320.0, pd));
@@ -387,13 +445,15 @@ ${o.land ? `{
 ${o.detail ? `{
   float fd = length(vW - cameraPosition);
   float k = 1.0 - smoothstep(60.0, 1400.0, fd);
-  float n = vnoise(vW.xz * 0.9) * 0.55 + vnoise(vW.xz * 0.21) * 0.45;
+  float n = ${o.land ? 'fd > 165.0 && dot(gTilt, gTilt) > 0.0 ? 0.5 : ' : ''}vnoise(vW.xz * 0.9) * 0.55 + vnoise(vW.xz * 0.21) * 0.45;
   float m = vnoise(vW.xz * 0.035);
   diffuseColor.rgb *= mix(1.0, 0.80 + 0.40 * n, k) * (0.92 + 0.16 * m);
 ${o.rock ? `  float s1 = vnoise(vec2((vW.x + vW.z) * 0.16, vW.y * 1.6));
   float s2 = vnoise(vec2((vW.x - vW.z) * 0.8, vW.y * 0.8));
   diffuseColor.rgb *= mix(1.0, 0.8 + 0.28 * s1 + 0.14 * s2, k);` : ''}
 }` : ''}`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+${o.land || o.clump ? 'if (dot(gTilt, gTilt) > 1e-4) normal = normalize(normal + (viewMatrix * vec4(gTilt, 0.0)).xyz * 0.62);' : ''}`)
       .replace('#include <lights_lambert_fragment>', o.snow ? `if (vSnow.x > 0.002) {
   // 雪のふち：格子の間の三角形が見えないように、大小のむらで決める。急な壁では、棚にだけ残る
   float fd = length(vW - cameraPosition), nk = 1.0 - smoothstep(40.0, 500.0, fd), s = vSnow.x;
