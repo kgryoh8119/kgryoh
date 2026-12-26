@@ -2,7 +2,7 @@
 // 北アルプス（alps）は最初からある山域で、値を変えると地形も遊びの結果も変わるので動かさない。
 // ほかの山域は「練習の山」（指示書 8 章）。山・小屋・コースの中身は practice.ts
 import { SEASONS, type SeasonDef, type SeasonId } from './season.ts';
-import { LOW_THUNDER, type Storms, type WeatherKind } from './weather.ts';
+import { KISO_NOON, LOW_THUNDER, type Noon, type Storms, type WeatherKind } from './weather.ts';
 
 export type RegionId = 'alps' | 'takao' | 'tanzawa' | 'tanigawa' | 'fuji' | 'kisokoma';
 
@@ -56,7 +56,7 @@ export interface RegionDef {
   /** 季節の違い（雪の付き方・説明） */
   season?: Partial<Record<SeasonId, Partial<SeasonDef>>>;
   /** 天気の出やすさの違いと、変わりやすさ（3 時間ごとに変わる割合。北アルプスは 0.35） */
-  climate?: { weights: Record<SeasonId, Partial<Record<WeatherKind, number>>>; change: number; /** 夏の午後の雷（なければ北アルプス） */ storms?: Storms };
+  climate?: { weights?: Record<SeasonId, Partial<Record<WeatherKind, number>>>; change?: number; /** 夏の昼の雲のわき方 */ noon?: Noon; /** 夏の午後の雷（なければ北アルプス） */ storms?: Storms };
   /** おまかせの持ち物をどの季節のものにするか（雪のない低い山の春・冬に、アイゼンを持たせない） */
   gear?: Partial<Record<SeasonId, SeasonId>>;
 }
@@ -166,6 +166,7 @@ export const REGIONS: RegionDef[] = [
     // 範囲の全部に DEM5A がある（航空レーザ測量・写真測量）ので、全部を差し替える。もとの 10 m の標高は、ふちをまわりの山へつなぐ所だけ
     fine: [{ x0: 0, x1: 6315, z0: 0, z1: 6090, blend: 90 }], cell: 15, dem: { kind: 'dem_png', z: 14 },
     sun: { lat: 35.78, lon: 137.81 }, vegShift: 0, above: 'haimatsu', alpine: true, thinAir: 'quick', signalY: [2620, 2900], signalDir: [1, 0], signalHead: 260, ridgeY: 2700,
+    climate: { storms: { 12: 0.04, 15: 0.17, 18: 0.05 }, noon: KISO_NOON },
     season: {
       spring: { note: 'まだ一面の雪で、千畳敷でも 3 m 前後。八丁坂は急な雪の斜面で、アイゼン・ピッケルが必要' },
       rainy: { note: '道の雪はほぼ消えるが、岩の溝やくぼ地には残る。雷鳥のひなや、早い花に会える' },

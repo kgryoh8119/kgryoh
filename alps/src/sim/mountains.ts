@@ -73,7 +73,9 @@ export interface Course {
    * 明るくなってから出て、15 時までに泊まる所（テント場・冬期小屋）に着くように泊数を増やした。
    * turnBack はその日の泊まる所に着いていなければ引き返す時刻。hard は途中に泊まれる所がなく、それでも 1 日が長くなる区間（冬は上級者向けと示す）
    */
-  winter?: { stay: StayStyle; nights: number; start: number; turnBack: number; plan: string; hard?: string };
+  winter?: { stay: StayStyle; nights: number; start: number; turnBack: number; plan: string; hard?: string;
+    /** turnBack を「山頂を出る時刻」として案内する日帰りの山の、わけ */
+    leave?: string };
   /**
    * 残雪期（5 月上旬）に上級者向けと示すコース。行程と判定は変えず、計画の画面で理由を示し、
    * turnBack 時を過ぎたら知らせ、難しい区間の手前の小屋（back.at）で引き返す案内を出す
@@ -250,7 +252,7 @@ export const courseById = (id: string): Course | undefined => COURSES.find((c) =
 export const regionOfCourse = (id: string): RegionId => PRACTICE.find((r) => r.courses.some((c) => c.id === id))?.id ?? 'alps';
 
 /** その季節の行程（泊まり方・泊数・出発時刻）。冬は冬用の行程があればそれ。残雪期は行程はそのままで、上級者向けの理由だけ足す */
-export function seasonPlan(c: Course, season: string): { stay: StayStyle; nights: number; start: number; plan: string; turnBack?: number; hard?: string } {
+export function seasonPlan(c: Course, season: string): { stay: StayStyle; nights: number; start: number; plan: string; turnBack?: number; hard?: string; leave?: string } {
   if (season !== 'summer' && c.off) return { ...c.off };
   if (season === 'winter' && c.winter) return { ...c.winter };
   const base = { stay: c.stay, nights: c.nights, start: c.start, plan: c.plan };

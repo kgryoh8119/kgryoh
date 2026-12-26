@@ -8,7 +8,9 @@ export const SENJO = '千畳敷駅（駒ヶ岳ロープウェイ）', NOKKOSHI =
 /** 往復の道の地点と、区間ごとの標準の時間（分）：駅→八丁坂分岐→宝剣山荘→巻き道の分岐→中岳→頂上山荘→山頂 */
 const UP = [SENJO, '八丁坂分岐', '宝剣山荘', '中岳の巻き道の分岐', NAKADAKE, '頂上山荘分岐'], DOWN = [...UP].reverse();
 const LEGS_UP = [30, 40, 15, 15, 10, 20], LEGS_DOWN = [15, 15, 10, 10, 30, 20];
-const WINTER = { stay: 'day' as const, nights: 0, start: 9.5, turnBack: 12, plan: '冬も日帰り（ロープウェイの始発から最終まで）', hard: '冬の八丁坂は雪崩の通り道で、稜線は歩けないほどの風が吹く' };
+/** 冬の日当たりの計算：下りの八丁坂は 14 時半ごろから日陰になる。凍るまでの早さは推定 */
+const LEAVE = '下りの八丁坂は 14 時半ごろから日陰になり、雪がかたく凍る';
+const WINTER = { stay: 'day' as const, nights: 0, start: 9.5, turnBack: 12.5, leave: LEAVE, plan: '冬も日帰り（ロープウェイの始発から最終まで）', hard: '冬の八丁坂は雪崩の通り道で、稜線は歩けないほどの風が吹く' };
 const SPRING = { hard: '八丁坂は急な雪の斜面で、雪崩と滑落が起こる', turnBack: 13, back: { at: '宝剣山荘', to: '千畳敷', why: '八丁坂の雪がゆるむ前に下りる' } };
 const ICE = '岩に雪と氷がつき、鎖も埋まる。冬の登攀の道具と技術がなければ登れない';
 

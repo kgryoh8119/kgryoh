@@ -52,7 +52,7 @@ import { hiveQuiet, placeHives, stepHives, stungSpeed } from './hive.ts';
 import { stepToilet, TOILET_YEN, useKit } from './toilet.ts';
 import { cancelHut, stepSafety, tonight } from './safety.ts';
 import { newApp, signalOf, stepApp, tellFamily, type Prep } from './app.ts';
-import { acceptRisk, avyNotice, cliffAt, gate, isOff, newOff, offFall, offGroundEvents, offMoved, offRate, stepGround, techOf, trailAvalanche } from './offcourse.ts';
+import { acceptRisk, avyNotice, cliffAt, gate, isOff, newOff, offFall, offGroundEvents, offMoved, offRate, stepGround, techOf, hatchoIce, trailAvalanche } from './offcourse.ts';
 import { naturalFall, startQuake, quakeStep, rocksStep, shakeAmp, blockedByCollapse } from './rockfall.ts';
 import { giveHelp, helpTarget, leafCrowd } from './folk.ts';
 import { makeParty, stepParty, stepNpcs, stepAnimals, memberMetW } from './party.ts';
@@ -276,10 +276,11 @@ export function newGame(o: NewGameOptions): GameState {
   if (o.turn) s.app.turn = { ...o.turn, state: 'wait', near: false };
   // 冬の行程・残雪期の上級者向けコース：その日の泊まる所に着いていなければ引き返す時刻と、難しい区間の手前の小屋
   const course = courseById(o.course ?? ''), back = seasonId === 'spring' ? course?.spring?.back : undefined;
-  const turnBack = course && seasonPlan(course, seasonId).turnBack;
+  const sp0 = course && seasonPlan(course, seasonId), turnBack = sp0?.turnBack, leave = sp0?.leave;
   if (turnBack !== undefined) {
-    (s as TurnBackState).turnBack = { at: turnBack, warned: -1, back };
-    if (!back && seasonId !== 'winter') say(s, `上級者向けの行程。${turnBack}時までに山頂に着けなければ、引き返そう`, 'warn', 2.5);
+    (s as TurnBackState).turnBack = { at: turnBack, warned: -1, back, leave };
+    if (leave) say(s, `${leave}。${clockText(turnBack)} までに山頂を出て、下り始めよう`, 'warn', 2.5);
+    else if (!back && seasonId !== 'winter') say(s, `上級者向けの行程。${turnBack}時までに山頂に着けなければ、引き返そう`, 'warn', 2.5);
     else say(s, seasonId === 'winter' ? `冬は日が短い。${turnBack}時までにその日の泊まる所に着けなければ、引き返そう`
       : `残雪期は上級者向けのコース。${turnBack}時までに泊まる所に着けないとき、${back!.at}で雪の状態が悪いときは、引き返そう`, seasonId === 'winter' ? 'info' : 'warn');
   }
@@ -291,7 +292,7 @@ export function newGame(o: NewGameOptions): GameState {
   return s;
 }
 
-type TurnBackState = GameState & { turnBack?: { at: number; warned: number; back?: { at: string; to: string; why: string } } };
+type TurnBackState = GameState & { turnBack?: { at: number; warned: number; back?: { at: string; to: string; why: string }; leave?: string } };
 
 /** 残雪期の上級者向けコース：難しい区間の手前の小屋に着いたら、引き返す案内を 1 回だけ出す（進むかどうかは自分で決める） */
 function checkBackHut(s: GameState) {
@@ -321,6 +322,7 @@ function checkTurnBack(s: GameState) {
   if (!tb || (s.app.turn && s.day === 0) || tb.warned === s.day || s.clock < tb.at || s.clock > 20) return;
   if (s.player.mode !== 'walk' || s.atHut) return;
   tb.warned = s.day;
+  if (tb.leave) { say(s, `${clockText(tb.at)} を過ぎた。${tb.leave}。まだ稜線にいるなら、もう下り始めよう`, 'warn', 2); return; }
   say(s, `引き返す時刻（${tb.at}時）を過ぎた。今日の泊まる所まで遠ければ、引き返すか近くの小屋・テント場に泊まろう`, 'warn', 2);
 }
 
@@ -480,7 +482,7 @@ function substep(s: GameState, input: Input, dt: number) {
     const ford = off === null && !s.sandbox ? fordNow(s) : null, iced = g.ladder || g.chain ? 1 + 1.2 * rimeAt(s, p.y, exposure) : 1;
     // 霜のおりた木の床と、落ち葉の積もった坂は、少し滑りやすい
     const cold = frostSlip(s, g.board || onWood(s)) * (slope > 0.2 && !g.board ? 1 + 0.4 * litterUnder(t, p.x, p.z) : 1);
-    const rate = off ?? (ford?.slip ?? 1) * iced * cold * hurt * sandSlip(g, p.pace === 'fast') * (p.fit.slipMul ?? 1) * (rocky ? p.fit.rockSlipMul ?? 1 : 1) * (dark > 0.3 ? p.fit.nightSlipMul ?? 1 : 1) * slipRate({
+    const rate = off ?? (ford?.slip ?? 1) * iced * cold * hatchoIce(s) * hurt * sandSlip(g, p.pace === 'fast') * (p.fit.slipMul ?? 1) * (rocky ? p.fit.rockSlipMul ?? 1 : 1) * (dark > 0.3 ? p.fit.nightSlipMul ?? 1 : 1) * slipRate({
       surf: g.surf, slope: slipSlope, tired: Math.max(p.breath / 100, p.fatigue / 100, legsTired(s, p.grade < -0.08)), packKg: kg, wind, exposure,
       wet: s.weather.now.rain > 0.3, moving: p.moving, hurry: p.pace === 'fast', careful: p.careful || p.mode !== 'walk',
       shake, fracture: p.fracture, mental: p.mental, dark,

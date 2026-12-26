@@ -28,6 +28,7 @@ export function createMountainShade(): MountainShade {
     if (!src) return;
     g = buildShadeGrid(src.t, src.rings, low && src.t.region.id === 'alps');
     key = src.t.h;
+    U.uShadeLift.value.set(g.lift, g.soft);
     if (src.rings) keepShade(src.t, g);
     buf = new Float32Array(g.w * g.h);
     for (const t of tex) t.dispose();

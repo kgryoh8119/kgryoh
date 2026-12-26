@@ -68,7 +68,8 @@ function bandTree(t: Terrain, hit: BandHit | null, x: number, z: number, y: numb
   switch (b.kind) {
     case 'riverbed': case 'grass': case 'firebreak': case 'tuft': return null;
     case 'scree': return r < 0.055 ? { h: 1.2 + 1.8 * q, kind: small } : null; // 30 m に 1 本ほど
-    case 'shrub': return r < 0.025 ? { h: Math.max(5, hi * 1.6) + 2 * q, kind: small } : { h: lo + (hi - lo) * q, kind: small }; // 高い木は 40〜60 m に 1 本
+    case 'shrub': return r < 0.025 && t.region.id !== 'kisokoma' ? // 千畳敷カールに高い木はない
+      { h: Math.max(5, hi * 1.6) + 2 * q, kind: small } : { h: lo + (hi - lo) * q, kind: small }; // 高い木は 40〜60 m に 1 本
     case 'stony': return r < 0.5 ? { h: lo + (hi - lo) * q, kind: small } : null;
     case 'clump': return inClump(x, z, y) ? { h: (1.5 + 2.5 * q) * (1 - 0.35 * smoothstep(2250, 2625, y)), kind: small } : null;
     case 'openwood': return r < 0.3 ? { h: 5 + 4 * q, kind: 'beech' } : null;

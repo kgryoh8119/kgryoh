@@ -518,7 +518,8 @@ export function raichoRate(s: GameState, surf: number, y: number): number {
   if (!(cover || surf === S.MEADOW || surf === S.TRAIL)) return 0;
   const w = s.weather.kind;
   const wk = w === 'cloudy' || w === 'fog' ? 2.2 : w === 'rain' || w === 'snow' ? 1.6 : w === 'clear' ? (cover ? 0.7 : 0.25) : 0.2;
-  return 0.5 * wk;
+  // 中央アルプスは、いなくなった山に戻ってきたところ（なわばり 2021 年 8、2025 年 87）。北アルプスより少し会いにくい（割合は推定）
+  return (s.terrain.region.id === 'kisokoma' ? 0.35 : 0.5) * wk;
 }
 
 /** ライチョウの動き：歩く・ついばむ・警戒・うずくまる・低く飛ぶ・滑空。人が近づくと、警戒 → うずくまる → 飛んで逃げる */
@@ -615,6 +616,9 @@ export function stepAnimals(s: GameState, dt: number) {
         break;
       }
     } else if (chance(s.rng, per * raichoRate(s, g.surf, p.y) * dayF)) spawnAnimal(s, 'raicho');
+    // 中央アルプス：サルとクマは、夏と秋に千畳敷カールの草地まで上がってくる（割合は推定）
+    else if (t.region.id === 'kisokoma' && p.y > 2500 && p.y < 2820 && noSnow && s.season.id !== 'winter' && s.season.id !== 'spring' && chance(s.rng, per * 0.12 * dayF)) spawnAnimal(s, 'saru');
+    else if (t.region.id === 'kisokoma' && p.y > 2200 && p.y < 2820 && noSnow && s.season.id !== 'winter' && chance(s.rng, per * 0.02 * (bell ? 0.25 : 1) * s.hazardLevel)) spawnAnimal(s, 'bear');
     else if (p.y > 1500 && p.y < 2700 && chance(s.rng, per * 0.12 * dayF)) spawnAnimal(s, 'kamoshika');
     else if (p.y < 2200 && noSnow && s.season.id !== 'winter' && chance(s.rng, per * 0.05 * (bell ? 0.25 : 1) * s.hazardLevel)) spawnAnimal(s, 'bear');
     else if (p.y < 1700 && p.z > 14500 && chance(s.rng, per * 0.5 * dayF)) spawnAnimal(s, 'saru');

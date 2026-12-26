@@ -1,7 +1,7 @@
 // ハイマツの株と、岩場の石の位置・大きさ。描画（render/props.ts・render/alpine.ts）と、ライチョウの居場所（party.ts）で同じものを使う。
 // 4 m 間隔の格子に 1 つずつ、少しずらして置く（大きさ・割合は見た目で決めた推定）
 import { S, trailDistAt, type Terrain } from './terrain.ts';
-import { COVER } from './coverbands.ts';
+import { bandAt, COVER } from './coverbands.ts';
 import { hash2 } from './trees.ts';
 import { siteRough } from './hutplace.ts';
 import { onYard } from './yards.ts';
@@ -44,6 +44,12 @@ export function scrubAt(t: Terrain, gx: number, gz: number): Scrub | null {
     const s = 0.5 + 1.7 * hash2(gx, gz, 17) ** 2.4;
     if (trailDistAt(t, x, z) < 0.9 + 0.6 * s || t.huts.some((h) => Math.hypot(h.x - x, h.z - z) < h.hw + h.hd + 3) || spanWater(t.spans, x, z) !== null) return null;
     return { kind: 'rock', x, z, rot: r1 * 50, sx: s, sy: s, sz: s * (0.7 + 0.3 * hash2(gx, gz, 16)), i };
+  }
+  // 千畳敷カールの草の斜面：岩壁から落ちた白い石が点々と
+  if (g === S.MEADOW && t.region.id === 'kisokoma' && r1 < 0.5) {
+    const h = bandAt(t, x, z), s = 0.3 + 1.7 * hash2(gx, gz, 17) ** 3.2;
+    if (!h || h.over > 0 || r1 >= (h.b.stones ?? 0) || trailDistAt(t, x, z) < 1.2 + 0.6 * s || wetNoPlant(t, x, z, 1.8) || onYard(t, x, z)) return null;
+    return { kind: 'rock', x, z, rot: r1 * 50, sx: s, sy: s * 0.85, sz: s * (0.75 + 0.35 * hash2(gx, gz, 16)), i };
   }
   // 岩が積み重なる尾根では、道のすぐわきまで岩（道からの離れは、下で岩ごとに見る）
   if (t.trailDist[i] < 2.5 && !((g === S.SCREE || g === S.ROCK) && jonenBoulders(t, x, z))) return null;

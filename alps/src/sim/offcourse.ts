@@ -18,6 +18,7 @@ import { airTemp } from './weather.ts';
 import { rainStep } from './water.ts';
 import { windNow } from './wind.ts';
 import { dayOfYear } from './season.ts';
+import { litAt } from './shade.ts';
 import { startSlide } from './hazards.ts';
 import { mayTread } from './yards.ts';
 import { pickSources, spawnRock } from './rockfall.ts';
@@ -614,6 +615,16 @@ export function trailAvalanche(s: GameState, moved: number, busy: boolean) {
   if (up > 0.35) sayOnce(s, 'hatcho', 5400, a.kind === 'full' && a.p >= 0.35 ? '八丁坂の雪がゆるんでいます。全層雪崩のおそれがあります。登らず、朝の冷えこみを待ちましょう' : '八丁坂は雪崩の通り道です。新しい雪か、風でたまった雪があり、とても危険です。引き返すのが安全です', 'danger', 3);
   else if (id === 'winter') sayOnce(s, 'hatcho', 5400, '八丁坂は雪崩の通り道です。立ち止まらず、間をあけて、すばやく抜けましょう', 'warn', 2.6);
   if (a.p > 0.05 && s.off.rng() < 1 - Math.exp(-0.0008 * (a.kind === 'full' ? 0.6 : 1) * a.p * a.p * lv * moved)) startAvalanche(s, a.kind);
+}
+
+/** 冬の午後、日の当たらなくなった八丁坂：ゆるんだ雪がかたく凍って滑りやすい（かかる倍率 1〜1.5 は推定） */
+export function hatchoIce(s: GameState): number {
+  const p = s.player, t = s.terrain;
+  if (s.season.id !== 'winter' || !AVY_PATH[t.region.id] || s.clock < 13) return 1;
+  const k = avyPath(t, p.x, p.z);
+  if (k < 0.2 || airAt(s, p.y) > 0 || litAt(t, p, s.sun) > 0.4) return 1;
+  sayOnce(s, 'hatchoIce', 5400, '八丁坂が日陰になり、雪がかたく凍ってきました。アイゼンの爪を全部きかせて、ゆっくり下りましょう', 'warn', 2.6);
+  return 1 + 0.5 * k;
 }
 
 /** 天気だけで見た危なさ 0〜1（表層・全層） */

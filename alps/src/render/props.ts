@@ -163,7 +163,7 @@ interface Scatter {
 
 function makeScatter(geo: THREE.BufferGeometry, cap: number, key: string, shadow = false, fade = false, crown?: number, fadeR?: number): Scatter {
   const mk = (layer: number) => {
-    const mat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: `sc-${key}-${layer}`, fade: fade && layer === LAYER_NEAR, fadeCrown: layer === LAYER_NEAR ? crown : undefined, fadeR, sway: crown && layer === LAYER_NEAR ? 'tree' : undefined, fresh: crown ? 'tree' : 0.85, wet: /rock|stone|shelter/.test(key) ? 0.7 : 0.86 });
+    const mat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: `sc-${key}-${layer}`, fade: fade && layer === LAYER_NEAR, fadeCrown: layer === LAYER_NEAR ? crown : undefined, fadeR, sway: crown && layer === LAYER_NEAR ? 'tree' : undefined, fresh: crown ? 'tree' : 0.85, scour: key === 'shrub', wet: /rock|stone|shelter/.test(key) ? 0.7 : 0.86 });
     const m = new THREE.InstancedMesh(geo, mat, cap);
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);

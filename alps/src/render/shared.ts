@@ -51,6 +51,7 @@ export const U = {
   uShadeBox: { value: new THREE.Vector4(0, 0, 1, 1) },
   uShadeOff: { value: new THREE.Vector2() },
   uShadeOn: { value: 0 },
+  uShadeLift: { value: new THREE.Vector2(12, 8) },
   /** 積もった雪の色（日付で、白から灰色へ）と、土ぼこりの汚れ 0〜1 */
   uSnowC: { value: new THREE.Vector3(0.84, 0.87, 0.94) },
   uSnowDirt: { value: 0 },
@@ -78,12 +79,13 @@ uniform sampler2D uShadeA, uShadeB;
 uniform vec4 uShadeBox;
 uniform vec2 uShadeOff;
 uniform float uShadeK, uShadeOn;
+uniform vec2 uShadeLift;
 float sunlit(vec3 w) {
   if (uShadeOn < 0.01) return 1.0;
   vec2 q = (w.xz - uShadeBox.xy) * uShadeBox.zw + uShadeOff;
   if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
   float h = mix(texture2D(uShadeA, q).r, texture2D(uShadeB, q).r, uShadeK);
-  return mix(1.0, smoothstep(h - 8.0, h + 8.0, w.y + 12.0), uShadeOn);
+  return mix(1.0, smoothstep(h - uShadeLift.y, h + uShadeLift.y, w.y + uShadeLift.x), uShadeOn);
 }
 `;
 /** 太陽（いちばん目の平行光）にだけ、日なたの値を掛ける。空の光と月には掛けない */
@@ -154,7 +156,7 @@ float wetK = 0.0, pudK = 0.0; vec3 wetN = normal * mat3(viewMatrix);
     // 日なた：南を向くほど早く消える
     float sf = smoothstep(0.08, 0.55, dot(wetN, vec3(0.0, 0.5, 0.866)));
     float a = mix(uFresh.y * smoothstep(uFresh.x - 80.0, uFresh.x + 80.0, vW.y), uFresh.w * smoothstep(uFresh.z - 80.0, uFresh.z + 80.0, vW.y), sf);
-    ${o.fresh === 'tree' ? 'a = min(a, 1.0) * uFreshT;' : typeof o.fresh === 'number' ? `a *= ${o.fresh.toFixed(3)};` : ''}
+    ${o.fresh === 'tree' ? 'a = min(a, 1.0) * uFreshT;' : typeof o.fresh === 'number' ? `a *= ${o.fresh.toFixed(3)};` : ''}${o.scour ? ' a = mix(a, min(a, 1.0) * 0.48, uScour);' : ''}
     ${o.snow ? '// 流れる水（aSnow が負）の上には積もらない\n    a *= 1.0 - smoothstep(0.05, 0.35, -vSnow.x);\n    a *= 1.0 - uScour * (1.0 - smoothstep(0.03, 0.4, abs(vSnow.x)));' : ''}
     float pn = vnoise(vW.xz * 0.45) * 0.6 + vnoise(vW.xz * 1.9) * 0.4;
     float up = smoothstep(${o.fresh === 'tree' ? '0.05, 0.6' : '0.42, 0.78'}, wetN.y + (pn - 0.5) * 0.25);
@@ -243,6 +245,8 @@ export interface PatchOpts {
   sway?: 'leaf' | 'tree';
   /** 新しい雪のつき方：'off' は付けない（水・人）、'tree' は枝の雪、数は白さの倍率（踏まれる道は少なく） */
   fresh?: 'off' | 'tree' | number;
+  /** 風の強い稜線の低い木：積もった雪が飛んで、まだらに残る（uScour） */
+  scour?: boolean;
   /** ぬれたときの、見た目の明るさの倍率（土 0.62・岩 0.7。書かなければ 0.82） */
   wet?: number;
   /** 平らな所に水たまりを出す（道） */

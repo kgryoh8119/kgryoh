@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { siteRough } from '../sim/hutplace.ts';
 import { fineWeight } from '../sim/finedem.ts';
-import { gradAt, heightBase, nearestTrail, placeByName, trailDistAt, type Terrain } from '../sim/terrain.ts';
+import { gradAt, heightBase, nearestTrail, placeByName, S, trailDistAt, type Terrain } from '../sim/terrain.ts';
 import { finsOf, rockMid, rockXZ, rocksOf } from '../sim/granite.ts';
 import { smoothstep } from '../sim/noise.ts';
 import { hash2 } from '../sim/trees.ts';
@@ -126,7 +126,8 @@ export function createHokenRock() {
     }
   }
   /** 岩の出やすさ 0〜1：急なほど多く、ゆるい所と草の帯では少ない */
-  const rocky = (t: Terrain, x: number, z: number, sl: number) => (t.season.id === 'winter' ? smoothstep(0.85, 1.35, sl) : smoothstep(0.55, 0.95, sl)) * // 冬は、ゆるい所の岩が雪に埋まる
+  const bare = (t: Terrain, x: number, z: number) => { const g = t.ground[Math.round(z / t.cell) * t.nx + Math.round(x / t.cell)]; return g === S.ROCK || g === S.SCREE || g === S.CHAIN || g === S.TRAIL; };
+  const rocky = (t: Terrain, x: number, z: number, sl: number) => (t.season.id === 'winter' ? smoothstep(0.85, 1.35, sl) : bare(t, x, z) ? smoothstep(0.55, 0.95, sl) : smoothstep(0.9, 1.3, sl)) * // 冬は、ゆるい所の岩が雪に埋まる。草やハイマツの斜面では、急な所だけ岩が出る
      (0.24 + 0.76 * smoothstep(-0.35, 0.02, t.noiseA(x / 23, z / 23) + 0.32 * smoothstep(1, 1.7, sl)));
   /** とがり具合（m）：まわり 7 m より高い所ほど大きい。尾根の岩を空へ立てる */
   const crest = (t: Terrain, x: number, z: number) => Math.min(2.2, Math.max(0, heightBase(t, x, z) - (heightBase(t, x + 7, z) + heightBase(t, x - 7, z) + heightBase(t, x, z + 7) + heightBase(t, x, z - 7)) / 4 - 0.8));

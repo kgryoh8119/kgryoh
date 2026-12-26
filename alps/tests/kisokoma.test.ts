@@ -1,10 +1,10 @@
 // 中央アルプス（木曽駒ヶ岳・宝剣岳）：山頂の高さ、道の線、地点が実物に合うこと。値は国土地理院の標高・空中写真から（data/sources/kisokoma-lines.json）
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { decodeCore } from '../src/sim/data.ts';
+import { decodeCore, decodeRing } from '../src/sim/data.ts';
 import { groundEvidence } from '../src/sim/evidence.ts';
 import { REGIONS } from '../src/sim/regions.ts';
-import { buildTerrain, heightAt, heightBase, nearestTrail, placeByName, type Terrain } from '../src/sim/terrain.ts';
+import { buildTerrain, heightAt, heightBase, nearestTrail, placeByName, S, type Terrain } from '../src/sim/terrain.ts';
 import { planRoute } from '../src/sim/route.ts';
 import { courseStops } from '../src/sim/mountains.ts';
 import { KISOKOMA, SENJO } from '../src/sim/kisokoma.ts';
@@ -27,7 +27,17 @@ import { finsOf, graniteAt, rocksOf } from '../src/sim/granite.ts';
 import { tentSpots } from '../src/sim/tents.ts';
 import { HOKEN_GEAR, hokenBad, hokenLine, hokenQueue, stepHoken } from '../src/sim/hoken.ts';
 import { chainMin, queueGate, stepQueue, weekOf } from '../src/sim/crowd.ts';
-import { SEASONS } from '../src/sim/season.ts';
+import { SEASONS, sunPosition } from '../src/sim/season.ts';
+import { buildShadeGrid, sunlitAt } from '../src/sim/shade.ts';
+import { bandAt } from '../src/sim/coverbands.ts';
+import { treesNear } from '../src/sim/trees.ts';
+import { FLOWERS } from '../src/sim/zukan.ts';
+import { wildAmt, wildAt } from '../src/sim/bloom.ts';
+import { raichoRate } from '../src/sim/party.ts';
+import { makeWeather } from '../src/sim/weather.ts';
+import { cityLights } from '../src/sim/towns.ts';
+import { openOn } from '../src/sim/hutopen.ts';
+import { hatchoIce } from '../src/sim/offcourse.ts';
 
 const D = new URL('../public/data/kisokoma/', import.meta.url);
 const t: Terrain = buildTerrain(decodeCore(JSON.parse(readFileSync(new URL('core.json', D), 'utf8')), new Uint8Array(readFileSync(new URL('core.bin.gz', D)))), 'summer');
@@ -228,5 +238,69 @@ describe('中央アルプス：宝剣岳の岩場', () => {
     const said = () => s.log.filter((l) => /宝剣岳の鎖場には入らず/.test(l.text)).length;
     stepHoken(s); expect(said()).toBe(0);
     s.cover.wet = 0.9; stepHoken(s); stepHoken(s); expect(said()).toBe(1);
+  });
+});
+
+describe('中央アルプス：草木・生き物・時間帯', () => {
+  const bin = (n: string) => new Uint8Array(readFileSync(new URL(n, D)));
+  const rings = { near: decodeRing(bin('near.bin.gz')), mid: decodeRing(bin('mid.bin.gz')), far: decodeRing(bin('far.bin.gz')) };
+  it('日の当たる時間が、国の標高から計算した表と合う（カールと木曽駒 ±15 分、低い日がかすめる稜線の鞍部は ±30 分）', () => {
+    const g = buildShadeGrid(t, rings), hm = (s: string) => { const [a, b] = s.split(':').map(Number); return a + b / 60; };
+    const days = [[6, 21], [7, 25], [9, 28], [10, 10], [12, 22], [2, 15], [4, 29]] as const;
+    const tab: [string, number, number, number, string][] = [
+      ['千畳敷', 35.777628, 137.813148, 15, '5:09 15:53 5:15 15:57 5:31 15:17 5:40 15:03 6:44 13:51 6:26 15:11 5:10 15:49'],
+      ['剣ヶ池', 35.778671, 137.815068, 15, '5:31 16:48 5:37 16:38 5:31 15:33 5:40 15:20 6:44 14:19 6:26 15:32 5:30 16:13'],
+      ['乗越浄土', 35.783168, 137.810244, 30, '4:35 18:41 5:36 18:35 6:08 17:11 6:09 16:49 6:44 15:26 6:35 16:47 5:36 18:10'],
+      ['木曽駒ヶ岳', 35.789547, 137.80454, 15, '4:21 19:20 4:39 19:11 5:31 17:48 5:40 17:31 6:44 16:51 6:26 17:41 4:49 18:44'],
+    ];
+    for (const [n, la, lo, tol, line] of tab) {
+      const [x, z] = xz(la, lo), y = heightAt(t, x, z), v = line.split(' ').map(hm);
+      days.forEach(([m, d], k) => {
+        let a = 0, b = 0;
+        for (let h = 4; h < 19.6; h += 1 / 30) { const s = sunPosition(dayOfYear(m, d), h, t.region.sun); if (sunlitAt(g, x, z, y, s.elev, s.azim) > 0.5) { a ||= h; b = h; } }
+        expect(Math.abs(a - v[k * 2]) * 60, `${n} ${m}/${d} 朝`).toBeLessThan(tol);
+        expect(Math.abs(b - v[k * 2 + 1]) * 60, `${n} ${m}/${d} 夕`).toBeLessThan(tol);
+      });
+    }
+  });
+  it('カールの底は草の斜面で、石の流れは細い帯。高い木は生えない', () => {
+    for (const [la, lo] of [[35.7816, 137.8126], [35.7797, 137.8135], [35.7812, 137.8108]] as const) { const h = bandAt(t, ...xz(la, lo)); expect(h && h.over <= 0 && h.b.kind, `${la}`).toBe('grass'); }
+    const [x, z] = xz(35.7797, 137.8130);
+    expect(treesNear(t, x, z, 260).filter((q) => q.h > 4.5).length).toBe(0);
+  });
+  it('花：コマウスユキソウは稜線の岩場だけ、コマクサは決まった 3 か所。カールの湿った草地とは分かれる', () => {
+    const at = (la: number, lo: number, hab: string, m: number, d: number) => { const [x, z] = xz(la, lo), o = new Set<string>(); for (let i = 0; i < 400; i++) { const f = wildAt(FLOWERS.filter((q) => q.bloom), t, x, z, heightBase(t, x, z), dayOfYear(m, d), hab, i / 400); if (f) o.add(f.id); } return o; };
+    const ko = FLOWERS.find((f) => f.id === 'komausuyuki')!;
+    expect(ko.bloom!.in).toEqual(['kisokoma']);
+    expect(wildAmt(ko.bloom!, dayOfYear(7, 25))).toBeGreaterThan(0.5); expect(wildAmt(ko.bloom!, dayOfYear(10, 5))).toBe(0);
+    expect(at(35.7783, 137.8135, 'meadow', 7, 25).has('komausuyuki')).toBe(false);
+  });
+  it('ライチョウは稜線で会えるが、北アルプスより少し低い。カールの底より下では会わない', () => {
+    const g = newGame({ terrain: t, stops: ['宝剣山荘', '木曽駒ヶ岳', '宝剣山荘'], startHour: 8, weather: 'cloudy', seed: 3 });
+    const k = raichoRate(g, S.HAIMATSU, 2850); expect(k).toBeGreaterThan(0);
+    expect(k).toBeLessThan(raichoRate({ ...g, terrain: { ...t, region: REGIONS.find((r) => r.id === 'alps')! } }, S.HAIMATSU, 2850));
+    expect(raichoRate(g, S.HAIMATSU, 2100)).toBe(0);
+  });
+  it('夏の晴れの朝も、昼前から雲が上がり、午後は稜線がガスに入りやすい', () => {
+    const n = Array.from({ length: 8 }, () => [0, 0]);
+    for (let i = 0; i < 800; i++) makeWeather('summer', i, undefined, 0, REGIONS.find((r) => r.id === 'kisokoma')!.climate).plan.forEach((k, b) => { if (k === 'clear') n[b % 8][0]++; if (k === 'fog') n[b % 8][1]++; });
+    expect(n[4][0]).toBeLessThan(n[2][0] * 0.65); expect(n[5][1]).toBeGreaterThan(n[2][1] * 2);
+  });
+  it('夜は東の下に伊那谷の街明かり。木曽の側はほとんど暗い', () => {
+    const L = cityLights('kisokoma', t.meta, t.width, t.depth, [rings.near, rings.mid, rings.far]), [x] = xz(35.78, 137.813);
+    expect(L.length).toBeGreaterThan(60); expect(L.filter((q) => q.x > x).length).toBeGreaterThan(L.length * 0.7);
+  });
+  it('小屋の期間：宝剣山荘は 10 月末も開き、頂上山荘と天狗荘は閉まる', () => {
+    const h = (n: string) => t.places.find((p) => p.name === n)!.hut!, se = (m: number, d: number) => ({ ...SEASONS.autumn, month: m, day: d });
+    expect(openOn('kisokoma', se(10, 25), h('宝剣山荘'))).toBe(true);
+    for (const n of ['天狗荘', '駒ヶ岳頂上山荘']) { expect(openOn('kisokoma', se(10, 25), h(n)), n).toBe(false); expect(openOn('kisokoma', se(8, 10), h(n)), n).toBe(true); }
+  });
+  it('冬の日帰りは 12 時半までに山頂を出る案内。八丁坂は 14 時半すぎに日陰で凍り、昼は凍らない', () => {
+    const w = KISOKOMA.courses.find((c) => c.id === 'kisokoma')!.winter!; expect(w.turnBack).toBe(12.5); expect(w.leave).toContain('日陰');
+    const wt = buildTerrain(decodeCore(JSON.parse(readFileSync(new URL('core.json', D), 'utf8')), bin('core.bin.gz')), 'winter');
+    const g = newGame({ terrain: wt, season: 'winter', stops: [SENJO, '八丁坂分岐', '宝剣山荘'], startHour: 9.5, seed: 3 }), [x, z] = xz(35.7822, 137.8113);
+    g.player.x = x; g.player.z = z; g.player.y = heightAt(wt, x, z);
+    const at = (h: number) => { g.clock = h; g.sun = sunPosition(dayOfYear(12, 28), h, wt.region.sun); return hatchoIce(g); };
+    expect(at(11)).toBe(1); expect(at(15)).toBeGreaterThan(1.1);
   });
 });

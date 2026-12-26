@@ -14,9 +14,14 @@ type Box = [number, number, number, number];
 export const KAMI: Box = [36.225, 36.300, 137.600, 137.735], TASH: Box = [36.2330, 36.2425, 137.6120, 137.6260];
 export const ICHO: Box = [35.6250, 35.6300, 139.2210, 139.2320], ROKU: Box = [35.6240, 35.6320, 139.2470, 139.2690];
 
+// 中央アルプス：千畳敷カール・剣ヶ池・極楽平・木曽駒ヶ岳のまわり（会社の図鑑にある「見られる所」。囲みの広さは推定）
+export const CARL: Box = [35.7768, 35.7835, 137.8095, 137.8175], KEN: Box = [35.7772, 35.7800, 137.8130, 137.8170];
+export const GOKU: Box = [35.7735, 35.7795, 137.8068, 137.8108], KOMA: Box = [35.7862, 35.7915, 137.8000, 137.8085], MAEDAKE: Box = [35.7825, 35.7860, 137.8095, 137.8200];
+
 export interface Bloom {
   in: RegionId[];
-  box?: Box;
+  /** 1 つの囲みか、いくつかの囲みのどれか */
+  box?: Box | Box[];
   /** 決まった点のまわり 12 m */
   at?: [number, number][];
   /** 咲く日（月, 日）から・まで */
@@ -32,6 +37,7 @@ export interface Bloom {
 }
 
 const D = dayOfYear;
+export const inBox = (b: Box | Box[], lat: number, lon: number) => (Array.isArray(b[0]) ? b as Box[] : [b as Box]).some((q) => lat > q[0] && lat < q[1] && lon > q[2] && lon < q[3]);
 /** 咲き具合 0〜1（始めと終わりの 5 日で変わる） */
 export function wildAmt(b: Bloom, doy: number): number {
   const d = ((doy - 1) % 365 + 365) % 365 + 1, a = D(...b.days[0]), z = D(...b.days[1]);
@@ -45,7 +51,7 @@ export function wildAt(list: Species[], t: Terrain, x: number, z: number, alt: n
     const a = wildAmt(b, doy);
     if (a <= 0) continue;
     if (!lat) { lat = t.meta.latN - z / t.meta.mLat; lon = t.meta.lonW + x / t.meta.mLon; }
-    if (b.box && (lat < b.box[0] || lat > b.box[1] || lon < b.box[2] || lon > b.box[3])) continue;
+    if (b.box && !inBox(b.box, lat, lon)) continue;
     if (b.at && !b.at.some(([la, lo]) => Math.hypot((la - lat) * t.meta.mLat, (lo - lon) * t.meta.mLon) < 25)) continue;
     if (hash2(Math.floor(x / 7), Math.floor(z / 7), 500 + k) >= b.patch) continue;
     sum += b.p * a;

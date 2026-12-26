@@ -93,6 +93,10 @@ const THUNDER_AT: Storms = { 12: 0.05, 15: 0.14, 18: 0.05 };
 export const LOW_THUNDER: Storms = { 12: 0.015, 15: 0.06, 18: 0.03 };
 /** 夏の霧の、時刻による出やすさ：朝は晴れやすく、昼は稜線に雲がわく（値は推定） */
 const FOG_AM = 0.5, FOG_NOON = 1.6;
+/** 夏の、時刻ごとの雲のわき方：[晴れが曇りになる割合, 曇りが稜線のガスになる割合] */
+export type Noon = Record<number, [number, number]>;
+/** 中央アルプス：昼前から雲が上がり、午後は稜線がガスに入りやすい。雷は 14 時ごろから（割合は推定） */
+export const KISO_NOON: Noon = { 9: [0.25, 0], 12: [0.5, 0.35], 15: [0.45, 0.4] };
 export function applyPattern(plan: WeatherKind[], season: SeasonId, seed: number, snowy: boolean): Weather['cold'] {
   const r = mulberry32(seed * 29 + 11), q = PATTERN[season];
   if (r() >= q.p || (season === 'winter' && !snowy)) return null;
@@ -120,9 +124,9 @@ const pickW = (r: Rng, w: Partial<Record<WeatherKind, number>>): WeatherKind => 
 
 /** 天気の予定を作る（似た天気が続きやすい。夏は午後に雷雨が出やすく、昼は稜線にガスがかかりやすい） */
 export function makeWeather(season: SeasonId, seed: number, first?: WeatherKind, startHour = 0,
-  area?: { weights: Record<SeasonId, Partial<Record<WeatherKind, number>>>; change: number; storms?: Storms }): Weather {
+  area?: { weights?: Record<SeasonId, Partial<Record<WeatherKind, number>>>; change?: number; storms?: Storms; noon?: Noon }): Weather {
   // 山域ごとの出やすさ（regions.ts）。なければ北アルプス
-  const W = area?.weights[season] ?? CLIMATE[season], change = area?.change ?? 0.35;
+  const W = area?.weights?.[season] ?? CLIMATE[season], change = area?.change ?? 0.35;
   const r = mulberry32(seed * 13 + 5);
   const plan: WeatherKind[] = [], gas: number[] = [], at = area?.storms ?? THUNDER_AT, r2 = mulberry32(seed * 41 + 17);
   const all = Object.values(W).reduce((a, b) => a + b, 0), foggy = (W.fog ?? 0) / all, dry = ((W.clear ?? 0) + (W.cloudy ?? 0)) / all;
@@ -135,6 +139,11 @@ export function makeWeather(season: SeasonId, seed: number, first?: WeatherKind,
     if (season === 'summer') {
       if (k === 'fog' && hour < 9 && r2() > FOG_AM) k = 'clear';
       else if (hour === 12 && (k === 'clear' || k === 'cloudy') && r2() < (FOG_NOON - 1) * foggy / dry) { k = 'fog'; gas.push(b); }
+    }
+    const up = season === 'summer' ? area?.noon?.[hour] : undefined;
+    if (up) {
+      if (k === 'clear' && r2() < up[0]) k = 'cloudy';
+      if (k === 'cloudy' && r2() < up[1]) { k = 'fog'; gas.push(b); }
     }
     if (season === 'winter' && k === 'rain') k = 'snow';
     plan.push(k);

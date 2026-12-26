@@ -5,12 +5,14 @@ import type { RingData } from './data.ts';
 import type { RegionId } from './regions.ts';
 import type { Terrain } from './terrain.ts';
 
-export interface ShadeGrid { x0: number; z0: number; cell: number; w: number; h: number; y: Float32Array }
+/** lift・soft：ゆるす高さと、ふちのぼかし（m） */
+export interface ShadeGrid { lift: number; soft: number; x0: number; z0: number; cell: number; w: number; h: number; y: Float32Array }
 export interface Rings3 { near: RingData; mid: RingData; far: RingData }
 
 /** 格子の細かさと、地図の外へ足す幅（m）。狭い谷の高尾は細かく（粗いと琵琶滝の谷の時刻が合わない） */
-const GRID: Record<RegionId, { cell: number; pad: number }> = {
-  alps: { cell: 100, pad: 8000 }, tanzawa: { cell: 50, pad: 8000 }, tanigawa: { cell: 50, pad: 8000 }, fuji: { cell: 50, pad: 8000 }, kisokoma: { cell: 50, pad: 8000 }, takao: { cell: 25, pad: 1500 },
+const GRID: Record<RegionId, { cell: number; pad: number; lift?: number; soft?: number }> = {
+  alps: { cell: 100, pad: 8000 }, tanzawa: { cell: 50, pad: 8000 }, tanigawa: { cell: 50, pad: 8000 }, fuji: { cell: 50, pad: 8000 }, // 中央アルプス：山のすぐ下の陰る時刻を表に合わせるため、細かくして、ゆるす高さを小さく
+  kisokoma: { cell: 25, pad: 4000, lift: 4, soft: 4 }, takao: { cell: 25, pad: 1500 },
 };
 
 const ringY = (r: RingData, x: number, z: number): number | null => {
@@ -34,7 +36,7 @@ export function buildShadeGrid(t: Terrain, rings: Rings3 | null, coarse = false)
     }
     y[k * w + i] = v;
   }
-  return { x0, z0, cell, w, h, y };
+  return { lift: g.lift ?? SHADE_LIFT, soft: g.soft ?? SHADE_SOFT, x0, z0, cell, w, h, y };
 }
 
 /** 見かけの太陽の高さ：空気の曲がり（地平線で約 0.57°）と、太陽の半分の大きさを足す */
@@ -91,7 +93,7 @@ export function sunlitAt(g: ShadeGrid, x: number, z: number, y: number, elev: nu
     const e = (g.y[q] * (1 - u) + g.y[q + 1] * u) * (1 - v) + (g.y[q + g.w] * (1 - u) + g.y[q + g.w + 1] * u) * v - d * tan;
     if (e > sh) sh = e;
   }
-  return smoothstep(sh - SHADE_SOFT, sh + SHADE_SOFT, y + SHADE_LIFT);
+  return smoothstep(sh - g.soft, sh + g.soft, y + g.lift);
 }
 
 // ---- 遊びの側で使う格子。描画が広い標高つきで作ったものがあれば、それを使う（なければ地図の範囲だけで作る）
