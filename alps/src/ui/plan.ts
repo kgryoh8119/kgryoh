@@ -28,11 +28,11 @@ import {
 import type { FitnessId, Fitness } from '../sim/body.ts';
 import { PLAY_MODES, type PlayMode } from '../sim/state.ts';
 import { WEATHER, type WeatherKind } from '../sim/weather.ts';
-import { wayFor, waysTo, type WayId } from '../sim/access.ts';
+import { ropeShut, wayFor, waysTo, type WayDay, type WayId } from '../sim/access.ts';
 import { FC_ADVICE, REAL_ADVICE, planForecast, type FcDay } from '../sim/forecast.ts';
 import { placeByName, type Terrain, type Place } from '../sim/terrain.ts';
 import { routeHelmetLevel } from '../sim/zones.ts';
-import { DAY_LABEL, DOW, PICKS, dayOf, tentFullAt, weekOf, weekOfDate, type DayPick } from '../sim/crowd.ts';
+import { DAY_LABEL, DOW, dayOf, picksOf, tentFullAt, weekOf, weekOfDate, type DayPick } from '../sim/crowd.ts';
 import { tripEvent, type TripEvent } from '../sim/spell.ts';
 import { courseLock as careerLock, levelOf, levelTitle, CUSTOM_LEVEL, type CareerSave } from '../sim/career.ts';
 import {
@@ -130,6 +130,8 @@ export interface PlanUi {
   setTerrain(t: Terrain): void;
   /** 予約した小屋と、引き返す時刻（決めていない所はおすすめ） */
   safetyOf(p: Plan): Safety;
+  /** 出発の日（乗り物の時刻と待ち時間に使う） */
+  dayOfPlan(p: Plan): WayDay;
   /** 台風・大雨のあとのできごと（spell.ts） */
   eventOf(p: Plan): TripEvent | null;
   /** 自分の記録で歩くとき：道と、あの日の自分 */
@@ -400,11 +402,11 @@ export function createPlanUi(opts: {
 
   /** 登山口までの乗り物（13-2）。選んだ物に間に合わない出発時刻なら、時刻のほうを合わせる */
   function waySection(): HTMLElement {
-    const head = planStops(plan)[0], ways = waysTo(head, plan.season), cur = wayFor(head, plan.season, plan.startHour, plan.way);
+    const head = planStops(plan)[0], on = dayOfPlan(plan), ways = waysTo(head, plan.season, on, plan.startHour), cur = wayFor(head, plan.season, plan.startHour, plan.way, on);
     const sec = section(`${short(head)}までの行き方`, grid(ways.length === 1, ...ways.map((w) => opt(
       `<b>${esc(w.name)}</b><small>${w.yen ? `${yen(w.yen)}・` : ''}${w.from ? `${hhmm(w.from)} から歩ける・` : ''}${esc(w.note)}</small>`, w.id === cur.id,
       () => { plan.way = w.id; if (plan.startHour < w.from) { plan.startHour = w.from; plan.turn = undefined; } }))));
-    sec.insertAdjacentHTML('beforeend', `<p class="note">${hhmm(plan.startHour)} に歩き出します。値段はゲームの値です。バスの時刻と道路の規制は年ごとに変わるので、本当に行くときは公式の案内で確かめてください。</p>`);
+    sec.insertAdjacentHTML('beforeend', `<p class="note">${hhmm(plan.startHour + (cur.wait ?? 0))} に歩き出します。値段はゲームの値です。バスの時刻と道路の規制は年ごとに変わるので、本当に行くときは公式の案内で確かめてください。</p>`);
     return sec;
   }
 
@@ -710,6 +712,11 @@ export function createPlanUi(opts: {
   }
 
   const hardWhen = (c: Course) => (c.off ? '開山期の外' : plan.season === 'winter' ? '冬' : '残雪期');
+  /** 出発の日（季節の日付・選んだ日・混み具合） */
+  function dayOfPlan(p: Plan): WayDay {
+    const r = planRegion(p), se = withDate(withFall(seasonOf(regionById(r), p.season), fallOf(p), r), onDate(p)), on = theDay(p);
+    return { ...se, week: on ? weekOfDate(on) : weekOf(p.dayPick) };
+  }
   /** 富士山に入れるか（ほかの山域は null） */
   function fujiCheck() {
     if (region !== 'fuji') return null;
@@ -778,7 +785,7 @@ export function createPlanUi(opts: {
       // 出発する日（10-7）。本物の天気の日は、その日の曜日
       const cal = { ...season(), week: theDay(plan) ? weekOfDate(theDay(plan)!) : undefined }, c0 = dayOf(cal, 0);
       const auto = opt(`<b>暦どおり</b><small>${DOW[c0.dow]}曜日・${DAY_LABEL[c0.kind]}</small>`, !!theDay(plan) || !plan.dayPick, () => { plan.dayPick = undefined; });
-      const sec = section('出発する日と混雑', grid(false, auto, ...(theDay(plan) ? [] : PICKS).map((d) => opt(`<b>${esc(d.label)}</b><small>${esc(d.note)}</small>`, plan.dayPick === d.id, () => { plan.dayPick = d.id; }))));
+      const sec = section('出発する日と混雑', grid(false, auto, ...(theDay(plan) ? [] : picksOf(region)).map((d) => opt(`<b>${esc(d.label)}</b><small>${esc(d.note)}</small>`, plan.dayPick === d.id, () => { plan.dayPick = d.id; }))));
       const now = { ...season(), week: theDay(plan) ? cal.week : weekOf(plan.dayPick) };
       const full = planStops(plan).some((n) => n.includes('槍')) && region === 'alps' ? [0, 1, 2, 3].slice(0, plan.nights + 1).filter((d) => tentFullAt(now, d) !== null) : [];
       if (full.length && plan.stay === 'tent') sec.insertAdjacentHTML('beforeend', `<p class="note">槍ヶ岳山荘のテント場（39 張）は、${full.length > 1 ? `${full[0] + 1}〜${full.at(-1)! + 1}` : full[0] + 1} 日目は ${Math.min(...full.map((d) => tentFullAt(now, d)!))} 時ごろに埋まりそうです。間に合わなければ、殺生小屋のテント場へ下ります。</p>`);
@@ -827,6 +834,8 @@ export function createPlanUi(opts: {
       `<p class="note">${fj.lines.map(esc).join('<br>')}<br>決まりは年ごとに変わります。本当に登るときは、公式の「富士登山オフィシャルサイト」で確かめてください。</p>`,
       ...(fj.closed ? [] : ['<p class="note">五合目で 1 時間ほど休んで体を慣らし、ゆっくり登ると、高山病になりにくくなります。</p>'])));
     (document.getElementById('planGo') as HTMLButtonElement).disabled = !regionReady() || !!fj?.block;
+    const shut0 = ropeShut(planStops(plan)[0], dayOfPlan(plan));
+    if (shut0) { body.insertAdjacentHTML('beforeend', `<p class="note lock">🚫 ${esc(shut0)}</p>`); (document.getElementById('planGo') as HTMLButtonElement).disabled = true; }
     // コースの高低図と区間ごとの時間
     const rt = curRoute();
     if (rt && rt.stops.length >= 2) {
@@ -1283,7 +1292,7 @@ export function createPlanUi(opts: {
   function go() {
     // 持っていない害獣対策の道具は持っていけない
     for (const id of WEAPONS) if (id !== 'bell' && !owned().includes(id)) delete plan.packing[id];
-    if (fujiCheck()?.block) { render(); opts.onScreen('plan'); return; }
+    if (fujiCheck()?.block || ropeShut(planStops(plan)[0], dayOfPlan(plan))) { render(); opts.onScreen('plan'); return; }
     opts.onGo(structuredClone(plan));
   }
   /** 重さ・容量が背負える範囲か */
@@ -1304,6 +1313,7 @@ export function createPlanUi(opts: {
     trackOf: (p) => (p.course === 'custom' && p.track ? fitOf(p.track.id) ?? undefined : undefined),
     need: curNeed,
     safetyOf,
+    dayOfPlan,
     eventOf,
     get plan() { return plan; },
     set plan(p: Plan) { plan = p; },

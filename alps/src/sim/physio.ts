@@ -32,7 +32,7 @@ export interface BodyEnv {
   play: PlayMode;
   dt: number;
   /** 高山病の強い山域（富士山）：五合目まで車で上がって一気に登るので、体の慣れがないと強く出る */
-  thinAir?: boolean;
+  thinAir?: boolean | 'quick';
 }
 
 export function capacityOf(b: Body, fit: Fitness, y: number): number {
@@ -76,7 +76,14 @@ export function stepBody(b: Body, e: BodyEnv) {
   }
   // 高山病：2500 m より高いと少しずつ、脱水で悪化、下ると良くなる
   const pct = b.thirst / w1(b);
-  if (e.thinAir) {
+  if (e.thinAir === 'quick') {
+    // 2,612 m まで乗り物で一気に上がる：着いてから 45 分ほどの間に急いで登ると頭が痛くなり、しばらく残る。
+    // 20〜30 分ゆっくり歩けば軽い（会社の案内の「体を慣らしてから」に合わせた。強さは推定）
+    if (e.y > 2500) b.acclim = (b.acclim ?? 0) + dt / 3600;
+    const fresh = clamp(1 - (b.acclim ?? 0) / 0.75, 0, 1), rush = e.moving ? clamp((b.intensity - 0.62) / 0.25, 0, 1) : 0;
+    const high = Math.max(0, (e.y - 2500) / 700) * (1 + Math.max(0, pct - 1) * 0.4);
+    b.ams = clamp(b.ams + ((110 * fresh * rush + high) * (fit.altMul ?? 1) - (e.moving ? 1.5 : 5)) * (dt / 3600) * (easy ? 0.3 : 1), 0, 100);
+  } else if (e.thinAir) {
     // 割合はゲーム上の推定：慣れないまま 5 時間ほどで山頂に立つと「軽い頭痛」、慣らすと半分ほど
     if (e.y > 2000) b.acclim = (b.acclim ?? 0) + (e.moving ? 0.15 : 1) * (dt / 3600);
     const load = Math.max(0, (e.y - 2500) / 700) * 18 * (1 + Math.max(0, pct - 1) * 0.4) * (fit.altMul ?? 1) / (1 + 0.8 * (b.acclim ?? 0));

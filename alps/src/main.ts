@@ -414,16 +414,17 @@ function start(p: Plan, tutorial = false, watch = false, back?: WalkSave) {
   const t = cloneTerrain(world);
   const w = who();
   const sel = selOf(w.c);
-  const way = tutorial || watch || rid === 'fuji' ? null : wayFor(planStops(p)[0], p.season, p.startHour, p.way);
+  const way = tutorial || watch || rid === 'fuji' ? null : wayFor(planStops(p)[0], p.season, p.startHour, p.way, planUi.dayOfPlan(p)), wait = way?.wait ?? 0;
   state = newGame({
     terrain: t, season: p.season, fall: fallOf(p), dayPick: p.dayPick, play: p.play, fitness: p.fitness, packing: p.packing, pack: p.pack, partySize: p.party,
-    stops: planStops(p), startHour: p.startHour, weather: p.weather === 'auto' ? undefined : p.weather, hazard: p.hazard, bugs: comfort.bugs, real: tutorial ? undefined : p.real, date: tutorial ? undefined : p.day,
+    stops: planStops(p), startHour: p.startHour + wait, weather: p.weather === 'auto' ? undefined : p.weather, hazard: p.hazard, bugs: comfort.bugs, real: tutorial ? undefined : p.real, date: tutorial ? undefined : p.day,
     seed: (tutorial ? undefined : p.wx) ?? Math.floor(Math.random() * 1e6), after: tutorial ? null : planUi.eventOf(p)?.what ?? null,
     chara: { id: w.c.id, name: w.c.name, fit: w.fit, injury: w.c.injury }, money: Math.max(0, w.cs.money - (way?.yen ?? 0)),
     track: planUi.trackOf(p), course: p.course === 'custom' ? null : p.course, targets: planTargets(p, world), look: cosmeticOf(sel), kgAdj: selKgAdj(sel, !!p.packing.helmet),
     prep: tutorial ? undefined : p.prep ?? READY,
     ...(tutorial ? {} : { book: safety.book, turn: safety.turn }),
   });
+  state.app.nights = p.nights;
   state.canLead = !!career().medals.rock;
   document.body.classList.toggle('watch', watch);
   if (watch) { beginWatch(state); state.timeScale = 10; }
@@ -445,6 +446,8 @@ function start(p: Plan, tutorial = false, watch = false, back?: WalkSave) {
   const mem = p.day ? memoryOf(p.day) : null;
   if (mem && !tutorial && !back) say(state, `📔 ${mem.title}（${mem.day.replace(/-0?/g, '/')}）${mem.note ? `「${mem.note}」` : ''}`, 'good', 3);
   if (!back && way?.tired) state.player.mental = Math.max(40, state.player.mental - way.tired);
+  if (!back && way?.slept) state.player.acclim = 8;
+  if (!back && wait >= 0.25) say(state, `ロープウェイの列に ${Math.round(wait * 60)} 分ほど並んだ`, 'info');
   if (!back && way && (way.yen || way.tired)) say(state, `${way.name}で${planStops(p)[0].replace(/（.*/, '')}へ${way.yen ? `（${way.yen.toLocaleString()} 円）` : ''}`, 'info');
   placeSpots(state, p);
   state.events.length = 0;
@@ -1090,7 +1093,7 @@ function homeward(s: GameState, first: boolean) {
   box.classList.toggle('hidden', s.player.mode !== 'goal' || !first);
   if (s.player.mode !== 'goal' || !first) return;
   const foot = s.route?.stops[s.route.stops.length - 1].name ?? '', cs = charaSave(charaUi.save(), charaById(s.player.charaId));
-  const h = homeFrom(foot, s.season.id, s.clock), spa = spaAt(foot, s.terrain.region.id);
+  const h = homeFrom(foot, s.season.id, s.clock, { on: s.season, day: s.day, windy: s.env.wind > 20 || ['storm', 'blizzard'].includes(s.weather.kind) }), spa = spaAt(foot, s.terrain.region.id);
   if (h) {
     const paid = Math.min(cs.money, h.yen);
     cs.money -= paid;

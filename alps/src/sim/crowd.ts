@@ -18,6 +18,13 @@ export const PICKS: { id: DayPick; label: string; note: string }[] = [
   { id: 'end', label: '週末', note: '土曜日に出発。土曜の夜の小屋とテント場が混む' },
   { id: 'holiday', label: '3 連休', note: '土曜日に出発。穂先のハシゴに長い列。朝早くが勝負' },
 ];
+/** 中央アルプスは、ハシゴではなくロープウェイの列 */
+const PICKS_KOMA: typeof PICKS = [
+  { id: 'week', label: '平日', note: '火曜日に出発。ロープウェイも小屋もすいている' },
+  { id: 'end', label: '週末', note: '土曜日に出発。ロープウェイの列と、土曜の夜の小屋が混む' },
+  { id: 'holiday', label: '3 連休', note: '土曜日に出発。朝のロープウェイに長い列。始発に並ぶか、前の日から泊まる' },
+];
+export const picksOf = (region: string) => (region === 'kisokoma' ? PICKS_KOMA : PICKS);
 export const weekOf = (pick: DayPick | undefined): Week | undefined => (pick === 'week' ? { dow: 1, fixed: true } : pick === 'end' ? { dow: 5, fixed: true } : pick === 'holiday' ? { dow: 5, long: true, fixed: true } : undefined);
 /** 本当の日付の曜日 */
 export const weekOfDate = (date: string): Week => ({ dow: (new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7 });

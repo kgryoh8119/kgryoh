@@ -359,7 +359,7 @@ export type GameEvent =
   | { type: 'repel'; weapon: string; ok: boolean; targetId: number | null }
   | { type: 'photo' }
   | { type: 'drill'; ok: boolean; tries: number }
-  | { type: 'app'; what: 'off' | 'late' | 'dusk' | 'family' }
+  | { type: 'app'; what: 'off' | 'late' | 'dusk' | 'family' | 'ride' }
   | { type: 'rescueDrill'; ok: boolean; why: string }
   | { type: 'sleep'; report: SleepReport }
   | { type: 'end'; mode: Mode };

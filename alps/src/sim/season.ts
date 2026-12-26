@@ -59,6 +59,13 @@ export const FALLS: FallDate[] = [
 /** 山域ごとの秋の日付（紅葉の案内・山行記録の見頃に合わせた）。base は、何も選ばないときの 10/3 */
 const FALL_AT: Record<string, { list: FallDate[]; base: Fall }> = {
   alps: { list: FALLS, base: 1 },
+  // 会社の案内と 2026 年の記録：9 月下旬〜10 月上旬が千畳敷の見頃、10/13 には葉が落ち、初雪は 10 月中旬
+  kisokoma: { base: 1, list: [
+    { label: '秋山（9月中旬・草もみじ）', short: '9/16〜 草もみじ', note: 'チングルマの葉が赤くなり、カールの草から色づき始める', def: { month: 9, day: 16, crowd: 0.8 } },
+    { label: '秋山（10月上旬・紅葉）', short: '10/3〜 千畳敷の見頃', note: 'ナナカマドの赤とダケカンバの黄がカールを染める。休日のロープウェイは長い列', def: {} },
+    { label: '秋山（10月中旬・初雪のころ）', short: '10/16〜 中腹の見頃', note: 'カールの葉は落ち、ロープウェイの途中の森が見頃。稜線には初雪', def: { month: 10, day: 16, crowd: 0.5 } },
+    { label: '晩秋（11月上旬・冬のはじめ）', short: '11/1〜 うっすら雪', note: '小屋の多くが閉まる。朝の岩と道は凍る', def: { month: 11, day: 1, crowd: 0.2, icy: true } },
+  ] },
   tanigawa: { base: 1, list: [
     { label: '秋山（9月下旬・色づき始め）', short: '9/28〜 稜線の色づき', note: '山頂のまわりの草もみじと、低い木の赤が始まる', def: { month: 9, day: 28 } },
     { label: '秋山（10月上旬・紅葉）', short: '10/3〜 稜線の見頃', note: '肩の小屋のまわりが見頃。ロープウェイは混む', def: {} },

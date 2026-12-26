@@ -1,6 +1,6 @@
 // 登山家としての記録：経験値と登山家レベル・勲章・特殊スキル・コネ・登った山。主人公を替えても引き継ぐ
 import { clamp } from './noise.ts';
-import { COURSES, PEAKS, courseById, courseLevel, peakDef, type Course } from './mountains.ts';
+import { COURSES, PEAKS, courseById, courseLevel, coursesOf, peakDef, type Course } from './mountains.ts';
 import type { SeasonId } from './season.ts';
 import type { PlayMode } from './state.ts';
 import type { StayStyle } from './gear.ts';
@@ -239,7 +239,7 @@ export function courseLock(cr: CareerSave, c: Course): string | null {
   if (L < need) miss.push(`登山家レベル ${need}`);
   for (const id of c.unlock.courses ?? []) {
     const r = cr.courses[id];
-    if (!r || r.full + r.retreat < 1) miss.push(`「${COURSES.find((x) => x.id === id)?.name.replace(/（.*/, '') ?? id}」を下山`);
+    if (!r || r.full + r.retreat < 1) miss.push(`「${courseById(id)?.name.replace(/（.*/, '') ?? id}」を下山`);
   }
   return miss.length ? miss.join('・') : null;
 }
@@ -311,7 +311,7 @@ export function waitOut(cr: CareerSave): boolean {
 /** 山行の結果を記録に入れて、経験値・勲章・スキル・コネ・解放を返す */
 export function settleCareer(cr: CareerSave, t: TripSummary, levelUpMsg = true): CareerResult {
   const before = levelOf(cr.xp).level;
-  const lockedBefore = COURSES.filter((c) => courseLock(cr, c));
+  const lockedBefore = [...COURSES, ...coursesOf('kisokoma')].filter((c) => courseLock(cr, c));
   const lines: string[] = [];
   let xp = 0;
   const course = t.courseId ? courseById(t.courseId) ?? null : null;

@@ -5,6 +5,13 @@ import type { PracticeRegion } from './practice.ts';
 
 export const SENJO = '千畳敷駅（駒ヶ岳ロープウェイ）', NOKKOSHI = '乗越浄土', NAKADAKE = '中岳（中央アルプス）';
 
+/** 往復の道の地点と、区間ごとの標準の時間（分）：駅→八丁坂分岐→宝剣山荘→巻き道の分岐→中岳→頂上山荘→山頂 */
+const UP = [SENJO, '八丁坂分岐', '宝剣山荘', '中岳の巻き道の分岐', NAKADAKE, '頂上山荘分岐'], DOWN = [...UP].reverse();
+const LEGS_UP = [30, 40, 15, 15, 10, 20], LEGS_DOWN = [15, 15, 10, 10, 30, 20];
+const WINTER = { stay: 'day' as const, nights: 0, start: 9.5, turnBack: 12, plan: '冬も日帰り（ロープウェイの始発から最終まで）', hard: '冬の八丁坂は雪崩の通り道で、稜線は歩けないほどの風が吹く' };
+const SPRING = { hard: '八丁坂は急な雪の斜面で、雪崩と滑落が起こる', turnBack: 13, back: { at: '宝剣山荘', to: '千畳敷', why: '八丁坂の雪がゆるむ前に下りる' } };
+const ICE = '岩に雪と氷がつき、鎖も埋まる。冬の登攀の道具と技術がなければ登れない';
+
 export const KISOKOMA: PracticeRegion = {
   id: 'kisokoma',
   peaks: [
@@ -38,13 +45,57 @@ export const KISOKOMA: PracticeRegion = {
     { name: '濃ヶ池分岐', kind: 'landmark', lat: 35.79805, lon: 137.8187, sure: 'estimated' },
   ],
   spots: [],
-  zones: [],
+  // 協議会は、宝剣岳を歩くときのヘルメットをすすめている
+  zones: [
+    { name: '宝剣岳の北の岩場', level: 2, from: '宝剣山荘', to: '宝剣岳' },
+    { name: '宝剣岳の南の岩場', level: 2, from: '宝剣岳', to: '三ノ沢分岐' },
+  ],
   courses: [
     {
+      id: 'senjojiki', name: '千畳敷カールの散策（一周）', kind: '周回', stars: 1, area: '中央アルプス',
+      stops: [SENJO, '剣ヶ池', '八丁坂分岐', '信州駒ヶ岳神社', SENJO], summits: [],
+      stay: 'day', nights: 0, start: 9, plan: '日帰り（1 時間ほど）',
+      winter: { stay: 'day', nights: 0, start: 9.5, turnBack: 14, plan: '冬も日帰り（駅のまわりまで）', hard: 'カールの底は、まわりの斜面から雪崩が届く。係の人の案内に従い、雪の多い日は駅から離れない' },
+      note: '氷河が削ったお椀の形のカールを、池と花を見ながら一周する。山頂はない', unlock: { level: 1 },
+      std: { min: 40, km: 0.9, src: 'ロープウェイの会社の案内（花や池を見る時間を入れて約 40 分）' },
+    },
+    {
       id: 'kisokoma', name: '木曽駒ヶ岳（千畳敷カールから往復）', kind: 'ピストン', stars: 2, area: '中央アルプス',
-      stops: [SENJO, '八丁坂分岐', NOKKOSHI, '宝剣山荘', NAKADAKE, '頂上山荘分岐', '木曽駒ヶ岳', '頂上山荘分岐', NAKADAKE, '宝剣山荘', NOKKOSHI, '八丁坂分岐', SENJO], summits: ['木曽駒ヶ岳', NAKADAKE],
-      stay: 'day', nights: 0, start: 8.5, plan: '日帰り',
+      stops: UP.concat('木曽駒ヶ岳', DOWN), summits: ['木曽駒ヶ岳'],
+      stay: 'day', nights: 0, start: 8.5, plan: '日帰り', winter: WINTER, spring: SPRING,
       note: 'ロープウェイで 2,612 m まで上がり、八丁坂の急な石の段を登って、白い砂れきの広い稜線を山頂へ', unlock: { level: 1 },
+      std: { min: 230, km: 3.75, src: '雑誌のコース案内（往復 3 時間 50 分）。会社の案内は約 4 時間', legs: [...LEGS_UP, ...LEGS_DOWN] },
+    },
+    {
+      id: 'kisotent', name: '木曽駒ヶ岳（頂上山荘でテント泊）', kind: 'ピストン', stars: 2, area: '中央アルプス',
+      stops: [...UP.slice(0, -1), '駒ヶ岳頂上山荘', '木曽駒ヶ岳', '駒ヶ岳頂上山荘', ...DOWN.slice(1)], summits: ['木曽駒ヶ岳'],
+      stay: 'tent', nights: 1, start: 9, plan: '1泊2日：駒ヶ岳頂上山荘のテント場',
+      winter: { ...WINTER, stay: 'tent', nights: 1, plan: '1泊2日：頂上山荘のテント場（小屋は閉まる）' }, spring: SPRING,
+      note: '中岳と木曽駒ヶ岳のあいだのテント場に泊まり、日の出は歩いて 20 分ほどの山頂で', unlock: { level: 3, courses: ['kisokoma'] },
+      std: { min: 230, km: 3.75, src: '往復のコースと同じ', legs: [...LEGS_UP, ...LEGS_DOWN] },
+    },
+    {
+      id: 'nogaike', name: '濃ヶ池の周回（木曽駒ヶ岳→馬の背→濃ヶ池）', kind: '周回', stars: 3, area: '中央アルプス',
+      stops: [...UP, '木曽駒ヶ岳', '濃ヶ池分岐', '濃ヶ池', '駒飼ノ池', NOKKOSHI, '八丁坂分岐', SENJO], summits: ['木曽駒ヶ岳'],
+      stay: 'day', nights: 0, start: 8, plan: '日帰り',
+      winter: { ...WINTER, hard: '濃ヶ池の下は、雪崩の多い急な斜面を横切り、途中で下りる道もない' },
+      spring: { ...SPRING, hard: '濃ヶ池と駒飼ノ池のあいだは、7 月の中ごろまで急な雪の斜面を横切る' },
+      note: '山頂から馬の背を北東へ下り、氷河の跡の濃ヶ池へ。人の少ない静かな道で、7 月の中ごろまで雪が残る', unlock: { level: 4, courses: ['kisokoma'] },
+      std: { min: 330, km: 6.4, src: 'ロープウェイの会社の案内（約 5 時間 30 分）', legs: LEGS_UP },
+    },
+    {
+      id: 'hoken', name: '木曽駒ヶ岳と宝剣岳（千畳敷カールから往復）', kind: 'ピストン', stars: 4, area: '中央アルプス', helmet: 'recommended',
+      stops: [...UP, '木曽駒ヶ岳', ...DOWN.slice(0, 4), '宝剣岳', ...DOWN.slice(3)], summits: ['木曽駒ヶ岳', '宝剣岳'],
+      stay: 'day', nights: 0, start: 8, plan: '日帰り', winter: { ...WINTER, hard: ICE }, spring: { ...SPRING, hard: ICE },
+      note: '木曽駒ヶ岳の帰りに、宝剣山荘から鎖をつかんで宝剣岳の岩の頂へ。同じ道を下りる', unlock: { level: 6, courses: ['kisokoma'] },
+      std: { min: 260, km: 4.1, src: '雑誌のコース案内（約 4 時間 20 分）', legs: LEGS_UP },
+    },
+    {
+      id: 'gokuraku', name: '宝剣岳の岩稜（極楽平→宝剣岳→乗越浄土）', kind: '周回', stars: 5, area: '中央アルプス', helmet: 'recommended',
+      stops: [SENJO, '極楽平', '三ノ沢分岐', '宝剣岳', '宝剣山荘', '八丁坂分岐', SENJO], summits: ['宝剣岳'],
+      stay: 'day', nights: 0, start: 8, plan: '日帰り', winter: { ...WINTER, hard: ICE }, spring: { ...SPRING, hard: ICE },
+      note: '極楽平から稜線に出て、長い鎖場が続く南の岩稜を宝剣岳へ。短いけれど、落ちれば助からない所が続く', unlock: { level: 9, courses: ['hoken'] },
+      std: { min: 150, km: 2.5, src: '歩いた記録（2.4 km、登り 282 m）' },
     },
   ],
 };

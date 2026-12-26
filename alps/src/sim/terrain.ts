@@ -940,7 +940,7 @@ function buildGraph(t: Terrain) {
 function computeSignal(t: Terrain) {
   const { nx, nz, h, cell, exposure, signal } = t;
   const [y0, y1] = t.region.signalY, [sx, sz] = t.region.signalDir, near = new Float64Array(nx * nz);
-  const spots = t.places.filter((p) => p.hut?.signal || p.kind === 'trailhead').map((p) => ({ x: p.x, z: p.z, r: p.kind === 'trailhead' ? 700 : 160 }));
+  const spots = t.places.filter((p) => p.hut?.signal || p.kind === 'trailhead').map((p) => ({ x: p.x, z: p.z, r: p.kind === 'trailhead' ? t.region.signalHead ?? 700 : 160 }));
   for (const p of spots) for (let iz = Math.max(0, Math.floor((p.z - p.r) / cell)); iz <= Math.min(nz - 1, Math.ceil((p.z + p.r) / cell)); iz++) for (let ix = Math.max(0, Math.floor((p.x - p.r) / cell)); ix <= Math.min(nx - 1, Math.ceil((p.x + p.r) / cell)); ix++) {
     const d = Math.hypot(p.x - ix * cell, p.z - iz * cell), i = iz * nx + ix;
     if (d < p.r) near[i] = Math.max(near[i], 1 - (d / p.r) ** 2 * 0.5);

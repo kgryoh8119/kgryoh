@@ -1,6 +1,7 @@
 // 山アプリ「Mt.app」（指示書 17-3）と、出発前の確かめ・遭難の重さ（17-2）。
 // 道を外れたとき・予定より遅れたとき・日没が近いときの知らせ、機内モード、地図の事前の保存、家族への下山予定。
 // 知らせる距離・遅れの幅・家族が通報するまでの時間は、ゲームの値（推定）
+import { lastRide } from './access.ts';
 import { packsTent } from './camp.ts';
 import { has, type Packing } from './gear.ts';
 import { sunTimes } from './season.ts';
@@ -28,6 +29,8 @@ export interface AppState {
   /** 救助を呼んだ時刻（s.hours） */
   called: number | null;
   t: number;
+  /** 計画した泊数と、帰りの乗り物の最終を知らせた日 */
+  nights?: number; rideDay?: number;
   /** 小屋の予約（safety.ts）。null は、予約の仕組みを使わない（チュートリアル・確認モード） */
   book: Booking[] | null;
   /** 引き返す時刻の決めごと */
@@ -114,7 +117,7 @@ export function stepApp(s: GameState, dt: number, say: Say) {
   a.t = 0;
   if (!a.fileTold && s.stats.dist > 250) {
     a.fileTold = true;
-    if (!s.filed) say(s, s.terrain.region.id === 'alps' ? '登山計画書を出していない。北アルプスの登山道は、県の条例で届け出が決まっている。電波のある所で「山アプリ」から出せる' : '登山計画書を出していない。もしものとき、どこを探せばよいか分からない。電波のある所で「山アプリ」から出せる', 'warn', 3);
+    if (!s.filed) say(s, s.terrain.region.id === 'alps' ? '登山計画書を出していない。北アルプスの登山道は、県の条例で届け出が決まっている。電波のある所で「山アプリ」から出せる' : s.terrain.region.id === 'kisokoma' ? '登山計画書を出していない。中央アルプスの登山道は、県の条例で届け出が決まっている。電波のある所で「山アプリ」から出せる' : '登山計画書を出していない。もしものとき、どこを探せばよいか分からない。電波のある所で「山アプリ」から出せる', 'warn', 3);
   }
   if (a.due !== null && a.search === null && s.hours > a.due + FAMILY_WAIT) {
     // 計画書があると、探す範囲が狭い
@@ -128,12 +131,18 @@ export function stepApp(s: GameState, dt: number, say: Say) {
     a.late = false;
   }
   if (!phoneOn(s) || s.inside) return;
-  const tell = (what: 'off' | 'late' | 'dusk', text: string) => { say(s, `📱 ${text}`, 'warn', 3); s.events.push({ type: 'app', what }); };
+  const tell = (what: 'off' | 'late' | 'dusk' | 'ride', text: string) => { say(s, `📱 ${text}`, 'warn', 3); s.events.push({ type: 'app', what }); };
   const d = trailDistAt(s.terrain, p.x, p.z);
   if (d < OFF_CLEAR) a.off = false;
   else if (d > OFF_ALERT && !a.off && appMap(s)) { a.off = true; tell('off', `登山道から ${Math.round(d)} m 離れています。来た道を戻って確かめましょう`); }
   const lag = lagOf(s);
   if (lag !== null && lag > LATE && !a.late) { a.late = true; tell('late', `予定より ${lagText(lag)} 遅れています。引き返す時刻も考えましょう`); }
+  // 帰りのロープウェイ：残りのコースタイムと休憩で、最終に間に合わなくなりそうなとき（最後の日だけ、1 回）
+  const last = lastRide(s.route?.stops.at(-1)?.name, s.season, s.day);
+  if (last !== null && a.rideDay !== s.day && !s.atHut && s.stats.nights.length >= (a.nights ?? 0) && s.clock < last + 0.2) {
+    const left = Math.max(0, s.route!.hours - courseH(s.route!, s.routeIdx)), slack = last - s.clock - left * 1.15;
+    if (slack < 0.5 && left > 0.1) { a.rideDay = s.day; tell('ride', `下りのロープウェイの最終は ${Math.floor(last)}:${String(Math.round((last % 1) * 60)).padStart(2, '0')}。${slack < 0 ? '今の歩き方では間に合いません。無理に急がず、泊まる所を考えましょう' : 'そろそろ下りないと間に合いません'}`); }
+  }
   const sun = toSunset(s);
   if (sun < 2 && sun > 0 && a.duskDay !== s.day && !s.atHut) { a.duskDay = s.day; tell('dusk', `日没まで ${lagText(sun)}。明るいうちに着ける所を確かめましょう`); }
 }

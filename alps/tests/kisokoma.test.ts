@@ -7,7 +7,11 @@ import { REGIONS } from '../src/sim/regions.ts';
 import { buildTerrain, heightAt, heightBase, nearestTrail, placeByName, type Terrain } from '../src/sim/terrain.ts';
 import { planRoute } from '../src/sim/route.ts';
 import { courseStops } from '../src/sim/mountains.ts';
-import { KISOKOMA } from '../src/sim/kisokoma.ts';
+import { KISOKOMA, SENJO } from '../src/sim/kisokoma.ts';
+import { homeFrom, lastRide, ropeShut, wayFor, waysTo } from '../src/sim/access.ts';
+import { rideHours, ropeWait } from '../src/sim/rides.ts';
+import { freshBody, stepBody } from '../src/sim/physio.ts';
+import { FITNESS, capacityW } from '../src/sim/body.ts';
 
 const D = new URL('../public/data/kisokoma/', import.meta.url);
 const t: Terrain = buildTerrain(decodeCore(JSON.parse(readFileSync(new URL('core.json', D), 'utf8')), new Uint8Array(readFileSync(new URL('core.bin.gz', D)))), 'summer');
@@ -39,5 +43,36 @@ describe('中央アルプス：地形と道', () => {
   });
   it('高い山の見た目と決まりは北アルプスと同じ組（alpine）。ほかの山域には付かない', () => {
     expect(REGIONS.filter((r) => r.alpine).map((r) => r.id)).toEqual(['alps', 'kisokoma']);
+  });
+});
+
+describe('駒ヶ岳ロープウェイ', () => {
+  const se = (month: number, day: number, dow = 1, crowd = 1) => ({ month, day, crowd, week: { dow, fixed: true } });
+  it('時刻：冬は 9:05〜15:55、夏の休日は 6:00〜17:00。点検の日は計画できない', () => {
+    expect(rideHours('kisokoma', 'gondola', 12, 25, false)[0]).toBeCloseTo(9.083, 2);
+    expect(rideHours('kisokoma', 'gondola', 12, 25, false)[1]).toBeCloseTo(15.917, 2);
+    expect(rideHours('kisokoma', 'gondola', 8, 8, true)).toEqual([6, 17]);
+    expect(ropeShut(SENJO, se(6, 16))).toContain('運休'); expect(ropeShut(SENJO, se(6, 25))).toBeNull(); expect(ropeShut('高尾山口駅', se(6, 16))).toBeNull();
+  });
+  it('混む日の遅い朝ほど待つ（0〜2 時間）。平日はほとんど待たない', () => {
+    expect(ropeWait(1, 'holiday', 9)).toBeCloseTo(2, 1); expect(ropeWait(1, 'holiday', 6.5)).toBeLessThan(0.8); expect(ropeWait(1, 'week', 9)).toBeLessThan(0.25);
+    expect(wayFor(SENJO, 'summer', 8.5, 'bus', se(8, 8, 5)).wait).toBeCloseTo(1, 1);
+    // 始発より早く歩き出せるのは、前の日からホテルに泊まったとき
+    expect(waysTo(SENJO, 'summer', se(8, 5)).find((w) => w.id === 'bus')!.from).toBe(8.5);
+    expect(wayFor(SENJO, 'summer', 4, undefined, se(8, 5)).id).toBe('stay');
+  });
+  it('最終に間に合わない日と、風の強い日は、ホテルに泊まる', () => {
+    expect(lastRide(SENJO, se(12, 30))).toBeCloseTo(15.917, 2); expect(lastRide('上高地バスターミナル', se(12, 30))).toBeNull();
+    const o = { on: se(8, 5), day: 0, windy: false };
+    expect(homeFrom(SENJO, 'summer', 14, o)!.yen).toBe(0); expect(homeFrom(SENJO, 'summer', 17.5, o)!.yen).toBeGreaterThan(10000); expect(homeFrom(SENJO, 'summer', 14, { ...o, windy: true })!.text).toContain('風');
+  });
+  it('着いてすぐ急いで登ると頭が痛くなる。30 分ゆっくり歩いてからなら軽い', () => {
+    const fit = FITNESS.normal, walk = (plan: [number, number][], acclim = 0) => {
+      const b = freshBody(); b.acclim = acclim;
+      for (const [min, k] of plan) for (let i = 0; i < min * 6; i++) { b.metabolicW = k * capacityW({ fit, y: 2700, kg: b.kg, fatigue: b.fatigue, energy: b.energy, waterDeficit: b.thirst, core: b.core, ams: b.ams }); stepBody(b, { fit, y: 2700, feelC: 14, clo: 0.6, moving: true, sleeping: false, play: 'real', dt: 10, thinAir: 'quick' }); }
+      return b.ams;
+    };
+    const rush = walk([[45, 0.9]]), slow = walk([[30, 0.5], [45, 0.75]]), slept = walk([[45, 0.9]], 8);
+    expect(rush).toBeGreaterThan(35); expect(rush).toBeLessThan(60); expect(slow).toBeLessThan(12); expect(slept).toBeLessThan(5);
   });
 });

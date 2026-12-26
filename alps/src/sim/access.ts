@@ -9,7 +9,10 @@
 // 一ノ沢線は 2024 年 8 月の大雨で崩れ、一般の車の通行止めが長く続いた（安曇野市・報道の要約）。
 // 新穂高温泉は、ロープウェイが冬も動く（12〜3 月の営業時間が案内にある）ので、冬も車とバスで入れるとする。県道の除雪とバスの冬の便数は未確認
 // 前泊・夜行バス・タクシー・入浴の値段、乗っている時間、最終バスの時刻は、ゲームの値（推定）
-import type { SeasonId } from './season.ts';
+import type { SeasonDef, SeasonId } from './season.ts';
+import { dayOf } from './crowd.ts';
+import { SENJO } from './kisokoma.ts';
+import { KOMA_ROPE, rideHours, ropeResting, ropeWait } from './rides.ts';
 
 export type WayId = 'bus' | 'night' | 'stay' | 'car' | 'walk';
 export interface Way {
@@ -20,7 +23,13 @@ export interface Way {
   note: string;
   /** 歩き出すときの気分の減り（寝不足） */
   tired?: number;
+  /** 乗り物を待って、歩き出しが遅れる時間（時間） */
+  wait?: number;
+  /** 高い所で一晩すごして、体が慣れている */
+  slept?: true;
 }
+/** 出発の日（ロープウェイの時刻と待ち時間に使う） */
+export type WayDay = Pick<SeasonDef, 'month' | 'day' | 'crowd' | 'week'>;
 const KAMI = /^(上高地|大正池)/;
 /** 冬に道が閉まる登山口（上高地のほか）：ゲートから歩いて入る */
 const GATES: { at: RegExp; note: string; home: string }[] = [
@@ -31,7 +40,29 @@ const GATES: { at: RegExp; note: string; home: string }[] = [
 const gateOf = (place: string, season: SeasonId) => (season === 'winter' ? GATES.find((g) => g.at.test(place)) : undefined);
 const SHUTTLE = 2800;
 
-export function waysTo(head: string, season: SeasonId): Way[] {
+const hhmm = (h: number) => { const m = Math.round(h * 60); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
+/** 千畳敷まで：菅の台・駒ヶ根駅からバス、しらび平からロープウェイ。車はしらび平まで入れない */
+const HOTEL = 14300;
+function ropeWays(on: WayDay | undefined, hour: number): Way[] {
+  const [m, d] = on ? [on.month, on.day] : [8, 5], w = on ? dayOf(on as SeasonDef, 0) : { off: false, kind: 'week' as const };
+  const H = rideHours('kisokoma', 'gondola', m, d, w.off), from = Math.ceil((H[0] + KOMA_ROPE.ride) * 2) / 2, wait = ropeWait(on?.crowd ?? 0, w.kind, hour), winter = KOMA_ROPE.every(m, d) === 60;
+  return [
+    { id: 'bus', name: 'バスとロープウェイ', from, yen: winter ? 4390 : 4840, ...(wait ? { wait } : {}),
+      note: `車は菅の台の駐車場（1日 800 円）まで。始発は ${hhmm(H[0])}、千畳敷を出る最終は ${hhmm(H[1])}。強い風の日は止まる${wait >= 0.25 ? `。この日は混んでいて、乗るまで ${Math.round(wait * 60)} 分ほど待つ` : ''}` },
+    { id: 'stay', name: 'ホテル千畳敷に前の日から泊まる', from: 0, yen: HOTEL + (winter ? 4390 : 4840), slept: true, note: '暗いうちから歩き出せる。一晩で体が高さに慣れ、高山病になりにくい' },
+  ];
+}
+/** ロープウェイが点検で動かない日は、千畳敷に上がれない */
+export const ropeShut = (head: string, on: WayDay): string | null => (head === SENJO && ropeResting(on.month, on.day) ? `${on.month}月${on.day}日は、ロープウェイが点検で運休の日です（2026年度の案内の例）。ほかの日を選んでください` : null);
+/** 帰りのロープウェイの最終（時）。ロープウェイで下りる登山口でなければ null */
+export const lastRide = (foot: string | undefined, on: WayDay, day = 0): number | null => {
+  if (foot !== SENJO) return null;
+  const t = new Date(Date.UTC(2026, on.month - 1, on.day + day));
+  return rideHours('kisokoma', 'gondola', t.getUTCMonth() + 1, t.getUTCDate(), dayOf(on as SeasonDef, day).off)[1];
+};
+
+export function waysTo(head: string, season: SeasonId, on?: WayDay, hour = 8): Way[] {
+  if (head === SENJO) return ropeWays(on, hour);
   if (KAMI.test(head)) {
     if (season === 'winter') return [{ id: 'walk', name: '前の日に歩いて入る', from: 0, yen: 0, note: '冬は道路が全面通行止め。前の日に釜トンネルから歩いて入り、上高地で夜を明かした所から始めます。帰りも歩きです' }];
     return [
@@ -52,14 +83,19 @@ export function waysTo(head: string, season: SeasonId): Way[] {
   ];
 }
 /** 選んだ乗り物。間に合わない・選んでいないときは、その時刻に歩き出せる物でいちばん安い物 */
-export function wayFor(head: string, season: SeasonId, startHour: number, pick?: WayId): Way {
-  const ok = waysTo(head, season).filter((w) => w.from <= startHour + 1e-6);
+export function wayFor(head: string, season: SeasonId, startHour: number, pick?: WayId, on?: WayDay): Way {
+  const ok = waysTo(head, season, on, startHour).filter((w) => w.from <= startHour + 1e-6);
   return ok.find((w) => w.id === pick) ?? ok.sort((a, b) => a.yen - b.yen)[0];
 }
 
 export interface Home { text: string; yen: number }
 /** 下りてきた時刻で決まる帰り方。上高地のほかは車かバスで帰れる */
-export function homeFrom(foot: string, season: SeasonId, clock: number): Home | null {
+export function homeFrom(foot: string, season: SeasonId, clock: number, o?: { on: WayDay; day: number; /** 稜線の風が強くて、ロープウェイが止まっている */ windy: boolean }): Home | null {
+  if (foot === SENJO) {
+    const last = lastRide(foot, o?.on ?? { month: 8, day: 5, crowd: 0 }, o?.day ?? 0)!;
+    if (o?.windy) return { text: '強い風でロープウェイが止まっていて、ホテル千畳敷に泊まった', yen: HOTEL };
+    return clock <= last && clock >= 4 ? { text: 'ロープウェイとバスで帰った', yen: 0 } : { text: `ロープウェイの最終（${hhmm(last)}）に間に合わず、ホテル千畳敷に泊まった`, yen: HOTEL };
+  }
   const g = gateOf(foot, season);
   if (g) return { text: g.home, yen: 0 };
   if (!KAMI.test(foot)) return null;
@@ -73,7 +109,7 @@ export function homeFrom(foot: string, season: SeasonId, clock: number): Home | 
 export interface Spa { name: string; yen: number }
 /** 下山後の湯。施設の名前は出さない（入れる時間と料金は、本当に行くときに各施設の公式で確かめる） */
 export function spaAt(foot: string, region: string): Spa {
-  const name = region === 'takao' ? '高尾の湯' : region === 'tanzawa' ? '丹沢のふもとの湯' : region === 'tanigawa' ? '水上の湯' : region === 'fuji' ? '富士のふもとの湯'
+  const name = region === 'takao' ? '高尾の湯' : region === 'tanzawa' ? '丹沢のふもとの湯' : region === 'tanigawa' ? '水上の湯' : region === 'fuji' ? '富士のふもとの湯' : region === 'kisokoma' ? '早太郎温泉郷の湯'
     : /中房/.test(foot) ? '中房温泉の湯' : KAMI.test(foot) ? '上高地の湯' : /新穂高|西穂高口/.test(foot) ? '新穂高温泉の湯' : '安曇野の湯';
   return { name, yen: 800 };
 }

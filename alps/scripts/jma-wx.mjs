@@ -53,6 +53,8 @@ const WAJIMA = '47600', TATENO = '47646', WZ = 3120;
 const REGIONS = {
   // 上高地は雨だけの観測所。冬などで欠けたら、西のふもとの栃尾
   alps: { low: '松本・上高地・栃尾', lowZ: 610, high: '輪島の上空', highZ: WZ, t0: of('t', '松本'), r0: of('r', '上高地', '栃尾', '松本'), sun: of('sun', '松本'), w0: of('w', '松本'), h0: of('h', '松本'), sky: [12, 9, WAJIMA, TATENO] },
+  // 中央アルプス：東のふもとの伊那。雨は 1,664 m の宮田高原（雨だけの観測所）、湿度は飯田
+  kisokoma: { low: '伊那・宮田高原・飯田', lowZ: 633, high: '輪島の上空', highZ: WZ, t0: of('t', '伊那', '飯田'), r0: of('r', '宮田高原', '伊那'), sun: of('sun', '伊那', '飯田'), w0: of('w', '伊那', '飯田'), h0: of('h', '飯田'), sky: [12, 9, WAJIMA, TATENO] },
   tanigawa: { low: 'みなかみ', lowZ: 524, high: '輪島の上空', highZ: WZ, t0: of('t', 'みなかみ'), r0: of('r', 'みなかみ'), sun: of('sun', 'みなかみ'), w0: of('w', 'みなかみ'), h0: of('h', 'みなかみ'), sky: [12, 9, WAJIMA, TATENO] },
   takao: { low: '八王子', lowZ: 123, high: '館野の上空', highZ: WZ, t0: of('t', '八王子'), r0: of('r', '八王子'), sun: of('sun', '八王子'), w0: of('w', '八王子'), h0: of('h', '八王子'), sky: [24, 9, TATENO] },
   tanzawa: { low: '海老名・丹沢湖', lowZ: 17, high: '館野の上空', highZ: WZ, t0: of('t', '海老名'), r0: of('r', '丹沢湖', '海老名'), sun: of('sun', '海老名'), w0: of('w', '海老名'), h0: of('h', '海老名'), sky: [24, 9, TATENO] },
