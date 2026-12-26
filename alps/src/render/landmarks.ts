@@ -33,7 +33,8 @@ import { DAM } from '../sim/ichi.ts';
 import { buildRouteBld, isRouteBld } from './routehuts.ts';
 import { RouteSigns, buildRouteBit } from './routebits.ts';
 import type { RouteBit } from '../sim/routebits.ts';
-import { snowSink } from '../sim/snowpath.ts';
+import { bury, snowSink } from '../sim/snowpath.ts';
+import { shutBits } from '../sim/closure.ts';
 import { buildDam, buildGuide, buildShrine, buildTap, buildWc } from './ichi.ts';
 
 export type V3 = [number, number, number];
@@ -110,7 +111,13 @@ export class Buf {
 
 /** 0：遠く（箱と屋根）、1：近く（窓・柱・ひさし） */
 function building(b: Buf, hb: HutBox, lod: 0 | 1, snow: boolean, ground: Surf, t: Terrain) {
-  if (isRouteBld(hb.own)) return buildRouteBld(b, hb, lod === 1, t, snow);
+  if (isRouteBld(hb.own)) {
+    // 屋根や柱の途中まで雪に埋まる建物は、まるごと沈めて描く（中央アルプスの神社など）
+    const d = bury(t, hb.x, hb.z), k = b.pos.length;
+    buildRouteBld(b, hb, lod === 1, t, snow);
+    if (d) for (let i = k + 1; i < b.pos.length; i += 3) b.pos[i] -= d;
+    return;
+  }
   if (hb.own) return (KAMI_NAMES.has(hb.own) ? buildKamiHouse : buildOkuHouse)(b, hb, lod === 1, snow, ground);
   if (hb.label === 'guide') return buildGuide(b, hb, lod, snow, ground);
   if (hb.label === 'wc') return buildWc(b, hb, lod, snow);
@@ -645,8 +652,8 @@ export function createLandmarks(): Landmarks {
       else bit(b, q, surf(q.x, q.z));
     }
     /** 雪に埋まる深さ。壁に掛けた板・索道・鉄塔は、雪で動かさない */
-    const sinkOf = (q: RouteBit) => (q.hang || q.kind === 'cable' || q.kind === 'pylon' ? 0 : snowSink(t, q.x, q.z));
-    const things = M.things.filter((q) => !q.hut || openAt(t, q.hut));
+    const sinkOf = (q: RouteBit) => (q.hang || q.kind === 'cable' || q.kind === 'pylon' || shutBits(t).includes(q) ? 0 : snowSink(t, q.x, q.z));
+    const shuts = shutBits(t), things = M.things.filter((q) => !q.hut || openAt(t, q.hut)).concat(shuts);
     for (const q of things) if (vis(q, q.kind === 'cable' ? 420 : q.kind === 'gabion' || q.kind === 'wall' || q.kind === 'logrow' ? 260 : 160)) { const d = sinkOf(q); buildRouteBit(b, q, d ? (x, z) => surf(x, z) - d : surf, D(q) < 45, t.season.id === 'winter'); }
     signs.update(things, vis, (x, z, q) => surf(x, z) - sinkOf(q), LAYER_NEAR);
     if (!shut) for (const q of M.cars) if (vis(q, 300)) carAt(b, q, surf);

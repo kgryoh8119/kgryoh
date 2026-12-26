@@ -15,7 +15,14 @@ import { FITNESS, capacityW } from '../src/sim/body.ts';
 import { evidenceNear } from '../src/sim/evidence.ts';
 import { insideHut, trailDistAt } from '../src/sim/terrain.ts';
 import { snowOn } from '../src/sim/snowdate.ts';
-import { dayOfYear } from '../src/sim/season.ts';
+import { dayOfYear, fallAt } from '../src/sim/season.ts';
+import { planOpen, shutBits, shutBlock, shutsOf, shutWhy } from '../src/sim/closure.ts';
+import { newGame } from '../src/sim/game.ts';
+import { avalancheAt, avyPath, cellNow } from '../src/sim/offcourse.ts';
+import { windNow } from '../src/sim/wind.ts';
+import { bury } from '../src/sim/snowpath.ts';
+import { applySeason, exposureAt, fromLonLat, snowAt } from '../src/sim/terrain.ts';
+import { newCover } from '../src/sim/cover.ts';
 
 const D = new URL('../public/data/kisokoma/', import.meta.url);
 const t: Terrain = buildTerrain(decodeCore(JSON.parse(readFileSync(new URL('core.json', D), 'utf8')), new Uint8Array(readFileSync(new URL('core.bin.gz', D)))), 'summer');
@@ -100,4 +107,46 @@ describe('中央アルプス：千畳敷と八丁坂', () => {
     for (const [m, d, v] of [[12, 11, 0.4], [12, 25, 1.25], [1, 15, 2.1], [2, 15, 3], [3, 20, 3.9], [6, 15, 0.9], [7, 1, 0]] as const) expect(Math.abs(snowOn('kisokoma', dayOfYear(m, d))(3.9, 2612) - v), `${m}/${d}`).toBeLessThan(0.16);
   });
   it('夏（8 月上旬）はカールに雪が残らない', () => { expect(t.snow.reduce((a, b) => Math.max(a, b), 0)).toBe(0); });
+});
+
+describe('中央アルプス：冬と秋', () => {
+  const stops = (id: string) => courseStops(t, KISOKOMA.courses.find((q) => q.id === id)!), DEC = { month: 12, day: 25 }, AUG = { month: 8, day: 5 };
+  it('12 月〜4 月は、神社の側の道を通らず剣ヶ池の側を回る。宝剣岳へ行く計画は立てられない', () => {
+    const w = shutsOf(t).find((q) => q.id === 'west')!, on = (r: ReturnType<typeof planOpen>) => r!.pts.some((p) => w.nodes.has(p.node));
+    expect(on(planOpen(t, stops('kisokoma'), AUG))).toBe(true);
+    const r = planOpen(t, stops('kisokoma'), DEC); expect(on(r)).toBe(false); expect(r!.length).toBeLessThan(4200);
+    expect(on(planOpen(t, stops('senjojiki'), DEC))).toBe(false);
+    for (const id of ['hoken', 'gokuraku']) { expect(planOpen(t, stops(id), DEC)).toBeNull(); expect(shutWhy(t, stops(id), DEC)).toContain('宝剣岳'); expect(shutWhy(t, stops(id), AUG)).toBeNull(); }
+  });
+  it('冬の看板と社は雪に埋まる（12 月末は上のほう、3 月は 6 割が見える）。夏は埋まらない', () => {
+    const [x, z] = xz(35.77765, 137.8133);
+    expect(bury(t, x, z)).toBe(0);
+    applySeason(t, 'winter');
+    try {
+      expect(bury(t, x, z)).toBeGreaterThan(0.8); expect(bury(t, x, z)).toBeLessThanOrEqual(1);
+      // 稜線は風で飛ばされて薄く、カールの底は深い
+      const at = (la: number, lo: number) => snowAt(t, ...(xz(la, lo) as [number, number]));
+      expect(at(35.78317, 137.81024)).toBeLessThan(0.15); expect(at(35.7793, 137.8138)).toBeGreaterThan(1);
+      // ロープの外からは入れず、中からは出られる
+      const r = shutsOf(t).find((q) => q.id === 'hoken')!.ropes[0], go = (a: number, b: number) => shutBlock(t, r.x + r.dx * a, r.z + r.dz * a, r.x + r.dx * b, r.z + r.dz * b);
+      expect(go(-1, 1)).toContain('宝剣岳'); expect(go(1, -1)).toBeNull(); expect(shutBits(t).filter((q) => q.kind === 'board').length).toBe(4);
+    } finally { applySeason(t, 'summer'); }
+    expect(shutBits(t).length).toBe(0);
+  });
+  it('八丁坂の上の急な所は、20 cm の新雪か強い風のあとに危なくなる。稜線は強い風でも、カールの底はほぼ無風', () => {
+    try {
+      const s = newGame({ terrain: t, season: 'winter', stops: [SENJO, '八丁坂分岐', '宝剣山荘'], startHour: 9.5 }), [x, z] = fromLonLat(t, 137.81094, 35.78214);
+      const p = (snow: number, slab: number) => { s.off.newSnow = snow; s.off.slab = slab; return avalancheAt(s, x, z, cellNow(s, x, z)).p; };
+      expect(avyPath(t, x, z)).toBe(1); expect(avyPath(t, ...fromLonLat(t, 137.8133, 35.7785))).toBe(0);
+      expect(p(5, 0)).toBeLessThan(0.05); expect(p(22, 0)).toBeGreaterThan(0.6); expect(p(5, 0.8)).toBeGreaterThan(0.5);
+      const wind = (la: number, lo: number) => { const [a, b] = fromLonLat(t, lo, la); s.player.x = a; s.player.z = b; s.player.y = heightAt(t, a, b); s.t = 0; s.wind.gust = null; s.weather.now.wind = 6; s.weather.now.windMin = 1; return windNow(s, exposureAt(t, a, b)); };
+      expect(wind(35.7793, 137.8138)).toBeLessThan(2.5); expect(wind(35.78317, 137.81024)).toBeGreaterThan(12);
+    } finally { applySeason(t, 'summer'); }
+  });
+  it('紅葉：10/3 はカールの見頃、10/13 には千畳敷の葉が落ち、ロープウェイの途中（約 2,000 m）が見頃。初雪は 10 月中旬', () => {
+    const f = (d: number, y: number) => fallAt({ month: 10, day: d }, y);
+    expect(f(3, 2640).turn).toBeGreaterThan(0.95); expect(f(3, 2640).drop).toBeLessThan(0.2);
+    expect(f(13, 2640).drop).toBeGreaterThan(0.9); expect(f(13, 2000).turn).toBeGreaterThan(0.95); expect(f(13, 2000).drop).toBeLessThan(0.1);
+    const top = (d: number) => newCover(10, d, 'kisokoma').cold[14]; expect(top(10)).toBe(0); expect(top(16)).toBeGreaterThan(1);
+  });
 });

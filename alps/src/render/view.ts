@@ -1103,6 +1103,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     if (s) {
       const a = coverLine(s.cover.cold), b = coverLine(s.cover.sun);
       U.uFresh.value.set(a.y, a.amt, b.y, b.amt); U.uFreshT.value = s.cover.tree;
+      U.uScour.value = s.terrain.region.id === 'kisokoma' && s.season.id === 'winter' ? 0.9 * (1 - s.weather.now.snowfall) : 0;
       const fr = s.cover.frost, wd = s.wind.dir;
       U.uFrost.value.set(fr.shade, fr.sun); U.uPillar.value.set(fr.pillar, fr.mud); U.uLeafNew.value = litterFresh(s.season, s.player.y + s.terrain.region.vegShift * 0.5);
       U.uRimeT.value.set(rimeLine(s.terrain.region.id), fr.rime, -Math.sin(wd), -Math.cos(wd)); U.uWet.value = s.cover.wet; U.uPud.value = quality === 'low' ? 0 : s.cover.wet;

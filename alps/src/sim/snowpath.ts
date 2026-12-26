@@ -3,6 +3,7 @@
 import { clamp } from './noise.ts';
 import { fromLonLat, type Terrain } from './terrain.ts';
 import { dayOfYear } from './season.ts';
+import { snowOn } from './snowdate.ts';
 
 /** 範囲（緯度・経度の四角）と、赤い布の竹ざお・切った道のある日（1 年の何日目か） */
 const AREAS = [
@@ -39,8 +40,21 @@ export function snowPathAt(t: Terrain, x: number, z: number): SnowPath {
   return NONE;
 }
 
+/**
+ * 埋まる深さの上限がわかっている所：千畳敷の広場は風で飛ばされ、3 月でも看板は下から 4 割ほどしか埋まらない（2016 年 3 月の記録）。
+ * 神社も同じ広場なので、同じ深さとした（推定）
+ */
+const BURY = [{ region: 'kisokoma', at: [35.77765, 137.81325], r: 62, max: 1 }] as const;
+const capAt = (t: Terrain, x: number, z: number) => BURY.find((q) => { if (q.region !== t.region.id) return false; const [a, b] = fromLonLat(t, q.at[1], q.at[0]); return Math.hypot(a - x, b - z) < q.r; });
+/** 建物が雪に埋まる深さ（m）。わかっている所だけ */
+export function bury(t: Terrain, x: number, z: number): number {
+  const q = capAt(t, x, z);
+  if (!q || t.season.id !== 'winter' && t.season.id !== 'spring') return 0;
+  return clamp(snowOn(t.region.id, t.doy ?? dayOfYear(t.season.month, t.season.day))(3.9, 2612), 0, q.max);
+}
 /** 道ばたの物（ベンチ・道標・柵）が、積もった雪に埋まる深さ（m）。小屋のまわりは雪かきされているので浅い */
 export function snowSink(t: Terrain, x: number, z: number): number {
+  if (capAt(t, x, z)) return bury(t, x, z);
   const fx = clamp(x / t.cell, 0, t.nx - 1.001), fz = clamp(z / t.cell, 0, t.nz - 1.001), i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, k = j * t.nx + i, s = t.snow;
   const d = (s[k] * (1 - u) + s[k + 1] * u) * (1 - v) + (s[k + t.nx] * (1 - u) + s[k + t.nx + 1] * u) * v - 0.12;
   if (d <= 0.05) return 0;

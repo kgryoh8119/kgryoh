@@ -59,6 +59,8 @@ export const U = {
   /** 新しい雪（sim/cover.ts）：日陰の下の端の標高・白さ、日なたの標高・白さ。枝の雪 0〜1 */
   uFresh: { value: new THREE.Vector4(1e5, 0, 1e5, 0) },
   uFreshT: { value: 0 },
+  /** 冬の風で新しい雪が飛ばされる割合（中央アルプスの稜線：もとの雪がない所だけ） */
+  uScour: { value: 0 },
   /** 地面のぬれ 0〜1 と、水たまり 0〜1（画質「低」では 0） */
   uWet: { value: 0 },
   uPud: { value: 0 },
@@ -153,7 +155,7 @@ float wetK = 0.0, pudK = 0.0; vec3 wetN = normal * mat3(viewMatrix);
     float sf = smoothstep(0.08, 0.55, dot(wetN, vec3(0.0, 0.5, 0.866)));
     float a = mix(uFresh.y * smoothstep(uFresh.x - 80.0, uFresh.x + 80.0, vW.y), uFresh.w * smoothstep(uFresh.z - 80.0, uFresh.z + 80.0, vW.y), sf);
     ${o.fresh === 'tree' ? 'a = min(a, 1.0) * uFreshT;' : typeof o.fresh === 'number' ? `a *= ${o.fresh.toFixed(3)};` : ''}
-    ${o.snow ? '// 流れる水（aSnow が負）の上には積もらない\n    a *= 1.0 - smoothstep(0.05, 0.35, -vSnow.x);' : ''}
+    ${o.snow ? '// 流れる水（aSnow が負）の上には積もらない\n    a *= 1.0 - smoothstep(0.05, 0.35, -vSnow.x);\n    a *= 1.0 - uScour * (1.0 - smoothstep(0.03, 0.4, abs(vSnow.x)));' : ''}
     float pn = vnoise(vW.xz * 0.45) * 0.6 + vnoise(vW.xz * 1.9) * 0.4;
     float up = smoothstep(${o.fresh === 'tree' ? '0.05, 0.6' : '0.42, 0.78'}, wetN.y + (pn - 0.5) * 0.25);
     ${o.glow ? 'if (vGlow < -0.5) up = 1.0;' : ''}
@@ -313,7 +315,7 @@ ${o.keep ? 'uniform vec4 uKeep;' : ''}
 ${o.glow ? 'uniform float uGlowAmt; varying float vGlow;' : ''}
 ${o.snow ? 'uniform vec3 uSnowC; uniform float uSnowDirt; uniform float uSnowStick; varying vec2 vSnow;' : ''}
 ${o.fade ? 'uniform vec3 uTarget; uniform float uCamFade;' : ''}
-${lam ? 'uniform vec4 uFresh, uRimeT; uniform vec2 uFrost, uPillar; uniform float uFreshT, uWet, uPud, uLeafNew;' : ''}
+${lam ? 'uniform vec4 uFresh, uRimeT; uniform vec2 uFrost, uPillar; uniform float uFreshT, uScour, uWet, uPud, uLeafNew;' : ''}
 ${o.litter ? 'varying vec4 vLit;' : ''}
 ${o.fadeCrown ? 'varying float vTreeK;' : ''}
 ${SKY_GLSL}

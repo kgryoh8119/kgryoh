@@ -5,7 +5,7 @@ import { exposureAt, groundAt, S } from './terrain.ts';
 import { windAt } from './weather.ts';
 import { incidentBusy, markIncident } from './incident.ts';
 import { isOff, offFall, techOf } from './offcourse.ts';
-import { trailDistAt } from './terrain.ts';
+import { fromLonLat, trailDistAt } from './terrain.ts';
 import { triggerSlip } from './hazards.ts';
 import { mulberry32, type Rng } from './rng.ts';
 import { say } from './log.ts';
@@ -42,10 +42,25 @@ export function feelsLike(T: number, v: number): number {
 /** 突風の強さの形：来る前は静まり、数秒で強まって引く */
 export const gustShape = (t: number) => (t < GUST.warn ? 0 : Math.sin(Math.PI * clamp((t - GUST.warn) / GUST.blow, 0, 1)) ** 0.7);
 
+/** 千畳敷カール：西からの風は稜線がさえぎり、底はほぼ無風になる（稜線の風の 3 割。割合は推定） */
+const CIRQUE = { lat: [35.7763, 35.7832], lon: [137.8092, 137.8178], y: [2700, 2850] };
+export function shelter(s: GameState): number {
+  const t = s.terrain, p = s.player;
+  if (t.region.id !== 'kisokoma') return 1;
+  const [x0, z1] = fromLonLat(t, CIRQUE.lon[0], CIRQUE.lat[0]), [x1, z0] = fromLonLat(t, CIRQUE.lon[1], CIRQUE.lat[1]);
+  if (p.x < x0 || p.x > x1 || p.z < z0 || p.z > z1) return 1;
+  // 風の来る向きが西（木曽の側）のときだけ
+  const west = smoothstep(0.1, 0.6, Math.sin(s.wind.dir));
+  return 1 - 0.7 * west * (1 - smoothstep(CIRQUE.y[0], CIRQUE.y[1], p.y));
+}
+/** 中央アルプスの冬の稜線：晴れた日でも、木曽の側から強い風が吹く（足す 5 m/s は推定） */
+export function ridgeWind(s: GameState, exposure: number): number {
+  return s.terrain.region.id === 'kisokoma' && s.season.id === 'winter' ? 5 * smoothstep(0.75, 0.95, exposure) * smoothstep(2780, 2860, s.player.y) : 0;
+}
 /** いまの風（突風こみ、m/s） */
 export function windNow(s: GameState, exposure: number): number {
   const g = s.wind.gust;
-  return windAt(s.weather, exposure, s.t) + (g ? g.add * gustShape(g.t) * smoothstep(0.15, 0.6, exposure) : 0);
+  return windAt(s.weather, exposure, s.t) * shelter(s) + ridgeWind(s, exposure) + (g ? g.add * gustShape(g.t) * smoothstep(0.15, 0.6, exposure) : 0);
 }
 /** 突風が見えている（早送りを止め、「かがむ」を出す） */
 export const gustOn = (s: GameState) => !!s.wind.gust && s.player.mode === 'walk' && s.wind.gust.add > 6;
@@ -82,7 +97,7 @@ export function stepWind(s: GameState, dt: number) {
   if (ex < 0.42 || here.surf === S.FOREST) return;
   // 鞍部（コル）は風の通り道
   const col = s.terrain.places.some((c) => c.kind === 'col' && Math.abs(c.x - p.x) < 90 && Math.abs(c.z - p.z) < 90);
-  const base = windAt(s.weather, ex, s.t) * (col ? 1.2 : 1);
+  const base = windAt(s.weather, ex, s.t) * shelter(s) * (col ? 1.2 : 1);
   if (base < 9 || q.rng() > 1 - Math.exp(-0.02 * smoothstep(8, 22, base) * dt)) return;
   startGust(s, base * (0.45 + 0.6 * q.rng()) * (col ? 1.2 : 1));
 }

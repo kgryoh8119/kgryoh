@@ -10,7 +10,8 @@ import { OPEN_NOTE, closedText } from '../sim/hutopen.ts';
 import { snowRatio, snowRoute, standardFor } from '../sim/stdtime.ts';
 import { FUJI_RULE, fujiEntry } from '../sim/fujirules.ts';
 import { REGIONS, regionById, seasonOf, type RegionId } from '../sim/regions.ts';
-import { planRoute, hm, type Route } from '../sim/route.ts';
+import { hm, type Route } from '../sim/route.ts';
+import { planOpen, shutWhy } from '../sim/closure.ts';
 import { recommendForRoute, supplyNeed, type SupplyNeed } from '../sim/supply.ts';
 import { decodeWxTable, WX_CREDIT, WX_URL, wxDate, wxOn, wxRange, type RealWx, type WxTable } from '../sim/realwx.ts';
 import { fetchBytes } from '../sim/data.ts';
@@ -218,17 +219,19 @@ export function createPlanUi(opts: {
   /** 地点の名前の並びから、ルート（コースタイムつき）を引く。結果は覚えておく */
   function routeOf(stops: string[], season = plan.season): Route | null {
     if (!terrain || !regionReady()) return null;
-    const key = `${season}|${stops.join('>')}`;
+    const on = dayOfPlan({ ...plan, season }), key = `${season}|${on.month}/${on.day}|${stops.join('>')}`;
     let r = routeCache.get(key);
     if (r === undefined) {
       const pl = stops.map((n) => placeByName(terrain!, n)).filter((q): q is Place => !!q);
-      r = pl.length >= 2 && pl.length === stops.length ? planRoute(terrain, pl) : null;
+      r = pl.length >= 2 && pl.length === stops.length ? planOpen(terrain, pl, on) : null;
       if (r) r = snowRoute(terrain, standardFor(r, terrain.region.id), seasonOf(terrain.region, season));
       routeCache.set(key, r);
     }
     return r;
   }
 
+  /** 冬に立入禁止になる所へ行く計画の、理由 */
+  const shutText = (): string | null => (terrain && regionReady() && region === 'kisokoma' ? shutWhy(terrain, planStops(plan).map((n) => placeByName(terrain!, n)).filter((q): q is Place => !!q), dayOfPlan(plan)) : null);
   /** 今の計画の道（自分の記録なら、記録を当てはめた道） */
   const curRoute = (): Route | null => (plan.course === 'custom' && plan.track ? fitOf(plan.track.id)?.route ?? null : routeOf(planStops(plan)));
   const fits = new Map<string, TrackFit | { why: string }>();
@@ -836,6 +839,8 @@ export function createPlanUi(opts: {
     (document.getElementById('planGo') as HTMLButtonElement).disabled = !regionReady() || !!fj?.block;
     const shut0 = ropeShut(planStops(plan)[0], dayOfPlan(plan));
     if (shut0) { body.insertAdjacentHTML('beforeend', `<p class="note lock">🚫 ${esc(shut0)}</p>`); (document.getElementById('planGo') as HTMLButtonElement).disabled = true; }
+    const shut1 = shutText();
+    if (shut1) { body.insertAdjacentHTML('beforeend', `<p class="note lock">🚫 ${esc(shut1)}</p>`); (document.getElementById('planGo') as HTMLButtonElement).disabled = true; }
     // コースの高低図と区間ごとの時間
     const rt = curRoute();
     if (rt && rt.stops.length >= 2) {
@@ -1292,7 +1297,7 @@ export function createPlanUi(opts: {
   function go() {
     // 持っていない害獣対策の道具は持っていけない
     for (const id of WEAPONS) if (id !== 'bell' && !owned().includes(id)) delete plan.packing[id];
-    if (fujiCheck()?.block || ropeShut(planStops(plan)[0], dayOfPlan(plan))) { render(); opts.onScreen('plan'); return; }
+    if (fujiCheck()?.block || ropeShut(planStops(plan)[0], dayOfPlan(plan)) || shutText()) { render(); opts.onScreen('plan'); return; }
     opts.onGo(structuredClone(plan));
   }
   /** 重さ・容量が背負える範囲か */

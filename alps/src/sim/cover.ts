@@ -24,9 +24,11 @@ export interface Cover {
 }
 
 /** 真冬は、前からの雪が屋根や岩の上にある（平均気温が −6℃ より低い所で 12 cm。推定） */
-export function newCover(month: number, day: number): Cover {
+export function newCover(month: number, day: number, region = ''): Cover {
   const d = dayOfYear(month, day), deep = month === 12 || month <= 3;
   const cold = Array.from({ length: BANDS }, (_, k) => (deep ? 12 * smoothstep(-1, -6, baseMean(d, k * BAND)) : 0));
+  // 中央アルプス：10 月中旬の初雪のあと、稜線はうっすら白い（深さは推定）
+  if (region === 'kisokoma' && d >= dayOfYear(10, 14) && d < dayOfYear(12, 1)) for (let k = 0; k < BANDS; k++) cold[k] = Math.max(cold[k], 2 * smoothstep(2600, 2900, k * BAND));
   return { cold, sun: cold.map((v) => v * 0.45), tree: deep ? 0.35 : 0, wet: 0, acc: 0, frost: newFrost() };
 }
 
@@ -85,7 +87,7 @@ export const SKIES: [Sky, string][] = [['clear', '晴れ'], ['rain', '雨'], ['a
 
 /** 確認モード：空もようを決め、地面をその状態にする。雪の朝は、夜に 10 cm 降った次の朝（朝 5 時に 1℃ より寒い標高から上）。その場所に積もらなければ false */
 export function setSky(s: GameState, sky: Sky, y: number): boolean {
-  const c = (s.cover = newCover(s.season.month, s.season.day)), doy = doyOf(s);
+  const c = (s.cover = newCover(s.season.month, s.season.day, s.terrain.region.id)), doy = doyOf(s);
   forceWeather(s.weather, sky === 'rain' ? 'rain' : 'clear', s.hours);
   // 雨は、ひと晩降りつづいた大雨にする（沢の水が増えて濁る）。雨上がりは次の日
   s.off.rainMm = sky === 'rain' ? 50 : sky === 'after' ? 35 : 0;

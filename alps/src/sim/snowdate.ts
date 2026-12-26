@@ -43,6 +43,7 @@ export function peakSnow(t: Terrain): Float32Array {
   for (let k = 0; k < nz; k++) { let row = 0; for (let i = 0; i < nx; i++) { row += h[k * nx + i]; sum[(k + 1) * (nx + 1) + i + 1] = sum[k * (nx + 1) + i + 1] + row; } }
   const mean = (i: number, k: number, r: number) => { const a = Math.max(0, i - r), b = Math.min(nx, i + r + 1), c = Math.max(0, k - r), d = Math.min(nz, k + r + 1), w = nx + 1; return (sum[d * w + b] - sum[c * w + b] - sum[d * w + a] + sum[c * w + a]) / ((b - a) * (d - c)); };
   const mid = t.region.id === 'kisokoma' ? meltTable(D(7, 17)) : null, late = meltTable(D(7, 5)), later = meltTable(D(7, 25)), r1 = Math.max(1, Math.round(120 / cell)), r2 = Math.max(2, Math.round(400 / cell));
+  const bare = mid ? makeNoise2(173) : null;
   for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
     const n = k * nx + i, y = h[n], d = q.base + ((y - q.line) / 1000) * q.per;
     if (d <= 0) continue;
@@ -51,6 +52,8 @@ export function peakSnow(t: Terrain): Float32Array {
     const hk = smoothstep(q.k[0], q.k[1], y);
     if (hk > 0) v *= 1 + (hollow(mean(i, k, r1) - y, mean(i, k, r2) - y, g > 0.05 ? gz / g : 0, g > 0.05 ? -gx / g : 0) - 1) * hk;
     if (g > 1) v *= 0.15;
+    // 中央アルプスの稜線：木曽側からの冬の風で雪が飛ばされ、地面と氷が出る。岩のかげや、くぼみにだけ残る（残る割合とむらは推定）
+    if (bare) v *= 1 - smoothstep(205, 240, t.exposure[n]) * (0.97 - 0.42 * smoothstep(0.1, 0.8, bare((i * cell) / 38, (k * cell) / 38)));
     // 高い木の育つ所はくぼ地でも 7 月上旬、ハイマツや低い木の所は 7 月下旬には雪が消える（それより遅くまで残る所には育たない）
     const g0 = t.veg[n];
     if (hk > 0 && g0) v = Math.min(v, g0 === V.CONIFER || g0 === V.BROAD ? late(y) : g0 === V.HAIMATSU || g0 === V.SASA ? later(y) : v);

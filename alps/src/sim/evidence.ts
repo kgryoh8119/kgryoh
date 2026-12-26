@@ -1,4 +1,5 @@
 // 根拠の台帳をゲームの中で見る（指示書 7・9・10-3）。くわしい台帳は data/sources/。ここは、その要点を場所ごとにまとめたもの
+import { shutsOf } from './closure.ts';
 import { FUJI_SITES } from './fujihuts.ts';
 import { KINPIRA, TAKAO_SITES } from './takaohuts.ts';
 import { fallsOf } from './falls.ts';
@@ -481,6 +482,7 @@ function all(t: Terrain): Omit<Evidence, 'd'>[] {
   const out: Omit<Evidence, 'd'>[] = [];
   const put = (x: number, z: number, [name, sure, text, from]: Row) => out.push({ name, sure, text, from, x, z });
   const ll = (lat: number, lon: number) => { const [x, z] = fromLonLat(t, lon, lat); return { x, z }; };
+  for (const c of shutsOf(t)) for (const r of c.ropes) put(r.x, r.z, ['冬のロープ', 'estimated', c.id === 'west' ? '冬は神社の側の道が立入禁止になり、剣ヶ池の側を回ることは記録から（確か）。期間（12 月〜4 月）と、ロープの位置・長さは推定' : '冬は宝剣岳の入口にロープが張られ、先へ入れないことは記録から（毎年かどうかは推定）。期間（12 月〜4 月）と、ロープの位置・長さは推定', ['yamap']]);
   for (const s of t.spans) { const kiso = t.region.id === 'kisokoma', e = kiso ? KISO_BRIDGE : SPAN_AT[s.name] ?? SPAN_NOTE[s.style]; put(...spanXZ(s, s.len / 2, 0), [s.name || (kiso ? 'カールの沢の板の橋' : '徳沢の沢の橋'), ...e]); }
   for (const w of t.ways) if (w.form !== 'path') { const p = wayPoint(t, w, 0.5); put(p.x, p.z, WAY_KISO[w.name] ?? WAY_SURE[w.name] ?? WAY_NABEWARI[w.name] ?? WAY_TANIGAWA[w.name] ?? (/^西黒尾根の.つ目の鎖場/.test(w.name) ? CHAIN3 : null) ?? [w.name, 'estimated', '階段・木道・岩の形と、並ぶ順は記録の写真から。区間の端は 30〜80 m ずれている可能性がある。幅と段の高さは推定', ['yamap', 'pics']]); }
   for (const b of t.blds) if (b.own && (OWN[b.own] ?? OWN_ENZAN[b.own])) put(b.x, b.z, OWN[b.own] ?? OWN_ENZAN[b.own]);

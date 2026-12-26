@@ -111,6 +111,7 @@ function snowAt(t: Terrain, i: number): number {
   return shA[i];
 }
 
+const RIDGE_ICE = C(196, 204, 212);
 /** out は、雪のない地面の色 3 つと、雪のある割合、雪のいちばん濃い白さ（canopy 1：遠くの森は、木の枝の色が混ざる） */
 function cellColor(t: Terrain, pals: Pal, i: number, slope: number, out: number[], canopy = 1) {
   const g = t.ground[i], v = t.veg[i], y = t.h[i], f = t.flags[i], pal = pals.at(y);
@@ -154,6 +155,8 @@ function cellColor(t: Terrain, pals: Pal, i: number, slope: number, out: number[
   if (sg > 0) c = mix3(c, mix3(SHINGLE, pal.meadow, 0.22), sg * 0.9);
   // 東鎌尾根の三連ハシゴのあたり：赤茶の岩と崩れた斜面（範囲は推定）
   if (t.kappa && (g === S.ROCK || g === S.SCREE)) { const d = Math.hypot(((i % t.nx) * t.cell - 9228) / 95, (Math.floor(i / t.nx) * t.cell - 9560) / 45); if (d < 1.3) c = mix3(c, RUDDY, 0.6 * (1 - smoothstep(0.7, 1.3, d))); }
+  // 中央アルプスの冬の稜線：風で雪が飛び、枯れ草と砂れきと、うすく張った氷が出る（緑の地面にしない。色は推定）
+  if (t.region.id === 'kisokoma' && t.season.id === 'winter' && y > 2500 && g !== S.WATER && t.snow[i] < 0.6) c = mix3(mix3(pal.scree, c, g === S.HAIMATSU ? 0.22 : 0.3), RIDGE_ICE, 0.18 + 0.4 * smoothstep(0.35, 0.8, 0.5 + 0.5 * t.noiseA((i % t.nx) * 0.31, Math.floor(i / t.nx) * 0.31)));
   const k = gr > 0.5 ? 0.95 + r * 0.1 : 0.9 + r * 0.2;
   out[0] = c[0] * k; out[1] = c[1] * k; out[2] = c[2] * k;
   // 岩：格子ごとに少し茶色・紫がかった灰色に振る（一色の岩壁にしない）

@@ -27,7 +27,7 @@ import { incidentBusy, markIncident, stepCalm } from './incident.ts';
 import { burnRate, hatted, uvIndex, uvLabel } from './uv.ts';
 import { slipRate, triggerSlip, forceFall, slideStep, endSlide, pressArrest, startDrill } from './hazards.ts';
 import { BOIL_G, FIRE_NOTE, blockWall, burn, meltSnow, pitchMin, poleBreak, tentOf } from './camp.ts';
-import { brace, feelsLike, gustOn, newWind, pushOf, stepWind, windNow, windPace } from './wind.ts';
+import { brace, feelsLike, gustOn, newWind, pushOf, stepWind, shelter, windNow, windPace } from './wind.ts';
 import { onWood } from './bodysound.ts';
 import { newCover, stepCover } from './cover.ts';
 import { frostSlip, litterUnder } from './frost.ts';
@@ -51,11 +51,12 @@ import { hiveQuiet, placeHives, stepHives, stungSpeed } from './hive.ts';
 import { stepToilet, TOILET_YEN, useKit } from './toilet.ts';
 import { cancelHut, stepSafety, tonight } from './safety.ts';
 import { newApp, signalOf, stepApp, tellFamily, type Prep } from './app.ts';
-import { acceptRisk, avyNotice, cliffAt, gate, isOff, newOff, offFall, offGroundEvents, offMoved, offRate, stepGround, techOf } from './offcourse.ts';
+import { acceptRisk, avyNotice, cliffAt, gate, isOff, newOff, offFall, offGroundEvents, offMoved, offRate, stepGround, techOf, trailAvalanche } from './offcourse.ts';
 import { naturalFall, startQuake, quakeStep, rocksStep, shakeAmp, blockedByCollapse } from './rockfall.ts';
 import { giveHelp, helpTarget, leafCrowd } from './folk.ts';
 import { makeParty, stepParty, stepNpcs, stepAnimals, memberMetW } from './party.ts';
 import { planRoute, progressOn, advanceProgress, type Route } from './route.ts';
+import { planOpen, shutBlock } from './closure.ts';
 import { seasonOf } from './regions.ts';
 import { dayOfYear, sunPosition, daylight, withDate, withFall, type Fall, type SeasonId } from './season.ts';
 import { hutStaffed, clinicOpen, PARK_RULE, type HutInfo } from './huts.ts';
@@ -162,7 +163,7 @@ export function newGame(o: NewGameOptions): GameState {
   const stopNames = o.stops?.length ? o.stops : ['槍ヶ岳山荘'];
   const stops = stopNames.map((n) => placeByName(terrain, n)).filter((p): p is Place => !!p);
   if (!stops.length) throw new Error(`地点が見つからない: ${stopNames.join(', ')}`);
-  const plain = stops.length > 1 && !o.track ? planRoute(terrain, stops) : null;
+  const plain = stops.length > 1 && !o.track ? planOpen(terrain, stops, season) ?? planRoute(terrain, stops) : null;
   const calc = o.track?.route ?? (plain && standardFor(plain, terrain.region.id)), route = calc && snowRoute(terrain, calc, season);
   const start = route ? route.pts[0] : nearestTrail(terrain, stops[0].x, stops[0].z).pt;
   const fitId = o.fitness ?? 'normal';
@@ -245,7 +246,7 @@ export function newGame(o: NewGameOptions): GameState {
     freeRoam: false,
     off: newOff(seed, seasonId),
     snow: newSnowState(seasonId, season.day % 7 >= 5),
-    cover: newCover(season.month, season.day),
+    cover: newCover(season.month, season.day, terrain.region.id),
     wind: newWind(seed, seasonId),
   };
   if (o.real) pourWx(s.weather, o.real, startHour);
@@ -506,6 +507,7 @@ function substep(s: GameState, input: Input, dt: number) {
     }
     if (p.mode === 'walk') snowMoved(s, p.moving ? p.speed * dt : 0, kg, incidentBusy(s));
     if (off !== null && p.mode === 'walk') offGroundEvents(s, p.moving ? p.speed * dt : 0, incidentBusy(s));
+    else if (p.mode === 'walk') trailAvalanche(s, p.moving ? p.speed * dt : 0, incidentBusy(s));
   }
   if (!s.koyari) avyNotice(s);
 
@@ -592,7 +594,7 @@ function rejoinAfterSlide(s: GameState) {
   const rest = r.stops.filter((_q, k) => r.stopIdx[k] > s.routeIdx);
   if (!rest.length) return;
   const here: Place = { id: 'here', name: '現在地', kind: 'area', kana: '', x: p.x, z: p.z, y: p.y };
-  const nr = planRoute(t, [here, ...rest], (k) => s.collapses.some((q) => Math.hypot(t.graph.x[k] - q.x, t.graph.z[k] - q.z) < q.r + 2));
+  const nr = planOpen(t, [here, ...rest], s.season, (k) => s.collapses.some((q) => Math.hypot(t.graph.x[k] - q.x, t.graph.z[k] - q.z) < q.r + 2));
   if (!nr) return;
   s.route = snowRoute(t, nr, s.season);
   s.lost.astray = null;
@@ -951,6 +953,8 @@ function walk(s: GameState, input: Input, dt: number, kg: number) {
   }
   if (t.ponds && !spanLine(t.spans, nx, nz)) { const q = pondBlock(t.ponds, p.x, p.z, nx, nz); if (q) { nx = q.x; nz = q.z; if (q.why) p.blocked = q.why; } }
   if (t.spans.length) { const q = spanBlock(t.spans, p.x, p.z, nx, nz, s.auto); if (q) { nx = q.x; nz = q.z; if (q.why) p.blocked = q.why; } }
+  // 冬に張ったロープ（中央アルプス）
+  { const why = shutBlock(t, p.x, p.z, nx, nz); if (why) { p.blocked = why; p.speed = 0; return; } }
   // 槍の穂先：道（ペンキの印）の外は切り立った岩壁。道を外れては登り下りできない（滑り落ちたあとは、道へ戻る向きだけ）
   if (t.yari && !back && !rejoin && spireWallAt(t, nx, nz) && !groundAt(t, nx, nz).onTrail) {
     p.blocked = '岩壁だ。ペンキの印の道を外れては進めない'; p.speed = 0;
@@ -1195,7 +1199,7 @@ function passTime(s: GameState, sec: number, o: { sleeping?: boolean; feelC?: (a
     advanceClock(s, dt);
     stepWeather(s.weather, s.hours, dt, s.player.y < s.terrain.region.ridgeY);
     const air = airTemp(doyOf(s), s.clock, p.y, s.weather);
-    const wind = windAt(s.weather, exposureAt(s.terrain, p.x, p.z), s.t);
+    const wind = windAt(s.weather, exposureAt(s.terrain, p.x, p.z), s.t) * shelter(s);
     const feel = o.feelC ? o.feelC(air, wind) : windChill(air, wind);
     p.metabolicW = o.sleeping ? 80 : BASAL_W;
     p.moving = false;
@@ -2130,7 +2134,7 @@ export function setGoal(s: GameState, id: string) {
   const dest = placeByName(t, id);
   if (!dest) return;
   const here: Place = { id: 'here', name: '現在地', kind: 'area', kana: '', x: p.x, z: p.z, y: p.y };
-  const r = planRoute(t, [here, dest], (k) => s.collapses.some((q) => Math.hypot(t.graph.x[k] - q.x, t.graph.z[k] - q.z) < q.r + 2));
+  const r = planOpen(t, [here, dest], s.season, (k) => s.collapses.some((q) => Math.hypot(t.graph.x[k] - q.x, t.graph.z[k] - q.z) < q.r + 2));
   if (!r) { say(s, `${dest.name}への道が見つからない`, 'warn'); return; }
   s.route = snowRoute(t, r, s.season);
   s.lost.astray = null;

@@ -8,7 +8,7 @@
 import { clamp, smoothstep } from './noise.ts';
 import { mulberry32, range, type Rng } from './rng.ts';
 import {
-  F, S, SURFACES, digCrater, exposureAt, gradAt, heightBase, inField, snowAt, trailDistAt, type SurfaceId, type Terrain,
+  F, S, SURFACES, digCrater, exposureAt, fromLonLat, gradAt, heightBase, inField, snowAt, trailDistAt, type SurfaceId, type Terrain,
 } from './terrain.ts';
 import { has } from './gear.ts';
 import { gullyMul } from './lost.ts';
@@ -344,6 +344,8 @@ export interface OffState {
   exp: Tech;
   /** 新雪（cm）・雪のゆるみ・積もった雨（mm） */
   newSnow: number;
+  /** 強い風で運ばれて、風下の斜面にたまった雪（0〜1）。中央アルプスの八丁坂で使う */
+  slab?: number;
   thaw: number;
   rainMm: number;
   /** 雪崩の危険度 0〜3（山の予報） */
@@ -571,6 +573,11 @@ export function offLanding(s: GameState, sl: { off?: boolean; avalanche?: 'surfa
 export function stepGround(s: GameState, dt: number) {
   const o = s.off, h = dt / 3600, w = s.weather.now, air = airAt(s, 2500);
   o.newSnow = (o.newSnow + (air < 1 ? w.snowfall * 4 * h : 0)) * Math.exp(-h / (air > 2 ? 12 : 60));
+  if (s.terrain.region.id === 'kisokoma') {
+    // 稜線の風が 12 m/s をこえ、飛ばされる雪があると、数時間で風下にたまる。1 日半ほどで落ち着く（推定）
+    const blow = air < 0 && (w.snowfall > 0.05 || o.newSnow > 4) ? smoothstep(12, 24, w.wind * 1.5) : 0;
+    o.slab = clamp((o.slab ?? 0) + (blow * h) / 5, 0, 1) * Math.exp(-h / 36);
+  }
   o.rainMm = (o.rainMm + w.rain * w.rain * 20 * h) * Math.exp(-h / 24);
   s.terrain.water.rain = rainStep(o.rainMm);
   o.thaw = air > 0 ? Math.min(100, o.thaw + (air + w.rain * 6) * h) : o.thaw * Math.exp(-h / 8);
@@ -578,6 +585,36 @@ export function stepGround(s: GameState, dt: number) {
 
 /** 雪崩の起きやすい傾き：30〜45°、いちばんは 37° ごろ。28° より緩い所と 55° より急な所では 0 */
 export const avySlope = (deg: number) => smoothstep(28, 34, deg) * (1 - smoothstep(42, 55, deg));
+
+/** 登山道そのものが雪崩の通り道になっている斜面（緯度・経度の折れ線と、幅の半分 m）：八丁坂の、傾きが 31〜42° になる所から乗越浄土まで */
+const AVY_PATH: Record<string, { pts: [number, number][]; half: number }> = {
+  kisokoma: { pts: [[35.78121, 137.81227], [35.78180, 137.81129], [35.78243, 137.81076], [35.78297, 137.81048]], half: 55 },
+};
+/** その通り道の中か（0〜1） */
+export function avyPath(t: Terrain, x: number, z: number): number {
+  const q = AVY_PATH[t.region.id];
+  if (!q) return 0;
+  let d = Infinity;
+  for (let i = 1; i < q.pts.length; i++) {
+    const [ax, az] = fromLonLat(t, q.pts[i - 1][1], q.pts[i - 1][0]), [bx, bz] = fromLonLat(t, q.pts[i][1], q.pts[i][0]), ex = bx - ax, ez = bz - az;
+    const u = clamp(((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez), 0, 1);
+    d = Math.min(d, Math.hypot(ax + ex * u - x, az + ez * u - z));
+  }
+  return 1 - smoothstep(q.half, q.half + 40, d);
+}
+/** 登山道の上でも起きる雪崩（12 月〜残雪期の八丁坂）。手前で一度知らせ、斜面に入ってからは、歩いた距離だけ危なさが積もる */
+export function trailAvalanche(s: GameState, moved: number, busy: boolean) {
+  const p = s.player, t = s.terrain, id = s.season.id;
+  if (busy || moved <= 0 || !AVY_PATH[t.region.id] || (id !== 'winter' && id !== 'spring')) return;
+  const k = avyPath(t, p.x, p.z);
+  if (k <= 0) return;
+  const a = avalancheAt(s, p.x, p.z, cellNow(s, p.x, p.z)), lv = s.hazardLevel === 0 ? 0.15 : s.hazardLevel;
+  // 斜面へ入る手前は、まだ緩い。上の斜面の危なさで知らせる
+  const up = Math.max(smoothstep(11, 22, s.off.newSnow), s.off.slab ?? 0, a.p);
+  if (up > 0.35) sayOnce(s, 'hatcho', 5400, a.kind === 'full' && a.p >= 0.35 ? '八丁坂の雪がゆるんでいます。全層雪崩のおそれがあります。登らず、朝の冷えこみを待ちましょう' : '八丁坂は雪崩の通り道です。新しい雪か、風でたまった雪があり、とても危険です。引き返すのが安全です', 'danger', 3);
+  else if (id === 'winter') sayOnce(s, 'hatcho', 5400, '八丁坂は雪崩の通り道です。立ち止まらず、間をあけて、すばやく抜けましょう', 'warn', 2.6);
+  if (a.p > 0.05 && s.off.rng() < 1 - Math.exp(-0.0008 * (a.kind === 'full' ? 0.6 : 1) * a.p * a.p * lv * moved)) startAvalanche(s, a.kind);
+}
 
 /** 天気だけで見た危なさ 0〜1（表層・全層） */
 export function avyWeather(o: Pick<OffState, 'newSnow' | 'thaw'>, airC: number): { surface: number; full: number } {
@@ -590,7 +627,9 @@ export function avalancheAt(s: GameState, x: number, z: number, c: OffCell): { k
   const [gx, gz] = gradAt(s.terrain, x, z), g = Math.hypot(gx, gz) || 1;
   const lee = Math.max(0, (-gx / g) * 0.707 + (-gz / g) * 0.707);
   const k = avySlope(c.deg) * (c.surf === S.SNOW ? 1 : 0) * (s.terrain.ground[cellIx(s.terrain, x, z)] === S.FOREST ? 0.4 : 1);
-  const surface = w.surface * smoothstep(0.5, 1.2, c.snow) * (1 + 0.5 * lee) * k;
+  // 八丁坂：24 時間に 20 cm の雪か、強い風のあとは危ない（会社と県の注意から。値は推定）
+  const path = avyPath(s.terrain, x, z), fresh = path > 0 ? Math.max(w.surface, path * (airAt(s, 2700) <= 0.5 ? Math.max(smoothstep(11, 22, s.off.newSnow), s.off.slab ?? 0) : 0)) : w.surface;
+  const surface = fresh * smoothstep(0.5, 1.2, c.snow) * (1 + 0.5 * lee) * k;
   const full = w.full * smoothstep(0.4, 1, c.snow) * k;
   return surface >= full ? { kind: 'surface', p: surface } : { kind: 'full', p: full };
 }
@@ -604,9 +643,11 @@ export function avyNotice(s: GameState) {
   const o = s.off, w = avyWeather(o, airAt(s, 2500));
   const v = s.season.id === 'winter' || s.season.id === 'spring' || (s.season.id === 'autumn' && s.season.month === 11) ? Math.max(w.surface, w.full) : 0;
   o.avy = v > 0.75 ? 3 : v > 0.4 ? 2 : v > 0.12 ? 1 : 0;
+  // 中央アルプス：八丁坂は、ふつうより少ない雪でも、風のあとでも危ない
+  if (AVY_PATH[s.terrain.region.id] && s.season.id === 'winter') o.avy = Math.max(o.avy, Math.max(smoothstep(11, 22, o.newSnow), o.slab ?? 0) > 0.5 ? 2 : 1);
   if (o.avy < 2 || o.avyDay === s.day) return;
   o.avyDay = s.day;
-  say(s, w.surface >= w.full ? `雪崩注意：新雪が ${Math.round(o.newSnow)} cm 積もりました。30〜45° の雪の斜面、特に風下は表層雪崩に注意しましょう`
+  say(s, (o.slab ?? 0) > 0.5 && o.newSnow < 11 ? '雪崩注意：稜線の強い風で、風下の斜面に雪がたまっています。30〜45° の雪の斜面には入らないようにしましょう' : w.surface >= w.full ? `雪崩注意：新雪が ${Math.round(o.newSnow)} cm 積もりました。30〜45° の雪の斜面、特に風下は表層雪崩に注意しましょう`
     : '雪崩注意：暖かさと雨で雪がゆるんでいます。30〜45° の雪の斜面は全層雪崩に注意しましょう', 'warn', 2.8);
 }
 
