@@ -31,6 +31,7 @@ const BOARD: Record<BoardLook, { bg: string; ink: string; frame: THREE.Color }> 
   yellow: { bg: '#e2bc3c', ink: '#26241f', frame: C(120, 100, 60) }, red: { bg: '#a23b2c', ink: '#f2cf3e', frame: C(150, 56, 44) },
   log: { bg: '#8a6a48', ink: '#f2ede2', frame: C(122, 96, 70) },
   net: { bg: '#201e1c', ink: '#f2efe6', frame: C(40, 38, 35) }, flower: { bg: '#8d8f8c', ink: '#1d1c1a', frame: C(140, 138, 130) },
+  akaji: { bg: '#eceae2', ink: '#b5261c', frame: C(206, 204, 196) },
   enji: { bg: '#6e2b2a', ink: '#f4ece0', frame: C(96, 42, 40) }, dark: { bg: '#3a2a20', ink: '#d8b45a', frame: C(70, 52, 40) }, rust: { bg: '#7a4a30', ink: '#f2ede2', frame: C(122, 74, 48) },
   gray: { bg: '#8d8f8c', ink: '#1d1c1a', frame: C(122, 58, 42) }, black: { bg: '#201e1c', ink: '#f2efe6', frame: C(40, 38, 35) },
 };

@@ -50,6 +50,7 @@ import { createSigns } from './signs.ts';
 import { createTors } from './tors.ts';
 import { createCrags } from './crags.ts';
 import { createRidgeCrags } from './ridgecrags.ts';
+import { createHokenRock } from './hokenrock.ts';
 import type { NpcKind } from '../sim/folk.ts';
 import { createInterior } from './interior.ts';
 import { ROOMS, dirToRoom, roomToWorld, type Inside, type Seat } from '../sim/interior.ts';
@@ -198,11 +199,11 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
   const precip = createPrecip();
   const labels = createLabels(labelsEl);
   const signs = createSigns();
-  const crags = createCrags(), ridgeCrags = createRidgeCrags(), tors = createTors();
+  const crags = createCrags(), ridgeCrags = createRidgeCrags(), hokenRock = createHokenRock(), tors = createTors();
   const insects = createInsects();
   scene.add(insects.group);
   const alpine = createAlpine(), visitors = createVisitors(), lake = createLake(), oku = createLake(OKU_LAKE), ponds = createPonds(), city = createCityLights(), rideDay = { month: 8, day: 5, off: false };
-  scene.add(lake.group, oku.group, ponds.group, visitors.group, alpine.group, ground.group, sky.group, props.group, marks.group, precip.group, signs.group, crags.group, ridgeCrags.group, tors.group);
+  scene.add(lake.group, oku.group, ponds.group, visitors.group, alpine.group, ground.group, sky.group, props.group, marks.group, precip.group, signs.group, crags.group, ridgeCrags.group, hokenRock.group, tors.group);
   // 追い払うときの煙・光
   const puffs: { m: THREE.Mesh; t: number; life: number; v: THREE.Vector3; grow: number }[] = [];
   const puffGeo = new THREE.SphereGeometry(0.5, 10, 8);
@@ -829,7 +830,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     animals.clear();
     labels.clear();
     signs.clear();
-    crags.clear(); ridgeCrags.clear();
+    crags.clear(); ridgeCrags.clear(); hokenRock.clear();
     cine = null;
     photo = null;
   }
@@ -1175,6 +1176,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
       props.rebuild(terrain, px, pz, ground.inNear, ground.surfaceY, ground.outY);
       marks.rebuild(terrain, px, pz, ground.inNear, ground.surfaceY);
       ridgeCrags.rebuild(terrain, px, pz, ground.surfaceY);
+      hokenRock.rebuild(terrain, px, pz, ground.surfaceY);
       tors.update(terrain, px, pz);
       crags.rebuild(terrain, px, pz, ground.inNear, ground.surfaceY);
     }

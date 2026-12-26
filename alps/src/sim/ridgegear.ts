@@ -3,10 +3,11 @@
 // 1 本ずつの位置は確かめられないので、区間の中の急な所に置く（推定）。表にない急な岩場は、鎖のない岩場（ペンキの印）として扱う
 import { fineWeight } from './finedem.ts';
 import { riser } from './alpsgear.ts';
+import { HOKEN_GEAR } from './hoken.ts';
 import type { Terrain, TrailPt } from './terrain.ts';
 
 type LL = [number, number];
-interface Gear {
+export interface Gear {
   name: string;
   kind: 'chain' | 'ladder';
   a?: LL;
@@ -22,6 +23,8 @@ interface Gear {
   flat?: boolean;
   /** 太さ約 10 cm の丸太 2 本に、横木を約 30 cm おきに渡したハシゴ */
   log?: boolean;
+  /** 鎖：支柱がなく岩に打った環に留める・2 本が並ぶ・両わきの岩に渡してたるむ */
+  pin?: boolean; twin?: boolean; hang?: boolean;
   /** 前後に鎖はない（急なだけの所を、鎖場にしない） */
   alone?: boolean;
 }
@@ -129,9 +132,13 @@ export const RIDGE_GEAR: Gear[] = [
   { name: '左俣岳のやせた所の鎖', kind: 'chain', a: [36.35837, 137.62262], b: [36.35828, 137.62252] },
 ];
 
+/** その山域の、岩稜の鎖とハシゴ */
+export const gearOf = (t: Pick<Terrain, 'region'>): Gear[] => (t.region.id === 'alps' ? RIDGE_GEAR : t.region.id === 'kisokoma' ? HOKEN_GEAR : []);
+
 /** 岩稜の道か：細かい地形の範囲と、そこへ登る急な道（重太郎新道・北穂南稜） */
 export function ridgeRoute(t: Terrain, p: { x: number; z: number; y: number }): boolean {
   if (t.ridge && fineWeight(t.ridge, p.x, p.z) > 0.3) return true;
+  if (t.region.id !== 'alps') return false;
   // 東鎌尾根（ヒュッテ西岳〜槍の肩の手前）
   if (p.y > 2400 && p.x > 7950 && p.x < 10560 && p.z > 9000 && p.z < 9720) return true;
   return p.y > 2300 && p.x > 7300 && p.x < 9100 && p.z > 13300 && p.z < 16500;
@@ -145,14 +152,21 @@ export const gearEnds = (t: Pick<Terrain, 'meta'>, g: Gear) => {
 /** 作りの決まったハシゴか（区間のまん中から 3 m まで） */
 export const ladderLook = (t: Terrain, x: number, z: number) => t.region.id === 'alps' ? RIDGE_GEAR.find((g) => { if (!g.rust && !g.log && !g.flat) return false; const [a, b] = gearEnds(t, g); return Math.hypot((a.x + b.x) / 2 - x, (a.z + b.z) / 2 - z) < 3; }) : undefined;
 
+/** 岩に打った環に留めた鎖なら、その鎖（近くの 1 本） */
+export const chainLook = (t: Terrain, x: number, z: number) => {
+  let best: Gear | undefined, bd = 9;
+  if (t.region.id === 'kisokoma') for (const g of HOKEN_GEAR) { const [a, b] = gearEnds(t, g), d = Math.hypot((a.x + b.x) / 2 - x, (a.z + b.z) / 2 - z); if (d < bd) { bd = d; best = g; } }
+  return best;
+};
+
 export function applyRidgeGear(t: Terrain, paths: { pts: TrailPt[]; oneway?: unknown }[]) {
   const list = paths.filter((q) => !q.oneway);
   // 急なだけの所は、鎖のない岩場
   for (const tr of list) for (const p of tr.pts) if (ridgeRoute(t, p) && p.chain) p.rock = true;
-  for (const g of RIDGE_GEAR) {
+  for (const g of gearOf(t)) {
     const [a, b] = gearEnds(t, g);
     if (g.kind === 'chain') {
-      const len = Math.hypot(a.x - b.x, a.z - b.z) * 1.12 + 8;
+      const len = Math.hypot(a.x - b.x, a.z - b.z) * 1.12 + (g.pin ? 1.5 : 8);
       for (const tr of list) for (const p of tr.pts) if (Math.hypot(p.x - a.x, p.z - a.z) + Math.hypot(p.x - b.x, p.z - b.z) < len) { p.chain = true; p.rock = false; }
       continue;
     }

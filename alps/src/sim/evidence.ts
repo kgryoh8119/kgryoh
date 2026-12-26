@@ -17,6 +17,7 @@ import { TAS } from './tashiro.ts';
 import { spanXZ, type SpanStyle } from './spans.ts';
 import { wayPoint } from './ways.ts';
 import type { RouteBitKind } from './routebits.ts';
+import { HOKEN_GEAR } from './hoken.ts';
 import { ROCKS, graniteXZ, rockMid, rocksOf } from './granite.ts';
 import { HAISHO, OKU, TORII } from './okumiya.ts';
 import { fromLonLat, placeByName, type Terrain } from './terrain.ts';
@@ -57,6 +58,9 @@ const WAY_KISO: Record<string, Row> = {
   八丁坂の石と丸太の急な段: ['八丁坂の石と丸太の急な段', 'verified', '白い角石と横の丸太の段、緑のロープと杭が続くことは記録の写真から。道の線と傾きは空中写真と 1 m 標高から。段の数は推定', ['yamap', 'photo', 'dem1']],
   乗越浄土から宝剣山荘への砂と石の道: ['乗越浄土の砂地', 'verified', '黄土色の砂と石の広い平らと、緑のロープの柵は記録の写真から。砂地の広がり（±3〜5 m）は空中写真から', ['yamap', 'photo']],
   天狗荘の前の広い砂れき: ['天狗荘の前の砂れき', 'verified', '幅の広い砂れきの道と緑のロープは記録の写真、広がりは空中写真から', ['yamap', 'photo']],
+  宝剣岳の南の岩場の道: ['宝剣岳の南の岩場', 'verified', 'やせた岩の稜線に鎖場が続くことは記録の写真から。道の線は空中写真、傾きは 1 m 標高から。角ばった灰色の岩は、割れ目の向きと 1 つずつの並びが推定', ['yamap', 'photo', 'dem1']],
+  宝剣岳の北の岩場の道: ['宝剣岳の北の岩場', 'verified', '鎖をよじ登って山体を巻き、切れ落ちた所を横切る順は記録の写真から。道の線は空中写真、傾きは 1 m 標高から。岩の 1 つずつの並びは推定', ['yamap', 'photo', 'dem1']],
+  宝剣岳の北の入口の石の段: ['宝剣岳の北の入口', 'verified', '宝剣山荘の側から、石の段と緑のロープで岩場に入ることは記録の写真から。段の数と、ロープの始まりと終わりは推定', ['yamap']],
   中岳の登り: ['中岳の登り', 'verified', '砂れきの登りと、頂の丸い大岩は記録の写真から。岩の 1 つずつの場所と大きさは推定', ['yamap', 'photo']],
   木曽駒ヶ岳への広い砂れきの登り: ['木曽駒ヶ岳への登り', 'verified', '幅の広い砂れきと、両わきの緑のロープは記録の写真、広がりは空中写真、傾きは 1 m 標高から', ['yamap', 'photo', 'dem1']],
   中岳の巻き道: ['中岳の巻き道', 'verified', '大岩のあいだの細い道で、西が切れ落ちることは記録の写真と 1 m 標高から。岩の 1 つずつの場所は推定', ['yamap', 'dem1']],
@@ -84,6 +88,19 @@ const BIT_KISO: Partial<Record<RouteBitKind, Row>> = {
   ottosei: ['オットセイ岩', 'estimated', '頭をもたげた動物のように見える岩が八丁坂にあることは記録の写真から。場所（道の右、坂のまん中あたり）と大きさは推定', ['yamap']],
   guide: ['千畳敷の案内図', 'estimated', '木の額の案内図があることは記録の写真から。絵は描いていない。場所は推定', ['yamap']],
   low: ['剣ヶ池の長いす', 'estimated', '池のわきに低い長いすがあることは記録の写真から。数と場所は推定', ['yamap']],
+  himon: ['三ノ沢分岐の遭難の碑', 'verified', '石を積んだ台に黒い板をはめた碑があることと場所（±8 m）は記録の写真から。寸法は推定。字は写していない', ['yamap']],
+  hokora: ['宝剣岳の山頂の祠', 'verified', '山頂の岩の間に灰色の小さな木の祠があることは記録の写真から。寸法（幅 約 0.6 m）と細かい位置は推定', ['yamap']],
+  nawa: ['宝剣岳のロープと札', 'estimated', '山頂の岩と祠のまわりにロープと立入禁止の札があることは、2026 年 10 月 1 日の記録の写真 1 件から（いつまで続くかは分からない）。位置と長さは推定。札の文は自作', ['yamap']],
+  pegs: ['宝剣岳のコの字の鉄の足場', 'verified', '垂直に近い約 10 m の下りに、鎖と並んで打たれていることと場所（±10 m）は記録の写真と 1 m 標高から。本数と間隔は推定', ['yamap', 'dem1']],
+  wareme: ['宝剣岳の狭い岩のすき間', 'estimated', 'あることと、垂直に近い下りの手前にあることは記録から。位置（±15 m）と岩の形は推定', ['yamap']],
+  iwatunnel: ['宝剣岳の岩のトンネル', 'verified', '大岩が頭の上に張り出す所の場所（±8 m）は、記録 4 件の写真の座標がそろう。岩の形と高さは写真を見て作った推定', ['yamap']],
+  paint: ['宝剣岳の白いペンキの印', 'estimated', '岩に白い丸と矢印があることは記録の写真から。1 つずつの場所と間隔は推定', ['yamap']],
+};
+/** 宝剣岳の名前のある岩（granite.ts の ROCKS_KISO） */
+const ROCK_KISO: Record<string, Row> = {
+  宝剣岳の山頂の岩: ['宝剣岳の山頂の岩', 'verified', '上へ細くなる一枚岩があることと形は記録の写真から、場所は 1 m 標高のいちばん高い所（±3 m）。高さ（約 3 m）は人との比べからの推定', ['yamap', 'dem1']],
+  宝剣岳の立った岩: ['宝剣岳の立った岩', 'estimated', '北の登り口の道のわきに平たい岩が立つことと場所（±8 m）は記録の写真 2 件から。寸法は推定', ['yamap']],
+  宝剣岳の突き出した岩: ['宝剣岳の突き出した岩', 'verified', '岩のトンネルの先で、岩壁から東の空へ平たい岩が突き出すことと場所（±10 m）は記録 4 件の写真から。長さと厚さは推定。上には乗れない', ['yamap']],
 };
 /** 短い橋（spans.ts） */
 const SPAN_NOTE: Record<SpanStyle, [Sure, string, SourceId[]]> = {
@@ -506,6 +523,8 @@ function all(t: Terrain): Omit<Evidence, 'd'>[] {
   if (t.region.id === 'takao') { for (const n of Object.keys(TAKAO_SITES)) { const p = placeByName(t, n); if (p) put(p.x, p.z, HUT_TAKAO); } for (const b of t.blds) if (b.own?.startsWith('tk:') && b.own !== 'tk:kinpira') put(b.x, b.z, HUT_TAKAO); put(...Object.values(ll(...KINPIRA)) as [number, number], ['金比羅台の広場', 'estimated', '東西に平らな所の場所と高さは 1 m 標高から。土の広場、東の見晴らし、低い木の柵、案内板、厚い板の机とベンチ、竹垣の奥の社と鳥居があることは案内から。並び方・数・大きさは推定', ['dem1', 'pics']]); }
   if (t.region.id === 'tanzawa') { const p = placeByName(t, 'みやま山荘'), b = t.blds.find((q) => q.own === 'tz:wc'); if (p) put(p.x, p.z, HUT_TANZAWASAN.みやま山荘); if (b) put(b.x, b.z, HUT_TANZAWASAN['tz:wc']); }
   if (t.region.id === 'kisokoma') {
+    for (const q of rocksOf(t)) if (q.name && ROCK_KISO[q.name]) put(...rockMid(t, q), ROCK_KISO[q.name]);
+    for (const g of HOKEN_GEAR) { const [a, b] = gearEnds(t, g), sure = !/小さい峰|左を巻く/.test(g.name); put((a.x + b.x) / 2, (a.z + b.z) / 2, [g.name, sure ? 'verified' : 'estimated', sure ? 'あることと並ぶ順、場所（±10 m）は、何件かの記録の写真の座標と 1 m 標高の急な所から。長さは推定' : 'あることと並ぶ順は記録から。位置（±20 m）と長さは推定', ['yamap', 'dem1']]); }
     for (const n of ['ホテル千畳敷', '宝剣山荘', '天狗荘', '駒ヶ岳頂上山荘', '頂上木曽小屋']) { const p = placeByName(t, n); if (p) put(p.x, p.z, HUT_KISO[n]); }
     for (const b of t.blds) if (b.own && HUT_KISO[b.own]) put(b.x, b.z, HUT_KISO[b.own]);
     for (const q of t.ponds?.list ?? []) put(q.x, q.z, [q.name, 'verified', '草の島を囲む岸の形は空中写真、水面の高さ（約 2,607.7 m）は 1 m 標高から。深さ、水の色、夏の終わりに水が減る量は推定', ['photo', 'dem1']]);

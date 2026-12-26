@@ -43,7 +43,7 @@ function stack(b: Buf, P: At, yaw: number, U0: number, V0: number, U1: number, V
 }
 
 /** 木の小さい祠（平入りの切妻）。w 間口・d 奥行き・h 屋根の棟までの高さ */
-function hokora(b: Buf, P: At, yaw: number, y: number, w: number, d: number, h: number) {
+export function hokora(b: Buf, P: At, yaw: number, y: number, w: number, d: number, h: number) {
   const W = w / 2, D = d / 2, f = y + h * 0.16, e = y + h * 0.66, r = y + h;
   // 土台の 2 本の太い木と床
   for (const s of [-1, 1]) slab(b, P, yaw, s * W * 0.72, y + h * 0.05, 0, 0.045, h * 0.05, D + 0.06, DARK, 0.9);

@@ -25,6 +25,9 @@ import { applySeason, exposureAt, fromLonLat, snowAt } from '../src/sim/terrain.
 import { newCover } from '../src/sim/cover.ts';
 import { finsOf, graniteAt, rocksOf } from '../src/sim/granite.ts';
 import { tentSpots } from '../src/sim/tents.ts';
+import { HOKEN_GEAR, hokenBad, hokenLine, hokenQueue, stepHoken } from '../src/sim/hoken.ts';
+import { chainMin, queueGate, stepQueue, weekOf } from '../src/sim/crowd.ts';
+import { SEASONS } from '../src/sim/season.ts';
 
 const D = new URL('../public/data/kisokoma/', import.meta.url);
 const t: Terrain = buildTerrain(decodeCore(JSON.parse(readFileSync(new URL('core.json', D), 'utf8')), new Uint8Array(readFileSync(new URL('core.bin.gz', D)))), 'summer');
@@ -103,7 +106,7 @@ describe('中央アルプス：千畳敷と八丁坂', () => {
     for (const tr of t.trails) for (const p of tr.pts) expect(t.huts.concat(t.blds).some((h) => Math.hypot(h.x - p.x, h.z - p.z) < 40 && insideHut(h, p.x, p.z, 0)), `${tr.name} ${p.s.toFixed(0)}`).toBe(false);
     for (const k of ['senjo', 'hyochu', 'marutorii', 'guide', 'gabion', 'ishigaki', 'ottosei', 'low']) expect(t.marks!.things.some((q) => q.kind === k), k).toBe(true);
     for (const w of ['剣ヶ池', '千畳敷駅', 'この先 八丁坂']) expect(t.marks!.things.some((q) => q.text?.startsWith(w)), w).toBe(true);
-    for (const q of t.marks!.things) if (q.kind !== 'marutorii' && q.kind !== 'pave') expect(trailDistAt(t, q.x, q.z), q.kind).toBeGreaterThan(0.8);
+    for (const q of t.marks!.things) if (!['wareme', 'pegs', 'iwatunnel'].includes(q.kind) && q.kind !== 'marutorii' && q.kind !== 'pave') expect(trailDistAt(t, q.x, q.z), q.kind).toBeGreaterThan(0.8);
   });
   it('千畳敷の雪は、会社の案内の数字に合う（12/11 40 cm・12/25 125 cm・3 月 390 cm・6 月 90 cm・7 月 0）', () => {
     for (const [m, d, v] of [[12, 11, 0.4], [12, 25, 1.25], [1, 15, 2.1], [2, 15, 3], [3, 20, 3.9], [6, 15, 0.9], [7, 1, 0]] as const) expect(Math.abs(snowOn('kisokoma', dayOfYear(m, d))(3.9, 2612) - v), `${m}/${d}`).toBeLessThan(0.16);
@@ -178,5 +181,52 @@ describe('中央アルプス：稜線と山荘', () => {
     for (const n of ['頂上山荘のテント場', '宝剣山荘のテント場']) expect(tentSpots(t, t.places.find((p) => p.name === n)!, 1).length, n).toBeGreaterThan(7);
     applySeason(t, 'winter');
     try { const [x, z] = xz(35.78311, 137.808946); expect(driftAt(t, x + 9, z)).toBeGreaterThan(0.9); expect(driftAt(t, x + 9, z)).toBeLessThanOrEqual(3.6); for (const p of t.trails.flatMap((q) => q.pts)) if (Math.hypot(p.x - x, p.z - z) < 40) expect(driftAt(t, p.x, p.z)).toBeLessThan(0.05); } finally { applySeason(t, 'summer'); }
+  });
+});
+
+describe('中央アルプス：宝剣岳の岩場', () => {
+  const L = hokenLine(t), at = (la: number, lo: number) => { const [x, z] = xz(la, lo); return L.reduce((b, p) => (Math.hypot(p.x - x, p.z - z) < Math.hypot(b.x - x, b.z - z) ? p : b), L[0]).s; };
+  const bit = (k: string) => (t.marks?.things ?? []).filter((q) => q.kind === k);
+  it('9 本の鎖が、記録の順番どおりに並ぶ。鎖の所は鎖場、間は鎖のない岩場', () => {
+    const s = HOKEN_GEAR.map((g) => at(g.a![0], g.a![1]));
+    expect(HOKEN_GEAR.length).toBe(9);
+    // 南は南から順に、北は山荘の側から山頂へ
+    for (let i = 1; i < 6; i++) expect(s[i], HOKEN_GEAR[i].name).toBeGreaterThan(s[i - 1]);
+    expect(s[6]).toBeGreaterThan(s[7]); expect(s[7]).toBeGreaterThan(s[8]); expect(s[8]).toBeGreaterThan(at(35.781369, 137.809147));
+    for (const g of HOKEN_GEAR) { const [x, z] = xz((g.a![0] + g.b![0]) / 2, (g.a![1] + g.b![1]) / 2), h = nearestTrail(t, x, z); expect(h.dist, g.name).toBeLessThan(2); expect(h.pt.chain, g.name).toBe(true); expect(!!h.pt.rock, g.name).toBe(false); }
+    const pts = nearestTrail(t, ...(xz(35.781369, 137.809147) as [number, number])).trail.pts;
+    expect(pts.some((p) => p.rock)).toBe(true);
+  });
+  it('碑・すき間・コの字の鉄・岩のトンネル・祠・ロープが順に並び、山頂の岩は道をふさがない', () => {
+    const s = ['himon', 'wareme', 'pegs', 'iwatunnel'].map((k) => { const q = bit(k); expect(q.length, k).toBe(1); return at(t.meta.latN - q[0].z / t.meta.mLat, t.meta.lonW + q[0].x / t.meta.mLon); });
+    for (let i = 1; i < s.length; i++) expect(s[i]).toBeGreaterThan(s[i - 1]);
+    const top = placeByName(t, '宝剣岳')!, h = bit('hokora')[0];
+    expect(Math.hypot(h.x - top.x, h.z - top.z)).toBeLessThan(8);
+    for (const q of rocksOf(t).filter((r) => r.joint)) for (const f of finsOf(t, q)) expect(q.fins).toContain(f);
+    expect(rocksOf(t).filter((r) => r.joint).flatMap((r) => finsOf(t, r)).length).toBe(9);
+    // 札に、本物の団体の名前や電話番号を書かない
+    for (const q of (t.marks?.things ?? []).filter((r) => r.kind === 'board' && r.look === 'akaji')) expect(q.text).not.toMatch(/\d{3,}-|警察|協議会|市|町|村/);
+  });
+  it('混む日の昼は鎖で 5〜20 分待つ。平日・早朝・雨は待たない。離れると列はなくなる', () => {
+    const m = (p: 'week' | 'end' | 'holiday', h: number, sky = 'clear') => chainMin({ ...SEASONS.summer, week: weekOf(p) }, 0, h, sky);
+    expect(m('holiday', 11)).toBeCloseTo(20, 0); expect(m('end', 11)).toBeGreaterThan(5); expect(m('week', 11)).toBeLessThan(2); expect(m('holiday', 5)).toBeLessThan(7); expect(m('holiday', 11, 'rain')).toBeLessThan(3);
+    const s = newGame({ terrain: t, stops: ['宝剣山荘', '宝剣岳', '宝剣山荘'], startHour: 11, dayPick: 'holiday', weather: 'clear', seed: 5 }), N = hokenQueue(t)![1], sp = N.spots[0];
+    let d = 0, i = 1; for (; i < N.pts.length; i++) { d += Math.hypot(N.pts[i].x - N.pts[i - 1].x, N.pts[i].z - N.pts[i - 1].z); if (d > sp.s - 6) break; }
+    const a = N.pts[i], b = N.pts[i + 1], l = Math.hypot(b.x - a.x, b.z - a.z); Object.assign(s.player, { x: a.x, z: a.z, y: a.y });
+    queueGate(s, (b.x - a.x) / l, (b.z - a.z) / l);
+    expect(s.queue?.at).toBe(2); expect(s.queue!.left).toBeGreaterThan(300); expect(s.queue!.left).toBeLessThanOrEqual(1200);
+    expect(s.npcs.filter((n) => n.queue).length).toBeGreaterThan(3);
+    const hut = placeByName(t, '宝剣山荘')!; s.player.x = hut.x; s.player.z = hut.z; stepQueue(s, 1);
+    expect(s.queue).toBeNull();
+  });
+  it('ぬれた岩・強い風・ガス・雪のときは、入口と岩場で引き返しをすすめる。晴れなら言わない', () => {
+    const ok = { rain: 0, snow: 0, fog: 0.00001, wind: 4, rockWet: 0 };
+    expect(hokenBad(ok)).toBeNull();
+    for (const [o, w] of [[{ wind: 15 }, '風'], [{ rain: 0.5 }, 'ぬれ'], [{ rockWet: 0.8 }, 'ぬれ'], [{ fog: 0.018 }, 'ガス'], [{ snow: 0.2 }, '雪']] as const) expect(hokenBad({ ...ok, ...o })).toContain(w);
+    const s = newGame({ terrain: t, stops: ['宝剣山荘', '宝剣岳', '宝剣山荘'], startHour: 9, weather: 'clear', seed: 5 });
+    const [x, z] = xz(35.7829, 137.80896); Object.assign(s.player, { x, z }); s.inside = null as never; s.cover.wet = 0; s.env.windOut = 3; s.env.snow = 0;
+    const said = () => s.log.filter((l) => /宝剣岳の鎖場には入らず/.test(l.text)).length;
+    stepHoken(s); expect(said()).toBe(0);
+    s.cover.wet = 0.9; stepHoken(s); stepHoken(s); expect(said()).toBe(1);
   });
 });

@@ -565,17 +565,40 @@ export function buildRopeFence(g: GeoBuf, R: RunArrays, a: number, b: number, su
   }
 }
 
+/** 岩に打った環に留めた鎖（宝剣岳）：岩の面から少し上を、環から環へたるんで伝う。k は太さの倍率、hang は間が長く宙にたるむ */
+function pinChain(g: GeoBuf, R: RunArrays, a: number, b: number, surf: (x: number, z: number) => number, px: number, pz: number, sd: number, up: number, k: number, hang: boolean) {
+  const step = hang ? 30 : 13;
+  let last: V3 | null = null;
+  for (let q = a; ; q += step) {
+    const kk = b - q < step * 0.5 ? b : q, p0 = P(R, kk, 0, sd), y = Math.max(surf(p0[0], p0[2]), R.walk[kk] - 0.1), top: V3 = [p0[0], y + up, p0[2]];
+    // 環と、岩に打ち込んだ短い棒
+    g.bar([top[0], y - 0.05, top[2]], top, 0.012 * k, STEEL_D); g.box(top, [1, 0, 0], [0, 1, 0], 0.03 * k, 0.03 * k, 0.03 * k, RUST); g.posts.push(top);
+    if (last) {
+      const near = Math.hypot(top[0] - px, top[2] - pz) < 70, L = len3(sub(top, last)), n = Math.max(2, Math.round(L / (near ? 0.075 * k : 0.5))), sag = hang ? 0.3 : 0.16;
+      let prev = last;
+      for (let i = 1; i <= n; i++) {
+        const f = i / n, x = last[0] + (top[0] - last[0]) * f, z = last[2] + (top[2] - last[2]) * f, p: V3 = [x, Math.max(last[1] + (top[1] - last[1]) * f - sag * 4 * f * (1 - f), surf(x, z) + 0.03), z];
+        if (near) { const d = sub(p, prev), u: V3 = i % 2 ? [0, 1, 0] : cross(norm(d), [0, 1, 0]); g.box([(p[0] + prev[0]) / 2, (p[1] + prev[1]) / 2, (p[2] + prev[2]) / 2], d, u, len3(d) * 0.62, 0.02 * k, 0.0085 * k, STEEL_D); } else g.bar(prev, p, 0.013 * k, STEEL_D);
+        prev = p;
+      }
+    }
+    last = top;
+    if (kk === b) break;
+  }
+}
+
 /**
  * 鎖：岩側に 3 m ごとの鉄の支柱、その頭をつなぐ鎖（近くは輪を交互に向けて 1 つずつ、遠くは細い線）
  * 岩側＝道の左右で地面が高いほう
  */
-export function buildChain(g: GeoBuf, R: RunArrays, a: number, b: number, surf: (x: number, z: number) => number, px: number, pz: number) {
+export function buildChain(g: GeoBuf, R: RunArrays, a: number, b: number, surf: (x: number, z: number) => number, px: number, pz: number, look?: { pin?: boolean; twin?: boolean; hang?: boolean }) {
   let hi = 0;
   for (let k = a; k <= b; k += 4) {
     const l = P(R, k, 0, -0.9), r = P(R, k, 0, 0.9);
     hi += surf(r[0], r[2]) - surf(l[0], l[2]);
   }
   const sd = hi >= 0 ? 0.6 : -0.6;
+  if (look?.pin) { for (let i = 0; i < (look.twin ? 2 : 1); i++) pinChain(g, R, a, b, surf, px, pz, sd * (1.25 + 0.12 * i), 0.42 + 0.26 * i, look.twin ? 1.35 : 1, !!look.hang); return; }
   let last: V3 | null = null;
   for (let k = a; k <= b + 14; k += 15) {
     const kk = Math.min(b, k);

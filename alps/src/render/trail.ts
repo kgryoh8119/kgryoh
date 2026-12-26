@@ -25,7 +25,7 @@ import { graniteAt, graniteRidge } from '../sim/granite.ts';
 import { sugoRidge, sugoStone } from '../sim/sugoroku.ts';
 import { mayTread } from '../sim/yards.ts';
 import { hash2, treesNear } from '../sim/trees.ts';
-import { ladderLook } from '../sim/ridgegear.ts';
+import { chainLook, ladderLook } from '../sim/ridgegear.ts';
 import { FORMS, TWIN_HALF, TWIN_OFF, wayAt, wayHalf, type Way } from '../sim/ways.ts';
 import { CUT_HALF, POLE_GAP, snowPathAt, snowSink } from '../sim/snowpath.ts';
 import { FLOWER_SHAPES, flowerAt, habitatAt, onTrunk, speciesById, trunkFlower, wildSeason, type Species } from '../sim/zukan.ts';
@@ -96,6 +96,7 @@ function n1(s: number, k: number) {
 const C = (r: number, g: number, b: number) => new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
 const SOIL = [C(98, 78, 56), C(112, 94, 68), C(132, 124, 110), C(138, 130, 120), C(200, 194, 180), C(228, 230, 236)];
 /** 砕けた白っぽい石・石まじりの土・川原の砂 */
+const GRANITE = C(170, 166, 156);
 const PALE = C(186, 178, 160), GRIT = C(140, 128, 110), SAND = C(160, 150, 128), CONC = C(158, 156, 150), STONY = C(128, 124, 114), SLAB = C(134, 132, 126), SLAB_BR = C(148, 122, 102), DEBRIS = C(186, 180, 168), PATH_SAND = C(206, 197, 176), SHINGLE_WAY = C(160, 148, 128), EARTH = C(126, 98, 70);
 /** 富士山の溶岩と砂れきの道 */
 /** 富士山の、踏まれた砂れき */
@@ -471,12 +472,12 @@ export function buildTrailDetail(
       if (w?.pale && w.form === 'path' && zn !== Z.SNOW) c.lerp(PATH_SAND, white[q] > 0.4 ? 0.92 : 0.6);
       if (w && zn !== Z.SNOW && w.form !== 'path') {
         // 踏み面は土と石。ガレ場と砕けた石の所は、白っぽい石の色
-        if (w.pale) c.lerp(PALE, 0.75); else if (w.form === 'scree') c.lerp(GRIT, 0.6); else if (w.form === 'sand') c.lerp(SAND, 0.8); else if (w.form === 'steps') c.lerp(STONY, w.cut ? 0.95 : 0.72); else if (w.form === 'pave') c.lerp(STONY, w.big ? 0.7 : 0.4); else if (w.form === 'slab') c.lerp(w.brown ? SLAB_BR : SLAB, 0.85); else if (w.form === 'gully') c.lerp(STONY, 0.6); else if (w.form === 'frame') c.lerp(STONY, 0.6); else if (stepped(q)) c.lerp(GRIT, 0.22);
+        if (w.granite) c.lerp(GRANITE, 0.88); else if (w.pale) c.lerp(PALE, 0.75); else if (w.form === 'scree') c.lerp(GRIT, 0.6); else if (w.form === 'sand') c.lerp(SAND, 0.8); else if (w.form === 'steps') c.lerp(STONY, w.cut ? 0.95 : 0.72); else if (w.form === 'pave') c.lerp(STONY, w.big ? 0.7 : 0.4); else if (w.form === 'slab') c.lerp(w.brown ? SLAB_BR : SLAB, 0.85); else if (w.form === 'gully') c.lerp(STONY, 0.6); else if (w.form === 'frame') c.lerp(STONY, 0.6); else if (stepped(q)) c.lerp(GRIT, 0.22);
       }
       // 富士山の砂れきの道：踏まれて少し明るい、細かい溶岩の砂。所どころ黒い
       if (ash(q) && zones[q].zone !== Z.SNOW) c.lerp(ASH, 0.55).multiplyScalar(0.86 + 0.24 * n1(SS[q] * 0.7, seed + 9) + 0.1 * (hash2(sAbs(q), seed, 8) - 0.5));
       if (riser[q] && q > 0) {
-        const dark = c.clone().multiplyScalar(0.62);
+        const dark = c.clone().multiplyScalar(w?.granite ? 0.9 : 0.62);
         prof.push({ k: q, y: lvl[q - 1], c, riser: false }, { k: q, y: lvl[q - 1], c: dark, riser: true }, { k: q, y: lvl[q], c: dark, riser: true });
       }
       prof.push({ k: q, y: lvl[q], c, riser: false });
@@ -593,7 +594,7 @@ export function buildTrailDetail(
       if (!chain[a] || ft[a] === 1) { a++; continue; }
       let b = a;
       while (b + 1 < n && chain[b + 1] && ft[b + 1] !== 1) b++;
-      if (b - a >= 8) buildChain(sb, RA, a, b, surf, px, pz);
+      if (b - a >= 8) buildChain(sb, RA, a, b, surf, px, pz, chainLook(t, X[(a + b) >> 1], Zs[(a + b) >> 1]));
       a = b + 1;
     }
 
@@ -687,7 +688,7 @@ export function buildTrailDetail(
             const m = r(33) < 0.5 ? 3 : 2;
             for (let s = 0; s < m; s++) {
               const sz = 0.5 + 0.55 * r(24 + s), o = (-0.5 + (s + 0.5) / m) * W * 2.3 + (r(20 + s) - 0.5) * 0.3, v = (r(36 + s) - 0.35) * 0.4, sh = sz * (0.5 + 0.25 * r(39 + s));
-              col.copy(w?.pale ? C(208, 203, 192) : C(146, 141, 132)).multiplyScalar(0.72 + 0.42 * r(28 + s));
+              col.copy(w?.granite ? GRANITE : w?.pale ? C(208, 203, 192) : C(146, 141, 132)).multiplyScalar(0.72 + 0.42 * r(28 + s));
               if (!w?.pale && r(31 + s) < 0.3) col.lerp(C(84, 100, 60), 0.3);
               deco(stones, x + nx * o - DX[q] * f * v, hi - sh * 0.4, z + nz * o - DZ[q] * f * v, r(32 + s) * 6, sz, sh, sz * 0.8, col);
             }
@@ -711,7 +712,7 @@ export function buildTrailDetail(
         if (r(90 + s) > (wall ? 0.8 : 0.55)) continue;
         const sz = 0.45 + 0.7 * r(93 + s) ** 2, o = s * (W + sz * (wall ? 0.2 + 0.3 * r(96 + s) : 0.35 + 0.4 * r(96 + s)));
         const bx = x + nx * o, bz = z + nz * o;
-        col.copy(w?.pale ? C(212, 207, 197) : C(140, 136, 128)).multiplyScalar(0.75 + 0.4 * r(99 + s));
+        col.copy(w?.granite ? GRANITE : w?.pale ? C(212, 207, 197) : C(140, 136, 128)).multiplyScalar(0.75 + 0.4 * r(99 + s));
         deco(stones, bx, surf(bx, bz) + sz * 0.12, bz, r(102 + s) * 6, sz, sz * (0.6 + 0.35 * r(105 + s)), sz * 0.85, col);
       }
       if (form === 'scree' || (w?.pale && q % 2 === 0)) for (let s = 0; s < (w?.ruddy ? 7 : w?.slabs ? 11 : 3); s++) {

@@ -6,6 +6,7 @@ import { say } from './log.ts';
 import { dayOfYear, type SeasonDef } from './season.ts';
 import { nearestTrail, placeByName, type Terrain } from './terrain.ts';
 import { shortestNodes } from './route.ts';
+import { hokenQueue } from './hoken.ts';
 import type { GameState, Npc } from './state.ts';
 
 /** 計画で選ぶ、出発する日 */
@@ -82,8 +83,11 @@ export function queueMin(se: SeasonDef, day: number, h: number, sky: string): { 
   return { up: 45 * k, down: 25 * k };
 }
 
+/** 宝剣岳の鎖の順番待ち（分）：混む日で 5〜20 分（推定） */
+export const chainMin = (se: SeasonDef, day: number, h: number, sky: string) => (queueMin(se, day, h, sky).up / 45) * 20;
+
 export interface Queue {
-  /** 待っている所：0 取り付き・1 最後のハシゴの下・2 下りのハシゴの上 */
+  /** 待っている所：0 取り付き・1 最後のハシゴの下・2 下りのハシゴの上（宝剣岳は、0 南の下りの鎖・1 山頂の北の鎖・2 北のよじ登る鎖） */
   at: number; left: number; total: number; people: number;
   /** 列の人（先頭から）と、次に数える番号 */
   ids: number[];
@@ -93,9 +97,14 @@ const cache = new WeakMap<object, Line[] | null>();
 const measure = (pts: Line['pts']) => { const cum = new Float32Array(pts.length); for (let k = 1; k < pts.length; k++) cum[k] = cum[k - 1] + Math.hypot(pts[k].x - pts[k - 1].x, pts[k].z - pts[k - 1].z); return cum; };
 /** 登り（山荘→取り付き→頂上→下りの道）と、下りの線 */
 function lines(t: Terrain): Line[] | null {
-  if (!t.yari) return null;
   const old = cache.get(t.trails);
   if (old !== undefined) return old;
+  if (t.region.id === 'kisokoma') {
+    const K = hokenQueue(t), out = K && K.map((q) => { const cum = measure(q.pts); return { pts: q.pts, cum, len: cum[cum.length - 1], to: Infinity, spots: q.spots }; });
+    cache.set(t.trails, out);
+    return out;
+  }
+  if (!t.yari) return null;
   const up = t.trails.find((r) => r.id === 'yup'), dn = t.trails.find((r) => r.id === 'ydown'), hut = placeByName(t, YARI_TENT);
   let out: Line[] | null = null;
   if (up && dn && hut) {
@@ -132,8 +141,8 @@ const lineOf = (at: number) => (at < 2 ? 0 : 1), spotOf = (at: number) => (at < 
 
 /** 進もうとしたとき：列に並ぶ・列で止まる。止めるなら理由を返す。dx, dz は進む向き */
 export function queueGate(s: GameState, dx: number, dz: number): string | null {
-  const t = s.terrain, p = s.player;
-  if (!t.yari || s.sandbox || s.play !== 'real' || Math.hypot(p.x - t.yari.x, p.z - t.yari.z) > 160) return null;
+  const t = s.terrain, p = s.player, koma = t.region.id === 'kisokoma', c = koma ? placeByName(t, '宝剣岳') : t.yari;
+  if (!c || s.sandbox || s.play !== 'real' || Math.hypot(p.x - c.x, p.z - c.z) > (koma ? 330 : 160)) return null;
   const L = lines(t);
   if (!L) return null;
   const done = (s.queueDone ??= {});
@@ -145,11 +154,12 @@ export function queueGate(s: GameState, dx: number, dz: number): string | null {
     if (!q) {
       // 1 回並んだ所は、2 時間は並び直さない
       if (s.hours - (done[at] ?? -99) < 2 || here.s > sp.s + 0.3 || here.s < sp.s - (sp.max * sp.gap + 1.2)) continue;
-      const m = queueMin(s.season, s.day, s.clock, s.weather.kind), min = (at < 2 ? m.up : m.down) * sp.share;
+      const m = queueMin(s.season, s.day, s.clock, s.weather.kind), min = (koma ? chainMin(s.season, s.day, s.clock, s.weather.kind) : at < 2 ? m.up : m.down) * sp.share;
       if (min < 2) { done[at] = s.hours; continue; }
       const people = Math.max(2, Math.round(min * 1.6)), n = Math.min(sp.max, people);
       q = s.queue = { at, left: min * 60, total: min * 60, people, ids: [] };
       for (let k = 0; k < n; k++) q.ids.push(join(s, l, sp.s - k * sp.gap, k));
+      if (koma) { say(s, `鎖の順番待ち（約 ${people} 人・${Math.round(min)} 分くらい）。鎖は 1 本に 1 人ずつ。前の人が抜けるまで、離れて待つ`, 'info', 3); return `順番を待っています（あと約 ${Math.max(1, Math.ceil(q.left / 60))} 分）`; }
       say(s, `${at === 0 ? '穂先の取り付きに、ハシゴ待ちの列' : at === 1 ? '頂上へのハシゴの順番待ち' : '下りのハシゴの順番待ち'}（約 ${people} 人・${Math.round(min)} 分くらい）。${at === 0 ? '混むのは朝食のあとから昼すぎ。朝早くならすいている' : at === 1 ? '前の人がハシゴを抜けるまで、下で待つ' : '景色を見ながら、山頂で待つ'}`, 'info', 3);
     }
     if (q.left > 0 && here.s > sp.s - q.ids.length * sp.gap - 0.3) return `順番を待っています（あと約 ${Math.max(1, Math.ceil(q.left / 60))} 分）`;

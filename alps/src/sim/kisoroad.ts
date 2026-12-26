@@ -5,6 +5,7 @@ import { at, lane, type LL, type P } from './fujiroad.ts';
 import { bldsNear } from './buildings.ts';
 import { insideHut, trailDistAt, type Terrain } from './terrain.ts';
 import { hash2 } from './trees.ts';
+import { hokenBits, hokenSolid } from './hoken.ts';
 import type { RouteBit, RouteBitKind } from './routebits.ts';
 
 type XZ = { x: number; z: number };
@@ -82,6 +83,7 @@ export function kisoBits(t: Terrain): RouteBit[] {
   for (const d of [0, 6, -6, 12, -12, 20, -20]) { const n = out.length; beside('ottosei', W, g + 118 + d, 1, 3.6, { len: 2.4 }, 2.6); if (out.length > n) break; }
   for (const [s, o, l] of [[-120, 3.4, 1.5], [-92, -4.2, 1.8], [-61, 4.8, 2.4], [-30, -3.6, 1.3], [18, 4.4, 2], [55, 5.6, 2.8], [90, 3.8, 1.6], [160, 4.4, 2.2]] as const) { const p = at(W, g + s), c = off(p, o); if (trailDistAt(t, c.x, c.z) > l * 0.5 + 1.1) put('boulder', c, s, { len: l, look: 'white' }); }
   ridgeBits();
+  out.push(...hokenBits(t));
   return out;
 
   // ---------------------------------------------------------------- 稜線（指示書の 5 通目）
@@ -142,13 +144,13 @@ export function kisoBits(t: Terrain): RouteBit[] {
   }
 }
 
-export function kisoSolid(q: RouteBit): [hw: number, hd: number] | undefined {
+export function kisoSolid(q: RouteBit): [hw: number, hd: number] | null | undefined {
   switch (q.kind) {
     case 'senjo': return [q.len / 2 + 0.2, 0.3];
     case 'hyochu': return [0.18, 0.18];
     case 'sekihi': return [q.len / 2, 0.16];
     case 'hokoraato': return [q.len / 2 + 0.1, 0.6];
     case 'ottosei': return [q.len / 2, q.len * 0.3];
-    default: return undefined; // 鳥居はくぐれる
+    default: return hokenSolid(q); // 鳥居はくぐれる
   }
 }

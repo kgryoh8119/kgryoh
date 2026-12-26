@@ -42,6 +42,7 @@ import { bearAct, bearWalk, newBear, stepBear } from './bear.ts';
 import { moonAt, moonlight } from './moon.ts';
 import { removeLeech, stepLeech } from './leech.ts';
 import { coolDown, heatSpeed, hotDay, newHeat, stepHeat } from './heat.ts';
+import { stepHoken } from './hoken.ts';
 import { nightMul, queueGate, stepQueue, tentFull, weekOf, weekOfDate, type DayPick } from './crowd.ts';
 import { seaForecast, seaWord, stepSkyShow } from './cloudsea.ts';
 import { stepSkyExtras } from './skyshow.ts';
@@ -532,6 +533,7 @@ function substep(s: GameState, input: Input, dt: number) {
   if (s.rescue) stepRescue(s, dt);
   stepHelis(s, dt);
   thunder(s, dt, exposure);
+  stepHoken(s);
 
   s.stats.maxAlt = Math.max(s.stats.maxAlt, p.y);
   s.stats.minHp = Math.min(s.stats.minHp, p.hp);

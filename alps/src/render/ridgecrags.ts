@@ -29,7 +29,7 @@ export function createRidgeCrags() {
   const vs = new THREE.Vector3(), vn = new THREE.Vector3(), vd = new THREE.Vector3();
 
   function rebuild(t: Terrain, px: number, pz: number, surf: (x: number, z: number) => number) {
-    const cx = Math.round(px / MOVE) * MOVE, cz = Math.round(pz / MOVE) * MOVE, on = !!t.ridge;
+    const cx = Math.round(px / MOVE) * MOVE, cz = Math.round(pz / MOVE) * MOVE, on = !!t.ridge && t.region.id !== 'kisokoma'; // 宝剣岳は hokenrock.ts
     const k = on ? `${cx}:${cz}:${t.rev}:${t.season.id}` : '';
     if (k === key) return;
     key = k;

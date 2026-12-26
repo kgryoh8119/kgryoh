@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { RouteBit } from '../sim/routebits.ts';
 import { hash2 } from '../sim/trees.ts';
 import type { Buf } from './landmarks.ts';
+import { hokora } from './summits.ts';
 import type { BitTools } from './takaobits.ts';
 
 type V3 = [number, number, number];
@@ -59,6 +60,38 @@ export function buildKisoBit(b: Buf, q: RouteBit, T: BitTools, near: boolean): b
       b.tube([P(-k * 1.15, lo, 0.05), P(-k * 0.55, lo + k * 0.55, 0), P(0, lo + k * 0.95, -0.03), P(k * 0.4, lo + k * 1.55, 0), P(k * 0.62, lo + k * 2.05, 0.02), P(k * 1.05, lo + k * 2.12, 0.02)], [k * 0.5, k * 0.6, k * 0.6, k * 0.42, k * 0.31, k * 0.1], n, shade(GRAN, 0.86));
       stone(b, P(-k * 0.1, lo + k * 0.35, k * 0.5), k * 0.62, k * 0.4, k * 0.4, q.yaw + 0.3, shade(GRAN, 0.8), S + 3);
       stone(b, P(-k * 0.9, lo + k * 0.3, -k * 0.35), k * 0.6, k * 0.36, k * 0.46, q.yaw - 0.4, shade(GRAN, 0.92), S + 5);
+      return true;
+    }
+    case 'himon': {
+      // 石を積んで固めた台の、上の面を斜めに切った所に黒い板（字は入れない）
+      const H = q.h ?? 1.3, n = near ? 5 : 3, lo = Math.min(g(-L, 0), g(L, 0), y) - 0.2;
+      for (let r = 0; r < n; r++) for (let i = 0; i < 4; i++) for (const d of [0.34, -0.3]) {
+        const w = L * (1 - 0.12 * r / n) / 4, o = -L + w + (i * 2 * L * (1 - 0.06 * r)) / 4 + 0.05 * hash2(S, i, r), h = (H + 0.2) / n;
+        stone(b, P(o, lo + h * (r + 0.5), d * (1 - 0.1 * r / n)), w * 1.25, h * 0.62, 0.34, q.yaw + 0.2 * (hash2(S, i, r + 20) - 0.5), shade(GRAN, 0.66 + 0.3 * hash2(S, i, r + 40)), S + i + r * 9);
+      }
+      const z = 0.66, y0 = lo + H * 0.5, y1 = lo + H * 1.02, w = L * 0.62, f = (o: number, k: number, e: number): V3 => P(o, y0 + (y1 - y0) * k, z - 0.16 * k + e);
+      b.quad(f(-w - 0.06, -0.08, 0), f(w + 0.06, -0.08, 0), f(w + 0.06, 1.08, 0), f(-w - 0.06, 1.08, 0), shade(GRAN, 0.95));
+      b.quad(f(-w, 0, 0.015), f(w, 0, 0.015), f(w, 1, 0.015), f(-w, 1, 0.015), C(38, 38, 42));
+      return true;
+    }
+    case 'hokora': {
+      // 岩の間の、灰色の木の小さな祠。手前に石
+      const w = q.len, h = q.h ?? 0.95;
+      hokora(b, P, q.yaw, y + 0.12, w, w * 0.8, h);
+      for (let i = 0; i < 9; i++) { const a = i * 0.7, o = Math.cos(a) * w * 0.95, d = Math.sin(a) * w * 0.85, r = 0.16 + 0.1 * hash2(S, i, 5); stone(b, P(o, g(o, d) + 0.04, d), r, r * 0.7, r, a, shade(GRAN, 0.7 + 0.3 * hash2(S, i, 6)), S + i); }
+      return true;
+    }
+    case 'wareme': case 'iwatunnel': return true; // 岩は hokenrock.ts で描く
+    case 'nawa': {
+      // 岩から岩へ張った緑のロープと、黄色いロープ
+      const H = q.h ?? 0.8, n = near ? 10 : 4;
+      for (const [j, col] of [[0, C(46, 142, 112)], [1, C(226, 190, 48)]] as const) {
+        const c = (f: number): V3 => { const o = -L + q.len * f, z = j * 0.05; return P(o, Math.max(g(-L, 0) * (1 - f) + g(L, 0) * f + H - 0.09 * j - (0.16 + 0.05 * j) * 4 * f * (1 - f), g(o, z) + 0.05), z); };
+        for (let i = 0; i < n; i++) b.bar(c(i / n), c((i + 1) / n), near ? 0.013 : 0.02, col);
+      }
+      // 岩場の中は岩に巻きつけ、入口は細い丸太の杭に結ぶ
+      if (q.look === 'log') for (const o of [-L, 0, L]) b.bar(P(o, g(o, 0) - 0.3, 0), P(o, g(o, 0) + H + 0.12, 0), 0.045, C(122, 104, 82));
+      else for (const o of [-L, L]) stone(b, P(o, g(o, 0) + H * 0.36, -0.12), 0.42, H * 0.62, 0.4, q.yaw + o, shade(GRAN, 0.74), S + o * 3);
       return true;
     }
     default: return false;
