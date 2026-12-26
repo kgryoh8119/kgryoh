@@ -24,6 +24,7 @@ import { closeGround, needleSkin } from './alpine.ts';
 import { bandAt, bandsNear, lowWood, tallBand } from '../sim/coverbands.ts';
 import { thicketAt, THICKET_SP } from '../sim/thicket.ts';
 import { inScrub, scrubAt, SCRUB_SP } from '../sim/scrub.ts';
+import { landAt, landBox } from '../sim/land.ts';
 import { onYard } from '../sim/yards.ts';
 import { makeNoise2 } from '../sim/noise.ts';
 import { beechGeo, birchCrownGeo, birchTrunkGeo, blob, colored, firGeo, hemlockGeo, larchGeo, limbsGeo, shadeByHeight, sugiGeo, trunkGeo, willowGeo } from './treegeo.ts';
@@ -691,7 +692,7 @@ export function createProps(): Props {
     // 森の地面（足もとのまわり）
     buildFloor(t, px, pz, inNear, surf ?? ((x, z) => heightAt(t, x, z)));
     // ハイマツ・岩（320 m 以内、4 m 間隔。位置は sim/scrub.ts。近くの針葉は alpine.ts がかぶせる）
-    const R2 = Math.round(320 * (0.5 + 0.5 * density)), SP2 = SCRUB_SP;
+    const land = landBox(t) !== null, R2 = Math.round(320 * (0.5 + 0.5 * density)), SP2 = SCRUB_SP;
     for (let gz = Math.floor((pz - R2) / SP2); gz <= Math.ceil((pz + R2) / SP2); gz++) for (let gx = Math.floor((px - R2) / SP2); gx <= Math.ceil((px + R2) / SP2); gx++) {
       if (Math.hypot((gx + 0.5) * SP2 - px, (gz + 0.5) * SP2 - pz) > R2) continue;
       const b = scrubAt(t, gx, gz);
@@ -699,11 +700,12 @@ export function createProps(): Props {
       const near = inNear(b.x, b.z, 3);
       const y = (near ? (surf ?? ((x, z) => heightAt(t, x, z)))(b.x, b.z) : heightBase(t, b.x, b.z)) - 0.1;
       if (b.kind === 'pine') {
+        if (land && landAt(t, b.x, b.z) >= 0) continue; // つながった茂みの面（canopy.ts）で描く
         // 青みのある暗い緑
         col.copy(srgb(52, 82, 56)).multiplyScalar(0.8 + 0.4 * hash2(gx, gz, 14));
         put(shrub, near, b.x, y, b.z, b.rot, b.sx, b.sy, b.sz, col);
       } else {
-        col.copy(t.region.above === 'lava' ? (hash2(gx, gz, 19) < 0.25 ? srgb(112, 72, 58) : srgb(80, 70, 67)) : stonyAt(t, b.x, b.z) ? BED_STONE[(gx + gz * 5) & 3] : t.ground[b.i] === S.ROCK ? srgb(128, 120, 112) : srgb(156, 148, 136)).multiplyScalar(0.85 + 0.3 * hash2(gx, gz, 18));
+        col.copy(t.region.above === 'lava' ? (hash2(gx, gz, 19) < 0.25 ? srgb(112, 72, 58) : srgb(80, 70, 67)) : stonyAt(t, b.x, b.z) || (land && landAt(t, b.x, b.z) >= 0) ? BED_STONE[(gx + gz * 5) & 3] : t.ground[b.i] === S.ROCK ? srgb(128, 120, 112) : srgb(156, 148, 136)).multiplyScalar(0.85 + 0.3 * hash2(gx, gz, 18));
         if (t.snow[b.i] > 0.3) col.lerp(srgb(230, 234, 242), 0.6);
         put(rocks, near, b.x, y, b.z, b.rot, b.sx, b.sy, b.sz, col);
       }
@@ -758,6 +760,7 @@ export function createProps(): Props {
         const x = (gx + 0.15 + 0.7 * hash2(gx, gz, 91)) * SP3, z = (gz + 0.15 + 0.7 * hash2(gx, gz, 92)) * SP3;
         if (Math.hypot(x - px, z - pz) > R2 || x < 4 || z < 4 || x > t.width - 4 || z > t.depth - 4) continue;
         const i = cellAt(x, z), y0 = t.h[i];
+        if (land && landAt(t, x, z) >= 0) continue;
         if (y0 < 2050 || y0 > 2620 || (t.ground[i] !== S.MEADOW && t.ground[i] !== S.HAIMATSU) || t.trailDist[i] < 4 || t.snow[i] > 0.05) continue;
         // まとまって生える。高い所ほど少ない
         const patch = patchN(x / 34 + 9, z / 34) + 0.4 * patchN(x / 9, z / 9);

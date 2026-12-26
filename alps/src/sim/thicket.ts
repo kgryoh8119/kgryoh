@@ -1,6 +1,7 @@
 // 帯（coverbands.ts）の中の、背の低い木のやぶと、草の丸い株。3.2 m 間隔の格子に 1 つずつ（密度と大きさは写真の見た目から決めた推定）
 import { S, insideHut, trailDistAt, type Terrain } from './terrain.ts';
 import { bandAt, inClump, tuftK } from './coverbands.ts';
+import { landAt } from './land.ts';
 import { hash2 } from './trees.ts';
 import { gareAt } from './bare.ts';
 import { onYard } from './yards.ts';
@@ -28,6 +29,7 @@ export function thicketAt(t: Terrain, gx: number, gz: number): Thicket | null {
   if (x < 4 || z < 4 || x > t.width - 4 || z > t.depth - 4) return null;
   const hit = bandAt(t, x, z);
   if (!hit || hit.over > 0) return null;
+  if (hit.b.kind === 'shrub' && landAt(t, x, z) >= 0) return null; // 細かい区分のある所は land.ts の株
   const i = Math.round(z / t.cell) * t.nx + Math.round(x / t.cell), g = t.ground[i], y = t.h[i], r = hash2(gx, gz, 93), q = hash2(gx, gz, 98), { b } = hit;
   if (g === S.WATER || (g === S.ROCK && b.kind !== 'stony')) return null;
   const [lo, hi] = b.h ?? [1, 2.5];

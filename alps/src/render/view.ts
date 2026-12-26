@@ -51,6 +51,8 @@ import { createTors } from './tors.ts';
 import { createCrags } from './crags.ts';
 import { createRidgeCrags } from './ridgecrags.ts';
 import { createHokenRock } from './hokenrock.ts';
+import { createCanopy } from './canopy.ts';
+import { createStones } from './stones.ts';
 import type { NpcKind } from '../sim/folk.ts';
 import { createInterior } from './interior.ts';
 import { ROOMS, dirToRoom, roomToWorld, type Inside, type Seat } from '../sim/interior.ts';
@@ -199,11 +201,11 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
   const precip = createPrecip();
   const labels = createLabels(labelsEl);
   const signs = createSigns();
-  const crags = createCrags(), ridgeCrags = createRidgeCrags(), hokenRock = createHokenRock(), tors = createTors();
+  const crags = createCrags(), ridgeCrags = createRidgeCrags(), hokenRock = createHokenRock(), canopy = createCanopy(), stones = createStones(), tors = createTors();
   const insects = createInsects();
   scene.add(insects.group);
   const alpine = createAlpine(), visitors = createVisitors(), lake = createLake(), oku = createLake(OKU_LAKE), ponds = createPonds(), city = createCityLights(), rideDay = { month: 8, day: 5, off: false };
-  scene.add(lake.group, oku.group, ponds.group, visitors.group, alpine.group, ground.group, sky.group, props.group, marks.group, precip.group, signs.group, crags.group, ridgeCrags.group, hokenRock.group, tors.group);
+  scene.add(lake.group, oku.group, ponds.group, visitors.group, alpine.group, ground.group, sky.group, props.group, marks.group, precip.group, signs.group, crags.group, canopy.group, stones.group, ridgeCrags.group, hokenRock.group, tors.group);
   // 追い払うときの煙・光
   const puffs: { m: THREE.Mesh; t: number; life: number; v: THREE.Vector3; grow: number }[] = [];
   const puffGeo = new THREE.SphereGeometry(0.5, 10, 8);
@@ -830,7 +832,7 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     animals.clear();
     labels.clear();
     signs.clear();
-    crags.clear(); ridgeCrags.clear(); hokenRock.clear();
+    crags.clear(); ridgeCrags.clear(); hokenRock.clear(); canopy.clear(); stones.clear();
     cine = null;
     photo = null;
   }
@@ -1181,6 +1183,11 @@ export function createView(canvas: HTMLCanvasElement, labelsEl: HTMLElement, peo
     }
     tors.refine(terrain, px, pz);
     hokenRock.rebuild(terrain, px, pz, ground.surfaceY);
+    const fine = quality === 'low' ? 0.35 : quality === 'mid' ? 0.65 : 1;
+    // 確認モードではカメラが見る先から離れるので、細かい葉と石はカメラのまわりに置く
+    const off = Math.hypot(cp.x - px, cp.z - pz) > 16, nx = off ? cp.x : px, nz = off ? cp.z : pz, close = off && !ground.inNear(nx, nz, 48);
+    canopy.rebuild(terrain, px, pz, ground.surfaceY, ground.inNear, fine, close ? px : nx, close ? pz : nz);
+    stones.update(terrain, px, pz, ground.surfaceY, ground.inNear, fine, close ? px : nx, close ? pz : nz);
     if (s) visitors.update(dt, px, pz);
     if (s) hives.update(s, dt, (x, z) => ground.surfaceY(x, z));
     if (s) snowFx.update(s, px, pz, ground.surfaceY, ground.inNear, redo);

@@ -33,6 +33,7 @@ import { dayOfYear, fallAt, grassAt, leafAt, snowTone } from '../sim/season.ts';
 import { snowShare } from '../sim/snowdate.ts';
 import { LAYER_FAR, LAYER_NEAR, U, patchMaterial, srgb } from './shared.ts';
 import { closeGround } from './alpine.ts';
+import { landTexture } from './canopy.ts';
 import { cutTread, treadY, SUB, type TreadCut } from './tread.ts';
 
 const CH = 128;
@@ -149,7 +150,7 @@ function cellColor(t: Terrain, pals: Pal, i: number, slope: number, out: number[
   }
   // 燕岳：白い花こう岩の砂れき
   const gr = g === S.WATER ? 0 : graniteAt(t, (i % t.nx) * t.cell, Math.floor(i / t.nx) * t.cell);
-  if (gr > 0) c = t.region.id === 'kisokoma' ? mix3(c, komaTone(t), gr * 0.92) : mix3(c, GRANITE, gr * 0.92);
+  if (gr > 0) c = t.region.id === 'kisokoma' ? mix3(c, komaTone(t, (i % t.nx) * t.cell, Math.floor(i / t.nx) * t.cell), gr * 0.92) : mix3(c, GRANITE, gr * 0.92);
   // 双六岳の台地：灰色の小石と、まばらな草
   const sg = g === S.WATER ? 0 : sugoStone(t, (i % t.nx) * t.cell, Math.floor(i / t.nx) * t.cell);
   if (sg > 0) c = mix3(c, mix3(SHINGLE, pal.meadow, 0.22), sg * 0.9);
@@ -222,10 +223,14 @@ const AUTUMN_FLOOR: RGB = C(98, 96, 60);
 const LOW_SOIL: RGB = C(138, 118, 88);
 /** 燕岳の花こう岩の白い砂れき */
 const GRANITE: RGB = C(200, 190, 171);
-/** 中央アルプスの稜線の砂：黄土色の花こう岩の砂れき */
-const KOMA_SAND: RGB = C(190, 170, 138), KOMA_FROZEN: RGB = C(190, 188, 184);
+/** 中央アルプスの稜線の砂：白っぽい灰色の花こう岩の砂れき。木曽駒ヶ岳の山頂のまわりだけ、黄土色が残る（空中写真と記録の写真） */
+const KOMA_SAND: RGB = C(192, 184, 168), KOMA_TOP: RGB = C(190, 170, 138), KOMA_FROZEN: RGB = C(190, 188, 184);
 /** 冬は凍って霜をかぶり、白っぽくなる（推定） */
-const komaTone = (t: Terrain) => (t.season.id === 'winter' ? KOMA_FROZEN : KOMA_SAND);
+const komaTone = (t: Terrain, x: number, z: number): RGB => {
+  if (t.season.id === 'winter') return KOMA_FROZEN;
+  const d = Math.hypot(x - (137.80445 - t.meta.lonW) * t.meta.mLon, z - (t.meta.latN - 35.78955) * t.meta.mLat);
+  return d < 95 ? mix3(KOMA_TOP, KOMA_SAND, smoothstep(38, 90, d)) : KOMA_SAND;
+};
 /** 双六岳の台地の、灰色の小石 */
 const SHINGLE: RGB = C(150, 144, 133);
 /** 踏まれた砂れき（花こう岩・砂利）の色 */
@@ -284,10 +289,10 @@ export function createGround(): Ground {
   const holeRing = { value: new THREE.Vector4() };
   const holeMid = { value: new THREE.Vector4() };
   const holeFar = { value: new THREE.Vector4() };
-  const coreMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: 'core', curv: true, hole: holeCore, detail: true, snow: true, wet: 0.64 });
+  const coreMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: 'core', curv: true, hole: holeCore, detail: true, land: true, snow: true, wet: 0.64 });
   // 槍の穂先の細かい地面（0.75 m 格子）を描いている間は、足もとの 3 m 格子をその範囲だけ抜く
   const holeFine = { value: new THREE.Vector4(1, 1, 0, 0) };
-  const nearMat = patchMaterial(closeGround(new THREE.MeshLambertMaterial({ vertexColors: true }), true), { key: 'near', detail: true, hole: holeFine, snow: true, wet: 0.64, litter: true });
+  const nearMat = patchMaterial(closeGround(new THREE.MeshLambertMaterial({ vertexColors: true }), true), { key: 'near', detail: true, land: true, hole: holeFine, snow: true, wet: 0.64, litter: true });
   // 割れた岩の面がわかるよう、面ごとに陰をつける
   const fineMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), { key: 'fine', detail: true, rock: true, snow: true, wet: 0.7 });
   const ringMat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { key: 'ring', curv: true, hole: holeRing, detail: true });
@@ -361,6 +366,7 @@ export function createGround(): Ground {
     chunks = [];
     t = nt;
     pal = palette(nt);
+    landTexture(nt);
     U.uSnowC.value.set(...pal.snow);
     const sd = dayOfYear(nt.season.month, nt.season.day);
     U.uSnowDirt.value = sd > 280 ? 0 : smoothstep(115, 185, sd);
@@ -509,7 +515,7 @@ export function createGround(): Ground {
       const st = open <= 0 || !tt.spans.length ? 0 : spanStony(tt.spans, pos[o], pos[o + 2]) * open;
       if (st > 0) for (let q = 0; q < 3; q++) acc[q] += (BARE[q] * (0.8 + 0.2 * tt.noiseB(pos[o] / 2.6, pos[o + 2] / 2.6)) - acc[q]) * st * 0.85;
       // 燕岳：格子の色を混ぜるだけだとハイマツの島のふちがぼやけるので、足もとは細かく決める
-      const gr = open > 0 ? graniteAt(tt, pos[o], pos[o + 2]) * open : 0, sand = tt.region.id === 'kisokoma' ? komaTone(tt) : GRANITE;
+      const gr = open > 0 ? graniteAt(tt, pos[o], pos[o + 2]) * open : 0, sand = gr > 0 && tt.region.id === 'kisokoma' ? komaTone(tt, pos[o], pos[o + 2]) : GRANITE;
       if (gr > 0) for (let q = 0; q < 3; q++) acc[q] += (sand[q] * (0.96 + 0.07 * tt.noiseB(pos[o] / 2.7, pos[o + 2] / 2.7)) - acc[q]) * smoothstep(0.3, 0.6, gr) * 0.9;
       const sg = open > 0 ? sugoStone(tt, pos[o], pos[o + 2]) * open : 0;
       if (sg > 0) { const tf = 0.07 + 0.65 * sugoTuft(tt, pos[o], pos[o + 2]), gc = pal.at(pos[o + 1]).meadow, k1 = 0.93 + 0.13 * tt.noiseB(pos[o] / 2.1, pos[o + 2] / 2.1); for (let q = 0; q < 3; q++) acc[q] += (SHINGLE[q] * k1 * (1 - tf) + gc[q] * tf - acc[q]) * smoothstep(0.3, 0.6, sg) * 0.92; }

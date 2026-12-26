@@ -146,7 +146,7 @@ export function createRockSets() {
   return {
     group,
     update(t: Terrain, px: number, pz: number) {
-      const sets = rocksOf(t).filter((q) => !q.joint), dist = Math.min(Infinity, ...sets.map((q) => { const [x, z] = rockMid(t, q); return Math.hypot(px - x, pz - z); }));
+      const sets = rocksOf(t).filter((q) => !q.joint && !q.stack), dist = Math.min(Infinity, ...sets.map((q) => { const [x, z] = rockMid(t, q); return Math.hypot(px - x, pz - z); }));
       const k = dist < 4000 ? `${t.region.id}:${t.season.id}` : '';
       if (k !== key) {
         clear(); key = k;

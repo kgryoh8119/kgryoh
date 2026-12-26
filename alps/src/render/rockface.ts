@@ -21,6 +21,8 @@ export interface RockFace {
   green(y: number, m: number, x: number, z: number): RGB;
   /** 岩にする道の両わき（鎖場の稜線）：0〜1 */
   ridge?(x: number, z: number, td: number): number;
+  /** 岩のあいだを、緑でなく角石のガレにする所（岩の出ない所は面を沈め、地面の石を見せる） */
+  loose?(x: number, z: number): boolean;
   /** ほかの岩が立つ所。面を沈める [x, z, 半径] */
   keep?: readonly (readonly [number, number, number])[];
 }
@@ -44,6 +46,7 @@ const SKIN = `{
   // ガレ：角ばった石の明るい面と、すき間の影
   vec2 p = vW.xz * 1.1; float s1 = vnoise(p * 1.9), s2 = vnoise(p * 5.3 + 3.0);
   vec3 g = diffuseColor.rgb * (1.0 + mid * 0.30 * (vnoise(p * 0.55) - 0.5) + near * (0.55 * (s1 - 0.5) + 0.5 * (s2 - 0.5)));
+  g = pebble(g, vW.xz, 0.95, fd);
   diffuseColor.rgb = mix(mix(g, diffuseColor.rgb * (1.0 + mid * (0.42 * (vnoise(vW.xz * 0.62) - 0.5) + 0.34 * (vnoise(vW.xz * 1.9) - 0.5)) + near * 0.3 * (vnoise(vW.xz * 9.0) - 0.5)), smoothstep(1.02, 1.12, diffuseColor.g / max(diffuseColor.r, 1e-3))), r, rk);
 }`;
 
@@ -68,7 +71,7 @@ export function rockMaterial() {
     normal = normalize(mix(normal, normalize(max(abs(dt), 1e-6) * normal - gr), bk));
   } }`);
   };
-  return patchMaterial(m, { key: 'rockface', wet: 0.7, fade: true, fadeR: 0.45, snow: true });
+  return patchMaterial(m, { key: 'rockface', wet: 0.7, fade: true, fadeR: 0.45, snow: true, pebble: true });
 }
 
 /** 3 m 格子の下ごしらえ：高さ、岩の出やすさ、ガレ、緑、道からの離れ */
@@ -125,11 +128,13 @@ function survey(t: Terrain, R: RockFace): Field {
   for (let q = 0; q < N; q++) {
     const i = q % nx, x = x0 + i * F, z = z0 + ((q - i) / nx) * F, n = t.noiseA(x / 8, z / 8);
     s[q] = smoothstep(3.4, 8.5, Math.max(st[q], st1[q] * 1.3) * (1 + 0.45 * n)) * (1 - smoothstep(0.5, 0.75, k[q]));
+    if (R.loose?.(x, z)) s[q] = Math.max(s[q], smoothstep(0.7, 0.45, k[q]));
     g[q] = 1 - s[q];
     // 道のわきでは低く、道の上では地面の下へ
     let c = Math.min(5, (td[q] - 1.2) * 0.8);
     if (t.sites) { const r = siteRough(t.sites, x, z); if (r < 1) c = Math.min(c, SINK); }
     for (const [ax, az, r] of R.keep ?? []) { const d = Math.hypot(x - ax, z - az); if (d < r + 4) c = Math.min(c, (d - r) * 0.8); }
+    if (k[q] < 0.42 && R.loose?.(x, z)) c = Math.min(c, SINK);
     cap[q] = c;
     // この面で描く所：岩とガレと、そのあいだの緑
     on[q] = k[q] > 0.12 || s[q] > 0.2 ? 1 : 0;

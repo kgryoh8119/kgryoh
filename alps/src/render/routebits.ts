@@ -158,7 +158,8 @@ export function buildRouteBit(b: Buf, q: RouteBit, surf: Surf, near: boolean, wi
       return;
     }
     case 'boulder': {
-      const r = L, c = q.look === 'white' ? C(188, 182, 172) : y > 3000 ? C(108, 84, 78) : C(82, 76, 76), lo = Math.min(g(-r, 0), g(r, 0), g(0, r), g(0, -r));
+      if (q.look === 'white') return; // 割れた塊の重なりで描く（stones.ts）
+      const r = L, c = y > 3000 ? C(108, 84, 78) : C(82, 76, 76), lo = Math.min(g(-r, 0), g(r, 0), g(0, r), g(0, -r));
       // 角ばった、頭の平たくない岩：すそ・肩・頂の輪をずらして張る
       const n = 7, R = (i: number, k: number): V3 => { const j = i % n, a = ((j + 0.5 * k + 0.7 * hash2(S, j, k + 10)) / n) * Math.PI * 2, m = r * [1, 0.94, 0.46][k] * (0.74 + 0.42 * hash2(S, j, k + 14)); return P(Math.cos(a) * m + r * 0.16 * k * (hash2(S, 5, 5) - 0.5), lo + r * [-0.25, 0.62, 1.22][k] * (k ? 0.8 + 0.4 * hash2(S, j, k + 18) : 1), Math.sin(a) * m * 0.82); }, tone = (i: number, k: number) => shade(c, 0.78 + 0.4 * hash2(S, i, k + 22));
       for (let i = 0; i < n; i++) { for (const k of [0, 1]) b.quad(R(i, k), R(i, k + 1), R(i + 1, k + 1), R(i + 1, k), tone(i, k)); if (i > 0 && i < n - 1) b.tri(R(0, 2), R(i + 1, 2), R(i, 2), tone(i, 3), 1.05); }
@@ -543,21 +544,30 @@ export function buildRouteBit(b: Buf, q: RouteBit, surf: Surf, near: boolean, wi
       return;
     }
     case 'gabion': {
-      // ふとんかご：金網の箱に、丸みのある石を詰めて並べる。道の側は低く、沢の側は下まで
-      const rust = q.look === 'rust', top = rust ? Math.max(g(-L, 0.4), g(L, 0.4)) + 0.3 : Math.max(g(-L, 0.9), g(L, 0.9)) + 0.18, lo = Math.min(g(-L, -0.5), g(0, -0.5), g(L, -0.5)) - 0.35, hd = 0.45, rows = Math.max(2, Math.ceil((top - lo) / 0.24)), rh = (top - lo) / rows;
-      b.box(P(0, (top + lo) / 2 - 0.05, 0), side(L - 0.06), up((top - lo) / 2 - 0.08), fwd(hd - 0.08), shade((rust ? PALE_ROCK : ROCK2), 0.55));
-      const m = rust ? 5 : near ? 11 : 6, put = (o: number, h: number, d: number, k: number) => { const w = q.len / m; stone(b, P(o + (hash2(S, k, 5) - 0.5) * 0.07, h, d), w * (0.4 + 0.12 * hash2(S, k, 6)), rh * (0.4 + 0.12 * hash2(S, k, 4)), 0.12, q.yaw + (hash2(S, k, 7) - 0.5) * 0.7, shade(hash2(S, k, 8) < 0.35 ? ROCK2 : rust ? PALE_ROCK : ROCK, 0.6 + 0.48 * hash2(S, k, 9)), S + k); };
-      for (let r = 0; r < rows; r++) for (let i = 0; i < m; i++) {
-        const o = -L + (q.len * (i + 0.5 + (r & 1 ? 0.22 : -0.22) * (i && i < m - 1 ? 1 : 0))) / m, h = lo + rh * (r + 0.5);
-        put(o, h, -hd + 0.1, r * 40 + i);
-        if (r > rows - 3) put(o, h, hd - 0.1, r * 40 + i + 20);
+      // ふとんかご：金網の箱に、角ばった石か丸い石を詰めて並べる。道の側は低く、沢の側は下まで。
+      // さびた網（八丁坂）は、道と反対の山側へ地面が上がる所で、2〜3 段を後ろへずらして積む
+      const rust = q.look === 'rust', rise = rust ? (g(-L * 0.6, -1.5) + g(L * 0.6, -1.5)) / 2 - g(0, 0.4) : 0, tiers = rise > 1.15 ? 3 : rise > 0.45 ? 2 : 1, wire = rust ? C(104, 66, 48) : shade(STEEL, 0.8), r1 = rust ? (near ? 0.006 : 0.012) : near ? 0.007 : 0.012;
+      for (let n = 0; n < tiers; n++) {
+        const back = -0.62 * n, top = (rust ? Math.max(g(-L, 0.4), g(L, 0.4)) + 0.42 : Math.max(g(-L, 0.9), g(L, 0.9)) + 0.18) + n * 0.44, lo = n ? top - 0.62 : Math.min(g(-L, -0.5), g(0, -0.5), g(L, -0.5), rust ? g(0, 0.5) : 1e9) - (rust ? 0.2 : 0.35), hd = 0.45, rows = Math.max(2, Math.ceil((top - lo) / 0.24)), rh = (top - lo) / rows;
+        b.box(P(0, (top + lo) / 2 - 0.05, back), side(L - 0.06), up((top - lo) / 2 - 0.08), fwd(hd - 0.08), shade((rust ? PALE_ROCK : ROCK2), 0.55));
+        const m = rust ? 5 : near ? 11 : 6, put = (o: number, h: number, d: number, k: number) => { const w = q.len / m, K = k + n * 333; stone(b, P(o + (hash2(S, K, 5) - 0.5) * 0.07, h, d + back), w * (0.4 + 0.12 * hash2(S, K, 6)), rh * (0.4 + 0.12 * hash2(S, K, 4)), 0.12, q.yaw + (hash2(S, K, 7) - 0.5) * 0.7, shade(hash2(S, K, 8) < 0.35 ? ROCK2 : rust ? PALE_ROCK : ROCK, 0.6 + 0.48 * hash2(S, K, 9)), S + K); };
+        for (let r = 0; r < rows; r++) for (let i = 0; i < m; i++) {
+          const o = -L + (q.len * (i + 0.5 + (r & 1 ? 0.22 : -0.22) * (i && i < m - 1 ? 1 : 0))) / m, h = lo + rh * (r + 0.5);
+          if (!rust) put(o, h, -hd + 0.1, r * 40 + i);
+          if (rust || r > rows - 3) put(o, h, hd - 0.1, r * 40 + i + 20);
+          if (rust && i < 3) for (const e of [-1, 1]) stone(b, P(e * (L - 0.06), h, back - 0.3 + i * 0.3), 0.1, rh * 0.5, 0.17, q.yaw, shade(PALE_ROCK, 0.6 + 0.48 * hash2(S + n, r * 9 + i, 12 + e)), S + r * 50 + i + e * 7);
+        }
+        if (near) for (let i = 0; i < m; i++) for (const d of [-0.2, 0.02, 0.22]) put(-L + (q.len * (i + 0.5)) / m, top - rh * 0.4, d, 900 + i * 3 + Math.round(d * 10));
+        // 金網のふちと、縦横の線（さびた網は、道の側の面と上の面）
+        const Q = (o: number, h: number, d: number) => P(o, h, d + back);
+        for (const d of [-hd - 0.02, hd + 0.02]) { b.bar(Q(-L, top, d), Q(L, top, d), r1 * 1.6, wire); for (const o of [-L, 0, L]) b.bar(Q(o, d < 0 && !rust ? lo : top - 0.6, d), Q(o, top, d), r1 * 1.6, wire); }
+        for (const o of [-L, L]) b.bar(Q(o, top, -hd), Q(o, top, hd), r1 * 1.6, wire);
+        if (rust) {
+          const f = hd + 0.03, st = near ? 0.2 : 0.4;
+          for (let h = lo + 0.2; h < top - 0.06; h += st) b.bar(Q(-L, h, f), Q(L, h, f), r1, wire);
+          for (let o = -L + st; o < L - 0.05; o += st) { b.bar(Q(o, Math.max(lo + 0.1, top - 0.7), f), Q(o, top, f), r1, wire); if (near) b.bar(Q(o, top + 0.02, -hd), Q(o, top + 0.02, f), r1, wire); }
+        } else if (near) { for (let h = lo + 0.3; h < top - 0.08; h += 0.24) b.bar(P(-L, h, -hd - 0.025), P(L, h, -hd - 0.025), r1, wire); for (let o = -L + 0.25; o < L; o += 0.25) b.bar(P(o, lo + 0.2, -hd - 0.025), P(o, top, -hd - 0.025), r1, wire); }
       }
-      if (near) for (let i = 0; i < m; i++) for (const d of [-0.2, 0.02, 0.22]) put(-L + (q.len * (i + 0.5)) / m, top - rh * 0.4, d, 900 + i * 3 + Math.round(d * 10));
-      // 金網のふちと、縦横の線
-      const wire = rust ? C(128, 74, 48) : shade(STEEL, 0.8), r1 = near ? 0.007 : 0.012;
-      for (const d of [-hd - 0.02, hd + 0.02]) { b.bar(P(-L, top, d), P(L, top, d), r1 * 1.6, wire); for (const o of [-L, 0, L]) b.bar(P(o, d < 0 ? lo : top - 0.6, d), P(o, top, d), r1 * 1.6, wire); }
-      for (const o of [-L, L]) b.bar(P(o, top, -hd), P(o, top, hd), r1 * 1.6, wire);
-      if (near) { for (let h = lo + 0.3; h < top - 0.08; h += 0.24) b.bar(P(-L, h, -hd - 0.025), P(L, h, -hd - 0.025), r1, wire); for (let o = -L + 0.25; o < L; o += 0.25) b.bar(P(o, lo + 0.2, -hd - 0.025), P(o, top, -hd - 0.025), r1, wire); }
       return;
     }
     case 'wall': {

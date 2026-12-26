@@ -68,6 +68,10 @@ export interface WayDef {
   rail?: boolean;
   /** 両わきに、背の高いススキ */
   susuki?: boolean;
+  /** 両わきに続く、角ばった石のガレの幅（m）。細かい地面の区分（land.ts）のある山域だけで働く */
+  talus?: number;
+  /** ガレの外側に岩壁が迫り始める所（登りの手前 0〜先 1） */
+  crag?: number;
 }
 /** 道の上に置いた区間。s は道の起点からの距離（m） */
 export interface Way extends WayDef { trail: string; s0: number; s1: number; /** 登りで s が増えるか */ up: boolean }

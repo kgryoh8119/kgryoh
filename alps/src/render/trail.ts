@@ -546,7 +546,7 @@ export function buildTrailDetail(
       }
     }
     // ---- 設備の形
-    const RA: RunArrays = { X, Z: Zs, H, walk, DX, DZ, S: SS }, bareQ = new Uint8Array(n);
+    const RA: RunArrays = { X, Z: Zs, H, walk, DX, DZ, S: SS }, bareQ = new Uint8Array(n), iron = t.region.id === 'kisokoma';
     for (const [f, a, b] of ranges) {
       if (b - a < 2) continue;
       if (f === 1) {
@@ -568,7 +568,7 @@ export function buildTrailDetail(
       }
       else if (f === 2) buildStairs(sb, RA, a, b, surf);
       else if (f === 3) buildBoardwalk(sb, RA, a, b, surf);
-      else if (f === 5) { if (graniteRidge(t, X[a], Zs[a])) for (const o of [-0.85, 0.85]) buildStakeRope(sb, RA, a, b, surf, o, ROPE_GREEN); else buildRopeFence(sb, RA, a, b, surf, indoors); }
+      else if (f === 5) { if (graniteRidge(t, X[a], Zs[a])) for (const o of [-0.85, 0.85]) buildStakeRope(sb, RA, a, b, surf, o, ROPE_GREEN, undefined, iron); else buildRopeFence(sb, RA, a, b, surf, indoors); }
     }
     // 低い杭とロープ・道の山側の半分だけの横木
     if (ways.length) for (let a = 0; a < n;) {
@@ -582,7 +582,7 @@ export function buildTrailDetail(
           while (p < q && wf[p] < from) p++;
           while (q > p && wf[q] < from) q--;
           const h = wayHalf(w, 0.5), up = w.up ? 1 : -1;
-          if (q - p > 4) for (const o of w.twin ? [-(TWIN_HALF + 0.3), h + 0.3] : [-(h + 0.3), h + 0.3]) buildStakeRope(sb, RA, p, q, surf, o * up, w.rope === 'green' ? ROPE_GREEN : undefined, indoors);
+          if (q - p > 4) for (const o of w.twin ? [-(TWIN_HALF + 0.3), h + 0.3] : [-(h + 0.3), h + 0.3]) buildStakeRope(sb, RA, p, q, surf, o * up, w.rope === 'green' ? ROPE_GREEN : undefined, indoors, iron);
         }
         if (w.line) buildHandLine(sb, RA, a, b, surf, WH[(a + b) >> 1] * 0.55);
         if (w.form === 'half') buildHalfBars(sb, RA, a, b, surf, WH[(a + b) >> 1]);

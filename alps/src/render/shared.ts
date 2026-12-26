@@ -220,7 +220,29 @@ float wetK = 0.0, pudK = 0.0; vec3 wetN = normal * mat3(viewMatrix);
 }`;
 
 /** 地形・物の材質に、かすみ（空の色に溶ける）・地球の丸み・穴（別の層が描く範囲）を足す */
+/** 地面の細かい区分の色の絵（render/canopy.ts の landTexture が入れる。ない山域は 1 画素の透明） */
+const NO_LAND = new THREE.DataTexture(new Uint8Array(4), 1, 1); NO_LAND.needsUpdate = true;
+/** 砂れきの小石（3〜30 cm）の模様。gr は石の多さ、pd はカメラからの距離 */
+const PEBBLE_GLSL = `vec3 pebble(vec3 col, vec2 xz, float gr, float pd) {
+  for (int k = 0; k < 3; k++) {
+    float fk = float(k), sc = k == 0 ? 2.6 : k == 1 ? 6.0 : 14.0, fd = 1.0 - smoothstep(60.0 / sc, 170.0 / sc, pd);
+    if (fd <= 0.0) continue;
+    vec2 p = mat2(0.8, 0.6, -0.6, 0.8) * xz * sc + fk * 19.0, c = floor(p), f = fract(p) - 0.5;
+    float r1 = hash12(c), r2 = hash12(c + 31.7), an = r1 * 6.283; f -= (vec2(r2, hash12(c + 11.3)) - 0.5) * 0.36; f = mat2(cos(an), sin(an), -sin(an), cos(an)) * f; f.y *= 1.0 + 0.7 * r2;
+    float rad = (0.12 + 0.24 * hash12(c + 5.1)) * step(hash12(c + 71.3), 0.25 + 0.55 * gr), dd = max(length(f), (abs(f.x) + abs(f.y)) * 0.78);
+    float st = 1.0 - smoothstep(rad - 0.06, rad, dd), rim = (1.0 - smoothstep(rad, rad + 0.13, dd)) * (1.0 - st) * step(0.01, rad);
+    col *= 1.0 - fd * smoothstep(0.02, 0.4, gr) * 0.42 * rim;
+    col = mix(col, vec3(0.44, 0.43, 0.40) * (0.62 + 0.62 * r2 + 0.5 * (f.x + f.y)), fd * st * smoothstep(0.02, 0.4, gr) * 0.8);
+  }
+  return col;
+}`;
+export const landTex = { none: NO_LAND, uLand: { value: NO_LAND as THREE.DataTexture }, uGrit: { value: NO_LAND as THREE.DataTexture }, uLandBox: { value: new THREE.Vector4() } };
+
 export interface PatchOpts {
+  /** 地面の細かい区分（草・低木・ハイマツ・石）の色を重ねる */
+  land?: boolean;
+  /** 材料の側の色づけで pebble()（小石の模様）を使う */
+  pebble?: boolean;
   /** 地球の丸みで遠くを下げる（地形だけ） */
   curv?: boolean;
   /** この長方形（minX, minZ, maxX, maxZ）の内側は描かない */
@@ -264,6 +286,7 @@ export function patchMaterial<T extends THREE.Material>(mat: T, o: PatchOpts): T
     prev?.call(mat, sh, r);
     Object.assign(sh.uniforms, U);
     if (o.hole) sh.uniforms.uHole = o.hole;
+    if (o.land) { sh.uniforms.uLand = landTex.uLand; sh.uniforms.uGrit = landTex.uGrit; sh.uniforms.uLandBox = landTex.uLandBox; }
     if (o.keep) sh.uniforms.uKeep = o.keep;
     if (o.glow) sh.uniforms.uGlowAmt = o.glow;
     sh.vertexShader = sh.vertexShader
@@ -315,6 +338,7 @@ uniform float uFogLight;
 uniform vec4 uRoom;
 uniform vec3 uRoomH;
 ${o.hole ? 'uniform vec4 uHole;' : ''}
+${o.land ? 'uniform sampler2D uLand; uniform sampler2D uGrit; uniform vec4 uLandBox;' : ''}
 ${o.keep ? 'uniform vec4 uKeep;' : ''}
 ${o.glow ? 'uniform float uGlowAmt; varying float vGlow;' : ''}
 ${o.snow ? 'uniform vec3 uSnowC; uniform float uSnowDirt; uniform float uSnowStick; varying vec2 vSnow;' : ''}
@@ -326,7 +350,8 @@ ${SKY_GLSL}
 ${SUNLIT_GLSL}
 float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash12(i), hash12(i + vec2(1, 0)), u.x), mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), u.x), u.y); }`)
+  return mix(mix(hash12(i), hash12(i + vec2(1, 0)), u.x), mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), u.x), u.y); }
+${o.land || o.pebble ? PEBBLE_GLSL : ''}`)
       .replace('void main() {', `void main() {
 if (uRoomH.z > 0.5) { vec2 rd = vW.xz - uRoom.xy; if (abs(rd.x * uRoom.w - rd.y * uRoom.z) < uRoomH.x && abs(rd.x * uRoom.z + rd.y * uRoom.w) < uRoomH.y) discard; }
 ${o.hole ? 'if (vW.x > uHole.x && vW.x < uHole.z && vW.z > uHole.y && vW.z < uHole.w) discard;' : ''}
@@ -347,6 +372,18 @@ ${o.fade ? `{
   if (k * 0.92 > (bm[bi] + 0.5) / 16.0) discard;
 }` : ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
+${o.land ? `{
+  vec2 lu = (vW.xz - uLandBox.xy) * uLandBox.zw;
+  if (uLandBox.z > 0.0 && lu.x > 0.0 && lu.y > 0.0 && lu.x < 1.0 && lu.y < 1.0) { vec4 lc = texture2D(uLand, lu); diffuseColor.rgb = mix(diffuseColor.rgb, lc.rgb * lc.rgb, lc.a);
+    // 砂れきの小石（3〜30 cm）は模様で。遠くは、石の散らばりのむらだけ
+    float gr = texture2D(uGrit, lu).r, pd = length(vW - cameraPosition);
+    if (gr > 0.02 && pd < 320.0) {
+      float sp = vnoise(vW.xz * 1.15) * 0.5 + vnoise(vW.xz * 0.43 + 7.0) * 0.5;
+      diffuseColor.rgb *= 1.0 + gr * 0.62 * (sp - 0.5) * (1.0 - smoothstep(120.0, 320.0, pd));
+      diffuseColor.rgb = pebble(diffuseColor.rgb, vW.xz, gr, pd);
+    }
+  }
+}` : ''}
 ${o.detail ? `{
   float fd = length(vW - cameraPosition);
   float k = 1.0 - smoothstep(60.0, 1400.0, fd);

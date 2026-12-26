@@ -24,7 +24,9 @@ export interface Slab { e: number; s: number; az: number; line: [number, number]
 /** at は、この群れの基準点（緯度・経度。なければ燕岳の稜線の基準点）。tone は岩の色：dark 黒っぽい、grey 灰色（なければ花こう岩の灰白） */
 export interface RockSet {
   /** 縦の割れ目で角ばった岩として描く（宝剣岳。render/hokenrock.ts） */
-  joint?: boolean; name?: string; at?: readonly [number, number]; tone?: 'dark' | 'grey' | 'red' | 'pale'; fins: Fin[]; slab?: Slab }
+  joint?: boolean;
+  /** 割れた塊を重ねて描く（中央アルプスの稜線の大岩。render/stones.ts） */
+  stack?: boolean; name?: string; at?: readonly [number, number]; tone?: 'dark' | 'grey' | 'red' | 'pale'; fins: Fin[]; slab?: Slab }
 
 export const ROCKS: RockSet[] = [
   // イルカ岩：燕山荘のほうの側が切り立ち、2 つに割れた先が真上を向く。背は西へ斜めに落ちる

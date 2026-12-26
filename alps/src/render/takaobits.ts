@@ -1,4 +1,5 @@
 // 高尾・陣馬の道ばたの物を描く（場所は sim/takaoroad.ts）。形と色は記録の写真を見て作った（写真は使わない）。人の名前・紋・板の字の形は写さない。寸法は推定
+import { rubbleFace } from './stonework.ts';
 import * as THREE from 'three';
 import { hash2 } from '../sim/trees.ts';
 import type { RouteBit } from '../sim/routebits.ts';
@@ -178,8 +179,9 @@ export function buildTakaoBit(b: Buf, q: RouteBit, T: BitTools, near: boolean, w
       return;
     }
     case 'ishigaki': {
+      if (q.look === 'white') { const f = (o: number) => Math.min(g(o, 0), g(o, 0.25)) - 0.12; rubbleFace(b, P, L, f, (o) => f(o) + H + 0.1, { yaw: q.yaw, seed: S, size: 0.3, tones: PALE_WALL, near, round: 0.25 }); return; }
       const a = g(-L, 0), e = g(L, 0), rows = Math.max(1, Math.round(H / 0.36)), m = near ? 7 : 3;
-      for (let r = 0; r < rows; r++) for (let i = 0; i < m; i++) { const o = -L + (q.len * (i + 0.5 + (r & 1 ? 0.24 : -0.24))) / m; stone(b, P(o, a + ((e - a) * (o + L)) / q.len + (H * (r + 0.4)) / rows, -0.05 * r), (L / m) * 1.12, (H / rows) * 0.58, 0.26, q.yaw, shade(q.look === 'white' ? C(186, 180, 170) : hash2(S, i, r + 20) < 0.3 ? MOSS : GRAN_D, 0.8 + 0.34 * hash2(S, i, r)), S + i * 7 + r * 31); }
+      for (let r = 0; r < rows; r++) for (let i = 0; i < m; i++) { const o = -L + (q.len * (i + 0.5 + (r & 1 ? 0.24 : -0.24))) / m; stone(b, P(o, a + ((e - a) * (o + L)) / q.len + (H * (r + 0.4)) / rows, -0.05 * r), (L / m) * 1.12, (H / rows) * 0.58, 0.26, q.yaw, shade(hash2(S, i, r + 20) < 0.3 ? MOSS : GRAN_D, 0.8 + 0.34 * hash2(S, i, r)), S + i * 7 + r * 31); }
       return;
     }
     case 'dai': {
@@ -275,6 +277,7 @@ export function buildTakaoBit(b: Buf, q: RouteBit, T: BitTools, near: boolean, w
   }
 }
 /** 立った天狗の像：高い鼻、背の羽、つえ */
+const PALE_WALL = [C(178, 173, 162), C(160, 156, 147), C(140, 137, 130), C(188, 182, 170)];
 function figure(P: BitTools['P'], side: BitTools['side'], up: (k: number) => V3, fwd: BitTools['fwd'], b: Buf, y: number, h: number, c: THREE.Color, near: boolean) {
   const n = near ? 9 : 6;
   b.tube([P(0, y, 0), P(0, y + 0.35 * h, 0), P(0, y + 0.55 * h, 0), P(0, y + 0.74 * h, 0), P(0, y + 0.79 * h, 0)], [0.17 * h, 0.13 * h, 0.13 * h, 0.15 * h, 0.05 * h], n, c); b.tube([P(0, y + 0.78 * h, 0), P(0, y + 0.86 * h, 0.01 * h), P(0, y + 0.96 * h, 0), P(0, y + h, 0)], [0.05 * h, 0.085 * h, 0.075 * h, 0.01], n, c);

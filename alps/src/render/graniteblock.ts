@@ -1,6 +1,26 @@
 // 割れた花崗岩の塊：箱を、ななめの割れ目の面で何度も切り落とした凸多面体。角が大きく欠け、面の大きさがふぞろいになる
 import * as THREE from 'three';
 import { hash2 } from '../sim/trees.ts';
+import { patchMaterial } from './shared.ts';
+
+/** 花崗岩の肌：粒、縦の水の筋、黒と黄緑の地衣 */
+const SKIN = `{
+  vec3 fn = normalize(cross(dFdx(vW), dFdy(vW)));
+  // 面の向きは 3 つに分ける（向きをそのまま使うと、座標が大きいので画素ごとにちらつく）
+  vec2 q = abs(fn.y) > 0.62 ? vW.xz : abs(fn.x) > abs(fn.z) ? vW.zy : vW.xy;
+  float near = 1.0 - smoothstep(18.0, 90.0, length(vW - cameraPosition)), st = abs(fn.y) > 0.62 ? vnoise(q * 0.9) : vnoise(vec2(q.x * 2.3, q.y * 0.28));
+  diffuseColor.rgb *= 1.0 + 0.30 * (st - 0.5) + 0.24 * (vnoise(q * 0.45 + 3.1) - 0.5);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.075, 0.074, 0.068), (0.3 + 0.25 * near) * smoothstep(0.56, 0.80, vnoise(q * 1.3 + 7.3) * 0.6 + vnoise(q * 4.3) * 0.4));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.31, 0.15), near * 0.34 * smoothstep(0.62, 0.82, vnoise(q * 3.1 + 11.0)));
+  diffuseColor.rgb *= 1.0 + near * (0.16 * (vnoise(q * 21.0) - 0.5) + 0.14 * (vnoise(q * 7.0) - 0.5));
+}`;
+
+/** 割れた花崗岩の材質（色は塊ごとの色に掛ける） */
+export function graniteMaterial(key: string): THREE.Material {
+  const base = new THREE.MeshLambertMaterial({ flatShading: true });
+  base.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n${SKIN}`); };
+  return patchMaterial(base, { key, wet: 0.7, fade: true, fadeR: 0.45 });
+}
 
 type P3 = [number, number, number];
 /** 平面 n・p = d の外側を切り落とす。切り口には新しい面を張る */

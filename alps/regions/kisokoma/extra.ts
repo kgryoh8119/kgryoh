@@ -26,6 +26,15 @@ export const kisoRidgeRocks: Extra = (c) => {
     if (hash2(i, side + 5, 823) > 0.55 || trailDistAt(c.t, w.x, w.z) < l * 0.5 + 1.4 || !c.clear(w.x, w.z, l + 1)) continue;
     out.push(rock(w, i * 2.3, l));
   }
+  // 中岳の山腹と、頂上山荘のテント場の南（中岳の北の斜面）：道から離れた所に、大岩の塊が続く
+  for (const [la, lo, R0, R1, n] of [[35.786168, 137.807643, 24, 78, 34], [35.78715, 137.80735, 4, 36, 12]] as const) {
+    const x0 = (lo - c.t.meta.lonW) * c.t.meta.mLon, z0 = (c.t.meta.latN - la) * c.t.meta.mLat;
+    for (let i = 0; i < n; i++) {
+      const a = i * 2.4 + hash2(i, n, 826), d = R0 + (R1 - R0) * Math.sqrt((i + hash2(i, n, 827)) / n), x = x0 + Math.cos(a) * d, z = z0 + Math.sin(a) * d, l = 1.4 + 2.2 * hash2(i, n, 828) ** 1.5;
+      if (trailDistAt(c.t, x, z) < l * 0.5 + 3 || !c.clear(x, z, l + 3)) continue;
+      out.push(rock({ x, z }, a, l));
+    }
+  }
   return out;
 };
 /** 宝剣岳の白いペンキの丸と矢印：岩場の道のわきに、左右かわるがわる。先に置いた物と、道との段差の大きい所はよける */

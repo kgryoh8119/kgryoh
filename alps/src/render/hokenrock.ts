@@ -3,37 +3,25 @@
 // 登山道と小屋の敷地には置かない。歩ける所と当たりは変えない
 import * as THREE from 'three';
 import { fineWeight } from '../sim/finedem.ts';
+import { cragAt } from '../sim/land.ts';
 import { heightBase, nearestTrail, placeByName, type Terrain } from '../sim/terrain.ts';
 import { finsOf, rockMid, rockXZ, rocksOf } from '../sim/granite.ts';
 import { smoothstep } from '../sim/noise.ts';
 import { hash2 } from '../sim/trees.ts';
-import { graniteBlock } from './graniteblock.ts';
+import { graniteBlock, graniteMaterial } from './graniteblock.ts';
 import { createRockFace, type RockFace } from './rockface.ts';
-import { LAYER_NEAR, patchMaterial, srgb } from './shared.ts';
+import { LAYER_NEAR, srgb } from './shared.ts';
 
 const R = 74, CAP = 120;
 /** 岩壁の範囲（緯度・経度） */
 const BOX = [35.7762, 35.7840, 137.8052, 137.8172] as const;
 const TONE = [srgb(158, 156, 149), srgb(141, 139, 133), srgb(172, 169, 161), srgb(122, 120, 115), srgb(150, 144, 131)], SNOW = srgb(230, 234, 242);
 
-/** 花崗岩の肌：粒、縦の水の筋、黒と黄緑の地衣 */
-const SKIN = `{
-  vec3 fn = normalize(cross(dFdx(vW), dFdy(vW)));
-  // 面の向きは 3 つに分ける（向きをそのまま使うと、座標が大きいので画素ごとにちらつく）
-  vec2 q = abs(fn.y) > 0.62 ? vW.xz : abs(fn.x) > abs(fn.z) ? vW.zy : vW.xy;
-  float near = 1.0 - smoothstep(18.0, 90.0, length(vW - cameraPosition)), st = abs(fn.y) > 0.62 ? vnoise(q * 0.9) : vnoise(vec2(q.x * 2.3, q.y * 0.28));
-  diffuseColor.rgb *= 1.0 + 0.30 * (st - 0.5) + 0.24 * (vnoise(q * 0.45 + 3.1) - 0.5);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.075, 0.074, 0.068), (0.3 + 0.25 * near) * smoothstep(0.56, 0.80, vnoise(q * 1.3 + 7.3) * 0.6 + vnoise(q * 4.3) * 0.4));
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.31, 0.15), near * 0.34 * smoothstep(0.62, 0.82, vnoise(q * 3.1 + 11.0)));
-  diffuseColor.rgb *= 1.0 + near * (0.16 * (vnoise(q * 21.0) - 0.5) + 0.14 * (vnoise(q * 7.0) - 0.5));
-}`;
 const HAI = srgb(52, 80, 42), BUSH = srgb(84, 112, 50), TURF = srgb(118, 134, 72), SCREE = srgb(180, 176, 166), FROST = srgb(92, 95, 86), DEAD = srgb(120, 114, 100);
 
 export function createHokenRock() {
   const group = new THREE.Group(), face = createRockFace(group);
-  const base = new THREE.MeshLambertMaterial({ flatShading: true });
-  base.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n${SKIN}`); };
-  const mat = patchMaterial(base, { key: 'hokenrock', wet: 0.7, fade: true, fadeR: 0.45 });
+  const mat = graniteMaterial('hokenrock');
   // 上の面が原点、下へ -1 まで。前の 4 つは角ばった塊、後ろの 2 つは先の細い岩
   const make = () => [...[3, 5, 8, 14].map((s) => graniteBlock(s, 9, 0.42)), graniteBlock(5, 7, 0.4, 1), graniteBlock(9, 7, 0.4, 0.5)].map((g) => {
     const m = new THREE.InstancedMesh(g.translate(0, -0.5, 0), mat, CAP);
@@ -88,7 +76,9 @@ export function createHokenRock() {
       x0: X(BOX[2]), x1: X(BOX[3]), z0: Z(BOX[1]), z1: Z(BOX[0]), tones: TONE.map(rgb), scree: rgb(SCREE), keep,
       green: (_y, m) => { const [p, q, k] = m < 0.5 ? [a, b, smoothstep(0.3, 0.5, m)] : [b, c, smoothstep(0.55, 0.8, m)]; return [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k, p[2] + (q[2] - p[2]) * k]; },
       // 鎖場の道の両わきは、傾きがゆるくても岩
-      ridge: (x, z, td) => (t.ridge ? smoothstep(18, 9, td) * smoothstep(0.15, 0.5, fineWeight(t.ridge, x, z)) : 0),
+      loose: (x, z) => cragAt(t, x, z),
+      // 八丁坂の上半分は、ガレの外側に岩壁が迫る
+      ridge: (x, z, td) => Math.max(t.ridge ? smoothstep(18, 9, td) * smoothstep(0.15, 0.5, fineWeight(t.ridge, x, z)) : 0, cragAt(t, x, z) ? 0.78 * smoothstep(4.5, 7.5, td) * smoothstep(20, 13, td) : 0),
     };
   }
 

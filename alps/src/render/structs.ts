@@ -291,7 +291,7 @@ export function buildBoardwalk(g: GeoBuf, R: RunArrays, a: number, b: number, su
   }
 }
 
-const WOOD_NEW = C(196, 162, 116), ROPE_N = C(196, 180, 146);
+const IRON_R = C(112, 72, 52), WOOD_NEW = C(196, 162, 116), ROPE_N = C(196, 180, 146);
 
 /** 箱型の木の階段：両側が厚い角材、踏み板のあいだは抜けている（手すりなし、新しい木の色） */
 export function buildBoxStairs(g: GeoBuf, R: RunArrays, a: number, b: number, surf: (x: number, z: number) => number, hw: number, rail = false) {
@@ -504,14 +504,20 @@ export function buildSlatWalk(g: GeoBuf, R: RunArrays, a: number, b: number, sur
   }
 }
 
-/** 低い木の杭（2 m おき、高さ 50 cm）と、あいだに渡したロープ。off は道のまん中からの横の位置 */
-export function buildStakeRope(g: GeoBuf, R: RunArrays, a: number, b: number, surf: (x: number, z: number) => number, off: number, color = ROPE_N, skip?: (x: number, z: number) => boolean) {
+/** 低い杭（2 m おき、高さ 50 cm）と、あいだに渡したロープ。off は道のまん中からの横の位置。iron は、先を直径約 5 cm の輪に曲げた細い鉄の棒（木曽駒）で、ロープは輪を通る */
+export function buildStakeRope(g: GeoBuf, R: RunArrays, a: number, b: number, surf: (x: number, z: number) => number, off: number, color = ROPE_N, skip?: (x: number, z: number) => boolean, iron = false) {
   let last: V3 | null = null;
   for (let k = a; ; k += 10) {
     const kk = Math.min(b, k), p = P(R, kk, 0, off), y = surf(p[0], p[2]);
     if (skip?.(p[0], p[2])) { last = null; if (kk === b) break; continue; }
-    g.bar([p[0], y - 0.12, p[2]], [p[0], y + 0.5, p[2]], 0.04, WOOD);
-    const top: V3 = [p[0], y + 0.43, p[2]];
+    if (iron) {
+      // 少し傾いた、さびた鉄の棒。輪は道を横切る向きに開く
+      const r = 0.026, lx = 0.05 * (hash2(kk, Math.round(p[0]), 41) - 0.5), lz = 0.05 * (hash2(kk, Math.round(p[2]), 42) - 0.5), ty = y + 0.5, tx = p[0] + lx, tz = p[2] + lz, nx = -R.DZ[kk], nz = R.DX[kk];
+      g.bar([p[0], y - 0.12, p[2]], [tx, ty, tz], 0.009, IRON_R);
+      const c = (i: number): V3 => { const w = (i / 7) * 6.2832 - 1.5708; return [tx + nx * r * Math.cos(w), ty + r + r * Math.sin(w), tz + nz * r * Math.cos(w)]; };
+      for (let i = 0; i < 7; i++) g.bar(c(i), c(i + 1), 0.006, IRON_R);
+    } else g.bar([p[0], y - 0.12, p[2]], [p[0], y + 0.5, p[2]], 0.04, WOOD);
+    const top: V3 = [p[0], y + (iron ? 0.51 : 0.43), p[2]];
     if (last) {
       let prev = last;
       for (let i = 1; i <= 4; i++) {

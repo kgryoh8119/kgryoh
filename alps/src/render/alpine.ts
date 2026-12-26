@@ -8,6 +8,7 @@ import { S, trailDistAt, type Terrain } from '../sim/terrain.ts';
 import { hash2 } from '../sim/trees.ts';
 import { inMarsh, taishoDist } from '../sim/taisho.ts';
 import { inScrub, scrubAt, SCRUB_SP } from '../sim/scrub.ts';
+import { clumpAt, CLUMP_SP, landAt } from '../sim/land.ts';
 import { mayTread } from '../sim/yards.ts';
 import { sugoStone, sugoTuft } from '../sim/sugoroku.ts';
 import { wetNoPlant } from '../sim/falls.ts';
@@ -275,7 +276,7 @@ export function createAlpine(): Alpine {
     group.add(m);
     return m;
   };
-  const pines = CLS.map((s, k) => inst(pineGeo(s, 11 + k), 64, 'pine'));
+  const pines = CLS.map((s, k) => inst(pineGeo(s, 11 + k), 128, 'pine'));
   const grass = inst(turfGeo(2), 2400, 'turf'), dwarf = inst(turfGeo(3), 1100, 'turf');
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), s3 = new THREE.Vector3(), col = new THREE.Color(), col2 = new THREE.Color();
   const put = (m: THREE.InstancedMesh, x: number, y: number, z: number, rot: number, sx: number, sy: number, sz: number) => {
@@ -301,10 +302,17 @@ export function createAlpine(): Alpine {
       const ONE = new THREE.Color(1, 1, 1);
       if (t.h[i0] > 1900) {
         // ---- ハイマツの針葉
-        const R = 6 + 10 * k;
+        const land = landAt(t, px, pz) >= 0, R = land ? 4 + 7 * k : 6 + 10 * k;
+        if (land) for (let gz = Math.floor((pz - R) / CLUMP_SP) - 1; gz <= (pz + R) / CLUMP_SP; gz++) for (let gx = Math.floor((px - R) / CLUMP_SP) - 1; gx <= (px + R) / CLUMP_SP; gx++) {
+          const b = clumpAt(t, gx, gz), d = b ? Math.hypot(b.x - px, b.z - pz) : 1e9;
+          if (!b?.pine || d > R || !inNear(b.x, b.z, 3)) continue;
+          const w = b.r * 1.25, c = w < 1.9 ? 0 : 1, e = 0.86 + 0.14 * Math.min(1, (R - d) / 3);
+          col.setScalar(0.82 + 0.36 * hash2(gx, gz, 14));
+          put(pines[c], b.x, surf(b.x, b.z) - 0.05, b.z, gx * 7 + gz * 3, (w / CLS[c]) * e, (b.h * 2.7 / (CLS[c] * CLS_Y)) * e, (w / CLS[c]) * e * 1.2);
+        }
         for (let gz = Math.floor((pz - R) / SCRUB_SP) - 1; gz <= (pz + R) / SCRUB_SP; gz++) for (let gx = Math.floor((px - R) / SCRUB_SP) - 1; gx <= (px + R) / SCRUB_SP; gx++) {
           const b = scrubAt(t, gx, gz);
-          if (!b || b.kind !== 'pine' || !inNear(b.x, b.z, 3)) continue;
+          if (land || !b || b.kind !== 'pine' || !inNear(b.x, b.z, 3)) continue;
           const d = Math.hypot(b.x - px, b.z - pz);
           if (d > R) continue;
           const c = b.sx < 1.9 ? 0 : b.sx < 2.55 ? 1 : 2;
